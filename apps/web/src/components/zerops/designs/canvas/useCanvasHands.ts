@@ -5,6 +5,7 @@
  */
 import { joinedDragOf, joinedEdits, joinedPreview, type JoinedDrag } from "../paint/joins";
 import { isJoinedOutline, joinKindOf, joinOfPart } from "@t3tools/shared/design/joined";
+import { spaceAmong, spacedEdits, spacedMoves, type SpaceAmong } from "./spaceAmong";
 import { use, useEffect, useEffectEvent } from "react";
 
 import type { Box, NodeId, Point, ScreenEdit, ScreenTree } from "@t3tools/shared/design/model";
@@ -388,6 +389,8 @@ type Gesture =
       property: string;
       start: number;
       value: number;
+      /** Several placed freely, the room between them pulled (`space`): known once measured. */
+      among: SpaceAmong | null;
     }
   /** Pictures picked and held: a drag puts them in its box, a press alone in the view's middle. */
   | { kind: "pictures"; from: Point; files: ReadonlyArray<File> };
@@ -1300,10 +1303,18 @@ export function useCanvasHands(
         return;
       }
       // A gap between the children of the selected row, column or grid: pulled, as in Figma (1.41).
+      // Between several placed freely, the room between them all (1.17).
       const gap = (event.target as Element).closest<HTMLElement>("[data-gap]");
-      if (gap && picked?.nodes.length === 1 && state.mayEdit && tool() === "move") {
+      const space = gap?.dataset.gapProperty === "space";
+      if (
+        gap &&
+        picked &&
+        (space || picked.nodes.length === 1) &&
+        state.mayEdit &&
+        tool() === "move"
+      ) {
         const start = Number(gap.dataset.gapStart ?? "0");
-        gesture = {
+        const pulled: Extract<Gesture, { kind: "gap" }> = {
           kind: "gap",
           from: local,
           screen: picked.screen,
@@ -1312,7 +1323,13 @@ export function useCanvasHands(
           property: gap.dataset.gapProperty ?? "gap",
           start,
           value: start,
+          among: null,
         };
+        gesture = pulled;
+        if (space)
+          void spaceAmong(s(), picked.screen, picked.nodes).then((among) => {
+            pulled.among = among;
+          });
         return;
       }
       const handle = (event.target as Element)
@@ -1949,11 +1966,17 @@ export function useCanvasHands(
           const { screen, node, value } = gesture;
           // Shown as set alone: the write's cleared row and column gaps would show as unset over
           // the shorthand, every card together while the number grows (c1/1.41).
-          s().preview(screen, {
-            kind: "style",
-            nodes: [node],
-            set: { [gesture.property]: `${String(value)}px` },
-          });
+          if (gesture.property === "space") {
+            if (gesture.among)
+              s()
+                .frame(screen)
+                ?.post({ kind: "arrange", moves: spacedMoves(gesture.among, value) });
+          } else
+            s().preview(screen, {
+              kind: "style",
+              nodes: [node],
+              set: { [gesture.property]: `${String(value)}px` },
+            });
           s().setDrag({ kind: "gap", screen, node, value, at: worldOf(local) });
           return;
         }
@@ -2139,6 +2162,12 @@ export function useCanvasHands(
           return;
         }
         case "gap":
+          if (done.property === "space") {
+            s().frame(done.screen)?.post({ kind: "arrange", moves: {} });
+            if (done.among && done.value !== done.start)
+              s().edit(done.screen, spacedEdits(done.among, done.value));
+            return;
+          }
           // As the Gap field writes it: one undo step.
           s().preview(done.screen, null);
           if (done.value !== done.start)

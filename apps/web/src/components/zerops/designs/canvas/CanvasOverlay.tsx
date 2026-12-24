@@ -28,6 +28,7 @@ import { drawScreen } from "../io/exportFrame";
 import { DrawnLines } from "./DrawnLines";
 import { useOverlaySlot } from "./OnCanvas";
 import { PressLines } from "./PressLines";
+import { spaceAmong } from "./spaceAmong";
 import {
   worldBox,
   worldPoint,
@@ -388,6 +389,7 @@ function SelectionMark() {
       />
       {kind === "nodes" && mayEdit ? <Handles box={shown} /> : null}
       {kind === "nodes" && mayEdit && boxes.length === 1 && drag === null ? <GapHandles /> : null}
+      {kind === "nodes" && mayEdit && boxes.length > 1 && drag === null ? <SpaceHandles /> : null}
       {drag?.kind === "gap" ? <GapLabel at={drag.at} value={drag.value} /> : null}
       {kind === "screens" && boxes.length === 1 && mayEdit && !screensBy ? (
         <HeightHandle box={shown} />
@@ -595,9 +597,28 @@ function GapHandles() {
     };
   }, [key, measured, node, screen, store, text]);
   if (!place || gaps === null || gaps.of !== key) return null;
+  return <GapSpans place={place} spans={gaps.spans} />;
+}
+
+interface GapSpan {
+  readonly axis: "x" | "y";
+  readonly box: Box;
+  /** What a pull writes: a layout's gap property, or `space` between several placed freely. */
+  readonly property: string;
+  readonly start: number;
+}
+
+/** The gaps a hand may pull, each a thin line on hover across its room. */
+function GapSpans({
+  place,
+  spans,
+}: {
+  readonly place: Point;
+  readonly spans: ReadonlyArray<GapSpan>;
+}) {
   return (
     <>
-      {gaps.spans.map(({ axis, box, property, start }) => (
+      {spans.map(({ axis, box, property, start }) => (
         <div
           className={`group pointer-events-auto absolute top-0 left-0 grid -translate-x-1/2 -translate-y-1/2 place-items-center hover:bg-info/15 ${axis === "x" ? "cursor-ew-resize" : "cursor-ns-resize"}`}
           data-gap={axis}
@@ -623,6 +644,66 @@ function GapHandles() {
       ))}
     </>
   );
+}
+
+/**
+ * Several things placed freely side by side in one parent: the room between each two is pulled
+ * as a row's gap is, and spaces them all evenly (`spaceAmong`, 1.17).
+ */
+function SpaceHandles() {
+  const store = useDesignSessionStore();
+  const screen = useDesignSession((s) =>
+    s.selection.kind === "nodes" ? s.selection.screen : null,
+  );
+  const nodes = useDesignSession(
+    useShallow((s) => (s.selection.kind === "nodes" ? s.selection.nodes : [])),
+  );
+  const place = useScreenBox(screen);
+  const text = useDesignSession((s) => (screen === null ? null : s.files.get(screen)?.text));
+  const boxes = useDesignSession(
+    useShallow((s) => (screen === null ? [] : nodes.map((node) => s.boxes.get(screen)?.[node]))),
+  );
+  const key = screen === null ? null : `${screen}\u0000${nodes.join()}`;
+  const [spans, setSpans] = useState<{
+    readonly of: string;
+    readonly spans: ReadonlyArray<GapSpan>;
+  } | null>(null);
+  useEffect(() => {
+    if (screen === null || key === null || !text || boxes.some((box) => box === undefined)) return;
+    let live = true;
+    void spaceAmong(store.getState(), screen, nodes).then((among) => {
+      if (!live) return;
+      const spans =
+        among === null
+          ? []
+          : among.items.slice(1).map((item, at) => {
+              const before = among.items[at]!.box;
+              const box = item.box;
+              const across = among.axis === "x" ? "y" : "x";
+              const size = among.axis === "x" ? "width" : "height";
+              const side = among.axis === "x" ? "height" : "width";
+              const end = before[among.axis] + before[size];
+              const from = Math.max(before[across], box[across]);
+              const to = Math.min(before[across] + before[side], box[across] + box[side]);
+              const length = Math.max(0, box[among.axis] - end);
+              return {
+                axis: among.axis,
+                property: "space",
+                start: among.gap,
+                box:
+                  among.axis === "x"
+                    ? { x: end, y: Math.min(from, to), width: length, height: Math.abs(to - from) }
+                    : { x: Math.min(from, to), y: end, width: Math.abs(to - from), height: length },
+              };
+            });
+      setSpans({ of: key, spans });
+    });
+    return () => {
+      live = false;
+    };
+  }, [boxes, key, nodes, screen, store, text]);
+  if (!place || spans === null || spans.of !== key) return null;
+  return <GapSpans place={place} spans={spans.spans} />;
 }
 
 /** A short line under a box, in the selection's colour. */
