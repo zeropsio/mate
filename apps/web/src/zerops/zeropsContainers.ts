@@ -10,9 +10,11 @@ import {
   type IntentRequest,
   type TargetKey,
 } from "@t3tools/client-runtime/zerops/environments";
-import { useMemo } from "react";
+import { useAtomValue } from "@effect/atom-react";
+import { shownMateLinksAtom } from "@t3tools/client-runtime/data";
+import { Atom } from "effect/reactivity";
 
-import { currentAccountEnvironments, useMateLinkValues } from "./accountEnvironments";
+import { currentAccountEnvironments } from "./accountEnvironments";
 
 /**
  * Our verb was accepted for this target: its container shows it until a read fact settles it.
@@ -31,11 +33,19 @@ export async function readContainerInitAt(key: TargetKey): Promise<string | null
   return (await currentAccountEnvironments()?.initAt(key)) ?? null;
 }
 
+/**
+ * Every Mate's container by its target, the same while each is the same: a step of a Mate's link
+ * that leaves its container as it was is no change here.
+ */
+const shownContainersAtom = Atom.make((get) => get(shownMateLinksAtom).containers);
+const containersAtom = shownContainersAtom.pipe(
+  Atom.withEquality<Atom.Type<typeof shownContainersAtom>>(
+    (a, b) => a.size === b.size && [...a].every(([key, container]) => b.get(key) === container),
+  ),
+);
+const containerSnapshotAtom = Atom.make((get) => containerSnapshotOf(get(containersAtom)));
+
 /** Every Mate container of the account, as the account's store holds it now. */
 export function useZeropsContainers(): ContainerSnapshot {
-  const links = useMateLinkValues();
-  return useMemo(
-    () => containerSnapshotOf(new Map([...links].map(([key, link]) => [key, link.container]))),
-    [links],
-  );
+  return useAtomValue(containerSnapshotAtom);
 }
