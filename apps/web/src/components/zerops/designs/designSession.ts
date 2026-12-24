@@ -2785,8 +2785,10 @@ export function createDesignSession(
             one.id === get().personId &&
             (one.mate === undefined || one.mate === latest.order?.seat);
           const themself = saved.length > 0 && saved.every(mine);
-          if (lost !== null && !asked && !themself)
-            taken.push({ ...lost, who: saved.filter((one) => !mine(one)) });
+          // Offered only where the Mate names another hand than this person's here: a change it names
+          // nobody for may be this person's own told back otherwise, and is nobody's to offer.
+          const others = saved.filter((one) => !mine(one));
+          if (lost !== null && !asked && others.length > 0) taken.push({ ...lost, who: others });
           byFile.set(file, writer?.name ?? (saved.length > 0 ? names(saved) : null));
           if (writer) whoFile.set(file, [{ kind: "mate", id: writer.name, name: writer.name }]);
           else if (saved.length > 0) whoFile.set(file, saved);

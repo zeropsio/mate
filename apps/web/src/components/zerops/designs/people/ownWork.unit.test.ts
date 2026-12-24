@@ -52,7 +52,7 @@ it("PPL-WORKTAKEN: Whatever another person changes, deletes or takes back of wha
 const named = mateNamedFiles();
 
 // witness: apps/web/src/components/zerops/designs/designSession.ts | : text.by === undefined || text.back !== undefined; → : text.by === undefined;
-it("PPL-WORKWHOSE: Only another person's or another Mate's change takes my work: not my own from my other Mate, not what my Mate draws as I asked it, not an earlier state brought back, which is said whole; breaks: every heading I ask my Mate to rewrite is offered back to me", () => {
+it("PPL-WORKWHOSE: Only another person's or another Mate's change takes my work, named: not my own from my other Mate, not a change the Mate names nobody for, not what my Mate draws as I asked it, not an earlier state brought back, which is said whole; breaks: every heading I ask my Mate to rewrite is offered back to me, or my own quick changes come back as someone's", () => {
   const source = (text: string, told: Partial<DesignText> = {}): DesignSource => ({
     path: "app/design/invite",
     state: "live",
@@ -77,7 +77,7 @@ it("PPL-WORKWHOSE: Only another person's or another Mate's change takes my work:
     return store.getState().taken.map(({ who }) => who.map(({ name }) => name));
   };
   expect(takenBy({ by: "project", who: [person("ana", "Ana")] })).toEqual([["Ana"]]);
-  expect(takenBy({ by: "person" })).toEqual([[]]);
+  expect(takenBy({ by: "person" })).toEqual([]);
   expect(takenBy({ by: "project", who: [person("ben", "Ben")] })).toEqual([]);
   expect(takenBy({})).toEqual([]);
   const back = "2026-12-23T10:00:00.000Z";
