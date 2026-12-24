@@ -52,7 +52,12 @@ const Gone = Schema.Struct({
 });
 
 /** A step a save of the project holds, known here, with when it was taken in. */
-const Logged = Schema.Struct({ step: OpStepSchema, at: Schema.Number });
+/** A saved step, with when it was taken in and whose hand it was where that is known. */
+const Logged = Schema.Struct({
+  step: OpStepSchema,
+  at: Schema.Number,
+  by: Schema.optionalKey(DesignBy),
+});
 export type Logged = typeof Logged.Type;
 
 export const DesignRecord = Schema.Struct({
@@ -72,7 +77,7 @@ export const DesignRecord = Schema.Struct({
    * what the project holds): the next save of this Mate's carries them, so whoever heard them made
    * hears them taken back too.
    */
-  uncarried: Schema.Array(OpStepSchema),
+  uncarried: Schema.Array(Mine),
   /** By file, what the folds took away, by id: the project's commit holds it nowhere. */
   gone: Schema.Record(Schema.String, Schema.Record(Schema.String, Gone)),
   /** The highest step counter seen in the design. */

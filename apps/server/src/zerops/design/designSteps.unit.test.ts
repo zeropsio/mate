@@ -3,7 +3,14 @@ import { applyOps, fileNow, idsOf, type OpStep } from "@t3tools/shared/design/op
 
 import { heardSteps } from "./designLive.ts";
 import { readSave, saveMessage } from "./designSave.ts";
-import { namedApart, putTogether, resolvedNames, takeSave, undoneAgain } from "./designSteps.ts";
+import {
+  lostNotes,
+  namedApart,
+  putTogether,
+  resolvedNames,
+  takeSave,
+  undoneAgain,
+} from "./designSteps.ts";
 
 const HOME = "home.html";
 const page = (...cards: ReadonlyArray<string>) =>
@@ -314,5 +321,35 @@ describe("a design's steps and saves, as ops on element ids", () => {
     ]);
     assert.notMatch(unpasted, /p0|p2/u);
     assert.match(unpasted, /card red">p1/u);
+  });
+  // witness: apps/server/src/zerops/design/designSteps.ts | who: who === undefined ? [] : [who], → who: [mate],
+  it("DG-LOSTWHO: A change that found no place names the person whose step took its thing away and says it was deleted; where nothing took it away it names nobody and says it could not be put in place; an undo refused because somebody built on it says somebody changed it since; breaks: a note says a colleague who did nothing deleted Ana's work", () => {
+    const ana = { kind: "person" as const, id: "u-ana", name: "Ana" };
+    const ben = { kind: "person" as const, id: "u-ben", name: "Ben" };
+    const mate = { kind: "mate" as const, id: "juno", name: "Juno" };
+    const step = {
+      seat: "juno.a",
+      clock: 30,
+      file: HOME,
+      ops: [{ op: "class" as const, id: "x", name: "red", to: true, from: false }],
+    };
+    const lost = { mine: { step, by: ana }, op: step.ops[0]! };
+    const handOf = (stamp: { readonly seat: string; readonly clock: number }) =>
+      stamp.seat === "mira.b" ? ben : undefined;
+    const [deleted] = lostNotes([{ ...lost, by: { seat: "mira.b", clock: 29 } }], handOf, mate);
+    assert.deepStrictEqual(
+      [deleted!.who, deleted!.removal, deleted!.unplaced, deleted!.lost],
+      [[ben], true, undefined, [ana]],
+    );
+    const [unplaced] = lostNotes([lost], handOf, mate);
+    assert.deepStrictEqual(
+      [unplaced!.who, unplaced!.removal, unplaced!.unplaced],
+      [[], undefined, true],
+    );
+    const [builtOn] = lostNotes([lost], handOf, mate, true);
+    assert.deepStrictEqual(
+      [builtOn!.who, builtOn!.removal, builtOn!.unplaced],
+      [[], undefined, undefined],
+    );
   });
 });

@@ -123,6 +123,8 @@ import {
   putTogether,
   renamedOp,
   resolvedNames,
+  type LostHere,
+  lostNotes,
   stepFileKey,
   takeSave,
   undoneAgain,
@@ -1003,6 +1005,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       let { mine, theirs, log, clock } = record;
       for (const save of saves) {
         const said = readSave(save.message);
+        const carried = said.steps === undefined ? null : unpackSteps(said.steps);
         const changed = new Map<string, string | null>();
         for (const { file, after } of save.changes)
           changed.set(file, yield* contentOf(file, after));
@@ -1014,7 +1017,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             holds: said.holds,
             ids: said.ids,
             changed,
-            steps: said.steps === undefined ? undefined : (unpackSteps(said.steps) ?? undefined),
+            steps: carried?.map(({ step }) => step),
           },
           steps: [...mine, ...theirs].map(({ step }) => step),
           log: known ? log.map(({ step }) => step) : [],
@@ -1026,11 +1029,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             design: name,
             file,
             save: save.sha,
-            steps: (said.steps === undefined ? [] : (unpackSteps(said.steps) ?? []))
-              .filter((step) => step.file === file)
-              .map(({ seat, clock }) => `${seat} ${String(clock)}`),
+            steps: (carried ?? [])
+              .filter(({ step }) => step.file === file)
+              .map(({ step }) => `${step.seat} ${String(step.clock)}`),
           });
         const held = new Set(took.held);
+        // Whose hand each step it holds was: as heard here, else as the save carries it.
+        const handOf = (step: OpStep) =>
+          [...mine, ...theirs].find((one) => stepFileKey(one.step) === stepFileKey(step))?.by ??
+          carried?.find((one) => stepFileKey(one.step) === stepFileKey(step))?.by;
         const named = (step: OpStep): OpStep => {
           const names = took.renamed.get(step.file);
           return names === undefined
@@ -1045,7 +1052,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         );
         log = [
           ...log.map((one) => ({ ...one, step: named(one.step) })),
-          ...(known ? took.logged.map((step) => ({ step, at: now })) : []),
+          ...(known
+            ? took.logged.map((step) => {
+                const by = handOf(step);
+                return { step, at: now, ...(by === undefined ? {} : { by }) };
+              })
+            : []),
         ];
         clock = Math.max(
           clock,
@@ -1206,37 +1218,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   /** What of this Mate's steps found no place is told to whoever made it, once. */
   const tellLost = (
     name: string,
-    source: string | null,
-    all: ReadonlyArray<{ readonly mine: Mine; readonly op: Op }>,
+    record: DesignRecord,
+    all: ReadonlyArray<LostHere>,
+    builtOn: ReadonlyArray<LostHere> = [],
   ) =>
     Effect.gen(function* () {
-      // Where this Mate places screens in design.json is its own bookkeeping, no one's work.
-      const lost = all.filter(
-        ({ mine }) => mine.by !== undefined || mine.step.file !== MANIFEST_FILE,
-      );
-      if (lost.length === 0) return;
+      const handOf = (stamp: { readonly seat: string; readonly clock: number }) =>
+        [...record.log, ...record.mine, ...record.theirs].find(
+          ({ step }) => step.seat === stamp.seat && step.clock === stamp.clock,
+        )?.by;
       const mate = yield* options.mate;
-      const saves = source === null ? [] : yield* savesOf(source, name, 20);
-      const of = (op: Op): DesignClash["of"] =>
-        op.op === "text" || op.op === "runs"
-          ? "words"
-          : op.op === "move" || op.op === "insert"
-            ? "place"
-            : op.op === "style" || op.op === "class" || op.op === "attr"
-              ? "look"
-              : "all";
-      yield* PubSub.publish(clashed, {
-        name,
-        clashes: lost.map(({ mine, op }) => ({
-          file: mine.step.file,
-          of: of(op),
-          label: "",
-          removal: true as const,
-          who: saves.find((save) => save.files.includes(mine.step.file))?.by ?? [],
-          lost: [mine.by ?? mate],
-        })),
-        asides: [],
-      });
+      const clashes = [...lostNotes(all, handOf, mate), ...lostNotes(builtOn, handOf, mate, true)];
+      if (clashes.length > 0) yield* PubSub.publish(clashed, { name, clashes, asides: [] });
     });
 
   /**
@@ -1441,7 +1434,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       }
       const { put, ours, drawnHere, record: kept } = settled;
       if (put.save.size > 0) deletions.delete(name);
-      yield* tellLost(name, source, put.lost);
+      yield* tellLost(name, kept, put.lost);
       const committed = new Map<string, string>();
       for (const [file, it] of put.save) committed.set(file, (yield* idOf(file, it.text))!);
       if (committed.size === 0 && theirs.size === 0)
@@ -1470,8 +1463,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             if (sha !== null)
               for (const [file, it] of put.save) project[file] = yield* heldOf(file, it);
             // Changed nothing: they wait for this Mate's next save to carry them.
-            const uncarried =
-              sha === null ? [...record.uncarried, ...ready.map(({ step }) => step)] : [];
+            const uncarried = sha === null ? [...record.uncarried, ...ready] : [];
             yield* keepRecord(name, {
               ...record,
               uncarried,
@@ -1483,7 +1475,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                     clock: Math.max(record.clock, ...ready.map(({ step }) => step.clock)),
                   }),
               mine: record.mine.filter(({ step }) => !held.has(stepFileKey(step))),
-              log: [...record.log, ...ready.map(({ step }) => ({ step, at: now }))],
+              log: [
+                ...record.log,
+                ...ready.map(({ step, by }) => ({
+                  step,
+                  at: now,
+                  ...(by === undefined ? {} : { by }),
+                })),
+              ],
             });
           }),
         );
@@ -1555,8 +1554,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         }),
       );
       // It carries every step it holds, whole, and those of this Mate's that changed nothing before.
-      const carried = [...kept.uncarried, ...ready.map(({ step }) => step)];
-      for (const step of kept.uncarried)
+      const carried = [...kept.uncarried, ...ready];
+      for (const { step } of kept.uncarried)
         holds[step.seat] = {
           ...holds[step.seat],
           [step.file]: Math.max(holds[step.seat]?.[step.file] ?? -Infinity, step.clock),
@@ -2469,7 +2468,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               return true;
             }),
           );
-          if (put !== null) yield* tellLost(name, record.brought, put.put.lost);
+          if (put !== null) yield* tellLost(name, put.record, put.put.lost);
           return put !== null;
         }),
       );
@@ -2707,7 +2706,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         // Not written: they are in the record, and the next settle puts them down.
         if (put === null)
           yield* keepRecord(name, { ...(yield* recordOf(name)), mine: record.mine });
-        else yield* tellLost(name, record.brought, [...notes, ...put.put.lost]);
+        else yield* tellLost(name, put.record, put.put.lost, notes);
         const now = (yield* readFolder(folder))?.files ?? NO_FILES;
         const changed = [...new Set([...ours.keys(), ...now.keys()])].filter(
           (file) => ours.get(file) !== now.get(file),

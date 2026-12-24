@@ -4,7 +4,8 @@
  *
  * Pictures and fonts are no texts: their "text" here is the name git gives their contents.
  */
-import { designFileKind, THEME_FILE } from "@t3tools/shared/design/format";
+import type { DesignBy, DesignClash } from "@t3tools/contracts";
+import { designFileKind, MANIFEST_FILE, THEME_FILE } from "@t3tools/shared/design/format";
 import {
   applyOps,
   designOps,
@@ -307,6 +308,53 @@ export function takeSave(input: {
   return { project, held, logged, renamed };
 }
 
+/** An op of this Mate's own that found no place; `by`: the step that took its thing away, if any. */
+export interface LostHere {
+  readonly mine: Mine;
+  readonly op: Op;
+  readonly by?: { readonly seat: string; readonly clock: number };
+}
+
+/**
+ * What a person is told of their ops that found no place (law 7): the one named is whoever made
+ * the step that took the thing away, and nobody where no step took it; "deleted" (`removal`) only
+ * where one did, "could not be put in place" (`unplaced`) where none did; an undo refused because
+ * somebody built on it is a change since (`builtOn`). `handOf` says whose hand a step was, where known. This Mate's own placing of
+ * screens in design.json is its bookkeeping, nobody's work, and is not told.
+ */
+export const lostNotes = (
+  lost: ReadonlyArray<LostHere>,
+  handOf: (stamp: { readonly seat: string; readonly clock: number }) => DesignBy | undefined,
+  mate: DesignBy,
+  /** Undos not taken back because somebody built on what they would take: changed since, not lost. */
+  builtOn = false,
+): ReadonlyArray<DesignClash> =>
+  lost
+    .filter(({ mine }) => mine.by !== undefined || mine.step.file !== MANIFEST_FILE)
+    .map(({ mine, op, by }) => {
+      const who = by === undefined ? undefined : handOf(by);
+      return {
+        file: mine.step.file,
+        of:
+          op.op === "text" || op.op === "runs"
+            ? "words"
+            : op.op === "move" || op.op === "insert"
+              ? "place"
+              : op.op === "style" || op.op === "class" || op.op === "attr"
+                ? "look"
+                : "all",
+        label: "",
+        // Taken away by a step, said as deleted; else what it went to never stood here.
+        ...(builtOn
+          ? {}
+          : by === undefined
+            ? { unplaced: true as const }
+            : { removal: true as const }),
+        who: who === undefined ? [] : [who],
+        lost: [mine.by ?? mate],
+      };
+    });
+
 /** A step as every Mate knows it: by its seat, its counter and its file, never by fewer. */
 export const stepFileKey = (step: {
   readonly seat: string;
@@ -344,7 +392,7 @@ export function putTogether(input: {
   readonly mine: ReadonlyArray<Mine>;
   readonly theirs: ReadonlyArray<Theirs>;
   readonly dropped: ReadonlyArray<Theirs>;
-  readonly lost: ReadonlyArray<{ readonly mine: Mine; readonly op: Op }>;
+  readonly lost: ReadonlyArray<LostHere>;
   /** What the folds took away now, by file, with what was known of it before. */
   readonly gone: ReadonlyMap<string, GonePlaces>;
 } {
@@ -370,13 +418,15 @@ export function putTogether(input: {
   const same = (a: OpStep) => (b: OpStep) => stepFileKey(a) === stepFileKey(b);
   const ready: Array<Mine> = [];
   const mine: Array<Mine> = [];
-  const lost: Array<{ mine: Mine; op: Op }> = [];
+  const lost: Array<LostHere> = [];
   for (const one of input.mine) {
-    const missed = new Set(put.lost.filter(({ step }) => same(one.step)(step)).map(({ op }) => op));
-    for (const op of missed) lost.push({ mine: one, op });
-    const ops = one.step.ops.filter((op) => !missed.has(op));
+    const missed = put.lost.filter(({ step }) => same(one.step)(step));
+    for (const { op, by } of missed)
+      lost.push({ mine: one, op, ...(by === undefined ? {} : { by }) });
+    const gone = new Set(missed.map(({ op }) => op));
+    const ops = one.step.ops.filter((op) => !gone.has(op));
     if (ops.length === 0) continue;
-    const kept = missed.size === 0 ? one : { ...one, step: { ...one.step, ops } };
+    const kept = gone.size === 0 ? one : { ...one, step: { ...one.step, ops } };
     mine.push(kept);
     if (put.ready.some(same(one.step)) && !put.waiting.some(same(one.step))) ready.push(kept);
   }

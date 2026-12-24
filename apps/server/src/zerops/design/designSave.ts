@@ -9,7 +9,7 @@ import type {
   DesignSaved,
   DesignSitting,
 } from "@t3tools/contracts";
-import { DesignFileName, DesignOpStep } from "@t3tools/contracts";
+import { DesignBy as DesignByWire, DesignFileName, DesignOpStep } from "@t3tools/contracts";
 import { MANIFEST_FILE } from "@t3tools/shared/design/format";
 import type { OpStep } from "@t3tools/shared/design/ops";
 import * as Schema from "effect/Schema";
@@ -90,22 +90,45 @@ const IDS = "Design-Ids: ";
 const KEY = "Design-Key: ";
 const STEPS = "Design-Steps: ";
 
-const CarriedSteps = Schema.Array(Schema.Struct({ ...DesignOpStep.fields, file: DesignFileName }));
+const CarriedSteps = Schema.Array(
+  Schema.Struct({
+    ...DesignOpStep.fields,
+    file: DesignFileName,
+    /** Whose hand it was, where a person's. */
+    by: Schema.optionalKey(DesignByWire),
+  }),
+);
 const decodeCarried = Schema.decodeUnknownOption(Schema.fromJsonString(CarriedSteps));
 
+/** A step a save carries, with whose hand it was where a person's. */
+export interface CarriedStep {
+  readonly step: OpStep;
+  readonly by?: DesignBy | undefined;
+}
+
 /** A save's steps as one line: their JSON, gzipped, in base64url. */
-export const packSteps = (steps: ReadonlyArray<OpStep>): string =>
+export const packSteps = (steps: ReadonlyArray<CarriedStep>): string =>
   NodeZlib.gzipSync(
-    JSON.stringify(steps.map(({ seat, clock, file, ops }) => ({ seat, clock, file, ops }))),
+    JSON.stringify(
+      steps.map(({ step: { seat, clock, file, ops }, by }) => ({
+        seat,
+        clock,
+        file,
+        ops,
+        ...(by === undefined ? {} : { by }),
+      })),
+    ),
   ).toString("base64url");
 
 /** What {@link packSteps} wrote; null where it cannot be read as steps. */
-export const unpackSteps = (packed: string): ReadonlyArray<OpStep> | null => {
+export const unpackSteps = (packed: string): ReadonlyArray<CarriedStep> | null => {
   try {
     const read = decodeCarried(
       NodeZlib.gunzipSync(Buffer.from(packed, "base64url")).toString("utf8"),
     );
-    return read._tag === "Some" ? read.value : null;
+    return read._tag === "Some"
+      ? read.value.map(({ by, ...step }) => (by === undefined ? { step } : { step, by }))
+      : null;
   } catch {
     return null;
   }
