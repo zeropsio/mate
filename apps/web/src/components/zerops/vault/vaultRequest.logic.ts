@@ -332,8 +332,12 @@ const givenThere = (
 ): Extract<VaultAskState, { kind: "filled" }> | null =>
   vault.kind === "filled" && pending?.pressed !== "save" ? vault : null;
 
-/** Nobody saved it on the card: the Mate's server found the value there and closed the ask. */
-const foundThere = (record: VaultAskSource["record"]): boolean => record.answer?.there === true;
+/**
+ * The value was there before the ask, and the Mate's server closed it. A value written since is
+ * often this card's own Save, which the Mate can read in the vault before the browser tells it.
+ */
+const foundThere = (record: VaultAskSource["record"], vault: VaultAskState): boolean =>
+  record.answer?.there === true && !(vault.kind === "filled" && vault.since);
 
 /** The working line of a press under way, in the words of where the value goes. */
 function pressWorking(
@@ -455,7 +459,7 @@ export function vaultAskView(source: VaultAskSource): VaultAskView {
 
   if (record.state === "saved") {
     const unrestarted = record.answer?.notRestarted;
-    const found = foundThere(record);
+    const found = foundThere(record, vault);
     const fact = [
       `${found ? "Already in" : "In"} ${vaultName}${hidden}`,
       unrestarted === undefined ? null : `${unrestarted} didn't restart`,
@@ -552,7 +556,7 @@ function environmentAskView(
 
   if (record.state === "saved") {
     const unrestarted = record.answer?.notRestarted;
-    const found = foundThere(record);
+    const found = foundThere(record, vault);
     // Its chip already names the environment and whom the value reaches.
     const fact = [
       found ? "Already set · hidden" : "Saved · hidden",

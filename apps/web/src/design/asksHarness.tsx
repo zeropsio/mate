@@ -954,11 +954,6 @@ function Choose() {
               ? originNotBrought([{ repo: "shop", code: "origin_needs_admin" }], 1)
               : undefined
         }
-        protection={
-          state === "connected" || state === "untold"
-            ? "The default branch on GitHub is protected: nothing reaches it without Mate's approval."
-            : undefined
-        }
         visibility={CHOOSE_PRIVATE.has(state) || state === "keep-refused" ? "hidden" : "public"}
         reach={
           state === "private"

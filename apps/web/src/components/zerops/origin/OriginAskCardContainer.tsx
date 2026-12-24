@@ -27,7 +27,6 @@ import { githubName } from "@t3tools/client-runtime/zerops/repoState";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { hqOfferWords } from "@t3tools/client-runtime/zerops/hq";
 import { HQ_REMOTE_WRITE_VERB, type HqOfferState, hqOffer } from "@t3tools/shared/hqOffers";
-import { useRepoGovernance } from "~/zerops/useRepoGovernance";
 import { useGitTargetOperations } from "~/zerops/useGitTargetOperations";
 import { useHqAppDetail, useHqAppFailure } from "~/zerops/useHqAppDetail";
 import { useHqStructure, useOrgOffers } from "~/zerops/useHqOffers";
@@ -55,7 +54,6 @@ import {
   originSheetReturn,
 } from "./originAsk.logic";
 import { markOriginTrip } from "../github/githubTripPress";
-import { mirrorGateLine } from "../gitMirror.logic";
 import { failureWords } from "@t3tools/shared/failureWords";
 
 export function OriginAskCardContainer({
@@ -104,7 +102,6 @@ function AskCard({
   const location = useMateOfEnvironment(environmentId);
   const { application } = useMateRow(location?.projectId ?? mate?.projectId);
   const appId = application?.id ?? null;
-  const rules = useRepoGovernance(appId);
   const detail = useHqAppDetail(appId);
   const repos = detail.live ? detail.repos : undefined;
   const bringing = useMemo(
@@ -229,7 +226,6 @@ function AskCard({
     answered.current = true;
     tellDue(due);
   }, [due, tellDue, watching]);
-  const holderEntry = repos?.find((entry) => entry.name === holding);
   return (
     <OriginAskCard
       member={!watching && offer.kind === "refused"}
@@ -283,7 +279,6 @@ function AskCard({
               onCheckAgain: () => {
                 github.again();
                 reach.again();
-                rules.again();
                 failure?.again();
               },
               onOpenAutomation: () => void navigate({ to: "/settings/automation" }),
@@ -324,7 +319,6 @@ function AskCard({
           ? undefined
           : { words: untold.words, onAgain: () => tellDue(untold.outcome) }
       }
-      protection={mirrorGateLine(holderEntry?.remote, rules.of[holding], null)}
       onSheet={setSheetOpen}
       settings={appId ?? undefined}
       state={originAskState({

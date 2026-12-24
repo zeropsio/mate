@@ -182,7 +182,7 @@ export function OriginGithubSheet({
     if (inMate) void keep();
     else if (ready !== null) void mount(ready.repository, ready.appId);
   });
-  // HQ mounts it: the card folds to where its code is kept and main's protection, so the sheet goes.
+  // HQ mounts it: the card folds to where its code is kept, so the sheet goes.
   const mounted = step.kind === "mounted";
   useEffect(() => {
     if (mounted) onClose();

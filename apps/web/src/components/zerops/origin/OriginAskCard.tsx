@@ -66,8 +66,6 @@ export interface OriginAskCardProps {
   readonly untold?: { readonly words: string; readonly onAgain: () => void } | undefined;
   /** Why HQ did not bring the code into Mate (`originNotBrought`): the card's answers choose again. */
   readonly notBrought?: string | undefined;
-  /** Whether GitHub lets only what Mate approved reach main (`mirrorGateLine`), under the folded line. */
-  readonly protection?: string | undefined;
 }
 
 export function OriginAskCard({
@@ -84,7 +82,6 @@ export function OriginAskCard({
   settings,
   untold,
   notBrought,
-  protection,
 }: OriginAskCardProps) {
   // Open on the way back from HQ's trip to GitHub, which left from this card's sheet, with what
   // GitHub answered; the address is cleaned of the return as it is read.
@@ -267,13 +264,6 @@ export function OriginAskCard({
             <Text data-origin-stop={step?.kind} render={<p />} variant="description">
               {stops.cause}
               {stops.next === undefined ? "" : ` ${stops.next}`}
-            </Text>
-          )}
-          {kept === null ||
-          protection === undefined ||
-          !kept.startsWith("Kept on GitHub") ? null : (
-            <Text data-origin-protection="" render={<p />} variant="description">
-              {protection}
             </Text>
           )}
           {untold === undefined ? null : (

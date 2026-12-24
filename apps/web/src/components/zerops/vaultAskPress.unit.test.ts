@@ -113,11 +113,12 @@ it("MN-SHARED-THERE: A service's ask in a stage or production is met by a Shared
   expect(vaultAskState(shared, ask())).toMatchObject({ kind: "open", held: null });
 });
 
-// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | record.answer?.there === true; → record.answer?.by.kind === "engine";
-it("MN-FOUND-THERE: A card the Mate's server closed because the value is there says it was set already, where a person's answer says who saved it; breaks: a card says somebody saved a value nobody gave there", () => {
-  const closed = (asked: VaultAsk, by: "there" | "engine" | "person") => {
+// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | vault.kind === "filled" && vault.since → false
+it("MN-FOUND-THERE: A card the Mate's server closed because the value is there says it was set already, where a person's answer says who saved it, and a value written since the ask reads as saved; breaks: the person presses Save and the card answers that the value was already there", () => {
+  const closed = (asked: VaultAsk, by: "there" | "engine" | "person", since = false) => {
     const { state } = vaultAskView({
       ...source(asked, null, false),
+      vault: { ...written, since } as VaultAskState,
       record: {
         state: "saved",
         answer: {
@@ -137,6 +138,10 @@ it("MN-FOUND-THERE: A card the Mate's server closed because the value is there s
   expect(closed(ask(), "there")).toEqual([
     "Already in zcp's vault · hidden · 12:00",
     "Wren hears: TEST_PASSWORD is already set for zcp",
+  ]);
+  expect(closed(ask(), "there", true)).toEqual([
+    "In zcp's vault · hidden · 12:00",
+    "Wren hears: TEST_PASSWORD is saved for zcp",
   ]);
   // A value the agent stored from the chat is the engine's record too, and is saved, not found.
   expect(closed(PRODUCTION, "engine")).not.toEqual(closed(PRODUCTION, "there"));
