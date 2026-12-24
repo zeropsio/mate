@@ -49,6 +49,7 @@ import { useZeropsSessionOptional } from "../ZeropsSessionProvider";
 import { useHqPersonNames, usePersonNames } from "../useZeropsMateOwners";
 import { useEnvironmentProjectRef } from "../useZeropsFeeds";
 import { drawnNames } from "./designRoom";
+import { accountUnsentSteps } from "./unsentSteps";
 
 const designLists = Atom.family((environmentId: string) =>
   mateFeedAtom({ family: "mateDesigns", environmentId, input: {} }),
@@ -125,6 +126,11 @@ export interface DesignRead {
    * its edits as steps beside the text. Absent or null: an older Mate, which takes texts alone.
    */
   readonly order?: MateDesignRead["order"];
+  /**
+   * Where the person's steps wait in this browser until the Mate holds them, and the mark a canvas
+   * stamps them with. Absent: nothing is kept, and a canvas takes a mark of its own.
+   */
+  readonly unsent?: typeof accountUnsentSteps;
   readonly putAsset: (file: File) => Promise<string>;
   /**
    * A font put in the design: its file's name there, and what the file says of itself where the
@@ -566,6 +572,7 @@ export function useDesign(
       state: read.state,
       gone,
       order: read.order,
+      unsent: accountUnsentSteps,
       files,
       assets,
       clashes,

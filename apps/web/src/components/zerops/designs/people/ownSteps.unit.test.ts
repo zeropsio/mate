@@ -4,6 +4,7 @@ import { designMates, type DesignMate } from "@t3tools/client-runtime/data/fixtu
 import { readScreen } from "@t3tools/shared/design/tree";
 
 import { closeAccountLifetime, openAccountLifetime } from "~/zerops/accountLifetime";
+import { accountUnsentSteps } from "~/zerops/designs/unsentSteps";
 
 import { createDesignSession, type DesignSessionStore } from "../designSession";
 import type { DesignSource } from "../source";
@@ -48,6 +49,7 @@ function canvas(mate: DesignMate, lost = false) {
     mayEdit: true,
     hands: [],
     order: { seat: mate.seat, clock: mate.clock() },
+    unsent: accountUnsentSteps,
     write: (edits) =>
       away
         ? Promise.resolve({ kind: "failed", message: "Not reachable.", again: true })
@@ -196,6 +198,7 @@ it("PPL-UPDATING: A page Ben puts on the canvas while his Mate updates and refus
     mayEdit: true,
     hands: [],
     order: { seat: juno.seat, clock: juno.clock() },
+    unsent: accountUnsentSteps,
     write: (edits) =>
       updating
         ? Promise.resolve({

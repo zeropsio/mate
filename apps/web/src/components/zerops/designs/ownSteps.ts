@@ -3,6 +3,7 @@
  * shown here is put together from, and the page that makes, by the same fold every Mate makes
  * (`fileNow`), so the canvas and the Mate cannot differ. Pure.
  */
+import type { DesignStamp } from "@t3tools/contracts";
 import { designFileKind } from "@t3tools/shared/design/format";
 import type { NodeId, ScreenTree } from "@t3tools/shared/design/model";
 import { elementOrder } from "@t3tools/shared/design/tree";
@@ -19,13 +20,7 @@ import {
   type OpStep,
 } from "@t3tools/shared/design/ops";
 
-/** A step's place in every Mate's order: its seat and its counter. */
-export interface Stamp {
-  readonly seat: string;
-  readonly clock: number;
-}
-
-export const stampKey = (stamp: Stamp): string => `${stamp.seat}:${String(stamp.clock)}`;
+export const stampKey = (stamp: DesignStamp): string => `${stamp.seat}:${String(stamp.clock)}`;
 
 /** Whether a file's elements are named by ids: a page's and a component's. */
 export const hasIds = (file: string): boolean => {
@@ -61,7 +56,7 @@ export function idsOfFile(
 }
 
 /** The ops a step names as taken back. */
-const undoneBy = (step: OpStep): ReadonlyArray<Stamp> =>
+const undoneBy = (step: OpStep): ReadonlyArray<DesignStamp> =>
   step.ops.flatMap((op) => (op.op === "undo" ? [op.of] : []));
 
 /**

@@ -28,7 +28,7 @@ const freed = new Set<string>();
  * stamps with it, and a mark nobody holds is a gone canvas's, whose unsent steps another canvas
  * of the person's sends.
  */
-export function claimMark(): { readonly mark: string; readonly release: () => void } {
+function claimMark(): { readonly mark: string; readonly release: () => void } {
   let mark: string;
   do mark = Math.random().toString(36).slice(2, 10).padEnd(8, "0");
   while (held.has(mark));
@@ -79,7 +79,12 @@ const seatOfKey = (stored: string, key: UnsentKey): string | null => {
 /** One seat's kept steps, read and written through the account's own storage. */
 const shelfOf = (stored: string) => storedValue(stored, KeptSteps, []);
 
+/**
+ * What a canvas keeps of a person's unsent steps, under the signed-in account, and the mark it
+ * stamps them with: handed to the canvas by the design's read (`DesignRead.unsent`).
+ */
 export const accountUnsentSteps = {
+  claimMark,
   /**
    * The steps kept of this design that no open canvas answers for: those of a page closed (a
    * reload too) before its Mate took them, of any seat of this Mate's.

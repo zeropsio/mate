@@ -16,6 +16,7 @@ import { createStore, useStore, type StoreApi } from "zustand";
 import { twinsOf, withTwinWords } from "./canvas/twins";
 import { useShallow } from "zustand/react/shallow";
 
+import type { DesignStamp } from "@t3tools/contracts";
 import type {
   AppliedEdit,
   Box,
@@ -102,7 +103,6 @@ import { whoWrote } from "./people/whoWrote";
 import type { DesignEdit, DesignHand, DesignLibrary, DesignSource } from "./source";
 import type { Piece } from "./stage/closePiece";
 import type { RoomView } from "~/zerops/designs/designRoom";
-import { accountUnsentSteps, claimMark } from "~/zerops/designs/unsentSteps";
 
 import {
   foldFile,
@@ -113,7 +113,6 @@ import {
   setsValuesOnly,
   stampKey,
   stepsToFold,
-  type Stamp,
 } from "./ownSteps";
 
 // ── Shape ──────────────────────────────────────────────────────────────────────────────────────
@@ -380,7 +379,7 @@ export interface DesignChange {
    * The person's own change as this canvas's steps (SAVES-OPS.md): what an undo of it names.
    * Absent for anybody else's, which no undo here takes back.
    */
-  readonly steps?: ReadonlyArray<Stamp>;
+  readonly steps?: ReadonlyArray<DesignStamp>;
 }
 
 export interface DesignNotice {
@@ -1208,7 +1207,7 @@ export function createDesignSession(
   /** The steps a closed tab left of this design are put on once, when its Mate first speaks. */
   let adopted = false;
   /** This canvas's own mark, the end of its seat: claimed at its first step, let go as it goes. */
-  let mark: ReturnType<typeof claimMark> | null = null;
+  let mark: ReturnType<NonNullable<DesignSource["unsent"]>["claimMark"]> | null = null;
   let writing = false;
   let changeId = 0;
   let noticeId = 0;
@@ -1605,9 +1604,12 @@ export function createDesignSession(
     };
 
     /** The person's next step's stamp: their seat at this Mate, one past every counter seen. */
-    const stampNow = (): Stamp => {
+    const stampNow = (): DesignStamp => {
       clockSeen = Math.max(clockSeen, latest.order?.clock ?? 0) + 1;
-      mark ??= claimMark();
+      mark ??= latest.unsent?.claimMark() ?? {
+        mark: Math.random().toString(36).slice(2, 10),
+        release: () => {},
+      };
       return { seat: `${latest.order?.seat ?? "here"}.${mark.mark}`, clock: clockSeen };
     };
 
@@ -1616,9 +1618,8 @@ export function createDesignSession(
      * cannot is said once, and the person goes on.
      */
     const keepUnsent = () => {
-      const { order } = latest;
-      const unsent = accountUnsentSteps;
-      if (order === undefined || order === null) return;
+      const { order, unsent } = latest;
+      if (unsent === undefined || order === undefined || order === null) return;
       const bySeat = new Map<string, OpStep[]>();
       for (const { step } of pending)
         bySeat.set(step.seat, [...(bySeat.get(step.seat) ?? []), step]);
@@ -1645,9 +1646,8 @@ export function createDesignSession(
      * Mate took it (this one before a reload too) is put on what the Mate shows, and sent again.
      */
     const adopt = () => {
-      const { order } = latest;
-      const unsent = accountUnsentSteps;
-      if (adopted || order === undefined || order === null) return;
+      const { order, unsent } = latest;
+      if (adopted || unsent === undefined || order === undefined || order === null) return;
       adopted = true;
       void unsent.load({ seat: order.seat, path: latest.path }).then((steps) => {
         const known = new Set(pending.map(({ step }) => stampKey(step)));
@@ -2337,7 +2337,7 @@ export function createDesignSession(
     };
 
     /** A step of the person's by its stamp: unsent, or taken and kept for an undo. */
-    const stepOf = (stamp: Stamp): OpStep | undefined =>
+    const stepOf = (stamp: DesignStamp): OpStep | undefined =>
       kept.get(stampKey(stamp)) ??
       pending.find(({ step }) => step.seat === stamp.seat && step.clock === stamp.clock)?.step;
 
