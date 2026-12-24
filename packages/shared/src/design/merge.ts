@@ -159,7 +159,7 @@ function joinClasses(base: string, ours: string, theirs: string) {
   const names = (value: string) => value.split(/\s+/u).filter((name) => name !== "");
   const [before, mine, saved] = [names(base), names(ours), names(theirs)];
   const gone = before.filter((name) => !mine.includes(name));
-  const lost = before.filter((name) => !saved.includes(name));
+  const lost = new Set(before.filter((name) => !saved.includes(name)));
   const added = mine.filter((name) => !before.includes(name) && !saved.includes(name));
   const theirAdded = saved.filter((name) => !before.includes(name) && !mine.includes(name));
   // Both put another value where one stood: theirs stands.
@@ -167,7 +167,7 @@ function joinClasses(base: string, ours: string, theirs: string) {
     theirAdded.some(
       (other) =>
         familyOf(other) === familyOf(name) &&
-        gone.some((old) => familyOf(old) === familyOf(name) && lost.includes(old)),
+        gone.some((old) => familyOf(old) === familyOf(name) && lost.has(old)),
     ),
   );
   const value = [
@@ -508,9 +508,18 @@ export function mergePage(
         }
       }
     const keys = lead.map(({ key }) => key).filter((key) => texts.has(key));
-    /** What the leading side added, by its text: the other adding the very same thing is it, once. */
+    /**
+     * What the leading side added or made other, by its text: the other adding the very same thing
+     * is it, once. One side's removal and addition side by side can read as one element changed.
+     */
     const isNew = (key: string) => /^[ot]:/u.test(key);
-    const added = keys.filter(isNew).map((key) => texts.get(key)!.trim());
+    const madeHere = (key: string) => {
+      const was = base.tree.nodes.get(key);
+      return (
+        isNew(key) || (was !== undefined && texts.get(key)!.trim() !== cut(baseText, was.range))
+      );
+    };
+    const added = keys.filter(madeHere).map((key) => texts.get(key)!.trim());
     let after = -1;
     for (const { key } of rest) {
       const at = keys.indexOf(key);

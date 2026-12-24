@@ -57,15 +57,22 @@ export function ownWork() {
         return null;
       }
       files.set(file, { ...held, without });
+      // The person's work made again on the file as it now stands, which leads: what only comes
+      // back in another order or put together with theirs stands there already, and is no loss.
+      const again = joinFile(file, held.without, before!, after!);
+      // With the person's own word where both changed one thing: what bringing it back writes.
       const kept = joinFile(file, held.without, after!, before!);
-      if (kept === null) return null;
-      const { text: mine, met } = kept;
+      if (again === null || kept === null) return null;
+      // What both changed, each their own way, named as a removal where theirs took it away.
+      const { met } = kept;
       // Put together again a file can differ in its spaces alone: only what a person would name counts.
       const was =
         met.length > 0 || designFileKind(file) === "manifest"
           ? null
-          : changeWords(new Map([[file, after!]]), new Map([[file, mine]]), [file]);
-      return met.length > 0 || was !== null ? { file, theirs: after!, mine, met, was } : null;
+          : changeWords(new Map([[file, after!]]), new Map([[file, again.text]]), [file]);
+      return met.length > 0 || was !== null
+        ? { file, theirs: after!, mine: kept.text, met, was }
+        : null;
     },
   };
 }
