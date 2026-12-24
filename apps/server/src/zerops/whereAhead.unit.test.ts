@@ -31,7 +31,7 @@ const scene = Effect.gen(function* () {
 
 // witness: apps/server/src/zerops/whereAhead.ts | if (held !== null) return held; → if (held !== null) return yield* now(leases);
 it.effect(
-  "WA-WRITTEN: A message sent after its person began to write goes with where the work stands at once, and one sent while that is still read waits only for the rest; breaks: every message waits up to two seconds before its agent hears it",
+  "RH-AHEAD: A message sent after its person began to write goes with where the work stands at once, and one sent while that is still read waits only for the rest; breaks: every message waits up to two seconds before its agent hears it",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -48,7 +48,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/whereAhead.ts | at - kept.at <= WHERE_AHEAD_MS → true
 it.effect(
-  "WA-STALE: What was read while writing serves one message, of the same work, within half a minute; every other one reads its own; breaks: an agent starts on where the work stood before its own last turn, or minutes ago",
+  "RH-AHEADSTALE: What was read while writing serves one message, of the same work, within half a minute; every other one reads its own; breaks: an agent starts on where the work stood before its own last turn, or minutes ago",
   () =>
     Effect.scoped(
       Effect.gen(function* () {

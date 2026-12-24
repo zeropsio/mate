@@ -22,7 +22,7 @@ where a test sentence names that row, and updates the row in the same commit.
 - What a message needs before its agent hears it is made ready as the person writes. Where the work
   stands is read then, and read again while they write: the message takes a read of the last half
   minute, which says when it was made, and any other message reads its own. _Why:_ zcp's read takes
-  half a second to two seconds, and every message waited for it. _Held by:_ WA-WRITTEN, WA-STALE
+  half a second to two seconds, and every message waited for it. _Held by:_ RH-AHEAD, RH-AHEADSTALE
 - After a pause or a restart the Mate's agent starts as the person begins to write, not once they
   send, so its answer begins as soon as in a conversation just left. Nothing shows the start. A
   start no message came to ends after five minutes; writing on keeps it. It resumes the
