@@ -1872,7 +1872,7 @@ export const layer = (
       // The open asks for a value, checked when what they depend on moved and as a person opens one.
       const valuesMoved = yield* Queue.sliding<void>(1);
       if (engine.valueAsks !== undefined) {
-        const checkValues = yield* makeAskedValues({
+        const checkValues = makeAskedValues({
           asks: engine.valueAsks,
           held: cli.askHeld,
           deliver: engine.deliver,

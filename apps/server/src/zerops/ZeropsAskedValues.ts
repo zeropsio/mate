@@ -16,7 +16,6 @@
 import { CommandId, type ConversationId, type Principal, type RequestId } from "@t3tools/contracts";
 import type { HqRun } from "@t3tools/shared/hqChanges";
 import * as Effect from "effect/Effect";
-import * as Semaphore from "effect/Semaphore";
 
 import type { AskedValue } from "./ZeropsCli.ts";
 
@@ -40,35 +39,31 @@ export interface AskedValuesDeps {
   ) => Effect.Effect<unknown, { readonly message: string }>;
 }
 
-export const makeAskedValues = (deps: AskedValuesDeps) =>
-  Effect.gen(function* () {
-    // One check at a time: two at once would ask zcp the same twice.
-    const one = yield* Semaphore.make(1);
-    return (only?: ConversationId): Effect.Effect<void> =>
-      one.withPermits(1)(
-        Effect.gen(function* () {
-          for (const { conversationId, requestId, ...value } of yield* deps.asks(only)) {
-            if ((yield* deps.held(value)) !== true) continue;
-            yield* deps
-              .deliver(
+/** Run one at a time by its caller, so zcp is not asked the same twice at once. */
+export const makeAskedValues =
+  (deps: AskedValuesDeps) =>
+  (only?: ConversationId): Effect.Effect<void> =>
+    Effect.gen(function* () {
+      for (const { conversationId, requestId, ...value } of yield* deps.asks(only)) {
+        if ((yield* deps.held(value)) !== true) continue;
+        yield* deps
+          .deliver(
+            conversationId,
+            { _tag: "ValueHeldTold", requestId },
+            CommandId.make(`value-held:${requestId}`),
+            { kind: "engine" },
+          )
+          .pipe(
+            Effect.catch((error) =>
+              Effect.logWarning("zerops asks: a value that is there did not close its ask", {
                 conversationId,
-                { _tag: "ValueHeldTold", requestId },
-                CommandId.make(`value-held:${requestId}`),
-                { kind: "engine" },
-              )
-              .pipe(
-                Effect.catch((error) =>
-                  Effect.logWarning("zerops asks: a value that is there did not close its ask", {
-                    conversationId,
-                    requestId,
-                    message: error.message,
-                  }),
-                ),
-              );
-          }
-        }),
-      );
-  });
+                requestId,
+                message: error.message,
+              }),
+            ),
+          );
+      }
+    });
 
 /**
  * What main's services run, for telling that one moved: its commit, and whether it is building. A

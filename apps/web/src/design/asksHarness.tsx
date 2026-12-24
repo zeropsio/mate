@@ -491,7 +491,7 @@ function elsewhereSource(
       state === "done"
         ? { state: "saved", answer: ADA }
         : state === "found"
-          ? { state: "saved", answer: { ...ADA, by: { kind: "engine" } } }
+          ? { state: "saved", answer: { ...ADA, by: { kind: "engine" }, there: true } }
           : state === "notNow"
             ? { state: "declined", answer: ADA }
             : { state: "open", answer: null },

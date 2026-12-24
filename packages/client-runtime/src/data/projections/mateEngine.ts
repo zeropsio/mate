@@ -952,10 +952,14 @@ export interface VaultAskActivityPayload {
   /** A random secret's recipe: the card makes the value in the person's browser. */
   readonly generate?: string;
   readonly state: "open" | "saved" | "declined" | "closed";
-  /** Who answered and when; `notRestarted`, a saved secret's service that did not restart. */
+  /**
+   * Who answered and when; `there`, closed because zcp read the value as there, by no answer;
+   * `notRestarted`, a saved secret's service that did not restart.
+   */
   readonly answer: {
     readonly by: Principal;
     readonly at: number;
+    readonly there?: true;
     readonly notRestarted?: string;
   } | null;
 }
@@ -968,6 +972,8 @@ const VAULT_ASK_STATES: Readonly<Record<string, VaultAskActivityPayload["state"]
 
 /** The service the engine's record of a saved value says did not restart ("…; app didn't restart"). */
 const NOT_RESTARTED = /; (.+) didn't restart$/u;
+/** The engine's record of an ask closed because its value was there (`valueHeldTold`). */
+const FOUND_THERE = "Already in ";
 
 function vaultAskActivity(
   request: Request,
@@ -996,6 +1002,9 @@ function vaultAskActivity(
         : {
             by: request.answer.by,
             at: request.answer.at,
+            ...(request.answer.summary?.startsWith(FOUND_THERE) === true
+              ? { there: true as const }
+              : {}),
             ...(notRestarted === undefined ? {} : { notRestarted }),
           },
   };

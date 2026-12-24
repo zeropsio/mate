@@ -39,7 +39,7 @@ it.effect(
             ? Effect.fail({ message: "unrecorded" })
             : Effect.sync(() => void told.push(`${commandId} ${command._tag}`)),
       };
-      const check = yield* makeAskedValues(deps);
+      const check = makeAskedValues(deps);
       yield* check();
       assert.deepStrictEqual(told, ["value-held:b/2 ValueHeldTold"]);
       assert.deepStrictEqual(asked[0], { key: "THERE", environment: "p-stage" });

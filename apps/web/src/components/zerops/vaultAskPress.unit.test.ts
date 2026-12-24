@@ -100,27 +100,33 @@ it("MN-ALREADY-THERE: A stage or production that holds the key already, whenever
   expect(vaultAskView({ ...source(ask(), null, false), vault: own }).main?.does).toBe("save");
 });
 
-// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | record.answer?.by.kind === "engine" → record.answer?.by.kind === "unknown"
+// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | record.answer?.there === true; → record.answer?.by.kind === "engine";
 it("MN-FOUND-THERE: A card the Mate's server closed because the value is there says it was set already, where a person's answer says who saved it; breaks: a card says somebody saved a value nobody gave there", () => {
-  const closed = (asked: VaultAsk, by: "engine" | "person") => {
+  const closed = (asked: VaultAsk, by: "there" | "engine" | "person") => {
     const { state } = vaultAskView({
       ...source(asked, null, false),
       record: {
         state: "saved",
-        answer: { by: by === "engine" ? { kind: by } : { kind: by, subject: "ada" }, at: 1 },
+        answer: {
+          by: by === "person" ? { kind: by, subject: "ada" } : { kind: "engine" },
+          at: 1,
+          ...(by === "there" ? { there: true as const } : {}),
+        },
       },
       nameOf: () => "Ada",
     });
     return state.kind === "done" ? [state.words, state.told] : state.kind;
   };
-  expect(closed(PRODUCTION, "engine")).toEqual([
+  expect(closed(PRODUCTION, "there")).toEqual([
     "Already set · hidden · 12:00",
     "Wren hears: TEST_PASSWORD is already set in Production",
   ]);
-  expect(closed(ask(), "engine")).toEqual([
+  expect(closed(ask(), "there")).toEqual([
     "Already in zcp's vault · hidden · 12:00",
     "Wren hears: TEST_PASSWORD is already set for zcp",
   ]);
+  // A value the agent stored from the chat is the engine's record too, and is saved, not found.
+  expect(closed(PRODUCTION, "engine")).not.toEqual(closed(PRODUCTION, "there"));
   expect(closed(PRODUCTION, "person")).toEqual([
     "Saved · hidden · Ada, 12:00",
     "Wren hears: TEST_PASSWORD is saved in Production",

@@ -377,11 +377,11 @@ export const vaultAnswerWords = (
   `Secret request for ${ask.key}: ${outcome === "saved" ? `saved to ${vaultPlace(ask)}${restartWords(restarts)}` : "declined"}.`;
 
 /**
- * The agent's line on an asked value that is there without the person's answer: where, and when
- * what runs reads it. Never a value.
+ * The agent's line on an asked value zcp reads as there: where, and when what runs reads it. Who set
+ * it is not known here: the card's own Save writes it before its restarts end. Never a value.
  */
 const valueHeldWords = (ask: Pick<VaultAsk, "key" | "scope">, place: string): string =>
-  `Secret request for ${ask.key}: already set in ${place}${ask.scope.kind === "service" ? " (its vault or its zerops.yaml)" : ""}, not by this request, so it closed; what runs reads it from its next restart or deploy.`;
+  `Secret request for ${ask.key}: already set in ${place}${ask.scope.kind === "service" ? " (its vault or its zerops.yaml)" : ""}, so it closed. What runs reads it from its next restart or deploy; a restart may be under way, so look before you ask for one or start one.`;
 
 /**
  * The agent's line on an origin it asked for: where the person keeps the code, in the words zcp's
@@ -529,7 +529,8 @@ export const originToldSettled = (
 
 /**
  * zcp's tell of a declined value settled: the agent hears the decline now, and when zcp did not
- * take it, that its own delete of the request is what ends it.
+ * take it, that a Draft may still name the value as waited for. Nothing to delete: only zcp knows
+ * whether the variable holds a living value.
  */
 export const valueDeclinedSettled = (
   b: StepBuilder,
@@ -544,7 +545,7 @@ export const valueDeclinedSettled = (
       ? wake
       : {
           ...wake,
-          text: `${wake.text} Mate could not tell zcp so (${missed}): before you hand over a Draft, remove the request with zerops_env action="delete" for that variable in the vault you asked for.`,
+          text: `${wake.text} Mate could not tell zcp so (${missed}): a hand-over may still name this value as waited for; leave the variable as it is and say so to the person.`,
         },
   );
 };
@@ -956,22 +957,15 @@ const restartsEndWords = (code: string): string => {
  * would: saved, with the services restarted, those stopped, and the one the restarts stopped at
  * with the ones left. An ask answered already, none, another project's secret, keys that do not
  * hold the ask's, or restarts HQ ended finding nothing written (`not_written`: the person saved
- * nothing, so the ask stays open) are left as they are.
+ * nothing, so the ask stays open) are left as they are. An ask closed while they ran (zcp read the
+ * value as there) has no card to say it, so the agent alone hears of a service that did not restart.
  */
 export const vaultRestartedTold = (
   b: StepBuilder,
   told: Extract<Command, { _tag: "VaultRestartedTold" }>,
 ): void => {
   const request = b.state.requests[told.requestId];
-  if (request === undefined || told.failed?.code === "not_written") return;
-  const ask = request.vault ?? request.secret;
-  if (ask === undefined || !told.keys.includes(ask.key)) return;
-  if (
-    request.secret === undefined
-      ? !told.ownProject
-      : told.projectId !== request.secret.environment.projectId
-  )
-    return;
+  if (told.failed?.code === "not_written") return;
   const named = (id: string) => (told.names[id] ?? id).slice(0, HOSTNAME_MAX);
   const failed = told.failed;
   const others = failed === null ? [] : failed.left.filter((id) => id !== failed.serviceId);
@@ -986,6 +980,25 @@ export const vaultRestartedTold = (
               RESTART_REASON_MAX,
             ),
         };
+  if (request === undefined) {
+    if (notRestarted === undefined) return;
+    armHeldWake(b, {
+      wakeId: deriveWakeId(b.state.conversationId, VAULT_RESTART_WAKE, told.requestId),
+      kind: VAULT_RESTART_WAKE,
+      principal: b.envelope.principal,
+      joins: null,
+      text: `${told.keys.join(", ")} is saved, but ${notRestarted.hostname} didn't restart: ${notRestarted.reason}.`,
+    });
+    return;
+  }
+  const ask = request.vault ?? request.secret;
+  if (ask === undefined || !told.keys.includes(ask.key)) return;
+  if (
+    request.secret === undefined
+      ? !told.ownProject
+      : told.projectId !== request.secret.environment.projectId
+  )
+    return;
   const restarts: SavedRestarts = {
     ...(told.restarted.length === 0
       ? {}
@@ -1017,6 +1030,8 @@ export const vaultRestartedTold = (
 
 /** The wake that tells the agent how a value it asked for ended. */
 const VAULT_ANSWER_WAKE = "vault-answer";
+/** The wake that tells the agent a saved value's service did not restart, its ask closed before. */
+const VAULT_RESTART_WAKE = "vault-restart";
 /** The wake that tells the agent how an origin it asked for ended. */
 export const ORIGIN_ANSWER_WAKE = "origin-answer";
 /** The wake that tells the agent how a repository it asked to connect to GitHub ended. */

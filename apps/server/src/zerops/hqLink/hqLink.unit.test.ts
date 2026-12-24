@@ -2283,7 +2283,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | const valuesMoved = options.valuesMoved ?? Effect.void; → const valuesMoved = Effect.void;
 it.effect(
-  "HL-VALUESMOVED: A merge and a Stage's target HQ delivers each say people's values may have moved, once named in state.json, and are acknowledged as before; breaks: a card asks on for a secret the merge already carried to Stage",
+  "HL-VALUESMOVED: A merge and a Stage's target HQ delivers each say people's values may have moved, once named in state.json, and are acknowledged as before; breaks: a card asks on for a value a merge or a Stage's update brought, until somebody opens the conversation",
   () =>
     Effect.scoped(
       Effect.gen(function* () {

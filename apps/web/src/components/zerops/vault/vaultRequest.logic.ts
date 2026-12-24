@@ -327,8 +327,7 @@ const givenThere = (
   vault.kind === "filled" && pending?.pressed !== "save" ? vault : null;
 
 /** Nobody saved it on the card: the Mate's server found the value there and closed the ask. */
-const foundThere = (record: VaultAskSource["record"]): boolean =>
-  record.answer?.by.kind === "engine";
+const foundThere = (record: VaultAskSource["record"]): boolean => record.answer?.there === true;
 
 /** The working line of a press under way, in the words of where the value goes. */
 function pressWorking(

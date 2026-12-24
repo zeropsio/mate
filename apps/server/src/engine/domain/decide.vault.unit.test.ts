@@ -160,8 +160,8 @@ it("ED26: A value the person declined closes its ask declined, keeping who and w
   });
 });
 
-// witness: apps/server/src/engine/domain/decide.asks.ts | Mate could not tell zcp so (${missed}): before you hand over → Before you hand over
-it("ED-VALUEDECLINED: a declined value is told to zcp with its key, its vault and when, and the agent is woken only once zcp's answer is in, saying so when zcp did not take it; a stage's or a saved value tells zcp nothing; breaks: a Draft waits on a value the person declined, or the agent acts before zcp knows", () => {
+// witness: apps/server/src/engine/domain/decide.asks.ts | leave the variable as it is and say so to the person.` → remove it with zerops_env action="delete".`
+it("ED-VALUEDECLINED: a declined value is told to zcp with its key, its vault and when, and the agent is woken only once zcp's answer is in, saying so when zcp did not take it; a stage's or a saved value tells zcp nothing; breaks: a Draft waits on a value the person declined, or the agent deletes a living value it was told to forget", () => {
   const declined = play([...running, asked(apiOwn), turnEnded(1), answer({ outcome: "declined" })]);
   if (declined.last._tag === "Reject") throw new Error("the decline was refused");
   expect(declined.last.step.effects.map(({ kind, payload }) => ({ kind, payload }))).toContainEqual(
@@ -178,9 +178,10 @@ it("ED-VALUEDECLINED: a declined value is told to zcp with its key, its vault an
   expect(words(toldZcp({ outcome: "told", declined: true }))).toEqual([
     vaultAnswerWords(stripe, "declined"),
   ]);
-  expect(words(toldZcp({ outcome: "failed", reason: "no such verb" }))[0]).toContain(
-    'Mate could not tell zcp so (no such verb): before you hand over a Draft, remove the request with zerops_env action="delete"',
-  );
+  const [missed] = words(toldZcp({ outcome: "failed", reason: "no such verb" }));
+  expect(missed).toContain("Mate could not tell zcp so (no such verb)");
+  expect(missed).toContain("leave the variable as it is");
+  expect(missed).not.toContain("delete");
   for (const [ask, given] of [
     [stripe, { outcome: "saved" }],
     [stageSecret, { outcome: "declined" }],
@@ -296,6 +297,24 @@ it("ED29: The agent storing the key it asked the person for, in the vault it ask
   staysOpen(apiOwn, stored(["STRIPE_SECRET_KEY"], { kind: "service", hostname: "web" }));
 });
 
+// witness: apps/server/src/engine/domain/decide.asks.ts | if (notRestarted === undefined) return; → return;
+it("ED-RESTARTAFTERHELD: a value zcp read as there while the save's restarts still ran closes its ask, and a service HQ then says did not restart is told to the agent, once; restarts that went well say nothing more; breaks: a person's save fails to restart the app and nobody hears it", () => {
+  const texts = (...steps: ReadonlyArray<Command>) =>
+    of(
+      play([...afterTurn, { _tag: "ValueHeldTold", requestId: requestId(r(1), 1) }, ...steps]).log,
+      "WakeArmed",
+    ).flatMap(({ text }) => (text === null ? [] : [text]));
+  const failed = restartedTold({
+    restarted: [],
+    stopped: [],
+    failed: { serviceId: "s-api", code: "token_expired", left: ["s-api"] },
+  });
+  expect(texts(restartedTold())).toHaveLength(1);
+  expect(texts(failed)[1]).toBe(
+    "STRIPE_SECRET_KEY is saved, but api didn't restart: the person's Zerops sign-in ended before it.",
+  );
+});
+
 const restartedTold = (
   over: Partial<Extract<Command, { _tag: "VaultRestartedTold" }>> = {},
 ): Command => ({
@@ -311,7 +330,7 @@ const restartedTold = (
   ...over,
 });
 
-// witness: apps/server/src/engine/domain/decide.asks.ts | if (request === undefined || told.failed?.code === "not_written") return; → if (request === undefined) return;
+// witness: apps/server/src/engine/domain/decide.asks.ts | if (told.failed?.code === "not_written") return; → if (told.failed?.code === "none") return;
 it("ED-VAULTRESTARTED: HQ's vault-restarted answers the vault ask it names saved, telling the agent what restarted, what is stopped and where the restarts stopped; HQ telling it again, a save HQ found nothing written for, another project's or another key's restarts answer nothing; breaks: the ask waits on the tab that saved, or an unwritten save reads as saved", () => {
   const answered = (...steps: ReadonlyArray<Command>) => {
     const { state, log } = play([...afterTurn, ...steps, fire]);
