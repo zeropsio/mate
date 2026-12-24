@@ -26,6 +26,13 @@ export interface DesignRemote {
 const LOCAL_TIMEOUT_MS = 30_000;
 /** A call to HQ: a repository of screens and pictures, over a git box that may still start. */
 const REMOTE_TIMEOUT_MS = 120_000;
+/**
+ * Asking HQ where its branches stand: a few lines. An HQ that answers nothing gives the look up
+ * by then, so a save waiting behind it is tried again soon, not after a push's bound.
+ */
+const ASK_TIMEOUT_MS = 20_000;
+/** A fetch that brings nothing for this long has stopped: a slow HQ that still sends goes on. */
+const FETCH_STALLS_AFTER_S = 20;
 /** Refs and trees are lists of names; a file's own bytes are taken as they stream, uncut. */
 const MAX_LIST_BYTES = 8 * 1024 * 1024;
 
@@ -79,6 +86,7 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
       readonly stdin?: string;
       readonly env?: Readonly<Record<string, string>>;
       readonly remote?: boolean;
+      readonly timeoutMs?: number;
       readonly allowNonZeroExit?: boolean;
       readonly onStdoutChunk?: (chunk: Uint8Array) => void;
     } = {},
@@ -90,7 +98,8 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
         args,
         cwd: gitDir,
         env: { ...input.env, GIT_DIR: gitDir, GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" },
-        timeoutMs: input.remote === true ? REMOTE_TIMEOUT_MS : LOCAL_TIMEOUT_MS,
+        timeoutMs:
+          input.timeoutMs ?? (input.remote === true ? REMOTE_TIMEOUT_MS : LOCAL_TIMEOUT_MS),
         // Taken as it streams, it is not kept a second time.
         maxOutputBytes: input.onStdoutChunk === undefined ? MAX_LIST_BYTES : 0,
         ...(input.stdin === undefined ? {} : { stdin: input.stdin }),
@@ -144,6 +153,7 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
       git("ask for", ["ls-remote", "--heads", remote.url, "main", `${DESIGN_BRANCHES}*`], {
         env: remote.env,
         remote: true,
+        timeoutMs: ASK_TIMEOUT_MS,
       }),
       ({ stdout }) =>
         new Map(
@@ -182,6 +192,10 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
           git(
             "fetch",
             [
+              "-c",
+              "http.lowSpeedLimit=1",
+              "-c",
+              `http.lowSpeedTime=${String(FETCH_STALLS_AFTER_S)}`,
               "fetch",
               "--quiet",
               "--no-tags",
