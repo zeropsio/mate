@@ -956,4 +956,22 @@ describe("structure decided by the order", () => {
     const now = pageNow(FILE, base, [typed, moved]).text;
     expect(now).toMatch(/<p>Hi\s*<\/p>\s*<b>brave<\/b>/u);
   });
+
+  // witness: packages/shared/src/design/ops.ts | const one = named.has(id) || !cameLater(id) ? undefined : elOf(doc, id); → const one = undefined as El | undefined;
+  it("DSG-OPS-WORDSTHENBLOCK: Words set on an element, then a block drawn into it, both stand; breaks: Ana types a card's words, draws a box into the card, and her words are gone", () => {
+    const base = project(page("<div>Hello</div>"));
+    const [card] = [...base.ids.values()];
+    const typed = step("juno", 1, { op: "runs", id: card!, to: ["Hi"], from: ["Hello"] });
+    const drawn = step("juno", 2, {
+      op: "insert",
+      id: "s:juno:2:0",
+      parent: card!,
+      after: null,
+      html: "<div>Box</div>",
+    });
+    const now = pageNow(FILE, base, [typed, drawn]);
+    expect(now.lost).toEqual([]);
+    expect(now.text).toMatch(/Hi/u);
+    expect(now.text).toMatch(/<div>Box<\/div>/u);
+  });
 });

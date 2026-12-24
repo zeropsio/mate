@@ -691,7 +691,7 @@ function writeWords(
   const inside = new Set(idsIn(doc, el));
   const gone: Array<{ id: Id; runs: ReadonlyArray<WordRun> }> = [];
   const stay = (list: ReadonlyArray<WordRun>): ReadonlyArray<WordRun> =>
-    list.flatMap((run) => {
+    list.flatMap((run): Array<WordRun> => {
       if (typeof run === "string" || "break" in run) return [run];
       if (!inside.has(run.node) && cameLater(run.node)) {
         if (run.kept !== true) gone.push({ id: run.node, runs: run.runs });
