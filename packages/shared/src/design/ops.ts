@@ -10,7 +10,7 @@ import { applyEdit } from "./edit.ts";
 import { designFileKind } from "./format.ts";
 import { setToken } from "./tokens.ts";
 import type { NodeId, ScreenEdit, ScreenTree, WordRun } from "./model.ts";
-import { readScreen } from "./tree.ts";
+import { followNodes, readScreen } from "./tree.ts";
 
 /**
  * `s:<seat>:<clock>:<n>`: the n-th thing a step made, in the order its ops make things.
@@ -691,4 +691,110 @@ export function fileNow(
   if (whole !== undefined && whole.op.op === "whole")
     return { file: whole.op.to === null ? null : { text: whole.op.to, ids: base.ids }, lost: [] };
   return { file: base, lost: [] };
+}
+
+/**
+ * What came from outside (an agent's page written anew, somebody's git, a save whose ops were
+ * never heard), as ops, diffed ONCE by likeness against the page with its ids (SAVES-OPS.md §5):
+ * elements found again keep their ids and say what changed on them, class by class and attribute
+ * by attribute; what is new is put in, taking the step's own ids; what is not found again is
+ * deleted; one found under another parent is moved.
+ */
+export function diffOps(
+  page: IdText,
+  after: string,
+  step: { readonly seat: string; readonly clock: number },
+): ReadonlyArray<Op> {
+  const was = readScreen(page.text);
+  const now = readScreen(after);
+  const order = ordered(was);
+  const idOf = (node: NodeId) => (node === was.body ? "body" : page.ids.get(order.indexOf(node))!);
+  const to = followNodes(was, now, order);
+  const from = new Map([...to].map(([a, b]) => [b, a] as const));
+  from.set(now.body, was.body);
+  const ops: Array<Op> = [];
+  const nowIds = new Map<NodeId, Id>([[now.body, "body"]]);
+  for (const [a, b] of to) nowIds.set(b, idOf(a));
+  let made = 0;
+  const sourceIn = (text: string, tree: ScreenTree, node: NodeId) => {
+    const [start, end] = tree.nodes.get(node)!.range;
+    return text.slice(start, end);
+  };
+  // Deleted: the outermost of what is not found again.
+  for (const node of order) {
+    if (to.has(node)) continue;
+    const parent = was.nodes.get(node)!.parent;
+    if (parent !== null && parent !== was.body && !to.has(parent)) continue;
+    const siblings = was.nodes.get(parent ?? was.body)!.children;
+    const before = siblings[siblings.indexOf(node) - 1];
+    const at = order.indexOf(node);
+    const ids = order.flatMap((one, index) => {
+      const [x, y] = was.nodes.get(one)!.range;
+      const [u, v] = was.nodes.get(node)!.range;
+      return x >= u && y <= v ? [page.ids.get(index)!] : [];
+    });
+    ops.push({
+      op: "delete",
+      id: page.ids.get(at)!,
+      was: sourceIn(page.text, was, node),
+      ids,
+      parent: parent === null ? "body" : idOf(parent),
+      after: before === undefined ? null : idOf(before),
+    });
+  }
+  // Put in and moved, in document order, so each one's neighbour stands first.
+  for (const node of ordered(now)) {
+    const parent = now.nodes.get(node)!.parent ?? now.body;
+    const siblings = now.nodes.get(parent)!.children;
+    const prior = siblings[siblings.indexOf(node) - 1];
+    const place = {
+      parent: nowIds.get(parent) ?? "body",
+      after: prior === undefined ? null : (nowIds.get(prior) ?? null),
+    };
+    const old = from.get(node);
+    if (old === undefined) {
+      if (!nowIds.has(parent)) continue;
+      const id = `s:${step.seat}:${String(step.clock)}:${String(made)}`;
+      const [x, y] = now.nodes.get(node)!.range;
+      const inside = ordered(now).filter((one) => {
+        const [u, v] = now.nodes.get(one)!.range;
+        return u >= x && v <= y;
+      });
+      inside.forEach((one, n) =>
+        nowIds.set(one, n === 0 ? id : `s:${step.seat}:${String(step.clock)}:${String(made + n)}`),
+      );
+      made += inside.length;
+      ops.push({ op: "insert", id, html: sourceIn(after, now, node), ...place });
+      continue;
+    }
+    const id = idOf(old);
+    const oldParent = was.nodes.get(old)!.parent ?? was.body;
+    if (from.get(parent) !== oldParent) {
+      const oldSiblings = was.nodes.get(oldParent)!.children;
+      const oldPrior = oldSiblings[oldSiblings.indexOf(old) - 1];
+      ops.push({
+        op: "move",
+        id,
+        ...place,
+        from: { parent: idOf(oldParent), after: oldPrior === undefined ? null : idOf(oldPrior) },
+      });
+    }
+    // What changed on it, class by class, attribute by attribute, and its own words.
+    const [a, b] = [was.nodes.get(old)!, now.nodes.get(node)!];
+    const classes = (node: typeof a) =>
+      new Set((node.attributes.get("class") ?? "").split(/\s+/u).filter(Boolean));
+    const [ca, cb] = [classes(a), classes(b)];
+    for (const name of cb)
+      if (!ca.has(name)) ops.push({ op: "class", id, name, to: true, from: false });
+    for (const name of ca)
+      if (!cb.has(name)) ops.push({ op: "class", id, name, to: false, from: true });
+    for (const name of new Set([...a.attributes.keys(), ...b.attributes.keys()])) {
+      if (name === "class") continue;
+      const [x, y] = [a.attributes.get(name) ?? null, b.attributes.get(name) ?? null];
+      if (x !== y) ops.push({ op: "attr", id, name, to: y, from: x });
+    }
+    if (b.children.length === 0 && a.children.length === 0 && a.text !== b.text && b.text !== null)
+      ops.push({ op: "text", id, to: b.text, from: a.text ?? "" });
+  }
+  return ops;
 }

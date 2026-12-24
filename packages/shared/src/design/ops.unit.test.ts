@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { designOps, fileNow, idsOf, pageNow, type Op, type OpStep } from "./ops.ts";
+import { designOps, diffOps, fileNow, idsOf, pageNow, type Op, type OpStep } from "./ops.ts";
 
 const FILE = "home.html";
 const page = (...lines: ReadonlyArray<string>) =>
@@ -204,5 +204,32 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(places(place("juno", 3, "home.html", 10), place("mira", 3, "plans.html", 20))).toEqual({
       places: { "home.html": { x: 10, y: 0 }, "plans.html": { x: 20, y: 0 } },
     });
+  });
+
+  it("OPS-OUTSIDE: A page written anew from an old copy is diffed once against that copy: what it changed goes on, what a person drew since stands; diffed and put back on its own copy it gives the page as written; breaks: an agent's rewrite takes away what a person drew meanwhile", () => {
+    const copy = project(page("<h1>Guestbook</h1>", '<p class="text-sm">Come</p>'));
+    const written = page(
+      "<h1>Our guestbook</h1>",
+      '<p class="text-lg">Come</p>',
+      "<p>New line</p>",
+    );
+    const ops = diffOps(copy, written, { seat: "juno", clock: 7 });
+    expect(pageNow(FILE, copy, [step("juno", 7, ...ops)]).text).toBe(written);
+    // Meanwhile a person put a card in after the heading.
+    const card: Op = {
+      op: "insert",
+      id: "s:mira:6:0",
+      parent: "body",
+      after: "c:p0:0",
+      html: "<div>Card</div>",
+    };
+    const now = pageNow(FILE, copy, [step("mira", 6, card)]);
+    const both = pageNow(FILE, { text: now.text, ids: now.ids }, [
+      step("mira", 6, card),
+      step("juno", 7, ...ops),
+    ]).text;
+    expect(both).toContain("<div>Card</div>");
+    expect(both).toContain("Our guestbook");
+    expect(both).toContain("New line");
   });
 });
