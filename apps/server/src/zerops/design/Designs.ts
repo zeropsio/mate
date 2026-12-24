@@ -72,6 +72,7 @@ import { FONT_FILE } from "@t3tools/shared/design/fonts";
 
 import { signFolderAddress } from "../../assets/AssetAccess.ts";
 import { readFontFile } from "./designFonts.ts";
+import { seatTail } from "./designSteps.ts";
 import {
   findOpenFonts,
   makeOpenFontSource,
@@ -1352,8 +1353,22 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
             }),
           ),
         );
-        const file = freeAssetName(input.name, extension, (name) =>
-          taken.has(name.slice("assets/".length)),
+        // Another Mate may put in a picture of the same name in the same second: a tail of this
+        // Mate's own keeps the two apart; within this Mate the free name does.
+        const name = projectName(input.path);
+        const tail =
+          project === undefined || name === null
+            ? null
+            : seatTail(project.designs.orderOf(name).seat);
+        const dot = input.name.lastIndexOf(".");
+        const called =
+          tail === null
+            ? input.name
+            : dot > 0
+              ? `${input.name.slice(0, dot)}-${tail}${input.name.slice(dot)}`
+              : `${input.name}-${tail}`;
+        const file = freeAssetName(called, extension, (one) =>
+          taken.has(one.slice("assets/".length)),
         );
         const wrote = yield* disk.write(folder, [{ file, base: null, bytes }], "person");
         if (wrote._tag === "conflict")

@@ -497,6 +497,13 @@ const freeName = (file: string, taken: ReadonlySet<string>): string => {
   }
 };
 
+/** A short tail of a Mate's own, for names two Mates give at once: four letters of its seat's hash. */
+export const seatTail = (seat: string): string => {
+  let hash = 0;
+  for (const char of seat.split(".")[0] ?? seat) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return hash.toString(36).slice(-4).padStart(4, "0");
+};
+
 /**
  * Files this Mate made under a name another's save took meanwhile. A page goes, with every step
  * on it, to a free name (`home-2.html`), so both pages stand; one this Mate took away first and
