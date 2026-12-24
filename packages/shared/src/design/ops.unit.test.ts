@@ -31,8 +31,7 @@ describe("a page put together of ops on its elements' ids", () => {
     step(seat, clock, { op: "attr", id: h3, name: "style", to, from });
 
   // witness: packages/shared/src/design/ops.ts | values.set(key, one.live ? { ...known, last: one } : known); → values.set(key, { ...known, last: one });
-
-  it("OPS-UNDOWITHOUT: An undo sets each value back to what stands without its step: the latest other op on it, whoever made it, else what stood before; breaks: Ben's undo of his move puts Ana's move, made at the same time, back to the start", () => {
+  it("DSG-OPS-UNDOWITHOUT: An undo sets each value back to what stands without its step: the latest other op on it, whoever made it, else what stood before; breaks: Ben's undo of his move puts Ana's move, made at the same time, back to the start", () => {
     const ana = move("juno", 2, "top: 469px", "top: 200px");
     const ben = move("mira", 2, "top: 300px", "top: 200px");
     expect(tops(pageNow(FILE, start, [ana, ben]).text)).toEqual([300]);
@@ -43,8 +42,7 @@ describe("a page put together of ops on its elements' ids", () => {
   });
 
   // witness: packages/shared/src/design/ops.ts | if (op.op !== "undo" || cancelled(step, at)) return; → if (op.op !== "undo") return;
-
-  it("OPS-REDO: Redo is an undo of the undo: the step stands again, and undoing the redo takes it back again; breaks: a redone move stays taken back because the first undo still counts", () => {
+  it("DSG-OPS-REDO: Redo is an undo of the undo: the step stands again, and undoing the redo takes it back again; breaks: a redone move stays taken back because the first undo still counts", () => {
     const ana = move("juno", 2, "top: 469px", "top: 200px");
     const undo = step("juno", 3, { op: "undo", of: { seat: "juno", clock: 2 } });
     const redo = step("juno", 4, { op: "undo", of: { seat: "juno", clock: 3 } });
@@ -54,8 +52,7 @@ describe("a page put together of ops on its elements' ids", () => {
   });
 
   // witness: packages/shared/src/design/ops.ts | const later = (a: Stamp, b: Stamp) => a.clock > b.clock || (a.clock === b.clock && a.seat > b.seat); → const later = (a: Stamp, b: Stamp) => a.clock > b.clock || (a.clock === b.clock && a.seat < b.seat);
-
-  it("OPS-PERVALUE: The order decides each value by its own op, equal counters by the seat, whatever the file already holds; breaks: a later colour gives way because the other's save also holds a later size", () => {
+  it("DSG-OPS-PERVALUE: The order decides each value by its own op, equal counters by the seat, whatever the file already holds; breaks: a later colour gives way because the other's save also holds a later size", () => {
     const ana = move("juno", 2, "top: 469px", "top: 200px");
     const ben = move("mira", 2, "top: 300px", "top: 200px");
     // Juno's save already holds Ana's move: Ben's, equal and of the later seat, still stands.
@@ -65,8 +62,7 @@ describe("a page put together of ops on its elements' ids", () => {
   });
 
   // witness: packages/shared/src/design/ops.ts | later(stampOf(idOfKid(doc, kids[2 * index + 1] as El | Shape)), at.stamp) → later(at.stamp, stampOf(idOfKid(doc, kids[2 * index + 1] as El | Shape)))
-
-  it("OPS-UNDOADDED: Undoing an addition takes away exactly what that step added, never another's put beside it at the same moment; two put after one neighbour stand in the same order on every base; breaks: my undo takes away a colleague's shape", () => {
+  it("DSG-OPS-UNDOADDED: Undoing an addition takes away exactly what that step added, never another's put beside it at the same moment; two put after one neighbour stand in the same order on every base; breaks: my undo takes away a colleague's shape", () => {
     const k13: Op = {
       op: "insert",
       id: "s:juno:5:0",
@@ -96,8 +92,7 @@ describe("a page put together of ops on its elements' ids", () => {
   });
 
   // witness: packages/shared/src/design/ops.ts | present.set(op.id, false); → present.set(op.id, true);
-
-  it("OPS-DELETE: A deleted element stays deleted against a change made on it, which is lost; the deletion taken back brings it back with its ids, and the change that waited on them finds its place again; breaks: an undone delete comes back as a new element that others' changes no longer find", () => {
+  it("DSG-OPS-DELETE: A deleted element stays deleted against a change made on it, which is lost; the deletion taken back brings it back with its ids, and the change that waited on them finds its place again; breaks: an undone delete comes back as a new element that others' changes no longer find", () => {
     const del: Op = {
       op: "delete",
       id: h3,
@@ -120,8 +115,7 @@ describe("a page put together of ops on its elements' ids", () => {
   });
 
   // witness: packages/shared/src/design/ops.ts | behind.has(step.file) || → false ||
-
-  it("OPS-WAITS: My step with an op on an element another seat made in a step the project does not hold waits whole, with every later step of mine in that file, and still shows; once their save holds it, mine goes; if theirs is taken out unsaved, my op is lost and told; breaks: a save counts a later step of mine as held while an earlier one still waits, and it is never saved", () => {
+  it("DSG-OPS-WAITS: My step with an op on an element another seat made in a step the project does not hold waits whole, with every later step of mine in that file, and still shows; once their save holds it, mine goes; if theirs is taken out unsaved, my op is lost and told; breaks: a save counts a later step of mine as held while an earlier one still waits, and it is never saved", () => {
     const k11: Op = {
       op: "insert",
       id: "s:juno:4:0",
@@ -201,8 +195,7 @@ describe("a page put together of ops on its elements' ids", () => {
   });
 
   // witness: packages/shared/src/design/ops.ts | if (one.live && !life(one.op) && one.op.op !== "undo" && beforeIn(drop, one)) → if (one.live && !life(one.op) && one.op.op !== "undo" && beforeIn(one, drop))
-
-  it("OPS-FILES: A page made, taken back, dropped against a change on it, a theme token and a place in design.json each go by the same order, the latest standing per value; breaks: a page deleted under a colleague's change comes back, or two people's places of two screens overwrite each other", () => {
+  it("DSG-OPS-FILES: A page made, taken back, dropped against a change on it, a theme token and a place in design.json each go by the same order, the latest standing per value; breaks: a page deleted under a colleague's change comes back, or two people's places of two screens overwrite each other", () => {
     const S6 = "s6.html";
     const make: OpStep = {
       seat: "juno",
@@ -261,7 +254,7 @@ describe("a page put together of ops on its elements' ids", () => {
   });
 
   // witness: packages/shared/src/design/ops.ts | } else if (standing === null) standing = one; → } else if (true) standing = one;
-  it("OPS-MAKETWICE: Two people's new pages of one name: the first made stands, the later make is lost and told with who holds the name, never put over it in silence; breaks: Ana's new page is replaced by Ben's without a word", () => {
+  it("DSG-OPS-MAKETWICE: Two people's new pages of one name: the first made stands, the later make is lost and told with who holds the name, never put over it in silence; breaks: Ana's new page is replaced by Ben's without a word", () => {
     const S6 = "s6.html";
     const ana: OpStep = {
       seat: "juno",
@@ -286,8 +279,7 @@ describe("a page put together of ops on its elements' ids", () => {
   });
 
   // witness: packages/shared/src/design/ops.ts | if (!nowIds.has(parent)) continue; → continue;
-
-  it("OPS-OUTSIDE: A page written anew from an old copy is diffed once against that copy: what it changed goes on, what a person drew since stands; diffed and put back on its own copy it gives the page as written; breaks: an agent's rewrite takes away what a person drew meanwhile", () => {
+  it("DSG-OPS-OUTSIDE: A page written anew from an old copy is diffed once against that copy: what it changed goes on, what a person drew since stands; diffed and put back on its own copy it gives the page as written; breaks: an agent's rewrite takes away what a person drew meanwhile", () => {
     const copy = project(page("<h1>Guestbook</h1>", '<p class="text-sm">Come</p>'));
     const written = page(
       "<h1>Our guestbook</h1>",
@@ -324,8 +316,7 @@ describe("structure decided by the order", () => {
   const names = (text: string) => [...text.matchAll(/<(\w+)/gu)].map((m) => m[1]).slice(1);
 
   // witness: packages/shared/src/design/ops.ts | if (missing !== null || within(op.parent, op.id)) { → if (missing !== null) {
-
-  it("OPS-MOVECYCLE: Two people moving a parent into its own child at once lose nothing and make no loop: the later move is lost and both stand; breaks: the card and the list vanish, or the fold never ends", () => {
+  it("DSG-OPS-MOVECYCLE: Two people moving a parent into its own child at once lose nothing and make no loop: the later move is lost and both stand; breaks: the card and the list vanish, or the fold never ends", () => {
     const ana = step("juno", 4, {
       op: "move",
       id: card,
@@ -346,8 +337,7 @@ describe("structure decided by the order", () => {
   });
 
   // witness: packages/shared/src/design/ops.ts | const missing = fallen(op.id) ?? fallen(op.parent); → const missing = fallen(op.id);
-
-  it("OPS-MOVEINTODELETED: A move into something deleted is lost and the element stays where it stood, whichever was heard first; breaks: the moved element vanishes with the deleted one", () => {
+  it("DSG-OPS-MOVEINTODELETED: A move into something deleted is lost and the element stays where it stood, whichever was heard first; breaks: the moved element vanishes with the deleted one", () => {
     const del = step("juno", 5, {
       op: "delete",
       id: card,
@@ -374,8 +364,7 @@ describe("structure decided by the order", () => {
   });
 
   // witness: packages/shared/src/design/ops.ts | return gone === null ? fromHolder(id) : { block: gone.was, ids: gone.ids }; → return fromHolder(id);
-
-  it("OPS-BASE: A page put together from a base that already holds some of the steps is the page put together from none, also for an element moved out of a piece before the piece was deleted; breaks: a Mate that read a save shows the moved list gone", () => {
+  it("DSG-OPS-BASE: A page put together from a base that already holds some of the steps is the page put together from none, also for an element moved out of a piece before the piece was deleted; breaks: a Mate that read a save shows the moved list gone", () => {
     const out = step("mira", 3, {
       op: "move",
       id: li,
@@ -405,7 +394,7 @@ describe("structure decided by the order", () => {
   });
 
   // witness: packages/shared/src/design/ops.ts | (doc.atOf.has(op.id) || parentOf.has(op.id) || buried(op.id) !== null)), → true),
-  it("OPS-MOVEUNKNOWN: A move of an element whose making step was not heard here claims nothing: what is moved into it stays where it stood, and the move is lost; breaks: a list item moved into a card not heard yet vanishes", () => {
+  it("DSG-OPS-MOVEUNKNOWN: A move of an element whose making step was not heard here claims nothing: what is moved into it stays where it stood, and the move is lost; breaks: a list item moved into a card not heard yet vanishes", () => {
     const card = "s:mira:4:0";
     const ahead = step("mira", 6, {
       op: "move",
@@ -427,7 +416,7 @@ describe("structure decided by the order", () => {
   });
 
   // witness: packages/shared/src/design/ops.ts | (one) => one.op.id === missing && (one.op.op === "insert" || one.op.op === "restore"), → (one) => one.op.id === missing && one.op.op === "delete",
-  it("OPS-LOSTBY: A change lost because its element's making was taken back names the undo that took it back, as a deletion names its deleter; breaks: Ben is told his words were not kept without who took the card away", () => {
+  it("DSG-OPS-LOSTBY: A change lost because its element's making was taken back names the undo that took it back, as a deletion names its deleter; breaks: Ben is told his words were not kept without who took the card away", () => {
     const made = step("juno", 2, {
       op: "insert",
       id: "s:juno:2:0",
@@ -450,8 +439,7 @@ describe("structure decided by the order", () => {
   });
 
   // witness: packages/shared/src/design/ops.ts | return recent(PIECES, `${String(head.length)}:${text}`, () => { → return recent(PIECES, text, () => {
-
-  it("OPS-PIECEINPIECE: An element moved inside the piece that made it is laid once; breaks: the piece stands twice, once inside itself", () => {
+  it("DSG-OPS-PIECEINPIECE: An element moved inside the piece that made it is laid once; breaks: the piece stands twice, once inside itself", () => {
     const made = step("juno", 2, {
       op: "insert",
       id: "s:juno:2:0",
@@ -470,8 +458,7 @@ describe("structure decided by the order", () => {
   });
 
   // witness: packages/shared/src/design/ops.ts | one.stamp.seat !== step.seat && → false &&
-
-  it("OPS-UNDOOF: An undo keeps an addition somebody changed inside since and says so, says what was deleted since, and is refused when nothing of it can be done; breaks: my undo takes away the card a colleague is writing in", () => {
+  it("DSG-OPS-UNDOOF: An undo keeps an addition somebody changed inside since and says so, says what was deleted since, and is refused when nothing of it can be done; breaks: my undo takes away the card a colleague is writing in", () => {
     const made = step(
       "juno",
       2,
@@ -507,8 +494,7 @@ describe("structure decided by the order", () => {
   });
 
   // witness: packages/shared/src/design/ops.ts | if (typeof kid !== "string") return kid; → if (typeof kid !== "string") return "";
-
-  it("OPS-WORDS: Words set on an element keep the elements it holds, so a deletion taken back inside it and the words both stand; breaks: setting a heading's words takes away the badge brought back inside it", () => {
+  it("DSG-OPS-WORDS: Words set on an element keep the elements it holds, so a deletion taken back inside it and the words both stand; breaks: setting a heading's words takes away the badge brought back inside it", () => {
     const start2 = project(page("<h3>Hi <span>new</span></h3>"));
     const del = step("juno", 2, {
       op: "delete",
@@ -526,8 +512,7 @@ describe("structure decided by the order", () => {
   });
 
   // witness: packages/shared/src/design/ops.ts | first.op.ids === undefined → true
-
-  it("OPS-DROPBACK: A dropped page taken back comes back with its ids, so a change made before the drop is neither doubled nor lost; breaks: the page comes back with a card twice", () => {
+  it("DSG-OPS-DROPBACK: A dropped page taken back comes back with its ids, so a change made before the drop is neither doubled nor lost; breaks: the page comes back with a card twice", () => {
     const text = page("<p>One</p>");
     const insert = step("juno", 1, {
       op: "insert",
