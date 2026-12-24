@@ -172,13 +172,21 @@ export function useTimelineGrowth({
         size: info.size,
         previousSize: info.previous,
       });
+      // A row measured before that shrank, an arrival's aside: the list moves what stands under it
+      // up in the frame it measures it, while its own height, the end, follows a frame later. The
+      // view goes up with the end at once (`follow`): a picture's room corrected from 199 to
+      // 161 px moved the whole reply up for a frame and back the next (Aya, 2026-12-24).
+      const shrank =
+        previous !== undefined && !arriving && info.size < info.previous
+          ? info.size - info.previous
+          : 0;
       remeasurePositionRef.current?.();
       if (!followingEndRef.current) return;
       endFollowRef.current?.observe();
       holdAnswer();
       queueMicrotask(() => {
         holdAnswer();
-        followEnd(grew);
+        followEnd(grew + shrank);
       });
       if (endRepinFrameRef.current !== null) return;
       endRepinFrameRef.current = requestAnimationFrame(() => {

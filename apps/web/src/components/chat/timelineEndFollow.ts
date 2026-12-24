@@ -125,7 +125,8 @@ export function ownListScrolls(element: HTMLElement): () => void {
 export interface EndFollow {
   /**
    * Follow the end. `grew` is growth of what was already there: carried in the frame the end takes
-   * it, never glided. Whatever way to the end is left is an arrival's, and glides.
+   * it, never glided; negative, its shrink, carried at once. Whatever way to the end is left is an
+   * arrival's, and glides.
    */
   readonly follow: (grew?: number) => void;
   /** It glides to its end now: a row that came at the end still grows as part of its arrival. */
@@ -359,6 +360,16 @@ export function createEndFollow({
       const element = viewport();
       if (element === null || !follows()) {
         owed = 0;
+        return;
+      }
+      // What was already there shrank: the list has moved what stands under it up, and its end
+      // comes after it, clamping the view or not where there is room under it. The view goes up
+      // by as much from where it stood when the list measured (`observe`), so what is read stands
+      // where it stood either way; nothing glides toward the old end.
+      if (grew < 0) {
+        scrollOwn(element, Math.max(0, at + grew));
+        observe(element);
+        readTop(element);
         return;
       }
       const end = endOf(element);
