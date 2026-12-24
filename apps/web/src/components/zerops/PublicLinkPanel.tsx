@@ -2,10 +2,10 @@
  * What a public link's popover holds, for whatever the link is of (a page of a conversation, a
  * design): with no link, what anyone holding one may do and how long it lives, what will not come
  * along, and the press that creates one; with a link, the address to copy, until when it opens,
- * Update where what it shows changed since, and Turn off; why the links could not be read. Who
+ * Update where what it shows changed since, and Turn off, which asks once (`TurnOffLink`); why the links could not be read. Who
  * only reads the project copies the link and is offered no press.
  */
-import { Link2Icon, Link2OffIcon, RefreshCwIcon } from "lucide-react";
+import { Link2Icon, RefreshCwIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { PageLinkView } from "~/zerops/useAppLinks";
@@ -17,6 +17,7 @@ import { Failure } from "../ui/failure";
 import { Skeleton } from "../ui/skeleton";
 import { Spinner } from "../ui/spinner";
 import { Text } from "../ui/text";
+import { TurnOffLink } from "./TurnOffLink";
 
 /** A press's icon, or its spinner while that press is under way. */
 function PressIcon({ busy, children }: { readonly busy: boolean; readonly children: ReactNode }) {
@@ -131,17 +132,11 @@ export function PublicLinkPanel({
                   Update
                 </Button>
               ) : null}
-              <Button
+              <TurnOffLink
+                busy={busy === "withdraw"}
                 disabled={held || view.kind !== "made"}
-                onClick={onTurnOff}
-                size="sm"
-                variant="destructive-ghost"
-              >
-                <PressIcon busy={busy === "withdraw"}>
-                  <Link2OffIcon />
-                </PressIcon>
-                Turn off
-              </Button>
+                onTurnOff={onTurnOff}
+              />
             </div>
           )}
         </>

@@ -1,9 +1,9 @@
 /**
  * A project's public links, its Links page under the project: everything a Mate or a person put at
  * a link anyone may open without signing in, newest first. Each its title, who made it, until when it
- * opens, and Copy; to whoever may push to the project's code, Extend and Turn off.
+ * opens, and Copy; to whoever may push to the project's code, Extend and Turn off, which asks once.
  */
-import { CalendarPlusIcon, Link2Icon, Link2OffIcon } from "lucide-react";
+import { CalendarPlusIcon, Link2Icon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { linkMakerWords } from "~/zerops/appLinks.logic";
@@ -22,6 +22,7 @@ import { Row } from "../../ui/row";
 import { Section } from "../../ui/section";
 import { Spinner } from "../../ui/spinner";
 import { Text } from "../../ui/text";
+import { TurnOffLink } from "../../zerops/TurnOffLink";
 
 /** What the page is for, under its title. */
 const LINKS_LINE =
@@ -67,12 +68,7 @@ function LinkRow({
                   </PressIcon>
                   Extend
                 </Button>
-                <Button disabled={held} onClick={onTurnOff} size="sm" variant="destructive-ghost">
-                  <PressIcon busy={row.busy === "withdraw"}>
-                    <Link2OffIcon />
-                  </PressIcon>
-                  Turn off
-                </Button>
+                <TurnOffLink busy={row.busy === "withdraw"} disabled={held} onTurnOff={onTurnOff} />
               </>
             )}
           </div>
