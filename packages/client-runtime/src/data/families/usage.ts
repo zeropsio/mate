@@ -67,7 +67,14 @@ export function projectSearchOf(owner: string): ReadonlyArray<Readonly<Record<st
 export const usageFamily: FamilySpec<"usage"> = {
   family: "usage",
   authority: "zerops",
-  scope: { source: "zerops", suffix: "usage", leaving: "removed", demand: "detail" },
+  // Kept through a release: a project opened again shows its last figures until the next frame.
+  scope: {
+    source: "zerops",
+    suffix: "usage",
+    leaving: "removed",
+    demand: "detail",
+    released: "kept",
+  },
   zeropsQuery: {
     path: "/current-stats/group-by-search",
     // An HA PostgreSQL also runs two free proxies, which its plan and its price do not count.

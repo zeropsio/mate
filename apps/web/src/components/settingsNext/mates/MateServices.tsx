@@ -35,6 +35,7 @@ import { mateServices, type MateService } from "@t3tools/client-runtime/data/pro
 import type { MainPreviewHost } from "@t3tools/client-runtime/zerops/changeSites";
 import { serviceDashboardUrl, zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { Atom } from "effect/reactivity";
+import { cn } from "~/lib/utils";
 import { useAccountDataOptional, useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useMateRow } from "~/zerops/useMateRow";
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
@@ -110,7 +111,8 @@ function ServiceResource({
     <>
       <Text variant="label">{metric.label}</Text>
       {usage === "waiting" ? (
-        <Skeleton className="h-3 w-8 self-center" />
+        // No wider than the figure it stands for ("1", "2 GB"): the three stay on one line.
+        <Skeleton className={cn("h-3 self-center", metric.units === "" ? "w-2" : "w-7")} />
       ) : (
         <span className="text-caption font-medium text-foreground tabular-nums">
           {figure(usage[metric.key].limit)}

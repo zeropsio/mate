@@ -47,7 +47,14 @@ const WINDOW = { timeGroupBy: "1h", limit: 24 } as const;
 export const usageHistoryFamily: FamilySpec<"usageHistory"> = {
   family: "usageHistory",
   authority: "zerops",
-  scope: { source: "zerops", suffix: "usage-history", leaving: "removed", demand: "detail" },
+  // Kept through a release, with the current use it is drawn beside.
+  scope: {
+    source: "zerops",
+    suffix: "usage-history",
+    leaving: "removed",
+    demand: "detail",
+    released: "kept",
+  },
   zeropsQuery: {
     path: "/stats-history/group-by-search",
     body: ({ ownerId }) => ({
