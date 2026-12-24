@@ -27,7 +27,7 @@ import { takeKeys } from "~/lib/surfaceKeys";
 import { useShallow } from "zustand/react/shallow";
 
 import type { Box } from "@t3tools/shared/design/model";
-import { nextPageName } from "@t3tools/shared/design/format";
+import { designFileKind, nextPageName } from "@t3tools/shared/design/format";
 
 import { Button } from "~/components/ui/button";
 import { Kbd } from "~/components/ui/kbd";
@@ -853,7 +853,7 @@ function CanvasStage({
               <>
                 {/* Who else may see it stands next to who is here; then the view's own presses. */}
                 {share}
-                {hasScreens ? <PlayPresses onOpen={onOpen} /> : null}
+                {hasScreens ? <PlayPresses onOpen={onOpen} visitor={handed && !mayEdit} /> : null}
                 <PageChooser />
                 {zoomBehind ? null : <ZoomMenu />}
                 {inspector && roomForOne ? (
@@ -1084,19 +1084,23 @@ function CanvasStage({
         <Notice />
         {open ? (
           <div className="pointer-events-auto" data-canvas-tools>
-            <CanvasToolbar
-              ask={
-                onAsk && mate !== undefined ? (
-                  <hand.AskPress
-                    mate={mate}
-                    models={agent?.subagentModels ?? null}
-                    onAsk={onAsk}
-                    phone={phone}
-                  />
-                ) : null
-              }
-              pageTool={pageTool}
-            />
+            {handed && !mayEdit ? (
+              <VisitorPlay onOpen={onOpen} />
+            ) : (
+              <CanvasToolbar
+                ask={
+                  onAsk && mate !== undefined ? (
+                    <hand.AskPress
+                      mate={mate}
+                      models={agent?.subagentModels ?? null}
+                      onAsk={onAsk}
+                      phone={phone}
+                    />
+                  ) : null
+                }
+                pageTool={pageTool}
+              />
+            )}
           </div>
         ) : null}
       </div>
@@ -1678,26 +1682,64 @@ function PageChooser() {
   );
 }
 
+/** Play from where the canvas stands: the folder's page at a link, else the player. */
+function startPlay(store: DesignSessionStore, onOpen: DesignCanvasProps["onOpen"]) {
+  const from = playFrom(store.getState());
+  if (onOpen && from !== null) onOpen(from);
+  else play(store.getState());
+}
+
+/** A design has something to play: more than one page, or a press that leads somewhere. */
+const designPlays = (s: DesignSession) =>
+  s.screens.filter((screen) => designFileKind(screen) === "screen").length > 1 ||
+  s.screens.some((screen) =>
+    /\b(?:data-go|data-open)=|\bhref="[^"#]+\.html?"/u.test(s.files.get(screen)?.text ?? ""),
+  );
+
+/**
+ * For one who only looks at a design handed on, under a finger: no tools (a finger moves the
+ * canvas), Play as the one big press where they stood, when the design has something to play.
+ */
+function VisitorPlay({ onOpen }: { readonly onOpen: DesignCanvasProps["onOpen"] }) {
+  const store = useDesignSessionStore();
+  const playable = useDesignSession(designPlays);
+  if (!playable) return null;
+  return (
+    <div className="hidden pointer-coarse:flex">
+      <Button onClick={() => startPlay(store, onOpen)} size="lg" variant="primary">
+        <PlayIcon aria-hidden />
+        Play
+      </Button>
+    </div>
+  );
+}
+
 /**
  * Play, and Present for a design that has slides: the canvas's own acts, as ⌘P and the right
  * press run them.
  */
-function PlayPresses({ onOpen }: { readonly onOpen: DesignCanvasProps["onOpen"] }) {
+function PlayPresses({
+  onOpen,
+  visitor,
+}: {
+  readonly onOpen: DesignCanvasProps["onOpen"];
+  /** One who only looks at a design handed on: under a finger Play is the big press below. */
+  readonly visitor: boolean;
+}) {
   const store = useDesignSessionStore();
   const slides = useDesignSession((s) => s.manifest.slides.length > 0);
-  const start = () => {
-    const from = playFrom(store.getState());
-    if (onOpen && from !== null) onOpen(from);
-    else play(store.getState());
-  };
+  const playable = useDesignSession(designPlays);
+  const start = () => startPlay(store, onOpen);
   return (
     <>
-      <Tip keys="⌥⌘↵" label="Play" side="bottom">
-        <Button aria-label="Play" onClick={start} size="xs" variant="ghost">
-          <PlayIcon aria-hidden />
-          <span className="@max-md:hidden">Play</span>
-        </Button>
-      </Tip>
+      <span className={visitor && playable ? "contents pointer-coarse:hidden" : "contents"}>
+        <Tip keys="⌥⌘↵" label="Play" side="bottom">
+          <Button aria-label="Play" onClick={start} size="xs" variant="ghost">
+            <PlayIcon aria-hidden />
+            <span className="@max-md:hidden">Play</span>
+          </Button>
+        </Tip>
+      </span>
       {slides ? (
         <Tip label="Present" side="bottom">
           <Button
