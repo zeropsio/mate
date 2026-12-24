@@ -55,3 +55,25 @@ it("GA-WEB-NEWEST-GREEN: A web release started by an older commit's CI releases 
   expect(pick(["running", "red"])).toEqual({ source: "older", runId: "1" });
   expect(pick([])).toEqual({ source: "older", runId: "1" });
 });
+
+// witness: scripts/ci-blame.ts | job.name === name || /^ \d+$/u.test(job.name.replace(name, "")) → job.name === name
+it("GA-CI-SPLIT-RED: A refused release names the red part of a split CI job; breaks: a design state fails to draw and the refusal calls the whole job missing", () => {
+  const sha = "a".repeat(40);
+  const green = ["Check", "Check Guards", "Check Types", "Check Build", "Check Openings", "T1"];
+  const jobs = [
+    ...[...green, "Check Kit 1", "Check Kit 3"].map((name) => ({ name, conclusion: "success" })),
+    { name: "Check Kit 2", conclusion: "failure" },
+    { name: "Release Smoke", conclusion: "failure" },
+  ];
+  const run = {
+    id: 1,
+    path: ".github/workflows/ci.yml",
+    head_branch: "main",
+    head_sha: sha,
+    status: "completed",
+  };
+  const api = <T>(endpoint: string): T => (endpoint.includes("/jobs") ? jobs : run) as T;
+  expect(releaseVerdict(api, "zeropsio/mate", sha, "1")).toEqual({
+    refusal: `source ${sha} main CI has required jobs not green: Check Kit 2 failure, Release Smoke failure`,
+  });
+});

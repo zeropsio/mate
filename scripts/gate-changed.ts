@@ -1168,13 +1168,14 @@ const gateStageTable = {
     c.ci || c.changed.includes("pnpm-lock.yaml")
       ? [nodeCheck("dependency advisories", "scripts/check-dependency-advisories.ts")]
       : [],
-  "web-build": ciOnly((c): GateStage[] => [
+  "web-build": ciOnly((c): GateStage[] => [deployedBuild(c.root, buildStages[0]!.stage)]),
+  // CI splits it over jobs of its own: each builds the web in seconds and draws KIT_RENDER_SHARD's part.
+  "kit-render": ciOnly((c): GateStage[] => [
     deployedBuild(c.root, buildStages[0]!.stage),
     // Kit render drives Chrome for Testing, which a fresh CI runner lacks; a cached one is kept.
     nodeCheck("test browser", "apps/web/test/testBrowser.ts"),
     nodeCheck(kitRenderName, kitRenderScript),
   ]),
-  // A job of its own: the kit render sets Check Build's length, and the web builds in seconds.
   "openings-count": ciOnly((c): GateStage[] => [
     deployedBuild(c.root, buildStages[0]!.stage),
     nodeCheck("test browser", "apps/web/test/testBrowser.ts"),

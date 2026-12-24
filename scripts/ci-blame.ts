@@ -6,6 +6,7 @@ import * as NodeURL from "node:url";
 
 // Full partition sizes stay fixed when a blame run selects only one shard.
 export const blameMatrices = {
+  check_kit: [1, 2, 3].map((shard) => ({ shard, total: 3 })),
   test_scripts: [1].map((shard) => ({ shard, total: 1 })),
   test_client_runtime: [1].map((shard) => ({ shard, total: 1 })),
   test_web: [1, 2, 3].map((shard) => ({ shard, total: 3 })),
@@ -17,6 +18,7 @@ const jobNames = {
   check_types: "Check Types",
   check_build: "Check Build",
   check_openings: "Check Openings",
+  check_kit: "Check Kit",
   t1: "T1",
   test: "Test",
   test_packages: "Test Packages",
@@ -34,6 +36,7 @@ export const checkJobIds = [
   "check_types",
   "check_build",
   "check_openings",
+  "check_kit",
   "t1",
 ] as const;
 const checkJobNames = checkJobIds.map((id) => jobNames[id]);
@@ -65,8 +68,14 @@ function ciRefusal(
   if (jobs.some((job) => job.name === jobNames.release_smoke && job.conclusion === "success"))
     return undefined;
   const red = [...checkJobNames, jobNames.release_smoke].flatMap((name) => {
-    const conclusion = jobs.find((job) => job.name === name)?.conclusion;
-    return conclusion === "success" ? [] : [`${name} ${conclusion ?? "missing"}`];
+    // A split job runs as "Check Kit 1", "Check Kit 2" and so on.
+    const parts = jobs.filter(
+      (job) => job.name === name || /^ \d+$/u.test(job.name.replace(name, "")),
+    );
+    if (parts.length === 0) return [`${name} missing`];
+    return parts
+      .filter((job) => job.conclusion !== "success")
+      .map((job) => `${job.name} ${job.conclusion ?? "missing"}`);
   });
   return `source ${run.head_sha} main CI has required jobs not green: ${red.join(", ")}`;
 }
@@ -224,7 +233,10 @@ export function blameSelection(ref: string, manifest: string | undefined) {
       }
     }
     if (selected.has("release_smoke")) {
-      for (const job of checkJobIds) selected.add(job);
+      for (const job of checkJobIds) {
+        selected.add(job);
+        if (job in blameMatrices) matrices[job] = { include: blameMatrices[job as MatrixJob] };
+      }
     }
     if (checkJobIds.some((job) => selected.has(job))) {
       selected.add("changes");

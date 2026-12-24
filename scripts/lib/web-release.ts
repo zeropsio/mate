@@ -38,3 +38,17 @@ export function againVerdict(
 export function mayAdvance(rerun: boolean, heldBy: string | undefined): boolean {
   return !(rerun && heldBy !== undefined);
 }
+
+/**
+ * The web tag that already holds `source`, from the tags in ascending version order. Each release
+ * contains the one before it, so the newest tag answers for all of them. `contains(ancestor,
+ * descendant)` starts a git process, and one per tag took minutes at 2,000 tags.
+ */
+export function releasedBy<Tag extends { readonly commit: string }>(
+  source: string,
+  ascending: ReadonlyArray<Tag>,
+  contains: (ancestor: string, descendant: string) => boolean,
+): Tag | undefined {
+  const newest = ascending.at(-1);
+  return newest !== undefined && contains(source, newest.commit) ? newest : undefined;
+}

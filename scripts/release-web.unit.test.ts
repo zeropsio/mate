@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { againVerdict, mayAdvance, workflowsChangedSince } from "./lib/web-release.ts";
+import { againVerdict, mayAdvance, releasedBy, workflowsChangedSince } from "./lib/web-release.ts";
 
 // witness: scripts/lib/web-release.ts | path.startsWith(".github/workflows/") → path.startsWith(".github/")
 it("GA-STALE-RUN-TAG: A web release cuts no tag at a source whose workflow files differ from main's, and only workflow files stop it; breaks: a CI run that ends after main changed a workflow goes red on GitHub's refusal, or any other change under .github holds the web back", () => {
@@ -40,4 +40,21 @@ it("GA-WEB-RERUN-TAG: A web release started again names the tag that already hol
   expect(mayAdvance(true, "web-v0.1.1")).toBe(false);
   expect(mayAdvance(true, undefined)).toBe(true);
   expect(mayAdvance(false, "web-v0.1.1")).toBe(true);
+});
+
+// witness: scripts/lib/web-release.ts | const newest = ascending.at(-1); → const newest = ascending.at(0);
+it("GA-WEB-RELEASED-ONCE: A web release asks git only about the newest web tag whether its commit is released; breaks: a release asks about every tag there ever was and each release starts minutes later than the one before", () => {
+  const tags = [
+    { name: "web-v0.1.1", commit: "1" },
+    { name: "web-v0.1.2", commit: "2" },
+    { name: "web-v0.1.3", commit: "3" },
+  ];
+  const asked: string[] = [];
+  const contains = (ancestor: string, descendant: string) => {
+    asked.push(descendant);
+    return Number(ancestor) <= Number(descendant);
+  };
+  expect(releasedBy("2", tags, contains)?.name).toBe("web-v0.1.3");
+  expect(releasedBy("4", tags, contains)).toBeUndefined();
+  expect(asked).toEqual(["3", "3"]);
 });

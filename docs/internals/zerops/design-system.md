@@ -616,7 +616,9 @@ shows the change the moment it lands.
   A list never opens as a sheet or modal from a page's column, a popover never leads to a page (the
   app bar's cards do), and one choice never takes a modal.
 
-- **Every key state renders in the built bundle.** CI's kit render opens every key state's address on `main`.
+- **Every key state renders in the built bundle.** CI's kit render (Check Kit) opens every key state's address and the
+  signed-out app on `main`. Its jobs draw a part each, the one `KIT_RENDER_SHARD` names (`2/3`); without that
+  variable `node scripts/kit-render.ts` draws every page.
 - **Review draws the pinned offer.** The review flow covers change and release in the surface that
   sends the request. The caller keeps its receipt until the owning read catches up and retries an
   uncertain request with its original identity.

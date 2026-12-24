@@ -219,6 +219,15 @@ export class DevTools {
 const signedOutApp = "";
 const mounted = `[data-kit-state], html[data-zerops-session="signed-out"] [data-zerops-byline]`;
 
+/** The pages the 1-based part `shard` ("2/3") of a split kit render draws; every page without one. */
+export function kitShard(pages: ReadonlyArray<string>, shard: string | undefined): string[] {
+  if (shard === undefined) return [...pages];
+  const [part, parts] = (/^([1-9]\d*)\/([1-9]\d*)$/u.exec(shard) ?? []).slice(1).map(Number);
+  if (part === undefined || parts === undefined || part > parts)
+    throw new Error(`KIT_RENDER_SHARD must be a part such as 2/3, not "${shard}"`);
+  return pages.filter((_, index) => index % parts === part - 1);
+}
+
 const binding = "kitRender";
 const observer = `
 if (window === window.top) {
@@ -410,7 +419,8 @@ async function main(args: readonly string[]) {
     const address = server.address();
     if (address === null || typeof address === "string") throw new Error("No kit render HTTP port");
     const origin = `http://127.0.0.1:${address.port}`;
-    const pages = [signedOutApp, ...paths];
+    const shard = process.env.KIT_RENDER_SHARD;
+    const pages = kitShard([signedOutApp, ...paths], shard);
     const errors = await withBrowser(executable, (devTools) => sweep(devTools, origin, pages));
     for (const [index, path] of pages.entries()) {
       const error = errors.get(index);
@@ -418,7 +428,7 @@ async function main(args: readonly string[]) {
       if (error !== undefined) console.error(`kit render: ${page}: ${error}`);
     }
     console.log(
-      `kit render · sign-in and ${paths.length} states · ${((performance.now() - started) / 1000).toFixed(2)}s`,
+      `kit render · ${pages.length} of ${paths.length + 1} pages${shard === undefined ? "" : ` (part ${shard})`} · ${((performance.now() - started) / 1000).toFixed(2)}s`,
     );
     if (errors.size > 0) process.exitCode = 1;
   } finally {

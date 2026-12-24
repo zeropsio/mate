@@ -8,7 +8,7 @@ import * as NodeSqlite from "node:sqlite";
 import * as NodeUtil from "node:util";
 import { githubApi, newestGreen, releaseVerdict } from "./ci-blame.ts";
 import { buildGateGraph, webBuildInputs } from "./gate-changed.ts";
-import { againVerdict, mayAdvance, workflowsChangedSince } from "./lib/web-release.ts";
+import { againVerdict, mayAdvance, releasedBy, workflowsChangedSince } from "./lib/web-release.ts";
 import { nextVersion, parseVersion } from "./release-mate.ts";
 
 const repository = "zeropsio/mate";
@@ -114,10 +114,6 @@ function remote(): { main: string; tags: WebTag[] } {
   return { main, tags };
 }
 
-function releasedBy(source: string, tags: WebTag[]): WebTag | undefined {
-  return tags.toReversed().find((tag) => isAncestor(source, tag.commit));
-}
-
 function webInputs(ref: string, paths: string[], label: string): ReadonlySet<string> {
   const tree = NodePath.join(temporary, label);
   const archive = NodePath.join(temporary, `${label}.tar`);
@@ -191,7 +187,7 @@ function main(): void {
     if (!isAncestor(source, mainHead)) throw new Error(`source ${source} is not on origin/main`);
     if (
       ciRunId !== undefined &&
-      mayAdvance(options.rerun === true, releasedBy(source, tags)?.name)
+      mayAdvance(options.rerun === true, releasedBy(source, tags, isAncestor)?.name)
     ) {
       const newer = git("rev-list", "--first-parent", `${source}..${mainHead}`)
         .split("\n")
@@ -201,7 +197,7 @@ function main(): void {
         console.log(`newer: CI of ${newest.source} is green too, releasing it for ${source}`);
       ({ source, runId: ciRunId } = newest);
     }
-    const released = releasedBy(source, tags);
+    const released = releasedBy(source, tags, isAncestor);
     if (released) {
       console.log(`already released: ${released.name} includes source ${source}`);
       return;
@@ -248,7 +244,7 @@ function main(): void {
     }
 
     // Another clone may release first. Git's tag push decides the race between clones.
-    const raced = releasedBy(source, remote().tags);
+    const raced = releasedBy(source, remote().tags, isAncestor);
     if (raced) {
       console.log(`already released: ${raced.name} includes source ${source}`);
       return;
@@ -256,7 +252,7 @@ function main(): void {
     try {
       git("push", "--quiet", "origin", `${source}:refs/tags/${tag}`);
     } catch (error) {
-      const winner = releasedBy(source, remote().tags);
+      const winner = releasedBy(source, remote().tags, isAncestor);
       if (!winner) throw error;
       // The push landed and only its answer was lost: this run cut the tag and watches it.
       if (winner.name === tag && winner.commit === source) {
