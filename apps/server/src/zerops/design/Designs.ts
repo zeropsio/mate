@@ -956,9 +956,13 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
             .map((design) => {
               if (project === undefined) return design;
               const name = projectName(design.path);
-              return name === null
-                ? { ...design, movable: true as const }
-                : { ...design, saved: project.designs.standing(name) ?? unlooked(name) };
+              if (name === null) return { ...design, movable: true as const };
+              const saved = project.designs.standing(name) ?? unlooked(name);
+              // Held as it stands by the project: its last change is its last save, never when
+              // this Mate's copy of the files was written (a new Mate's would all read "just now").
+              return saved._tag === "saved" && saved.at !== null
+                ? { ...design, saved, changedAt: saved.at }
+                : { ...design, saved };
             })
             .toSorted((a, b) => a.path.localeCompare(b.path)),
           ...(into === undefined ? {} : { home: into }),
