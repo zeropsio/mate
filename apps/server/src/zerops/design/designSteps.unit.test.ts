@@ -5,6 +5,7 @@ import { heardSteps } from "./designLive.ts";
 import { readSave, saveMessage } from "./designSave.ts";
 import {
   lostNotes,
+  nameIn,
   namedApart,
   putTogether,
   resolvedNames,
@@ -288,7 +289,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.match(unpasted, /card red">p1/u);
   });
   // witness: apps/server/src/zerops/design/designSteps.ts | who: who === undefined ? [] : [who], → who: [mate],
-  it("DG-LOSTWHO: A change that found no place names the person whose step took its thing away and says it was deleted; where nothing took it away it names nobody and says it could not be put in place; an undo refused because somebody built on it says somebody changed it since; breaks: a note says a colleague who did nothing deleted Ana's work", () => {
+  it("DG-LOSTWHO: A change that found no place says what happened to it and names the thing: deleted by the person whose step took it, named; not taken back because somebody changed it since; or could not be put in place, nobody named; breaks: a note says a colleague who did nothing deleted Ana's work, or that Ana deleted what Ben changed when Ben deleted hers", () => {
     const ana = { kind: "person" as const, id: "u-ana", name: "Ana" };
     const ben = { kind: "person" as const, id: "u-ben", name: "Ben" };
     const mate = { kind: "mate" as const, id: "juno", name: "Juno" };
@@ -301,21 +302,21 @@ describe("a design's steps and saves, as ops on element ids", () => {
     const lost = { mine: { step, by: ana }, op: step.ops[0]! };
     const handOf = (stamp: { readonly seat: string; readonly clock: number }) =>
       stamp.seat === "mira.b" ? ben : undefined;
-    const [deleted] = lostNotes([{ ...lost, by: { seat: "mira.b", clock: 29 } }], handOf, mate);
-    assert.deepStrictEqual(
-      [deleted!.who, deleted!.removal, deleted!.unplaced, deleted!.lost],
-      [[ben], true, undefined, [ana]],
-    );
-    const [unplaced] = lostNotes([lost], handOf, mate);
-    assert.deepStrictEqual(
-      [unplaced!.who, unplaced!.removal, unplaced!.unplaced],
-      [[], undefined, true],
-    );
-    const [builtOn] = lostNotes([lost], handOf, mate, true);
-    assert.deepStrictEqual(
-      [builtOn!.who, builtOn!.removal, builtOn!.unplaced],
-      [[], undefined, undefined],
-    );
+    const card = page("Price card");
+    const nameOf = () =>
+      nameIn(card, [...idsOf(card, K1).values()], [...idsOf(card, K1).values()][1]!);
+    const told = (one: typeof lost & { by?: { seat: string; clock: number } }, builtOn = false) => {
+      const [note] = lostNotes([one], handOf, nameOf, mate, builtOn);
+      return [note!.kind, note!.who, note!.lost, note!.label !== ""];
+    };
+    assert.deepStrictEqual(told({ ...lost, by: { seat: "mira.b", clock: 29 } }), [
+      "gone",
+      [ben],
+      [ana],
+      true,
+    ]);
+    assert.deepStrictEqual(told(lost), ["unplaced", [], [ana], true]);
+    assert.deepStrictEqual(told(lost, true), ["since", [], [ana], true]);
   });
   // witness: apps/server/src/zerops/design/designSteps.ts | if ([...project.get(step.file)!.ids.values()].some((id) => id.startsWith(made))) return; → if (made === "") return;
   it("DG-OWNPAGEBACK: A page this Mate made, which another's save brought into the project with what it made, keeps its name and stands once; breaks: Ana's new page stands twice, under its name and under page-2, with the same things in both", () => {

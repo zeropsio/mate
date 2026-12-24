@@ -124,6 +124,8 @@ import {
   resolvedNames,
   type LostHere,
   lostNotes,
+  nameIn,
+  type ThingName,
   stepFileKey,
   takeSave,
   undoneAgain,
@@ -750,8 +752,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const saves = yield* savesOf(input.stands, name, 50);
       yield* PubSub.publish(clashed, {
         name,
-        clashes: met.map((one) => ({
+        clashes: met.map(({ removal, ...one }) => ({
           ...one,
+          // This Mate's side took it away and theirs changed it, so it stands; else both changed it.
+          kind: removal === true ? ("kept" as const) : ("both" as const),
           who: saves.find((save) => save.files.includes(one.file))?.by ?? [],
           lost,
         })),
@@ -1228,6 +1232,32 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           ({ step }) => step.seat === stamp.seat && step.clock === stamp.clock,
         )?.by;
       const mate = yield* options.mate;
+      // What each thing is called where it last stood here: in what took it away, else the page now.
+      const steps = [...record.log, ...record.mine, ...record.theirs].map(({ step }) => step);
+      const names = new Map<LostHere, ThingName | null>();
+      for (const one of [...all, ...builtOn]) {
+        const { op, by, mine } = one;
+        const id = "id" in op && typeof op.id === "string" ? op.id : null;
+        if (id === null) {
+          names.set(one, null);
+          continue;
+        }
+        const took =
+          by === undefined
+            ? undefined
+            : steps.find((step) => step.seat === by.seat && step.clock === by.clock);
+        const piece = took?.ops.flatMap((each) =>
+          each.op === "delete" && each.ids.includes(id) ? [each] : [],
+        )[0];
+        const now = yield* idTextOf(mine.step.file, record.folder[mine.step.file]);
+        names.set(
+          one,
+          (piece === undefined ? null : nameIn(`<body>${piece.was}</body>`, piece.ids, id)) ??
+            (now === null ? null : nameIn(now.text, [...now.ids.values()], id)) ??
+            (op.op === "insert" ? nameIn(`<body>${op.html}</body>`, [id], id) : null),
+        );
+      }
+      const nameOf = (one: LostHere) => names.get(one) ?? null;
       // Each lost op is told once: the step keeps it until a save holds it, and every fold sees it.
       const told = toldLost.get(name) ?? new Set<string>();
       toldLost.set(name, told);
@@ -1238,8 +1268,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         return true;
       });
       const clashes = [
-        ...lostNotes(fresh, handOf, mate),
-        ...lostNotes(builtOn, handOf, mate, true),
+        ...lostNotes(fresh, handOf, nameOf, mate),
+        ...lostNotes(builtOn, handOf, nameOf, mate, true),
       ];
       if (clashes.length > 0) yield* PubSub.publish(clashed, { name, clashes, asides: [] });
     });
@@ -1351,6 +1381,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                   file,
                   of: "all" as const,
                   label: "",
+                  kind: "both" as const,
                   who: [],
                   lost: [mate],
                 })),
@@ -1389,6 +1420,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                     file,
                     of: "all" as const,
                     label: "",
+                    kind: "both" as const,
                     who: [],
                     lost: [mate],
                   })),

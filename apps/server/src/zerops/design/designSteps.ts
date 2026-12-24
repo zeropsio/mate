@@ -5,6 +5,7 @@
  * Pictures and fonts are no texts: their "text" here is the name git gives their contents.
  */
 import type { DesignBy, DesignClash } from "@t3tools/contracts";
+import { readScreen } from "@t3tools/shared/design/tree";
 import { designFileKind, MANIFEST_FILE } from "@t3tools/shared/design/format";
 import {
   applyOps,
@@ -305,24 +306,47 @@ export interface LostHere {
   readonly by?: { readonly seat: string; readonly clock: number };
 }
 
+/** What a thing is called, as Layers says it, and its tag. */
+export interface ThingName {
+  readonly label: string;
+  readonly tag?: string;
+}
+
 /**
- * What a person is told of their ops that found no place (law 7): the one named is whoever made
- * the step that took the thing away, and nobody where no step took it; "deleted" (`removal`) only
- * where one did, "could not be put in place" (`unplaced`) where none did; an undo refused because
- * somebody built on it is a change since (`builtOn`). `handOf` says whose hand a step was, where known. This Mate's own placing of
- * screens in design.json is its bookkeeping, nobody's work, and is not told.
+ * The name of the element `id` in a page's text whose elements have `ids` in document order (its
+ * body aside): as Layers says it. Null where the text holds no element of that id.
+ */
+export const nameIn = (text: string, ids: ReadonlyArray<Id>, id: Id): ThingName | null => {
+  const at = ids.indexOf(id);
+  if (at < 0) return null;
+  const tree = readScreen(text);
+  const node = [...tree.nodes.values()]
+    .filter((one) => one.id !== tree.body)
+    .toSorted((x, y) => x.range[0] - y.range[0])[at];
+  return node === undefined ? null : { label: node.label, tag: node.tag };
+};
+
+/**
+ * What a person is told of their ops that found no place (law 7), in one word (`kind`): `gone`
+ * where a step took the thing away, naming whoever made it; `since` for an undo refused because
+ * somebody built on what it would take (`builtOn`); else `unplaced`, nobody named. `handOf` says
+ * whose hand a step was, `nameOf` what the thing is called where it last stood here. This Mate's
+ * own placing of screens in design.json is its bookkeeping, nobody's work, and is not told.
  */
 export const lostNotes = (
   lost: ReadonlyArray<LostHere>,
   handOf: (stamp: { readonly seat: string; readonly clock: number }) => DesignBy | undefined,
+  nameOf: (lost: LostHere) => ThingName | null,
   mate: DesignBy,
   /** Undos not taken back because somebody built on what they would take: changed since, not lost. */
   builtOn = false,
 ): ReadonlyArray<DesignClash> =>
   lost
     .filter(({ mine }) => mine.by !== undefined || mine.step.file !== MANIFEST_FILE)
-    .map(({ mine, op, by }) => {
+    .map((one) => {
+      const { mine, op, by } = one;
       const who = by === undefined ? undefined : handOf(by);
+      const name = nameOf(one);
       return {
         file: mine.step.file,
         of:
@@ -333,13 +357,9 @@ export const lostNotes = (
               : op.op === "style" || op.op === "class" || op.op === "attr"
                 ? "look"
                 : "all",
-        label: "",
-        // Taken away by a step, said as deleted; else what it went to never stood here.
-        ...(builtOn
-          ? {}
-          : by === undefined
-            ? { unplaced: true as const }
-            : { removal: true as const }),
+        label: name?.label ?? "",
+        ...(name?.tag === undefined ? {} : { tag: name.tag }),
+        kind: builtOn ? "since" : by === undefined ? "unplaced" : "gone",
         who: who === undefined ? [] : [who],
         lost: [mine.by ?? mate],
       };
