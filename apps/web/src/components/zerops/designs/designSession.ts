@@ -681,6 +681,11 @@ export interface BringBackOffer {
 export interface DesignSessionActions {
   /** The host hands the session each new value of its source. */
   readonly sync: (source: DesignSource) => void;
+  /**
+   * The canvas goes: its seat's mark is let go, so the next canvas of the person's sends what it
+   * left unsent; a step it makes after (its canvas back) takes a new mark.
+   */
+  readonly leave: () => void;
   /** The stage's size, its left edge `leftBy` further right: what is in view stands still on screen. */
   readonly setViewport: (size: { width: number; height: number }, leftBy?: number) => void;
   readonly setView: (view: CanvasView) => void;
@@ -1190,8 +1195,8 @@ export function createDesignSession(
   let keepSaid = false;
   /** The steps a closed tab left of this design are put on once, when its Mate first speaks. */
   let adopted = false;
-  /** This canvas's own mark, the end of its seat: claimed at its first step. */
-  let mark: string | null = null;
+  /** This canvas's own mark, the end of its seat: claimed at its first step, let go as it goes. */
+  let mark: ReturnType<typeof claimMark> | null = null;
   let writing = false;
   let changeId = 0;
   let noticeId = 0;
@@ -1587,7 +1592,7 @@ export function createDesignSession(
     const stampNow = (): Stamp => {
       clockSeen = Math.max(clockSeen, latest.order?.clock ?? 0) + 1;
       mark ??= claimMark();
-      return { seat: `${latest.order?.seat ?? "here"}.${mark}`, clock: clockSeen };
+      return { seat: `${latest.order?.seat ?? "here"}.${mark.mark}`, clock: clockSeen };
     };
 
     /**
@@ -2584,6 +2589,11 @@ export function createDesignSession(
       menu: null,
       viewOwner: "canvas",
 
+      leave: () => {
+        mark?.release();
+        mark = null;
+        clearTimeout(againTimer);
+      },
       sync: (next) => {
         // The project's save drawn while its Mate was away gives way to the Mate's own files: what
         // the Mate holds that was never saved comes in as they stand, nobody's change.

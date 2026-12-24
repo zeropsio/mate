@@ -19,19 +19,33 @@ import { webLocks } from "../keptSessions";
 const lockOf = (mark: string) => `mate:design-seat:${mark}`;
 /** The marks this page holds: never claimed twice. */
 const held = new Set<string>();
+/** The marks this page let go: free, though their lock may not be let go yet. */
+const freed = new Set<string>();
 
 /**
  * A new mark for a canvas, the end of its seat (`<the Mate's seat>.<mark>`), held by a Web Lock
- * while the page lives: no other canvas, tab or duplicated tab ever stamps with it, and a mark
- * nobody holds is a closed page's, whose unsent steps another canvas of the person's sends.
+ * until `release` (the canvas goes) or the page does: no other canvas, tab or duplicated tab ever
+ * stamps with it, and a mark nobody holds is a gone canvas's, whose unsent steps another canvas
+ * of the person's sends.
  */
-export function claimMark(): string {
+export function claimMark(): { readonly mark: string; readonly release: () => void } {
   let mark: string;
   do mark = Math.random().toString(36).slice(2, 10).padEnd(8, "0");
   while (held.has(mark));
   held.add(mark);
-  void webLocks()?.request(lockOf(mark), () => new Promise<never>(() => {}));
-  return mark;
+  let release = () => {};
+  const holding = new Promise<void>((done) => {
+    release = done;
+  });
+  void webLocks()?.request(lockOf(mark), () => holding);
+  return {
+    mark,
+    release: () => {
+      held.delete(mark);
+      freed.add(mark);
+      release();
+    },
+  };
 }
 
 // ── Unsent steps ────────────────────────────────────────────────────────────────────────────────
@@ -84,7 +98,8 @@ export const accountUnsentSteps = {
     );
     return seats.flatMap(({ stored, seat }) => {
       const mark = seat.slice(key.seat.length + 1);
-      return locked.has(lockOf(mark)) || held.has(mark) ? [] : shelfOf(stored).read();
+      const lives = held.has(mark) || (locked.has(lockOf(mark)) && !freed.has(mark));
+      return lives ? [] : shelfOf(stored).read();
     });
   },
   /**
