@@ -10,7 +10,7 @@ import type { Box, NodeId, ScreenNode } from "@t3tools/shared/design/model";
 import { isMaskGroup, MASK_ATTRIBUTE } from "@t3tools/shared/design/naming";
 
 import type { DesignSession, DesignSessionStore } from "../designSession";
-import { wrapEdits } from "../canvas/wrapPlaced";
+import { unwrapEdits, wrapEdits } from "../canvas/wrapPlaced";
 import type { NodeLook } from "../frame/protocol";
 
 /** What a mask is drawn from: a picture's file, or a shape's box and corner radius. */
@@ -133,15 +133,23 @@ export async function makeMask(store: DesignSessionStore): Promise<void> {
   ]);
 }
 
-/** Releases the mask: its group taken away, its shape seen again. */
-export function releaseMask(store: DesignSessionStore): void {
+/** Releases the mask: its group taken away, its shape seen again, everything where it stands. */
+export async function releaseMask(store: DesignSessionStore): Promise<void> {
   const session = store.getState();
   const found = maskGroupOf(session);
   const first = found?.group.children[0];
   if (!found || first === undefined) return;
+  const looks =
+    (await (await session.wake(found.screen))?.looks([found.group.id, ...found.group.children])) ??
+    [];
+  const byNode = new Map(looks.map((look) => [look.node, look]));
   store.getState().edit(found.screen, [
     { kind: "style", nodes: [first], set: { visibility: null } },
     { kind: "attribute", nodes: [first], name: MASK_ATTRIBUTE, value: null },
-    { kind: "unwrap", node: found.group.id },
+    ...unwrapEdits(
+      byNode.get(found.group.id),
+      found.group.children.flatMap((child) => byNode.get(child) ?? []),
+      found.group.id,
+    ),
   ]);
 }

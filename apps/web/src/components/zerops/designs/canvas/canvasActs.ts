@@ -15,7 +15,7 @@ import {
   versionOfFile,
   withCompanions,
 } from "@t3tools/shared/design/format";
-import type { Box, NodeId, Point, ScreenEdit, ScreenTree } from "@t3tools/shared/design/model";
+import type { Box, NodeId, Point, ScreenEdit } from "@t3tools/shared/design/model";
 import { applyEdit } from "@t3tools/shared/design/edit";
 import { THEME_FILE } from "@t3tools/shared/design/format";
 import { partFileOf, partNameOf, partWords, readPart } from "@t3tools/shared/design/parts";
@@ -85,7 +85,7 @@ import { BRING_PAGE_ACT } from "../io/BringPage";
 import { PLAY_ACTS } from "../io/playing";
 import { actIn, TOOL_ACTS, ZOOM_ACTS } from "./viewActs";
 import { lieOf, unionOf } from "./geometry";
-import { wrapEdits } from "./wrapPlaced";
+import { unwrapEdits, wrapEdits } from "./wrapPlaced";
 import {
   innerElement,
   resetEdits,
@@ -783,6 +783,38 @@ async function wrapSelection(store: DesignSessionStore, as: "group" | "frame") {
   store.getState().edit(nodes.screen, wrapEdits(looks, nodes.nodes, style));
 }
 
+/** Takes every selected group away; what each held stays where it stands. */
+async function ungroupSelection(store: DesignSessionStore) {
+  const nodes = picked(store.getState());
+  const tree = nodes ? store.getState().tree(nodes.screen) : null;
+  if (!nodes || !tree) return;
+  // The last in reading order goes first: taking a group away renames every element after it.
+  const reading = [...tree.nodes.keys()];
+  const groups = [...nodes.nodes]
+    .sort((a, b) => reading.indexOf(b) - reading.indexOf(a))
+    .map((node) => ({ node, children: tree.nodes.get(node)?.children ?? [] }));
+  const looks = await looksOf(
+    store,
+    nodes.screen,
+    groups.flatMap((group) => [group.node, ...group.children]),
+  );
+  const byNode = new Map(looks.map((look) => [look.node, look]));
+  const edits = groups.flatMap((group) =>
+    unwrapEdits(
+      byNode.get(group.node),
+      group.children.flatMap((child) => byNode.get(child) ?? []),
+      group.node,
+    ),
+  );
+  // Every place is written before any group goes: the places are read from the page as it stands.
+  store
+    .getState()
+    .edit(nodes.screen, [
+      ...edits.filter((each) => each.kind !== "unwrap"),
+      ...edits.filter((each) => each.kind === "unwrap"),
+    ]);
+}
+
 async function flip(store: DesignSessionStore, axis: "x" | "y") {
   const nodes = picked(store.getState());
   if (!nodes) return;
@@ -1225,25 +1257,6 @@ const roundPoint = (point: Point): Point => ({ x: Math.round(point.x), y: Math.r
 
 // ── The list ───────────────────────────────────────────────────────────────────────────────────
 
-const edit = (
-  id: string,
-  name: string,
-  keys: string | null,
-  make: (nodes: ReadonlyArray<NodeId>, tree: ScreenTree) => ScreenEdit | ReadonlyArray<ScreenEdit>,
-): CanvasAct => ({
-  id,
-  name,
-  group: "Edit",
-  keys,
-  can: editsPicked,
-  run: (store) => {
-    const session = store.getState();
-    const nodes = picked(session);
-    const tree = nodes ? session.tree(nodes.screen) : null;
-    if (nodes && tree) session.edit(nodes.screen, make(nodes.nodes, tree));
-  },
-});
-
 /**
  * Hide and lock: an attribute every selected element takes, or loses when all of them have it.
  * The layers' eye and lock write the same attribute for one row.
@@ -1545,23 +1558,16 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     run: (store) => void wrapSelection(store, "group"),
   },
   {
-    ...edit("ungroup", "Ungroup", "⇧⌘G", (nodes) =>
-      nodes.map((node) => ({ kind: "unwrap", node })),
-    ),
+    id: "ungroup",
+    name: "Ungroup",
+    group: "Edit",
+    keys: "⇧⌘G",
+    can: editsPicked,
     // On a joined shape the same key separates it: the menus name it so.
     offered: (_, session) => joinSelectedOf(session) === null,
     run: (store) => {
-      const session = store.getState();
-      if (joinSelectedOf(session) !== null) {
-        void separateJoin(store);
-        return;
-      }
-      const nodes = picked(session);
-      if (nodes)
-        session.edit(
-          nodes.screen,
-          nodes.nodes.map((node) => ({ kind: "unwrap", node })),
-        );
+      if (joinSelectedOf(store.getState()) !== null) void separateJoin(store);
+      else void ungroupSelection(store);
     },
   },
   ...JOIN_KINDS.map((kind): CanvasAct => ({
@@ -1611,7 +1617,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     group: "Edit",
     keys: "⇧⌃⌘M",
     can: (session) => maskGroupOf(session) !== null,
-    run: (store) => releaseMask(store),
+    run: (store) => void releaseMask(store),
   },
   {
     id: "frame-selection",
