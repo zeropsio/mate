@@ -189,6 +189,8 @@ export type CanvasDrag =
       readonly tool: CanvasTool;
       readonly from: Point;
       readonly to: Point;
+      /** Drawn in a layout, where it will stand in it: the gap's line and the layout's box. */
+      readonly joins?: { readonly line: Box; readonly outline: Box };
     }
   /** A line under the Marker, in the world's pixels, until its note holds it (`drawMark`). */
   | { readonly kind: "marker"; readonly points: ReadonlyArray<Point> }

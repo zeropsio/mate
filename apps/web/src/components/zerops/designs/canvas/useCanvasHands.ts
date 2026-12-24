@@ -220,16 +220,6 @@ const gapEdit = (node: NodeId, property: string, value: number): ScreenEdit => (
 /** A `position` that takes an element out of its parent's layout. */
 const FREE_POSITION = /^(?:absolute|fixed)$/u;
 
-/** How far from where its layout would put it a press may be and still go there, page px. */
-const FLOW_REACH = 40;
-
-/** From a point to the nearest point of a box: 0 inside it. */
-const distanceTo = (box: Box, point: Point) =>
-  Math.hypot(
-    Math.max(box.x - point.x, 0, point.x - (box.x + box.width)),
-    Math.max(box.y - point.y, 0, point.y - (box.y + box.height)),
-  );
-
 const axisOf = (layout: NodeLook["parentLayout"]): "row" | "column" =>
   layout === "column" || layout === "flow" ? "column" : "row";
 
@@ -341,6 +331,8 @@ type Gesture =
       kind: "draw";
       from: Point;
       tool: CanvasTool;
+      /** Drawn in a layout: where it will stand in it, in the world, once the frame has said. */
+      joins: { line: Box; outline: Box } | null;
     }
   /** One finger down: a tap selects where it lifts; a drag moves the view. */
   | {
@@ -1330,8 +1322,24 @@ export function useCanvasHands(
         drawing === "text"
       ) {
         if (state.mayEdit) {
-          // It lies where it is drawn, over what stands there: it joins no row or stack.
-          gesture = { kind: "draw", from: local, tool: drawing };
+          // Drawn in a layout it takes its place in it, shown by the gap's line while drawn (⌘:
+          // it floats there); anywhere else it lies where it is drawn, over what stands there.
+          const draw: Extract<Gesture, { kind: "draw" }> = {
+            kind: "draw",
+            from: local,
+            tool: drawing,
+            joins: null,
+          };
+          gesture = draw;
+          if (drawing !== "text") {
+            componentPlaces.clear();
+            void landingAt(world, "shape").then((landing) => {
+              const place = landing ? screenBox(s(), landing.screen) : null;
+              if (gesture !== draw || !landing?.line || !landing.outline || !place) return;
+              const inWorld = (box: Box) => ({ ...box, x: box.x + place.x, y: box.y + place.y });
+              draw.joins = { line: inWorld(landing.line), outline: inWorld(landing.outline) };
+            });
+          }
         }
         return;
       }
@@ -1783,7 +1791,14 @@ export function useCanvasHands(
           const from = worldOf(gesture.from);
           const to = worldOf(local);
           if (gesture.kind === "draw") {
-            s().setDrag({ kind: "draw", tool: gesture.tool, from, to });
+            const joins = keys.metaKey ? null : gesture.joins;
+            s().setDrag({
+              kind: "draw",
+              tool: gesture.tool,
+              from,
+              to,
+              ...(joins ? { joins } : {}),
+            });
           } else s().setDrag({ kind: "marquee", from, to });
           return;
         }
@@ -1921,7 +1936,12 @@ export function useCanvasHands(
           }
           // From the press to where it let go: a press alone, or a drag too quick to be seen
           // moving, still draws (a click, the tool's own size).
-          void placeShape(done.tool, drag?.kind === "draw" ? drag.from : worldOf(done.from), world);
+          void placeShape(
+            done.tool,
+            drag?.kind === "draw" ? drag.from : worldOf(done.from),
+            world,
+            keys.metaKey,
+          );
           return;
         case "pictures": {
           const files = done.files;
@@ -2490,7 +2510,13 @@ export function useCanvasHands(
       });
       return [inside(from), inside(to)];
     };
-    const placeShape = async (shape: CanvasTool, pressed: Point, released: Point) => {
+    const placeShape = async (
+      shape: CanvasTool,
+      pressed: Point,
+      released: Point,
+      /** ⌘ held: it floats where it is drawn, in a layout too. */
+      floating: boolean,
+    ) => {
       const [from, to] = drawnOn(pressed, released);
       const at = screenAt(from);
       // A frame on the empty ground is a new screen of its size there; a press alone, a desktop's.
@@ -2547,7 +2573,7 @@ export function useCanvasHands(
         s().setTool("move");
         return;
       }
-      await insertAt(from, box, html, null, "shape");
+      await insertAt(from, box, html, null, floating ? "floating" : "shape");
       s().setTool("move");
     };
 
@@ -2970,7 +2996,14 @@ export function useCanvasHands(
       for (const world of [pastesAt, middle]) {
         if (world === null || screenAt(world)?.file !== target.screen) continue;
         const landing = await landingAt(world, "words");
-        if (landing?.screen !== target.screen) continue;
+        const tree = treeOf(target.screen);
+        // Where one pressed or looks, within what is selected to take it: never beside it.
+        if (
+          landing?.screen !== target.screen ||
+          !tree ||
+          !isWithin(tree, landing.parent, target.parent)
+        )
+          continue;
         return {
           screen: landing.screen,
           parent: landing.parent,
@@ -3151,9 +3184,31 @@ export function useCanvasHands(
               ? ""
               : `<p>${escapeText(text.trim()).replace(/\n/gu, "<br />")}</p>`;
       if (markup === "") return;
-      if (!s().edit(target.screen, landingEdits(target, markup))) {
-        s().say("That cannot be put here.");
-      }
+      void (async () => {
+        const edits = [...landingEdits(target, markup)];
+        // Into a layout, what stood free where it was copied takes its place in it (1.14).
+        const parent =
+          target.free === undefined ? await describeParent(target.screen, target.parent) : null;
+        // A layout whose things all stand free lays nothing out (`landingAt`).
+        const held = treeOf(target.screen)?.nodes.get(target.parent)?.children.length ?? 0;
+        if (parent?.flows && (parent.children.length > 0 || held === 0)) {
+          const theme = s().files.get(THEME_FILE)?.text ?? null;
+          let text = s().files.get(target.screen)?.text ?? null;
+          let made: ReadonlyArray<NodeId> = [];
+          for (const edit of edits) {
+            const done = text === null ? null : applyEdit(text, edit, theme);
+            text = done?.text ?? null;
+            made = done?.selection ?? [];
+          }
+          if (made.length > 0)
+            edits.push({
+              kind: "style",
+              nodes: made,
+              set: { position: null, left: null, top: null, right: null, bottom: null },
+            });
+        }
+        if (!s().edit(target.screen, edits)) s().say("That cannot be put here.");
+      })();
     };
 
     // ── Drops ────────────────────────────────────────────────────────────────────────────────
@@ -3174,8 +3229,11 @@ export function useCanvasHands(
      * a shape drawn there, and a component among its children. Only what takes things in is
      * such a container (`takesIn`): a drawn shape never is. Null off every screen.
      */
-    /** What lands: a shape drawn always lies where it was drawn, on top, in no flow. */
-    type Carried = "component" | "files" | "words" | "shape";
+    /**
+     * What lands. A drawn shape, like anything, takes its place in a layout; `floating` is one
+     * drawn with ⌘ held, which lies where it was drawn, on top, in no flow.
+     */
+    type Carried = "component" | "files" | "words" | "shape" | "floating";
     interface Landing extends IncomingPlace {
       readonly line: Box | null;
       readonly outline: Box | null;
@@ -3230,7 +3288,10 @@ export function useCanvasHands(
       }
       const target = await found;
       if (!target) return null;
-      if (carried === "shape" || (carried !== "component" && !target.flows)) {
+      // A layout whose things all stand free lays nothing out: what comes stands free there too.
+      const allFree =
+        target.children.length === 0 && (tree.nodes.get(parent)?.children.length ?? 0) > 0;
+      if (carried === "floating" || (carried !== "component" && (!target.flows || allFree))) {
         const own = parent === tree.body;
         return {
           screen: target.screen,
@@ -3248,23 +3309,6 @@ export function useCanvasHands(
         };
       }
       const gap = dropAmong(target.children, target.axis, point, target.box);
-      // Where the layout would put it lies far from the press (a column's empty foot, a column
-      // whose things all stand free): it stands where it was put, as on a parent that lays
-      // nothing out (1.14). A component is always one of the layout's.
-      if (carried !== "component" && distanceTo(gap.line, point) > FLOW_REACH) {
-        return {
-          screen: target.screen,
-          parent: target.parent,
-          index: gap.index,
-          line: null,
-          outline: target.box,
-          free: {
-            x: point.x - target.box.x,
-            y: point.y - target.box.y,
-            anchor: target.position === "static",
-          },
-        };
-      }
       return {
         screen: target.screen,
         parent: target.parent,

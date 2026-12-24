@@ -776,6 +776,18 @@ function DragMarks() {
             className={`absolute top-0 left-0 border border-info bg-info/8 ${drag.tool === "ellipse" ? "rounded-full" : ""}`}
             style={worldBox(box)}
           />
+          {drag.joins ? (
+            <>
+              <div
+                className="absolute top-0 left-0 ring-2 ring-info"
+                style={worldBox(drag.joins.outline)}
+              />
+              <div
+                className="absolute top-0 left-0 rounded-full bg-info"
+                style={worldBox(drag.joins.line)}
+              />
+            </>
+          ) : null}
           <SizeLabel at={drag.to} box={box} />
         </>
       );
