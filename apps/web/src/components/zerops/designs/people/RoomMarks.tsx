@@ -13,10 +13,12 @@ import {
   createContext,
   memo,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type CSSProperties,
+  type RefObject,
 } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -38,12 +40,16 @@ import {
   type DesignSessionStore,
   type PlacedHand,
 } from "../designSession";
+import type { ToFrame } from "../frame/protocol";
 import { Pointer, type PointerMotion } from "./Pointer";
+import { chase, type Motion } from "./walkPath";
+import { textMark, textsSeen, type TextsSeen } from "./roomNames";
 import { changedBy } from "./whoWrote";
 import { wordsAfterOwn, wordsTakenLine, wordsTakenOver, type OwnWords } from "./wordsKept";
 import {
   hereChanges,
   type DesignRoom,
+  type RoomElements,
   type RoomHand,
   type RoomHere,
   type RoomPerson,
@@ -68,10 +74,77 @@ export type HandRests = Map<string, RoomPoint>;
 /** The people in the room, for every part of the canvas that shows them: heard once, by the canvas. */
 export const RoomPeopleContext = createContext<ReadonlyArray<RoomPerson>>([]);
 
-/** The people in the room, as it last said. */
-export function useRoomPeople(room: DesignRoom | undefined): ReadonlyArray<RoomPerson> {
+/** Their elements as this canvas names them now, each left out while its text is not here yet. */
+function namedHere(
+  person: RoomPerson,
+  seen: TextsSeen,
+  store: DesignSessionStore,
+  /** Each person's elements as last found, by the mark of this canvas's text they were found in. */
+  found: Map<string, { readonly mark: string; readonly n: ReadonlyArray<NodeId> }>,
+): RoomPerson {
+  const { sel, typing, drag, ...rest } = person.here;
+  const here: { -readonly [K in keyof RoomHere]: RoomHere[K] } = rest;
+  // The mark stays: it says whether their text is this canvas's own (a change of theirs is not here
+  // yet). Until it is, the same elements of theirs stand as last found, while this text stands.
+  const name = <T extends RoomElements>(
+    member: string,
+    elements: T | null | undefined,
+  ): T | null => {
+    const key = `${person.id}\u0000${member}`;
+    if (!elements) {
+      found.delete(key);
+      return null;
+    }
+    const text = store.getState().files.get(elements.s)?.text;
+    const mark = text === undefined ? "" : textMark(text);
+    const n = seen.now(store, elements.s, elements.h, elements.n);
+    if (n !== null) found.set(key, { mark, n });
+    const last = found.get(key);
+    const named = n ?? (last && last.mark === mark && mark !== "" ? last.n : null);
+    return named === null ? null : ({ ...elements, n: named } as T);
+  };
+  const nowSel = name("sel", sel);
+  if (nowSel) here.sel = nowSel;
+  const nowTyping = name("typing", typing);
+  if (nowTyping) here.typing = nowTyping;
+  const nowDrag = name("drag", drag);
+  if (nowDrag) here.drag = nowDrag;
+  return { ...person, here };
+}
+
+const namesSomething = (person: RoomPerson) =>
+  Boolean(person.here.sel ?? person.here.typing ?? person.here.drag);
+
+/**
+ * The people in the room, as it last said, their elements named as this canvas names them: the
+ * room names each in its sender's text, which this canvas may not hold yet or hold a later one of.
+ */
+export function useRoomPeople(
+  room: DesignRoom | undefined,
+  store: DesignSessionStore,
+): ReadonlyArray<RoomPerson> {
   const [people, setPeople] = useState<ReadonlyArray<RoomPerson>>([]);
-  useEffect(() => (room ? room.hear(setPeople) : undefined), [room]);
+  const [seen] = useState(textsSeen);
+  useEffect(() => {
+    if (!room) return;
+    let heard: ReadonlyArray<RoomPerson> = [];
+    const found = new Map<string, { readonly mark: string; readonly n: ReadonlyArray<NodeId> }>();
+    const name = () => setPeople(heard.map((person) => namedHere(person, seen, store, found)));
+    seen.keep(store.getState().files, null);
+    const unsubscribe = store.subscribe((state, previous) => {
+      if (state.files === previous.files) return;
+      seen.keep(state.files, previous.files);
+      if (heard.some(namesSomething)) name();
+    });
+    const unhear = room.hear((next) => {
+      heard = next;
+      name();
+    });
+    return () => {
+      unsubscribe();
+      unhear();
+    };
+  }, [room, seen, store]);
   return room ? people : [];
 }
 
@@ -166,20 +239,53 @@ export function useSayHere(
       tell.want({
         sel:
           selection.kind === "nodes"
-            ? { s: selection.screen, n: selection.nodes.slice(0, 24) }
+            ? {
+                s: selection.screen,
+                n: selection.nodes.slice(0, 24),
+                ...markOf(store, selection.screen),
+              }
             : null,
         typing:
           editingText && !editingText.gone
-            ? { s: editingText.screen, n: [editingText.node] }
+            ? { s: editingText.screen, n: [editingText.node], ...markOf(store, editingText.screen) }
             : null,
       });
     };
     say();
     let was = store.getState();
     return store.subscribe((state) => {
-      if (state.selection === was.selection && state.editingText === was.editingText) return;
+      // A change of the text names its elements anew: they are said again with its mark.
+      if (
+        state.selection === was.selection &&
+        state.editingText === was.editingText &&
+        state.files === was.files
+      )
+        return;
       was = state;
       say();
+    });
+  }, [tell, store]);
+
+  // What is dragged, by how far, while it goes.
+  useEffect(() => {
+    if (!tell) return;
+    let was = store.getState().drag;
+    return store.subscribe((state) => {
+      if (state.drag === was) return;
+      was = state.drag;
+      const drag = state.drag;
+      tell.want({
+        drag:
+          drag?.kind === "move"
+            ? {
+                s: drag.screen,
+                n: drag.nodes.slice(0, 24),
+                ...markOf(store, drag.screen),
+                x: Math.round(drag.by.x),
+                y: Math.round(drag.by.y),
+              }
+            : null,
+      });
     });
   }, [tell, store]);
 
@@ -195,6 +301,12 @@ export function useSayHere(
     tell.want({ hands: said.length === 0 ? null : said });
   }, [hands, rests, restsChanged, tell]);
 }
+
+/** The mark of the screen's text its elements are named in now. */
+const markOf = (store: DesignSessionStore, screen: string) => {
+  const text = store.getState().files.get(screen)?.text;
+  return text === undefined ? {} : { h: textMark(text) };
+};
 
 /** What the person says to one room: only what changed since it last spoke, at most every tick. */
 function tellerOf(room: DesignRoom) {
@@ -267,26 +379,31 @@ const PersonPointer = memo(function PersonPointer({ person }: { readonly person:
   );
 });
 
-/** Boxes of elements on a screen, as this canvas's frame draws them, asked again as it changes. */
+/**
+ * Boxes of elements on a screen, as this canvas's frame draws them (where they are written, never
+ * where somebody's drag shows them), asked again as it changes. Other elements have none until
+ * their boxes are in: an outline never stands where something else is.
+ */
 function useBoxes(screen: string | null, nodes: ReadonlyArray<NodeId>): ReadonlyArray<Box> {
   const store = useDesignSessionStore();
   const drawn = useDesignSession((s) => (screen === null ? 0 : (s.drawn.get(screen) ?? 0)));
-  const key = nodes.join("\n");
-  const [boxes, setBoxes] = useState<ReadonlyArray<Box>>([]);
+  const key = screen === null || nodes.length === 0 ? "" : `${screen}\n${nodes.join("\n")}`;
+  const [boxes, setBoxes] = useState<{ readonly key: string; readonly boxes: ReadonlyArray<Box> }>({
+    key: "",
+    boxes: [],
+  });
   useEffect(() => {
-    if (screen === null || key === "") {
-      setBoxes([]);
-      return;
-    }
+    if (key === "") return;
+    const [page = "", ...named] = key.split("\n");
     let live = true;
     // Someone's choice on a page that is its picture wakes it; the boxes last measured stand.
     const ask = () =>
       void store
         .getState()
-        .wake(screen)
-        .then((port) => port?.looks(key.split("\n")))
+        .wake(page)
+        .then((port) => port?.looks(named))
         .then((looks) => {
-          if (live && looks) setBoxes(looks.map((look) => look.box));
+          if (live && looks) setBoxes({ key, boxes: looks.map((look) => look.box) });
         });
     ask();
     // Moved elements ease to their place: asked again once they stand there.
@@ -295,8 +412,152 @@ function useBoxes(screen: string | null, nodes: ReadonlyArray<NodeId>): Readonly
       live = false;
       clearTimeout(settled);
     };
-  }, [drawn, key, screen, store]);
-  return boxes;
+  }, [drawn, key, store]);
+  return boxes.key === key ? boxes.boxes : NO_BOXES;
+}
+
+const NO_BOXES: ReadonlyArray<Box> = [];
+
+/** A dragged element follows the person as their pointer does: a spring settled in its glide. */
+const CARRY_STIFFNESS = 4500 / PERSON_GLIDE_MS;
+/** A drag let go stands where it was dropped until its change comes, at most this long. */
+const LANDING_MS = 5_000;
+
+/** Tells a screen's frame, waking it when it is a picture. */
+function postTo(store: DesignSessionStore, screen: string, message: ToFrame) {
+  const port = store.getState().frame(screen);
+  if (port) port.post(message);
+  else
+    void store
+      .getState()
+      .wake(screen)
+      .then((woken) => woken?.post(message));
+}
+
+/** The person's outline and name stand off by the offset their drag shows, in the world's pixels. */
+function standOff(held: RefObject<HTMLDivElement | null>, x: number, y: number) {
+  held.current?.style.setProperty("translate", `calc(${x}px * var(--vz)) calc(${y}px * var(--vz))`);
+}
+
+/** Elements somebody carries on one screen: what their outline stands on meanwhile. */
+interface Carried {
+  readonly s: string;
+  readonly n: ReadonlyArray<NodeId>;
+}
+
+/**
+ * What a person drags, travelling on this canvas while it goes: the elements in their frame and
+ * the person's outline (`held`) by the same eased offset. Let go, it stands where they dropped it
+ * until the change that holds it is in (`landed`, the outline's measure, moves), or a while.
+ */
+function useCarried(
+  person: RoomPerson,
+  held: RefObject<HTMLDivElement | null>,
+  setCarried: (carried: Carried | null) => void,
+  /** Where the outline's elements are measured: it moves once the dropped change is in. */
+  landed: string,
+) {
+  const store = useDesignSessionStore();
+  const drag = person.here.drag ?? null;
+  const carry = useRef<{
+    s: string;
+    n: ReadonlyArray<NodeId>;
+    motion: Motion;
+    target: { x: number; y: number };
+    frame: number;
+    landing: { at: string; timer: ReturnType<typeof setTimeout> } | null;
+  } | null>(null);
+  const show = (x: number, y: number) => standOff(held, x, y);
+  const say = (one: NonNullable<typeof carry.current>, x: number, y: number, landing = false) =>
+    postTo(store, one.s, {
+      kind: "carried",
+      who: person.id,
+      moves: Object.fromEntries(one.n.map((node) => [node, [x, y] as const])),
+      ...(landing ? { landing } : {}),
+    });
+  const end = () => {
+    const one = carry.current;
+    if (!one) return;
+    cancelAnimationFrame(one.frame);
+    if (one.landing) clearTimeout(one.landing.timer);
+    postTo(store, one.s, { kind: "carried", who: person.id, moves: {} });
+    show(0, 0);
+    carry.current = null;
+    setCarried(null);
+  };
+  const screen = drag?.s ?? null;
+  const names = drag?.n.join(" ") ?? "";
+  const x = drag?.x ?? 0;
+  const y = drag?.y ?? 0;
+  useEffect(() => {
+    let one = carry.current;
+    if (!drag) {
+      // Let go: it stands at the last place said until the page holds the move; a drop that
+      // changed nothing (their text is this canvas's own) goes home at once, as on theirs.
+      if (!one || one.landing) return;
+      const text = store.getState().files.get(one.s)?.text;
+      const mark = person.here.sel?.h;
+      if (text !== undefined && mark !== undefined && mark === textMark(text)) {
+        end();
+        return;
+      }
+      cancelAnimationFrame(one.frame);
+      one.frame = 0;
+      const { target } = one;
+      say(one, target.x, target.y, true);
+      show(target.x, target.y);
+      one.landing = { at: landed, timer: setTimeout(end, LANDING_MS) };
+      return;
+    }
+    if (one && one.s !== drag.s) {
+      end();
+      one = null;
+    }
+    if (!one) {
+      one = {
+        s: drag.s,
+        n: drag.n,
+        motion: { x: 0, y: 0, vx: 0, vy: 0 },
+        target: { x: 0, y: 0 },
+        frame: 0,
+        landing: null,
+      };
+      carry.current = one;
+    }
+    if (one.landing) {
+      clearTimeout(one.landing.timer);
+      one.landing = null;
+    }
+    // The same elements named anew (a change of the text meanwhile) go on where they are.
+    if (one.n.join(" ") !== names) one.n = drag.n;
+    setCarried({ s: one.s, n: one.n });
+    one.target = { x, y };
+    const current = one;
+    if (current.frame) return;
+    let last = performance.now();
+    const tick = (now: number) => {
+      current.frame = 0;
+      chase(current.motion, current.target, CARRY_STIFFNESS, (now - last) / 1000, Infinity);
+      last = now;
+      const { motion, target } = current;
+      const near = Math.hypot(target.x - motion.x, target.y - motion.y) < 0.3;
+      const at = near ? target : motion;
+      say(current, at.x, at.y);
+      show(at.x, at.y);
+      if (!near) current.frame = requestAnimationFrame(tick);
+    };
+    current.frame = requestAnimationFrame(tick);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the drag is read by its screen, names and offset
+  }, [screen, names, x, y]);
+  // The dropped change is in, measured: the elements and the outline stand where it put them,
+  // before the next picture is painted.
+  useLayoutEffect(() => {
+    const one = carry.current;
+    if (one?.landing && one.landing.at !== landed) end();
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only a new measure ends a landing
+  }, [landed]);
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- once, as the person goes
+  useEffect(() => () => end(), []);
 }
 
 /** Who holds it, said at an element's top left: their face and name, over the element. */
@@ -336,15 +597,18 @@ const PersonElements = memo(function PersonElements({ person }: { readonly perso
     return screen === undefined ? undefined : s.places.get(screen);
   });
   const typing = person.here.typing ?? null;
-  const selected = useBoxes(person.here.sel?.s ?? null, person.here.sel?.n ?? []);
+  // What they drag travels with their outline and name: the outline stands on what is carried.
+  const [carried, setCarried] = useState<Carried | null>(null);
+  const outlined = carried ?? person.here.sel ?? null;
+  const selected = useBoxes(outlined?.s ?? null, outlined?.n ?? []);
   const typed = useBoxes(typing?.s ?? null, typing?.n ?? []);
-  const selPlace = useDesignSession((s) =>
-    person.here.sel ? s.places.get(person.here.sel.s) : undefined,
-  );
+  const selPlace = useDesignSession((s) => (outlined ? s.places.get(outlined.s) : undefined));
   const hue = { "--person-hue": personHue(person) } as CSSProperties;
   const first = selected[0];
+  const held = useRef<HTMLDivElement>(null);
+  useCarried(person, held, setCarried, first ? `${first.x},${first.y}` : "");
   return (
-    <>
+    <div className="pointer-events-none absolute inset-0" ref={held}>
       {selPlace
         ? selected.map((box, index) => (
             <div
@@ -370,7 +634,7 @@ const PersonElements = memo(function PersonElements({ person }: { readonly perso
           words={person.name}
         />
       ) : null}
-    </>
+    </div>
   );
 });
 

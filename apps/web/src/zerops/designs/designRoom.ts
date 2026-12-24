@@ -25,6 +25,14 @@ export interface RoomView extends RoomPoint {
 export interface RoomElements {
   readonly s: string;
   readonly n: ReadonlyArray<NodeId>;
+  /** The mark of the screen's text the names are of: a name is a place in one text. */
+  readonly h?: string;
+}
+
+/** Elements a person drags, and how far from where they stand, in their screen's own pixels. */
+export interface RoomCarry extends RoomElements {
+  readonly x: number;
+  readonly y: number;
 }
 
 /** One of a person's own Mate's hands, as their canvas places it. */
@@ -50,6 +58,8 @@ export interface RoomHere {
   readonly v?: RoomView | null;
   readonly sel?: RoomElements | null;
   readonly typing?: RoomElements | null;
+  /** What they drag while it goes: the others see it travel before the change arrives. */
+  readonly drag?: RoomCarry | null;
   readonly hands?: ReadonlyArray<RoomHand> | null;
 }
 
@@ -117,7 +127,15 @@ function readElements(value: unknown): RoomElements | null {
   if (!isRecord(value) || !Array.isArray(value.n)) return null;
   const s = short(value.s, 256);
   const n = value.n.slice(0, MAX_NODES).flatMap((node) => short(node, 128) ?? []);
-  return s === null ? null : { s, n };
+  const h = short(value.h, 16);
+  return s === null ? null : h === null ? { s, n } : { s, n, h };
+}
+
+function readCarry(value: unknown): RoomCarry | null {
+  const elements = readElements(value);
+  const x = isRecord(value) ? number(value.x) : null;
+  const y = isRecord(value) ? number(value.y) : null;
+  return elements === null || x === null || y === null ? null : { ...elements, x, y };
 }
 
 function readHand(value: unknown): RoomHand | null {
@@ -147,6 +165,8 @@ export function readHere(value: Readonly<Record<string, unknown>>): RoomHere {
   if (sel) here.sel = sel;
   const typing = readElements(value.typing);
   if (typing) here.typing = typing;
+  const drag = readCarry(value.drag);
+  if (drag) here.drag = drag;
   if (Array.isArray(value.hands)) {
     here.hands = value.hands.slice(0, MAX_HANDS).flatMap((hand) => readHand(hand) ?? []);
   }

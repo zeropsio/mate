@@ -869,8 +869,34 @@ export function useCanvasHands(
       const tree = treeOf(screen);
       return selection.nodes.filter((node) => tree?.nodes.get(node)?.tag.startsWith("x-"));
     };
+    /**
+     * Somebody's change of the page while it is dragged names what is held anew: it is followed
+     * (`followNodes`), so the hand goes on holding the same elements; true when they were renamed.
+     */
+    const followHeld = (move: Extract<Gesture, { kind: "move" }>) => {
+      const now = treeOf(move.screen);
+      if (!now || now === move.tree) return false;
+      const map = followNodes(move.tree, now, [
+        ...move.nodes,
+        ...move.slots.map((slot) => slot.node),
+      ]);
+      const nodes = move.nodes.map((node) => map.get(node));
+      if (!nodes.every((node) => node !== undefined)) return false;
+      move.nodes = nodes as NodeId[];
+      move.slots = move.slots.flatMap((slot) => {
+        const node = map.get(slot.node);
+        return node === undefined ? [] : [{ ...slot, node }];
+      });
+      move.tree = now;
+      return true;
+    };
     const shownFor = new Map<string, string>();
     const unshowPlaces = store.subscribe((state, previous) => {
+      // What is dragged is named anew at once, so its outline stays on it.
+      if (state.files !== previous.files && gesture?.kind === "move" && followHeld(gesture)) {
+        const drag = state.drag;
+        if (drag?.kind === "move") state.setDrag({ ...drag, nodes: gesture.nodes });
+      }
       // A page that wakes has drawn hover where the pointer rests, and is told its places.
       if (state.painted !== previous.painted) {
         if (hoverPoint && !gesture) queueHover();
@@ -1641,6 +1667,7 @@ export function useCanvasHands(
           return;
         }
         case "move": {
+          followHeld(gesture);
           // ⌥ held now makes it a copy, pressed before the press or on the way, as in Figma.
           gesture.duplicate = gesture.joined === null && keys.altKey;
           const by = { x: dx, y: dy };

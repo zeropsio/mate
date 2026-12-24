@@ -729,13 +729,25 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
   const morph = (message: MorphMessage) => {
     version = message.version;
     lastMorph = message;
-    clearPreview();
-    clearStandIns();
-    clearArranged();
     const body = document.body;
     const animate = message.animate;
     // Somebody else's change: the walk says where it landed, drawn in or (less motion) still.
     const marked = message.marked === true;
+    // Where every element stood, as shown (what a hand drags with it), to ease the ones that
+    // move: what stands where it was shown does not move.
+    const before = new Map<Element, DOMRect>();
+    if (marked) {
+      const all = body.querySelectorAll("[data-node]");
+      for (let i = 0; i < all.length && i < 1500; i += 1) {
+        before.set(all[i]!, all[i]!.getBoundingClientRect());
+      }
+    }
+    const heldWas = heldNow();
+    const landed = marked ? landedOf() : [];
+    clearPreview();
+    clearStandIns();
+    clearArranged();
+    clearCarried(true);
     // A new save while the last is still drawn in: the last stands at once, so the drawing is
     // never more than one save behind the file, and this one is paced to the saves' own beat.
     const now = performance.now();
@@ -772,16 +784,24 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     }
     const template = document.createElement("template");
     template.innerHTML = message.body;
-    // Where every element stood, to ease the ones that move.
-    const before = new Map<Element, DOMRect>();
-    if (marked) {
-      const all = body.querySelectorAll("[data-node]");
-      for (let i = 0; i < all.length && i < 1500; i += 1) {
-        before.set(all[i]!, all[i]!.getBoundingClientRect());
-      }
-    }
     const log: MorphLog | null = marked ? { added: [], changed: [], typed: [], gone: [] } : null;
     morphChildren(body, template.content, log);
+    if (log) {
+      for (const one of landed) {
+        const index = log.added.findIndex(
+          (element) =>
+            element.tagName === one.tag &&
+            element.getAttribute("class") === one.look &&
+            (element.textContent ?? "") === one.words,
+        );
+        if (index < 0) continue;
+        before.set(log.added[index]!, one.rect);
+        log.added.splice(index, 1);
+      }
+    }
+    // What a hand holds stays where it was shown.
+    if (heldWas) holdAgain(heldWas, log, before);
+    applyCarried();
     // A page drawn again while the next one waits for its fonts keeps what it stands on.
     if (!fontsComing) leaveFonts();
     markMissing();
@@ -1297,30 +1317,53 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     return standIn;
   };
 
-  const preview = (nodes: string[], set: Record<string, string | null>, copy: boolean) => {
+  /**
+   * The preview last asked for, drawn again after a change of the page; `held`: how far each
+   * element's own place moved under it since the drag began, which its `translate` makes good, so
+   * what a hand holds stays under it whoever moves it meanwhile.
+   */
+  let lastPreview: {
+    set: Record<string, string | null>;
+    copy: boolean;
+    held: Map<Element, readonly [number, number]>;
+  } | null = null;
+  const pixels = /^(-?[\d.]+)px (-?[\d.]+)px$/u;
+  /** What an element is to the eye: the same one after a change that named it anew. */
+  const lookOf = (element: Element) =>
+    `${element.tagName}\u0000${element.getAttribute("class") ?? ""}\u0000${element.childElementCount}\u0000${(element.textContent ?? "").slice(0, 400)}`;
+  const previewElements = (
+    elements: Element[],
+    set: Record<string, string | null>,
+    copy: boolean,
+  ) => {
     clearPreview();
+    const held = lastPreview?.held ?? new Map<Element, readonly [number, number]>();
+    lastPreview = elements.length === 0 ? null : { set, copy, held };
+    const by = pixels.exec(set.translate ?? "");
     const moving = new Set<Element>();
-    for (const node of nodes) {
-      for (const element of elementsOf(node)) {
-        if (!(element instanceof HTMLElement || element instanceof SVGElement)) continue;
-        // A component's elements all answer for its instance: only the outermost take the
-        // value, or a nested one would move twice.
-        if (element.parentElement?.closest(`[data-node="${CSS.escape(node)}"]`)) continue;
-        if (copy) {
-          moving.add(element);
-          const standIn = standInOf(element);
-          for (const [name, value] of Object.entries(set)) {
-            // Out of the flow already: only how it travels and shows.
-            if (name === "position") continue;
-            standIn.style.setProperty(name, value ?? "unset", "important");
-          }
-          continue;
-        }
-        if (!previewed.has(element)) previewed.set(element, element.getAttribute("style"));
+    for (const element of elements) {
+      if (!(element instanceof HTMLElement || element instanceof SVGElement)) continue;
+      const shift = held.get(element);
+      const translate =
+        by && shift ? `${Number(by[1]) - shift[0]}px ${Number(by[2]) - shift[1]}px` : null;
+      if (copy) {
+        moving.add(element);
+        const standIn = standInOf(element);
         for (const [name, value] of Object.entries(set)) {
-          element.style.setProperty(name, value ?? "unset", "important");
+          // Out of the flow already: only how it travels and shows.
+          if (name === "position") continue;
+          standIn.style.setProperty(name, value ?? "unset", "important");
         }
+        if (translate && standIn instanceof HTMLElement)
+          standIn.style.setProperty("translate", translate, "important");
+        continue;
       }
+      if (!previewed.has(element)) previewed.set(element, element.getAttribute("style"));
+      for (const [name, value] of Object.entries(set)) {
+        element.style.setProperty(name, value ?? "unset", "important");
+      }
+      if (translate && element instanceof HTMLElement)
+        element.style.setProperty("translate", translate, "important");
     }
     for (const [element, standIn] of standIns) {
       if (moving.has(element)) continue;
@@ -1329,6 +1372,129 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     }
     queueMeasure();
   };
+  const preview = (nodes: string[], set: Record<string, string | null>, copy: boolean) =>
+    previewElements(
+      // A component's elements all answer for its instance: only the outermost take the value,
+      // or a nested one would move twice.
+      nodes.flatMap((node) => outerElementsOf(node)),
+      set,
+      copy,
+    );
+
+  /** What a hand holds, as it stands, before a change of the page. */
+  const heldNow = () => {
+    const holding = lastPreview;
+    if (!holding) return null;
+    const elements = holding.copy ? [...standIns.keys()] : [...previewed.keys()];
+    return {
+      holding,
+      held: elements.map((element) => ({
+        element,
+        look: lookOf(element),
+        rect: (standIns.get(element) ?? element).getBoundingClientRect(),
+        shift: holding.held.get(element) ?? ([0, 0] as const),
+      })),
+    };
+  };
+  /**
+   * After a change of the page, what the hand held is held again where it was shown: the same
+   * element, or the one that now looks as it did, its preview making good how far its place moved.
+   */
+  const holdAgain = (
+    was: NonNullable<ReturnType<typeof heldNow>>,
+    log: MorphLog | null,
+    before: Map<Element, DOMRect>,
+  ) => {
+    const used = new Set<Element>();
+    let pool: Element[] | null = null;
+    const found = was.held.flatMap((one) => {
+      let element: Element | null =
+        one.element.isConnected && lookOf(one.element) === one.look ? one.element : null;
+      if (!element) {
+        pool ??= Array.from(document.body.querySelectorAll("[data-node]"));
+        element = pool.find((other) => !used.has(other) && lookOf(other) === one.look) ?? null;
+      }
+      if (!element || used.has(element)) return [];
+      used.add(element);
+      if (log) {
+        const index = log.added.indexOf(element);
+        if (index >= 0) log.added.splice(index, 1);
+        before.set(element, one.rect);
+      }
+      return [{ ...one, element }];
+    });
+    const held = new Map<Element, readonly [number, number]>(
+      found.map((one) => [one.element, one.shift]),
+    );
+    const elements = found.map((one) => one.element);
+    lastPreview = { ...was.holding, held };
+    previewElements(elements, was.holding.set, was.holding.copy);
+    for (const one of found) {
+      const rect = (standIns.get(one.element) ?? one.element).getBoundingClientRect();
+      held.set(one.element, [
+        one.shift[0] + rect.left - one.rect.left,
+        one.shift[1] + rect.top - one.rect.top,
+      ]);
+    }
+    previewElements(elements, was.holding.set, was.holding.copy);
+  };
+
+  // ── Others' hands ──────────────────────────────────────────────────────────────────────────
+  // What somebody else drags, by how far, and the words they type, as their room says it: shown
+  // here until their change arrives, never written. What this person's own hand holds wins.
+  const carried = new Map<
+    string,
+    { moves: Record<string, readonly [number, number]>; landing: boolean }
+  >();
+  /** Elements carried, with their own style and how far they stand off it. */
+  const carriedStyle = new Map<
+    Element,
+    { style: string | null; by: readonly [number, number]; landing: boolean }
+  >();
+  /**
+   * What was let go and stood where it was dropped, as a change comes: the element that change
+   * draws for it (the same kind, look and words) travels from there, never drawn in anew.
+   */
+  const landedOf = () =>
+    [...carriedStyle].flatMap(([element, { landing }]) =>
+      landing
+        ? [
+            {
+              tag: element.tagName,
+              look: element.getAttribute("class"),
+              words: element.textContent ?? "",
+              rect: element.getBoundingClientRect(),
+            },
+          ]
+        : [],
+    );
+  const clearCarried = (landed: boolean) => {
+    for (const [element, { style }] of carriedStyle) {
+      if (style === null) element.removeAttribute("style");
+      else element.setAttribute("style", style);
+    }
+    carriedStyle.clear();
+    // A drag let go stood where it was dropped until the page that holds the change came.
+    if (landed) for (const [who, one] of carried) if (one.landing) carried.delete(who);
+  };
+  const applyCarried = () => {
+    clearCarried(false);
+    for (const { moves, landing } of carried.values()) {
+      for (const [node, [x, y]] of Object.entries(moves)) {
+        for (const element of outermostOf(node)) {
+          if (previewed.has(element) || carriedStyle.has(element)) continue;
+          carriedStyle.set(element, { style: element.getAttribute("style"), by: [x, y], landing });
+          element.style.setProperty("translate", `${x}px ${y}px`, "important");
+          element.style.setProperty("z-index", "2147483646", "important");
+          if (getComputedStyle(element).position === "static")
+            element.style.setProperty("position", "relative", "important");
+        }
+      }
+    }
+    queueMeasure();
+  };
+  /** How far an element stands off its own place for somebody else's drag. */
+  const carriedBy = (element: Element) => carriedStyle.get(element)?.by ?? null;
 
   // ── Writing in place ─────────────────────────────────────────────────────────────────────
   // The canvas asks for an element to be written in: it becomes editable where it stands, so
@@ -1863,8 +2029,11 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     nodes.flatMap((node) => {
       const elements = outerElementsOf(node);
       const element = elements[0];
-      const box = boxOf(elements);
-      if (!element || !box) return [];
+      const shown = boxOf(elements);
+      if (!element || !shown) return [];
+      // Where it stands as written: somebody else's drag only shows it elsewhere.
+      const off = carriedBy(element);
+      const box = off ? { ...shown, x: shown.x - off[0], y: shown.y - off[1] } : shown;
       const computed = getComputedStyle(element);
       const style: Record<string, string> = {};
       for (const property of lookProperties) style[property] = computed.getPropertyValue(property);
@@ -2481,6 +2650,14 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
       case "arrange":
         arrange(message.moves as Record<string, readonly [number, number]>);
         break;
+      case "carried": {
+        const who = String(message.who);
+        const moves = message.moves as Record<string, readonly [number, number]>;
+        if (Object.keys(moves).length === 0) carried.delete(who);
+        else carried.set(who, { moves, landing: message.landing === true });
+        applyCarried();
+        break;
+      }
       case "places":
         places = { all: message.all === true, nodes: new Set(message.nodes as string[]) };
         showPlaces();

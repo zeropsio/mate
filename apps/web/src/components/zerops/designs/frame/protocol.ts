@@ -70,6 +70,17 @@ export type ToFrame =
       readonly moves: Readonly<Record<NodeId, readonly [x: number, y: number]>>;
     }
   /**
+   * What somebody else drags, by how far, as their room says it (no moves: nothing any more).
+   * `landing`: let go, it stands there until the page's next change, which holds the move.
+   * Never over what this person's own hand holds; never in the looks' boxes.
+   */
+  | {
+      readonly kind: "carried";
+      readonly who: string;
+      readonly moves: Readonly<Record<NodeId, readonly [x: number, y: number]>>;
+      readonly landing?: boolean;
+    }
+  /**
    * This element is written in where it stands: editable, the caret at `at` (the screen's own
    * pixels; none: every word chosen). With `node` null it is left, and drawn as the page has it.
    */

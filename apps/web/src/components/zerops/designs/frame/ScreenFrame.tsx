@@ -216,7 +216,8 @@ export const ScreenFrame = memo(function ScreenFrame({
           return { ...message, nodes: toFrame(message.nodes) };
         case "preview":
           return { ...message, nodes: toFrame(message.nodes) };
-        case "arrange": {
+        case "arrange":
+        case "carried": {
           const keys = Object.keys(message.moves);
           const map = rename(nowText(), versions.current.get(posted.current), keys);
           const moves: Record<NodeId, readonly [number, number]> = {};

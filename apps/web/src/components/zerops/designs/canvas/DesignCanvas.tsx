@@ -278,7 +278,7 @@ export function DesignCanvas({
   useEffect(() => {
     onSession?.(store);
   }, [onSession, store]);
-  const people = useRoomPeople(room);
+  const people = useRoomPeople(room, store);
   // ⇧⌘E exports wherever the keyboard is in the canvas (its panel, after a press on Export): the
   // stage answers it itself; anywhere else it is the canvas's here, never the app's own shortcut.
   const root = useRef<HTMLDivElement>(null);
