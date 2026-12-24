@@ -433,8 +433,8 @@ it("TA-REFUSALNOTASKED: A refusal notice of the head its open change still stand
   ).toEqual(["not-asked", "not-asked", "obsolete"]);
 });
 
-// witness: apps/server/src/zerops/admission/conflictNotice.ts | ? build.id === about.buildId && build.state === "failed" → ? true
-it("TA-CHECKGATE: A failed-check notice runs only while the failure it tells is the change's own: for a preview build HQ names, that build still failed, whatever head a restack or a partial merge left; else the change still at the notice's head; whoever HQ names next and while an Accepted version still sends to GitHub; it waits while HQ cannot say or merges it, and a later build, a push, a merge or a close settles it without a run; breaks: an Accept's failure told while its author holds the next move is dropped, a restacked change's Rebuild failure or a newer Draft's beside a diverged GitHub branch is never repaired, or a failure a Retry already replaced spends a turn repairing what is gone", () => {
+// witness: apps/server/src/zerops/admission/conflictNotice.ts | ? build.id === about.buildId && (build.state === "failed" || build.state === "unavailable") → ? true
+it("TA-CHECKGATE: A failed-check notice runs only while the failure it tells is the change's own: for a preview build HQ names, that build still failed or ended unavailable, whatever head a restack or a partial merge left; else the change still at the notice's head; whoever HQ names next and while an Accepted version still sends to GitHub; it waits while HQ cannot say or merges it, and a later build, a push, a merge or a close settles it without a run; breaks: an Accept's failure told while its author holds the next move is dropped, a build the Mate could not run is told and settled unread, a restacked change's Rebuild failure or a newer Draft's beside a diverged GitHub branch is never repaired, or a failure a Retry already replaced spends a turn repairing what is gone", () => {
   const head = "b".repeat(40);
   const preview = {
     appId: "app",
@@ -450,7 +450,7 @@ it("TA-CHECKGATE: A failed-check notice runs only while the failure it tells is 
   type Branch = NonNullable<Parameters<typeof checkNoticeDelivery>[2]>;
   const open = (
     at: string,
-    build: { id: string; state: "failed" | "building" } | undefined,
+    build: { id: string; state: "failed" | "unavailable" | "building" } | undefined,
     who: "mate" | "author",
     standing: NonNullable<Branch["standing"]>["change"] = null,
   ): Branch => ({
@@ -480,6 +480,18 @@ it("TA-CHECKGATE: A failed-check notice runs only while the failure it tells is 
         undefined,
       ),
       checkNoticeDelivery("c", preview, open("c".repeat(40), failedA, "mate"), undefined),
+      checkNoticeDelivery(
+        "c",
+        preview,
+        open(head, { id: "build-a", state: "unavailable" }, "mate"),
+        undefined,
+      ),
+      checkNoticeDelivery(
+        "c",
+        preview,
+        open(head, { id: "build-b", state: "unavailable" }, "mate"),
+        undefined,
+      ),
       checkNoticeDelivery("c", preview, open(head, undefined, "mate"), undefined),
       checkNoticeDelivery("c", preview, open("c".repeat(40), undefined, "mate"), undefined),
       checkNoticeDelivery("c", { ...preview, head: "" }, open(head, failedA, "mate"), undefined),
@@ -513,6 +525,8 @@ it("TA-CHECKGATE: A failed-check notice runs only while the failure it tells is 
     "run",
     "obsolete",
     "run",
+    "run",
+    "obsolete",
     "run",
     "obsolete",
     "run",

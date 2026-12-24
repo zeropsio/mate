@@ -108,7 +108,7 @@ export function refusalNoticeDelivery(
 /**
  * A check notice's run starts only while the failure it tells is still the change's own: the change
  * stands at the notice's head in its repository and, for a failed preview build, HQ's change still
- * answers that build, failed (HQ answering none leaves the head to say). A later build, a push, a
+ * answers that build, failed or ended `unavailable` (HQ answering none leaves the head to say). A later build, a push, a
  * merge or a close ends it; HQ silent, merging or sending it, it waits. Who acts next is not
  * asked: HQ tells an Accept's failure to the Mate while its author holds the next move.
  */
@@ -137,7 +137,7 @@ export function checkNoticeDelivery(
     // decides. Named none, the notice's head must still be the change's.
     const current =
       about.failed.includes("preview-build") && about.buildId !== undefined && build !== undefined
-        ? build.id === about.buildId && build.state === "failed"
+        ? build.id === about.buildId && (build.state === "failed" || build.state === "unavailable")
         : own.repos?.find((entry) => entry.repo === about.repo)?.head === about.head;
     if (current && standing?.kind !== "merged" && standing?.kind !== "dropped") return "run";
   }

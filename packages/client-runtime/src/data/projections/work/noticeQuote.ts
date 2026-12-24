@@ -27,6 +27,8 @@ export function noticeQuoteOf(
   }
   const github = about.failed.includes("github");
   if (!about.failed.includes("preview-build")) return "failed its GitHub checks.";
+  if (build?.state === "unavailable" && build.id === about.buildId)
+    return github ? "couldn’t be built, and its GitHub checks failed." : "couldn’t be built.";
   // Only the build the notice names says why: a later build of the Draft is another story.
   const told = build?.state === "failed" && build.id === about.buildId ? build : undefined;
   const reason =
