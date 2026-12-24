@@ -10,6 +10,7 @@ import { partFileOf, partNameOf, readPart } from "../parts.ts";
 import { MASK_ATTRIBUTE } from "../naming.ts";
 import { MOTION_CSS, MOTION_ROOT, MOVE_ATTRIBUTE } from "./play.ts";
 import { applyEffects, effectsHolder } from "../shaders/effects.ts";
+import { reactConditions, type ReactConditions } from "./reactConditions.ts";
 
 type Element = DefaultTreeAdapterTypes.Element;
 type ChildNode = DefaultTreeAdapterTypes.ChildNode;
@@ -136,9 +137,20 @@ interface Writing {
   readonly used: Set<string>;
   /** The element that takes an instance's own classes: the component's root. */
   readonly root: Element | null;
+  /** The screen's conditions, decided in its state; none in a component's own file. */
+  readonly conditions: ReactConditions | null;
 }
 
+/** An element shown only if its condition holds stands as `{holds && <element />}`. */
 function write(node: ChildNode, indent: string, writing: Writing): string {
+  const holds = isElement(node) ? (writing.conditions?.shownIf(node) ?? null) : null;
+  if (holds === null) return writeNode(node, indent, writing);
+  const once = writeNode(node, "", writing);
+  if (!once.includes("\n")) return `${indent}{${holds} && ${once}}`;
+  return `${indent}{${holds} && (\n${writeNode(node, `${indent}  `, writing)}\n${indent})}`;
+}
+
+function writeNode(node: ChildNode, indent: string, writing: Writing): string {
   if (node.nodeName === "#text") {
     const text = (node as DefaultTreeAdapterTypes.TextNode).value;
     if (text.trim() === "") return "";
@@ -171,14 +183,17 @@ function write(node: ChildNode, indent: string, writing: Writing): string {
 
   const attributes: string[] = [];
   const named: Array<[string, string]> = [];
+  const nameOf = (raw: string) =>
+    name !== tag && raw === "class"
+      ? "className"
+      : (RENAMED[raw] ?? (name !== tag ? propName(raw) : camel(raw)));
+  const decided = writing.conditions?.attributes(element) ?? null;
   for (const attribute of element.attrs) {
     const raw = attribute.prefix ? `${attribute.prefix}:${attribute.name}` : attribute.name;
     if (raw.startsWith("on")) continue;
     if (raw === "slot") continue;
-    const own =
-      name !== tag && raw === "class"
-        ? "className"
-        : (RENAMED[raw] ?? (name !== tag ? propName(raw) : camel(raw)));
+    if (decided?.drop.has(raw)) continue;
+    const own = nameOf(raw);
     if (raw === "style") {
       attributes.push(`style=${styleOf(attribute.value)}`);
       continue;
@@ -193,6 +208,11 @@ function write(node: ChildNode, indent: string, writing: Writing): string {
     }
     attributes.push(`${own}=${value}`);
   }
+  // What its condition decides: its way, its state, its handlers (React's own names already).
+  for (const [raw, value] of decided?.add ?? [])
+    attributes.push(
+      `${/^(?:on[A-Z]|default[A-Z]|checked$|value$)/u.test(raw) ? raw : nameOf(raw)}=${value}`,
+    );
   if (element === writing.root && !element.attrs.some((attribute) => attribute.name === "class")) {
     attributes.push("className={className}");
   }
@@ -205,7 +225,7 @@ function write(node: ChildNode, indent: string, writing: Writing): string {
       ),
   );
   const own: ChildNode[] = [];
-  for (const child of children) {
+  for (const child of decided?.words ? [] : children) {
     const slot = isElement(child)
       ? child.attrs.find((attribute) => attribute.name === "slot")?.value
       : undefined;
@@ -250,7 +270,7 @@ function component(
   const roots = content.childNodes.filter(isElement);
   const painted = withPaint(content, []);
   const props = new Set(part.props.map((prop) => prop.name.toLowerCase()));
-  const writing: Writing = { props, parts, used, root: roots[0] ?? null };
+  const writing: Writing = { props, parts, used, root: roots[0] ?? null, conditions: null };
   const body = content.childNodes.map((child) => write(child, "      ", writing)).filter(Boolean);
   const typed = part.props.map((prop) => {
     const type = prop.choices ? prop.choices.map(quote).join(" | ") : "string";
@@ -417,7 +437,8 @@ export function toReact(input: {
   const used = new Set<string>();
   const fragment = parseFragment(input.markup.replace(/<\/?body[^>]*>/giu, ""));
   const painted = withPaint(fragment, input.masks ?? []);
-  const writing: Writing = { props: new Set(), parts: input.parts, used, root: null };
+  const conditions = reactConditions(fragment);
+  const writing: Writing = { props: new Set(), parts: input.parts, used, root: null, conditions };
   const body = fragment.childNodes.map((child) => write(child, "      ", writing)).filter(Boolean);
   // Each component the screen names, and those they name in turn, once.
   const written = new Map<string, string>();
@@ -442,8 +463,9 @@ export function toReact(input: {
   ]
     .filter((each) => each !== "")
     .join("\n");
+  // One element shown only if is an expression: it stands inside a fragment.
   const jsx =
-    body.length === 1
+    body.length === 1 && !body[0]!.trimStart().startsWith("{")
       ? body[0]!.replace(/^ {6}/gmu, "    ")
       : `    <>\n${body.join("\n")}\n    </>`;
   // One component standing alone with nothing of its own is that component: the module's default
@@ -464,11 +486,19 @@ export function toReact(input: {
   const names = new Set([...written.keys()].map((name) => componentName(name)));
   let own = componentName(input.name || "Screen");
   while (names.has(own)) own = `${own}Screen`;
+  // What another screen holds comes as the screen's props; what it holds itself, as its state.
+  const given =
+    conditions.props.length === 0
+      ? ""
+      : `{ ${conditions.props.map((prop) => `${prop} = ""`).join(", ")} }: { ${conditions.props
+          .map((prop) => `${prop}?: string`)
+          .join("; ")} }`;
+  const state = conditions.state.map((line) => `${line}\n`).join("");
   const screen =
     alone !== null && written.has(alone)
       ? `export default ${componentName(alone)};`
-      : `export default function ${own}() {
-${painted ? PAINT_IDS : ""}  return (
+      : `export default function ${own}(${given}) {
+${state}${painted ? PAINT_IDS : ""}  return (
 ${painted ? ownIds(jsx) : jsx}
   );
 }`;
@@ -477,7 +507,11 @@ ${painted ? ownIds(jsx) : jsx}
   const moves = /\sdata-motion=["']?(?!none\b)[a-z]/iu.test(input.markup);
   return [
     `import type React from "react";`,
-    ...(usesIds ? [`import { useId } from "react";`] : []),
+    ...(usesIds || state !== ""
+      ? [
+          `import { ${[...(state !== "" ? ["useState"] : []), ...(usesIds ? ["useId"] : [])].join(", ")} } from "react";`,
+        ]
+      : []),
     ...(moves ? [MOVE_TO] : []),
     ...(theme
       ? [

@@ -108,3 +108,29 @@ it("DIO-REACTFACE: A class naming a face with a space, an underscore or a quote 
   );
   expect(said).toEqual(expect.arrayContaining([open, dropped]));
 });
+
+// witness: packages/shared/src/design/io/react.ts | const holds = isElement(node) ? (writing.conditions?.shownIf(node) ?? null) : null; → const holds = null;
+it("DIO-REACTIF: A screen's conditions copied as React are decided in its own state: a field a condition reads is controlled by it, a named button sets it, a form has its own state of being filled in, a value another screen holds is a prop; a press's way and what shows only if follow them", async () => {
+  const module = toReact({
+    name: "Checkout",
+    markup: `<body><form><input name="email" type="email" required value="mira@example.com"><input type="checkbox" name="gift-wrap"><button data-go="done.html" data-if="form" data-else-open="sign-in.html">Pay</button></form><button name="cart" value="fig">Add</button><a href="cart.html" data-if="cart" data-else="empty.html">Cart</a><p data-if="gift-wrap">We wrap it.</p><p data-if-not="saved">Not saved</p></body>`,
+    parts: new Map(),
+    theme: null,
+  });
+  await expect(transformWithOxc(module, "checkout.tsx", { lang: "tsx" })).resolves.toBeDefined();
+  expect(module).toContain('import { useState } from "react";');
+  expect(module).toContain('export default function Checkout({ saved = "" }: { saved?: string })');
+  expect(module).toContain("const [formFilled, setFormFilled] = useState(true);");
+  expect(module).toContain(
+    "checked={giftWrap} onChange={(event) => setGiftWrap(event.target.checked)}",
+  );
+  expect(module).toContain('defaultValue="mira@example.com"');
+  expect(module).toContain(
+    'data-go={formFilled ? "done.html" : undefined} data-open={formFilled ? undefined : "sign-in.html"}',
+  );
+  expect(module).toContain('onClick={() => setCart("fig")}');
+  expect(module).toContain('<a href={cart !== "" ? "cart.html" : "empty.html"}>Cart</a>');
+  expect(module).toContain("{giftWrap && <p>We wrap it.</p>}");
+  expect(module).toContain('{saved === "" && <p>Not saved</p>}');
+  expect(module).not.toContain("data-if");
+});
