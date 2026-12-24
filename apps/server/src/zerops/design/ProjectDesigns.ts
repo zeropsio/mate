@@ -288,6 +288,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       recorded.set(name, kept);
       yield* records.write(name, kept);
     });
+  /**
+   * A design's record once its first settle here put it down; undefined before. A record only
+   * read, its settle still waiting for the folder, says nothing of the folder yet: a write then
+   * is taken by that settle, with the hand known on it.
+   */
+  const settledHere = (name: string) => {
+    const record = recorded.get(name);
+    return record !== undefined &&
+      (record.brought !== null || Object.keys(record.folder).length > 0)
+      ? record
+      : undefined;
+  };
   const filesOf = (held: Readonly<Record<string, Held>>): DesignFiles =>
     new Map(
       Object.entries(held).flatMap(([file, { id }]) => (id === null ? [] : [[file, id] as const])),
@@ -2210,7 +2222,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       // The design's list goes with the design alone: a deletion is saved at once for the others.
       if (writes.some(({ path: file, text }) => file === MANIFEST_FILE && text === null))
         lookNow(name);
-      const record = recorded.get(name);
+      const record = settledHere(name);
       // Not settled here yet: what it wrote goes to the others with the first save.
       if (record === undefined) return lookNow(name);
       const taken = yield* takeOwn(
@@ -2270,7 +2282,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       )
         return lookNow(name);
       // Not settled here yet: the first look brings it with the rest.
-      if (!recorded.has(name)) return lookNow(name);
+      if (settledHere(name) === undefined) return lookNow(name);
       const folder = folderOf(name);
       const hand = (by: DesignChangeDown["files"][number]["by"]): DesignBy =>
         by === undefined
@@ -2461,7 +2473,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const read = yield* Effect.option(readFolder(folderOf(name)));
         // Not read: its next writing is read against what this Mate knew last.
         if (Option.isNone(read) || read.value === null) return;
-        const record = recorded.get(name);
+        const record = settledHere(name);
         // Each file as the record knows it, with its ids; one it does not is taken as a step first.
         agentRead.set(
           name,
@@ -2487,7 +2499,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             [...files].map(([file, bytes]) => [file, bytes === null ? null : contentId(bytes)]),
           ),
         );
-        const record = recorded.get(name);
+        const record = settledHere(name);
         // Not settled here yet: the first settle takes it, the hand known on it.
         if (record === undefined) return;
         const taken = yield* takeOwn(name, record, files.keys(), by);
@@ -2510,7 +2522,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
      */
     takeSteps: (name: string, by: DesignBy, edits: ReadonlyArray<DesignFileEdit>) =>
       Effect.gen(function* () {
-        const known = recorded.get(name);
+        const known = settledHere(name);
         if (known === undefined) return null;
         const folder = folderOf(name);
         const me = (yield* options.mate).id;
@@ -2572,7 +2584,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       }),
     /** A design's event with this Mate's place in the order, and each page's ids as the folder holds it. */
     inOrder: <E extends DesignEvent>(name: string, event: E): E => {
-      const record = recorded.get(name);
+      const record = settledHere(name);
       if (record === undefined || seat === null || event._tag === "gone") return event;
       return {
         ...event,
