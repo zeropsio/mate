@@ -12,7 +12,6 @@ import { applyEdit } from "@t3tools/shared/design/edit";
 import { THEME_FILE } from "@t3tools/shared/design/format";
 import { joinFile } from "@t3tools/shared/design/join";
 import type { Box, NodeId, ScreenEdit, WordRun } from "@t3tools/shared/design/model";
-import { followNodes, readScreen } from "@t3tools/shared/design/tree";
 
 import {
   useDesignSession,
@@ -24,6 +23,7 @@ import {
 import { changedBy } from "../people/whoWrote";
 import { focusCanvas, stageOf } from "./canvasFocus";
 import { componentFieldOf } from "./componentField";
+import { namesInField } from "./fieldNames";
 import { toWorld } from "./geometry";
 import { twinsOf } from "./twins";
 import { innerElement, writeInnerWords } from "./instanceSets";
@@ -216,7 +216,7 @@ function Field({ editing }: { readonly editing: EditingText }) {
       const name = was.named(each.getAttribute("data-node")!);
       return name === undefined ? [] : [name];
     });
-    const followed = followNodes(readScreen(was.text), readScreen(text), inside);
+    const followed = namesInField(was.text, text, typing.node, inside);
     laid.current = {
       ...was,
       words: typedOf(element),
