@@ -1500,53 +1500,84 @@ export function fileNow(
 } {
   const placed = placedOf(file, steps);
   const life = (op: Op) => op.op === "make" || op.op === "drop";
-  const lived = placed.findLast((one) => one.live && life(one.op));
-  const first = placed.find((one) => life(one.op));
-  let base = project;
+  const lives = placed.filter((one) => life(one.op));
+  const first = lives[0];
+  // Whether the file stands, by its makes and drops in the order that stand: a make of a name
+  // that stands already is lost (two new pages of one name: the Mate names the later one anew
+  // before it comes here), a drop of what does not stand does nothing. Before them: the
+  // project's file, unless the project holds it as the first make's page.
+  let standing: Placed | "before" | null =
+    (project !== null && first?.op.op !== "make") || first?.op.op === "drop" ? "before" : null;
+  let dropped: Placed | undefined;
+  const lost: Array<LostOp> = [];
+  for (const one of lives) {
+    if (!one.live) continue;
+    if (one.op.op === "drop") {
+      if (standing !== null) [standing, dropped] = [null, one];
+    } else if (standing === null) standing = one;
+    else
+      lost.push({
+        step: one.step,
+        op: one.op,
+        ...(standing === "before"
+          ? {}
+          : { by: { seat: standing.stamp.seat, clock: standing.stamp.clock } }),
+      });
+  }
+  let base: IdText | null = null;
   let from: Placed | undefined;
-  if (lived === undefined && first !== undefined) {
-    // Every make or drop taken back: as before the first.
+  if (standing === "before")
     base =
-      first.op.op === "drop"
-        ? (project ?? {
+      project ??
+      (first?.op.op === "drop"
+        ? {
             text: first.op.was,
             ids:
               first.op.ids === undefined
                 ? madeIds(first.op.was, first.stamp)
                 : new Map(first.op.ids.map((id, at) => [at, id] as const)),
-          })
-        : null;
-  } else if (lived?.op.op === "drop") {
-    const lost = placed
-      .filter((one) => one.live && !life(one.op) && one.op.op !== "undo" && beforeIn(lived, one))
-      .filter((one) => one.stamp.seat !== lived.stamp.seat)
-      .map((one) => ({
-        step: one.step,
-        op: one.op,
-        by: { seat: lived.stamp.seat, clock: lived.stamp.clock },
-      }));
+          }
+        : null);
+  else if (standing !== null && standing.op.op === "make") {
+    from = standing;
+    base =
+      standing === first && project !== null
+        ? project
+        : { text: standing.op.text, ids: madeIds(standing.op.text, standing.stamp) };
+  } else if (dropped !== undefined) {
+    const drop = dropped;
+    for (const one of placed)
+      if (one.live && !life(one.op) && one.op.op !== "undo" && beforeIn(drop, one))
+        if (one.stamp.seat !== drop.stamp.seat)
+          lost.push({
+            step: one.step,
+            op: one.op,
+            by: { seat: drop.stamp.seat, clock: drop.stamp.clock },
+          });
     return { file: null, lost };
-  } else if (lived?.op.op === "make") {
-    from = lived;
-    if (project === null) base = { text: lived.op.text, ids: madeIds(lived.op.text, lived.stamp) };
   }
   const rest = placed.filter((one) => !life(one.op) && (from === undefined || beforeIn(from, one)));
   if (base === null) {
-    const lost = rest.filter((one) => one.live && one.op.op !== "undo");
-    return { file: null, lost: lost.map(({ step, op }) => ({ step, op })) };
+    for (const one of rest)
+      if (one.live && one.op.op !== "undo") lost.push({ step: one.step, op: one.op });
+    return { file: null, lost };
   }
   const kind = designFileKind(file);
   if (kind === "screen" || kind === "part") {
     const folded = foldPage(file, base, steps, options);
-    return { file: { text: folded.text, ids: folded.ids }, lost: folded.lost, gone: folded.gone };
+    return {
+      file: { text: folded.text, ids: folded.ids },
+      lost: [...lost, ...folded.lost],
+      gone: folded.gone,
+    };
   }
   // A file written anew: the latest that stands, then what came after it.
   const whole = rest.findLast((one) => one.live && one.op.op === "whole");
   if (whole !== undefined && whole.op.op === "whole") {
-    if (whole.op.to === null) return { file: null, lost: [] };
+    if (whole.op.to === null) return { file: null, lost };
     base = { text: whole.op.to, ids: base.ids };
   }
-  if (kind !== "theme" && kind !== "manifest") return { file: base, lost: [] };
+  if (kind !== "theme" && kind !== "manifest") return { file: base, lost };
   // Per key the latest that stands; one whose every op is taken back goes to what stood before.
   const keys = new Map<string, { first: Placed; last?: Placed }>();
   for (const one of rest) {
@@ -1578,7 +1609,7 @@ export function fileNow(
     }
   }
   if (json !== null) text = `${JSON.stringify(json, null, 2)}\n`;
-  return { file: { text, ids: base.ids }, lost: [] };
+  return { file: { text, ids: base.ids }, lost };
 }
 
 /**

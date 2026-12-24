@@ -200,7 +200,7 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(dropped.ready.map(({ clock }) => clock)).toEqual([5]);
   });
 
-  // witness: packages/shared/src/design/ops.ts | .filter((one) => one.live && !life(one.op) && one.op.op !== "undo" && beforeIn(lived, one)) → .filter((one) => one.live && !life(one.op) && one.op.op !== "undo" && beforeIn(one, lived))
+  // witness: packages/shared/src/design/ops.ts | if (one.live && !life(one.op) && one.op.op !== "undo" && beforeIn(drop, one)) → if (one.live && !life(one.op) && one.op.op !== "undo" && beforeIn(one, drop))
 
   it("OPS-FILES: A page made, taken back, dropped against a change on it, a theme token and a place in design.json each go by the same order, the latest standing per value; breaks: a page deleted under a colleague's change comes back, or two people's places of two screens overwrite each other", () => {
     const S6 = "s6.html";
@@ -258,6 +258,31 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(places(place("juno", 3, "home.html", 10), place("mira", 3, "plans.html", 20))).toEqual({
       places: { "home.html": { x: 10, y: 0 }, "plans.html": { x: 20, y: 0 } },
     });
+  });
+
+  // witness: packages/shared/src/design/ops.ts | } else if (standing === null) standing = one; → } else if (true) standing = one;
+  it("OPS-MAKETWICE: Two people's new pages of one name: the first made stands, the later make is lost and told with who holds the name, never put over it in silence; breaks: Ana's new page is replaced by Ben's without a word", () => {
+    const S6 = "s6.html";
+    const ana: OpStep = {
+      seat: "juno",
+      clock: 3,
+      file: S6,
+      ops: [{ op: "make", file: S6, text: page("<p>Ana</p>") }],
+    };
+    const ben: OpStep = {
+      seat: "mira",
+      clock: 3,
+      file: S6,
+      ops: [{ op: "make", file: S6, text: page("<p>Ben</p>") }],
+    };
+    for (const steps of [
+      [ana, ben],
+      [ben, ana],
+    ]) {
+      const now = fileNow(S6, null, steps);
+      expect(now.file?.text).toContain("Ana");
+      expect(now.lost).toEqual([{ step: ben, op: ben.ops[0], by: { seat: "juno", clock: 3 } }]);
+    }
   });
 
   // witness: packages/shared/src/design/ops.ts | if (!nowIds.has(parent)) continue; → continue;
