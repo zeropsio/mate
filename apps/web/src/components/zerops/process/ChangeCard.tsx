@@ -101,6 +101,8 @@ import {
   CrewPresses,
   CrewProposed,
   CrewTurn,
+  CrewSays,
+  crewSaysFirst,
   CrewWords,
   crewHasWords,
 } from "../../ask/CrewWorker";
@@ -1103,6 +1105,8 @@ function OpenCard({
   // The crew's one line stands on the card: its pieces open under it.
   const lined =
     crew !== undefined && crew.lineUp === null && (crew.seats.length > 0 || crew.end !== null);
+  // What happens now is read before the pieces, as in the crew's own window.
+  const saysFirst = leads && lined && crewSaysFirst(crew);
   const yours = !turn ? null : (
     <CrewTurn actions={crewActions} crew={crew} listed={piecesShown && lined}>
       {said === undefined ? null : <PressAnswer said={said} />}
@@ -1116,9 +1120,11 @@ function OpenCard({
   const runs = links !== undefined || reading;
   const seated = model.press !== undefined || presses.length > 0;
   const hasNext = leads
-    ? crewHasWords(crew) ||
-      crew.progress !== null ||
-      (!turn && (crew.reply !== null || crew.presses.length > 0 || pressSaid !== undefined))
+    ? crew.progress !== null ||
+      (!saysFirst && crewHasWords(crew)) ||
+      (!turn &&
+        (pressSaid !== undefined ||
+          (!saysFirst && (crew.reply !== null || crew.presses.length > 0))))
     : seated || model.status !== undefined || pressSaid !== undefined;
   return (
     <>
@@ -1199,7 +1205,12 @@ function OpenCard({
               crew={crew}
               onFold={() => setPieces(!piecesShown)}
               open={piecesShown}
-              yours={turn ? yours : null}
+              says={
+                saysFirst ? (
+                  <CrewSays actions={crewActions} crew={crew} listed={piecesShown} />
+                ) : null
+              }
+              yours={yours}
             />
           )}
         </div>
@@ -1238,9 +1249,9 @@ function OpenCard({
           <div className="grid min-w-0 content-start gap-2.5">
             {!leads ? null : (
               <>
-                <CrewWords crew={crew} />
+                {saysFirst ? null : <CrewWords crew={crew} />}
                 {crew.progress === null ? null : <RunLine nowMs={nowMs} run={crew.progress} />}
-                {turn ? null : <CrewPresses actions={crewActions} crew={crew} />}
+                {turn || saysFirst ? null : <CrewPresses actions={crewActions} crew={crew} />}
               </>
             )}
             {leads ? null : (
@@ -1288,6 +1299,7 @@ export function CrewLineBlock({
   open,
   onFold,
   yours,
+  says = null,
   named,
   whole,
 }: {
@@ -1296,6 +1308,8 @@ export function CrewLineBlock({
   readonly open: boolean;
   readonly onFold: () => void;
   readonly yours: ReactNode | null;
+  /** What the run says of itself now (`crewSaysFirst`), read before the pieces. */
+  readonly says?: ReactNode | null;
   /** Off where the crew's name already stands beside the line (`CrewLine`). */
   readonly named?: boolean | undefined;
   /** In the work's own sheet, which cuts nothing of what comes next (`CrewPieceList`). */
@@ -1312,7 +1326,14 @@ export function CrewLineBlock({
       />
       {/* A group of its own, twice the head's own step from the crew's line. */}
       {yours === null ? null : <div className="pt-5 empty:hidden">{yours}</div>}
-      <CrewPieces actions={actions} crew={crew} open={open} ruled={yours === null} whole={whole} />
+      {says === null ? null : <div className="pt-4 empty:hidden">{says}</div>}
+      <CrewPieces
+        actions={actions}
+        crew={crew}
+        open={open}
+        ruled={yours === null && says === null}
+        whole={whole}
+      />
     </div>
   );
 }

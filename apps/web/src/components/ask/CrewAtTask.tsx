@@ -24,12 +24,11 @@ import {
 } from "./crewOnCard.logic";
 import {
   CrewEnd,
-  crewHasWords,
   CrewPeople,
   CrewPieceList,
-  CrewPresses,
+  CrewSays,
+  crewSaysFirst,
   CrewTurn,
-  CrewWords,
 } from "./CrewWorker";
 
 /** A crew's name and its people, with its task between them (`task`), or the place one goes. */
@@ -113,13 +112,7 @@ export function CrewAtTask({
   readonly also?: ReactNode;
   readonly picked?: string | null;
 }) {
-  const said =
-    crewHasWords(crew) || (!crew.waits && crew.presses.length > 0) ? (
-      <div className="grid min-w-0 gap-3">
-        <CrewWords crew={crew} />
-        {crew.waits ? null : <CrewPresses actions={actions} crew={crew} listed />}
-      </div>
-    ) : null;
+  const says = <CrewSays actions={actions} crew={crew} listed />;
   return (
     <section aria-label={crew.name} className="grid min-w-0 gap-4 px-4 pt-3.5 pb-3">
       <CrewHead
@@ -161,10 +154,9 @@ export function CrewAtTask({
         </div>
       )}
       {also}
-      {/* A line about the run itself says what happens now: before the pieces, as they are read. */}
-      {crew.notice === null ? null : said}
+      {crewSaysFirst(crew) ? says : null}
       {crew.pieces.length === 0 ? null : <CrewPieceList actions={actions} by="crew" crew={crew} />}
-      {crew.notice === null ? said : null}
+      {crewSaysFirst(crew) ? null : says}
     </section>
   );
 }

@@ -379,6 +379,31 @@ export function CrewWords({ crew }: { readonly crew: CrewOnCard }) {
   );
 }
 
+/**
+ * Where the crew's words stand by its pieces, wherever both are drawn: a line about the run itself
+ * says what happens now and is read before them; how it ended and its quiet notes come after.
+ */
+export const crewSaysFirst = (crew: CrewOnCard): boolean => !crew.waits && crew.notice !== null;
+
+/** The crew's words over the presses it offers, while nothing of it waits on the reader. */
+export function CrewSays({
+  crew,
+  actions,
+  listed,
+}: {
+  readonly crew: CrewOnCard;
+  readonly actions: CrewCardActions;
+  readonly listed?: boolean | undefined;
+}) {
+  if (!crewHasWords(crew) && (crew.waits || crew.presses.length === 0)) return null;
+  return (
+    <div className="grid min-w-0 gap-3">
+      <CrewWords crew={crew} />
+      {crew.waits ? null : <CrewPresses actions={actions} crew={crew} listed={listed} />}
+    </div>
+  );
+}
+
 /** A piece's state word, by its tone: waits on the reader amber, broke red. */
 const PLACE_INK: Readonly<Record<NonNullable<CrewRunPiece["tone"]>, string>> = {
   attention: "font-medium text-status-attention-text",
@@ -401,7 +426,7 @@ function PieceStop({ piece }: { readonly piece: CrewRunPiece }) {
 
 /**
  * Whose a piece is, at what they are at: in the turning ring while they work on it, grey while it
- * only waits its turn beside others under way (`rests`). Leading the row (`leads`) it asks where its
+ * only waits its turn in a plan that has begun (`rests`). Leading the row (`leads`) it asks where its
  * piece waits for an answer, and wears the red dot where it broke; a finished piece that waits for
  * a review asks nothing of its builder's.
  */
@@ -522,7 +547,7 @@ function PieceLine({
       <span className="min-w-0 py-1.5">
         <span
           className={cn(
-            "line-clamp-2 text-body leading-5 text-balance",
+            "line-clamp-2 text-body leading-5 text-pretty",
             rests || over ? "text-muted-foreground" : "text-foreground",
             piece.dropped && "line-through",
           )}
@@ -688,6 +713,8 @@ export function CrewPieceList({
     return opens === null ? null : () => opens();
   };
   const { now, next, over } = crewPieceShelves(crew.pieces);
+  // A plan nothing of which has begun is read whole, in its colours: its reader is about to accept it.
+  const begun = now.length + over.length > 0;
   const rows = (pieces: ReadonlyArray<CrewRunPiece>) =>
     pieces.map((piece) => (
       <PieceLine
@@ -697,14 +724,13 @@ export function CrewPieceList({
         onPress={onPress}
         piece={piece}
         press={piecePress(piece)}
-        rests={now.length > 0 && next.includes(piece)}
+        rests={begun && next.includes(piece)}
         said={crew.waits && crew.noticeOf === piece.shows}
         stop={stops.get(piece.shows)}
       />
     ));
   const long = crew.pieces.length > LONG_PLAN;
-  // A plan nothing of which has begun is read whole: its reader is about to accept it.
-  const cuts = long && !whole && now.length + over.length > 0 && next.length > NEXT_SHOWN + 1;
+  const cuts = long && !whole && begun && next.length > NEXT_SHOWN + 1;
   const shown = cuts ? NEXT_SHOWN : next.length;
   const later = next.slice(shown);
   // The meter counts what is done: a dropped piece, and one that closed with nothing to add, put no

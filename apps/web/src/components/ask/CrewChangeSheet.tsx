@@ -30,7 +30,15 @@ import { ReviewSection, useReviewFold } from "../zerops/review/ZeropsReviewSurfa
 import { TaskBrief } from "../zerops/TaskBrief";
 import type { CrewTaskChange } from "./CrewChangeCard";
 import { type CrewCardActions, type CrewOnCard, crewHoldsPieces } from "./crewOnCard.logic";
-import { crewHasWords, CrewPresses, CrewProposed, CrewTurn, CrewWords } from "./CrewWorker";
+import {
+  crewHasWords,
+  CrewPresses,
+  CrewProposed,
+  CrewSays,
+  crewSaysFirst,
+  CrewTurn,
+  CrewWords,
+} from "./CrewWorker";
 
 /** Time first, then what it spent, then the plan: how a person reads a task's use. */
 
@@ -71,6 +79,7 @@ export function CrewChangeSheet({
   const briefFold = useReviewFold(crew.offered);
   const leads = crew.leads || change === undefined;
   const run = crew.progress;
+  const saysFirst = change === undefined && crew.lineUp === null && crewSaysFirst(crew);
   // Who does it, as the card draws it: the crew's one line, the reader's part, its pieces.
   const who: ReactNode = (
     <div className="pt-4">
@@ -87,6 +96,7 @@ export function CrewChangeSheet({
             whole
             onFold={() => setPiecesOpen(!piecesOpen)}
             open={piecesOpen}
+            says={saysFirst ? <CrewSays actions={actions} crew={crew} listed={piecesOpen} /> : null}
             yours={
               leads && crew.waits ? (
                 <CrewTurn actions={actions} crew={crew} listed={piecesOpen} />
@@ -102,15 +112,15 @@ export function CrewChangeSheet({
   const turn = crew.lineUp !== null && crew.waits;
   // What the card says and offers beside that; with nothing of either, no room is held for it.
   const says =
-    crewHasWords(crew) ||
     run !== null ||
     turn ||
-    (!crew.waits && (crew.reply !== null || crew.presses.length > 0));
+    (!saysFirst &&
+      (crewHasWords(crew) || (!crew.waits && (crew.reply !== null || crew.presses.length > 0))));
   const now =
     !leads || !says ? null : (
       <div className="grid min-w-0 gap-3 pt-4">
         {turn ? <CrewTurn actions={actions} crew={crew} /> : null}
-        <CrewWords crew={crew} />
+        {saysFirst ? null : <CrewWords crew={crew} />}
         {run === null ? null : (
           <Progress
             at={run.at}
@@ -124,7 +134,7 @@ export function CrewChangeSheet({
             steps={run.steps}
           />
         )}
-        {crew.waits ? null : <CrewPresses actions={actions} crew={crew} />}
+        {crew.waits || saysFirst ? null : <CrewPresses actions={actions} crew={crew} />}
       </div>
     );
   return (
