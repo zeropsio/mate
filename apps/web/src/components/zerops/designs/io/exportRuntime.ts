@@ -1562,6 +1562,78 @@ function exportRuntime(
       });
       return drawn.join("");
     };
+    /**
+     * What a field the browser draws itself shows inside its box: a choice's ring and dot, a tick
+     * box and its tick (in the page's accent, light or dark), the words typed in it or else its
+     * placeholder in the placeholder's colour. A field drawn by the page's own styles
+     * (`appearance: none`) has only its box, which is drawn already.
+     */
+    const fieldOf = (
+      element: HTMLInputElement | HTMLTextAreaElement,
+      style: CSSStyleDeclaration,
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+    ): string => {
+      const dark = /\bdark\b/u.test(style.colorScheme);
+      const kind = element instanceof HTMLInputElement ? element.type : "textarea";
+      if ((kind === "radio" || kind === "checkbox") && style.appearance !== "none") {
+        const accent =
+          style.accentColor === "auto"
+            ? dark
+              ? "rgb(153, 200, 255)"
+              : "rgb(0, 117, 255)"
+            : style.accentColor;
+        const edge = dark ? "rgb(133, 133, 133)" : "rgb(118, 118, 118)";
+        const ground = dark ? "rgb(59, 59, 59)" : "rgb(255, 255, 255)";
+        const on = (element as HTMLInputElement).checked;
+        const size = Math.min(w, h);
+        const left = x + (w - size) / 2;
+        const top = y + (h - size) / 2;
+        if (kind === "radio") {
+          const cx = round(left + size / 2);
+          const cy = round(top + size / 2);
+          const ring = `<circle cx="${cx}" cy="${cy}" r="${round(size / 2 - 0.5)}"${paint("fill", ground)}${paint("stroke", on ? accent : edge)} stroke-width="1"/>`;
+          return on
+            ? `${ring}<circle cx="${cx}" cy="${cy}" r="${round(size * 0.27)}"${paint("fill", accent)}/>`
+            : ring;
+        }
+        const corner = round(size * 0.16);
+        if (!on)
+          return `<rect x="${round(left + 0.5)}" y="${round(top + 0.5)}" width="${round(size - 1)}" height="${round(size - 1)}" rx="${corner}"${paint("fill", ground)}${paint("stroke", edge)} stroke-width="1"/>`;
+        const at = (across: number, down: number) =>
+          `${round(left + size * across)} ${round(top + size * down)}`;
+        return `<rect x="${round(left)}" y="${round(top)}" width="${round(size)}" height="${round(size)}" rx="${corner}"${paint("fill", accent)}/><path d="M${at(0.22, 0.52)}L${at(0.42, 0.72)}L${at(0.78, 0.3)}" fill="none"${paint("stroke", dark ? "rgb(0, 0, 0)" : "rgb(255, 255, 255)")} stroke-width="${round(size * 0.14)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+      }
+      if (!/^(text|search|email|url|tel|password|number|textarea)$/u.test(kind)) return "";
+      const typed = element.value;
+      const words =
+        typed === ""
+          ? element.placeholder
+          : kind === "password"
+            ? "\u2022".repeat(typed.length)
+            : typed;
+      if (words === "") return "";
+      const look = typed === "" ? getComputedStyle(element, "::placeholder") : style;
+      const inset = (side: "Top" | "Left") =>
+        (Number.parseFloat(style[`border${side}Width`]) || 0) +
+        (Number.parseFloat(style[`padding${side}`]) || 0);
+      const measure = document.createElement("canvas").getContext("2d");
+      if (!measure) return "";
+      measure.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const metrics = measure.measureText(words.split("\n")[0] ?? "");
+      const ascent = metrics.fontBoundingBoxAscent;
+      const descent = metrics.fontBoundingBoxDescent;
+      // A line field centres its line in its box; a text area starts at its top.
+      const baseline =
+        kind === "textarea" ? y + inset("Top") + ascent : y + h / 2 + (ascent - descent) / 2;
+      const id = `c${++ids}`;
+      defs.push(
+        `<clipPath id="${id}"><rect x="${round(x)}" y="${round(y)}" width="${round(w)}" height="${round(h)}"/></clipPath>`,
+      );
+      return `<text clip-path="url(#${id})" x="${round(x + inset("Left"))}" y="${round(baseline)}" font-family="${escapeXml(style.fontFamily)}" font-size="${escapeXml(style.fontSize)}" font-weight="${escapeXml(style.fontWeight)}"${paint("fill", look.color)}>${escapeXml(words.split("\n")[0] ?? "")}</text>`;
+    };
     const draw = (element: Element): string => {
       const style = getComputedStyle(element);
       if (style.display === "none") return "";
@@ -1779,6 +1851,8 @@ function exportRuntime(
             `<image href="${escapeXml(pictures.get(element.currentSrc) ?? element.currentSrc)}" x="${round(x + inset("Left"))}" y="${round(y + inset("Top"))}" width="${round(rect.width - inset("Left") - inset("Right"))}" height="${round(rect.height - inset("Top") - inset("Bottom"))}" preserveAspectRatio="${fit}"/>`,
           );
         }
+        if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)
+          out.push(fieldOf(element, style, x, y, rect.width, rect.height));
         out.push(...edges);
         // Its outline, over its edge, at its offset (inward when that is negative), in its corners.
         const outline = Number.parseFloat(style.outlineWidth) || 0;
