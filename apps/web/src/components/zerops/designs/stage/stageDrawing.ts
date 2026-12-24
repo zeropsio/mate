@@ -209,7 +209,10 @@ export function createStageDrawing(
   let lost = false;
   let parts: ReturnType<typeof makeParts> | null = null;
   const held = new Map<string, Held>();
-  /** Pages that had a picture here, kept across a lost context: theirs never fades in again. */
+  /**
+   * Pages seen here, as their picture or live, kept across a lost context: theirs never fades in
+   * again (a picture that follows its live page is the same pixels).
+   */
   const pictured = new Set<string>();
   let heldBytes = 0;
   /** Each page's piece, taken in as it comes: one a page, as large as the stage at most. */
@@ -426,7 +429,10 @@ export function createStageDrawing(
       ];
     };
     const marksOf = (page: StagePage): Mark[] => {
-      if (page.covered) return [{ box: page.box, mode: 3 }, ...pieceMark(page)];
+      if (page.covered) {
+        pictured.add(page.screen);
+        return [{ box: page.box, mode: 3 }, ...pieceMark(page)];
+      }
       const one = page.still ? take(page.still, room, fades, moving) : undefined;
       const ground = page.ground ?? look.ground;
       if (!one || !page.still) return [{ box: page.box, mode: 1, ground }];

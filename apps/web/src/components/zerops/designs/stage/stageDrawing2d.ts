@@ -52,6 +52,8 @@ export function createStageDrawing2d(canvas: HTMLCanvasElement): StageDrawing | 
       pen.fillRect(x + w, y, scale, h);
       if (page.covered) {
         pen.clearRect(x, y, w, h);
+        // Seen live, its picture that follows stands at once: the same pixels.
+        since.set(page.screen, -Infinity);
         continue;
       }
       const still = page.still;
