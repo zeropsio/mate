@@ -1305,21 +1305,20 @@ function ConversationView(props: ChatViewProps) {
     if (serverThreadKey === null || !completedAt) return;
     return whenShown(() => markThreadVisited(serverThreadKey, completedAt));
   }, [completedAt, markThreadVisited, serverThreadKey]);
-  useEffect(() => {
-    setMountedTerminalThreadKeys((currentThreadIds) => {
-      const nextThreadIds = reconcileMountedTerminalThreadIds({
-        currentThreadIds,
-        openThreadIds: existingOpenTerminalThreadKeys,
-        activeThreadId: activeThreadKey,
-        activeThreadTerminalOpen: Boolean(activeThreadKey && terminalUiState.terminalOpen),
-        maxHiddenThreadCount: MAX_HIDDEN_MOUNTED_TERMINAL_THREADS,
-      });
-      return currentThreadIds.length === nextThreadIds.length &&
-        currentThreadIds.every((nextThreadId, index) => nextThreadId === nextThreadIds[index])
-        ? currentThreadIds
-        : nextThreadIds;
-    });
-  }, [activeThreadKey, existingOpenTerminalThreadKeys, terminalUiState.terminalOpen]);
+  // Which threads keep their terminals mounted, reconciled in the render that changes them: set in
+  // an effect, it asked the whole view to render again after every switch, for the same list.
+  const reconciledTerminalThreadKeys = reconcileMountedTerminalThreadIds({
+    currentThreadIds: mountedTerminalThreadKeys,
+    openThreadIds: existingOpenTerminalThreadKeys,
+    activeThreadId: activeThreadKey,
+    activeThreadTerminalOpen: Boolean(activeThreadKey && terminalUiState.terminalOpen),
+    maxHiddenThreadCount: MAX_HIDDEN_MOUNTED_TERMINAL_THREADS,
+  });
+  if (
+    reconciledTerminalThreadKeys.length !== mountedTerminalThreadKeys.length ||
+    reconciledTerminalThreadKeys.some((key, index) => key !== mountedTerminalThreadKeys[index])
+  )
+    setMountedTerminalThreadKeys(reconciledTerminalThreadKeys);
   const latestTurnSettled = isLatestTurnSettled(activeLatestTurn, activeThread?.session ?? null);
   const activeProjectRef = useMemo(
     () =>
@@ -3480,6 +3479,20 @@ function ConversationView(props: ChatViewProps) {
   const anchorUserScrollGenerationRef = useRef(0);
   const cancelPositionRestoreRef = useRef<(() => void) | null>(null);
   const liveFollowUserScrollGenerationRef = useRef<number | null>(0);
+  // A conversation opened follows its end, or stands where it was left, from the render that opens
+  // it: set by the effect below after that commit, both states drew the whole view a second time
+  // in every switch.
+  const followOpenedFor = `${activeThread?.id ?? ""}\n${routeThreadKey}`;
+  const [followOpened, setFollowOpened] = useState<string | null>(null);
+  if (followOpened !== followOpenedFor) {
+    setFollowOpened(followOpenedFor);
+    const followEnd = nextTimelineFollow(true, {
+      type: "opened",
+      atEnd: readTimelinePosition(routeThreadKey)?.atEnd !== false,
+    });
+    setTimelineLiveFollowEnabled(followEnd);
+    setShowScrollToBottom(!followEnd);
+  }
   // Manual navigation stops live-follow without removing anchored end space.
   // Collapsing that space during a gesture clamps the viewport back to the end.
   const cancelTimelineLiveFollowForUserNavigation = useCallback(() => {
@@ -3834,11 +3847,9 @@ function ConversationView(props: ChatViewProps) {
   }, [activeThread?.id, timelineEntries, getActiveTimelineTurnMetrics]);
 
   useEffect(() => {
-    // A thread left mid-read reopens where the reader was; any other opens at its end.
-    const followEnd = nextTimelineFollow(
-      liveFollowUserScrollGenerationRef.current === anchorUserScrollGenerationRef.current,
-      { type: "opened", atEnd: readTimelinePosition(routeThreadKey)?.atEnd !== false },
-    );
+    // A thread left mid-read reopens where the reader was; any other opens at its end: as the
+    // render that opened it said (`followOpened`).
+    const followEnd = timelineLiveFollowEnabled;
     isAtEndRef.current = followEnd;
     timelineScrollModeRef.current = followEnd
       ? readDraftTimelineAnchor(routeThreadKey) !== null
@@ -3848,13 +3859,11 @@ function ConversationView(props: ChatViewProps) {
     liveFollowUserScrollGenerationRef.current = followEnd
       ? anchorUserScrollGenerationRef.current
       : null;
-    setTimelineLiveFollowEnabled(followEnd);
     pendingTimelineAnchorRef.current = null;
     positionedTimelineAnchorRef.current = null;
     settledTimelineAnchorRef.current = null;
     activeTimelineAnchorIndexRef.current = null;
     showScrollDebouncer.current.cancel();
-    setShowScrollToBottom(!followEnd);
     // activeThreadRef resets transitively with the active thread.
   }, [activeThread?.id, routeThreadKey]);
 
@@ -4474,7 +4483,11 @@ function ConversationView(props: ChatViewProps) {
     threadDetailLoading,
     usageLimitsAnswer,
   ]);
+  // The launch context's effects below change it only where one stands: an updater that keeps it
+  // as it is still asked the whole view to render again, three times in every switch.
+  const launchContextStands = useEffectEvent(() => terminalUiLaunchContext !== null);
   useEffect(() => {
+    if (!launchContextStands()) return;
     if (!activeThreadId) {
       setTerminalUiLaunchContext(null);
       return;
@@ -4487,7 +4500,7 @@ function ConversationView(props: ChatViewProps) {
   }, [activeThreadId]);
 
   useEffect(() => {
-    if (!activeThreadId || !gitCwd) {
+    if (!launchContextStands() || !activeThreadId || !gitCwd) {
       return;
     }
     setTerminalUiLaunchContext((current) => {
@@ -4502,7 +4515,7 @@ function ConversationView(props: ChatViewProps) {
   }, [gitCwd, activeThreadId, activeThreadWorktreePath]);
 
   useEffect(() => {
-    if (terminalUiState.terminalOpen) {
+    if (!launchContextStands() || terminalUiState.terminalOpen) {
       return;
     }
     setTerminalUiLaunchContext((current) =>
