@@ -897,7 +897,7 @@ it("DSG-TEMPLATE-ATTRIBUTE: A first attribute on a component's template, its fir
   ]);
 });
 
-// witness: packages/shared/src/design/tree.ts |   if (node.typable || node.mixed === true) return true; →   return node.typable || node.mixed === true;
+// witness: packages/shared/src/design/tree.ts |   if (node.typable || node.mixed === true || node.line === true) return true; →   return node.typable || node.mixed === true;
 it("DSG-WORDS-USE: Words are written in a component in use whose own content is words (a button's), and in what a use changes of one line, with every mark in them kept as written; a use that holds elements of its own takes no words; breaks: the words on a button take no cursor, or a headline changed in one use can be written once and never again", () => {
   const page = (inside: string) =>
     `<!doctype html>\n<title>Home</title>\n<body>\n  ${inside}\n</body>\n`;
