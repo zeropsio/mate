@@ -332,6 +332,8 @@ export const readComposerFileDataUrl = readOncePerFile(readFileAsDataUrl);
 
 export interface ChatComposerHandle {
   focusAtEnd: () => void;
+  /** The phone's folded box opens on what was just put in it (a page asked about), caret at its end. */
+  unfold: () => void;
   focusAt: (cursor: number) => void;
   /** Focuses the prompt with all its text selected: what is typed next replaces it. */
   selectAll: () => void;
@@ -3368,6 +3370,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         if (editor?.readSnapshot().value === promptRef.current) editor.focusAtEnd();
         else window.requestAnimationFrame(() => composerEditorRef.current?.focusAtEnd());
       },
+      // As a press on the folded box does.
+      unfold: () => {
+        if (isComposerCollapsedMobile) expandMobileComposer();
+      },
       focusAt: (cursor: number) => {
         composerEditorRef.current?.focusAt(cursor);
       },
@@ -3456,6 +3462,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       detectTrigger,
       activeThread,
       addComposerImages,
+      expandMobileComposer,
+      isComposerCollapsedMobile,
       composerDraftTarget,
       composerTerminalContexts,
       insertComposerDraftTerminalContext,

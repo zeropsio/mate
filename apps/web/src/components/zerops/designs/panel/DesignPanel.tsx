@@ -113,6 +113,7 @@ interface DesignComposer {
     options?: { ensureLeadingBoundary?: boolean },
   ) => boolean;
   readonly focusAtEnd: () => void;
+  readonly unfold: () => void;
   readonly addDroppedFiles: (files: File[]) => Promise<void>;
 }
 
@@ -505,6 +506,8 @@ export function DesignPanel(props: DesignPanelProps) {
       return;
     }
     composer.current?.pointDesign(pointingContext(at, guide), {});
+    // On a phone the box is folded: it opens on what was put in it.
+    composer.current?.unfold();
     // What was drawn over a screen, as any picture of the person's.
     if (how?.picture !== undefined) void composer.current?.addDroppedFiles([how.picture]);
     if (prepared !== undefined && prepared.words !== "")
