@@ -1,4 +1,3 @@
-// @effect-diagnostics globalTimers:off - A test page's Mates answer and pass steps late on the page's own clock, outside an Effect runtime.
 /**
  * Mates of one design that speak steps, for test pages: each keeps the steps it has heard, any
  * seat's, and shows the design as every Mate folds them (`fileNow`) over the project's files. A
@@ -32,6 +31,8 @@ export function designMates(
   files: Readonly<Record<string, string>>,
   seats: ReadonlyArray<string>,
   options: {
+    /** Runs `then` after `ms`, on the caller's clock: a page's timer, a case's next turn. */
+    readonly later: (then: () => void, ms: number) => void;
     readonly lateMs: () => number;
     readonly twice: () => boolean;
   },
@@ -100,7 +101,7 @@ export function designMates(
       if (seat === from) continue;
       const times = options.twice() ? 2 : 1;
       for (let one = 0; one < times; one += 1)
-        setTimeout(() => {
+        options.later(() => {
           if (!steps.map((step) => hear(seat, step)).some(Boolean)) return;
           see(seat);
           tell(seat);
@@ -123,7 +124,7 @@ export function designMates(
       },
       write: async (edits) => {
         // A Mate answers over the network: never in the same task.
-        await new Promise((resolve) => setTimeout(resolve, 40));
+        await new Promise<void>((resolve) => options.later(resolve, 40));
         const took: Array<{ seat: string; clock: number }> = [];
         const fresh: Array<OpStep> = [];
         for (const edit of edits)

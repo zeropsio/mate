@@ -112,7 +112,7 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
   const mates = designMates(
     DESIGN_FILES,
     seats.map(({ mate }) => mate.toLowerCase()),
-    { lateMs, twice: () => chance() < TWICE },
+    { later: (then, ms) => setTimeout(then, ms), lateMs, twice: () => chance() < TWICE },
   );
   const sides = seats.map(({ name, mate, tint, shape, away, lost }, at) => ({
     away: away === true,

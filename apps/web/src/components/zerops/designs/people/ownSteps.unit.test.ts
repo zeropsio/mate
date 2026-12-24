@@ -88,9 +88,11 @@ const alike = (store: DesignSessionStore, mate: DesignMate) =>
 
 // witness: apps/web/src/components/zerops/designs/designSession.ts | return ops.length === 0 ? [] : [{ step: { ...stamp, file, ops } }]; → return [];
 it("PPL-TWOTABS: Ana's second tab, its link lost, writes words in a heading and deletes a line and brings it back, while her first tab moves that line; back, both tabs and her Mate show the words written, the line once, where the first tab moved it; breaks: the line comes twice, stays deleted, or goes back where it stood", async () => {
-  const juno = designMates({ [HOME]: PAGE }, ["juno"], { lateMs: () => 1, twice: () => true }).get(
-    "juno",
-  )!;
+  const juno = designMates({ [HOME]: PAGE }, ["juno"], {
+    later: (then) => void Promise.resolve().then(then),
+    lateMs: () => 1,
+    twice: () => true,
+  }).get("juno")!;
   const first = canvas(juno);
   const second = canvas(juno);
   second.link(true);
@@ -130,9 +132,11 @@ it("PPL-TWOTABS: Ana's second tab, its link lost, writes words in a heading and 
 
 // witness: apps/web/src/components/zerops/designs/designSession.ts | bySeat.set(step.seat, [...(bySeat.get(step.seat) ?? []), step]); → bySeat.set(step.seat, []);
 it("PPL-RELOAD: Ana puts a box in and recolours the heading while her link is lost, and reloads before it is back; the new page shows both on what her Mate shows, sends them once it is back, and keeps nothing after her Mate holds them; breaks: a reload while away loses what was drawn", async () => {
-  const juno = designMates({ [HOME]: PAGE }, ["juno"], { lateMs: () => 1, twice: () => false }).get(
-    "juno",
-  )!;
+  const juno = designMates({ [HOME]: PAGE }, ["juno"], {
+    later: (then) => void Promise.resolve().then(then),
+    lateMs: () => 1,
+    twice: () => false,
+  }).get("juno")!;
   const before = canvas(juno);
   before.link(true);
   const page = before.store.getState();
@@ -178,9 +182,11 @@ it("PPL-RELOAD: Ana puts a box in and recolours the heading while her link is lo
 
 // witness: apps/web/src/components/zerops/designs/designSession.ts | if (answer.again === true) sendAgain(); → pending = [];
 it("PPL-UPDATING: A page Ben puts on the canvas while his Mate updates and refuses every write stays on the canvas and waits, and goes to the Mate once it takes writes again, with nothing for Ben to press; breaks: the page leaves the canvas with a Try again", async () => {
-  const juno = designMates({ [HOME]: PAGE }, ["juno"], { lateMs: () => 1, twice: () => false }).get(
-    "juno",
-  )!;
+  const juno = designMates({ [HOME]: PAGE }, ["juno"], {
+    later: (then) => void Promise.resolve().then(then),
+    lateMs: () => 1,
+    twice: () => false,
+  }).get("juno")!;
   let updating = true;
   const source = (): DesignSource => ({
     path: "app/design/shop",
