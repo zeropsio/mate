@@ -16,6 +16,7 @@ import { Skeleton } from "../../ui/skeleton";
 import { ZeropsHostedFrame } from "../landing/ZeropsHostedFrame";
 import { InPhoneBar, useInPhoneBar } from "../system/PhoneBar";
 import { Card } from "~/components/ui/card";
+import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { PROJECTS_PAGE_NAME } from "./projectsView.logic";
 import { CARD_ROOM, CARD_ROW, FILTERS, RAIL, ROW_CARD } from "./overviewLayout";
 
@@ -107,16 +108,45 @@ export function OverviewCardsStandIn({ count }: { readonly count?: number }) {
   );
 }
 
-/** The filters' seats: where the page's filters stand once its cards do (`OverviewFilters`). */
-export function OverviewFiltersStandIn() {
+/** The filters a page draws before it knows which it offers: every one, uncounted. */
+const EVERY_FILTER: ReadonlyArray<OverviewFilterSeat> = [
+  { label: "All" },
+  { label: NEEDS_YOU_WORD },
+  { label: "Mine" },
+  { label: "Working" },
+];
+
+interface OverviewFilterSeat {
+  readonly label: string;
+  readonly count?: number | undefined;
+}
+
+/**
+ * The filters' seats: where the page's filters stand once its cards do (`OverviewFilters`), each
+ * as wide as its tab's words, so a narrow column wraps them where it wraps the tabs.
+ */
+export function OverviewFiltersStandIn({
+  filters = EVERY_FILTER,
+}: {
+  readonly filters?: ReadonlyArray<OverviewFilterSeat> | undefined;
+}) {
   return (
-    <div
-      aria-hidden="true"
-      className={cn(FILTERS, "flex h-7 items-center gap-5 px-2.5 pointer-coarse:h-9.5")}
-    >
-      <Skeleton className="h-3 w-4.5" shape="pill" />
-      <Skeleton className="h-3 w-22" shape="pill" />
-      <Skeleton className="h-3 w-12.5" shape="pill" />
+    // The tabs' own row and seats (`TabRow`, `Tab`): their boxes, without their ground.
+    <div aria-hidden="true" className={cn(FILTERS, "flex w-fit items-center gap-0.75 p-0.75")}>
+      {filters.map((filter) => (
+        <span
+          className="relative flex h-7 items-center gap-1.5 px-2 font-medium text-body pointer-coarse:h-8"
+          key={filter.label}
+        >
+          <span className="invisible">{filter.label}</span>
+          {filter.count === undefined ? null : (
+            <span className="invisible tabular-nums">{filter.count}</span>
+          )}
+          <span className="absolute inset-x-2 top-1/2 -translate-y-1/2">
+            <Skeleton className="h-3 w-full" shape="pill" />
+          </span>
+        </span>
+      ))}
     </div>
   );
 }

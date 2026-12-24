@@ -73,7 +73,7 @@ export function OverviewFilters({
   if (held && !stoodIn) setStoodIn(true);
   const tabs = overviewFilterTabs({ waiting, working, mine, ownsMates, show });
   if (tabs.length === 0) return null;
-  if (held) return <OverviewFiltersStandIn />;
+  if (held) return <OverviewFiltersStandIn filters={tabs} />;
   return (
     <TabRow
       aria-label="Show projects"
