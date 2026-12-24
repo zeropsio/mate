@@ -51,6 +51,8 @@ export interface CrewLineUpProps {
   readonly under?: ((handle: string) => ReactNode) | undefined;
   /** What a crewmate runs on, in words: under what its face says, on hover. */
   readonly runsOn?: ((handle: string) => string | undefined) | undefined;
+  /** Its faces stand one step apart, whatever their names and what stands under them take. */
+  readonly even?: boolean | undefined;
   /** Places it (margin, width). */
   readonly className?: string | undefined;
 }
@@ -112,6 +114,17 @@ const LOOK: Record<CrewLineUpSize, Look> = {
   },
 };
 
+/**
+ * Faces one step apart: each has the face's own room, on its seat's edge, and its words stand
+ * centred under it, past that room where they are longer, up to 56 px.
+ */
+const EVEN = {
+  faces: "gap-x-5 gap-y-2",
+  tuck: "-ms-5",
+  tuckFrom: "starting:-ms-5",
+  room: "w-9 *:max-w-14 *:shrink-0",
+} as const satisfies Partial<Look>;
+
 /** The face's own box, whatever its room's width. */
 const FACE_BOX: Record<CrewLineUpSize, string> = { 44: "size-11", 36: "size-9", 32: "size-8" };
 
@@ -131,9 +144,10 @@ export function CrewLineUp({
   pressable,
   under,
   runsOn,
+  even = false,
   className,
 }: CrewLineUpProps) {
-  const look = LOOK[lineUp.size];
+  const look = even ? { ...LOOK[lineUp.size], ...EVEN } : LOOK[lineUp.size];
   return (
     <div
       className={cn("flex min-w-0 items-start", look.groups, className)}

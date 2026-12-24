@@ -275,6 +275,7 @@ export function CrewPeople({
       onFace={onFace}
       pressable={pressable}
       runsOn={runsOn}
+      even={size === 36}
       under={under}
     />
   );
@@ -616,7 +617,7 @@ const pressesInRows = (crew: CrewOnCard): ReadonlyMap<string, CrewCardPress> =>
     ),
   );
 
-/** Past this many pieces a list shows only the next few planned ones, and folds the later. */
+/** Up to this many pieces a plan is read whole; past it the list folds what is not now. */
 const LONG_PLAN = 12;
 /** How many planned pieces a long list shows before the rest fold; one more than these never folds. */
 const NEXT_SHOWN = 4;
@@ -663,17 +664,20 @@ function PieceGroup({
 
 /**
  * The plan's pieces: what is under way or waits on someone first, with no heading and no press;
- * then by name what comes next, what comes later in a long plan, what is done and what was not
- * added. Done stands open once nothing is left to come before it. A row opens its review where it
- * waits for the reader's, else the conversation of whom it is about, by the door its face on the
- * crew's line opens (`faceOpens`).
+ * then by name what comes next, what comes later, what is done and what was not added. A short plan
+ * stands open; a long one shows what is now and its next few, and folds the rest; one that waits to
+ * be accepted is read whole. The work's own sheet, opened to read all of it, never cuts what comes
+ * next (`whole`). A row opens its review where it waits for the reader's, else the conversation of
+ * whom it is about, by the door its face on the crew's line opens (`faceOpens`).
  */
 export function CrewPieceList({
   by,
+  whole = false,
   crew,
   actions: { onPiece, onPress, faceOpens },
 }: {
   readonly by: PiecesBy;
+  readonly whole?: boolean | undefined;
   readonly crew: CrewOnCard;
   readonly actions: Pick<CrewCardActions, "onPiece" | "onPress" | "faceOpens">;
 }) {
@@ -698,15 +702,15 @@ export function CrewPieceList({
         stop={stops.get(piece.shows)}
       />
     ));
+  const long = crew.pieces.length > LONG_PLAN;
   // A plan nothing of which has begun is read whole: its reader is about to accept it.
-  const long = crew.pieces.length > LONG_PLAN && now.length + over.length > 0;
-  const shown = long && next.length > NEXT_SHOWN + 1 ? NEXT_SHOWN : next.length;
+  const cuts = long && !whole && now.length + over.length > 0 && next.length > NEXT_SHOWN + 1;
+  const shown = cuts ? NEXT_SHOWN : next.length;
   const later = next.slice(shown);
   // The meter counts what is done: a dropped piece, and one that closed with nothing to add, put no
   // code in.
   const done = over.filter((piece) => piece.tone !== "off");
   const notAdded = over.filter((piece) => piece.tone === "off");
-  const allOver = now.length + next.length === 0;
   return (
     // Its rows measure the list itself: the card in the chat and the side panel give it other room.
     <div className="@container min-w-0">
@@ -724,14 +728,15 @@ export function CrewPieceList({
         </PieceGroup>
       )}
       {done.length === 0 ? null : (
-        <PieceGroup folds opens={allOver} words={CREW_TASK_WORDS.piecesDone(done.length)}>
+        <PieceGroup folds opens={!long} words={CREW_TASK_WORDS.piecesDone(done.length)}>
           {rows(done)}
         </PieceGroup>
       )}
       {notAdded.length === 0 ? null : (
         <PieceGroup
           folds
-          opens={allOver && done.length === 0}
+          // Nobody waits for these: they stand open only where nothing else is left to read.
+          opens={now.length + next.length + done.length === 0}
           words={CREW_TASK_WORDS.piecesNotAdded(notAdded.length)}
         >
           {rows(notAdded)}
@@ -746,12 +751,15 @@ export function CrewPieces({
   crew,
   open,
   ruled,
+  whole,
   actions,
 }: {
   readonly crew: CrewOnCard;
   readonly open: boolean;
   /** A line stands over them; the reader's part, a block of its own, sets them apart without one. */
   readonly ruled: boolean;
+  /** In the work's own sheet (`CrewPieceList`). */
+  readonly whole?: boolean | undefined;
   readonly actions: CrewCardActions;
 }) {
   if (!crewHoldsPieces(crew)) return null;
@@ -773,7 +781,7 @@ export function CrewPieces({
             />
           </div>
         ) : (
-          <CrewPieceList actions={actions} by="work" crew={crew} />
+          <CrewPieceList actions={actions} by="work" crew={crew} whole={whole} />
         )}
       </div>
     </CrewFold>

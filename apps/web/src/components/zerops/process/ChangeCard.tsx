@@ -1289,6 +1289,7 @@ export function CrewLineBlock({
   onFold,
   yours,
   named,
+  whole,
 }: {
   readonly crew: CrewOnCard;
   readonly actions: CrewCardActions;
@@ -1297,6 +1298,8 @@ export function CrewLineBlock({
   readonly yours: ReactNode | null;
   /** Off where the crew's name already stands beside the line (`CrewLine`). */
   readonly named?: boolean | undefined;
+  /** In the work's own sheet, which cuts nothing of what comes next (`CrewPieceList`). */
+  readonly whole?: boolean | undefined;
 }) {
   return (
     <div className="grid min-w-0">
@@ -1309,7 +1312,7 @@ export function CrewLineBlock({
       />
       {/* A group of its own, twice the head's own step from the crew's line. */}
       {yours === null ? null : <div className="pt-5 empty:hidden">{yours}</div>}
-      <CrewPieces actions={actions} crew={crew} open={open} ruled={yours === null} />
+      <CrewPieces actions={actions} crew={crew} open={open} ruled={yours === null} whole={whole} />
     </div>
   );
 }

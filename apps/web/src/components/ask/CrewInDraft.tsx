@@ -68,6 +68,7 @@ export function CrewInDraftNote({
           crew={crew}
           // The sheet's own row under it says who works by name.
           named={false}
+          whole
           onFold={() => setOwn(!open)}
           open={open}
           yours={crew.waits ? <CrewTurn actions={actions} crew={crew} listed={open} /> : null}
@@ -139,7 +140,7 @@ export function CrewBuiltPieces({
           <PiecesMeter meter={end.meter} words={crewPiecesCount(end.meter.done, end.meter.total)} />
         </CrewPiecesFold>
       </span>
-      <CrewPieces actions={read.actions} crew={read.crew} open={open} ruled />
+      <CrewPieces actions={read.actions} crew={read.crew} open={open} ruled whole />
     </div>
   );
 }

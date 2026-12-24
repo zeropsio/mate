@@ -84,6 +84,7 @@ export function CrewChangeSheet({
             actions={actions}
             crew={crew}
             named={false}
+            whole
             onFold={() => setPiecesOpen(!piecesOpen)}
             open={piecesOpen}
             yours={
