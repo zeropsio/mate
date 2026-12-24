@@ -65,7 +65,8 @@ function HomeAt({
           )}
         </div>
       </section>
-      {readme === null ? null : (
+      {/* The README comes with the files above it: drawn under their stand-in, they pushed it down. */}
+      {readme === null || top.state === "unread" ? null : (
         <section aria-label="README" className="flex min-w-0 flex-col gap-2">
           <Card size="md" variant="sheet">
             <div className="flex min-w-0 flex-col gap-3">
