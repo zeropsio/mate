@@ -3087,6 +3087,40 @@ export function useCanvasHands(
         heldPictures = null;
         return;
       }
+      // ⇧F10 or the menu key: the menu of what is selected, under its corner, as a right press
+      // on it opens it; with nothing selected, in the canvas's middle. A Mac's Chrome sends no
+      // menu of its own for them.
+      if (
+        (event.key === "F10" && event.shiftKey && !meta && !event.altKey) ||
+        event.key === "ContextMenu"
+      ) {
+        stop();
+        const state = s();
+        const { selection, view, viewport } = state;
+        const world =
+          selection.kind === "nodes"
+            ? (() => {
+                const place = screenBox(state, selection.screen);
+                const box = state.boxes.get(selection.screen)?.[selection.nodes[0]!];
+                return place && box
+                  ? { x: place.x + box.x, y: place.y + box.y + box.height }
+                  : null;
+              })()
+            : selection.kind === "screens"
+              ? (() => {
+                  const box = screenBox(state, selection.screens[0]!);
+                  return box ? { x: box.x, y: box.y } : null;
+                })()
+              : null;
+        state.setMenu({
+          kind: "context",
+          at:
+            world === null
+              ? { x: viewport.width / 2, y: viewport.height / 2 }
+              : { x: view.x + world.x * view.zoom, y: view.y + world.y * view.zoom },
+        });
+        return;
+      }
       // Held keys lend a tool for as long as they are down.
       if (typedEarly !== null && !meta && !event.altKey && event.key.length === 1) {
         stop();
