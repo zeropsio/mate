@@ -8,6 +8,7 @@ import { drawAddressAsk, type PreparedAsk } from "../asks";
 import { useEffect } from "react";
 
 import { isFigmaClipboard } from "@t3tools/shared/design/io/figma";
+import { copyName } from "@t3tools/shared/design/naming";
 import { isSvgText, svgIn } from "@t3tools/shared/design/io/svgIn";
 import { failureWords } from "@t3tools/shared/failureWords";
 
@@ -200,6 +201,16 @@ function ownGroups(html: string, screen: string): string {
   );
 }
 
+/**
+ * A new page's name no page of the design has yet: the second "Northwind trips" pasted is
+ * "Northwind trips 2", told apart wherever pages are named.
+ */
+function freeTitle(store: DesignSessionStore, title: string): string {
+  const state = store.getState();
+  const taken = new Set(state.screens.map((screen) => state.screenName(screen)));
+  return taken.has(title) ? copyName(title, taken) : title;
+}
+
 /** The selection that bringing something in left on the screen it made, while it stands. */
 const justMade = new WeakMap<DesignSessionStore, unknown>();
 
@@ -379,7 +390,7 @@ async function bringOne(
         return false;
       }
       if (place) return insert(drawing.markup);
-      const title = drawing.name ?? "Drawing";
+      const title = freeTitle(store, drawing.name ?? "Drawing");
       return newScreen(
         title,
         screenFile({ title, width: drawing.width, height: drawing.height, body: drawing.markup }),
@@ -448,7 +459,7 @@ async function bringOne(
         );
       // A piece's screen is of its own size; a page's is the window's width and flows: it names
       // no height, so it grows as it is changed. Called as the page calls itself.
-      const title = titleOf(entry.html) ?? "Pasted";
+      const title = freeTitle(store, titleOf(entry.html) ?? "Pasted");
       return newScreen(
         title,
         screenFile({
@@ -472,8 +483,9 @@ async function bringPicture(
   newScreen: (name: string, text: string) => boolean,
 ): Promise<boolean> {
   const [asset, size] = await Promise.all([store.getState().putAsset(file), pictureSize(file)]);
-  const name = stemOf(file.name) || "Picture";
-  const alt = escapeAttribute(name === "image" ? "" : name);
+  const stem = stemOf(file.name) || "Picture";
+  const name = freeTitle(store, stem);
+  const alt = escapeAttribute(stem === "image" ? "" : stem);
   if (place) return insert(`<img src="${asset}" alt="${alt}" class="block max-w-full" />`);
   const width = size?.width ?? 800;
   return newScreen(
