@@ -22,6 +22,7 @@ import { mateArchiveFamily } from "./mateArchive.ts";
 import { mateVcsFamily } from "./mateVcs.ts";
 import { hqGitCredentialsFamily, hqGitCredentialRequestFamily } from "./hqGitCredentials.ts";
 import { hqAiKeyRequestFamily, hqAiKeysFamily, hqIntakeRevealFamily } from "./hqAutomation.ts";
+import { hqBellDevicesFamily } from "./hqBellDevices.ts";
 import { hqTierTagsFamily, hqTierTagsRequestFamily } from "./hqTierTags.ts";
 import { hqAppArtifactsFamily, hqArtifactRequestsFamily } from "./hqArtifacts.ts";
 import { hqFollowFamily, hqFollowRequestFamily } from "./hqFollow.ts";
@@ -185,6 +186,7 @@ export const FAMILIES = defineFamilies([
   hqAiKeyRequestFamily,
   hqTierTagsFamily,
   hqTierTagsRequestFamily,
+  hqBellDevicesFamily,
   hqAppArtifactsFamily,
   hqArtifactRequestsFamily,
   hqFollowFamily,

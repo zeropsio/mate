@@ -8,8 +8,10 @@ import type { MateRowFacts } from "@t3tools/client-runtime/data/projections/mate
 import { CHIEF_NAME } from "@t3tools/client-runtime/zerops/chief";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { couldntRead } from "@t3tools/client-runtime/zerops/hq";
-import type { HqBellView } from "@t3tools/shared/hqIntake";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useAtomValue } from "@effect/atom-react";
+import { bellRead, type BellRead } from "@t3tools/client-runtime/data";
+import { Atom } from "effect/reactivity";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useClientSettings, useUpdateClientSettings } from "../hooks/useSettings";
 import {
@@ -33,6 +35,8 @@ import { useTabShown } from "./browserSignals";
 import { useMateRows } from "./useMateRows";
 import { useOwnChief } from "./ownChief";
 import { useZeropsSession } from "./ZeropsSessionProvider";
+import { useSettingsReadHost } from "./accountSettingsReads";
+import { useAccountOrgId, useAccountStoreForAdapters } from "./ZeropsAccountData";
 
 export const NOT_TURNED_ON =
   "Notifications didn’t turn on. Check your connection and try again. If that doesn’t help, close Mate and open it again.";
@@ -40,26 +44,32 @@ export const NOT_TURNED_ON =
 export const BLOCKED_ON_IPHONE =
   "In Settings, open Notifications, choose Zerops Mate and turn on Allow Notifications.";
 
-type Bell =
-  | { readonly state: "reading" }
-  | { readonly state: "known"; readonly view: HqBellView }
-  | { readonly state: "failed"; readonly words: string };
+const READING = Atom.make<BellRead>({ state: "reading" });
 
 /** This device's row, as `ThisDeviceView` draws it, and the person's other devices that ring. */
 export function useBellDevices() {
   const api = useOfficialHq()?.api ?? null;
-  const [bell, setBell] = useState<Bell>({ state: "reading" });
+  const store = useAccountStoreForAdapters();
+  const orgId = useAccountOrgId();
+  const host = useSettingsReadHost("bell");
+  const at = useMemo(() => (orgId === null ? null : { orgId }), [orgId]);
+  const bell = useAtomValue(
+    store === null || at === null ? READING : store.data.project(bellRead, at),
+  );
+  useEffect(() => {
+    if (host !== null && at !== null) return host.demand(at);
+  }, [host, at]);
   const read = useCallback(async () => {
-    if (api === null) return;
-    try {
-      setBell({ state: "known", view: await api.bell() });
-    } catch (cause) {
-      setBell({ state: "failed", words: zeropsErrorMessage(cause) });
-    }
-  }, [api]);
+    if (host !== null && at !== null) await host.readNow(at).catch(() => host.again(at));
+  }, [host, at]);
   const ringsHere = useRingsHere();
   // Read again as this device is kept under another id: a load may have just told HQ of it.
-  useEffect(() => void read(), [read, ringsHere]);
+  const ringsHereSeen = useRef(ringsHere);
+  useEffect(() => {
+    if (ringsHereSeen.current === ringsHere) return;
+    ringsHereSeen.current = ringsHere;
+    void read();
+  }, [read, ringsHere]);
   const others =
     api === null || bell.state !== "known"
       ? []
