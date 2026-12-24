@@ -66,3 +66,15 @@ it("DSG-EDIT-OPS-WORDS: Words typed over an element's words, with an inline elem
   const back = applyOps("home.html", typed.text, typed.ids, [{ ...op, to: op.from, from: op.to }]);
   expect(back.text).toBe(before);
 });
+
+// witness: packages/shared/src/design/editOps.ts | ...runs.map(([from, to]) => ({ at: from, words: page.text.slice(from, to) })), → ...[],
+it("DSG-EDIT-OPS-UNGROUP: An ungroup of a container holding loose words beside its elements, said as ops, gives the page the edit gives, its words each in a span of their own; breaks: Ana ungroups a price card and its words are gone on every Mate", () => {
+  const card = `<!doctype html><html><head><title>Home</title></head><body><div class="flex">Price <p>9</p> each</div></body></html>`;
+  const tree = readScreen(card);
+  const shell = [...tree.nodes.values()].find((one) => one.tag === "div")!.id;
+  const edit: ScreenEdit = { kind: "unwrap", node: shell };
+  const ops = editOps({ text: card, ids: idsOf(card, "c0") }, edit, step, () => null);
+  expect(applyOps("home.html", card, idsOf(card, "c0"), ops).text).toBe(
+    applyEdit(card, edit, null)?.text,
+  );
+});

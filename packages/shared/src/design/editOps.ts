@@ -5,7 +5,7 @@
  * delete. Pure: the values an element had are read by the caller's `valueOf` (the inspector's
  * reading), the rest from the page's own text.
  */
-import { applyEdit } from "./edit.ts";
+import { applyEdit, looseRuns } from "./edit.ts";
 import type { NodeId, ScreenEdit, ScreenTree, WordRun } from "./model.ts";
 import type { Id, IdText, Op, Place } from "./ops.ts";
 import { INLINE_ELEMENTS, elementOrder, readScreen } from "./tree.ts";
@@ -186,11 +186,40 @@ export function editOps(
       ];
     }
     case "unwrap": {
-      // Its children go where it stood, in their order; then it goes, empty.
+      // Its children go where it stood, in their order, its loose words each in a `<span>` of
+      // their own put in at their place (`looseRuns`, as the edit writes them); then it goes, empty.
       const into = placeOf(edit.node);
-      const inner = children(edit.node);
+      const runs = looseRuns(page.text, tree.nodes, edit.node);
+      const items = [
+        ...children(edit.node).map((node) => ({ at: tree.nodes.get(node)!.range[0], node })),
+        ...runs.map(([from, to]) => ({ at: from, words: page.text.slice(from, to) })),
+      ].toSorted((a, b) => a.at - b.at);
+      let after = into.after;
+      const out: Array<Op> = [];
+      for (const item of items) {
+        if ("words" in item) {
+          const id = fresh();
+          out.push({
+            op: "insert",
+            id,
+            html: `<span>${item.words}</span>`,
+            parent: into.parent,
+            after,
+          });
+          after = id;
+        } else {
+          out.push({
+            op: "move",
+            id: idOf(item.node),
+            from: placeOf(item.node),
+            parent: into.parent,
+            after,
+          });
+          after = idOf(item.node);
+        }
+      }
       return [
-        ...movesInto(inner, into),
+        ...out,
         {
           op: "delete",
           id: idOf(edit.node),
