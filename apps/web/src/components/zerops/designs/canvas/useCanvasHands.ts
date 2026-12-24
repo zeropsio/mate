@@ -3012,6 +3012,45 @@ export function useCanvasHands(
         }
       }
     };
+    /**
+     * A picture dropped where things stand free: its middle at the pointer, the whole of it on
+     * the page, made smaller where the page (or the frame it stands in, across) has less room.
+     * `parent`: the frame's box on the page; null for the page's own ground.
+     */
+    const dropPicture = async (
+      place: IncomingPlace,
+      point: NonNullable<IncomingPlace["free"]>,
+      parent: Box | null,
+      file: File,
+    ) => {
+      const page = pageOutline(place.screen);
+      const natural = await naturalSizeOf(file);
+      let size = pictureSize(natural, pageWidth(place.screen));
+      if (page) {
+        const across = Math.min(page.width, parent?.width ?? page.width);
+        const scale = Math.min(1, across / size.width, page.height / size.height);
+        size = {
+          width: Math.max(1, Math.round(size.width * scale)),
+          height: Math.max(1, Math.round(size.height * scale)),
+        };
+      }
+      // Kept on the page: the frame's own place on it moves the page's edges into its terms.
+      const within = (at: number, side: number, from: number, of: number | undefined) =>
+        of === undefined ? at : Math.min(Math.max(at, -from), Math.max(-from, of - from - side));
+      const x = within(
+        Math.round(point.x - size.width / 2),
+        size.width,
+        parent?.x ?? 0,
+        page?.width,
+      );
+      const y = within(
+        Math.round(point.y - size.height / 2),
+        size.height,
+        parent?.y ?? 0,
+        page?.height,
+      );
+      await putPictures({ ...place, free: { ...point, x, y } }, [file], size);
+    };
     /** In the middle of what is in view (or of `at`), on the screen there or the nearest in view. */
     const placeMiddle = async (files: ReadonlyArray<File>, at?: Point) => {
       const state = s();
@@ -3144,6 +3183,11 @@ export function useCanvasHands(
       readonly replaces?: NodeId;
     }
     const componentPlaces = new Map<string, Promise<LandingTarget | null>>();
+    /** A page's whole frame, in its own pixels. */
+    const pageOutline = (screen: string): Box | null => {
+      const box = screenBox(s(), screen);
+      return box === null ? null : { x: 0, y: 0, width: box.width, height: box.height };
+    };
     const landingAt = async (world: Point, carried: Carried): Promise<Landing | null> => {
       const at = screenAt(world);
       const port = at ? await s().wake(at.file) : null;
@@ -3193,8 +3237,9 @@ export function useCanvasHands(
           parent: target.parent,
           index: tree.nodes.get(parent)?.children.length ?? 0,
           line: null,
-          // A page's own ground is as tall as what it holds: it says nothing of where this goes.
-          outline: own ? null : target.box,
+          // A page's own ground is as tall as what it holds: it says nothing of where this goes,
+          // and a shape drawn there shows none; a file or words held over it light the page up.
+          outline: own ? (carried === "shape" ? null : pageOutline(target.screen)) : target.box,
           free: {
             x: point.x - (own ? 0 : target.box.x),
             y: point.y - (own ? 0 : target.box.y),
@@ -3399,6 +3444,11 @@ export function useCanvasHands(
           ...(landing.free === undefined ? {} : { free: landing.free }),
         };
         if (offerIncoming(store, { kind: "drop", transfer, place, at: world })) return;
+        const pictures = transfer.files.filter(isPictureFile);
+        if (pictures.length === 1 && place.free !== undefined) {
+          void dropPicture(place, place.free, landing.outline, pictures[0]!);
+          return;
+        }
         putIn(place, transfer);
       });
     };
