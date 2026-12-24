@@ -1,10 +1,12 @@
 /**
  * The doors at the end of a place's line, wherever it is named, each the same quiet worded button
  * with its pop under it. Production's and a Stage's: **Sites**, its parts' tiles in its pop
- * (`PlaceSitesPop`), and **Vault** (the page's one vault drawer). A Mate's, on its card on its
+ * (`PlaceSitesPop`), and **Vault** (the page's one vault drawer). On the project's page the line
+ * holds its sites itself (`PlaceSiteTiles`), and the door in their place is **Domains**, the way to
+ * where they are set (the owner, 12-24: "directly available in the project screen"). A Mate's, on its card on its
  * project's page (a Mate's workspace is a place too): **App on main**, the Mate's own running copy
- * of everything merged, explained in its pop (`MateMainPreview`), and its Vault. A row never
- * spreads tiles itself: however many parts and addresses a place has, its door's pop holds them.
+ * of everything merged, explained in its pop (`MateMainPreview`), and its Vault. A card
+ * spreads no tiles: however many parts and addresses a place has, its door's pop holds them.
  *
  * On a line (`look="line"`) the Vault is quiet and says its word where the line has the room, its
  * icon alone where it has not: the line's box is named `@container/place` by whoever draws it. At
@@ -19,7 +21,9 @@ import { Button } from "../../ui/button";
 import { LeaveDialogContext } from "../gitBrowser/GitBrowserLink";
 import { Popover, PopoverPopup, PopoverTrigger } from "../../ui/popover";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
-import { PlaceSitesPop, usePlaceSites } from "./PlaceSites";
+import { CHANGE_SITES_WORDS } from "@t3tools/client-runtime/zerops/changeSites";
+import { PlacePageLink } from "../../settingsNext/SettingsSubPage";
+import { PLACE_SITES_WORDS, PlaceSitesPop, usePlaceSites } from "./PlaceSites";
 import { MateSites } from "./SitesPopovers";
 
 type Look = "line" | "card";
@@ -41,6 +45,7 @@ export interface PlaceSitesDoor {
 export const PLACE_DOOR_WORDS = {
   main: MAIN_PREVIEW_WORDS.door,
   sites: "Sites",
+  domains: "Domains",
   vault: "Vault",
 } as const;
 
@@ -65,12 +70,15 @@ export function PlaceDoors({
   name,
   sites,
   place,
+  spread = false,
   vault,
   look = "line",
 }: {
   readonly name: string;
   readonly sites?: MateSitesDoor | undefined;
   readonly place?: PlaceSitesDoor | undefined;
+  /** The line holds the place's sites itself (`PlaceSiteTiles`): its door is their settings. */
+  readonly spread?: boolean;
   readonly vault?: { readonly onOpen: () => void; readonly open?: boolean } | undefined;
   readonly look?: Look;
 }) {
@@ -117,7 +125,11 @@ export function PlaceDoors({
   return (
     <span className={BOX[look]} data-zerops-place-doors="">
       {mainDoor}
-      {place === undefined ? null : <SitesDoor look={look} name={name} place={place} />}
+      {place === undefined ? null : spread ? (
+        <DomainsDoor look={look} name={name} place={place} />
+      ) : (
+        <SitesDoor look={look} name={name} place={place} />
+      )}
       {vaultDoor}
     </span>
   );
@@ -175,6 +187,48 @@ function SitesDoor({
         </Popover>
       )}
     </Door>
+  );
+}
+
+/**
+ * The way to a place's Domains and addresses, beside the sites its line holds: a place that runs with
+ * no address to open is offered one there.
+ */
+function DomainsDoor({
+  name,
+  place,
+  look,
+}: {
+  readonly name: string;
+  readonly place: PlaceSitesDoor;
+  readonly look: Look;
+}) {
+  const sites = usePlaceSites(place.groupId, place.environmentId);
+  const none = sites === undefined || sites.changed.length === 0;
+  if (none && place.addressable !== true) return null;
+  const label = `${none ? PLACE_SITES_WORDS.add : CHANGE_SITES_WORDS.addressesHome} \u00b7 ${name}`;
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            aria-label={label}
+            data-zerops-place-door="domains"
+            render={
+              <PlacePageLink groupId={place.groupId} place={place.environmentId} sub="addresses" />
+            }
+            size="sm"
+            variant="ghost"
+          />
+        }
+      >
+        <GlobeIcon aria-hidden="true" />
+        <span className={WORD[look]}>
+          {none ? PLACE_SITES_WORDS.add : PLACE_DOOR_WORDS.domains}
+        </span>
+      </TooltipTrigger>
+      <TooltipPopup side="top">{label}</TooltipPopup>
+    </Tooltip>
   );
 }
 

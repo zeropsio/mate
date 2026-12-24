@@ -29,7 +29,9 @@ type PlaceLineDensity = "compact" | "row" | "header";
  * Props: `line` (one of `placeLines(…)` / `useApplicationPlaces(groupId).places`); `groupId` (its
  * project: with it, and the line's `projectId`, its name opens `/group/$groupId/$projectId`);
  * `density` (default `compact`); `tiles` (`row`: a fix where it is not well, or a release's
- * progress, taking the line under its words on a phone; the line then prints no address); `sited`
+ * progress, taking the line under its words on a phone; the line then prints no address); `sites`
+ * (`row`: what opens there, after it, both under the words sooner, where the line has no room for
+ * them beside); `sited`
  * (its doors' **Sites** opens its addresses, so the line prints none: an address is said once);
  * `trailing` (`row` only:
  * something at the line's end before its chevron — its doors (`PlaceDoors`) — which then stands
@@ -42,6 +44,7 @@ export function PlaceLine({
   groupId,
   density = "compact",
   tiles,
+  sites,
   sited = false,
   trailing,
   says,
@@ -50,6 +53,7 @@ export function PlaceLine({
   readonly groupId?: string | undefined;
   readonly density?: PlaceLineDensity;
   readonly tiles?: ReactNode;
+  readonly sites?: ReactNode;
   readonly sited?: boolean;
   readonly trailing?: ReactNode;
   readonly says?: ReactNode;
@@ -255,14 +259,20 @@ export function PlaceLine({
         {dot}
         {name}
         <span className="flex min-w-0 flex-1 items-center gap-x-2 whitespace-nowrap">{words}</span>
-        {drawsTiles ? (
+        {drawsTiles || sites !== undefined ? (
           // Where the line is narrow its tiles (and a fix before them) take a line of their own
           // under its words, indented past the dot: how it stands and what it runs read whole.
           <span
-            className="relative z-10 flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-2 empty:hidden @max-md/place:order-last @max-md/place:basis-full @max-md/place:justify-start @max-md/place:ps-4"
+            className={cn(
+              "relative z-10 flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-2 empty:hidden",
+              sites === undefined
+                ? "@max-md/place:order-last @max-md/place:basis-full @max-md/place:justify-start @max-md/place:ps-4"
+                : "@max-2xl/place:order-last @max-2xl/place:basis-full @max-2xl/place:justify-start @max-2xl/place:ps-4",
+            )}
             data-zerops-place-tiles=""
           >
             {tiles}
+            {sites}
           </span>
         ) : null}
         {trailing === undefined || trailing === null ? null : (

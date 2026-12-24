@@ -161,8 +161,11 @@ function TileOpening({
             </span>
           )}
           {more === undefined ? null : (
-            <span className="pointer-events-auto flex items-center gap-0.5 self-stretch py-1.5 pe-0.5">
-              <Separator orientation="vertical" />
+            // No taller than the tile: a seat past it would push the ↗ beside it off the name's line.
+            <span className="pointer-events-auto flex items-center gap-0.5 pe-0.5">
+              <span className="flex h-4">
+                <Separator orientation="vertical" />
+              </span>
               {more}
             </span>
           )}

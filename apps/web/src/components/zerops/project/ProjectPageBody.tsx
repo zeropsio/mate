@@ -47,6 +47,7 @@ import { OverviewAddMateCard, ComingMateCard, MateCards } from "../system/MateCa
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { placeVaultOf } from "../vault/placeVault.logic";
 import { PlaceDoors } from "../place/PlaceDoors";
+import { PlaceSiteTiles } from "../place/PlaceSites";
 import type { NextReleaseSummed } from "../place/useNextReleaseSummary";
 import { FirstStageSeat, STAGE_MISSING_WORDS } from "../place/StageMissing";
 import { OpensRow } from "../place/OpensRow";
@@ -444,8 +445,8 @@ function ProjectPlaces<T>({
   const sited = (line: PlaceLineData, environmentId: string | undefined) =>
     environmentId !== undefined && line.git === undefined && line.nothingDeployed !== true;
   /**
-   * A place row's doors at its end: its Sites, by its HQ environment (`environmentId`), where it
-   * has them (`sited`), and its Vault.
+   * A place row's doors at its end: the way to its domains, by its HQ environment
+   * (`environmentId`), where it has sites (`sited`), and its Vault.
    */
   const placeDoors = (line: PlaceLineData, environmentId: string | undefined) => {
     const open = props.openPlaceVault;
@@ -462,6 +463,7 @@ function ProjectPlaces<T>({
       <PlaceDoors
         name={placeLabel(line)}
         place={place}
+        spread
         vault={
           vault === undefined || open === undefined ? undefined : { onOpen: () => open(vault) }
         }
@@ -617,6 +619,11 @@ function ProjectPlaces<T>({
             line={{ ...line, projectId: environment.id }}
             says={placeSays(line, projectId)}
             sited={sited(line, environment.id)}
+            sites={
+              sited(line, environment.id) ? (
+                <PlaceSiteTiles environmentId={environment.id} groupId={groupId} />
+              ) : undefined
+            }
             tiles={placeVerb(line, projectId)}
             trailing={placeDoors(line, environment.id)}
           />

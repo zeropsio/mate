@@ -38,6 +38,24 @@ export function usePlaceSites(groupId: string, environmentId: string): ChangeSit
 }
 
 /**
+ * A place's parts on its own line, on the project's page: the front door and one more, the rest
+ * behind `+N` (`ChangeSiteTiles narrow`), so the line holds one height however many there are.
+ * Nothing while they are unread, or where nothing opens.
+ */
+export function PlaceSiteTiles({
+  groupId,
+  environmentId,
+}: {
+  readonly groupId: string;
+  readonly environmentId: string;
+}) {
+  const sites = usePlaceSites(groupId, environmentId);
+  return sites === undefined || sites.changed.length === 0 ? null : (
+    <ChangeSiteTiles narrow parts={sites.changed} place={sites.place} />
+  );
+}
+
+/**
  * Props: `name` (the place as its row names it); `groupId`, `environmentId` (its page's key);
  * `sites` (its tiles; none where nothing opens); `onLeave` (closes the pop as its row navigates).
  */
