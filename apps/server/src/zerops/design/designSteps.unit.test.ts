@@ -338,4 +338,75 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.strictEqual(apart.renamed.size, 0);
     assert.strictEqual(apart.mine[0]!.step.file, "s107.html");
   });
+  // witness: apps/server/src/zerops/design/designSteps.ts |     mine.push(one); →     if (missed.length < one.step.ops.length) mine.push(one);
+  it("DG-KEPTLOST: A change of this Mate's that a colleague's unsaved deletion took off the screen stays its own and goes into its save, so when the colleague takes the deletion back it stands, saved by its drawer; once the deletion is saved it is gone; breaks: Ana's drawing comes back under Ben's name, or vanishes from her saved work without a trace", () => {
+    const text = page("one");
+    const ids = idsOf(text, K1);
+    const card = [...ids.values()][1]!;
+    const ana = { kind: "person" as const, id: "u-ana", name: "Ana" };
+    const ben = { kind: "person" as const, id: "u-ben", name: "Ben" };
+    const made = "s:juno.a:5:0";
+    const draw = {
+      step: {
+        seat: "juno.a",
+        clock: 5,
+        file: HOME,
+        ops: [
+          {
+            op: "insert" as const,
+            id: made,
+            parent: "body",
+            after: card,
+            html: '<div class="card">two</div>',
+          },
+        ],
+      },
+      by: ana,
+    };
+    const gone = {
+      seat: "mira.b",
+      clock: 6,
+      file: HOME,
+      ops: [
+        {
+          op: "delete" as const,
+          id: made,
+          was: '<div class="card">two</div>',
+          ids: [made],
+          parent: "body",
+          after: card,
+        },
+      ],
+    };
+    const heard = (step: OpStep) => ({ step, at: 1_000, from: "mira\nrun\nshop", by: ben });
+    const at = (theirs: ReadonlyArray<OpStep>, log: ReadonlyArray<OpStep> = []) =>
+      putTogether({
+        seat: "juno",
+        project: new Map([[HOME, { text, ids }]]),
+        mine: [draw],
+        theirs: theirs.map(heard),
+        log,
+        now: 2_000,
+        within: 45_000,
+        gone: new Map(),
+      });
+    const deleted = at([gone]);
+    assert.strictEqual(deleted.lost.length, 1);
+    assert.deepStrictEqual([deleted.mine.length, deleted.ready.length], [1, 1]);
+    assert.match(deleted.save.get(HOME)!.text, /two/u);
+    assert.notMatch(deleted.see.get(HOME)!.text, /two/u);
+    const back = at([
+      gone,
+      {
+        seat: "mira.b",
+        clock: 7,
+        file: HOME,
+        ops: [{ op: "undo", of: { seat: "mira.b", clock: 6 } }],
+      },
+    ]);
+    assert.match(back.see.get(HOME)!.text, /two/u);
+    assert.match(back.save.get(HOME)!.text, /two/u);
+    const saved = at([], [gone]);
+    assert.notMatch(saved.save.get(HOME)!.text, /two/u);
+  });
 });

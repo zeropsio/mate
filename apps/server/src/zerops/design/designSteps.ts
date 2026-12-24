@@ -358,8 +358,8 @@ export const stepFileKey = (step: {
  * Mate's live steps in a file its own save has not followed within `within` are taken out
  * (`dropped`). Per file, a save holds this Mate's steps in their order up to the first that has
  * an op waiting for another's unsaved step; that one and the later wait whole, so its counter
- * per file says which steps it holds. `lost`: ops of this Mate's that found no place, told once
- * and gone from its steps.
+ * per file says which steps it holds. `lost`: ops of this Mate's that find no place on the
+ * screen now, to be told once; the steps keep them until a save holds them.
  */
 export function putTogether(input: {
   readonly seat: string;
@@ -376,7 +376,7 @@ export function putTogether(input: {
   readonly see: ReadonlyMap<string, IdText>;
   /** The steps the save holds. */
   readonly ready: ReadonlyArray<Mine>;
-  /** What stays of this Mate's own: every step, its lost ops taken out. */
+  /** What stays of this Mate's own: every step, whole, until a save holds it. */
   readonly mine: ReadonlyArray<Mine>;
   readonly theirs: ReadonlyArray<Theirs>;
   readonly dropped: ReadonlyArray<Theirs>;
@@ -410,12 +410,10 @@ export function putTogether(input: {
     const missed = put.lost.filter(({ step }) => same(one.step)(step));
     for (const { op, by } of missed)
       lost.push({ mine: one, op, ...(by === undefined ? {} : { by }) });
-    const gone = new Set(missed.map(({ op }) => op));
-    const ops = one.step.ops.filter((op) => !gone.has(op));
-    if (ops.length === 0) continue;
-    const kept = gone.size === 0 ? one : { ...one, step: { ...one.step, ops } };
-    mine.push(kept);
-    if (put.ready.some(same(one.step)) && !put.waiting.some(same(one.step))) ready.push(kept);
+    // Lost is what the screen shows now, told; never a reason to forget a step: it leaves this
+    // Mate's own only by a save that holds it (another's unsaved delete may still be taken back).
+    mine.push(one);
+    if (put.ready.some(same(one.step)) && !put.waiting.some(same(one.step))) ready.push(one);
   }
   const gone = new Map(input.gone);
   for (const [file, places] of put.gone)

@@ -1213,6 +1213,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       return { put, record: next, see };
     });
 
+  /** By design, the lost ops already told: by step and the op's place in it. */
+  const toldLost = new Map<string, Set<string>>();
   /** What of this Mate's steps found no place is told to whoever made it, once. */
   const tellLost = (
     name: string,
@@ -1226,7 +1228,19 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           ({ step }) => step.seat === stamp.seat && step.clock === stamp.clock,
         )?.by;
       const mate = yield* options.mate;
-      const clashes = [...lostNotes(all, handOf, mate), ...lostNotes(builtOn, handOf, mate, true)];
+      // Each lost op is told once: the step keeps it until a save holds it, and every fold sees it.
+      const told = toldLost.get(name) ?? new Set<string>();
+      toldLost.set(name, told);
+      const fresh = all.filter(({ mine, op }) => {
+        const key = `${stepFileKey(mine.step)}\n${String(mine.step.ops.indexOf(op))}`;
+        if (told.has(key)) return false;
+        told.add(key);
+        return true;
+      });
+      const clashes = [
+        ...lostNotes(fresh, handOf, mate),
+        ...lostNotes(builtOn, handOf, mate, true),
+      ];
       if (clashes.length > 0) yield* PubSub.publish(clashed, { name, clashes, asides: [] });
     });
 
