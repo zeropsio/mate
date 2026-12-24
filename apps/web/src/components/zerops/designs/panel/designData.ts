@@ -297,15 +297,15 @@ function useDesignLastSave(
     list.state === "known"
       ? [...list.designs, ...list.elsewhere].find((design) => design.path === path)?.saved
       : undefined;
-  const now = saved?._tag === "saved" ? saved : null;
-  const [held, hold] = useState<{ readonly path: string; readonly save: DesignLastSave } | null>(
-    null,
-  );
-  if (path !== null && now !== null && (held?.path !== path || held.save.at !== now.at))
-    hold({ path, save: { at: now.at } });
-  const save = held !== null && held.path === path ? held.save : null;
+  const now = path !== null && saved?._tag === "saved" ? saved.at : null;
+  const [held, hold] = useState<{ readonly path: string; readonly at: string } | null>(null);
+  if (path !== null && now !== null && (held?.path !== path || held.at !== now))
+    hold({ path, at: now });
+  // The save the list says, else the one before while another is under way: never "none" for the
+  // render that only holds it, which a reply would take for a design never saved.
+  const at = now ?? (held !== null && held.path === path ? held.at : null);
   const unknown = list.state === "reading" || saved?._tag === "saving";
-  return useMemo(() => (save === null ? (unknown ? undefined : null) : save), [save, unknown]);
+  return useMemo(() => (at === null ? (unknown ? undefined : null) : { at }), [at, unknown]);
 }
 
 const NOT_CONNECTED: DesignWriteAnswer = {
@@ -373,11 +373,20 @@ const HISTORY_UNREAD: DesignHistoryRead = { state: "reading" };
 
 const HISTORIES_HELD = 20;
 
-/** Each design's history as it was last asked for, by its last save: one asking serves every reply and card that shows it. */
+/**
+ * Each design's history as it was last asked for, by its last save, and its answer once it came:
+ * one asking serves every reply and card that shows it, and one drawn again shows it at once.
+ */
 const HISTORY_ASKED = accountMemory<
   string,
-  { readonly savedAt: string | null; readonly asked: Promise<DesignHistory> }
+  {
+    readonly savedAt: string | null;
+    readonly asked: Promise<DesignHistory>;
+    answered?: DesignHistory;
+  }
 >(HISTORIES_HELD);
+
+const historyKey = (environmentId: EnvironmentId, path: string) => `${environmentId} ${path}`;
 
 function askHistory(
   host: MateDesigns,
@@ -385,21 +394,28 @@ function askHistory(
   path: string,
   savedAt: string | null,
 ): Promise<DesignHistory> {
-  const key = `${environmentId} ${path}`;
+  const key = historyKey(environmentId, path);
   const held = HISTORY_ASKED.get(key);
   if (held !== undefined && held.savedAt === savedAt) return held.asked;
   const asked = host.history({ environmentId, path });
-  HISTORY_ASKED.set(key, { savedAt, asked });
-  // One that failed is asked again by the next that needs it.
-  asked.catch(() => {
-    if (HISTORY_ASKED.get(key)?.asked === asked) HISTORY_ASKED.delete(key);
-  });
+  const entry: { savedAt: string | null; asked: Promise<DesignHistory>; answered?: DesignHistory } =
+    { savedAt, asked };
+  HISTORY_ASKED.set(key, entry);
+  asked.then(
+    (history) => {
+      entry.answered = history;
+    },
+    // One that failed is asked again by the next that needs it.
+    () => {
+      if (HISTORY_ASKED.get(key)?.asked === asked) HISTORY_ASKED.delete(key);
+    },
+  );
   return asked;
 }
 
 /**
  * The history of a design of the project, read while `path` is given and again once `savedAt`, its
- * last save, moves; what was read stands meanwhile.
+ * last save, moves; what was read stands meanwhile, and from the first frame where it was read before.
  */
 export function useDesignHistory(
   environmentId: EnvironmentId,
@@ -428,23 +444,61 @@ export function useDesignHistory(
     };
   }, [environmentId, host, path, savedAt]);
   const named = useDrawnBy(environmentId);
+  // What an earlier asking answered, until this one's answer is in its state.
+  const own = read !== undefined && read.of === path ? read : undefined;
+  const before =
+    own !== undefined || path === null
+      ? undefined
+      : HISTORY_ASKED.get(historyKey(environmentId, path));
+  const answered = before?.answered;
+  const answeredAt = before?.savedAt ?? null;
   return useMemo(() => {
-    if (read === undefined || read.of !== path) return HISTORY_UNREAD;
-    const { history } = read;
+    const shown =
+      own ??
+      (answered === undefined
+        ? undefined
+        : { savedAt: answeredAt, history: { state: "known", ...answered } as DesignHistoryRead });
+    if (shown === undefined) return HISTORY_UNREAD;
+    const { history } = shown;
     return history.state !== "known"
       ? history
       : {
           ...history,
-          behind: read.savedAt !== savedAt,
+          behind: shown.savedAt !== savedAt,
           sittings: history.sittings.map((sitting) => ({ ...sitting, by: named(sitting.by) })),
           last: history.last.map((save) => ({ ...save, by: named(save.by) })),
         };
-  }, [named, path, read, savedAt]);
+  }, [answered, answeredAt, named, own, savedAt]);
 }
 
 /** How long a state read is held: the addresses of its pictures are good for an hour at least. */
 const PAST_HELD_MS = 45 * 60_000;
 const PASTS_HELD = 40;
+
+/**
+ * Each saved state of a design read, by Mate, design and state, and what it answered once it
+ * came: a state never changes, so every reply and row that shows it is served by one read, and one
+ * drawn again shows it at once.
+ */
+const PASTS_READ = accountMemory<
+  string,
+  { readonly at: number; readonly past: Promise<DesignSource>; answered?: DesignSource }
+>(PASTS_HELD);
+
+const pastKey = (environmentId: EnvironmentId, path: string, id: string) =>
+  `${environmentId} ${path} ${id}`;
+
+/** A saved state of a design as an earlier read answered it, while that read is held; else null. */
+export function heldPast(
+  environmentId: EnvironmentId,
+  path: string,
+  id: string,
+): DesignSource | null {
+  const known = PASTS_READ.get(pastKey(environmentId, path, id));
+  return known !== undefined && Date.now() - known.at < PAST_HELD_MS
+    ? (known.answered ?? null)
+    : null;
+}
 
 /**
  * Reads a design of the project as its history holds it, to look at: nothing in it is written. A
@@ -458,7 +512,6 @@ export function useReadPast(
   const host = useAtomValue(mateDesignsAtom);
   const loadable = useDesignAssetUrls(environmentId);
   return useMemo(() => {
-    const held = new Map<string, { readonly at: number; readonly past: Promise<DesignSource> }>();
     const read = async (id: string): Promise<DesignSource> => {
       if (host === null || path === null) throw new Error("The Mate is not connected.");
       const past = await host.past({ environmentId, path }, id).catch((error: unknown) => {
@@ -476,16 +529,24 @@ export function useReadPast(
       };
     };
     return (id) => {
-      const known = held.get(id);
+      const key = pastKey(environmentId, path ?? "", id);
+      const known = PASTS_READ.get(key);
       if (known !== undefined && Date.now() - known.at < PAST_HELD_MS) return known.past;
       const past = read(id);
-      held.delete(id);
-      held.set(id, { at: Date.now(), past });
-      if (held.size > PASTS_HELD) held.delete(held.keys().next().value!);
-      // One that failed is asked again.
-      past.catch(() => {
-        if (held.get(id)?.past === past) held.delete(id);
-      });
+      const entry: { at: number; past: Promise<DesignSource>; answered?: DesignSource } = {
+        at: Date.now(),
+        past,
+      };
+      PASTS_READ.set(key, entry);
+      past.then(
+        (source) => {
+          entry.answered = source;
+        },
+        // One that failed is asked again.
+        () => {
+          if (PASTS_READ.get(key)?.past === past) PASTS_READ.delete(key);
+        },
+      );
       return past;
     };
   }, [environmentId, host, loadable, path]);

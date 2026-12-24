@@ -7,7 +7,7 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import type { DesignText } from "@t3tools/shared/design/model";
 import { useEffect, useMemo, useState } from "react";
 
-import { useDesignHistory, useReadPast } from "../panel/designData";
+import { heldPast, useDesignHistory, useReadPast } from "../panel/designData";
 import type { DesignSource } from "../source";
 import { pagesThen, type SavedSitting } from "./pagesThen.logic";
 
@@ -97,6 +97,18 @@ export function usePagesThen(input: {
       current = false;
     };
   }, [given, readPast, stateId]);
+  // A state read before stands from the first frame: a reply drawn again never reads it anew.
+  const before =
+    stateId === null || given !== undefined || (past !== null && past.id === stateId)
+      ? null
+      : heldPast(input.environmentId, path, stateId);
+  const shownPast = useMemo(
+    () =>
+      before === null || stateId === null
+        ? past
+        : { id: stateId, files: before.files, assets: before.assets },
+    [before, past, stateId],
+  );
   const names = useMemo(() => {
     if (sittings === null) return NO_NAMES;
     const said = new Map<string, string>();
@@ -115,9 +127,11 @@ export function usePagesThen(input: {
     if (verdict.kind === "now") return NOW;
     if (verdict.kind === "lost") return LOST;
     if (given !== undefined) return { kind: "then", files: given.past(verdict.id), assets: null };
-    if (past === null || past.id !== verdict.id) return READING;
-    return past.files === null ? LOST : { kind: "then", files: past.files, assets: past.assets };
-  }, [endedAt, given, past, read.state, savedAt, since, verdict]);
+    if (shownPast === null || shownPast.id !== verdict.id) return READING;
+    return shownPast.files === null
+      ? LOST
+      : { kind: "then", files: shownPast.files, assets: shownPast.assets };
+  }, [endedAt, given, read.state, savedAt, shownPast, since, verdict]);
   // The turn's pages as this reply first showed them once it had ended. Held while the answer is
   // "as they stand" or still being read: what a person did since stands at once, its save and the
   // read of its history seconds later (a Keep takes the other versions away before its save says
