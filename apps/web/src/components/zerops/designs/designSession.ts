@@ -3376,6 +3376,24 @@ export function createDesignSession(
                 ? { text: after, ids: page.ids }
                 : applyOps(screen.file, page.text, page.ids, ops, { theme });
             });
+            // Where its ops lay the page otherwise than the edit's own text, the page stands as the
+            // ops give it, text and ids together: ids are named by place, and ids of another order
+            // named the next press's element wrongly (a card drawn after a group nudged the
+            // heading). What the edit chose is followed onto it.
+            if (page.text !== text && made.some((step) => step.file === screen.file)) {
+              const followed = followNodes(treeOf(text), treeOf(page.text), selection);
+              selection = selection.flatMap((node) => {
+                const next = followed.get(node);
+                return next === undefined ? [] : [next];
+              });
+              text = page.text;
+              applied = { text, selection };
+              entries[entries.length - 1] = {
+                file: screen.file,
+                before: current.text,
+                after: text,
+              };
+            }
             shownBy = { file: screen.file, from: current.text, to: { text, ids: page.ids } };
           }
         }
