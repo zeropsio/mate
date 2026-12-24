@@ -14,7 +14,7 @@ export default definePlayground({
   imports: 'import { StopGlyph } from "~/components/ui/stops";',
   controls: {
     stop: { kind: "enum", options: STOP, note: "the stop the work stands at" },
-    tone: { kind: "enum", options: TONES, note: "its stop's own ink, or what its state says" },
+    tone: { kind: "enum", options: TONES, note: "the text's ink, or what its state says" },
     size: { kind: "enum", options: SIZES, note: "sm in rows, lg where a stop stands alone" },
   },
   initial: { stop: "1", tone: "own", size: "sm" },

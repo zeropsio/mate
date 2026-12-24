@@ -9,14 +9,13 @@ import {
   PRODUCTION_RELEASING,
   productionStanding,
 } from "@t3tools/client-runtime/zerops/work/placeLine";
-import { PLACE_STOP } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { ReactNode } from "react";
 
 import { Badge } from "~/components/ui/badge";
 import { Button, InlineButton } from "~/components/ui/button";
 import { OpensSign } from "~/components/ui/opens";
 import { Chip } from "~/components/ui/chip";
-import { stopInk } from "~/components/ui/stops";
+import { LIVE_INK } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { Version } from "~/components/ui/version";
 import { cn } from "~/lib/utils";
@@ -154,7 +153,7 @@ function ReleaseRow({
   // Refused. A failure with a live release after it is history: no pill, its words quiet.
   const pill = live ? (
     <Badge>
-      <span className={stopInk(PLACE_STOP.production)}>{release.word}</span>
+      <span className={LIVE_INK}>{release.word}</span>
     </Badge>
   ) : releasing === release.tag && tone === "ok" ? (
     <Badge tone="info">

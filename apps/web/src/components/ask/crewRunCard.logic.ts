@@ -201,6 +201,8 @@ export interface CrewRunPiece {
   readonly who: string;
   /** Its builder is at it now: the face works. */
   readonly busy: boolean;
+  /** Who judges it while it is checked, by handle: its reviewer, or the lead; `null` where nobody does. */
+  readonly judge: string | null;
   /** Where it stands, in a word: "Planned", "Building", "Your review", "Done". */
   readonly place: string;
   /** What it waits for, or why it stopped, past its place; `null` where the place says it all. */
@@ -1050,6 +1052,13 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
           title,
           who: drawn.task.owner,
           busy: drawn.kind === "builds",
+          judge:
+            drawn.kind !== "checking"
+              ? null
+              : (drawn.task.reviewing?.[0] ??
+                (drawn.byLead === true
+                  ? (crew?.crewmates.find((mate) => mate.kind === "lead")?.handle ?? null)
+                  : null)),
           ...pieceWords(drawn, stopped),
           tone:
             drawn.kind === "broke"

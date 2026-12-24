@@ -48,7 +48,14 @@ export function DraftlessWorkSheet({
         process === null ? (
           // Its Mate stopped with no Draft: where it stands, what happened, and the way on.
           <>
-            <WorkPath app={app} at={0} failed={false} mate={mate} pulse={false} waits={false} />
+            <WorkPath
+              app={app}
+              at={0}
+              failed={false}
+              mate={mate}
+              worker={undefined}
+              waits={false}
+            />
             <div className="grid min-w-0 justify-items-start gap-3 pt-4">
               <Text render={<p />} variant="description">
                 {WORK_CARD_WORDS.leftStopped(mate.name)}

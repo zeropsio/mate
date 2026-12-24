@@ -19,9 +19,9 @@ export default definePlayground({
     tone: {
       kind: "enum",
       options: TONES,
-      note: "the failed ink over the stop's phase ink",
+      note: "the failed ink where it failed",
     },
-    pulse: { kind: "boolean", note: "breathes while work runs there" },
+    pulse: { kind: "boolean", note: "its stop's ring turns while work runs there" },
     strong: { kind: "boolean", note: "its words wait on the reader" },
     labelled: { kind: "boolean", note: "every stop named under its mark" },
     words: { kind: "text", note: "where it stands, in a few words" },

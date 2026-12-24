@@ -624,7 +624,7 @@ export function ChangeReviewView({
               at={face.state === "phase" || face.state === "failed" ? pathStopOf(face.stop) : null}
               failed={face.state === "failed"}
               mate={sources.mate}
-              pulse={false}
+              worker={undefined}
               waits={false}
             />
             <ReadingSteps />

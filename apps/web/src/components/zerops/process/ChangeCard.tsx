@@ -81,7 +81,7 @@ import { Group } from "~/components/ui/group";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "~/components/ui/menu";
 import { Progress } from "~/components/ui/progress";
 import { Spinner } from "~/components/ui/spinner";
-import { PASSED_STOP, StopGlyph, type StopIndex } from "~/components/ui/stops";
+import { StopGlyph, type StopIndex, type StopStanding } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
@@ -108,6 +108,7 @@ import {
 } from "../../ask/CrewWorker";
 import { MateFace, PersonAvatar } from "../primitives";
 import { QuotedRequest, type QuotedRequestPictures } from "./QuotedRequest";
+import { StopAtWork, type StopWorker } from "./StopAtWork";
 
 export interface ChangeCardProps {
   /** The moment it stands at (`changeWorkProcess`), for whom, with what its application offers. */
@@ -135,7 +136,7 @@ export interface ChangeCardProps {
   readonly onDrop?: (() => void) | undefined;
   /** Opens a Draft it includes or waits on, by its number. */
   readonly onRelated?: ((number: number) => void) | undefined;
-  /** A press under way: its stop breathes and the presses wait. */
+  /** A press under way: its stop turns and the presses wait. */
   readonly pressing?: boolean | undefined;
   /**
    * How a press of an act stands (`changePressState`): `held`, it cannot be sent and is drawn
@@ -536,11 +537,8 @@ function StatusWords({
   wrong,
   who,
   says,
-  turns = false,
   terse = false,
 }: Pick<CardStatus, "wrong" | "who" | "says"> & {
-  /** A machine is at it: the glyph a running build's row wears turns before its words. */
-  readonly turns?: boolean;
   /** A folded row's: on a narrow card what is wrong stands whole, and without it only marks stay. */
   readonly terse?: boolean;
 }) {
@@ -569,7 +567,7 @@ function StatusWords({
         <span
           className={cn("inline-flex min-w-0 items-center gap-1.5", wrong !== undefined && "ms-1")}
         >
-          {who === undefined ? null : "tint" in who.face ? (
+          {who === undefined || who.at === "work" ? null : "tint" in who.face ? (
             <MateFace
               shape={who.face.shape}
               size={16}
@@ -579,12 +577,6 @@ function StatusWords({
           ) : (
             <PersonAvatar name={who.face.name} picture={who.face.picture} size={16} />
           )}
-          {turns ? (
-            <CircleDashedIcon
-              aria-hidden="true"
-              className="size-3.5 shrink-0 animate-turn text-primary motion-reduce:animate-none"
-            />
-          ) : null}
           <TooltipWhole render={<span className={cn("min-w-0 truncate", wordsGo)} />}>
             {says}
           </TooltipWhole>
@@ -610,12 +602,28 @@ function foldedStatus({ status }: ChangeCardModel): CardStatus | undefined {
   };
 }
 
+/**
+ * Who moves it now, as the stop it stands at draws them: the Mate its status names at work, else no
+ * one face (a crew, whose faces stand on its own line, a check, a merge, a release, a press on its
+ * way); absent while it rests.
+ */
+function workerOf(
+  { moves, status }: ChangeCardModel,
+  crew: CrewOnCard | undefined,
+  pressing: boolean,
+): StopWorker | undefined {
+  if (crew !== undefined)
+    return crew.pulse || crew.progress !== null || pressing ? "faceless" : undefined;
+  if (status?.who?.at === "work" && "tint" in status.who.face) return status.who.face;
+  return moves || pressing ? "faceless" : undefined;
+}
+
 /** HQ's ask shows while nobody is at it: not while its Mate has it, nor while a press runs. */
 const mayWait = ({ now }: ChangeCardModel): boolean =>
   now.is !== "worked-on" && now.is !== "paused" && now.is !== "told" && now.is !== "pressed";
 
 /**
- * The card folded to one row: its stop's glyph (breathing while someone works on it, the reader's
+ * The card folded to one row: its stop with who works on it (`StopAtWork`, the reader's
  * mark where the step is theirs), its number, its title, its words short, and where the step is
  * the reader's its one press: the mark and the press say whose move it is, never a label. Picked, it
  * has no press: the open panel holds them.
@@ -651,22 +659,15 @@ function MinimisedCard({
   return (
     <>
       <div className="flex min-w-0 items-center gap-x-2 gap-y-1 px-3 py-2.5 @max-md:flex-wrap sm:px-4">
-        <span
-          className={cn(
-            "flex shrink-0",
-            ((leads ? crew.pulse : model.moves) || pressing) &&
-              "animate-status-pulse motion-reduce:animate-none",
-          )}
-        >
-          <StopGlyph
-            // Over with its crew, it wears the struck glyph its ended row does.
-            ended={crew !== undefined && crew.over !== null}
-            label={crew?.over ?? STOP_WORDS[model.stop]}
-            stop={(crew?.offered === true ? 0 : model.stop + 1) as StopIndex}
-            tone={tone}
-            waits={yours}
-          />
-        </span>
+        <StopAtWork
+          // Over with its crew, it wears the struck glyph its ended row does.
+          ended={crew !== undefined && crew.over !== null}
+          label={crew?.over ?? STOP_WORDS[model.stop]}
+          stop={(crew?.offered === true ? 0 : model.stop + 1) as StopIndex}
+          tone={tone}
+          waits={yours}
+          worker={workerOf(model, leads ? crew : undefined, pressing)}
+        />
         <HeadPress
           align="center"
           arrival={arrival}
@@ -709,7 +710,7 @@ function MinimisedCard({
             render={<div />}
             variant="meta"
           >
-            <StatusWords {...status} terse turns={status.meter !== undefined} />
+            <StatusWords {...status} terse />
           </Text>
         )}
         {crewPress === undefined ? null : (
@@ -830,7 +831,7 @@ function EndedCrewTask({
         {crew.draft === null && !crew.finished ? (
           <StopGlyph ended label={word} stop={0} />
         ) : (
-          <StopGlyph label={word} stop={PASSED_STOP} tone="muted" />
+          <StopGlyph label={word} standing="passed" stop={1} />
         )}
         <HeadPress align="center" number={number} onOpen={onOpen}>
           <Text className="min-w-0 flex-1" truncate variant="heading">
@@ -994,6 +995,8 @@ function RunLine({
     <Progress
       at={run.at}
       className="min-w-0"
+      // The stop above turns while it runs: no second mark says so.
+      glyph={false}
       identity={run.label}
       label={run.label}
       meter={run.meter}
@@ -1002,7 +1005,6 @@ function RunLine({
       size="inline"
       startedAtMs={run.startedAt === undefined ? null : Date.parse(run.startedAt)}
       steps={run.steps}
-      turns={run.turns === true}
     />
   );
 }
@@ -1193,7 +1195,7 @@ function OpenCard({
             last={model.last}
             tips={tips}
             failed={crew?.failed === true}
-            pulse={(leads ? crew.pulse : model.moves) || pressing}
+            worker={workerOf(model, leads ? crew : undefined, pressing)}
             // A move under way draws where it goes; else the press hovered.
             toward={leads ? shown?.toward : (model.toward ?? shown?.toward)}
             waits={leads ? crew.waits : waits && mayWait(model)}
@@ -1555,7 +1557,8 @@ function MiniPath({ at, toward }: { readonly at: PathStop; readonly toward: Path
           ) : (
             <StopGlyph
               label={STOP_WORDS[stop]}
-              stop={stop <= toward ? ((stop + 1) as StopIndex) : 0}
+              standing={stop <= toward ? "here" : "ahead"}
+              stop={(stop + 1) as StopIndex}
               tone={stop <= toward ? "own" : "muted"}
             />
           )}
@@ -1653,6 +1656,7 @@ type BandPart = "start" | "mid" | "end" | "both";
 /** A stop's mark: its glyph, its ink and whether it wears the reader's mark. */
 interface StopMark {
   readonly stop: StopIndex;
+  readonly standing: StopStanding;
   readonly tone: "failed" | "own" | "muted";
   readonly waits: boolean;
 }
@@ -1670,7 +1674,7 @@ function PathStopMark({
   onOpenChange,
   at,
   failed,
-  pulse,
+  worker,
   band,
   waits,
   size,
@@ -1683,7 +1687,7 @@ function PathStopMark({
   /** Where the work stands; -1 before anyone has it: no stop is lit. */
   readonly at: PathStop | -1;
   readonly failed: boolean;
-  readonly pulse: boolean;
+  readonly worker: StopWorker | undefined;
   readonly band: BandPart | undefined;
   /** The work waits on the reader: the stop it stands at wears their mark. */
   readonly waits: boolean;
@@ -1691,39 +1695,41 @@ function PathStopMark({
 }) {
   const glyph = size === "sheet" ? "md" : "sm";
   const ahead = i > at;
+  // A release is Production's own work: its ring turns there, while main keeps its branch.
+  const worked = worker !== undefined && i === (at === 2 && worker === "faceless" ? 3 : at);
   const lit = band === undefined ? undefined : "";
   const own = (i + 1) as StopIndex;
   // Passed, the full circle, quiet; the one it stands at, its own glyph in the work's ink with the
   // reader's mark where it waits on them; ahead, the open ring.
   const mark: StopMark =
     i === at
-      ? { stop: own, tone: failed ? "failed" : "own", waits }
-      : { stop: ahead ? 0 : PASSED_STOP, tone: "muted", waits: false };
+      ? { stop: own, standing: "here", tone: failed ? "failed" : "own", waits }
+      : { stop: own, standing: ahead ? "ahead" : "passed", tone: "muted", waits: false };
   const drawn = (
     <span
       className={cn(
-        "flex items-center gap-1.5 rounded-full px-1.5 py-0.5 @max-[22rem]:gap-1 @max-[22rem]:px-1 @max-[20rem]:px-0.5",
+        "flex items-center gap-2 rounded-full px-1.5 py-0.5 @max-[22rem]:gap-1.5 @max-[22rem]:px-1 @max-[20rem]:px-0.5",
         MOVE,
         BAND,
       )}
       data-band={band}
     >
-      <span
-        className={cn(
-          "grid",
-          i === at && pulse && "animate-status-pulse motion-reduce:animate-none",
-        )}
-      >
+      <span className="grid">
         <span
           className={cn(
             "col-start-1 row-start-1 flex",
-            ahead && cn("data-lit:opacity-0 data-lit:duration-200", MOVE),
+            ahead && !worked && cn("data-lit:opacity-0 data-lit:duration-200", MOVE),
           )}
           data-lit={lit}
         >
-          <StopGlyph label={STOP_WORDS[i]} size={glyph} {...mark} />
+          <StopAtWork
+            label={STOP_WORDS[i]}
+            size={glyph}
+            {...mark}
+            worker={worked ? worker : undefined}
+          />
         </span>
-        {ahead ? (
+        {ahead && !worked ? (
           <span
             aria-hidden="true"
             className={cn(
@@ -1732,7 +1738,7 @@ function PathStopMark({
             )}
             data-lit={lit}
           >
-            <StopGlyph label={STOP_WORDS[i]} size={glyph} stop={own} tone="muted" />
+            <StopAtWork label={STOP_WORDS[i]} size={glyph} stop={own} tone="muted" />
           </span>
         ) : null}
       </span>
@@ -1844,7 +1850,7 @@ function Path({
   last = 3,
   tips,
   failed,
-  pulse,
+  worker,
   toward,
   waits,
   size = "card",
@@ -1857,7 +1863,7 @@ function Path({
   readonly tips: ReadonlyArray<PhaseTip> | undefined;
   /** The stop it stands at wears the failed ink. */
   readonly failed: boolean;
-  readonly pulse: boolean;
+  readonly worker: StopWorker | undefined;
   readonly toward?: PathStop | undefined;
   readonly waits: boolean;
   readonly size?: PathSize;
@@ -1903,7 +1909,7 @@ function Path({
             onOpenChange={(open) => setOpenTip(open ? stop : undefined)}
             open={openTip === stop}
             tip={tips?.[stop]}
-            pulse={pulse}
+            worker={worker}
             size={size}
             stop={stop}
             failed={failed}
@@ -1930,7 +1936,7 @@ export function WorkPath({
   readonly app: string;
   readonly at: PathStop | null;
   readonly failed: boolean;
-  readonly pulse: boolean;
+  readonly worker: StopWorker | undefined;
   readonly waits: boolean;
 }) {
   const at = props.at ?? -1;
@@ -1997,7 +2003,7 @@ export function ChangeCardExpanded({
         last={model.last}
         tips={tips}
         failed={false}
-        pulse={model.moves || pressing}
+        worker={workerOf(model, undefined, pressing)}
         size="sheet"
         toward={model.toward ?? (pressing ? undefined : hovered?.toward)}
         // The sheet says that the step is the reader's once: their face with its dot, beside the

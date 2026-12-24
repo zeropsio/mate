@@ -1,35 +1,44 @@
-import {
-  Fragment,
-  useId,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-  type SVGProps,
-} from "react";
+import { Fragment, useState, type CSSProperties, type ReactNode, type SVGProps } from "react";
 
 import { FAILED_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops";
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
 
+import { WorkRing } from "~/components/zerops/primitives/WorkRing";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 import { Badge } from "./badge";
 import { Dot } from "./dot";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "./tooltip";
 
-/**
- * What a line says over its phase: `danger` where it failed; otherwise the lit stop wears its phase
- * ink (`litInk`). That it waits on the reader is said by its words (`strong`), never by its ink.
- */
+/** `danger` where the work failed at the stop it stands at. */
 export type StopsTone = "neutral" | "danger";
 
-/**
- * The lit stop's ink, on a work's line of the ladder stops (`at` 0 is Draft): the failed ink
- * where it failed, else the one phase ink of the stop it stands at.
- */
-function litInk(at: number, tone: StopsTone): string {
-  if (tone === "danger") return TONE_INK.failed;
-  return STOP_INK[Math.min(Math.max(at + 1, 1), 4) as StopIndex];
+/** One stop of a line, as every surface marks it (`StopGlyph`), at the line's size. */
+function LineStop({
+  name,
+  index,
+  at,
+  tone,
+  pulse,
+}: {
+  readonly name: string;
+  readonly index: number;
+  readonly at: number;
+  readonly tone: StopsTone;
+  readonly pulse: boolean;
+}) {
+  const here = index === at;
+  return (
+    <StopGlyph
+      label={name}
+      size="xs"
+      standing={here ? "here" : index < at ? "passed" : "ahead"}
+      stop={Math.min(index + 1, PRODUCTION) as StopIndex}
+      tone={here && tone === "danger" ? "failed" : "own"}
+      turns={here && pulse}
+    />
+  );
 }
 
 /** The track between two stops: walked, or still ahead. */
@@ -42,28 +51,10 @@ function Track({ walked }: { readonly walked: boolean }) {
   );
 }
 
-/** One stop's mark: passed filled, the one it stands at lit in its tone, those ahead hollow. */
-function Mark({
-  index,
-  at,
-  tone,
-  pulse,
-}: {
-  readonly index: number;
-  readonly at: number;
-  readonly tone: StopsTone;
-  readonly pulse: boolean;
-}) {
-  if (index === at)
-    return <Dot className={litInk(at, tone)} pulse={pulse} size="md" tone="current" />;
-  return index < at ? <Dot size="sm" tone="neutral" /> : <Dot hollow size="sm" tone="neutral" />;
-}
-
 /**
  * A work's way through the ladder stops (`STOP_WORDS`, or its first three where nothing goes live),
- * drawn as one line: the stops it passed filled, the one it stands at lit in that stop's phase ink,
- * or the failed ink where it failed (breathing while work runs there, still with reduced
- * motion), those still ahead hollow. Each mark names its stop on hover; `labelled` names every stop
+ * drawn as one line of the marks every surface draws (`StopGlyph`), the one it stands at turning
+ * while work runs there. Each mark names its stop on hover; `labelled` names every stop
  * under its mark instead, where there is room (an opened panel); `said` names the whole line in one
  * tooltip instead, where a row has room for no more (a list row: where it stands, whose, what comes
  * next). `lead` stands before the first stop, joined to it by a walked track: who or what set it
@@ -117,13 +108,13 @@ function Stops({
             aria-label={index === at ? `${name}, where it stands` : name}
             render={<span className="flex size-3 items-center justify-center" role="img" />}
           >
-            <Mark at={at} index={index} pulse={pulse} tone={tone} />
+            <LineStop at={at} index={index} name={name} pulse={pulse} tone={tone} />
           </TooltipTrigger>
           <TooltipPopup>{name}</TooltipPopup>
         </Tooltip>
       ) : (
         <span className="flex size-3 items-center justify-center">
-          <Mark at={at} index={index} pulse={pulse} tone={tone} />
+          <LineStop at={at} index={index} name={name} pulse={pulse} tone={tone} />
         </span>
       )}
     </Fragment>
@@ -264,12 +255,10 @@ function LabelledStops({
       }
       style={placed(index, of)}
     >
-      <span className="flex h-2 items-center">
-        <span className="flex size-2 shrink-0 items-center justify-center">
-          {index === at && !leaving ? null : index < at ? (
-            <Dot size="sm" tone="neutral" />
-          ) : (
-            <Dot hollow size="sm" tone="neutral" />
+      <span className="flex h-3 items-center">
+        <span className="flex size-3 shrink-0 items-center justify-center">
+          {index === at && !leaving ? null : (
+            <LineStop at={leaving ? -1 : at} index={index} name={name} pulse={false} tone={tone} />
           )}
         </span>
         {index === of - 1 ? null : (
@@ -277,7 +266,7 @@ function LabelledStops({
           <span
             aria-hidden="true"
             className={cn("relative ms-1 h-px shrink-0 bg-foreground/15", GLIDES)}
-            style={{ width: `calc(${String(100 / of)}% - 16px)` }}
+            style={{ width: `calc(${String(100 / of)}% - 20px)` }}
           >
             <span
               className={cn(
@@ -310,11 +299,11 @@ function LabelledStops({
         // Where it stands, lit: one mark that glides from stop to stop.
         <span
           aria-hidden="true"
-          className={cn("pointer-events-none col-start-1 row-start-1 flex h-2", GLIDES)}
+          className={cn("pointer-events-none col-start-1 row-start-1 flex h-3", GLIDES)}
           style={placed(at, count)}
         >
-          <span className="flex size-2 items-center justify-center">
-            <Dot className={litInk(at, tone)} pulse={pulse} size="md" tone="current" />
+          <span className="flex size-3 items-center justify-center">
+            <LineStop at={at} index={at} name={stops[at] ?? ""} pulse={pulse} tone={tone} />
           </span>
         </span>
       )}
@@ -325,78 +314,49 @@ function LabelledStops({
 /** A work's stop: Backlog, Draft, Pull request, main, Production. */
 export type StopIndex = 0 | 1 | 2 | 3 | 4;
 
-/** A passed stretch's glyph, muted: the full circle, done (a run that finished, work a Draft took). */
-export const PASSED_STOP: StopIndex = 3;
-
 /**
- * Whose ink a stop glyph takes: its stop's own, the failed ink where the work failed, or muted where
- * it stopped. That it waits on the reader never recolours it: the glyph's `waits` mark says that.
+ * Where the stop stands from the work: still ahead, the one it stands at, or passed. The work's own
+ * stop is where it stands on every surface with one mark.
  */
+export type StopStanding = "ahead" | "here" | "passed";
+
+/** Red where the work failed there, muted where it is stopped or only shown ahead of a press. */
 export type StopGlyphTone = "own" | "failed" | "muted";
 
 type GlyphProps = Omit<SVGProps<SVGSVGElement>, "children">;
 
 /**
- * A stop's ring: one circle on a 16-unit grid that fills as the work goes, clockwise from the top.
- * The full marks are one disc out to the ring's outer edge (6.75), so every mark is one size.
+ * A stop's mark on a 16-unit grid: its ring while it is ahead, its ring with the dot in it where the
+ * work stands, the dot alone once passed. Only the ink goes, so nothing beside it moves.
  */
-function Glyph({ children, ...props }: GlyphProps & { readonly children?: ReactNode }) {
-  return (
-    <svg fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 16 16" {...props}>
-      <circle cx="8" cy="8" r="6" />
-      {children}
-    </svg>
-  );
-}
-
-/** Backlog: the open ring; nobody has picked it up. */
-function BacklogGlyph(props: GlyphProps) {
-  return <Glyph {...props} />;
-}
-
-/** Draft: half the circle filled. */
-function InProgressGlyph(props: GlyphProps) {
-  return (
-    <Glyph {...props}>
-      <path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor" stroke="none" />
-    </Glyph>
-  );
-}
-
-/** Pull request: three quarters filled; one quarter, the person's yes, is still open. */
-function InReviewGlyph(props: GlyphProps) {
-  return (
-    <Glyph {...props}>
-      <path d="M8 2a6 6 0 1 1-6 6h6z" fill="currentColor" stroke="none" />
-    </Glyph>
-  );
-}
-
-/** Merged: the circle full, one disc out to the ring's outer edge. */
-function MergedGlyph(props: GlyphProps) {
-  return (
-    <svg fill="currentColor" viewBox="0 0 16 16" {...props}>
-      <circle cx="8" cy="8" r="6.75" />
-    </svg>
-  );
-}
-
-/** Live: the full circle with a check cut out of it, so the ground shows through the check. */
-function LiveGlyph(props: GlyphProps) {
-  const cut = useId();
+function StopMark({
+  ring,
+  dot,
+  ...props
+}: GlyphProps & { readonly ring: boolean; readonly dot: string | undefined }) {
   return (
     <svg fill="none" viewBox="0 0 16 16" {...props}>
-      <mask id={cut}>
-        <rect fill="white" height="16" width="16" />
-        <path
-          d="m5.1 8.2 1.9 1.9 3.9-4"
-          stroke="black"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth={1.6}
-        />
-      </mask>
-      <circle cx="8" cy="8" fill="currentColor" mask={`url(#${cut})`} r="6.75" />
+      {ring ? <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth={1.5} /> : null}
+      {dot === undefined ? null : <circle className={dot} cx="8" cy="8" r="3.25" />}
+    </svg>
+  );
+}
+
+/** main: the branch the work merges into, at every standing. */
+function BranchGlyph(props: GlyphProps) {
+  return (
+    <svg
+      fill="none"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth={1.5}
+      viewBox="0 0 16 16"
+      {...props}
+    >
+      <path d="M4.25 2v8M11.75 6a6 6 0 0 1-5.5 6" />
+      <circle cx="11.75" cy="4" r="2" />
+      <circle cx="4.25" cy="12" r="2" />
     </svg>
   );
 }
@@ -404,28 +364,40 @@ function LiveGlyph(props: GlyphProps) {
 /** Ended off the ladder (dropped): the open ring struck through, as a dropped task's mark is. */
 function EndedGlyph(props: GlyphProps) {
   return (
-    <Glyph {...props} strokeLinecap="round">
+    <svg
+      fill="none"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeWidth={1.5}
+      viewBox="0 0 16 16"
+      {...props}
+    >
+      <circle cx="8" cy="8" r="6" />
       <path d="m3.9 12.1 8.2-8.2" />
-    </Glyph>
+    </svg>
   );
 }
-
-/** One mark per stop: the circle open, half, three quarters, full, full and checked. */
-const STOP_ICONS = [BacklogGlyph, InProgressGlyph, InReviewGlyph, MergedGlyph, LiveGlyph] as const;
-
-/** Phase ink for Backlog, Draft, Pull request, main and Production. */
-const STOP_INK = [
-  "text-muted-foreground",
-  "text-status-busy-text",
-  "text-violet-700 dark:text-violet-300",
-  "text-status-ok-text",
-  "text-teal-700 dark:text-teal-300",
-] as const;
 
 const TONE_INK = {
   failed: "text-status-failed-text",
   muted: "text-muted-foreground",
 } as const;
+
+/** Words of what is live (its version, "Live"), in Production's green. */
+export const LIVE_INK = "text-status-ok-text";
+
+function glyphInk(stop: StopIndex, standing: StopStanding, tone: StopGlyphTone): string {
+  if (tone === "failed") return TONE_INK.failed;
+  // The branch has more ink than a ring: fainter ahead, the two weigh the same.
+  if (standing === "ahead" && stop === MAIN) return "text-muted-foreground/80";
+  return standing === "here" && tone === "own" && stop !== BACKLOG
+    ? "text-foreground"
+    : TONE_INK.muted;
+}
+
+const BACKLOG: StopIndex = 0;
+const MAIN: StopIndex = 3;
+const PRODUCTION: StopIndex = 4;
 
 /**
  * A change's number: the secondary ink at every stop, red once it failed (its stop's colour stays
@@ -435,15 +407,10 @@ export function numberInk(tone: StopGlyphTone = "own"): string {
   return tone === "failed" ? TONE_INK.failed : TONE_INK.muted;
 }
 
-/** A stop's own ink, for its mark and the words beside it. */
-export function stopInk(stop: StopIndex, tone: StopGlyphTone = "own"): string {
-  return tone === "own" ? STOP_INK[stop] : TONE_INK[tone];
-}
-
 /**
  * The one mark that a work's next step is the reader's (HQ's ask of them): a small amber dot on the
  * top-end edge of the glyph it holds, cut out of `--mark-ground` like every corner dot. The glyph
- * under it keeps its phase's ink and shape; where the work waits on someone else, or on nobody,
+ * under it keeps its ink and shape; where the work waits on someone else, or on nobody,
  * nothing is drawn. The menu row, the pill, the Board row, the chat card's stop and Settings › Mates
  * say the wait with this mark. It is never red: red is only for what failed (`FailedOnIt`), and
  * a list that holds only waits (Needs you) or a press that carries a count says it without it.
@@ -467,40 +434,71 @@ function FailedOnIt({ children }: { readonly children: ReactNode }) {
   );
 }
 
-const GLYPH_SIZE = { sm: "size-3.5", md: "size-4", lg: "size-5" } as const;
+const GLYPH_SIZE = { xs: "size-3", sm: "size-3.5", md: "size-4", lg: "size-5" } as const;
+const GLYPH_PX = { xs: 12, sm: 14, md: 16, lg: 20 } as const;
 
 /**
- * A work's lead: the glyph of the stop it stands at, in that stop's ink, or the failed ink where it
- * failed and muted where it is stopped; `ended` draws a work that left the ladder without landing
- * (dropped) struck through, muted. `waits` puts the reader's mark on it (`WaitsOnYou`).
- * `label` is the stop's name from its owner; it is what a screen reader says.
+ * A work's stop as one mark, the same on every surface (`StopMark`, main its branch). It has no
+ * colour of its own: the text's ink where the work stands, muted elsewhere, red where it failed
+ * there, and Production's dot green once it is live. `turns` says it is being worked on: the ring
+ * turns about the dot (`WorkRing`), and nothing blinks; a Mate at it stands there in person instead
+ * (`StopAtWork`). `ended` draws a work that left the ladder without landing (dropped) struck through.
+ * `waits` puts the reader's mark on it (`WaitsOnYou`). `label` is the stop's name from its owner; it
+ * is what a screen reader says.
  */
 function StopGlyph({
   stop,
   label,
+  standing = "here",
   tone = "own",
   size = "sm",
   waits = false,
+  turns = false,
   ended = false,
 }: {
   readonly stop: StopIndex;
   readonly label: string;
+  readonly standing?: StopStanding;
   readonly tone?: StopGlyphTone;
-  /** `sm` 14 px on a card or a row, `md` 16 px on a sheet's path, `lg` 20 px in a phase's tooltip. */
-  readonly size?: "sm" | "md" | "lg";
+  /** `xs` 12 px in a line of stops, `sm` 14 px on a card or a row, `md` 16 px on a sheet's path, `lg` 20 px in a phase's tooltip. */
+  readonly size?: keyof typeof GLYPH_SIZE;
   /** HQ asks the reader for its next step. */
   readonly waits?: boolean;
+  /** Work runs on it now. */
+  readonly turns?: boolean;
   /** It ended off the ladder: dropped. */
   readonly ended?: boolean;
 }) {
-  const Icon = ended ? EndedGlyph : STOP_ICONS[stop];
-  const glyph = (
-    <Icon
-      aria-label={label}
-      className={cn("shrink-0", GLYPH_SIZE[size], ended ? TONE_INK.muted : stopInk(stop, tone))}
-      data-slot="stop-glyph"
-      data-stop={ended ? "ended" : stop}
-      role="img"
+  const here = standing === "here" && stop !== BACKLOG;
+  const said = {
+    "aria-label": label,
+    "data-slot": "stop-glyph",
+    "data-stop": ended ? "ended" : stop,
+    role: "img",
+  } as const;
+  const className = cn("shrink-0", GLYPH_SIZE[size]);
+  const ink = glyphInk(stop, turns ? "here" : standing, tone);
+  const glyph = ended ? (
+    <EndedGlyph className={cn(className, TONE_INK.muted)} {...said} />
+  ) : turns ? (
+    <span className="relative flex shrink-0">
+      <StopMark className={cn(className, ink)} dot="fill-current" ring={false} {...said} />
+      <WorkRing around="stop" on size={GLYPH_PX[size]} />
+    </span>
+  ) : stop === MAIN ? (
+    <BranchGlyph className={cn(className, ink)} {...said} />
+  ) : (
+    <StopMark
+      className={cn(className, ink)}
+      dot={
+        here || standing === "passed"
+          ? here && stop === PRODUCTION && tone === "own"
+            ? "fill-status-ok"
+            : "fill-current"
+          : undefined
+      }
+      ring={standing !== "passed"}
+      {...said}
     />
   );
   return waits ? <WaitsOnYou>{glyph}</WaitsOnYou> : glyph;

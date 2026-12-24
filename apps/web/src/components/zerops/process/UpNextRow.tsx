@@ -54,7 +54,7 @@ export function UpNextRow({
         {/* Its glyph in the faces' column, its title on the names' edge, its word on the card's. */}
         <div className="grid min-h-7 min-w-0 grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-x-2">
           <span className="flex h-6 items-center justify-center">
-            <StopGlyph label={upNext.stopName} stop={upNext.stop} tone="own" />
+            <StopGlyph label={upNext.stopName} standing="ahead" stop={upNext.stop} />
           </span>
           <div className="min-w-0">
             <Title onOpen={onOpen} title={upNext.title} />

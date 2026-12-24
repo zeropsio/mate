@@ -694,22 +694,6 @@ it("WSA-NAMEDBUILD: A build of several parts counts them alone where a tile stan
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | turns: meter !== undefined && meter.usualMs === undefined, → turns: false,
-it("WSA-TURNS: A build with no usual time to fill a meter by turns its mark, one with a usual time fills its meter instead; breaks: a first build's progress stands still with nothing moving while it builds for minutes", () => {
-  const runOf = (checkUsualMs?: number) => {
-    const run = cardSeen(
-      buildingParts(),
-      reader(dana),
-      checkUsualMs === undefined ? {} : { checkUsualMs },
-    ).run;
-    return [run?.meter, run?.turns];
-  };
-  expect([runOf(), runOf(300_000)]).toEqual([
-    [false, true],
-    [true, false],
-  ]);
-});
-
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |       if (checkRuns && !repairing && change.hold === undefined && !merging) →       if (checkRuns && change.hold === undefined && !merging)
 it("WSA-NEWERNOTICKS: A repair its Mate makes under the Accept HQ keeps stays where HQ stands the change, with a Preview build still open or a hold on it, its Check never ticked; breaks: the card falls back to Draft, or the steps keep Checked ticked, while the repair is made", () => {
   const at = (record: WorkChangeRecord, hold?: { readonly word: string }) =>
@@ -2493,7 +2477,6 @@ it("WSA-QUEUEDCHECK: A check whose build waits queued says that it waits its tur
     at: 0,
     startedAt: "2026-12-06T16:20:00Z",
     meter: false,
-    turns: true,
   });
 });
 

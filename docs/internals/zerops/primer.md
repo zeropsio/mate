@@ -121,12 +121,11 @@ at Pull request, main's preview and Stage at main, Production at Production.
   a task without a change have none. Production runs a release, not one change: it names the
   release by its version and lists the #N of the changes it carries. The one rule is
   `showsWorkNumber`, and the one format `WORK_CARD_WORDS.number`, in `phaseWords.ts`. The number
-  holds as far as one change is named, and each stop keeps its one colour, below.
-- Each of the four stops has one colour, its phase ink, from one owner, `stopInk` in the web's
-  `components/ui/stops.tsx`: the stop glyph, a ladder's lit stop and the #N beside them wear it
-  on every surface that shows a phase. Only the failed ink stands over it. Work that waits on the
-  reader keeps its phase ink; the waits-on-you mark on its glyph (`WaitsOnYou`), from HQ's ask of
-  the reader, says that it waits.
+  holds as far as one change is named.
+- The four stops are told apart by their place and their name, never by a colour: one owner, `StopGlyph` in the
+  web's `components/ui/stops.tsx`, draws them on every surface, main as a branch and Production green once live. Work
+  that waits on the reader keeps its stop's mark; the waits-on-you mark on it (`WaitsOnYou`), from HQ's ask of the
+  reader, says that it waits.
 
 The shared runtime terms — project, thread, turn and provider — live in the
 [internal glossary](../glossary.md). User-facing words live in the [design guide](design-system.md).

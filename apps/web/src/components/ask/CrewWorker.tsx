@@ -27,7 +27,7 @@ import { Dot } from "../ui/dot";
 import { Input } from "../ui/input";
 import { Kbd } from "../ui/kbd";
 import { Spinner } from "../ui/spinner";
-import { PASSED_STOP, StopGlyph, WaitsOnYou } from "../ui/stops";
+import { StopGlyph, WaitsOnYou } from "../ui/stops";
 import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CrewFace } from "../zerops/crew/CrewFace";
@@ -342,7 +342,7 @@ function CrewOver({ over, finished }: { readonly over: string; readonly finished
       variant="remark"
     >
       {finished ? (
-        <StopGlyph label={over} stop={PASSED_STOP} tone="muted" />
+        <StopGlyph label={over} standing="passed" stop={1} />
       ) : (
         <StopGlyph ended label={over} stop={0} />
       )}
@@ -415,13 +415,16 @@ const PLACE_INK: Readonly<Record<NonNullable<CrewRunPiece["tone"]>, string>> = {
 /** From whose side a list of pieces is told: the crew's leads with who, the work's with what. */
 type PiecesBy = "crew" | "work";
 
-/** Where a piece is on its way: to come, being built, built and checked, done, or dropped. */
-function PieceStop({ piece }: { readonly piece: CrewRunPiece }) {
-  if (piece.done) return <CheckIcon aria-hidden="true" className="size-3.5 text-status-ok" />;
-  if (piece.dropped) return <XIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />;
-  if (piece.tone === "failed") return <Dot size="md" tone="danger" />;
-  const stop = piece.built ? 2 : piece.tone === null && piece.time === null ? 0 : 1;
-  return <StopGlyph label={piece.place} stop={stop} waits={piece.tone === "attention"} />;
+/**
+ * What leads a piece's row while nobody's face does: a check once it is in, a cross where it was
+ * dropped, nothing while it is planned, as its group and its quiet title say. It is never a stop's
+ * mark (`StopGlyph`): a piece stands on no path of its own.
+ */
+function PieceMark({ piece }: { readonly piece: CrewRunPiece }) {
+  const Icon = piece.done ? CheckIcon : piece.dropped ? XIcon : null;
+  return Icon === null ? null : (
+    <Icon aria-hidden="true" className="size-3.5 text-muted-foreground" />
+  );
 }
 
 /**
@@ -433,11 +436,13 @@ function PieceStop({ piece }: { readonly piece: CrewRunPiece }) {
 function PieceFace({
   piece,
   builder,
+  judges,
   rests,
   leads,
 }: {
   readonly piece: CrewRunPiece;
   readonly builder: CrewOnCard["roster"][number];
+  readonly judges: boolean;
   readonly rests: boolean;
   readonly leads: boolean;
 }) {
@@ -446,9 +451,9 @@ function PieceFace({
     <span className="relative flex shrink-0">
       <span className={cn("flex", rests && FACE_GREY)}>
         <MateFace
-          ring={piece.busy}
+          ring={piece.busy || judges}
           size={leads ? 20 : 16}
-          state={piece.busy ? "working" : asks ? "needs" : "idle"}
+          state={piece.busy || judges ? "working" : asks ? "needs" : "idle"}
           tint={builder.tint}
         />
       </span>
@@ -493,6 +498,7 @@ function PieceLine({
   by,
   piece,
   builder,
+  judge,
   rests,
   press,
   said,
@@ -502,6 +508,8 @@ function PieceLine({
   readonly by: PiecesBy;
   readonly piece: CrewRunPiece;
   readonly builder: CrewOnCard["roster"][number] | undefined;
+  /** Who judges it now. */
+  readonly judge: CrewOnCard["roster"][number] | undefined;
   readonly rests: boolean;
   readonly press: ((from: HTMLElement) => void) | null;
   readonly said: boolean;
@@ -510,6 +518,9 @@ function PieceLine({
 }) {
   const over = piece.done || piece.dropped;
   const says = pieceSays(piece);
+  const begun = piece.busy || piece.built || piece.tone !== null || piece.time !== null;
+  // Begun, its row leads with who is at it; in the crew's own list every open piece does.
+  const leadsWithFace = !over && (by === "crew" || begun);
   // Being checked, its word says by whom already.
   const judged = piece.built && piece.tone === null;
   const why =
@@ -524,16 +535,18 @@ function PieceLine({
   const mark = runsOn === undefined ? null : <RunsOnGlyph quiet={rests} runsOn={runsOn} />;
   const face = (leads: boolean) =>
     builder === undefined ? null : (
-      <PieceFace builder={builder} leads={leads} piece={piece} rests={rests} />
+      <PieceFace
+        builder={(leads ? judge : undefined) ?? builder}
+        judges={leads && judge !== undefined}
+        leads={leads}
+        piece={piece}
+        rests={rests}
+      />
     );
   const body = (
     <>
       <span className={cn(PIECE_CELL, "justify-center")}>
-        {by === "crew" && !over ? (
-          (face(true) ?? <PieceStop piece={piece} />)
-        ) : (
-          <PieceStop piece={piece} />
-        )}
+        {leadsWithFace ? face(true) : <PieceMark piece={piece} />}
       </span>
       {by === "work" ? null : (
         <Text className={cn(PIECE_CELL, "@max-lg:hidden")} render={<span />} variant="note">
@@ -568,7 +581,8 @@ function PieceLine({
         <Text className={PIECE_CELL} render={<span />} variant="note">
           <RunsOnHover className="gap-2" runsOn={runsOn}>
             <span className="flex w-4 shrink-0 @max-lg:hidden">{mark}</span>
-            {face(false)}
+            {/* Narrow, no name stands here: whose it is shows as a face, unless one leads the row. */}
+            {leadsWithFace ? null : <span className="flex @lg:hidden">{face(false)}</span>}
             <span className="truncate @max-lg:hidden">{builder?.name}</span>
           </RunsOnHover>
         </Text>
@@ -720,6 +734,7 @@ export function CrewPieceList({
       <PieceLine
         by={by}
         builder={crew.roster.find((face) => face.handle === piece.who)}
+        judge={crew.roster.find((face) => face.handle === piece.judge)}
         key={piece.id}
         onPress={onPress}
         piece={piece}

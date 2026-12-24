@@ -340,7 +340,8 @@ export function TaskSheet({
             at={path.at}
             failed={life.tone === "danger"}
             mate={work.mate}
-            pulse={life.pulse}
+            // A crew has no one face: its stop turns.
+            worker={!life.pulse ? undefined : life.crew === null ? work.mate : "faceless"}
             waits={life.yours}
           />
         )}

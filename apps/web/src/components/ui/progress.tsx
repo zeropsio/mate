@@ -55,7 +55,6 @@ function Progress({
   look = "row",
   glyph = true,
   meter: drawsMeter = true,
-  turns = false,
 }: {
   /** Each step's words while it runs: "Deploying HQ". */
   readonly steps: readonly string[];
@@ -101,11 +100,6 @@ function Progress({
   readonly glyph?: boolean | undefined;
   /** No meter where it could not move: one step, with no estimate or pace to move it by. */
   readonly meter?: boolean | undefined;
-  /**
-   * A wait no pace moves (a first build, a queue, a release's steps): its dashed mark turns, the one
-   * thing that moves while it waits.
-   */
-  readonly turns?: boolean | undefined;
 }) {
   const state: ProgressState = view.state;
   // A step once reached stays reached: an input that lags behind never takes the row back.
@@ -193,7 +187,7 @@ function Progress({
           ) : page ? (
             <Spinner />
           ) : (
-            <CircleDashedIcon className={cn(turns && "animate-turn motion-reduce:animate-none")} />
+            <CircleDashedIcon />
           )}
         </span>
         <span

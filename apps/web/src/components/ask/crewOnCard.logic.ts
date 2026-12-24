@@ -344,7 +344,7 @@ export interface CrewOnCard {
   readonly end: CrewLineEnd | null;
   /** Its words and presses stand in place of the change's. */
   readonly leads: boolean;
-  /** Someone of the crew works: the stop breathes. */
+  /** Someone of the crew works: the stop turns. */
   readonly pulse: boolean;
   /**
    * Something of it waits on the reader: the stop and their own seat (`you`) wear their mark, and

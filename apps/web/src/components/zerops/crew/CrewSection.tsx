@@ -581,7 +581,7 @@ function Line({
             )
           }
           controlStays
-          lead={<StopGlyph label={upNext.stopName} stop={upNext.stop} tone="own" />}
+          lead={<StopGlyph label={upNext.stopName} standing="ahead" stop={upNext.stop} />}
           meta={upNext.word}
           size="md"
           title={upNext.title}

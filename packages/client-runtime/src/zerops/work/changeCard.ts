@@ -126,7 +126,7 @@ export interface ChangeCardModel {
   readonly last: PathStop;
   /** The stop a move under way goes to. */
   readonly toward?: PathStop | undefined;
-  /** Something moves here now: its stop breathes. */
+  /** Something moves here now: its stop turns, or its Mate stands there at work. */
   readonly moves: boolean;
   readonly status?: CardStatus | undefined;
   /**
@@ -453,8 +453,6 @@ export interface ChangeCardRun {
   readonly usualMs?: number | undefined;
   /** A bar, where a usual time paces it or its steps are counted. */
   readonly meter: boolean;
-  /** Nothing paces it while it runs: its mark turns, the one thing that moves. */
-  readonly turns?: boolean | undefined;
 }
 
 /** The card's status as a progress row: what a machine moves, and a check that waits to be tried again. */
@@ -472,7 +470,6 @@ export function cardRun({ now, status }: ChangeCardModel): ChangeCardRun | undef
     ...(meter?.since === undefined ? {} : { startedAt: meter.since }),
     ...(meter?.usualMs === undefined ? {} : { usualMs: meter.usualMs }),
     meter: meter?.usualMs !== undefined || meter?.total !== undefined,
-    turns: meter !== undefined && meter.usualMs === undefined,
   };
 }
 

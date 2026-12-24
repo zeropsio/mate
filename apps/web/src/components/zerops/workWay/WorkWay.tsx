@@ -96,6 +96,9 @@ const along = (route: Route): CSSProperties =>
 
 /** Grows once as what travelled arrives in it. */
 const BUMP = "origin-center animate-way-bump [transform-box:fill-box] motion-reduce:animate-none";
+/** A bright third going round a place's ring while work runs there. */
+const TURNS =
+  "origin-center animate-turn fill-none stroke-foreground [transform-box:fill-box] motion-reduce:animate-none";
 /** A step's name: the product's own words in its type; git's names (main, a branch) in mono. */
 const LABEL = "text-caption transition-[fill] duration-150";
 const GIT = "font-mono text-2xs transition-[fill] duration-150";
@@ -279,14 +282,23 @@ function PlaceRow({
         strokeWidth="1"
       />
       <circle
-        className={cn(
-          place.tone === undefined ? "fill-muted" : TONE_FILL[place.tone],
-          place.moving ? "animate-status-pulse motion-reduce:animate-none" : undefined,
-        )}
+        className={place.tone === undefined ? "fill-muted" : TONE_FILL[place.tone]}
         cx={plan.place}
         cy={y}
         r="3.5"
       />
+      {/* Work runs there: its ring turns, as a stop's does on a work's card. */}
+      {place.moving ? (
+        <circle
+          className={TURNS}
+          cx={plan.place}
+          cy={y}
+          pathLength="3"
+          r={PLACE_R}
+          strokeDasharray="1 2"
+          strokeWidth="1.5"
+        />
+      ) : null}
       <text
         className={cn(LABEL, "fill-foreground", lit ? "font-semibold" : "font-medium")}
         x={plan.words}

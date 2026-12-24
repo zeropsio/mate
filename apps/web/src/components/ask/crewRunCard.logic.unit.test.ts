@@ -1016,6 +1016,7 @@ it("AK-PIECESHELVES: A crew's pieces read what waits on the reader, what broke a
     title: id,
     who: "frontend",
     busy: false,
+    judge: null,
     place: "",
     words: null,
     tone: null,

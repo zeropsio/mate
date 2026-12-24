@@ -382,10 +382,14 @@ Nested rounded edges run parallel: the outer radius is the inner radius plus the
   `description`, a `remark`, a `note`, a `meta` fact, an `error`, a `code` literal. The variant
   fixes the step, the ink and the weight; a kit piece that draws its own words (a row, a section
   label, a page header, an empty place, a field, a failure) keeps them.
-- A phase is drawn in its one ink: Draft, Pull request, main and Production each keep one colour on every surface
-  (`stopInk`, `StopGlyph` and `Stops` in `components/ui/stops.tsx`): the stop glyph, a line's lit stop and the #N
-  beside them alike; no surface keeps a colour of its own for a phase. Only the failed ink stands over it; work
-  that waits on the reader keeps its phase ink and shape, and one mark says that it waits: `WaitsOnYou`, a small
+- A stop has one mark on every surface (`StopGlyph` and `Stops` in `components/ui/stops.tsx`) and no colour of its
+  own: its ring while it is ahead, its ring with the dot in it where the work stands, the dot alone once passed; main
+  is always its branch, and Production's dot is green once it is live, the one green of the path. Only the failed ink
+  stands over it. Work on a stop is the one turning ring, never a blink: around the Mate itself, standing in the stop's
+  place, where one Mate is at it (`StopAtWork`), else the stop's own ring (a crew's work, a check, a merge, a release,
+  which turns Production). Whose face stands there is not drawn again beside the words of the same card. A crew's piece
+  wears no stop's mark: who is at it leads its row, a check once it is in, nothing while it is planned. Work
+  that waits on the reader keeps its stop's mark, and one mark says that it waits: `WaitsOnYou`, a small
   amber dot on the glyph's top-end edge (`StopGlyph`'s `waits`), drawn from HQ's ask of the reader alone, never a
   loose dot beside the row or an amber count. On a work's card the mark stands on its path's stop alone: its press says the rest. On a crew's task the mark stands on the
   task's stop and on the reader's own seat on the crew's line, never on a crewmate's face, and what waits is the

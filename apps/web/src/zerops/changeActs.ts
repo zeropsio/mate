@@ -380,7 +380,7 @@ export function useChangeReviewPress(read: HqChangeMetadata, drawn?: ChangePress
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [awaiting, awaited?.kind, awaitedWhy, awaitedOffer]);
 
-  // On its way, not merely waiting to be asked again: every act holds and the stop breathes.
+  // On its way, not merely waiting to be asked again: every act holds and the stop turns.
   const busy = sent.elsewhere || sent.settling || (sent.sent !== null && !sent.sent.askAgain);
   // The record's hold now, whatever the press: a held press's why is said only while it holds.
   const hold = changePressState(read, { connected, hqAway, underWay: false, offered: true });

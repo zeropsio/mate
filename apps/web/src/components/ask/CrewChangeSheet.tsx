@@ -125,6 +125,8 @@ export function CrewChangeSheet({
           <Progress
             at={run.at}
             estimateMs={run.usualMs ?? null}
+            // Its stop turns above.
+            glyph={false}
             identity={run.label}
             label={run.label}
             meter={run.meter}
@@ -147,7 +149,7 @@ export function CrewChangeSheet({
               at={crew.offered || crew.over !== null ? null : 0}
               failed={crew.failed}
               mate={mate}
-              pulse={crew.pulse}
+              worker={crew.pulse || crew.progress !== null ? "faceless" : undefined}
               waits={crew.waits}
             />
             {who}

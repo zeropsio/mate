@@ -15,11 +15,7 @@ import {
   REVIEW_LABEL,
   type LiveVersion,
 } from "@t3tools/client-runtime/zerops";
-import {
-  PLACE_STOP,
-  WORK_PHASE_WORDS,
-  type WorkStop,
-} from "@t3tools/client-runtime/zerops/phaseWords";
+import { WORK_PHASE_WORDS, type WorkStop } from "@t3tools/client-runtime/zerops/phaseWords";
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
 import { WORK_ASK_PRESSES, type SharedHold } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { MateMarkState } from "@t3tools/shared/brand";
@@ -64,7 +60,7 @@ import { Text } from "../../ui/text";
 import { SectionHeader } from "../../ui/section";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { Chip } from "../../ui/chip";
-import { numberInk, StopGlyph, stopInk, WaitsOnYou } from "../../ui/stops";
+import { numberInk, StopGlyph, WaitsOnYou } from "../../ui/stops";
 import {
   BoardPersonMark,
   CrewMeter,
@@ -1169,9 +1165,7 @@ function LiveVersionPicker({
               <TooltipTrigger render={<MenuRadioItem closeOnClick value={version.tag} />}>
                 <span className="flex items-center gap-2.5">
                   {version.live ? (
-                    <span className={cn("flex", stopInk(PLACE_STOP.production))}>
-                      <Dot aria-label="Production runs it" tone="current" />
-                    </span>
+                    <Dot aria-label="Production runs it" tone="success" />
                   ) : (
                     <span aria-hidden="true" className="size-2" />
                   )}
