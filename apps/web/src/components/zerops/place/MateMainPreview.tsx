@@ -43,7 +43,7 @@ const READING = Atom.make<MainPreviewRead>({
   name: "",
   standing: "reading",
   sites: undefined,
-  mayUpdate: false,
+  update: "no",
 });
 
 /**
@@ -77,8 +77,13 @@ function MainPreviewState({
             : MAIN_PREVIEW_WORDS.behindBy(read.behindBy)}
         </Badge>
       </Text>
-      {read.mayUpdate ? (
-        <Button disabled={update.updating} onClick={update.update} size="xs" variant="secondary">
+      {read.update !== "no" ? (
+        <Button
+          disabled={update.updating || read.update === "held"}
+          onClick={update.update}
+          size="xs"
+          variant="secondary"
+        >
           {update.updating ? MAIN_PREVIEW_WORDS.updating : MAIN_PREVIEW_WORDS.update}
         </Button>
       ) : null}

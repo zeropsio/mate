@@ -205,6 +205,7 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
     ...(mate.importProcessId === undefined ? {} : { importProcessId: mate.importProcessId }),
     ...(mate.automated === undefined ? {} : { automated: mate.automated }),
     ...(mate.task === undefined ? {} : { task: mate.task }),
+    ...(mate.stage === undefined ? {} : { stage: mate.stage }),
     ...(mate.keyRefused === true ? { keyRefused: true as const } : {}),
     ...(mate.failedServices === undefined ? {} : { failedServices: mate.failedServices }),
   });

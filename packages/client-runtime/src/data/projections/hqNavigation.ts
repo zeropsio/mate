@@ -439,7 +439,7 @@ function structureOf(read: ProjectionReads, orgId: string): HqStructure | null {
  * HQ's structure of the organization (`structureOf`), derived once for both navigations and only
  * when what it reads moves: a step of HQ's stream, which the navigation's standing reads, leaves it.
  */
-const hqNavigationStructure = {
+export const hqNavigationStructure = {
   name: "hqNavigationStructure",
   keyOf: (orgId) => orgId,
   derive: structureOf,

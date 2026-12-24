@@ -621,7 +621,8 @@ export type HqMateOpenWork = typeof HqMateOpenWork.Type;
 /**
  * A Mate's stage, its main's preview, as navigation carries it while the Mate is placed in an
  * application (HQ spec/structure.md, Stage): whether it follows `main`, who held it and when, what
- * the reader may press (`hold`, `follow`, `update`), and each repository's commit HQ names
+ * its state allows (`hold`, `follow`, `update`; HQ writes them only for whoever may edit the
+ * Mate's record), and each repository's commit HQ names
  * (`target`: `main`'s head while following, an Update's commit or null while held) with `behind`,
  * HQ's one verdict that the held stage runs other than `main`'s head.
  */

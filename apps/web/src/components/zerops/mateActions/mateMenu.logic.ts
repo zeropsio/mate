@@ -100,21 +100,23 @@ const STAGE_MENU_WORDS = {
 } as const;
 
 /**
- * The stage presses HQ offers this reader (`stage.may`): Hold on a stage that follows main; on a held
- * one, Update and Keep it on the latest main. Update says Behind main while a repository is.
+ * The stage presses its state allows (`stage.may`) to a reader who may make them (`verb`): Hold on a
+ * stage that follows main; on a held one, Update and Keep it on the latest main. Update says Behind
+ * main while a repository is.
  */
 export function stageMenuOffers(
   stage: HqNavigationMateStage | undefined,
+  verb: MateVerbs["stage"],
   key: string,
   orgId: string | undefined,
   projectId: string,
   busy: boolean,
 ): ReadonlyArray<MateMenuAction> {
-  if (stage === undefined || orgId === undefined) return [];
+  if (stage === undefined || orgId === undefined || verb === "no") return [];
   const offer = (press: StagePress, label: string, why?: string): MateMenuAction => ({
     id: `stage-${press}`,
     label,
-    disabled: busy,
+    disabled: busy || verb === "held",
     ...(why === undefined ? {} : { why }),
     intent: { kind: "stage", key, orgId, projectId, press },
   });
@@ -370,7 +372,9 @@ export function mateMenuOffers(
       intent: { kind: "bell", key, projectId: project.id, rings: !rings },
     });
   }
-  entries.push(...stageMenuOffers(project.hq?.mate?.stage, key, orgId, project.id, busy));
+  entries.push(
+    ...stageMenuOffers(project.hq?.mate?.stage, verbs.stage, key, orgId, project.id, busy),
+  );
   // HQ's offer of a new start after a failed hand-over is the verb, said as such beside its line.
   const handOverAgain = handingOver.kind === "failed" && handingOver.again === true;
   if (verbs.assign || handOverAgain) {

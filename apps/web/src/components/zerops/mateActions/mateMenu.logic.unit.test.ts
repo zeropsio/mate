@@ -25,6 +25,7 @@ const viewer = {
       stop: true,
       rename: true,
       face: "held",
+      stage: "offered",
       assign: false,
       access: true,
       move: "offered",
@@ -277,9 +278,9 @@ it("MMO-AGAIN: A failed hand-over HQ offers again carries Hand over again beside
 });
 
 // witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts |   if (stage.may.includes("hold")) → if (false)
-it("MMO-STAGE: A Mate's menu offers the stage presses HQ's stage names for the reader: Hold on a stage that follows main, Update and Keep it on the latest main on a held one, Update saying behind main while a repository is, none where HQ names no stage; breaks: a person cannot hold or update a Mate's main preview", () => {
+it("MMO-STAGE: A Mate's menu offers the stage presses its stage's state allows: Hold on a stage that follows main, Update and Keep it on the latest main on a held one, Update saying behind main while a repository is, none where HQ names no stage; breaks: a person cannot hold or update a Mate's main preview", () => {
   const offered = (stage: Parameters<typeof stageMenuOffers>[0]) =>
-    stageMenuOffers(stage, "mate", "org-1", "p-1", false).map((entry) => entry.label);
+    stageMenuOffers(stage, "offered", "mate", "org-1", "p-1", false).map((entry) => entry.label);
   expect([
     offered(undefined),
     offered({ follows: true, may: ["hold"], behind: false }),
@@ -291,4 +292,12 @@ it("MMO-STAGE: A Mate's menu offers the stage presses HQ's stage names for the r
     ["Update merged app", "Keep merged app up to date"],
     ["Update merged app (out of date)", "Keep merged app up to date"],
   ]);
+});
+
+// witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | orgId === undefined || verb === "no") return []; → orgId === undefined) return [];
+it("MMO-STAGEWRITER: The merged app's presses are in a Mate's menu only for whoever may edit its record, drawn not pressable while HQ has not said; breaks: a colleague who may only work in the Mate's project presses Keep merged app as it is and HQ refuses it", () => {
+  const stage = { follows: true, may: ["hold"], behind: false };
+  const drawn = (verb: Parameters<typeof stageMenuOffers>[1]) =>
+    stageMenuOffers(stage, verb, "mate", "org-1", "p-1", false).map((entry) => entry.disabled);
+  expect([drawn("no"), drawn("held"), drawn("offered")]).toEqual([[], [true], [false]]);
 });

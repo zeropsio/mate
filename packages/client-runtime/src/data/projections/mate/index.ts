@@ -158,6 +158,11 @@ export interface MateVerbs {
   /** Renaming the Mate and its Zerops project through HQ. */
   readonly rename: boolean;
   readonly face: HqVerb;
+  /**
+   * Holding, following and updating its merged app: HQ writes them for whoever may edit its record.
+   * Which of them the merged app's state allows is `HqNavigationMateStage.may`.
+   */
+  readonly stage: HqVerb;
   /** Handing a personal Mate over: an organization owner's or admin's. */
   readonly assign: boolean;
   /** Who reaches its project: anyone may look. */

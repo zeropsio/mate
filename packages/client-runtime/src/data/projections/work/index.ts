@@ -6,7 +6,7 @@
  * @module data/projections/work
  */
 import { mateDetailDemand, mateDetailOwner, mateRunsRead } from "../../families/hqMateDetail.ts";
-import { appMateDetailOwners } from "../hqNavigation.ts";
+import { appMateDetailOwners, hqNavigationStructure } from "../hqNavigation.ts";
 import type { ProcessCrew, ProcessMate } from "../../../zerops/work/processSteps.ts";
 import { applicationLadder } from "../../../zerops/applicationLadder.ts";
 import { previewCheckUsualMs } from "../../../zerops/partLook.ts";
@@ -64,6 +64,7 @@ import {
   type WorkNextRelease,
   type WorkStanding,
 } from "../../../zerops/work/workCard.ts";
+import { hqMateOffers } from "../../../zerops/hq/placement.ts";
 import { isMergedChange } from "../../../zerops/projectFlow.ts";
 import { type SharedHold, workStep } from "../../../zerops/work/workStep.ts";
 import { workTitleOf } from "../../../zerops/work/workTitle.ts";
@@ -95,7 +96,9 @@ import {
   projectMates,
   projectMatesInOrder,
   readerReach,
+  type HqVerb,
 } from "../mate/index.ts";
+import { hqVerb } from "../mate/mateState.ts";
 import { mateCardsOf, type MateCardFacts, type MateCardsRead } from "../mate/mateCard.ts";
 import { hqProjectPerson } from "../hqProjectPeople.ts";
 import { platformCapabilities, platformMembership } from "../platformCapabilities.ts";
@@ -810,8 +813,8 @@ export interface MateMainPreviewRead {
   readonly standing: MainPreviewStanding;
   /** Its tiles (`mateMainSites`); none where no part has an address or is on its way to one. */
   readonly sites: ChangeSites | undefined;
-  /** HQ offers this reader the Update of its stage (`stage.may`). */
-  readonly mayUpdate: boolean;
+  /** Its Update, where its stage's state allows one (`stage.may`), as HQ offers the reader the Mate's record it writes. */
+  readonly update: HqVerb;
   /** Behind main: the merged changes it lacks (`mainPreviewBehindBy`); none where not counted. */
   readonly behindBy?: number | undefined;
   /** Nothing runs, though main holds code, and why (`mainPreviewUnrun`). */
@@ -832,18 +835,24 @@ export const mateMainPreviewOf: Projection<MateMainPreviewKey, MateMainPreviewRe
         .derived(projectMates, { orgId, groupId: appId })
         ?.find(({ projectId }) => projectId === mateProjectId)?.name ?? "";
     const placement = read.fact("placement", mateProjectId);
-    const mayUpdate =
-      placement.kind === "known" && placement.value.mate?.stage?.may.includes("update") === true;
+    const structure = read.derived(hqNavigationStructure, orgId);
+    const offers = structure === null ? undefined : hqMateOffers(structure, mateProjectId);
+    const update =
+      placement.kind === "known" &&
+      placement.value.mate?.stage?.may.includes("update") === true &&
+      offers?.held === true
+        ? hqVerb(offers.edit)
+        : "no";
     const main = mateMainRead(read, orgId, appId, mateProjectId);
     if (main.kind === "unread") {
-      if (main.reading) return { name, standing: "reading", sites: undefined, mayUpdate };
+      if (main.reading) return { name, standing: "reading", sites: undefined, update };
       const { repos, changes, recipes } = read.derived(hqAppDetail, { orgId, appId });
       const unrun = mainPreviewUnrun(repos, changes, recipes.mate);
       return {
         name,
         standing: "none",
         sites: undefined,
-        mayUpdate,
+        update,
         ...(unrun === undefined ? {} : { unrun }),
       };
     }
@@ -865,7 +874,7 @@ export const mateMainPreviewOf: Projection<MateMainPreviewKey, MateMainPreviewRe
       name,
       standing,
       sites: main.part.sites,
-      mayUpdate,
+      update,
       behindBy:
         standing === "behind"
           ? mainPreviewBehindBy(behindRepos, main.runs, detail.changes)

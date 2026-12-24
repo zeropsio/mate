@@ -122,8 +122,8 @@ it("ZV157: A Mate the platform is deleting, or one HQ's current placement does n
   }
 });
 
-// witness: packages/client-runtime/src/data/projections/mate/mateState.ts | record?.edit.kind === "allowed" && mate; → record?.edit.kind === "allowed" && mate && candidate.creationFailed === undefined;
-it("ZV158: Delete, Change face and Move are offered only where HQ offers the viewer the Mate's record (edit_mate_record), drawn held while HQ has not said, and Leave as HQ offers its detach; Rename only to its project's OWNER or ADMIN, Hand over only to an organization owner or admin; breaks: a project admin HQ refuses the record is offered Delete", () => {
+// witness: packages/client-runtime/src/data/projections/mate/mateState.ts | const remove = edits === "offered"; → const remove = edits === "offered" && candidate.creationFailed === undefined;
+it("ZV158: Delete, Change face, Move and its merged app's presses are offered only where HQ offers the viewer the Mate's record (edit_mate_record), drawn held while HQ has not said, and Leave as HQ offers its detach; Rename only to its project's OWNER or ADMIN, Hand over only to an organization owner or admin; breaks: a project admin HQ refuses the record is offered Delete", () => {
   const roles: Readonly<Record<ZeropsOrgRole, boolean>> = {
     OWNER: true,
     ADMIN: true,
@@ -153,6 +153,7 @@ it("ZV158: Delete, Change face and Move are offered only where HQ offers the vie
           expect(verbs).toMatchObject({
             delete: deletes,
             face: hqVerb,
+            stage: hqVerb,
             move: hqVerb,
             leave,
             rename: renames,
@@ -167,6 +168,7 @@ it("ZV158: Delete, Change face and Move are offered only where HQ offers the vie
     expect(mateState(facts({ viewer: { ...OWNER, offers } })).verbs).toMatchObject({
       delete: false,
       face: "no",
+      stage: "no",
       move: "no",
       leave: "no",
     });

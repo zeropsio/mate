@@ -2,7 +2,9 @@ import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
 
+import { liveProjects } from "../__fixtures__/account.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
+import { membershipInputs } from "../__fixtures__/membership.ts";
 import { makeAccountStore } from "../store.ts";
 import { mateMainPreviewOf, nextReleaseLinksOf } from "./work/index.ts";
 
@@ -52,6 +54,26 @@ it("PJ-MATEMAINREAD: A Mate's main preview is reading only while HQ's runs repor
     [false, ["app"]],
     [false, []],
   ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/work/index.ts |         ? hqVerb(offers.edit) →         ? "offered"
+it("PJ-MATEMAINWRITER: A held Mate's main preview offers its Update to whoever may edit the Mate's record alone, held while their roles are not read; breaks: a colleague who may only work in the Mate's project presses Update and HQ refuses it", () => {
+  const offered = (role?: string) => {
+    const registry = AtomRegistry.make();
+    const store = makeAccountStore(registry);
+    for (const input of [
+      ...liveProjects(orgId, [{ id: "lark" }]),
+      ...(role === undefined ? [] : membershipInputs(role)),
+    ])
+      store.dispatch(input);
+    const stage = { follows: false, may: ["follow", "update"], behind: true };
+    const held = { ...lark, mate: { ...lark.mate, stage } };
+    seedHqNavigation(store, orgId, { structure: { apps: [], ungrouped: [held] } });
+    return registry.get(
+      store.data.project(mateMainPreviewOf, { orgId, appId: "shop", mateProjectId: "lark" }),
+    ).update;
+  };
+  expect([offered("ADMIN"), offered("BASIC_USER"), offered()]).toEqual(["offered", "no", "held"]);
 });
 
 // witness: packages/client-runtime/src/data/families/hqMateDetail.ts |   return { known: false }; → return { known: true, runs: undefined };

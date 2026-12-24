@@ -86,7 +86,7 @@ const FROM: { readonly [F in Exclude<HqFollowFrom, "default">]: string } = {
 export const FOLLOW_NOT_WRITER: { readonly [L in FollowLevelName]: string } = {
   organisation: "Owners and Admins change these rules.",
   application: "Owners and Admins change these rules.",
-  mate: "Whoever may edit this Mate changes these rules.",
+  mate: "Whoever has Full access to this Mate's project changes these rules.",
 };
 
 /**

@@ -75,6 +75,7 @@ const NO_VERBS: MateVerbs = {
   restart: false,
   rename: false,
   face: "no",
+  stage: "no",
   assign: false,
   access: false,
   move: "no",
@@ -90,7 +91,8 @@ const COMING_UP: ReadonlySet<ContainerLevel["level"]> = new Set([
   "updating",
 ]);
 
-const hqVerb = (state: HqOfferState): HqVerb =>
+/** An offer of HQ's as a surface draws it: pressable, drawn while HQ has not said, or not drawn. */
+export const hqVerb = (state: HqOfferState): HqVerb =>
   state.kind === "allowed" ? "offered" : state.kind === "refused" ? "no" : "held";
 
 /** The project, or its container while the project is ACTIVE, is STOPPED. */
@@ -185,7 +187,8 @@ export function mateState(facts: MateFacts): MateState {
   const record =
     viewer?.offers?.held === true && candidate.project.hq?.mate != null ? viewer.offers : undefined;
   const mate = hasMate(candidate);
-  const remove = record?.edit.kind === "allowed" && mate;
+  const edits = record !== undefined && mate ? hqVerb(record.edit) : "no";
+  const remove = edits === "offered";
   if (arrival === "coming") return state("setup", { ...NO_VERBS, delete: remove });
 
   const level = facts.level;
@@ -213,7 +216,8 @@ export function mateState(facts: MateFacts): MateState {
       candidate.service?.status === "ACTIVE" &&
       (level === undefined || !COMING_UP.has(level.level) || level.overdue),
     rename: operates && mate && reach === "administer",
-    face: record !== undefined && mate ? hqVerb(record.edit) : "no",
+    face: edits,
+    stage: edits,
     assign: viewer?.handsOver === true && candidate.project.hq?.mate?.automated !== true,
     access: viewer !== null,
     move: record === undefined ? "no" : hqVerb(record.edit),
