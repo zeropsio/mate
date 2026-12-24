@@ -1,0 +1,92 @@
+import { describe, expect, it } from "vite-plus/test";
+
+import { idsOf, pageNow, type Op, type OpStep } from "./ops.ts";
+
+const FILE = "home.html";
+const page = (...lines: ReadonlyArray<string>) =>
+  `<title>Guestbook</title>\n<body>\n${lines.map((line) => `  ${line}\n`).join("")}</body>\n`;
+const project = (text: string) => ({ text, ids: idsOf(text, "p0") });
+const step = (seat: string, clock: number, ...ops: ReadonlyArray<Op>): OpStep => ({
+  seat,
+  clock,
+  file: FILE,
+  ops,
+});
+const tops = (text: string) => [...text.matchAll(/top: (\d+)px/gu)].map((m) => Number(m[1]));
+
+describe("a page put together of ops on its elements' ids", () => {
+  const start = project(page('<h3 style="top: 200px">Hi</h3>', "<p>Come</p>"));
+  const h3 = "c:p0:0";
+  const move = (seat: string, clock: number, to: string, from: string): OpStep =>
+    step(seat, clock, { op: "attr", id: h3, name: "style", to, from });
+
+  it("OPS-UNDOWITHOUT: An undo sets each value back to what stands without its step: the latest other op on it, whoever made it, else what stood before; breaks: Ben's undo of his move puts Ana's move, made at the same time, back to the start", () => {
+    const ana = move("juno", 2, "top: 469px", "top: 200px");
+    const ben = move("mira", 2, "top: 300px", "top: 200px");
+    expect(tops(pageNow(FILE, start, [ana, ben]).text)).toEqual([300]);
+    const undo = step("mira", 3, { op: "undo", of: { seat: "mira", clock: 2 } });
+    expect(tops(pageNow(FILE, start, [ana, ben, undo]).text)).toEqual([469]);
+    const alone = step("juno", 3, { op: "undo", of: { seat: "juno", clock: 2 } });
+    expect(tops(pageNow(FILE, start, [ana, alone]).text)).toEqual([200]);
+  });
+
+  it("OPS-PERVALUE: The order decides each value by its own op, equal counters by the seat, whatever the file already holds; breaks: a later colour gives way because the other's save also holds a later size", () => {
+    const ana = move("juno", 2, "top: 469px", "top: 200px");
+    const ben = move("mira", 2, "top: 300px", "top: 200px");
+    // Juno's save already holds Ana's move: Ben's, equal and of the later seat, still stands.
+    const saved = { text: pageNow(FILE, start, [ana]).text, ids: start.ids };
+    expect(tops(pageNow(FILE, saved, [ana, ben]).text)).toEqual([300]);
+    expect(tops(pageNow(FILE, start, [ben, ana]).text)).toEqual([300]);
+  });
+
+  it("OPS-UNDOADDED: Undoing an addition takes away exactly what that step added, never another's put beside it at the same moment; two put after one neighbour stand in the same order on every base; breaks: my undo takes away a colleague's shape", () => {
+    const k13: Op = {
+      op: "insert",
+      id: "s:juno:5:0",
+      parent: "body",
+      after: h3,
+      html: "<div>k13</div>",
+    };
+    const k26: Op = {
+      op: "insert",
+      id: "s:mira:5:0",
+      parent: "body",
+      after: h3,
+      html: "<div>k26</div>",
+    };
+    const both = [step("juno", 5, k13), step("mira", 5, k26)];
+    const order = (text: string) => [...text.matchAll(/k\d+/gu)].map((m) => m[0]);
+    // The later made stands nearer the neighbour: k26 (mira) is later than k13 (juno) at 5.
+    expect(order(pageNow(FILE, start, both).text)).toEqual(["k26", "k13"]);
+    // From a base that already holds k26 alone, the order is the same.
+    const base = pageNow(FILE, start, [both[1]!]);
+    expect(order(pageNow(FILE, { text: base.text, ids: base.ids }, both).text)).toEqual([
+      "k13",
+      "k26",
+    ]);
+    const undo = step("juno", 6, { op: "undo", of: { seat: "juno", clock: 5 } });
+    expect(order(pageNow(FILE, start, [...both, undo]).text)).toEqual(["k26"]);
+  });
+
+  it("OPS-DELETE: A deleted element stays deleted against a change made on it, which is lost; the deletion taken back brings it back with its ids, and the change that waited on them finds its place again; breaks: an undone delete comes back as a new element that others' changes no longer find", () => {
+    const del: Op = {
+      op: "delete",
+      id: h3,
+      was: '<h3 style="top: 200px">Hi</h3>',
+      ids: [h3],
+      parent: "body",
+      after: null,
+    };
+    const change = move("juno", 3, "top: 469px", "top: 200px");
+    const gone = pageNow(FILE, start, [step("mira", 2, del), change]);
+    expect(gone.text).not.toContain("<h3");
+    expect(gone.lost).toHaveLength(1);
+    const back = pageNow(FILE, start, [
+      step("mira", 2, del),
+      change,
+      step("mira", 4, { op: "undo", of: { seat: "mira", clock: 2 } }),
+    ]);
+    expect(tops(back.text)).toEqual([469]);
+    expect([...back.ids.values()]).toContain(h3);
+  });
+});

@@ -6,7 +6,9 @@
  * Types first: the canvas (its edits and its undo stack), the Mate's save and the breaker's driver
  * are written against these.
  */
-import type { WordRun } from "./model.ts";
+import { applyEdit } from "./edit.ts";
+import type { NodeId, ScreenEdit, ScreenTree, WordRun } from "./model.ts";
+import { readScreen } from "./tree.ts";
 
 /**
  * `s:<seat>:<clock>:<n>`: the n-th thing a step made, in the order its ops make things.
@@ -100,6 +102,12 @@ export type Op =
   | { readonly op: "make"; readonly file: string; readonly text: string }
   | { readonly op: "drop"; readonly file: string; readonly was: string }
   | { readonly op: "rename"; readonly file: string; readonly to: string }
+  /**
+   * Undo: the ops of one step of the same seat taken back. Each value they set goes to what
+   * stands without them, the latest other op on it; their additions go, their deletions come
+   * back with their ids.
+   */
+  | { readonly op: "undo"; readonly of: { readonly seat: string; readonly clock: number } }
   /** Any other text file, taken whole: the later stands. */
   | {
       readonly op: "whole";
@@ -120,4 +128,352 @@ export interface OpStep {
 export interface IdText {
   readonly text: string;
   readonly ids: IdMap;
+}
+
+/** A page's elements but its body, in document order. */
+const ordered = (tree: ScreenTree): ReadonlyArray<NodeId> =>
+  [...tree.nodes.values()]
+    .filter((node) => node.id !== tree.body)
+    .toSorted((a, b) => a.range[0] - b.range[0])
+    .map(({ id }) => id);
+
+/** A text's elements with ids of the commit that holds it: what nobody here knew ids of yet. */
+export function idsOf(text: string, commit: string): IdMap {
+  return new Map(
+    ordered(readScreen(text)).map((_, at) => [at, `c:${commit}:${String(at)}`] as const),
+  );
+}
+
+/** Where an id was made in the order of steps: a step's own; the project's are before all. */
+export const stampOf = (id: Id): { readonly clock: number; readonly seat: string } => {
+  const made = /^s:(.+):(\d+):\d+$/u.exec(id);
+  return made === null
+    ? { clock: -Infinity, seat: "" }
+    : { clock: Number(made[2]), seat: made[1]! };
+};
+const laterId = (a: Id, b: Id) => {
+  const [x, y] = [stampOf(a), stampOf(b)];
+  return x.clock > y.clock || (x.clock === y.clock && x.seat > y.seat);
+};
+
+/** A step's n-th made id after `id`, one of its own. */
+const nextOf = (id: Id, by: number): Id => {
+  const made = /^(s:.+:\d+):(\d+)$/u.exec(id);
+  return made === null ? `${id}:${String(by)}` : `${made[1]}:${String(Number(made[2]) + by)}`;
+};
+
+/** The place an id stood in before it went, for an op that names it as its neighbour. */
+export type GonePlaces = ReadonlyMap<Id, Place>;
+
+interface Page {
+  readonly text: string;
+  readonly tree: ScreenTree;
+  readonly order: ReadonlyArray<NodeId>;
+  readonly ids: ReadonlyArray<Id>;
+}
+const pageOf = (text: string, ids: ReadonlyArray<Id>): Page => {
+  const tree = readScreen(text);
+  return { text, tree, order: ordered(tree), ids };
+};
+const nodeOf = (page: Page, id: Id): NodeId | undefined =>
+  id === "body" ? page.tree.body : page.order[page.ids.indexOf(id)];
+const idOfNode = (page: Page, node: NodeId): Id =>
+  node === page.tree.body ? "body" : page.ids[page.order.indexOf(node)]!;
+/** How many elements a piece is, itself and all inside it. */
+const sizeOf = (page: Page, node: NodeId) => {
+  const [from, to] = page.tree.nodes.get(node)!.range;
+  return page.order.filter((one) => {
+    const [a, b] = page.tree.nodes.get(one)!.range;
+    return a >= from && b <= to;
+  }).length;
+};
+
+/**
+ * Where a piece of `id` goes among `place.parent`'s children: after its neighbour (followed back
+ * through what was deleted, else first), and past every element standing right there that was
+ * made later than it, so every Mate lays two such pieces alike whatever text it starts from.
+ */
+function indexAt(page: Page, place: Place, id: Id, gone: GonePlaces): number | null {
+  const parent = nodeOf(page, place.parent);
+  if (parent === undefined) return null;
+  const children = page.tree.nodes.get(parent)!.children;
+  let after = place.after;
+  const seen = new Set<Id>();
+  while (after !== null && nodeOf(page, after) === undefined && !seen.has(after)) {
+    seen.add(after);
+    after = gone.get(after)?.after ?? null;
+  }
+  const near = after === null ? undefined : nodeOf(page, after);
+  let at = near === undefined ? 0 : children.indexOf(near) + 1;
+  if (near !== undefined && at === 0) return null;
+  while (at < children.length && laterId(idOfNode(page, children[at]!), id)) at++;
+  return at;
+}
+
+/**
+ * Ops put on a page or component as it stands, with the ids of its elements: what each names
+ * found by its id, never by likeness. An op whose element is gone is `lost`; a delete answers
+ * where its piece stood, for later ops that name it as their neighbour.
+ */
+export function applyOps(
+  file: string,
+  text: string,
+  ids: IdMap,
+  ops: ReadonlyArray<Op>,
+  options: { readonly theme?: string | null; readonly gone?: GonePlaces } = {},
+): {
+  readonly text: string;
+  readonly ids: IdMap;
+  readonly lost: ReadonlyArray<Op>;
+  readonly gone: GonePlaces;
+} {
+  const theme = options.theme ?? null;
+  const gone = new Map(options.gone ?? []);
+  const lost: Array<Op> = [];
+  let page = pageOf(text, [...ids.values()]);
+  const edit = (change: ScreenEdit) => applyEdit(page.text, change, theme)?.text;
+  /** A piece put in at `index` of `parent`, its elements taking `made` in document order. */
+  const put = (parent: NodeId, index: number, html: string, made: (n: number) => Id) => {
+    const parentId = idOfNode(page, parent);
+    const written = edit({ kind: "insert", parent, index, html });
+    if (written === undefined) return false;
+    const next = readScreen(written);
+    const order = ordered(next);
+    const holder = parentId === "body" ? next.body : order[page.ids.indexOf(parentId)];
+    const root = holder === undefined ? undefined : next.nodes.get(holder)?.children[index];
+    if (root === undefined) return false;
+    const at = order.indexOf(root);
+    const count = order.length - page.order.length;
+    const fresh = Array.from({ length: count }, (_, n) => made(n));
+    page = {
+      text: written,
+      tree: next,
+      order,
+      ids: [...page.ids.slice(0, at), ...fresh, ...page.ids.slice(at)],
+    };
+    return true;
+  };
+  /** A piece taken out: its source and its ids. */
+  const cut = (node: NodeId) => {
+    const at = page.order.indexOf(node);
+    const size = sizeOf(page, node);
+    const [from, to] = page.tree.nodes.get(node)!.range;
+    const source = page.text.slice(from, to);
+    const taken = page.ids.slice(at, at + size);
+    const written = edit({ kind: "remove", nodes: [node] });
+    if (written === undefined) return null;
+    page = pageOf(written, [...page.ids.slice(0, at), ...page.ids.slice(at + size)]);
+    return { source, taken };
+  };
+  for (const op of ops) {
+    if (!("id" in op) || op.op === "token" || op.op === "entry") continue;
+    const node = nodeOf(page, op.id);
+    switch (op.op) {
+      case "style":
+      case "class":
+      case "attr":
+      case "text":
+      case "runs": {
+        if (node === undefined) {
+          lost.push(op);
+          continue;
+        }
+        const change: ScreenEdit =
+          op.op === "style"
+            ? {
+                kind: "style",
+                nodes: [node],
+                set: { [op.prop]: op.to },
+                ...(op.when === undefined ? {} : { when: op.when }),
+              }
+            : op.op === "class"
+              ? {
+                  kind: "attribute",
+                  nodes: [node],
+                  name: "class",
+                  value: classesWith(
+                    page.tree.nodes.get(node)!.attributes.get("class") ?? "",
+                    op.name,
+                    op.to,
+                  ),
+                }
+              : op.op === "attr"
+                ? { kind: "attribute", nodes: [node], name: op.name, value: op.to }
+                : op.op === "text"
+                  ? { kind: "text", node, text: op.to }
+                  : { kind: "words", node, runs: op.to };
+        const written = edit(change);
+        if (written === undefined) lost.push(op);
+        else page = { ...page, text: written, tree: readScreen(written) };
+        continue;
+      }
+      case "insert":
+      case "restore": {
+        if (node !== undefined) continue;
+        const index = indexAt(page, op, op.id, gone);
+        const parent = nodeOf(page, op.parent);
+        const made = (n: number) =>
+          op.op === "restore"
+            ? (op.ids[n] ?? nextOf(op.id, n))
+            : n === 0
+              ? op.id
+              : nextOf(op.id, n);
+        if (
+          index === null ||
+          parent === undefined ||
+          !put(parent, index, op.op === "insert" ? op.html : op.was, made)
+        )
+          lost.push(op);
+        continue;
+      }
+      case "delete": {
+        if (node === undefined) continue;
+        if (cut(node) === null) lost.push(op);
+        else gone.set(op.id, { parent: op.parent, after: op.after });
+        continue;
+      }
+      case "move": {
+        if (node === undefined) {
+          lost.push(op);
+          continue;
+        }
+        const piece = cut(node);
+        const index = piece === null ? null : indexAt(page, op, op.id, gone);
+        const parent = nodeOf(page, op.parent);
+        if (
+          piece === null ||
+          index === null ||
+          parent === undefined ||
+          !put(parent, index, piece.source, (n) => piece.taken[n]!)
+        )
+          lost.push(op);
+        continue;
+      }
+    }
+  }
+  return { text: page.text, ids: new Map(page.ids.map((id, at) => [at, id] as const)), lost, gone };
+}
+
+/** A class list with one name there or not. */
+const classesWith = (list: string, name: string, there: boolean): string | null => {
+  const names = list.split(/\s+/u).filter((one) => one !== "" && one !== name);
+  const next = there ? [...names, name] : names;
+  return next.length === 0 ? null : next.join(" ");
+};
+
+/** One op where it stands in the order: its step's counter and seat, and its place in the step. */
+interface Placed {
+  readonly op: Op;
+  readonly clock: number;
+  readonly seat: string;
+  readonly at: number;
+}
+const before = (a: Placed, b: Placed) =>
+  a.clock !== b.clock ? a.clock < b.clock : a.seat !== b.seat ? a.seat < b.seat : a.at < b.at;
+
+/** What one op sets, by the value it sets: ops on one key decide by the order alone. */
+function keysOf(op: Op): ReadonlyArray<string> {
+  switch (op.op) {
+    case "style":
+      return [
+        `${op.id}|style|${op.prop}|${op.when === undefined ? "" : `${op.when.prop}=${op.when.value}`}`,
+      ];
+    case "class":
+      return [`${op.id}|class|${op.name}`];
+    case "attr":
+      return [`${op.id}|attr|${op.name}`];
+    case "text":
+    case "runs":
+      return [`${op.id}|words`];
+    case "insert":
+    case "restore":
+      return [`${op.id}|exists`, `${op.id}|place`];
+    case "delete":
+      return [`${op.id}|exists`];
+    case "move":
+      return [`${op.id}|place`];
+    case "head":
+      return Object.keys(op.to).map((key) => `head|${key}`);
+    default:
+      return [];
+  }
+}
+
+/**
+ * A page or component as the project holds it, with every step known to touch it put together by
+ * the order (SAVES-OPS.md §3): per value, the latest op that is not taken back stands, whoever
+ * made it and whatever the project's file already holds; a value every op of which is taken back
+ * goes to what stood before the first of them. Deleted stands against any change; a deleted piece
+ * taken back comes back with its own ids. `steps`: the ops this answer is of (the project's own
+ * known ones and those to add); an undo cancels the step it names.
+ */
+export function pageNow(
+  file: string,
+  project: IdText,
+  steps: ReadonlyArray<OpStep>,
+  options: { readonly theme?: string | null; readonly gone?: GonePlaces } = {},
+): {
+  readonly text: string;
+  readonly ids: IdMap;
+  readonly lost: ReadonlyArray<Op>;
+  readonly gone: GonePlaces;
+} {
+  const undone = new Set(
+    steps.flatMap(({ ops }) =>
+      ops.flatMap((op) => (op.op === "undo" ? [`${op.of.seat}:${String(op.of.clock)}`] : [])),
+    ),
+  );
+  const placed = steps
+    .filter(({ file: of }) => of === file)
+    .flatMap(({ ops, clock, seat }) => ops.map((op, at) => ({ op, clock, seat, at })))
+    .toSorted((a, b) => (before(a, b) ? -1 : before(b, a) ? 1 : 0));
+  const live = (one: Placed) => !undone.has(`${one.seat}:${String(one.clock)}`);
+  // Per key: the first op on it (what stood before), and the latest that is not taken back.
+  const first = new Map<string, Placed>();
+  const last = new Map<string, Placed>();
+  for (const one of placed)
+    for (const key of keysOf(one.op)) {
+      if (!first.has(key)) first.set(key, one);
+      if (live(one)) last.set(key, one);
+    }
+  const present = new Set(project.ids.values());
+  const ops: Array<Op> = [];
+  // What stands: deleted first, then put in, in the order, so each finds its neighbour.
+  const exists = [...first.keys()].filter((key) => key.endsWith("|exists"));
+  const wanted = (key: string) => {
+    const one = last.get(key);
+    if (one !== undefined) return one.op;
+    // Every op on it taken back: as it stood before the first.
+    const was = first.get(key)!.op;
+    return was.op === "delete"
+      ? ({ ...was, op: "restore" } as Op)
+      : was.op === "insert"
+        ? ({ ...was, op: "delete", was: was.html, ids: [was.id] } as Op)
+        : was;
+  };
+  for (const key of exists) {
+    const op = wanted(key);
+    if (op.op === "delete" && present.has(op.id)) ops.push(op);
+  }
+  const puts = exists
+    .map((key) => ({ key, op: wanted(key), one: last.get(key) ?? first.get(key)! }))
+    .filter(({ op }) => (op.op === "insert" || op.op === "restore") && !present.has(op.id))
+    .toSorted((a, b) => (before(a.one, b.one) ? -1 : 1));
+  for (const { op } of puts) ops.push(op);
+  // Places, then values, each the latest standing.
+  for (const [key, one] of last) {
+    if (key.endsWith("|place") && one.op.op === "move") ops.push(one.op);
+    if (key.endsWith("|exists") || key.endsWith("|place")) continue;
+    ops.push(one.op);
+  }
+  // Values every op of which is taken back: what stood before the first.
+  for (const [key, one] of first) {
+    if (last.has(key) || key.endsWith("|exists") || key.endsWith("|place")) continue;
+    const op = one.op;
+    if (op.op === "style" || op.op === "attr" || op.op === "text" || op.op === "runs")
+      ops.push({ ...op, to: op.from } as Op);
+    else if (op.op === "class") ops.push({ ...op, to: op.from });
+    else if (op.op === "move") ops.push({ ...op, parent: op.from.parent, after: op.from.after });
+  }
+  return applyOps(file, project.text, project.ids, ops, options);
 }
