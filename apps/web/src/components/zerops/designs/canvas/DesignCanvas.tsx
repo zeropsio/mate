@@ -493,6 +493,10 @@ function CanvasStage({
   const atWork = useDesignSession((s) => s.hands.length > 0 || s.waitingHands.length > 0);
   const startingWords =
     starting ?? (atWork && mate !== undefined ? `${mate} is starting` : undefined);
+  // First pages are coming (a file brought in, its Mate starting): the page they come on says so;
+  // for a new design the panel names (`starting`), from the first moment, while it is still read.
+  const coming =
+    blank && startingWords !== undefined && (sourceState !== "reading" || starting !== undefined);
   const setLayersOpen = useDesignSession((s) => s.setLayersOpen);
   const layersOpen = useDesignSession((s) => s.layersOpen);
   const columnPage = useDesignSession((s) => s.columnPage);
@@ -611,10 +615,11 @@ function CanvasStage({
     hadProperties.current = propertiesWanted;
   }, [propertiesWanted, store]);
   const listShown = leftStands === "card" && !historyShown;
-  // The properties say the read design: while it is read their room is held, and they come with
-  // its pages, never as a card that grows, nor a tool bar that moves sideways for them.
+  // The properties say the read design: while it is read, or its first pages are still coming (a
+  // file brought in, its Mate starting), their room is held, and they come with its pages, never
+  // as a card that grows, nor a tool bar that moves sideways for them.
   const propertiesRoom = rightStands === "card";
-  const propertiesShown = propertiesRoom && sourceState !== "reading";
+  const propertiesShown = propertiesRoom && sourceState !== "reading" && !coming;
   const sheet =
     roomForOne || !open || historyShown
       ? null
@@ -900,9 +905,9 @@ function CanvasStage({
             {shown ? <CanvasOverlay /> : null}
           </div>
           {/* Under the pointers: who is about to draw waits on the page. */}
-          {sourceState === "reading" ||
-          sourceState === "gone" ||
-          sourceState === "refused" ? null : blank && startingWords !== undefined ? (
+          {sourceState === "gone" ||
+          sourceState === "refused" ||
+          (sourceState === "reading" && !coming) ? null : coming ? (
             // The page the Mate is about to draw stands there already, and says who is coming.
             <FirstSheet starting title={startingWords}>
               <Spinner aria-label={startingWords} size="md" />
@@ -999,7 +1004,7 @@ function CanvasStage({
           }}
           stage={stage}
         />
-        {sourceState === "reading" ? (
+        {sourceState === "reading" && !coming ? (
           <div className="absolute inset-0 grid place-items-center">
             <Spinner aria-label="Reading the design" size="md" />
           </div>
