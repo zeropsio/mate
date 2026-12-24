@@ -172,8 +172,16 @@ const nextOf = (id: Id, by: number): Id => {
   return made === null ? `${id}:${String(by)}` : `${made[1]}:${String(Number(made[2]) + by)}`;
 };
 
-/** The place an id stood in before it went, for an op that names it as its neighbour. */
-export type GonePlaces = ReadonlyMap<Id, Place>;
+/**
+ * What was taken away, by id: where it stood (for an op that names it as its neighbour) and, where
+ * a fold took it, its text and ids, so a fold from a page that lacks it can bring it back when the
+ * whole order says it stands (moved out of what was deleted, before the deletion).
+ */
+export interface Gone extends Place {
+  readonly was?: string;
+  readonly ids?: ReadonlyArray<Id>;
+}
+export type GonePlaces = ReadonlyMap<Id, Gone>;
 
 // ---- A page read once: its elements as a model the ops change, its text written once ----------
 
@@ -398,6 +406,21 @@ function cut(doc: Doc, el: El): void {
   for (const one of pieceOf(el)) if (doc.byId.get(one.id) === one) doc.byId.delete(one.id);
 }
 
+/**
+ * An element's text as it stood in its file (a delete's `was`) as a block: its first line starts at
+ * the tag, its other lines carry the file's indentation, which they all share and lose.
+ */
+const asBlock = (was: string) => {
+  const [first = "", ...rest] = was.split("\n");
+  const shared = Math.min(
+    ...rest.filter((line) => line.trim() !== "").map((line) => /^[ \t]*/u.exec(line)![0].length),
+  );
+  return [
+    first,
+    ...rest.map((line) => line.slice(Math.min(shared, /^[ \t]*/u.exec(line)![0].length))),
+  ].join("\n");
+};
+
 /** An element's text as a block of its own: its line's blanks counted, then taken away. */
 const blockOfEl = (doc: Doc, el: El) =>
   dedent((leadOf(doc, el) ?? lineIndentOf(doc, el)) + sourceOf(el));
@@ -417,7 +440,7 @@ function shapesIn(doc: Doc, parent: El, piece: string): ReadonlyArray<Shape> | n
     .map(({ tag }) => `</${tag}>`)
     .join("")}${doc.root.close}${doc.after}`;
   const text = `${head}${piece}${tail}`;
-  return recent(PIECES, text, () => {
+  return recent(PIECES, `${String(head.length)}:${text}`, () => {
     const { tree } = readScreenSource(text);
     let node = tree.nodes.get(tree.body)!;
     for (const one of chain) {
@@ -498,6 +521,19 @@ function place(
       const indent = lineIndentOf(doc, parent) + doc.unit;
       piece = indentLines(block, indent);
       splice = (made) => parent.kids.splice(0, 1, `\n${indent}`, ...joined(made, ""), inner);
+    } else if (/\n[ \t]*$/u.test(inner) && inner.trim() !== "") {
+      // Words on a line of their own: the piece takes the next line, at their indentation.
+      const words = inner.trimEnd();
+      const indent = /^[ \t]*/u.exec(words.slice(words.lastIndexOf("\n") + 1))![0];
+      piece = indentLines(block, indent);
+      splice = (made) =>
+        parent.kids.splice(
+          0,
+          1,
+          `${words}\n${indent}`,
+          ...joined(made, ""),
+          inner.slice(words.length),
+        );
     } else {
       const trail = /\s*$/u.exec(inner)![0];
       splice = (made) =>
@@ -597,6 +633,8 @@ function writeText(el: El, words: string): boolean {
     if (at > 0) return blanks(kid);
     if (kid.trim() === "" && el.kids.length === 1) return html;
     const lead = /^\s*/u.exec(kid)![0];
+    // Before an element, the words keep their own line as the element had it.
+    if (kid.trim() === "") return `${lead}${html}${lead}`;
     return `${lead}${html}${kid.slice(lead.length).replace(/^\S(?:[\s\S]*\S)?/u, "")}`;
   });
   return true;
@@ -843,10 +881,20 @@ function foldPage(
         : op.ids.length > 0
           ? op.ids
           : [op.id];
-  for (const { op } of shapes) {
-    if (op.op === "move") continue;
-    const ids = pieceIds(op);
-    parentsIn(op.op === "insert" ? op.html : op.was).forEach((holder, n) => {
+  const buried = (id: Id) => {
+    const gone = options.gone?.get(id);
+    return gone?.was === undefined || gone.ids === undefined
+      ? null
+      : { was: gone.was, ids: gone.ids };
+  };
+  const pieces = shapes.flatMap(({ op }) => {
+    if (op.op !== "move")
+      return [{ html: op.op === "insert" ? op.html : op.was, ids: pieceIds(op) }];
+    const gone = buried(op.id);
+    return gone === null ? [] : [{ html: gone.was, ids: gone.ids }];
+  });
+  for (const { html, ids } of pieces) {
+    parentsIn(html).forEach((holder, n) => {
       const id = ids[n];
       if (
         n > 0 &&
@@ -861,10 +909,14 @@ function foldPage(
   // Before the first op on it: whether it stood, and where.
   const present = new Map<Id, boolean>();
   const placeOf = new Map<Id, Place & { stamp: Stamp }>();
-  const away = new Map<Id, Place>(options.gone ?? []);
+  const away = new Map<Id, Gone>(options.gone ?? []);
   for (const { op } of shapes) {
-    if (op.op === "delete") away.set(op.id, { parent: op.parent, after: op.after });
+    if (op.op === "delete")
+      away.set(op.id, { ...away.get(op.id), parent: op.parent, after: op.after });
     if (op.op === "move" && !away.has(op.id)) away.set(op.id, op.from);
+    // A neighbour put in and taken back: its own place, for what was put after it.
+    if ((op.op === "insert" || op.op === "restore") && !away.has(op.id))
+      away.set(op.id, { parent: op.parent, after: op.after });
     if (present.has(op.id)) continue;
     present.set(op.id, op.op === "delete" || op.op === "move");
     if (op.op === "move") placeOf.set(op.id, { ...op.from, stamp: NEVER });
@@ -942,6 +994,20 @@ function foldPage(
     .toSorted((a, b) => depth(b) - depth(a));
   for (const el of standing) {
     sources.set(el.id, { block: blockOfEl(doc, el), ids: pieceOf(el).map(({ id }) => id) });
+    // Taken away for good: each element of it keeps its text and place for a later fold.
+    if (fallen(el.id) !== null)
+      for (const one of pieceOf(el)) {
+        const holder = one.parent!;
+        const kids = elementsIn(holder);
+        const before = kids[kids.indexOf(one) - 1];
+        away.set(one.id, {
+          parent: holder.id,
+          after: before === undefined ? null : before.id,
+          ...away.get(one.id),
+          was: blockOfEl(doc, one),
+          ids: pieceOf(one).map(({ id }) => id),
+        });
+      }
     cut(doc, el);
   }
   const earliest = new Map<Id, Structural>();
@@ -951,8 +1017,14 @@ function foldPage(
     const kept = sources.get(id);
     if (kept !== undefined) return kept;
     const put = putBy.get(id) ?? earliest.get(id);
-    if (put === undefined || put.op === "move") return null;
-    return { block: blockOf(put.op === "insert" ? put.html : put.was), ids: pieceIds(put) };
+    if (put === undefined || put.op === "move") {
+      const gone = buried(id);
+      return gone === null ? null : { block: gone.was, ids: gone.ids };
+    }
+    return {
+      block: blockOf(put.op === "insert" ? put.html : asBlock(put.was)),
+      ids: pieceIds(put),
+    };
   };
   const placer = new Map<Id, Placed>();
   for (const one of shapes)
@@ -1230,44 +1302,32 @@ export function designOps(input: {
       theme: input.theme ?? null,
       ...(input.gone?.get(file) === undefined ? {} : { gone: input.gone.get(file)! }),
     });
-  const standing = (file: IdText | null) =>
-    new Set(file === null ? [] : ["body", ...file.ids.values()]);
-  const see = new Map(input.project);
-  const own = new Map<string, { file: IdText | null; ids: ReadonlySet<Id> }>();
-  const seen = new Map<string, ReadonlySet<Id>>();
-  const lost: Array<LostOp> = [];
-  for (const file of files) {
-    const shown = fold(file, [...input.known, ...mine, ...theirs]);
-    if (shown.file === null) see.delete(file);
-    else see.set(file, shown.file);
-    seen.set(file, standing(shown.file));
-    lost.push(...shown.lost.filter(({ step }) => step.seat === input.seat));
-    const alone = fold(file, [...input.known, ...mine]);
-    own.set(file, { file: alone.file, ids: standing(alone.file) });
-  }
+  // A step of mine waits on an element another seat made in a step the project does not hold:
+  // always one earlier in the order, so the earliest waiting step of all can go, and none loops.
   const ready: Array<OpStep> = [];
   const waiting: Array<OpStep> = [];
   const behind = new Set<string>();
   for (const step of mine) {
-    const ids = own.get(step.file)!.ids;
-    const shown = seen.get(step.file)!;
     const waits =
       behind.has(step.file) ||
-      step.ops.some((op) =>
-        needsOf(op).some(
-          (id) => !ids.has(id) && (shown.has(id) || unsaved.has(stepKey(stampOf(id)))),
-        ),
-      );
+      step.ops.some((op) => needsOf(op).some((id) => unsaved.has(stepKey(stampOf(id)))));
     if (waits) {
       behind.add(step.file);
       waiting.push(step);
     } else ready.push(step);
   }
+  const ours = new Set(mine.map(stepKey));
+  const see = new Map(input.project);
   const save = new Map(input.project);
+  const lost: Array<LostOp> = [];
   for (const file of files) {
-    const saved = behind.has(file)
-      ? fold(file, [...input.known, ...ready]).file
-      : own.get(file)!.file;
+    const shown = fold(file, [...input.known, ...mine, ...theirs]);
+    if (shown.file === null) see.delete(file);
+    else see.set(file, shown.file);
+    lost.push(...shown.lost.filter(({ step }) => ours.has(stepKey(step))));
+    // Nothing of another's and nothing waiting in this file: what is saved is what is seen.
+    const same = !behind.has(file) && !theirs.some((step) => step.file === file);
+    const saved = same ? shown.file : fold(file, [...input.known, ...ready]).file;
     if (saved === null) save.delete(file);
     else save.set(file, saved);
   }
@@ -1299,6 +1359,15 @@ export function undoOf(
   const keep: Array<number> = [];
   let some = false;
   step.ops.forEach((op, at) => {
+    if (op.op === "make") {
+      // A page another seat drew in since stays, as an addition somebody changed inside.
+      const drawn = after.find((one) => one.stamp.seat !== step.seat);
+      if (drawn !== undefined) {
+        keep.push(at);
+        told.push({ step, op, ...by(drawn) });
+        return;
+      }
+    }
     if (op.op === "insert") {
       const inside = after.find(
         (one) =>
