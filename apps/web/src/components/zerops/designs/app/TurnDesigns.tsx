@@ -45,6 +45,7 @@ import {
   SHEET_GAP,
   designFolderOf,
   noLongerThere,
+  partShownAt,
   hasDrawing,
   laySheets,
   sheetsOf,
@@ -260,7 +261,18 @@ function DesignRow({
       }
       onOpen={(file) => {
         useRightPanelStore.getState().openDesign(threadRef, design.path, design.name);
-        useDesignReveal.getState().show({ design: design.path, file, lines: null });
+        // A component the turn wrote shows where its page uses it, with the words it has there.
+        const use =
+          file === null || !design.parts.includes(file)
+            ? null
+            : partShownAt({ part: file, screens: design.screens, files });
+        useDesignReveal
+          .getState()
+          .show(
+            use === null
+              ? { design: design.path, file, lines: null }
+              : { design: design.path, file: use.file, lines: [use.line, use.line] },
+          );
       }}
       sheets={sheets}
     />

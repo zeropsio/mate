@@ -68,6 +68,32 @@ export function noLongerThere(input: {
   return `${String(input.gone.length)} ${versions ? (one ? "version is" : "versions are") : one ? "page is" : "pages are"} no longer there`;
 }
 
+/**
+ * Where a component a turn wrote is shown from its reply: its first use on a page the same turn
+ * drew, by that use's line, so the press shows it with the words that page gives it (the words a
+ * turn writes into a use stand in the page, never in the component's own card). Null where no page
+ * of the turn uses it: the component itself.
+ */
+export function partShownAt(input: {
+  readonly part: string;
+  readonly screens: ReadonlyArray<string>;
+  readonly files: ReadonlyMap<string, DesignText>;
+}): { readonly file: string; readonly line: number } | null {
+  const name = input.part.replace(/^parts\//u, "").replace(/\.html?$/u, "");
+  // A component's tag is its file's name (`x-offer`): letters, digits and dashes alone.
+  const tag = `<x-${name}`;
+  const uses = (line: string) => {
+    const at = line.indexOf(tag);
+    return at >= 0 && /[\s/>]/u.test(line.charAt(at + tag.length));
+  };
+  for (const file of input.screens) {
+    const lines = input.files.get(file)?.text.split("\n") ?? [];
+    const at = lines.findIndex(uses);
+    if (at >= 0) return { file, line: at + 1 };
+  }
+  return null;
+}
+
 /** What a turn touched of a design: its screens in the order it first touched them, and the rest. */
 export interface TurnDesign {
   readonly path: string;
