@@ -274,9 +274,20 @@ function WayIn(
   const [failure, setFailure] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const away = props.away ?? null;
-  // Away, and nothing of the project's to show: said at once, with what brings the Mate back.
-  if (list.state !== "known" && away !== null && props.listSaved === "none")
-    return <MateAwayWell away={away} line={`Its designs open here once ${props.mate} answers.`} />;
+  // Away, and nothing of the project's to show: said at once; with what brings the Mate back where
+  // nothing beside the panel says it.
+  if (list.state !== "known" && props.listSaved === "none")
+    return (
+      <MateAwayWell
+        away={away}
+        title={`Its designs open once ${props.mate} answers`}
+        line={
+          away === null
+            ? "The project's saves of them can't be read meanwhile."
+            : `Its designs open here once ${props.mate} answers.`
+        }
+      />
+    );
   if (list.state === "reading") return <Loading count={2} label="The designs" shape="cards" />;
   if (list.state === "failed") {
     return <Failure cause="The project's designs could not be read." details={list.message} />;
@@ -660,7 +671,7 @@ function AwayLine({ away }: { readonly away: MateAwayLine }) {
       <span className="truncate">
         <Text variant="remark">{away.words}</Text>
       </span>
-      {away.press === null ? null : <AwayPress press={away.press} />}
+      {away.control ?? (away.press === null ? null : <AwayPress press={away.press} />)}
     </span>
   );
 }
@@ -680,18 +691,27 @@ function AwayPress({ press }: { readonly press: NonNullable<MateAwayLine["press"
   );
 }
 
-/** Away with nothing of the project's to draw: the Mate's words and its press, on the well. */
+/**
+ * Away with nothing of the project's to draw, on the well: the Mate's words and its press where the
+ * panel says them, else only when it opens (`title`).
+ */
 function MateAwayWell(props: {
-  readonly away: MateAwayLine;
+  readonly away: MateAwayLine | null;
+  readonly title: string;
   readonly line: string;
   readonly onList?: () => void;
 }) {
+  const { away } = props;
   return (
     <NoDesign
       line={props.line}
       onList={props.onList}
-      press={props.away.press === null ? null : <AwayPress press={props.away.press} />}
-      title={props.away.words}
+      press={
+        away === null
+          ? null
+          : (away.control ?? (away.press === null ? null : <AwayPress press={away.press} />))
+      }
+      title={away?.words ?? props.title}
     />
   );
 }
@@ -795,10 +815,15 @@ function OpenDesign(props: DesignPanelViewProps & { readonly source: DesignSourc
   const { source } = props;
   const away = props.away ?? null;
   const body =
-    source.state === "reading" && away !== null && source.saved === "none" ? (
+    source.state === "reading" && source.saved === "none" ? (
       <MateAwayWell
         away={away}
-        line={`This design opens once ${props.mate} answers.`}
+        title={`This design opens once ${props.mate} answers`}
+        line={
+          away === null
+            ? "The project holds no save of it to show meanwhile."
+            : `This design opens once ${props.mate} answers.`
+        }
         onList={() => props.onWayIn("list")}
       />
     ) : source.state === "reading" ? (

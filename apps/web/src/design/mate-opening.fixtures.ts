@@ -1,4 +1,4 @@
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import type { ComponentProps } from "react";
 
 import type { MateLinkStage } from "~/components/zerops/MateLinkStage";
@@ -10,7 +10,12 @@ const environmentId = EnvironmentId.make("mate-opening-wren");
 
 const fixture = (voice: MateOpeningProps["voice"]): EvidenceFixture<MateOpeningProps> => ({
   kind: "evidence",
-  props: { environmentId, voice, projectId: "wren", threadKey: "design-mate-opening" },
+  props: {
+    environmentId,
+    voice,
+    projectId: "wren",
+    threadRef: { environmentId, threadId: ThreadId.make("design-mate-opening") },
+  },
   evidence: {
     viewer: { user: null, activeOrganization: null },
     account: { orgId: "mate-opening-fixture", commits: [] },

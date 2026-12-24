@@ -119,12 +119,15 @@ export function MateLinkLine({
   mateServiceId,
   projectUrl,
   onTryNow,
+  inBar = false,
 }: {
   readonly voice: Spoken;
   readonly projectId: string | null;
   readonly mateServiceId: string | undefined;
   readonly projectUrl: string | undefined;
   readonly onTryNow: (() => void) | undefined;
+  /** Its presses alone, small, on one line: in a bar beside the words that say why. */
+  readonly inBar?: boolean;
 }) {
   const { recovery, containerActions } = useContainerActions(projectId);
   const enabling = useMateEnable(projectId);
@@ -146,6 +149,7 @@ export function MateLinkLine({
         projects={<Link to="/zerops" />}
         projectUrl={projectUrl}
         voice={voice}
+        inBar={inBar}
       />
     </>
   );
@@ -162,6 +166,7 @@ export function MateLinkLineView({
   busy,
   onEnable,
   enabling,
+  inBar = false,
 }: {
   readonly containerActions?: ContainerActions | undefined;
   readonly busy?: boolean | undefined;
@@ -172,11 +177,14 @@ export function MateLinkLineView({
   readonly projects: ReactElement;
   readonly projectUrl: string | undefined;
   readonly onTryNow: (() => void) | undefined;
+  /** Its presses alone, small, on one line (`MateLinkLine`'s `inBar`). */
+  readonly inBar?: boolean;
 }) {
   return (
-    <div className="flex w-full flex-col items-center gap-5.5">
-      {processes}
+    <div className={inBar ? "contents" : "flex w-full flex-col items-center gap-5.5"}>
+      {inBar ? null : processes}
       <MateOpeningLine
+        inBar={inBar}
         containerActions={containerActions}
         busy={busy}
         onEnable={onEnable}
@@ -209,7 +217,10 @@ export function MateOpeningLine({
   busy,
   onEnable,
   enabling = false,
+  inBar = false,
 }: {
+  /** Its presses alone, small, on one line, beside words said elsewhere. */
+  readonly inBar?: boolean;
   /** The container verbs offered here, each its press; absent, none is. */
   readonly containerActions?: ContainerActions | undefined;
   readonly busy?: boolean | undefined;
@@ -241,12 +252,16 @@ export function MateOpeningLine({
       (action === "open-in-zerops" && projectUrl === undefined),
   );
   const enable = phrase.actions.includes("enable") ? onEnable : undefined;
+  const size = inBar ? "xs" : "md";
+  const variant = inBar ? "ghost" : "primary";
   return (
     <div
-      className="flex w-full flex-col items-center gap-3 text-center"
+      className={
+        inBar ? "flex items-center gap-1" : "flex w-full flex-col items-center gap-3 text-center"
+      }
       data-zerops-surface="mate-opening"
     >
-      {phrase.text === null ? null : (
+      {phrase.text === null || inBar ? null : (
         <Text render={<p />} variant="description" role="status">
           {phrase.text}
         </Text>
@@ -256,39 +271,39 @@ export function MateOpeningLine({
       toProjects ||
       enable !== undefined ||
       pressContainer !== undefined ? (
-        <div className={ARRIVAL_ACTS_CLASS}>
+        <div className={inBar ? "flex items-center gap-1" : ARRIVAL_ACTS_CLASS}>
           {enable === undefined ? null : (
-            <Button disabled={enabling} onClick={enable} size="md" variant="primary">
+            <Button disabled={enabling} onClick={enable} size={size} variant={variant}>
               {enabling ? "Enabling…" : "Enable Zerops Mate"}
             </Button>
           )}
           {containerAction === null || pressContainer === undefined ? null : (
-            <Button disabled={busy} onClick={pressContainer} size="md" variant="primary">
+            <Button disabled={busy} onClick={pressContainer} size={size} variant={variant}>
               {mateRecoveryActionLabel(containerAction, busy)}
             </Button>
           )}
           {askAgain === null ? null : (
-            <Button onClick={onTryNow} size="md" variant="primary">
+            <Button onClick={onTryNow} size={size} variant={variant}>
               {askAgain}
             </Button>
           )}
           {openInZerops ? (
             <Button
               render={<a href={projectUrl} rel="noreferrer" target="_blank" />}
-              size="md"
-              variant="primary"
+              size={size}
+              variant={variant}
             >
               Open in Platform
             </Button>
           ) : null}
           {toProjects ? (
-            <Button render={projects} size="md" variant="primary">
+            <Button render={projects} size={size} variant={variant}>
               Go to projects
             </Button>
           ) : null}
         </div>
       ) : null}
-      {details ? <FailureDetails align="center">{details}</FailureDetails> : null}
+      {details && !inBar ? <FailureDetails align="center">{details}</FailureDetails> : null}
     </div>
   );
 }

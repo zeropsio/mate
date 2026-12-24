@@ -14,7 +14,7 @@ import { useConversationPanelStandIn } from "../chat/ConversationPanelStandIn";
 import { askAgainLabel } from "@t3tools/client-runtime/zerops/environments";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { useMateDetailRead, useTryMateAgain } from "~/zerops/accountEnvironments";
 import { MateDetailFailure } from "./MateDetailFailure";
@@ -35,16 +35,20 @@ const SILENT_STAGE: Spoken = { surface: "stage", text: null, actions: [], proces
  * The route's page while its conversation cannot show. A route whose environment holds no Mate it
  * knows waits quietly with its line alone.
  */
+/** The route's conversation, as its composer's stand-in names it. */
+type RouteThread = ComponentProps<typeof RouteStandIn>["threadRef"];
+
 export function MateLinkStage({
   environmentId,
   voice,
   projectId,
   composer = null,
-  threadKey,
+  threadRef,
   readPending,
 }: {
   readonly readPending?: boolean | undefined;
-  readonly threadKey?: string | undefined;
+  /** The route's conversation, whose panel stands in beside the stage as it was left. */
+  readonly threadRef?: RouteThread | undefined;
   readonly environmentId: EnvironmentId | null;
   readonly voice: Spoken;
   readonly projectId: string | null;
@@ -59,7 +63,7 @@ export function MateLinkStage({
   ) : (
     <MateLinkStageOf
       composer={composer}
-      threadKey={threadKey}
+      threadRef={threadRef}
       readPending={readPending}
       failure={failure}
       again={again}
@@ -97,11 +101,11 @@ function MateLinkStageOf({
   voice,
   projectId,
   composer,
-  threadKey,
+  threadRef,
   readPending,
 }: {
   readonly readPending?: boolean | undefined;
-  readonly threadKey?: string | undefined;
+  readonly threadRef?: RouteThread | undefined;
   readonly environmentId: EnvironmentId;
   readonly voice: Spoken;
   readonly projectId: string | null;
@@ -109,24 +113,50 @@ function MateLinkStageOf({
   readonly failure: { readonly message: string } | null;
   readonly again: () => void;
 }) {
+  const threadKey = threadRef === undefined ? undefined : scopedThreadKey(threadRef);
   const at = useZeropsMate(environmentId);
   // Try now asks its Mate again, its exchange as well as its link, as the banner's does.
   const tryAgain = useTryMateAgain();
   // Where its conversation's panel was left open, the page splits now, as the conversation will.
   const watching = useMateWatching(environmentId);
   const reach = useMateReach(environmentId);
+  const known = at.kind === "mate" ? at.mate : null;
+  const askAgain = askAgainLabel(voice.actions);
+  const onTryNow = askAgain === null ? undefined : () => tryAgain(environmentId);
+  const words = voice.headline ?? voice.text;
+  // The stage's own line under its words: a design's tab that takes the whole row says both, its
+  // presses small in its bar.
+  const presses = (inBar: boolean) => (
+    <MateLinkLine
+      inBar={inBar}
+      mateServiceId={known?.serviceId}
+      onTryNow={onTryNow}
+      projectId={projectId}
+      projectUrl={
+        known?.projectUrl ?? (projectId === null ? undefined : zeropsProjectUrl(projectId))
+      }
+      voice={{ ...voice, text: null }}
+    />
+  );
   const panel = useConversationPanelStandIn(
     threadKey,
     at.kind === "mate" && at.mate.chief === true,
     reach,
+    threadRef === undefined
+      ? undefined
+      : {
+          threadRef,
+          mate: known?.name,
+          away:
+            words === null
+              ? null
+              : { words: words.replace(/(?<!\.)\.$/u, ""), line: presses(true) },
+        },
   );
   if (at.kind === "nobody" && failure === null) return <MateLinkWords voice={voice} />;
   // Before the directory names who lives here, the stage is the named one's with the face, the
   // name and the header's place held: its verbs, its processes and its words need
   // no name, and nothing moves when the name arrives.
-  const known = at.kind === "mate" ? at.mate : null;
-  const askAgain = askAgainLabel(voice.actions);
-  const onTryNow = askAgain === null ? undefined : () => tryAgain(environmentId);
   const mate = known === null ? null : { ...known, connected: false };
   // The header's bar holds its own controls from the first frame, whoever lives here; an open
   // panel's stand-in carries them itself (`useConversationPanelStandIn`).
@@ -172,17 +202,7 @@ function MateLinkStageOf({
             sentence: voice.secondary,
             restarting: voice.restarting === true,
             restartLines: voice.restartLines,
-            below: (
-              <MateLinkLine
-                mateServiceId={mate?.serviceId}
-                onTryNow={onTryNow}
-                projectId={projectId}
-                projectUrl={
-                  mate?.projectUrl ?? (projectId === null ? undefined : zeropsProjectUrl(projectId))
-                }
-                voice={{ ...voice, text: null }}
-              />
-            ),
+            below: presses(false),
           }}
           mate={mate}
           phase={null}
@@ -214,7 +234,7 @@ export function MateOpeningView({
   const spoken: Spoken = voice.surface === "none" ? SILENT_STAGE : { ...voice, surface: "stage" };
   return (
     <MateLinkStage
-      threadKey={scopedThreadKey(threadRef)}
+      threadRef={threadRef}
       readPending={!held}
       composer={<RouteStandIn threadRef={threadRef} />}
       environmentId={threadRef.environmentId}

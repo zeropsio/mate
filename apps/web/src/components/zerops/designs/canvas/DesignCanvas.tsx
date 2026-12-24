@@ -205,6 +205,8 @@ export interface VisitorHead {
     /** Its ask is under way. */
     readonly busy?: boolean;
   } | null;
+  /** In place of `press`: presses of their own (the Mate's stage's line). */
+  readonly control?: ReactNode;
 }
 
 /** ⇧⌘E, Export's key. */
@@ -1409,6 +1411,7 @@ function LookingLine({ look }: { readonly look: DesignCanvasProps["look"] }) {
           {looking.words}
         </Text>
       </span>
+      {looking.control ?? null}
       {looking.press?.wakes ? (
         <Button
           aria-busy={looking.press.busy || undefined}

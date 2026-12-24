@@ -5,13 +5,16 @@
  * with (`Loading`, its room held), so nothing moves when the conversation takes over.
  */
 import type { MateReach } from "@t3tools/shared/mateReach";
-import type { ReactNode } from "react";
+import { Suspense, type ComponentProps, type ReactNode } from "react";
 
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "~/rightPanelLayout";
 import { RIGHT_PANEL_KINDS, type RightPanelAvailability } from "~/rightPanelKinds";
 import { useRightPanelStore, type ThreadRightPanelState } from "~/rightPanelStore";
 
+import { MateNotHere } from "~/zerops/designs/useMateAway";
+
+import { LazyDesignStandIn } from "../ConversationLazyPanels";
 import { RightPanelTabs } from "../RightPanelTabs";
 import { Loading } from "../ui/loading";
 import { conversationPanel, panelDraws } from "../zerops/panelDoors.logic";
@@ -26,11 +29,28 @@ const NONE_OFFERED = Object.fromEntries(
 ) as Record<(typeof RIGHT_PANEL_KINDS)[number], RightPanelAvailability>;
 const nothing = () => undefined;
 
-/** The thread's panel standing in beside its opening, or null where the opening is full width. */
+/** What the stage says of its Mate away, for a design's tab that takes the whole row. */
+export interface StandInAway {
+  readonly words: string;
+  /** The stage's own press (`MateLinkLine`). */
+  readonly line: ReactNode;
+}
+
+/**
+ * The thread's panel standing in beside its opening, or null where the opening is full width. A
+ * design's tab is no stand-in: it draws the design as the project saved it (`DesignStandIn`), and
+ * says the stage's words with its press only where it takes the whole row.
+ */
 export function useConversationPanelStandIn(
   threadKey: string | undefined,
   chief: boolean,
   reach: MateReach,
+  /** The Mate by name, and what its stage says of it away. */
+  designTab?: {
+    readonly threadRef: ComponentProps<typeof LazyDesignStandIn>["threadRef"];
+    readonly mate: string | undefined;
+    readonly away: StandInAway | null;
+  },
 ): ReactNode {
   const stored = useRightPanelStore((state) =>
     threadKey === undefined ? CLOSED : (state.byThreadKey[threadKey] ?? CLOSED),
@@ -41,8 +61,8 @@ export function useConversationPanelStandIn(
   if (standIn === null || threadKey === undefined) return null;
   // A design opens wide, the conversation at its own width beside it, as `ChatView` draws it: the
   // page splits there from its first frame, never first at the panel's width (3.22).
-  const design =
-    standIn.surfaces.find((surface) => surface.id === standIn.activeSurfaceId)?.kind === "design";
+  const active = standIn.surfaces.find((surface) => surface.id === standIn.activeSurfaceId);
+  const design = active?.kind === "design";
   return (
     <>
       {chief ? (
@@ -75,6 +95,7 @@ export function useConversationPanelStandIn(
         }
         widthStorageKey={`t3code:preview-panel-width:${threadKey}`}
         wide={design}
+        liveSurface={design && designTab !== undefined}
         aloneWhereNarrow
         {...(standIn.defaultWidth === undefined ? {} : { defaultWidth: standIn.defaultWidth })}
         surfaces={standIn.surfaces}
@@ -92,7 +113,21 @@ export function useConversationPanelStandIn(
         onAddTerminal={nothing}
         liveAgentCount={0}
       >
-        <Loading label="The panel" shape="room" />
+        {design && designTab !== undefined ? (
+          <MateNotHere value>
+            {/* Its canvas comes in its own time: the stage beside it never waits for it. */}
+            <Suspense fallback={<Loading label="The panel" shape="room" />}>
+              <LazyDesignStandIn
+                away={designTab.away}
+                mate={designTab.mate}
+                path={active !== undefined && "path" in active ? active.path : null}
+                threadRef={designTab.threadRef}
+              />
+            </Suspense>
+          </MateNotHere>
+        ) : (
+          <Loading label="The panel" shape="room" />
+        )}
       </RightPanelTabs>
     </>
   );

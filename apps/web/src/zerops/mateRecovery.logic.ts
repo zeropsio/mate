@@ -1,5 +1,7 @@
 import { askAgainLabel } from "@t3tools/client-runtime/zerops/environments";
 
+import type { ReactNode } from "react";
+
 import type { WebMateVoice } from "./mateNoticeVoice";
 
 /**
@@ -37,6 +39,8 @@ export interface MateAwayLine {
     readonly onPress: () => void;
     readonly busy?: boolean;
   } | null;
+  /** In place of `press`: the stage's own line of presses (`MateLinkLine`), where it says them. */
+  readonly control?: ReactNode;
 }
 
 export function mateAwayLine(input: {

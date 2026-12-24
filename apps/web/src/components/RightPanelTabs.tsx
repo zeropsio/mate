@@ -90,6 +90,11 @@ interface RightPanelTabsProps {
   defaultWidth?: number;
   /** Forwarded to PreviewPanelShell: a panel standing in, seen but never reached. */
   inert?: boolean;
+  /**
+   * Standing in (`inert`), its surface answers all the same: only the bar stands in. A design drawn
+   * as the project saved it is looked at while its Mate is away.
+   */
+  liveSurface?: boolean;
   /** Forwarded to PreviewPanelShell: stepped aside for the conversation, kept but not drawn. */
   aside?: boolean;
   /** Forwarded to PreviewPanelShell: standing in, it takes the row where a design fits no other way. */
@@ -991,11 +996,12 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
       {...(props.wide === true ? { wide: true } : {})}
       {...(props.widthStorageKey !== undefined ? { widthStorageKey: props.widthStorageKey } : {})}
       {...(props.defaultWidth !== undefined ? { defaultWidth: props.defaultWidth } : {})}
-      {...(props.inert === true ? { inert: true } : {})}
+      {...(props.inert === true && props.liveSurface !== true ? { inert: true } : {})}
       {...(props.aside === true ? { aside: true } : {})}
       {...(props.aloneWhereNarrow === true ? { aloneWhereNarrow: true } : {})}
     >
       <div
+        {...(props.inert === true && props.liveSurface === true ? { inert: true } : {})}
         className={cn(
           // Its first tab starts on the edge every page's content does.
           "flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center gap-1 pl-5",

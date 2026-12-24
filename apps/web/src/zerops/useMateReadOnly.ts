@@ -50,8 +50,15 @@ export function useMateWatching(environmentId: EnvironmentId | null): boolean {
  * The viewer may open this Mate's designs, as HQ said it: its `work` door, the door the Mate's own
  * gate asks for them. Unsaid is no: what HQ holds of them is read for nobody on a guess.
  */
-export function useMateDesignsReadable(environmentId: EnvironmentId | null): boolean {
-  const { said, doors } = useConnectionReach(environmentId);
+export function useMateDesignsReadable(projectId: string | null): boolean {
+  const orgId = useAccountOrgId();
+  // By the project HQ names for the Mate: with the Mate down from the first load, Zerops' listing
+  // may not have tied its environment to a project yet.
+  const { said, doors } = useProjection(
+    readerReach,
+    orgId === null || projectId === null ? null : { orgId, projectId },
+    UNSAID,
+  );
   return said && doors.work;
 }
 

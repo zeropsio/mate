@@ -7,7 +7,6 @@ import { useMateOfflineSince, useLastKnownMateWords } from "../zerops/useMenuMat
 import { useMateHeld } from "../zerops/accountEnvironments";
 import { recoveryNotice, mateProjectUnavailable } from "@t3tools/client-runtime/data";
 import { EnvironmentId, type ServerLifecycleWelcomePayload } from "@t3tools/contracts";
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { mateDiagnostics } from "@t3tools/client-runtime/zerops/diagnostics";
 import {
   MATE_VOICE_QUIET_MS,
@@ -386,9 +385,7 @@ function SignedInRootRouteView() {
                   (gate.kind === "unavailable" && gate.reachability !== null) ? (
                     <LazyLinkStage
                       readPending={!gateInputs.conversationHeld}
-                      threadKey={
-                        routeThreadRef === null ? undefined : scopedThreadKey(routeThreadRef)
-                      }
+                      threadRef={routeThreadRef ?? undefined}
                       composer={
                         routeThreadRef === null ? null : <RouteStandIn threadRef={routeThreadRef} />
                       }

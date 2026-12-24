@@ -5777,7 +5777,8 @@ function ConversationView(props: ChatViewProps) {
                     onSignInDrawer={(agent) => zeropsSignInDialog.openFor(agent)}
                     key={`${threadRef.environmentId}:${activeRightPanelSurface.id}`}
                     mate={pageMateName}
-                    mateAway={mateAwayLine}
+                    // Said on the tab only where the banner over the composer is out of sight.
+                    mateAway={rightPanelMaximized || sheetWide ? mateAwayLine : null}
                     onAsks={designAsks}
                     working={isWorking}
                     writable={reach.operate}

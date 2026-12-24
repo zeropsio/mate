@@ -1,11 +1,12 @@
 /**
- * A Mate that does not answer, as its designs know it: the route's one voice of its link
- * (`mateVoice`, the words the banner over the composer says) speaks. Silent voice, nothing here
+ * A Mate that does not answer, as its designs know it: the route stands its Mate's stage in place of
+ * the conversation (`MateNotHere`), or the route's one voice of its link (`mateVoice`, the words
+ * the banner over the composer says) speaks. Silent voice over the conversation, nothing here
  * either, so a blip reads nothing through HQ. Its words and press are the banner's
- * (`mateAwayLine`).
+ * (`mateAwayLine`) or the stage's.
  */
 import type { EnvironmentId } from "@t3tools/contracts";
-import { useMemo } from "react";
+import { createContext, use, useMemo } from "react";
 
 import { zeropsMateAt } from "../mateIdentities";
 import { useMateVoice } from "../mateVoiceContext";
@@ -22,6 +23,12 @@ export interface MateAwayRead {
   readonly readable: boolean;
 }
 
+/**
+ * The route stands the Mate's stage where its conversation would be (the gate waits): nothing of
+ * the Mate is here, its designs neither, whatever its voice says yet.
+ */
+export const MateNotHere = createContext(false);
+
 const mateOf = (
   directory: ReturnType<typeof useZeropsMateDirectory>,
   environmentId: EnvironmentId | null,
@@ -32,9 +39,10 @@ const mateOf = (
 
 export function useMateAwayRead(environmentId: EnvironmentId | null): MateAwayRead {
   const voice = useMateVoice();
+  const notHere = use(MateNotHere);
   const mate = mateOf(useZeropsMateDirectory(), environmentId);
-  const readable = useMateDesignsReadable(environmentId);
-  const away = voice.surface !== "none" && voice.text !== null;
+  const readable = useMateDesignsReadable(mate?.projectId ?? null);
+  const away = notHere || (voice.surface !== "none" && voice.text !== null);
   const appId = mate?.groupId ?? null;
   return useMemo(() => ({ away, appId, readable }), [appId, away, readable]);
 }

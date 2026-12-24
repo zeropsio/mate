@@ -291,8 +291,8 @@ function useDesignLastSave(
   environmentId: EnvironmentId,
   path: string | null,
 ): DesignLastSave | null | undefined {
-  const read = useDesigns(path === null ? null : environmentId);
-  const list = useMemo(() => designListView(read), [read]);
+  // The list as it stands: the project's own as HQ holds it while the Mate is away.
+  const list = useDesignList(environmentId);
   const saved =
     list.state === "known"
       ? [...list.designs, ...list.elsewhere].find((design) => design.path === path)?.saved

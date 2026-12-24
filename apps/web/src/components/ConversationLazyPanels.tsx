@@ -38,6 +38,12 @@ export const LazyDesignPanel = appLazy(() =>
     default: module.DesignPanel,
   })),
 );
+/** A design's tab while its Mate's stage stands: the design as the project saved it. */
+export const LazyDesignStandIn = appLazy(() =>
+  import("./zerops/designs/panel/DesignStandIn").then((module) => ({
+    default: module.DesignStandIn,
+  })),
+);
 export const MatePersonaPanel = appLazy(() =>
   import("./persona/PersonaPanel").then((module) => ({ default: module.PersonaPanel })),
 );

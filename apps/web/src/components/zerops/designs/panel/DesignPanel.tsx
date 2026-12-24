@@ -7,6 +7,7 @@ import { loadDesignStyle } from "@t3tools/shared/design/styles";
 import { designStanding, type DesignStep } from "@t3tools/client-runtime/zerops/designStanding";
 import { drewSince } from "@t3tools/client-runtime/zerops/designSitting";
 import { failureWords } from "@t3tools/shared/failureWords";
+import { agoWords } from "@t3tools/shared/timeWords";
 import {
   useCallback,
   useEffect,
@@ -83,6 +84,7 @@ import { buildAsk, drawPageAsk, fixDifferencesAsk, type PreparedAsk } from "../a
 import { CompareView } from "../app/CompareView";
 import type { LiveScreen } from "@t3tools/shared/design/model";
 import type { DesignSessionStore } from "../designSession";
+import type { DesignLastSave } from "../source";
 import { useViewerCalled } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSession } from "~/zerops/sessionContext";
 import { useStopDesignHand } from "~/zerops/designs/useDesign";
@@ -151,6 +153,14 @@ export interface DesignPanelProps {
   readonly onAsks: () => void;
 }
 
+/** A design drawn as the project saved it, said in its head: "Last saved 12 minutes ago". */
+const savedWords = (save: DesignLastSave | null | undefined): string => {
+  const at = save?.at ?? null;
+  return at === null
+    ? "Last saved"
+    : `Last saved ${agoWords(at, Date.now(), { style: "sentence" })}`;
+};
+
 /** Designs started from words in this window: their canvas says when the Mate starts on them. */
 const useStartedFromWords = create<{
   readonly started: ReadonlySet<string>;
@@ -188,31 +198,27 @@ export function DesignPanel(props: DesignPanelProps) {
   const door = useDesignDoor(environmentId);
   const uses = door.kind === "use" && props.writable;
   const openMate = useOpenMate();
-  // Its Mate away: the words its link says and the press that brings it back, on the list and on
-  // a design drawn as the project saved it. Its link up and its read not here yet, it is opening.
-  const awayNow = props.mateAway;
-  const away = useMemo(
-    (): MateAwayLine | null =>
-      awayNow ??
-      (source?.state === "saved" || read.saved === "read"
-        ? { words: `Opening ${mate}…`, press: null }
-        : null),
-    [awayNow, mate, read.saved, source?.state],
-  );
+  // Its Mate away, said here only where the conversation is out of sight (the panel takes the
+  // whole row, or covers the page): beside it, the banner or the stage says it with its press.
+  const away = props.mateAway;
+  const lastSaved = source?.lastSave;
   const look = useMemo((): VisitorHead | undefined => {
-    if (source?.state === "saved" && away !== null)
-      return {
-        words: away.words,
-        press:
-          away.press === null
-            ? null
-            : {
-                label: away.press.label,
-                onPress: away.press.onPress,
-                wakes: true,
-                ...(away.press.busy === undefined ? {} : { busy: away.press.busy }),
-              },
-      };
+    if (source?.state === "saved")
+      return away !== null
+        ? {
+            words: away.words,
+            control: away.control,
+            press:
+              away.press === null
+                ? null
+                : {
+                    label: away.press.label,
+                    onPress: away.press.onPress,
+                    wakes: true,
+                    ...(away.press.busy === undefined ? {} : { busy: away.press.busy }),
+                  },
+          }
+        : { words: savedWords(lastSaved), press: null };
     if (door.kind !== "look") return undefined;
     const line = lookLine(door);
     const edit = door.edit;
@@ -250,7 +256,7 @@ export function DesignPanel(props: DesignPanelProps) {
               },
             },
     };
-  }, [away, door, openMate, path, read, source?.state]);
+  }, [away, door, lastSaved, openMate, path, read, source?.state]);
   const screenFile = useScreenFileActs(threadRef, source?.path ?? null);
   const write = useWriteDesign(environmentId, threadRef.threadId);
   const moveDesign = useMoveDesign(environmentId);
@@ -358,12 +364,18 @@ export function DesignPanel(props: DesignPanelProps) {
   );
   const mayAct = list.state === "known" && list.home !== null && uses;
   // The open design has the same acts from its own canvas as from its card in the list.
+  // Drawn as the project saved it, a screen's file is the Mate's to open: only its link is offered.
+  const asSaved = source?.state === "saved";
   const hostActs = useMemo(
     () =>
-      mayAct && path !== null
-        ? { ...screenFile, designAct: (act: DesignAct) => setActing({ path, act }) }
-        : screenFile,
-    [mayAct, path, screenFile],
+      asSaved
+        ? screenFile === undefined
+          ? undefined
+          : { copyLink: screenFile.copyLink }
+        : mayAct && path !== null
+          ? { ...screenFile, designAct: (act: DesignAct) => setActing({ path, act }) }
+          : screenFile,
+    [asSaved, mayAct, path, screenFile],
   );
 
   // A design is called by its design.json name wherever it is said: its tab, its chip.

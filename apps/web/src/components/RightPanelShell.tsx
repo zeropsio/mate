@@ -1,6 +1,8 @@
 import {
+  createContext,
   type ReactNode,
   type RefObject,
+  use,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -100,6 +102,14 @@ export function getPreviewPanelMaxWidth(viewportWidth: number, containerWidth?: 
  * via a drag handle on the left edge; width persists per browser. In
  * sheet/sidebar modes the parent owns the size.
  */
+/** The panel takes the whole row (`aloneWhereNarrow`): what stands beside it is out of sight. */
+const PanelAlone = createContext(false);
+
+/** Whether the panel takes the whole row, so nothing beside it is in sight. */
+export function usePanelAlone(): boolean {
+  return use(PanelAlone);
+}
+
 export function PreviewPanelShell(props: {
   mode: PreviewPanelMode;
   maximized?: boolean;
@@ -183,7 +193,7 @@ export function PreviewPanelShell(props: {
       {sized && !alone ? (
         <RightPanelResizeHandle handlers={wide ? sibling.handlers : handlers} />
       ) : null}
-      {props.children}
+      <PanelAlone value={alone}>{props.children}</PanelAlone>
     </div>
   );
 }
