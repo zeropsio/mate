@@ -32,7 +32,7 @@ import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { useThreadDetail } from "~/state/entities";
 import { threadEnvironment } from "~/state/threads";
-import { useAtomCommand } from "~/state/use-atom-command";
+import { useMateCommand } from "~/zerops/accountEnvironments";
 import { useAnsweredAt } from "../../ask/answeredAt";
 import { useDetailDemand, useProjection } from "~/zerops/ZeropsAccountData";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
@@ -224,7 +224,7 @@ export function VaultAskHome({
       : null;
   const nameOf = usePersonNames(project?.orgId, "you");
   const answeredAt = useAnsweredAt();
-  const answerVaultAsk = useAtomCommand(threadEnvironment.answerVaultAsk, {
+  const answerVaultAsk = useMateCommand(threadEnvironment.answerVaultAsk, {
     reportFailure: false,
   });
   const [pending, setPending] = useState<VaultAskPress | null>(null);

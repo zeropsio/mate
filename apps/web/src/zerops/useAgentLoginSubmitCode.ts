@@ -11,12 +11,12 @@ import type { EnvironmentId, ZeropsAgentId } from "@t3tools/contracts";
 import { useCallback } from "react";
 
 import { zeropsCommands } from "../state/zeropsCommands";
-import { useAtomCommand } from "../state/use-atom-command";
+import { useMateCommand } from "~/zerops/accountEnvironments";
 
 export function useAgentLoginSubmitCode(
   environmentId: EnvironmentId | null,
 ): (agentId: ZeropsAgentId, code: string, loginId?: string) => Promise<boolean> {
-  const submitCode = useAtomCommand(
+  const submitCode = useMateCommand(
     zeropsCommands.agentLoginSubmitCode,
     "zerops agent login submit code",
   );

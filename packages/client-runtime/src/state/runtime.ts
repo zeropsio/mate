@@ -54,6 +54,34 @@ export interface AtomCommand<W, A, E> {
   readonly run: (registry: AtomRegistry.AtomRegistry, input: W) => Promise<AtomCommandResult<A, E>>;
 }
 
+/**
+ * A command a person presses on a Mate. Sent while the Mate's link is down it fails at once, so it
+ * is no `AtomCommand` a surface can run as it stands: the holder of the connection takes it out
+ * and sends it once the Mate is connected (the web's `useMateCommand`).
+ */
+export interface MateCommand<W, A, E> {
+  readonly onceConnected: AtomCommand<W, A, E>;
+}
+
+export type MateCommands<T> = {
+  readonly [K in keyof T]: T[K] extends AtomCommand<infer W, infer A, infer E>
+    ? MateCommand<W, A, E>
+    : never;
+};
+
+export function mateCommand<W, A, E>(command: AtomCommand<W, A, E>): MateCommand<W, A, E> {
+  return { onceConnected: command };
+}
+
+/** Each command of a set as a `MateCommand`. */
+export function mateCommands<
+  T extends Readonly<Record<string, AtomCommand<never, unknown, unknown>>>,
+>(commands: T): MateCommands<T> {
+  return Object.fromEntries(
+    Object.entries(commands).map(([name, command]) => [name, mateCommand(command)]),
+  ) as unknown as MateCommands<T>;
+}
+
 export type AtomCommandConcurrency<W> =
   /** Every invocation runs independently. */
   | { readonly mode: "parallel" }

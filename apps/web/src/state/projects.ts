@@ -3,6 +3,7 @@ import { AsyncResult } from "effect/reactivity";
 import { workspaceHostAtom, workspaceQuery } from "./workspace";
 import {
   createAtomCommandScheduler,
+  mateCommand,
   type AtomCommand,
 } from "@t3tools/client-runtime/state/runtime";
 import type {
@@ -45,7 +46,7 @@ export const projectEnvironment = {
   readFile: workspaceQuery("file"),
   listEntries: workspaceQuery("entries"),
   searchEntries: workspaceQuery("paths"),
-  writeFile,
+  writeFile: mateCommand(writeFile),
 };
 /** Project content search, behind the ⇧⌘F dialog. */
 export const projectContentSearch = workspaceQuery("contents");

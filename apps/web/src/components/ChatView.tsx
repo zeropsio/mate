@@ -486,6 +486,7 @@ import { useComposerHandleContext } from "../composerHandleContext";
 import { sanitizeThreadErrorMessage } from "~/rpc/transportError";
 import { RightPanelSheet } from "./RightPanelSheet";
 import { useAtomCommand } from "../state/use-atom-command";
+import { useMateCommand } from "~/zerops/accountEnvironments";
 import { Button } from "./ui/button";
 import { useAssetUrls } from "../assets/assetUrls";
 import {
@@ -687,27 +688,27 @@ function ConversationView(props: ChatViewProps) {
   const openTerminal = useAtomCommand(terminalEnvironment.open, "terminal open");
   const writeTerminal = useAtomCommand(terminalEnvironment.write, "terminal write");
   const closeTerminalMutation = useAtomCommand(terminalEnvironment.close, "terminal close");
-  const updateThreadMetadata = useAtomCommand(threadEnvironment.updateMetadata, {
+  const updateThreadMetadata = useMateCommand(threadEnvironment.updateMetadata, {
     reportFailure: false,
   });
-  const setThreadRuntimeMode = useAtomCommand(threadEnvironment.setRuntimeMode, {
+  const setThreadRuntimeMode = useMateCommand(threadEnvironment.setRuntimeMode, {
     reportFailure: false,
   });
   const readCrewTaskPage = useAtomCommand(crewCommands.taskPage, { reportFailure: false });
   const saveCrewJobLine = useCrewJobLine(environmentId);
-  const withdrawMessage = useAtomCommand(threadEnvironment.withdrawMessage, {
+  const withdrawMessage = useMateCommand(threadEnvironment.withdrawMessage, {
     reportFailure: false,
   });
-  const continueAfterLimit = useAtomCommand(threadEnvironment.continueAfterLimit, {
+  const continueAfterLimit = useMateCommand(threadEnvironment.continueAfterLimit, {
     reportFailure: false,
   });
-  const respondToThreadApproval = useAtomCommand(threadEnvironment.respondToApproval, {
+  const respondToThreadApproval = useMateCommand(threadEnvironment.respondToApproval, {
     reportFailure: false,
   });
-  const respondToThreadUserInput = useAtomCommand(threadEnvironment.respondToUserInput, {
+  const respondToThreadUserInput = useMateCommand(threadEnvironment.respondToUserInput, {
     reportFailure: false,
   });
-  const dismissThreadUserInput = useAtomCommand(threadEnvironment.dismissUserInput, {
+  const dismissThreadUserInput = useMateCommand(threadEnvironment.dismissUserInput, {
     reportFailure: false,
   });
   const { environments } = useEnvironments();

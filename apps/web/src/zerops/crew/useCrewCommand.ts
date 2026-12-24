@@ -35,6 +35,7 @@ import * as Schema from "effect/Schema";
 import { useCallback, useRef, useState } from "react";
 
 import { useAtomCommand } from "../../state/use-atom-command";
+import { useMateCommand } from "~/zerops/accountEnvironments";
 import { crewCommands, crewFilesAtom } from "./crewCommands";
 import { useMateRunsCrewPresses } from "./useMateMakesCrews";
 
@@ -177,9 +178,9 @@ export type CrewRequests = Pick<UseCrewCommand, "send" | "readFiles" | "lastFail
  * crews of several Mates (the Board's Take). Each crew's requests keep their own last failure.
  */
 export function useCrewRequests(): (environmentId: EnvironmentId, crewId: string) => CrewRequests {
-  const runCommand = useAtomCommand(crewCommands.command, "zerops crew command");
+  const runCommand = useMateCommand(crewCommands.command, "zerops crew command");
   const runFilesGet = useAtomCommand(crewCommands.filesGet, "zerops crew files get");
-  const runFilesPut = useAtomCommand(crewCommands.filesPut, "zerops crew files put");
+  const runFilesPut = useMateCommand(crewCommands.filesPut, "zerops crew files put");
   return useCallback(
     (environmentId, crewId) => {
       let last: CrewFailureCause | null = null;
@@ -232,9 +233,9 @@ export function useCrewCommand(
   const [inFlight, setInFlight] = useState<ReadonlyMap<RequestKey, number>>(new Map());
   const [failure, setFailure] = useState<CrewFailure | null>(null);
   const lastCause = useRef<CrewFailureCause | null>(null);
-  const runCommand = useAtomCommand(crewCommands.command, "zerops crew command");
+  const runCommand = useMateCommand(crewCommands.command, "zerops crew command");
   const runFilesGet = useAtomCommand(crewCommands.filesGet, "zerops crew files get");
-  const runFilesPut = useAtomCommand(crewCommands.filesPut, "zerops crew files put");
+  const runFilesPut = useMateCommand(crewCommands.filesPut, "zerops crew files put");
   const runsPresses = useMateRunsCrewPresses(environmentId);
 
   const track = useCallback(

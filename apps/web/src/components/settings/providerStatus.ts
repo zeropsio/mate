@@ -43,6 +43,12 @@ const CHECKING = {
   detail: "Finding out whether it is installed and signed in.",
 };
 
+/** Whether the Mate is installing another version of this agent now, or waits its turn to. */
+export function agentUpdating(provider: Pick<ServerProvider, "updateState"> | undefined): boolean {
+  const update = provider?.updateState?.status;
+  return update === "queued" || update === "running";
+}
+
 /**
  * Derive the headline + detail copy shown under a provider's name in the
  * settings page. Prefers `provider.message` for server-supplied detail and
@@ -61,6 +67,10 @@ export function getProviderSummary(provider: ServerProvider | undefined) {
   }
   const install = agentInstall(provider);
   if (install === "checking") return CHECKING;
+  // What its old version could not do is what the update ends, so nobody is asked to upgrade it.
+  if (agentUpdating(provider)) {
+    return { status: "checking" as const, headline: "Updating", detail: null };
+  }
   const { status } = provider;
   if (install === "unread") {
     return { status, headline: "Check failed", detail: provider.message ?? null };

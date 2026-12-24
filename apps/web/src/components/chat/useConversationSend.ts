@@ -84,7 +84,6 @@ import {
   type QueuedComposerMessage,
 } from "../../queuedMessageStore";
 import { threadEnvironment } from "../../state/threads";
-import { useAtomCommand } from "../../state/use-atom-command";
 import {
   DEFAULT_INTERACTION_MODE,
   type ChatMessage,
@@ -271,8 +270,8 @@ export function useConversationSend(input: ConversationSendInput) {
   } = useComposerDraftStore.getState();
   // The command holds its Mate until it answers, even when the person opens another conversation.
   const startThreadTurn = useMateCommand(threadEnvironment.startTurn, { reportFailure: false });
-  const sendCrewCommand = useAtomCommand(crewCommands.command, { reportFailure: false });
-  const uploadThreadFeedback = useAtomCommand(threadEnvironment.uploadFeedback, {
+  const sendCrewCommand = useMateCommand(crewCommands.command, { reportFailure: false });
+  const uploadThreadFeedback = useMateCommand(threadEnvironment.uploadFeedback, {
     reportFailure: false,
   });
   const sendTurnReceipts = useSendTurnReceipts();

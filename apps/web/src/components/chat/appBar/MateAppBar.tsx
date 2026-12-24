@@ -59,7 +59,7 @@ import {
   SurfaceSheetRows,
   type SurfaceAction,
 } from "~/components/RightPanelTabs";
-import { useAtomCommand } from "~/state/use-atom-command";
+import { useMateCommand } from "~/zerops/accountEnvironments";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import { crewCommands } from "~/zerops/crew/crewCommands";
 import { crewOfThread, openCrewTab, openCrewView } from "~/zerops/crew/crewTab";
@@ -238,7 +238,7 @@ function useCrewmatePresses({
   const { snapshot, current } = useCrew(environmentId, crewId);
   const access = useCrewAccess(environmentId, snapshot);
   const tries = useCrewTry(environmentId, crewId, handle);
-  const runCommand = useAtomCommand(crewCommands.command, { reportFailure: false });
+  const runCommand = useMateCommand(crewCommands.command, { reportFailure: false });
   const [clearing, setClearing] = useState(false);
   const clear = async () => {
     setClearing(true);

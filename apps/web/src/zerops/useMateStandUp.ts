@@ -23,9 +23,8 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Atom, AsyncResult } from "effect/reactivity";
 import { useCallback, useMemo, useState } from "react";
-import { useAtomCommand } from "../state/use-atom-command";
 import { zeropsCommands } from "../state/zeropsCommands";
-import { useMateOfEnvironment } from "./accountEnvironments";
+import { useMateCommand, useMateOfEnvironment } from "./accountEnvironments";
 import { useMateSetup, refreshMateSetup } from "./useMateSetup";
 import { zeropsFeeds } from "./feeds";
 
@@ -173,7 +172,7 @@ export function useMateStandUp(input: {
   const sendFailed = failed && setup?.standupFailure === "send_failed";
   const actions = useAtomValue(mateActionsForEnvironmentAtom(environmentId ?? ""));
   const retrying = actions.some((action) => action.action === "standUpRetry" && action.pending);
-  const sendAgain = useAtomCommand(zeropsCommands.standUpRetry, "stand-up retry");
+  const sendAgain = useMateCommand(zeropsCommands.standUpRetry, "stand-up retry");
   const retry = useCallback(async () => {
     if (retrying) return null;
     if (environmentId === null || origin === undefined || orgId === undefined) return "unreachable";
@@ -192,7 +191,7 @@ export function useMateStandUp(input: {
     standUp?.handedOver ?? null,
     handedOver?.for === failureKey ? handedOver.is : undefined,
   );
-  const sendVerdict = useAtomCommand(zeropsCommands.standUpHandOver, "stand-up verdict to agent");
+  const sendVerdict = useMateCommand(zeropsCommands.standUpHandOver, "stand-up verdict to agent");
   const handOver = useCallback(() => {
     if (environmentId === null || handOverAnswerNow?.kind === "sending") return;
     setHandedOver({ for: failureKey, is: { kind: "sending" } });

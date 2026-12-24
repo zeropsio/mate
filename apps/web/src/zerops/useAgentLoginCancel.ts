@@ -14,12 +14,12 @@ import type { EnvironmentId, ZeropsAgentId } from "@t3tools/contracts";
 import { useCallback } from "react";
 
 import { zeropsCommands } from "../state/zeropsCommands";
-import { useAtomCommand } from "../state/use-atom-command";
+import { useMateCommand } from "~/zerops/accountEnvironments";
 
 export function useAgentLoginCancel(
   environmentId: EnvironmentId | null,
 ): (agentId: ZeropsAgentId, loginId?: string) => void {
-  const cancelLogin = useAtomCommand(zeropsCommands.agentLoginCancel, "zerops agent login cancel");
+  const cancelLogin = useMateCommand(zeropsCommands.agentLoginCancel, "zerops agent login cancel");
 
   return useCallback(
     (agentId: ZeropsAgentId, loginId?: string) => {

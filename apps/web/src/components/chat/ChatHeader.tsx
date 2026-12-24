@@ -2,7 +2,7 @@ import { useMateVoice } from "../../zerops/mateVoiceContext";
 import { taskTitle, type ConversationTask } from "../../zerops/automatedMate.logic";
 import { useMateRow } from "~/zerops/useMateRow";
 import { MateLinkMarker } from "../zerops/MateLinkMarker";
-import { useTryMateAgain } from "../../zerops/accountEnvironments";
+import { useMateCommand, useTryMateAgain } from "../../zerops/accountEnvironments";
 import type {
   EnvironmentId,
   EditorId,
@@ -44,7 +44,6 @@ import { useT3ProjectFileScripts } from "~/hooks/useT3ProjectFileScripts";
 import { useThreadActionMenu } from "~/hooks/useThreadActionMenu";
 import { readLocalApi } from "~/localApi";
 import { threadEnvironment } from "../../state/threads";
-import { useAtomCommand } from "../../state/use-atom-command";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { useThreadShell } from "../../state/entities";
 import { useZeropsThreadActivity } from "~/zerops/useZeropsAgentActivity";
@@ -308,7 +307,7 @@ export const ChatHeader = memo(function ChatHeader({
       : mate === undefined
         ? activeThreadTitle
         : (mateActivity?.subject ?? activeThreadTitle);
-  const updateThreadMetadata = useAtomCommand(threadEnvironment.updateMetadata, {
+  const updateThreadMetadata = useMateCommand(threadEnvironment.updateMetadata, {
     reportFailure: false,
   });
   // Inline rename, keyed by thread: navigating away drops an in-progress

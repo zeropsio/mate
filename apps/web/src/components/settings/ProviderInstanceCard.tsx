@@ -59,6 +59,7 @@ import {
 import {
   getProviderVersionAdvisoryPresentation,
   PROVIDER_STATUS_TONE,
+  agentUpdating,
   getProviderSummary,
   getProviderVersionLabel,
 } from "./providerStatus";
@@ -450,6 +451,7 @@ export function ProviderInstanceCard({
   );
   const updateCommand = versionAdvisory?.updateCommand ?? null;
   const hasCompatibilityWarning =
+    !agentUpdating(liveProvider) &&
     compatibility !== undefined &&
     compatibility.status !== "supported" &&
     compatibility.status !== "unknown";

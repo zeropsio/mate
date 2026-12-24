@@ -1,0 +1,102 @@
+import {
+  initialEnvironment,
+  type EnvironmentMachine,
+} from "@t3tools/client-runtime/zerops/environments";
+import { EnvironmentId } from "@t3tools/contracts";
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
+
+import { MATE_HOLD_WAIT_MS, pressOnMate, type PressedMates } from "./matePress";
+
+const ENV = EnvironmentId.make("env-a");
+const KEY = "project-1:service-1";
+
+const fresh = initialEnvironment({ record: ENV });
+const linked = (phase: "connected" | "connecting"): EnvironmentMachine => ({
+  ...fresh,
+  credential: { kind: "held", environmentId: ENV } as EnvironmentMachine["credential"],
+  link: { ...fresh.link, phase } as EnvironmentMachine["link"],
+});
+
+/** The account's Mates as a page has them, and each change of them told. */
+const page = (machine: EnvironmentMachine | null, expected = true) => {
+  const listeners = new Set<() => void>();
+  const state = { machine, expected, held: 0 };
+  const mates: PressedMates = {
+    hold: () => {
+      state.held += 1;
+      return () => {
+        state.held -= 1;
+      };
+    },
+    machines: () => new Map(state.machine === null ? [] : [[KEY, state.machine]]),
+    expected: () => state.expected,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+  const change = (next: Partial<typeof state>) => {
+    Object.assign(state, next);
+    for (const listener of listeners) listener();
+  };
+  return { mates, state, change };
+};
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+// witness: apps/web/src/zerops/matePress.ts | if (wait !== null) await wait; → if (wait !== null) void wait;
+it("A press made before the Mate connects waits for it and goes once, however often it was pressed; breaks: Continue in a page's first seconds answers that the Mate is not connected", async () => {
+  // The page's first moment: HQ has not said its Mates, so none stands for the environment yet.
+  const { mates, state, change } = page(null);
+  const send = vi.fn(() => Promise.resolve("went"));
+  const first = pressOnMate(mates, ENV, "continue", send);
+  const again = pressOnMate(mates, ENV, "continue", send);
+  await vi.advanceTimersByTimeAsync(5_000);
+  change({ machine: linked("connecting") });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(send).not.toHaveBeenCalled();
+  expect(state.held).toBe(1);
+
+  change({ machine: linked("connected") });
+  expect(await Promise.all([first, again])).toEqual(["went", "went"]);
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(state.held).toBe(0);
+  // Once it went, the same press is a new one.
+  await pressOnMate(mates, ENV, "continue", send);
+  expect(send).toHaveBeenCalledTimes(2);
+});
+
+// witness: apps/web/src/zerops/matePress.ts | if (last?.press === press) → if (last !== undefined)
+it("Two different presses that wait both go, in the order they were pressed; breaks: a name put back while the Mate connects stays the one before", async () => {
+  const { mates, change } = page(linked("connecting"));
+  const sent: string[] = [];
+  const press = (name: string) =>
+    pressOnMate(mates, ENV, name, () => Promise.resolve(void sent.push(name)));
+  const all = [press("Ada"), press("Bea"), press("Ada")];
+  change({ machine: linked("connected") });
+  await Promise.all(all);
+  expect(sent).toEqual(["Ada", "Bea", "Ada"]);
+});
+
+// witness: apps/web/src/zerops/matePress.ts | const timer = setTimeout(done, MATE_HOLD_WAIT_MS); → const timer = setTimeout(done, MATE_HOLD_WAIT_MS * 2);
+it("A press on a Mate that never connects goes when its wait ends, and at once where no Mate is expected, so its failure says why; breaks: a press on a Mate that sleeps ends in silence", async () => {
+  const { mates, change } = page(linked("connecting"));
+  const send = vi.fn(() => Promise.resolve("refused"));
+  const press = pressOnMate(mates, ENV, "accept", send);
+  await vi.advanceTimersByTimeAsync(MATE_HOLD_WAIT_MS);
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(await press).toBe("refused");
+
+  change({ machine: null });
+  const early = pressOnMate(mates, ENV, "accept", send);
+  change({ expected: false });
+  expect(await early).toBe("refused");
+  expect(send).toHaveBeenCalledTimes(2);
+});

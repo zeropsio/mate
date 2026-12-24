@@ -13,7 +13,7 @@ import { useCallback } from "react";
 import { create } from "zustand";
 
 import { threadEnvironment } from "~/state/threads";
-import { useAtomCommand } from "~/state/use-atom-command";
+import { useMateCommand } from "~/zerops/accountEnvironments";
 import { type MirrorAskPending, mirrorAnswerSettled } from "./mirrorAsk.logic";
 import { failureWords } from "@t3tools/shared/failureWords";
 
@@ -51,7 +51,7 @@ const connectedTold = new Set<string>();
  * the person's Try again.
  */
 export function useTellMirror(environmentId: EnvironmentId, threadRef: ScopedThreadRef) {
-  const answerMirrorAsk = useAtomCommand(threadEnvironment.answerMirrorAsk, {
+  const answerMirrorAsk = useMateCommand(threadEnvironment.answerMirrorAsk, {
     reportFailure: false,
   });
   return useCallback(

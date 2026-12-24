@@ -16,7 +16,7 @@ import { useCallback, useMemo } from "react";
 
 import { noticeDoor } from "~/lib/notices";
 import { useServerConfigs } from "~/state/entities";
-import { useAtomCommand } from "~/state/use-atom-command";
+import { useMateCommand } from "~/zerops/accountEnvironments";
 import { crewCommands } from "~/zerops/crew/crewCommands";
 import { crewFailureSentence } from "~/zerops/crew/useCrewCommand";
 import { useZeropsAgentAuth } from "~/zerops/useZeropsFeeds";
@@ -56,7 +56,7 @@ export function useCrewOpenLogins(
 export function useCrewContinueOn(
   environmentId: EnvironmentId | null,
 ): (crewId: string, handle: string, login: string) => void {
-  const run = useAtomCommand(crewCommands.command, { reportFailure: false });
+  const run = useMateCommand(crewCommands.command, { reportFailure: false });
   return useCallback(
     (crewId, handle, login) => {
       if (environmentId === null) return;

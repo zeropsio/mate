@@ -41,21 +41,22 @@ import {
   makePersonComputerPictureCommand,
 } from "@t3tools/client-runtime/data";
 import type { EnvironmentRegistry } from "@t3tools/client-runtime/connection";
+import { mateCommand } from "@t3tools/client-runtime/state/runtime";
 import { Atom } from "effect/reactivity";
 
 export function createZeropsCommandAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,
 ) {
-  const standUpRetry = mateSetupRetryCommand(runtime);
+  const standUpRetry = mateCommand(mateSetupRetryCommand(runtime));
   // The same retry handing zcp's failed verdict to an agent: its outcome is the Mate's answer,
   // not the setup document's stand-up step, which stays failed.
-  const standUpHandOver = mateActionCommand(runtime, "standUpRetry");
+  const standUpHandOver = mateCommand(mateActionCommand(runtime, "standUpRetry"));
   const agentAuthCheck = mateAuthCheckCommand(runtime);
-  const agentLoginStart = mateActionCommand(runtime, "agentLoginStart");
+  const agentLoginStart = mateCommand(mateActionCommand(runtime, "agentLoginStart"));
 
-  const agentLoginCancel = mateActionCommand(runtime, "agentLoginCancel");
+  const agentLoginCancel = mateCommand(mateActionCommand(runtime, "agentLoginCancel"));
 
-  const agentLoginSubmitCode = mateActionCommand(runtime, "agentLoginSubmitCode");
+  const agentLoginSubmitCode = mateCommand(mateActionCommand(runtime, "agentLoginSubmitCode"));
 
   const agentSignOut = mateActionCommand(runtime, "agentSignOut");
 

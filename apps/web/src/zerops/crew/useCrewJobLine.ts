@@ -15,6 +15,7 @@ import { crewJobFile } from "@t3tools/shared/crewHome";
 import { useCallback } from "react";
 
 import { useAtomCommand } from "../../state/use-atom-command";
+import { useMateCommand } from "~/zerops/accountEnvironments";
 import { crewCommands } from "./crewCommands";
 import { crewJobWithLine } from "./crewHome";
 import { crewFailureSentence } from "./useCrewCommand";
@@ -35,8 +36,8 @@ const failureOf = (
 
 export function useCrewJobLine(environmentId: EnvironmentId): CrewJobLineSave {
   const runFilesGet = useAtomCommand(crewCommands.filesGet, "zerops crew files get");
-  const runFilesPut = useAtomCommand(crewCommands.filesPut, "zerops crew files put");
-  const runCommand = useAtomCommand(crewCommands.command, "zerops crew command");
+  const runFilesPut = useMateCommand(crewCommands.filesPut, "zerops crew files put");
+  const runCommand = useMateCommand(crewCommands.command, "zerops crew command");
   const runsPresses = useMateRunsCrewPresses(environmentId);
   return useCallback(
     async (crewId, handle, line) => {

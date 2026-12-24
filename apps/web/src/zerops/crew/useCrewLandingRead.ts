@@ -1,7 +1,7 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useEffect } from "react";
 
-import { useAtomCommand } from "../../state/use-atom-command";
+import { useMateCommand } from "~/zerops/accountEnvironments";
 import { crewCommands } from "./crewCommands";
 
 /**
@@ -15,7 +15,7 @@ export function useCrewLandingRead(
   crewId: string | undefined,
   refusal: string | null,
 ): void {
-  const send = useAtomCommand(crewCommands.command, { reportFailure: false });
+  const send = useMateCommand(crewCommands.command, { reportFailure: false });
   useEffect(() => {
     if (environmentId === null || crewId === undefined || refusal === null) return;
     void send({ environmentId, input: { _tag: "landing", crewId } });

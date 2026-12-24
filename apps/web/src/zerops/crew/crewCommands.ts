@@ -1,7 +1,7 @@
 /** Crew presses dispatch intents; file editors share the account's sampled crew-home read. */
 import { mateActionCommand, mateFeedAtom, readMateFeed } from "@t3tools/client-runtime/data";
 import type { EnvironmentRegistry } from "@t3tools/client-runtime/connection";
-import { createRuntimeCommand } from "@t3tools/client-runtime/state/runtime";
+import { createRuntimeCommand, mateCommand } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { connectionAtomRuntime } from "~/connection/runtime";
@@ -16,7 +16,7 @@ export const crewFilesAtom = Atom.family((environmentId: EnvironmentId) =>
 const crewInputOf = (crewId: string): Record<string, string> => (crewId === "" ? {} : { crewId });
 function createCrewCommandAtoms<R, E>(runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>) {
   return {
-    command: mateActionCommand(runtime, "crewCommand"),
+    command: mateCommand(mateActionCommand(runtime, "crewCommand")),
     filesGet: createRuntimeCommand(runtime, {
       label: "mate:crew:files:get",
       execute: (
@@ -29,7 +29,7 @@ function createCrewCommandAtoms<R, E>(runtime: Atom.AtomRuntime<EnvironmentRegis
           input: { crewId: target.crewId },
         }),
     }),
-    filesPut: mateActionCommand(runtime, "crewFilesPut"),
+    filesPut: mateCommand(mateActionCommand(runtime, "crewFilesPut")),
     /** One crew's snapshot, read through its feed at a press: which Board task it holds, and how. */
     snapshot: createRuntimeCommand(runtime, {
       label: "mate:crew:snapshot",
