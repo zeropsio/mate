@@ -242,6 +242,8 @@ export function StartAsk({
 }) {
   const { rows, reason, mainSuggested, work, places } = choices;
   const single = rows.length === 1;
+  // Where its choices stand today is said while it asks; a settled card says only its answer.
+  const open = standing.kind === "open";
   const answered =
     standing.kind === "answered" ? startAskAnswered(ask, standing.answer) : undefined;
   const state: AskState =
@@ -285,8 +287,8 @@ export function StartAsk({
       footer={state.kind === "waiting" ? null : <AskFooter state={state} />}
       kind="start"
       label="Starting point"
-      line={places === undefined ? situation(choices) : placeSituation(places)}
-      note={places === undefined ? leftWords(choices) : placeLeftWords(places)}
+      line={!open ? undefined : places === undefined ? situation(choices) : placeSituation(places)}
+      note={!open ? undefined : places === undefined ? leftWords(choices) : placeLeftWords(places)}
       notNowLabel={NOT_NEEDED}
       onNotNow={state.kind === "waiting" || state.kind === "working" ? notNow?.onPress : undefined}
       state={state.kind}
@@ -301,7 +303,7 @@ export function StartAsk({
       }
       where={null}
     >
-      {standing.kind !== "open" ? null : places !== undefined ? (
+      {!open ? null : places !== undefined ? (
         <>
           <ul className="grid min-w-0 gap-1.5">
             {places.rows.map((row) => {

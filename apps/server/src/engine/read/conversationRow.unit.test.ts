@@ -474,6 +474,35 @@ it("RS12: A last run that failed or crashed reads failed with its reason, and a 
   }
 });
 
+// witness: apps/server/src/engine/read/conversationRow.ts | message.id === by.messageId → message.id !== by.messageId
+it("RS-REPAIRED: A conversation whose last run, opened by HQ's notice, broke off reads failed until that notice settled, then idle; a failed run of anything asked after it still reads failed; breaks: a Mate reads Work stopped over a clash that was repaired", () => {
+  const failed = {
+    kind: "failed",
+    reason: "Your subscription does not allow this.",
+    next: null,
+  } as const;
+  const by = { kind: "mate", messageId: "notice-1", ownerUserId: "ana" } as const;
+  const notice = {
+    id: "notice-1",
+    kind: "notice",
+    about: {
+      appId: "app",
+      repo: "web",
+      number: 5,
+      branch: "lending",
+      head: "a".repeat(40),
+      conflict: { version: 1, paths: ["page.ts"] },
+    },
+  } as const satisfies MateMessageItem;
+  const asked = (mateMessage: MateMessageItem) => ({ text: "…", at: 300, mateMessage });
+  const broke = { ...ended(2, failed), principal: by };
+  const reads = { kind: "failed", errorLine: failed.reason };
+  const settled = { ...notice, settled: "obsolete" } as const;
+  expect(stateOf({ lastEnded: broke, latestAsk: asked(notice) })).toEqual(reads);
+  expect(stateOf({ lastEnded: broke, latestAsk: asked(settled) })).toEqual({ kind: "idle" });
+  expect(stateOf({ lastEnded: ended(3, failed), latestAsk: asked(settled) })).toEqual(reads);
+});
+
 // witness: apps/server/src/engine/read/conversationRow.ts | const stopping = view.stopping === true ? { stopping: true as const } : {}; → const stopping = active !== null && view.stopping === true ? { stopping: true as const } : {};
 it("RS13: A person's Stop in force says stopping on the working row, of its run or of the helpers its turn left, and a Stop with nothing left to end reads idle", () => {
   const rows: ReadonlyArray<[string, Partial<ConversationView>, unknown]> = [

@@ -20,7 +20,10 @@
  * - **Settled:** a conflict notice reads its Accepted version's current standing from HQ before
  *   delivery and when standing or its conversation moves while its run is queued. If the notice
  *   no longer applies, delivery records a closed item without a run, or Stop settles the queued
- *   run's item in place. If HQ cannot say, the message waits or keeps its place in the queue.
+ *   run's item in place. If HQ cannot say, the message waits or keeps its place in the queue. A
+ *   notice whose run broke off is read again as it ends and whenever standing moves: once its
+ *   change no longer needs it (repaired without it, merged, closed), its item is settled too, and
+ *   the conversation no longer reads as failed.
  * - **Admitted for the owner:** the run is for the principal `mate`, with the owner HQ named when
  *   the Mate took the message. `ZeropsTurnAdmission.admitRun` answers it (`admissionVerdict`'s
  *   table): it runs, waits or ends. A wait is said once in the log and asked again only once what
@@ -61,6 +64,7 @@ import {
   type MateMessage,
   type MateMessageEnd,
   type MateMessageFrom,
+  type MateMessageItem,
   type MateMessageNotAdmittedReason,
   type Principal,
   type RunEnd,
@@ -80,10 +84,16 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../../config.ts";
-import { type ConversationView, MateEngine } from "../../engine/MateEngine.ts";
+import {
+  brokeOffLine,
+  type ConversationView,
+  lastEndedNotice,
+  MateEngine,
+} from "../../engine/MateEngine.ts";
 import { ProjectionSnapshotQuery } from "../../orchestration/Services/ProjectionSnapshotQuery.ts";
 import { ProviderInstances } from "../../spi/providerInstances.ts";
 import { mateMessageAgent } from "../admission/mateMessageAgent.ts";
@@ -252,7 +262,7 @@ type MessageRun = NonNullable<Effect.Success<ReturnType<MateEngine["Service"]["r
 type AskAdmission = (instanceId: string) => Effect.Effect<MessageAnswer>;
 /** What HQ's standing leaves of a message: a run, a wait, or the item of a settled change notice. */
 type ReadNoticeDelivery = (
-  message: MateMessage,
+  message: MateMessage | MateMessageItem,
 ) => Effect.Effect<ReturnType<typeof conflictNoticeDelivery>>;
 
 /** A change's notice only owns its own queued run. The actor guards the Stop at commit. */
@@ -284,9 +294,34 @@ export const stopSettledNotice = Effect.fnUntraced(function* (
   return result._tag === "Accepted";
 });
 
+/** Settles the notice whose run a conversation broke off on, once HQ says its change needs it no more. */
+export const settleBrokenNotice = Effect.fnUntraced(function* (
+  view: Pick<ConversationView, "conversationId" | "lastEnded" | "latestAsk">,
+  read: ReadNoticeDelivery,
+  deliver: MateEngine["Service"]["deliver"],
+) {
+  const notice = lastEndedNotice(view);
+  if (
+    view.lastEnded === null ||
+    notice === undefined ||
+    notice.settled !== undefined ||
+    brokeOffLine(view.lastEnded.end) === null
+  )
+    return false;
+  const verdict = yield* read(notice);
+  if (typeof verdict === "string") return false;
+  const result = yield* deliver(
+    view.conversationId,
+    { _tag: "RecordSettledNotice", item: verdict, runId: view.lastEnded.id },
+    CommandId.make(`mate-message-repaired:${notice.id}`),
+    view.lastEnded.principal,
+  );
+  return result._tag === "Accepted";
+});
+
 /** The messages' worker, as the link drives it. */
 export interface MessageWork {
-  /** A move of the Mate's changes (a merge, a change's end, a welcome) can resolve a change's notice waiting for standing or its queued run. */
+  /** A move of the Mate's changes (a build queued, a merge, a change's end, a welcome) can resolve a change's notice waiting for standing, its queued run, or the one a conversation broke off on. */
   readonly standingChanged: Effect.Effect<void>;
   /** Whether the link is up: HQ's standing of a change's notice is asked only then. */
   readonly linkUp: (up: Effect.Effect<boolean>) => Effect.Effect<void>;
@@ -321,6 +356,8 @@ export const makeMessageWork = Effect.gen(function* () {
   const readNoticeChange = yield* makeNoticeChangeRead;
   const hqState = yield* ZeropsMateState;
   let linkUp = Effect.succeed(false);
+  /** Asks for the notices conversations broke off on to be read again; asks while one waits are one. */
+  const brokenAsks = yield* Queue.sliding<void>(1);
   const deliveryOf: ReadNoticeDelivery = Effect.fnUntraced(function* (message) {
     const conflict = conflictOf(message);
     const refusal = refusalOf(message);
@@ -898,6 +935,8 @@ export const makeMessageWork = Effect.gen(function* () {
         null,
         goesOn ? (yield* Clock.currentTimeMillis) + FOLLOW_UP_WATCH_MS : undefined,
       );
+      // Its change may have been repaired while the run was on its way to failing.
+      if (messageClass(record.message) !== "peer") yield* Queue.offer(brokenAsks, undefined);
     }).pipe(
       Effect.catchTags({
         ViewUnreadable: () => Effect.void,
@@ -1114,6 +1153,24 @@ export const makeMessageWork = Effect.gen(function* () {
     ),
   );
 
+  // Its own fiber: its reads of HQ hold up neither the link nor the messages.
+  yield* Effect.forkScoped(
+    Stream.runForEach(Stream.fromQueue(brokenAsks), () =>
+      Effect.gen(function* () {
+        const { views } = yield* engine.conversations;
+        yield* Effect.forEach(
+          views,
+          (view) =>
+            settleBrokenNotice(view, deliveryOf, engine.deliver).pipe(
+              // Asked again at the next move of standing.
+              Effect.catchTags({ DeliveryUnrecorded: () => Effect.succeed(false) }),
+            ),
+          { discard: true },
+        );
+      }),
+    ),
+  );
+
   // The same reads and the same gate a message taken now meets (`start`), for one no ledger holds.
   const answersMates = Effect.gen(function* () {
     if (yield* automation.automated) return false;
@@ -1156,7 +1213,7 @@ export const makeMessageWork = Effect.gen(function* () {
 
   return {
     answersMates,
-    standingChanged: stir({ kind: "standing" }),
+    standingChanged: Effect.andThen(stir({ kind: "standing" }), Queue.offer(brokenAsks, undefined)),
     linkUp: (up) =>
       Effect.sync(() => {
         linkUp = up;

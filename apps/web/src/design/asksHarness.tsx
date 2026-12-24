@@ -1715,7 +1715,13 @@ function Harness() {
               mateName="Wren"
               notNow={{ sending: false, onPress: () => undefined }}
               onAnswer={() => undefined}
-              standing={params.get("standing") === "notNow" ? { kind: "notNow" } : { kind: "open" }}
+              standing={
+                params.get("standing") === "notNow"
+                  ? { kind: "notNow" }
+                  : params.get("standing") === "answered"
+                    ? { kind: "answered", answer: "main" }
+                    : { kind: "open" }
+              }
             />
           </div>
         </div>

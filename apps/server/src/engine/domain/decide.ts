@@ -89,6 +89,26 @@ const settledNoticeBody = (
     delivery: { state: "delivered", at: b.now },
   }) as const;
 
+/** Settles in place the item of the notice that opened `run`; refused for a run of anything else. */
+const settleRunNotice = (
+  b: StepBuilder,
+  run: StepBuilder["state"]["runs"][string],
+  item: MateSettledNoticeItem,
+) => {
+  if (
+    run.trigger.kind !== "person" ||
+    run.personBody?.from.kind !== "mate" ||
+    run.personBody.from.message.id !== item.id
+  )
+    throw new Rejected("unknown-run");
+  b.emit({
+    _tag: "ItemUpdated",
+    runId: run.id,
+    itemId: run.trigger.itemId,
+    body: settledNoticeBody(b, item, run.personBody.sendId),
+  });
+};
+
 const handle = (b: StepBuilder, command: Command): void => {
   switch (command._tag) {
     case "Send":
@@ -100,18 +120,7 @@ const handle = (b: StepBuilder, command: Command): void => {
         const run = b.state.runs[command.runId];
         // HQ's read can finish after the queue moved. Only the actor can apply this Stop safely.
         if (run?.state !== "queued") throw new Rejected("run-not-running");
-        if (
-          run.trigger.kind !== "person" ||
-          run.personBody?.from.kind !== "mate" ||
-          run.personBody.from.message.id !== command.settledNotice.id
-        )
-          throw new Rejected("unknown-run");
-        b.emit({
-          _tag: "ItemUpdated",
-          runId: run.id,
-          itemId: run.trigger.itemId,
-          body: settledNoticeBody(b, command.settledNotice, run.personBody.sendId),
-        });
+        settleRunNotice(b, run, command.settledNotice);
       }
       return stop(
         b,
@@ -209,6 +218,11 @@ const handle = (b: StepBuilder, command: Command): void => {
         b.emit({ _tag: "MateAnswerHeard", messageId: command.messageId });
       return;
     case "RecordSettledNotice":
+      if (command.runId !== undefined) {
+        const run = b.state.runs[command.runId];
+        if (run?.state !== "ended") throw new Rejected("unknown-run");
+        return settleRunNotice(b, run, command.item);
+      }
       if (b.state.archived) throw new Rejected("archived");
       return recordLoose(b, settledNoticeBody(b, command.item), {
         kind: "person",

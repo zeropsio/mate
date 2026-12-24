@@ -96,6 +96,17 @@ export const brokeOffLine = (end: RunEnd | null): string | null => {
   }
 };
 
+/** HQ's notice whose run ended last, while nothing was asked after it; none for any other run. */
+export const lastEndedNotice = (
+  view: Pick<ConversationView, "lastEnded" | "latestAsk">,
+): Extract<MateMessageItem, { kind: "notice" }> | undefined => {
+  const by = view.lastEnded?.principal;
+  const message = view.latestAsk?.mateMessage;
+  return by?.kind === "mate" && message?.kind === "notice" && message.id === by.messageId
+    ? message
+    : undefined;
+};
+
 /** What a request asks, in a row's words: its question, never the reason it is asked for. */
 const askWords = (request: ViewRequest): string | null => rowText(askQuestion(request.ask));
 
@@ -239,7 +250,10 @@ export const rowStateOf = (view: ConversationView): ConversationRowState => {
       ...aboutOf(view),
     };
   }
-  const brokeOff = brokeOffLine(view.lastEnded?.end ?? null);
+  // A notice's run that broke off, whose change was repaired, merged or closed since, left nothing
+  // to do: its settled item says how the change ended.
+  const brokeOff =
+    lastEndedNotice(view)?.settled === undefined ? brokeOffLine(view.lastEnded?.end ?? null) : null;
   if (brokeOff !== null) return { kind: "failed", errorLine: rowText(brokeOff) ?? "…" };
   return { kind: "idle" };
 };

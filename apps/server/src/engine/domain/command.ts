@@ -530,10 +530,14 @@ export type Command =
    * left as it is.
    */
   | { readonly _tag: "ValueHeldTold"; readonly requestId: RequestId }
-  /** Records a settled conflict notice as a conversation item without a run. */
+  /**
+   * Records a settled change notice as a conversation item without a run; with `runId`, the run
+   * the notice opened, already ended, whose own item it settles in place.
+   */
   | {
       readonly _tag: "RecordSettledNotice";
       readonly item: MateSettledNoticeItem;
+      readonly runId?: RunId;
     }
   /**
    * The Zerops side's: the note that went back as the answer to another Mate's message, and that

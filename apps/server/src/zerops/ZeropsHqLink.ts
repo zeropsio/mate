@@ -1268,7 +1268,11 @@ export const makeZeropsHqLink = (
             return (
               options.mateState?.build({ id: frame.id, delivery: frame.delivery }) ??
               Effect.succeed(true)
-            ).pipe(Effect.flatMap((named) => (named ? ackDelivery(frame.delivery) : Effect.void)));
+            ).pipe(
+              // A repaired version is built: the notice of what it repaired may be settled.
+              Effect.tap(() => messages?.standingChanged ?? Effect.void),
+              Effect.flatMap((named) => (named ? ackDelivery(frame.delivery) : Effect.void)),
+            );
           case "merged":
             // Named in the file first: what moved is HQ's to answer, which zcp, woken by the new
             // id, asks, and so does a conflict notice; one the file could not name is told again.

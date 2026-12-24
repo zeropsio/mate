@@ -21,12 +21,17 @@ import {
   turn,
 } from "../../engine/testing/fixtures.ts";
 import { makeRecords } from "../../engine/wire/records.ts";
-import { stopSettledNotice } from "../work/MessageWork.ts";
+import { Conversations } from "../../engine/Conversations.ts";
+import { readConversationView } from "../../engine/read/conversationView.ts";
+import { conversationRowOf } from "../../engine/read/conversationRow.ts";
+import { settleBrokenNotice, stopSettledNotice } from "../work/MessageWork.ts";
 import {
   checkNoticeDelivery,
   conflictNoticeDelivery,
   refusalNoticeDelivery,
 } from "./conflictNotice.ts";
+
+const revision = { environmentId: "env-1", epoch: 1 };
 
 const notice = {
   id: "notice-11",
@@ -305,6 +310,78 @@ it.effect(
           }
         }
       }
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
+// witness: apps/server/src/zerops/work/MessageWork.ts | item: verdict, runId: view.lastEnded.id } → item: verdict }
+it.effect(
+  "TA-REPAIRED: A conversation that broke off on a clash notice reads failed while HQ still says the clash or says nothing, and idle once it is repaired, its one notice settled in place; breaks: a Mate reads Work stopped over a clash that was repaired without it",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* makeEngineStore();
+      const place = ConversationId.make("broken");
+      const by = { kind: "mate", messageId: notice.id, ownerUserId: "author" } as const;
+      yield* drive(store, initialState(place), [
+        envelope(
+          {
+            _tag: "Send",
+            text: notice.words,
+            from: { kind: "mate", message: mateMessageItemOf(notice) },
+          },
+          { id: `mate-message:${notice.id}`, by, conversation: place },
+        ),
+        ...[
+          prepared(1, place),
+          opened(1, place),
+          sent(1, place),
+          signal({
+            kind: "turn-ended",
+            turn: turn(1, place),
+            outcome: { kind: "failed", class: "permission", words: "No subscription." },
+            source: "agent",
+          }),
+        ].map((command) => envelope(command, { conversation: place })),
+      ]);
+      const deliver: MateEngineService["deliver"] = (target, command, id, principal) =>
+        Effect.gen(function* () {
+          const { last } = yield* drive(store, yield* store.load(target), [
+            envelope(command, { id, by: principal, conversation: target }),
+          ]);
+          return last!.result;
+        }).pipe(Effect.orDie);
+      const { appId, number, conflict } = notice.about;
+      const at = (version: number) => ({
+        appId,
+        number,
+        acceptedVersion: { number: version },
+        standing: { draft: null, change: { kind: "conflict" as const } },
+      });
+      const readView = readConversationView(place).pipe(
+        Effect.provideService(Conversations, { state: store.load } as never),
+      );
+      const look = (branch: Parameters<typeof conflictNoticeDelivery>[2]) =>
+        Effect.gen(function* () {
+          const view = (yield* readView)!;
+          const settled = yield* settleBrokenNotice(
+            view,
+            (message) =>
+              Effect.succeed(conflictNoticeDelivery(message.id, notice.about, branch, undefined)),
+            deliver,
+          );
+          const after = (yield* readView)!;
+          return { settled, state: conversationRowOf(after, revision).state.kind };
+        });
+      expect(yield* look(undefined)).toEqual({ settled: false, state: "failed" });
+      expect(yield* look(at(conflict.version))).toEqual({ settled: false, state: "failed" });
+      expect(yield* look(at(conflict.version + 1))).toEqual({ settled: true, state: "idle" });
+      expect(yield* look(at(conflict.version + 1))).toEqual({ settled: false, state: "idle" });
+      const records = yield* makeRecords;
+      const read = yield* records.windowsOf(place, [r(1, place)]);
+      expect(
+        read([r(1, place)], { oldestOrdinal: 1, earlier: false }).items.filter(
+          (item) => item.kind === "person",
+        ),
+      ).toMatchObject([{ from: { message: { id: notice.id, settled: "obsolete" } } }]);
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 

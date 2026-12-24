@@ -1,7 +1,28 @@
 import { expect, it } from "@effect/vitest";
-import type { MateMessage } from "@t3tools/contracts";
+import type { MateMessage, MateMessageItem } from "@t3tools/contracts";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as Option from "effect/Option";
+import * as Stream from "effect/Stream";
 
-import { toldOf } from "./MessageWork.ts";
+import * as ServerConfig from "../../config.ts";
+import { MateEngine } from "../../engine/MateEngine.ts";
+import { ProjectionSnapshotQuery } from "../../orchestration/Services/ProjectionSnapshotQuery.ts";
+import { ProviderInstances } from "../../spi/providerInstances.ts";
+import { ZeropsAgentAuth } from "../ZeropsAgentAuth.ts";
+import { ZeropsAgentLogin } from "../ZeropsAgentLogin.ts";
+import { ZeropsAutomation } from "../ZeropsAutomation.ts";
+import { ZeropsLogins } from "../ZeropsLogins.ts";
+import { snapshotOnlyReader, ZeropsMateKey } from "../ZeropsMateKey.ts";
+import { ZeropsMateOwner } from "../ZeropsMateOwner.ts";
+import { ZeropsMateState } from "../ZeropsMateState.ts";
+import { ZeropsProjectSigners } from "../ZeropsProjectSigners.ts";
+import { ZeropsStandUpReceipt } from "../ZeropsStandUpReceipt.ts";
+import { ZeropsTurnAdmission } from "../ZeropsTurnAdmission.ts";
+import { makeMessageWork, toldOf } from "./MessageWork.ts";
 
 const message = (kind: "ask" | "answer" | "follow-up") =>
   ({
@@ -51,3 +72,84 @@ it("WM-ASKER-OWNER: An ask is another Mate of the owner's only where HQ names th
     "a Mate another person owned when it sent this (Zerops user u-bob), sends you this message:",
   );
 });
+
+// witness: apps/server/src/zerops/work/MessageWork.ts | standingChanged: Effect.andThen(stir({ kind: "standing" }), Queue.offer(brokenAsks, undefined)), → standingChanged: stir({ kind: "standing" }),
+it.live(
+  "WM-REPAIRED: A move of the changes settles the notice a conversation broke off on, though the message itself ended long before; breaks: a Mate reads Work stopped until a person writes to it",
+  () =>
+    Effect.gen(function* () {
+      const settled = yield* Deferred.make<unknown>();
+      const notice = {
+        id: "notice-1",
+        kind: "notice",
+        about: {
+          appId: "app",
+          repo: "web",
+          number: 5,
+          branch: "lending",
+          head: "a".repeat(40),
+          conflict: { version: 1, paths: ["page.ts"] },
+        },
+      } satisfies MateMessageItem;
+      const view = {
+        conversationId: "chat",
+        latestAsk: { text: "…", at: 1, mateMessage: notice },
+        lastEnded: {
+          id: "run-1",
+          principal: { kind: "mate", messageId: notice.id, ownerUserId: OWNER },
+          end: { kind: "failed", reason: "No subscription.", next: null },
+        },
+      };
+      const door = {
+        state: () => Effect.succeed({ headSeq: 0, messages: {}, followUps: {} }),
+        subscribe: () => Stream.never,
+      };
+      const engine = {
+        owner: () => Option.some(door),
+        changes: Stream.never,
+        conversations: Effect.succeed({ views: [view], unread: [], complete: true }),
+        deliver: (conversationId: string, command: unknown) =>
+          Effect.as(Deferred.succeed(settled, { conversationId, command }), { _tag: "Accepted" }),
+      };
+      // HQ holds no open change on the branch, and names #5 merged.
+      const http = HttpClient.make((request) =>
+        Effect.succeed(HttpClientResponse.fromWeb(request, Response.json({ change: null }))),
+      );
+      const merged = { appId: "app", changes: [{ number: 5, state: "merged" }] };
+      const changes = { changes: Stream.never };
+      const work = yield* makeMessageWork.pipe(
+        Effect.provideService(MateEngine, engine as never),
+        Effect.provideService(HttpClient.HttpClient, http),
+        Effect.provideService(ZeropsMateKey, snapshotOnlyReader("key")),
+        Effect.provideService(ZeropsMateState, { current: Effect.succeed(merged) } as never),
+        Effect.provideService(ServerConfig.ServerConfig, {
+          cwd: "/",
+          zerops: { hqOrigin: "https://hq.test" },
+        } as never),
+        Effect.provideService(SecureRandom.SecureRandom, {} as never),
+        Effect.provideService(ZeropsMateOwner, changes as never),
+        Effect.provideService(ZeropsAutomation, {} as never),
+        Effect.provideService(ZeropsTurnAdmission, {} as never),
+        Effect.provideService(ZeropsProjectSigners, changes as never),
+        Effect.provideService(ZeropsAgentLogin, changes as never),
+        Effect.provideService(ZeropsAgentAuth, changes as never),
+        Effect.provideService(ZeropsLogins, changes as never),
+        Effect.provideService(ProviderInstances, { snapshots: Stream.never } as never),
+        Effect.provideService(ProjectionSnapshotQuery, {
+          getActiveProjectByWorkspaceRoot: () => Effect.succeed(Option.none()),
+        } as never),
+        Effect.provideService(ZeropsStandUpReceipt, { await: Effect.never } as never),
+      );
+      yield* work.linkUp(Effect.succeed(true));
+      yield* work.standingChanged;
+      const told = yield* Deferred.await(settled).pipe(Effect.timeoutOption("3 seconds"));
+      expect(Option.getOrNull(told)).toMatchObject({
+        conversationId: "chat",
+        command: {
+          _tag: "RecordSettledNotice",
+          runId: "run-1",
+          item: { id: notice.id, settled: "merged" },
+        },
+      });
+    }).pipe(Effect.scoped),
+);

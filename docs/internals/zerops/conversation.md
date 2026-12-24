@@ -236,7 +236,13 @@ where a test sentence names that row, and updates the row in the same commit.
   without having seen the second. _Held by:_ engine tests
 - Every ask stays its own row after its turn's answer, in the order asked, open or settled; its card
   says what became of it. _Why:_ Answering a Board, vault or origin ask made it jump and change its
-  look. _Held by:_ ask tests
+  look. A settled "Where should this go?" says its question and its answer, never where its choices
+  stand now. _Why:_ Answered hours before, it told that #42 had merged and read as asking still.
+  _Held by:_ ask tests, AK-SETTLED-QUIET
+- A conversation whose last turn was HQ's notice of a change and broke off says so only while the
+  change needs the Mate: repaired without it, merged or closed, the notice is settled and the row is
+  idle. _Why:_ A Mate read "Work stopped" over a clash that zcp had repaired. _Held by:_ RS-REPAIRED,
+  TA-REPAIRED, WM-REPAIRED
 - A Board task is one card in its conversation: its proposal's once taken there. A board ask draws
   as a card that puts the work on the Board, and its answer keeps the task it put. A task put as
   written keeps a trace card after the item it was put at, never placed by a clock; one an older
