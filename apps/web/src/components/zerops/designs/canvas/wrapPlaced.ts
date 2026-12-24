@@ -11,6 +11,7 @@ import type { NodeLook } from "../frame/protocol";
 import { unionOf } from "./geometry";
 
 const px = (value: number) => `${String(Math.round(value * 10) / 10)}px`;
+const pxUp = (value: number) => `${String(Math.ceil(value * 10 - 0.001) / 10)}px`;
 
 const isFree = (look: NodeLook) => look.position === "absolute" || look.position === "fixed";
 
@@ -87,7 +88,8 @@ export function wrapEdits(
         position: "absolute",
         left: px(left),
         top: px(top),
-        ...(inside === "flow" ? {} : { width: px(around.width), height: px(around.height) }),
+        // Never a hair less than what it holds: words a tenth too narrow break.
+        ...(inside === "flow" ? {} : { width: pxUp(around.width), height: pxUp(around.height) }),
       },
     },
   ];

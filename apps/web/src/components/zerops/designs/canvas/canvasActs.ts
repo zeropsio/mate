@@ -15,7 +15,7 @@ import {
   versionOfFile,
   withCompanions,
 } from "@t3tools/shared/design/format";
-import type { Box, NodeId, Point, ScreenEdit } from "@t3tools/shared/design/model";
+import type { Box, NodeId, Point, ScreenEdit, ScreenTree } from "@t3tools/shared/design/model";
 import { applyEdit } from "@t3tools/shared/design/edit";
 import { THEME_FILE } from "@t3tools/shared/design/format";
 import { partFileOf, partNameOf, partWords, readPart } from "@t3tools/shared/design/parts";
@@ -724,22 +724,26 @@ async function addFlexLayout(store: DesignSessionStore) {
   if (only && only.children.length > 0) {
     const [look, ...inside] = await looksOf(store, nodes.screen, [only.id, ...only.children]);
     const flex = look?.style.display?.includes("flex");
-    if (flex) {
-      store.getState().edit(nodes.screen, {
-        kind: "style",
-        nodes: nodes.nodes,
-        set: { display: null, "flex-direction": null, gap: null },
-      });
+    if (flex && look) {
+      store.getState().edit(nodes.screen, layoutRemoved(look, inside, tree!));
       return;
     }
-    // What lies in it pinned where it was joins the flow, as Figma's auto layout takes it in.
+    // What lies in it pinned where it was joins the flow, as Figma's auto layout takes it in, and
+    // the frame is as large as the layout makes it (its size was only the box around them).
     const free = inside.filter(isFree);
     const lie = lieOf(inside.map((each) => each.box));
     store.getState().edit(nodes.screen, [
       {
         kind: "style",
         nodes: nodes.nodes,
-        set: { display: "flex", "flex-direction": lie.direction, gap: px(lie.gap) },
+        set: {
+          display: "flex",
+          "flex-direction": lie.direction,
+          gap: px(lie.gap),
+          ...(free.length > 0 && free.length === inside.length
+            ? { width: null, height: null }
+            : {}),
+        },
       },
       ...(free.length === 0
         ? []
@@ -779,6 +783,57 @@ async function addFlexLayout(store: DesignSessionStore) {
       "flow",
     ),
   );
+}
+
+/**
+ * A layout taken away (⇧A on a row or a column): everything stays where it stands, as Figma's
+ * does. The frame keeps its size; what it laid out is placed freely where it lies, a thing of
+ * words as wide as its words (a width written would break them at a hair less), anything else at
+ * its own size.
+ */
+function layoutRemoved(
+  frame: NodeLook,
+  inside: ReadonlyArray<NodeLook>,
+  tree: ScreenTree,
+): ReadonlyArray<ScreenEdit> {
+  const at = {
+    x: frame.box.x + (Number.parseFloat(frame.style["border-left-width"] ?? "") || 0),
+    y: frame.box.y + (Number.parseFloat(frame.style["border-top-width"] ?? "") || 0),
+  };
+  const up = (value: number) => `${String(Math.ceil(value * 10) / 10)}px`;
+  const near = (value: number) => `${String(Math.round(value * 10) / 10)}px`;
+  return [
+    {
+      kind: "style",
+      nodes: [frame.node],
+      set: {
+        display: null,
+        "flex-direction": null,
+        gap: null,
+        width: up(frame.box.width),
+        height: up(frame.box.height),
+        ...(frame.position === "static" ? { position: "relative" } : {}),
+      },
+    },
+    ...inside
+      .filter((look) => !isFree(look))
+      .map((look): ScreenEdit => {
+        const node = tree.nodes.get(look.node);
+        const words = node !== undefined && node.text !== null && node.children.length === 0;
+        return {
+          kind: "style",
+          nodes: [look.node],
+          set: {
+            position: "absolute",
+            left: near(
+              look.box.x - at.x - (Number.parseFloat(look.style["margin-left"] ?? "") || 0),
+            ),
+            top: near(look.box.y - at.y - (Number.parseFloat(look.style["margin-top"] ?? "") || 0)),
+            ...(words ? {} : { width: up(look.box.width), height: up(look.box.height) }),
+          },
+        };
+      }),
+  ];
 }
 
 /**
