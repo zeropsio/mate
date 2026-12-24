@@ -5,6 +5,7 @@ import { Visitor } from "oxc-parser";
 export const fileReadInputs: Readonly<Record<string, ReadonlyArray<string>>> = {
   "apps/desktop/src/latest.test.ts": ["apps/web/public/install-mac.sh"],
   "apps/server/src/attachments/attachments.unit.test.ts": [],
+  "apps/server/src/assets/assetUrl.unit.test.ts": [],
   "apps/server/src/atomicWrite.unit.test.ts": [],
   "apps/server/src/auth/auth.unit.test.ts": [],
   "apps/server/src/engine/pump/claudeSteerTaken.unit.test.ts": [],
