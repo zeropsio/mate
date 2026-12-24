@@ -5,6 +5,8 @@
  * delete. Pure: the values an element had are read by the caller's `valueOf` (the inspector's
  * reading), the rest from the page's own text.
  */
+import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
+
 import { applyEdit, looseRuns } from "./edit.ts";
 import type { NodeId, ScreenEdit, ScreenTree, WordRun } from "./model.ts";
 import type { Id, IdText, Op, Place } from "./ops.ts";
@@ -15,6 +17,42 @@ export interface EditStep {
   readonly seat: string;
   readonly clock: number;
 }
+
+/**
+ * The things a piece of html puts in, each one element, with how many elements it holds below
+ * itself, in document order. Words among them outside any element are a `<span>` each, as an
+ * ungroup makes them (`looseRuns`): no op could carry them bare.
+ */
+const rootsOf = (
+  html: string,
+): ReadonlyArray<{ readonly html: string; readonly inside: number }> => {
+  const fragment = parseFragment(html, { sourceCodeLocationInfo: true });
+  const below = (node: DefaultTreeAdapterTypes.ChildNode): number =>
+    "childNodes" in node
+      ? node.childNodes.reduce(
+          (sum, child) => sum + ("tagName" in child ? 1 + below(child) : below(child)),
+          0,
+        )
+      : 0;
+  const roots: Array<{ html: string; inside: number }> = [];
+  for (const node of fragment.childNodes) {
+    if ("tagName" in node) {
+      const at = node.sourceCodeLocation;
+      roots.push({
+        html: at ? html.slice(at.startOffset, at.endOffset) : html,
+        inside: below(node),
+      });
+    } else if (node.nodeName === "#text") {
+      const text = node as DefaultTreeAdapterTypes.TextNode;
+      if (text.value.trim() === "") continue;
+      // The words as the html spells them (its entities kept), their blanks around left out.
+      const at = text.sourceCodeLocation;
+      const spelled = at ? html.slice(at.startOffset, at.endOffset) : text.value;
+      roots.push({ html: `<span>${spelled.trim()}</span>`, inside: 0 });
+    }
+  }
+  return roots.length === 0 ? [{ html, inside: 0 }] : roots;
+};
 
 /** How many elements a piece holds, itself among them. */
 const sizeOf = (tree: ScreenTree, node: NodeId): number =>
@@ -146,15 +184,19 @@ export function editOps(
         },
       ];
     }
-    case "insert":
-      return [
-        {
-          op: "insert",
-          id: fresh(),
-          html: edit.html,
-          ...gapOf(edit.parent, edit.index, new Set()),
-        },
-      ];
+    case "insert": {
+      // Several things put in at once (a paste of three, a drop of several, html with several
+      // roots) are an insert each, one after the other: an insert is one element, and an undo
+      // takes all of them away, never the first alone.
+      let after: Place | null = null;
+      return rootsOf(edit.html).map(({ html, inside }) => {
+        const id = fresh();
+        made += inside;
+        const place: Place = after ?? gapOf(edit.parent, edit.index, new Set());
+        after = { parent: place.parent, after: id };
+        return { op: "insert" as const, id, html, ...place };
+      });
+    }
     case "remove":
       return edit.nodes.map(deleteOf);
     case "move":

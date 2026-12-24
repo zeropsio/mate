@@ -78,3 +78,35 @@ it("DSG-EDIT-OPS-UNGROUP: An ungroup of a container holding loose words beside i
     applyEdit(card, edit, null)?.text,
   );
 });
+
+// witness: packages/shared/src/design/editOps.ts | after = { parent: place.parent, after: id }; → after = null;
+it("DSG-EDIT-OPS-PASTEMANY: Several things put in at once are an insert each, one after the other, words among them a span each, and put on the page they give what the edit put in; breaks: an undo of a paste of three takes only the first away, or the second and third never stand on another Mate", () => {
+  const edit: ScreenEdit = {
+    kind: "insert",
+    parent: readScreen(page).body,
+    index: 1,
+    html: `<p>A <b>a</b></p>\n<p>B</p>\nand C &amp; D`,
+  };
+  const ops = editOps({ text: page, ids }, edit, step, () => null);
+  expect(ops.map((op) => (op.op === "insert" ? [op.id, op.html] : op.op))).toEqual([
+    ["s:ana:7:0", "<p>A <b>a</b></p>"],
+    ["s:ana:7:2", "<p>B</p>"],
+    ["s:ana:7:3", "<span>and C &amp; D</span>"],
+  ]);
+  expect(ops.slice(1).map((op) => (op.op === "insert" ? op.after : null))).toEqual([
+    "s:ana:7:0",
+    "s:ana:7:2",
+  ]);
+  const standing = (text: string) => {
+    const tree = readScreen(text);
+    return tree.nodes.get(tree.body)!.children.map((child) => tree.nodes.get(child)!.tag);
+  };
+  expect(standing(applyOps("home.html", page, ids, ops).text)).toEqual([
+    "h1",
+    "p",
+    "p",
+    "span",
+    "p",
+    "p",
+  ]);
+});
