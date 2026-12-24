@@ -40,7 +40,6 @@ import {
 } from "@t3tools/client-runtime/data/projections/project";
 import { Atom } from "effect/reactivity";
 import { rememberOverviewCards } from "~/zerops/overviewCardCount";
-import { writeOverviewCardHeights } from "~/zerops/mateIdentityMemory";
 import { usePlaceLines } from "../system/usePlaceLines";
 import { comingKeyOf } from "~/zerops/projectsInventory";
 import { watchIntersections } from "~/lib/restingIntersections";
@@ -169,6 +168,9 @@ function useCardRowFill() {
   return useMemo(() => ({ filled, report }), [filled, report]);
 }
 
+/** How tall a row's first cards stood, by their element's id. */
+type CardHeights = ReadonlyArray<{ readonly id: string; readonly height: number }>;
+
 /** How many of the row's first cards the next load's stand-ins remember the height of. */
 const REMEMBERED_CARDS = 6;
 
@@ -193,9 +195,12 @@ function scrollingParent(element: HTMLElement): HTMLElement | null {
 export function CardRow({
   children,
   contentsKey,
+  onFilled,
 }: {
   readonly children: ReactNode;
   readonly contentsKey: string;
+  /** Once the row has filled: how tall its first cards stand, by their element's id. */
+  readonly onFilled?: ((heights: CardHeights) => void) | undefined;
 }) {
   const row = useRef<HTMLDivElement>(null);
   const rowFill = useCardRowFill();
@@ -269,15 +274,19 @@ export function CardRow({
   // (`OverviewCardsStandIn`): read after the frame that drew them, where layout is already done.
   useEffect(() => {
     const element = row.current;
-    if (!rowFill.filled || element === null) return;
+    if (!rowFill.filled || element === null || onFilled === undefined) return;
     const frame = requestAnimationFrame(() => {
-      const heights = [...element.querySelectorAll<HTMLElement>(":scope > [id]")]
-        .slice(0, REMEMBERED_CARDS)
-        .map((card) => ({ id: card.id, height: Math.round(card.getBoundingClientRect().height) }));
-      writeOverviewCardHeights(heights);
+      onFilled(
+        [...element.querySelectorAll<HTMLElement>(":scope > [id]")]
+          .slice(0, REMEMBERED_CARDS)
+          .map((card) => ({
+            id: card.id,
+            height: Math.round(card.getBoundingClientRect().height),
+          })),
+      );
     });
     return () => cancelAnimationFrame(frame);
-  }, [rowFill.filled, contentsKey]);
+  }, [rowFill.filled, contentsKey, onFilled]);
   const step = (direction: -1 | 1) => {
     const reduced = prefersReducedMotion();
     row.current?.scrollBy({ left: direction * CARD_STEP, behavior: reduced ? "auto" : "smooth" });
@@ -1224,13 +1233,15 @@ export function ProjectCards<T>({
       .getElementById(cardId(focusGroup))
       ?.scrollIntoView({ block: "nearest", inline: "start" });
   }, [focusGroup, shown, orderKey]);
-  // What the next load's stand-in draws (`OverviewCardsStandIn`).
+  // What the next load's stand-in draws (`OverviewCardsStandIn`): as many cards, as tall as the
+  // first ones stood once the row filled.
+  const [heights, setHeights] = useState<CardHeights | undefined>(undefined);
   useEffect(() => {
-    rememberOverviewCards(groups.length);
-  }, [groups.length]);
+    rememberOverviewCards(groups.length, heights);
+  }, [groups.length, heights]);
   if (groups.length === 0 && outside.length === 0) return null;
   return (
-    <CardRow contentsKey={orderKey}>
+    <CardRow contentsKey={orderKey} onFilled={setHeights}>
       {openMate === undefined
         ? null
         : outside.map((card) => <OutsideCard key={card.name} openMate={openMate} {...card} />)}

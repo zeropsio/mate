@@ -4,7 +4,13 @@
  * onboarding run's first loads, for every role). Remembered beside the Mates' names for the
  * first frame (`mateIdentityMemory`); without it the stand-in draws one card.
  */
-import { readOverviewCardsMemory, writeOverviewCardsMemory } from "./mateIdentityMemory";
+import {
+  readOverviewCardHeights,
+  readOverviewCardsMemory,
+  writeOverviewCardHeights,
+  writeOverviewCardsMemory,
+  type OverviewCardHeight,
+} from "./mateIdentityMemory";
 
 /** As many as a first screen holds at the reference width: the least the stand-in may draw up to. */
 const MOST_CARDS = 3;
@@ -22,10 +28,18 @@ function standInCards(remembered: string | null, fits = MOST_CARDS): number {
   return Math.min(count, Math.max(MOST_CARDS, fits));
 }
 
-export function rememberedOverviewCards(): number {
+/**
+ * The stand-in's cards (`standInCards`), each with its project and its height where the last
+ * visit's row remembered them (`rememberOverviewCards`), in their order.
+ */
+export function rememberedOverviewCards(): ReadonlyArray<Partial<OverviewCardHeight>> {
   const fits =
     typeof window === "undefined" ? MOST_CARDS : Math.ceil(window.innerWidth / CARD_PITCH_PX);
-  return standInCards(readOverviewCardsMemory(), fits);
+  const heights = readOverviewCardHeights();
+  return Array.from(
+    { length: standInCards(readOverviewCardsMemory(), fits) },
+    (_, index) => heights[index] ?? {},
+  );
 }
 
 /** Whether this browser's overview drew a project card last: only then has its stand-in any to promise. */
@@ -34,6 +48,11 @@ export function overviewDrewCards(): boolean {
   return Number.isFinite(count) && count > 0;
 }
 
-export function rememberOverviewCards(count: number): void {
+/** How many cards the overview draws, and once its row has filled, how tall its first ones stood. */
+export function rememberOverviewCards(
+  count: number,
+  heights?: ReadonlyArray<OverviewCardHeight>,
+): void {
   writeOverviewCardsMemory(count);
+  if (heights !== undefined) writeOverviewCardHeights(heights);
 }
