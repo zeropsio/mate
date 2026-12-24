@@ -82,7 +82,9 @@ import {
   questionKey,
   runLands,
   runOn,
+  earlyReviewKey,
   noVerdictKey,
+  reviewerElsewhere,
   reviewKey,
   reviewUnderWay,
   runElapsedMs,
@@ -340,6 +342,16 @@ const nextWake = (
     ) {
       return {
         wake: { key: reviewKey(task), kind: "review", taskId: task.id },
+        card: reviewCard(state, task),
+      };
+    }
+    if (
+      task.state === "review" &&
+      state.lead.woken[earlyReviewKey(task)] === undefined &&
+      reviewerElsewhere(state, task) !== undefined
+    ) {
+      return {
+        wake: { key: earlyReviewKey(task), kind: "review", taskId: task.id },
         card: reviewCard(state, task),
       };
     }

@@ -1088,6 +1088,20 @@ export const baseOf = (state: CrewState, member: MemberRecord): string | null =>
 export const reviewUnderWay = (state: CrewState, task: TaskRecord): boolean =>
   reviewsUnderWay(state, task).length > 0;
 
+/**
+ * The reviewer a piece in review waits for while none of its reviews has begun, each reviewer at
+ * work on another piece: its lead need not wait for that one (`nextWake`).
+ */
+export const reviewerElsewhere = (state: CrewState, task: TaskRecord): string | undefined => {
+  if (!leadReviews(state)) return undefined;
+  const underWay = reviewsUnderWay(state, task);
+  return underWay.every(
+    (review) => review.state === "queued" && openTaskOf(state, review.owner) !== undefined,
+  )
+    ? underWay[0]?.owner
+    : undefined;
+};
+
 /** The reviewers' verdicts on the attempt of `task` now under review, rejections first. */
 export const linkedVerdictsOf = (state: CrewState, task: TaskRecord) =>
   reviewsOf(state, task)
@@ -1443,6 +1457,10 @@ export const agentRefused = (state: CrewState, task: TaskRecord): boolean => {
 /** A review's key, once per attempt. */
 export const reviewKey = (task: Pick<TaskRecord, "id" | "counters">): string =>
   `review:${task.id}:${task.counters.attempt}`;
+
+/** The lead was asked about this piece before its reviewer could begin (`reviewerElsewhere`). */
+export const earlyReviewKey = (task: Pick<TaskRecord, "id" | "counters">): string =>
+  `${reviewKey(task)}:early`;
 
 /** The lead ended its first turn on this piece's review with no verdict (`settleLead`). */
 export const noVerdictKey = (task: Pick<TaskRecord, "id" | "counters">): string =>

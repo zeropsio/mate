@@ -26,6 +26,7 @@ import {
   membersInOrder,
   openTaskOf,
   questionKey,
+  earlyReviewKey,
   noVerdictKey,
   reviewKey,
   runningRun,
@@ -449,9 +450,10 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
       const {
         [reviewKey(open)]: judged,
         [noVerdictKey(open)]: _asked,
+        [earlyReviewKey(open)]: early,
         ...woken
       } = b.state.lead.woken;
-      if (judged !== undefined) b.emit({ _tag: "LeadUpdated", set: { woken } });
+      if (judged ?? early) b.emit({ _tag: "LeadUpdated", set: { woken } });
       if (b.state.heldLandings[open.id] !== undefined) {
         b.emit({ _tag: "LandingHeld", taskId: open.id, words: null });
       }

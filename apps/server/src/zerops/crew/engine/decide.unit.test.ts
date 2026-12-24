@@ -4999,7 +4999,7 @@ it("CD-REVIEWDONE: A review piece is done once its reviewer reports, its verdict
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.tools.ts | if (judged !== undefined) b.emit({ _tag: "LeadUpdated", set: { woken } }); → if (judged === undefined) b.emit({ _tag: "LeadUpdated", set: { woken } });
+// witness: apps/server/src/zerops/crew/engine/decide.tools.ts | if (judged ?? early) b.emit({ _tag: "LeadUpdated", set: { woken } }); → if (judged === undefined) b.emit({ _tag: "LeadUpdated", set: { woken } });
 it("CD-JUDGESAGAIN: A piece its lead accepted while its builder was still at work on it, and which the builder then reports done again, goes to its lead once more; breaks: the new version stands in review with nobody called to judge it, and minutes later the person is asked to review it", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend")));
@@ -5074,6 +5074,58 @@ it("CD-NOVERDICT: A lead whose turn on a finished piece ended with no verdict is
   w.run("lead");
   w.end("lead");
   expect([w.turns("lead"), asked()]).toEqual([["message", "review", "review"], ["review-wait"]]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | reviewerElsewhere(state, task) !== undefined → false
+it("CD-REVIEWERBUSY: A finished piece whose reviewer is at work on another one goes to the lead at once, who may land it, or leave it and be asked again with the reviewer's verdict; breaks: every builder stands idle behind the crew's one reviewer", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend"), writer("web"), reader("reviewer")));
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.quiet();
+  w.run("lead");
+  newTask(w, "backend", "Button");
+  newTask(w, "web", "Menu");
+  reviewPlanned(w, "#1");
+  reviewPlanned(w, "#2");
+  w.end("lead");
+  const wakes = () => {
+    for (const wake of w.armed("lead-wake")) w.fire("lead-wake", wake.key);
+    return w.turns("lead").filter((turn) => turn === "review").length;
+  };
+  const built = (handle: string) => {
+    w.start(handle);
+    w.advance(LEAD_WAKE_SPACING_MS);
+    finish(w, handle);
+  };
+  const judged = (piece: number) => {
+    w.tool("reviewer", {
+      tool: "review",
+      input: { task: piece, verdict: "accept", note: "Good." },
+    });
+    w.tool("reviewer", { tool: "report", input: { status: "done", summary: "Good." } });
+    w.end("reviewer");
+  };
+  const leadPasses = () => {
+    w.run("lead");
+    w.end("lead");
+    w.advance(LEAD_WAKE_SPACING_MS);
+  };
+  built("backend");
+  w.run("reviewer");
+  const reviewing = wakes();
+  built("web");
+  expect([reviewing, wakes()]).toEqual([0, 1]);
+  leadPasses();
+  const passed = wakes();
+  judged(1);
+  wakes();
+  w.run("lead");
+  w.tool("lead", { tool: "review", input: { task: 1, verdict: "accept", note: "" } });
+  w.end("lead");
+  w.run("reviewer");
+  judged(2);
+  w.advance(LEAD_WAKE_SPACING_MS);
+  expect([passed, wakes(), w.task(2).state]).toEqual([1, 3, "review"]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.tools.ts |           : { report: reported, review: null }, →           : { report: reported },

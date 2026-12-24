@@ -13,6 +13,7 @@ import { backToTreeCommand, type DevServerShape, showOnDevCommand } from "../cre
 import {
   noVerdictKey,
   opensApp,
+  reviewerElsewhere,
   reviewsOf,
   verdictOn,
   type CrewState,
@@ -240,6 +241,7 @@ export const reviewCard = (state: CrewState, task: TaskRecord): SentCard => {
   const verdicts = reviewsOf(state, task).flatMap((reader) =>
     verdictOn(reader, task) === undefined ? [] : [verdictLine(reader, task)],
   );
+  const elsewhere = reviewerElsewhere(state, task);
   const owner = state.members[task.owner];
   const read =
     owner?.kind === "writer"
@@ -259,6 +261,13 @@ export const reviewCard = (state: CrewState, task: TaskRecord): SentCard => {
       ...verdicts,
       "Its check passed on the tree that would land.",
       read,
+      ...(elsewhere === undefined
+        ? []
+        : [
+            `@${elsewhere} is still at work on another piece and has not begun to review this one. ` +
+              "If its builder's proof and your reading are enough, accept it now and it goes in. If " +
+              `not, end your turn: you are asked again with @${elsewhere}'s verdict.`,
+          ]),
       ...(state.lead.woken[noVerdictKey(task)] === undefined
         ? []
         : [
