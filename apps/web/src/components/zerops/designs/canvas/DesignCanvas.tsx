@@ -176,7 +176,7 @@ export interface DesignCanvasProps {
    * link to it copied, and the design itself renamed, duplicated or deleted.
    */
   readonly hostActs?: Pick<CanvasActHost, "openFile" | "copyLink" | "designAct"> | undefined;
-  /** While nothing is drawn yet and the Mate is at work on it: "Opal is starting". */
+  /** While nothing is drawn yet and the Mate is at work on it: "Juno is starting". */
   readonly starting?: string | undefined;
   /**
    * A colleague's design, opened to look (`designDoor`): the head's one line says whose it is and
