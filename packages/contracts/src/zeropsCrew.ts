@@ -155,7 +155,7 @@ export type CrewCheckState = typeof CrewCheckState.Type;
 /** A run of the crewmate's *Check command* in its copy. */
 export const CrewCheck = Schema.Struct({
   state: CrewCheckState,
-  /** The tail of the command's output, as the task sheet shows it; empty while running. */
+  /** A failed run's last line of output, which the person is told; empty for any other. */
   output: Schema.String,
 });
 export type CrewCheck = typeof CrewCheck.Type;
@@ -408,7 +408,7 @@ export const CrewTask = Schema.Struct({
   waitingOn: Schema.Array(Schema.String),
   /** Its change against your tree; `null` before the first commit. */
   diffStat: Schema.NullOr(Schema.Struct({ insertions: NonNegativeInt, deletions: NonNegativeInt })),
-  /** The crewmate's last report. */
+  /** A review piece's last report: its reviewer's notes. `null` for any other piece. */
   report: Schema.NullOr(Schema.String),
   check: Schema.NullOr(CrewCheck),
   review: Schema.NullOr(CrewReview),

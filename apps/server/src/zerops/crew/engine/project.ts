@@ -18,6 +18,7 @@ import {
   crewIdOfOwner,
   ThreadId,
   type CrewAttention,
+  type CrewCheck,
   type CrewDevHost,
   type CrewLaneState,
   type CrewLanding,
@@ -136,6 +137,22 @@ const shipReadOf = (task: TaskRecord): NonNullable<TaskRecord["shipRead"]> | und
 /** Whether a landed task's landing went out, as `shipReadOf` read it. */
 const shipped = (task: TaskRecord): boolean | undefined => shipReadOf(task)?.shipped;
 
+/**
+ * A check as its frame carries it: a failed one with the line its output ended on, which the
+ * person is told, any other with none. The whole tail went out with every piece on every frame,
+ * and landed work's build output made a long crew's frame 0.94 MB (2026-12-24).
+ */
+const checkShown = (check: CrewCheck): CrewCheck => ({
+  state: check.state,
+  output:
+    check.state === "failed"
+      ? (check.output
+          .split("\n")
+          .map((line) => line.trim())
+          .findLast((line) => line.length > 0) ?? "")
+      : "",
+});
+
 /** The branch a landed task's landing went out on, where it went out. */
 const deliveredOn = (task: TaskRecord): { readonly deliveredOn?: string } => {
   const read = shipReadOf(task);
@@ -195,8 +212,9 @@ const toTask = (state: CrewState, task: TaskRecord): CrewTask => {
       isOpenTask(task.state) && stats !== null && stats.ahead > 0
         ? { insertions: stats.insertions, deletions: stats.deletions }
         : null,
-    report: task.report?.summary ?? null,
-    check: task.check === null ? null : { state: task.check.state, output: task.check.output },
+    // Only a review's report is read, as its reviewer's notes on the piece it reviews.
+    report: task.reviews === undefined ? null : (task.report?.summary ?? null),
+    check: task.check === null ? null : checkShown(task.check),
     review: task.review,
     landedCommit: task.landedCommit,
     landedAt: task.state === "landed" && task.landedAt !== null ? iso(task.landedAt) : null,
@@ -615,10 +633,7 @@ const toCrewmate = (
             insertions: member.lane.stats?.insertions ?? 0,
             deletions: member.lane.stats?.deletions ?? 0,
             dirty: member.lane.stats?.dirty ?? false,
-            check:
-              lastCheck?.check == null
-                ? null
-                : { state: lastCheck.check.state, output: lastCheck.check.output },
+            check: lastCheck?.check == null ? null : checkShown(lastCheck.check),
             ...laneState(state, member, open),
             ...(member.lane.startedAt === undefined
               ? {}

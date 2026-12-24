@@ -16,7 +16,7 @@ import {
   type ConversationId,
   type CrewApplyChoice,
   type CrewCard,
-  type CrewCheck,
+  type CrewCheckState,
   type CrewClaimState,
   type CrewCommand,
   type CrewMemberKind,
@@ -309,7 +309,12 @@ export interface TaskRecord {
     readonly note: string;
     readonly attempt: number;
   };
-  readonly check: (CrewCheck & { readonly tip: string | null }) | null;
+  /** Its last check: the tail of the command's output (empty while running), and its tip. */
+  readonly check: {
+    readonly state: CrewCheckState;
+    readonly output: string;
+    readonly tip: string | null;
+  } | null;
   readonly landedCommit: string | null;
   /**
    * The dev service whose tree took its landing, as it landed: what the run finishes and reads as
