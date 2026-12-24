@@ -98,7 +98,6 @@ import type {
 import { joinedPathNow } from "./paint/joinedLoader";
 import { madeMeanwhileLine, names, notTakenBackLine } from "./people/clashLines";
 import { ownWork, type WorkTaken } from "./people/ownWork";
-import { ownWrites } from "./people/ownWrites";
 import { whoWrote } from "./people/whoWrote";
 import type { DesignEdit, DesignHand, DesignLibrary, DesignSource } from "./source";
 import type { Piece } from "./stage/closePiece";
@@ -1247,8 +1246,6 @@ export function createDesignSession(
   let noticeId = 0;
   /** Names a text field and an offer each, by turns. */
   let givenId = 0;
-  /** What this canvas wrote: whether a change the source tells is the person's own. */
-  const own = ownWrites();
   /** What the person did here lately, held against what others change after it. */
   const work = ownWork();
   /** The steps of the write under way. */
@@ -2134,7 +2131,6 @@ export function createDesignSession(
         if (was === undefined || mine === undefined) continue;
         confirmed.delete(was);
         confirmed.set(file, mine);
-        own.renamed(was, file);
         work.renamed(was, file);
         const named = (screen: string) => (screen === was ? file : screen);
         const moved = <V>(map: ReadonlyMap<string, V>) =>
@@ -2298,10 +2294,8 @@ export function createDesignSession(
           for (const { step } of batch)
             if (!everSent.has(stampKey(step)))
               everSent.set(stampKey(step), confirmed.get(step.file));
-          own.send(new Map(edits.map(({ file, text }) => [file, text])));
           const answer = await latest.write(edits);
           sending = new Set();
-          own.answered(answer.kind);
           if (answer.kind === "failed") {
             // Not written, whatever the reason (a lost link, a Mate updating or starting): the
             // steps stand, kept, and wait quietly; they go again soon, or as the Mate speaks next.
@@ -2758,14 +2752,23 @@ export function createDesignSession(
           // that it tells in a moment.
           if (told.get(file)?.revision === text?.revision) continue;
           const now = text?.text ?? null;
-          const whose = own.told(file, now, text?.by);
-          if (whose === "behind") continue;
+          // What the source tells is the Mate's newest (the read takes each file by its number,
+          // never an older over a newer): what the person's steps stand on, whatever its bytes.
           const was = confirmed.get(file);
           if (text === undefined) confirmed.delete(file);
           else confirmed.set(file, text);
           if ((was?.text ?? null) === now) continue;
-          // What stands here already, or the person's own write told back: nobody else's change.
-          if ((shown.get(file)?.text ?? null) === now || whose === "own") continue;
+          const saved = text?.who ?? [];
+          // The person at this Mate; their other seat is somebody else's work for the save.
+          const mine = (one: (typeof saved)[number]) =>
+            one.kind === "person" &&
+            one.id === get().personId &&
+            (one.mate === undefined || one.mate === latest.order?.seat);
+          const themself = saved.length > 0 && saved.every(mine);
+          // What stands here already, or the person's own steps told back (the Mate names only
+          // them, and no earlier state brought back): nobody else's change.
+          if ((shown.get(file)?.text ?? null) === now || (themself && text?.back === undefined))
+            continue;
           changes.push({ file, before: was?.text ?? null, after: now });
           // The file on disk is the truth of a write, whatever wrote it: a running turn's hand,
           // unless the server says a person, another Mate or the server itself made it.
@@ -2779,7 +2782,6 @@ export function createDesignSession(
             if (writer.screen !== file)
               claims.set(writer.id, { screen: file, over: writer.screen });
           }
-          const saved = text?.who ?? [];
           const lost = work.changedBy(file, was?.text ?? null, text ?? null, Date.now(), (step) =>
             heldSteps.has(step),
           );
@@ -2789,12 +2791,6 @@ export function createDesignSession(
             text === undefined
               ? (next.doing ?? null) !== null || next.hands.length > 0
               : text.by === undefined || text.back !== undefined;
-          // The person at this Mate; their other seat is somebody else's work for the save.
-          const mine = (one: (typeof saved)[number]) =>
-            one.kind === "person" &&
-            one.id === get().personId &&
-            (one.mate === undefined || one.mate === latest.order?.seat);
-          const themself = saved.length > 0 && saved.every(mine);
           // Offered only where the Mate names another hand than this person's here: a change it names
           // nobody for may be this person's own told back otherwise, and is nobody's to offer.
           const others = saved.filter((one) => !mine(one));

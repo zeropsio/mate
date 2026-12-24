@@ -377,3 +377,112 @@ it("PPL-UNDOONWAY: A change on its way to the Mate and taken back before its ans
     );
   expect(shown.map(look)).toEqual(cases.map(() => look(PAGE)));
 });
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts | const was = confirmed.get(file); → const was = confirmed.get(file); if (was !== undefined && trees.has(now ?? "")) continue;
+it("PPL-TOLDBACK: Ana sets a heading to Hi, then to Hey; Ben at another Mate, her own second tab, or her Mate's agent sets it back to Hi: her canvas shows Hi as her Mate does, and the words she then types stand on Hi; breaks: her canvas keeps showing Hey for good, and what she types there writes over the other's Hi", async () => {
+  const words = (text: string) => /<h1[^>]*>(.*?)<\/h1>/u.exec(text)?.[1];
+  const heading = (store: DesignSessionStore) =>
+    [...readScreen(textOf(store)).nodes.values()].find((node) => node.tag === "h1")!.id;
+  const type = (store: DesignSessionStore, text: string) =>
+    store.getState().changeDesign({
+      screen: { file: HOME, edits: [{ kind: "text", node: heading(store), text }] },
+    });
+  for (const hand of ["Ben", "her second tab", "the agent"] as const) {
+    const mates = designMates({ [HOME]: PAGE }, ["juno", "mira"], {
+      later: (then) => void Promise.resolve().then(then),
+      lateMs: () => 1,
+      twice: () => false,
+    });
+    const juno = mates.get("juno")!;
+    // The agent writes the page on the Mate's disk: told by no hand, at a new revision.
+    let agent: string | null = null;
+    const shown = () =>
+      agent === null
+        ? juno.files()
+        : new Map(juno.files()).set(HOME, { file: HOME, revision: "agent", text: agent });
+    const source = (): DesignSource => ({
+      path: "app/design/shop",
+      state: "live",
+      files: shown(),
+      assets: new Map(),
+      mayEdit: true,
+      hands: [],
+      order: { seat: juno.seat, clock: juno.clock() },
+      unsent: accountUnsentSteps,
+      write: (edits) => juno.write(edits),
+      putAsset: () => Promise.reject(new Error("no pictures here")),
+    });
+    const ana = createDesignSession(source());
+    ana.getState().sync(source());
+    juno.listen(() => ana.getState().sync(source()));
+    type(ana, "Hi");
+    await until(juno, (text) => words(text) === "Hi");
+    const hi = textOf(ana);
+    type(ana, "Hey");
+    await until(juno, (text) => words(text) === "Hey");
+    if (hand === "the agent") {
+      agent = hi;
+      ana.getState().sync(source());
+    } else {
+      const at = hand === "Ben" ? mates.get("mira")! : juno;
+      await until(at, (text) => words(text) === "Hey");
+      const other = canvas(at).store;
+      type(other, "Hi");
+      await until(juno, (text) => words(text) === "Hi");
+    }
+    expect(textOf(ana), hand).toBe(shown().get(HOME)?.text);
+    expect(words(textOf(ana)), hand).toBe("Hi");
+    type(ana, "Hi there");
+    expect(words(textOf(ana)), hand).toBe("Hi there");
+  }
+});
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts | else confirmed.set(file, text); → else { confirmed.set(file, text); if (sending.size > 0) pending = pending.filter((one) => one.step.file !== file); }
+it("PPL-TOLDWHILESENT: Ana's recolour of a heading is on its way, its answer late, while her Mate tells Ben's words in that heading: her canvas shows his words with her colour on them, and so does everybody's once the answer comes; breaks: her colour goes from her canvas until the answer, or his words do", async () => {
+  const mates = designMates({ [HOME]: PAGE }, ["juno", "mira"], {
+    later: (then) => void Promise.resolve().then(then),
+    lateMs: () => 1,
+    twice: () => false,
+  });
+  const juno = mates.get("juno")!;
+  let free = () => {};
+  const held = new Promise<void>((done) => (free = done));
+  const source = (): DesignSource => ({
+    path: "app/design/shop",
+    state: "live",
+    files: juno.files(),
+    assets: new Map(),
+    mayEdit: true,
+    hands: [],
+    order: { seat: juno.seat, clock: juno.clock() },
+    unsent: accountUnsentSteps,
+    write: async (edits) => {
+      await held;
+      return juno.write(edits);
+    },
+    putAsset: () => Promise.reject(new Error("no pictures here")),
+  });
+  const ana = createDesignSession(source());
+  ana.getState().sync(source());
+  juno.listen(() => ana.getState().sync(source()));
+  const ben = canvas(mates.get("mira")!).store;
+  ana.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [{ kind: "style", nodes: [nodeOf(ana, "Hello")], set: { color: "#e11d48" } }],
+    },
+  });
+  ben.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [{ kind: "text", node: nodeOf(ben, "Hello"), text: "Hello there" }],
+    },
+  });
+  await until(juno, (text) => text.includes("Hello there"));
+  expect(juno.files().get(HOME)?.text).not.toContain("e11d48");
+  expect(textOf(ana)).toContain("Hello there");
+  expect(textOf(ana)).toContain("e11d48");
+  free();
+  await until(juno, (text) => text.includes("e11d48"));
+  await alike(ana, juno);
+});
