@@ -72,6 +72,7 @@ export interface CanvasHand {
   readonly AskPress: Part<Of<typeof import("./AskPress"), "AskPress">>;
   readonly MakePicture: Part<Of<Pictures, "MakePicture">>;
   readonly HeadActs: Part<Of<Heads, "HeadActs">>;
+  readonly HeadBuild: Part<Of<Heads, "HeadBuild">>;
   readonly HeadMore: Part<Of<Heads, "HeadMore">>;
   readonly PhoneSign: Part<Of<Heads, "PhoneSign">>;
   readonly usePhonePage: Of<Phone, "usePhonePage">;
@@ -113,6 +114,7 @@ export const NO_HAND: CanvasHand = {
   AskPress: nothing,
   MakePicture: nothing,
   HeadActs: nothing,
+  HeadBuild: nothing,
   HeadMore: nothing,
   PhoneSign: nothing,
   usePhonePage: nothing,

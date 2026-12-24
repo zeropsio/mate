@@ -774,6 +774,9 @@ function CanvasStage({
 
   // A screen's versions are chosen first: in hand, their bar is Keep this one, no page controls.
   const versions = useVersionsSelected();
+  const page = useDesignSession(
+    (s) => s.selection.kind === "screens" && s.selection.screens.length === 1,
+  );
   useVersionSteps(store, stage);
 
   useLiveScreens(store);
@@ -1008,13 +1011,14 @@ function CanvasStage({
       {!past && open ? <StandingLine mate={mate} /> : null}
       {inspector ? (
         <PropertiesColumn
-          acts={<hand.HeadActs onBuild={onBuild} />}
+          acts={<hand.HeadActs />}
           // A picture's one press is a sign: it stands on the name's line, so an element's head
           // is as tall as any other's and nothing under it moves from one selection to the next.
           more={
             <>
               {picture}
               <hand.PhoneSign phone={phone} />
+              <hand.HeadBuild onBuild={onBuild} />
               <hand.HeadMore designAct={hostActs?.designAct} onBuild={onBuild} />
             </>
           }
@@ -1061,7 +1065,15 @@ function CanvasStage({
                   <hand.SelectionName />
                 </span>
               </span>
-              {versions ? <hand.KeepVersion /> : <hand.SheetValues onUp={() => setSheetUp(true)} />}
+              {versions ? (
+                <hand.KeepVersion />
+              ) : (
+                <>
+                  {/* Open, the sheet's own fields say the values: a page's seat is its act's. */}
+                  {sheetUp && page ? null : <hand.SheetValues onUp={() => setSheetUp(true)} />}
+                  {sheetUp ? <hand.HeadBuild onBuild={onBuild} /> : null}
+                </>
+              )}
               <hand.PhoneSign phone={phone} />
             </>
           }
@@ -1071,7 +1083,7 @@ function CanvasStage({
         >
           {/* What can be done with it, as under the column's name; nothing where there is none. */}
           <div className="flex shrink-0 border-b border-rule px-3 pb-2 has-[>:empty]:hidden">
-            <hand.HeadActs onBuild={onBuild} picture={picture} />
+            <hand.HeadActs picture={picture} />
           </div>
           <hand.InspectorInSheet value>{inspector}</hand.InspectorInSheet>
         </hand.CanvasSheet>

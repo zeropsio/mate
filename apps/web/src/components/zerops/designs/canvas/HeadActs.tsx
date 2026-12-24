@@ -1,12 +1,12 @@
 /**
- * What can be done with the thing in hand, under its name at the head of the properties: a
- * screen's two verbs by name (play from it, build it), a version's one solid press (keep it); the
- * rest is under More at the name's end (`HeadMore`). The offer a change just earned (the same on
- * the screen's phone page) is a sign on the name's line (`PhoneSign`): it comes and goes, and a
- * line of its own would push everything under the name down each time. With the column hidden the
- * same acts are in the thing's own menu and in ⌘P.
+ * What can be done with the thing in hand, at the head of the properties. On the name's line: a
+ * page's Build (`HeadBuild`), the rest under More (`HeadMore`), and the offer a change just earned
+ * (the same on the screen's phone page) as a sign (`PhoneSign`): it comes and goes, and a line of
+ * its own would push everything under the name down each time. Under the name only what needs the
+ * room (`HeadActs`): a version's one solid press (keep it), a page the canvas drew of the theme.
+ * With the column hidden the same acts are in the thing's own menu and in ⌘P.
  */
-import { EllipsisIcon, HammerIcon, PlayIcon, SmartphoneIcon, SparklesIcon } from "lucide-react";
+import { EllipsisIcon, HammerIcon, SmartphoneIcon, SparklesIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -24,20 +24,14 @@ import { useCanvasAsk, useCanvasMate } from "./canvasAsk";
 import { Tip } from "./Tip";
 
 export function HeadActs({
-  onBuild,
   picture,
 }: {
-  /** Asks the Mate for what is selected as a page of the app; absent where nothing builds. */
-  readonly onBuild: (() => void) | undefined;
   /** The picture press, for a picture or an empty box, where it has no seat on the name's line. */
   readonly picture?: ReactNode;
 }) {
   const store = useDesignSessionStore();
-  const screen = useDesignSession(
-    (s) => s.selection.kind === "screens" && s.selection.screens.length === 1,
-  );
-  // A page the canvas drew of the design's own theme or components is no screen to play or build:
-  // what it has to do is bring the app's values and the design's together.
+  // A page the canvas drew of the design's own theme or components is no page to build: what it has
+  // to do is bring the app's values and the design's together.
   // The component whose states it shows, `""` for a page of the system, null for any other screen.
   const drawn = useDesignSession((s) => {
     if (s.selection.kind !== "screens" || s.selection.screens.length !== 1) return null;
@@ -51,7 +45,6 @@ export function HeadActs({
   const mayEdit = useDesignSession((s) => s.mayEdit);
   // A screen's versions are chosen first: in hand, their one act is keeping.
   const versions = useVersionsSelected();
-  const play = actById("play");
   return (
     <div className="-ms-1.5 flex min-w-0 flex-wrap items-center gap-0.5 empty:hidden">
       {versions ? <KeepVersion solid /> : null}
@@ -76,28 +69,36 @@ export function HeadActs({
           </Button>
         </Tip>
       ) : null}
-      {screen && !versions && drawn === null ? (
-        <>
-          {play ? (
-            <Tip keys={play.keys} label="Play the design from this page">
-              <Button onClick={() => play.run(store, {})} size="xs" variant="ghost">
-                <PlayIcon aria-hidden />
-                Play from here
-              </Button>
-            </Tip>
-          ) : null}
-          {onBuild ? (
-            <Tip label="Ask for this as a page of the app">
-              <Button onClick={onBuild} size="xs" variant="ghost">
-                <HammerIcon aria-hidden />
-                Build this
-              </Button>
-            </Tip>
-          ) : null}
-        </>
-      ) : null}
       {picture}
     </div>
+  );
+}
+
+/**
+ * One page in hand, at its name's end: the Mate asked for it as a page of the app. It is played by
+ * the canvas's own Play, which starts at the page in hand.
+ */
+export function HeadBuild({
+  onBuild,
+}: {
+  /** Asks the Mate for what is selected as a page of the app; absent where nothing builds. */
+  readonly onBuild: (() => void) | undefined;
+}) {
+  const mate = useCanvasMate();
+  const versions = useVersionsSelected();
+  const page = useDesignSession((s) => {
+    if (s.selection.kind !== "screens" || s.selection.screens.length !== 1) return false;
+    const text = s.files.get(s.selection.screens[0]!)?.text;
+    return text !== undefined && drawnFrom(text) === null;
+  });
+  if (!page || versions || onBuild === undefined) return null;
+  return (
+    <Tip label={`Ask ${mate} for this as a page of the app`} side="bottom">
+      <Button aria-label="Build this" onClick={onBuild} size="xs" variant="ghost">
+        <HammerIcon aria-hidden />
+        Build
+      </Button>
+    </Tip>
   );
 }
 

@@ -40,7 +40,7 @@ import { CanvasMenus } from "./CanvasMenus";
 import { CanvasNotes } from "./CanvasNotes";
 import { CanvasSheet, SheetValues } from "./CanvasSheet";
 import { FieldPress } from "./FieldPress";
-import { HeadActs, HeadMore, PhoneSign } from "./HeadActs";
+import { HeadActs, HeadBuild, HeadMore, PhoneSign } from "./HeadActs";
 import { NewScreens } from "./NewScreens";
 import { TextEditor } from "./TextEditor";
 
@@ -98,6 +98,7 @@ export const canvasHand: CanvasHand = {
   AskPress,
   MakePicture,
   HeadActs,
+  HeadBuild,
   HeadMore,
   PhoneSign,
   usePhonePage,
