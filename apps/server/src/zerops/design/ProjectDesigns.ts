@@ -290,6 +290,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     new Map(
       Object.entries(held).flatMap(([file, { id }]) => (id === null ? [] : [[file, id] as const])),
     );
+  /**
+   * A commit's author: named for whoever it is by, addressed as this Mate, so no person's address
+   * travels with a drawing to wherever the project's repository is mirrored.
+   */
+  const authorFor = (one: DesignBy) =>
+    Effect.map(options.mate, (mate) => ({ name: one.name, email: `${mate.id}@mate.invalid` }));
   /** What a design's folder holds as its record says: what it was last settled as. */
   const recordedFiles = (name: string): DesignFiles => filesOf(recorded.get(name)?.folder ?? {});
   /** This Mate's own steps not told to the others yet, by design: the next change they hear carries them. */
@@ -341,6 +347,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   let lookWanted = false;
   /** The first and the last write since the last save looked at them; null for none. */
   let writing: { readonly from: number; readonly last: number } | null = null;
+  /** When the pass now running was decided: a design drawn on since is not saved by it. */
+  let passDecided = 0;
+  /** By design, when a person's or the agent's write was last taken as a step as it came. */
+  const drawnAt = new Map<string, number>();
   const wrote = (now: number) => {
     writing = { from: writing?.from ?? now, last: now };
   };
@@ -679,7 +689,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           files: input.ours,
           parents: [input.from],
           message: saveMessage({ design: name, screens: [], record: { by: lost, files } }),
-          author: { name: lost[0]!.name, email: `${lost[0]!.id}@mate.invalid` },
+          author: yield* authorFor(lost[0]!),
         });
         besides.set(name, [...(besides.get(name) ?? []), beside]);
       }
@@ -722,7 +732,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           files,
           parents: [last],
           message: saveMessage({ design: name, screens: [], record: { by, files: drew } }),
-          author: { name: by[0]!.name, email: `${by[0]!.id}@mate.invalid` },
+          author: yield* authorFor(by[0]!),
         });
         besides.set(name, [...(besides.get(name) ?? []), back]);
       }
@@ -1162,7 +1172,40 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             // this Mate's own (an agent's here before the first look), diffed against it.
             record = yield* bringUp(name, record, source);
             record = { ...record, folder: record.project };
-            if (!refill) record = yield* takeOwn(name, record, namedIn(record, ours));
+            if (!refill) {
+              const was = record.mine.length;
+              record = yield* takeOwn(name, record, namedIn(record, ours));
+              // With no record of it, nothing says the folder is newer than the project: only
+              // what it adds is taken; what it would take away or set back is kept aside.
+              const aside = new Set<string>();
+              const mine = record.mine.flatMap((one, at) => {
+                if (at < was) return [one];
+                const ops = one.step.ops.filter((op) => op.op === "insert" || op.op === "make");
+                if (ops.length < one.step.ops.length) aside.add(one.step.file);
+                return ops.length === 0 ? [] : [{ ...one, step: { ...one.step, ops } }];
+              });
+              record = { ...record, mine };
+              if (aside.size > 0)
+                yield* PubSub.publish(clashed, {
+                  name,
+                  clashes: [...aside].map((file) => ({
+                    file,
+                    of: "all" as const,
+                    label: "",
+                    who: [],
+                    lost: [mate],
+                  })),
+                  asides: yield* Effect.forEach([...aside], (file) =>
+                    Effect.gen(function* () {
+                      return {
+                        file,
+                        theirs: (yield* contentOf(file, theirs.get(file) ?? null)) ?? "",
+                        mine: (yield* readNow(folder, file)).text ?? "",
+                      };
+                    }),
+                  ),
+                });
+            }
           } else if (!refill) record = yield* takeOwn(name, record, namedIn(record, ours));
           record = yield* bringUp(name, record, source);
           const saves = source === null ? [] : yield* savesOf(source, name, 20);
@@ -1238,7 +1281,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const touched = [...new Set([...committed.keys(), ...theirs.keys()])]
         .filter((file) => committed.get(file) !== theirs.get(file))
         .toSorted();
-      if (midway && !hurried.has(name)) return { _tag: "drawing" } as const;
+      // Drawn on since this pass was decided: it is saved once they pause.
+      if ((midway || (drawnAt.get(name) ?? -Infinity) >= passDecided) && !hurried.has(name))
+        return { _tag: "drawing" } as const;
       hurried.delete(name);
 
       yield* setStanding(name, { _tag: "saving" });
@@ -1293,7 +1338,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         ...(Object.keys(ids).length === 0 ? {} : { ids }),
         ...(back === undefined ? {} : { back }),
       };
-      const first = by[0] ?? mate;
+      // Named for the last person whose step it holds; Design-By names every one.
+      const last =
+        ready.toSorted((a, b) => a.step.clock - b.step.clock).findLast(({ by }) => by !== undefined)
+          ?.by ?? mate;
       // HQ keeps one history: a branch that shares no commit with main is refused. A design's starts
       // from main, and one begun before the project had a main takes main in with its next save.
       const alone = tip !== null && main !== null && (yield* git.mergeBase(tip, main)) === null;
@@ -1305,7 +1353,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         ),
         ...(alone ? { over: main } : {}),
         message: saveMessage({ design: called ?? name, screens, record }),
-        author: { name: first.name, email: `${first.id}@mate.invalid` },
+        author: yield* authorFor(last),
       });
       const pushed = yield* git.push(remote.remote, sha, designBranch(name));
       if (pushed._tag === "behind") return { _tag: "again", look: true } as const;
@@ -1411,12 +1459,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const manifest = files.get(MANIFEST_FILE);
       const called =
         (manifest === undefined ? null : readManifest(yield* textOf(manifest)).name) ?? name;
-      const first = by[0] ?? mate;
       return {
         called,
         files,
         message: saveMessage({ design: called, screens: "all", record: { by, files: [] } }),
-        author: { name: first.name, email: `${first.id}@mate.invalid` },
+        author: yield* authorFor(by.at(-1) ?? mate),
       };
     });
 
@@ -2004,7 +2051,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           parents: [tip, main, ...kept],
           over: main,
           message: saveMessage({ design: name, screens: "all", record: { by: [], files: [] } }),
-          author: { name: mate.name, email: `${mate.id}@mate.invalid` },
+          author: yield* authorFor(mate),
         });
         const pushed = yield* git.push(remote, sha, designBranch(name));
         if (pushed._tag === "refused") return yield* notNow(refusedWords(pushed.reason));
@@ -2077,7 +2124,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       );
       if (taken !== record) {
         yield* keepRecord(name, taken);
-        wrote(yield* Clock.currentTimeMillis);
+        const at = yield* Clock.currentTimeMillis;
+        wrote(at);
+        drawnAt.set(name, at);
       }
       const steps = untold.get(name) ?? [];
       untold.delete(name);
@@ -2227,6 +2276,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       lookWanted = false;
       theirsDue = null;
       if (!next.midway) writing = null;
+      passDecided = now;
       yield* guarded(next.looking, next.midway);
       passedAt = yield* Clock.currentTimeMillis;
       if (next.looking) lookedAt = passedAt;
@@ -2348,7 +2398,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         if (taken === record) return;
         yield* keepRecord(name, taken);
         // Somebody draws: a look that comes before the folder's watch says so saves nothing yet.
-        wrote(yield* Clock.currentTimeMillis);
+        const at = yield* Clock.currentTimeMillis;
+        wrote(at);
+        drawnAt.set(name, at);
       }).pipe(
         Effect.catchCause((cause) =>
           Effect.logWarning("A person's write was not taken as a step yet", { cause }),
@@ -2400,7 +2452,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         };
         if (made.length > 0) {
           untold.set(name, [...(untold.get(name) ?? []), ...made]);
-          wrote(yield* Clock.currentTimeMillis);
+          const at = yield* Clock.currentTimeMillis;
+          wrote(at);
+          drawnAt.set(name, at);
         }
         const put = yield* putDown(name, ours, record, (edits) =>
           Effect.map(disk.write(folder, edits, "person"), (wrote) => wrote._tag !== "conflict"),
@@ -2466,6 +2520,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     saveNow: (name: string) =>
       Effect.gen(function* () {
         touchedNames.add(name);
+        hurried.add(name);
         yield* guarded(true);
         return standings.get(name);
       }),
