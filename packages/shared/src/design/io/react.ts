@@ -11,6 +11,7 @@ import { partFileOf, partNameOf, readPart } from "../parts.ts";
 import { MASK_ATTRIBUTE } from "../naming.ts";
 import { MOTION_CSS, MOTION_ROOT, MOVE_ATTRIBUTE } from "./play.ts";
 import { applyEffects, effectsHolder } from "../shaders/effects.ts";
+import { wholeTextStyles } from "../textStyles.ts";
 import { reactConditions, type ReactConditions } from "./reactConditions.ts";
 
 type Element = DefaultTreeAdapterTypes.Element;
@@ -359,14 +360,15 @@ const PAINT_IDS = `  const paint = useId().replace(/[^\\w-]/gu, "");\n`;
 /** The theme's variables as plain CSS: Tailwind's `@theme` as `:root`, each theme as it is. */
 function themeCssOf(theme: string | null): string {
   if (theme === null) return "";
-  return (
+  return wholeTextStyles(
+    theme,
     theme
       .replace(/@import\s+["']tailwindcss[^;]*;\s*/gu, "")
       // Tailwind's own statements are no CSS a page reads.
       .replace(/@(?:custom-variant|plugin|source|config|reference)\b[^;{]*;\s*/gu, "")
       .replace(/@theme\s*(?:inline\s*|static\s*)?\{/gu, ":root {")
-      .trim()
-  );
+      .trim(),
+  ).trim();
 }
 
 /** The text of every `<style>` in a piece of markup (a part's template content too), in order. */

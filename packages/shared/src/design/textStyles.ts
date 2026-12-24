@@ -257,3 +257,40 @@ export const withTextStyle = (
   );
   return [textStyleClass(next), ...cleared.split(/\s+/u).filter((token) => token !== "")].join(" ");
 };
+
+/**
+ * The theme for a stylesheet whose variables are plain `:root` ones (a React export's): there no
+ * `@theme` gives `text-<name>` its size, so each style's utility sets every value itself, a class
+ * beside it still winning as Tailwind's own does.
+ */
+export const wholeTextStyles = (theme: string, css: string): string => {
+  let out = css;
+  for (const style of readTextStyles(theme)) {
+    const variable = (property: TextStyleProperty) =>
+      `var(${textStyleVariable(style.name, property)})`;
+    const lines = [
+      `  font-size: ${variable("font-size")};`,
+      ...(
+        [
+          ["line-height", "--tw-leading"],
+          ["letter-spacing", "--tw-tracking"],
+          ["font-weight", "--tw-font-weight"],
+        ] as const
+      ).flatMap(([property, own]) =>
+        style.values[property] === null
+          ? []
+          : [`  ${property}: var(${own}, ${variable(property)});`],
+      ),
+      ...OWN.flatMap((property) =>
+        style.values[property] === null ? [] : [`  ${property}: ${variable(property)};`],
+      ),
+    ];
+    const block = `@utility text-${style.name} {\n${lines.join("\n")}\n}`;
+    const standing = utilityOf(out, style.name);
+    out =
+      standing === null
+        ? `${out.trimEnd()}\n\n${block}`
+        : `${out.slice(0, standing.start)}${block}${out.slice(standing.end)}`;
+  }
+  return out;
+};
