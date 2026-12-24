@@ -930,6 +930,12 @@ export interface DesignSessionActions {
   /** The tree of a screen as shown; cached by text. */
   readonly tree: (screen: string) => ScreenTree | null;
   /**
+   * Whether this person's own steps, unsent or kept, change something of the piece at `node` in a
+   * screen (it or what it holds): what is derived from that piece (a joined shape's outline) is
+   * theirs to write; everybody else's canvas only shows it.
+   */
+  readonly ownStepIn: (screen: string, node: NodeId) => boolean;
+  /**
    * What a screen is called among the design's others (`screenName.ts`): every place that shows a
    * screen's name asks here, and only a field that edits the title reads the title itself. A
    * component's card is called by its component.
@@ -3592,6 +3598,29 @@ export function createDesignSession(
         if (kind === "screen") return screenNameIn(get().files, screen);
         // A component is called by its title, else by its file in words: never `parts/x.html`.
         return get().tree(screen)?.head.title || (kind === "part" ? fileWords(screen) : screen);
+      },
+      ownStepIn: (screen, node) => {
+        const shown = get().files.get(screen);
+        const tree = shown === undefined ? null : treeOf(shown.text);
+        if (shown?.ids === undefined || tree === null) return false;
+        const order = elementOrder(tree);
+        const piece = new Set<Id>();
+        const add = (one: NodeId) => {
+          const id = shown.ids![order.indexOf(one)];
+          if (id !== undefined) piece.add(id);
+          for (const child of tree.nodes.get(one)?.children ?? []) add(child);
+        };
+        add(node);
+        return [...kept.values(), ...pending.map(({ step }) => step)].some(
+          (step) =>
+            step.file === screen &&
+            step.ops.some(
+              (op) =>
+                ("id" in op && typeof op.id === "string" && piece.has(op.id)) ||
+                ("parent" in op && piece.has(op.parent)) ||
+                ("ids" in op && op.ids.some((id) => piece.has(id))),
+            ),
+        );
       },
       tree: (screen) => {
         const file = get().files.get(screen);

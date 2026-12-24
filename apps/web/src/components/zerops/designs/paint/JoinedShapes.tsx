@@ -1,7 +1,8 @@
 /**
  * Keeps every joined shape drawing what its parts make when somebody else's write (a Mate's, a
  * colleague's) leaves an outline its parts no longer make. A person's own change computes it in
- * the same step (`changeDesign`).
+ * the same step (`changeDesign`); after a meeting of two such changes, only a canvas whose own
+ * step changed a part writes the outline anew (`ownStepIn`), everybody else's shows it.
  *
  * While a hand still stands in that screen its writer may write the file again: the true outline
  * is only shown there (the frame's preview), and written, as part of no step of its own, once the
@@ -37,12 +38,20 @@ export function JoinedShapes() {
         }
         if (edits.length === 0) continue;
         const writing = state.hands.some((hand) => hand.screen === file);
-        if (state.mayEdit && !writing) {
-          state.changeDesign({ screen: { file, edits }, history: false });
-          continue;
-        }
+        // Only the one whose own step changed a part writes the outline its parts make: it is
+        // their change's, and theirs to sign (law 6); everybody else's canvas shows it.
+        const tree = state.tree(file);
+        const mine = (edit: ScreenEdit) => {
+          const shape = edit.kind === "attribute" ? edit.nodes[0] : undefined;
+          const svg = shape === undefined ? undefined : tree?.nodes.get(shape)?.parent;
+          return svg !== undefined && svg !== null && state.ownStepIn(file, svg);
+        };
+        const ours = state.mayEdit && !writing ? edits.filter(mine) : [];
+        if (ours.length > 0) state.changeDesign({ screen: { file, edits: ours }, history: false });
+        const shown = edits.filter((edit) => !ours.includes(edit));
+        if (shown.length === 0) continue;
         const attributes: Record<string, Record<string, string>> = {};
-        for (const edit of edits) {
+        for (const edit of shown) {
           if (edit.kind === "attribute" && edit.value !== null) {
             attributes[edit.nodes[0]!] = { [edit.name]: edit.value };
           }
