@@ -73,6 +73,17 @@ const titleOf = (html: string): string | null => {
   return words ? words : null;
 };
 
+/** The width a page that names none is laid out at: a desktop window's. */
+const PAGE_WIDTH = 1440;
+
+/** The width a page's viewport names in pixels (`width=390`); null for `device-width` or none. */
+const viewportWidthOf = (html: string): number | null => {
+  const meta = /<meta\b[^>]*\bname\s*=\s*["']?viewport["']?[^>]*>/iu.exec(html)?.[0] ?? "";
+  const width = /\bcontent\s*=\s*["'][^"']*\bwidth\s*=\s*(\d{2,5})\b/iu.exec(meta)?.[1];
+  const value = width === undefined ? Number.NaN : Number(width);
+  return value >= 200 && value <= 4000 ? value : null;
+};
+
 const PICTURE_ADDRESS = /\.(?:png|jpe?g|gif|webp|avif|svg)(?:[?#].*)?$/iu;
 
 const stemOf = (name: string) =>
@@ -364,30 +375,38 @@ async function bringOne(
       }
       return insert(`<a href="${escapeAttribute(entry.url)}">${escapeText(entry.url)}</a>`);
     case "html": {
-      const width = place ? (s().tree(place.screen)?.head.width ?? 1440) : 1440;
+      // A whole page is a page of its own wherever it is pasted, as wide as the window it names
+      // (`<meta name="viewport" content="width=390">`), else a desktop's.
+      const page = !entry.own && WHOLE_PAGE.test(entry.html);
+      const at = page ? null : place;
+      const width = page
+        ? (viewportWidthOf(entry.html) ?? PAGE_WIDTH)
+        : at
+          ? (s().tree(at.screen)?.head.width ?? PAGE_WIDTH)
+          : PAGE_WIDTH;
       // From elsewhere it is cleaned as a page is, said while it is; the canvas's own copy is its
       // words already.
       let cleaned = null;
       if (!entry.own) {
-        const work = cleanPastedHtml(store, entry.html, width);
+        const work = cleanPastedHtml(store, entry.html, width, page);
         s().sayWhile("Bringing in what you pasted", work);
         cleaned = await work;
       }
       const html = entry.own ? entry.html : (cleaned?.html ?? entry.html);
       // Its page's variables come into the design's with it.
       const theme = cleaned?.theme ? [cleaned.theme] : [];
-      if (place) return insert(html, theme);
-      // A screen of the piece's own size, not a page's, called as the page calls itself.
-      // A whole page flows: it names no height, so it grows as it is changed.
+      if (at) return insert(html, theme);
+      // A piece's screen is of its own size; a page's is the window's width and flows: it names
+      // no height, so it grows as it is changed. Called as the page calls itself.
       const title = titleOf(entry.html) ?? "Pasted";
-      const page = WHOLE_PAGE.test(entry.html);
       return newScreen(
         title,
         screenFile({
           title,
-          width: cleaned ? Math.max(40, cleaned.width) : 1440,
+          width: page ? width : cleaned ? Math.max(40, cleaned.width) : PAGE_WIDTH,
           height: !page && cleaned && cleaned.height > 0 ? cleaned.height : null,
           body: html,
+          ...(cleaned?.ground ? { bodyClass: cleaned.ground } : {}),
         }),
         theme,
       );

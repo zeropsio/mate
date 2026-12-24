@@ -66,6 +66,8 @@ interface El extends Item {
   readonly width?: number;
   readonly height?: number;
   getAttribute(name: string): string | null;
+  /** The values as the page wrote them (`auto`, `15%`), where computed ones are pixels. */
+  computedStyleMap?(): { get(name: string): { toString(): string } | null | undefined };
   setAttribute(name: string, value: string): void;
   removeAttribute(name: string): void;
   getBoundingClientRect(): Box;
@@ -777,6 +779,35 @@ function snapshotPage(
         if (style.getPropertyValue(`border-${corner}-radius`) === "0px")
           styles[`border-${corner}-radius`] = "2px";
     }
+    // A side margin at auto or a share of its room, and a width as a share, are said as the page
+    // wrote them: the page keeps its column centred, its widths in step, at any width it is
+    // given. A share of the width is kept only where padding and edge stand inside it, as a
+    // screen's do; else its pixels are what the page showed.
+    const written = element.computedStyleMap?.();
+    if (written && !fixed) {
+      for (const name of ["margin-left", "margin-right"]) {
+        const value = String(written.get(name) ?? "");
+        if (value === "auto" || (value.endsWith("%") && Number.parseFloat(value) !== 0))
+          styles[name] = value;
+      }
+      const inside =
+        style.getPropertyValue("box-sizing") === "border-box" ||
+        ["padding", "border"].every((box) =>
+          sides.every(
+            (side) =>
+              (Number.parseFloat(
+                style.getPropertyValue(
+                  box === "border" ? `border-${side}-width` : `padding-${side}`,
+                ),
+              ) || 0) === 0,
+          ),
+        );
+      if (inside)
+        for (const name of ["width", "min-width", "max-width"]) {
+          const value = String(written.get(name) ?? "");
+          if (styles[name] !== undefined && /^[\d.]+%$/u.test(value)) styles[name] = value;
+        }
+    }
     // An old page's `<center>` centres the blocks in it too, as margins at auto do; a block with
     // side margins of its own keeps them (its cell is as wide as it and them).
     const centring = parentStyle?.getPropertyValue("text-align");
@@ -898,11 +929,12 @@ function snapshotPage(
   };
 
   /**
-   * The whole page's ground, under its body's margin too: the body's, else the page's, else the
-   * browser's own canvas in the page's colour scheme (white, or dark on a dark page).
+   * The whole page's ground, under its body's margin too: the page's own (`html`), else its
+   * body's, which a browser spreads over the window when the page has none, else the browser's
+   * own canvas in the page's colour scheme (white, or dark on a dark page).
    */
   const groundOf = () => {
-    const set = [document.body, document.documentElement]
+    const set = [document.documentElement, document.body]
       .map((each) => getComputedStyle(each).getPropertyValue("background-color"))
       .find((colour) => colour !== "" && colour !== "rgba(0, 0, 0, 0)");
     if (set) return set;

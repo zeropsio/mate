@@ -10,6 +10,7 @@ import {
   snapshotToHtml,
   type SnapshotNode,
 } from "@t3tools/shared/design/io/snapshot";
+import { broughtClassesFor } from "@t3tools/shared/design/io/brought";
 import { snapshotScript } from "@t3tools/shared/design/io/snapshotScript";
 import { designFileKind, THEME_FILE } from "@t3tools/shared/design/format";
 import { readTokens, setToken } from "@t3tools/shared/design/tokens";
@@ -46,6 +47,11 @@ export interface CleanPaste {
   readonly html: string;
   readonly width: number;
   readonly height: number;
+  /**
+   * A whole page's ground as the screen's own body classes: what a browser spreads over the
+   * whole window, past where the page's body ends. Empty for a piece of a page.
+   */
+  readonly ground: string;
   /** Its page's custom properties as the design's variables, written with the piece; null for none. */
   readonly theme: FileChange | null;
 }
@@ -192,11 +198,22 @@ function themeOf(
   };
 }
 
-/** The pasted HTML in the screen's words; null when it draws nothing. */
+/** A page's own start: the comments before it and its doctype, which keep it out of quirks. */
+const DOCTYPE = /^(?:\s*<!--[\s\S]*?-->)*\s*<!doctype[^>]*>/iu;
+
+/** The window a pasted page is laid out in, as tall as the window of the width it is read at. */
+const WINDOW_HEIGHT = 900;
+
+/**
+ * The pasted HTML in the screen's words; null when it draws nothing. `page`: a whole page's file,
+ * laid out as the page itself (its body's own margins and rules, in a window of `width`); else a
+ * piece of a page, laid out in a bare body.
+ */
 export async function cleanPastedHtml(
   store: DesignSessionStore,
   html: string,
   width: number,
+  page = false,
 ): Promise<CleanPaste | null> {
   const key = nonce();
   const frame = document.createElement("iframe");
@@ -208,17 +225,26 @@ export async function cleanPastedHtml(
     left: "0",
     top: "0",
     width: `${width}px`,
-    height: "900px",
+    height: `${WINDOW_HEIGHT}px`,
     opacity: "0",
     zIndex: "-1",
     border: "0",
     pointerEvents: "none",
   });
-  frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="script-src 'nonce-${key}'"></head><body style="margin:0">${inert(html)}<script nonce="${key}">(()=>{const read=()=>{const r=[...document.body.children].map(e=>e.getBoundingClientRect()).filter(b=>b.width>0||b.height>0);const size=r.length?{width:Math.max(...r.map(b=>b.right))-Math.min(...r.map(b=>b.left)),height:Math.max(...r.map(b=>b.bottom))-Math.min(...r.map(b=>b.top))}:null;parent.postMessage({protocol:${JSON.stringify(PROTOCOL)},key:${JSON.stringify(key)},size,snapshot:${snapshotScript(null, 3000).replaceAll("</", "<\\/")},variables:(${String(pageVariables).replaceAll("</", "<\\/")})()},"*")};Promise.race([document.fonts.ready,new Promise(t=>setTimeout(t,800))]).then(()=>setTimeout(read,30))})()</script></body></html>`;
+  const head = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="script-src 'nonce-${key}'">`;
+  const read = `<script nonce="${key}">(()=>{const read=()=>{const r=[...document.body.children].map(e=>e.getBoundingClientRect()).filter(b=>b.width>0||b.height>0);const size=r.length?{width:Math.max(...r.map(b=>b.right))-Math.min(...r.map(b=>b.left)),height:Math.max(...r.map(b=>b.bottom))-Math.min(...r.map(b=>b.top))}:null;const root=getComputedStyle(document.documentElement);parent.postMessage({protocol:${JSON.stringify(PROTOCOL)},key:${JSON.stringify(key)},size,rootPaints:root.backgroundColor!=="rgba(0, 0, 0, 0)"||root.backgroundImage!=="none",snapshot:${snapshotScript(null, 3000).replaceAll("</", "<\\/")},variables:(${String(pageVariables).replaceAll("</", "<\\/")})()},"*")};Promise.race([document.fonts.ready,new Promise(t=>setTimeout(t,800))]).then(()=>setTimeout(read,30))})()</script>`;
+  // A whole page is its own document, our policy first in its head; its doctype (or none, an old
+  // page's quirks) stays its own. A piece stands in a bare body.
+  const inertHtml = inert(html);
+  const doctype = page ? (DOCTYPE.exec(inertHtml)?.[0] ?? "") : "";
+  frame.srcdoc = page
+    ? `${doctype}${head}${inertHtml.slice(doctype.length)}${read}`
+    : `<!doctype html><html><head>${head}</head><body style="margin:0">${inertHtml}${read}</body></html>`;
   // Read as soon as it is laid out, its faces given a moment: never its pictures' whole load, which
   // for a piece copied from a page can take seconds.
   let size: { width: number; height: number } | null = null;
   let variables: ReadonlyArray<PageVariable> = [];
+  let rootPaints = false;
   const answer = await new Promise<string | null>((resolve) => {
     const timer = setTimeout(() => done(null), CLEAN_TIMEOUT_MS);
     const onMessage = (event: MessageEvent) => {
@@ -228,6 +254,7 @@ export async function cleanPastedHtml(
         snapshot?: unknown;
         size?: unknown;
         variables?: unknown;
+        rootPaints?: unknown;
       };
       if (event.source !== frame.contentWindow || data?.protocol !== PROTOCOL || data.key !== key)
         return;
@@ -235,6 +262,7 @@ export async function cleanPastedHtml(
       if (given && typeof given.width === "number" && typeof given.height === "number")
         size = { width: given.width, height: given.height };
       if (Array.isArray(data.variables)) variables = data.variables as ReadonlyArray<PageVariable>;
+      rootPaints = data.rootPaints === true;
       done(typeof data.snapshot === "string" ? data.snapshot : null);
     };
     const done = (value: string | null) => {
@@ -247,22 +275,41 @@ export async function cleanPastedHtml(
     document.body.append(frame);
   });
   if (answer === null) return null;
-  const read = JSON.parse(answer) as { snapshot?: SnapshotNode | null };
-  if (!read.snapshot) return null;
+  const answered = JSON.parse(answer) as {
+    snapshot?: SnapshotNode | null;
+    ground?: string | null;
+  };
+  if (!answered.snapshot) return null;
   // The body itself is the screen's: its children come in. A browser's bare defaults on it (Times,
   // black) are no look of the piece: the screen's own words take their place.
-  const root = read.snapshot;
+  const root = answered.snapshot;
   const bare: Record<string, RegExp> = {
     "font-family": /^(Times|"Times New Roman"|serif)\b/u,
     color: /^(rgb\(0, 0, 0\)|canvastext)$/u,
   };
+  const own = "children" in root ? root.styles : {};
+  // A whole page's ground covers the whole window: the page's own (`html`), which leaves its
+  // body's on the body's box, else its body's, which the browser spreads over the window.
+  const ground = new Map<string, string>();
+  if (page && "children" in root) {
+    const colour = answered.ground ?? "";
+    if (/^rgba?\(/u.test(colour)) ground.set("background-color", colour);
+    const image = own["background-image"];
+    if (!rootPaints && image !== undefined && !/url\(/u.test(image))
+      for (const [name, value] of Object.entries(own))
+        if (name.startsWith("background-") && name !== "background-color") ground.set(name, value);
+  }
+  // What went to the window is not said again on the body's own box.
+  const lifted = (name: string) => !rootPaints && ground.has(name);
   const body =
     "children" in root
       ? {
           ...root,
           tag: "div",
           styles: Object.fromEntries(
-            Object.entries(root.styles).filter(([name, value]) => !bare[name]?.test(value)),
+            Object.entries(root.styles).filter(
+              ([name, value]) => !bare[name]?.test(value) && !(page && lifted(name)),
+            ),
           ),
         }
       : root;
@@ -282,8 +329,10 @@ export async function cleanPastedHtml(
   const measured = size as { width: number; height: number } | null;
   return {
     html: placed,
-    width: Math.ceil(measured?.width ?? width),
-    height: Math.ceil(measured?.height ?? 0),
+    // A page is as wide as the window it was read in; a piece as wide as it stands.
+    width: page ? width : Math.ceil(measured?.width ?? width),
+    height: page ? 0 : Math.ceil(measured?.height ?? 0),
+    ground: [...ground].flatMap(([name, value]) => broughtClassesFor(name, value)).join(" "),
     theme,
   };
 }
