@@ -18,7 +18,7 @@ import {
   type IdText,
   type Op,
   type OpStep,
-  type Place,
+  type Gone,
 } from "@t3tools/shared/design/ops";
 
 import type { Mine, Theirs } from "./designRecord.ts";
@@ -236,12 +236,12 @@ export function takeSave(input: {
 
 /** Ops of a page that take an element away, by file and id: where it stood, for its neighbours. */
 const goneOf = (steps: ReadonlyArray<OpStep>): ReadonlyMap<string, GonePlaces> => {
-  const gone = new Map<string, Map<Id, Place>>();
+  const gone = new Map<string, Map<Id, Gone>>();
   for (const { file, ops } of steps)
     for (const op of ops)
       if (op.op === "delete") {
-        const places = gone.get(file) ?? new Map<Id, Place>();
-        places.set(op.id, { parent: op.parent, after: op.after });
+        const places = gone.get(file) ?? new Map<Id, Gone>();
+        places.set(op.id, { parent: op.parent, after: op.after, was: op.was, ids: op.ids });
         gone.set(file, places);
       }
   return gone;

@@ -40,7 +40,7 @@ import {
   type DesignMet,
   type Joined,
 } from "@t3tools/shared/design/join";
-import { fileOps, type IdText, type Op, type OpStep } from "@t3tools/shared/design/ops";
+import { fileOps, type IdText, type Op, type OpStep, undoOf } from "@t3tools/shared/design/ops";
 import { DESIGN_CHANGE_TITLE } from "@t3tools/shared/hqRecipe";
 import type { DesignChangeDown } from "@t3tools/shared/mateLink";
 import * as Clock from "effect/Clock";
@@ -937,6 +937,32 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       for (const [file, it] of project) files[file] = yield* heldOf(file, it);
       return { ...record, brought: tip, project: files, mine, theirs, log, clock };
     });
+
+  /**
+   * A canvas's undo step made again on all this Mate knows of its file (`undoOf`): the canvas knows
+   * only its own steps, so only here is it seen that somebody changed inside what the undone step
+   * added, which then stays and is told. Its stamp stays the canvas's.
+   */
+  const undoneHere = (
+    record: DesignRecord,
+    step: OpStep,
+  ): { readonly step: OpStep; readonly told: ReadonlyArray<{ readonly op: Op }> } => {
+    const undo = step.ops.find((op) => op.op === "undo");
+    if (undo?.op !== "undo") return { step, told: [] };
+    const all = [...record.log, ...record.mine, ...record.theirs]
+      .map((one) => one.step)
+      .filter((one) => one.file === step.file);
+    const named = all.find((one) => one.seat === undo.of.seat && one.clock === undo.of.clock);
+    if (named === undefined) return { step, told: [] };
+    const made = undoOf(
+      named,
+      { steps: all, ids: idMapOf(record.folder[step.file]?.ids ?? []) },
+      step.clock,
+    );
+    return "refused" in made
+      ? { step, told: made.refused }
+      : { step: { ...step, ops: made.step.ops }, told: made.told };
+  };
 
   /**
    * Steps that name elements by a `c:` name this Mate calls otherwise (another Mate first read the
@@ -2430,6 +2456,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               step.seat === one.seat && step.clock === one.clock && step.file === one.file,
           );
         const took: Array<DesignStamp> = [];
+        const notes: Array<{ mine: Mine; op: Op }> = [];
         const made: Array<OpStep> = [];
         for (const { file, steps } of edits)
           for (const { seat: from, clock, ops } of steps ?? []) {
@@ -2437,7 +2464,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             if (!from.startsWith(`${me}.`)) continue;
             if (!took.some((one) => one.seat === from && one.clock === clock))
               took.push({ seat: from, clock });
-            const step = { seat: from, clock, file, ops };
+            // An undo is made again here, on all this Mate knows of the file: only it sees that
+            // somebody changed inside what the undone step added (`keep`).
+            const undone = undoneHere(record, { seat: from, clock, file, ops });
+            const step = undone.step;
+            notes.push(...undone.told.map(({ op }) => ({ mine: { step, by }, op })));
             if (
               has(step) ||
               made.some((one) => one.seat === from && one.clock === clock && one.file === file)
@@ -2462,7 +2493,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         // Not written: they are in the record, and the next settle puts them down.
         if (put === null)
           yield* keepRecord(name, { ...(yield* recordOf(name)), mine: record.mine });
-        else yield* tellLost(name, record.brought, put.put.lost);
+        else yield* tellLost(name, record.brought, [...notes, ...put.put.lost]);
         const now = (yield* readFolder(folder))?.files ?? NO_FILES;
         const changed = [...new Set([...ours.keys(), ...now.keys()])].filter(
           (file) => ours.get(file) !== now.get(file),
