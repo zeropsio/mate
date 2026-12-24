@@ -1,6 +1,6 @@
 /**
- * The Font list: one press opens it with its field taking the keys. The design's own fonts come
- * first, then its font variables and the fonts every machine has, each name drawn in its face;
+ * The Font list: one press opens it with its field taking the keys. The design's font variables
+ * come first, then its own fonts and the fonts every machine has, each name drawn in its face;
  * what is typed narrows them, and from two letters on the open fonts of that name follow in the
  * same list. The arrows walk it, the face under the highlight shows on what is chosen, Escape
  * takes it back and Enter keeps it. On a canvas the list also takes a font file ("Add a font")
@@ -10,6 +10,7 @@ import { fontFamilies } from "@t3tools/shared/design/fonts";
 import { THEME_FILE } from "@t3tools/shared/design/format";
 import type { DesignToken } from "@t3tools/shared/design/model";
 import { countWords } from "@t3tools/shared/listWords";
+import { DiamondIcon } from "lucide-react";
 import { useContext, useState, useSyncExternalStore, type ReactElement } from "react";
 import { useStore } from "zustand";
 
@@ -169,7 +170,8 @@ function FontList({
     : families
         .filter((each) => holds(each.family, typed))
         .map((each) => ({ kind: "face", key: `own:${each.family}`, value: valueOf(each.family) }));
-  const otherLines: Line[] = removing
+  const isVariable = (value: string) => value.startsWith("var(");
+  const offered: Line[] = removing
     ? []
     : others
         .filter(
@@ -177,6 +179,9 @@ function FontList({
             holds(choice.label, typed) || holds(firstOf(stackOf(choice.value) ?? ""), typed),
         )
         .map((choice) => ({ kind: "face", key: `font:${choice.value}`, value: choice.value }));
+  // The design's own font variables first, marked as its colours are: its families, then the rest (1.6).
+  const variableLines = offered.filter((line) => line.kind === "face" && isVariable(line.value));
+  const otherLines = offered.filter((line) => !variableLines.includes(line));
   // An open family the design already names (its own file, or a variable's import) is not offered again.
   const ownNames = new Set([
     ...families.map((each) => plain(each.family)),
@@ -204,7 +209,14 @@ function FontList({
           ...(onType === undefined ? [] : [{ kind: "type" as const, key: "act:type" }]),
           ...(families.length === 0 ? [] : [{ kind: "removing" as const, key: "act:removing" }]),
         ];
-  const lines = [...ownLines, ...otherLines, ...openLines, ...removeLines, ...actLines];
+  const lines = [
+    ...variableLines,
+    ...ownLines,
+    ...otherLines,
+    ...openLines,
+    ...removeLines,
+    ...actLines,
+  ];
   const byKey = new Map(lines.map((line) => [line.key, line]));
   const indexOf = new Map(lines.map((line, index) => [line.key, index]));
   const keys = lines.map((line) => line.key);
@@ -262,6 +274,9 @@ function FontList({
     );
   const row = (line: Line) => (
     <ComboboxItem index={indexOf.get(line.key)} key={line.key} value={line.key}>
+      {line.kind === "face" && isVariable(line.value) ? (
+        <DiamondIcon aria-hidden className="size-3 shrink-0 text-info" />
+      ) : null}
       {line.kind === "face" ? (
         <FaceLine
           family={
@@ -360,8 +375,9 @@ function FontList({
           ) : null}
         </div>
         <ComboboxList>
+          {group("Variables", variableLines)}
           {group("This design's fonts", ownLines)}
-          {group(ownLines.length > 0 ? "Others" : "Fonts", otherLines)}
+          {group(ownLines.length > 0 || variableLines.length > 0 ? "Others" : "Fonts", otherLines)}
           {group("Open fonts", openLines)}
           {group("Take out of the design", removeLines)}
           {found.state === "away" ? (
