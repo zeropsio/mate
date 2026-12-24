@@ -8,20 +8,13 @@
 import { applyEdit } from "./edit.ts";
 import type { NodeId, ScreenEdit, ScreenTree, WordRun } from "./model.ts";
 import type { Id, IdText, Op, Place } from "./ops.ts";
-import { INLINE_ELEMENTS, readScreen } from "./tree.ts";
+import { INLINE_ELEMENTS, elementOrder, readScreen } from "./tree.ts";
 
 /** The step an edit is made in: its seat and counter name what it puts in (`s:<seat>:<clock>:<n>`). */
 export interface EditStep {
   readonly seat: string;
   readonly clock: number;
 }
-
-/** A page's elements but its body, in document order: the places its ids are kept by. */
-const ordered = (tree: ScreenTree): ReadonlyArray<NodeId> =>
-  [...tree.nodes.values()]
-    .filter((node) => node.id !== tree.body)
-    .toSorted((a, b) => a.range[0] - b.range[0])
-    .map(({ id }) => id);
 
 /** How many elements a piece holds, itself among them. */
 const sizeOf = (tree: ScreenTree, node: NodeId): number =>
@@ -36,7 +29,7 @@ export function editOps(
   read: ScreenTree = readScreen(page.text),
 ): ReadonlyArray<Op> {
   const tree = read;
-  const order = ordered(tree);
+  const order = elementOrder(tree);
   const idOf = (node: NodeId): Id => {
     if (node === tree.body) return "body";
     const id = page.ids.get(order.indexOf(node));

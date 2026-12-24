@@ -320,6 +320,47 @@ function namesOf(
   return nameOfNode;
 }
 
+/** `from` with each value made by `make` when first asked for, by the same keys. */
+function lazyMap<K, V>(from: ReadonlyMap<K, V>, make: (key: K, value: V) => V): ReadonlyMap<K, V> {
+  const get = (key: K) => {
+    const value = from.get(key);
+    return value === undefined ? undefined : make(key, value);
+  };
+  const entries = function* () {
+    for (const [key, value] of from) yield [key, make(key, value)] as [K, V];
+  };
+  return {
+    get,
+    has: (key) => from.has(key),
+    get size() {
+      return from.size;
+    },
+    keys: () => from.keys(),
+    *values() {
+      for (const [, value] of entries()) yield value;
+    },
+    entries,
+    forEach: (each) => {
+      for (const [key, value] of entries()) each(value, key, from);
+    },
+    [Symbol.iterator]: entries,
+  } as ReadonlyMap<K, V>;
+}
+
+/** Each reading's elements but its body, in document order: the places a file's ids are kept by. */
+const orders = new WeakMap<ScreenTree, ReadonlyArray<NodeId>>();
+export const elementOrder = (tree: ScreenTree): ReadonlyArray<NodeId> => {
+  let order = orders.get(tree);
+  if (order === undefined) {
+    order = [...tree.nodes.values()]
+      .filter((node) => node.id !== tree.body)
+      .toSorted((a, b) => a.range[0] - b.range[0])
+      .map(({ id }) => id);
+    orders.set(tree, order);
+  }
+  return order;
+};
+
 /** A tag name HTML reads alike wherever its start tag stands, and its attributes as written. */
 const PLAIN_TAG = /^<([a-z][a-z0-9-]*)(?=[\s/>])/u;
 
@@ -400,7 +441,6 @@ export function carriedSource(
     ),
   );
   const nodes = new Map<NodeId, ScreenNode>();
-  const attributeRanges = new Map<NodeId, ReadonlyMap<string, TextRange>>();
   // Names and layers read again from the new nodes when first asked for: a look changes them.
   /** In reading order, filled below before any name is asked for. */
   const ordered: ScreenNode[] = [];
@@ -441,18 +481,25 @@ export function carriedSource(
           };
     nodes.set(id, copy);
     ordered.push(copy);
-    const ranges = was.attributeRanges.get(id);
-    if (node === changed) attributeRanges.set(id, ownRanges);
-    else if (ranges !== undefined)
-      attributeRanges.set(
-        id,
-        new Map([...ranges].map(([key, range]) => [key, moved(range)] as const)),
-      );
   }
+  // Each element's attribute places, moved when first asked for: an edit asks for one or two.
+  const rangesOf = new Map<NodeId, ReadonlyMap<string, TextRange>>([[changed.id, ownRanges]]);
+  const attributeRanges = lazyMap(was.attributeRanges, (id, ranges) => {
+    let known = rangesOf.get(id);
+    if (known === undefined) {
+      known = new Map([...ranges].map(([key, range]) => [key, moved(range)] as const));
+      rangesOf.set(id, known);
+    }
+    return known;
+  });
   let again: ScreenSource | null = null;
   const reread = () => (again ??= readScreenSource(after, was.words.reading));
+  const carried = { head: tree.head, body: tree.body, nodes };
+  // A look moves no element: the order stands.
+  const order = orders.get(tree);
+  if (order !== undefined) orders.set(carried, order);
   return {
-    tree: { head: tree.head, body: tree.body, nodes },
+    tree: carried,
     attributeRanges,
     bodyWritten: was.bodyWritten,
     words: was.words,

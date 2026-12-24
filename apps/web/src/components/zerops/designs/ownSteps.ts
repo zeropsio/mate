@@ -5,6 +5,7 @@
  */
 import { designFileKind } from "@t3tools/shared/design/format";
 import type { NodeId, ScreenTree } from "@t3tools/shared/design/model";
+import { elementOrder } from "@t3tools/shared/design/tree";
 import {
   applyOps,
   diffOps,
@@ -165,20 +166,6 @@ export function runOn(
   return [...earlier.filter((op) => !replaced.has(keyOf(op)!)), ...merged];
 }
 
-/** A page's elements but its body, in document order: the places its ids are kept by. */
-const orders = new WeakMap<ScreenTree, ReadonlyArray<NodeId>>();
-const orderOf = (tree: ScreenTree): ReadonlyArray<NodeId> => {
-  let order = orders.get(tree);
-  if (order === undefined) {
-    order = [...tree.nodes.values()]
-      .filter((node) => node.id !== tree.body)
-      .toSorted((a, b) => a.range[0] - b.range[0])
-      .map(({ id }) => id);
-    orders.set(tree, order);
-  }
-  return order;
-};
-
 /**
  * Elements of one text found in the next by their ids, never by likeness: what is selected stays
  * on the same element whatever moved around it. An element inside an instance keeps its place in
@@ -190,7 +177,12 @@ export function followByIds(
   nodes: ReadonlyArray<NodeId>,
 ): ReadonlyMap<NodeId, NodeId> | null {
   if (was.ids === undefined || now.ids === undefined) return null;
-  const [before, after] = [orderOf(was.tree), orderOf(now.tree)];
+  // The same elements in the same order (a look changed): each stands where it stood.
+  if (was.ids.length === now.ids.length && was.ids.every((id, at) => now.ids![at] === id))
+    return new Map(
+      nodes.flatMap((node) => (now.tree.nodes.has(node.split("/")[0]!) ? [[node, node]] : [])),
+    );
+  const [before, after] = [elementOrder(was.tree), elementOrder(now.tree)];
   if (before.length !== was.ids.length || after.length !== now.ids.length) return null;
   const followed = new Map<NodeId, NodeId>();
   for (const node of nodes) {
