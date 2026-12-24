@@ -528,6 +528,10 @@
       "types": "./src/design/grids.ts",
       "import": "./src/design/grids.ts"
     },
+    "./design/glass": {
+      "types": "./src/design/glass.ts",
+      "import": "./src/design/glass.ts"
+    },
     "./design/tree": {
       "types": "./src/design/tree.ts",
       "import": "./src/design/tree.ts"

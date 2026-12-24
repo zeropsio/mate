@@ -15,14 +15,6 @@ export function readGlass(backdrop: string): number | null {
   return readBlur(backdrop);
 }
 
-/** The backdrop filter for glass of `blur` px; null takes glass away (and any other backdrop). */
-export const writeGlass = (blur: number | null): string | null =>
-  blur === null ? null : `blur(${Math.round(blur)}px) saturate(1.8)`;
-
-/** What glass also sets when it comes, each only where the element has none of its own. */
-export const GLASS_TINT = "rgb(255 255 255 / 0.14)";
-export const GLASS_EDGE = "inset 0 1px 0 0 rgb(255 255 255 / 0.35)";
-
 // ── Fade ─────────────────────────────────────────────────────────────────────────────────────
 
 export const FADE_SIDES = ["bottom", "top", "left", "right", "edges"] as const;

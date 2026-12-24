@@ -6,6 +6,7 @@
 import type { ScreenEdit } from "@t3tools/shared/design/model";
 import { nodeSource } from "@t3tools/shared/design/tree";
 import { isMaskGroup } from "@t3tools/shared/design/naming";
+import { glassStyle, writeGlass } from "@t3tools/shared/design/glass";
 import { GRAIN_ATTRIBUTE, inputAttribute } from "@t3tools/shared/design/shaders/code";
 import {
   EFFECT_ATTRIBUTE,
@@ -44,13 +45,10 @@ import {
 import {
   CLIP_SHAPES,
   FADE_SIDES,
-  GLASS_EDGE,
-  GLASS_TINT,
   readClip,
   readFade,
   readGlass,
   writeFade,
-  writeGlass,
   type FadeSide,
   isShadowHolder,
   maskedShadowEdits,
@@ -213,26 +211,23 @@ export function PaintEffects({ hands }: { readonly hands: InspectorHands }) {
     spread: 0,
     color: SHADOW,
   });
-  const addGlass = () => {
-    const tinted = elements.every(
-      (element) =>
-        !/^(transparent|rgba\(0, 0, 0, 0\))$/u.test(
-          element.computed["background-color"] ?? "transparent",
-        ),
-    );
+  const addGlass = () =>
     hands.edit(
-      styleEdit(elements, {
-        "backdrop-filter": writeGlass(16),
-        ...(tinted ? {} : { "background-color": GLASS_TINT }),
-        ...(shadows.some((shadow) => shadow.inset)
-          ? {}
-          : {
-              "box-shadow": `${GLASS_EDGE}${shadows.length > 0 ? `, ${writeShadows(shadows)}` : ""}`,
-            }),
-        ...(elements.every(hasStroke) ? {} : { border: "1px solid rgb(255 255 255 / 0.22)" }),
-      }),
+      styleEdit(
+        elements,
+        glassStyle(16, {
+          filled: elements.every(
+            (element) =>
+              !/^(transparent|rgba\(0, 0, 0, 0\))$/u.test(
+                element.computed["background-color"] ?? "transparent",
+              ),
+          ),
+          shadows: shadows.length > 0 ? writeShadows(shadows) : null,
+          hasInsetShadow: shadows.some((shadow) => shadow.inset),
+          stroked: elements.every(hasStroke),
+        }),
+      ),
     );
-  };
   const amount = (
     key: string,
     label: string,
