@@ -16,8 +16,10 @@ import type { ProjectionSnapshotQuery } from "../orchestration/Services/Projecti
 import * as ProjectFaviconResolver from "../project/ProjectFaviconResolver.ts";
 import * as T3ProjectFileLoader from "../project/T3ProjectFileLoader.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
+import { resolveAsset } from "./AssetAccess.ts";
 import { AssetSigningKey } from "./AssetSigningKey.ts";
 import { createAssetUrl } from "./assetUrl.ts";
+import { KEPT_FILE_MAX_BYTES } from "./ContentAssets.ts";
 import { keepAnswerPictures, retainMedia, TemporaryMediaRoots } from "./RetainedMedia.ts";
 
 const thread = ThreadId.make("thread-1");
@@ -403,11 +405,17 @@ it.effect(
         const at = { workspaceRoot: root, folder: root };
         const home = path.join(root, "home.svg");
         yield* fs.writeFileString(home, drawing(20));
-        const [first] = yield* keepAnswerPictures(thread, "![Home](home.svg)", at);
+        const {
+          pictures: [first],
+        } = yield* keepAnswerPictures(thread, "![Home](home.svg)", at);
         yield* fs.writeFileString(home, drawing(30));
-        const [second] = yield* keepAnswerPictures(thread, "![Home](home.svg)", at);
+        const {
+          pictures: [second],
+        } = yield* keepAnswerPictures(thread, "![Home](home.svg)", at);
         const other = ThreadId.make("thread-2");
-        const [elsewhere] = yield* keepAnswerPictures(other, "![Home](home.svg)", at);
+        const {
+          pictures: [elsewhere],
+        } = yield* keepAnswerPictures(other, "![Home](home.svg)", at);
         yield* fs.remove(home);
         expect([first?.width, second?.width]).toEqual([20, 30]);
         // A picture its answer names no copy of is asked for by its path, as the chat does.
@@ -449,7 +457,10 @@ it.effect(
           "[r]: ref.png",
           "```md\n![Code](coded.png)\n```",
         ].join("\n\n");
-        const kept = yield* keepAnswerPictures(thread, text, { workspaceRoot: root, folder });
+        const { pictures: kept } = yield* keepAnswerPictures(thread, text, {
+          workspaceRoot: root,
+          folder,
+        });
         expect(kept.map(({ target }) => target).toSorted()).toEqual(
           [
             `${folder}/plain.png`,
@@ -462,6 +473,71 @@ it.effect(
             "bare.png",
           ].toSorted(),
         );
+      }),
+    ),
+);
+
+// witness: apps/server/src/assets/AssetAccess.ts | (input.ownsThread?.(occurrence.threadId) ?? occurrence.threadId === resource.threadId); → true;
+it.effect(
+  "AS-KEPT-FILM: A film an answer shows plays as it was shown after its file is written over or gone, for who works and who only reads, from an address of its own; another conversation's film opens for neither; breaks: a walk-through a Mate showed says \"Film couldn't load\" once its folder is cleaned",
+  () =>
+    provided(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { root } = yield* disk;
+        workspaceRoot = root;
+        record = [];
+        const at = { workspaceRoot: root, folder: root };
+        const walk = path.join(root, "walk.mp4");
+        // Longer than one read of the copy.
+        const shown = new Uint8Array(600_000).map((_, index) => index % 251);
+        yield* fs.writeFile(walk, shown);
+        const { films, pictures } = yield* keepAnswerPictures(thread, "![Walk](walk.mp4)", at);
+        const other = yield* keepAnswerPictures(ThreadId.make("thread-2"), "![W](walk.mp4)", at);
+        expect([films.map(({ target }) => target), pictures]).toEqual([["walk.mp4"], []]);
+        const played = (reach: typeof READER, asset: string | undefined) =>
+          Effect.gen(function* () {
+            const { relativeUrl } = yield* createAssetUrl({
+              projectionSnapshotQuery: {} as ProjectionSnapshotQuery["Service"],
+              reach: Effect.succeed(reach),
+            })({ resource: { _tag: "workspace-file", threadId: thread, path: asset ?? "" } });
+            const [token, name] = relativeUrl.slice("/api/assets/".length).split("/");
+            const film = yield* resolveAsset(token ?? "", name ?? "");
+            return [film?.mimeType, film && new Uint8Array(yield* fs.readFile(film.path))];
+          }).pipe(Effect.catch((error) => Effect.succeed(error._tag)));
+        yield* fs.writeFile(walk, new Uint8Array(9));
+        expect(yield* played(WORKER, films[0]?.asset)).toEqual(["video/mp4", shown]);
+        yield* fs.remove(walk);
+        expect(yield* played(READER, films[0]?.asset)).toEqual(["video/mp4", shown]);
+        for (const reach of [WORKER, READER])
+          expect(yield* played(reach, other.films[0]?.asset)).toBe(
+            "AssetWorkspaceAssetNotFoundError",
+          );
+      }).pipe(Effect.scoped),
+    ),
+);
+
+// witness: apps/server/src/assets/ContentAssets.ts | if (!before.isFile() || before.size > BigInt(KEPT_FILE_MAX_BYTES)) → if (!before.isFile())
+it.effect(
+  "AS-KEPT-BOUND: A film over the largest file the store keeps is not copied: its answer shows it from its path while it lies there; breaks: one long recording fills a Mate's memory or its disk",
+  () =>
+    provided(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { root } = yield* disk;
+        workspaceRoot = root;
+        record = [];
+        const long = path.join(root, "long.mp4");
+        yield* fs.writeFileString(long, "film");
+        yield* fs.truncate(long, KEPT_FILE_MAX_BYTES + 1);
+        const { films } = yield* keepAnswerPictures(thread, "![Long](long.mp4)", {
+          workspaceRoot: root,
+          folder: root,
+        });
+        expect(films).toEqual([]);
+        expect(yield* asked(WORKER, { _tag: "workspace-file", path: long })).toBe("signed");
       }),
     ),
 );

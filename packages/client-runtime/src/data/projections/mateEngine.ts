@@ -23,6 +23,7 @@ import {
   type ConversationRow,
   type CrewCard,
   type MateMessageFrom,
+  type NoteFilm,
   type NotePicture,
   type MateMessageItem,
   type MateTaskMessage,
@@ -197,6 +198,8 @@ interface EngineMessage extends OrchestrationMessage {
   readonly mateFollowUp?: true;
   /** The sizes of the pictures its words show, by the target they name. */
   readonly pictures?: ReadonlyArray<NotePicture>;
+  /** The films its words show that were kept with it, by the target they name. */
+  readonly films?: ReadonlyArray<NoteFilm>;
   /** Sent by a press on a page (an ask a side panel wrote), never typed by the person. */
   readonly fromPanel?: true;
   /** With `fromPanel`: who pressed its send, as the engine recorded them (a person's subject). */
@@ -453,6 +456,7 @@ function messageOf(
         ...(to === undefined ? {} : { mateAnswerTo: namedAsMenu(to.to, mateNamesOf) }),
         ...(to?.followUp === true ? { mateFollowUp: true as const } : {}),
         ...(item.pictures === undefined ? {} : { pictures: item.pictures }),
+        ...(item.films === undefined ? {} : { films: item.films }),
       };
     }
     case "thought":

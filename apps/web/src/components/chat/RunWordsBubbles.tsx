@@ -6,7 +6,11 @@ import { Bubble, META } from "./RunBubble";
 import { TypingDots } from "./RunTypingDots";
 import { DisclosureButton, OpensMark, OpensWhole, useDisclosure } from "./RunDisclosure";
 import type { ChatMessage } from "../../types";
-import ChatMarkdown, { MarkdownPictureSizesContext, MESSAGE_HEADING_LEVEL } from "../ChatMarkdown";
+import ChatMarkdown, {
+  MarkdownFilmsContext,
+  MarkdownPictureSizesContext,
+  MESSAGE_HEADING_LEVEL,
+} from "../ChatMarkdown";
 import { ChangeChipMomentContext } from "../zerops/ZeropsChangeLinkChip";
 import { MateAnswerFrame } from "../zerops/MateMessageRow";
 import { shouldPreserveAssistantLineBreaks } from "./timelineRows/words.logic";
@@ -30,21 +34,23 @@ function NoteWords({ message }: { readonly message: ChatMessage }) {
   const ctx = use(TimelineRowCtx);
   return (
     <ChangeChipMomentContext value={message.createdAt}>
-      <MarkdownPictureSizesContext value={message.pictures}>
-        <ChatMarkdown
-          className="text-prose text-foreground"
-          linkChangeNumbers
-          cwd={ctx.markdownCwd}
-          headingLevelOffset={MESSAGE_HEADING_LEVEL}
-          isStreaming={Boolean(message.streaming)}
-          lineBreaks={shouldPreserveAssistantLineBreaks(message.text)}
-          onOpenImage={ctx.onImageExpand}
-          onRunShellCommand={ctx.onRunShellCommand}
-          skills={ctx.skills}
-          text={noteText(message.text, Boolean(message.streaming))}
-          threadRef={ctx.threadRef ?? undefined}
-        />
-      </MarkdownPictureSizesContext>
+      <MarkdownFilmsContext value={message.films}>
+        <MarkdownPictureSizesContext value={message.pictures}>
+          <ChatMarkdown
+            className="text-prose text-foreground"
+            linkChangeNumbers
+            cwd={ctx.markdownCwd}
+            headingLevelOffset={MESSAGE_HEADING_LEVEL}
+            isStreaming={Boolean(message.streaming)}
+            lineBreaks={shouldPreserveAssistantLineBreaks(message.text)}
+            onOpenImage={ctx.onImageExpand}
+            onRunShellCommand={ctx.onRunShellCommand}
+            skills={ctx.skills}
+            text={noteText(message.text, Boolean(message.streaming))}
+            threadRef={ctx.threadRef ?? undefined}
+          />
+        </MarkdownPictureSizesContext>
+      </MarkdownFilmsContext>
     </ChangeChipMomentContext>
   );
 }

@@ -38,24 +38,27 @@ export function stillImage(resource: AssetResource) {
 export function useAssetUrlState(
   environmentId: EnvironmentId,
   resource: AssetResource,
+  /** A film: it plays from a signed address, also one kept by its asset. */
+  film = false,
 ): AssetUrlState {
-  const images = useAssetUrlStates(environmentId, [resource]);
+  const images = useAssetUrlStates(environmentId, [resource], film);
   return images[0]!;
 }
 export function useAssetUrlStates(
   environmentId: EnvironmentId,
   resources: ReadonlyArray<AssetResource>,
+  films = false,
 ): ReadonlyArray<AssetUrlState> {
   const connection = usePreparedConnection(environmentId);
   const httpBaseUrl = connection._tag === "Some" ? connection.value.httpBaseUrl : null;
   const identity = JSON.stringify(resources);
   const targets = useMemo(() => JSON.parse(identity) as ReadonlyArray<AssetResource>, [identity]);
-  const legacy = targets.filter((resource) => !stillImage(resource));
+  const legacy = targets.filter((resource) => films || !stillImage(resource));
   const results = useAtomValue(assetEnvironment.createUrls({ environmentId, resources: legacy }));
   return useMemo(() => {
     let index = 0;
     return targets.map((resource): AssetUrlState => {
-      if (stillImage(resource))
+      if (!films && stillImage(resource))
         return { _tag: "Success", url: mateImageSource({ environmentId, resource }) };
       const result = results[index++];
       if (result === undefined || httpBaseUrl === null || !AsyncResult.isSuccess(result))
@@ -74,7 +77,7 @@ export function useAssetUrlStates(
               : { imageDimensions: result.value.imageDimensions }),
           };
     });
-  }, [environmentId, httpBaseUrl, results, targets]);
+  }, [environmentId, films, httpBaseUrl, results, targets]);
 }
 export function useAssetUrls(
   environmentId: EnvironmentId,

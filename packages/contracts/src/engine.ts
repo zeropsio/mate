@@ -845,6 +845,15 @@ const NotePicture = Schema.Struct({
 });
 export type NotePicture = typeof NotePicture.Type;
 
+/** A film an answer shows, kept with it. Apart from the pictures: its size is not known. */
+const NoteFilm = Schema.Struct({
+  /** As the text names it, its escapes decoded. */
+  target: Schema.String,
+  /** The bytes the answer showed (`mate-asset:<id>`). */
+  asset: Schema.String,
+});
+export type NoteFilm = typeof NoteFilm.Type;
+
 const itemBodyFields = {
   person: {
     text: Schema.String,
@@ -889,6 +898,8 @@ const itemBodyFields = {
     card: Schema.optionalKey(CrewCard),
     /** The pictures its text shows that were kept with it, each by the target the text names. */
     pictures: Schema.optionalKey(Schema.Array(NotePicture)),
+    /** The films its text shows that were kept with it, likewise. */
+    films: Schema.optionalKey(Schema.Array(NoteFilm)),
   },
   thought: { preview: Schema.String, length: Schema.Int, streaming: Schema.Boolean },
   call: {

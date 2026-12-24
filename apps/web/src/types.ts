@@ -7,6 +7,7 @@ import type {
   MateTaskMessage,
   MateTaskSource,
   MessageAbout,
+  NoteFilm,
   OrchestrationMessage,
   OrchestrationProposedPlan,
   OrchestrationSession,
@@ -92,6 +93,8 @@ export interface ChatMessage extends Omit<OrchestrationMessage, "attachments"> {
   readonly mateFollowUp?: true | undefined;
   /** The sizes of the pictures its words show, by the target they name. */
   readonly pictures?: ReadonlyArray<ShownPictureSize> | undefined;
+  /** The films its words show that were kept with it, by the target they name. */
+  readonly films?: ReadonlyArray<NoteFilm> | undefined;
   /**
    * Sent by a press on a page for the person (a request a panel wrote, another Mate's proposal they
    * approved): drawn as that request, never as the person's own words.

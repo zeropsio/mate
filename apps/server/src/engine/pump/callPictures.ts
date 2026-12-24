@@ -17,7 +17,6 @@ import {
   type CallResult,
   type CallResultPicture,
   type ImageOccurrence,
-  type NotePicture,
   type PageOccurrence,
   type SpiToolCallImage,
   type ThreadId,
@@ -25,6 +24,7 @@ import {
 import * as Effect from "effect/Effect";
 
 import { contentAssetsAt } from "../../assets/ContentAssets.ts";
+import type { KeptWithAnswer } from "../../assets/RetainedMedia.ts";
 
 /** A workspace picture a call looked at, as its record names it. */
 interface LookedPicture {
@@ -56,12 +56,12 @@ export interface CallPictures {
     key: string,
     file: string,
   ) => Effect.Effect<{ readonly asset: PageOccurrence; readonly bytes: number } | null>;
-  /** The pictures an answer shows (`![x](shot-3)`), kept with its conversation as it shows them. */
+  /** The pictures and films an answer shows (`![x](shot-3)`), kept with its conversation as it shows them. */
   readonly answer: (
     conversation: ThreadId,
     text: string,
     thread: ThreadId,
-  ) => Effect.Effect<ReadonlyArray<NotePicture>>;
+  ) => Effect.Effect<KeptWithAnswer>;
 }
 
 /** The tool a Mate's agent publishes a page with (zcp's `zerops_publish_page`). */

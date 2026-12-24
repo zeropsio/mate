@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import { PositiveInt, ProjectId, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 
 export const AssetDigest = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/));
+/** A picture the asset store keeps with a conversation, or a film an answer showed. */
 export const ImageOccurrence = Schema.Struct({
   id: TrimmedNonEmptyString,
   threadId: ThreadId,
@@ -14,7 +15,7 @@ export const ImageOccurrence = Schema.Struct({
     Schema.Struct({
       status: Schema.Literal("ready"),
       digest: AssetDigest,
-      mimeType: Schema.String.check(Schema.isPattern(/^image\//)),
+      mimeType: Schema.String.check(Schema.isPattern(/^(?:image|video)\//)),
       sizeBytes: PositiveInt,
       width: Schema.optionalKey(PositiveInt),
       height: Schema.optionalKey(PositiveInt),

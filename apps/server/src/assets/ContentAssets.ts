@@ -7,12 +7,19 @@ import * as NodePath from "node:path";
 import type { AssetRepresentation, ImageOccurrence, PageOccurrence } from "@t3tools/contracts";
 import {
   ImageOccurrence as OccurrenceSchema,
+  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   PageOccurrence as PageOccurrenceSchema,
   AssetRepresentation as RepresentationSchema,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { mediaMimeTypeFromExtension } from "@t3tools/shared/filePreview";
 import type { Metadata } from "sharp";
+
+/**
+ * The largest file the store keeps a copy of, a picture or a film: as large as a file a person may
+ * attach. A larger one is refused (`unsupported`): an answer shows it from its path while it lies there.
+ */
+export const KEPT_FILE_MAX_BYTES = PROVIDER_SEND_TURN_MAX_FILE_BYTES;
 
 /** sharp loads libvips (about 80 ms of CPU on a one-core Mate): first use pays it, not the server start. */
 const loadSharp = () => import("sharp").then((module) => module.default);
@@ -75,6 +82,14 @@ const occurrenceIdOf = (owner: Owner, digestOrCode: string) => {
 /** The one kind of original besides a picture: a page an agent published. */
 export const PAGE_MIME_TYPE = "text/html";
 type StoredObject = AssetRepresentation & { readonly path: string };
+/** What an original is made of, named by its digest before it is written. */
+interface Content {
+  readonly digest: string;
+  readonly sizeBytes: number;
+  /** Its bytes when they are in memory; a file's are read from where they were written. */
+  readonly bytes?: Uint8Array;
+  readonly writeTo: (staging: string) => Promise<void>;
+}
 const stores = new Map<string, ContentAssets>();
 export const contentAssetsAt = (stateDir: string) => {
   const directory = NodePath.join(stateDir, "assets");
@@ -118,11 +133,15 @@ export class ContentAssets {
     }
   }
 
-  private async atomic(file: string, bytes: Uint8Array, previewLocked = false): Promise<void> {
+  private async atomic(
+    file: string,
+    bytes: Uint8Array | ((staging: string) => Promise<void>),
+    previewLocked = false,
+  ): Promise<void> {
     const staging = `${file}.pending-${NodeCrypto.randomUUID()}`;
     const attempt = async () => {
       await NodeFSP.mkdir(NodePath.dirname(file), { recursive: true });
-      await this.write(staging, bytes);
+      await (typeof bytes === "function" ? bytes(staging) : this.write(staging, bytes));
       await NodeFSP.rename(staging, file);
     };
     try {
@@ -136,6 +155,7 @@ export class ContentAssets {
         await attempt();
       }
     } catch (error) {
+      if (error instanceof ContentAssetError) throw error;
       throw new ContentAssetError(hasCode(error, "ENOSPC") ? "storage-full" : "persistence-failed");
     } finally {
       await NodeFSP.rm(staging, { force: true });
@@ -157,49 +177,64 @@ export class ContentAssets {
     this.previewOwnership = undefined;
   }
 
+  private contentOf(bytes: Uint8Array): Content {
+    return {
+      digest: digestOf(bytes),
+      sizeBytes: bytes.byteLength,
+      bytes,
+      writeTo: (staging) => this.write(staging, bytes),
+    };
+  }
+
   private async publish(
-    bytes: Uint8Array,
+    { digest, sizeBytes, bytes, writeTo }: Content,
     preview = false,
     mimeHint?: string,
   ): Promise<AssetRepresentation> {
-    let info: Partial<Metadata> = {};
-    try {
-      info = await (await loadSharp())(bytes).metadata();
-    } catch {
-      if (preview || !mimeHint?.startsWith("image/")) throw new ContentAssetError("unsupported");
-    }
-    const mimeType =
-      info.format === "jpeg"
-        ? "image/jpeg"
-        : info.format === "svg"
-          ? "image/svg+xml"
-          : info.format
-            ? `image/${info.format}`
-            : mimeHint!;
-    const digest = digestOf(bytes);
     const prefix = preview ? "previews/objects" : "originals";
     const file = NodePath.join(this.directory, prefix, digest);
-    const representation: AssetRepresentation = {
-      digest,
-      mimeType,
-      sizeBytes: bytes.byteLength,
-      ...(info.width === undefined ? {} : { width: info.width }),
-      ...(info.height === undefined ? {} : { height: info.height }),
-      relativeUrl: `/api/assets/objects/${digest}/${preview ? "preview" : "original"}`,
-    };
     try {
       const { path: _path, ...retained } = await this.object(digest, preview);
       return retained;
     } catch {
-      await this.atomic(file, bytes, preview);
-      await NodeFSP.chmod(file, 0o444);
+      /* Not kept yet. */
     }
+    let info: Partial<Metadata> = {};
+    const film = mimeHint?.startsWith("video/") === true;
+    await this.atomic(
+      file,
+      async (staging) => {
+        await writeTo(staging);
+        if (film) return;
+        try {
+          info = await (await loadSharp())(bytes ?? staging).metadata();
+        } catch {
+          if (preview || !mimeHint?.startsWith("image/"))
+            throw new ContentAssetError("unsupported");
+        }
+      },
+      preview,
+    );
+    await NodeFSP.chmod(file, 0o444);
+    const representation: AssetRepresentation = {
+      digest,
+      mimeType:
+        info.format === "svg" ? "image/svg+xml" : info.format ? `image/${info.format}` : mimeHint!,
+      sizeBytes,
+      ...(info.width === undefined ? {} : { width: info.width }),
+      ...(info.height === undefined ? {} : { height: info.height }),
+      relativeUrl: `/api/assets/objects/${digest}/${preview ? "preview" : "original"}`,
+    };
     await this.atomic(`${file}.json`, Buffer.from(JSON.stringify(representation)), preview);
     return representation;
   }
 
   async ingestBytes(bytes: Uint8Array, owner: Owner): Promise<ImageOccurrence> {
-    const id = occurrenceIdOf(owner, digestOf(bytes));
+    return this.ingest(this.contentOf(bytes), owner);
+  }
+
+  private async ingest(content: Content, owner: Owner): Promise<ImageOccurrence> {
+    const id = occurrenceIdOf(owner, content.digest);
     // The same content shown again under the same owner and name is the same fact: read it, write nothing.
     const stored = await this.occurrence(id).catch(() => null);
     if (
@@ -214,10 +249,12 @@ export class ContentAssets {
     }
     let occurrence: ImageOccurrence;
     try {
+      const named = mediaMimeTypeFromExtension(NodePath.extname(owner.name));
       const { relativeUrl: _, ...original } = await this.publish(
-        bytes,
+        content,
         false,
-        owner.mimeType ?? mediaMimeTypeFromExtension(NodePath.extname(owner.name)) ?? undefined,
+        // A film is kept only where its keeper says it is one: everything else shows pictures.
+        owner.mimeType ?? (named?.startsWith("image/") ? named : undefined),
       );
       occurrence = { ...owner, id, original: { status: "ready", ...original } };
     } catch (error) {
@@ -286,6 +323,10 @@ export class ContentAssets {
     return occurrence;
   }
 
+  /**
+   * A file kept as it is now, streamed: named by its digest first, so one already kept is written
+   * no second time, and copied only when what is copied is what was named.
+   */
   async ingestFile(source: string, owner: Owner): Promise<ImageOccurrence> {
     try {
       const canonical = await NodeFSP.realpath(source);
@@ -295,8 +336,29 @@ export class ContentAssets {
       );
       try {
         const before = await handle.stat({ bigint: true });
-        if (!before.isFile()) throw new ContentAssetError("unsupported");
-        const bytes = await handle.readFile();
+        if (!before.isFile() || before.size > BigInt(KEPT_FILE_MAX_BYTES))
+          throw new ContentAssetError("unsupported");
+        const sizeBytes = Number(before.size);
+        /** Its bytes in order, never more than it had when it was opened. */
+        const read = async (take: (chunk: Uint8Array) => Promise<void> | void) => {
+          const hash = NodeCrypto.createHash("sha256");
+          const buffer = Buffer.allocUnsafe(256 * 1024);
+          for (let at = 0; at < sizeBytes;) {
+            const { bytesRead } = await handle.read(
+              buffer,
+              0,
+              Math.min(buffer.length, sizeBytes - at),
+              at,
+            );
+            if (bytesRead === 0) throw new ContentAssetError("source-changed");
+            const chunk = buffer.subarray(0, bytesRead);
+            hash.update(chunk);
+            await take(chunk);
+            at += bytesRead;
+          }
+          return hash.digest("hex");
+        };
+        const digest = await read(() => undefined);
         const after = await handle.stat({ bigint: true });
         const current = await NodeFSP.stat(canonical, { bigint: true });
         if (
@@ -304,11 +366,25 @@ export class ContentAssets {
           before.dev !== current.dev ||
           before.size !== after.size ||
           before.mtimeNs !== after.mtimeNs ||
-          before.ctimeNs !== after.ctimeNs ||
-          BigInt(bytes.byteLength) !== before.size
+          before.ctimeNs !== after.ctimeNs
         )
           throw new ContentAssetError("source-changed");
-        return await this.ingestBytes(bytes, owner);
+        return await this.ingest(
+          {
+            digest,
+            sizeBytes,
+            writeTo: async (staging) => {
+              const copy = await NodeFSP.open(staging, "wx");
+              try {
+                const copied = await read((chunk) => copy.writeFile(chunk));
+                if (copied !== digest) throw new ContentAssetError("source-changed");
+              } finally {
+                await copy.close();
+              }
+            },
+          },
+          owner,
+        );
       } finally {
         await handle.close();
       }
@@ -654,7 +730,7 @@ export class ContentAssets {
         return await this.mutate(async () => {
           this.publishingPreview = digest;
           try {
-            const representation = await this.publish(bytes, true);
+            const representation = await this.publish(this.contentOf(bytes), true);
             await this.atomic(
               recipe,
               Buffer.from(JSON.stringify({ original: original.digest, representation })),

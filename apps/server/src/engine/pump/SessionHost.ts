@@ -257,18 +257,23 @@ export const makeSessionHost = Effect.fnUntraced(function* (
     pictures: ReadonlyMap<string, ReadonlyArray<SpiToolCallImage>>,
   ): Effect.Effect<ProviderSignal> =>
     Effect.gen(function* () {
-      // An answer's pictures are kept with its conversation before its record names them.
+      // What an answer shows is kept with its conversation before its record names them.
       if (signal.kind === "item-closed" && signal.body.kind === "note") {
         if (deps.pictures === undefined) return signal;
-        const shown = yield* deps.pictures.answer(
+        const { pictures, films } = yield* deps.pictures.answer(
           ThreadId.make(input.conversationId),
           // A long answer's record holds its start; its detail holds all of it.
           signal.detail ?? signal.body.text,
           input.thread,
         );
-        return shown.length === 0
-          ? signal
-          : { ...signal, body: { ...signal.body, pictures: shown } };
+        return {
+          ...signal,
+          body: {
+            ...signal.body,
+            ...(pictures.length === 0 ? {} : { pictures }),
+            ...(films.length === 0 ? {} : { films }),
+          },
+        };
       }
       if (signal.kind !== "item-closed" || signal.body.kind !== "call") return signal;
       let body = signal.body;

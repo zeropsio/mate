@@ -1,7 +1,7 @@
 import { contentAssetsAt } from "./ContentAssets.ts";
 import * as NodeOS from "node:os";
 
-import type { AssetResource } from "@t3tools/contracts";
+import type { AssetResource, ThreadId } from "@t3tools/contracts";
 import {
   AssetAttachmentNotFoundError,
   AssetPreviewTypeValidationError,
@@ -155,6 +155,13 @@ const AssetClaimsSchema = Schema.Union([
     kind: Schema.Literal("retained-media"),
     mimeType: Schema.optionalKey(Schema.String),
     relativePath: Schema.String,
+    expiresAt: Schema.Number,
+  }),
+  /** A film an answer showed, by its occurrence: a browser plays a film from an address alone. */
+  Schema.Struct({
+    version: Schema.Literal(1),
+    kind: Schema.Literal("kept-film"),
+    occurrenceId: Schema.String,
     expiresAt: Schema.Number,
   }),
   Schema.Struct({
@@ -449,6 +456,8 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
   readonly resource: AssetResource;
   readonly workspaceRoot?: string;
   readonly projectFaviconPath?: string;
+  /** Whether a thread's kept files are the asking conversation's; its own thread's alone when absent. */
+  readonly ownsThread?: (thread: ThreadId) => boolean;
   /**
    * The link opens the one file asked for, never its folder: a page or a PDF a reader opens
    * loads none of the files beside it (Jan's re-audit L-1; a folder is the container's files).
@@ -475,6 +484,20 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
     const original = occurrence.original;
     if (original.status !== "ready")
       return yield* new AssetWorkspaceAssetNotFoundError({ resource: input.resource });
+    if (original.mimeType.startsWith("video/")) {
+      const { resource } = input;
+      const own =
+        (resource._tag === "workspace-file" || resource._tag === "media-file") &&
+        (input.ownsThread?.(occurrence.threadId) ?? occurrence.threadId === resource.threadId);
+      if (!own) return yield* new AssetWorkspaceAssetNotFoundError({ resource });
+      const claims: AssetClaims = {
+        version: 1,
+        kind: "kept-film",
+        occurrenceId,
+        expiresAt: (yield* Clock.currentTimeMillis) + ASSET_TOKEN_TTL_MS,
+      };
+      return { ...(yield* signAssetUrl({ resource, claims, fileName: occurrence.name })) };
+    }
     return {
       relativeUrl: `/api/assets/objects/${original.digest}/original`,
       expiresAt: 0,
@@ -1043,6 +1066,28 @@ export const resolveAsset = Effect.fn("AssetAccess.resolveAsset")(function* (
     );
     return file
       ? ({ kind: "file", path: canonicalFile, mimeType, file } satisfies ResolvedAsset)
+      : null;
+  }
+  if (claims.kind === "kept-film") {
+    const store = contentAssetsAt((yield* ServerConfig.ServerConfig).stateDir);
+    const film = yield* Effect.promise(async () => {
+      try {
+        const { original } = await store.occurrence(claims.occurrenceId);
+        // Films alone: a picture is read by the digest route, which asks who reads it.
+        return original.status === "ready" && original.mimeType.startsWith("video/")
+          ? await store.object(original.digest)
+          : null;
+      } catch {
+        return null;
+      }
+    });
+    if (film === null) return null;
+    const file = yield* openMediaFile(film.path).pipe(
+      Effect.tapError((cause) => Effect.logError("Failed to open a kept film.", { cause })),
+      Effect.orElseSucceed(() => null),
+    );
+    return file
+      ? ({ kind: "file", path: film.path, mimeType: film.mimeType, file } satisfies ResolvedAsset)
       : null;
   }
   if (claims.kind === "media-file-exact") {

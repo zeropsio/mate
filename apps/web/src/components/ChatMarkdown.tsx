@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import type {
   EnvironmentId,
+  NoteFilm,
   ScopedThreadRef,
   ServerProviderSkill,
   ThreadLinkedPullRequest,
@@ -1530,6 +1531,11 @@ export const MarkdownPictureSizesContext = React.createContext<
   ReadonlyArray<ShownPictureSize> | undefined
 >(undefined);
 
+/** The films a text shows that its record kept, by the target the text names. */
+export const MarkdownFilmsContext = React.createContext<ReadonlyArray<NoteFilm> | undefined>(
+  undefined,
+);
+
 /** A file a text names, drawn as a link by a host that can open it ({@link MarkdownFileContext}). */
 export interface MarkdownFileElsewhere {
   /** Its path in the workspace the text's `cwd` names. */
@@ -1625,19 +1631,26 @@ const ChatMarkdownWorkspaceMedia = memo(function ChatMarkdownWorkspaceMedia(prop
   readonly source: string;
 }) {
   const { alt, path, source } = props;
-  const told = toldOfPicture(use(MarkdownPictureSizesContext), props);
-  const assetUrl = useAssetUrlState(props.threadRef.environmentId, {
-    _tag: "workspace-file",
-    threadId: props.threadRef.threadId,
-    path: told?.asset ?? path,
-  });
+  const film = isWorkspaceFilmPreviewPath(path);
+  const pictures = use(MarkdownPictureSizesContext);
+  const films = use(MarkdownFilmsContext);
+  const told = film ? toldOfPicture(films, props) : toldOfPicture(pictures, props);
+  const assetUrl = useAssetUrlState(
+    props.threadRef.environmentId,
+    {
+      _tag: "workspace-file",
+      threadId: props.threadRef.threadId,
+      path: told?.asset ?? path,
+    },
+    film,
+  );
   const file = {
     alt,
     source,
     url: assetUrl._tag === "Success" ? assetUrl.url : undefined,
     reading: assetUrl._tag === "Loading",
   };
-  return isWorkspaceFilmPreviewPath(path) ? (
+  return film ? (
     <ChatMarkdownFilm {...file} />
   ) : (
     <ChatMarkdownWorkspaceImage {...file} path={path} />

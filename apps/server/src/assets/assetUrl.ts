@@ -248,6 +248,7 @@ export const createAssetUrl =
       return yield* issueAssetUrl({
         resource: input.resource,
         workspaceRoot: context.workspaceRoot,
+        ...(context.ownsThread === undefined ? {} : { ownsThread: context.ownsThread }),
         ...(reader ? { exactFile: true } : {}),
       });
     });

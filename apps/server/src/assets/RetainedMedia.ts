@@ -2,7 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodeOS from "node:os";
 
-import type { AssetResource, NotePicture, ThreadId } from "@t3tools/contracts";
+import type { AssetResource, NoteFilm, NotePicture, ThreadId } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -14,7 +14,10 @@ import * as Stream from "effect/Stream";
 import { writeFileStringAtomically } from "../atomicWrite.ts";
 import { ServerConfig } from "../config.ts";
 import { keptPictureFile } from "../zerops/zcpPictures.ts";
-import { mediaMimeTypeFromExtension } from "@t3tools/shared/filePreview";
+import {
+  isWorkspaceFilmPreviewPath,
+  mediaMimeTypeFromExtension,
+} from "@t3tools/shared/filePreview";
 import { contentAssetsAt } from "./ContentAssets.ts";
 import { readImageDimensionsFromHeader } from "./imageHeader.ts";
 import { openMediaFile, streamMediaFile } from "./MediaFile.ts";
@@ -137,14 +140,20 @@ export const retainMedia = Effect.fn("retainMedia")(function* (input: {
   );
 });
 
-/** The most pictures of one answer its record names: a bound on the record, not on an answer. */
+/** What an answer shows from files, as its record names it once kept. */
+export interface KeptWithAnswer {
+  readonly pictures: ReadonlyArray<NotePicture>;
+  readonly films: ReadonlyArray<NoteFilm>;
+}
+
+/** The most pictures and films of one answer its record names: a bound on the record, not on an answer. */
 const NOTED_PICTURES = 100;
 
 /**
- * Keeps the pictures an answer shows, as it shows them when it is recorded, and names each by its
- * stored bytes with its size: the chat asks for those, so a file changed, pruned or gone since, a
+ * Keeps the pictures and films an answer shows, as it shows them when it is recorded, and names
+ * each by its stored bytes, a picture with its size: the chat asks for those, so a file changed, pruned or gone since, a
  * checkout handed to another change, or a later answer naming the same path alters nothing. One
- * that is no picture, or is not there, is left out and asked for by its path.
+ * that is neither, is not there, or is over `KEPT_FILE_MAX_BYTES` is left out and asked for by its path.
  */
 export const keepAnswerPictures = Effect.fn("keepAnswerPictures")(function* (
   threadId: ThreadId,
@@ -155,15 +164,14 @@ export const keepAnswerPictures = Effect.fn("keepAnswerPictures")(function* (
   const path = yield* Path.Path;
   const { cwd, stateDir } = yield* ServerConfig;
   const store = contentAssetsAt(stateDir);
-  const kept: Array<NotePicture> = [];
+  const pictures: Array<NotePicture> = [];
+  const films: Array<NoteFilm> = [];
   for (const { target, path: joined } of shownPictures(text, at.folder)) {
-    if (kept.length >= NOTED_PICTURES) break;
+    if (pictures.length + films.length >= NOTED_PICTURES) break;
     const shot = keptPictureFile(cwd, target) ?? keptPictureFile(cwd, joined, at.workspaceRoot);
-    if (
-      shot === null &&
-      mediaMimeTypeFromExtension(path.extname(joined))?.startsWith("image/") !== true
-    )
-      continue;
+    const mimeType = mediaMimeTypeFromExtension(path.extname(joined));
+    const film = shot === null && isWorkspaceFilmPreviewPath(joined);
+    if (shot === null && !film && mimeType?.startsWith("image/") !== true) continue;
     // The agent may have written it relative to where it works, not to the checkout it holds.
     for (const file of new Set([shot ?? joined, shot ?? path.resolve(at.workspaceRoot, target)])) {
       const { original, id } = yield* Effect.promise(() =>
@@ -172,22 +180,27 @@ export const keepAnswerPictures = Effect.fn("keepAnswerPictures")(function* (
           ownerId: "answer",
           name: path.basename(file),
           provenance: "capture",
+          ...(film && mimeType !== null ? { mimeType } : {}),
         }),
       );
       if (original.status === "failed") {
         if (original.code !== "source-missing")
-          yield* Effect.logWarning("An answer's picture could not be kept.", {
+          yield* Effect.logWarning("What an answer shows could not be kept.", {
             target,
             code: original.code,
           });
         continue;
       }
+      if (film) {
+        films.push({ target, asset: `mate-asset:${id}` });
+        break;
+      }
       // The header's size is as the picture is displayed, turned as its camera says.
       const { width, height } = (yield* readImageDimensionsFromHeader(file)) ?? original;
       if (width !== undefined && height !== undefined)
-        kept.push({ target, asset: `mate-asset:${id}`, width, height });
+        pictures.push({ target, asset: `mate-asset:${id}`, width, height });
       break;
     }
   }
-  return kept;
+  return { pictures, films } satisfies KeptWithAnswer;
 });

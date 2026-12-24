@@ -130,7 +130,7 @@ it.effect(
       yield* fs.writeFile(file("shot-6"), PNG);
 
       // Recorded: the answer names shot-5 (and shot-7, which zcp never kept).
-      const sizes = yield* keepAnswerPictures(
+      const { pictures: sizes } = yield* keepAnswerPictures(
         thread,
         'Home: ![home](shot-5 "Homepage"), and ![none](shot-7).',
         { workspaceRoot: cwd, folder: `${cwd}/checkout` },

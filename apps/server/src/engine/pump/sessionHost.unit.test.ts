@@ -55,7 +55,7 @@ const turnWith = (item: Record<string, unknown>) =>
       answer: (conversation, text) =>
         Effect.sync(() => {
           stored.push(`answer of ${conversation}: ${text}`);
-          return [];
+          return { pictures: [], films: [] };
         }),
       results: (_thread, key, images) =>
         Effect.sync(() => {
@@ -287,7 +287,12 @@ it.effect(
           answer: (_conversation, text) =>
             Effect.sync(() => {
               kept.push(text);
-              return [{ target: "shot-3", asset: "mate-asset:shot", width: 1280, height: 720 }];
+              return {
+                pictures: [
+                  { target: "shot-3", asset: "mate-asset:shot", width: 1280, height: 720 },
+                ],
+                films: [{ target: "walk.mp4", asset: "mate-asset:walk" }],
+              };
             }),
           results: keep,
           looked: keep,
@@ -322,6 +327,7 @@ it.effect(
         assert.deepInclude(closed?.kind === "item-closed" ? closed.body : {}, {
           kind: "note",
           pictures: [{ target: "shot-3", asset: "mate-asset:shot", width: 1280, height: 720 }],
+          films: [{ target: "walk.mp4", asset: "mate-asset:walk" }],
         });
       }),
     ),
