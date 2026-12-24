@@ -12,6 +12,7 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   MaximizeIcon,
+  MinimizeIcon,
   MonitorIcon,
   PresentationIcon,
   SmartphoneIcon,
@@ -26,6 +27,7 @@ import {
   useRef,
   useState,
   useMemo,
+  useSyncExternalStore,
 } from "react";
 
 import { composeScreen, type ComposedScreen } from "@t3tools/shared/design/compose";
@@ -174,6 +176,7 @@ function PlayerView({
   const pageOf = usePlayedPage();
   const screens = useDesignSession((s) => s.screens);
   const root = useRef<HTMLDivElement | null>(null);
+  const full = useSyncExternalStore(subscribeFullScreen, isFullScreen, notFullScreen);
   /** Where the screen stands: the whole player, or the presenter's left side. */
   const stage = useRef<HTMLDivElement | null>(null);
   const [room, setRoom] = useState({ width: 0, height: 0 });
@@ -609,7 +612,10 @@ function PlayerView({
           listOpen={listOpen}
           onListOpen={setListOpen}
           onActual={setActual}
-          onFullScreen={() => void root.current?.requestFullscreen?.()}
+          full={full}
+          onFullScreen={() =>
+            void (full ? document.exitFullscreen() : root.current?.requestFullscreen?.())
+          }
           playing={playing}
           screen={base}
           stayed={playing.kind === "play" && stayed?.state === playing.state ? stayed.words : null}
@@ -688,6 +694,8 @@ function PlayerHead(props: {
   readonly fitted: number;
   readonly actual: boolean;
   readonly onActual: (actual: boolean) => void;
+  /** The player fills the screen: its press leaves it again. */
+  readonly full: boolean;
   readonly onFullScreen: () => void;
   readonly back: () => void;
   readonly forward: () => void;
@@ -894,14 +902,14 @@ function PlayerHead(props: {
         </Tip>
       ) : null}
       {typeof document !== "undefined" && document.fullscreenEnabled ? (
-        <Tip label="Full screen" side="bottom">
+        <Tip label={props.full ? "Leave full screen" : "Full screen"} side="bottom">
           <Button
-            aria-label="Full screen"
+            aria-label={props.full ? "Leave full screen" : "Full screen"}
             onClick={props.onFullScreen}
             size="icon-sm"
             variant="scrim"
           >
-            <MaximizeIcon aria-hidden />
+            {props.full ? <MinimizeIcon aria-hidden /> : <MaximizeIcon aria-hidden />}
           </Button>
         </Tip>
       ) : null}
@@ -1175,3 +1183,11 @@ function PresenterSide(props: {
     </aside>
   );
 }
+
+/** Whether the page fills the screen, told as it changes. */
+const subscribeFullScreen = (changed: () => void) => {
+  document.addEventListener("fullscreenchange", changed);
+  return () => document.removeEventListener("fullscreenchange", changed);
+};
+const isFullScreen = () => document.fullscreenElement !== null;
+const notFullScreen = () => false;
