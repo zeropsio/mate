@@ -78,7 +78,6 @@ describe("a design's change on its fast way to the other Mates", () => {
   });
 
   // witness: apps/server/src/zerops/design/designLive.ts | (input.folder.get(file) ?? null) === id && → (input.folder.get(file) ?? null) !== null &&
-  // witness: apps/server/src/zerops/design/designLive.ts | here !== undefined && here !== id && id !== null → here !== undefined && id !== null
   it("DG-LIVEHELD: What only another Mate drew is never saved here: a file that stands exactly as their change left it waits for their save and goes back to what stood before it past the due time, while a file somebody here edited since is drawn on, what they wrote to be put on what stood before the other's change; breaks: an undo lost on its way comes back for everyone through the Mate that only received it, or with the save of somebody who drew in the same page", () => {
     const within = 45_000;
     const others = new Map([
