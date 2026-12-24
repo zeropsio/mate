@@ -160,6 +160,7 @@ export function KeptTimelines({
           : { ...timeline, contentInsetEndAdjustment: inset, askRoomEnd: 0 },
     });
   }
+  const widths = useKeptWidths(open);
   // What each list showed last, drawn as it is while it is hidden.
   const shown = useRef(new Map<string, Shown>());
   const listRefs = useRef(new Map<string, RefObject<LegendListRef | null>>());
@@ -198,6 +199,7 @@ export function KeptTimelines({
           threadKey={slot.key}
           Reader={Reader}
           crewTimeline={crewTimeline}
+          boxRef={widths.box}
           kept={openShown}
           listRef={timeline.listRef}
           mode={insetMeasured ? "open" : insetRemembered ? "remembered" : "settling"}
@@ -217,6 +219,7 @@ export function KeptTimelines({
         mode="hidden"
         readsLive={warm === slot.key}
         timeline={last.timeline}
+        width={widths.of(slot.key)}
       />
     );
   });
@@ -237,13 +240,57 @@ export function KeptTimelines({
   return slots;
 }
 
+/**
+ * The width each conversation's list was last shown at, and the chat row's then (the column with
+ * its side panel): a list kept out of sight is laid out at the width it will show at — its own, as
+ * the row has grown or shrunk since. Laid out at the open one's, a conversation whose side panel
+ * stood otherwise came back at another width, its rows wrapped again in sight (719 against
+ * 1005 px). Read as the browser lays them out, never in a commit.
+ */
+function useKeptWidths(open: string): {
+  readonly box: RefObject<HTMLDivElement | null>;
+  readonly of: (key: string) => number | undefined;
+} {
+  const box = useRef<HTMLDivElement | null>(null);
+  const seen = useRef(new Map<string, { readonly width: number; readonly row: number }>());
+  const [row, setRow] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const element = box.current;
+    // The row the chat column shares with its side panel: its width is the panel's and the list's.
+    const around = element?.closest("[data-chat-column-maximized-away]")?.parentElement ?? null;
+    if (element === null || around === null || typeof ResizeObserver === "undefined") return;
+    let width: number | null = null;
+    let rowNow: number | null = null;
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const size = entry.borderBoxSize[0]?.inlineSize ?? entry.contentRect.width;
+        if (entry.target === element) width = size;
+        else rowNow = size;
+      }
+      if (width === null || rowNow === null) return;
+      // A panel taking the whole row leaves the list no width of its own to keep.
+      if (width > 0) seen.current.set(open, { width, row: rowNow });
+      setRow(rowNow);
+    });
+    observer.observe(element);
+    observer.observe(around);
+    return () => observer.disconnect();
+  }, [open]);
+  const of = (key: string) => {
+    const was = seen.current.get(key);
+    return was === undefined || row === null ? undefined : Math.max(0, was.width + row - was.row);
+  };
+  return { box, of };
+}
+
 /** A kept list at rest out of sight: skipped by layout and style until it shows. */
 const SKIPPED = { contentVisibility: "hidden" } as const;
 
 /**
  * One list. Out of sight it keeps its layout — invisible, over the open one's
- * place, at its size — so it is never measured again as it shows: its rows
- * stand where they stood, and a list warming places its rows there too.
+ * place, at the width it will show at — so it is never measured again as it
+ * shows: its rows stand where they stood, and a list warming places its rows
+ * there too.
  */
 const TimelineSlot = memo(function TimelineSlot({
   threadKey,
@@ -254,6 +301,8 @@ const TimelineSlot = memo(function TimelineSlot({
   listRef,
   kept,
   readsLive = true,
+  width,
+  boxRef,
 }: {
   readonly threadKey: string;
   readonly Reader: TimelineReader;
@@ -268,6 +317,10 @@ const TimelineSlot = memo(function TimelineSlot({
   readonly kept: KeptTimelineState;
   /** Kept out of sight, whether it reads its conversation live: someone is about to open it. */
   readonly readsLive?: boolean;
+  /** Kept out of sight, the width it will show at (`useKeptWidths`); the pane's when not known. */
+  readonly width?: number | undefined;
+  /** The open one's box, measured as it shows (`useKeptWidths`). */
+  readonly boxRef?: RefObject<HTMLDivElement | null>;
 }) {
   // An out-of-sight list's own props, read beside it, so it takes the
   // conversation's rows as they come — an answer arriving while the person
@@ -335,7 +388,14 @@ const TimelineSlot = memo(function TimelineSlot({
         className={shown ? "absolute inset-0" : "absolute inset-0 [clip-path:inset(50%)] opacity-0"}
         data-kept-timeline={shown ? undefined : ""}
         inert={!shown && (opened || away)}
-        style={skipped ? SKIPPED : undefined}
+        ref={boxRef}
+        style={
+          width === undefined || shown
+            ? skipped
+              ? SKIPPED
+              : undefined
+            : { width, right: "auto", ...(skipped ? SKIPPED : null) }
+        }
       >
         {props === null ? null : (
           <KeptTimelineContext key="list" value={kept}>

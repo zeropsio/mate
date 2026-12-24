@@ -26,9 +26,11 @@ export function ConversationTranscript({
       {/* A watcher's footer stands under the list, never over it, so the list's foot has no
           composer to thin out beside (`conversation-scroll-fade`): without a floating composer to
           measure, the fade would fall back to its default height over the last messages. */}
+      {/* A list kept out of sight may be wider than the open one (`KeptTimelines`): it is clipped
+          here, never scrolled to. */}
       <div
         className={cn(
-          "relative flex min-h-0 flex-1 flex-col",
+          "relative flex min-h-0 flex-1 flex-col overflow-x-clip",
           watcher !== undefined && "[--composer-fade:0px] [--composer-foot:0px]",
         )}
       >
