@@ -199,23 +199,34 @@ export function useSayHere(
   const tell = useMemo(() => (room === undefined ? null : tellerOf(room)), [room]);
   useEffect(() => (tell ? () => tell.stop() : undefined), [tell]);
 
-  // The pointer, in the screen's own pixels, while it moves over one.
+  // The pointer, in the screen's own pixels, while it moves over one, and where it rests on the
+  // page as the view moves under it (a zoom, a pan, following someone).
   useEffect(() => {
     if (!tell || !stage) return;
-    const move = (event: PointerEvent) => {
-      const rect = stage.getBoundingClientRect();
-      const world = toWorld(store.getState().view, {
-        x: event.clientX - rect.left,
-        y: event.clientY - rect.top,
-      });
+    let at: { x: number; y: number } | null = null;
+    const say = () => {
+      if (at === null) return;
+      const world = toWorld(store.getState().view, at);
       tell.want({ p: onScreen(store, world.x, world.y) });
     };
-    const leave = () => tell.want({ p: null });
+    const move = (event: PointerEvent) => {
+      const rect = stage.getBoundingClientRect();
+      at = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+      say();
+    };
+    const leave = () => {
+      at = null;
+      tell.want({ p: null });
+    };
     stage.addEventListener("pointermove", move);
     stage.addEventListener("pointerleave", leave);
+    const unsubscribe = store.subscribe((state, previous) => {
+      if (state.view !== previous.view) say();
+    });
     return () => {
       stage.removeEventListener("pointermove", move);
       stage.removeEventListener("pointerleave", leave);
+      unsubscribe();
     };
   }, [tell, stage, store]);
 
