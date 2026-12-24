@@ -364,6 +364,11 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
     });
   }, [index, rows, revealing]);
 
+  // What is found is read from its first hit (2.23): a new find starts the list at its top.
+  useLayoutEffect(() => {
+    if (flat) scroller.current?.scrollTo({ top: 0 });
+  }, [flat, filter]);
+
   // A found layer that was selected stays in sight when the list is whole again.
   const wasFlat = useRef(flat);
   useEffect(() => {
