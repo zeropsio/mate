@@ -106,7 +106,11 @@ export function foldDesign(held: MateDesignValue | undefined, event: DesignEvent
     before.order.clock === event.clock &&
     before.order.look === event.look
       ? before.order
-      : { seat: event.seat, clock: event.clock, ...(event.look === true ? { look: true } : {}) };
+      : {
+          seat: event.seat,
+          clock: event.clock,
+          ...(event.look === true ? { look: true as const } : {}),
+        };
   if (
     before !== null &&
     nextFiles === heldFiles &&
