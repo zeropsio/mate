@@ -6,13 +6,19 @@
  */
 import { changeWords } from "@t3tools/shared/design/changed";
 import { designFileKind } from "@t3tools/shared/design/format";
-import { joinFile, type DesignMet } from "@t3tools/shared/design/join";
+import type { DesignClash } from "@t3tools/contracts";
+import { joinFile } from "@t3tools/shared/design/join";
 
 /** Work of the person's older than this is the design's by now: changing it takes nothing away. */
 const LATELY_MS = 10 * 60_000;
 
+/** What both changed, and what happened to the person's: `gone` taken away by the other, else `both`. */
+export type WorkMet = Pick<DesignClash, "file" | "of" | "label" | "tag"> & {
+  readonly kind: "gone" | "both";
+};
+
 /** The whole file taken away. */
-const GONE = (file: string): DesignMet => ({ file, of: "all", label: "", removal: true });
+const GONE = (file: string): WorkMet => ({ file, of: "all", label: "", kind: "gone" });
 
 /** What a later change of somebody else's took of the person's in one file. */
 export interface WorkTaken {
@@ -21,7 +27,7 @@ export interface WorkTaken {
   readonly theirs: string;
   readonly mine: string;
   /** What both changed; empty where theirs only put back what stood before the person's. */
-  readonly met: ReadonlyArray<DesignMet>;
+  readonly met: ReadonlyArray<WorkMet>;
   /** There, what the person's was: "“Mira's plants”", "Look of Card"; else null. */
   readonly was: string | null;
 }
@@ -71,8 +77,11 @@ export function ownWork() {
       // With the person's own word where both changed one thing: what bringing it back writes.
       const kept = joinFile(file, held.without, after!, before!);
       if (again === null || kept === null) return null;
-      // What both changed, each their own way, named as a removal where theirs took it away.
-      const { met } = kept;
+      // What both changed, each their own way: gone where theirs took it away.
+      const met = kept.met.map(({ removal, ...one }): WorkMet => ({
+        ...one,
+        kind: removal === true ? "gone" : "both",
+      }));
       // Put together again a file can differ in its spaces alone: only what a person would name counts.
       const was =
         met.length > 0 || designFileKind(file) === "manifest"

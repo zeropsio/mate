@@ -2400,7 +2400,7 @@ export function createDesignSession(
             told.map(({ op }) => ({
               of: "all" as const,
               label: "",
-              ...(op.op === "insert" ? {} : { removal: true as const }),
+              kind: op.op === "insert" ? ("since" as const) : ("gone" as const),
             })),
             file,
             get().screenName,

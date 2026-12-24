@@ -1,6 +1,6 @@
 /**
- * What a clash says (`DesignClash`: two people changed one thing at once, each their own way): who
- * changed what and whose stands, "you" only to a person whose change does not.
+ * What a clash says (`DesignClash`: what happened to somebody's change, its `kind`): who changed
+ * what and whose stands, "you" only to a person whose change does not; one sentence each.
  */
 import type { DesignSource } from "../source";
 
@@ -8,7 +8,7 @@ import { designFileKind, MANIFEST_FILE } from "@t3tools/shared/design/format";
 import type { DesignText } from "@t3tools/shared/design/model";
 import { partWords } from "@t3tools/shared/design/naming";
 import { followNodes, readScreen } from "@t3tools/shared/design/tree";
-import { listWords } from "@t3tools/shared/listWords";
+import { countWords, listWords, oneOrMany } from "@t3tools/shared/listWords";
 
 import type { BringBackOffer } from "../designSession";
 import { screenNameIn } from "../screenName";
@@ -20,7 +20,7 @@ import { kindOfTag } from "./wordsKept";
 /** One clash as the design's source tells it. */
 type DesignClash = NonNullable<DesignSource["clashes"]>["list"][number];
 /** What both changed, whoever tells it. */
-type Met = Pick<DesignClash, "file" | "of" | "label" | "tag" | "removal">;
+type Met = Pick<DesignClash, "file" | "of" | "label" | "tag" | "kind">;
 
 /** Said where a new screen or component met one somebody else made in its place, called as here. */
 export const madeMeanwhileLine = (
@@ -46,10 +46,15 @@ export const names = (who: ReadonlyArray<{ readonly name: string; readonly kind?
 
 /** An element's label, which may be all its words, for a sentence. */
 const short = (label: string) => (label.length > 40 ? `${label.slice(0, 39).trimEnd()}…` : label);
+/** A thing by its name in quotes; one the Mate could not name, by where it was. */
+const named = (label: string, place: string) =>
+  label === "" ? `something on ${place}` : `“${short(label)}”`;
+/** Taken away: by its taker (`gone`), or by the person, who was overruled (`kept`). */
+const deleted = ({ kind }: Pick<Met, "kind">) => kind === "gone" || kind === "kept";
 
 /** What the clash is about, in a person's words: "Home's heading", "where Home stands". */
 function about(clash: Met, screen: string): string {
-  if (clash.removal) return `“${short(clash.label)}”, which was deleted,`;
+  if (deleted(clash)) return `${named(clash.label, screen)}, which was deleted,`;
   switch (clash.of) {
     case "words":
       return `the words of ${screen}'s ${kindOfTag(clash.tag ?? "")}`;
@@ -77,7 +82,7 @@ function about(clash: Met, screen: string): string {
 const LINE = /^(?:h[1-6]|p|li|a|button|span|label|small|strong|em|blockquote)$/u;
 
 /** Said where all that is overruled is what somebody took away. */
-function removalWords(who: string, clashes: ReadonlyArray<DesignClash>) {
+function removalWords(who: string, clashes: ReadonlyArray<DesignClash>, place: string) {
   const [only] = clashes;
   if (clashes.length > 1)
     return {
@@ -85,7 +90,7 @@ function removalWords(who: string, clashes: ReadonlyArray<DesignClash>) {
       line: `${who} changed ${String(clashes.length)} things you deleted, so they stand.`,
       press: "Delete them",
     };
-  const what = `“${short(only!.label)}”, which you deleted`;
+  const what = `${named(only!.label, place)}, which you deleted`;
   return {
     what,
     line: LINE.test(only!.tag ?? "")
@@ -108,16 +113,16 @@ export function takenWords(
   nameOf: (screen: string) => string,
   who: string,
 ): Omit<BringBackOffer, "id" | "change"> {
-  if (met.length === 1 && met[0]!.of === "all" && met[0]!.removal)
+  if (met.length === 1 && met[0]!.of === "all" && met[0]!.kind === "gone")
     return {
       who,
       what: `${nameOf(file)}, which ${who} deleted`,
       line: `${who} deleted ${nameOf(file)}, with what you changed in it.`,
       press: "Bring it back",
     };
-  if (met.length > 0 && met.every(({ removal }) => removal)) {
+  if (met.length > 0 && met.every(({ kind }) => kind === "gone")) {
     const one = met.length === 1;
-    const what = one ? `“${short(met[0]!.label)}”` : `${String(met.length)} things`;
+    const what = one ? named(met[0]!.label, nameOf(file)) : `${String(met.length)} things`;
     return {
       who,
       what: `${what}, which ${who} deleted`,
@@ -140,7 +145,7 @@ export function takenWords(
  * ("You", a name; null: not known). `met` names those things; empty: the file could not be read.
  */
 export function builtOnLine(
-  met: ReadonlyArray<Pick<Met, "of" | "label" | "removal">>,
+  met: ReadonlyArray<Pick<Met, "of" | "label" | "kind">>,
   file: string,
   nameOf: (screen: string) => string,
   whose: string | null,
@@ -155,13 +160,15 @@ export function builtOnLine(
       : `${labels.length > NAMED ? `${String(labels.length)} things` : listWords(labels.map((one) => `“${short(one)}”`))}${page === null ? "" : ` on ${page}`}`;
   if (met.length === 0 && whose === null)
     return "That change was built on since, so it was not taken back.";
+  // Nobody named, inside a sentence.
+  const who = whose === null || whose === "Someone" ? "someone" : whose;
   // What it changed is gone: somebody took it away since.
-  if (met.length > 0 && met.every(({ removal }) => removal === true))
+  if (met.length > 0 && met.every(({ kind }) => kind === "gone"))
     return whose === "You"
       ? `Not taken back: you deleted ${thing} after that.`
-      : `Not taken back: ${whose ?? "somebody"} deleted ${thing}.`;
+      : `Not taken back: ${who} deleted ${thing}.`;
   if (whose === "You") return `Not taken back: you changed ${thing} again after that.`;
-  return `Not taken back: ${whose ?? "somebody"} changed ${thing} after you.`;
+  return `Not taken back: ${who} changed ${thing} after you.`;
 }
 
 /** Said over several of them at once. */
@@ -228,18 +235,32 @@ export function clashWords(
     one.kind === "person" && one.id === viewer;
   // What nobody took away but could not be put in place (into a piece that never came): told to
   // the one whose change it was, naming nobody, with nothing to bring back.
-  const unplaced = clashes.filter((clash) => clash.unplaced === true);
+  const unplaced = clashes.filter((clash) => clash.kind === "unplaced");
   for (const file of new Set(unplaced.map(fileOf))) {
     const here = unplaced.filter((clash) => fileOf(clash) === file);
     if (!here.some((clash) => clash.lost.some(self))) continue;
-    const named = [
+    const labels = [
       ...new Set(here.flatMap(({ label }) => (label === "" ? [] : [`“${short(label)}”`]))),
     ];
     news.push(
-      `${named.length === 0 ? "Your change" : named.length > NAMED ? `${String(named.length)} things` : listWords(named)} could not be put in place.`,
+      `${labels.length === 0 ? "Your change" : labels.length > NAMED ? `${String(labels.length)} things` : listWords(labels)} could not be put in place.`,
     );
   }
-  const placed = clashes.filter((clash) => clash.unplaced !== true);
+  // What somebody took away with the person's change in it, and an undo the Mate did not take
+  // because somebody changed it since: told to that person alone, with nothing to bring back.
+  for (const kind of ["gone", "since"] as const) {
+    const told = clashes.filter((clash) => clash.kind === kind && clash.lost.some(self));
+    for (const file of new Set(told.map((clash) => clash.file))) {
+      const here = told.filter((clash) => clash.file === file);
+      const who = here.some((clash) => clash.who.some(self)) ? "You" : names(here[0]!.who);
+      if (kind === "since") news.push(builtOnLine(here, file, nameOf, who));
+      else
+        news.push(
+          `${who} deleted ${oneOrMany(here.length, `${named(here[0]!.label, nameOf(file))}, which`, countWords(here.length, "thing"))} you changed.`,
+        );
+    }
+  }
+  const placed = clashes.filter((clash) => clash.kind === "both" || clash.kind === "kept");
   for (const file of new Set(placed.map(fileOf))) {
     const here = placed.filter((clash) => fileOf(clash) === file);
     const { who: saved, lost: overruled } = here[0]!;
@@ -262,8 +283,8 @@ export function clashWords(
       mine.push({
         file,
         who,
-        ...(here.every((clash) => clash.removal)
-          ? removalWords(who, here)
+        ...(here.every((clash) => clash.kind === "kept")
+          ? removalWords(who, here, nameOf(file))
           : {
               what,
               line:
