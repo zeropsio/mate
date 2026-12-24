@@ -85,7 +85,7 @@ import { EXPORT_ACTS } from "../io/exportActs";
 import { BRING_PAGE_ACT } from "../io/BringPage";
 import { PLAY_ACTS } from "../io/playing";
 import { actIn, TOOL_ACTS, ZOOM_ACTS } from "./viewActs";
-import { rulersShown } from "./aids/aidsShown";
+import { layoutGuidesShown, rulersShown } from "./aids/aidsShown";
 import { lieOf, unionOf } from "./geometry";
 import { unwrapEdits, wrapEdits } from "./wrapPlaced";
 import {
@@ -2293,6 +2293,14 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     keys: "⇧R",
     can: always,
     run: () => rulersShown.toggle(),
+  },
+  {
+    id: "layout-guides",
+    name: "Layout guides",
+    group: "View",
+    keys: "⌃G",
+    can: always,
+    run: () => layoutGuidesShown.toggle(),
   },
   {
     id: "layers",

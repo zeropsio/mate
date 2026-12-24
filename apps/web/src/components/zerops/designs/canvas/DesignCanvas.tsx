@@ -801,6 +801,7 @@ function CanvasStage({
       {/* What follows the view on the stage: names, marks, notes, pointers, the words written. */}
       <div className="contents" ref={viewLayer}>
         <div className="pointer-events-none absolute inset-0" style={arrives(shown)}>
+          {shown ? <hand.PageAids /> : null}
           {shown ? <CanvasOverlay /> : null}
         </div>
         {/* Under the pointers: who is about to draw waits on the page. */}

@@ -2,10 +2,11 @@
  * What the drawing hand's aids (rulers, guides, layout grids) read of the canvas: the page they
  * count from, the extent marked on the rulers, the ruler's steps. Pure, over the session.
  */
-import type { Box } from "@t3tools/shared/design/model";
+import type { Box, PageGuides, Point } from "@t3tools/shared/design/model";
 
 import { screenBox, type DesignSessionState } from "../../designSession";
-import { unionOf } from "../geometry";
+import { NO_LINES, unionOf, type SnapLines } from "../geometry";
+import { layoutGuidesShown } from "./aidsShown";
 
 /** A ruler's width across, in the stage's pixels. */
 export const RULER = 20;
@@ -55,4 +56,50 @@ export function extentInHand(state: DesignSessionState): Box | null {
   if (!union) return null;
   const by = drag?.kind === "move" && drag.screen === selection.screen ? drag.by : { x: 0, y: 0 };
   return { ...union, x: union.x + place.x + by.x, y: union.y + place.y + by.y };
+}
+
+const NO_GUIDES: PageGuides = { x: [], y: [] };
+
+/** A screen's guides, as its design keeps them. */
+export const guidesOf = (state: DesignSessionState, screen: string): PageGuides =>
+  state.manifest.guides[screen] ?? NO_GUIDES;
+
+/**
+ * What an edge drawn, moved or resized on `screen` snaps to besides its neighbours: the page's
+ * guides, while they show.
+ */
+export function snapLinesOf(state: DesignSessionState, screen: string): SnapLines {
+  if (!layoutGuidesShown.read()) return NO_LINES;
+  return guidesOf(state, screen);
+}
+
+/**
+ * A point drawn with a tool, in the world's pixels, met with a line of the page it stands on
+ * within `within` on each axis, as an edge moved is.
+ */
+export function snapPointOf(state: DesignSessionState, point: Point, within: number): Point {
+  for (const screen of state.screens) {
+    const box = screenBox(state, screen);
+    if (
+      !box ||
+      point.x < box.x ||
+      point.y < box.y ||
+      point.x > box.x + box.width ||
+      point.y > box.y + box.height
+    )
+      continue;
+    const lines = snapLinesOf(state, screen);
+    const nearest = (value: number, candidates: ReadonlyArray<number>) =>
+      candidates.reduce(
+        (best, line) => (Math.abs(line - value) < Math.abs(best - value) ? line : best),
+        Number.POSITIVE_INFINITY,
+      );
+    const x = nearest(point.x - box.x, lines.x);
+    const y = nearest(point.y - box.y, lines.y);
+    return {
+      x: Math.abs(x - (point.x - box.x)) <= within ? box.x + x : point.x,
+      y: Math.abs(y - (point.y - box.y)) <= within ? box.y + y : point.y,
+    };
+  }
+  return point;
 }

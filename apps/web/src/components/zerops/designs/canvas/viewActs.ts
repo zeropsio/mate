@@ -190,6 +190,8 @@ export function actForKey({ code, meta, ctrl = false, shift, alt }: CanvasKey): 
     if (code === "KeyF") return "find";
     if (code === "KeyA") return "select-all";
     if (code === "KeyD") return "duplicate";
+    // ⌃G alone shows and hides the pages' guides and grids, as in Figma; ⌘G groups.
+    if (code === "KeyG" && ctrl && !alt && !shift) return "layout-guides";
     if (code === "KeyG") return alt ? "frame-selection" : shift ? "ungroup" : "group";
     if (code === "Digit0" || code === "Numpad0") return "zoom-100";
     if (code === "Equal" || code === "NumpadAdd") return "zoom-in";

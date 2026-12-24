@@ -269,13 +269,25 @@ export function dropAmong(
 }
 
 /**
- * Moves `box` by up to `within` pixels so one of its edges or its middle meets another's, on each
- * axis; answers the shift and the lines it met on.
+ * Lines of the page an edge snaps to as it does to a neighbour's: its guides and its layout
+ * grids' edges, in its own pixels; `x` the upright ones.
+ */
+export interface SnapLines {
+  readonly x: ReadonlyArray<number>;
+  readonly y: ReadonlyArray<number>;
+}
+
+export const NO_LINES: SnapLines = { x: [], y: [] };
+
+/**
+ * Moves `box` by up to `within` pixels so one of its edges or its middle meets another's, or one
+ * of `lines`, on each axis; answers the shift and the lines it met on.
  */
 export function snapBox(
   box: Box,
   others: ReadonlyArray<Box>,
   within: number,
+  lines: SnapLines = NO_LINES,
 ): { readonly dx: number; readonly dy: number; readonly guides: ReadonlyArray<CanvasGuide> } {
   const xs = (b: Box) => [b.x, b.x + b.width / 2, b.x + b.width];
   const ys = (b: Box) => [b.y, b.y + b.height / 2, b.y + b.height];
@@ -303,11 +315,44 @@ export function snapBox(
       }
     }
   }
+  for (const theirs of lines.x) {
+    for (const mine of xs(box)) {
+      const d = theirs - mine;
+      if (Math.abs(d) < Math.abs(bestX)) {
+        bestX = d;
+        dx = d;
+      }
+    }
+  }
+  for (const theirs of lines.y) {
+    for (const mine of ys(box)) {
+      const d = theirs - mine;
+      if (Math.abs(d) < Math.abs(bestY)) {
+        bestY = d;
+        dy = d;
+      }
+    }
+  }
   if (Math.abs(bestX) > within) dx = 0;
   if (Math.abs(bestY) > within) dy = 0;
   const moved = { ...box, x: box.x + dx, y: box.y + dy };
   const guides: CanvasGuide[] = [];
   const near = (a: number, b: number) => Math.abs(a - b) < 0.5;
+  // A line of the page met: marked along the box, the line itself stands drawn already.
+  if (Math.abs(bestX) <= within) {
+    for (const x of xs(moved)) {
+      if (lines.x.some((line) => near(line, x))) {
+        guides.push({ from: { x, y: moved.y }, to: { x, y: moved.y + moved.height }, label: null });
+      }
+    }
+  }
+  if (Math.abs(bestY) <= within) {
+    for (const y of ys(moved)) {
+      if (lines.y.some((line) => near(line, y))) {
+        guides.push({ from: { x: moved.x, y }, to: { x: moved.x + moved.width, y }, label: null });
+      }
+    }
+  }
   for (const other of others) {
     for (const x of xs(moved)) {
       if (dx !== 0 || Math.abs(bestX) <= within) {
@@ -504,8 +549,8 @@ export function roomOffsets(
 }
 
 /**
- * A box being resized, its moving edges snapped to the others' edges and middles, or its size to
- * an other's size, within `within` pixels; with the lines it met on. Only the edges the handle
+ * A box being resized, its moving edges snapped to the others' edges and middles or to `lines`,
+ * or its size to an other's size, within `within` pixels; with the lines it met on. Only the edges the handle
  * moves snap.
  */
 export function snapResize(
@@ -513,6 +558,7 @@ export function snapResize(
   handle: ResizeHandle,
   others: ReadonlyArray<Box>,
   within: number,
+  lines: SnapLines = NO_LINES,
 ): { readonly box: Box; readonly guides: ReadonlyArray<CanvasGuide> } {
   let { x, y, width, height } = box;
   const guides: CanvasGuide[] = [];
@@ -528,8 +574,8 @@ export function snapResize(
     }
     return best;
   };
-  const xs = others.flatMap((b) => [b.x, b.x + b.width / 2, b.x + b.width]);
-  const ys = others.flatMap((b) => [b.y, b.y + b.height / 2, b.y + b.height]);
+  const xs = [...others.flatMap((b) => [b.x, b.x + b.width / 2, b.x + b.width]), ...lines.x];
+  const ys = [...others.flatMap((b) => [b.y, b.y + b.height / 2, b.y + b.height]), ...lines.y];
   const span = (axis: "x" | "y", at: number) => {
     const touching = others.filter((b) =>
       axis === "x"

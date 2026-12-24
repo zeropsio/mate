@@ -8,6 +8,7 @@ import { useEffect, useRef } from "react";
 
 import { useDesignSession, useDesignSessionStore, type DesignSession } from "../../designSession";
 import { extentInHand, pageInHand, RULER, rulerStep } from "./aids";
+import { holdGuide } from "./guideHand";
 import { useRulersShown } from "./aidsShown";
 import { flatCanvas, inkOf } from "./flatCanvas";
 
@@ -136,6 +137,19 @@ function RulerStrips() {
       flatCanvas(across, paint("x"), readInks),
       flatCanvas(down, paint("y"), readInks),
     ];
+    // A press on a ruler pulls a guide out of it: the top's lies level, the left's stands upright.
+    const pull = (axis: "x" | "y") => (event: PointerEvent) => {
+      const stage = across.closest<HTMLElement>('[role="application"]');
+      if (event.button !== 0 || !stage || !store.getState().mayEdit) return;
+      event.preventDefault();
+      event.stopPropagation();
+      stage.focus({ preventScroll: true });
+      holdGuide(store, stage, event, axis, null);
+    };
+    const pullLevel = pull("y");
+    const pullUpright = pull("x");
+    across.addEventListener("pointerdown", pullLevel);
+    down.addEventListener("pointerdown", pullUpright);
     let before = drawnFrom(store.getState());
     const unsubscribe = store.subscribe((state) => {
       const now = drawnFrom(state);
@@ -145,6 +159,8 @@ function RulerStrips() {
     });
     return () => {
       unsubscribe();
+      across.removeEventListener("pointerdown", pullLevel);
+      down.removeEventListener("pointerdown", pullUpright);
       for (const strip of strips) strip.dispose();
     };
   }, [store]);

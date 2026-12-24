@@ -6,6 +6,7 @@ import type {
   DesignNote,
   DesignPage,
   LiveScreen,
+  PageGuides,
   Point,
   RowSpot,
   ScreenHead,
@@ -54,6 +55,7 @@ export const EMPTY_MANIFEST: DesignManifest = {
   name: null,
   places: {},
   rows: {},
+  guides: {},
   pages: [],
   slides: [],
   live: [],
@@ -237,10 +239,21 @@ export const readManifest = (text: string | null): DesignManifest => {
       }
     }
   }
+  const guides: Record<string, PageGuides> = {};
+  if (isObject(json.guides)) {
+    const lines = (value: unknown) =>
+      Array.isArray(value) ? value.filter(isNumber) : ([] as ReadonlyArray<number>);
+    for (const [file, value] of Object.entries(json.guides)) {
+      if (!isObject(value)) continue;
+      const page = { x: lines(value.x), y: lines(value.y) };
+      if (page.x.length + page.y.length > 0) guides[file] = page;
+    }
+  }
   return {
     name: isText(json.name) && json.name.trim() !== "" ? json.name : null,
     places,
     rows,
+    guides,
     pages: Array.isArray(json.pages)
       ? json.pages.flatMap((page) =>
           isObject(page) && isText(page.name) && page.name.trim() !== ""
@@ -290,6 +303,13 @@ export const writeManifest = (before: string | null, next: DesignManifest): stri
     name: next.name ?? undefined,
     places: Object.keys(next.places).length > 0 ? next.places : undefined,
     rows: Object.keys(next.rows).length > 0 ? next.rows : undefined,
+    guides: Object.values(next.guides).some((page) => page.x.length + page.y.length > 0)
+      ? Object.fromEntries(
+          Object.entries(next.guides).flatMap(([file, { x, y }]) =>
+            x.length + y.length > 0 ? [[file, { x, y }]] : [],
+          ),
+        )
+      : undefined,
     pages:
       next.pages.length > 0
         ? next.pages.map((page) => ({ name: page.name, screens: [...page.screens] }))

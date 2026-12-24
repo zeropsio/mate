@@ -16,10 +16,10 @@ app-designs/design/<name>/
   home-phone.html
   parts/plan-card.html    a component
   assets/floor.svg        pictures and fonts, referenced relatively: assets/floor.svg
-  design.json             the canvas's: where screens stand, notes, live pages
+  design.json             the canvas's: where screens stand, notes, live pages, guides
 \`\`\`
 
-A new design's \`design.json\` holds its \`name\` as the person said it (\`{ "name": "F3 Crumb" }\`): every surface calls it so. Never write \`design.json\` places unless asked to arrange the screens; the canvas places new ones itself.
+A new design's \`design.json\` holds its \`name\` as the person said it (\`{ "name": "F3 Crumb" }\`): every surface calls it so. Never write \`design.json\` places unless asked to arrange the screens; the canvas places new ones itself. Its \`guides\` are lines the person pulled onto a screen (\`{ "home.html": { "x": [120], "y": [640] } }\`, in the screen's pixels from its left and top): line things up on them where they stand, and never write them unless asked.
 
 ## A screen
 

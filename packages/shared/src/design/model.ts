@@ -153,6 +153,11 @@ export interface DesignManifest {
    */
   readonly rows: Readonly<Record<string, RowSpot>>;
   /**
+   * The lines a person pulled out of the canvas's rulers onto a screen, by its file, in its own
+   * pixels: the drawing hand's, never part of a screen, an export, a link or Play.
+   */
+  readonly guides: Readonly<Record<string, PageGuides>>;
+  /**
    * The design's pages, each a name and its screens; the canvas shows one page at a time. Empty:
    * one page holds every screen. A screen no page names stands on the first.
    */
@@ -180,6 +185,12 @@ export interface DesignManifest {
   readonly isStyle: boolean;
   /** Its components linked to the app's files, by the component's file: `parts/button.html`. */
   readonly links: Readonly<Record<string, DesignLink>>;
+}
+
+/** A screen's guides: `x` the upright ones, at that many pixels from its left; `y` the level ones. */
+export interface PageGuides {
+  readonly x: ReadonlyArray<number>;
+  readonly y: ReadonlyArray<number>;
 }
 
 /** A page of a design: its name and the screens on it, by file. */

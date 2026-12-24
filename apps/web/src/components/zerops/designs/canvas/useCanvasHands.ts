@@ -101,6 +101,7 @@ import {
   settleField,
   takesKeysOnArrival,
 } from "./canvasFocus";
+import { snapLinesOf, snapPointOf } from "./aids/aids";
 
 const withModifier = (event: KeyboardEvent) => event.metaKey || event.ctrlKey;
 
@@ -1649,7 +1650,7 @@ export function useCanvasHands(
             const moved = { ...start, x: start.x + dx, y: start.y + dy };
             const snapped = keys.metaKey
               ? { dx: 0, dy: 0, guides: [] }
-              : snapBox(moved, gesture.others, SNAP / zoom);
+              : snapBox(moved, gesture.others, SNAP / zoom, snapLinesOf(s(), gesture.screen));
             // Snapping never pulls a held move off its axis.
             const total = heldToAxis({ x: dx + snapped.dx, y: dy + snapped.dy }, held, {
               x: dx,
@@ -1777,7 +1778,13 @@ export function useCanvasHands(
           const snapped =
             keys.metaKey || keepRatio || keys.altKey
               ? { box: sized, guides: [] }
-              : snapResize(sized, gesture.handle, gesture.others, SNAP / zoom);
+              : snapResize(
+                  sized,
+                  gesture.handle,
+                  gesture.others,
+                  SNAP / zoom,
+                  snapLinesOf(s(), gesture.screen),
+                );
           const box = snapped.box;
           s().setDrag({
             kind: "resize",
@@ -1840,12 +1847,14 @@ export function useCanvasHands(
           const from = worldOf(gesture.from);
           const to = worldOf(local);
           if (gesture.kind === "draw") {
+            // A shape's corners meet the page's guides as a moved edge does (⌘ holds them free).
+            const within = SNAP / s().view.zoom;
             const joins = keys.metaKey ? null : gesture.joins;
             s().setDrag({
               kind: "draw",
               tool: gesture.tool,
-              from,
-              to,
+              from: keys.metaKey ? from : snapPointOf(s(), from, within),
+              to: keys.metaKey ? to : snapPointOf(s(), to, within),
               ...(joins ? { joins } : {}),
             });
           } else s().setDrag({ kind: "marquee", from, to });
@@ -1986,7 +1995,7 @@ export function useCanvasHands(
           void placeShape(
             done.tool,
             drag?.kind === "draw" ? drag.from : worldOf(done.from),
-            world,
+            drag?.kind === "draw" ? drag.to : world,
             keys.metaKey,
           );
           return;

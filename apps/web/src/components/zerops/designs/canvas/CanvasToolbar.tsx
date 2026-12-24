@@ -254,6 +254,7 @@ function ZoomItems() {
   const fit = useDesignSession((s) => s.fit);
   const fitSelection = useDesignSession((s) => s.fitSelection);
   const hasSelection = useDesignSession((s) => s.selection.kind !== "none");
+  const hand = use(CanvasHandContext);
   return (
     <>
       <ZoomItem act="zoom-fit" onClick={() => fit()} />
@@ -262,6 +263,7 @@ function ZoomItems() {
       <MenuSeparator />
       <ZoomItem act="zoom-in" keepOpen onClick={() => zoomTo(zoom * 2)} />
       <ZoomItem act="zoom-out" keepOpen onClick={() => zoomTo(zoom / 2)} />
+      <hand.ViewItems />
     </>
   );
 }
