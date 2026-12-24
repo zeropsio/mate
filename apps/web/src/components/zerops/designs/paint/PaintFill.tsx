@@ -67,6 +67,7 @@ import {
   InspectorRow,
   PlainValue,
   InspectorSection,
+  SwitchRow,
   type InspectorHands,
 } from "../inspector/InspectorParts";
 import { newPictureEdits, wordsOfPicture } from "../pictures/pictures.logic";
@@ -477,6 +478,8 @@ function FillLayers({
   const add = (fill: Fill) => set([{ fill, blend: "normal" }, ...layers]);
   // A picture element is its own picture: its file and how it fits its box.
   const pictures = elements.every((element) => element.node.tag === "img");
+  // A video fits, crops and rounds as a picture does; how it plays is its own switches.
+  const videos = elements.every((element) => element.node.tag === "video");
   // The design's own colours, its brand first: a new gradient or mesh starts in them.
   const colors = hands.tokens
     .filter((token) => token.kind === "color")
@@ -557,6 +560,7 @@ function FillLayers({
         layers.length > 0 ||
         base ||
         pictures ||
+        videos ||
         same === null ||
         (shader !== null && shader !== undefined)
       }
@@ -576,22 +580,35 @@ function FillLayers({
         </PopoverPopup>
       </Popover>
       {shader}
-      {pictures ? (
+      {pictures || videos ? (
         <>
-          <InspectorRow>
-            <PictureChoice
-              disabled={!mayEdit}
-              file={sharedOf(elements, (element) => element.node.attributes.get("src") ?? "")}
-              onChoose={(file) =>
-                hands.edit([
-                  ...newPictureEdits(
-                    elements.map((element) => element.node),
-                    file,
-                  ),
-                ])
-              }
-            />
-          </InspectorRow>
+          {videos ? (
+            VIDEO_SWITCHES.map(([attribute, name]) => (
+              <SwitchRow
+                disabled={!mayEdit}
+                key={attribute}
+                name={name}
+                on={elements.every((element) => element.node.attributes.has(attribute))}
+                onChange={(on) => hands.edit(attributeEdit(elements, attribute, on ? "" : null))}
+                row={`fill.${attribute}`}
+              />
+            ))
+          ) : (
+            <InspectorRow>
+              <PictureChoice
+                disabled={!mayEdit}
+                file={sharedOf(elements, (element) => element.node.attributes.get("src") ?? "")}
+                onChoose={(file) =>
+                  hands.edit([
+                    ...newPictureEdits(
+                      elements.map((element) => element.node),
+                      file,
+                    ),
+                  ])
+                }
+              />
+            </InspectorRow>
+          )}
           {screen === null ? null : <PictureCrop hands={hands} screen={screen} />}
           <InspectorRow above="Fit" row="fill.fit">
             <Choices
@@ -645,6 +662,14 @@ function FillLayers({
     </InspectorSection>
   );
 }
+
+/** How a video plays, each a switch: its attribute and its name. */
+const VIDEO_SWITCHES = [
+  ["autoplay", "Plays by itself"],
+  ["muted", "Muted"],
+  ["loop", "Loops"],
+  ["playsinline", "Plays in the page"],
+] as const;
 
 function FillRow({
   active,
