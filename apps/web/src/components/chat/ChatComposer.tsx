@@ -2099,20 +2099,25 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       setIsComposerFocused(false);
     },
   };
-  // Opened to show the call's words, without the keyboard, it holds no focus whose leaving would
-  // fold it: a touch anywhere else does.
+  // Open on a phone, the box folds at a touch beside it. A focus leaving it says so by its blur;
+  // a box that holds none says nothing: opened to show a call's words, or its focus gone with
+  // the press that held it (a page's cross, a file's, a menu that closed onto nothing).
   useEffect(() => {
-    if (!openedByCall) return;
+    if (!isMobileViewport || !isComposerFocused) return;
     const fold = (event: PointerEvent) => {
       setOpenedByCall(false);
+      const target = event.target;
       const form = composerFormRef.current;
-      if (event.target instanceof Node && form?.contains(event.target)) return;
-      if (form?.contains(document.activeElement)) return;
+      const inBox = (node: Node) =>
+        (form?.contains(node) ?? false) || (composerSurfaceRef.current?.contains(node) ?? false);
+      if (target instanceof Node && inBox(target)) return;
+      if (target instanceof Element && isInsideComposerFloatingLayer(target)) return;
+      if (document.activeElement !== null && inBox(document.activeElement)) return;
       setIsComposerFocused(false);
     };
     window.addEventListener("pointerdown", fold, { capture: true });
     return () => window.removeEventListener("pointerdown", fold, { capture: true });
-  }, [openedByCall]);
+  }, [isComposerFocused, isMobileViewport]);
 
   /**
    * Attaches a context at the caret: the same inline-placeholder insertion the
