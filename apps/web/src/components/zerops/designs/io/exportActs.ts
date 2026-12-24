@@ -160,7 +160,7 @@ export function exportedWords(session: DesignSession): string | null {
         : session.screens.filter((screen) => designFileKind(screen) === "screen").length;
   // One is named by the inspector's head already: the press says Export alone.
   if (count <= 1) return null;
-  return countWords(count, selection.kind === "nodes" ? "element" : "screen");
+  return countWords(count, selection.kind === "nodes" ? "element" : "page");
 }
 
 /** A name as a file's: small letters, words joined by `-`, as every server finds it. */
@@ -407,7 +407,7 @@ export async function exportSelection(
     // What was saved, by its name: a download is otherwise silent.
     const notes = [
       folder !== null && settings.length === 1
-        ? `Downloaded ${saved}: ${countWords(folder.screens, "screen")} as pages, with a front page${folder.left > 0 ? `; ${String(folder.left)} that nothing leads to stayed out` : ""}.`
+        ? `Downloaded ${saved}: ${countWords(folder.screens, "page")}, with a front page${folder.left > 0 ? `; ${String(folder.left)} that nothing leads to stayed out` : ""}.`
         : `Downloaded ${saved}${saved.endsWith(".zip") ? `: ${countWords(made.size, "file")}` : ""}.`,
       ...(finer.size > 0
         ? [`Too long to draw at that scale, so drawn smaller: ${listWords([...finer])}.`]
@@ -750,7 +750,7 @@ export async function siteOf(store: DesignSessionStore): Promise<{
       moves: true,
       tailwindUrl: TAILWIND_FILE,
     });
-    if (composed === null) throw new Error("That screen is gone.");
+    if (composed === null) throw new Error("That page is gone.");
     for (const file of composed.left) missing.add(file);
     for (const [file, data] of composed.own) own.set(file, data);
     for (const [file, data] of composed.theirs) theirs.set(file, data);

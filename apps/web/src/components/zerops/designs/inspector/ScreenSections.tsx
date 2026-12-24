@@ -165,7 +165,7 @@ export function ScreenSection({
         // A screen past this is no screen a person draws, and a frame that tall stops the page.
         max={SCREEN_SIDE_MAX}
         min={1}
-        name={axis === "width" ? "Screen width" : "Screen height"}
+        name={axis === "width" ? "Page width" : "Page height"}
         onCommit={(value) =>
           hands.edit({
             kind: "head",
@@ -218,15 +218,13 @@ export function ScreenSection({
       </InspectorRow>
     );
   if (drawn)
-    return themeRow === null ? null : (
-      <InspectorSection title="Screen">{themeRow}</InspectorSection>
-    );
+    return themeRow === null ? null : <InspectorSection title="Page">{themeRow}</InspectorSection>;
   return (
-    <InspectorSection title="Screen">
+    <InspectorSection title="Page">
       <InspectorRow label="Name">
         <WordsField
           disabled={!mayEdit}
-          name="Screen name"
+          name="Page name"
           // A version is called by its own name, as its line on the canvas and the head call it
           // (3.16): "Home · Farmers Market" reads and is written as Farmers Market.
           onCommit={(title) =>

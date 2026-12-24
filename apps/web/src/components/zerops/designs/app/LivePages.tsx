@@ -378,9 +378,9 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
           </MenuItem>
         )}
         {page.url !== null ? null : page.screen === null ? (
-          <MenuItem onClick={() => app.drawAsScreen(page)}>Draw as a screen</MenuItem>
+          <MenuItem onClick={() => app.drawAsScreen(page)}>Draw on the canvas</MenuItem>
         ) : (
-          <MenuItem onClick={() => app.compare(page)}>Compare with its screen</MenuItem>
+          <MenuItem onClick={() => app.compare(page)}>Compare with its design</MenuItem>
         )}
         {!mayEdit ? null : (
           <MenuItem

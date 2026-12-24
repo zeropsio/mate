@@ -108,9 +108,9 @@ function PenPickerDialog({ asked: { design, answer } }: { readonly asked: Asked 
     >
       <DialogPopup placement="window">
         <DialogHeader>
-          <DialogTitle>Which screens come?</DialogTitle>
+          <DialogTitle>Which pages come?</DialogTitle>
           <DialogDescription>
-            {`The file holds ${countWords(design.screens.length, "screen")} on ${countWords(pages.length, "page")}. Its components and theme come with the screens you pick.`}
+            {`The file holds ${countWords(design.screens.length, "page")} on ${countWords(pages.length, "canvas", "canvases")}. Its components and theme come with the pages you pick.`}
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
@@ -178,7 +178,7 @@ function PenPickerDialog({ asked: { design, answer } }: { readonly asked: Asked 
             Cancel
           </Button>
           <Button disabled={chosen.size === 0} onClick={() => answer(chosen)} type="button">
-            {`Bring in ${countWords(chosen.size, "screen")}`}
+            {`Bring in ${countWords(chosen.size, "page")}`}
           </Button>
         </DialogFooter>
       </DialogPopup>

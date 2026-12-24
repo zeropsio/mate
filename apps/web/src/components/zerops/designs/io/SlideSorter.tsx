@@ -221,8 +221,8 @@ export function SlideSorter() {
           ))}
         </ol>
         {others.length > 0 && mayEdit ? (
-          <section aria-label="Other screens" className="mt-8 flex flex-col gap-3">
-            <Text variant="heading">Other screens</Text>
+          <section aria-label="Other pages" className="mt-8 flex flex-col gap-3">
+            <Text variant="heading">Other pages</Text>
             <ul className="flex flex-wrap gap-2">
               {others.map((screen) => (
                 <li key={screen}>

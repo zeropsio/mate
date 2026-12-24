@@ -386,8 +386,8 @@ export function PressSection() {
           <ChoiceSelect
             choices={others.map((file) => ({ value: file, label: titleOf(file) }))}
             disabled={!mayEdit}
-            name="Screen"
-            word="Screen"
+            name="Page"
+            word="Page"
             onChoose={(file) => set({ ...press, screen: file })}
             value={target}
           />

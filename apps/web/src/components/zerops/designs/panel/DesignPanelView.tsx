@@ -479,7 +479,7 @@ function StartDesign(props: {
             <StartCard
               disabled={blocked}
               icon={<SquareDashedIcon />}
-              line="One blank screen"
+              line="One blank page"
               onClick={() => props.onStart({ kind: "empty" })}
               title="Empty"
             />
@@ -571,7 +571,7 @@ function ElsewhereRow(props: {
     <div className="flex min-w-0 flex-col">
       {/* The same row as a design of the project's, with the one press that brings it there. */}
       <Row
-        badges={<Text variant="meta">{countWords(design.screens, "screen")}</Text>}
+        badges={<Text variant="meta">{countWords(design.screens, "page")}</Text>}
         control={
           moves === undefined ? undefined : (
             <Button
@@ -621,8 +621,8 @@ function DesignRow(props: {
       badges={
         <Text variant="meta">
           {standing === null || !standing.listed
-            ? countWords(design.screens, "screen")
-            : `${countWords(design.screens, "screen")} · ${standing.word}`}
+            ? countWords(design.screens, "page")
+            : `${countWords(design.screens, "page")} · ${standing.word}`}
         </Text>
       }
       control={

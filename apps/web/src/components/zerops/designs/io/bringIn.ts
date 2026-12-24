@@ -347,7 +347,7 @@ async function bringOne(
           {
             file,
             apply: (current) => (current === null ? text : undefined),
-            refused: `A screen named ${file} was made meanwhile, so the pasted one was not.`,
+            refused: `A page named ${file} was made meanwhile, so the pasted one was not.`,
           },
           ...files,
         ],

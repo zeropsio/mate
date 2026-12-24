@@ -192,9 +192,7 @@ function BringPageDialog({ initial }: { readonly initial: Opened }) {
                 `${countWords(answer.picturesLeft, "picture")} ${oneOrMany(answer.picturesLeft, "shows", "show")} from the page's site`,
               ]
             : []),
-          ...(answer.cut
-            ? ["the page was longer than a screen takes, so its end was left out"]
-            : []),
+          ...(answer.cut ? ["the page was longer than a page takes, so its end was left out"] : []),
         ];
         // A face that could not come is said on a line of its own: the words look different.
         const faces =

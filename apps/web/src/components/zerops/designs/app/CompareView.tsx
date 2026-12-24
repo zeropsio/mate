@@ -105,7 +105,7 @@ export function CompareView(props: {
   );
   const screenFrame =
     screen === null ? (
-      <EmptyState size="page">The screen it was built from is gone.</EmptyState>
+      <EmptyState size="page">The page it was built from is gone.</EmptyState>
     ) : (
       <iframe
         className="flex-1 border-0 bg-background"
@@ -142,7 +142,7 @@ export function CompareView(props: {
           <Separator className="mx-1 h-4" orientation="vertical" />
           <span className="min-w-0 px-2 @max-lg:hidden">
             <Text truncate variant="remark">
-              {`${screen?.title ?? "Screen"} and ${name}`}
+              {`${screen?.title ?? "Page"} and ${name}`}
             </Text>
           </span>
           <ToggleGroup

@@ -123,7 +123,7 @@ function Chevron({ row, acts }: Pick<RowProps, "row" | "acts">) {
 function NameField({ row, acts }: Pick<RowProps, "row" | "acts">) {
   return (
     <Input
-      aria-label={row.node === null ? "Screen name" : "Layer name"}
+      aria-label={row.node === null ? "Page name" : "Layer name"}
       autoFocus
       defaultValue={row.written}
       onBlur={(event) => acts.rename(row, event.currentTarget.value, false)}

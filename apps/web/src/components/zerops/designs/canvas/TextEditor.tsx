@@ -135,7 +135,7 @@ function keepWords(
           file: screen,
           apply: (text) =>
             text === null ? undefined : joinFile(screen, laid.text, mine, text)?.text,
-          refused: `This screen was drawn anew while you wrote. Your words were: ${words}`,
+          refused: `This page was drawn anew while you wrote. Your words were: ${words}`,
         },
       ],
       typing,
@@ -145,7 +145,7 @@ function keepWords(
   if (!done) return false;
   const own = away ? mine : joinFile(screen, laid.text, now, mine)?.text;
   if (own === undefined) {
-    session.say(`This screen was drawn anew while you wrote. Your words were: ${words}`);
+    session.say(`This page was drawn anew while you wrote. Your words were: ${words}`);
     return false;
   }
   session.offerBack({

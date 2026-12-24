@@ -2372,7 +2372,7 @@ export function useCanvasHands(
       if (!s().mayEdit) return;
       const at = screenAt(world);
       if (!at) {
-        s().say("Draw inside a screen.");
+        s().say("Draw inside a page.");
         return;
       }
       const point = inScreen(at.file, world);
@@ -2512,7 +2512,7 @@ export function useCanvasHands(
     ) => {
       const landing = await landingAt(world, carried);
       if (!landing) {
-        s().say("Draw inside a screen.");
+        s().say("Draw inside a page.");
         return null;
       }
       let place = "shrink-0";
@@ -3046,7 +3046,7 @@ export function useCanvasHands(
         // A reader of what arrived (SVG, a page, a Figma frame) takes it first.
         if (offerIncoming(store, { kind: "paste", transfer, place, at: middle })) return;
         if (!place) {
-          s().say("Select a screen or an element to paste into.");
+          s().say("Select a page or an element to paste into.");
           return;
         }
         putIn(place, transfer);
@@ -3186,7 +3186,7 @@ export function useCanvasHands(
               Math.hypot(b.x + b.width / 2 - point.x, b.y + b.height / 2 - point.y),
           )[0];
         if (!nearest) {
-          s().say("A picture goes on a screen: draw one first.");
+          s().say("A picture goes on a page: draw one first.");
           return;
         }
         point = {
@@ -3529,7 +3529,7 @@ export function useCanvasHands(
         s().setDrag(null);
         const drop = shown?.kind === "move" && shown.nodes.length === 0 ? shown.drop : null;
         if (!drop || !/^x-[a-z][\w-]*$/u.test(tag)) {
-          s().say("Drop the component on a screen.");
+          s().say("Drop the component on a page.");
           return;
         }
         // Into an instance's empty place: the place named; the default place needs no name.
@@ -3555,7 +3555,7 @@ export function useCanvasHands(
       const world = worldOf(local);
       if (!screenAt(world)) {
         if (!offerIncoming(store, { kind: "drop", transfer, place: null, at: world })) {
-          s().say("Drop it on a screen.");
+          s().say("Drop it on a page.");
         }
         return;
       }

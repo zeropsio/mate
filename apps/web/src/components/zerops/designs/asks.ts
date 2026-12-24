@@ -40,9 +40,9 @@ export const FIRST_SCREENS = [
     ),
   },
   {
-    label: "A phone screen",
+    label: "A phone page",
     ask: ask(
-      "Draw a sign-in screen for a phone.",
+      "Draw a sign-in page for a phone.",
       'Draw it as sign-in.html, 390 wide, titled "Sign in", with theme.css\'s variables;',
       "write theme.css first if the design has none.",
     ),
@@ -325,8 +325,8 @@ export function drawPageAsk(input: {
   const { page } = input;
   return ask(
     page.title === null
-      ? "Draw this page of the app as a screen."
-      : `Draw the ${page.title} page as a screen.`,
+      ? "Draw this page of the app on the canvas."
+      : `Draw the ${page.title} page on the canvas.`,
     `Draw the ${page.service} page at ${page.path} as a new screen of the design in ${input.design}, ${String(page.width)} wide,`,
     "with the design's own components and variables. Look at the page with zerops_browser and at your screen beside it until they match.",
   );
@@ -568,7 +568,7 @@ export function dataStatesAsk(input: {
 /** A page the person pasted by its address, drawn as a screen of the design. */
 export function drawAddressAsk(input: { readonly url: string }): PreparedAsk {
   return ask(
-    `Draw ${input.url} as a screen.`,
+    `Draw ${input.url} as a page.`,
     `Draw the page at ${input.url} as a new screen of this design, with the design's own components and variables.`,
     "Look at the page with zerops_browser and at your screen beside it until they match.",
   );

@@ -2323,8 +2323,7 @@ function exportRuntime(
     const targets = node
       ? node.map((id) => document.querySelector(`[${nodeAttribute}="${CSS.escape(id)}"]`))
       : [document.body];
-    if (targets.some((each) => each === null))
-      throw new Error("That element is not on the screen.");
+    if (targets.some((each) => each === null)) throw new Error("That element is not on the page.");
     const shown = targets as Element[];
     const page = document.documentElement;
     // A screen's file is exactly the frame the canvas shows: its width, and the height the canvas

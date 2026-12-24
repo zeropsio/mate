@@ -19,7 +19,7 @@ export function SelectionName() {
     if (selection.kind === "screens") {
       const [only, ...rest] = selection.screens;
       if (only === undefined) return null;
-      if (rest.length > 0) return `several\u0000${countWords(selection.screens.length, "screen")}`;
+      if (rest.length > 0) return `several\u0000${countWords(selection.screens.length, "page")}`;
       // A version is called by what is its own, as its name line on the canvas calls it.
       const base = versionOfFile(only)?.base;
       return `screen\u0000${

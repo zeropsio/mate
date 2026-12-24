@@ -89,7 +89,7 @@ export async function bringFigma(
     saidAt = now;
     s().say(
       stage === "screens"
-        ? `Bringing in ${done} of ${countWords(total, "screen")}`
+        ? `Bringing in ${done} of ${countWords(total, "page")}`
         : `Bringing in the components: ${done} of ${total}`,
     );
   };
@@ -173,7 +173,7 @@ export async function bringFigma(
   }
 
   const came = [
-    ...(screens.length > 0 ? [countWords(screens.length, "screen")] : []),
+    ...(screens.length > 0 ? [countWords(screens.length, "page")] : []),
     ...(parts.length > 0 ? [countWords(parts.length, "component")] : []),
     ...(names.size > 0 ? [countWords(names.size, "picture")] : []),
   ];

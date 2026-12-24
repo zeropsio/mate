@@ -1473,7 +1473,7 @@ export function createDesignSession(
           text = applied.text;
         }
         if (failed) {
-          dropped.push("Your change no longer fits the screen as it stands, so it was not kept.");
+          dropped.push("Your change no longer fits the page as it stands, so it was not kept.");
           continue;
         }
         files.set(op.file, { ...current, text });
@@ -1882,7 +1882,7 @@ export function createDesignSession(
         id: ++opId,
         kind: "transform",
         file: MANIFEST_FILE,
-        refused: "The design changed meanwhile, so the new screen's place was not kept.",
+        refused: "The design changed meanwhile, so the new page's place was not kept.",
         apply: (text) => {
           const manifest = readManifest(text);
           return writeManifest(text, { ...manifest, rows: { ...manifest.rows, ...rows } });
@@ -3194,10 +3194,12 @@ export function createDesignSession(
       sayWhile,
       dismissNotice: () => set({ notice: null }),
       dismissBrought: () => set({ brought: null }),
-      screenName: (screen) =>
-        designFileKind(screen) === "screen"
-          ? screenNameIn(get().files, screen)
-          : get().tree(screen)?.head.title || screen,
+      screenName: (screen) => {
+        const kind = designFileKind(screen);
+        if (kind === "screen") return screenNameIn(get().files, screen);
+        // A component is called by its title, else by its file in words: never `parts/x.html`.
+        return get().tree(screen)?.head.title || (kind === "part" ? fileWords(screen) : screen);
+      },
       tree: (screen) => {
         const file = get().files.get(screen);
         if (!file) return null;

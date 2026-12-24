@@ -859,7 +859,7 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
               No layer of this design matches.
             </EmptyState>
           ) : (
-            <EmptyState size="list" title="No screens yet">
+            <EmptyState size="list" title="No pages yet">
               A screen shows here once it is drawn.
             </EmptyState>
           )}

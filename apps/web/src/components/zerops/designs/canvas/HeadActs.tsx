@@ -79,7 +79,7 @@ export function HeadActs({
       {screen && !versions && drawn === null ? (
         <>
           {play ? (
-            <Tip keys={play.keys} label="Play the design from this screen">
+            <Tip keys={play.keys} label="Play the design from this page">
               <Button onClick={() => play.run(store, {})} size="xs" variant="ghost">
                 <PlayIcon aria-hidden />
                 Play from here
@@ -87,7 +87,7 @@ export function HeadActs({
             </Tip>
           ) : null}
           {onBuild ? (
-            <Tip label="Ask for this screen as a page of the app">
+            <Tip label="Ask for this as a page of the app">
               <Button onClick={onBuild} size="xs" variant="ghost">
                 <HammerIcon aria-hidden />
                 Build this

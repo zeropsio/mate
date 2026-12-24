@@ -124,7 +124,7 @@ export type CanvasActGroup =
   | "Arrange"
   | "Align"
   | "Type"
-  | "Screens"
+  | "Pages"
   | "View"
   | "Export";
 
@@ -1889,7 +1889,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
   {
     id: "open-file",
     name: "Open its file",
-    group: "Screens",
+    group: "Pages",
     keys: null,
     can: (session) => oneScreen(session) !== null,
     offered: (host) => host.openFile !== undefined,
@@ -1901,7 +1901,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
   {
     id: "copy-link",
     name: "Copy link",
-    group: "Screens",
+    group: "Pages",
     keys: null,
     can: (session) => oneScreen(session) !== null,
     offered: (host) => host.copyLink !== undefined,
@@ -1913,7 +1913,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
   {
     id: "design-rename",
     name: "Rename the design",
-    group: "Screens",
+    group: "Pages",
     keys: null,
     can: (session) => session.mayEdit,
     offered: (host) => host.designAct !== undefined,
@@ -1922,7 +1922,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
   {
     id: "design-duplicate",
     name: "Duplicate the design",
-    group: "Screens",
+    group: "Pages",
     keys: null,
     can: (session) => session.mayEdit,
     offered: (host) => host.designAct !== undefined,
@@ -1931,7 +1931,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
   {
     id: "design-delete",
     name: "Delete the design",
-    group: "Screens",
+    group: "Pages",
     keys: null,
     can: (session) => session.mayEdit,
     offered: (host) => host.designAct !== undefined,
@@ -1939,8 +1939,8 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
   },
   {
     id: "tidy",
-    name: "Tidy up screens",
-    group: "Screens",
+    name: "Tidy up pages",
+    group: "Pages",
     keys: "⌃⌥T",
     can: (session) => session.mayEdit && session.screens.length > 1,
     run: (store) => tidyScreens(store),
@@ -1975,7 +1975,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
   {
     id: "new-screen",
     name: "New page",
-    group: "Screens",
+    group: "Pages",
     keys: null,
     can: (session) => session.mayEdit,
     run: (store) => addScreen(store),
@@ -1983,7 +1983,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
   {
     id: "new-page",
     name: "New canvas",
-    group: "Screens",
+    group: "Pages",
     keys: null,
     can: (session) => session.mayEdit,
     // The selected screens go onto it; else it starts empty.
@@ -2019,7 +2019,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
   },
   {
     id: "screens-split",
-    name: "Draw your next ask with an agent per screen",
+    name: "Draw your next ask with an agent per page",
     group: "Edit",
     keys: null,
     can: (session) => session.mayEdit,
@@ -2425,7 +2425,7 @@ export const LAYERS_KEYS: ReadonlyArray<{
     ],
   },
   { keys: "⌥ press", name: "On a row's arrow: everything inside too", on: [] },
-  { keys: "⇧ press", name: "On a screen's arrow: open it beside the others", on: [] },
+  { keys: "⇧ press", name: "On a page's arrow: open it beside the others", on: [] },
   { keys: "⌥ drag", name: "Copy the rows where they are dropped", on: [] },
   { keys: "Tab", name: "While renaming: go on to the next row's name", on: [] },
 ];

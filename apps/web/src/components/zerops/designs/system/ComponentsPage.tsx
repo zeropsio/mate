@@ -270,7 +270,7 @@ export function ComponentsPage() {
     const state = store.getState();
     const place = instancePlace(state.selection, state.screens, state.tree);
     if (place === null) {
-      state.say("Add a screen first: a component goes into one.");
+      state.say("Add a page first: a component goes into one.");
       return;
     }
     if (place.screen === part.file) {
@@ -498,7 +498,7 @@ function NoComponents(props: {
       {/* What is there, to one who only looks; the ways in, to one who may make them. */}
       <EmptyState size="line">
         {props.mayEdit
-          ? "No components yet. A component is drawn once and stands in every screen: make one of an element, use a library's, or bring the app's in."
+          ? "No components yet. A component is drawn once and stands in every page: make one of an element, use a library's, or bring the app's in."
           : "No components in this design."}
       </EmptyState>
       {props.mayEdit ? (
@@ -515,9 +515,7 @@ function NoComponents(props: {
               Make component
               <Kbd size="sm">⌥⌘K</Kbd>
             </Button>
-            {props.mayMake ? null : (
-              <Text variant="note">Select one element on a screen first</Text>
-            )}
+            {props.mayMake ? null : <Text variant="note">Select one element on a page first</Text>}
           </span>
           <Menu>
             <MenuTrigger render={<Button size="xs" variant="ghost" />}>

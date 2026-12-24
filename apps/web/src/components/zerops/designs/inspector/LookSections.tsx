@@ -847,7 +847,7 @@ export function LayerSection({ hands }: { readonly hands: InspectorHands }) {
         <InspectorRow>
           <ChoiceSelect
             choices={[
-              { value: SCREENS_THEME, label: "Same as the screen" },
+              { value: SCREENS_THEME, label: "Same as the page" },
               ...hands.themes.map((theme) => ({ value: theme, label: partWords(theme) })),
             ]}
             disabled={!mayEdit}

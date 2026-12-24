@@ -103,7 +103,7 @@ function pointedLabel(pointed: PointedDesign): string {
   if (pointed.at.every((entry) => entry.kind === "screen")) {
     return count === 2
       ? listWords(pointed.at.map((entry) => entry.title))
-      : countWords(count, "screen");
+      : countWords(count, "page");
   }
   return `${countWords(count, "thing")} in ${pointed.name ?? designFolderName(pointed.design)}`;
 }

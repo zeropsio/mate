@@ -532,7 +532,7 @@ export function renamedComponent(input: {
       ...users.map(([each]) => ({
         file: each,
         apply: (now: string | null) => (now === null ? undefined : retag(now)),
-        refused: `A screen that used ${partWords(part.name)} is gone, so it could not follow the new name.`,
+        refused: `A page that used ${partWords(part.name)} is gone, so it could not follow the new name.`,
       })),
       ...linkFollows(input.files, part.file, file),
     ],
@@ -685,7 +685,7 @@ export function combinedComponents(input: {
       ...users.map(([each]) => ({
         file: each,
         apply: (now: string | null) => (now === null ? undefined : retag(now)),
-        refused: `A screen that used ${words} is gone, so it could not follow.`,
+        refused: `A page that used ${words} is gone, so it could not follow.`,
       })),
     ],
   };
@@ -747,7 +747,7 @@ export function deletedComponent(
       file,
       apply: (now: string | null) =>
         now === null ? undefined : detachedEverywhere(now, part, parts),
-      refused: `A screen that used ${partWords(part.name)} is gone, so it could not be written out.`,
+      refused: `A page that used ${partWords(part.name)} is gone, so it could not be written out.`,
     })),
     ...linkFollows(files, part.file, null),
   ];
@@ -802,7 +802,7 @@ export function renamedProp(input: {
     changes.push({
       file,
       apply: (now) => (now === null ? undefined : instances(now)),
-      refused: `A screen that used ${partWords(part.name)} is gone, so it could not follow.`,
+      refused: `A page that used ${partWords(part.name)} is gone, so it could not follow.`,
     });
   }
   return changes;

@@ -67,7 +67,7 @@ export async function bringPen(store: DesignSessionStore, file: File): Promise<b
     const now = performance.now();
     if (now - saidAt < 250 && done < total) return;
     saidAt = now;
-    s().say(`Bringing in ${done} of ${countWords(total, "screen")}`);
+    s().say(`Bringing in ${done} of ${countWords(total, "page")}`);
   };
   let design: PenImport;
   try {
@@ -161,7 +161,7 @@ export async function bringPen(store: DesignSessionStore, file: File): Promise<b
   s().see(screens.flatMap((screen) => screenBox(s(), screen.file) ?? []));
   const lost = [...design.left].map(([one, { many, count }]) => countWords(count, one, many));
   s().say(
-    `From pen.dev: ${listWords([countWords(screens.length, "screen"), countWords(parts.size, "component")])}.${lost.length > 0 ? `\nCould not come: ${listWords(lost)}.` : ""}`,
+    `From pen.dev: ${listWords([countWords(screens.length, "page"), countWords(parts.size, "component")])}.${lost.length > 0 ? `\nCould not come: ${listWords(lost)}.` : ""}`,
   );
   return true;
 }

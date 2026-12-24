@@ -569,7 +569,7 @@ function PlayerView({
             while it plays is said about the screen it is seen on. */}
         {ask && base !== null ? (
           <div className="absolute inset-x-0 bottom-3 flex justify-center">
-            <Tip label={present ? "About this slide" : "About this screen"}>
+            <Tip label={present ? "About this slide" : "About this page"}>
               <Button
                 onClick={() => ask.about(base, store.getState().screenName(base))}
                 size="xs"
@@ -714,7 +714,7 @@ function PlayerHead(props: {
         <MenuTrigger
           render={
             <Button
-              aria-label={`${present ? "Slide" : "Screen"}: ${name}. Go to another`}
+              aria-label={`${present ? "Slide" : "Page"}: ${name}. Go to another`}
               // A long name gives way, cut short, to the presses after it.
               className="min-w-0 shrink"
               size="xs"

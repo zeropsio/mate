@@ -155,7 +155,7 @@ export function renameChanges(
             file: file.file,
             apply: (text: string | null) =>
               text === null ? undefined : renameToken(text, from, to),
-            refused: `A screen that used ${variableWords(from)} is gone, so it could not follow.`,
+            refused: `A page that used ${variableWords(from)} is gone, so it could not follow.`,
           },
         ],
   );
@@ -182,7 +182,7 @@ export function deleteChanges(
       file,
       apply: (text: string | null) =>
         text === null ? undefined : inlineToken(text, token.name, value),
-      refused: `A screen that used ${variableWords(token.name)} is gone, so it kept nothing.`,
+      refused: `A page that used ${variableWords(token.name)} is gone, so it kept nothing.`,
     })),
   ];
 }
@@ -306,7 +306,7 @@ export function styleRenameChanges(
             file: file.file,
             apply: (text: string | null) =>
               text === null ? undefined : renameTextStyleIn(text, from, to),
-            refused: `A screen that used ${textStyleWords(from)} is gone, so it could not follow.`,
+            refused: `A page that used ${textStyleWords(from)} is gone, so it could not follow.`,
           },
         ],
   );
@@ -330,7 +330,7 @@ export function styleDeleteChanges(
               file: file.file,
               apply: (text: string | null) =>
                 text === null ? undefined : detachTextStyleIn(text, theme, name),
-              refused: `A screen that used ${textStyleWords(name)} is gone, so it kept nothing.`,
+              refused: `A page that used ${textStyleWords(name)} is gone, so it kept nothing.`,
             },
           ],
     ),

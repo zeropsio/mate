@@ -406,7 +406,7 @@ export function VariablesPage({
               >
                 <span className="truncate">{theme === null ? base : keyWords(theme)}</span>
               </TooltipTrigger>
-              <TooltipPopup>Show the screens in this theme</TooltipPopup>
+              <TooltipPopup>Show the pages in this theme</TooltipPopup>
             </Tooltip>
           </span>
         ))}

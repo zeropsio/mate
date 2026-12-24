@@ -153,7 +153,7 @@ export async function drawScreen(
     script: exportRuntimeScript(NODE_ATTRIBUTE),
   });
   const tree = session.tree(screen);
-  if (composed === null || tree === null) throw new Error("That screen is gone.");
+  if (composed === null || tree === null) throw new Error("That page is gone.");
   const { page, left } = composed;
   const width = tree.head.width;
   // The frame the canvas shows: the height the screen names, else the one the canvas gives it (what
@@ -181,7 +181,7 @@ export async function drawScreen(
   try {
     return await new Promise<Drawn>((resolve, reject) => {
       const timer = setTimeout(
-        () => reject(new Error("The screen took too long to draw.")),
+        () => reject(new Error("The page took too long to draw.")),
         DRAW_TIMEOUT_MS,
       );
       const onMessage = (event: MessageEvent) => {
@@ -213,7 +213,7 @@ export async function drawScreen(
         window.removeEventListener("message", onMessage);
         if (message.drawn)
           resolve({ ...message.drawn, missing: [...left, ...message.drawn.missing] });
-        else reject(new Error(message.error ?? "The screen could not be drawn."));
+        else reject(new Error(message.error ?? "The page could not be drawn."));
       };
       window.addEventListener("message", onMessage);
       document.body.append(frame);
