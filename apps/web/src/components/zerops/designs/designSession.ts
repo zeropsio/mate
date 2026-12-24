@@ -74,6 +74,7 @@ import type {
   HandedPicture,
   HitNode,
   NodeLook,
+  SeenBox,
   ToFrame,
   WalkStep,
 } from "./frame/protocol";
@@ -513,7 +514,7 @@ export interface DesignSessionState {
   /** The one note this person has open; every other stands folded to its mark. */
   readonly openNote: string | null;
   /** Boxes of selected and hovered elements, per screen, as their frames last measured. */
-  readonly boxes: ReadonlyMap<string, Readonly<Record<NodeId, Box>>>;
+  readonly boxes: ReadonlyMap<string, Readonly<Record<NodeId, SeenBox>>>;
   /** How many changes each screen's frame has drawn: looks are asked again at each. */
   readonly drawn: ReadonlyMap<string, number>;
   /** The selected elements' computed look, for the inspector. */
@@ -689,7 +690,7 @@ export interface DesignSessionActions {
   readonly standingHeight: (screen: string, measured: number) => number;
   /** A screen shown this tall while its height is pulled. */
   readonly previewHeight: (screen: string, height: number) => void;
-  readonly setBoxes: (screen: string, boxes: Readonly<Record<NodeId, Box>>) => void;
+  readonly setBoxes: (screen: string, boxes: Readonly<Record<NodeId, SeenBox>>) => void;
   readonly setLooks: (looks: ReadonlyArray<NodeLook>) => void;
   readonly setDrawn: (screen: string) => void;
   readonly follow: (hand: string | null) => void;

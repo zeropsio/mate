@@ -6,6 +6,7 @@ import type { CSSProperties } from "react";
 import type { Box, NodeId, Point, ScreenTree } from "@t3tools/shared/design/model";
 
 import type { CanvasGuide, CanvasSelection, CanvasView } from "../designSession";
+import type { SeenBox } from "../frame/protocol";
 
 /** A world box placed and sized on the stage through the view's variables. */
 export const worldBox = (box: Box): CSSProperties => ({
@@ -480,6 +481,49 @@ export function resizeBox(
   }
   return { x, y, width, height };
 }
+
+/**
+ * A turned thing resized: its own box (`start`, before the turn) pulled by a handle on its turned
+ * sides. The pointer's move counts along those sides, and its middle moves turned into the page,
+ * so the side opposite the handle stays where it stands. `angle` in degrees, clockwise.
+ */
+export function turnedResize(
+  start: Box,
+  angle: number,
+  handle: ResizeHandle,
+  by: Point,
+  keepRatio: boolean,
+  fromMiddle: boolean,
+): Box {
+  const turn = (angle * Math.PI) / 180;
+  const cos = Math.cos(turn);
+  const sin = Math.sin(turn);
+  const along = { x: by.x * cos + by.y * sin, y: -by.x * sin + by.y * cos };
+  const sized = resizeBox(start, handle, along, keepRatio, fromMiddle);
+  const dx = sized.x + sized.width / 2 - (start.x + start.width / 2);
+  const dy = sized.y + sized.height / 2 - (start.y + start.height / 2);
+  const middle = {
+    x: start.x + start.width / 2 + dx * cos - dy * sin,
+    y: start.y + start.height / 2 + dx * sin + dy * cos,
+  };
+  return {
+    x: middle.x - sized.width / 2,
+    y: middle.y - sized.height / 2,
+    width: sized.width,
+    height: sized.height,
+  };
+}
+
+/** A measured box's own box: the turned thing's size round the measured middle. */
+export const ownOfSeen = (box: SeenBox): Box =>
+  box.turned
+    ? {
+        x: box.x + box.width / 2 - box.turned.width / 2,
+        y: box.y + box.height / 2 - box.turned.height / 2,
+        width: box.turned.width,
+        height: box.turned.height,
+      }
+    : box;
 
 export type ResizeHandle = "n" | "ne" | "e" | "se" | "s" | "sw" | "w" | "nw";
 export const RESIZE_HANDLES: ReadonlyArray<ResizeHandle> = [

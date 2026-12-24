@@ -79,6 +79,8 @@ import {
   pressable,
   roomOffsets,
   resizeBox,
+  turnedResize,
+  ownOfSeen,
   pathBounds,
   pathData,
   readPathData,
@@ -335,6 +337,8 @@ type Gesture =
       others: ReadonlyArray<Box>;
       /** Parts of a joined shape: their outline follows them. */
       joined: JoinedDrag | null;
+      /** One turned thing: its turn in degrees; `start` is then its own box, before the turn. */
+      turn: number | null;
     }
   /** Screens dragged; with ⌥ at the press, copies of them land where they are let go. */
   | { kind: "screens"; from: Point; screens: ReadonlyArray<string>; duplicate: boolean }
@@ -1366,7 +1370,16 @@ export function useCanvasHands(
             resume(waiting, null);
             return;
           }
-          const start = boxes.length === 1 ? boxes[0]! : unionBoxes(boxes);
+          // One turned thing is pulled on its own sides: from its own box, by its turn.
+          const seen =
+            picked.nodes.length === 1 && joined === null
+              ? s().boxes.get(picked.screen)?.[picked.nodes[0]!]
+              : undefined;
+          const start = seen?.turned
+            ? ownOfSeen(seen)
+            : boxes.length === 1
+              ? boxes[0]!
+              : unionBoxes(boxes);
           resume(waiting, {
             kind: "resize",
             from: local,
@@ -1382,6 +1395,7 @@ export function useCanvasHands(
               ...(looks[0]?.parent ? [looks[0].parent.box] : []),
             ],
             joined,
+            turn: seen?.turned?.angle ?? null,
           });
         });
         return;
@@ -1899,16 +1913,21 @@ export function useCanvasHands(
             keys.shiftKey ||
             gesture.scale ||
             gesture.looks.some((look) => /^[\d.]/u.test(look.style["aspect-ratio"] ?? ""));
-          const sized = resizeBox(
-            gesture.start,
-            gesture.handle,
-            { x: dx, y: dy },
-            keepRatio,
-            keys.altKey,
-          );
-          // Edges and sizes snap (⌘ holds them free); a kept ratio or a middle-out resize does not.
+          const sized =
+            gesture.turn === null
+              ? resizeBox(gesture.start, gesture.handle, { x: dx, y: dy }, keepRatio, keys.altKey)
+              : turnedResize(
+                  gesture.start,
+                  gesture.turn,
+                  gesture.handle,
+                  { x: dx, y: dy },
+                  keepRatio,
+                  keys.altKey,
+                );
+          // Edges and sizes snap (⌘ holds them free); a kept ratio, a middle-out resize or a
+          // turned thing, whose sides lie aslant, does not.
           const snapped =
-            keys.metaKey || keepRatio || keys.altKey
+            keys.metaKey || keepRatio || keys.altKey || gesture.turn !== null
               ? { box: sized, guides: [] }
               : snapResize(
                   sized,

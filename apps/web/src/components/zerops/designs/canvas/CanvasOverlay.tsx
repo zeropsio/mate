@@ -23,6 +23,7 @@ import {
   type CanvasGuide,
   type DesignSession,
 } from "../designSession";
+import type { SeenBox } from "../frame/protocol";
 import { HandedFrames } from "../frame/ScreenFrame";
 import { drawScreen } from "../io/exportFrame";
 import { DrawnLines } from "./DrawnLines";
@@ -43,7 +44,7 @@ import {
 
 const GLIDE = `transform ${String(SCREENS_GLIDE_MS)}ms ease-out`;
 
-const offset = (box: Box, by: { x: number; y: number }): Box => ({
+const offset = <B extends Box>(box: B, by: { x: number; y: number }): B => ({
   ...box,
   x: box.x + by.x,
   y: box.y + by.y,
@@ -297,11 +298,13 @@ function HoverMark() {
     };
   }, []);
   if (visitor || !hover || !place || dragging || selectedHere) return null;
-  const seen = measured ?? hover.box;
+  const seen: SeenBox | null = measured ?? hover.box;
   const box = seen ? offset(seen, place) : place;
   return (
     <>
-      <div className="absolute top-0 left-0 ring-1 ring-info" style={worldBox(box)} />
+      <TurnedSpace box={box}>
+        {(own) => <div className="absolute top-0 left-0 ring-1 ring-info" style={worldBox(own)} />}
+      </TurnedSpace>
       {named === null ? null : (
         <div
           className="absolute top-0 left-0 -translate-y-full pb-0.5"
@@ -319,8 +322,37 @@ function HoverMark() {
 
 // ── Selection ──────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * What stands inside, drawn in a turned thing's own pixels: its own box turned round its middle,
+ * as the page draws it. The view's offset stands at that middle, so `worldBox` and `worldPoint`
+ * of the own box (`at`, round 0/0) place marks on its turned sides.
+ */
+function TurnedSpace({
+  box,
+  children,
+}: {
+  readonly box: SeenBox;
+  readonly children: (own: Box) => ReactNode;
+}) {
+  if (!box.turned) return <>{children(box)}</>;
+  const { angle, width, height } = box.turned;
+  return (
+    <div
+      className="absolute top-0 left-0"
+      style={worldPoint(box.x + box.width / 2, box.y + box.height / 2)}
+    >
+      <div
+        className="absolute top-0 left-0 origin-top-left"
+        style={{ rotate: `${String(angle)}deg`, ["--vx" as string]: "0", ["--vy" as string]: "0" }}
+      >
+        {children({ x: -width / 2, y: -height / 2, width, height })}
+      </div>
+    </div>
+  );
+}
+
 /** The world boxes of what is selected, as the frames last measured them. */
-function useSelectionBoxes(): ReadonlyArray<Box> {
+function useSelectionBoxes(): ReadonlyArray<SeenBox> {
   const selection = useDesignSession((s) => s.selection);
   const place = useScreenBox(selection.kind === "nodes" ? selection.screen : null);
   const boxes = useDesignSession((s) =>
@@ -365,7 +397,7 @@ function SelectionMark() {
     );
   });
   const screensBy = drag?.kind === "screens" && dragsSelection ? drag.by : null;
-  const union = unionOf(boxes);
+  const union: SeenBox | null = boxes.length === 1 ? boxes[0]! : unionOf(boxes);
   if (!union || editing) return null;
   const shown = screensBy ? offset(union, screensBy) : union;
   if (drag?.kind === "move" || drag?.kind === "resize" || drag?.kind === "pen") {
@@ -382,12 +414,19 @@ function SelectionMark() {
             />
           ))
         : null}
-      {/* An element wears one pixel and its handles; a screen, which has none, two. */}
-      <div
-        className={`absolute top-0 left-0 ring-info ${kind === "nodes" ? "ring-1" : "ring-2"}`}
-        style={worldBox(shown)}
-      />
-      {kind === "nodes" && mayEdit ? <Handles box={shown} /> : null}
+      {/* An element wears one pixel and its handles; a screen, which has none, two. A turned
+          element's frame and handles turn with it, on its own sides. */}
+      <TurnedSpace box={shown}>
+        {(own) => (
+          <>
+            <div
+              className={`absolute top-0 left-0 ring-info ${kind === "nodes" ? "ring-1" : "ring-2"}`}
+              style={worldBox(own)}
+            />
+            {kind === "nodes" && mayEdit ? <Handles box={own} /> : null}
+          </>
+        )}
+      </TurnedSpace>
       {kind === "nodes" && mayEdit && boxes.length === 1 && drag === null ? <GapHandles /> : null}
       {kind === "nodes" && mayEdit && boxes.length > 1 && drag === null ? <SpaceHandles /> : null}
       {drag?.kind === "gap" ? <GapLabel at={drag.at} value={drag.value} /> : null}
@@ -851,6 +890,21 @@ function DragMarks() {
     }
     case "resize": {
       if (!place) return null;
+      // A turned thing's outline is its own box, turned, as the page draws it now.
+      const turned = drag.nodes.length === 1 ? boxes?.[drag.nodes[0]!] : undefined;
+      if (turned?.turned) {
+        const seen = offset(turned, place);
+        return (
+          <>
+            <TurnedSpace box={seen}>
+              {(own) => (
+                <div className="absolute top-0 left-0 ring-2 ring-info" style={worldBox(own)} />
+              )}
+            </TurnedSpace>
+            <SizeLabel at={handlePoint(seen, drag.handle)} box={drag.box} />
+          </>
+        );
+      }
       // A side pulled sets the width only: the height is the words' as they break anew, so the
       // outline stands as high as the element measures at every step.
       const measured =

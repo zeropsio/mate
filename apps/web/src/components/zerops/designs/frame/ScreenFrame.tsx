@@ -25,6 +25,7 @@ import {
   type HandedPicture,
   type HitNode,
   type NodeLook,
+  type SeenBox,
   type ToFrame,
 } from "./protocol";
 
@@ -404,7 +405,7 @@ export const ScreenFrame = memo(function ScreenFrame({
         case "boxes": {
           const keys = Object.keys(message.boxes);
           const map = toNow(message.version, keys);
-          const boxes: Record<NodeId, Box> = {};
+          const boxes: Record<NodeId, SeenBox> = {};
           for (const key of keys) {
             const named = map.get(key);
             if (named) boxes[named] = message.boxes[key]!;

@@ -217,6 +217,29 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     };
   };
 
+  // An element turned in the page's plane by its own `rotate`: the turn in degrees and its own
+  // border box, which turns round its middle.
+  const turnedOf = (element: Element) => {
+    const style = getComputedStyle(element);
+    const turn = /^(?:z\s+|0\s+0\s+1\s+)?(-?[\d.]+)(deg|rad|turn|grad)$/u.exec(style.rotate.trim());
+    if (!turn) return null;
+    const amount = Number(turn[1]);
+    const angle =
+      turn[2] === "rad"
+        ? (amount * 180) / Math.PI
+        : turn[2] === "turn"
+          ? amount * 360
+          : turn[2] === "grad"
+            ? amount * 0.9
+            : amount;
+    if (!Number.isFinite(angle) || Math.abs(angle % 360) < 0.01) return null;
+    const html = element instanceof HTMLElement;
+    const width = html ? element.offsetWidth : Number.parseFloat(style.width);
+    const height = html ? element.offsetHeight : Number.parseFloat(style.height);
+    if (!Number.isFinite(width) || !Number.isFinite(height)) return null;
+    return { angle, width, height };
+  };
+
   const measure = () => {
     boxesQueued = false;
     const body = document.body;
@@ -234,8 +257,11 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
       const boxes: Record<string, object> = {};
       for (const node of watched) {
         // A copy on its way is where its outline goes.
-        const box = boxOf(outerElementsOf(node).map((element) => standIns.get(element) ?? element));
-        if (box) boxes[node] = box;
+        const elements = outerElementsOf(node).map((element) => standIns.get(element) ?? element);
+        const box = boxOf(elements);
+        if (!box) continue;
+        const turned = elements.length === 1 ? turnedOf(elements[0]!) : null;
+        boxes[node] = turned ? { ...box, turned } : box;
       }
       const said = JSON.stringify(boxes);
       if (said !== lastBoxes) {

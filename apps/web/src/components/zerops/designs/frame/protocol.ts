@@ -158,6 +158,15 @@ export interface HitNode {
   readonly inner?: { readonly node: NodeId; readonly box: Box };
 }
 
+/**
+ * An element's box in the page as measured, round all it draws. A turned one also says its turn
+ * (degrees, clockwise) and its own width and height: its own box shares the measured box's
+ * middle, and the canvas draws its frame and handles turned with it.
+ */
+export interface SeenBox extends Box {
+  readonly turned?: { readonly angle: number; readonly width: number; readonly height: number };
+}
+
 /** The parts of an element's computed look the canvas and the inspector read. */
 export interface NodeLook {
   readonly node: NodeId;
@@ -233,7 +242,7 @@ export type FromFrame =
   | {
       readonly kind: "boxes";
       readonly version: number;
-      readonly boxes: Readonly<Record<NodeId, Box>>;
+      readonly boxes: Readonly<Record<NodeId, SeenBox>>;
     }
   | {
       readonly kind: "styles";
@@ -390,10 +399,25 @@ export function readFrameMessage(data: unknown): FromFrame | null {
     }
     case "boxes": {
       if (!isRecord(message.boxes)) return null;
-      const boxes: Record<NodeId, Box> = {};
+      const boxes: Record<NodeId, SeenBox> = {};
       for (const [node, box] of Object.entries(message.boxes)) {
         if (!isBox(box)) return null;
-        boxes[node] = box;
+        const turned = "turned" in box && isRecord(box.turned) ? box.turned : null;
+        boxes[node] = {
+          x: box.x,
+          y: box.y,
+          width: box.width,
+          height: box.height,
+          ...(turned && isNumber(turned.angle) && isBox({ ...turned, x: 0, y: 0 })
+            ? {
+                turned: {
+                  angle: turned.angle,
+                  width: turned.width as number,
+                  height: turned.height as number,
+                },
+              }
+            : {}),
+        };
       }
       return { kind: "boxes", version: versionOf(message), boxes };
     }
