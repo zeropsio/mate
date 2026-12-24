@@ -2126,7 +2126,7 @@ function SidebarFrame({
   useWaitingNext({ items, activeProjectId: open, enabled: true });
   return (
     <aside
-      className="flex h-screen shrink-0 flex-col border-e border-border bg-sidebar text-sidebar-foreground"
+      className="flex h-screen shrink-0 flex-col border-e border-border bg-sidebar surface-grain text-sidebar-foreground"
       data-sidebar="sidebar"
       style={{ width }}
     >

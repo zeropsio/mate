@@ -1167,6 +1167,7 @@ html[data-mobile-composer-route-transition]::view-transition-old(t3-mobile-draft
   --cover-length: var(--scroll-fade-length, 6rem);
   /* Whole a little before its own length is scrolled: a row hardly gone never stands bright. */
   --cover-comes: calc(var(--cover-length) * 0.6);
+  --cover-ground: color-mix(in srgb, var(--surface-grain-mean) 1.85%, var(--sidebar));
   position: absolute;
   inset: 0;
   overflow: hidden;
@@ -1179,16 +1180,16 @@ html[data-mobile-composer-route-transition]::view-transition-old(t3-mobile-draft
     /* A plain gradient: a mask would cost each cover a pass of its own on every frame. */
     background-image: linear-gradient(
       to var(--cover-to),
-      var(--sidebar) 0,
-      color-mix(in oklab, var(--sidebar) 98.7%, transparent) 12%,
-      color-mix(in oklab, var(--sidebar) 94%, transparent) 22%,
-      color-mix(in oklab, var(--sidebar) 85.3%, transparent) 32%,
-      color-mix(in oklab, var(--sidebar) 72.8%, transparent) 42%,
-      color-mix(in oklab, var(--sidebar) 57.6%, transparent) 52%,
-      color-mix(in oklab, var(--sidebar) 41%, transparent) 62%,
-      color-mix(in oklab, var(--sidebar) 24.9%, transparent) 72%,
-      color-mix(in oklab, var(--sidebar) 11.4%, transparent) 82%,
-      color-mix(in oklab, var(--sidebar) 2.4%, transparent) 92%,
+      var(--cover-ground) 0,
+      color-mix(in oklab, var(--cover-ground) 98.7%, transparent) 12%,
+      color-mix(in oklab, var(--cover-ground) 94%, transparent) 22%,
+      color-mix(in oklab, var(--cover-ground) 85.3%, transparent) 32%,
+      color-mix(in oklab, var(--cover-ground) 72.8%, transparent) 42%,
+      color-mix(in oklab, var(--cover-ground) 57.6%, transparent) 52%,
+      color-mix(in oklab, var(--cover-ground) 41%, transparent) 62%,
+      color-mix(in oklab, var(--cover-ground) 24.9%, transparent) 72%,
+      color-mix(in oklab, var(--cover-ground) 11.4%, transparent) 82%,
+      color-mix(in oklab, var(--cover-ground) 2.4%, transparent) 92%,
       transparent 100%
     );
     content: "";
