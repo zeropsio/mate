@@ -2128,21 +2128,23 @@ export function createDesignSession(
             ...change,
             files: change.files.map((one) => ({ ...one, file: named(one.file) })),
           }));
-        // Its steps follow it: a file made by one of them is made under the name it has now.
-        pending = pending.map((one) =>
-          one.step.file === was
+        // Its steps follow it, those the Mate holds for an undo too: a file made by one of them is
+        // made under the name it has now, and an undo of one goes to the page where it stands.
+        const renamed = (step: OpStep): OpStep =>
+          step.file === was
             ? {
-                ...one,
-                step: {
-                  ...one.step,
-                  file,
-                  ops: one.step.ops.map((op) =>
-                    op.op === "make" && op.file === was ? { ...op, file } : op,
-                  ),
-                },
+                ...step,
+                file,
+                ops: step.ops.map((op) =>
+                  op.op === "make" && op.file === was ? { ...op, file } : op,
+                ),
               }
-            : one,
+            : step;
+        // An entry not on it stays the same object: what is on its way is known by it (`sending`).
+        pending = pending.map((one) =>
+          one.step.file === was ? { ...one, step: renamed(one.step) } : one,
         );
+        for (const [key, step] of kept) if (step.file === was) kept.set(key, renamed(step));
         const { selection, editingText, offers, ...now } = get();
         set({
           files: moved(now.files),
