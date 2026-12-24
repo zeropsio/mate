@@ -435,6 +435,17 @@ function structureOf(read: ProjectionReads, orgId: string): HqStructure | null {
   };
 }
 
+/**
+ * HQ's structure of the organization (`structureOf`), derived once for both navigations and only
+ * when what it reads moves: a step of HQ's stream, which the navigation's standing reads, leaves it.
+ */
+const hqNavigationStructure = {
+  name: "hqNavigationStructure",
+  keyOf: (orgId) => orgId,
+  derive: structureOf,
+  equals: sameValue,
+} satisfies Projection<string, HqStructure | null>;
+
 function navigationOf(
   read: ProjectionReads,
   orgId: string,
@@ -451,7 +462,7 @@ function navigationOf(
   return {
     updateRequired: declared !== null && !supportsHqCore(declared),
     coreBuild: declared?.build,
-    structure: structureOf(read, orgId),
+    structure: read.derived(hqNavigationStructure, orgId),
     organization,
     people: includePeople
       ? Object.fromEntries(
