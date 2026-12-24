@@ -1398,6 +1398,57 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/adapters/hq.ts | if (asks) wakeAttempt?.(); → if (!asks) wakeAttempt?.();
+it.effect(
+  "AD-ACCESS-BACK: An application's detail HQ denied the person is asked again once HQ lists the application to them again, though their access ending took the placements that say which projects are its; breaks: a page open while access was taken and given back says the person has no access until they press for it",
+  () =>
+    Effect.gen(function* () {
+      const { store, fixture, link, fiber } = yield* opened("v265");
+      const reset = recorded("scope-reset", "mate-hq/navigation.scope-reset.placed");
+      const ready = recorded("scope-ready", "mate-hq/navigation.scope-ready");
+      yield* fixture.send(reset);
+      yield* fixture.send(ready);
+      const detail = { kind: "app-detail", appId: "v11" } as const;
+      const release = link.demandDetail({ family: "hqAppDetail", ownerId: "v11" });
+      yield* settle;
+      const phase = () => streamOf(store.state(), hqAppDetailScope("v265", "v11")).phase;
+
+      // The access goes: HQ takes every record back and denies the application.
+      yield* fixture.send({
+        ...reset,
+        values: [],
+        removals: reset.values.map(({ key }) => ({ key, reason: "no-access" as const })),
+      });
+      yield* fixture.send({
+        type: "scope-error",
+        scope: detail,
+        disposition: "refused",
+        code: "app_not_found",
+        reason: "app_not_found",
+      });
+      yield* settle;
+      expect(phase()).toBe("refused");
+
+      // It returns: the move names the projects, whose placements are gone; HQ's list names the application.
+      const before = fixture.sent.length;
+      link.accessChanged(["v3"]);
+      yield* settle;
+      yield* fixture.send(reset);
+      yield* fixture.send(ready);
+      yield* settle;
+      const asked = fixture.sent
+        .slice(before)
+        .flatMap(({ request }) => (request.type === "subscribe" ? request.scopes : []))
+        .filter(({ scope }) => scope.kind === "app-detail");
+      expect(asked.map(({ scope }) => scope)).toEqual([detail]);
+      expect(phase()).not.toBe("refused");
+
+      release();
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
 // witness: packages/client-runtime/src/data/adapters/hq.ts | positions.set(scopeKey, commitCursor); → positions.delete(scopeKey);
 it.effect(
   "AD8: When HQ ends a socket as planned, the next one resumes the navigation from the position of the last delivery applied and names every record held, so an unchanged navigation is not sent again",

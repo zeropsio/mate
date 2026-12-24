@@ -748,6 +748,28 @@ export function hqNavigationLink(options: {
       refreshDetail(scope, now, "input-changed", withdrawn);
     }
   };
+  /**
+   * HQ naming an application in the navigation is its word that the person may read it: each held
+   * scope of that application HQ had denied them is asked again. Their access coming back cannot
+   * tell which application it moved, since the denial took the placements that said so.
+   */
+  const askListedApps = (recordKeys: ReadonlyArray<string>, now: number) => {
+    const listed = new Set(recordKeys);
+    let asks = false;
+    for (const demanded of demands.scopes()) {
+      const registered = detailOf(demanded);
+      if (registered === null || !("appId" in registered.wire)) continue;
+      if (!listed.has(`app:${registered.wire.appId}`)) continue;
+      for (const { scope } of registered.families) {
+        const { phase, fault } = streamOf(store.state(), scope);
+        if (phase !== "refused" || fault === null) continue;
+        if (accessEnded(fault, "app") !== "scope-denied") continue;
+        store.dispatch({ kind: "stream", key: scope, now, event: { kind: "input-changed" } });
+        asks = true;
+      }
+    }
+    if (asks) wakeAttempt?.();
+  };
   /** The scopes HQ refused, by key: asked again with `retry`, by the person or an access change. */
   const refused = new Set<string>();
   /** The clock the link's attempts run on: a read afresh's bound counts on it. */
@@ -990,6 +1012,11 @@ export function hqNavigationLink(options: {
               positions.set(scopeKey, commitCursor);
               positionScopes.set(scopeKey, scope);
             }
+          if (scope.kind === "navigation")
+            askListedApps(
+              message.values.map(({ key }) => key),
+              yield* Clock.currentTimeMillis,
+            );
           if (appId !== null) {
             const after = appChanges(appId);
             if (before !== after)
