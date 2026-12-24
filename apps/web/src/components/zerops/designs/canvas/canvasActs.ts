@@ -752,7 +752,8 @@ async function addFlexLayout(store: DesignSessionStore) {
       return;
     }
     // What lies in it pinned where it was joins the flow, as Figma's auto layout takes it in, and
-    // the frame is as large as the layout makes it (its size was only the box around them).
+    // the frame is as large as the layout makes it (its size was only the box around them). Its
+    // height hugs in any case (2/25): a frame made round one row, made a list, holds every row.
     const free = inside.filter(isFree);
     const lie = lieOf(inside.map((each) => each.box));
     store.getState().edit(nodes.screen, [
@@ -763,9 +764,8 @@ async function addFlexLayout(store: DesignSessionStore) {
           display: "flex",
           "flex-direction": lie.direction,
           gap: px(lie.gap),
-          ...(free.length > 0 && free.length === inside.length
-            ? { width: null, height: null }
-            : {}),
+          height: null,
+          ...(free.length > 0 && free.length === inside.length ? { width: null } : {}),
         },
       },
       ...(free.length === 0
