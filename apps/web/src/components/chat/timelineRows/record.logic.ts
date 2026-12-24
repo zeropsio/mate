@@ -964,6 +964,9 @@ export function joinedOf(items: ReadonlyArray<RecordItem>): ReadonlyArray<Record
   return kept;
 }
 
+/** Where a card waited for the usage limit, in its record. */
+const waitedItem = (item: RecordItem) => item.kind === "event" && item.event.type === "waited";
+
 /** Finish the structural card once, before browser occupancy, folds and motion. */
 export function assembleRecordCard(input: {
   items: ReadonlyArray<RecordItem>;
@@ -975,7 +978,9 @@ export function assembleRecordCard(input: {
   liveLines?: ReadonlyMap<string, boolean>;
 }) {
   const paging = input.paging ?? null;
-  const chatItems = selectChatItems(heldLines(input.items, paging), input.liveLines);
+  const drawn = selectChatItems(heldLines(input.items, paging), input.liveLines);
+  // A wait for the usage limit alone is no work to open: the row where it went on says it.
+  const chatItems = drawn.every(({ item }) => waitedItem(item)) ? [] : drawn;
   return {
     chatItems,
     paging,
