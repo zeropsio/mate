@@ -269,15 +269,20 @@ export function DesignPanel(props: DesignPanelProps) {
   const list = useMemo(() => designListMoving(read, move), [move, read]);
   // The way in lists the design last opened first (`designsLastOpenedFirst`).
   const visits = useUiStateStore((state) => state.threadLastVisitedAtById);
+  // A design whose file did not come is being taken away: the list never shows it meanwhile.
+  const goingAway = useStartsFromFile((state) => (state.failed?.gone ? state.failed.path : null));
   const inOrder = useMemo(
     () =>
       list.state !== "known"
         ? list
         : {
             ...list,
-            designs: designsLastOpenedFirst(list.designs, (at) => visits[`design:${at}`]),
+            designs: designsLastOpenedFirst(
+              list.designs.filter((design) => design.path !== goingAway),
+              (at) => visits[`design:${at}`],
+            ),
           },
-    [list, visits],
+    [goingAway, list, visits],
   );
   // "Your app's design system" reads the app's own theme while the way in is shown; where the
   // project's system stands already, its card opens that one.
@@ -629,6 +634,7 @@ export function DesignPanel(props: DesignPanelProps) {
   // A design started from a file that did not come is taken away again, and why is said on the
   // list it was started from: nothing empty stays behind.
   const failedFile = useStartsFromFile((state) => state.failed);
+  const keepsList = useStartsFromFile((state) => state.pending.size > 0);
   const takeAway = useEffectEvent((gone: DesignSource) => {
     useStartsFromFile.getState().gone(gone.path);
     showWayIn("list");
@@ -965,6 +971,7 @@ export function DesignPanel(props: DesignPanelProps) {
             newName={starting?.name ?? ""}
             onNewName={nameNew}
             told={failedFile?.gone === true ? failedFile.why : null}
+            keepsList={keepsList}
           />
         </div>
       </DesignLibrariesContext>

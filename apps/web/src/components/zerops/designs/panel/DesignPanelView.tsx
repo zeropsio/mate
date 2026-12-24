@@ -111,6 +111,11 @@ export interface DesignPanelViewProps {
   readonly onSystem?: { readonly on: boolean; readonly set: (on: boolean) => void } | undefined;
   /** The open design's canvas. */
   readonly canvas: ReactNode;
+  /**
+   * A new design's file is still coming in: the list stays as it stood, unseen under its canvas,
+   * so that if the file does not come the list is back with every picture drawn, never anew.
+   */
+  readonly keepsList?: boolean;
   /** The person looking, by their Zerops user id: what they deleted says You. */
   readonly personId?: string | null | undefined;
   /** Makes the open design again what it was; answers why it could not, null once it is. */
@@ -162,6 +167,17 @@ export function DesignPanelView(props: DesignPanelViewProps) {
         <OnItsWay {...props} coming={props.onItsWay} />
       ) : props.open !== null ? (
         <OpenDesign {...props} source={props.open} />
+      ) : null}
+      {/* In the same place whether shown or kept, so keeping it never draws it anew. */}
+      {props.onItsWay || props.open !== null ? (
+        props.keepsList === true ? (
+          <div
+            className="@container invisible absolute inset-0 -z-10 flex min-h-0 flex-col gap-5 overflow-y-auto px-4 pt-5 pb-4"
+            inert
+          >
+            <WayIn {...props} onGrow={grow} />
+          </div>
+        ) : null
       ) : (
         <div className="@container flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-5 pb-4">
           <WayIn {...props} onGrow={grow} />
