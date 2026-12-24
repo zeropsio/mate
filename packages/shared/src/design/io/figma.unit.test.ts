@@ -940,7 +940,7 @@ it("DIO-FIGSTART: What starts a Figma prototype's press comes with it: a frame's
   expect(tag("Swipe")).not.toContain("data-on");
   expect(tag("Save")).not.toContain("data-go");
   expect([...design.skipped.values()].map((each) => each.count)).toEqual([1]);
-  expect([...design.near.keys()]).toEqual(["drag played as a press"]);
+  expect([...design.near.keys()]).toEqual(["drag as a press"]);
 });
 
 /** A geometry blob: a square path from (0, 0) of `size`, as Figma's commands write it. */
@@ -1149,7 +1149,7 @@ it("DIO-FIGFILM: A Figma film fill the file holds plays by itself, looped and mu
     ),
   );
   expect(tag("Gone")).toContain(`bg-[url(figma-picture:${STILL})]`);
-  expect([...design.near.keys()]).toEqual(["film the file lacks shown as its first picture"]);
+  expect([...design.near.keys()]).toEqual(["film the file lacks as its first picture"]);
   expect(design.pictures.has(FILM)).toBe(true);
 });
 
@@ -1166,10 +1166,7 @@ it("DIO-FIGGLASS: Figma's glass is the design's own glass, frosted, and its nois
   ]);
   expect(tag("Pane")).toContain("[backdrop-filter:blur(12px)_saturate(1.8)]");
   expect(tag("Grainy")).toContain('data-grain="0.3"');
-  expect([...design.near.keys()].toSorted()).toEqual([
-    "glass drawn as frost",
-    "noise drawn as grain",
-  ]);
+  expect([...design.near.keys()].toSorted()).toEqual(["glass as frost", "noise as grain"]);
 });
 
 // witness: packages/shared/src/design/io/figma.ts | if (layers.length === 1 && plain(layers[0]!)) { → if (layers.length === 1) {
@@ -1260,8 +1257,8 @@ it("DIO-FIGLINES: Solid Figma lines laid on each other are the one colour they m
   expect(tag("Laid")).toContain("outline-[#800080]");
   expect(tag("Fading")).toContain("outline-[#ffff00]");
   expect(Object.fromEntries([...design.near].map(([one, { count }]) => [one, count]))).toEqual({
-    "colour style kept as its colours": 1,
-    "gradient line drawn in its first colour": 1,
-    "smoothed corner drawn round": 1,
+    "colour style as its colours": 1,
+    "gradient line in its first colour": 1,
+    "smoothed corner as round": 1,
   });
 });

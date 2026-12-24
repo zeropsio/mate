@@ -144,7 +144,7 @@ export interface FigmaImport {
   readonly left: ReadonlyMap<string, { readonly many: string; readonly count: number }>;
   /** What the file says beyond its layers that did not come (`press of a prototype on hover`). */
   readonly skipped: ReadonlyMap<string, { readonly many: string; readonly count: number }>;
-  /** What came as near as the design has it (`drag played as a press`), said as such. */
+  /** What came as near as the design has it (`drag as a press`), said as such. */
   readonly near: ReadonlyMap<string, { readonly many: string; readonly count: number }>;
   /** Pictures named but not in the file or the clipboard. */
   readonly picturesMissing: number;
@@ -1310,12 +1310,8 @@ export function figmaToDesign(
     // drawn in its first colour, and of several lines not all of a colour only the top one.
     const solid = strokes.every((each) => each.type === "SOLID");
     if (stroke.type !== "SOLID")
-      near("gradient line drawn in its first colour", "gradient lines drawn in their first colour");
-    else if (!solid)
-      near(
-        "line laid over a gradient line, drawn alone",
-        "lines laid over gradient lines, drawn alone",
-      );
+      near("gradient line in its first colour", "gradient lines in their first colour");
+    else if (!solid) near("line over a gradient line alone", "lines over gradient lines alone");
     const color =
       solid && strokes.length > 1
         ? laidColor(strokes)
@@ -1779,9 +1775,9 @@ export function figmaToDesign(
         );
         continue;
       }
-      if (kind === "DRAG") near("drag played as a press", "drags played as presses");
+      if (kind === "DRAG") near("drag as a press", "drags as presses");
       if (kind === "MOUSE_LEAVE" || kind === "MOUSE_OUT")
-        near("press on leaving played on hover", "presses on leaving played on hover");
+        near("press on leaving as hover", "presses on leaving as hover");
       const written = writtenStart(start);
       const starting = written === null ? "" : ` data-on="${escapeAttribute(written)}"`;
       const motion =
@@ -1855,7 +1851,7 @@ export function figmaToDesign(
           (mask.type !== "SOLID" ||
             num(mask.opacity, 1) * num(((mask.color ?? {}) as Record_).a, 1) < 1))
       )
-        near("soft mask cut by its shape", "soft masks cut by their shapes");
+        near("soft mask as a hard cut", "soft masks as hard cuts");
       const until = children.findIndex((each, index) => index > at && each.mask === true);
       const cut = children.slice(at + 1, until === -1 ? children.length : until);
       at = until === -1 ? children.length : until - 1;
@@ -2044,19 +2040,11 @@ export function figmaToDesign(
 
     // Its look. Figma's own corner smoothing and its named styles are drawn as their values.
     if (num(node.cornerSmoothing) > 0)
-      near("smoothed corner drawn round", "smoothed corners drawn round");
+      near("smoothed corner as round", "smoothed corners as round");
     for (const [field, one, many] of [
-      ["styleIdForFill", "colour style kept as its colours", "colour styles kept as their colours"],
-      [
-        "styleIdForStrokeFill",
-        "colour style kept as its colours",
-        "colour styles kept as their colours",
-      ],
-      [
-        "styleIdForEffect",
-        "effect style kept as its effects",
-        "effect styles kept as their effects",
-      ],
+      ["styleIdForFill", "colour style as its colours", "colour styles as their colours"],
+      ["styleIdForStrokeFill", "colour style as its colours", "colour styles as their colours"],
+      ["styleIdForEffect", "effect style as its effects", "effect styles as their effects"],
     ] as const) {
       const id = idOf(((node[field] ?? {}) as Record_).guid);
       if (id && !stylesSaid.has(id)) {
@@ -2113,11 +2101,11 @@ export function figmaToDesign(
           }
           near(
             bytes
-              ? "film over 10 MB shown as its first picture"
-              : "film the file lacks shown as its first picture",
+              ? "film over 10 MB as its first picture"
+              : "film the file lacks as its first picture",
             bytes
-              ? "films over 10 MB shown as their first pictures"
-              : "films the file lacks shown as their first pictures",
+              ? "films over 10 MB as their first pictures"
+              : "films the file lacks as their first pictures",
           );
           if (still)
             layers.unshift({
@@ -2168,7 +2156,7 @@ export function figmaToDesign(
         }
         if (paint.type === "NOISE") {
           grain = Math.max(grain ?? 0, grainOf(paint));
-          near("noise drawn as grain", "noises drawn as grain");
+          near("noise as grain", "noises as grain");
           return;
         }
         if (paint.type !== "IMAGE") {
@@ -2299,10 +2287,10 @@ export function figmaToDesign(
         });
         for (const [property, value] of Object.entries(look)) css.push([property, value]);
         shadows.unshift("inset 0 1px 0 0 rgb(255 255 255 / 0.35)");
-        near("glass drawn as frost", "glasses drawn as frost");
+        near("glass as frost", "glasses as frost");
       } else if (effect.type === "NOISE" || effect.type === "GRAIN") {
         grain = Math.max(grain ?? 0, grainOf(effect));
-        near("noise drawn as grain", "noises drawn as grain");
+        near("noise as grain", "noises as grain");
       } else {
         const kind = String(effect.type ?? "")
           .toLowerCase()

@@ -231,7 +231,7 @@ export async function bringFigma(
   // What came simplified is said too: nothing is drawn otherwise than the file has it unsaid.
   const near =
     design.near.size > 0
-      ? ` As near as a page draws it: ${listWords([...design.near].map(([one, { many, count }]) => countWords(count, one, many)))}.`
+      ? ` Drawn simpler: ${listWords([...design.near].map(([one, { many, count }]) => countWords(count, one, many)))}.`
       : "";
   s().say(
     `From Figma: ${came.length > 0 ? listWords(came) : "layers"}.${lost.length > 0 ? ` ${listWords(lost)}.` : ""}${near}`,
