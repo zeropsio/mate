@@ -269,8 +269,9 @@ export function DesignPanel(props: DesignPanelProps) {
   const list = useMemo(() => designListMoving(read, move), [move, read]);
   // The way in lists the design last opened first (`designsLastOpenedFirst`).
   const visits = useUiStateStore((state) => state.threadLastVisitedAtById);
-  // A design whose file did not come is being taken away: the list never shows it meanwhile.
-  const goingAway = useStartsFromFile((state) => (state.failed?.gone ? state.failed.path : null));
+  // A design whose file did not come is being taken away: the list leaves it out meanwhile, and
+  // shows it again the moment taking it away fails.
+  const goingAway = useStartsFromFile((state) => (state.failed?.going ? state.failed.path : null));
   const inOrder = useMemo(
     () =>
       list.state !== "known"
@@ -645,7 +646,12 @@ export function DesignPanel(props: DesignPanelProps) {
         text: null,
       })),
       ...[...gone.assets].map(([file, asset]) => ({ file, base: asset.revision, text: null })),
-    ]);
+    ]).then(
+      (answer) => {
+        if (answer.kind !== "written") useStartsFromFile.getState().stayed(gone.path);
+      },
+      () => useStartsFromFile.getState().stayed(gone.path),
+    );
   });
   useEffect(() => {
     if (

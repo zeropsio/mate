@@ -50,15 +50,23 @@ interface StartsFromFile {
    * A new design whose file did not come, and the words that said why: the panel takes it away
    * (`gone`), and the list says why until the next start.
    */
-  readonly failed: { readonly path: string; readonly why: string; readonly gone: boolean } | null;
+  readonly failed: {
+    readonly path: string;
+    readonly why: string;
+    readonly gone: boolean;
+    /** Its taking away is under way: the list leaves it out until it is gone, or stays. */
+    readonly going: boolean;
+  } | null;
   readonly mark: (path: string, file: File) => void;
   /** Once, for the canvas that runs it: the file the design was started from, still pending. */
   readonly take: (path: string) => File | undefined;
   /** Its file came in, or did not: the design is no longer waiting for it. */
   readonly done: (path: string) => void;
   readonly fail: (path: string, why: string) => void;
-  /** The panel took the design away. */
+  /** The panel is taking the design away. */
   readonly gone: (path: string) => void;
+  /** Taking it away failed: it stands in the list again. */
+  readonly stayed: (path: string) => void;
   /** A new start: what the last one said goes. */
   readonly clear: () => void;
 }
@@ -81,10 +89,14 @@ export const useStartsFromFile = create<StartsFromFile>()((set, get) => ({
     taken.delete(path);
     set({ pending, taken });
   },
-  fail: (path, why) => set({ failed: { path, why, gone: false } }),
+  fail: (path, why) => set({ failed: { path, why, gone: false, going: false } }),
   gone: (path) => {
     const failed = get().failed;
-    if (failed?.path === path) set({ failed: { ...failed, gone: true } });
+    if (failed?.path === path) set({ failed: { ...failed, gone: true, going: true } });
+  },
+  stayed: (path) => {
+    const failed = get().failed;
+    if (failed?.path === path) set({ failed: { ...failed, going: false } });
   },
   clear: () => {
     if (get().failed !== null) set({ failed: null });
