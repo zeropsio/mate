@@ -191,6 +191,7 @@ it("AD136: An application's tasks stay held when the last screen reading them le
     const release = sources.demandApp("hqAppTasks", APP);
     await until(store, () => board() !== null);
     release();
+    await until(store, () => !streamOf(store.state(), settingScope("hqAppTasks", APP)).demanded);
     expect(board()).toEqual(first);
 
     read = () => {

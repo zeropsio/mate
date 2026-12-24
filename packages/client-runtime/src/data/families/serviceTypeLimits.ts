@@ -12,6 +12,7 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { withoutOsPrefix } from "../../zerops/infrastructureType.ts";
 import type { ScopeKey } from "../model.ts";
 import { scopeOf, type FamilySpec } from "./spec.ts";
 
@@ -74,10 +75,12 @@ export function limitsOfVersions(raw: ReadonlyArray<unknown>): ServiceTypeLimits
 
 /**
  * The type Zerops' settings name for an import type: `nodejs@22` → `nodejs`,
- * `php-nginx@8.4` → `php_nginx`, `go@1` → `golang`, `postgresql@16` → `postgresql`.
+ * `php-nginx@8.4` → `php_nginx`, `go@1` → `golang`, `ubuntu/bun@1` → `bun`.
  */
 export function serviceTypeOf(importType: string): string {
-  const base = (importType.split("@")[0] ?? "").replace(/:.*$/u, "").replaceAll("-", "_");
+  const base = (withoutOsPrefix(importType).split("@")[0] ?? "")
+    .replace(/:.*$/u, "")
+    .replaceAll("-", "_");
   return base === "go" ? "golang" : base;
 }
 

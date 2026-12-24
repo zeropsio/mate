@@ -2,7 +2,9 @@ import { expect, it } from "@effect/vitest";
 import { AtomRegistry } from "effect/reactivity";
 
 import { makeHqApi } from "../../zerops/hq/client.ts";
+import { newProjectAccessScope } from "../families/hqNewProjectAccess.ts";
 import { newProjectAccess } from "../projections/hqNewProjectAccess.ts";
+import { streamOf } from "../reducer.ts";
 import { makeAccountStore, readsOfState } from "../store.ts";
 import { makeNewProjectAccess } from "./hqNewProjectAccess.ts";
 
@@ -37,6 +39,8 @@ it("AD-REACHFRESH: A creation dialog opened again draws who would reach the proj
   await until(() => now().kind === "ready");
   expect(now()).toEqual({ kind: "ready", access: ada });
   first();
+  await until(() => !streamOf(store.state(), newProjectAccessScope(key)).demanded);
+  expect(now()).toEqual({ kind: "reading" });
 
   const second = host.demand(key);
   expect(now()).toEqual({ kind: "reading" });

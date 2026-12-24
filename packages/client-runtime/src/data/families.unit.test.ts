@@ -780,10 +780,7 @@ it("ST-TYPE-LIMITS: What an organization may set a service type to is Zerops' an
     containers: undefined,
   });
   expect(decode({ serviceStackTypeVersionList: [] })).toBeNull();
-  expect(["nodejs@22", "php-nginx@8.4", "go@1", "postgresql@16"].map(serviceTypeOf)).toEqual([
-    "nodejs",
-    "php_nginx",
-    "golang",
-    "postgresql",
-  ]);
+  expect(
+    ["nodejs@22", "php-nginx@8.4", "go@1", "postgresql@16", "ubuntu/bun@1"].map(serviceTypeOf),
+  ).toEqual(["nodejs", "php_nginx", "golang", "postgresql", "bun"]);
 });

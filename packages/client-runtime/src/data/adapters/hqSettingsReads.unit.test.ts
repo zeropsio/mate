@@ -114,8 +114,8 @@ const letGo = (store: AccountStore, link: LinkKey) =>
     check();
   });
 
-// witness: packages/client-runtime/src/data/adapters/hqSettingsReads.ts | if (held.underWay) → if (false)
-it("AD-TAKE-OVER: A read under way that a page's stand-in lets go of is taken over by the page that asks for it next: HQ is asked once and its answer stands; breaks: a page drawn after its stand-in asks HQ for the same tasks and follow settings twice", async () => {
+// witness: packages/client-runtime/src/data/adapters/hqSettingsReads.ts | Effect.runFork(Effect.delay(Effect.sync(end), TAKE_OVER_MS)); → end();
+it("AD-TAKE-OVER: A read a page's stand-in lets go of, under way or answered, is taken over by the page that asks for it next: HQ is asked once and its answer stands; breaks: a page drawn after its stand-in asks HQ for the same tasks and follow settings twice", async () => {
   const store = makeAccountStore(AtomRegistry.make());
   const started = Promise.withResolvers<void>();
   const answer = Promise.withResolvers<[]>();
@@ -147,6 +147,10 @@ it("AD-TAKE-OVER: A read under way that a page's stand-in lets go of is taken ov
     await landed.promise;
     expect(asked).toBe(1);
     page();
+    const moved = reads.demand(spec);
+    await settled(store, spec.link);
+    expect(asked).toBe(1);
+    moved();
   } finally {
     reads.close();
     store.close();
