@@ -420,6 +420,52 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // What a change's pages on the canvas know beside themselves: how the change's Mate's own
+    // browser read each page (where it ended, the element under a point) and where the change's
+    // own lines hold an element's words.
+    concept: "what a change's pages on the canvas know",
+    owner: [
+      `${WEB}/components/zerops/designs/review/reviewRead.logic.ts`,
+      `${WEB}/components/zerops/designs/review/useReviewReads.ts`,
+    ],
+    answer: [
+      "usePageReader",
+      "usePageReads",
+      "useChangeLines",
+      "pageStanding",
+      "elementAt",
+      "elementChangedSince",
+      "whereInChange",
+      "diffLines",
+      "elementWords",
+      "inChangeWords",
+      "pageAskKey",
+      "PageReader",
+      "PageReadState",
+      "PageStanding",
+      "PageAsk",
+      "InChange",
+      "ChangeFileLines",
+      "ChangeLines",
+    ],
+    derive: [],
+  },
+  {
+    // The notes a person puts on a change's pages on the canvas, and the one message they make.
+    concept: "a change's notes on the canvas",
+    owner: [`${WEB}/components/zerops/designs/review/reviewNotes.ts`],
+    answer: [
+      "useReviewNotes",
+      "useChangeNotes",
+      "notesMessage",
+      "writtenNotes",
+      "reviewedChangeKey",
+      "ReviewNote",
+      "NotePlace",
+    ],
+    derive: [],
+  },
+  {
     // A design a chip or a link names opens the conversation's Design tab on it.
     concept: "what opens a conversation's Design tab",
     owner: [`${WEB}/components/zerops/designs/panel/useDesignTabs.ts`],

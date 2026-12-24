@@ -59,7 +59,7 @@ import {
   type ReviewSize,
 } from "./reviewPages.logic";
 import {
-  changeKey,
+  reviewedChangeKey,
   notesMessage,
   useChangeNotes,
   useReviewNotes,
@@ -68,11 +68,11 @@ import {
   type ReviewNote,
 } from "./reviewNotes";
 import {
-  changedSince,
+  elementChangedSince,
   elementAt,
   elementWords,
   pageStanding,
-  placeWords,
+  inChangeWords,
   whereInChange,
   diffLines,
   pageAskKey,
@@ -231,7 +231,7 @@ function pageAsksOf(
 
 /** The canvas in a conversation: what it reads beside the pages, and the pairs shown whole. */
 export function ReviewCanvas(props: ReviewCanvasProps) {
-  const change = changeKey(props.appId, props.number);
+  const change = reviewedChangeKey(props.appId, props.number);
   const notes = useChangeNotes(change);
   const [whole, setWhole] = useState<ReadonlySet<string>>(() => new Set());
   const reader = usePageReader(props.mateProjectId);
@@ -272,7 +272,7 @@ export interface ReviewCanvasViewProps extends ReviewCanvasProps {
 
 export function ReviewCanvasView(props: ReviewCanvasViewProps) {
   const { pages, whole, readOf: readAsk, reader } = props;
-  const change = changeKey(props.appId, props.number);
+  const change = reviewedChangeKey(props.appId, props.number);
   const notes = useChangeNotes(change);
   const files = useMemo(
     () =>
@@ -519,7 +519,7 @@ export function ReviewCanvasView(props: ReviewCanvasViewProps) {
     return (
       element !== null &&
       page !== undefined &&
-      changedSince(element, standingOf(page, note.side, note.size)) === true
+      elementChangedSince(element, standingOf(page, note.side, note.size)) === true
     );
   };
 
@@ -946,7 +946,7 @@ function NotePin(props: {
             </div>
             {inChange === null || inChange.kind === "unknown" ? null : inChange.kind === "in" ? (
               <Text truncate variant="meta">
-                <Text variant="code">{placeWords(inChange)}</Text>
+                <Text variant="code">{inChangeWords(inChange)}</Text>
               </Text>
             ) : (
               <Text truncate variant="meta">

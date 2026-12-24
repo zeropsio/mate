@@ -15,7 +15,7 @@ import { storedStore } from "~/lib/storedState";
 
 import { LIVE_SIZES } from "../app/livePage.logic";
 import type { ReviewPage, ReviewSideName } from "./reviewPages.logic";
-import { elementWords, placeWords, type InChange } from "./reviewRead.logic";
+import { elementWords, inChangeWords, type InChange } from "./reviewRead.logic";
 
 const ReviewDraft = Schema.Struct({
   id: Schema.String,
@@ -40,7 +40,8 @@ export interface ReviewNote extends ReviewDraft {
 }
 
 /** A change by its application and number: what its notes are kept by. */
-export const changeKey = (appId: string, number: number): string => `${appId}#${String(number)}`;
+export const reviewedChangeKey = (appId: string, number: number): string =>
+  `${appId}#${String(number)}`;
 
 interface ReviewNotesState {
   /** Each change's unsent notes, kept as drafts are. */
@@ -178,7 +179,7 @@ export function notesMessage(input: {
         ? null
         : `on ${elementWords(element)} (\`${element.selector}\`)${
             inChange.kind === "in"
-              ? `, ${note.side === "change" ? "added" : "removed"} by this change at ${placeWords(inChange)}`
+              ? `, ${note.side === "change" ? "added" : "removed"} by this change at ${inChangeWords(inChange)}`
               : inChange.kind === "not"
                 ? ", whose words are in none of this change's lines"
                 : ""

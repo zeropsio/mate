@@ -201,7 +201,7 @@ export function whereInChange(input: {
 }
 
 /** A place in the change as a person and the Mate read it: `src/Hero.tsx:12–14`. */
-export const placeWords = (place: Extract<InChange, { kind: "in" }>): string =>
+export const inChangeWords = (place: Extract<InChange, { kind: "in" }>): string =>
   `${place.path}:${String(place.from)}${place.to === place.from ? "" : `–${String(place.to)}`}`;
 
 /** An element as its note names it: its tag and first words. */
@@ -212,7 +212,7 @@ export const elementWords = (element: Pick<DesignPageElement, "tag" | "words">):
  * Whether the Mate's answer changed a sent note's element: on a page read since, the element is
  * gone, says other words or stands elsewhere. Unsaid where the page is not read as itself now.
  */
-export function changedSince(
+export function elementChangedSince(
   element: Pick<DesignPageElement, "selector" | "words" | "x" | "y" | "w" | "h">,
   standing: PageStanding,
 ): boolean | null {

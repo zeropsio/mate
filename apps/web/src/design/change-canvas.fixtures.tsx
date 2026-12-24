@@ -66,7 +66,23 @@ const PICTURES: Readonly<Record<string, string>> = {
 };
 const READ: Readonly<
   Record<string, { readonly height: number; readonly elements: ReadonlyArray<DesignPageElement> }>
-> = PAGE_READS;
+> = Object.fromEntries(
+  Object.entries(PAGE_READS).map(([key, [height, boxes]]) => [
+    key,
+    {
+      height,
+      elements: boxes.map(([selector, tag, words, x, y, w, h]) => ({
+        selector,
+        tag,
+        words,
+        x,
+        y,
+        w,
+        h,
+      })),
+    },
+  ]),
+);
 
 /** The lines #12 changes in its one repository's home page. */
 const HOME_PATCH = [
