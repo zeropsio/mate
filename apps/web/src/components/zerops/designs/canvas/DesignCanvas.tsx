@@ -698,10 +698,11 @@ function CanvasStage({
 
   // The stage's size, for fitting; the first time there are screens, they fit. The conversation
   // beside it going, coming or dragged wider uncovers or covers the canvas: its pages stand still,
-  // and a view nobody has moved fits the new room. A tablet or a phone turned keeps what was looked
-  // at, though the canvas may stand in another place of the app then: the point at the canvas's
-  // middle stays at its middle, and a view nobody has moved fits. A stage of no size (on its way
-  // out) is no room.
+  // and a view nobody has moved fits the new room. A stage of no size (on its way out, under Play)
+  // is no room. A tablet or a phone turned keeps what was looked at, though the canvas may stand in
+  // another place of the app then and measure more than once on the way: what of the design stood
+  // in sight as the turn began stands whole in the new room, never nearer than it was; turned back
+  // before the person took the view, the view is the one it was.
   useEffect(() => {
     if (!stage) return;
     let left = leftOf(stage);
@@ -710,23 +711,62 @@ function CanvasStage({
       if (!entry || entry.contentRect.width === 0 || entry.contentRect.height === 0) return;
       const before = left;
       left = leftOf(stage);
-      const state = store.getState();
-      const was = state.viewport;
       const size = { width: entry.contentRect.width, height: entry.contentRect.height };
-      const turned = (measuredTurned.get(store) ?? landscape.matches) !== landscape.matches;
-      measuredTurned.set(store, landscape.matches);
-      state.setViewport(size, left - before);
-      if (turned && state.viewOwner === "person") {
-        state.panBy((size.width - was.width) / 2 + left - before, (size.height - was.height) / 2);
+      const state = store.getState();
+      const last = measured.get(store);
+      const on = landscape.matches;
+      let turn = turns.get(store);
+      if (turn === undefined && last !== undefined && last.landscape !== on) {
+        turn = { landscape: last.landscape, view: state.view, viewport: state.viewport };
+        turns.set(store, turn);
       }
-      if (left !== before || turned) state.refit(true);
+      state.setViewport(size, left - before);
+      if (turn !== undefined) {
+        const back =
+          on === turn.landscape &&
+          size.width === turn.viewport.width &&
+          size.height === turn.viewport.height;
+        const { view, viewport } = turn;
+        if (back) {
+          state.setView(view);
+          turns.delete(store);
+        } else {
+          // What of the design stood in sight as the turn began, whole in the new room, never
+          // nearer than it was looked at.
+          const seen = {
+            x: -view.x / view.zoom,
+            y: -view.y / view.zoom,
+            width: viewport.width / view.zoom,
+            height: viewport.height / view.zoom,
+          };
+          const inSight = state.screens.flatMap((screen) => {
+            const box = screenBox(state, screen);
+            if (!box) return [];
+            const x = Math.max(box.x, seen.x);
+            const y = Math.max(box.y, seen.y);
+            const right = Math.min(box.x + box.width, seen.x + seen.width);
+            const bottom = Math.min(box.y + box.height, seen.y + seen.height);
+            return right > x && bottom > y ? [{ x, y, width: right - x, height: bottom - y }] : [];
+          });
+          state.fit(inSight.length > 0 ? inSight : [seen], { upTo: view.zoom });
+        }
+      } else if (left !== before) state.refit(true);
+      measured.set(store, { landscape: on });
       // The panel maximized or restored by its own press: the keys come back to the canvas, never
       // left on that press (R drew nothing until the canvas was pressed).
       if (document.activeElement?.closest("[data-panel-layout]"))
         stage.focus({ preventScroll: true });
     });
+    // The person taking the view ends a turn: what they look at from then on is theirs.
+    const took = () => turns.delete(store);
+    stage.addEventListener("pointerdown", took);
+    stage.addEventListener("wheel", took, { passive: true });
     observer.observe(stage);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      stage.removeEventListener("pointerdown", took);
+      stage.removeEventListener("wheel", took);
+    };
   }, [stage, store]);
   // The canvas comes in once, whole: out of sight its view is aimed where it will stay (a new
   // session's opening view, the screen asked for), again as its screens measure, until what stands
@@ -1979,7 +2019,16 @@ const REFIT_AFTER_MS = 150;
  * moves it: it opens on a press, and nothing moves under the pointer.
  */
 /** Whether the window was on its side when a session's canvas last measured its room. */
-const measuredTurned = new WeakMap<DesignSessionStore, boolean>();
+const measured = new WeakMap<DesignSessionStore, { readonly landscape: boolean }>();
+/** A turn of the window under way: the view and the room it began from, on the side it left. */
+const turns = new WeakMap<
+  DesignSessionStore,
+  {
+    readonly landscape: boolean;
+    readonly view: DesignSession["view"];
+    readonly viewport: DesignSession["viewport"];
+  }
+>();
 
 function useFollowingFit(store: DesignSessionStore) {
   useEffect(() => {
