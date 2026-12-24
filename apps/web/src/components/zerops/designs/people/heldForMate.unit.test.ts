@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { namedFiles } from "@t3tools/client-runtime/data/fixtures";
+import { mateNamedFiles } from "@t3tools/client-runtime/data/fixtures";
 import { createDesignSession } from "../designSession";
 import type { DesignEdit, DesignSource } from "../source";
 
@@ -14,7 +14,7 @@ it("PPL-HELD: What a person draws while the Mate is away stands, waits unsent, a
   const firstSent = new Promise<void>((done) => {
     onSent = done;
   });
-  const told = namedFiles();
+  const told = mateNamedFiles();
   const files = new Map([[HOME, told(HOME, page("Saturday"), "r0")]]);
   const source = (state: DesignSource["state"]): DesignSource => ({
     path: "app/design/invite",

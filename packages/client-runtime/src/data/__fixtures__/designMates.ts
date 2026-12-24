@@ -276,7 +276,7 @@ export function toldAfter(
 }
 
 /** `toldAfter` with each file's last told text kept: a case's Mate over a page it changes. */
-export function namedFiles(): (file: string, text: string, revision?: string) => DesignText {
+export function mateNamedFiles(): (file: string, text: string, revision?: string) => DesignText {
   const last = new Map<string, DesignText>();
   let n = 0;
   return (file, text, revision = text) => {

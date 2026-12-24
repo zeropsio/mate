@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { namedFiles } from "@t3tools/client-runtime/data/fixtures";
+import { mateNamedFiles } from "@t3tools/client-runtime/data/fixtures";
 import { joinFile } from "@t3tools/shared/design/join";
 import type { DesignText } from "@t3tools/shared/design/model";
 import { readScreen } from "@t3tools/shared/design/tree";
@@ -11,7 +11,7 @@ import type { DesignSource } from "../source";
 const HOME = "home.html";
 const page = (...lines: ReadonlyArray<string>) =>
   `<title>Invite</title>\n<body>\n${lines.map((line) => `  <p>${line}</p>\n`).join("")}</body>\n`;
-const told = namedFiles();
+const told = mateNamedFiles();
 const source = (text: string): DesignSource => ({
   path: "app/design/invite",
   state: "live",

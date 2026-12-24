@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { namedFiles } from "@t3tools/client-runtime/data/fixtures";
+import { mateNamedFiles } from "@t3tools/client-runtime/data/fixtures";
 import type { DesignText } from "@t3tools/shared/design/model";
 import { readScreen } from "@t3tools/shared/design/tree";
 
@@ -49,7 +49,7 @@ it("PPL-WORKTAKEN: Whatever another person changes, deletes or takes back of wha
   ]);
 });
 
-const named = namedFiles();
+const named = mateNamedFiles();
 
 // witness: apps/web/src/components/zerops/designs/designSession.ts | : text.by === undefined || text.back !== undefined; → : text.by === undefined;
 it("PPL-WORKWHOSE: Only another person's or another Mate's change takes my work: not my own from my other Mate, not what my Mate draws as I asked it, not an earlier state brought back, which is said whole; breaks: every heading I ask my Mate to rewrite is offered back to me", () => {

@@ -41,7 +41,7 @@ export {
   designMates,
   fixtureIds,
   memoryMate,
-  namedFiles,
+  mateNamedFiles,
   toldAfter,
   type DesignMate,
 } from "./designMates.ts";
