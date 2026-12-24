@@ -27,6 +27,11 @@ export interface DesignText {
   readonly back?: string | undefined;
   /** What this new screen was called here until another person's took its name. */
   readonly was?: string | undefined;
+  /**
+   * A page's or component's elements' ids in document order, as its Mate shows it: what a step's
+   * ops name them by (SAVES-OPS.md §1). Absent from an older Mate.
+   */
+  readonly ids?: ReadonlyArray<string> | undefined;
 }
 
 export interface Point {

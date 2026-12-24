@@ -47,6 +47,7 @@ import { useMateCommand, useMateOfEnvironment } from "../accountEnvironments";
 import { useStopConversation } from "../conversationStop";
 import { useZeropsSessionOptional } from "../ZeropsSessionProvider";
 import { useHqPersonNames, usePersonNames } from "../useZeropsMateOwners";
+import { accountUnsentSteps, type UnsentSteps } from "./unsentSteps";
 
 const designLists = Atom.family((environmentId: string) =>
   mateFeedAtom({ family: "mateDesigns", environmentId, input: {} }),
@@ -118,6 +119,13 @@ export interface DesignRead {
   /** While `gone`: who deleted it, and what brings it back. */
   readonly gone?: MateDesignRead["gone"];
   readonly write: (edits: ReadonlyArray<DesignFileEdit>) => Promise<MateDesignWriteAnswer>;
+  /**
+   * The Mate's seat and the highest counter of a step it has seen of the design: a canvas writes
+   * its edits as steps beside the text. Absent or null: an older Mate, which takes texts alone.
+   */
+  readonly order?: MateDesignRead["order"];
+  /** Where the person's steps wait in this browser until the Mate holds them; absent: nowhere. */
+  readonly unsent?: UnsentSteps;
   readonly putAsset: (file: File) => Promise<string>;
   /**
    * A font put in the design: its file's name there, and what the file says of itself where the
@@ -187,6 +195,7 @@ const NOT_READ = Atom.make<MateDesignRead>({
   assets: new Map(),
   clashes: null,
   gone: null,
+  order: null,
 });
 const NO_ASSETS: ReadonlyMap<string, DesignAssetEntry> = new Map();
 /** Each asset the Mate sent, as loaded from one base: the same object while revision and url stand. */
@@ -553,6 +562,8 @@ export function useDesign(
     () => ({
       state: read.state,
       gone,
+      order: read.order,
+      unsent: accountUnsentSteps,
       files,
       assets,
       clashes,
@@ -570,6 +581,7 @@ export function useDesign(
       ...(pages ? { bringPage, takePicture } : {}),
     }),
     [
+      read.order,
       appFile,
       appFiles,
       appMatches,

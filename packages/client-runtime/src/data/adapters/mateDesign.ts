@@ -100,12 +100,22 @@ export function foldDesign(held: MateDesignValue | undefined, event: DesignEvent
     event._tag === "changed" && clashed.length > 0
       ? { seq: (before?.clashes?.seq ?? 0) + 1, list: clashed, asides: event.asides ?? [] }
       : before?.clashes;
+  // The Mate's place in the order: as it says it, else as it said it last.
+  const told =
+    event.seat !== undefined && event.clock !== undefined
+      ? { seat: event.seat, clock: event.clock }
+      : undefined;
+  const order =
+    told === undefined || (before?.order?.seat === told.seat && before.order.clock === told.clock)
+      ? before?.order
+      : told;
   if (
     before !== null &&
     nextFiles === heldFiles &&
     nextAssets === heldAssets &&
     sameSkipped &&
-    clashes === before.clashes
+    clashes === before.clashes &&
+    order === before.order
   )
     return before;
   return {
@@ -114,6 +124,7 @@ export function foldDesign(held: MateDesignValue | undefined, event: DesignEvent
     assets: nextAssets,
     skipped: sameSkipped && before !== null ? before.skipped : skipped,
     ...(clashes === undefined ? {} : { clashes }),
+    ...(order === undefined ? {} : { order }),
   };
 }
 

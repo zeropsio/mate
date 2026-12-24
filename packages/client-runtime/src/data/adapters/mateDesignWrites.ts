@@ -267,11 +267,19 @@ export function makeDesignWrites(options: {
           : edits.flatMap((edit) => (edit.text === null ? [edit.file] : []));
       commitDesignAnswer(store, key, { _tag: "changed", files: result.files, assets: [], removed });
       return result._tag === "written"
-        ? { kind: "written", files: result.files }
+        ? {
+            kind: "written",
+            files: result.files,
+            ...(result.took === undefined ? {} : { took: result.took }),
+          }
         : { kind: "conflict", files: result.files, removed: result.removed };
     }
-    if (record?.submission === "uncertain" || record?.submission === "uncertain-unasked")
+    if (record?.submission === "uncertain" || record?.submission === "uncertain-unasked") {
+      // Steps are their own identity: the Mate takes each once, so they go again.
+      if (edits.some((edit) => edit.steps !== undefined))
+        return { kind: "failed", message: DESIGN_WRITE_LOST, again: true };
       return shownLater(key, edits);
+    }
     // Refused by the Mate: said and dropped. Never sent (the Mate unreachable): sent again later.
     if (record?.receipt?.acceptance.kind === "refused")
       return { kind: "failed", message: record.receipt.acceptance.reason };

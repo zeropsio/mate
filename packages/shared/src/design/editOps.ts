@@ -6,9 +6,9 @@
  * reading), the rest from the page's own text.
  */
 import { applyEdit } from "./edit.ts";
-import type { NodeId, ScreenEdit, ScreenTree } from "./model.ts";
+import type { NodeId, ScreenEdit, ScreenTree, WordRun } from "./model.ts";
 import type { Id, IdText, Op, Place } from "./ops.ts";
-import { readScreen } from "./tree.ts";
+import { INLINE_ELEMENTS, readScreen } from "./tree.ts";
 
 /** The step an edit is made in: its seat and counter name what it puts in (`s:<seat>:<clock>:<n>`). */
 export interface EditStep {
@@ -135,8 +135,14 @@ export function editOps(
       return [{ op: "text", id: idOf(edit.node), to: edit.text, from }];
     }
     case "words":
-      // What the words were is the page's own: the Mate reads it again where it applies them.
-      return [{ op: "runs", id: idOf(edit.node), to: edit.runs, from: [] }];
+      return [
+        {
+          op: "runs",
+          id: idOf(edit.node),
+          to: edit.runs,
+          from: runsOf(page.text, tree, edit.node),
+        },
+      ];
     case "insert":
       return [
         {
@@ -210,6 +216,60 @@ function textOf(text: string, tree: ScreenTree, node: NodeId): string {
   const open = piece.indexOf(">");
   const close = piece.lastIndexOf("</");
   return open < 0 || close < open ? "" : piece.slice(open + 1, close);
+}
+
+const ENTITIES: Readonly<Record<string, string>> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: "\u00a0",
+};
+/** Words as a page reads them: its entities as the characters they stand for. */
+const decoded = (raw: string) =>
+  raw.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/giu, (whole, name: string) =>
+    name.startsWith("#x") || name.startsWith("#X")
+      ? String.fromCodePoint(Number.parseInt(name.slice(2), 16))
+      : name.startsWith("#")
+        ? String.fromCodePoint(Number(name.slice(1)))
+        : (ENTITIES[name.toLowerCase()] ?? whole),
+  );
+
+/**
+ * An element's words as they stand, in the form a `words` edit writes them: what it held before
+ * the edit, so taking the edit back writes them again. Inline elements by their names in this
+ * text, a line break as one, anything else among the words kept as written.
+ */
+function runsOf(text: string, tree: ScreenTree, node: NodeId): ReadonlyArray<WordRun> {
+  const found = tree.nodes.get(node);
+  if (!found) return [];
+  const runs: WordRun[] = [];
+  const words = (from: number, to: number) => {
+    const plain = decoded(text.slice(from, to)).replace(/\s+/gu, " ");
+    if (plain !== "") runs.push(plain);
+  };
+  let at = found.startTag[1];
+  for (const child of found.children) {
+    const one = tree.nodes.get(child);
+    if (!one) continue;
+    words(at, one.range[0]);
+    runs.push(
+      one.tag === "br"
+        ? { break: true }
+        : INLINE_ELEMENTS.has(one.tag)
+          ? { node: child, runs: runsOf(text, tree, child) }
+          : { node: child, runs: [], kept: true },
+    );
+    at = one.range[1];
+  }
+  words(at, found.endTag?.[0] ?? found.range[1]);
+  // The edges' own white space is the page's layout, not its words.
+  const first = runs[0];
+  if (typeof first === "string") runs[0] = first.trimStart();
+  const last = runs.at(-1);
+  if (typeof last === "string") runs[runs.length - 1] = last.trimEnd();
+  return runs.filter((run) => run !== "");
 }
 
 /** The element as it stands without what it holds: `<div class="…"></div>`. */

@@ -13,6 +13,12 @@ export interface DesignClashes {
   readonly asides: ReadonlyArray<DesignAside>;
 }
 
+/** Where a Mate stands in the order of steps: its seat, and the highest counter it has seen. */
+export interface DesignOrder {
+  readonly seat: string;
+  readonly clock: number;
+}
+
 /** What is known of a design that is gone. */
 export interface DesignGone {
   /** What it was called while this account held it; null where it never did, or it had no name. */
@@ -36,6 +42,11 @@ export type MateDesignValue =
        * numbered so a reader says each once; nothing before the first.
        */
       readonly clashes?: DesignClashes;
+      /**
+       * The Mate's seat and the highest counter of a step it has seen of the design, as it last
+       * said them (`DesignSnapshot`); absent from an older Mate.
+       */
+      readonly order?: DesignOrder;
     }
   /** The folder is not there: deleted, or its working copy is on a branch without it. */
   | ({ readonly kind: "gone" } & DesignGone);

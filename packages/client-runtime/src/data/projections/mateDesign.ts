@@ -6,6 +6,7 @@ import {
   mateDesignScope,
   type DesignClashes,
   type DesignGone,
+  type DesignOrder,
   type MateDesignKey,
 } from "../families/mateDesign.ts";
 import { liveOrHeld } from "../streamMachine.ts";
@@ -25,6 +26,8 @@ export interface MateDesignRead {
   readonly clashes: DesignClashes | null;
   /** While `gone`: who deleted it and what brings it back. */
   readonly gone: DesignGone | null;
+  /** The Mate's seat and the highest counter it has seen; null from an older Mate. */
+  readonly order: DesignOrder | null;
 }
 
 const NO_FILES: ReadonlyMap<string, DesignText> = new Map();
@@ -38,6 +41,7 @@ const nothing = (
   assets: NO_ASSETS,
   clashes: null,
   gone,
+  order: null,
 });
 
 /** Its maps are the fact's own, so a screen whose file did not change keeps its entry object. */
@@ -49,7 +53,8 @@ export const mateDesign: Projection<MateDesignKey, MateDesignRead> = {
     left.files === right.files &&
     left.assets === right.assets &&
     left.clashes === right.clashes &&
-    left.gone === right.gone,
+    left.gone === right.gone &&
+    left.order === right.order,
   derive: (read, key) => {
     const stream = read.stream(mateDesignScope(key));
     const fact = read.fact("mateDesign", mateDesignId(key));
@@ -62,6 +67,7 @@ export const mateDesign: Projection<MateDesignKey, MateDesignRead> = {
       assets: fact.value.assets,
       clashes: fact.value.clashes ?? null,
       gone: null,
+      order: fact.value.order ?? null,
     };
   },
 };

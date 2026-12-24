@@ -16,6 +16,7 @@ const READING: MateDesignRead = {
   assets: new Map(),
   clashes: null,
   gone: null,
+  order: null,
 };
 
 const designAtoms = Atom.family((id: string) => {

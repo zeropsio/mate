@@ -62,6 +62,9 @@ const ALLOWED_MODULES: ReadonlySet<string> = new Set([
   "apps/web/src/promptStashStore.ts",
   // Unsent notes on a change's pages on the canvas (its sent ones and their elements stay in memory).
   "apps/web/src/components/zerops/designs/review/reviewNotes.ts",
+  // What the person drew on a design until their Mate holds it (its steps), and the tab's own mark
+  // that ends its seat; the design itself stays the Mate's.
+  "apps/web/src/zerops/designs/unsentSteps.ts",
   // Preferences: layout, theme, order, filters, dismissed hints, settings.
   "apps/web/src/appearanceFonts.ts",
   "apps/web/src/clientPersistenceStorage.ts",

@@ -2,7 +2,12 @@
  * A hand edit of a design's files. The Mate keeps no request ids, so a lost answer is told by the
  * design's own files as its stream shows them (`designWriteShown`), never by sending it again.
  */
-import type { DesignFileEdit, DesignWriteInput, DesignWriteResult } from "@t3tools/contracts";
+import type {
+  DesignFileEdit,
+  DesignStamp,
+  DesignWriteInput,
+  DesignWriteResult,
+} from "@t3tools/contracts";
 import type { DesignText } from "@t3tools/shared/design/model";
 import { mateDesignId, type MateDesignValue } from "../families/mateDesign.ts";
 import type { OperationKind } from "./kind.ts";
@@ -21,7 +26,12 @@ declare module "../model.ts" {
 
 /** What a write answers its canvas: the files as they stand after it, or why it could not. */
 export type MateDesignWriteAnswer =
-  | { readonly kind: "written"; readonly files: ReadonlyArray<DesignText> }
+  | {
+      readonly kind: "written";
+      readonly files: ReadonlyArray<DesignText>;
+      /** The steps of the write the Mate holds now (`DesignWriteResult.took`); absent: an older Mate. */
+      readonly took?: ReadonlyArray<DesignStamp>;
+    }
   /** Somebody wrote first; `files` stand now. The canvas makes its edit again on them. */
   | {
       readonly kind: "conflict";

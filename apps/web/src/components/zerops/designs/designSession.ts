@@ -47,6 +47,14 @@ import {
   writeManifest,
 } from "@t3tools/shared/design/format";
 import { applyEdit } from "@t3tools/shared/design/edit";
+import { editOps } from "@t3tools/shared/design/editOps";
+import {
+  applyOps,
+  type IdMap,
+  type IdText,
+  type Op,
+  type OpStep,
+} from "@t3tools/shared/design/ops";
 import { joinFile } from "@t3tools/shared/design/join";
 import { fileWords, type PartHeading } from "@t3tools/shared/design/naming";
 import { partWords } from "@t3tools/shared/design/parts";
@@ -66,7 +74,6 @@ import {
   type ViewOwner,
 } from "./canvas/viewOwner";
 import { innerEdits } from "./canvas/instanceSets";
-import { takeBackStep } from "./canvas/textPatch";
 import { changedElements, viewToSee } from "./canvas/undoSight";
 import { keepMeasured, lastMeasured, measuredFor } from "./pageHeights";
 import { screenNameIn } from "./screenName";
@@ -87,6 +94,18 @@ import { whoWrote } from "./people/whoWrote";
 import type { DesignEdit, DesignHand, DesignLibrary, DesignSource } from "./source";
 import type { Piece } from "./stage/closePiece";
 import type { RoomView } from "~/zerops/designs/designRoom";
+import { tabMark } from "~/zerops/designs/unsentSteps";
+
+import {
+  changeOps,
+  foldFile,
+  idsOfFile,
+  runOn,
+  setsValuesOnly,
+  stampKey,
+  stepsToFold,
+  type Stamp,
+} from "./ownSteps";
 
 // ── Shape ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -348,6 +367,11 @@ export interface DesignChange {
     readonly before: string | null;
     readonly after: string | null;
   }>;
+  /**
+   * The person's own change as this canvas's steps (SAVES-OPS.md): what an undo of it names.
+   * Absent for anybody else's, which no undo here takes back.
+   */
+  readonly steps?: ReadonlyArray<Stamp>;
 }
 
 export interface DesignNotice {
@@ -925,28 +949,32 @@ export type DesignSessionStore = StoreApi<DesignSession>;
 
 // ── Pending writes ─────────────────────────────────────────────────────────────────────────────
 
-type PendingOp = {
-  readonly id: number;
+/** A step of the person's the Mate has not taken yet: shown over what it shows, and sent. */
+interface PendingStep {
+  readonly step: OpStep;
   /** The undo entry it made: a write that fails takes it back too. */
   readonly change?: number;
-} & (
-  | {
-      readonly kind: "edit";
-      readonly file: string;
-      readonly edits: ReadonlyArray<ScreenEdit>;
-      /** The text the edit's node ids name. */
-      readonly on: string;
-    }
-  | {
-      readonly kind: "transform";
-      readonly file: string;
-      /** The file's new text from its current one; undefined: it cannot be made any more. */
-      readonly apply: (text: string | null) => string | null | undefined;
-      readonly refused: string;
-    }
-);
+  /** The run or typing it is one of: the next edit of it joins it while it is not sent. */
+  readonly run?: string;
+}
 
 const NOTHING_TOLD: ReadonlyMap<string, DesignText> = new Map();
+
+/** The same steps, one by one: a fold of them stands. */
+const sameSteps = (a: ReadonlyArray<OpStep>, b: ReadonlyArray<OpStep>) =>
+  a.length === b.length && a.every((step, at) => step === b[at]);
+
+/** A file's ids by their place, read once per text object. */
+const idMaps = new WeakMap<DesignText, IdMap>();
+/** A file as ops name it: its text and its elements' ids (those its Mate named). */
+const idText = (file: DesignText): IdText => {
+  let ids = idMaps.get(file);
+  if (ids === undefined) {
+    ids = new Map((file.ids ?? []).map((id, at) => [at, id] as const));
+    idMaps.set(file, ids);
+  }
+  return { text: file.text, ids };
+};
 
 /** How long the view takes to glide to a place it is asked to show. */
 const GLIDE_MS = 420;
@@ -1132,10 +1160,37 @@ export function createDesignSession(
   let latest = source;
   /** The files as the source last said, and as our own writes answered. */
   let confirmed = new Map<string, DesignText>();
-  let pending: PendingOp[] = [];
+  /** The person's steps the Mate has not taken yet, in the order they were made. */
+  let pending: PendingStep[] = [];
+  /** Their steps the Mate took that an undo or a redo on the stacks names: what it takes back. */
+  const kept = new Map<string, OpStep>();
+  /** The highest counter of a step seen: the next one of this canvas's stamps past it. */
+  let clockSeen = 0;
+  /** Per file: the steps its shown text was folded from, over which text of the Mate's. */
+  const folds = new Map<
+    string,
+    {
+      readonly base: DesignText | undefined;
+      readonly steps: ReadonlyArray<OpStep>;
+      readonly file: IdText | null;
+    }
+  >();
+  /** What the edit being queued shows, from which text: the fold takes it instead of folding again. */
+  let shownBy: {
+    readonly file: string;
+    readonly from: string;
+    readonly to: IdText;
+  } | null = null;
+  /** Steps whose loss was said: each is said once. */
+  const toldLost = new Set<string>();
+  /** The seats whose unsent steps this canvas keeps in the browser. */
+  let keptSeats = new Set<string>();
+  /** The browser could not keep them: said once. */
+  let keepSaid = false;
+  /** The steps a closed tab left of this design are put on once, when its Mate first speaks. */
+  let adopted = false;
   let writing = false;
   let changeId = 0;
-  let opId = 0;
   let noticeId = 0;
   /** Names a text field and an offer each, by turns. */
   let givenId = 0;
@@ -1143,8 +1198,8 @@ export function createDesignSession(
   const own = ownWrites();
   /** What the person did here lately, held against what others change after it. */
   const work = ownWork();
-  /** The ops of the write under way. */
-  let sending: ReadonlySet<number> = new Set();
+  /** The steps of the write under way. */
+  let sending: ReadonlySet<PendingStep> = new Set();
   const frames = new Map<string, FramePort>();
   const walkers = new Set<(screen: string, walk: FrameWalk) => void>();
   const trees = new Map<string, ScreenTree>();
@@ -1461,58 +1516,152 @@ export function createDesignSession(
       gliding = requestAnimationFrame(step);
     };
 
-    /** Lays every pending op over the confirmed files; ops that cannot stand are dropped. */
-    const fold = (): { files: Map<string, DesignText>; dropped: string[] } => {
+    /**
+     * Every file as shown: what the Mate shows with the person's steps it has not taken put on it
+     * by every Mate's own fold (`foldFile`), so the canvas and the Mate cannot differ. What of a
+     * step finds no place (its element deleted meanwhile) is `lost`.
+     */
+    const fold = (): {
+      files: Map<string, DesignText>;
+      lost: Array<{ step: OpStep; op: Op }>;
+    } => {
       const files = new Map(confirmed);
-      const dropped: string[] = [];
-      const kept: PendingOp[] = [];
-      for (const op of pending) {
-        const current = files.get(op.file);
-        if (op.kind === "transform") {
-          const next = op.apply(current?.text ?? null);
-          if (next === undefined) {
-            dropped.push(op.refused);
-            continue;
-          }
-          if (next === null) files.delete(op.file);
-          else files.set(op.file, { file: op.file, revision: current?.revision ?? "", text: next });
-          kept.push(op);
-          continue;
-        }
-        if (!current) {
-          dropped.push(
-            `${treeOf(op.on).head.title || fileWords(op.file)} is gone, so your change to it was not kept.`,
+      const lost: Array<{ step: OpStep; op: Op }> = [];
+      const touched = [...new Set(pending.map(({ step }) => step.file))];
+      // The theme first: a page's look ops write classes by it.
+      touched.sort((a, b) => (a === THEME_FILE ? -1 : b === THEME_FILE ? 1 : 0));
+      const all = pending.map(({ step }) => step);
+      for (const [file] of folds) if (!touched.includes(file)) folds.delete(file);
+      for (const file of touched) {
+        const base = confirmed.get(file);
+        const steps = stepsToFold(file, all, kept);
+        const held = folds.get(file);
+        let shown: IdText | null;
+        if (held !== undefined && held.base === base && sameSteps(held.steps, steps)) {
+          shown = held.file;
+        } else if (
+          shownBy?.file === file &&
+          (held?.base === base || held === undefined) &&
+          ((held?.file ?? (base === undefined ? null : idText(base)))?.text ?? null) ===
+            shownBy.from
+        ) {
+          // The edit's own text: the same its ops give (DSG-EDIT-OPS), without folding again.
+          shown = shownBy.to;
+        } else {
+          const done = foldFile(
+            file,
+            base === undefined ? null : idText(base),
+            steps,
+            files.get(THEME_FILE)?.text ?? null,
           );
-          continue;
-        }
-        let edits = op.edits;
-        if (current.text !== op.on) {
-          const followed = followEdits(treeOf(op.on), treeOf(current.text), edits);
-          if (!followed) {
-            dropped.push("What you changed was removed meanwhile, so your change was not kept.");
-            continue;
+          shown = done.file;
+          for (const op of done.lost) {
+            const step = steps.find((one) => one.ops.includes(op));
+            if (step !== undefined) lost.push({ step, op });
           }
-          edits = followed;
         }
-        let text = current.text;
-        let failed = false;
-        for (const edit of edits) {
-          const applied = applyEdit(text, edit, files.get(THEME_FILE)?.text ?? null);
-          if (!applied) {
-            failed = true;
-            break;
-          }
-          text = applied.text;
-        }
-        if (failed) {
-          dropped.push("Your change no longer fits the page as it stands, so it was not kept.");
-          continue;
-        }
-        files.set(op.file, { ...current, text });
-        kept.push({ ...op, edits, on: current.text });
+        folds.set(file, { base, steps, file: shown });
+        if (shown === null) files.delete(file);
+        else
+          files.set(file, {
+            ...(base ?? { file, revision: "" }),
+            text: shown.text,
+            ids: [...shown.ids.values()],
+          });
       }
-      pending = kept;
-      return { files, dropped };
+      shownBy = null;
+      return { files, lost };
+    };
+
+    /** Says once each step whose op found no place: its element was deleted meanwhile. */
+    const tellLost = (lost: ReadonlyArray<{ step: OpStep; op: Op }>) => {
+      for (const { step } of lost) {
+        const key = stampKey(step);
+        if (toldLost.has(key)) continue;
+        toldLost.add(key);
+        say("What you changed was deleted meanwhile, so your change was not kept.");
+      }
+    };
+
+    /** The person's next step's stamp: their seat at this Mate, one past every counter seen. */
+    const stampNow = (): Stamp => {
+      clockSeen = Math.max(clockSeen, latest.order?.clock ?? 0) + 1;
+      return { seat: `${latest.order?.seat ?? "here"}.${tabMark()}`, clock: clockSeen };
+    };
+
+    /**
+     * Keeps the unsent steps in the browser, by seat, until the Mate takes them; a browser that
+     * cannot is said once, and the person goes on.
+     */
+    const keepUnsent = () => {
+      const { unsent, order } = latest;
+      if (unsent === undefined || order === undefined || order === null) return;
+      const bySeat = new Map<string, OpStep[]>();
+      for (const { step } of pending)
+        bySeat.set(step.seat, [...(bySeat.get(step.seat) ?? []), step]);
+      for (const seat of new Set([...keptSeats, ...bySeat.keys()])) {
+        const fine = unsent.keep(
+          { seat: order.seat, path: latest.path },
+          seat,
+          bySeat.get(seat) ?? [],
+        );
+        if (!fine && !keepSaid) {
+          keepSaid = true;
+          say("This browser cannot keep what you draw until your Mate has it. Keep this tab open.");
+        }
+      }
+      keptSeats = new Set(bySeat.keys());
+    };
+
+    /**
+     * Once the Mate speaks steps: what this person drew of the design in a tab closed before its
+     * Mate took it (this one before a reload too) is put on what the Mate shows, and sent again.
+     */
+    const adopt = () => {
+      const { unsent, order } = latest;
+      if (adopted || unsent === undefined || order === undefined || order === null) return;
+      adopted = true;
+      void unsent.load({ seat: order.seat, path: latest.path }).then((steps) => {
+        const known = new Set(pending.map(({ step }) => stampKey(step)));
+        const left = steps.filter((step) => !known.has(stampKey(step)));
+        if (left.length === 0) return;
+        for (const step of left) clockSeen = Math.max(clockSeen, step.clock);
+        pending = [...left.map((step) => ({ step })), ...pending].toSorted(
+          (a, b) => a.step.clock - b.step.clock,
+        );
+        const { files, lost } = fold();
+        show(files, {}, true);
+        tellLost(lost);
+        keepUnsent();
+        void flush();
+      });
+    };
+
+    /**
+     * Taken steps stay while an undo or a redo on the stacks, or an unsent step, names them, also
+     * through the undos they are; the rest go.
+     */
+    const keepNamed = () => {
+      const { undo, redo } = get();
+      const named = new Set(
+        [...undo, ...redo].flatMap((change) => (change.steps ?? []).map(stampKey)),
+      );
+      const reach = (step: OpStep) => {
+        for (const op of step.ops) {
+          if (op.op !== "undo") continue;
+          const key = stampKey(op.of);
+          if (named.has(key)) continue;
+          named.add(key);
+          const one = kept.get(key);
+          if (one !== undefined) reach(one);
+        }
+      };
+      for (const { step } of pending) reach(step);
+      for (const key of [...named]) {
+        const one = kept.get(key);
+        if (one !== undefined) reach(one);
+      }
+      for (const key of kept.keys()) if (!named.has(key)) kept.delete(key);
     };
 
     /** Where the screens stand, versions in rows under their screens (`placeScreens`). */
@@ -1867,7 +2016,21 @@ export function createDesignSession(
             ...change,
             files: change.files.map((one) => ({ ...one, file: named(one.file) })),
           }));
-        pending = pending.map((op) => ({ ...op, file: named(op.file) }));
+        // Its steps follow it: a file made by one of them is made under the name it has now.
+        pending = pending.map((one) =>
+          one.step.file === was
+            ? {
+                ...one,
+                step: {
+                  ...one.step,
+                  file,
+                  ops: one.step.ops.map((op) =>
+                    op.op === "make" && op.file === was ? { ...op, file } : op,
+                  ),
+                },
+              }
+            : one,
+        );
         const { selection, editingText, offers, ...now } = get();
         set({
           files: moved(now.files),
@@ -1900,61 +2063,90 @@ export function createDesignSession(
      * person makes or brings in stands at once where it stays.
      */
     const rowsOf = (
-      ops: ReadonlyArray<PendingOp>,
+      made: ReadonlyArray<PendingStep>,
       files: ReadonlyMap<string, DesignText>,
-    ): PendingOp | null => {
+    ): string | null => {
       const known = get().files;
-      const made = new Set(
-        ops.flatMap((op) =>
-          designFileKind(op.file) === "screen" && !known.has(op.file) && files.has(op.file)
-            ? [op.file]
-            : [],
+      const screens = new Set(
+        made.flatMap(({ step: { file } }) =>
+          designFileKind(file) === "screen" && !known.has(file) && files.has(file) ? [file] : [],
         ),
       );
-      if (made.size === 0) return null;
+      if (screens.size === 0) return null;
+      const text = files.get(MANIFEST_FILE)?.text ?? null;
       const arrived = rowArrivals({
         files: [...files.keys()].filter((file) => designFileKind(file) === "screen"),
-        manifest: readManifest(files.get(MANIFEST_FILE)?.text ?? null),
+        manifest: readManifest(text),
         open: openRow,
         now: Date.now(),
       });
       const rows = Object.fromEntries(
-        Object.entries(arrived.rows).filter(([file]) => made.has(file)),
+        Object.entries(arrived.rows).filter(([file]) => screens.has(file)),
       );
       if (Object.keys(rows).length === 0) return null;
       openRow = arrived.open;
-      return {
-        id: ++opId,
-        kind: "transform",
-        file: MANIFEST_FILE,
-        refused: "The design changed meanwhile, so the new page's place was not kept.",
-        apply: (text) => {
-          const manifest = readManifest(text);
-          return writeManifest(text, { ...manifest, rows: { ...manifest.rows, ...rows } });
-        },
-      };
+      const manifest = readManifest(text);
+      return writeManifest(text, { ...manifest, rows: { ...manifest.rows, ...rows } });
     };
-    const queue = (ops: ReadonlyArray<PendingOp>, extra: Parameters<typeof show>[1] = {}) => {
-      pending = [...pending, ...ops];
-      const folded = fold();
-      const { dropped } = folded;
-      const rowed = rowsOf(ops, folded.files);
-      if (rowed !== null) pending = [...pending, rowed];
-      const files = rowed === null ? folded.files : fold().files;
+    /** The person's new steps, shown at once, kept in the browser and sent. */
+    const queue = (made: ReadonlyArray<PendingStep>, extra: Parameters<typeof show>[1] = {}) => {
+      pending = [...pending, ...made];
+      let folded = fold();
+      const rowed = rowsOf(made, folded.files);
+      if (rowed !== null) {
+        const manifest = folded.files.get(MANIFEST_FILE);
+        const at = stampNow();
+        const ops = changeOps(
+          MANIFEST_FILE,
+          manifest === undefined ? null : idText(manifest),
+          rowed,
+          at,
+        );
+        if (ops.length > 0) {
+          pending = [
+            ...pending,
+            {
+              step: { ...at, file: MANIFEST_FILE, ops },
+              ...(made[0]?.change === undefined ? {} : { change: made[0].change }),
+            },
+          ];
+          folded = fold();
+        }
+      }
+      const { files, lost } = folded;
       const before = get().files;
       const ownTexts = new Map(get().ownTexts);
-      for (const { file } of ops) {
+      for (const file of new Set(made.map(({ step }) => step.file))) {
         const text = files.get(file)?.text;
         work.changed(file, before.get(file)?.text ?? null, text ?? null, Date.now());
         if (text === undefined) ownTexts.delete(file);
         else if (designFileKind(file) === "screen") ownTexts.set(file, text);
       }
       show(files, { ...extra, ownTexts }, true);
-      for (const words of dropped) say(words);
+      tellLost(lost);
+      keepUnsent();
       void flush();
     };
 
     let againTimer: ReturnType<typeof setTimeout> | undefined;
+    const sendAgain = () => {
+      clearTimeout(againTimer);
+      againTimer = setTimeout(() => void flush(), SEND_AGAIN_MS);
+    };
+    /** A file as its Mate told it, with ids: its own, else carried by likeness from the last. */
+    const withIds = (told: DesignText, held: DesignText | undefined): DesignText =>
+      told.ids !== undefined || !hasIds(told.file)
+        ? told
+        : {
+            ...told,
+            ids: [
+              ...idsOfFile(told.file, told, held === undefined ? undefined : idText(held)).values(),
+            ],
+          };
+    /**
+     * Sends the unsent steps, each file's with the text they make, until the Mate holds them
+     * (`took`); kept in the browser meanwhile. A Mate that speaks no steps takes the texts.
+     */
     const flush = async (): Promise<void> => {
       if (writing || pending.length === 0) return;
       // The Mate is away: the edits wait, shown and undoable, until it is back (`sync`).
@@ -1967,14 +2159,24 @@ export function createDesignSession(
       try {
         while (pending.length > 0) {
           const { files: shown } = fold();
-          const sent = new Set(pending.map((op) => op.id));
-          const touched = new Set(pending.map((op) => op.file));
+          const batch = pending;
+          const touched = new Set(batch.map(({ step }) => step.file));
+          const speaks = latest.order !== undefined && latest.order !== null;
           const edits: DesignEdit[] = [...touched].map((file) => ({
             file,
             base: confirmed.get(file)?.revision ?? null,
             text: shown.get(file)?.text ?? null,
+            ...(speaks
+              ? {
+                  steps: batch.flatMap(({ step }) =>
+                    step.file === file
+                      ? [{ seat: step.seat, clock: step.clock, ops: step.ops }]
+                      : [],
+                  ),
+                }
+              : {}),
           }));
-          sending = sent;
+          sending = new Set(batch);
           own.send(new Map(edits.map(({ file, text }) => [file, text])));
           const answer = await latest.write(edits);
           sending = new Set();
@@ -1982,35 +2184,53 @@ export function createDesignSession(
           if (answer.kind === "failed" && answer.again === true) {
             // Nobody refused them, the Mate could not be reached: they wait, and go again soon.
             set({ heldForMate: true });
-            clearTimeout(againTimer);
-            againTimer = setTimeout(() => void flush(), SEND_AGAIN_MS);
+            sendAgain();
             break;
           }
           if (answer.kind === "failed") {
             // Refused: nothing was written, the edits leave the screen, and undo forgets them.
-            const lost = new Set(
-              pending.flatMap((op) => (sent.has(op.id) && op.change ? [op.change] : [])),
-            );
-            pending = pending.filter((op) => !sent.has(op.id));
+            const lost = new Set(batch.flatMap(({ change }) => (change ? [change] : [])));
+            pending = pending.filter((one) => !batch.includes(one));
+            set({ undo: get().undo.filter((change) => !lost.has(change.id)) });
             const { files } = fold();
             show(files);
-            set({ undo: get().undo.filter((change) => !lost.has(change.id)) });
+            keepUnsent();
             say(`Not saved: ${answer.message}`);
             break;
           }
           followNames(answer.files);
-          for (const file of answer.files) confirmed.set(file.file, file);
+          for (const file of answer.files)
+            confirmed.set(file.file, withIds(file, confirmed.get(file.file)));
+          let waits = false;
           if (answer.kind === "written") {
             for (const file of touched) {
               if (!answer.files.some((f) => f.file === file)) confirmed.delete(file);
             }
-            pending = pending.filter((op) => !sent.has(op.id));
+            if (!speaks) pending = pending.filter((one) => !batch.includes(one));
+            else if (answer.took === undefined) {
+              // Written as texts: the Mate could not take steps yet. They stand, and go again.
+              waits = true;
+            } else {
+              const took = new Set(answer.took.map(stampKey));
+              for (const { step } of batch)
+                if (took.has(stampKey(step))) kept.set(stampKey(step), step);
+              // A step the Mate would not take (not this Mate's seat) is not kept.
+              const refused = batch.filter(({ step }) => !took.has(stampKey(step)));
+              pending = pending.filter((one) => !batch.includes(one));
+              if (refused.length > 0) say("Some of what you changed was not kept by your Mate.");
+              keepNamed();
+            }
           } else {
             for (const file of answer.removed) confirmed.delete(file);
           }
-          const { files, dropped } = fold();
+          const { files, lost } = fold();
           show(files);
-          for (const words of dropped) say(words);
+          tellLost(lost);
+          keepUnsent();
+          if (waits) {
+            sendAgain();
+            break;
+          }
         }
         if (pending.length === 0 && get().heldForMate) set({ heldForMate: false });
       } finally {
@@ -2049,18 +2269,6 @@ export function createDesignSession(
       };
     };
 
-    const revertOps = (change: DesignChange): PendingOp[] =>
-      change.files.map(({ file, before, after }) => ({
-        id: ++opId,
-        kind: "transform",
-        file,
-        refused: "That change was built on since, so it was not taken back.",
-        apply: (text) => {
-          const back = takeBackStep(file, text, before, after);
-          return back !== null && "text" in back ? back.text : undefined;
-        },
-      }));
-
     /**
      * What was selected before a change, in the files as they stand once it is taken back: its
      * elements followed from the text they were named in, what is gone left out.
@@ -2086,9 +2294,16 @@ export function createDesignSession(
       return nodes.length > 0 ? { ...chosen, nodes } : NOTHING_SELECTED;
     };
 
+    /** A step of the person's by its stamp: unsent, or taken and kept for an undo. */
+    const stepOf = (stamp: Stamp): OpStep | undefined =>
+      kept.get(stampKey(stamp)) ??
+      pending.find(({ step }) => step.seat === stamp.seat && step.clock === stamp.clock)?.step;
+
     /**
-     * Takes back one change of a stack: ⌘Z the person's own newest, the history menu anyone's.
-     * What it does lands on the other stack as the person's own, so ⇧⌘Z brings it back.
+     * Takes back one change of the person's own from a stack (⌘Z their newest, a notice's Undo its
+     * change), as a new step per file that names the change's steps (SAVES-OPS.md §3): every Mate
+     * folds it alike. What it does lands on the other stack, so ⇧⌘Z takes the undo back the same
+     * way. Where nothing of it can be taken back, it is said once and nothing is sent.
      */
     const takeBack = (
       from: "undo" | "redo",
@@ -2100,11 +2315,6 @@ export function createDesignSession(
       const index = which(stack);
       const change = stack[index];
       if (!change) return;
-      const shown = state.files;
-      const backs = change.files.map(({ file, before, after }) => {
-        const current = shown.get(file)?.text ?? null;
-        return { file, current, back: takeBackStep(file, current, before, after) };
-      });
       const rest = stack.filter((_, at) => at !== index);
       /** Who changed a file since: the newest later change to it, whoever made it. */
       const whoseAfter = (file: string) => {
@@ -2113,25 +2323,47 @@ export function createDesignSession(
         );
         return on === undefined ? null : ((on.was ?? on).by ?? null);
       };
-      const stuck = backs.find(({ back }) => back === null || "met" in back);
-      if (stuck !== undefined) {
+      const named = (change.steps ?? []).flatMap((stamp) => {
+        const step = stepOf(stamp);
+        return step === undefined ? [] : [{ stamp, file: step.file }];
+      });
+      const files = [...new Set(named.map(({ file }) => file))];
+      const undos: PendingStep[] = files.map((file) => ({
+        step: {
+          ...stampNow(),
+          file,
+          ops: named.flatMap((one) =>
+            one.file === file
+              ? [{ op: "undo" as const, of: { seat: one.stamp.seat, clock: one.stamp.clock } }]
+              : [],
+          ),
+        },
+      }));
+      const shownBefore = state.files;
+      const was = pending;
+      pending = [...pending, ...undos];
+      const { files: after, lost } = fold();
+      const moved = files.filter(
+        (file) => (shownBefore.get(file)?.text ?? null) !== (after.get(file)?.text ?? null),
+      );
+      if (moved.length === 0) {
+        // Nothing of it stands any more to take back: it leaves the stack, said once.
+        pending = was;
+        folds.clear();
         set(from === "undo" ? { undo: rest } : { redo: rest });
-        // Said once: the step leaves the stack, so the next press goes on to the one before it.
-        const met = stuck.back !== null && "met" in stuck.back ? stuck.back.met : [];
-        say(builtOnLine(met, stuck.file, get().screenName, whoseAfter(stuck.file)));
+        const file = files[0] ?? change.files[0]?.file ?? "";
+        const removal = lost.length > 0;
+        say(
+          builtOnLine(
+            [{ of: "all", label: "", ...(removal ? { removal: true as const } : {}) }],
+            file,
+            get().screenName,
+            whoseAfter(file),
+          ),
+        );
         return;
       }
-      // Taken back where it still stands; what somebody took away meanwhile is said once.
-      const partly = backs.find(
-        ({ back }) => back !== null && "gone" in back && back.gone.length > 0,
-      );
-      if (partly !== undefined && partly.back !== null && "gone" in partly.back)
-        say(builtOnLine(partly.back.gone, partly.file, get().screenName, whoseAfter(partly.file)));
-      const files = backs.map(({ file, current, back }) => ({
-        file,
-        before: current,
-        after: (back as { readonly text: string | null }).text,
-      }));
+      pending = was;
       const inverse: DesignChange = {
         id: ++changeId,
         at: Date.now(),
@@ -2143,7 +2375,12 @@ export function createDesignSession(
           ...(change.agent ? { agent: true } : {}),
           ...(change.who === undefined ? {} : { who: change.who }),
         },
-        files: files as DesignChange["files"],
+        files: moved.map((file) => ({
+          file,
+          before: shownBefore.get(file)?.text ?? null,
+          after: after.get(file)?.text ?? null,
+        })),
+        steps: undos.map(({ step }) => ({ seat: step.seat, clock: step.clock })),
       };
       set(
         from === "undo"
@@ -2152,7 +2389,8 @@ export function createDesignSession(
       );
       // What moved is seen where it went; a page taken away leaves the view on what stands.
       const placesBefore = state.places;
-      queue(revertOps(change));
+      queue(undos.map((one) => ({ ...one, change: inverse.id })));
+      keepNamed();
       if (change.chosen !== undefined) set({ selection: chosenAgain(change) });
       void seeTakenBack(inverse.files, placesBefore);
     };
@@ -2345,9 +2583,6 @@ export function createDesignSession(
         let broughtByMe = true;
         const taken: Array<DesignSession["taken"][number]> = [];
         const shown = get().files;
-        // Edits the source tells back have landed: laid over again, an insert would show twice.
-        // `whole`: all of a file's; else those of the write under way, the person having gone on.
-        const landed = new Map<string, "whole" | "sent">();
         for (const file of new Set([...told.keys(), ...next.files.keys()])) {
           const text = next.files.get(file);
           // What the source has not told anew says nothing: an answered write of ours may stand
@@ -2358,16 +2593,10 @@ export function createDesignSession(
           if (whose === "behind") continue;
           const was = confirmed.get(file);
           if (text === undefined) confirmed.delete(file);
-          else confirmed.set(file, text);
+          else confirmed.set(file, withIds(text, was));
           if ((was?.text ?? null) === now) continue;
-          if ((shown.get(file)?.text ?? null) === now) {
-            landed.set(file, "whole");
-            continue;
-          }
-          if (whose === "own") {
-            landed.set(file, "sent");
-            continue;
-          }
+          // What stands here already, or the person's own write told back: nobody else's change.
+          if ((shown.get(file)?.text ?? null) === now || whose === "own") continue;
           changes.push({ file, before: was?.text ?? null, after: now });
           // The file on disk is the truth of a write, whatever wrote it: a running turn's hand,
           // unless the server says a person, another Mate or the server itself made it.
@@ -2399,11 +2628,11 @@ export function createDesignSession(
             agents.add(file);
           if (text !== undefined && !(text.back !== undefined && themself)) broughtByMe = false;
         }
-        pending = pending.filter((op) => {
-          const how = landed.get(op.file);
-          return how === undefined || (how === "sent" && !sending.has(op.id));
-        });
-        const { files, dropped } = fold();
+        // Steps the Mate told back stay until it says it holds them: put on again they change
+        // nothing (an id stands once), and a step it never took goes again.
+        if (next.order !== undefined && next.order !== null)
+          clockSeen = Math.max(clockSeen, next.order.clock);
+        const { files, lost } = fold();
         show(files, {
           path: next.path,
           sourceState: next.state,
@@ -2425,7 +2654,8 @@ export function createDesignSession(
           library: next.library ?? null,
           appWrites: next.appWrites ?? null,
         });
-        for (const words of dropped) say(words);
+        tellLost(lost);
+        adopt();
         const brought = changes
           .map(({ file }) => next.files.get(file))
           .find((file) => file?.back !== undefined);
@@ -2992,27 +3222,13 @@ export function createDesignSession(
       removeFiles: (gone) => {
         const state = get();
         if (!state.mayEdit || gone.length === 0) return;
-        const change = record({
-          by: "You",
+        get().changeDesign({
           files: gone.map((file) => ({
             file,
-            before: state.files.get(file)?.text ?? null,
-            after: null,
+            apply: () => null,
+            refused: `${file} was changed meanwhile, so it was not deleted.`,
           })),
         });
-        queue(
-          gone.map((file) => {
-            const before = state.files.get(file)?.text ?? null;
-            return {
-              id: ++opId,
-              change,
-              kind: "transform" as const,
-              file,
-              refused: `${file} was changed meanwhile, so it was not deleted.`,
-              apply: (text: string | null) => (text === before ? null : undefined),
-            };
-          }),
-        );
         set({ selection: NOTHING_SELECTED });
       },
 
@@ -3044,11 +3260,11 @@ export function createDesignSession(
         const state = get();
         if (!state.mayEdit) return null;
         const entries: Array<DesignChange["files"][number]> = [];
-        const ops: Array<
-          | Omit<Extract<PendingOp, { kind: "edit" }>, "id">
-          | Omit<Extract<PendingOp, { kind: "transform" }>, "id">
-        > = [];
+        const made: Array<OpStep> = [];
         let applied: AppliedEdit | null = null;
+        /** What the inspector reads a property's value as, where the file itself sets one. */
+        const valueOf = (node: NodeId, prop: string) =>
+          state.looks.find((look) => look.node === node)?.declared[prop] ?? null;
         if (screen !== undefined) {
           const current = state.files.get(screen.file);
           if (!current) return null;
@@ -3061,51 +3277,89 @@ export function createDesignSession(
             designFileKind(screen.file) === "part" ? cardEdits(text, screen.edits) : screen.edits;
           // Words drawn twice for effect are one text: the copies take the words written.
           const given = withTwinWords(text, state.tree(screen.file), own);
+          /** Each edit with the text it was made on. */
+          const done: Array<{ edit: ScreenEdit; on: string }> = [];
           for (const edit of given) {
-            const done = applyEdit(text, edit, theme);
-            if (!done) return null;
-            text = done.text;
-            selection = done.selection;
+            const next = applyEdit(text, edit, theme);
+            if (!next) return null;
+            done.push({ edit, on: text });
+            text = next.text;
+            selection = next.selection;
           }
           // A joined shape whose parts this changed draws what they make now, in the same step.
           const joins = text.includes("data-join")
             ? (joinedPathNow()?.rejoinEdits(text) ?? [])
             : [];
-          for (const edit of joins) text = applyEdit(text, edit, theme)?.text ?? text;
-          const edits = joins.length === 0 ? given : [...given, ...joins];
+          for (const edit of joins) {
+            const next = applyEdit(text, edit, theme);
+            if (!next) continue;
+            done.push({ edit, on: text });
+            text = next.text;
+          }
           applied = { text, selection };
           if (text !== current.text) {
             entries.push({ file: screen.file, before: current.text, after: text });
-            ops.push({ kind: "edit", file: screen.file, edits, on: current.text });
+            // Each edit a step of its own, said as ops on the ids of the page it was made on.
+            let page = idText(current);
+            done.forEach(({ edit }, at) => {
+              const stamp = stampNow();
+              const ops = editOps(page, edit, stamp, valueOf);
+              if (ops.length === 0) return;
+              made.push({ ...stamp, file: screen.file, ops });
+              const after = done[at + 1]?.on ?? text;
+              page = setsValuesOnly(ops)
+                ? { text: after, ids: page.ids }
+                : applyOps(screen.file, page.text, page.ids, ops, { theme });
+            });
+            shownBy = { file: screen.file, from: current.text, to: { text, ids: page.ids } };
           }
         }
         for (const change of files) {
-          const before = state.files.get(change.file)?.text ?? null;
+          const now = state.files.get(change.file);
+          const before = now?.text ?? null;
           const after = change.apply(before);
           if (after === undefined) {
             say(change.refused);
+            shownBy = null;
             return null;
           }
           if (after === before) continue;
           entries.push({ file: change.file, before, after });
-          ops.push({
-            kind: "transform",
-            file: change.file,
-            apply: change.apply,
-            refused: change.refused,
-          });
+          const stamp = stampNow();
+          const ops = changeOps(change.file, now === undefined ? null : idText(now), after, stamp);
+          if (ops.length > 0) made.push({ ...stamp, file: change.file, ops });
         }
-        if (entries.length === 0) return applied;
+        if (entries.length === 0 || made.length === 0) {
+          shownBy = null;
+          return applied;
+        }
         const runs = run ?? lookRun(screen, files);
+        const joining = runs ?? (typing === undefined ? undefined : `typing:${String(typing)}`);
+        // The next edit of a run joins its step while that is not sent: one step, one value.
+        const last = pending.at(-1);
+        const only = made.length === 1 ? made[0]! : undefined;
+        const joined =
+          joining !== undefined &&
+          only !== undefined &&
+          last !== undefined &&
+          last.run === joining &&
+          last.step.file === only.file &&
+          !sending.has(last)
+            ? runOn(last.step.ops, only.ops)
+            : null;
+        const steps: ReadonlyArray<OpStep> =
+          joined === null ? made : [{ ...last!.step, ops: joined }];
         const id =
           history === false
             ? undefined
             : record({
                 by: "You",
                 files: entries,
+                steps: steps.map(({ seat, clock }) => ({ seat, clock })),
                 ...(typing === undefined ? {} : { typing }),
                 ...(runs === undefined ? {} : { run: runs }),
               });
+        if (joined !== null) pending = pending.slice(0, -1);
         // A screen set as a whole (its name, size, theme) stays selected as a screen.
         const setsScreen =
           state.selection.kind === "screens" &&
@@ -3118,7 +3372,11 @@ export function createDesignSession(
           screen.edits.every((edit) => KEEPS_CHOICE.has(edit.kind));
         // What the canvas derives by itself (a joined shape's outline) chooses nothing: nobody did it.
         queue(
-          ops.map((op) => ({ ...op, id: ++opId, ...(id === undefined ? {} : { change: id }) })),
+          steps.map((step) => ({
+            step,
+            ...(id === undefined ? {} : { change: id }),
+            ...(joining === undefined ? {} : { run: joining }),
+          })),
           screen === undefined || applied === null || setsScreen || keepsChoice || history === false
             ? {}
             : {
