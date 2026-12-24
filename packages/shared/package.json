@@ -540,6 +540,10 @@
       "types": "./src/design/ops.ts",
       "import": "./src/design/ops.ts"
     },
+    "./design/opSchema": {
+      "types": "./src/design/opSchema.ts",
+      "import": "./src/design/opSchema.ts"
+    },
     "./design/steps": {
       "types": "./src/design/steps.ts",
       "import": "./src/design/steps.ts"

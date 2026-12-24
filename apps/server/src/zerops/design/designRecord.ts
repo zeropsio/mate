@@ -1,0 +1,172 @@
+/**
+ * What this Mate knows of one design beside its folder (SAVES-OPS.md §5b): the project commit the
+ * folder was last brought to, with the ids of its elements; what the folder should hold, with
+ * theirs; this Mate's own steps no save holds yet, each with the person whose hand it was; the
+ * other Mates' live steps no save of theirs holds yet; the day's saved steps; the highest counter
+ * seen. Written whole, before the folder, so a stop between the two is known at the next start.
+ *
+ * The folder is this Mate's own unsaved work only where this record says so. A record that names
+ * what the folder should hold, and the folder held before, tells a write the folder never got from
+ * a write somebody made on it since.
+ */
+import { DesignBy } from "@t3tools/contracts";
+import type { Id } from "@t3tools/shared/design/ops";
+import { OpStepSchema } from "@t3tools/shared/design/opSchema";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
+
+/** A file as a text known here held it: its contents by git's name (null: none), its ids. */
+const Held = Schema.Struct({
+  id: Schema.NullOr(Schema.String),
+  ids: Schema.Array(Schema.String),
+});
+export type Held = typeof Held.Type;
+
+/** A step of this Mate's own; `by`: the person whose hand it was here, absent for its agent's. */
+const Mine = Schema.Struct({ step: OpStepSchema, by: Schema.optionalKey(DesignBy) });
+export type Mine = typeof Mine.Type;
+
+/** Another Mate's live step: when it came, the run it came from, whose hand it was. */
+const Theirs = Schema.Struct({
+  step: OpStepSchema,
+  at: Schema.Number,
+  from: Schema.String,
+  by: DesignBy,
+});
+export type Theirs = typeof Theirs.Type;
+
+/** A step a save of the project holds, known here, with when it was taken in. */
+const Logged = Schema.Struct({ step: OpStepSchema, at: Schema.Number });
+export type Logged = typeof Logged.Type;
+
+export const DesignRecord = Schema.Struct({
+  /** The project commit the folder was last brought to; null: the project holds no such design. */
+  brought: Schema.NullOr(Schema.String),
+  /** The commit whose texts give the `c:` ids (`Design-Ids`); null: none yet. */
+  origin: Schema.NullOr(Schema.String),
+  /** The files of `brought`, with their ids. */
+  project: Schema.Record(Schema.String, Held),
+  /** What the folder should hold, by file. */
+  folder: Schema.Record(Schema.String, Held),
+  /** What the folder held before the last write this record announced, by file written. */
+  before: Schema.Record(Schema.String, Held),
+  mine: Schema.Array(Mine),
+  theirs: Schema.Array(Theirs),
+  log: Schema.Array(Logged),
+  /** The highest step counter seen in the design. */
+  clock: Schema.Number,
+});
+export type DesignRecord = typeof DesignRecord.Type;
+
+const RecordJson = Schema.fromJsonString(DesignRecord);
+const readRecord = Schema.decodeUnknownEffect(RecordJson);
+const writeRecord = Schema.encodeEffect(RecordJson);
+
+/** How long a saved step is kept: undo and the order of values look back over the day. */
+const LOG_KEPT_MS = 24 * 60 * 60_000;
+
+export const EMPTY_RECORD: DesignRecord = {
+  brought: null,
+  origin: null,
+  project: {},
+  folder: {},
+  before: {},
+  mine: [],
+  theirs: [],
+  log: [],
+  clock: 0,
+};
+
+/** The record with the saved steps older than a day left out. */
+export const prunedLog = (record: DesignRecord, now: number): DesignRecord =>
+  record.log.every(({ at }) => at + LOG_KEPT_MS > now)
+    ? record
+    : { ...record, log: record.log.filter(({ at }) => at + LOG_KEPT_MS > now) };
+
+/** What one file of the folder is to the record. */
+export type FolderFile =
+  /** What the record says. */
+  | { readonly _tag: "same" }
+  /** What it held before a write the record announced: that write never came, it is made again. */
+  | { readonly _tag: "unwritten"; readonly held: Held }
+  /**
+   * Written since by somebody: a step on what it held then, which is what the record says, or
+   * where the record announced a write, possibly what it held before it.
+   */
+  | { readonly _tag: "written"; readonly on: ReadonlyArray<Held> };
+
+/** What one file of the folder, holding `now` (git's name of its contents; null: none), is to the record. */
+export const folderFile = (record: DesignRecord, file: string, now: string | null): FolderFile => {
+  const expected = record.folder[file] ?? { id: null, ids: [] };
+  const before = record.before[file];
+  if (now === expected.id) return { _tag: "same" };
+  if (before !== undefined && now === before.id) return { _tag: "unwritten", held: expected };
+  return { _tag: "written", on: before === undefined ? [expected] : [expected, before] };
+};
+
+/** Each file the folder or the record names, by what it is to the record. */
+export const folderFiles = (
+  record: DesignRecord,
+  folder: ReadonlyMap<string, string>,
+): ReadonlyMap<string, FolderFile> =>
+  new Map(
+    [...new Set([...folder.keys(), ...Object.keys(record.folder)])].map(
+      (file) => [file, folderFile(record, file, folder.get(file) ?? null)] as const,
+    ),
+  );
+
+/** A design's record as read at the start: none kept yet, or one this Mate cannot read. */
+export type ReadRecord =
+  | { readonly _tag: "record"; readonly record: DesignRecord }
+  /** Never recorded here, while records were kept: the design is new to this Mate. */
+  | { readonly _tag: "none" }
+  /** Records were lost, or never kept by this version: whose the folder's work is, nobody knows. */
+  | { readonly _tag: "unknown" };
+
+/** Where this Mate keeps its records of designs: one file each, written whole. */
+export const makeDesignRecords = Effect.fn("makeDesignRecords")(function* (state: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const folder = path.join(state, "design-records");
+  /** Kept before this start: absent, every record of an earlier version or a lost one is unknown. */
+  const kept = yield* fs.exists(folder);
+  const fileOf = (name: string) => path.join(folder, `${encodeURIComponent(name)}.json`);
+  const said = new Map<string, string>();
+  return {
+    read: (name: string): Effect.Effect<ReadRecord> =>
+      Effect.gen(function* () {
+        const text = yield* fs.readFileString(fileOf(name)).pipe(Effect.option);
+        if (Option.isNone(text))
+          return kept ? { _tag: "none" as const } : { _tag: "unknown" as const };
+        const record = yield* readRecord(text.value).pipe(Effect.option);
+        if (Option.isNone(record)) return { _tag: "unknown" as const };
+        said.set(name, text.value);
+        return { _tag: "record" as const, record: record.value };
+      }),
+    /** Written whole and swapped in, and only when it changed. */
+    write: (name: string, record: DesignRecord) =>
+      Effect.gen(function* () {
+        const text = yield* Effect.orDie(writeRecord(record));
+        if (said.get(name) === text) return;
+        yield* fs.makeDirectory(folder, { recursive: true });
+        yield* fs.writeFileString(`${fileOf(name)}.new`, text);
+        yield* fs.rename(`${fileOf(name)}.new`, fileOf(name));
+        said.set(name, text);
+      }),
+    remove: (name: string) =>
+      Effect.gen(function* () {
+        said.delete(name);
+        yield* fs.remove(fileOf(name), { force: true });
+      }),
+  };
+});
+export type DesignRecords = Effect.Success<ReturnType<typeof makeDesignRecords>>;
+
+/** A file's ids as the ops module takes them. */
+export const idMapOf = (ids: ReadonlyArray<Id>): ReadonlyMap<number, Id> =>
+  new Map(ids.map((id, at) => [at, id] as const));
+export const idListOf = (ids: ReadonlyMap<number, Id>): ReadonlyArray<Id> =>
+  [...ids].toSorted(([a], [b]) => a - b).map(([, id]) => id);
