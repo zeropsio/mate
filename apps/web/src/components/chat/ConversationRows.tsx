@@ -38,7 +38,6 @@ import {
   RocketIcon,
   SendIcon,
   TerminalIcon,
-  TriangleAlertIcon,
   Undo2Icon,
   XIcon,
 } from "lucide-react";
@@ -67,7 +66,7 @@ import { Text } from "~/components/ui/text";
 import { Separator } from "~/components/ui/separator";
 import { CrewReport } from "../ask/CrewReport";
 import { FixAction } from "./FixAction";
-import { LineMark } from "./LineMark";
+import { LineMark, NoteMark } from "./LineMark";
 
 /** Who the conversation is with: a Mate's colour, or the neutral one for a thread without a Mate. */
 export interface ConversationSpeaker {
@@ -77,15 +76,6 @@ export interface ConversationSpeaker {
   readonly shape?: MateShapeId | undefined;
   /** A helper's own run (`HelperCard`): it works under the Mate, and wears no face of its own. */
   readonly helper?: boolean | undefined;
-}
-
-/** The mark of a line that says something went wrong, in the failed ink. */
-export function NoteMark() {
-  return (
-    <LineMark>
-      <TriangleAlertIcon className="text-status-failed-text" />
-    </LineMark>
-  );
 }
 
 /**

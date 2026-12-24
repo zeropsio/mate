@@ -274,20 +274,36 @@ export function TaskUpNext({
 /**
  * A chapter's heading, as every other line of the conversation stands: its mark in the faces'
  * column (where it came from), its title on the names' edge, and what is said of it right after
- * the title (where it stands), never stranded at the column's far end.
+ * the title (where it stands), never stranded at the column's far end. With no mark (a crew's piece,
+ * whose voices follow under it) the title stands alone on the text edge, whole on as many lines as
+ * it takes, and may open what it names.
  */
 export function ChapterHeading({
   mark,
   title,
+  onOpen,
   brief,
   children,
 }: {
-  readonly mark: ReactNode;
+  readonly mark?: ReactNode;
   readonly title: string;
+  readonly onOpen?: (() => void) | undefined;
   /** What was asked beyond the title, folded under the heading: its fold, right after the title. */
   readonly brief?: ChapterBrief | undefined;
   readonly children?: ReactNode;
 }) {
+  if (mark === undefined)
+    return (
+      <Text className={cn(TEXT_EDGE, "min-w-0 text-pretty")} render={<h3 />} variant="headline">
+        {onOpen === undefined ? (
+          title
+        ) : (
+          <InlineButton onClick={onOpen} tone="heading">
+            {title}
+          </InlineButton>
+        )}
+      </Text>
+    );
   return (
     <div className={cn(TEXT_EDGE, "group/task flex min-h-7 min-w-0 items-center gap-2")}>
       <LineMark>{mark}</LineMark>

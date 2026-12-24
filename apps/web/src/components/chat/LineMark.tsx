@@ -1,3 +1,4 @@
+import { TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 /**
@@ -15,5 +16,14 @@ export function LineMark({ children }: { readonly children: ReactNode }) {
     >
       {children}
     </span>
+  );
+}
+
+/** The mark of a line that says something went wrong, in the failed ink. */
+export function NoteMark() {
+  return (
+    <LineMark>
+      <TriangleAlertIcon className="text-status-failed-text" />
+    </LineMark>
   );
 }

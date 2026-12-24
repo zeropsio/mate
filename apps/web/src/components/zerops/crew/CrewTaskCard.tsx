@@ -45,14 +45,14 @@ import {
 import { createContext, use, type ComponentProps, type ReactNode } from "react";
 
 import ChatMarkdown from "../../ChatMarkdown";
-import { NoteMark } from "../../chat/ConversationRows";
 import type { CrewCard } from "../../chat/conversation.logic";
 import { FoldedWords } from "../../chat/FoldedWords";
-import { LineMark } from "../../chat/LineMark";
+import { LineMark, NoteMark } from "../../chat/LineMark";
 import { foldsLikeAMessage } from "../../chat/messageFold";
 import { TEXT_EDGE } from "../../chat/runTray";
 import { SpeakerTurn } from "../../chat/SpeakerTurn";
 import { cn } from "~/lib/utils";
+import { ChapterHeading } from "../MateTaskCard";
 import { MateFace } from "../primitives";
 import type { CrewToldNote } from "~/zerops/crew/crewTold";
 import { type CrewToldBy, type CrewToldHere, useCrewTold } from "~/zerops/crew/useCrewTold";
@@ -60,7 +60,6 @@ import { useOpenReview } from "~/zerops/review";
 import { countWords } from "@t3tools/shared/listWords";
 import { CrewEventLine, CrewSeamLine } from "./CrewSeamLine";
 import { useRecordedPerson } from "~/zerops/useZeropsMateOwners";
-import { InlineButton } from "~/components/ui/button";
 import { Text } from "~/components/ui/text";
 
 export interface CrewTimeline {
@@ -152,22 +151,11 @@ function PieceHeading({ card, environmentId }: Omit<CrewWrittenHere, "to">) {
   const { crew, piece } = useTold(card, environmentId);
   const openReview = useOpenReview();
   const { title, taskId } = piece;
-  return (
-    <Text className={cn(TEXT_EDGE, "min-w-0 text-pretty")} render={<h3 />} variant="headline">
-      {taskId === null || crew === null ? (
-        title
-      ) : (
-        <InlineButton
-          onClick={() =>
-            openReview({ kind: "crew-task", environmentId, crewId: crew.crewId, taskId })
-          }
-          tone="heading"
-        >
-          {title}
-        </InlineButton>
-      )}
-    </Text>
-  );
+  const open =
+    taskId === null || crew === null
+      ? undefined
+      : () => openReview({ kind: "crew-task", environmentId, crewId: crew.crewId, taskId });
+  return <ChapterHeading onOpen={open} title={title} />;
 }
 
 function ToldBody({ card, environmentId, to }: CrewWrittenHere) {
