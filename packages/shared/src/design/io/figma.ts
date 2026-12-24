@@ -56,11 +56,18 @@ function readCanvas(bytes: Uint8Array): Pick<FigmaDocument, "nodes" | "blobs"> {
     chunks.push(bytes.subarray(at, at + length));
     at += length;
   }
-  if (chunks.length < 2) throw new Error("That Figma file is cut short.");
-  const schema = readKiwiSchema(inflateSync(chunks[0]!));
-  const data = chunks[1]!;
-  const zstd = data[0] === 0x28 && data[1] === 0xb5 && data[2] === 0x2f && data[3] === 0xfd;
-  const message = readKiwiMessage(schema, "Message", zstd ? decompress(data) : inflateSync(data));
+  const cut = "That Figma file is cut short or damaged, so it could not be read.";
+  if (chunks.length < 2) throw new Error(cut);
+  let message: Record_;
+  try {
+    const schema = readKiwiSchema(inflateSync(chunks[0]!));
+    const data = chunks[1]!;
+    const zstd = data[0] === 0x28 && data[1] === 0xb5 && data[2] === 0x2f && data[3] === 0xfd;
+    message = readKiwiMessage(schema, "Message", zstd ? decompress(data) : inflateSync(data));
+  } catch {
+    // What a reader of compressed bytes says of a file cut short is no word for a person.
+    throw new Error(cut);
+  }
   const nodes = (message.nodeChanges ?? []) as ReadonlyArray<Record_>;
   const blobs = ((message.blobs ?? []) as ReadonlyArray<Record_>).map(
     (blob) => (blob.bytes as Uint8Array | undefined) ?? new Uint8Array(),

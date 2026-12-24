@@ -20,7 +20,12 @@ const isObject = (value: unknown): value is Json =>
 
 /** A pen.dev file as read: its JSON, checked only as far as an object with children. */
 export function readPenFile(text: string): Json {
-  const doc: unknown = JSON.parse(text);
+  let doc: unknown;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    throw new Error("That pen.dev file is cut short or damaged, so it could not be read.");
+  }
   if (!isObject(doc) || !Array.isArray(doc.children))
     throw new Error("That is not a pen.dev file.");
   return doc;
