@@ -91,7 +91,7 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(order(pageNow(FILE, start, [...both, undo]).text)).toEqual(["k26"]);
   });
 
-  // witness: packages/shared/src/design/ops.ts | present.set(op.id, false); → present.set(op.id, true);
+  // witness: packages/shared/src/design/ops.ts | present.set(id, false); → present.set(id, true);
   it("DSG-OPS-DELETE: A deleted element stays deleted against a change made on it, which is lost; the deletion taken back brings it back with its ids, and the change that waited on them finds its place again; breaks: an undone delete comes back as a new element that others' changes no longer find", () => {
     const del: Op = {
       op: "delete",
@@ -325,6 +325,24 @@ describe("a page put together of ops on its elements' ids", () => {
     const back = pageNow(FILE, grouped, [step("juno", 8, ...ops)]);
     expect(back.text).toBe(flat);
     expect([...back.ids.values()]).toEqual(["c:p0:0", "c:p0:2", "c:p0:3"]);
+  });
+
+  // witness: packages/shared/src/design/ops.ts | const declared = (name: string) => (name.startsWith("style:") ? name.slice(6) : null); → const declared = (name: string) => (name.startsWith("style:") ? null : null);
+  it("DSG-OPS-INLINEKEPT: A declaration changed in an inline style from outside goes back into that style, also on an element that has Tailwind classes, so the page diffed and put back is as written; breaks: a box's inline left and top become classes on every Mate", () => {
+    const copy = project(
+      page('<div class="absolute rounded" style="left: 100px; top: 40px">A0</div>'),
+    );
+    const moved = page('<div class="absolute rounded" style="left: 100px; top: 90px">A0</div>');
+    const ops = diffOps(copy, moved, { seat: "juno", clock: 4 });
+    expect(pageNow(FILE, copy, [step("juno", 4, ...ops)]).text).toBe(moved);
+  });
+
+  // witness: packages/shared/src/design/ops.ts |     if (b.children.length === 0 && a.text !== b.text && b.text !== null) →     if (b.children.length === 0 && a.children.length === 0 && a.text !== b.text && b.text !== null)
+  it("DSG-OPS-WORDSFORCHILDREN: Words written from outside where an element's elements stood are its words, and the elements go; put back on its copy it gives the page as written; breaks: a button's label typed over its slot is lost and the button has no words", () => {
+    const copy = project(page('<button class="px-4"><slot>{label}</slot></button>'));
+    const typed = page('<button class="px-4">buy6</button>');
+    const ops = diffOps(copy, typed, { seat: "juno", clock: 4 });
+    expect(pageNow(FILE, copy, [step("juno", 4, ...ops)]).text).toBe(typed);
   });
 
   // witness: packages/shared/src/design/ops.ts | if (nowIds.has(node) || !nowIds.has(parent)) continue; → continue;
@@ -585,6 +603,28 @@ describe("structure decided by the order", () => {
     ).toEqual({
       refused: [{ step: del, op: del.ops[0], by: { seat: "juno", clock: 4 } }],
     });
+  });
+
+  // witness: packages/shared/src/design/ops.ts |         if (id === "body" || (id !== op.id && !moving.has(id)) || fallen(id) !== null) continue; →         if (id === "body" || id !== op.id || fallen(id) !== null) continue;
+  it("DSG-OPS-DELETEUNSEEN: A deletion takes all its element held as its deleter saw it, also what another moved out of it unseen, and the mover is told; breaks: Ben deletes a heading with its subtitle, an agent's ungroup moved the subtitle out a moment before, and the subtitle stays", () => {
+    const out = step("juno", 4, {
+      op: "move",
+      id: h2,
+      parent: "body",
+      after: null,
+      from: { parent: card, after: null },
+    });
+    const del = step("mira", 5, {
+      op: "delete",
+      id: card,
+      was: '<div class="card">\n    <h2>Plans</h2>\n  </div>',
+      ids: [card, h2],
+      parent: "body",
+      after: null,
+    });
+    const now = pageNow(FILE, start, [out, del]);
+    expect(names(now.text)).toEqual(["body", "ul", "li"]);
+    expect(now.lost).toEqual([out.ops[0]]);
   });
 
   // witness: packages/shared/src/design/ops.ts | return recent(PIECES, `${String(head.length)}:${text}`, () => { → return recent(PIECES, text, () => {

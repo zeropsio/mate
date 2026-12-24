@@ -11,6 +11,7 @@ import type { DesignOp } from "@t3tools/contracts";
 import {
   applyEdit,
   blockOf,
+  editDeclarations,
   readDeclarations,
   startTagSplices,
   stylePatch,
@@ -621,6 +622,22 @@ function writeAttributes(el: El, patch: ReadonlyMap<string, string | null>): boo
   return true;
 }
 
+/** One inline declaration, `style:<property>`: the style attribute's own property. */
+const declared = (name: string) => (name.startsWith("style:") ? name.slice(6) : null);
+/** An attribute's value, or one inline declaration's. */
+const attributeValue = (el: El, name: string): string | null => {
+  const property = declared(name);
+  if (property === null) return el.attributes.get(name) ?? null;
+  return readDeclarations(el.attributes.get("style") ?? "").get(property) ?? null;
+};
+/** The attributes an attr op writes: itself, or for one inline declaration the style attribute. */
+const attributePatch = (el: El, name: string, value: string | null) => {
+  const property = declared(name);
+  if (property === null) return new Map([[name, value]]);
+  const style = editDeclarations(el.attributes.get("style") ?? "", { [property]: value });
+  return new Map([["style", style.replace(/[\s;]/gu, "") === "" ? null : style]]);
+};
+
 /** A class list with one name there or not. */
 const classesWith = (list: string, name: string, there: boolean): string | null => {
   const names = list.split(/\s+/u).filter((one) => one !== "" && one !== name);
@@ -1036,9 +1053,13 @@ function foldPage(
       placeOf.set(op.id, { parent: op.parent, after: op.after, stamp: one.stamp });
       putBy.set(op.id, op);
     } else if (op.op === "delete") {
-      if (op.id === "body" || fallen(op.id) !== null) continue;
-      present.set(op.id, false);
-      deleter.set(op.id, one);
+      // It goes with all it held as its deleter saw it, also what another moved out unseen: a
+      // deletion stands against a change, whichever came first.
+      for (const id of [op.id, ...op.ids]) {
+        if (id === "body" || (id !== op.id && !moving.has(id)) || fallen(id) !== null) continue;
+        present.set(id, false);
+        deleter.set(id, one);
+      }
     } else {
       const missing = fallen(op.id) ?? fallen(op.parent);
       if (missing !== null || within(op.parent, op.id)) {
@@ -1225,7 +1246,7 @@ function foldPage(
       case "class":
         return (el.attributes.get("class") ?? "").split(/\s+/u).includes(op.name) === op.to;
       case "attr":
-        return (el.attributes.get(op.name) ?? null) === op.to;
+        return attributeValue(el, op.name) === op.to;
       case "text": {
         // Its words, the elements it holds left out (they stay when words are set).
         const words = el.kids.filter((kid) => typeof kid === "string").join("");
@@ -1271,7 +1292,7 @@ function foldPage(
           );
           break;
         case "attr":
-          done = writeAttributes(el, new Map([[op.name, back ? op.from : op.to]]));
+          done = writeAttributes(el, attributePatch(el, op.name, back ? op.from : op.to));
           break;
         case "text":
           done = writeText(el, back ? op.from : op.to);
@@ -1851,14 +1872,15 @@ export function diffOps(
         ];
         for (const prop of new Set([...was.keys(), ...now.keys()])) {
           const [x, y] = [was.get(prop) ?? null, now.get(prop) ?? null];
-          if (x !== y) ops.push({ op: "style", id, prop, to: y, from: x });
+          if (x !== y) ops.push({ op: "attr", id, name: `style:${prop}`, to: y, from: x });
         }
         continue;
       }
       const [x, y] = [a.attributes.get(name) ?? null, b.attributes.get(name) ?? null];
       if (x !== y) ops.push({ op: "attr", id, name, to: y, from: x });
     }
-    if (b.children.length === 0 && a.children.length === 0 && a.text !== b.text && b.text !== null)
+    // Its words, also where they took the place of what it held (deleted by their own ops).
+    if (b.children.length === 0 && a.text !== b.text && b.text !== null)
       ops.push({ op: "text", id, to: b.text, from: a.text ?? "" });
   }
   return [...ops, ...deletes];
