@@ -69,10 +69,11 @@ const joined = (file: string) => {
 const gone = (file: string): DesignMet => ({ file, of: "all", label: "", removal: true });
 
 /**
- * One step carried onto a file as it stands. Where both changed one value, the newer stands:
- * the step's unless `newer` says the file's is. Where somebody took away what the step changed,
- * that stands and the step's thing is `lost`. `made`: the step made a file where somebody else
- * made one by that name meanwhile.
+ * One step carried onto a file as it stands. Where both changed one value, the later stands:
+ * the step's unless `newer` says the file's is. A deletion stands against any change, whichever
+ * came first: where somebody took away what the step changed, that stays away and the step's
+ * thing is `lost`; what the step took away goes, whatever was changed on it. `made`: the step
+ * made a file where somebody else made one by that name meanwhile.
  */
 export function carry(
   file: string,
@@ -88,18 +89,24 @@ export function carry(
   if (now === after) return { text: now, lost: [] };
   if (now === before) return { text: after, lost: [] };
   if (before === null) return { text: now, lost: [], made: true };
-  // Taken away here, changed since by somebody: their work stands.
-  if (after === null) return { text: now, lost: [] };
+  if (after === null) return { text: null, lost: [] };
   if (now === null) return { text: null, lost: [gone(file)] };
-  if (!joined(file)) return { text: after, lost: [] };
+  if (!joined(file)) return { text: newer === "step" ? after : now, lost: [] };
+  // The later text second, its value standing; what the second took away goes all the same.
   const put =
-    newer === "step" ? joinFile(file, before, now, after) : joinFile(file, before, after, now);
+    newer === "step"
+      ? joinFile(file, before, now, after, "stand")
+      : joinFile(file, before, after, now, "stand");
   if (put === null) return { text: now, lost: [gone(file)] };
   const removed = put.met.filter(({ removal }) => removal);
   if (removed.length === 0) return { text: put.text, lost: [] };
-  // What somebody took away stays away; the rest of the step goes on.
-  const kept = joinFile(file, before, after, now, "stand");
-  return { text: kept?.text ?? now, lost: removed };
+  // The first took away what the second changed. Their deletion stays, and the step's thing is
+  // lost; the step's own deletion goes on.
+  if (newer === "step") {
+    const kept = joinFile(file, before, after, now, "stand");
+    return { text: kept?.text ?? now, lost: removed };
+  }
+  return { text: joinFile(file, before, now, after, "stand")?.text ?? now, lost: [] };
 }
 
 /** One step taken back out of a file as it stands, as undo does: what came since stays. */

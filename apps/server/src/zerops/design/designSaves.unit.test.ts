@@ -119,4 +119,45 @@ describe("a design's save, put together of the project and the steps not saved y
     assert.strictEqual(put.see.get(HOME), changed);
     assert.strictEqual(put.mine.size, 0);
   });
+
+  // witness: apps/server/src/zerops/design/designSaves.ts | if (after === null) return { text: null, lost: [] }; → if (after === null) return { text: now, lost: [] };
+  it("DG-SAVEDELETE: A page deleted after seeing a colleague's unsaved change to it stays deleted for everyone, whichever saves first, and the colleague whose change went with it is told; breaks: a deleted page comes back and nobody is told", () => {
+    const PLANS = "plans.html";
+    const plans = page(10, "p1", "p2");
+    const recoloured = plans.replace('data-name="p1"', 'data-name="p1" style="color: red"');
+    const home = page(20, "h3");
+    const recolour = step(plans, recoloured, 1, "juno");
+    const deletePage: Step = { before: recoloured, after: null, clock: 2, seat: "mira" };
+    const deleteH3 = step(home, page(20), 3, "juno");
+    const project = new Map([
+      [PLANS, plans],
+      [HOME, home],
+    ]);
+    const mira = designNow({
+      project,
+      holds: new Map(),
+      mine: new Map([[PLANS, [deletePage]]]),
+      theirs: new Map([
+        [PLANS, [recolour]],
+        [HOME, [deleteH3]],
+      ]),
+    });
+    assert.isFalse(mira.save.has(PLANS));
+    assert.isFalse(mira.see.has(PLANS));
+    const juno = designNow({
+      project: mira.save,
+      holds: new Map([["mira", new Map([[PLANS, 2]])]]),
+      mine: new Map([
+        [PLANS, [recolour]],
+        [HOME, [deleteH3]],
+      ]),
+      theirs: new Map([[PLANS, [deletePage]]]),
+    });
+    assert.isFalse(juno.save.has(PLANS));
+    assert.strictEqual(juno.save.get(HOME), page(20));
+    assert.deepStrictEqual(
+      juno.lost.map(({ file, removal }) => [file, removal]),
+      [[PLANS, true]],
+    );
+  });
 });
