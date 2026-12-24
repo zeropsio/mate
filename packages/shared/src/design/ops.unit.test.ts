@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { designOps, diffOps, fileNow, idsOf, pageNow, type Op, type OpStep } from "./ops.ts";
+import {
+  designOps,
+  diffOps,
+  fileNow,
+  fileOps,
+  idsOf,
+  pageNow,
+  undoOf,
+  type Op,
+  type OpStep,
+} from "./ops.ts";
 
 const FILE = "home.html";
 const page = (...lines: ReadonlyArray<string>) =>
@@ -20,6 +30,8 @@ describe("a page put together of ops on its elements' ids", () => {
   const move = (seat: string, clock: number, to: string, from: string): OpStep =>
     step(seat, clock, { op: "attr", id: h3, name: "style", to, from });
 
+  // witness: packages/shared/src/design/ops.ts | values.set(key, one.live ? { ...known, last: one } : known); → values.set(key, { ...known, last: one });
+
   it("OPS-UNDOWITHOUT: An undo sets each value back to what stands without its step: the latest other op on it, whoever made it, else what stood before; breaks: Ben's undo of his move puts Ana's move, made at the same time, back to the start", () => {
     const ana = move("juno", 2, "top: 469px", "top: 200px");
     const ben = move("mira", 2, "top: 300px", "top: 200px");
@@ -30,6 +42,8 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(tops(pageNow(FILE, start, [ana, alone]).text)).toEqual([200]);
   });
 
+  // witness: packages/shared/src/design/ops.ts | if (op.op !== "undo" || cancelled(step, at)) return; → if (op.op !== "undo") return;
+
   it("OPS-REDO: Redo is an undo of the undo: the step stands again, and undoing the redo takes it back again; breaks: a redone move stays taken back because the first undo still counts", () => {
     const ana = move("juno", 2, "top: 469px", "top: 200px");
     const undo = step("juno", 3, { op: "undo", of: { seat: "juno", clock: 2 } });
@@ -39,6 +53,8 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(tops(pageNow(FILE, start, [again, ana, undo, redo]).text)).toEqual([200]);
   });
 
+  // witness: packages/shared/src/design/ops.ts | const later = (a: Stamp, b: Stamp) => a.clock > b.clock || (a.clock === b.clock && a.seat > b.seat); → const later = (a: Stamp, b: Stamp) => a.clock > b.clock || (a.clock === b.clock && a.seat < b.seat);
+
   it("OPS-PERVALUE: The order decides each value by its own op, equal counters by the seat, whatever the file already holds; breaks: a later colour gives way because the other's save also holds a later size", () => {
     const ana = move("juno", 2, "top: 469px", "top: 200px");
     const ben = move("mira", 2, "top: 300px", "top: 200px");
@@ -47,6 +63,8 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(tops(pageNow(FILE, saved, [ana, ben]).text)).toEqual([300]);
     expect(tops(pageNow(FILE, start, [ben, ana]).text)).toEqual([300]);
   });
+
+  // witness: packages/shared/src/design/ops.ts | while (index < kids.length && later(stampOfEl(kids[index]!), at.stamp)) index++; → while (index < kids.length && later(at.stamp, stampOfEl(kids[index]!))) index++;
 
   it("OPS-UNDOADDED: Undoing an addition takes away exactly what that step added, never another's put beside it at the same moment; two put after one neighbour stand in the same order on every base; breaks: my undo takes away a colleague's shape", () => {
     const k13: Op = {
@@ -77,6 +95,8 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(order(pageNow(FILE, start, [...both, undo]).text)).toEqual(["k26"]);
   });
 
+  // witness: packages/shared/src/design/ops.ts | present.set(op.id, false); → present.set(op.id, true);
+
   it("OPS-DELETE: A deleted element stays deleted against a change made on it, which is lost; the deletion taken back brings it back with its ids, and the change that waited on them finds its place again; breaks: an undone delete comes back as a new element that others' changes no longer find", () => {
     const del: Op = {
       op: "delete",
@@ -98,6 +118,8 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(tops(back.text)).toEqual([469]);
     expect([...back.ids.values()]).toContain(h3);
   });
+
+  // witness: packages/shared/src/design/ops.ts | behind.has(step.file) || → false ||
 
   it("OPS-WAITS: My step with an op on an element another seat made in a step the project does not hold waits whole, with every later step of mine in that file, and still shows; once their save holds it, mine goes; if theirs is taken out unsaved, my op is lost and told; breaks: a save counts a later step of mine as held while an earlier one still waits, and it is never saved", () => {
     const k11: Op = {
@@ -178,6 +200,8 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(dropped.ready.map(({ clock }) => clock)).toEqual([5]);
   });
 
+  // witness: packages/shared/src/design/ops.ts | .filter((one) => one.live && !life(one.op) && one.op.op !== "undo" && beforeIn(lived, one)) → .filter((one) => one.live && !life(one.op) && one.op.op !== "undo" && beforeIn(one, lived))
+
   it("OPS-FILES: A page made, taken back, dropped against a change on it, a theme token and a place in design.json each go by the same order, the latest standing per value; breaks: a page deleted under a colleague's change comes back, or two people's places of two screens overwrite each other", () => {
     const S6 = "s6.html";
     const make: OpStep = {
@@ -236,6 +260,8 @@ describe("a page put together of ops on its elements' ids", () => {
     });
   });
 
+  // witness: packages/shared/src/design/ops.ts | if (!nowIds.has(parent)) continue; → continue;
+
   it("OPS-OUTSIDE: A page written anew from an old copy is diffed once against that copy: what it changed goes on, what a person drew since stands; diffed and put back on its own copy it gives the page as written; breaks: an agent's rewrite takes away what a person drew meanwhile", () => {
     const copy = project(page("<h1>Guestbook</h1>", '<p class="text-sm">Come</p>'));
     const written = page(
@@ -261,5 +287,192 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(both).toContain("<div>Card</div>");
     expect(both).toContain("Our guestbook");
     expect(both).toContain("New line");
+  });
+});
+
+describe("structure decided by the order", () => {
+  // A card holding a heading, and a list beside it.
+  const start = project(
+    page('<div class="card">', "  <h2>Plans</h2>", "</div>", "<ul>", "  <li>One</li>", "</ul>"),
+  );
+  const [card, h2, ul, li] = ["c:p0:0", "c:p0:1", "c:p0:2", "c:p0:3"];
+  const names = (text: string) => [...text.matchAll(/<(\w+)/gu)].map((m) => m[1]).slice(1);
+
+  // witness: packages/shared/src/design/ops.ts | if (missing !== null || within(op.parent, op.id)) { → if (missing !== null) {
+
+  it("OPS-MOVECYCLE: Two people moving a parent into its own child at once lose nothing and make no loop: the later move is lost and both stand; breaks: the card and the list vanish, or the fold never ends", () => {
+    const ana = step("juno", 4, {
+      op: "move",
+      id: card,
+      parent: ul,
+      after: li,
+      from: { parent: "body", after: null },
+    });
+    const ben = step("mira", 4, {
+      op: "move",
+      id: ul,
+      parent: card,
+      after: h2,
+      from: { parent: "body", after: card },
+    });
+    const both = pageNow(FILE, start, [ana, ben]);
+    expect(names(both.text)).toEqual(["body", "ul", "li", "div", "h2"]);
+    expect(both.lost).toEqual([ben.ops[0]]);
+  });
+
+  // witness: packages/shared/src/design/ops.ts | const missing = fallen(op.id) ?? fallen(op.parent); → const missing = fallen(op.id);
+
+  it("OPS-MOVEINTODELETED: A move into something deleted is lost and the element stays where it stood, whichever was heard first; breaks: the moved element vanishes with the deleted one", () => {
+    const del = step("juno", 5, {
+      op: "delete",
+      id: card,
+      was: '<div class="card">\n    <h2>Plans</h2>\n  </div>',
+      ids: [card, h2],
+      parent: "body",
+      after: null,
+    });
+    const into = step("mira", 6, {
+      op: "move",
+      id: ul,
+      parent: card,
+      after: h2,
+      from: { parent: "body", after: card },
+    });
+    for (const steps of [
+      [del, into],
+      [into, del],
+    ]) {
+      const now = pageNow(FILE, start, steps);
+      expect(names(now.text)).toEqual(["body", "ul", "li"]);
+      expect(now.lost).toEqual([into.ops[0]]);
+    }
+  });
+
+  // witness: packages/shared/src/design/ops.ts | return gone === null ? null : { block: gone.was, ids: gone.ids }; → return null;
+
+  it("OPS-BASE: A page put together from a base that already holds some of the steps is the page put together from none, also for an element moved out of a piece before the piece was deleted; breaks: a Mate that read a save shows the moved list gone", () => {
+    const out = step("mira", 3, {
+      op: "move",
+      id: li,
+      parent: "body",
+      after: null,
+      from: { parent: ul, after: null },
+    });
+    const del = step("juno", 5, {
+      op: "delete",
+      id: ul,
+      was: "<ul>\n    <li>One</li>\n  </ul>",
+      ids: [ul, li],
+      parent: "body",
+      after: card,
+    });
+    const whole = pageNow(FILE, start, [out, del]);
+    expect(names(whole.text)).toEqual(["body", "li", "div", "h2"]);
+    // A save that holds the deletion alone, then the move heard late.
+    const saved = pageNow(FILE, start, [del]);
+    const late = pageNow(FILE, { text: saved.text, ids: saved.ids }, [out, del], {
+      gone: saved.gone,
+    });
+    expect(late.text).toBe(whole.text);
+    // Heard in any order.
+    expect(pageNow(FILE, start, [del, out]).text).toBe(whole.text);
+  });
+
+  // witness: packages/shared/src/design/ops.ts | return recent(PIECES, `${String(head.length)}:${text}`, () => { → return recent(PIECES, text, () => {
+
+  it("OPS-PIECEINPIECE: An element moved inside the piece that made it is laid once; breaks: the piece stands twice, once inside itself", () => {
+    const made = step("juno", 2, {
+      op: "insert",
+      id: "s:juno:2:0",
+      parent: "body",
+      after: null,
+      html: '<div class="k6"><span>k6</span></div>',
+    });
+    const again = step("juno", 3, {
+      op: "move",
+      id: "s:juno:2:1",
+      parent: "s:juno:2:0",
+      after: null,
+      from: { parent: "s:juno:2:0", after: null },
+    });
+    expect(pageNow(FILE, start, [made, again]).text.match(/k6/gu)).toHaveLength(2);
+  });
+
+  // witness: packages/shared/src/design/ops.ts | one.stamp.seat !== step.seat && → false &&
+
+  it("OPS-UNDOOF: An undo keeps an addition somebody changed inside since and says so, says what was deleted since, and is refused when nothing of it can be done; breaks: my undo takes away the card a colleague is writing in", () => {
+    const made = step(
+      "juno",
+      2,
+      { op: "insert", id: "s:juno:2:0", parent: "body", after: null, html: "<div>Card</div>" },
+      { op: "attr", id: li, name: "title", to: "x", from: null },
+    );
+    const inside = step("mira", 3, {
+      op: "text",
+      id: "s:juno:2:0",
+      to: "Ben's card",
+      from: "Card",
+    });
+    const steps = [made, inside];
+    const now = pageNow(FILE, start, steps);
+    const undo = undoOf(made, { steps, ids: now.ids }, 4);
+    expect("step" in undo && undo.step.ops).toEqual([
+      { op: "undo", of: { seat: "juno", clock: 2 }, keep: [0] },
+    ]);
+    expect("step" in undo && undo.told.map(({ by }) => by)).toEqual([{ seat: "mira", clock: 3 }]);
+    const titled = step("juno", 5, { op: "attr", id: li, name: "title", to: "y", from: null });
+    const gone = step("mira", 6, {
+      op: "delete",
+      id: ul,
+      was: "<ul>\n    <li>One</li>\n  </ul>",
+      ids: [ul, li],
+      parent: "body",
+      after: card,
+    });
+    const after = pageNow(FILE, start, [titled, gone]);
+    expect(undoOf(titled, { steps: [titled, gone], ids: after.ids }, 7)).toEqual({
+      refused: [{ step: titled, op: titled.ops[0], by: { seat: "mira", clock: 6 } }],
+    });
+  });
+
+  // witness: packages/shared/src/design/ops.ts | if (typeof kid !== "string") return kid; → if (typeof kid !== "string") return "";
+
+  it("OPS-WORDS: Words set on an element keep the elements it holds, so a deletion taken back inside it and the words both stand; breaks: setting a heading's words takes away the badge brought back inside it", () => {
+    const start2 = project(page("<h3>Hi <span>new</span></h3>"));
+    const del = step("juno", 2, {
+      op: "delete",
+      id: "c:p0:1",
+      was: "<span>new</span>",
+      ids: ["c:p0:1"],
+      parent: "c:p0:0",
+      after: null,
+    });
+    const words = step("mira", 3, { op: "text", id: "c:p0:0", to: "Hello", from: "Hi" });
+    const back = step("juno", 4, { op: "undo", of: { seat: "juno", clock: 2 } });
+    const text = pageNow(FILE, start2, [del, words, back]).text;
+    expect(text).toContain("Hello");
+    expect(text).toContain("<span>new</span>");
+  });
+
+  // witness: packages/shared/src/design/ops.ts | first.op.ids === undefined → true
+
+  it("OPS-DROPBACK: A dropped page taken back comes back with its ids, so a change made before the drop is neither doubled nor lost; breaks: the page comes back with a card twice", () => {
+    const text = page("<p>One</p>");
+    const insert = step("juno", 1, {
+      op: "insert",
+      id: "s:juno:1:0",
+      parent: "body",
+      after: null,
+      html: "<div>Card</div>",
+    });
+    const saved = pageNow(FILE, project(text), [insert]);
+    const [drop] = fileOps(FILE, { text: saved.text, ids: saved.ids }, null, {
+      seat: "mira",
+      clock: 2,
+    });
+    const dropped = step("mira", 2, drop!);
+    const back = step("mira", 3, { op: "undo", of: { seat: "mira", clock: 2 } });
+    const now = fileNow(FILE, null, [insert, dropped, back]).file!.text;
+    expect(now.match(/Card/gu)).toHaveLength(1);
   });
 });
