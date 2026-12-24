@@ -13,6 +13,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -675,18 +676,64 @@ export interface NumberPropProps {
   readonly mixed?: boolean;
 }
 
-/** How far left of the panel a colour's picker reaches: its width, its offset and a margin. */
-const PICKER_BESIDE = 240 + 2 * 12 + 12;
+/** The room between a popover opened beside the panel and the panel, and a margin past it. */
+const BESIDE_ROOM = 12 + 12;
+
+/** Where a popover of the panel opens: its own props for `PopoverPopup`. */
+type BesidePlace = Pick<
+  Parameters<typeof PopoverPopup>[0],
+  "anchor" | "align" | "side" | "sideOffset" | "collisionAvoidance"
+>;
+
+const BESIDE: BesidePlace = { align: "end", side: "left", sideOffset: 12 };
 
 /**
- * The panel a colour's picker opens over when, opened beside it, it would lie on the thing it
- * paints (`seen`, in the window); null where it stands clear beside it.
+ * Where a popover of the panel `width` wide opens so that it never lies on the thing it changes
+ * (1.13, 2/20): beside the panel, as a design tool's; where that would cover the chosen things,
+ * over the panel under its row when it fits there, else beside the things themselves, on their
+ * left. `seat` is what opens it, in the panel; `opened` is called as it opens: it reads where the
+ * chosen things stand then.
  */
-function coveredBeside(seat: Element | null, seen: DOMRect | null): Element | null {
-  const panel = seat?.closest('[aria-label="Properties"]') ?? null;
-  if (!panel || !seen) return null;
-  const box = panel.getBoundingClientRect();
-  return seen.right > box.left - PICKER_BESIDE && seen.left < box.left ? panel : null;
+export function useClearOfChosen(
+  hands: InspectorHands,
+  width: number,
+  seat: RefObject<Element | null>,
+) {
+  const [place, setPlace] = useState<BesidePlace>(BESIDE);
+  const opened = () => {
+    const panel = seat.current?.closest('[aria-label="Properties"]') ?? null;
+    const seen = hands.seenAt?.() ?? null;
+    const box = panel?.getBoundingClientRect();
+    if (!panel || !seen || !box) return setPlace(BESIDE);
+    const covered = seen.right > box.left - width - BESIDE_ROOM && seen.left < box.left;
+    if (!covered) return setPlace(BESIDE);
+    // Its own padding may stand over the panel's margin.
+    if (width <= box.width + BESIDE_ROOM) {
+      return setPlace({
+        // Under its row, across the panel: the thing stays in sight.
+        anchor: {
+          getBoundingClientRect: () => {
+            const now = panel.getBoundingClientRect();
+            const row = seat.current?.getBoundingClientRect();
+            return new DOMRect(now.left, row?.bottom ?? now.top, now.width, 0);
+          },
+        },
+        align: "center",
+        side: "bottom",
+        sideOffset: 8,
+        // Pushed up over the row where below has no room; never back out beside.
+        collisionAvoidance: { side: "shift", align: "shift", fallbackAxisSide: "none" },
+      });
+    }
+    return setPlace({
+      anchor: { getBoundingClientRect: () => seen },
+      align: "center",
+      side: "left",
+      sideOffset: 12,
+      collisionAvoidance: { side: "none", align: "shift", fallbackAxisSide: "none" },
+    });
+  };
+  return { opened, place };
 }
 
 /** A number of the selection, Mixed where it differs, scrubbed with a preview, or a variable. */
@@ -810,8 +857,7 @@ export function ColorProp({
   const inSheet = use(InspectorInSheet);
   const seat = useRef<HTMLSpanElement>(null);
   const [sheet, setSheet] = useState<Element | null>(null);
-  // Beside the panel it would lie on what it paints: it opens over the panel instead (1.13).
-  const [over, setOver] = useState<Element | null>(null);
+  const clear = useClearOfChosen(hands, 240 + 2 * 12, seat);
   // The variable it followed when the picker opened: changed off it, the colour may go to
   // every use of that variable instead of this one alone.
   const [followed, setFollowed] = useState<string | null>(null);
@@ -835,7 +881,7 @@ export function ColorProp({
       <Popover
         onOpenChange={(next) => {
           if (next && inSheet) setSheet(seat.current?.closest("[role=region]") ?? null);
-          if (next && !inSheet) setOver(coveredBeside(seat.current, hands.seenAt?.() ?? null));
+          if (next && !inSheet) clear.opened();
           setOpen(next);
           if (next) setFollowed(variable);
           if (!next) hands.preview(null);
@@ -867,23 +913,7 @@ export function ColorProp({
                   bottom: 8 + (Number.parseFloat(getComputedStyle(sheet).scrollPaddingBottom) || 0),
                 },
               }
-            : over !== null
-              ? {
-                  // Under the colour's row, across the panel: the thing stays in sight.
-                  anchor: {
-                    getBoundingClientRect: () => {
-                      const panel = over.getBoundingClientRect();
-                      const row = seat.current?.getBoundingClientRect();
-                      return new DOMRect(panel.left, row?.bottom ?? panel.top, panel.width, 0);
-                    },
-                  },
-                  align: "center",
-                  side: "bottom",
-                  sideOffset: 8,
-                  // Pushed up over the row where below has no room; never back out beside.
-                  collisionAvoidance: { side: "shift", align: "shift", fallbackAxisSide: "none" },
-                }
-              : { align: "end", side: "left", sideOffset: 12 })}
+            : clear.place)}
         >
           <ColorPicker
             onValueChange={(next) => hands.preview(set(next))}

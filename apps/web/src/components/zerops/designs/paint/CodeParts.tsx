@@ -273,6 +273,9 @@ function valuesFor(text: string, tokens: ReadonlyArray<DesignToken>): Record<str
  * Every shader of the gallery by feel, each a live tile drawn in the design's own colours: still
  * until the pointer rests on it. A press picks it.
  */
+/** How wide the gallery stands, with its popover's padding: where it opens keeps clear of it. */
+export const SHADER_GALLERY_WIDTH = 436 + 2 * 12;
+
 export function ShaderGallery({
   tokens,
   current,

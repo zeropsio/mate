@@ -26,7 +26,7 @@ import {
   SparklesIcon,
   UploadIcon,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { ColorPicker, ColorSwatch } from "~/components/ui/color-picker";
@@ -69,10 +69,11 @@ import {
   PlainValue,
   InspectorSection,
   SwitchRow,
+  useClearOfChosen,
   type InspectorHands,
 } from "../inspector/InspectorParts";
 import { newPictureEdits, wordsOfPicture } from "../pictures/pictures.logic";
-import { CodeInputs, ShaderGallery } from "./CodeParts";
+import { CodeInputs, SHADER_GALLERY_WIDTH, ShaderGallery } from "./CodeParts";
 import { FillHandles } from "./FillHandles";
 import { PictureCrop } from "./PictureCrop";
 import {
@@ -199,6 +200,8 @@ const codeAttributes = (inputs: ReadonlyArray<CodeInput>) =>
 export function PaintFill({ hands }: { readonly hands: InspectorHands }) {
   const design = usePaint();
   const { elements, mayEdit } = hands;
+  const shaderSeat = useRef<HTMLButtonElement>(null);
+  const shaderClear = useClearOfChosen(hands, SHADER_GALLERY_WIDTH, shaderSeat);
   const ids = elements.map((element) => element.node.id);
   const shaderFile = sharedOf(
     elements,
@@ -295,9 +298,10 @@ export function PaintFill({ hands }: { readonly hands: InspectorHands }) {
             <>
               <InspectorRow>
                 <FieldBar>
-                  <Popover>
+                  <Popover onOpenChange={(open) => open && shaderClear.opened()}>
                     <PopoverTrigger
                       disabled={!mayEdit}
+                      ref={shaderSeat}
                       render={<FieldBarPress aria-label="Shader" />}
                     >
                       <SparklesIcon />
@@ -305,7 +309,7 @@ export function PaintFill({ hands }: { readonly hands: InspectorHands }) {
                         {shader?.head.name ?? `${shaderFile} is missing`}
                       </span>
                     </PopoverTrigger>
-                    <PopoverPopup align="end" side="left" sideOffset={12}>
+                    <PopoverPopup {...shaderClear.place}>
                       <ShaderGallery
                         current={
                           SHADER_GALLERY.find((each) => galleryFile(each.id) === shaderFile)?.id ??
@@ -446,6 +450,8 @@ function FillLayers({
 }) {
   const { elements, mayEdit } = hands;
   const [galleryOpen, setGalleryOpen] = useState(false);
+  const gallerySeat = useRef<HTMLSpanElement>(null);
+  const galleryClear = useClearOfChosen(hands, SHADER_GALLERY_WIDTH, gallerySeat);
   const canUpload = usePaint().upload !== null;
   const upload = useUpload();
   const [active, setActive] = useState<number | null>(null);
@@ -571,7 +577,13 @@ function FillLayers({
                 </MenuSubPopup>
               </MenuSub>
               <MenuSeparator />
-              <MenuItem disabled={hasShader} onClick={() => setGalleryOpen(true)}>
+              <MenuItem
+                disabled={hasShader}
+                onClick={() => {
+                  galleryClear.opened();
+                  setGalleryOpen(true);
+                }}
+              >
                 Shader…
               </MenuItem>
               <MenuSub>
@@ -599,8 +611,11 @@ function FillLayers({
       title="Fill"
     >
       <Popover onOpenChange={setGalleryOpen} open={galleryOpen}>
-        <PopoverTrigger nativeButton={false} render={<span className="sr-only" />} />
-        <PopoverPopup align="end" side="left" sideOffset={12}>
+        <PopoverTrigger
+          nativeButton={false}
+          render={<span className="sr-only" ref={gallerySeat} />}
+        />
+        <PopoverPopup {...galleryClear.place}>
           <ShaderGallery
             current={null}
             onPick={(picked) => {
@@ -726,6 +741,8 @@ function FillRow({
   readonly onSet: (layers: ReadonlyArray<FillLayer>, final?: boolean) => void;
 }) {
   const held = !hands.mayEdit;
+  const layerSeat = useRef<HTMLButtonElement>(null);
+  const layerClear = useClearOfChosen(hands, 240 + 2 * 12, layerSeat);
   const replace = (next: FillLayer, final = true) =>
     onSet(
       layers.map((each, at) => (at === index ? next : each)),
@@ -768,18 +785,21 @@ function FillRow({
         <Popover
           onOpenChange={(open) => {
             // Its handles stay on the element once its editor closes: a press on one closes it.
-            if (open) onActivate();
-            else hands.preview(null);
+            if (open) {
+              layerClear.opened();
+              onActivate();
+            } else hands.preview(null);
           }}
         >
           <PopoverTrigger
             disabled={held || layer.fill.kind === "other"}
+            ref={layerSeat}
             render={<FieldBarPress aria-label={label} />}
           >
             <ColorSwatch value={drawnColors(fillSwatch(layer.fill), hands.tokens)} />
             <span className="truncate">{describe(layer.fill)}</span>
           </PopoverTrigger>
-          <PopoverPopup align="end" side="left" sideOffset={12}>
+          <PopoverPopup {...layerClear.place}>
             <FillEditor
               assets={assets}
               fill={layer.fill}
