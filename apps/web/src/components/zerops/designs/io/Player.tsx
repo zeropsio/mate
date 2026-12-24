@@ -485,6 +485,7 @@ function PlayerView({
       role="dialog"
       tabIndex={-1}
     >
+      <TabRound edge="start" root={root} />
       <div
         className={cn("relative min-w-0 flex-1", actual ? "overflow-auto" : "overflow-hidden")}
         ref={stage}
@@ -580,7 +581,38 @@ function PlayerView({
           slide={base}
         />
       ) : null}
+      <TabRound edge="end" root={root} />
     </div>
+  );
+}
+
+/** What Tab stops at inside the player, a played page's frame among them. */
+const TABBABLE =
+  'button:not([disabled]), a[href], input:not([disabled]), select, textarea, iframe, [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Tab goes round inside the player: past its last press it comes to its first, before its first to
+ * its last, and never into the design behind it. A stop at each end that hands the focus on.
+ */
+function TabRound({
+  edge,
+  root,
+}: {
+  readonly edge: "start" | "end";
+  readonly root: { readonly current: HTMLDivElement | null };
+}) {
+  return (
+    <span
+      aria-hidden
+      data-tab-round=""
+      onFocus={() => {
+        const stops = [...(root.current?.querySelectorAll<HTMLElement>(TABBABLE) ?? [])].filter(
+          (each) => each.dataset.tabRound === undefined && each.checkVisibility(),
+        );
+        (edge === "end" ? stops[0] : stops.at(-1))?.focus();
+      }}
+      tabIndex={0}
+    />
   );
 }
 
