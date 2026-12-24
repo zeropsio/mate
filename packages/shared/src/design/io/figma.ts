@@ -1796,7 +1796,9 @@ export function figmaToDesign(
             node.stackCounterSizing === "RESIZE_TO_FIT_WITH_IMPLICIT_SIZE";
     const hugsHeight =
       type === "TEXT"
-        ? node.textAutoResize !== "NONE" && node.textAutoResize !== "TRUNCATE"
+        ? (node.textAutoResize !== "NONE" && node.textAutoResize !== "TRUNCATE") ||
+          // Cut after its lines, it stands as tall as they are: a taller box shows the next one.
+          (node.textTruncation === "ENDING" && num(node.maxLines) > 0)
         : node.stackMode === "VERTICAL"
           ? node.stackPrimarySizing === "RESIZE_TO_FIT_WITH_IMPLICIT_SIZE" ||
             node.stackPrimarySizing === "RESIZE_TO_FIT"
@@ -1849,7 +1851,15 @@ export function figmaToDesign(
           layers.unshift({ image: gradient, size: "auto", position: "0 0", repeat: "repeat" });
           return;
         }
-        if (paint.type !== "IMAGE") return;
+        if (paint.type !== "IMAGE") {
+          const kind = String(paint.type ?? "")
+            .toLowerCase()
+            .replaceAll("_", " ");
+          skip(`${kind} fill`, `${kind} fills`);
+          return;
+        }
+        if (paint.paintFilter !== undefined || paint.filterColorAdjust !== undefined)
+          skip("picture's colour adjustment", "pictures' colour adjustments");
         const hash = hashOf((paint.image ?? {}) as Record_);
         const bytes = document.pictures.get(hash);
         if (bytes) {
@@ -1908,7 +1918,17 @@ export function figmaToDesign(
         type !== "SECTION" &&
         node.frameMaskDisabled !== true
       ) {
-        css.push(["overflow", "hidden"]);
+        // A frame that scrolls in the prototype scrolls; any other clips what it holds.
+        const scrolls = String(node.scrollDirection ?? "NONE");
+        css.push(
+          scrolls === "VERTICAL"
+            ? ["class", "overflow-x-hidden overflow-y-auto"]
+            : scrolls === "HORIZONTAL"
+              ? ["class", "overflow-x-auto overflow-y-hidden"]
+              : scrolls === "BOTH"
+                ? ["overflow", "auto"]
+                : ["overflow", "hidden"],
+        );
       }
     }
     // Shadows: a box's around its box; words' around their letters; a drawing's, or a frame that
@@ -1933,6 +1953,11 @@ export function figmaToDesign(
         filters.push(`blur(${px(num(effect.radius) / 2)})`);
       } else if (effect.type === "BACKGROUND_BLUR") {
         css.push(["backdrop-filter", `blur(${px(num(effect.radius) / 2)})`]);
+      } else {
+        const kind = String(effect.type ?? "")
+          .toLowerCase()
+          .replaceAll("_", " ");
+        skip(`${kind} effect`, `${kind} effects`);
       }
     }
     if (shadows.length > 0) css.push(["box-shadow", shadows.join(", ")]);
@@ -1957,6 +1982,10 @@ export function figmaToDesign(
     // What it is.
     if (type === "TEXT") {
       const text = String(((node.textData ?? {}) as Record_).characters ?? "");
+      if (strokes.length > 0 && num(node.strokeWeight) > 0)
+        skip("line around words", "lines around words");
+      if (top !== undefined && top.type !== "SOLID")
+        skip("words painted with more than a colour", "words painted with more than a colour");
       const font = (node.fontName ?? {}) as Record_;
       const family = String(font.family ?? "");
       const meta = (
