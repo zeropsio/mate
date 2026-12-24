@@ -474,7 +474,7 @@ function navigationStore() {
   return { store, app, running };
 }
 
-// witness: packages/client-runtime/src/data/projections/placeOperations.ts | operation?.kind !== "app_deletion" → operation?.kind !== "app_gone"
+// witness: packages/client-runtime/src/data/projections/placeOperations.ts | operation?.kind === "app_deletion" → operation?.kind === "app_gone"
 it("PJ-DELETING-NO-RELEASE: An application HQ deletes offers no release, neither while the deletion runs nor while it waits for its maker, and offers it again once the deletion ended or while HQ only renames it; breaks: Release stands free for a minute on a project being deleted and HQ refuses the press", () => {
   const { store, app, running } = navigationStore();
   const offers = () => {
