@@ -173,15 +173,18 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
   }
 
   // An element inside an instance is named by both: the instance, and its node in the component.
-  const elementsOf = (node: string) => {
+  const selectorOf = (node: string) => {
     const [instance, inner] = node.split("/");
-    return Array.from(
-      document.querySelectorAll(
-        inner === undefined
-          ? `[data-node="${CSS.escape(node)}"]`
-          : `[data-node="${CSS.escape(instance!)}"][data-part-node="${CSS.escape(inner)}"]`,
-      ),
-    );
+    return inner === undefined
+      ? `[data-node="${CSS.escape(node)}"]`
+      : `[data-node="${CSS.escape(instance!)}"][data-part-node="${CSS.escape(inner)}"]`;
+  };
+  const elementsOf = (node: string) => Array.from(document.querySelectorAll(selectorOf(node)));
+  // Every element a component draws answers for its use: the use stands where the outermost
+  // stand, never where something inside reaches out (a joined shape's unseen parts, 1.23).
+  const outerElementsOf = (node: string) => {
+    const selector = selectorOf(node);
+    return elementsOf(node).filter((element) => !element.parentElement?.closest(selector));
   };
 
   const boxOf = (elements: Element[]) => {
@@ -223,7 +226,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
       const boxes: Record<string, object> = {};
       for (const node of watched) {
         // A copy on its way is where its outline goes.
-        const box = boxOf(elementsOf(node).map((element) => standIns.get(element) ?? element));
+        const box = boxOf(outerElementsOf(node).map((element) => standIns.get(element) ?? element));
         if (box) boxes[node] = box;
       }
       const said = JSON.stringify(boxes);
@@ -1203,10 +1206,9 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
   const arranged = new Map<Element, { style: string | null; timer: number | null }>();
   const ARRANGE = "translate 180ms cubic-bezier(0.2, 0.8, 0.2, 1)";
   const outermostOf = (node: string) =>
-    elementsOf(node).filter(
+    outerElementsOf(node).filter(
       (element): element is HTMLElement | SVGElement =>
-        (element instanceof HTMLElement || element instanceof SVGElement) &&
-        !element.parentElement?.closest(`[data-node="${CSS.escape(node)}"]`),
+        element instanceof HTMLElement || element instanceof SVGElement,
     );
   const restoreArranged = (element: Element) => {
     const kept = arranged.get(element);
@@ -1604,7 +1606,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     while (current && current !== document.body) {
       const node = current.getAttribute("data-node")!;
       if (chain[0]?.node !== node) {
-        const box = boxOf(elementsOf(node));
+        const box = boxOf(outerElementsOf(node));
         if (box) chain.unshift({ node, box });
       }
       current = current.parentElement ? current.parentElement.closest("[data-node]") : null;
@@ -1785,7 +1787,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
   // A look is the page's own: words hidden under the canvas's editor are read as they show.
   const looks = (nodes: string[]) =>
     nodes.flatMap((node) => {
-      const elements = elementsOf(node);
+      const elements = outerElementsOf(node);
       const element = elements[0];
       const box = boxOf(elements);
       if (!element || !box) return [];
