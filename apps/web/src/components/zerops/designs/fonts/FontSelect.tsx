@@ -2,7 +2,7 @@
  * The Font list: one press opens it with its field taking the keys. The design's font variables
  * come first, then its own fonts and the fonts every machine has, each name drawn in its face;
  * what is typed narrows them, and from two letters on the open fonts of that name follow in the
- * same list. The arrows walk it, the face under the highlight shows on what is chosen, Escape
+ * same list (an Enter before they come takes the first of them). The arrows walk it, the face under the highlight shows on what is chosen, Escape
  * takes it back and Enter keeps it. On a canvas the list also takes a font file ("Add a font")
  * and takes a family away again, saying what its text falls back to.
  */
@@ -11,7 +11,14 @@ import { THEME_FILE } from "@t3tools/shared/design/format";
 import type { DesignToken } from "@t3tools/shared/design/model";
 import { countWords } from "@t3tools/shared/listWords";
 import { DiamondIcon } from "lucide-react";
-import { useContext, useState, useSyncExternalStore, type ReactElement } from "react";
+import {
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactElement,
+} from "react";
 import { useStore } from "zustand";
 
 import {
@@ -156,6 +163,8 @@ function FontList({
   const [typed, setTyped] = useState("");
   const [removing, setRemoving] = useState(false);
   const [taking, setTaking] = useState<string | null>(null);
+  /** Enter pressed while the open fonts were sought: the first found is taken as it comes (1.2). */
+  const enterWaits = useRef(false);
   const fontsFound = useFontsFound(session);
   const found = useOpenFonts(edits && fontsFound && !removing ? session : null, typed);
 
@@ -200,9 +209,12 @@ function FontList({
         family: each.family,
       }))
     : [];
+  // While the open fonts are still sought, nothing else stands first for Enter to take.
+  const seeking =
+    found.state === "looking" && variableLines.length + ownLines.length + otherLines.length === 0;
   const actLines: Line[] = !edits
     ? []
-    : removing
+    : removing || seeking
       ? []
       : [
           { kind: "add", key: "act:add" },
@@ -225,6 +237,7 @@ function FontList({
     setOpen(false);
     setTyped("");
     setRemoving(false);
+    enterWaits.current = false;
     onPreview?.(null);
   };
   const choose = (line: Line) => {
@@ -262,6 +275,14 @@ function FontList({
         return;
     }
   };
+
+  // The Enter that waited takes the first open font as it is found, once.
+  const firstFound = openLines[0];
+  useEffect(() => {
+    if (!enterWaits.current || firstFound === undefined) return;
+    enterWaits.current = false;
+    choose(firstFound);
+  });
 
   const group = (label: string, of: ReadonlyArray<Line>) =>
     of.length === 0 ? null : (
@@ -364,7 +385,17 @@ function FontList({
         <div className="relative">
           <ComboboxSearchInput
             aria-label={removing ? "A font to take out" : "Find a font"}
-            onChange={(event) => setTyped(event.currentTarget.value)}
+            onChange={(event) => {
+              setTyped(event.currentTarget.value);
+              enterWaits.current = false;
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && seeking) {
+                // Not the list's own Enter, which closes it with nothing highlighted.
+                event.preventBaseUIHandler();
+                enterWaits.current = true;
+              }
+            }}
             placeholder={removing ? "Take out…" : fontsFound && edits ? "Find a font" : "Font"}
             value={typed}
           />
