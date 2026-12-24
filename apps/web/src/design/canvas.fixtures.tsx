@@ -11,6 +11,7 @@ import type { DesignText } from "@t3tools/shared/design/model";
 import type { DesignCanvasProps } from "~/components/zerops/designs/canvas/DesignCanvas";
 import type { DesignSessionStore } from "~/components/zerops/designs/designSession";
 import { LEDGER_PAGE, LEDGER_THEME } from "./canvas.ledger.fixtures";
+import { CLOSE_PHOTO } from "./close-photo.fixtures";
 import { minutesAgo } from "./time.fixtures";
 import {
   SYSTEM_APP_FILES,
@@ -687,7 +688,8 @@ export type CanvasSceneKind =
   | "system"
   | "system-components"
   | "system-apart"
-  | "system-unread";
+  | "system-unread"
+  | "close";
 
 /** The ledger page as a design of its own; `count` of it side by side in rows of ten. */
 function ledgerFiles(count: number): Record<string, string> {
@@ -753,6 +755,69 @@ function fontsFiles(): Record<string, string> {
     '@import url("https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Fraunces:opsz,wght@9..144,400;9..144,600&display=swap");\n',
   );
   return { ...DESIGN_FILES, "theme.css": theme };
+}
+
+/**
+ * A page to look at close up: words large and small, an icon, a border, a gradient, a shadow and
+ * a photo, with the phone's home beside it.
+ */
+const CLOSE_PAGE = `<!doctype html>
+<title>Up close</title>
+<meta name="viewport" content="width=1440" />
+<body class="bg-ground font-sans text-ink">
+  <main class="mx-auto flex max-w-6xl flex-col gap-12 px-10 py-16">
+    <section class="grid grid-cols-2 items-center gap-12" data-name="Hero">
+      <div class="flex flex-col gap-5">
+        <p class="flex items-center gap-2 text-xs font-medium tracking-wide text-brand uppercase">
+          <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" /><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" /></svg>
+          Grown in Fernwood
+        </p>
+        <h1 class="font-display text-7xl leading-[1.02]">Ferns for the quiet corner.</h1>
+        <p class="max-w-md text-[11px] leading-4 text-muted">Small print: each fern is potted in clay, watered on Mondays and sent with a care card written by Mira.</p>
+        <div class="flex gap-3">
+          <x-button>Shop ferns</x-button>
+          <x-button variant="ghost">Care guide</x-button>
+        </div>
+      </div>
+      <img class="aspect-[3/2] w-full rounded-card object-cover shadow-xl" src="${CLOSE_PHOTO}" alt="A green hill under a blue sky" />
+    </section>
+    <section class="grid grid-cols-3 gap-6" data-name="Cards">
+      <div class="rounded-card border border-line bg-card p-6 shadow-md">
+        <h2 class="font-display text-2xl">Maidenhair</h2>
+        <p class="mt-2 text-sm text-muted">Fine leaves on black stems.</p>
+      </div>
+      <div class="rounded-card bg-gradient-to-br from-moss via-sand to-clay p-6">
+        <h2 class="font-display text-2xl">Bird's nest</h2>
+        <p class="mt-2 text-sm text-muted">Wide, glossy fronds.</p>
+      </div>
+      <div class="rounded-card border-2 border-brand p-6">
+        <h2 class="font-display text-2xl">Staghorn</h2>
+        <p class="mt-2 text-sm text-muted">Grows on a board.</p>
+      </div>
+    </section>
+  </main>
+</body>
+`;
+
+/** The page to look at close up, with the phone's home beside it. */
+function closeFiles(): Record<string, string> {
+  return {
+    ...Object.fromEntries(
+      Object.entries(DESIGN_FILES).filter(
+        ([file]) => file.includes("/") || !file.endsWith(".html"),
+      ),
+    ),
+    "close.html": CLOSE_PAGE,
+    "home-phone.html": DESIGN_FILES["home-phone.html"]!,
+    "design.json": `${JSON.stringify(
+      {
+        name: "Fernwood",
+        places: { "close.html": { x: 0, y: 0 }, "home-phone.html": { x: 1520, y: 0 } },
+      },
+      null,
+      2,
+    )}\n`,
+  };
 }
 
 /** Sixty screens: the six, ten times over, in rows. */
@@ -838,6 +903,8 @@ function initialFiles(kind: CanvasSceneKind): Record<string, string> {
       };
     case "tidied":
       return tidiedFiles();
+    case "close":
+      return closeFiles();
     case "system":
       return { ...SYSTEM_DESIGN_FILES };
     case "system-unread":

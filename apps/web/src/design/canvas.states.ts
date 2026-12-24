@@ -23,6 +23,11 @@ export default {
     { id: "sixty-long", group: real, label: "Sixty long screens while Juno draws one more" },
     { id: "rows", group: real, label: "Screens that stand in rows, as a Mate drew them" },
     {
+      id: "close",
+      group: real,
+      label: "A page to look at close up: words large and small, an icon, a photo, a phone beside",
+    },
+    {
       id: "grain",
       group: real,
       label: "A style's grain over the whole page: a press goes through",

@@ -38,6 +38,7 @@ export default defineFlow(states, {
     "system-components": canvasScene("system-components"),
     "system-apart": canvasScene("system-apart"),
     "system-unread": canvasScene("system-unread"),
+    close: canvasScene("close"),
     played: { ...canvasScene("rows"), playing: PLAYED_HOME },
     "played-phone": { ...canvasScene("rows"), playing: PLAYED_HOME_PHONE },
   },
