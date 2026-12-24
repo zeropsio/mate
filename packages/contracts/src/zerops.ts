@@ -1164,6 +1164,8 @@ export const ZeropsComputer = Schema.Struct({
   /** What the Mate runs there is held to its own folder; false where the system cannot hold it. */
   confined: Schema.Boolean,
   apps: ZeropsComputerApps,
+  /** With `asking`: the person allowed everything, and the computer still gets ready for it. */
+  settingUp: Schema.optional(Schema.Boolean),
   /** With `blocked`: the permissions the system withholds, in its own words. */
   missing: Schema.Array(Schema.String),
   /** The program's name in the system's own lists; a Mac without it still lists `node`. */

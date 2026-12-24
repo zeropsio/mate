@@ -16,7 +16,13 @@ import {
   piece,
   readFiles,
 } from "./wire.ts";
-import { chooseComputer, type ComputerRecord, keptComputers, reported } from "./record.ts";
+import {
+  chooseComputer,
+  type ComputerRecord,
+  describeComputer,
+  keptComputers,
+  reported,
+} from "./record.ts";
 import { computersState, screenPoint } from "../ZeropsComputers.ts";
 
 const computer: ComputerRecord["computer"] = {
@@ -190,6 +196,13 @@ it("YC-LISTED: The Mate names the entry the Mac's own settings show; breaks: a p
   expect(reported({ ...blocked, listedAs: "Zerops Mate Connector" }, true).allow).toContain(
     'turn on Zerops Mate Connector under "Accessibility".',
   );
+});
+
+// witness: apps/server/src/zerops/computer/record.ts | asking: computer.settingUp → asking: false
+it("YC-READY: A Mac still getting ready after the person allowed it says that; breaks: the person is sent to a question that no longer stands on their Mac", () => {
+  const asking = { ...reported({ ...computer, apps: "asking" }, true), id: "mac" };
+  expect(describeComputer(asking, connect)).toContain("is being asked");
+  expect(describeComputer({ ...asking, settingUp: true }, connect)).toContain("still gets ready");
 });
 
 // witness: apps/server/src/zerops/computer/host/apps.ts | return major === 27 && minor < 3 → return major >= 27

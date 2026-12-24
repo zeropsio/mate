@@ -13,6 +13,7 @@ export default {
     { id: "unreadable-none", label: "None listed, and there may be some", group: "Not answering" },
     { id: "apps-off", label: "A Mac, apps off", group: "One computer" },
     { id: "apps-asking", label: "A Mac asking the person", group: "One computer" },
+    { id: "apps-setting-up", label: "A Mac allowed, still getting ready", group: "One computer" },
     { id: "apps-blocked", label: "A Mac withholding two permissions", group: "One computer" },
     {
       id: "apps-blocked-added",

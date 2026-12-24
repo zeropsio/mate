@@ -283,6 +283,7 @@ const run = async (root: string): Promise<void> => {
         system: SYSTEM,
         confined: held,
         apps: seen?.apps ?? "none",
+        ...(seen?.settingUp ? { settingUp: true } : {}),
         missing: seen?.missing ?? [],
         ...(listedAs === undefined ? {} : { listedAs }),
       },

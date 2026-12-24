@@ -204,6 +204,7 @@ export const yourComputerFixtures: Record<
   "unreadable-none": page({ ...view(), unreadable: true }),
   "apps-off": page(view(mac())),
   "apps-asking": page(view(mac({}, "asking"))),
+  "apps-setting-up": page(view(one("mac", { ...macBook, apps: "asking", settingUp: true }))),
   "apps-blocked": page(
     view(
       one("mac", {

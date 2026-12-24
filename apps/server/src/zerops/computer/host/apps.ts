@@ -175,15 +175,15 @@ export const makeApps = (options: AppsOptions) => {
     AGENT_DEVICE_MACOS_APP_BACKEND: "native",
     AGENT_DEVICE_MACOS_HELPER_BIN: NodePath.join(tools, "agent-device-macos-helper"),
   };
-  let status: ZeropsComputerApps = options.allowed ? "blocked" : "off";
   // Until macOS answers, it is not taken to have let it.
+  let status: ZeropsComputerApps | "setting-up" = options.allowed ? "blocked" : "off";
   let missing: ReadonlyArray<Permission> = options.allowed ? PERMISSIONS : [];
   let daemon: NodeChildProcess.ChildProcess | undefined;
   let app: string | undefined;
   /** One change of mind at a time: a newer one ends what an older one still waits for. */
   let turn = 0;
 
-  const say = (next: ZeropsComputerApps, withheld: ReadonlyArray<Permission> = []) => {
+  const say = (next: typeof status, withheld: ReadonlyArray<Permission> = []) => {
     if (next === status && withheld.join() === missing.join()) return;
     status = next;
     missing = withheld;
@@ -237,34 +237,42 @@ export const makeApps = (options: AppsOptions) => {
    */
   const closeQuestion = () => output("/usr/bin/killall", ["universalAccessAuthWarn"]);
 
-  const prepare = async () => {
+  let installing: Promise<unknown> | undefined;
+  /** What drives the apps comes from the network the first time, one install at a time. */
+  const install = async () => {
+    if (NodeFS.existsSync(cli)) return;
+    const npm = NodePath.join(
+      NodePath.dirname(options.node),
+      "..",
+      "lib",
+      "node_modules",
+      "npm",
+      "bin",
+      "npm-cli.js",
+    );
+    installing ??= output(
+      options.node,
+      [
+        npm,
+        "install",
+        "--silent",
+        "--no-audit",
+        "--no-fund",
+        "--prefix",
+        dir,
+        `agent-device@${AGENT_DEVICE_VERSION}`,
+      ],
+      env,
+      300_000,
+    ).finally(() => {
+      installing = undefined;
+    });
+    await installing;
+  };
+
+  /** Our own tools, which ask macOS: they come with the program. */
+  const unpackTools = () => {
     NodeFS.mkdirSync(state, { recursive: true });
-    if (!NodeFS.existsSync(cli)) {
-      const npm = NodePath.join(
-        NodePath.dirname(options.node),
-        "..",
-        "lib",
-        "node_modules",
-        "npm",
-        "bin",
-        "npm-cli.js",
-      );
-      await output(
-        options.node,
-        [
-          npm,
-          "install",
-          "--silent",
-          "--no-audit",
-          "--no-fund",
-          "--prefix",
-          dir,
-          `agent-device@${AGENT_DEVICE_VERSION}`,
-        ],
-        env,
-        300_000,
-      );
-    }
     NodeFS.mkdirSync(tools, { recursive: true });
     NodeChildProcess.spawnSync("/usr/bin/tar", ["-xzf", "-", "-C", tools], {
       input: Buffer.from(packedTools, "base64"),
@@ -273,11 +281,12 @@ export const makeApps = (options: AppsOptions) => {
 
   /**
    * Brings it up for an allowed Mac. With `waits` the person is at it: macOS asks them for one
-   * permission after the other, each beside its list. Without, what is missing is only said.
+   * permission after the other, each beside its list. Without, what is missing is only said. The
+   * install runs meanwhile: a slow network holds back no question.
    */
   const bringUp = async (mine: number, waits: boolean) => {
-    await prepare();
-    if (mine !== turn) return;
+    unpackTools();
+    const installed = install();
     let lacking = await withheld();
     let asked: Permission | undefined;
     const until = waits ? Date.now() + PERMISSION_WAIT_MS : 0;
@@ -301,6 +310,11 @@ export const makeApps = (options: AppsOptions) => {
     }
     if (mine !== turn) return;
     if (lacking.length > 0) return say("blocked", lacking);
+    say("setting-up");
+    await installed;
+    // An install that failed while the person answered is tried once more.
+    await install();
+    if (mine !== turn) return;
     startDaemon();
     const up = await daemonUp();
     if (mine !== turn) return;
@@ -337,8 +351,8 @@ export const makeApps = (options: AppsOptions) => {
       say("off");
       return;
     }
-    // Allowed already and macOS withholds something: the press tries again, and asks nothing.
-    if (status !== "blocked") {
+    // Allowed already, macOS withholds something or it still gets ready: the press asks nothing.
+    if (status !== "blocked" && status !== "setting-up") {
       say("asking");
       const yes = await ask();
       if (mine !== turn) return;
@@ -367,7 +381,9 @@ export const makeApps = (options: AppsOptions) => {
       ? undefined
       : status === "blocked"
         ? `macOS has not let ${options.listedAs} use apps yet. Ask the person to ${askToAllow(options.listedAs, lists())}`
-        : 'The person has not allowed seeing and using apps on this Mac. Ask them to turn on "See and use apps" in Your computers, in the side panel. Renders, builds and a headless browser need none of it.';
+        : status === "setting-up"
+          ? "The person allowed it and this Mac is still getting ready for apps. Try again in a minute."
+          : 'The person has not allowed seeing and using apps on this Mac. Ask them to turn on "See and use apps" in Your computers, in the side panel. Renders, builds and a headless browser need none of it.';
 
   /** Runs one command for the Mate, telling its output in pieces to `to`. */
   const tell = (
@@ -402,7 +418,13 @@ export const makeApps = (options: AppsOptions) => {
   };
 
   return {
-    state: () => ({ apps: status, missing: lists(), app }),
+    state: () => ({
+      ...(status === "setting-up"
+        ? { apps: "asking" as const, settingUp: true }
+        : { apps: status, settingUp: false }),
+      missing: lists(),
+      app,
+    }),
     setAllowed,
     inUse,
     streamer: () => (NodeFS.existsSync(streamer) ? streamer : undefined),

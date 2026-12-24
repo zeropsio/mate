@@ -157,7 +157,9 @@ export const describeComputer = (
   const apps = {
     none: "",
     off: " Seeing and using apps is not allowed there; the person turns it on in Your computers.",
-    asking: " The person is being asked, on that computer, to allow apps.",
+    asking: computer.settingUp
+      ? " The person allowed apps there; it still gets ready for them, which takes a minute."
+      : " The person is being asked, on that computer, to allow apps.",
     blocked: ` macOS has not let the Mate use apps there yet. Ask the person to ${computer.allow}`,
     on: " Apps can be seen and used.",
   }[computer.apps];
