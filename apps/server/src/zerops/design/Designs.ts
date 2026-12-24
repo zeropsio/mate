@@ -340,6 +340,8 @@ type FolderWrite =
       readonly removed: ReadonlyArray<string>;
     };
 
+const isDesignError = Schema.is(DesignError);
+
 /** Said where a design found in a copy is asked to change: it is only looked at. */
 const LOOK_ONLY = "A design found here is only looked at: designs are drawn in the project's own";
 /** The seat a look-only design's events carry: nobody draws on it. */
@@ -1269,7 +1271,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       return answer;
     }).pipe(
       Effect.mapError((error) =>
-        Schema.is(DesignError)(error)
+        isDesignError(error)
           ? error
           : failure("unwritable", "The design's steps could not be taken"),
       ),

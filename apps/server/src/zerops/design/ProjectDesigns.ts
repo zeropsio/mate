@@ -18,7 +18,6 @@ import {
   DesignBy,
   type DesignCarried,
   type DesignClash,
-  type DesignEvent,
   type DesignFileEdit,
   type DesignHistory,
   DesignError,
