@@ -202,6 +202,74 @@ it("PPL-WORKNEWPAGE: What I bring with a new page is mine: somebody deleting a t
   ).toBeNull();
 });
 
+// witness: apps/web/src/components/zerops/designs/people/ownWork.ts | else if (op.op === "runs") typedNow.add(thingOf(op.id)); → else if (op.op === "runs") void typedNow;
+it("PPL-WORKTYPED: Words I typed into a line, its bold word among them, are mine: another taking the line away, or the group it stands in, tells me once, by the line, and brings it back with my words; my own undo of the typing, or a line only opened, is not mine; breaks: Ben types into a line, Ana deletes it, and he is told nothing and his words are nowhere", () => {
+  const PAGE = `<title>Home</title>\n<body>\n  <section data-name="Group">\n    <p data-name="r1">Words <b>bold</b> here</p>\n  </section>\n  <p data-name="r2">Other</p>\n</body>\n`;
+  const ids = idsOf(PAGE, "c0");
+  const tree = readScreen(PAGE);
+  const of = (name: string) =>
+    [...tree.nodes.values()].find((one) => one.attributes.get("data-name") === name)!.id;
+  const bold = [...tree.nodes.values()].find((one) => one.tag === "b")!.id;
+  const shown = (
+    at: { text: string; ids: ReadonlyMap<number, string> },
+    n: number,
+  ): DesignText => ({
+    file: HOME,
+    revision: `r${String(n)}`,
+    text: at.text,
+    ids: [...at.ids.values()],
+  });
+  const base = { text: PAGE, ids };
+  const typed = editOps(
+    base,
+    {
+      kind: "words",
+      node: of("r1"),
+      runs: ["Words ", { node: bold, runs: ["bold"] }, " here, typed"],
+    },
+    { seat: "mira.a", clock: 1 },
+    () => null,
+  );
+  if ("apart" in typed) throw new Error("the page's ids are apart");
+  const mine = { seat: "mira.a", clock: 1, file: HOME, ops: typed };
+  const withMine = fileNow(HOME, base, [mine]).file!;
+  /** What Ana's change on the page holding his words says to Ben. */
+  const told = (work: ReturnType<typeof ownWork>, edit: Parameters<typeof editOps>[1]) => {
+    const hers = editOps(withMine, edit, { seat: "juno.b", clock: 2 }, () => null);
+    if ("apart" in hers) throw new Error("the page's ids are apart");
+    const after = fileNow(HOME, withMine, [
+      { seat: "juno.b", clock: 2, file: HOME, ops: hers },
+    ]).file!;
+    const taken = work.changedBy(HOME, withMine.text, shown(after, 2), 2 * MINUTE);
+    return taken && [taken.deleted, taken.backable, taken.mine.includes("here, typed")];
+  };
+  const typing = () => {
+    const work = ownWork();
+    work.changed(HOME, PAGE, withMine.text, MINUTE);
+    work.stepped(HOME, { key: "mira.a:1", ops: typed }, shown(withMine, 1), MINUTE);
+    return work;
+  };
+  expect([
+    told(typing(), { kind: "remove", nodes: [of("r1")] }),
+    told(typing(), { kind: "remove", nodes: [of("Group")] }),
+  ]).toEqual([
+    [["r1"], true, true],
+    [["r1"], true, true],
+  ]);
+  // His own undo of the typing: the line reads as before, nothing of it his.
+  const undone = typing();
+  undone.stepped(HOME, { key: "mira.a:2", ops: [] }, shown(base, 3), MINUTE);
+  expect(told(undone, { kind: "remove", nodes: [of("r1")] })).toBeNull();
+  // A line only opened and closed: no op, nothing his.
+  const opened = editOps(
+    base,
+    { kind: "words", node: of("r1"), runs: ["Words ", { node: bold, runs: ["bold"] }, " here"] },
+    { seat: "mira.a", clock: 1 },
+    () => null,
+  );
+  expect(opened).toEqual([]);
+});
+
 const named = mateNamedFiles();
 
 // witness: apps/web/src/components/zerops/designs/designSession.ts | : text.by === undefined || text.back !== undefined; → : text.by === undefined;

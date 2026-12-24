@@ -53,6 +53,8 @@ interface Thing {
   readonly attrs: Map<string, string | null>;
   /** The words they wrote in it, where a text step wrote them whole. */
   words: string | null;
+  /** The line's words as they typed them (runs, inline elements and all), read plain. */
+  typed: string | null;
   label: string;
   tag: string;
   at: number;
@@ -70,6 +72,8 @@ const byId = (file: DesignText) => {
       readonly classes: ReadonlySet<string>;
       readonly attrs: ReadonlyMap<string, string>;
       readonly words: string | null;
+      /** All its words, its inline elements' too, as they read: what the person typed in it. */
+      readonly plain: string;
     }
   >();
   const ids = file.ids ?? [];
@@ -85,6 +89,11 @@ const byId = (file: DesignText) => {
       classes: new Set((one.attributes.get("class") ?? "").split(/\s+/u).filter(Boolean)),
       attrs: one.attributes,
       words: one.text,
+      plain: file.text
+        .slice(one.range[0], one.range[1])
+        .replace(/<[^>]*>/gu, "")
+        .replace(/\s+/gu, " ")
+        .trim(),
     });
   });
   return elements;
@@ -114,6 +123,7 @@ export function ownWork() {
       took: new Set<string>(),
       attrs: new Map<string, string | null>(),
       words: null,
+      typed: null,
       label: "",
       tag: "",
       at: now,
@@ -150,6 +160,8 @@ export function ownWork() {
         return one;
       };
       const present = shown === undefined ? null : byId(shown);
+      /** The lines this step typed into: their words, as the page shows them after it. */
+      const typedNow = new Set<Thing>();
       for (const op of step.ops) {
         // A page the person made: every thing it brought is theirs, as one they drew.
         if (op.op === "make") for (const id of present?.keys() ?? []) thingOf(id).made = true;
@@ -165,6 +177,8 @@ export function ownWork() {
           mark(one, op.name, op.to);
         } else if (op.op === "attr") thingOf(op.id).attrs.set(op.name, op.to);
         else if (op.op === "text") thingOf(op.id).words = op.to;
+        // Words typed into a line, its inline elements among them: the line's, one thing.
+        else if (op.op === "runs") typedNow.add(thingOf(op.id));
       }
       const here = things.get(file);
       if (here === undefined) return;
@@ -184,6 +198,10 @@ export function ownWork() {
         for (const [name, value] of one.attrs)
           if ((stands.attrs.get(name) ?? null) !== value) one.attrs.delete(name);
         if (one.words !== null && stands.words !== one.words) one.words = null;
+        // The line as their typing left it; their own undo of it, or a later change of its words,
+        // makes those words no longer theirs.
+        if (typedNow.has(one)) one.typed = stands.plain;
+        else if (one.typed !== null && stands.plain !== one.typed) one.typed = null;
       }
     },
     /** What was held under `was` is `file` now. */
@@ -260,7 +278,12 @@ export function ownWork() {
         }
         if (standing === undefined) {
           // Its box taken away takes it too: each told once, by what took them.
-          if (one.made || one.put.size + one.took.size + one.attrs.size > 0 || one.words !== null)
+          if (
+            one.made ||
+            one.put.size + one.took.size + one.attrs.size > 0 ||
+            one.words !== null ||
+            one.typed !== null
+          )
             deleted.push(one.label);
           here.delete(id);
           continue;
@@ -283,6 +306,7 @@ export function ownWork() {
             one.took.clear();
             one.attrs.clear();
             one.words = null;
+            one.typed = null;
           } else here.delete(id);
         }
       }
