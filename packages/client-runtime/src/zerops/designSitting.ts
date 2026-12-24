@@ -30,7 +30,7 @@ export function whereWords({ files, names }: Named): string {
     return names?.[base] ?? names?.[page]?.split(" · ")[0] ?? fileWords(base);
   };
   for (const [kind, noun, named] of [
-    ["screen", "screen", screenName],
+    ["screen", "page", screenName],
     ["part", "component", componentName],
   ] as const) {
     const called = [...new Set(of(kind).map(named))];
@@ -41,7 +41,8 @@ export function whereWords({ files, names }: Named): string {
   }
   if (of("theme").length > 0) return "Variables";
   if (of("asset").length > 0) return "Pictures";
-  return of("manifest").length > 0 ? "Places and notes" : "Details";
+  // Where pages stand and the notes on them are the canvas's own.
+  return of("manifest").length > 0 ? "Canvas" : "Details";
 }
 
 type Row = Named & Pick<DesignSitting, "at" | "back" | "what">;

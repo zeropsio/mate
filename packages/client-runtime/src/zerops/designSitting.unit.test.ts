@@ -33,9 +33,9 @@ it("ZV-SITTINGWORDS: A row of a design's history says what stands different afte
     // Of a row the history no longer reaches.
     "Brought back · as it was 2 hours ago",
     "Brew it at home",
-    "Home, Plans and 2 more screens",
+    "Home, Plans and 2 more pages",
     "Bean card",
-    "Places and notes",
+    "Canvas",
     "“Dress warm”",
   ]);
 });

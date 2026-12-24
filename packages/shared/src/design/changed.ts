@@ -378,7 +378,7 @@ export function changeWords(
   if (words.length === 0 && moves.length === 1)
     words.push(`${short(names[moves[0]!] ?? fileWords(moves[0]!))} moved`);
   else if (words.length === 0 && moves.length > 1)
-    words.push(`${String(moves.length)} screens moved`);
+    words.push(`${String(moves.length)} pages moved`);
   else if (words.length === 0 && places) words.push("places");
   if (words.length === 0) return null;
   const said = listWords(
