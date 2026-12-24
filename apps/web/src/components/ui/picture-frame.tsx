@@ -15,7 +15,8 @@ import { Skeleton } from "./skeleton";
  * picture is there. While its picture is still on its way (`waiting`, or an `AssetImage` inside
  * still read) it holds its room as a picture loading, the kit's skeleton filling it, which fades
  * as the picture fades in: nothing moves when the picture comes or never does. Under a press around
- * it (a `Button variant="bare"` that opens the viewer) its hairline firms on hover.
+ * it (a `Button variant="bare"` that opens the viewer) its hairline firms on hover; nowhere else, so
+ * a picture with no press (a version that is gone) never lights as if it had one.
  *
  * `cut`: what it holds is taller than it and fades out at its foot.
  * `edge="off-foot"`: it stands on its stage's foot and runs off it (a design's page in a reply), so
@@ -45,7 +46,8 @@ const pictureFrameVariants = cva(
         "off-foot": "rounded-b-none after:-bottom-px after:rounded-b-none",
       },
       tone: {
-        default: "after:inset-ring-foreground/10 [:hover>&]:after:inset-ring-foreground/20",
+        default:
+          "after:inset-ring-foreground/10 [:is(a,button):hover>&]:after:inset-ring-foreground/20",
         attention: "after:inset-ring-status-attention",
         failed: "after:inset-ring-status-failed",
       },
