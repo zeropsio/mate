@@ -292,13 +292,16 @@ export const usageWakeResumes = (
   !crewCarriesOn(state) &&
   (!newerPersonMessage(state, wake) || resumesUnheard(state, wake));
 
-/** A person's message steered into a turn whose agent never took it. */
-export const unreadSteer = (item: OpenItem): item is SteeredItem =>
+/** A person's message steered into a turn and still followed: no Stop left it, and it moved nowhere. */
+const openSteer = (item: OpenItem): item is SteeredItem =>
   isSteeredItem(item) &&
   item.body.delivery.state === "steered" &&
-  item.body.delivery.takenAt === undefined &&
   item.body.delivery.unread === undefined &&
   item.body.movedTo === undefined;
+
+/** A person's message steered into a turn whose agent never took it. */
+export const unreadSteer = (item: OpenItem): item is SteeredItem =>
+  openSteer(item) && item.body.delivery.takenAt === undefined;
 
 /**
  * The agent's driver reports when its model takes a steered message and its Stop cancels the rest
@@ -342,8 +345,9 @@ const ENDED_HOW: Readonly<Record<SessionCloseReason, string | null>> = {
 };
 
 /**
- * The messages steered into turns now over that the ending session leaves unread: read before the
- * session is gone, since its driver says what "unread" means. `endRun` closed every one heard. An
+ * The messages steered into turns now over that the ending session leaves unread, never taken or
+ * taken as their turn ended with the one they open not begun yet: read before the session is gone,
+ * since its driver says what "unread" means. `endRun` and `closeTaken` closed every one heard. An
  * answer still on its way is given again on its question (`reopenCarried`).
  */
 export const unheardAt = (
@@ -353,7 +357,7 @@ export const unheardAt = (
   ENDED_HOW[reason] === null || state.archived || crewCarriesOn(state)
     ? []
     : Object.values(state.items)
-        .filter(unreadSteer)
+        .filter(openSteer)
         .filter((item) => {
           const run = state.runs[item.runId];
           return (

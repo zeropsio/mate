@@ -340,6 +340,32 @@ it("ED-UNREAD-SESSION: A message sent into a turn whose session ends before the 
   );
 });
 
+// witness: apps/server/src/engine/domain/decide.queue.ts |         .filter(openSteer) →         .filter(unreadSteer)
+it("ED-UNREAD-TAKEN-LATE: A message the agent took as its turn ended by itself, whose session goes before the turn it opens begins, waits as its sender's own message and is answered in a turn of its own; once that turn began it goes no more; breaks: an update restarts the Mate the moment its turn ends, and the message reads as read and is never answered", () => {
+  const late = [...claude, steer, steered, turnEnded, taken];
+  for (const [name, gone] of [
+    ["a restart", [recovered]],
+    ["its process gone", [exited]],
+    ["new tools", [{ _tag: "ReplaceTools" }, closed]],
+  ] as ReadonlyArray<readonly [string, ReadonlyArray<Step>]>) {
+    const lost = play([...late, ...gone]);
+    expect([name, reads(lost.log)]).toMatchObject([
+      name,
+      { "1: and the docs": "moved", "2: and the docs": "queued" },
+    ]);
+    expect(lost.state.runs[r(2)]?.principal.kind).toBe("person");
+  }
+  const own = signal({
+    kind: "turn-started",
+    turn: "own-1" as TurnHandle,
+    origin: "self",
+    providerTurnId: "p2",
+  });
+  expect(reads(play([...late, own, recovered]).log)).toMatchObject({
+    "1: and the docs": "steered",
+  });
+});
+
 /** Their work and another person's message steered into it, unread as the session went. */
 const steeredByBo = [...claude, { command: steer, by: bo }, steered];
 

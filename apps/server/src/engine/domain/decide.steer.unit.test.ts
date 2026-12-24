@@ -513,7 +513,7 @@ it("ED-UNREAD-AT-STOP: A message steered into a turn the person stopped before t
 });
 
 // witness: apps/server/src/engine/domain/decide.runs.ts | if (!stopped && staysUnread(b.state, item, end)) continue; → if (false) continue;
-it('ED-LATE-PICKUP: A message steered in as the turn ended by itself, on a driver that reports pickup, stays open after the run ends, and the agent\'s word that it took it (in its next turn) closes it read at that time; not taken by the time the next run ends, it closes as it is, with no read; breaks: a message the agent read in its next turn stays "not reported" forever, or one never taken reads as read', () => {
+it('ED-LATE-PICKUP: A message steered in as the turn ended by itself, on a driver that reports pickup, stays open after the run ends, the agent\'s word that it took it marks it read at that time, and it closes as the turn it opens begins; not taken by the time the next run ends, it closes as it is, with no read; breaks: a message the agent read in its next turn stays "not reported" forever, or one never taken reads as read', () => {
   const claude = [send(), prepared(1), opened(1, { steer: true, steerTaken: true }), sent(1)];
   const steer = { _tag: "Steer", runId: r(1), text: "and the docs" } as const;
   const into = `${r(1)}/i/2`;
@@ -525,12 +525,18 @@ it('ED-LATE-PICKUP: A message steered in as the turn ended by itself, on a drive
   const read = play([...endedFirst, taken] as never);
   expect(read.events).toMatchObject([
     {
-      _tag: "ItemClosed",
+      _tag: "ItemUpdated",
       itemId: into,
       body: { delivery: { state: "steered", takenAt: expect.any(Number) } },
     },
   ]);
-  expect(read.state.items[into]).toBeUndefined();
+  const own = signal({
+    kind: "turn-started",
+    turn: "own-1" as TurnHandle,
+    origin: "self",
+    providerTurnId: "p2",
+  });
+  expect(play([...endedFirst, taken, own] as never).state.items[into]).toBeUndefined();
   // The next run ends and nothing said it was taken: it closes, claiming nothing.
   const next = play([
     ...endedFirst,

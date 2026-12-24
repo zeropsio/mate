@@ -34,7 +34,13 @@ import {
 } from "./state.ts";
 import { ENGINE, Rejected, type StepBuilder, isLive } from "./decide.step.ts";
 import { BY_THE_PERSON, LOST_HOW, personStopped, noteLostWork } from "./decide.lostWork.ts";
-import { turnDueWakeId, expectAgentTurn, closeSession, sessionClosed } from "./decide.sessions.ts";
+import {
+  closeTaken,
+  turnDueWakeId,
+  expectAgentTurn,
+  closeSession,
+  sessionClosed,
+} from "./decide.sessions.ts";
 import { queueRun } from "./decide.queue.ts";
 import {
   WATCHDOG_SILENCE_MS,
@@ -165,6 +171,7 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
       // engine runs it as the agent's own turn on that run's behalf.
       const steered = steerOpened(b, signal.turn);
       if (signal.origin !== "self" && steered === undefined) return;
+      closeTaken(b);
       const active = activeRun(b.state);
       if (active?.state === "sending") {
         return fileTurn(b, active, signal.turn, signal.providerTurnId, steered);
@@ -552,15 +559,10 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
       if (item === undefined || item.runId === null || item.body.kind !== "person") return;
       if (item.body.delivery.state !== "steered" || item.body.delivery.takenAt !== undefined)
         return;
+      // Taken after its turn ended, it opens the agent's next one and stays open until that begins
+      // (`closeTaken`): a session gone before then loses it.
       const body = { ...item.body, delivery: { ...item.body.delivery, takenAt: b.now } };
-      // Taken into a later turn than the one it was steered into, which ended: read, it closes.
-      const ended = b.state.runs[item.runId]?.state === "ended";
-      b.emit({
-        _tag: ended ? "ItemClosed" : "ItemUpdated",
-        runId: item.runId,
-        itemId: item.id,
-        body,
-      });
+      b.emit({ _tag: "ItemUpdated", runId: item.runId, itemId: item.id, body });
       return;
     }
     case "agent-caught-up": {
