@@ -71,7 +71,7 @@ it("AD-DESIGNKEEPS: A change to one screen of a design keeps every other screen'
   }
 });
 
-// witness: packages/client-runtime/src/data/adapters/mateDesign.ts | if (store.state().facts.get(`mateDesign:${mateDesignId(key)}`)?.content.kind !== "value") return; → if (store.state().facts.get(`mateDesign:${mateDesignId(key)}`)?.content.kind === "value") return;
+// witness: packages/client-runtime/src/data/adapters/mateDesign.ts | if (fact?.content.kind !== "value") return; → if (fact?.content.kind === "value") return;
 it("AD-DESIGNOWN: The person's own edit shows as soon as the Mate answers it, a change to another screen never undoes it, and the stream repeating it draws nothing again", () => {
   const r = rig();
   try {
