@@ -81,7 +81,7 @@ interface Context {
 }
 
 /** Bytes `[from, to)` of the text replaced by `insert`. */
-interface Splice {
+export interface Splice {
   readonly from: number;
   readonly to: number;
   readonly insert: string;
@@ -355,7 +355,7 @@ const childrenOf = (context: Context, node: ScreenNode) =>
 const IN_DRAWING = parseFragment("<svg></svg>").childNodes[0] as DefaultTreeAdapterTypes.Element;
 
 /** `inDrawing`: it goes into a drawing, where it is read as SVG, as the page will read it. */
-const blockOf = (raw: string, inDrawing = false): string => {
+export const blockOf = (raw: string, inDrawing = false): string => {
   // A part's instance written as `<x-icon />` is closed, as its writer meant.
   const html = raw.replace(
     /<(x-[\w-]+)((?:\s+[^\s/>=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*\/>/g,
@@ -622,8 +622,24 @@ const attributeSplices = (
   context: Context,
   node: ScreenNode,
   patch: ReadonlyMap<string, string | null>,
+): Splice[] | null =>
+  startTagSplices(
+    context.text,
+    node,
+    context.source.attributeRanges.get(node.id) ?? new Map<string, TextRange>(),
+    patch,
+  );
+
+/**
+ * The attribute changes of one start tag, each a splice of `text`: `ranges` are where its
+ * attributes stand, by their lower-case name. What every writer of attributes writes.
+ */
+export const startTagSplices = (
+  text: string,
+  node: Pick<ScreenNode, "tag" | "startTag">,
+  ranges: ReadonlyMap<string, TextRange>,
+  patch: ReadonlyMap<string, string | null>,
 ): Splice[] | null => {
-  const { text, source } = context;
   for (const name of patch.keys()) if (!/^[^\s"'>/=]+$/.test(name)) return null;
   if (node.startTag[0] === node.startTag[1]) {
     // The body HTML assumes takes its attributes in a `<body>` tag of its own.
@@ -634,7 +650,6 @@ const attributeSplices = (
       .join("");
     return [{ from: node.startTag[0], to: node.startTag[0], insert: `<body${attributes}>` }];
   }
-  const ranges = source.attributeRanges.get(node.id) ?? new Map<string, TextRange>();
   const splices: Splice[] = [];
   const added: string[] = [];
   // A new attribute is quoted as the tag's others are.
@@ -737,46 +752,68 @@ const styleEdit = (
   for (const id of new Set(ids)) {
     const node = context.tree.nodes.get(id);
     if (!node) return null;
-    const classes = node.attributes.get("class") ?? "";
-    const style = node.attributes.get("style") ?? "";
-    const tokens = classes.split(/\s+/).filter((token) => token !== "");
-    // One variant's look is a class under its prop's state: on the element that carries the prop
-    // (`data-variant="{variant}"`) its own, on one inside it its holder's.
-    const state =
-      when === undefined
-        ? undefined
-        : `${node.attributes.has(`data-${when.prop}`) ? "" : "in-"}data-[${when.prop}=${when.value}]:`;
-    const useTailwind =
-      state !== undefined ||
-      tokens.some((token) => tailwind.isTailwindClass(token)) ||
-      (style.trim() === "" && writesTailwind());
-    const patch = new Map<string, string | null>();
-    if (useTailwind && state !== undefined) {
-      // The base and its inline declarations stay: they are every other variant's look.
-      const nextClasses = editClasses(classes, set, tailwind, context.tree.head.width, state);
-      if (nextClasses !== classes)
-        patch.set("class", nextClasses.trim() === "" ? null : nextClasses);
-    } else if (useTailwind) {
-      const nextClasses = editClasses(classes, set, tailwind, context.tree.head.width);
-      if (nextClasses !== classes)
-        patch.set("class", nextClasses.trim() === "" ? null : nextClasses);
-      // An inline declaration of the same property would win over the class.
-      const cleared = editDeclarations(
-        style,
-        Object.fromEntries(Object.keys(set).map((property) => [property, null])),
-      );
-      if (cleared !== style)
-        patch.set("style", cleared.replace(/[\s;]/g, "") === "" ? null : cleared);
-    } else {
-      const nextStyle = editDeclarations(style, set);
-      if (nextStyle !== style)
-        patch.set("style", nextStyle.replace(/[\s;]/g, "") === "" ? null : nextStyle);
-    }
+    const patch = stylePatch(node.attributes, set, when, {
+      tailwind,
+      width: context.tree.head.width,
+      writesTailwind,
+    });
     const own = attributeSplices(context, node, patch);
     if (!own) return null;
     splices.push(...own);
   }
   return splices;
+};
+
+/**
+ * What a style edit writes on one element, by its attributes: its `class` and `style` as they
+ * change (null takes one away). `writesTailwind`: whether the file writes its looks in Tailwind,
+ * asked only for an element with neither classes nor declarations.
+ */
+export const stylePatch = (
+  attributes: ReadonlyMap<string, string>,
+  set: Readonly<Record<string, string | null>>,
+  when: { readonly prop: string; readonly value: string } | undefined,
+  file: {
+    readonly tailwind: TailwindClasses;
+    readonly width: number;
+    readonly writesTailwind: () => boolean;
+  },
+): Map<string, string | null> => {
+  const { tailwind, width, writesTailwind } = file;
+  const classes = attributes.get("class") ?? "";
+  const style = attributes.get("style") ?? "";
+  const tokens = classes.split(/\s+/).filter((token) => token !== "");
+  // One variant's look is a class under its prop's state: on the element that carries the prop
+  // (`data-variant="{variant}"`) its own, on one inside it its holder's.
+  const state =
+    when === undefined
+      ? undefined
+      : `${attributes.has(`data-${when.prop}`) ? "" : "in-"}data-[${when.prop}=${when.value}]:`;
+  const useTailwind =
+    state !== undefined ||
+    tokens.some((token) => tailwind.isTailwindClass(token)) ||
+    (style.trim() === "" && writesTailwind());
+  const patch = new Map<string, string | null>();
+  if (useTailwind && state !== undefined) {
+    // The base and its inline declarations stay: they are every other variant's look.
+    const nextClasses = editClasses(classes, set, tailwind, width, state);
+    if (nextClasses !== classes) patch.set("class", nextClasses.trim() === "" ? null : nextClasses);
+  } else if (useTailwind) {
+    const nextClasses = editClasses(classes, set, tailwind, width);
+    if (nextClasses !== classes) patch.set("class", nextClasses.trim() === "" ? null : nextClasses);
+    // An inline declaration of the same property would win over the class.
+    const cleared = editDeclarations(
+      style,
+      Object.fromEntries(Object.keys(set).map((property) => [property, null])),
+    );
+    if (cleared !== style)
+      patch.set("style", cleared.replace(/[\s;]/g, "") === "" ? null : cleared);
+  } else {
+    const nextStyle = editDeclarations(style, set);
+    if (nextStyle !== style)
+      patch.set("style", nextStyle.replace(/[\s;]/g, "") === "" ? null : nextStyle);
+  }
+  return patch;
 };
 
 /** The look of a new container, written the way the file writes its looks. */
