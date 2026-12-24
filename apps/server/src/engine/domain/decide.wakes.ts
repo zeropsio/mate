@@ -31,7 +31,6 @@ import {
   rearmLostWork,
 } from "./decide.lostWork.ts";
 import { idleWakeId, closeSession } from "./decide.sessions.ts";
-import { reopenCarried } from "./decide.carried.ts";
 import { queueRun, resumesUnheard, usageWakeResumes } from "./decide.queue.ts";
 import { WATCHDOG_SILENCE_MS, admitNext, armWatchdog, actsForSomeone } from "./decide.runs.ts";
 
@@ -117,9 +116,6 @@ export const wakeFired = (
           : null;
       if (refusal !== null) {
         if (joined !== null) b.emit({ _tag: "RunNotContinued", runId: joined, reason: refusal });
-        const carried = joined === null ? undefined : b.state.answering[joined];
-        if (carried !== undefined)
-          reopenCarried(b, carried, `The answer's message was not sent again: ${refusal}.`);
         admitNext(b);
         return;
       }

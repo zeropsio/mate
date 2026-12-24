@@ -162,17 +162,9 @@ export const requeue = (b: StepBuilder, command: Extract<Command, { _tag: "Reque
       "run-not-running",
       "The person stopped this turn: their message stays where they sent it and nothing runs after it.",
     );
-  const body = item.body;
   const queued = queueSteered(b, item, {
-    text: requeuedWith(calledWith(body.text, body.from)),
+    text: requeuedWith(calledWith(item.body.text, item.body.from)),
     sendId: b.envelope.commandId,
-  });
-  // The person's words stand once, where they now wait: the turn's copy is marked moved.
-  b.emit({
-    _tag: "ItemUpdated",
-    runId: run.id,
-    itemId: item.id,
-    body: { ...body, movedTo: queued },
   });
   b.result = { ...b.result, itemId: queued };
   admitNext(b);

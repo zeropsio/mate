@@ -357,7 +357,11 @@ it("ED-REQUEUE: The agent moves a person's message sent into its turn behind the
     text: "and write the docs",
     delivery: { state: "queued" },
   });
-  expect(moved.state.items[into]).toMatchObject({ body: { movedTo: message(2) } });
+  expect(moved.state.items[into]).toMatchObject({
+    body: { movedTo: message(2), delivery: { state: "steered" } },
+  });
+  // Nobody wrote anew: the work it was moved behind is still the person's newest.
+  expect(moved.state.lastPersonSeq).toBeLessThanOrEqual(moved.state.runs[r(1)]!.sinceSeq);
   const after = play([
     ...steered,
     { command: { _tag: "Requeue", itemId: into }, by: { kind: "engine" } },
@@ -508,7 +512,7 @@ it("ED-UNREAD-AT-STOP: A message steered into a turn the person stopped before t
   });
 });
 
-// witness: apps/server/src/engine/domain/decide.runs.ts | if (end.kind !== "stopped" && staysUnread(b.state, item, end)) continue; → if (false) continue;
+// witness: apps/server/src/engine/domain/decide.runs.ts | if (!stopped && staysUnread(b.state, item, end)) continue; → if (false) continue;
 it('ED-LATE-PICKUP: A message steered in as the turn ended by itself, on a driver that reports pickup, stays open after the run ends, and the agent\'s word that it took it (in its next turn) closes it read at that time; not taken by the time the next run ends, it closes as it is, with no read; breaks: a message the agent read in its next turn stays "not reported" forever, or one never taken reads as read', () => {
   const claude = [send(), prepared(1), opened(1, { steer: true, steerTaken: true }), sent(1)];
   const steer = { _tag: "Steer", runId: r(1), text: "and the docs" } as const;

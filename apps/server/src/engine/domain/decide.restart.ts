@@ -14,7 +14,7 @@ import { activeRun, crewCarriesOn, type ConversationState, type RunRecord } from
 import { type StepBuilder, isLive } from "./decide.step.ts";
 import { sessionClosed } from "./decide.sessions.ts";
 import { reopenCarried, waitsOnQuestion } from "./decide.carried.ts";
-import { unheardRun } from "./decide.queue.ts";
+import { saysUnheard, unheardRun } from "./decide.queue.ts";
 import {
   continueText,
   admitNext,
@@ -62,12 +62,9 @@ export const continuationRefusal = (state: ConversationState, run: RunRecord): s
   if (cutsInARow(state, run) >= CUTS_IN_A_ROW) return CUT_TOO_OFTEN;
   if (run.stopAsked !== null) return "a Stop was asked";
   if (run.maintenance) return "a maintenance turn";
-  // A message of the person's the agent never read is no work a newer one replaces: both are theirs
-  // to have answered, in the order they came.
-  if (
-    state.lastPersonSeq > run.sinceSeq &&
-    !(run.trigger.kind === "person" && unheardRun(state, run))
-  )
+  // A message of the person's the agent never read, or a limit's resume saying one, is no work a
+  // newer one replaces: both are theirs to have answered, in the order they came.
+  if (state.lastPersonSeq > run.sinceSeq && !(unheardRun(state, run) && saysUnheard(state, run)))
     return "a newer person message";
   // The person's answer goes on with it, as their message: a continuation would go on without it.
   if (waitsOnQuestion(state, run)) return QUESTION_WAITS;
@@ -198,8 +195,9 @@ const afterRestart = (b: StepBuilder, steers: ReadonlyArray<readonly [EffectId, 
   const admitted = activeRun(b.state);
   if (admitted?.state === "admitted") {
     // Its admission, requeued with the replay-safe work, still settles first.
-    dispatch(b, admitted);
-    return;
+    if (admitted.prepare !== "done") return dispatch(b, admitted);
+    // One settled before the restart was judged on a login that may have changed with it.
+    sendAgain(b, admitted, { reason: "the server restarted before it was sent" });
   }
   admitNext(b);
 };

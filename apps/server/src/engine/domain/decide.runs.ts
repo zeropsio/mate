@@ -295,9 +295,7 @@ export const dispatch = (b: StepBuilder, run: RunRecord, justOpened = false): vo
   if (session !== null) {
     const selection = selectionOf(b.state);
     const { text: own, files } = wordsOf(b.state, run);
-    const said = withLostWorkNote(b, run, own);
-    const words = run.resentAfter === undefined ? said : told.resentWith(said, run.resentAfter);
-    const refused = told.refusedWith(words, run);
+    const refused = told.refusedWith(withLostWorkNote(b, run, own), run);
     const text = withBrief(b, run, told.whereWith(refused, run, chapterTask(b.state, run)));
     const effect = b.effect("provider.send", run.id, run.sendAttempts + 1, run.id, {
       runId: run.id,
@@ -444,16 +442,18 @@ export const endRun = (
   facts: EndFacts = {},
 ): void => {
   closeLateSteers(b, run.id);
+  // A turn the person stopped is theirs to have ended, whatever ended it first.
+  const stopped = end.kind === "stopped" || run.stopAsked !== null;
   for (const item of Object.values(b.state.items)) {
     if (item.runId !== run.id || item.body.kind === "work") continue;
     // One its agent never took: it takes one that came as the turn ended by itself into its next
     // turn and says so then, so it stays open for that word (`closeLateSteers` bounds it), and its
     // session's end sends it again (`queueUnheard`).
-    if (end.kind !== "stopped" && staysUnread(b.state, item, end)) continue;
+    if (!stopped && staysUnread(b.state, item, end)) continue;
     // A message the person steered in and stopped before the agent took it: the Stop cancelled
     // it (Claude reports pickup, so the engine knows), and it stays open, unread, until they take
     // it back or the next run is queued (b80 R3).
-    if (end.kind === "stopped" && unreadSteer(item) && reportsPickup(b.state)) {
+    if (stopped && unreadSteer(item) && reportsPickup(b.state)) {
       b.emit({
         _tag: "ItemUpdated",
         runId: run.id,
@@ -491,8 +491,7 @@ export const endRun = (
   if (run.personBody?.delivery.state === "queued") {
     updatePerson(b, run, run.state === "sending" ? unsent : "refused");
   }
-  if (end.kind === "stopped" || run.stopAsked !== null)
-    forgetUndrawn(b, "the person stopped its run");
+  if (stopped) forgetUndrawn(b, "the person stopped its run");
   b.emit({ _tag: "RunEnded", runId: run.id, end, source, ...facts });
 };
 

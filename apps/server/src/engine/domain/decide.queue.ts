@@ -89,7 +89,8 @@ export const isSteeredItem = (item: OpenItem): item is SteeredItem =>
 
 /**
  * A message sent into a turn waits as its sender's own: a queued copy with a run of its own, whose
- * agent hears `text`. The caller says on the turn's copy where it went (`movedTo`).
+ * agent hears `text`. The turn's copy says where it went (`movedTo`) before the queued one opens:
+ * nobody wrote anew, so the moved one replaces no work (`lastPersonSeq`).
  */
 export const queueSteered = (
   b: StepBuilder,
@@ -97,13 +98,24 @@ export const queueSteered = (
   as: {
     readonly text: string;
     readonly sendId: CommandId;
+    readonly joins?: RunId | null;
     readonly interactionMode?: ProviderInteractionMode;
   },
 ): ItemId => {
   const queued = deriveItemId(deriveRunId(b.state.conversationId, b.state.nextRunOrdinal), 1);
+  b.emit({
+    _tag: "ItemUpdated",
+    runId: item.runId,
+    itemId: item.id,
+    body: {
+      ...item.body,
+      delivery: { ...item.body.delivery, state: "steered" },
+      movedTo: queued,
+    },
+  });
   const run = queueRun(b, {
     trigger: () => ({ kind: "person", itemId: queued }),
-    joins: null,
+    joins: as.joins ?? null,
     principal: item.by.principal,
     maintenance: false,
     text: as.text,
@@ -243,13 +255,19 @@ const saidIn = (
  */
 export const wordsOf = (state: ConversationState, run: RunRecord): Words => {
   const { own, lost } = saidIn(state, run);
-  if (lost === undefined) return own;
-  const again = told.resentWith(lost.text, lost.after);
-  if (isLimitResume(run)) return { text: again, files: lost.files };
   // A slash command runs only alone.
-  if (isSlashCommand(lost.text)) return own;
+  if (lost === undefined || (!isLimitResume(run) && isSlashCommand(lost.text)))
+    return run.resentAfter === undefined
+      ? own
+      : { ...own, text: told.resentWith(own.text, run.resentAfter) };
+  const again = told.resentWith(lost.text, run.resentAfter ?? lost.after);
+  if (isLimitResume(run)) return { text: again, files: lost.files };
   return { text: `${again}\n\n${own.text}`, files: [...lost.files, ...own.files] };
 };
+
+/** Whether a run says a message of the person's: its own, or the one the limit it resumes left unread. */
+export const saysUnheard = (state: ConversationState, run: RunRecord): boolean =>
+  run.trigger.kind === "person" || (isLimitResume(run) && resumesUnheard(state, run));
 
 /** Whether a usage wake resumes a message its agent never read: it goes before what waits. */
 export const resumesUnheard = (
@@ -258,7 +276,7 @@ export const resumesUnheard = (
 ): boolean => {
   const run = wake.joins === null ? undefined : state.runs[wake.joins];
   if (run?.end?.kind !== "usage-limit" || run.maintenance || shownIn(state, run)) return false;
-  return run.trigger.kind === "person" || (isLimitResume(run) && resumesUnheard(state, run));
+  return saysUnheard(state, run);
 };
 
 /**
@@ -344,6 +362,20 @@ export const unheardAt = (
         });
 
 /**
+ * What becomes of the work an unread message came into: it goes on by itself (a restart's
+ * continuation, a limit's resume), or a crash broke the person's work off and the message's turn
+ * takes it along, else nobody would. Any other work is over, or its own run's to repeat.
+ */
+const workOf = (state: ConversationState, run: RunRecord): told.WorkItCameInto => {
+  const goesOn = Object.values(state.wakes).some(
+    (wake) =>
+      wake.joins === run.id && (wake.kind === "restart-continuation" || isUsageWake(wake.kind)),
+  );
+  if (goesOn) return "goes-on";
+  return run.end?.kind === "crashed" && run.principal.kind === "person" ? "here" : "over";
+};
+
+/**
  * They wait as their sender's own messages, first to last: answered in a turn of their own, under
  * an admission of their own, never left reading as sent. The turn's copy is drawn nowhere.
  */
@@ -357,11 +389,15 @@ export const queueUnheard = (
   const { result } = b;
   for (const item of unheard) {
     const { body } = item;
+    const run = b.run(item.runId);
+    const work = workOf(b.state, run);
     const queued = queueSteered(b, item, {
-      text: told.sentAgainWith(told.calledWith(body.text, body.from), how),
+      text: told.sentAgainWith(told.calledWith(body.text, body.from), how, work),
       sendId: CommandId.make(`${item.id}/again`),
+      // Joined to a crashed run, it also says what that run's agent never had (`wordsOf`).
+      joins: work === "here" ? run.id : null,
       // The turn's own mode: a word on a plan never starts the work.
-      interactionMode: b.run(item.runId).interactionMode,
+      interactionMode: run.interactionMode,
     });
     b.emit({
       _tag: "ItemClosed",

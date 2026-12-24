@@ -10,6 +10,7 @@ import {
   admittedAgain,
   atWork,
   ended,
+  fired,
   opened,
   play,
   prepared,
@@ -19,9 +20,11 @@ import {
   sent,
   settled,
   signal,
+  stop,
   T,
   T0,
   turnEnded,
+  withdraw,
 } from "../testing/scene.ts";
 
 const MINUTE = 60_000;
@@ -117,7 +120,7 @@ it("ED-UNHEARD-LOGIN: A message queued at an account's usage limit is sent under
   expect(heard([...answered, recovered])).toEqual(heard(answered));
 });
 
-// witness: apps/server/src/engine/domain/decide.restart.ts | !(run.trigger.kind === "person" && unheardRun(state, run)) → !(run.trigger.kind === "wake" && unheardRun(state, run))
+// witness: apps/server/src/engine/domain/decide.restart.ts | !(unheardRun(state, run) && saysUnheard(state, run)) → true
 it("ED-UNHEARD-ORDER: Two messages waiting when a restart comes before the first showed anything are both answered, the first one first; breaks: the first is dropped for the newer one and reads as sent", () => {
   const cut = [...running, send("newer"), recovered];
   expect(play(cut).state).toMatchObject({ activeRunId: r(1), queue: [r(2)] });
@@ -214,6 +217,9 @@ it("ED-UNHEARD-ADMITTED: A message that goes again is admitted again before its 
     reason: "someone-else",
   });
   expect(heard(refused)).toEqual(["hello"]);
+  // Admitted, its session still opening: that verdict was on the login before the restart.
+  const opening = play([send(), prepared(1), recovered]);
+  expect(opening.effects.map((effect) => effect.kind)).toEqual(["run.prepare"]);
 });
 
 /** One more restart before the agent shows anything: the message is sent, its turn begins, and that is all. */
@@ -334,27 +340,89 @@ it("ED-UNREAD-SESSION: A message sent into a turn whose session ends before the 
   );
 });
 
-// witness: apps/server/src/engine/domain/decide.queue.ts | interactionMode: b.run(item.runId).interactionMode, → interactionMode: "default",
-it("ED-UNREAD-GOES-ONCE: A message sent into a turn a restart cut goes again once, in the turn's own mode, with the work it came into, in place of that work's own continuation; breaks: the cut work and the message both run, or a word on a plan starts the work", () => {
+/** Their work and another person's message steered into it, unread as the session went. */
+const steeredByBo = [...claude, { command: steer, by: bo }, steered];
+
+// witness: apps/server/src/engine/domain/evolve.ts | body.from.kind !== "mate" && !moved → body.from.kind !== "mate"
+it("ED-UNREAD-WORK-GOES-ON: A message sent into a turn a restart cut goes again once, under its own sender and in the turn's own mode, and the turn's work goes on after it under the sender it had; breaks: the work is dropped for a message that came into it, or a word on a plan starts the work", () => {
   const plan = [
     send("plan it", { interactionMode: "plan" }),
     prepared(1),
     opened(1, { steer: true, steerTaken: true }),
     sent(1),
     atWork(),
-    steer,
+    { command: steer, by: bo },
     steered,
     recovered,
+    fired("restart-continuation", r(1), T0),
   ];
   const { state } = play(plan);
-  expect(state.runs[r(2)]).toMatchObject({ state: "admitted", interactionMode: "plan" });
-  const again = [...plan, prepared(2), opened(2, { session: "s2" }), sent(2)];
-  const words = heard(again).filter((said) => said.includes("and the docs"));
+  expect(state).toMatchObject({ activeRunId: r(2), queue: [r(3)] });
+  expect(state.runs[r(2)]).toMatchObject({ principal: bo, joins: null, interactionMode: "plan" });
+  expect(state.runs[r(3)]).toMatchObject({
+    principal: { subject: "ana" },
+    joins: r(1),
+    interactionMode: "plan",
+  });
+  const again = [...plan, prepared(2), opened(2, { session: "s2" }), sent(2), atWork(2, "s2")];
+  const words = heard(again).filter((text) => text.includes("and the docs"));
   expect(words).toHaveLength(2);
-  expect(words[1]).toContain("carry on with the work it came into");
-  const wake = play(plan).state.wakes;
-  const continuation = Object.values(wake).find((one) => one.kind === "restart-continuation");
-  const fired = { command: { _tag: "WakeFired", wakeId: continuation!.id } as Command, at: T0 };
-  expect(play([...again, fired]).state.runs[r(3)]).toBeUndefined();
-  expect(play([...again, atWork(2, "s2"), ended(2)]).state.queue).toEqual([]);
+  expect(words[1]).toContain("goes on after this turn");
+});
+
+// witness: apps/server/src/engine/domain/decide.queue.ts | (wake.kind === "restart-continuation" || isUsageWake(wake.kind)), → wake.kind === "restart-continuation",
+it("ED-UNREAD-LIMIT-WORK: Work a usage limit parked goes on when the limit lifts, after the unread message sent into it, and also where that message was withdrawn; breaks: the work stays stuck for good, since the message that came into it reads as a newer one", () => {
+  const parked = [...steeredByBo, limit, closed];
+  expect(play(parked).state.runs[r(2)]?.text).toContain("goes on after this turn");
+  const reset = fired("usage-resume", r(1), T0 + 60 * MINUTE);
+  const lifted = play([...parked, reset]).state;
+  expect(lifted).toMatchObject({ activeRunId: r(2), queue: [r(3)] });
+  expect(lifted.runs[r(3)]).toMatchObject({ joins: r(1), principal: { subject: "ana" } });
+  const withdrawn = [...parked, { command: withdraw(2), by: bo }, reset];
+  expect(play(withdrawn).state).toMatchObject({ activeRunId: r(3), queue: [] });
+});
+
+// witness: apps/server/src/engine/domain/decide.queue.ts | joins: work === "here" ? run.id : null, → joins: null,
+it("ED-UNREAD-CRASH: After a crash the unread message's turn takes the broken-off work along, and says the message that work began with too, files and all, when the agent showed nothing of it; breaks: the first message is lost, and nothing is left to try again", () => {
+  const begun = [
+    files,
+    prepared(1),
+    opened(1, { steer: true, steerTaken: true }),
+    sent(1),
+    { ...steer, text: "use pnpm" },
+    settled(`${r(1)}/i/2`, "provider.steer", { kind: "ok" }),
+    exited,
+    prepared(2),
+    opened(2, { session: "s2" }),
+  ];
+  const { state, effects } = play(begun);
+  expect(state.runs[r(2)]).toMatchObject({ joins: r(1), principal: { subject: "ana" } });
+  expect(effects).toMatchObject([{ payload: { attachments: [picture] } }]);
+  const text = heard(begun).at(-1);
+  expect(text).toMatch(/after your session ended.*\n\nfix the belts\n\n.*\n\nuse pnpm$/u);
+  expect(text).toContain("then carry on with the work");
+});
+
+// witness: apps/server/src/engine/domain/decide.runs.ts | const stopped = end.kind === "stopped" || run.stopAsked !== null; → const stopped = end.kind === "stopped";
+it("ED-UNREAD-STOPPED: A message sent into a turn the person then stopped goes nowhere by itself when a restart comes before the Stop ended the turn: it is theirs to take back; breaks: a restart undoes the Stop, and the Mate works again", () => {
+  const { state } = play([...claude, steer, steered, stop(), recovered]);
+  expect(state).toMatchObject({ activeRunId: null, queue: [] });
+  expect(state.items[into]?.body).toMatchObject({ delivery: { unread: "waits" } });
+});
+
+// witness: apps/server/src/engine/domain/decide.restart.ts | !(unheardRun(state, run) && saysUnheard(state, run)) → !(unheardRun(state, run) && run.trigger.kind === "person")
+it("ED-UNHEARD-RESUME-CUT: A limit's resume of an unread message that a restart cuts goes again before a newer one, its words told as sent again once; breaks: the restart drops it for the newer message, and it is never answered", () => {
+  const cut = [
+    ...limitedUnread(T0 + 60 * MINUTE),
+    usageOf("B"),
+    prepared(2),
+    sent(2),
+    send("is the stage live?"),
+    recovered,
+  ];
+  expect(play(cut).state).toMatchObject({ activeRunId: r(2), queue: [r(3)] });
+  const again = [...cut, admittedAgain(2), opened(2, { session: "s2" })];
+  expect(heard(again).at(-1)).toBe(
+    "(Sent again after a server restart; it may have reached you already.)\n\nfix the belts",
+  );
 });
