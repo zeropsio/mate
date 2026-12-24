@@ -6,11 +6,13 @@
  * Types first: the canvas (its edits and its undo stack), the Mate's save and the breaker's driver
  * are written against these.
  */
-import { applyEdit } from "./edit.ts";
+import { applyEdit, blockOf, startTagSplices, stylePatch, textHtml } from "./edit.ts";
 import { designFileKind } from "./format.ts";
-import { setToken } from "./tokens.ts";
-import type { NodeId, ScreenEdit, ScreenTree, WordRun } from "./model.ts";
-import { followNodes, readScreen } from "./tree.ts";
+import type { NodeId, ScreenTree, TextRange, WordRun } from "./model.ts";
+import { dedent } from "./parts.ts";
+import { readTokens, setToken } from "./tokens.ts";
+import { followNodes, readScreen, readScreenSource, VOID_ELEMENTS } from "./tree.ts";
+import { tailwindClasses } from "./utilities.ts";
 
 /**
  * `s:<seat>:<clock>:<n>`: the n-th thing a step made, in the order its ops make things.
@@ -102,14 +104,25 @@ export type Op =
     }
   | { readonly op: "entry"; readonly id: Id; readonly to: unknown; readonly from: unknown }
   | { readonly op: "make"; readonly file: string; readonly text: string }
-  | { readonly op: "drop"; readonly file: string; readonly was: string }
+  /** A file taken away: as it stood, with its elements' ids in document order, to come back with. */
+  | {
+      readonly op: "drop";
+      readonly file: string;
+      readonly was: string;
+      readonly ids?: ReadonlyArray<Id>;
+    }
   | { readonly op: "rename"; readonly file: string; readonly to: string }
   /**
    * Undo: the ops of one step of the same seat taken back. Each value they set goes to what
    * stands without them, the latest other op on it; their additions go, their deletions come
    * back with their ids.
    */
-  | { readonly op: "undo"; readonly of: { readonly seat: string; readonly clock: number } }
+  | {
+      readonly op: "undo";
+      readonly of: { readonly seat: string; readonly clock: number };
+      /** The places of the named step's ops it does not take back (an addition somebody changed inside since). */
+      readonly keep?: ReadonlyArray<number>;
+    }
   /** Any other text file, taken whole: the later stands. */
   | {
       readonly op: "whole";
@@ -153,11 +166,6 @@ export const stampOf = (id: Id): { readonly clock: number; readonly seat: string
     ? { clock: -Infinity, seat: "" }
     : { clock: Number(made[2]), seat: made[1]! };
 };
-const laterId = (a: Id, b: Id) => {
-  const [x, y] = [stampOf(a), stampOf(b)];
-  return x.clock > y.clock || (x.clock === y.clock && x.seat > y.seat);
-};
-
 /** A step's n-th made id after `id`, one of its own. */
 const nextOf = (id: Id, by: number): Id => {
   const made = /^(s:.+:\d+):(\d+)$/u.exec(id);
@@ -167,55 +175,972 @@ const nextOf = (id: Id, by: number): Id => {
 /** The place an id stood in before it went, for an op that names it as its neighbour. */
 export type GonePlaces = ReadonlyMap<Id, Place>;
 
-interface Page {
-  readonly text: string;
-  readonly tree: ScreenTree;
-  readonly order: ReadonlyArray<NodeId>;
-  readonly ids: ReadonlyArray<Id>;
+// ---- A page read once: its elements as a model the ops change, its text written once ----------
+
+/** An element as the fold changes it: its own tags' bytes and what it holds. */
+interface El {
+  id: Id;
+  readonly tag: string;
+  open: string;
+  close: string;
+  /** Raw text and elements in turn: a string at every even place, an element at every odd one. */
+  kids: Array<El | string>;
+  parent: El | null;
+  attributes: ReadonlyMap<string, string>;
 }
-const pageOf = (text: string, ids: ReadonlyArray<Id>): Page => {
-  const tree = readScreen(text);
-  return { text, tree, order: ordered(tree), ids };
+
+interface Shape {
+  readonly tag: string;
+  readonly open: string;
+  readonly close: string;
+  readonly kids: ReadonlyArray<Shape | string>;
+  readonly attributes: ReadonlyMap<string, string>;
+}
+
+/** A page's text read once: what stands around its body, the body, how wide it shows. */
+interface Read {
+  readonly before: string;
+  readonly root: Shape;
+  readonly after: string;
+  readonly width: number;
+  /** The file's own indentation step. */
+  readonly unit: string;
+}
+
+interface Doc {
+  before: string;
+  readonly root: El;
+  readonly after: string;
+  width: number;
+  readonly unit: string;
+  /** Every element that stands in the page, by id. */
+  readonly byId: Map<Id, El>;
+}
+
+const shapeOf = (text: string, tree: ScreenTree, node: NodeId): Shape => {
+  const at = tree.nodes.get(node)!;
+  const end = at.endTag === null ? at.range[1] : at.endTag[0];
+  const kids: Array<Shape | string> = [];
+  let cursor = at.startTag[1];
+  for (const child of at.children) {
+    const range = tree.nodes.get(child)!.range;
+    kids.push(text.slice(cursor, range[0]), shapeOf(text, tree, child));
+    cursor = range[1];
+  }
+  kids.push(text.slice(cursor, end));
+  return {
+    tag: at.tag,
+    open: text.slice(at.startTag[0], at.startTag[1]),
+    close: at.endTag === null ? "" : text.slice(at.endTag[0], at.endTag[1]),
+    kids,
+    attributes: at.attributes,
+  };
 };
-const nodeOf = (page: Page, id: Id): NodeId | undefined =>
-  id === "body" ? page.tree.body : page.order[page.ids.indexOf(id)];
-const idOfNode = (page: Page, node: NodeId): Id =>
-  node === page.tree.body ? "body" : page.ids[page.order.indexOf(node)]!;
-/** How many elements a piece is, itself and all inside it. */
-const sizeOf = (page: Page, node: NodeId) => {
-  const [from, to] = page.tree.nodes.get(node)!.range;
-  return page.order.filter((one) => {
-    const [a, b] = page.tree.nodes.get(one)!.range;
-    return a >= from && b <= to;
-  }).length;
+
+/** A few texts read last, by text: the fold runs at every live change on the same base. */
+const recent = <T>(cache: Map<string, T>, key: string, read: () => T, size = 32): T => {
+  const hit = cache.get(key);
+  if (hit !== undefined) {
+    cache.delete(key);
+    cache.set(key, hit);
+    return hit;
+  }
+  const made = read();
+  cache.set(key, made);
+  if (cache.size > size) cache.delete(cache.keys().next().value!);
+  return made;
+};
+
+const READS = new Map<string, Read>();
+const lineStartIn = (text: string, offset: number) => text.lastIndexOf("\n", offset - 1) + 1;
+const onOwnLines = (text: string, [from, to]: TextRange) => {
+  const end = text.indexOf("\n", to);
+  return (
+    /^[ \t]*$/u.test(text.slice(lineStartIn(text, from), from)) &&
+    /^[ \t]*$/u.test(text.slice(to, end < 0 ? text.length : end))
+  );
+};
+const indentAt = (text: string, offset: number) =>
+  /^[ \t]*/u.exec(text.slice(lineStartIn(text, offset)))![0];
+
+const readPage = (text: string): Read =>
+  recent(READS, text, () => {
+    const { tree } = readScreenSource(text);
+    const body = tree.nodes.get(tree.body)!;
+    // The file's own indentation step, as the canvas's writer finds it.
+    let unit = "  ";
+    for (const node of tree.nodes.values()) {
+      if (node.parent === null || !onOwnLines(text, node.range)) continue;
+      const parent = tree.nodes.get(node.parent)!;
+      if (parent.startTag[0] === parent.startTag[1]) continue;
+      const inner = indentAt(text, node.range[0]);
+      const outer = indentAt(text, parent.range[0]);
+      if (inner.length > outer.length && inner.startsWith(outer)) {
+        unit = inner.slice(outer.length);
+        break;
+      }
+    }
+    return {
+      before: text.slice(0, body.startTag[0]),
+      root: shapeOf(text, tree, tree.body),
+      after: text.slice(body.endTag === null ? body.range[1] : body.endTag[1]),
+      width: tree.head.width,
+      unit,
+    };
+  });
+
+/** A page as a model, its elements but the body taking `ids` in document order. */
+function docOf(text: string, ids: IdMap): Doc {
+  const read = readPage(text);
+  const byId = new Map<Id, El>();
+  let n = 0;
+  const make = (shape: Shape, parent: El | null): El => {
+    const id = parent === null ? "body" : (ids.get(n) ?? `?:${String(n)}`);
+    if (parent !== null) n++;
+    const el: El = { ...shape, id, kids: [], parent };
+    byId.set(id, el);
+    el.kids = shape.kids.map((kid) => (typeof kid === "string" ? kid : make(kid, el)));
+    return el;
+  };
+  const root = make(read.root, null);
+  return { before: read.before, root, after: read.after, width: read.width, unit: read.unit, byId };
+}
+
+const writeEl = (el: El, out: Array<string>) => {
+  out.push(el.open);
+  for (const kid of el.kids) {
+    if (typeof kid === "string") out.push(kid);
+    else writeEl(kid, out);
+  }
+  out.push(el.close);
+};
+const sourceOf = (el: El) => {
+  const out: Array<string> = [];
+  writeEl(el, out);
+  return out.join("");
+};
+const textOfDoc = (doc: Doc) => `${doc.before}${sourceOf(doc.root)}${doc.after}`;
+/** The page's ids by their place in document order. */
+const idsOfDoc = (doc: Doc): IdMap => {
+  const ids = new Map<number, Id>();
+  const walk = (el: El) => {
+    for (const kid of el.kids)
+      if (typeof kid !== "string") {
+        ids.set(ids.size, kid.id);
+        walk(kid);
+      }
+  };
+  walk(doc.root);
+  return ids;
+};
+const elementsIn = (el: El): ReadonlyArray<El> =>
+  el.kids.filter((kid): kid is El => typeof kid !== "string");
+/** An element and everything inside it, in document order. */
+const pieceOf = (el: El): ReadonlyArray<El> => [el, ...elementsIn(el).flatMap(pieceOf)];
+
+// ---- Lines, as the canvas's writer lays them (edit.ts's `placement` and `removals`) ------------
+
+/** What stands before an element on its line when that is only blanks, else null. */
+function leadOf(doc: Doc, el: El): string | null {
+  const parent = el.parent!;
+  const at = parent.kids.indexOf(el);
+  let raw = parent.kids[at - 1] as string;
+  if (!raw.includes("\n") && at === 1 && parent.open === "" && parent === doc.root)
+    raw = doc.before + raw;
+  const line = raw.slice(raw.lastIndexOf("\n") + 1);
+  if (!/^[ \t]*$/u.test(line)) return null;
+  return raw.includes("\n") || (parent === doc.root && parent.open === "") ? line : null;
+}
+/** Whether only blanks stand after an element to the end of its line. */
+function tailBlank(doc: Doc, el: El): boolean {
+  const parent = el.parent!;
+  const at = parent.kids.indexOf(el);
+  const raw = parent.kids[at + 1] as string;
+  if (/^[ \t]*\n/u.test(raw)) return true;
+  return (
+    /^[ \t]*$/u.test(raw) &&
+    at === parent.kids.length - 2 &&
+    parent === doc.root &&
+    parent.close === "" &&
+    /^[ \t]*(?:\n|$)/u.test(doc.after)
+  );
+}
+const ownLines = (doc: Doc, el: El) => leadOf(doc, el) !== null && tailBlank(doc, el);
+/** The blanks the line an element starts on begins with. */
+function lineIndentOf(doc: Doc, el: El): string {
+  if (el.parent === null)
+    return /^[ \t]*/u.exec(doc.before.slice(lineStartIn(doc.before, doc.before.length)))![0];
+  const raw = el.parent.kids[el.parent.kids.indexOf(el) - 1] as string;
+  if (raw.includes("\n")) return /^[ \t]*/u.exec(raw.slice(raw.lastIndexOf("\n") + 1))![0];
+  return lineIndentOf(doc, el.parent);
+}
+const indentLines = (html: string, indent: string) =>
+  html
+    .split("\n")
+    .map((line, index) => (index === 0 || line === "" ? line : `${indent}${line}`))
+    .join("\n");
+
+/** An element taken out of its parent with the blanks its lines leave; its ids leave the page. */
+function cut(doc: Doc, el: El): void {
+  const parent = el.parent!;
+  const at = parent.kids.indexOf(el);
+  let before = parent.kids[at - 1] as string;
+  let after = parent.kids[at + 1] as string;
+  if (ownLines(doc, el)) {
+    before = before.replace(/[ \t]*$/u, "");
+    after = after.replace(/^[ \t]*\n/u, "");
+  } else if (/[ \t]$/u.test(before) && /^\s/u.test(after)) {
+    const stripped = before.replace(/[ \t]+$/u, "");
+    if (!stripped.endsWith("\n")) before = stripped;
+  }
+  parent.kids.splice(at - 1, 3, before + after);
+  el.parent = null;
+  for (const one of pieceOf(el)) if (doc.byId.get(one.id) === one) doc.byId.delete(one.id);
+}
+
+/** An element's text as a block of its own: its line's blanks counted, then taken away. */
+const blockOfEl = (doc: Doc, el: El) =>
+  dedent((leadOf(doc, el) ?? lineIndentOf(doc, el)) + sourceOf(el));
+
+const PIECES = new Map<string, ReadonlyArray<Shape> | null>();
+/**
+ * A piece of text read where it is to stand, under its parent and that one's ancestors: its
+ * elements, or null when HTML would not keep them there as written (a `<div>` in a `<p>`).
+ */
+function shapesIn(doc: Doc, parent: El, piece: string): ReadonlyArray<Shape> | null {
+  const chain: Array<El> = [];
+  for (let at: El | null = parent; at !== null && at !== doc.root; at = at.parent)
+    chain.unshift(at);
+  const head = `${doc.before}${doc.root.open}${chain.map(({ open }) => open).join("")}`;
+  const tail = `${chain
+    .toReversed()
+    .map(({ tag }) => `</${tag}>`)
+    .join("")}${doc.root.close}${doc.after}`;
+  const text = `${head}${piece}${tail}`;
+  return recent(PIECES, text, () => {
+    const { tree } = readScreenSource(text);
+    let node = tree.nodes.get(tree.body)!;
+    for (const one of chain) {
+      const next = node.children
+        .map((child) => tree.nodes.get(child)!)
+        .find((child) => child.tag === one.tag && child.range[0] < head.length);
+      if (next === undefined || node.children.length !== 1) return null;
+      node = next;
+    }
+    const [from, to] = [head.length, head.length + piece.length];
+    const tops = node.children.map((child) => tree.nodes.get(child)!);
+    if (tops.length === 0 || tops.some(({ range }) => range[0] < from || range[1] > to))
+      return null;
+    // Every element written in the piece must stand in it, under its parent.
+    const inside = [...tree.nodes.values()].filter(
+      ({ range }) => range[0] >= from && range[1] <= to,
+    ).length;
+    const counted = tops.reduce((sum, top) => sum + countIn(tree, top.id), 0);
+    if (inside !== counted || countTags(piece) !== counted) return null;
+    return tops.map((top) => shapeOf(text, tree, top.id));
+  });
+}
+const countIn = (tree: ScreenTree, node: NodeId): number =>
+  1 + tree.nodes.get(node)!.children.reduce((sum, child) => sum + countIn(tree, child), 0);
+/** How many elements a piece's text opens, as its own reading finds them. */
+const countTags = (piece: string) =>
+  recent(COUNTS, piece, () => readScreen(`<template>${piece}</template>`).nodes.size - 1);
+const COUNTS = new Map<string, number>();
+
+/** Shapes made elements under `parent`, taking ids in document order. */
+function elsOf(shapes: ReadonlyArray<Shape>, parent: El, idAt: (n: number) => Id): Array<El> {
+  let n = 0;
+  const make = (shape: Shape, holder: El): El => {
+    const el: El = { ...shape, id: idAt(n++), kids: [], parent: holder };
+    el.kids = shape.kids.map((kid) => (typeof kid === "string" ? kid : make(kid, el)));
+    return el;
+  };
+  return shapes.map((shape) => make(shape, parent));
+}
+
+/**
+ * A block put in among `parent`'s elements at `index`, on a line of its own when its siblings
+ * stand on theirs, inline when not (as the canvas's writer places it). Its elements take ids in
+ * document order. False when HTML would not keep it there.
+ */
+function place(
+  doc: Doc,
+  parent: El,
+  index: number,
+  block: string,
+  idAt: (n: number) => Id,
+): boolean {
+  if (VOID_ELEMENTS.has(parent.tag)) return false;
+  const siblings = elementsIn(parent);
+  const anchor = siblings[index];
+  const last = siblings.at(-1);
+  let piece = block;
+  let splice: (made: ReadonlyArray<El>) => void;
+  if (anchor !== undefined) {
+    const at = parent.kids.indexOf(anchor);
+    const lead = ownLines(doc, anchor) ? leadOf(doc, anchor)! : null;
+    if (lead !== null) piece = indentLines(block, lead);
+    splice = (made) =>
+      parent.kids.splice(at, 0, ...joined(made, ""), lead === null ? "" : `\n${lead}`);
+  } else if (last !== undefined) {
+    const at = parent.kids.indexOf(last);
+    const lead = ownLines(doc, last) ? leadOf(doc, last)! : null;
+    if (lead !== null) piece = indentLines(block, lead);
+    splice = (made) =>
+      parent.kids.splice(at + 1, 0, lead === null ? "" : `\n${lead}`, ...joined(made, ""));
+  } else {
+    const inner = parent.kids[0] as string;
+    if (parent.open === "") {
+      const before = parent === doc.root ? doc.before : "";
+      const separator = before.length > 0 && !before.endsWith("\n") ? "\n" : "";
+      splice = (made) => parent.kids.splice(0, 1, separator, ...joined(made, ""), inner);
+    } else if (inner.trim() === "" && inner.includes("\n")) {
+      const indent = lineIndentOf(doc, parent) + doc.unit;
+      piece = indentLines(block, indent);
+      splice = (made) => parent.kids.splice(0, 1, `\n${indent}`, ...joined(made, ""), inner);
+    } else {
+      const trail = /\s*$/u.exec(inner)![0];
+      splice = (made) =>
+        parent.kids.splice(
+          0,
+          1,
+          inner.slice(0, inner.length - trail.length),
+          ...joined(made, ""),
+          trail,
+        );
+    }
+  }
+  const shapes = shapesIn(doc, parent, piece);
+  if (shapes === null) return false;
+  const made = elsOf(shapes, parent, idAt);
+  splice(made);
+  for (const el of made) for (const one of pieceOf(el)) doc.byId.set(one.id, one);
+  return true;
+}
+/** Elements side by side with the raw text between them, as a piece wrote it. */
+const joined = (made: ReadonlyArray<El>, gap: string): Array<El | string> =>
+  made.flatMap((el, at) => (at === 0 ? [el] : [gap, el]));
+
+/** A start tag's attributes, where each stands in it, by lower-case name; the first one counts. */
+function attributeRangesIn(open: string): Map<string, TextRange> {
+  const ranges = new Map<string, TextRange>();
+  let at = 1;
+  while (at < open.length && !/[\s/>]/u.test(open[at]!)) at++;
+  while (at < open.length) {
+    while (at < open.length && /[\s/]/u.test(open[at]!)) at++;
+    if (at >= open.length || open[at] === ">") break;
+    const start = at++;
+    while (at < open.length && !/[\s/>=]/u.test(open[at]!)) at++;
+    const name = open.slice(start, at).toLowerCase();
+    let end = at;
+    let next = at;
+    while (next < open.length && /\s/u.test(open[next]!)) next++;
+    if (open[next] === "=") {
+      next++;
+      while (next < open.length && /\s/u.test(open[next]!)) next++;
+      const quote = open[next];
+      if (quote === '"' || quote === "'") {
+        const closing = open.indexOf(quote, next + 1);
+        end = closing < 0 ? open.length : closing + 1;
+      } else {
+        while (next < open.length && !/[\s>]/u.test(open[next]!)) next++;
+        end = next;
+      }
+      at = end;
+    }
+    if (!ranges.has(name)) ranges.set(name, [start, end]);
+  }
+  return ranges;
+}
+
+/** Attributes written into an element's start tag as the canvas writes them; false: refused. */
+function writeAttributes(el: El, patch: ReadonlyMap<string, string | null>): boolean {
+  if (patch.size === 0) return true;
+  const splices = startTagSplices(
+    el.open,
+    { tag: el.tag, startTag: [0, el.open.length] },
+    attributeRangesIn(el.open),
+    patch,
+  );
+  if (splices === null) return false;
+  let open = el.open;
+  for (const { from, to, insert } of splices.toSorted((a, b) => b.from - a.from))
+    open = `${open.slice(0, from)}${insert}${open.slice(to)}`;
+  el.open = open;
+  const attributes = new Map(el.attributes);
+  for (const [name, value] of patch) {
+    if (value === null) attributes.delete(name);
+    else attributes.set(name, value);
+  }
+  el.attributes = attributes;
+  return true;
+}
+
+/** A class list with one name there or not. */
+const classesWith = (list: string, name: string, there: boolean): string | null => {
+  const names = list.split(/\s+/u).filter((one) => one !== "" && one !== name);
+  const next = there ? [...names, name] : names;
+  return next.length === 0 ? null : next.join(" ");
 };
 
 /**
- * Where a piece of `id` goes among `place.parent`'s children: after its neighbour (followed back
- * through what was deleted, else first), and past every element standing right there that was
- * made later than it, so every Mate lays two such pieces alike whatever text it starts from.
+ * An element's whole words written over what it held, as the canvas's `text` edit does. Elements
+ * it holds stay (one brought back inside it after the words were set): only words are written.
  */
-function indexAt(page: Page, place: Place, id: Id, gone: GonePlaces): number | null {
-  const parent = nodeOf(page, place.parent);
-  if (parent === undefined) return null;
-  const children = page.tree.nodes.get(parent)!.children;
-  let after = place.after;
-  const seen = new Set<Id>();
-  while (after !== null && nodeOf(page, after) === undefined && !seen.has(after)) {
-    seen.add(after);
-    after = gone.get(after)?.after ?? null;
+function writeText(el: El, words: string): boolean {
+  if (el.open === "" || VOID_ELEMENTS.has(el.tag)) return false;
+  const html = textHtml(words);
+  /** Raw text with its words taken out: the blanks before and after them stay. */
+  const blanks = (raw: string) => raw.replace(/\S(?:[\s\S]*\S)?/u, "");
+  el.kids = el.kids.map((kid, at) => {
+    if (typeof kid !== "string") return kid;
+    if (at > 0) return blanks(kid);
+    if (kid.trim() === "" && el.kids.length === 1) return html;
+    const lead = /^\s*/u.exec(kid)![0];
+    return `${lead}${html}${kid.slice(lead.length).replace(/^\S(?:[\s\S]*\S)?/u, "")}`;
+  });
+  return true;
+}
+
+/** The ids of the elements a run of words keeps, in document order. */
+const keptIn = (runs: ReadonlyArray<WordRun>): ReadonlyArray<Id> =>
+  runs.flatMap((run) =>
+    typeof run === "string" || "break" in run ? [] : [run.node, ...keptIn(run.runs)],
+  );
+
+/**
+ * What a person typed in an element, written by the canvas's own `words` edit on the element
+ * read where it stands; its inline elements are named by their ids. False: refused.
+ */
+function writeWords(doc: Doc, el: El, runs: ReadonlyArray<WordRun>, theme: string | null): boolean {
+  const parent = el.parent;
+  if (parent === null) return false;
+  const chain: Array<El> = [];
+  for (let at: El | null = el; at !== null && at !== doc.root; at = at.parent) chain.unshift(at);
+  const head = `${doc.before}${doc.root.open}${chain
+    .slice(0, -1)
+    .map(({ open }) => open)
+    .join("")}`;
+  const tail = `${chain
+    .slice(0, -1)
+    .toReversed()
+    .map(({ tag }) => `</${tag}>`)
+    .join("")}${doc.root.close}${doc.after}`;
+  const text = `${head}${sourceOf(el)}${tail}`;
+  const tree = readScreen(text);
+  let node = tree.nodes.get(tree.body)!;
+  for (const _ of chain) {
+    const next = node.children[0];
+    if (next === undefined) return false;
+    node = tree.nodes.get(next)!;
   }
-  const near = after === null ? undefined : nodeOf(page, after);
-  let at = near === undefined ? 0 : children.indexOf(near) + 1;
-  if (near !== undefined && at === 0) return null;
-  while (at < children.length && laterId(idOfNode(page, children[at]!), id)) at++;
-  return at;
+  // Its elements' ids, by the node each is in this reading.
+  const nodes: Array<NodeId> = [];
+  const gather = (at: NodeId) => {
+    nodes.push(at);
+    for (const child of tree.nodes.get(at)!.children) gather(child);
+  };
+  gather(node.id);
+  const ids = pieceOf(el).map(({ id }) => id);
+  if (ids.length !== nodes.length) return false;
+  const nodeOf = new Map(ids.map((id, at) => [id, nodes[at]!] as const));
+  const named = (list: ReadonlyArray<WordRun>): Array<WordRun> | null => {
+    const out: Array<WordRun> = [];
+    for (const run of list) {
+      if (typeof run === "string" || "break" in run) {
+        out.push(run);
+        continue;
+      }
+      const there = nodeOf.get(run.node);
+      const inner = named(run.runs);
+      if (there === undefined || inner === null) return null;
+      out.push({ ...run, node: there, runs: inner });
+    }
+    return out;
+  };
+  const translated = named(runs);
+  if (translated === null) return false;
+  const written = applyEdit(text, { kind: "words", node: node.id, runs: translated }, theme);
+  if (written === null || !written.text.startsWith(head) || !written.text.endsWith(tail))
+    return false;
+  const source = written.text.slice(head.length, written.text.length - tail.length);
+  const shapes = shapesIn(doc, parent, source);
+  const kept = [el.id, ...keptIn(runs)];
+  if (shapes?.length !== 1) return false;
+  const [made] = elsOf(shapes, parent, (n) => kept[n] ?? `?:${el.id}:${String(n)}`);
+  for (const one of pieceOf(el)) doc.byId.delete(one.id);
+  el.open = made!.open;
+  el.close = made!.close;
+  el.attributes = made!.attributes;
+  el.kids = made!.kids;
+  for (const kid of el.kids) if (typeof kid !== "string") kid.parent = el;
+  for (const one of pieceOf(el)) doc.byId.set(one.id, one);
+  return true;
+}
+
+/** A page's title and size written in its head, as the canvas's `head` edit does. */
+function writeHead(doc: Doc, to: Extract<Op, { op: "head" }>["to"]): boolean {
+  const tail = `${doc.root.open}${doc.root.close}${doc.after}`;
+  const written = applyEdit(`${doc.before}${tail}`, { kind: "head", ...to });
+  if (written === null || !written.text.endsWith(tail)) return false;
+  doc.before = written.text.slice(0, written.text.length - tail.length);
+  doc.width = readScreen(written.text).head.width;
+  return true;
+}
+
+// ---- The order of steps, and what is taken back --------------------------------------------------
+
+const stepKey = (step: { readonly seat: string; readonly clock: number }) =>
+  `${step.seat}:${String(step.clock)}`;
+
+/** When a thing was done: its step's counter, then its seat. Before every step: the project. */
+interface Stamp {
+  readonly clock: number;
+  readonly seat: string;
+}
+const NEVER: Stamp = { clock: -Infinity, seat: "" };
+const later = (a: Stamp, b: Stamp) => a.clock > b.clock || (a.clock === b.clock && a.seat > b.seat);
+
+/**
+ * Which ops are taken back: an op is, exactly when an undo that is itself not taken back names its
+ * step and does not keep it. Worked out from the newest back, since an undo is always later than
+ * what it names; redo is an undo of the undo.
+ */
+function cancelledOf(steps: ReadonlyArray<OpStep>): (step: Stamp, at: number) => boolean {
+  const taken = new Map<string, ReadonlySet<number> | null>();
+  const cancelled = (step: Stamp, at: number) => {
+    const kept = taken.get(stepKey(step));
+    return kept !== undefined && (kept === null || !kept.has(at));
+  };
+  for (const step of steps.toSorted((a, b) => (later(a, b) ? -1 : later(b, a) ? 1 : 0)))
+    step.ops.forEach((op, at) => {
+      if (op.op !== "undo" || cancelled(step, at)) return;
+      const key = stepKey(op.of);
+      const before = taken.get(key);
+      const keep = op.keep === undefined ? null : new Set(op.keep);
+      // Two undos of one step: what either takes back is taken back.
+      taken.set(
+        key,
+        before === undefined
+          ? keep
+          : before === null || keep === null
+            ? null
+            : new Set([...before].filter((one) => keep.has(one))),
+      );
+    });
+  return cancelled;
+}
+
+/** One op where it stands in the order, and whether it stands at all. */
+interface Placed {
+  readonly op: Op;
+  readonly step: OpStep;
+  readonly stamp: Stamp;
+  readonly at: number;
+  readonly live: boolean;
+}
+const beforeIn = (a: Placed, b: Placed) =>
+  later(b.stamp, a.stamp) || (!later(a.stamp, b.stamp) && a.at < b.at);
+
+/** Each step once, whichever copy came: a frame heard twice, a step known and also mine. */
+const once = (steps: ReadonlyArray<OpStep>) => {
+  const seen = new Set<string>();
+  return steps.filter((step) => {
+    const key = `${stepKey(step)}:${step.file}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+};
+
+/** The ops of one file's steps in the order, each with whether it stands. */
+function placedOf(file: string, steps: ReadonlyArray<OpStep>): ReadonlyArray<Placed> {
+  const all = once(steps);
+  const cancelled = cancelledOf(all);
+  return all
+    .filter((step) => step.file === file)
+    .flatMap((step) =>
+      step.ops.map((op, at) => {
+        const stamp = { clock: step.clock, seat: step.seat };
+        return { op, step, stamp, at, live: op.op !== "undo" && !cancelled(stamp, at) };
+      }),
+    )
+    .toSorted((a, b) => (beforeIn(a, b) ? -1 : beforeIn(b, a) ? 1 : 0));
+}
+
+/** What one op sets, by the value it sets: ops on one key decide by the order alone. */
+function keyOf(op: Op): string | null {
+  switch (op.op) {
+    case "style":
+      return `${op.id}|style|${op.prop}|${op.when === undefined ? "" : `${op.when.prop}=${op.when.value}`}`;
+    case "class":
+      return `${op.id}|class|${op.name}`;
+    case "attr":
+      return `${op.id}|attr|${op.name}`;
+    case "text":
+    case "runs":
+      return `${op.id}|words`;
+    default:
+      return null;
+  }
+}
+
+/** An op the fold could not keep, and the step that deleted what it needed, when one did. */
+export interface LostOp {
+  readonly step: OpStep;
+  readonly op: Op;
+  readonly by?: { readonly seat: string; readonly clock: number };
+}
+
+const STRUCTURE = new Set(["insert", "delete", "restore", "move"]);
+type Structural = Extract<Op, { op: "insert" | "delete" | "restore" | "move" }>;
+
+const SHAPES = new Map<string, ReadonlyArray<number>>();
+/** The parent of each element of a piece, by their places in its document order (-1: a top). */
+const parentsIn = (html: string): ReadonlyArray<number> =>
+  recent(SHAPES, html, () => {
+    const tree = readScreen(`<template>${blockOf(html)}</template>`);
+    const order = [...tree.nodes.keys()].filter((id) => id !== tree.body);
+    return order.map((id) => order.indexOf(tree.nodes.get(id)!.parent!));
+  });
+
+/**
+ * A page put together from a base and steps on it (SAVES-OPS.md §3), the same whatever base it
+ * starts from (one that holds some of the steps already, or none) and whatever order they were
+ * heard in. Structure first: every element a step puts, takes away or moves is decided by its
+ * ops in the order (a delete stands against what comes after it; a move into what is gone, or
+ * into itself, is lost; taken-back ops count as never made) and laid in its parent after its
+ * neighbour, past the ones placed there later. Then each value, the latest op that stands, or,
+ * every op on it taken back, what stood before the first.
+ */
+function foldPage(
+  file: string,
+  base: IdText,
+  steps: ReadonlyArray<OpStep>,
+  options: { readonly theme?: string | null; readonly gone?: GonePlaces },
+): {
+  readonly text: string;
+  readonly ids: IdMap;
+  readonly lost: ReadonlyArray<LostOp>;
+  readonly gone: GonePlaces;
+} {
+  const theme = options.theme ?? null;
+  const placed = placedOf(file, steps);
+  const doc = docOf(base.text, base.ids);
+  const lost: Array<LostOp> = [];
+  const shapes = placed.filter((one): one is Placed & { op: Structural } =>
+    STRUCTURE.has(one.op.op),
+  );
+  const moving = new Set(shapes.map(({ op }) => op.id));
+  // Where elements stand that no op here places: the base's, and inside pieces ops put.
+  const parentOf = new Map<Id, Id>();
+  for (const el of doc.byId.values()) if (el.parent !== null) parentOf.set(el.id, el.parent.id);
+  const pieceIds = (op: Structural): ReadonlyArray<Id> =>
+    op.op === "insert"
+      ? parentsIn(op.html).map((_, n) => (n === 0 ? op.id : nextOf(op.id, n)))
+      : op.op === "move"
+        ? [op.id]
+        : op.ids.length > 0
+          ? op.ids
+          : [op.id];
+  for (const { op } of shapes) {
+    if (op.op === "move") continue;
+    const ids = pieceIds(op);
+    parentsIn(op.op === "insert" ? op.html : op.was).forEach((holder, n) => {
+      const id = ids[n];
+      if (
+        n > 0 &&
+        id !== undefined &&
+        !parentOf.has(id) &&
+        holder >= 0 &&
+        ids[holder] !== undefined
+      )
+        parentOf.set(id, ids[holder]!);
+    });
+  }
+  // Before the first op on it: whether it stood, and where.
+  const present = new Map<Id, boolean>();
+  const placeOf = new Map<Id, Place & { stamp: Stamp }>();
+  const away = new Map<Id, Place>(options.gone ?? []);
+  for (const { op } of shapes) {
+    if (op.op === "delete") away.set(op.id, { parent: op.parent, after: op.after });
+    if (op.op === "move" && !away.has(op.id)) away.set(op.id, op.from);
+    if (present.has(op.id)) continue;
+    present.set(op.id, op.op === "delete" || op.op === "move");
+    if (op.op === "move") placeOf.set(op.id, { ...op.from, stamp: NEVER });
+    if (op.op === "delete")
+      placeOf.set(op.id, { parent: op.parent, after: op.after, stamp: NEVER });
+  }
+  const holderOf = (id: Id) => (moving.has(id) ? placeOf.get(id)?.parent : parentOf.get(id));
+  const exists = (id: Id) => (moving.has(id) ? present.get(id) === true : parentOf.has(id));
+  /** The outermost element that does not stand, from `id` up; null: it stands. */
+  const fallen = (id: Id): Id | null => {
+    const seen = new Set<Id>();
+    for (let at: Id | undefined = id; at !== "body"; at = holderOf(at)) {
+      if (at === undefined || seen.has(at)) return id;
+      seen.add(at);
+      if (!exists(at)) return at;
+    }
+    return null;
+  };
+  const within = (id: Id, holder: Id) => {
+    const seen = new Set<Id>();
+    for (let at: Id | undefined = id; at !== undefined && !seen.has(at); at = holderOf(at)) {
+      if (at === holder) return true;
+      seen.add(at);
+    }
+    return false;
+  };
+  const deleter = new Map<Id, Placed>();
+  const lose = (one: Placed, missing: Id | null) => {
+    const by = missing === null ? undefined : deleter.get(missing);
+    lost.push({
+      step: one.step,
+      op: one.op,
+      ...(by === undefined ? {} : { by: { seat: by.stamp.seat, clock: by.stamp.clock } }),
+    });
+  };
+  // What puts an element in, by its id: the latest that stands.
+  const putBy = new Map<Id, Structural>();
+  for (const one of shapes) {
+    if (!one.live) continue;
+    const { op } = one;
+    if (op.op === "insert" || op.op === "restore") {
+      if (fallen(op.id) === null) continue;
+      const missing = fallen(op.parent);
+      if (missing !== null) {
+        lose(one, missing);
+        continue;
+      }
+      present.set(op.id, true);
+      placeOf.set(op.id, { parent: op.parent, after: op.after, stamp: one.stamp });
+      putBy.set(op.id, op);
+    } else if (op.op === "delete") {
+      if (op.id === "body" || fallen(op.id) !== null) continue;
+      present.set(op.id, false);
+      deleter.set(op.id, one);
+    } else {
+      const missing = fallen(op.id) ?? fallen(op.parent);
+      if (missing !== null || within(op.parent, op.id)) {
+        lose(one, missing);
+        continue;
+      }
+      placeOf.set(op.id, { parent: op.parent, after: op.after, stamp: one.stamp });
+    }
+  }
+  // Every element an op places leaves the page (the deepest first, so each piece keeps only what
+  // no op places), then each that stands goes back where it belongs, parents first.
+  const sources = new Map<Id, { block: string; ids: ReadonlyArray<Id> }>();
+  const depth = (el: El) => {
+    let n = 0;
+    for (let at = el.parent; at !== null; at = at.parent) n++;
+    return n;
+  };
+  const standing = [...moving]
+    .map((id) => doc.byId.get(id))
+    .filter((el): el is El => el !== undefined && el.parent !== null)
+    .toSorted((a, b) => depth(b) - depth(a));
+  for (const el of standing) {
+    sources.set(el.id, { block: blockOfEl(doc, el), ids: pieceOf(el).map(({ id }) => id) });
+    cut(doc, el);
+  }
+  const earliest = new Map<Id, Structural>();
+  for (const { op } of shapes)
+    if (op.op === "delete" && !earliest.has(op.id)) earliest.set(op.id, op);
+  const sourceFor = (id: Id) => {
+    const kept = sources.get(id);
+    if (kept !== undefined) return kept;
+    const put = putBy.get(id) ?? earliest.get(id);
+    if (put === undefined || put.op === "move") return null;
+    return { block: blockOf(put.op === "insert" ? put.html : put.was), ids: pieceIds(put) };
+  };
+  const placer = new Map<Id, Placed>();
+  for (const one of shapes)
+    if (one.live && one.op.op !== "delete" && placeOf.get(one.op.id)?.stamp === one.stamp)
+      placer.set(one.op.id, one);
+  const stampOfEl = (el: El) => (moving.has(el.id) ? (placeOf.get(el.id)?.stamp ?? NEVER) : NEVER);
+  /** Its place among its parent's elements: after its neighbour, past the ones placed later. */
+  const indexIn = (parent: El, at: Place & { stamp: Stamp }) => {
+    const kids = elementsIn(parent);
+    let after = at.after;
+    const seen = new Set<Id>();
+    while (after !== null && !kids.some(({ id }) => id === after) && !seen.has(after)) {
+      seen.add(after);
+      after = away.get(after)?.after ?? null;
+    }
+    let index = after === null ? 0 : kids.findIndex(({ id }) => id === after) + 1;
+    while (index < kids.length && later(stampOfEl(kids[index]!), at.stamp)) index++;
+    return index;
+  };
+  let pending = [...moving]
+    .filter((id) => fallen(id) === null)
+    .toSorted((a, b) => {
+      const [x, y] = [placeOf.get(a)!.stamp, placeOf.get(b)!.stamp];
+      return later(x, y) ? 1 : later(y, x) ? -1 : a < b ? -1 : 1;
+    });
+  const failed = new Set<Id>();
+  while (pending.length > 0) {
+    const rest: Array<Id> = [];
+    for (const id of pending) {
+      const at = placeOf.get(id)!;
+      const parent = doc.byId.get(at.parent);
+      const source = sourceFor(id);
+      if (parent === undefined || source === null) {
+        rest.push(id);
+        continue;
+      }
+      const index = indexIn(parent, at);
+      const ids = source.ids;
+      if (!place(doc, parent, index, source.block, (n) => ids[n] ?? nextOf(id, n))) {
+        failed.add(id);
+        continue;
+      }
+      // What an op places inside the piece goes on its own: out again, keeping its bytes.
+      const el = doc.byId.get(id)!;
+      for (const inner of pieceOf(el).slice(1).toReversed())
+        if (moving.has(inner.id) && inner.parent !== null) {
+          if (!sources.has(inner.id))
+            sources.set(inner.id, {
+              block: blockOfEl(doc, inner),
+              ids: pieceOf(inner).map((one) => one.id),
+            });
+          cut(doc, inner);
+        }
+    }
+    if (rest.length === pending.length) {
+      for (const id of rest) failed.add(id);
+      break;
+    }
+    pending = rest;
+  }
+  for (const id of failed) {
+    const one = placer.get(id);
+    if (one !== undefined) lose(one, null);
+  }
+  // Values: per key the latest op that stands; every op on it taken back, what stood before.
+  const values = new Map<string, { first: Placed; last?: Placed; all: Array<Placed> }>();
+  for (const one of placed) {
+    const keys =
+      one.op.op === "head"
+        ? Object.keys(one.op.to).map((field) => `head|${field}`)
+        : [keyOf(one.op)];
+    for (const key of keys) {
+      if (key === null) continue;
+      const known = values.get(key) ?? { first: one, all: [] };
+      known.all.push(one);
+      values.set(key, one.live ? { ...known, last: one } : known);
+    }
+  }
+  const tailwind = tailwindClasses(theme);
+  let fileTailwind: boolean | null = null;
+  const writesTailwind = () =>
+    (fileTailwind ??= [...doc.byId.values()].some((el) =>
+      (el.attributes.get("class") ?? "")
+        .split(/\s+/u)
+        .some((token) => token !== "" && tailwind.isTailwindClass(token)),
+    ));
+  const deciding = [...values]
+    .map(([key, { first, last, all }]) => ({
+      key,
+      one: last ?? first,
+      back: last === undefined,
+      all,
+    }))
+    .toSorted((a, b) => (beforeIn(a.one, b.one) ? -1 : 1));
+  /** Whether an element holds what an op set: writing its value again changes nothing. */
+  const holdsTo = (el: El, op: Op): boolean => {
+    switch (op.op) {
+      case "style":
+        return (
+          stylePatch(el.attributes, { [op.prop]: op.to }, op.when, {
+            tailwind,
+            width: doc.width,
+            writesTailwind,
+          }).size === 0
+        );
+      case "class":
+        return (el.attributes.get("class") ?? "").split(/\s+/u).includes(op.name) === op.to;
+      case "attr":
+        return (el.attributes.get(op.name) ?? null) === op.to;
+      case "text": {
+        const inner = el.kids
+          .map((kid) => (typeof kid === "string" ? kid : sourceOf(kid)))
+          .join("");
+        return inner.trim() === textHtml(op.to);
+      }
+      default:
+        return true;
+    }
+  };
+  const refused = new Set<Placed>();
+  for (const { key, one, back, all } of deciding) {
+    const { op } = one;
+    let done = true;
+    if (op.op === "head") {
+      const field = key.slice(5) as keyof typeof op.to;
+      done = writeHead(doc, { [field]: (back ? op.from : op.to)[field] });
+    } else if ("id" in op) {
+      const el = doc.byId.get(op.id);
+      if (el === undefined) continue;
+      // Every op on it taken back: back to what stood before only where the page still holds one
+      // of them; else it holds what somebody else set, which stays.
+      if (back && !all.some((one) => holdsTo(el, one.op))) continue;
+      switch (op.op) {
+        case "style":
+          done = writeAttributes(
+            el,
+            stylePatch(el.attributes, { [op.prop]: back ? op.from : op.to }, op.when, {
+              tailwind,
+              width: doc.width,
+              writesTailwind,
+            }),
+          );
+          break;
+        case "class":
+          done = writeAttributes(
+            el,
+            new Map([
+              [
+                "class",
+                classesWith(el.attributes.get("class") ?? "", op.name, back ? op.from : op.to),
+              ],
+            ]),
+          );
+          break;
+        case "attr":
+          done = writeAttributes(el, new Map([[op.name, back ? op.from : op.to]]));
+          break;
+        case "text":
+          done = writeText(el, back ? op.from : op.to);
+          break;
+        case "runs":
+          done = writeWords(doc, el, back ? op.from : op.to, theme);
+          break;
+      }
+    }
+    if (!done && !back) refused.add(one);
+  }
+  // A change on something that does not stand at the end is lost, told with who deleted it; one's
+  // own deletion of what one changed is no loss.
+  const told = new Set(lost.map(({ op }) => op));
+  for (const one of placed) {
+    if (!one.live || told.has(one.op) || one.op.op === "delete" || one.op.op === "undo") continue;
+    if (refused.has(one)) {
+      lose(one, null);
+      continue;
+    }
+    if (!("id" in one.op) || doc.byId.has(one.op.id)) continue;
+    const missing = fallen(one.op.id) ?? one.op.id;
+    const by = deleter.get(missing);
+    if (by !== undefined && by.stamp.seat === one.stamp.seat) continue;
+    lose(one, missing);
+  }
+  return { text: textOfDoc(doc), ids: idsOfDoc(doc), lost, gone: away };
 }
 
 /**
  * Ops put on a page or component as it stands, with the ids of its elements: what each names
- * found by its id, never by likeness. An op whose element is gone is `lost`; a delete answers
- * where its piece stood, for later ops that name it as their neighbour.
+ * found by its id, never by likeness. One step's ops, in their order.
  */
 export function applyOps(
   file: string,
@@ -229,203 +1154,13 @@ export function applyOps(
   readonly lost: ReadonlyArray<Op>;
   readonly gone: GonePlaces;
 } {
-  const theme = options.theme ?? null;
-  const gone = new Map(options.gone ?? []);
-  const lost: Array<Op> = [];
-  let page = pageOf(text, [...ids.values()]);
-  const edit = (change: ScreenEdit) => applyEdit(page.text, change, theme)?.text;
-  /** A piece put in at `index` of `parent`, its elements taking `made` in document order. */
-  const put = (parent: NodeId, index: number, html: string, made: (n: number) => Id) => {
-    const parentId = idOfNode(page, parent);
-    const written = edit({ kind: "insert", parent, index, html });
-    if (written === undefined) return false;
-    const next = readScreen(written);
-    const order = ordered(next);
-    const holder = parentId === "body" ? next.body : order[page.ids.indexOf(parentId)];
-    const root = holder === undefined ? undefined : next.nodes.get(holder)?.children[index];
-    if (root === undefined) return false;
-    const at = order.indexOf(root);
-    const count = order.length - page.order.length;
-    const fresh = Array.from({ length: count }, (_, n) => made(n));
-    page = {
-      text: written,
-      tree: next,
-      order,
-      ids: [...page.ids.slice(0, at), ...fresh, ...page.ids.slice(at)],
-    };
-    return true;
-  };
-  /** A piece taken out: its source and its ids. */
-  const cut = (node: NodeId) => {
-    const at = page.order.indexOf(node);
-    const size = sizeOf(page, node);
-    const [from, to] = page.tree.nodes.get(node)!.range;
-    const source = page.text.slice(from, to);
-    const taken = page.ids.slice(at, at + size);
-    const written = edit({ kind: "remove", nodes: [node] });
-    if (written === undefined) return null;
-    page = pageOf(written, [...page.ids.slice(0, at), ...page.ids.slice(at + size)]);
-    return { source, taken };
-  };
-  for (const op of ops) {
-    if (!("id" in op) || op.op === "token" || op.op === "entry") continue;
-    const node = nodeOf(page, op.id);
-    switch (op.op) {
-      case "style":
-      case "class":
-      case "attr":
-      case "text":
-      case "runs": {
-        if (node === undefined) {
-          lost.push(op);
-          continue;
-        }
-        const change: ScreenEdit =
-          op.op === "style"
-            ? {
-                kind: "style",
-                nodes: [node],
-                set: { [op.prop]: op.to },
-                ...(op.when === undefined ? {} : { when: op.when }),
-              }
-            : op.op === "class"
-              ? {
-                  kind: "attribute",
-                  nodes: [node],
-                  name: "class",
-                  value: classesWith(
-                    page.tree.nodes.get(node)!.attributes.get("class") ?? "",
-                    op.name,
-                    op.to,
-                  ),
-                }
-              : op.op === "attr"
-                ? { kind: "attribute", nodes: [node], name: op.name, value: op.to }
-                : op.op === "text"
-                  ? { kind: "text", node, text: op.to }
-                  : { kind: "words", node, runs: op.to };
-        const written = edit(change);
-        if (written === undefined) lost.push(op);
-        else page = { ...page, text: written, tree: readScreen(written) };
-        continue;
-      }
-      case "insert":
-      case "restore": {
-        if (node !== undefined) continue;
-        const index = indexAt(page, op, op.id, gone);
-        const parent = nodeOf(page, op.parent);
-        const made = (n: number) =>
-          op.op === "restore"
-            ? (op.ids[n] ?? nextOf(op.id, n))
-            : n === 0
-              ? op.id
-              : nextOf(op.id, n);
-        if (
-          index === null ||
-          parent === undefined ||
-          !put(parent, index, op.op === "insert" ? op.html : op.was, made)
-        )
-          lost.push(op);
-        continue;
-      }
-      case "delete": {
-        if (node === undefined) continue;
-        if (cut(node) === null) lost.push(op);
-        else gone.set(op.id, { parent: op.parent, after: op.after });
-        continue;
-      }
-      case "move": {
-        if (node === undefined) {
-          lost.push(op);
-          continue;
-        }
-        const piece = cut(node);
-        const index = piece === null ? null : indexAt(page, op, op.id, gone);
-        const parent = nodeOf(page, op.parent);
-        if (
-          piece === null ||
-          index === null ||
-          parent === undefined ||
-          !put(parent, index, piece.source, (n) => piece.taken[n]!)
-        )
-          lost.push(op);
-        continue;
-      }
-    }
-  }
-  return { text: page.text, ids: new Map(page.ids.map((id, at) => [at, id] as const)), lost, gone };
-}
-
-/** A class list with one name there or not. */
-const classesWith = (list: string, name: string, there: boolean): string | null => {
-  const names = list.split(/\s+/u).filter((one) => one !== "" && one !== name);
-  const next = there ? [...names, name] : names;
-  return next.length === 0 ? null : next.join(" ");
-};
-
-const stepKey = (step: { readonly seat: string; readonly clock: number }) =>
-  `${step.seat}:${String(step.clock)}`;
-
-/**
- * The steps taken back: a step is cancelled exactly when an undo that is itself not cancelled
- * names it. Worked out from the newest back, since an undo is always later than what it names;
- * redo is an undo of the undo.
- */
-function cancelledOf(steps: ReadonlyArray<OpStep>): ReadonlySet<string> {
-  const cancelled = new Set<string>();
-  const newestFirst = steps.toSorted((a, b) => b.clock - a.clock || (a.seat < b.seat ? 1 : -1));
-  for (const step of newestFirst) {
-    if (cancelled.has(stepKey(step))) continue;
-    for (const op of step.ops) if (op.op === "undo") cancelled.add(stepKey(op.of));
-  }
-  return cancelled;
-}
-
-/** One op where it stands in the order: its step's counter and seat, and its place in the step. */
-interface Placed {
-  readonly op: Op;
-  readonly clock: number;
-  readonly seat: string;
-  readonly at: number;
-}
-const before = (a: Placed, b: Placed) =>
-  a.clock !== b.clock ? a.clock < b.clock : a.seat !== b.seat ? a.seat < b.seat : a.at < b.at;
-
-/** What one op sets, by the value it sets: ops on one key decide by the order alone. */
-function keysOf(op: Op): ReadonlyArray<string> {
-  switch (op.op) {
-    case "style":
-      return [
-        `${op.id}|style|${op.prop}|${op.when === undefined ? "" : `${op.when.prop}=${op.when.value}`}`,
-      ];
-    case "class":
-      return [`${op.id}|class|${op.name}`];
-    case "attr":
-      return [`${op.id}|attr|${op.name}`];
-    case "text":
-    case "runs":
-      return [`${op.id}|words`];
-    case "insert":
-    case "restore":
-      return [`${op.id}|exists`, `${op.id}|place`];
-    case "delete":
-      return [`${op.id}|exists`];
-    case "move":
-      return [`${op.id}|place`];
-    case "head":
-      return Object.keys(op.to).map((key) => `head|${key}`);
-    default:
-      return [];
-  }
+  return pageNow(file, { text, ids }, [{ seat: "", clock: 0, file, ops }], options);
 }
 
 /**
- * A page or component as the project holds it, with every step known to touch it put together by
- * the order (SAVES-OPS.md §3): per value, the latest op that is not taken back stands, whoever
- * made it and whatever the project's file already holds; a value every op of which is taken back
- * goes to what stood before the first of them. Deleted stands against any change; a deleted piece
- * taken back comes back with its own ids. `steps`: the ops this answer is of (the project's own
- * known ones and those to add); an undo cancels the step it names.
+ * A page or component with every step known to touch it put together by the order (SAVES-OPS.md
+ * §3), from a base that holds any of them already or none. `steps`: the project's own known ones
+ * and those to add; an undo cancels the step it names, a redo the undo.
  */
 export function pageNow(
   file: string,
@@ -438,79 +1173,30 @@ export function pageNow(
   readonly lost: ReadonlyArray<Op>;
   readonly gone: GonePlaces;
 } {
-  const undone = cancelledOf(steps);
-  const placed = steps
-    .filter(({ file: of }) => of === file)
-    .flatMap(({ ops, clock, seat }) => ops.map((op, at) => ({ op, clock, seat, at })))
-    .toSorted((a, b) => (before(a, b) ? -1 : before(b, a) ? 1 : 0));
-  const live = (one: Placed) => !undone.has(`${one.seat}:${String(one.clock)}`);
-  // Per key: the first op on it (what stood before), and the latest that is not taken back.
-  const first = new Map<string, Placed>();
-  const last = new Map<string, Placed>();
-  for (const one of placed)
-    for (const key of keysOf(one.op)) {
-      if (!first.has(key)) first.set(key, one);
-      if (live(one)) last.set(key, one);
-    }
-  const present = new Set(project.ids.values());
-  const ops: Array<Op> = [];
-  // What stands: deleted first, then put in, in the order, so each finds its neighbour.
-  const exists = [...first.keys()].filter((key) => key.endsWith("|exists"));
-  const wanted = (key: string) => {
-    const one = last.get(key);
-    if (one !== undefined) return one.op;
-    // Every op on it taken back: as it stood before the first.
-    const was = first.get(key)!.op;
-    return was.op === "delete"
-      ? ({ ...was, op: "restore" } as Op)
-      : was.op === "insert"
-        ? ({ ...was, op: "delete", was: was.html, ids: [was.id] } as Op)
-        : was;
-  };
-  for (const key of exists) {
-    const op = wanted(key);
-    if (op.op === "delete" && present.has(op.id)) ops.push(op);
-  }
-  const puts = exists
-    .map((key) => ({ key, op: wanted(key), one: last.get(key) ?? first.get(key)! }))
-    .filter(({ op }) => (op.op === "insert" || op.op === "restore") && !present.has(op.id))
-    .toSorted((a, b) => (before(a.one, b.one) ? -1 : 1));
-  for (const { op } of puts) ops.push(op);
-  // Places, then values, each the latest standing.
-  for (const [key, one] of last) {
-    if (key.endsWith("|place") && one.op.op === "move") ops.push(one.op);
-    if (key.endsWith("|exists") || key.endsWith("|place")) continue;
-    ops.push(one.op);
-  }
-  // Values every op of which is taken back: what stood before the first.
-  for (const [key, one] of first) {
-    if (last.has(key) || key.endsWith("|exists") || key.endsWith("|place")) continue;
-    const op = one.op;
-    if (op.op === "style" || op.op === "attr" || op.op === "text" || op.op === "runs")
-      ops.push({ ...op, to: op.from } as Op);
-    else if (op.op === "class") ops.push({ ...op, to: op.from });
-    else if (op.op === "move") ops.push({ ...op, parent: op.from.parent, after: op.from.after });
-  }
-  return applyOps(file, project.text, project.ids, ops, options);
+  const folded = foldPage(file, project, steps, options);
+  return { ...folded, lost: folded.lost.map(({ op }) => op) };
 }
 
 /** By seat, by file: the highest counter of that seat's steps the project's saves hold. */
 export type OpHolds = ReadonlyMap<string, ReadonlyMap<string, number>>;
 
-/** The ids an op works on, that must stand for it: its own, and where it puts a piece. */
-const namesOf = (op: Op): ReadonlyArray<Id> =>
-  op.op === "insert" || op.op === "restore" || op.op === "move"
-    ? [op.parent, ...(op.op === "move" ? [op.id] : [])]
-    : "id" in op
-      ? [op.id]
-      : [];
+/** The ids an op needs standing: its element, and where it puts a piece. */
+const needsOf = (op: Op): ReadonlyArray<Id> =>
+  op.op === "insert" || op.op === "restore"
+    ? [op.parent]
+    : op.op === "move"
+      ? [op.id, op.parent]
+      : op.op === "head" || !("id" in op) || op.op === "token" || op.op === "entry"
+        ? []
+        : [op.id];
 
 /**
- * A design at one Mate, of ops (SAVES-OPS.md §3, §7): `save`, the project's files with the ops
- * of its saves known here and this seat's own steps that may go; `see`, that and every other
- * seat's live steps, as a person here sees it. An op of mine on an element another seat made in a
- * step the project does not hold yet waits (`waiting`), the rest of its step goes; on one made by
- * a step taken out unsaved (`dropped`), or deleted, it is `lost`. Pages and components so far.
+ * A design at one Mate, of ops (SAVES-OPS.md §3, §7): `see`, the project with every step known
+ * here, as a person here sees it; `save`, the project with this seat's steps that may go. A step
+ * of mine waits whole when one of its ops needs an element that stands only by another seat's
+ * step the project does not hold yet; every later step of mine in that file waits behind it, so
+ * a save holds whole steps and its range stays true. `lost`: my ops that do not stand in what I
+ * see, with who deleted what they needed.
  */
 export function designOps(input: {
   readonly project: ReadonlyMap<string, IdText>;
@@ -520,84 +1206,141 @@ export function designOps(input: {
   readonly seat: string;
   readonly mine: ReadonlyArray<OpStep>;
   readonly theirs: ReadonlyArray<OpStep>;
+  /** Another seat's steps taken out unsaved: they stand nowhere. */
   readonly dropped?: ReadonlyArray<OpStep>;
   readonly gone?: ReadonlyMap<string, GonePlaces>;
+  /** The design's `theme.css`, whose names tell which classes set what. */
+  readonly theme?: string | null;
 }): {
   readonly save: ReadonlyMap<string, IdText>;
   readonly see: ReadonlyMap<string, IdText>;
   readonly ready: ReadonlyArray<OpStep>;
   readonly waiting: ReadonlyArray<OpStep>;
-  readonly lost: ReadonlyArray<{ readonly step: OpStep; readonly op: Op }>;
+  readonly lost: ReadonlyArray<LostOp>;
 } {
   const held = (step: OpStep) =>
     (input.holds.get(step.seat)?.get(step.file) ?? -Infinity) >= step.clock;
-  const theirs = input.theirs.filter((step) => !held(step));
-  const mine = input.mine.filter((step) => !held(step));
-  const lost: Array<{ step: OpStep; op: Op }> = [];
-  /** Who made an id, where a step not saved yet did. */
-  const madeBy = (steps: ReadonlyArray<OpStep>) => {
-    const made = new Map<Id, OpStep>();
-    for (const step of steps)
-      for (const op of step.ops) if (op.op === "insert") made.set(op.id, step);
-    return made;
-  };
-  const unsaved = madeBy(theirs);
-  const unsavedMade = (id: Id) => {
-    const at = stampOf(id);
-    return [...unsaved.values()].some(
-      (step) => step.seat === at.seat && step.clock === at.clock && step.seat !== input.seat,
-    );
-  };
-  const droppedMade = (id: Id) => {
-    const at = stampOf(id);
-    return (input.dropped ?? []).some((step) => step.seat === at.seat && step.clock === at.clock);
-  };
+  const out = new Set((input.dropped ?? []).map(stepKey));
+  const theirs = input.theirs.filter((step) => !held(step) && !out.has(stepKey(step)));
+  const mine = input.mine.filter((step) => !held(step)).toSorted((a, b) => a.clock - b.clock);
+  const unsaved = new Set(theirs.filter(({ seat }) => seat !== input.seat).map(stepKey));
+  const files = new Set([...mine, ...theirs, ...input.known].map(({ file }) => file));
+  const fold = (file: string, steps: ReadonlyArray<OpStep>) =>
+    fileNow(file, input.project.get(file) ?? null, steps, {
+      theme: input.theme ?? null,
+      ...(input.gone?.get(file) === undefined ? {} : { gone: input.gone.get(file)! }),
+    });
+  const standing = (file: IdText | null) =>
+    new Set(file === null ? [] : ["body", ...file.ids.values()]);
+  const see = new Map(input.project);
+  const own = new Map<string, { file: IdText | null; ids: ReadonlySet<Id> }>();
+  const seen = new Map<string, ReadonlySet<Id>>();
+  const lost: Array<LostOp> = [];
+  for (const file of files) {
+    const shown = fold(file, [...input.known, ...mine, ...theirs]);
+    if (shown.file === null) see.delete(file);
+    else see.set(file, shown.file);
+    seen.set(file, standing(shown.file));
+    lost.push(...shown.lost.filter(({ step }) => step.seat === input.seat));
+    const alone = fold(file, [...input.known, ...mine]);
+    own.set(file, { file: alone.file, ids: standing(alone.file) });
+  }
   const ready: Array<OpStep> = [];
   const waiting: Array<OpStep> = [];
-  // A save holds whole steps: per file, mine in order up to the first with a waiting op; that one
-  // and every later one in its file wait whole behind it, so a save's range stays true and an
-  // undo never goes without what it takes back.
   const behind = new Set<string>();
-  for (const step of mine.toSorted((a, b) => a.clock - b.clock)) {
-    let waits = behind.has(step.file);
-    for (const op of step.ops) {
-      const names = namesOf(op);
-      if (names.some(droppedMade)) lost.push({ step, op });
-      else if (names.some(unsavedMade)) waits = true;
-    }
+  for (const step of mine) {
+    const ids = own.get(step.file)!.ids;
+    const shown = seen.get(step.file)!;
+    const waits =
+      behind.has(step.file) ||
+      step.ops.some((op) =>
+        needsOf(op).some(
+          (id) => !ids.has(id) && (shown.has(id) || unsaved.has(stepKey(stampOf(id)))),
+        ),
+      );
     if (waits) {
       behind.add(step.file);
       waiting.push(step);
     } else ready.push(step);
   }
-  const files = new Set([...mine, ...theirs, ...input.known].map(({ file }) => file));
   const save = new Map(input.project);
-  const see = new Map(input.project);
   for (const file of files) {
-    const gone = input.gone?.get(file);
-    const options = gone === undefined ? {} : { gone };
-    const saved = fileNow(
-      file,
-      input.project.get(file) ?? null,
-      [...input.known, ...ready],
-      options,
-    );
-    if (saved.file === null) save.delete(file);
-    else save.set(file, saved.file);
-    for (const op of saved.lost) {
-      const step = ready.find((one) => one.ops.includes(op));
-      if (step !== undefined) lost.push({ step, op });
-    }
-    const shown = fileNow(
-      file,
-      input.project.get(file) ?? null,
-      [...input.known, ...mine, ...theirs],
-      options,
-    );
-    if (shown.file === null) see.delete(file);
-    else see.set(file, shown.file);
+    const saved = behind.has(file)
+      ? fold(file, [...input.known, ...ready]).file
+      : own.get(file)!.file;
+    if (saved === null) save.delete(file);
+    else save.set(file, saved);
   }
   return { save, see, ready, waiting, lost };
+}
+
+/**
+ * The undo of one of my steps, made now at `clock` (SAVES-OPS.md §3), as the canvas and the Mate
+ * both make it: a step naming the one it takes back. What it cannot take back is said: an
+ * addition somebody changed inside since stays (kept), a change on something deleted since has
+ * nothing left to take back. Refused when nothing of it can be done.
+ */
+export function undoOf(
+  step: OpStep,
+  now: { readonly steps: ReadonlyArray<OpStep>; readonly ids: IdMap },
+  clock: number,
+):
+  | { readonly step: OpStep; readonly told: ReadonlyArray<LostOp> }
+  | { readonly refused: ReadonlyArray<LostOp> } {
+  const standing = new Set(["body", ...now.ids.values()]);
+  const stamp = { clock: step.clock, seat: step.seat };
+  const after = placedOf(step.file, now.steps).filter((one) => one.live && later(one.stamp, stamp));
+  const madeHere = (id: Id) => stepKey(stampOf(id)) === stepKey(stamp);
+  const deletedBy = (id: Id) =>
+    after.findLast(({ op }) => op.op === "delete" && (op.id === id || op.ids.includes(id)));
+  const by = (one: Placed | undefined) =>
+    one === undefined ? {} : { by: { seat: one.stamp.seat, clock: one.stamp.clock } };
+  const told: Array<LostOp> = [];
+  const keep: Array<number> = [];
+  let some = false;
+  step.ops.forEach((op, at) => {
+    if (op.op === "insert") {
+      const inside = after.find(
+        (one) =>
+          one.stamp.seat !== step.seat &&
+          needsOf(one.op)
+            .concat("id" in one.op && typeof one.op.id === "string" ? [one.op.id] : [])
+            .some(madeHere),
+      );
+      if (inside !== undefined) {
+        keep.push(at);
+        told.push({ step, op, ...by(inside) });
+        return;
+      }
+    }
+    if (
+      "id" in op &&
+      typeof op.id === "string" &&
+      op.op !== "restore" &&
+      op.op !== "delete" &&
+      !standing.has(op.id)
+    ) {
+      told.push({ step, op, ...by(deletedBy(op.id)) });
+      return;
+    }
+    some = true;
+  });
+  if (!some) return { refused: told };
+  return {
+    step: {
+      seat: step.seat,
+      clock,
+      file: step.file,
+      ops: [
+        {
+          op: "undo",
+          of: { seat: step.seat, clock: step.clock },
+          ...(keep.length === 0 ? {} : { keep }),
+        },
+      ],
+    },
+    told,
+  };
 }
 
 /** A made file's elements with the ids its step gives them. */
@@ -608,103 +1351,137 @@ const madeIds = (text: string, step: { readonly seat: string; readonly clock: nu
     ),
   );
 
-/** A value in a JSON object at a path of keys; undefined takes it away. */
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+/** A list item's own key: its id (a note, a live screen), else when it was written (a reply). */
+const itemKey = (item: unknown) =>
+  isObject(item)
+    ? typeof item.id === "string"
+      ? item.id
+      : typeof item.at === "string"
+        ? item.at
+        : null
+    : null;
+
+/**
+ * A value in JSON at a path; undefined takes it away. In a list, a step of the path names an item
+ * by its own key (`/notes/<id>`): found, it is changed in place; not found, it is added at the end.
+ */
 const withPath = (value: unknown, path: ReadonlyArray<string>, to: unknown): unknown => {
   if (path.length === 0) return to;
-  const [key, ...rest] = path as [string, ...string[]];
-  const object =
-    typeof value === "object" && value !== null && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : {};
+  const [key, ...rest] = path as [string, ...Array<string>];
+  if (Array.isArray(value)) {
+    const at = value.findIndex((item) => itemKey(item) === key);
+    const next = withPath(at < 0 ? undefined : value[at], rest, to);
+    if (at < 0) return next === undefined ? value : [...value, next];
+    return next === undefined ? value.toSpliced(at, 1) : value.with(at, next);
+  }
+  const object = isObject(value) ? value : {};
   const next = withPath(object[key], rest, to);
-  const { [key]: _, ...others } = object;
-  return next === undefined ? others : { ...others, [key]: next };
+  if (!(key in object)) return next === undefined ? object : { ...object, [key]: next };
+  // In place: a changed key keeps its place among the others.
+  return Object.fromEntries(
+    Object.entries(object).flatMap(([one, held]) =>
+      one !== key ? [[one, held]] : next === undefined ? [] : [[one, next]],
+    ),
+  );
 };
 
 /**
  * One file of a design with the steps on it put together: whether it stands (made, dropped: the
- * latest that is not taken back; a drop stands against any change on it), then its ops by kind:
- * a page's or component's elements (`pageNow`), the theme's tokens, `design.json`'s entries (an
- * entry's id is its path in the JSON, `/rows/home.html`), any other file whole. Per value the
- * latest op that is not taken back stands.
+ * latest that stands; a drop stands against any change after it), then its ops by kind: a page's
+ * or component's elements (`pageNow`), the theme's tokens, `design.json`'s entries (an entry's
+ * id is its path in the JSON, `/places/home.html`, `/notes/<id>`), any other file whole. Per
+ * value the latest op that stands; a `whole` op writes the file anew, and what came after it goes
+ * on top.
  */
 export function fileNow(
   file: string,
   project: IdText | null,
   steps: ReadonlyArray<OpStep>,
   options: { readonly theme?: string | null; readonly gone?: GonePlaces } = {},
-): { readonly file: IdText | null; readonly lost: ReadonlyArray<Op> } {
-  const undone = cancelledOf(steps);
-  const placed = steps
-    .filter((step) => step.file === file)
-    .flatMap(({ ops, clock, seat }) => ops.map((op, at) => ({ op, clock, seat, at })))
-    .toSorted((a, b) => (before(a, b) ? -1 : before(b, a) ? 1 : 0));
-  const live = (one: Placed) => !undone.has(`${one.seat}:${String(one.clock)}`);
-  const lastOf = (test: (op: Op) => boolean) =>
-    placed.filter((one) => test(one.op) && live(one)).at(-1);
-  const firstOf = (test: (op: Op) => boolean) => placed.find((one) => test(one.op));
-  // Whether it stands.
+): { readonly file: IdText | null; readonly lost: ReadonlyArray<LostOp> } {
+  const placed = placedOf(file, steps);
   const life = (op: Op) => op.op === "make" || op.op === "drop";
-  const lived = lastOf(life) ?? (firstOf(life) === undefined ? undefined : null);
+  const lived = placed.findLast((one) => one.live && life(one.op));
+  const first = placed.find((one) => life(one.op));
   let base = project;
-  if (lived === null) {
+  let from: Placed | undefined;
+  if (lived === undefined && first !== undefined) {
     // Every make or drop taken back: as before the first.
-    const first = firstOf(life)!;
     base =
-      first.op.op === "drop" ? { text: first.op.was, ids: madeIds(first.op.was, first) } : null;
-  } else if (lived !== undefined) {
-    if (lived.op.op === "drop") {
-      const lost = placed
-        .filter((one) => live(one) && !life(one.op) && before(lived, one))
-        .map(({ op }) => op);
-      return { file: null, lost };
-    }
-    if (lived.op.op === "make" && project === null)
-      base = { text: lived.op.text, ids: madeIds(lived.op.text, lived) };
+      first.op.op === "drop"
+        ? (project ?? {
+            text: first.op.was,
+            ids:
+              first.op.ids === undefined
+                ? madeIds(first.op.was, first.stamp)
+                : new Map(first.op.ids.map((id, at) => [at, id] as const)),
+          })
+        : null;
+  } else if (lived?.op.op === "drop") {
+    const lost = placed
+      .filter((one) => one.live && !life(one.op) && one.op.op !== "undo" && beforeIn(lived, one))
+      .filter((one) => one.stamp.seat !== lived.stamp.seat)
+      .map((one) => ({
+        step: one.step,
+        op: one.op,
+        by: { seat: lived.stamp.seat, clock: lived.stamp.clock },
+      }));
+    return { file: null, lost };
+  } else if (lived?.op.op === "make") {
+    from = lived;
+    if (project === null) base = { text: lived.op.text, ids: madeIds(lived.op.text, lived.stamp) };
   }
-  const rest = placed.filter((one) => !life(one.op));
-  if (base === null) return { file: null, lost: rest.filter(live).map(({ op }) => op) };
+  const rest = placed.filter((one) => !life(one.op) && (from === undefined || beforeIn(from, one)));
+  if (base === null) {
+    const lost = rest.filter((one) => one.live && one.op.op !== "undo");
+    return { file: null, lost: lost.map(({ step, op }) => ({ step, op })) };
+  }
   const kind = designFileKind(file);
-  if (kind === "screen" || kind === "part")
-    return (({ text, ids, lost }) => ({ file: { text, ids }, lost }))(
-      pageNow(file, base, steps, options),
-    );
-  if (kind === "theme" || kind === "manifest") {
-    // Per key the latest standing; one whose every op is taken back goes to what stood before.
-    const keys = new Map<string, { first: Placed; last?: Placed }>();
-    for (const one of rest) {
-      if (one.op.op !== "token" && one.op.op !== "entry") continue;
-      const at = keys.get(one.op.id) ?? { first: one };
-      keys.set(one.op.id, live(one) ? { ...at, last: one } : at);
-    }
-    let text = base.text;
-    for (const [id, { first, last }] of keys) {
-      const op = (last ?? first).op;
-      if (op.op === "token") {
-        const value = last === undefined ? op.from : op.to;
-        const [name, theme = null] = id.slice(2).split("@") as [string, string?];
-        text = setToken(text, { name, theme, value });
-      } else if (op.op === "entry") {
-        const value = last === undefined ? op.from : op.to;
-        let json: unknown = {};
+  if (kind === "screen" || kind === "part") {
+    const folded = foldPage(file, base, steps, options);
+    return { file: { text: folded.text, ids: folded.ids }, lost: folded.lost };
+  }
+  // A file written anew: the latest that stands, then what came after it.
+  const whole = rest.findLast((one) => one.live && one.op.op === "whole");
+  if (whole !== undefined && whole.op.op === "whole") {
+    if (whole.op.to === null) return { file: null, lost: [] };
+    base = { text: whole.op.to, ids: base.ids };
+  }
+  if (kind !== "theme" && kind !== "manifest") return { file: base, lost: [] };
+  // Per key the latest that stands; one whose every op is taken back goes to what stood before.
+  const keys = new Map<string, { first: Placed; last?: Placed }>();
+  for (const one of rest) {
+    if (one.op.op !== "token" && one.op.op !== "entry") continue;
+    if (whole !== undefined && !beforeIn(whole, one)) continue;
+    const at = keys.get(one.op.id) ?? { first: one };
+    keys.set(one.op.id, one.live ? { ...at, last: one } : at);
+  }
+  let text = base.text;
+  let json: unknown = null;
+  for (const [id, { first: earliest, last }] of keys) {
+    const op = (last ?? earliest).op;
+    if (op.op === "token") {
+      const [name, theme = null] = id.slice(2).split("@") as [string, string?];
+      text = setToken(text, { name, theme, value: last === undefined ? op.from : op.to });
+    } else if (op.op === "entry") {
+      if (json === null) {
         try {
-          json = JSON.parse(text === "" ? "{}" : text);
+          json = JSON.parse(text.trim() === "" ? "{}" : text);
         } catch {
           json = {};
         }
-        const path = id
-          .split("/")
-          .slice(1)
-          .map((part) => part.replaceAll("~1", "/").replaceAll("~0", "~"));
-        text = `${JSON.stringify(withPath(json, path, value ?? undefined), null, 2)}\n`;
       }
+      const path = id
+        .split("/")
+        .slice(1)
+        .map((part) => part.replaceAll("~1", "/").replaceAll("~0", "~"));
+      json = withPath(json, path, (last === undefined ? op.from : op.to) ?? undefined);
     }
-    return { file: { text, ids: base.ids }, lost: [] };
   }
-  const whole = lastOf((op) => op.op === "whole");
-  if (whole !== undefined && whole.op.op === "whole")
-    return { file: whole.op.to === null ? null : { text: whole.op.to, ids: base.ids }, lost: [] };
-  return { file: base, lost: [] };
+  if (json !== null) text = `${JSON.stringify(json, null, 2)}\n`;
+  return { file: { text, ids: base.ids }, lost: [] };
 }
 
 /**
@@ -811,4 +1588,106 @@ export function diffOps(
       ops.push({ op: "text", id, to: b.text, from: a.text ?? "" });
   }
   return ops;
+}
+
+/** A theme's tokens by their id, `t:--name` for the base value and `t:--name@dark` for a theme's. */
+const tokensOf = (text: string): ReadonlyMap<Id, string> => {
+  const found = new Map<Id, string>();
+  for (const token of readTokens(text).tokens) {
+    if (token.value !== "") found.set(`t:${token.name}`, token.value);
+    for (const [theme, value] of Object.entries(token.themes))
+      found.set(`t:${token.name}@${theme}`, value);
+  }
+  return found;
+};
+
+/** Two JSON values alike, whatever order their keys stand in. */
+const sameJson = (a: unknown, b: unknown): boolean => {
+  if (Array.isArray(a) || Array.isArray(b))
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((one, at) => sameJson(one, b[at]))
+    );
+  if (isObject(a) && isObject(b)) {
+    const keys = Object.keys(a);
+    return (
+      keys.length === Object.keys(b).length &&
+      keys.every((key) => key in b && sameJson(a[key], b[key]))
+    );
+  }
+  return a === b;
+};
+
+const readJson = (text: string): Record<string, unknown> | null => {
+  try {
+    const json: unknown = JSON.parse(text.trim() === "" ? "{}" : text);
+    return isObject(json) ? json : null;
+  } catch {
+    return null;
+  }
+};
+const pathPart = (key: string) => key.replaceAll("~", "~0").replaceAll("/", "~1");
+/**
+ * `design.json`'s entries by their path: a key; an object's keys one deeper (`/places/home.html`);
+ * a list whose items all have their own key, each item by it (`/notes/<id>`).
+ */
+const entriesOf = (json: Record<string, unknown>): ReadonlyMap<Id, unknown> =>
+  new Map(
+    Object.entries(json).flatMap(([key, value]): ReadonlyArray<readonly [Id, unknown]> => {
+      if (isObject(value))
+        return Object.entries(value).map(([inner, one]) => [
+          `/${pathPart(key)}/${pathPart(inner)}`,
+          one,
+        ]);
+      if (Array.isArray(value) && value.length > 0 && value.every((item) => itemKey(item) !== null))
+        return value.map((item) => [`/${pathPart(key)}/${pathPart(itemKey(item)!)}`, item]);
+      return [[`/${pathPart(key)}`, value]];
+    }),
+  );
+
+/**
+ * What a write of `file` did, as ops (SAVES-OPS.md §5): `before` the text it was made on with its
+ * ids (null: no such file), `after` what it left (null: it took the file away). A page by likeness
+ * (`diffOps`), new elements taking the step's ids; the theme by its tokens and `design.json` by its
+ * entries, or whole where those alone would not write what was written; any other file whole.
+ */
+export function fileOps(
+  file: string,
+  before: IdText | null,
+  after: string | null,
+  stamp: { readonly seat: string; readonly clock: number },
+): ReadonlyArray<Op> {
+  if (before === null) return after === null ? [] : [{ op: "make", file, text: after }];
+  if (after === null)
+    return [{ op: "drop", file, was: before.text, ids: [...before.ids.values()] }];
+  if (before.text === after) return [];
+  const kind = designFileKind(file);
+  if (kind === "screen" || kind === "part") return diffOps(before, after, stamp);
+  const whole: ReadonlyArray<Op> = [{ op: "whole", file, to: after, from: before.text }];
+  let ops: ReadonlyArray<Op> = whole;
+  if (kind === "theme") {
+    const [was, now] = [tokensOf(before.text), tokensOf(after)];
+    ops = [...new Set([...was.keys(), ...now.keys()])].flatMap((id): ReadonlyArray<Op> => {
+      const [from, to] = [was.get(id) ?? null, now.get(id) ?? null];
+      return from === to ? [] : [{ op: "token", id, to, from }];
+    });
+  } else if (kind === "manifest") {
+    const [a, b] = [readJson(before.text), readJson(after)];
+    // Not JSON (yet): its writer is not done.
+    if (a === null || b === null) return [];
+    const [was, now] = [entriesOf(a), entriesOf(b)];
+    ops = [...new Set([...was.keys(), ...now.keys()])].flatMap((id): ReadonlyArray<Op> => {
+      const [from, to] = [was.get(id) ?? null, now.get(id) ?? null];
+      return JSON.stringify(from) === JSON.stringify(to) ? [] : [{ op: "entry", id, to, from }];
+    });
+  }
+  if (ops === whole) return whole;
+  const written = fileNow(file, before, [{ ...stamp, file, ops }]).file?.text ?? null;
+  if (written === after) return ops;
+  // design.json written by another hand: the same JSON is the same file.
+  const same =
+    kind === "manifest" && written !== null && sameJson(readJson(written), readJson(after));
+  return same ? ops : whole;
 }

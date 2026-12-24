@@ -157,17 +157,25 @@ describe("a page put together of ops on its elements' ids", () => {
     });
     expect(after.save.get(FILE)!.text).not.toContain("k11");
     expect(after.save.get(FILE)!.text).toContain("<p>Go</p>");
-    // Taken out unsaved instead: Ben's deletion is lost.
+    // Taken out unsaved instead: Ben's change on it is lost and told; his deletion of it stands.
+    const titled = step("mira", 5, {
+      op: "attr",
+      id: "s:juno:4:0",
+      name: "title",
+      to: "Card",
+      from: null,
+    });
     const dropped = designOps({
       project: new Map([[FILE, start]]),
       holds: new Map(),
       known: [],
       seat: "mira",
-      mine: [ben],
-      theirs: [],
+      mine: [titled],
+      theirs: [ana],
       dropped: [ana],
     });
-    expect(dropped.lost.map(({ op }) => op.op)).toEqual(["delete"]);
+    expect(dropped.lost.map(({ op }) => op.op)).toEqual(["attr"]);
+    expect(dropped.ready.map(({ clock }) => clock)).toEqual([5]);
   });
 
   it("OPS-FILES: A page made, taken back, dropped against a change on it, a theme token and a place in design.json each go by the same order, the latest standing per value; breaks: a page deleted under a colleague's change comes back, or two people's places of two screens overwrite each other", () => {
