@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { Failure } from "../ui/failure";
+import { Text } from "../ui/text";
 
 /**
  * A creation form's one line under its press: why it refused (`Failure` line); nothing otherwise.
@@ -12,12 +13,15 @@ import { Failure } from "../ui/failure";
 export function PressLine({
   id,
   waiting,
+  slow,
   refusal,
   className,
 }: {
   readonly id: string;
   /** What the press waits on, spoken ("Checking which names are taken…"). */
   readonly waiting?: string | undefined;
+  /** Why what the press waits on is late: seen, and no refusal, for the press still goes. */
+  readonly slow?: string | undefined;
   /** Why the press refused; said instead of what it waits on. */
   readonly refusal?: ReactNode | undefined;
   /** Layout only: where the line stands, and whether it gives its room back while it says nothing. */
@@ -26,10 +30,20 @@ export function PressLine({
   return (
     <div
       aria-live="polite"
-      className={refusal === undefined && waiting !== undefined ? "sr-only" : className}
+      className={
+        refusal === undefined && slow === undefined && waiting !== undefined ? "sr-only" : className
+      }
       id={id}
     >
-      {refusal !== undefined ? <Failure cause={refusal} size="line" /> : waiting}
+      {refusal !== undefined ? (
+        <Failure cause={refusal} size="line" />
+      ) : slow !== undefined ? (
+        <Text render={<p />} variant="remark">
+          {slow}
+        </Text>
+      ) : (
+        waiting
+      )}
     </div>
   );
 }

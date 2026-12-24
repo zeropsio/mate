@@ -184,7 +184,6 @@ export function useNewProjectAnswer(): NewProjectAnswer {
   const { listing } = useZeropsCandidates();
   const candidates = useMemo(() => heldCandidates(listing).rows, [listing]);
   const taken = useTakenBotNames();
-  const unanswered = useCreationReadsTrouble();
   // Only a first candidate: the form offers it once every name is read and it is still free.
   const [defaultBotName] = useState(() =>
     generateBotName(taken.names, (bytes) => crypto.getRandomValues(bytes)),
@@ -264,6 +263,13 @@ export function useNewProjectAnswer(): NewProjectAnswer {
   const placesKnown = offered.fact.kind === "known";
   const locationsLoading = locationStatus === "loading" && !placesKnown;
   const locationError = locationsError(offered.status, placesKnown);
+  const unanswered = useCreationReadsTrouble({
+    hq: !taken.complete,
+    zerops:
+      locationsLoading ||
+      createApp.kind === "unread" ||
+      (locations.length > 0 && locationId === null),
+  });
   // The project limit is read from the form's opening, and the form opens once it and the
   // places have answered — whole, never growing a line a frame later — or once its short wait is
   // over, whatever is still out.

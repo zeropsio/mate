@@ -186,3 +186,22 @@ it("MN-PRESS-ENDS: Start pressed on a read that is not coming says why and is le
   page.submit();
   expect(made).toEqual(["Shop"]);
 });
+
+// witness: apps/web/src/components/zerops/ZeropsNewProjectForm.tsx | const slow = stalled?.ends === false ? stalled.line : undefined; → const slow = undefined;
+it("MN-PRESS-SLOW: Start pressed on names that are slow to come says so, not as a refusal, and goes by itself once they are read; breaks: a slow answer looks like a refused project, or loses the press", () => {
+  const made: Array<string> = [];
+  const why = "Answers are slow right now. Still waiting…";
+  const input: Partial<NewProjectFormInput> = {
+    takenBotNames: { names: [], complete: false },
+    onCreate: ({ name }) => made.push(name),
+    unanswered: { line: why, ends: false },
+  };
+  const page = stage(input);
+  page.name("Shop");
+  page.submit();
+  const said = page.root.findAll((node) => node.type === "p" && text(node) === why);
+  expect(said.map((node) => node.props["data-variant"])).toEqual(["remark"]);
+  expect(text(page.root)).toContain("Checking names…");
+  page.read({ onCreate: input.onCreate!, takenBotNames: { names: [], complete: true } });
+  expect(made).toEqual(["Shop"]);
+});

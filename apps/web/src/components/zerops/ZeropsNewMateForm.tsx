@@ -209,7 +209,7 @@ export function ZeropsNewMateForm({
   });
   const refused = pressed && submit.kind === "refuse" ? submit.error : undefined;
   const limited = (forecast ?? null) !== null;
-  const error = closed === undefined ? (refused ?? stalled?.line) : undefined;
+  const error = closed === undefined ? (refused ?? (ended ? stalled?.line : undefined)) : undefined;
   const action = closed?.action;
   const line =
     closed !== undefined
@@ -457,6 +457,7 @@ export function ZeropsNewMateForm({
                   className="text-center empty:-mt-2.5"
                   id={`${id}-line`}
                   refusal={error}
+                  slow={ended ? undefined : stalled?.line}
                   waiting={error === undefined ? line : undefined}
                 />
                 <FoldButton

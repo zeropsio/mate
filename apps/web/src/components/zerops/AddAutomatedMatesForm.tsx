@@ -346,7 +346,7 @@ export function AddAutomatedMatesForm(props: AddAutomatedMatesFormProps) {
           aria-live="polite"
           className={cn(
             "me-auto min-h-4 self-center text-line leading-4",
-            failed || stalled !== undefined ? "text-status-failed-text" : "text-muted-foreground",
+            failed || ended ? "text-status-failed-text" : "text-muted-foreground",
           )}
           id={`${id}-line`}
         >

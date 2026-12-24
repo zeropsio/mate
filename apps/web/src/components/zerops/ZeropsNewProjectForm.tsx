@@ -153,6 +153,8 @@ export interface NewProjectForm {
   readonly failed: string | undefined;
   /** The one quiet line beside the button: what is wrong, or what it waits on; none when neither. */
   readonly line: string | undefined;
+  /** Why what a kept press waits on is late, while it waits on. */
+  readonly slow: string | undefined;
   /** Create cannot be pressed now: it is on its way, pressed already, or refused. */
   readonly held: boolean;
   /** Create was pressed while something it needs is unread: it goes by itself, once. */
@@ -259,9 +261,10 @@ export function useNewProjectForm(
     mateRefused ??
     refused ??
     input.locationError ??
-    stalled?.line;
+    (stalled?.ends === true ? stalled.line : undefined);
   // The names are read in the background: a press waiting on them says so on the button.
   const line = failed;
+  const slow = stalled?.ends === false ? stalled.line : undefined;
   const limited = (input.forecast ?? null) !== null;
   const blocked =
     creating ||
@@ -359,6 +362,7 @@ export function useNewProjectForm(
     peopleRefused,
     failed,
     line,
+    slow,
     held,
     kept,
     checking: kept && mate.checking,
@@ -481,6 +485,7 @@ export function NewProjectLine({
       className={className}
       id={LINE}
       refusal={form.nameRefused ?? form.failed}
+      slow={form.slow}
       waiting={form.nameRefused === undefined && form.failed === undefined ? form.line : undefined}
     />
   );

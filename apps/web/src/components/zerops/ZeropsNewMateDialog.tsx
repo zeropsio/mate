@@ -59,6 +59,9 @@ import { hqOfferWords } from "@t3tools/client-runtime/zerops/hq";
 
 const BY_NAME = { order: "name" } as const;
 
+/** What Add waits on, the names and the recipe, is all HQ's to answer. */
+const NAMES_AND_RECIPE = { hq: true, zerops: false } as const;
+
 /** The dialog while it is asked for: who the Mate is, then — Add — where it lands. */
 export function NewMateDialog({
   groupId,
@@ -76,7 +79,7 @@ export function NewMateDialog({
   // A Mate's name must be new on the account, not just in the project: it is what the left menu
   // calls the row, and two Adas is two of nothing.
   const taken = useTakenBotNames();
-  const unanswered = useCreationReadsTrouble();
+  const unanswered = useCreationReadsTrouble(NAMES_AND_RECIPE);
   // The project as the menu's tree draws it (`useProjectsInventory`): the Mates HQ is making count.
   // One HQ lists with no member, which the menu does not draw, is opened over all the same.
   const { groups } = useProjectsInventory(candidates, BY_NAME);
