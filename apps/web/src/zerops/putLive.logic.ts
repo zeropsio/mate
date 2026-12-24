@@ -129,6 +129,30 @@ export function putLiveOf(operation: HqOperation | undefined): PutLiveStanding {
 }
 
 /**
+ * What a run puts live, as its window lists it. HQ's offer is what a press would release now, so
+ * from the press until HQ records the release it is no word on this run: a change merged meanwhile
+ * is not in it. What was pressed stands on the device that pressed; another says nothing yet.
+ */
+export function putLiveChanges<Changes>(facts: {
+  readonly standing: PutLiveStanding;
+  /** Its start is on its way, or taken and not shown yet. */
+  readonly starting: boolean;
+  /** HQ holds the run's release. */
+  readonly recorded: boolean;
+  readonly offered: Changes | undefined;
+  /** What the press here named, and who pressed. */
+  readonly pressed:
+    | { readonly by: string | undefined; readonly changes: Changes | undefined }
+    | undefined;
+}): Changes | undefined {
+  const { standing, pressed } = facts;
+  if (facts.recorded) return facts.offered;
+  if (facts.starting) return pressed?.changes;
+  if (standing.kind !== "going" && standing.kind !== "waiting") return facts.offered;
+  return pressed !== undefined && pressed.by === standing.by ? pressed.changes : undefined;
+}
+
+/**
  * How far a run is, as its row's meter counts it: the press and every step before production
  * answers (setting production up, then its release's build, deploy and check), how many are done.
  */

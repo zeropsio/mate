@@ -124,9 +124,13 @@ function startsOf(read: ProjectionReads, projectId: string, services: ReadonlyAr
     if (processRunning(process.status) && DEPLOY_ACTIONS.has(process.actionName))
       for (const serviceId of process.serviceStackIds) deploying.add(serviceId);
     if (process.status !== "FINISHED" || !START_ACTIONS.has(process.actionName)) continue;
-    if (DEPLOY_ACTIONS.has(process.actionName)) deployedAt = newest(deployedAt, process.finished);
+    const deploys = DEPLOY_ACTIONS.has(process.actionName);
+    if (deploys) deployedAt = newest(deployedAt, process.finished);
+    // A restart's containers boot while it runs: a value written meanwhile may have missed them, so
+    // only one written before it began is live.
+    const ran = deploys ? process.finished : (process.started ?? process.finished);
     for (const serviceId of process.serviceStackIds) {
-      const at = newest(startedAt.get(serviceId) ?? null, process.finished);
+      const at = newest(startedAt.get(serviceId) ?? null, ran);
       if (at !== null) startedAt.set(serviceId, at);
     }
   }

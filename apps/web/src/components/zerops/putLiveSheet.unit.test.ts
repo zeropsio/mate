@@ -22,6 +22,7 @@ import {
   firstReviewWanted,
   putLiveAddressFollows,
   putLiveApproves,
+  putLiveChanges,
   startRefusalStands,
   type FirstRelease,
   type PutLiveStanding,
@@ -1032,6 +1033,28 @@ it("MN-PUT-LIVE-REFUSAL-STANDS: A start HQ refused because a colleague's run too
 it("MN-NEXT-RELEASE-DOOR: While the application has no production, the doors to its next release (the menu's release mark, Next release) open Put live, whose first production is that release; once it has one, the release's sheet; breaks: a row that says a change waits for its first production opens a sheet that only says there is no production to release to", () => {
   expect(nextReleaseDoor({ firstProduction: true })).toBe("put-live");
   expect(nextReleaseDoor({ firstProduction: false })).toBe("release");
+});
+
+// witness: apps/web/src/zerops/putLive.logic.ts |   if (facts.starting) return pressed?.changes; →   if (facts.starting) return facts.offered;
+it("MN-PUT-LIVE-LISTS-PRESSED: From the press until HQ holds its release, the window lists the changes the press named, on another device or for another person none, never one merged since; breaks: Putting live lists a change that is not going live", () => {
+  const two = ["#3", "#5"];
+  const three = ["#3", "#4", "#5"];
+  const going: PutLiveStanding = { kind: "going", releasing: false, startedAt: 1, by: "u1" };
+  const said = (over: Partial<Parameters<typeof putLiveChanges<ReadonlyArray<string>>>[0]>) =>
+    putLiveChanges({
+      standing: going,
+      starting: false,
+      recorded: false,
+      offered: three,
+      pressed: { by: "u1", changes: two },
+      ...over,
+    });
+  expect(said({ standing: { kind: "none" }, pressed: undefined })).toEqual(three);
+  expect(said({ standing: { kind: "none" }, starting: true })).toEqual(two);
+  expect(said({})).toEqual(two);
+  expect(said({ pressed: undefined })).toBeUndefined();
+  expect(said({ pressed: { by: "u2", changes: three } })).toBeUndefined();
+  expect(said({ recorded: true, offered: two })).toEqual(two);
 });
 
 // witness: apps/web/src/zerops/addStage.logic.ts |   if (input.pressedHere && input.done !== true) →   if (false)

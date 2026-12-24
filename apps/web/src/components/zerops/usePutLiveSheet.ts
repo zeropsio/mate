@@ -47,6 +47,7 @@ import {
   makerOf,
   putLiveAddressFollows,
   putLiveApproves,
+  putLiveChanges,
   putLiveCause,
   reviewMoved,
   putLiveCorePackage,
@@ -178,12 +179,16 @@ export function usePutLiveSheet(groupId: string) {
   const { viewer, nameOf, personOf, readerAt } = useReleaseSheetReader();
   const reader = readerAt(now);
   const release = flow?.release;
-  const changes = useMemo(() => {
+  const offeredChanges = useMemo(() => {
     const rows = releaseOfferRows(work);
     return rows === undefined
       ? undefined
       : reviewRowsOf(rows, { mates, mateNames, now, ages: false });
   }, [mateNames, mates, now, work]);
+  const [went, setWent] = useState<{
+    readonly by: string | undefined;
+    readonly changes: typeof offeredChanges;
+  }>();
   const creates = useMemo(
     () => (recipe.tier === undefined ? undefined : putLiveServices(recipe.tier.yaml)),
     [recipe.tier],
@@ -313,15 +318,23 @@ export function usePutLiveSheet(groupId: string) {
   const firstRelease = firstReleaseOf(first);
   // What HQ found, the start's own refusal first while no newer review answered.
   const findings = firstFindingsOf(first);
+  // Pressed here: the run stands from the press until HQ shows it, on any device.
+  const pressedHere =
+    press.kind === "sending" ||
+    (press.kind === "taken" &&
+      (standing.kind === "failed"
+        ? standing.failure.at === press.after
+        : standing.kind === "none" && !placed));
+  const changes = putLiveChanges({
+    standing,
+    starting: pressedHere,
+    recorded: production?.release != null,
+    offered: offeredChanges,
+    pressed: went,
+  });
   const view = putLiveSheetOf({
     standing,
-    // Pressed here: the run stands from the press until HQ shows it, on any device.
-    pressedHere:
-      press.kind === "sending" ||
-      (press.kind === "taken" &&
-        (standing.kind === "failed"
-          ? standing.failure.at === press.after
-          : standing.kind === "none" && !placed)),
+    pressedHere,
     placed,
     version,
     offered,
@@ -387,6 +400,7 @@ export function usePutLiveSheet(groupId: string) {
     // The answer it goes with is the person's from here, picked or left as it stood.
     setShape(shape);
     setPress({ kind: "sending", intent });
+    setWent({ by: viewer, changes: offeredChanges });
     const requestId = intent.start.id;
     try {
       if (again) await operations.askAgain(requestId);

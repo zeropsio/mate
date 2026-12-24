@@ -72,8 +72,9 @@ export interface VaultScope {
   /** A runtime service's deployed zerops.yml run entries, by key; empty for the others. */
   readonly reads: ReadonlyArray<VaultRead>;
   /**
-   * A runtime service: when its containers last started — the end of its newest deploy, start or
-   * restart in the project's process history, or its active version's activation, the newest;
+   * A runtime service: when its containers last started — the end of its newest deploy or the
+   * beginning of its newest start or restart in the project's process history, or its active
+   * version's activation, the newest;
    * `null` where none is known.
    */
   readonly startedAt: string | null;

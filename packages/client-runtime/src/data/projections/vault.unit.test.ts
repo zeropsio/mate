@@ -369,6 +369,39 @@ it("PJ-HOLDERSRESTART: A save to a Shared value one app's deploy config referenc
   });
 });
 
+// witness: packages/client-runtime/src/data/projections/vault.ts | (process.started ?? process.finished) → process.finished
+it("PJ-VAULTMIDRESTART: A value saved while the app that reads it is restarting waits for one more restart; breaks: the vault says it is live and the app runs the value it replaced", () => {
+  const during = (started: string): VaultView =>
+    viewOf(
+      liveZerops({ running: [], projects: [{ id: PROJECT }], services: SERVICES }),
+      membershipInputs("ADMIN"),
+      committed(historyScope(ORG, PROJECT), [
+        {
+          family: "process",
+          id: "again",
+          value: processValue({
+            id: "again",
+            projectId: PROJECT,
+            status: "FINISHED",
+            actionName: "stack.restart",
+            serviceStackIds: ["s-stage"],
+            started,
+            finished: T(18),
+          }),
+          revision: { kind: "zerops", version: 1 },
+        } as Row,
+      ]),
+      answered(SHARED_SCOPE, "projectVariables", [
+        { id: PROJECT, items: [env("LOG_LEVEL", "debug", { lastUpdate: T(17) })] },
+      ]),
+      servicesAnswer,
+    );
+  const stage = (view: VaultView) =>
+    view.notLive.some((fact) => fact.kind === "restart" && fact.serviceId === "s-stage");
+  expect(stage(during(T(16)))).toBe(true);
+  expect(stage(during(T(17)))).toBe(false);
+});
+
 // witness: packages/client-runtime/src/data/projections/vaultChanges.ts | literal: servicesOf(held.readers.filter((reader) => throughEntry(view, reader))), → literal: servicesOf(held.readers),
 it("PJ-REMOVALSTARTS: Removing a Shared value leaves an app whose deploy config references it on the literal text and an app that only has it by its name without it, never both on the literal text", () => {
   const view = viewOf(
