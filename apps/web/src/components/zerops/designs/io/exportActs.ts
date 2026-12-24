@@ -84,15 +84,25 @@ export interface ExportSetting {
   readonly scale: number;
 }
 
+/** Whose Export rows: the whole design's (nothing chosen) or the things chosen in it. */
+export type ExportRowsOf = "design" | "things";
+export const exportRowsOf = (session: DesignSession): ExportRowsOf =>
+  session.selection.kind === "none" ? "design" : "things";
+
 /**
  * The files an export makes, as the person last set them (the inspector's Export rows, ⇧⌘E):
- * one person's habit for the page's life, not the design's.
+ * one person's habit for the page's life, not the design's. The design's own list (a folder, its
+ * pages as one PDF) and the one for what is chosen are each their own: setting one never
+ * changes the other.
  */
-let exportRows: ReadonlyArray<ExportSetting> = [{ format: "png", scale: 2 }];
+let exportRows: Readonly<Record<ExportRowsOf, ReadonlyArray<ExportSetting>>> = {
+  design: [{ format: "png", scale: 2 }],
+  things: [{ format: "png", scale: 2 }],
+};
 const rowListeners = new Set<() => void>();
-export const readExportRows = () => exportRows;
-export const setExportRows = (next: ReadonlyArray<ExportSetting>) => {
-  exportRows = next;
+export const readExportRows = (of: ExportRowsOf) => exportRows[of];
+export const setExportRows = (of: ExportRowsOf, next: ReadonlyArray<ExportSetting>) => {
+  exportRows = { ...exportRows, [of]: next };
   for (const listener of rowListeners) listener();
 };
 export const watchExportRows = (listener: () => void) => {
@@ -880,8 +890,8 @@ export const EXPORT_ACTS: ReadonlyArray<CanvasAct> = [
     name: "Export",
     group: "Export",
     keys: "⇧⌘E",
-    can: (session) => exportsSomething(session) && readExportRows().length > 0,
-    run: (store) => void exportSelection(store, readExportRows()),
+    can: (session) => exportsSomething(session) && readExportRows(exportRowsOf(session)).length > 0,
+    run: (store) => void exportSelection(store, readExportRows(exportRowsOf(store.getState()))),
   },
   ...EXPORT_FORMATS.filter((format) => format !== "folder").map(exportAs),
   {

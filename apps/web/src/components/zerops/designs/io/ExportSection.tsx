@@ -1,7 +1,8 @@
 /**
  * Export, the inspector's last section, as in Figma: a row per file to make (its format, its scale
  * for a picture), + adds one, and one press makes them all for what is selected. The rows stay as
- * the person left them from one selection to the next (`exportRows`).
+ * the person left them from one selection to the next, the whole design's apart from those of
+ * what is chosen (`exportRows`).
  */
 import { DownloadIcon, MinusIcon, PlusIcon } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
@@ -22,6 +23,7 @@ import {
 import {
   EXPORT_ACTS,
   exportedWords,
+  exportRowsOf,
   exportSelection,
   FORMAT_NAMES,
   formatsFor,
@@ -40,14 +42,17 @@ const EXPORT_KEYS = EXPORT_ACTS.find((act) => act.id === "export")?.keys ?? null
 
 export function ExportSection() {
   const store = useDesignSessionStore();
-  const settings = useSyncExternalStore(watchExportRows, readExportRows);
+  // The design's own rows with nothing chosen, else those of what is chosen: each kept as it was.
+  const of = useDesignSession(exportRowsOf);
+  const settings = useSyncExternalStore(watchExportRows, () => readExportRows(of));
   const words = useDesignSession(exportedWords);
   const offered = useDesignSession(formatsFor);
-  // A folder is of the whole design: its row stands only where nothing is chosen.
-  const shown = settings.flatMap((row, index) => (offered.includes(row.format) ? [index] : []));
   const [busy, setBusy] = useState(false);
   const change = (index: number, next: Partial<ExportSetting>) =>
-    setExportRows(settings.map((row, at) => (at === index ? { ...row, ...next } : row)));
+    setExportRows(
+      of,
+      settings.map((row, at) => (at === index ? { ...row, ...next } : row)),
+    );
   // What is exported and how is the person's own, never the design's: one who only looks
   // chooses it as anybody does.
   return (
@@ -57,54 +62,57 @@ export function ExportSection() {
           <IconPress
             icon={<PlusIcon />}
             name="Add an export"
-            onPress={() => setExportRows([...settings, { format: "png", scale: 1 }])}
+            onPress={() => setExportRows(of, [...settings, { format: "png", scale: 1 }])}
           />
         }
         title="Export"
       >
-        {shown.map((index) => {
-          const row = settings[index]!;
-          return (
-            <InspectorRow key={index}>
-              {/* One export is one bar: its scale, its format, and its own remove at the bar's end. */}
-              <FieldBar>
-                {/* A drawing has no scale: its seat stays, so the formats stand in one column. */}
-                <span className="w-16 shrink-0">
-                  {isPictureFormat(row.format) ? (
-                    <ChoiceSelect
-                      bare
-                      choices={SCALES.map((scale) => ({ value: scale, label: `${scale}×` }))}
-                      name="Scale"
-                      onChoose={(scale) => change(index, { scale: Number(scale) })}
-                      value={String(row.scale) as (typeof SCALES)[number]}
-                    />
-                  ) : null}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <ChoiceSelect<ExportFormat>
+        {settings.map((row, index) => (
+          // oxlint-disable-next-line react/no-array-index-key -- a row is its place in the list
+          <InspectorRow key={index}>
+            {/* One export is one bar: its scale, its format, and its own remove at the bar's end. */}
+            <FieldBar>
+              {/* A drawing has no scale: its seat stays, so the formats stand in one column. */}
+              <span className="w-16 shrink-0">
+                {isPictureFormat(row.format) ? (
+                  <ChoiceSelect
                     bare
-                    choices={offered.map((format) => ({
-                      value: format,
-                      label: FORMAT_NAMES[format],
-                    }))}
-                    name="Format"
-                    onChoose={(format) => change(index, { format })}
-                    value={row.format}
+                    choices={SCALES.map((scale) => ({ value: scale, label: `${scale}×` }))}
+                    name="Scale"
+                    onChoose={(scale) => change(index, { scale: Number(scale) })}
+                    value={String(row.scale) as (typeof SCALES)[number]}
                   />
-                </span>
-                {/* Under a finger the press keeps a target of its own after the format. */}
-                <span className="flex shrink-0 pointer-coarse:mx-2.5">
-                  <IconPress
-                    icon={<MinusIcon />}
-                    name="Remove this export"
-                    onPress={() => setExportRows(settings.filter((_, at) => at !== index))}
-                  />
-                </span>
-              </FieldBar>
-            </InspectorRow>
-          );
-        })}
-        {shown.length > 0 ? (
+                ) : null}
+              </span>
+              <span className="min-w-0 flex-1">
+                <ChoiceSelect<ExportFormat>
+                  bare
+                  choices={offered.map((format) => ({
+                    value: format,
+                    label: FORMAT_NAMES[format],
+                  }))}
+                  name="Format"
+                  onChoose={(format) => change(index, { format })}
+                  value={row.format}
+                />
+              </span>
+              {/* Under a finger the press keeps a target of its own after the format. */}
+              <span className="flex shrink-0 pointer-coarse:mx-2.5">
+                <IconPress
+                  icon={<MinusIcon />}
+                  name="Remove this export"
+                  onPress={() =>
+                    setExportRows(
+                      of,
+                      settings.filter((_, at) => at !== index),
+                    )
+                  }
+                />
+              </span>
+            </FieldBar>
+          </InspectorRow>
+        ))}
+        {settings.length > 0 ? (
           // Under a finger its 28 px press keeps 8 px to either side: its target ends at the row above.
           <div className="grid pointer-coarse:py-2">
             <Button
