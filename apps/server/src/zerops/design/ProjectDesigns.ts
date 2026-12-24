@@ -269,6 +269,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   let seat: string | null = null;
   /** Each design's record as it stands, read from disk the first time; changed under its folder's lock. */
   const recorded = new Map<string, DesignRecord>();
+  /**
+   * Designs whose record was read from disk and not put down since: whether the last write it
+   * announced reached the folder, only the folder can say (`before`). Once put down here, it did.
+   */
+  const fromDisk = new Set<string>();
   /** Designs whose record this start could not read: whose their folder's work is, nobody knows. */
   const unknown = new Set<string>();
   const recordOf = (name: string) =>
@@ -277,6 +282,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       if (held !== undefined) return held;
       const read = yield* records.read(name);
       if (read._tag === "unknown") unknown.add(name);
+      if (read._tag === "record") fromDisk.add(name);
       const record = read._tag === "record" ? read.record : EMPTY_RECORD;
       recorded.set(name, record);
       return record;
@@ -843,7 +849,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             known.push({ id: yield* idOf(file, dropped.op.was), ids: dropped.op.ids ?? [] });
         }
         let best: { on: IdText | null; ops: ReadonlyArray<Op> } | null = null;
-        for (const held of read !== undefined ? [read] : known.length > 0 ? known : found.on) {
+        // What the folder held then: the record's, or where a write it announced may not have
+        // reached the folder before a stop, what it held before (only the first look after a start).
+        // A file it did not hold then is no base where one it did is: a page is never made twice.
+        const bases = (fromDisk.has(name) ? found.on : found.on.slice(0, 1)).filter(
+          ({ id }, _, all) => id !== null || all.every((one) => one.id === null),
+        );
+        for (const held of read !== undefined ? [read] : known.length > 0 ? known : bases) {
           const on = yield* idTextOf(file, held);
           const ops = fileOps(file, on, now.text, stamp);
           if (best === null || ops.length < best.ops.length) best = { on, ops };
@@ -1110,7 +1122,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       if (telling.length === 0) untold.delete(name);
       else untold.set(name, telling);
       const edits = yield* editsTo(folder, ours, see);
-      if (edits === null || (edits.length > 0 && !(yield* write(edits, see)))) {
+      const wrote = edits !== null && (edits.length === 0 || (yield* write(edits, see)));
+      if (wrote) fromDisk.delete(name);
+      if (!wrote) {
         // Not written: the folder holds what it held.
         const folderNow = { ...shown };
         for (const [file, held] of Object.entries(before))
