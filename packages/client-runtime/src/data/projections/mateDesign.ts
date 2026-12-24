@@ -19,7 +19,11 @@ export interface MateDesignRead {
    * last read stand; `gone`: the folder is not there; `refused`: the Mate will not
    * show it, or this reader may not see it.
    */
-  readonly state: "reading" | "live" | "away" | "gone" | "refused";
+  /**
+   * `behind`: what the Mate sends of the design cannot be read here, again and again: a Mate of
+   * an older version, which reads it once it updates.
+   */
+  readonly state: "reading" | "live" | "away" | "gone" | "refused" | "behind";
   readonly files: ReadonlyMap<string, DesignText>;
   readonly assets: ReadonlyMap<string, DesignAsset>;
   /** What two people changed at once, as the server last told it (`MateDesignValue.clashes`). */
@@ -59,7 +63,7 @@ export const mateDesign: Projection<MateDesignKey, MateDesignRead> = {
     const stream = read.stream(mateDesignScope(key));
     const fact = read.fact("mateDesign", mateDesignId(key));
     if (stream.phase === "refused" || fact.kind === "withheld") return nothing("refused");
-    if (fact.kind !== "known") return nothing("reading");
+    if (fact.kind !== "known") return nothing(stream.fault?.defect === true ? "behind" : "reading");
     if (fact.value.kind === "gone") return nothing("gone", fact.value);
     return {
       state: liveOrHeld(stream) ? "live" : "away",

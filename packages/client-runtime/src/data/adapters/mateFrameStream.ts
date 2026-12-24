@@ -132,6 +132,13 @@ function classifyMateFrameFailure(cause: Cause.Cause<unknown>): StreamFault {
     )
       return { outcome: "definitive-refusal", message: reason.error.message };
   }
+  // A frame its reader could not decode (a Mate of another version speaks another shape): it
+  // recurs on every attempt, so it backs off as a defect, and comes right once the Mate does.
+  if (
+    cause.reasons.length > 0 &&
+    cause.reasons.every((reason) => reason._tag === "Die" && Schema.isSchemaError(reason.defect))
+  )
+    return { outcome: "transient", message: textOf(Cause.squash(cause)), defect: true };
   return { outcome: "transient", message: textOf(Cause.squash(cause)) };
 }
 

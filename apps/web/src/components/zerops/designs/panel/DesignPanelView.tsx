@@ -974,6 +974,13 @@ function OpenDesign(props: DesignPanelViewProps & { readonly source: DesignSourc
         }
         onList={() => props.onWayIn("list")}
       />
+    ) : source.state === "behind" ? (
+      // Its Mate speaks an older form of designs: it opens by itself once the Mate is updated.
+      <NoDesign
+        line={`It opens by itself once ${props.mate} is on the new version.`}
+        onList={() => props.onWayIn("list")}
+        title={`Update ${props.mate} to open this design`}
+      />
     ) : source.state === "gone" ? (
       <GoneDesign {...props} />
     ) : source.state === "refused" ? (
