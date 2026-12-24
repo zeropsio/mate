@@ -453,6 +453,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         : Effect.void;
     });
   let touchedAll = true;
+  /** The designs' own folder changed: a design's folder came or went, that design is due. */
+  let touchedRoot = false;
   let lookers = 0;
   let unsaved = false;
   let retryMs = RETRY_FIRST_MS;
@@ -461,7 +463,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   const clock = yield* Clock.Clock;
   const watches = makeWatches((folder) => {
     const [name] = path.relative(designs, folder).split(path.sep);
-    if (name === undefined || name === "") touchedAll = true;
+    if (name === undefined || name === "") touchedRoot = true;
     else touchedNames.add(name);
     owe({ wrote: clock.currentTimeMillisUnsafe() });
   });
@@ -962,6 +964,37 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         before,
         clock: made.length > 0 ? stamp.clock : record.clock,
       };
+    });
+  /**
+   * A design this Mate has just begun, as far as it knows: no record of it, nothing of that name in
+   * the project's branches as last read, and every file its folder holds written by this one write.
+   * Its record stands at once, its files this Mate's own steps, so its first read waits for no pass
+   * and no HQ. Should the project hold that name unseen, the first settle meets it as any design
+   * made here before HQ answered.
+   */
+  const begunHere = (name: string, files: Iterable<string>) =>
+    Effect.gen(function* () {
+      if (!opened) return undefined;
+      const record = yield* recordOf(name);
+      if (
+        record.brought !== null ||
+        Object.keys(record.folder).length > 0 ||
+        record.mine.length > 0 ||
+        record.log.length > 0
+      )
+        return undefined;
+      const tracked = yield* git.tracked;
+      if (tracked.has(designBranch(name))) return undefined;
+      const main = tracked.get("main");
+      if (main !== undefined && (yield* git.namesAt(main)).includes(name)) return undefined;
+      const held = yield* readFolder(folderOf(name));
+      const written = new Set(files);
+      if (held === null || [...held.files.keys()].some((file) => !written.has(file)))
+        return undefined;
+      // Every byte of it is this write's: whose it is, is known.
+      unknown.delete(name);
+      fromDisk.delete(name);
+      return record;
     });
   /** Every file the folder or its record names. */
   const namedIn = (record: DesignRecord, files: DesignFiles) =>
@@ -1986,12 +2019,24 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             firstSettles.delete(name);
             yield* Deferred.succeed(first, undefined);
           }
+      if (touchedRoot) {
+        touchedRoot = false;
+        const here = new Set((yield* fs.readDirectory(designs)).filter(isDesignName));
+        for (const name of new Set([...here, ...recorded.keys()]))
+          if (here.has(name) !== recorded.has(name)) touchedNames.add(name);
+      }
       const due = [...found.names].filter(
         (name) =>
           touchedAll ||
           touchedNames.has(name) ||
           (recorded.get(name)?.theirs.length ?? 0) > 0 ||
           standings.get(name)?._tag === "waiting",
+      );
+      // Whoever waits for a design (its first read, a press) is not kept behind the others.
+      due.sort(
+        (one, other) =>
+          Number(firstSettles.has(other) || hurried.has(other)) -
+          Number(firstSettles.has(one) || hurried.has(one)),
       );
       touchedAll = false;
       touchedNames.clear();
@@ -2440,7 +2485,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       // The design's list goes with the design alone: a deletion is saved at once for the others.
       if (writes.some(({ path: file, text }) => file === MANIFEST_FILE && text === null))
         lookNow(name);
-      const record = settledHere(name);
+      const record =
+        settledHere(name) ??
+        (yield* begunHere(
+          name,
+          writes.map(({ path: file }) => file),
+        ));
       // Not settled here yet: what it wrote goes to the others with the first save.
       if (record === undefined) return lookNow(name);
       const taken = yield* takeOwn(
@@ -2766,8 +2816,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             [...files].map(([file, bytes]) => [file, bytes === null ? null : contentId(bytes)]),
           ),
         );
-        const record = settledHere(name);
-        // Not settled here yet: the first settle takes it, the hand known on it.
+        // Not settled here yet, nor begun by this write: the first settle takes it, the hand known.
+        const record = settledHere(name) ?? (yield* begunHere(name, files.keys()));
         if (record === undefined) return;
         const taken = yield* takeOwn(name, record, files.keys(), by);
         if (taken === record) return;
