@@ -677,9 +677,23 @@ const keptIn = (runs: ReadonlyArray<WordRun>): ReadonlyArray<Id> =>
  * What a person typed in an element, written by the canvas's own `words` edit on the element
  * read where it stands; its inline elements are named by their ids. False: refused.
  */
-function writeWords(doc: Doc, el: El, runs: ReadonlyArray<WordRun>, theme: string | null): boolean {
+function writeWords(
+  doc: Doc,
+  el: El,
+  given: ReadonlyArray<WordRun>,
+  theme: string | null,
+  /** Whether an element it holds came in after these words: it stays, after them. */
+  cameLater: (id: Id) => boolean,
+): boolean {
   const parent = el.parent;
   if (parent === null) return false;
+  const named = new Set(keptIn(given));
+  const cameIn = el.kids.flatMap((kid, at) => {
+    if (at % 2 === 0) return [];
+    const id = idOfKid(doc, kid as El | Shape);
+    return named.has(id) || !cameLater(id) ? [] : [{ node: id, runs: [], kept: true as const }];
+  });
+  const runs = cameIn.length === 0 ? given : [...given, ...cameIn];
   const chain: Array<El> = [];
   for (let at: El | null = el; at !== null && at !== doc.root; at = at.parent) chain.unshift(at);
   const head = `${doc.before}${doc.root.open}${chain
@@ -709,7 +723,7 @@ function writeWords(doc: Doc, el: El, runs: ReadonlyArray<WordRun>, theme: strin
   const ids = idsIn(doc, el);
   if (ids.length !== nodes.length) return false;
   const nodeOf = new Map(ids.map((id, at) => [id, nodes[at]!] as const));
-  const named = (list: ReadonlyArray<WordRun>): Array<WordRun> | null => {
+  const nameOf = (list: ReadonlyArray<WordRun>): Array<WordRun> | null => {
     const out: Array<WordRun> = [];
     for (const run of list) {
       if (typeof run === "string" || "break" in run) {
@@ -717,13 +731,13 @@ function writeWords(doc: Doc, el: El, runs: ReadonlyArray<WordRun>, theme: strin
         continue;
       }
       const there = nodeOf.get(run.node);
-      const inner = named(run.runs);
+      const inner = nameOf(run.runs);
       if (there === undefined || inner === null) return null;
       out.push({ ...run, node: there, runs: inner });
     }
     return out;
   };
-  const translated = named(runs);
+  const translated = nameOf(runs);
   if (translated === null) return false;
   const written = applyEdit(text, { kind: "words", node: node.id, runs: translated }, theme);
   if (written === null || !written.text.startsWith(head) || !written.text.endsWith(tail))
@@ -1161,20 +1175,31 @@ function foldPage(
   let pending = [...moving]
     .filter((id) => fallen(id) === null)
     .toSorted((a, b) => {
+      // In the order: by the placing op's stamp, then its place in its step (a step's moves go one
+      // after another).
       const [x, y] = [placeOf.get(a)!.stamp, placeOf.get(b)!.stamp];
-      return later(x, y) ? 1 : later(y, x) ? -1 : a < b ? -1 : 1;
+      if (later(x, y)) return 1;
+      if (later(y, x)) return -1;
+      const [p, q] = [placer.get(a)?.at ?? -1, placer.get(b)?.at ?? -1];
+      return p !== q ? p - q : a < b ? -1 : 1;
     });
   const failed = new Set<Id>();
+  // Each in the order, the earliest whose parent stands first: one placed before an earlier one
+  // whose parent stood only later would take the earlier one's place beside their neighbour.
   while (pending.length > 0) {
-    const rest: Array<Id> = [];
-    for (const id of pending) {
+    const next = pending.findIndex(
+      (id) => elOf(doc, placeOf.get(id)!.parent) !== undefined && sourceFor(id) !== null,
+    );
+    if (next < 0) {
+      for (const id of pending) failed.add(id);
+      break;
+    }
+    const id = pending[next]!;
+    pending = pending.toSpliced(next, 1);
+    {
       const at = placeOf.get(id)!;
-      const parent = elOf(doc, at.parent);
-      const source = sourceFor(id);
-      if (parent === undefined || source === null) {
-        rest.push(id);
-        continue;
-      }
+      const parent = elOf(doc, at.parent)!;
+      const source = sourceFor(id)!;
       const index = indexIn(parent, at);
       const ids = source.ids;
       // What an op places inside the piece goes on its own, keeping its bytes.
@@ -1189,11 +1214,6 @@ function foldPage(
       if (!place(doc, parent, index, source.block, (n) => ids[n] ?? nextOf(id, n), apart))
         failed.add(id);
     }
-    if (rest.length === pending.length) {
-      for (const id of rest) failed.add(id);
-      break;
-    }
-    pending = rest;
   }
   for (const id of failed) {
     const one = placer.get(id);
@@ -1297,7 +1317,9 @@ function foldPage(
           done = writeText(el, back ? op.from : op.to);
           break;
         case "runs":
-          done = writeWords(doc, el, back ? op.from : op.to, theme);
+          done = writeWords(doc, el, back ? op.from : op.to, theme, (id) =>
+            later(stampOf(id), one.stamp),
+          );
           break;
       }
     }

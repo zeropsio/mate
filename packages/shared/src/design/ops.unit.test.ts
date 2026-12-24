@@ -876,4 +876,63 @@ describe("structure decided by the order", () => {
       told: [],
     });
   });
+
+  // witness: packages/shared/src/design/ops.ts | return p !== q ? p - q : a < b ? -1 : 1; → return a < b ? -1 : 1;
+  it("DSG-OPS-STEPORDER: A step's moves are laid one after another in the step's order, whatever their ids; breaks: the paragraphs Ana takes out of a section in one ungroup come out in another order than she sees", () => {
+    const base = project(page("<p>X</p>", "<section><p>C</p><p>A</p><p>B</p></section>"));
+    const [x, section, c, a, b] = [...base.ids.values()];
+    const out = step(
+      "juno",
+      1,
+      { op: "move", id: a!, parent: "body", after: x!, from: { parent: section!, after: c! } },
+      { op: "move", id: b!, parent: "body", after: a!, from: { parent: section!, after: c! } },
+      { op: "move", id: c!, parent: "body", after: b!, from: { parent: section!, after: null } },
+    );
+    expect([...pageNow(FILE, base, [out]).ids.values()]).toEqual([x, a, b, c, section]);
+  });
+
+  // witness: packages/shared/src/design/ops.ts | (id) => elOf(doc, placeOf.get(id)!.parent) !== undefined && sourceFor(id) !== null, → (id) => sourceFor(id) !== null,
+  it("DSG-OPS-PARENTLATER: What goes into an element moved later is laid in the order it went in; breaks: Ana's second card in a box she then moved lands before her first", () => {
+    const base = project(page("<div>Box</div>", "<div>Shelf</div>"));
+    const [box, shelf] = [...base.ids.values()];
+    const first = step("juno", 1, {
+      op: "insert",
+      id: "s:juno:1:0",
+      parent: box!,
+      after: null,
+      html: "<p>First</p>",
+    });
+    const moved = step("juno", 2, {
+      op: "move",
+      id: box!,
+      parent: shelf!,
+      after: null,
+      from: { parent: "body", after: null },
+    });
+    const second = step("juno", 3, {
+      op: "insert",
+      id: "s:juno:3:0",
+      parent: box!,
+      after: "s:juno:1:0",
+      html: "<p>Second</p>",
+    });
+    const ids = [...pageNow(FILE, base, [first, moved, second]).ids.values()];
+    expect(ids.indexOf("s:juno:1:0")).toBeLessThan(ids.indexOf("s:juno:3:0"));
+  });
+
+  // witness: packages/shared/src/design/ops.ts | return named.has(id) || !cameLater(id) ? [] : [{ node: id, runs: [], kept: true as const }]; → return [];
+  it("DSG-OPS-WORDSTHENIN: Words set on an element keep an inline element moved into it later; breaks: Ana types a heading, drags a bold word into it, and the word is gone", () => {
+    const base = project(page("<p>Hello</p>", "<b>bold</b>"));
+    const [words, bold] = [...base.ids.values()];
+    const typed = step("juno", 1, { op: "runs", id: words!, to: ["Hi"], from: ["Hello"] });
+    const moved = step("juno", 2, {
+      op: "move",
+      id: bold!,
+      parent: words!,
+      after: null,
+      from: { parent: "body", after: words! },
+    });
+    const now = pageNow(FILE, base, [typed, moved]).text;
+    expect(now).toMatch(/<p>[^<]*Hi[^<]*<b>bold<\/b>|<p><b>bold<\/b>[^<]*Hi/u);
+  });
 });
