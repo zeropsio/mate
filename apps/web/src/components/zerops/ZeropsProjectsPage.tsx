@@ -1989,8 +1989,11 @@ export function ZeropsProjectsContent({
     // the row of cards keeps in sight, and the page would scroll for it.
     <div className="space-y-6">
       {listingNotice === null ? null : listingNotice.region === "placeholder" ? (
-        // Nothing read yet: the cards' shape, where they will stand.
-        <OverviewCardsStandIn />
+        // Nothing read yet: the cards' shape, where they will stand. A project's own page holds
+        // its own shape meanwhile (`ProjectPageSlot.unread`): the cards' would stand over it.
+        project === undefined ? (
+          <OverviewCardsStandIn />
+        ) : null
       ) : listingNotice.region === "message" ? (
         <Failure action={listingAffordance} cause={listingNotice.message.text} />
       ) : // The list's freshness is the title's row's (`ZeropsProjectsHeader`), never a line here.
