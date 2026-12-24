@@ -56,6 +56,10 @@ const NOBODY_ASKED =
   "Only the person's own message in this conversation can ask this of the crew, and this turn " +
   "is not one. Tell the person; they can do it on the crew's card.";
 
+/** Work told to a crew with no run on: the lead may plan it, and nothing starts it but a run. */
+const NO_RUN =
+  "no run is on: nobody builds what they ask for and no report comes until the person starts one. If they ask for work, call crew_card now and draw the crew run it describes: its press starts the crew.";
+
 /** A piece that waits for its Mate (`CrewTask.waitsFor`), by its number and crewmate. */
 export interface CrewMateAsk {
   readonly number: number;
@@ -108,7 +112,10 @@ export const crewMatePress = (
         kind: "press",
         press: { _tag: "tell", text: relayed(verb.words), mentions: [] },
         as: asker,
-        done: "The lead has the person's words. Its answer reaches the crew's card and its report.",
+        done:
+          crewRun === null
+            ? `The lead has the person's words, but ${NO_RUN}`
+            : "The lead has the person's words. Its answer reaches the crew's card and its report.",
       };
     case "stop":
     case "finish":
@@ -150,9 +157,9 @@ const mateTells = (words: string, asker: TurnPrincipal | null): CrewMatePress =>
   };
 };
 
-/** What reaches a piece that waits for no answer: a fact for its lead, who passes it on. */
+/** What reaches a piece that waits for no answer: the lead, who passes it on. */
 const TELL_LEAD =
-  "If its builder still needs your words, call crew_tell_lead with own true and name the piece in them.";
+  "If its builder still needs the words, call crew_tell_lead and name the piece in them: with own true when they are yours, without it when the person asked you to pass them on.";
 
 /** The Mate's own answer to a piece that asked it, in the crew's turn or the person's. */
 const mateAnswer = (
@@ -236,9 +243,14 @@ export const crewPlanWords = (crew: CrewSnapshot): string => {
             .map(({ host, branch }) => `${host}'s tree${branch === null ? "" : ` on ${branch}`}`)
             .join(" and ")}`
         : "";
+  const planned = crew.board.tasks.filter(
+    (task) => task.source === "lead" && (task.state === "queued" || task.state === "proposed"),
+  );
   const runLine =
     run === null || run.state === "finished" || run.state === "stopped"
-      ? "No run is on: the crew works on what it is given."
+      ? planned.length === 0 || crew.starting !== undefined
+        ? "No run is on: the crew works on what it is given."
+        : `No run is on, and the lead's plan starts only in one: ${planned.map((task) => `piece ${task.number}`).join(", ")} ${planned.length === 1 ? "waits" : "wait"} until the person starts a run. Call crew_card and draw the crew run it describes: its press starts the crew.`
       : `The run is ${run.state}${run.reason === null ? "" : ` (${run.reason})`}${where}; ${LANDS[run.options.landing]}.`;
   const pieces = crew.board.tasks
     .filter((task) => task.state !== "discarded")

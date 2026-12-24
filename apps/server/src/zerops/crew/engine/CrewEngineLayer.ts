@@ -1688,7 +1688,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             const decided = crewMatePress(
               verb,
               run === null ? null : turnPrincipalOf(run.principal, run.trigger),
-              current.starting?.run.id ?? current.run?.id ?? null,
+              isAtWork(current) ? (current.starting?.run.id ?? current.run?.id ?? null) : null,
               mateAsksOf(current),
             );
             if (decided.kind === "refused") return { text: decided.text, isError: true };

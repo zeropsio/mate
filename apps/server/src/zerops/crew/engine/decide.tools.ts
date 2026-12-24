@@ -564,7 +564,9 @@ const propose = (b: Builder, plan: ReadonlyArray<CrewProposedTask>): void => {
     b,
     state === "proposed"
       ? `Proposed ${listed}. They wait for the person's Accept: this crew asks before building.`
-      : `Queued ${listed}. Each starts when its crewmate is free and what it depends on has landed; a review once the piece it reviews is in review.`,
+      : run === undefined
+        ? `Planned ${listed}. ${b.state.run?.state === "paused" ? "The run is paused, so none of it starts until the person resumes it" : "No run is on, so none of it starts until the person gives the crew a task again"}: say so in your answer.`
+        : `Queued ${listed}. Each starts when its crewmate is free and what it depends on has landed; a review once the piece it reviews is in review.`,
   );
 };
 

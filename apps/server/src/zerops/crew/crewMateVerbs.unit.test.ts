@@ -131,7 +131,7 @@ it("CM-ANSWERLATE: An answer to a piece that no longer waits for the Mate is ref
     return press.kind === "refused" ? press.text : press.kind;
   };
   const call =
-    "If its builder still needs your words, call crew_tell_lead with own true and name the piece in them.";
+    "If its builder still needs the words, call crew_tell_lead and name the piece in them: with own true when they are yours, without it when the person asked you to pass them on.";
   expect([late([]), late([{ number: 2, handle: "backend", taskId: "t-2" }])]).toEqual([
     `No piece of the crew waits for your answer now: piece 3 went on without it. ${call}`,
     `Piece 3 doesn't wait for your answer; piece 2 does. ${call}`,
@@ -177,6 +177,47 @@ it("CM76: The Mate reads its crew's plan from the snapshot the crew's card draws
   ]).toEqual([
     "- Piece 1 “Endpoint”: Backend, working",
     "- Piece 2 “Page”: Frontend, queued, waits for piece 1",
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/crewMateVerbs.ts |           crewRun === null →           crewRun !== null
+it("CM-NORUN: With no run on, work the person has the Mate tell the lead is answered with the card that starts the crew, and the lead's plan reads as waiting for that run; breaks: the lead plans a piece nothing starts, the Mate says it is under way, and nobody is asked to start the crew", () => {
+  const told = (run: string | null) => {
+    const press = crewMatePress({ verb: "tell", words: "Add an About page." }, person, run, []);
+    return press.kind === "press" ? press.done : press.kind;
+  };
+  expect([told(null).includes("crew_card"), told("run-1").includes("crew_card")]).toEqual([
+    true,
+    false,
+  ]);
+
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  w.press({ _tag: "tell", text: "Add an About page.", mentions: [] }, PERSON);
+  w.run("lead");
+  w.tool("lead", {
+    tool: "propose",
+    plan: [{ owner: "backend", title: "About page", brief: "Add /about." }],
+  });
+  const said = w.reply()?.text ?? "";
+  w.end("lead");
+  const view = {
+    crews: [],
+    nowMs: w.now,
+    epoch: 1,
+    logins: {},
+    devHosts: {},
+    memory: {},
+    context: {},
+  };
+  expect([
+    w.turns("backend"),
+    said.includes("none of it starts until the person gives the crew a task again"),
+    crewPlanWords(crewSnapshotOf(w.state, view)).split("\n")[0],
+  ]).toEqual([
+    [],
+    true,
+    "No run is on, and the lead's plan starts only in one: piece 1 waits until the person starts a run. Call crew_card and draw the crew run it describes: its press starts the crew.",
   ]);
 });
 
