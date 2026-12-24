@@ -4,15 +4,46 @@
  * look keeps its own time: it never waits for the drawing here to pause, nor starts over with it.
  */
 
-/** How long a design holds still before it is saved, and the longest a busy one waits for it. */
+/**
+ * How long a design holds still before it is saved, and the longest a busy one waits for it. One
+ * act after the designs held still that long rests only shortly: the person waits on its save,
+ * while one act after another rests the whole time, so a spell of them is still one save.
+ */
 const SETTLES_AFTER_MS = 3_000;
+const ALONE_SETTLES_AFTER_MS = 1_000;
 const SAVED_WITHIN_MS = 20_000;
 /** How often HQ is asked what other Mates saved while somebody looks and HQ says nothing by itself. */
 const LOOKS_EVERY_MS = 15_000;
 
+/**
+ * The writes since the last save looked at them. `alone`: they are one act (a step taken, a
+ * person's or an agent's) after the designs held still, and whatever its own write stirred.
+ */
+export interface Writing {
+  readonly from: number;
+  readonly last: number;
+  readonly alone: boolean;
+}
+
+/**
+ * The writing with a write at `at` more; `act` for a step taken, with when the act before it was
+ * (null: none since the start). A write that is no act (a folder's watch) keeps what the writing is.
+ */
+export function withWrite(
+  writing: Writing | null,
+  at: number,
+  act: { readonly before: number | null } | null,
+): Writing {
+  const alone =
+    act === null
+      ? writing !== null && writing.alone
+      : writing === null && (act.before === null || at - act.before >= SETTLES_AFTER_MS);
+  return { from: writing?.from ?? at, last: at, alone };
+}
+
 export interface Pace {
-  /** The first and the last write since the last save looked at them; null for none. */
-  readonly writing: { readonly from: number; readonly last: number } | null;
+  /** The writes since the last save looked at them; null for none. */
+  readonly writing: Writing | null;
   /** Somebody asked for a look at once. */
   readonly lookWanted: boolean;
   /** Whether anybody has the designs open. */
@@ -39,7 +70,10 @@ export function nextPass(pace: Pace, now: number): NextPass | null {
   const save =
     writing === null
       ? Infinity
-      : Math.min(writing.last + SETTLES_AFTER_MS, writing.from + SAVED_WITHIN_MS);
+      : Math.min(
+          writing.last + (writing.alone ? ALONE_SETTLES_AFTER_MS : SETTLES_AFTER_MS),
+          writing.from + SAVED_WITHIN_MS,
+        );
   const watchedLook = pace.watched && !pace.hears ? pace.lookedAt + LOOKS_EVERY_MS : Infinity;
   const look = pace.lookWanted ? now : Math.min(watchedLook, pace.againAt ?? Infinity);
   const at = Math.max(now, Math.min(save, look));

@@ -1,6 +1,6 @@
 import { assert, it } from "@effect/vitest";
 
-import { nextPass, type Pace } from "./designPace.ts";
+import { nextPass, type Pace, withWrite } from "./designPace.ts";
 
 const quiet: Pace = {
   writing: null,
@@ -16,14 +16,18 @@ it("DG-PACE: What another person saved is looked for every 15 seconds while anyb
   assert.deepStrictEqual(nextPass(quiet, 101_000), { at: 115_000, looking: true, midway: false });
   assert.strictEqual(nextPass({ ...quiet, watched: false }, 101_000), null);
   // Drawn at without a rest: the look comes when it is due, and takes nothing of the drawing.
-  const drawing = { ...quiet, writing: { from: 104_000, last: 114_500 } };
+  const drawing = { ...quiet, writing: { from: 104_000, last: 114_500, alone: false } };
   assert.deepStrictEqual(nextPass(drawing, 114_600), { at: 115_000, looking: true, midway: true });
   assert.deepStrictEqual(nextPass({ ...drawing, lookedAt: 115_200 }, 115_300), {
     at: 117_500,
     looking: false,
     midway: false,
   });
-  const busy = { ...quiet, lookedAt: 115_200, writing: { from: 104_000, last: 123_900 } };
+  const busy = {
+    ...quiet,
+    lookedAt: 115_200,
+    writing: { from: 104_000, last: 123_900, alone: false },
+  };
   assert.deepStrictEqual(nextPass(busy, 123_950), { at: 124_000, looking: false, midway: false });
   // Asked for at once, or due again: now, late as it is.
   assert.deepStrictEqual(nextPass({ ...quiet, lookWanted: true }, 101_000), {
@@ -48,4 +52,21 @@ it("DG-PACEHEARD: While HQ says what moved, nobody asks it on a clock, and once 
     midway: false,
   });
   assert.deepStrictEqual(nextPass(quiet, 900_000), { at: 900_000, looking: true, midway: false });
+});
+
+// witness: apps/server/src/zerops/design/designPace.ts | : writing === null && (act.before === null || at - act.before >= SETTLES_AFTER_MS); → : writing === null;
+it("DG-PACEALONE: One act after the designs held still for 3 seconds is saved once it rests for 1 second, its own write's echo included, while an act within 3 seconds of the one before, or after another, rests the whole 3; breaks: a person drawing box after box makes a save per box", () => {
+  const heard = { ...quiet, hears: true };
+  const at = (writing: ReturnType<typeof withWrite>) =>
+    nextPass({ ...heard, writing }, writing.last)?.at;
+  // A box drawn after a long still: saved a second after its folder's echo.
+  const box = withWrite(null, 200_000, { before: 150_000 });
+  assert.strictEqual(at(withWrite(box, 200_040, null)), 201_040);
+  assert.strictEqual(at(withWrite(null, 200_000, { before: null })), 201_000);
+  // The next box comes 2 seconds after it, its save already made: it rests the whole time.
+  assert.strictEqual(at(withWrite(null, 202_000, { before: 200_000 })), 205_000);
+  // A second act before the first was saved: one save for both, 3 seconds after the last.
+  assert.strictEqual(at(withWrite(box, 200_600, { before: 200_000 })), 203_600);
+  // An agent's write seen only by the folder's watch rests the whole time.
+  assert.strictEqual(at(withWrite(null, 200_000, null)), 203_000);
 });

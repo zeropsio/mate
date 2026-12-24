@@ -103,7 +103,7 @@ import {
   type DesignSaveRecord,
   unpackSteps,
 } from "./designSave.ts";
-import { nextPass } from "./designPace.ts";
+import { nextPass, withWrite, type Writing } from "./designPace.ts";
 import {
   type DesignRecord,
   EMPTY_RECORD,
@@ -411,23 +411,30 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   // through `owe`, so nothing is marked owed while the loop sleeps without a time.
   const woken = yield* Queue.sliding<void>(1);
   let lookWanted = false;
-  /** The first and the last write since the last save looked at them; null for none. */
-  let writing: { readonly from: number; readonly last: number } | null = null;
+  /** The writes since the last save looked at them; null for none. */
+  let writing: Writing | null = null;
+  /** When the latest step was taken here, of any design: whether the designs held still before one. */
+  let actedAt: number | null = null;
   /** When the pass now running was decided: a design drawn on since is not saved by it. */
   let passDecided = 0;
   /** By design, when a person's or the agent's write was last taken as a step as it came. */
   const drawnAt = new Map<string, number>();
   /**
    * What a pass is owed, marked and the loop woken in one act, from wherever it is learnt: a write
-   * at `wrote`, a look at once, another Mate's live steps gone back by `theirsBy`, or only a fact
-   * that changes when the loop's next pass is due (HQ hears or not, somebody looks).
+   * at `wrote` (`act`: a step taken), a look at once, another Mate's live steps gone back by
+   * `theirsBy`, or only a fact that changes when the loop's next pass is due (HQ hears or not,
+   * somebody looks).
    */
   const owe = (owed: {
     readonly wrote?: number;
+    readonly act?: boolean;
     readonly look?: boolean;
     readonly theirsBy?: number;
   }) => {
-    if (owed.wrote !== undefined) writing = { from: writing?.from ?? owed.wrote, last: owed.wrote };
+    if (owed.wrote !== undefined) {
+      writing = withWrite(writing, owed.wrote, owed.act === true ? { before: actedAt } : null);
+      if (owed.act === true) actedAt = owed.wrote;
+    }
     if (owed.look === true) lookWanted = true;
     if (owed.theirsBy !== undefined) theirsDue = Math.min(theirsDue ?? Infinity, owed.theirsBy);
     Queue.offerUnsafe(woken, undefined);
@@ -446,7 +453,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     Effect.suspend(() => {
       drawnAt.set(name, at);
       touchedNames.add(name);
-      owe({ wrote: at });
+      owe({ wrote: at, act: true });
       // A design that said saved has steps of its own that are not, from now on.
       return standings.get(name)?._tag === "saved"
         ? setStanding(name, { _tag: "saving" })
@@ -2504,11 +2511,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         record,
         writes.map(({ path: file }) => file),
       );
-      if (taken !== record) {
-        yield* keepRecord(name, taken);
-        const at = yield* Clock.currentTimeMillis;
-        yield* drawnNow(name, at);
-      }
+      if (taken !== record) yield* keepRecord(name, taken);
+      // Only a step made here is an act: a canvas's write its steps already took is none again.
+      if (taken.clock !== record.clock) yield* drawnNow(name, yield* Clock.currentTimeMillis);
       // Taken as this Mate's own either way; told live only where HQ carries it.
       if (!live || !isLiveName(name)) return;
       const steps = untold.get(name) ?? [];
