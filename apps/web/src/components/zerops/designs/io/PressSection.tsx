@@ -36,6 +36,11 @@ import {
 import type { ScreenEdit } from "@t3tools/shared/design/model";
 
 import { useDesignSession, useDesignSessionStore } from "../designSession";
+import { Button } from "~/components/ui/button";
+import { Menu, MenuPopup, MenuTrigger } from "~/components/ui/menu";
+import { Text } from "~/components/ui/text";
+
+import { FieldMenuItems } from "../canvas/CanvasToolbar";
 import { ChoiceSelect, InspectorRow, InspectorSection } from "../inspector/InspectorParts";
 import { designFields, fieldOf } from "./conditionFields";
 import { screensInOrder } from "./playing";
@@ -409,6 +414,23 @@ export function PressSection() {
           value={whenValue}
         />
       </InspectorRow>
+      {/* Nothing to wait on: said once, with the press that puts a field beside this element. */}
+      {choices.length === 1 && mayEdit ? (
+        <InspectorRow
+          end={
+            <Menu>
+              <MenuTrigger render={<Button size="xs" variant="outline" />}>Put a field</MenuTrigger>
+              <MenuPopup align="end" side="bottom">
+                <FieldMenuItems keep />
+              </MenuPopup>
+            </Menu>
+          }
+        >
+          <Text truncate variant="meta">
+            No field to wait on
+          </Text>
+        </InspectorRow>
+      ) : null}
       {press !== null && condition !== null ? (
         <InspectorRow>
           <ChoiceSelect

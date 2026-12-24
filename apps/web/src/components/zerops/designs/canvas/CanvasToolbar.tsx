@@ -23,7 +23,7 @@ import {
   Undo2Icon,
 } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
-import { memo, useState } from "react";
+import { memo, use, useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import {
@@ -40,7 +40,7 @@ import { Separator } from "~/components/ui/separator";
 import { Toolbar } from "~/components/ui/toolbar";
 
 import { useDesignSession, useDesignSessionStore, type CanvasTool } from "../designSession";
-import { useActs } from "./canvasHand";
+import { CanvasHandContext, useActs } from "./canvasHand";
 import { Tip } from "./Tip";
 
 interface ToolEntry {
@@ -80,6 +80,7 @@ export const CanvasToolbar = memo(function CanvasToolbar({
   const setTool = useDesignSession((s) => s.setTool);
   const mayEdit = useDesignSession((s) => s.mayEdit);
   const actById = useActs();
+  const hand = use(CanvasHandContext);
 
   // A tool's name and key are its act's, as ⌘P and the shortcuts sheet say them.
   const toolButton = (entry: ToolEntry) => {
@@ -122,6 +123,7 @@ export const CanvasToolbar = memo(function CanvasToolbar({
             {toolButton(FRAME_TOOL)}
             <FoldedTools label="Shapes" onTool={setTool} tool={tool} tools={SHAPE_TOOLS} />
             {toolButton(TEXT_TOOL)}
+            <hand.FieldPress />
             <PicturePress />
             <FoldedTools label="Notes" onTool={setTool} tool={tool} tools={NOTE_TOOLS} />
           </span>

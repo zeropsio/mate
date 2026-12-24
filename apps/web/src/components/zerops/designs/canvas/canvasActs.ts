@@ -69,6 +69,7 @@ import { startCrop } from "../paint/pictureActs";
 import { openVectorise } from "../pictures/Vectorise";
 import { noteSpot, putNote } from "./putNote";
 import { pickPictures } from "./pickPictures";
+import { canPutField, FIELD_KINDS, FIELD_NAMES, putField } from "./putField";
 import { takeable, takeInComponent } from "../libraries/takeIn";
 import {
   openNotesAsk,
@@ -2139,6 +2140,15 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
       if (prepared !== null) host.ask?.(prepared, { design: session.path, at: [] });
     },
   },
+  // A field, a tick box, a choice, a list and a button: what a condition waits on.
+  ...FIELD_KINDS.map((kind): CanvasAct => ({
+    id: `field-${kind}`,
+    name: FIELD_NAMES[kind],
+    group: "Edit",
+    keys: null,
+    can: canPutField,
+    run: (store) => putField(store, kind),
+  })),
   {
     // The computer's picker for pictures; picked, they go in as a dropped file does.
     id: "picture",
