@@ -182,10 +182,10 @@ export function writeHomeShowMemory(orgId: string, show: "mine" | "all"): void {
 
 /**
  * What a load remembers for its first frame beside the Mates' names (`mateIdentityMemory`), the
- * person (`personMemory.ts`), and `footers`, which an earlier build kept and none reads.
+ * person (`personMemory.ts`), the models (`modelMemory.ts`), and `footers`, which an earlier build kept and none reads.
  */
 const LOAD_MEMORY =
-  /^mate:account:[^:]+:mate:(?:identities|overview-cards|menu-rows|home-show|called|chief|footers|boot-page|person):v\d+$/u;
+  /^mate:account:[^:]+:mate:(?:identities|overview-cards|menu-rows|home-show|called|chief|footers|boot-page|person|agent-models|thread-models):v\d+$/u;
 
 /**
  * Forgets what every account's loads remembered on this device: at sign-out, when whoever opens

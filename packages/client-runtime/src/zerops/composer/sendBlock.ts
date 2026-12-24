@@ -20,6 +20,19 @@ export function modelStanding(input: {
   return input.begun && input.model === "" ? "unread" : "unchosen";
 }
 
+/**
+ * Does a press wait and go by itself? While the send waits, and while the Mate has not said which
+ * agents it has: a pick made from the models last seen shows, and waits for that answer. An answer
+ * is given to the question on the screen, never later by itself.
+ */
+export function pressWaitsFor(input: {
+  answering: boolean;
+  sendWaits: boolean;
+  catalogKnown: boolean;
+}): boolean {
+  return !input.answering && (input.sendWaits || !input.catalogKnown);
+}
+
 /** Can the picked agent take this turn given the provider and Zerops blocks? */
 export function agentTakesTurn(input: {
   providerPicked: boolean;

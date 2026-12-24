@@ -1839,6 +1839,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // What the model picker offers: the Mate's own list, and until it answers the one this browser
+    // last had of it; a conversation's model the same way.
+    concept: "the models a Mate offers",
+    owner: [`${WEB}/zerops/modelMemory.ts`],
+    answer: ["useOfferedAgents", "useRememberConversationModel"],
+    derive: [],
+  },
+  {
     // The jump box's order (⌘K): the Mates this person opened last in this browser.
     concept: "Mates last opened here",
     owner: [`${WEB}/zerops/matesOpened.ts`],

@@ -19,6 +19,7 @@ import {
 import { Atom } from "effect/reactivity";
 import { useEffect } from "react";
 
+import { rememberedConversationModel } from "./modelMemory";
 import { useThreadShell } from "../state/entities";
 import { hqMatesAtom } from "../state/zerops";
 
@@ -52,11 +53,12 @@ export const aheadShell = Atom.family((key: string) =>
       id: main.id,
       projectId: ProjectId.make("ahead"),
       title: main.title,
-      modelSelection: {
+      // As this browser last saw it, else read from the Mate: until then the picker holds its place
+      // without a name.
+      modelSelection: rememberedConversationModel(key) ?? {
         instanceId: defaultInstanceIdForDriver(
           ProviderDriverKind.make(get(agentNamed(key)) ?? "claudeAgent"),
         ),
-        // Read from the Mate: until then the picker holds its place without a name.
         model: "",
       },
       runtimeMode: DEFAULT_RUNTIME_MODE,

@@ -198,6 +198,7 @@ import {
 } from "../zerops/automatedMate.logic";
 import { mateVoiceSpeaks } from "@t3tools/client-runtime/zerops/environments";
 import { useMateVoice } from "../zerops/mateVoiceContext";
+import { useOfferedAgents, useRememberConversationModel } from "../zerops/modelMemory";
 import { useZeropsMate, useZeropsMateDirectory } from "../zerops/useZeropsMates";
 import { mateMentionNotes, useMentionableMates } from "../zerops/mateMentions";
 import { mirrorAskPlaces, mirrorAskPlacesKey } from "./zerops/mirror/mirrorAsk.logic";
@@ -1451,7 +1452,10 @@ function ConversationView(props: ChatViewProps) {
   const serverConfig = activeThread
     ? (activeEnvironment?.serverConfig ?? null)
     : (primaryEnvironment?.serverConfig ?? null);
-  const providerStatuses = serverConfig?.providers ?? EMPTY_PROVIDERS;
+  // Until the Mate answers, the models it last offered this browser stand for the picker alone.
+  const offered = useOfferedAgents(activeThread?.environmentId ?? null, serverConfig, settings);
+  const providerStatuses = offered.providers;
+  useRememberConversationModel(environmentId, serverThread?.id, serverThread?.modelSelection);
   const threadModelCapabilitiesFor = useCallback(
     (selection: ModelSelection) => {
       const provider = providerStatuses.find(
@@ -1466,6 +1470,7 @@ function ConversationView(props: ChatViewProps) {
   useThreadModelSelection({
     threadRef: routeKind === "server" ? routeThreadRef : null,
     threadSelection: serverThread?.modelSelection ?? null,
+    open: !threadDetailLoading,
     write: writeThreadModelSelection,
     capabilitiesFor: threadModelCapabilitiesFor,
   });
@@ -1554,11 +1559,14 @@ function ConversationView(props: ChatViewProps) {
     () =>
       automatedMateEntries(
         sortProviderInstanceEntries(
-          applyProviderInstanceSettings(deriveProviderInstanceEntries(providerStatuses), settings),
+          applyProviderInstanceSettings(
+            deriveProviderInstanceEntries(providerStatuses),
+            offered.settings,
+          ),
         ),
         automatedHere,
       ),
-    [automatedHere, providerStatuses, settings],
+    [automatedHere, offered.settings, providerStatuses],
   );
   // The composer and picker read the same scoped authentication facts.
   const zeropsAgentAuthRead = useZeropsAgentAuth(activeThreadEnvironmentId);
@@ -2329,7 +2337,7 @@ function ConversationView(props: ChatViewProps) {
         : localDraftError !== null
           ? localDraftErrorsByDraftId[draftId ?? ""]?.refusalSource
           : engineRunRefusal(Object.values(engineCards).flatMap((card) => card.runs)),
-    providers: providerStatuses,
+    providers: serverConfig?.providers ?? EMPTY_PROVIDERS,
     mateName: admissionMate.kind === "mate" ? admissionMate.mate.name : "This Mate",
     // It runs on the organization's key: no sign-in, and with no agent to run, it says so.
     automated: automatedHere,
@@ -4936,6 +4944,7 @@ function ConversationView(props: ChatViewProps) {
     activeEnvironmentUnavailable ||
     conversationReading ||
     activeProviderStatus === null ||
+    serverConfig === null ||
     !admission.canSend;
   useEffect(() => {
     if (!nextQueuedMessage || isSendBusy || queueBlockedByPendingRequest || queueSendGate) return;
@@ -5236,7 +5245,7 @@ function ConversationView(props: ChatViewProps) {
     activeThread,
     providerStatuses,
     scheduleComposerFocus,
-    settings,
+    settings: offered.settings,
     setComposerDraftModelSelection,
     setStickyComposerModelSelection,
   });
@@ -6495,7 +6504,7 @@ function ConversationView(props: ChatViewProps) {
                               resumeCompaction={resumeCompaction}
                               compactDisabledReason={compactDisabledReason}
                               resolvedTheme={resolvedTheme}
-                              settings={settings}
+                              settings={offered.settings}
                               keybindings={keybindings}
                               terminalOpen={Boolean(terminalUiState.terminalOpen)}
                               gitCwd={gitCwd}

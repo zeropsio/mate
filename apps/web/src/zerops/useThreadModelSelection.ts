@@ -6,6 +6,8 @@ import { useComposerDraftStore } from "../composerDraftStore";
 import {
   draftPicksKey,
   modelSelectionKey,
+  type SeenThread,
+  seeThread,
   selectionToWrite,
 } from "./threadModelSelection.logic.ts";
 
@@ -21,12 +23,14 @@ export function useThreadModelSelection(input: {
   readonly threadRef: ScopedThreadRef | null;
   /** The thread's stored selection; null while the thread loads. */
   readonly threadSelection: ModelSelection | null;
+  /** Whether the thread is open here: until then it takes no pick. */
+  readonly open: boolean;
   /** Whether the thread took it; where it did not, `write` says why. */
   readonly write: (selection: ModelSelection) => Promise<boolean>;
   /** What a model takes, so a pick of the thread's own model keeps the thread's options. */
   readonly capabilitiesFor?: (selection: ModelSelection) => ModelCapabilities | null;
 }): void {
-  const { threadRef, threadSelection, write, capabilitiesFor } = input;
+  const { threadRef, threadSelection, open, write, capabilitiesFor } = input;
   const clearModelSelection = useComposerDraftStore((store) => store.clearModelSelection);
   // Only the draft's picks: read whole, the draft made the conversation's view render for every
   // key typed into its composer. A draft with no pick reads as no draft: the first key of a draft
@@ -46,34 +50,22 @@ export function useThreadModelSelection(input: {
   );
   const threadKey = modelSelectionKey(threadSelection);
 
-  const seen = useRef<{
-    readonly refKey: string | null;
-    readonly threadKey: string | null;
-    readonly written: string | null;
-    /** The draft's picks when this thread opened, before it loaded. */
-    readonly picksAtOpen: string | null;
-  }>({ refKey: null, threadKey: null, written: null, picksAtOpen: null });
+  const seen = useRef<SeenThread>({
+    refKey: null,
+    threadKey: null,
+    written: null,
+    picksAtOpen: null,
+  });
   useEffect(() => {
     const refKey = threadRef ? scopedThreadKey(threadRef) : null;
-    const previous = seen.current;
-    const sameRef = previous.refKey === refKey;
-    const picks = draftPicksKey(draft);
-    const picksAtOpen = sameRef ? previous.picksAtOpen : picks;
-    const moved = !sameRef || previous.threadKey !== threadKey;
-    // The echo of this tab's own pick is no change from elsewhere, and neither
-    // is the thread arriving after the person picked while it loaded: such a
-    // pick stays and goes to the thread.
-    const echo = moved && sameRef && threadKey === previous.written;
-    const loadedAfterPick =
-      moved && sameRef && previous.threadKey === null && picks !== picksAtOpen;
-    const foreign = moved && !echo && !loadedAfterPick;
-    seen.current = {
+    const { foreign, ...now } = seeThread(seen.current, {
       refKey,
       threadKey,
-      written: foreign ? null : previous.written,
-      picksAtOpen,
-    };
-    if (!threadRef || !threadSelection) return;
+      open,
+      picks: draftPicksKey(draft),
+    });
+    seen.current = now;
+    if (!threadRef || !threadSelection || now.threadKey === null) return;
     if (foreign) {
       // The thread's selection wins over this tab's pick.
       clearModelSelection(threadRef);
@@ -94,5 +86,14 @@ export function useThreadModelSelection(input: {
       seen.current = { ...seen.current, written: null };
       clearModelSelection(threadRef);
     });
-  }, [capabilitiesFor, clearModelSelection, draft, threadKey, threadRef, threadSelection, write]);
+  }, [
+    capabilitiesFor,
+    clearModelSelection,
+    draft,
+    open,
+    threadKey,
+    threadRef,
+    threadSelection,
+    write,
+  ]);
 }

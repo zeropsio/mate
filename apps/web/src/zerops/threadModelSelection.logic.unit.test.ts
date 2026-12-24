@@ -5,7 +5,7 @@ import {
 } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
-import { selectionToWrite } from "./threadModelSelection.logic";
+import { seeThread, selectionToWrite } from "./threadModelSelection.logic";
 
 const claude = ProviderInstanceId.make("claudeAgent");
 const capabilities = {
@@ -42,4 +42,37 @@ const pickOf = (model: string) =>
 it("CDS-MODELRESET: Picking another model starts it on its own default effort and window, and the same model keeps its picks; breaks: Extra High picked on Sonnet rides along to Haiku", () => {
   expect(pickOf("haiku")).toEqual({ instanceId: claude, model: "haiku" });
   expect(pickOf("sonnet")).toBeNull();
+});
+
+// witness: apps/web/src/zerops/threadModelSelection.logic.ts |   const threadKey = now.open || openedBefore ? now.threadKey : null; → const threadKey = now.threadKey;
+it("CDS-PICKBEFOREOPEN: A model picked while the conversation is still opening waits for it and then goes to it, and a change made elsewhere afterwards wins; breaks: the pick is refused by a conversation not open yet and the message goes to the old model", () => {
+  const nothing = { refKey: null, threadKey: null, written: null, picksAtOpen: null };
+  const opening = seeThread(nothing, {
+    refKey: "t",
+    threadKey: "haiku",
+    open: false,
+    picks: "none",
+  });
+  expect(opening.threadKey).toBeNull();
+  const picked = seeThread(opening, {
+    refKey: "t",
+    threadKey: "haiku",
+    open: false,
+    picks: "sonnet",
+  });
+  expect(picked).toMatchObject({ threadKey: null, foreign: false });
+  const opened = seeThread(picked, {
+    refKey: "t",
+    threadKey: "haiku",
+    open: true,
+    picks: "sonnet",
+  });
+  expect(opened).toMatchObject({ threadKey: "haiku", foreign: false });
+  const elsewhere = seeThread(opened, {
+    refKey: "t",
+    threadKey: "opus",
+    open: true,
+    picks: "sonnet",
+  });
+  expect(elsewhere.foreign).toBe(true);
 });

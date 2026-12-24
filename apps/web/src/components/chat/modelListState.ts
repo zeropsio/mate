@@ -53,7 +53,8 @@ export function modelListState(status: ServerProvider, nowMs?: number): ModelLis
 /**
  * What an agent's place in a model picker shows in place of its models, the composer's and a
  * crewmate's alike: its sign-in while the Mate's sign-in facts say it cannot run (`availability`,
- * `resolveZeropsProviderAvailability`), whatever its model list says; else its model list's state
+ * `resolveZeropsProviderAvailability`), whatever its model list says; the models at hand while those
+ * facts are still read; else its model list's state
  * (`modelListState`); `null` where its models are what there is to show.
  */
 export type AgentPanel =
@@ -70,6 +71,9 @@ export function agentPanel(
   availability: ZeropsAgentAvailability | undefined,
 ): AgentPanel {
   const agentId = agentIdForDriverKind(entry.driverKind);
+  // A sign-in still being read takes no list away: Send waits for it.
+  const reading = availability?.kind === "unknown" && availability.read.state !== "failed";
+  if (reading && entry.snapshot.models.length > 0) return null;
   if (availability !== undefined && availability.kind !== "ready" && agentId !== undefined)
     return { kind: "sign-in", agentId, availability };
   return modelListState(entry.snapshot) === null ? null : { kind: "models" };

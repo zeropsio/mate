@@ -125,6 +125,16 @@ it("CS-SIGNIN-FIRST: In the composer's model picker and a crewmate's alike, an a
   ]).toEqual(["sign-in", "models", null]);
 });
 
+// witness: apps/web/src/components/chat/modelListState.ts | if (reading && entry.snapshot.models.length > 0) return null; → if (reading && entry.snapshot.models.length > 999) return null;
+it("CS-SIGNIN-READING: While an agent's sign-in is still read, the picker lists the models at hand; without models, or once the read failed, it says so; breaks: right after a page opens the picker says Checking whether Claude is signed in in place of the models", () => {
+  const entry = { driverKind: "claudeAgent", snapshot: reachable };
+  const unread = { kind: "unknown", read: { state: "unread", waitingFor: null } } as const;
+  expect(agentPanel(entry, unread)).toBeNull();
+  expect(agentPanel({ ...entry, snapshot: { ...reachable, models: [] } }, unread)?.kind).toBe(
+    "sign-in",
+  );
+});
+
 // witness: apps/web/src/components/chat/modelListState.ts |     return nowMs !== undefined && nowMs - Date.parse(status.checkedAt) > MODEL_LIST_WAIT_MS →     return nowMs !== undefined && nowMs - Date.parse(status.checkedAt) > 60 * MODEL_LIST_WAIT_MS
 it("CS-LOADING-BOUND: A first model read still unanswered half a minute after the Mate began it offers Try again in place of loading; breaks: the picker says Loading Codex's models for as long as the read never answers", () => {
   const pending: ServerProvider = { ...reachable, models: [], inventory: "pending" };

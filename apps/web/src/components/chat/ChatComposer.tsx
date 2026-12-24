@@ -43,6 +43,7 @@ import {
 import {
   agentTakesTurn,
   modelStanding,
+  pressWaitsFor,
   providerChrome,
   sendBlock,
 } from "@t3tools/client-runtime/zerops/composer/sendBlock";
@@ -857,10 +858,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     catalogKnown: providerCatalogKnown,
   });
   const noProviderAvailable = providerState !== "picked";
-  // Before the catalog arrives, every thread resolves to "no provider". Send
-  // stays blocked either way; only the chrome waits, keeping the picker with
-  // the thread's own selection instead of swapping in the setup button and
-  // back once the catalog lands.
+  // Before the catalog arrives, a thread this browser remembers no agent of resolves to "no
+  // provider": the picker keeps the thread's own selection instead of swapping in the setup button
+  // and back once the catalog lands.
   const providerCatalogPending = providerState === "pending";
   const modelPending =
     providerCatalogPending ||
@@ -908,7 +908,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       crewmateModel === undefined ? selectedModel : crewmateModel,
     ) ?? getProviderCatalogSendBlockReason(selectedProviderEntry?.snapshot);
   const providerSendable = agentTakesTurn({
-    providerPicked: !noProviderAvailable,
+    providerPicked: !noProviderAvailable && providerCatalogKnown,
     providerBlock: providerSendBlockReason,
     zeropsBlock: zeropsSendBlockReason,
   });
@@ -924,8 +924,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     zeropsBlock: zeropsSendBlockReason,
   });
   const isSendDisabled = sendDisabledReason !== null;
-  // An answer is given to the question on the screen, never later by itself.
-  const pressWaits = activePendingProgress === null && (sendWaits || providerCatalogPending);
+  const pressWaits = pressWaitsFor({
+    answering: activePendingProgress !== null,
+    sendWaits,
+    catalogKnown: providerCatalogKnown,
+  });
   const selectedProviderStatus = useMemo(
     () => selectedProviderEntry?.snapshot ?? null,
     [selectedProviderEntry],
@@ -1014,7 +1017,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     [activeThreadModelSelection, modelOptionsByInstance],
   );
   const reserveContextWindowMeter = shouldReserveContextWindowMeter({
-    detailLoading: props.threadDetailLoading || providerCatalogPending,
+    detailLoading: props.threadDetailLoading || !providerCatalogKnown,
     threadStarted,
     providerReportsContextWindow: selectedProviderStatus
       ? selectedProviderStatus.reportsContextWindow === true

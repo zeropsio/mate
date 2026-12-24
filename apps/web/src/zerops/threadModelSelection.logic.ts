@@ -86,3 +86,48 @@ export function draftPicksKey(draft: DraftModelSelection | null | undefined): st
     .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   return JSON.stringify([draft?.activeProvider ?? null, picks]);
 }
+
+/** What this tab last saw of its thread's selection. */
+export interface SeenThread {
+  readonly refKey: string | null;
+  /** The thread's selection; null until the thread is open here. */
+  readonly threadKey: string | null;
+  /** This tab's pick as the thread was last asked to take it. */
+  readonly written: string | null;
+  /** The draft's picks when this thread opened, before it loaded. */
+  readonly picksAtOpen: string | null;
+}
+
+/**
+ * What the thread's selection as read now is to this tab: `foreign` when it changed elsewhere and
+ * wins over the tab's pick. The echo of this tab's own pick is no change from elsewhere, and
+ * neither is the thread arriving after the person picked while it loaded: such a pick stays and
+ * goes to the thread. The list of conversations tells a thread's selection before the thread
+ * opens, and a thread not open yet refuses a pick, so until then it counts as loading.
+ */
+export function seeThread(
+  previous: SeenThread,
+  now: {
+    readonly refKey: string | null;
+    readonly threadKey: string | null;
+    readonly open: boolean;
+    readonly picks: string;
+  },
+): SeenThread & { readonly foreign: boolean } {
+  const sameRef = previous.refKey === now.refKey;
+  const openedBefore = sameRef && previous.threadKey !== null;
+  const threadKey = now.open || openedBefore ? now.threadKey : null;
+  const picksAtOpen = sameRef ? previous.picksAtOpen : now.picks;
+  const moved = !sameRef || previous.threadKey !== threadKey;
+  const echo = moved && sameRef && threadKey === previous.written;
+  const loadedAfterPick =
+    moved && sameRef && previous.threadKey === null && now.picks !== picksAtOpen;
+  const foreign = moved && !echo && !loadedAfterPick;
+  return {
+    refKey: now.refKey,
+    threadKey,
+    written: foreign ? null : previous.written,
+    picksAtOpen,
+    foreign,
+  };
+}

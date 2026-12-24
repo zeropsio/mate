@@ -9,6 +9,8 @@ Provider evidence enters through the [provider runtime SPI](spi.md).
 Each fact has one authoritative source and one writer in the client. Facts are keyed by domain
 identity, within the verified account's lifetime. Remote values and verdicts stay in account memory;
 browser storage holds local preferences, drafts and sign-in state under their own contracts.
+The exceptions are the last visit's names, faces and offered models (`mateIdentityMemory`,
+`personMemory`, `modelMemory`): a page draws them until their source answers, and nothing is sent on them.
 A family may declare a display label safe to retain after deletion or denial.
 A remembered value grants no access. Each write is authorized by its owner when it runs.
 

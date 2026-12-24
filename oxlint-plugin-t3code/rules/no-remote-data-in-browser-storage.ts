@@ -51,6 +51,9 @@ const ALLOWED_MODULES: ReadonlySet<string> = new Set([
   // The first frame draws the person as their last visit had Zerops name them, on the session
   // host's answer and until Zerops' answer replaces them; it opens nothing (the owner's rule).
   "apps/web/src/zerops/personMemory.ts",
+  // The model picker names and lists the models a Mate last offered until that Mate answers, which
+  // replaces them; no message goes on them.
+  "apps/web/src/zerops/modelMemory.ts",
   // Drafts: unsent composer text and stashed prompts.
   "apps/web/src/zerops/draftStorage.ts",
   // The person turned notifications on in this browser, and the id this browser is kept under.
