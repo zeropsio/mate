@@ -41,7 +41,16 @@ declare module "../model.ts" {
 export const hqAppArtifactsFamily: FamilySpec<"hqAppArtifacts"> = {
   family: "hqAppArtifacts",
   authority: "hq",
-  scope: { source: "hq", suffix: "artifacts", leaving: "removed", demand: "detail", mode: "once" },
+  // The list a page let go stays for its return, drawn at once while it is read again (each demand
+  // reads it: `makeSettingsReads`). Public links, at most `ARTIFACTS_PER_APP` of them.
+  scope: {
+    source: "hq",
+    suffix: "artifacts",
+    leaving: "removed",
+    demand: "detail",
+    mode: "once",
+    released: "kept",
+  },
 };
 
 export const hqArtifactRequestsFamily: FamilySpec<"hqArtifactRequests"> = {
