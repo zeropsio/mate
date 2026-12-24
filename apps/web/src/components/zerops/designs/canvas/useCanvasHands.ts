@@ -945,7 +945,6 @@ export function useCanvasHands(
           takes: fingerTakes(event, local) ? { at: performance.now(), target: event.target } : null,
         };
         gesture = held;
-        heldMenu = false;
         clearTimeout(holdTimer);
         const rect = stage.getBoundingClientRect();
         const target = event.target;
@@ -3494,11 +3493,17 @@ export function useCanvasHands(
 
     stage.addEventListener("contextmenu", onContextMenu);
     // The finger that held a menu open lifts with no press of the mouse's after it, which would
-    // close the menu it opened.
+    // close the menu it opened. Only that lift: the next finger to come down, anywhere (the menu's
+    // own lines, a bar, the sheet), presses as ever; the lift's end alone would not do, it never
+    // reaches the stage when what the finger rested on is gone.
     const onTouchEnd = (event: TouchEvent) => {
       if (heldMenu) event.preventDefault();
     };
+    const onAnyPress = () => {
+      heldMenu = false;
+    };
     stage.addEventListener("touchend", onTouchEnd, { passive: false });
+    document.addEventListener("pointerdown", onAnyPress, true);
     stage.addEventListener("dragover", onDragOver);
     stage.addEventListener("dragleave", onDragLeave);
     stage.addEventListener("drop", onDrop);
@@ -3544,6 +3549,7 @@ export function useCanvasHands(
       clearTimeout(holdTimer);
       stage.removeEventListener("contextmenu", onContextMenu);
       stage.removeEventListener("touchend", onTouchEnd);
+      document.removeEventListener("pointerdown", onAnyPress, true);
       stage.removeEventListener("dragover", onDragOver);
       stage.removeEventListener("dragleave", onDragLeave);
       stage.removeEventListener("drop", onDrop);
