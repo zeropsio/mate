@@ -29,7 +29,7 @@ const button = () => {
 };
 
 // witness: apps/web/src/lib/pressWait.ts | after(PRESS_WAIT_SHOWN_MS, () => show(true)) → after(0, () => show(true))
-it("CDS-PRESS-WAIT-SHOWN: A button whose press waits shows it once the wait is longer than a blink, until its answer; a quick answer shows nothing, and no other button does; breaks: Continue flickers on every press", async () => {
+it("WL-PRESS-WAIT-SHOWN: A button whose press waits shows it once the wait is longer than a blink, until its answer; a quick answer shows nothing, and no other button does; breaks: Continue flickers on every press", async () => {
   const pressed = button();
   const other = button();
   const answer = Promise.withResolvers<string>();
