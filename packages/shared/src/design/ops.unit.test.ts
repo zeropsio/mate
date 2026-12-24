@@ -757,4 +757,30 @@ describe("structure decided by the order", () => {
     const now = fileNow(FILE, null, [insert, dropped, back]).file!.text;
     expect(now.match(/Card/gu)).toHaveLength(1);
   });
+
+  // witness: packages/shared/src/design/ops.ts | op.op !== "entry" && → true &&
+  it("DSG-OPS-UNDOVALUES: An undo of a theme token or of a page's place takes it back, whatever elements stand; breaks: Ada's undo of her new page's place is refused as deleted by somebody", () => {
+    const placed: OpStep = {
+      seat: "juno.a",
+      clock: 5,
+      file: "design.json",
+      ops: [{ op: "entry", id: "/places/s7.html", to: { x: 100, y: 40 }, from: null }],
+    };
+    const brand: OpStep = {
+      seat: "juno.a",
+      clock: 6,
+      file: "theme.css",
+      ops: [{ op: "token", id: "t:--color-brand", to: "#e11d48", from: "#0ea5e9" }],
+    };
+    for (const one of [placed, brand])
+      expect(undoOf(one, { steps: [one], ids: new Map() }, 9)).toEqual({
+        step: {
+          seat: "juno.a",
+          clock: 9,
+          file: one.file,
+          ops: [{ op: "undo", of: { seat: "juno.a", clock: one.clock } }],
+        },
+        told: [],
+      });
+  });
 });

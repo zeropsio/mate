@@ -1560,11 +1560,14 @@ export function undoOf(
         return;
       }
     }
+    // A token or an entry is no element: it is never deleted since, only set otherwise (R1).
     if (
       "id" in op &&
       typeof op.id === "string" &&
       op.op !== "restore" &&
       op.op !== "delete" &&
+      op.op !== "token" &&
+      op.op !== "entry" &&
       !standing.has(op.id)
     ) {
       told.push({ step, op, ...by(deletedBy(op.id)) });
