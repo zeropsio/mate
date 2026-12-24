@@ -39,6 +39,7 @@ const you = { kind: "person", person: dana } as const;
  */
 const facts = (extra: Partial<CardFacts> = {}): CardFacts => ({
   app: "t1",
+  appProduction: "stands",
   links: { kind: "none" },
   releaseGate: readyGate(3, "v0.2.1"),
   ...extra,
@@ -994,7 +995,7 @@ export default defineFlow(states, {
     // No Production yet: its first release's dialog sets one up.
     "merged-first-release": {
       process: noProduction,
-      facts: facts({ releaseGate: noProductionGate(1) }),
+      facts: facts({ appProduction: "none", releaseGate: noProductionGate(1) }),
     },
     // Merged, its Mate's main not running it yet: its own copy keeps opening.
     "merged-main-building": signedIn({

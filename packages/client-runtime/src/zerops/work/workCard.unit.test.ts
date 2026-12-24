@@ -34,7 +34,15 @@ import {
   type WorkChangeRecord,
   previewCheck,
 } from "./workCard.ts";
-import { changeCard, cardRun, phaseTips, sheetSendsBack, type CardFacts } from "./changeCard.ts";
+import {
+  changeCard,
+  cardRun,
+  phaseTips,
+  pressDoes,
+  pressSays,
+  sheetSendsBack,
+  type CardFacts,
+} from "./changeCard.ts";
 import { pressRoute, sheetFootPresses } from "./actPresses.ts";
 import { draftlessName } from "./workTitle.ts";
 import { changeWorkProcess, changeBeingChanged, type ChangeWorkRecord } from "./changeWork.ts";
@@ -2276,6 +2284,26 @@ it("WSA-CARDWAITS: A checked change whose Merge is a colleague's says it waits f
     ["Waits for Rhea", "rhea"],
     [undefined, undefined],
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |   const releases = production === "stands" || production === "none"; →   const releases = true;
+it("WSA-PRESSSAYS: What Accept and Merge do is one sentence for the card, its options and the work panel, true in every set-up: a release alone takes a merge live where Production stands here or is yet to come, and nothing is said of going live where it runs outside Mate or is not read; none names GitHub, which a repository kept in Mate has not; breaks: a merge to a main that an outside Production follows reads as not live", () => {
+  const every = (["stands", "none", "outside", undefined] as const).map((production) => [
+    pressSays("accept-draft", production),
+    pressSays("merge", production),
+    pressDoes("force-merge", production),
+  ]);
+  const here = [
+    "Accept moves it to Pull request and checks it. Nothing goes live.",
+    "Merge adds it to main. Only a later release takes it live.",
+    "Adds it to main now, without the check. Only a later release takes it live.",
+  ];
+  const unsaid = [
+    "Accept moves it to Pull request and checks it. Nothing is merged yet.",
+    "Merge adds it to main.",
+    "Adds it to main now, without the check.",
+  ];
+  expect(every).toEqual([here, here, unsaid, unsaid]);
 });
 
 // witness: packages/client-runtime/src/zerops/nextReleaseLinks.ts |   return carries.filter((carried) => carried !== key).length; →   return carries.length;

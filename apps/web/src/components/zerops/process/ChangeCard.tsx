@@ -966,7 +966,15 @@ function StatusLine({
   const apart = seated && "ms-2 @max-md:ms-0 @max-md:basis-full";
   if (status === undefined)
     return follows === undefined ? null : (
-      <Text className={cn("min-w-0", apart)} render={<div />} variant="remark">
+      // Its open ▾ says the same under the press's name: it steps back, its room kept.
+      <Text
+        className={cn(
+          "min-w-0 group-has-[[data-far-press][data-popup-open]]/seat:invisible",
+          apart,
+        )}
+        render={<div />}
+        variant="remark"
+      >
         {follows}
       </Text>
     );
@@ -1038,17 +1046,17 @@ const drawnLinks = ({ links }: ChangeCardModel): DrawnLinks | undefined =>
  */
 function ChangeTiles({
   links,
-  outside,
+  liveUnknown,
 }: {
   readonly links: DrawnLinks;
-  /** Production runs outside Mate (`ChangeCardModel.outside`). */
-  readonly outside: boolean;
+  /** Whether it is live is not Mate's to say (`ChangeCardModel.liveUnknown`). */
+  readonly liveUnknown: boolean;
 }) {
   return (
     <ChangeSiteTiles
       after={
         <>
-          <HowLong links={links} outside={outside} />
+          <HowLong links={links} liveUnknown={liveUnknown} />
           <OnCanvasPress />
         </>
       }
@@ -1063,13 +1071,19 @@ function ChangeTiles({
  * How long the addresses last, quiet in the room the tiles leave in their row: the longest of its
  * words that fits, so it never takes a row of its own. Nothing where no tile opens anything.
  */
-function HowLong({ links, outside }: { readonly links: DrawnLinks; readonly outside: boolean }) {
+function HowLong({
+  links,
+  liveUnknown,
+}: {
+  readonly links: DrawnLinks;
+  readonly liveUnknown: boolean;
+}) {
   if (!links.parts.some(({ address }) => address !== undefined)) return null;
-  const { open, merged, main, mainOutside } = CHANGE_CARD_WORDS.lasts;
+  const { open, merged, main, mainUnknown } = CHANGE_CARD_WORDS.lasts;
   const [word, short, whole] =
     links.place === "main"
-      ? outside
-        ? mainOutside
+      ? liveUnknown
+        ? mainUnknown
         : main
       : links.main === undefined
         ? open
@@ -1271,7 +1285,7 @@ function OpenCard({
                   {place === undefined ? (
                     <div className="h-7" />
                   ) : (
-                    <ChangeTiles links={place} outside={model.outside === true} />
+                    <ChangeTiles links={place} liveUnknown={model.liveUnknown === true} />
                   )}
                 </div>
               </CollapsiblePanel>
@@ -1291,7 +1305,7 @@ function OpenCard({
             )}
             {leads ? null : (
               <div
-                className="flex min-h-8 min-w-0 flex-wrap items-center gap-2"
+                className="group/seat flex min-h-8 min-w-0 flex-wrap items-center gap-2"
                 data-change-seat=""
               >
                 {running === undefined ? null : (
@@ -1511,6 +1525,7 @@ function CardPresses({
               <Button
                 aria-disabled={heldPress(lead) || undefined}
                 aria-label={howFar}
+                data-far-press=""
                 disabled={destinations.every(waitsPress)}
                 size="icon-md"
                 variant="primary"
@@ -2044,7 +2059,7 @@ export function ChangeCardExpanded({
         waits={false}
       />
       {links !== undefined ? (
-        <ChangeTiles links={links} outside={model.outside === true} />
+        <ChangeTiles links={links} liveUnknown={model.liveUnknown === true} />
       ) : model.links === "reading" ? (
         // While its tiles are read, their row's room: they fill it, nothing moves.
         <div className="h-7" />

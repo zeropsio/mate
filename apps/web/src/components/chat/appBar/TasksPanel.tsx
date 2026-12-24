@@ -18,6 +18,8 @@ import {
   type MateTaskGroup,
   type ReleaseOpens,
 } from "@t3tools/client-runtime/zerops/mateBar";
+import type { AppProduction } from "@t3tools/client-runtime/zerops/phaseWords";
+import { pressSays } from "@t3tools/client-runtime/zerops/work/changeCard";
 import { ChevronDownIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import {
   createContext,
@@ -62,6 +64,8 @@ export interface TasksPanelContent {
   readonly press: (row: MateBarRow) => ReactNode;
   /** A Backlog task's Assign, taking it into the Mate; `null` where it is not offered. */
   readonly assign: (row: MateBarRow) => ReactNode;
+  /** The application's Production, for what a lane's press says; none until read. */
+  readonly production?: AppProduction | undefined;
   /** A Draft's review in the panel, with the way back to the list. */
   readonly detail: (shown: {
     readonly number: number;
@@ -101,13 +105,19 @@ export interface ReleaseCardShown {
 }
 
 /** What the press on a lane's rows does and does not do yet, once for the lane that offers it. */
-function LaneFollows({ group }: { readonly group: MateTaskGroup }) {
+function LaneFollows({
+  group,
+  production,
+}: {
+  readonly group: MateTaskGroup;
+  readonly production: AppProduction | undefined;
+}) {
   const press = group.rows.find(({ act }) => act?.press === "accept" || act?.press === "merge")?.act
     ?.press;
   if (press !== "accept" && press !== "merge") return null;
   return (
     <Text className="px-2" render={<span />} variant="meta">
-      {MATE_BAR_WORDS.laneFollows[press]}
+      {pressSays(press === "accept" ? "accept-draft" : "merge", production)}
     </Text>
   );
 }
@@ -628,7 +638,7 @@ export function TasksList({
               >
                 {/* The panel is named by its first lane's title. */}
                 <span
-                  className="flex min-w-0 flex-wrap items-baseline justify-between"
+                  className="flex min-w-0 flex-col items-start"
                   id={index === 0 ? titleId : undefined}
                 >
                   <Text
@@ -640,7 +650,7 @@ export function TasksList({
                   >
                     {MATE_BAR_WORDS.lane(mateName, mateTaskGroupName(group.id))}
                   </Text>
-                  <LaneFollows group={group} />
+                  <LaneFollows group={group} production={content.production} />
                 </span>
                 {rowsOf(group)}
               </section>

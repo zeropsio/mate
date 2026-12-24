@@ -114,7 +114,7 @@ import {
 } from "./AppBarPopovers";
 import { CrewRestingTask } from "~/components/zerops/crew/CrewRestingTask";
 import { CrewsCard } from "./CrewsCard";
-import { useMergedGate, useProjectName } from "~/zerops/projectDoor";
+import { useAppProduction, useMergedGate, useProjectName } from "~/zerops/projectDoor";
 import { ZeropsChangeReview } from "~/components/zerops/review/ZeropsChangeReview";
 import { MateMainPreviewPop } from "~/components/zerops/place/SitesPopovers";
 import { noticeDoor } from "~/lib/notices";
@@ -577,6 +577,7 @@ export function MateAppBar({
   const navigate = useNavigate();
   const page = mateProjectPage(mate);
   const groupId = page.kind === "page" ? page.groupId : null;
+  const production = useAppProduction(groupId);
   // HQ's project list names it once read; until then the Mate's own identity holds HQ's name for
   // its project, so the project stands from the pill's first frame.
   const listedName = useProjectName(groupId);
@@ -844,6 +845,7 @@ export function MateAppBar({
         mate={mateBarFace}
         notBuilt={<MateServicesNotBuiltMark projectId={mate.projectId} />}
         tasks={{
+          production,
           rowOf: listRow,
           press: (row) =>
             groupId === null || row.act === undefined || row.number === undefined ? null : (

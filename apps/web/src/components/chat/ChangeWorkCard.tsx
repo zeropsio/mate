@@ -65,11 +65,7 @@ import {
   githubSettingsOf,
   repoPageLocation,
 } from "../zerops/gitMirror.logic";
-import {
-  projectProduction,
-  projectRepositories,
-} from "@t3tools/client-runtime/data/projections/project";
-import type { AppProduction } from "@t3tools/client-runtime/zerops/phaseWords";
+import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import {
   ChangeCard,
@@ -78,7 +74,7 @@ import {
   type PressStanding,
 } from "../zerops/process/ChangeCard";
 import { useChangeReviewRead } from "~/zerops/useChangeSheet";
-import { useMergedGate, useProjectName } from "../../zerops/projectDoor";
+import { useAppProduction, useMergedGate, useProjectName } from "../../zerops/projectDoor";
 import type { ResultRow } from "./runResult.logic";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
 import { ChangeOnCanvas } from "../zerops/designs/review/ChangeOnCanvas";
@@ -94,7 +90,6 @@ type ChangeTarget = Extract<ReviewTarget, { readonly kind: "change" }>;
 
 const NOT_WAITING = Atom.make(false);
 const NOT_TIMED = Atom.make<number | undefined>(undefined);
-const UNTOLD_PRODUCTION = Atom.make<AppProduction | undefined>(undefined);
 const NO_LINKS = Atom.make<ChangeCardLinks | undefined>(undefined);
 
 export interface ChangeWorkCardProps {
@@ -516,11 +511,7 @@ function useChangeCardFacts(change: ChangeOfRow, mateProjectId: string | undefin
     orgId === null ? null : { orgId, appId: link.appId, repo: change.repository },
     NOT_TIMED,
   );
-  const appProduction = useProjection(
-    projectProduction,
-    orgId === null ? null : { orgId, appId: link.appId },
-    UNTOLD_PRODUCTION,
-  );
+  const appProduction = useAppProduction(link.appId);
   const buildingKey = useMemo(
     () =>
       orgId === null || mateProjectId === undefined

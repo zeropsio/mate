@@ -134,8 +134,10 @@ One word for each thing:
   sentence that says where it takes the change (**Merge adds it to main**), so the press and the stop above it share
   one word. It stays too where a person sets up GitHub's own branch there (its rules, its sync with Mate).
 - **What a press does** — Accept and Merge each say beside them where the change goes and that it is not live, in one
-  sentence (`CHANGE_CARD_WORDS.follows` on the card, `laneFollows` over the panel's rows). Accept's word alone reads as "finished
-  and published". An address says who sees it: **Temporary preview. Your users don't see it.**
+  sentence with one owner for the card, its options and the work panel (`pressDoes`): it is true in every set-up, so it
+  names no GitHub, and says nothing of going live where Production runs outside Mate or is not read yet. Accept's word
+  alone reads as "finished and published". An address says what it is, never who can open it, since a preview's address is
+  public: **Temporary preview, not your live app.**
 - **Merged app** — a Mate's own running copy of the merged code (code: main preview): its parts' stage halves
   (`appstage`), standing at Merged; HQ calls it the Mate's stage. Never "main preview" or "app on main", which people
   did not understand, and never the next release, which only Stage runs. Where it appears (its card's door, **Open app**, the
@@ -144,7 +146,7 @@ One word for each thing:
   badge's alone, **Up to date**, or **Out of date** (**N changes behind**) with **Update**. Then its tiles, and one
   press to its Mate's tasks. A part whose newest deploy failed **didn't build** on its tile there. A change's card
   carries only that change's own facts. From its merge until main runs it, its own copy keeps opening beside **Main is
-  building** (or **Main didn't build**); then main's tiles take its place: **Runs on main. Your users don't have it yet.**, whatever main does
+  building** (or **Main didn't build**); then main's tiles take its place: **Runs on main, not live yet.**, whatever main does
   next. Live, it has none.
   Every surface reads one verdict, `mainPreviewStanding` and `mainPreviewFailure`, and one set of words,
   `MAIN_PREVIEW_WORDS`, in client-runtime's `zerops/mainPreview.ts`.

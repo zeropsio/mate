@@ -623,6 +623,7 @@ const tasksOf = (
   words: Readonly<Record<string, ReactNode>> = {},
   hold?: MateBar["hold"],
 ): TasksPanelContent => ({
+  production: "stands",
   rowOf: listRowOf(words),
   press: (row) =>
     row.act === undefined ? null : (

@@ -7,10 +7,12 @@ import {
   projectRelease,
   mergedGate,
 } from "@t3tools/client-runtime/data";
-import type {
-  ProjectRepositories,
-  RepositoryLinesRead,
+import {
+  projectProduction,
+  type ProjectRepositories,
+  type RepositoryLinesRead,
 } from "@t3tools/client-runtime/data/projections/project";
+import type { AppProduction } from "@t3tools/client-runtime/zerops/phaseWords";
 import { Atom } from "effect/reactivity";
 
 import { useAccountOrgId, useProjection } from "./accountData";
@@ -56,6 +58,18 @@ export function useProjectRelease(appId: string) {
     projectRelease,
     orgId === null || appId === "" ? null : { orgId, appId },
     UNREAD_PROJECT_RELEASE,
+  );
+}
+
+const UNTOLD_PRODUCTION = Atom.make<AppProduction | undefined>(undefined);
+
+/** Whether the application has a Production, and where (`projectProduction`); `undefined` until read. */
+export function useAppProduction(appId: string | null): AppProduction | undefined {
+  const orgId = useAccountOrgId();
+  return useProjection(
+    projectProduction,
+    orgId === null || appId === null ? null : { orgId, appId },
+    UNTOLD_PRODUCTION,
   );
 }
 

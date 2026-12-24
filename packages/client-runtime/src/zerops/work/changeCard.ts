@@ -54,11 +54,11 @@ export const CHANGE_CARD_WORDS = {
    * open, once merged until main runs it, and on main.
    */
   lasts: {
-    open: ["Temporary", "Temporary preview", "Temporary preview. Your users don’t see it."],
+    open: ["Temporary", "Temporary preview", "Temporary preview, not your live app."],
     merged: ["Temporary", "Temporary until main runs it", "Temporary preview until main runs it."],
-    main: ["Not live", "On main, not live", "Runs on main. Your users don’t have it yet."],
-    /** On main, where production runs outside Mate: Mate cannot say who has it. */
-    mainOutside: ["On main", "Runs on main", "Runs on main."],
+    main: ["Not live", "On main, not live", "Runs on main, not live yet."],
+    /** On main, where production runs outside Mate or is not read yet: Mate cannot say who has it. */
+    mainUnknown: ["On main", "Runs on main", "Runs on main."],
   },
   more: "More",
   /** In the ···, while its check runs and HQ lets the reader stop it. */
@@ -66,12 +66,6 @@ export const CHANGE_CARD_WORDS = {
   minimise: "Minimise",
   expand: "Expand",
   copyLink: "Copy change link",
-  /** Beside the lit press, where no status stands: what it does, and what it does not do yet. */
-  follows: {
-    accept: "Accept opens a pull request and checks it. Nothing goes live.",
-    merge: "Merge adds it to main. It goes live with a later release.",
-    mergeOutside: "Merge adds it to main.",
-  },
   /** The ··· item that opens Drop's confirmation, in Drop's own word. */
   drop: "Drop it…",
   /** What the number's seat says to a screen reader while no Draft numbers the work. */
@@ -147,8 +141,8 @@ export interface ChangeCardModel {
     | undefined;
   /** What the seat's lit press does and does not do yet, where no status stands beside it. */
   readonly follows?: string | undefined;
-  /** Production runs outside Mate: the card never says whether the users have it. */
-  readonly outside?: true | undefined;
+  /** Production runs outside Mate, or is not read yet: the card never says whether it is live. */
+  readonly liveUnknown?: true | undefined;
   /** Its Mate can be asked to change it: the reader's next message says what. */
   readonly reply: boolean;
   /** HQ offers the reader Stop on its open build: a row of its ···. */
@@ -364,6 +358,35 @@ const ROWS: {
   }),
 };
 
+/**
+ * What a press that moves a change does and does not do yet: the one owner of the sentence, for the
+ * card beside its press, its ▾ and the work panel's lanes. True in every set-up: "Pull request" is
+ * the path's stop, since a repository kept in Mate opens none on GitHub, and both a Production here
+ * and a first one get a merge only by a release. Where Production runs outside Mate or is not read
+ * yet, nothing is said of going live.
+ */
+export function pressDoes(act: ProcessAct, production: AppProduction | undefined): string {
+  const releases = production === "stands" || production === "none";
+  if (act === "accept-draft")
+    return `Moves it to Pull request and checks it. ${releases ? "Nothing goes live." : "Nothing is merged yet."}`;
+  const adds =
+    act === "merge"
+      ? "Adds it to main."
+      : act === "force-merge"
+        ? "Adds it to main now, without the check."
+        : "Adds it to main by itself if the check passes.";
+  return releases ? `${adds} Only a later release takes it live.` : adds;
+}
+
+/** The same as a sentence that opens on its press's name, where it stands beside the press. */
+export function pressSays(
+  act: "accept-draft" | "merge",
+  production: AppProduction | undefined,
+): string {
+  const does = pressDoes(act, production);
+  return `${act === "merge" ? MERGE : "Accept"} ${does.charAt(0).toLowerCase()}${does.slice(1)}`;
+}
+
 /** The card of a change for this reader. */
 export function changeCard(
   work: WorkProcess,
@@ -394,7 +417,9 @@ export function changeCard(
     ...(status === undefined ? {} : { status }),
     ...(press === undefined ? {} : { press }),
     ...(status === undefined ? followsOf(work, press, facts) : {}),
-    ...(facts.appProduction === "outside" ? { outside: true as const } : {}),
+    ...(facts.appProduction === "stands" || facts.appProduction === "none"
+      ? {}
+      : { liveUnknown: true as const }),
     reply: asksToChange(now, work, reader, row.press),
     mayStop: work.at === "checking" && work.mayStop === true,
     ...(work.at === "live" || facts.links?.kind === "none"
@@ -414,14 +439,8 @@ function followsOf(
   { appProduction }: CardFacts,
 ): Pick<ChangeCardModel, "follows"> {
   const lead = press !== undefined && "offers" in press ? press.offers[0]?.act : undefined;
-  if (lead === "accept-draft") return { follows: CHANGE_CARD_WORDS.follows.accept };
-  if (lead !== "merge" || work.at !== "checked") return {};
-  return {
-    follows:
-      appProduction === "outside"
-        ? CHANGE_CARD_WORDS.follows.mergeOutside
-        : CHANGE_CARD_WORDS.follows.merge,
-  };
+  if (lead !== "accept-draft" && (lead !== "merge" || work.at !== "checked")) return {};
+  return { follows: pressSays(lead, appProduction) };
 }
 
 /**
@@ -687,7 +706,7 @@ export function phaseTips(
         here: "It is merged into main.",
         ahead: "Merged into main once someone merges it.",
       },
-      `Merge adds ${n} to main, the code every next version of ${app} is built from. Your users get it with the next version you put live.`,
+      `Merge adds ${n} to main, the code every next version of ${app} is built from.${appProduction === "stands" || appProduction === "none" ? " Your users get it with the next version you put live." : ""}`,
       "Someone who may merge takes it here.",
     ),
     goesLive(false),
@@ -828,25 +847,12 @@ function offersOf({ work, reader, facts }: Reading): ReadonlyArray<CardPress> {
     const accepts = acceptor.kind === "reader" ? acceptor.accepts : [];
     return [
       ...accepts
-        .map(({ act, label }): CardPress =>
-          act === "accept-draft"
-            ? {
-                act,
-                label,
-                toward: 1,
-                does: "Opens a pull request and checks it. Nothing goes live.",
-              }
-            : {
-                act,
-                label,
-                toward: 2,
-                does:
-                  (act === "force-merge"
-                    ? "Adds it to main now, without the check."
-                    : "Adds it to main by itself if the check passes.") +
-                  (facts.appProduction === "outside" ? "" : " Not live yet."),
-              },
-        )
+        .map(({ act, label }): CardPress => ({
+          act,
+          label,
+          toward: act === "accept-draft" ? 1 : 2,
+          does: pressDoes(act, facts.appProduction),
+        }))
         .sort((a, b) => (a.toward ?? 0) - (b.toward ?? 0)),
       ...(work.mayTryAgain === true
         ? [
