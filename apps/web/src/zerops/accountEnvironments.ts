@@ -35,10 +35,12 @@ import {
 import type { ZeropsIdentityExchangeResult } from "@t3tools/client-runtime/zerops/identityExchange";
 import { EnvironmentId } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
+import * as Option from "effect/Option";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 import { useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
+import { shareEqual } from "@t3tools/shared/structuralSharing";
 import { useAtomCommand } from "../state/use-atom-command";
 import { hqMatesAtom, hqProjectAtom, hqProjectOf } from "../state/zerops";
 import { invalidateZerops } from "./accountInvalidations";
@@ -165,11 +167,6 @@ export function useEnvironmentMachines(): ReadonlyMap<TargetKey, EnvironmentMach
   return useShownMateLinks().machines;
 }
 
-/** Each Mate shown, as the account's store holds it: its machines, and whether it is read now. */
-export function useMateLinkValues(): ReadonlyMap<TargetKey, MateLinkValue> {
-  return useShownMateLinks().targets;
-}
-
 /**
  * A row's link read at a press, from the same store and through the same `mateLink` the Mate's
  * page derives its own from (`useEnvironmentLinks`), so a door names the environment the page
@@ -187,6 +184,49 @@ export function readMateLink(
     index: indexDescriptors(links.machines, links.containers),
     registered: new Set(registry.get(environmentPresentations.presentationsAtom).keys()),
   });
+}
+
+/** A row as its link is asked by: its key and its project, one per line (`rowLinksAtom`). */
+const rowLine = (
+  row: Pick<ZeropsCandidate, "key"> & { readonly project: { readonly id: string } },
+) => `${row.key}\t${row.project.id}`;
+
+/**
+ * The links of the rows named (`rowLine`, one per line), as `readMateLink` reads one, shared with
+ * the last answer: a step of a Mate's machine that moves none of these links reaches no reader.
+ */
+const rowLinksAtom = Atom.family((rows: string) =>
+  Atom.make((get): ReadonlyArray<MateLink> => {
+    const links = get(shownMateLinksAtom);
+    const index = indexDescriptors(links.machines, links.containers);
+    const registered = new Set(get(environmentPresentations.presentationsAtom).keys());
+    const next =
+      rows === ""
+        ? []
+        : rows.split("\n").map((line) => {
+            const [key = "", projectId = ""] = line.split("\t");
+            return mateLink({ key, projectId, machines: links.machines, index, registered });
+          });
+    return shareEqual(Option.getOrUndefined(get.self<ReadonlyArray<MateLink>>()), next);
+  }),
+);
+
+/**
+ * Each row's link (`mateLink`), heard only as one of theirs moves: a list's reader does not draw
+ * again for every step of every Mate's machine. A row outside them is read at the call.
+ */
+export function useRowLinks(
+  rows: ReadonlyArray<Pick<ZeropsCandidate, "key"> & { readonly project: { readonly id: string } }>,
+): (row: Pick<ZeropsCandidate, "key"> & { readonly project: { readonly id: string } }) => MateLink {
+  const registry = useContext(RegistryContext);
+  const lines = rows.map(rowLine).join("\n");
+  const links = useAtomValue(rowLinksAtom(lines));
+  return useMemo(() => {
+    const byLine = new Map(
+      lines === "" ? [] : lines.split("\n").map((line, at) => [line, links[at]]),
+    );
+    return (row) => byLine.get(rowLine(row)) ?? readMateLink(registry, row);
+  }, [lines, links, registry]);
 }
 
 /** The descriptor index over every present target (§4.8). */

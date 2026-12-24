@@ -27,7 +27,7 @@ import { hqMainChatsAtom } from "../state/zerops";
 import { restingActivity, type ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import { mateActivityAtom } from "./mateActivityAtoms";
 import type { MatesActivity } from "./useZeropsAgentActivity";
-import { useEnvironmentLinks } from "../routes/-environmentTargets";
+import { useRowLinks } from "./accountEnvironments";
 import {
   mateBirthReadOf,
   mateArrival,
@@ -141,7 +141,7 @@ export function useMateComingOf(
   candidates: ReadonlyArray<ZeropsCandidate>,
 ): (candidate: ZeropsCandidate) => MateComing | undefined {
   const births = useSharedBirthState();
-  const { mateLink } = useEnvironmentLinks();
+  const mateLink = useRowLinks(candidates);
   const verdicts = useProjectCreations(candidates);
   const firstBuilds = useZeropsFirstBuilds(candidates);
   const wokeAt = useComingClock(candidates);
