@@ -54,6 +54,10 @@ where a test sentence names that row, and updates the row in the same commit.
   a later answer that only checked main adds no second tile.
   _Why:_ Karel 12-22: after a repository was brought in from GitHub nothing said where the code is,
   on main or in a Draft. _Held by:_ ZV-STOOD, ZV-TURNMAIN, PJ-TURNMAIN, MN-ONMAIN
+- The setup of a new app that zcp answered before its containers stand is one card. It runs until a
+  later answer brings the setup's end, and then says done or failed on the line where it began.
+  _Why:_ Karel 12-24: the agent writes the app while Zerops makes the containers, so the end comes
+  with another call. _Held by:_ ZV-SETUPEND
 - On returning after more than 70 minutes to a Claude conversation at three quarters of its
   compaction point or more, the Context pie carries a dot until you open it. Opening clears the
   pie's dot for that conversation and context snapshot in this session. Context still opens with the

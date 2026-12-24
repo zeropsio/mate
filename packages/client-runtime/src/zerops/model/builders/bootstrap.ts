@@ -5,7 +5,7 @@
  * in, since that decision needs more than one call's own status.
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
-import { readRecord, readRecordArray, readString } from "../../cards/decode.ts";
+import { callCardSource, readRecord, readRecordArray, readString } from "../../cards/decode.ts";
 import type { ZeropsCardPayload } from "../../cards/payloads.ts";
 import { operationClosing, operationVoice, sentenceCase } from "../../operations/phrases.ts";
 import type {
@@ -18,6 +18,7 @@ import {
   type BuiltCardFields,
   type DecodedEntry,
   buildStep,
+  decodeCall,
   errorInfoFor,
   firstLine,
   firstParagraph,
@@ -29,6 +30,36 @@ import { readImport } from "./importCard.ts";
 export interface BootstrapMember {
   readonly call: ZeropsCall;
   readonly decoded: DecodedEntry;
+  /** The setup's end inside another call's answer; that call keeps a card of its own. */
+  readonly carried?: true;
+}
+
+/**
+ * The ends of setups zcp answered early, inside this call's answer: a wait's `results`, or the
+ * `start` beside what the call itself answers.
+ */
+export function bootstrapEndsIn(
+  call: ZeropsCall,
+): ReadonlyArray<{ readonly sessionId: string; readonly member: BootstrapMember }> {
+  // Read of every call at every derivation, so a result without the word is not parsed for it.
+  if (call.resultText?.includes('"sessionId"') !== true) return [];
+  const document = callCardSource(call)?.document;
+  const waited = call.toolName === "zerops_process" ? readRecordArray(document?.results) : [];
+  return [document, ...waited].flatMap((answer) => {
+    const start = readRecord(answer?.start) ?? (answer === document ? undefined : answer);
+    const sessionId = readString(start?.sessionId);
+    const failed = start?.failed === true;
+    if (sessionId === undefined || (!failed && readRecord(start?.progress) === undefined))
+      return [];
+    const end: ZeropsCall = {
+      ...call,
+      toolName: "zerops_workflow",
+      input: {},
+      status: failed ? "failed" : "completed",
+      resultText: JSON.stringify(failed ? answer : start),
+    };
+    return [{ sessionId, member: { call: end, decoded: decodeCall(end), carried: true } }];
+  });
 }
 
 function latestPlan(members: ReadonlyArray<BootstrapMember>):

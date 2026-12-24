@@ -38,6 +38,7 @@ import type {
 import {
   type BootstrapMember,
   bootstrapDecodedPlanTargetHostnames,
+  bootstrapEndsIn,
   bootstrapLatestPlanCard,
   bootstrapPlanIsTerminal,
   bootstrapPlanTargetsDocument,
@@ -406,6 +407,10 @@ function bootstrapGroupPhase(group: BootstrapGroup): ZeropsOperationPhase {
   // that plan (done once its terminal step landed, running otherwise) — a
   // step failing (a failed continuation, a refused re-`start`) is a failed
   // STEP inside a still-open session, never a failed session.
+  // A setup answered early is the exception: its own end, brought by a later call, can fail it.
+  if (group.members.some((member) => member.carried && member.call.status === "failed")) {
+    return "failed";
+  }
   if (bootstrapLatestPlanCard(group.members) !== undefined) {
     return bootstrapPlanIsTerminal(group.members) ? "done" : "running";
   }
@@ -511,6 +516,16 @@ function foldBootstrap(call: ZeropsCall, state: BootstrapFoldState): void {
   closeIfTerminal(target, state);
 }
 
+function foldBootstrapEnds(call: ZeropsCall, state: BootstrapFoldState): void {
+  for (const { sessionId, member } of bootstrapEndsIn(call)) {
+    const group = state.groups.find((g) => g.sessionIds.has(sessionId));
+    if (group === undefined || group.closedPhase !== undefined) continue;
+    group.members.push(member);
+    if (member.call.status === "failed" && state.open === group) state.open = undefined;
+    closeIfTerminal(group, state);
+  }
+}
+
 function closeIfTerminal(group: BootstrapGroup, state: BootstrapFoldState): void {
   if (state.open === group && bootstrapPlanIsTerminal(group.members)) {
     state.open = undefined;
@@ -546,7 +561,10 @@ function buildBootstrapOperation(group: BootstrapGroup): ZeropsOperation {
     ...(fields.closing !== undefined ? { closing: fields.closing } : {}),
     steps: fields.steps,
     links: fields.links,
-    callIds: [...group.members.map((m) => m.call.id), ...group.joinedImports.map((m) => m.call.id)],
+    callIds: [
+      ...group.members.filter((m) => !m.carried).map((m) => m.call.id),
+      ...group.joinedImports.map((m) => m.call.id),
+    ],
     ...(fields.target !== undefined ? { target: fields.target } : {}),
     hasResult: fields.hasResult,
     ...(stood === undefined ? {} : { stood }),
@@ -590,6 +608,7 @@ export function reduceZeropsOperations(
     if (call.agentInternal) {
       continue;
     }
+    foldBootstrapEnds(call, bootstrapState);
     const visibility = classifyZeropsCall(call.toolName, call.input, call.status, call.resultText);
 
     if (visibility === "hidden" || visibility === "pending-unclassifiable") {
