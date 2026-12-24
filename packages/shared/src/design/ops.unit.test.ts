@@ -1272,7 +1272,7 @@ describe("structure decided by the order", () => {
       after: null,
     },
   );
-  // witness: packages/shared/src/design/ops.ts | step.ops.some((op) => takenOut(op) || needs(op).some((id) => needsTheirs(step, id))); → step.ops.some((op) => takenOut(op) || needsOf(op).some((id) => needsTheirs(step, id)));
+  // witness: packages/shared/src/design/ops.ts | step.ops.some((op) => takenOut(step, op) || needs(op).some((id) => needsTheirs(step, id))); → step.ops.some((op) => takenOut(step, op) || needsOf(op).some((id) => needsTheirs(step, id)));
   it("DSG-OPS-UNDONEEDS: Ben deletes the grid Ana put in a box of hers and takes it back at once, before Ana's Mate saved her box; his taking back waits for her save; breaks: Ben's save carries the undo and has no grid, gone from the project though nobody deleted it", () => {
     const gone = step("mira", 2, {
       op: "delete",
@@ -1292,6 +1292,34 @@ describe("structure decided by the order", () => {
       theirs: [boxed],
     });
     expect(now.waiting).toEqual([back]);
+  });
+
+  // witness: packages/shared/src/design/ops.ts | step.ops.some((op) => takenOut(step, op) || needs(op).some((id) => needsTheirs(step, id))); → step.ops.some((op) => needs(op).some((id) => needsTheirs(step, id)));
+  it("DSG-OPS-TAKENOUT: Ana deletes the grid after she saw Ben drag B out of it into the footer, before Ben's Mate saved that; her deletion waits for his save; breaks: her save deletes B with the grid, though she never deleted B", () => {
+    const drag = step("mira", 1, {
+      op: "move",
+      id: "c:p0:3",
+      from: { parent: "c:p0:1", after: "c:p0:2" },
+      parent: "c:p0:4",
+      after: null,
+    });
+    const gone = step("juno", 2, {
+      op: "delete",
+      id: "c:p0:1",
+      was: '<div class="grid"><p>A</p></div>',
+      ids: ["c:p0:1", "c:p0:2"],
+      parent: "c:p0:0",
+      after: null,
+    });
+    const now = designOps({
+      project: new Map([[FILE, project(shelf)]]),
+      holds: new Map(),
+      known: [],
+      seat: "juno",
+      mine: [gone],
+      theirs: [drag],
+    });
+    expect(now.ready).toEqual([]);
   });
 
   // witness: packages/shared/src/design/ops.ts | madeUnsaved.has(step.file) || → false ||

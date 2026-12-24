@@ -1696,11 +1696,32 @@ export function designOps(input: {
             : needs(one, new Set([...seen, key])),
     );
   };
+  // A deletion of mine where I saw something taken out (moved out, or deleted) by another's step
+  // the project does not hold yet: saved before it, the deletion would take that thing along.
+  const takenOut = (step: OpStep, op: Op) =>
+    op.op === "delete" &&
+    theirs.some(
+      (their) =>
+        their.file === step.file &&
+        unsaved.has(stepKey(their)) &&
+        later(step, their) &&
+        their.ops.some((one) => {
+          const from =
+            one.op === "move" ? one.from.parent : one.op === "delete" ? one.parent : null;
+          return (
+            from !== null &&
+            "id" in one &&
+            one.id !== op.id &&
+            !op.ids.includes(one.id) &&
+            (from === op.id || op.ids.includes(from))
+          );
+        }),
+    );
   for (const step of mine) {
     const waits =
       behind.has(step.file) ||
       madeUnsaved.has(step.file) ||
-      step.ops.some((op) => needs(op).some((id) => needsTheirs(step, id)));
+      step.ops.some((op) => takenOut(step, op) || needs(op).some((id) => needsTheirs(step, id)));
     if (waits) {
       behind.add(step.file);
       waiting.push(step);
