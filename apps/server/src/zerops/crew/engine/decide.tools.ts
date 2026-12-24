@@ -26,6 +26,7 @@ import {
   membersInOrder,
   openTaskOf,
   questionKey,
+  reviewKey,
   runningRun,
   takingLanded,
   tasksInOrder,
@@ -424,6 +425,9 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
               : { report: reported, review: null },
           );
       if (merging === undefined) return replyError(b, reportedAlready(open));
+      // Its lead judges each version: the wake it had for the one before is no wake for this one.
+      const { [reviewKey(open)]: judged, ...woken } = b.state.lead.woken;
+      if (judged !== undefined) b.emit({ _tag: "LeadUpdated", set: { woken } });
       if (b.state.heldLandings[open.id] !== undefined) {
         b.emit({ _tag: "LandingHeld", taskId: open.id, words: null });
       }

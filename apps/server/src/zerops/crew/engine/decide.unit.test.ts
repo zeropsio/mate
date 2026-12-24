@@ -4999,6 +4999,30 @@ it("CD-REVIEWDONE: A review piece is done once its reviewer reports, its verdict
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.tools.ts | if (judged !== undefined) b.emit({ _tag: "LeadUpdated", set: { woken } }); → if (judged === undefined) b.emit({ _tag: "LeadUpdated", set: { woken } });
+it("CD-JUDGESAGAIN: A piece its lead accepted while its builder was still at work on it, and which the builder then reports done again, goes to its lead once more; breaks: the new version stands in review with nobody called to judge it, and minutes later the person is asked to review it", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  newTask(w, "backend", "Buttons");
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.quiet();
+  w.start("backend");
+  finish(w, "backend");
+  w.run("lead");
+  w.tool("lead", { tool: "message", input: { handle: "backend", text: "Mind the menu." } });
+  w.run("backend");
+  w.tool("lead", { tool: "review", input: { task: 1, verdict: "accept", note: "" } });
+  w.end("lead");
+  const accepted = w.task(1).state;
+  w.advance(2 * 60_000);
+  finish(w, "backend");
+  expect([accepted, w.task(1).state, w.turns("lead")]).toEqual([
+    "ready",
+    "review",
+    ["review", "review"],
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.tools.ts |           : { report: reported, review: null }, →           : { report: reported },
 it("CD-REBUILT: A piece sent back and built again carries no verdict on its new version, and its reviewer's send-back stays on the review piece with its time; breaks: the rebuilt piece's sheet leads with the old send-back and offers only Accept it anyway", () => {
   const w = new CrewWorld();
