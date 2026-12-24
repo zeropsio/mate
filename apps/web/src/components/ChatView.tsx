@@ -385,7 +385,6 @@ import {
   ConversationOpeningArrival,
   ConversationOpeningWaits,
 } from "./chat/ConversationOpeningStage";
-import { useWarmTimelineAsk } from "../zerops/warmTimeline";
 import { useChangesLeft } from "./chat/timelineContext";
 import { useDraftsLeftByTurn } from "./chat/useCrewRunEnds";
 import { shouldTypeToFocusComposer } from "./chat/typeToFocus";
@@ -2389,7 +2388,6 @@ function ConversationView(props: ChatViewProps) {
   // Kept as it is derived, in the render that derived it: kept after the commit, every switch drew
   // the conversation a second time in its first frame to store a room nobody had asked for.
   if (readAlongRoom !== readAlongRoomState) setReadAlongRoom(readAlongRoom);
-  const warmTimelineAsk = useWarmTimelineAsk();
   const rememberedInset = rememberedTimelineInset(routeThreadKey);
   const timelineInsetMeasured = composerOverlaySettledFor === routeThreadKey;
   const timelineInsetEnd =
@@ -6092,7 +6090,6 @@ function ConversationView(props: ChatViewProps) {
                   <ConversationTranscript
                     timeline={{
                       open: routeThreadKey,
-                      warm: warmTimelineAsk,
                       insetMeasured: watching || timelineInsetMeasured,
                       insetRemembered: watching || rememberedInset !== undefined,
                       crewTimeline,

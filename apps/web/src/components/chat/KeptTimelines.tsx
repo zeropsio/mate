@@ -59,6 +59,7 @@ import { forgetRunFolds } from "./runCard.logic";
 import { ConversationWatchContext } from "./conversationWatch";
 import { useRevealPane } from "../ask/askReveal";
 import { afterPaint } from "~/lib/afterPaint";
+import { useWarmTimelineAsk } from "../../zerops/warmTimeline";
 
 type TimelineProps = ComponentProps<typeof MessagesTimeline>;
 
@@ -86,7 +87,6 @@ export function KeptTimelines({
   timeline,
   crewTimeline,
   alive: aliveAsSaid,
-  warm = null,
   insetMeasured = true,
   insetRemembered = true,
   Reader = WarmTimelineReader,
@@ -98,8 +98,6 @@ export function KeptTimelines({
   readonly crewTimeline: CrewTimeline | null;
   /** Whether a kept conversation may stay; its Mate listing it, when not said. */
   readonly alive?: (key: string) => boolean;
-  /** The conversation the person is about to open (`useWarmTimelineAsk`). */
-  readonly warm?: string | null;
   /**
    * The open conversation's inset is measured since it opened, or at least
    * remembered from before. A list placed out of sight with another inset
@@ -114,6 +112,9 @@ export function KeptTimelines({
 }) {
   // A press aimed at another conversation ends as this one opens.
   useRevealPane(open);
+  // The conversation the person is about to open, heard here, never by the view around: asked
+  // at a press's pointerdown, it drew the whole view again before the press opened anything.
+  const warm = useWarmTimelineAsk();
   // Subscribed here, not by the view around: only the keeper hears the shells change.
   const listed = useKeptTimelineAlive();
   const alive = aliveAsSaid ?? listed;
