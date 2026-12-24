@@ -486,26 +486,20 @@ function CanvasStage({
   const roomForOne = stageWidth >= CARD_STANDS_FROM;
   const selection = useDesignSession((s) => s.selection);
   const selected = selection.kind !== "none";
-  // A choice always brings the properties; the bar's press decides only whether they stand while
-  // nothing is chosen, and that is remembered. Closed while something is chosen, they stay closed
-  // for that choice alone: the next one brings them again.
+  // The properties are the person's: open, a choice shows its own in them; closed by the bar's
+  // press, they stay closed whatever is chosen or pointed at to ask about, until the person opens
+  // them again (the press, ⌥8). That is remembered.
   const [propertiesKept, keepProperties] = hand.usePropertiesShown();
-  const [propertiesBare, setPropertiesBare] = useState(propertiesKept);
-  const [closedFor, setClosedFor] = useState<string | null>(null);
+  const [wantsProperties, setWantsProperties] = useState(propertiesKept);
   const chosen = selectionKey(selection);
   // A drag, a marquee or a tool's drawing under way opens nothing: the card comes once it is let go.
   const handBusy = useDesignSession((s) => s.drag !== null);
-  const wantsProperties = selected ? closedFor !== chosen : propertiesBare;
   const [propertiesOpen, setPropertiesOpenNow] = useState(wantsProperties);
   if (propertiesOpen && !wantsProperties) setPropertiesOpenNow(false);
   if (!propertiesOpen && wantsProperties && !handBusy) setPropertiesOpenNow(true);
   const setPropertiesOpen = (shown: boolean) => {
     if (shown) store.getState().setCardFront("right");
-    if (selected) {
-      setClosedFor(shown ? null : chosen);
-      return;
-    }
-    setPropertiesBare(shown);
+    setWantsProperties(shown);
     keepProperties(shown);
   };
   // The left column: as the person left it; until they choose, closed beside the conversation
@@ -981,7 +975,6 @@ function CanvasStage({
               <hand.HeadMore designAct={hostActs?.designAct} onBuild={onBuild} />
             </>
           }
-          onClose={() => setPropertiesOpen(false)}
           shown={propertiesShown}
         >
           {inspector}
@@ -1260,11 +1253,8 @@ function PropertiesColumn({
   acts,
   more,
   shown,
-  onClose,
 }: {
   readonly children: ReactNode;
-  /** Escape on the card, out of its fields: it goes, for what is chosen now. */
-  readonly onClose: () => void;
   /** What can be done with the thing in hand, under its name. */
   readonly acts: ReactNode;
   /** The rest of it, behind one press at the name's end. */
@@ -1297,16 +1287,20 @@ function PropertiesColumn({
       }}
       onKeyDown={(event) => {
         const target = event.target as HTMLElement;
+        // A popover's own Escape (a colour's, a shader's picker) bubbles here through React from
+        // its portal: it closes that popover and leaves the keys where the popover gives them.
         if (
           event.key !== "Escape" ||
           event.defaultPrevented ||
+          !event.currentTarget.contains(target) ||
           target.isContentEditable ||
           target.matches("input, textarea, select")
         ) {
           return;
         }
+        // Escape out of its fields gives the keys back to the canvas; the card stays: only the
+        // person's press on the bar closes it.
         event.stopPropagation();
-        onClose();
         event.currentTarget
           .closest<HTMLElement>('[role="application"]')
           ?.focus({ preventScroll: true });

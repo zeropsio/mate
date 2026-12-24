@@ -45,12 +45,20 @@ export function focusCanvas(store: DesignSessionStore) {
  * Gives the inspector the keys (⌥8, as Figma's design panel): its first field, or its first press
  * where it has none. A sheet folded at a narrow canvas's foot opens first. Tab walks it from there.
  */
-export function focusProperties(store: DesignSessionStore) {
+export function focusProperties(store: DesignSessionStore, opened = false) {
   // The column, never the view corner's press that bears the same name.
-  const properties = stages
-    .get(store)
-    ?.querySelector<HTMLElement>('aside[aria-label="Properties"]');
-  if (!properties) return;
+  const stage = stages.get(store);
+  const properties = stage?.querySelector<HTMLElement>('aside[aria-label="Properties"]');
+  if (!properties) {
+    // Closed by the person: asking for them is opening them, by the corner's own press.
+    const press = stage?.querySelector<HTMLElement>(
+      'button[aria-label="Properties"][aria-pressed="false"]',
+    );
+    if (opened || !press) return;
+    press.click();
+    requestAnimationFrame(() => requestAnimationFrame(() => focusProperties(store, true)));
+    return;
+  }
   const first = () =>
     properties.querySelector<HTMLElement>("input:not([disabled]):not([type=hidden])") ??
     properties.querySelector<HTMLElement>("button:not([disabled]), [tabindex='0']");
