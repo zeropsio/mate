@@ -273,6 +273,8 @@ export function DesignCanvas({
     });
   });
   useKeptView(keeps, store);
+  // A canvas that made its own session lets its seat go as it goes.
+  useEffect(() => (session ? undefined : () => store.getState().leave()), [session, store]);
   const [opening] = useState(playing);
   useEffect(() => {
     if (opening) setPlaying(opening);
@@ -1611,14 +1613,16 @@ function StandingLine() {
   const following = useDesignSession((s) => s.hands.find((h) => h.id === s.following) ?? null);
   const follow = useDesignSession((s) => s.follow);
   const libraryGone = useDesignSession((s) => libraryStanding(s).kind === "gone");
-  // Edits waiting for the Mate: leaving the page asks first, as the browser does.
+  // Edits waiting for the Mate are kept in the browser; only where it could not keep them does
+  // leaving the page ask first, as the browser does.
   const held = useDesignSession((s) => s.heldForMate);
+  const unkept = useDesignSession((s) => s.unkept);
   useEffect(() => {
-    if (!held) return;
+    if (!held || !unkept) return;
     const ask = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener("beforeunload", ask);
     return () => window.removeEventListener("beforeunload", ask);
-  }, [held]);
+  }, [held, unkept]);
   if (!following && !libraryGone) return null;
   return (
     <div

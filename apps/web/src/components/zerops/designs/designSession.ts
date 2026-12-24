@@ -2193,21 +2193,11 @@ export function createDesignSession(
           const answer = await latest.write(edits);
           sending = new Set();
           own.answered(answer.kind);
-          if (answer.kind === "failed" && answer.again === true) {
-            // Nobody refused them, the Mate could not be reached: they wait, and go again soon.
-            set({ heldForMate: true });
-            sendAgain();
-            break;
-          }
           if (answer.kind === "failed") {
-            // Refused: nothing was written, the edits leave the screen, and undo forgets them.
-            const lost = new Set(batch.flatMap(({ change }) => (change ? [change] : [])));
-            pending = pending.filter((one) => !batch.includes(one));
-            set({ undo: get().undo.filter((change) => !lost.has(change.id)) });
-            const { files } = fold();
-            show(files);
-            keepUnsent();
-            say(`Not saved: ${answer.message}`);
+            // Not written, whatever the reason (a lost link, a Mate updating or starting): the
+            // steps stand, kept, and wait quietly; they go again soon, or as the Mate speaks next.
+            set({ heldForMate: true });
+            if (answer.again === true) sendAgain();
             break;
           }
           followNames(answer.files);
@@ -2699,8 +2689,8 @@ export function createDesignSession(
           set({
             brought: `${names(brought.who ?? [])} brought the design back as it was ${agoWords(brought.back, Date.now(), { style: "sentence" })}.`,
           });
-        // Back: what was drawn meanwhile goes now, through the one write path.
-        if (back) void flush();
+        // Back, or speaking again after it could not take them: what waits goes now.
+        if (back || get().heldForMate) void flush();
         // The first files are where the session starts, not a change.
         if (!first && changes.length > 0) {
           const whole = changes.some(({ file }) => next.files.get(file)?.back !== undefined);
