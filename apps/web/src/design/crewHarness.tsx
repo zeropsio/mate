@@ -1780,7 +1780,7 @@ function Harness() {
   if (STATE === "states") return <StateSheet />;
   if (TAB !== undefined || TAB_VIEW) return <TabPage />;
   return (
-    <div className="flex h-screen bg-background text-foreground">
+    <div className="flex h-screen bg-background text-foreground" data-kit-state={`crew/${STATE}`}>
       <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: MENU }} />
       {MAXIMIZED ? (
         <div className="w-0 flex-none" />
@@ -1990,7 +1990,7 @@ function usePressOnce(selector: string | undefined) {
 function TabPage() {
   usePressOnce(GIVE ? '[data-crew-id="guestbook"] [data-crew-line="give"] button' : TAB?.press);
   return (
-    <div className="flex h-screen bg-background text-foreground">
+    <div className="flex h-screen bg-background text-foreground" data-kit-state={`crew/${STATE}`}>
       <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: MENU }} />
       <div className="min-w-0 flex-1" />
       <HarnessPage page="crew" width={PANEL}>
