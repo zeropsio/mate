@@ -2315,9 +2315,9 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "a conversation kept out of sight has changed since it was left",
     owner: [`${WEB}/zerops/keptConversationWatch.ts`],
-    answer: ["useKeptConversationChanged"],
+    answer: ["useKeptConversationChanged", "useKeptConversationHold"],
     derive: [],
-    read: "`useKeptConversationChanged` from `zerops/keptConversationWatch.ts`: a list out of sight reads its conversation only once something of it changed",
+    read: "`useKeptConversationChanged` from `zerops/keptConversationWatch.ts`: a list out of sight reads its conversation only once something of it changed; `useKeptConversationHold` holds its Mate's application at HQ while it is kept",
   },
   {
     concept: "a crew's card's room at a conversation's end",

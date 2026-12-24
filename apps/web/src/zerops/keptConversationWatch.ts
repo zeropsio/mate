@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 
 import { useQueuedMessages } from "../queuedMessageStore";
 import { useThread, useThreadDetail, useThreadShell, useThreadStatus } from "../state/entities";
+import { useHqAppDetailHold } from "./useHqAppDetail";
 import { useConversationAppChanges } from "./useZeropsChangeLandedEvents";
 import { useZeropsLifecycle } from "./useZeropsFeeds";
 
@@ -30,4 +31,16 @@ export function useKeptConversationChanged(threadKey: string): boolean {
   ];
   const [first] = useState(now);
   return now.some((value, index) => !Object.is(value, first[index]));
+}
+
+/**
+ * Holds, while its list is kept out of sight, what the conversation's view held of its Mate's
+ * application at HQ (`useHqAppDetailHold`: the app's detail and deliveries, the Mate's detail):
+ * the view's release in the press that left it is then never the last, so nothing is forgotten
+ * in that press and nothing is read again on the return. Let go with the list — pushed out of
+ * the kept ones, or its conversation gone — so the holds are as many as the lists kept.
+ */
+export function useKeptConversationHold(threadKey: string): void {
+  const ref = useMemo(() => parseScopedThreadKey(threadKey), [threadKey]);
+  useHqAppDetailHold(useConversationAppChanges(ref?.environmentId).appIds);
 }

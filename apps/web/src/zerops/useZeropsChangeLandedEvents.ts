@@ -278,7 +278,7 @@ export function useConversationAppChanges(environmentId: string | null | undefin
   const mate = useMateOfEnvironment(environmentId);
   const groupId = mate === undefined ? undefined : readZeropsMembership(mate.project).groupId;
   const appIds = useMemo(() => (groupId === undefined ? NO_APPS : [groupId]), [groupId]);
-  return { mate, changes: useHqAppDetails(appIds)[groupId ?? ""]?.changes };
+  return { mate, appIds, changes: useHqAppDetails(appIds)[groupId ?? ""]?.changes };
 }
 
 export function useZeropsConversationChangeNotices(

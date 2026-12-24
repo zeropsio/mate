@@ -54,7 +54,10 @@ import {
   warmingTimeline,
   type KeptTimeline,
 } from "./keptTimelines.logic";
-import { useKeptConversationChanged } from "~/zerops/keptConversationWatch";
+import {
+  useKeptConversationChanged,
+  useKeptConversationHold,
+} from "~/zerops/keptConversationWatch";
 import { useWarmTimeline, type WarmTimelineProps } from "./useWarmTimeline";
 import { HELD_READ_EVERY_MS } from "./heldRead";
 import { rememberedTimelineInset } from "./timelineInsets";
@@ -419,6 +422,7 @@ const TimelineSlot = memo(function TimelineSlot({
             </CrewTimelineContext>
           </KeptTimelineContext>
         )}
+        {mode === "hidden" ? <Hold key="hold" threadKey={threadKey} /> : null}
         {!opened && !reads ? <Stir key="stir" onStir={stir} threadKey={threadKey} /> : null}
         {reads ? (
           <Reader
@@ -458,6 +462,12 @@ function WarmTimelineReader({
   useLayoutEffect(() => {
     onRead(props);
   }, [onRead, props]);
+  return null;
+}
+
+/** What a list kept out of sight holds of its Mate at HQ for as long as it is kept. */
+function Hold({ threadKey }: { readonly threadKey: string }) {
+  useKeptConversationHold(threadKey);
   return null;
 }
 
