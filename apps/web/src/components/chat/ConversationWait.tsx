@@ -1,8 +1,9 @@
 /**
  * A conversation whose words are still read, under its header and its own composer: its quiet
  * outline, a question at the right and an answer under it, resting where the newest words will
- * stand and fading out upward. It moves nothing, comes only once the read has outlasted a blink,
- * and the words take its place in one frame. One line under it says what is waited for: HQ's words
+ * stand and fading out upward. It moves nothing, comes with the page that waits (a read from the
+ * Mate never ends within a blink: drawn 300 ms late, a switch showed an empty pane for that long
+ * first), and the words take its place in one frame. One line under it says what is waited for: HQ's words
  * where it refused the Mate, else, once the wait is long, whose answer it is.
  */
 import type { CSSProperties, ReactNode } from "react";
@@ -11,7 +12,7 @@ import { Loading } from "../ui/loading";
 import { Skeleton } from "../ui/skeleton";
 import { Text } from "../ui/text";
 
-const OUTLINE_AFTER_MS = 300;
+const OUTLINE_AFTER_MS = 0;
 const LINE_AFTER_MS = 4_000;
 
 /** Comes at `at` of the wait, whichever surface drew its beginning (`waited`). */
