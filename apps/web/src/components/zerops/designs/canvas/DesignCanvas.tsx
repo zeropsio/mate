@@ -602,15 +602,22 @@ function CanvasStage({
           ? "inspector"
           : null;
   // The sheet comes pulled up as it is asked for, and again with each new choice: never a bare
-  // folded strip where the person chose something to see it.
+  // folded strip where the person chose something to see it. The inspector's folded by the person
+  // stays folded through the next choices, and the tools riding on it stay down, until they pull it
+  // up again.
   const [sheetUp, setSheetUp] = useState(false);
+  const [inspectorFolded, setInspectorFolded] = useState(false);
   const [sheetOf, setSheetOf] = useState(sheet);
   const [sheetFor, setSheetFor] = useState(chosen);
   if (sheetOf !== sheet || (sheet === "inspector" && sheetFor !== chosen)) {
     setSheetOf(sheet);
     setSheetFor(chosen);
-    setSheetUp(sheet !== null);
+    setSheetUp(sheet !== null && !(sheet === "inspector" && inspectorFolded));
   }
+  const pullInspector = (up: boolean) => {
+    setSheetUp(up);
+    setInspectorFolded(!up);
+  };
   useEffect(() => {
     listUp.current = sheet === "list" && sheetUp;
   }, [sheet, sheetUp]);
@@ -1086,7 +1093,7 @@ function CanvasStage({
                 ) : (
                   <>
                     {/* Open, the sheet's own fields say the values: a page's seat is its act's. */}
-                    {sheetUp && page ? null : <hand.SheetValues onUp={() => setSheetUp(true)} />}
+                    {sheetUp && page ? null : <hand.SheetValues onUp={() => pullInspector(true)} />}
                     {sheetUp ? <hand.HeadBuild onBuild={onBuild} /> : null}
                   </>
                 )}
@@ -1094,7 +1101,7 @@ function CanvasStage({
               </>
             }
             onClose={() => store.getState().select(NOTHING_SELECTED)}
-            onUp={setSheetUp}
+            onUp={pullInspector}
             up={sheetUp}
           >
             {/* What can be done with it, as under the column's name; nothing where there is none. */}
