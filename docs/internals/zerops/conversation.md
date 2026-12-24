@@ -19,6 +19,12 @@ where a test sentence names that row, and updates the row in the same commit.
 
 ## Rules, newest first
 
+- After a pause or a restart the Mate's agent starts as the person begins to write, not once they
+  send, so its answer begins as soon as in a conversation just left. Nothing shows the start. A
+  start no message came to ends after five minutes; writing on keeps it. It resumes the
+  conversation as it stands: a new conversation, a crewmate's, an archived one and one held by a
+  usage limit start nothing. _Why:_ The agent's process takes one to three seconds to start, and
+  most of that is its own loading. _Held by:_ ED-WRITING, ED-WRITINGIDLE, ED-WRITINGNOT
 - Finished work says that it is done and where it is: on main at its address, or in a Draft by its
   card. A turn whose setup stood a repository's main up as it is has no Draft, so its answer says it
   in words and stands on main's tile under the word **Main**, the one **Open app** draws. The tile

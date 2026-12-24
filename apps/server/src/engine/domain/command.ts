@@ -2,7 +2,7 @@
  * What enters a conversation's actor, and what `decide` makes of it.
  *
  * People send `Send`, `Stop`, `Answer`, `Dismiss`, `Steer`, `SwitchModel`, `SetRuntimeMode`,
- * `ChooseAgent`, `Archive`, `Unarchive`; the Zerops side tells `BindLease`, `LeaseReused` and `UnbindLease`
+ * `ChooseAgent`, `PrepareSession`, `Archive`, `Unarchive`; the Zerops side tells `BindLease`, `LeaseReused` and `UnbindLease`
  * from its agent's `zerops_lease` results; the engine's own fibers tell `WakeFired` (scheduler), `EffectSettled` (worker), `ProviderSignals`
  * (the pump, boundaries only) and `Recovered` (boot). Every input carries a command id: a client's,
  * or one derived from its cause (`ids.ts`).
@@ -431,6 +431,8 @@ export type Command =
       readonly options?: ReadonlyArray<ProviderOptionSelection>;
       readonly resumes: boolean;
     }
+  /** The person began writing: the session their message goes on starts now (`prepareSession`). */
+  | { readonly _tag: "PrepareSession" }
   /** The conversation is given the agent it belongs to: instance, driver, model and profile. */
   | { readonly _tag: "AssignAgent"; readonly agent: ConversationAgent }
   /** Close the conversation's session from outside: the person signed out. */

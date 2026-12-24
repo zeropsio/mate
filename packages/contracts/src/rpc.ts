@@ -28,6 +28,7 @@ import {
   EngineSetArchivedInput,
   EngineSetRuntimeModeInput,
   EngineAssignAgentInput,
+  EnginePrepareSessionInput,
   EngineStopInput,
   EngineContinueInput,
   EngineSubscribeInput,
@@ -386,6 +387,7 @@ export const WS_METHODS = {
   engineSetArchived: "engine.setArchived",
   engineSetRuntimeMode: "engine.setRuntimeMode",
   engineAssignAgent: "engine.assignAgent",
+  enginePrepareSession: "engine.prepareSession",
 
   // Streaming subscriptions
   subscribeVcsStatus: "subscribeVcsStatus",
@@ -1427,6 +1429,11 @@ const WsEngineSetRuntimeModeRpc = Rpc.make(WS_METHODS.engineSetRuntimeMode, {
   error: Schema.Union([EngineWireError, EnvironmentAuthorizationError]),
 });
 
+const WsEnginePrepareSessionRpc = Rpc.make(WS_METHODS.enginePrepareSession, {
+  payload: EnginePrepareSessionInput,
+  success: EngineCallResult,
+  error: Schema.Union([EngineWireError, EnvironmentAuthorizationError]),
+});
 const WsEngineAssignAgentRpc = Rpc.make(WS_METHODS.engineAssignAgent, {
   payload: EngineAssignAgentInput,
   success: EngineCallResult,
@@ -1578,6 +1585,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsEngineSetArchivedRpc,
   WsEngineSetRuntimeModeRpc,
   WsEngineAssignAgentRpc,
+  WsEnginePrepareSessionRpc,
   WsOrchestrationGetWorkflowScriptRpc,
   WsEngineGetArchivedShellSnapshotRpc,
   WsOrchestrationSubscribeShellRpc,

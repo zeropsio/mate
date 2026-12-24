@@ -17,9 +17,11 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as SqlClient from "effect/sql/SqlClient";
 import {
+  ItemId,
   SessionId,
   type ConversationId,
   type EffectOutcome,
+  type Principal,
   type ProviderOptionSelection,
   type RuntimeMode,
   type SessionCapabilities,
@@ -35,10 +37,13 @@ import { effectSettledCommandId } from "../domain/ids.ts";
 import type { EffectHandler } from "../outbox/EffectWorker.ts";
 import { AgentWorkspace, ProviderUsageFeed, ThreadResume } from "../ports.ts";
 import { TurnPump } from "../pump/TurnPump.ts";
+import { makeAdmit } from "./admission.ts";
 import { bounded, failed, knownDriver, recovering, timedOut, wordsOf } from "./shared.ts";
 
 interface Payload {
-  readonly runId: string;
+  /** `null`: opened while a person writes, before any run; `principal` is that person. */
+  readonly runId: string | null;
+  readonly principal?: Principal;
   readonly instanceId: string | null;
   readonly driver: string | null;
   readonly model: string | null;
@@ -67,6 +72,7 @@ export const makeSessionOpen = Effect.gen(function* () {
   const workspace = yield* AgentWorkspace;
   const sql = yield* SqlClient.SqlClient;
   const threadResume = yield* ThreadResume;
+  const admit = yield* makeAdmit;
 
   /** The model options a session of this driver takes on its next send, as V1 decides it. */
   const inSessionOptions = (driver: BridgeDriver, instanceId: string) =>
@@ -98,6 +104,15 @@ export const makeSessionOpen = Effect.gen(function* () {
         }
         if (!knownDriver(payload.driver)) {
           return failed(`The engine cannot run the ${payload.driver} driver yet.`);
+        }
+        // No run was admitted for it: a person no run would go for starts no agent either.
+        if (payload.runId === null) {
+          const refused = yield* admit({
+            instanceId: payload.instanceId,
+            principal: payload.principal ?? ENGINE,
+            trigger: { kind: "person", itemId: ItemId.make(row.effectId) },
+          });
+          if (refused !== null) return failed(refused.words);
         }
         const driver = payload.driver;
         const host = yield* pump.hostFor(row.conversationId, driver, payload.generation ?? 1);

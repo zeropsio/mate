@@ -20,18 +20,35 @@ import { LOST_HOW, noteLostWork, workLives } from "./decide.lostWork.ts";
 /** How long an open session sits with nothing to do before the engine closes it. */
 export const SESSION_IDLE_MS = 30 * 60_000;
 
+/**
+ * How long a session opened while the person writes waits for their message: an agent's process
+ * holds memory, so one opened for a message never sent closes soon. Writing on asks again.
+ */
+export const PREPARED_IDLE_MS = 5 * 60_000;
+
 export const idleWakeId = (b: StepBuilder, session: SessionId) =>
   deriveWakeId(b.state.conversationId, "session-idle", session);
 
-export const armIdle = (b: StepBuilder): void => {
+export const armIdle = (b: StepBuilder, idleMs = SESSION_IDLE_MS): void => {
   const session = b.state.session;
   if (session === null || b.state.closing !== null || b.state.queue.length > 0) return;
   if (b.state.wakes[idleWakeId(b, session.id)] !== undefined) return;
+  waitIdle(b, session.id, idleMs);
+};
+
+/** The person writes: a session about to close as idle waits for their message. */
+export const holdForWriting = (b: StepBuilder, session: SessionId): void => {
+  const idle = b.state.wakes[idleWakeId(b, session)];
+  if (idle === undefined || idle.dueAt >= b.now + PREPARED_IDLE_MS) return;
+  waitIdle(b, session, PREPARED_IDLE_MS);
+};
+
+const waitIdle = (b: StepBuilder, session: SessionId, idleMs: number): void => {
   b.emit({
     _tag: "WakeArmed",
-    wakeId: idleWakeId(b, session.id),
+    wakeId: idleWakeId(b, session),
     kind: "session-idle",
-    dueAt: b.now + SESSION_IDLE_MS,
+    dueAt: b.now + idleMs,
     cron: null,
     principal: ENGINE,
     joins: null,

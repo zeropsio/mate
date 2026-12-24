@@ -131,6 +131,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.engineSetArchived]: "engine",
   [WS_METHODS.engineSetRuntimeMode]: "engine",
   [WS_METHODS.engineAssignAgent]: "engine",
+  [WS_METHODS.enginePrepareSession]: "engine",
   [WS_METHODS.vcsRefreshStatus]: "vcs",
   [WS_METHODS.vcsPull]: "git",
   [WS_METHODS.vcsListRefs]: "vcs",

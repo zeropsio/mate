@@ -44,8 +44,20 @@ export interface MateEngineHost {
       readonly height: number;
     }) => void;
   };
+  /**
+   * The person writes in a conversation: its agent starts its session now, so the message waits
+   * for none. Asked again every {@link WRITING_ASK_MS} while they write, before the Mate closes one
+   * no message came to. Lost or unknown to an older Mate, the message starts it as before.
+   */
+  readonly writing: (input: {
+    readonly environmentId: string;
+    readonly conversationId: string;
+  }) => void;
   readonly close: () => void;
 }
+
+/** Under the time a Mate keeps a session opened for a message not sent yet (`PREPARED_IDLE_MS`). */
+const WRITING_ASK_MS = 4 * 60_000;
 
 /** This client and the Mate speak no common protocol: the person updates one. Never retried. */
 export class MateEngineUnsupported extends Schema.TaggedError<MateEngineUnsupported>()(
@@ -84,6 +96,7 @@ export function makeMateEngineHost(options: {
     wire: makeEngineCallWire(options.registry, options.locale),
     makeId: options.makeId,
   });
+  const asked = new Set<string>();
   return {
     store: options.store,
     atoms: options.atoms,
@@ -99,6 +112,17 @@ export function makeMateEngineHost(options: {
           ).pipe(Effect.ignore),
         );
       },
+    },
+    writing: ({ environmentId, conversationId }) => {
+      const key = `${environmentId}/${conversationId}`;
+      if (asked.has(key)) return;
+      asked.add(key);
+      options.setTimer(() => asked.delete(key), WRITING_ASK_MS);
+      Effect.runFork(
+        (
+          wire.prepareSession?.({ environmentId, conversationId }, options.makeId()) ?? Effect.void
+        ).pipe(Effect.ignore),
+      );
     },
     close: () => {
       operations.close();

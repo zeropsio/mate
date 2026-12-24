@@ -43,6 +43,7 @@ const unservedWire: EngineWireShape = {
   setArchived: refused,
   setRuntimeMode: refused,
   assignAgent: refused,
+  prepareSession: refused,
 };
 
 export const inertMateEngine: MateEngineService = {

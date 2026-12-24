@@ -27,7 +27,7 @@ import type { Command, Decision, Envelope } from "./command.ts";
 import type { ConversationState } from "./state.ts";
 import { Rejected, StepBuilder } from "./decide.step.ts";
 import { closeSession, replaceTools } from "./decide.sessions.ts";
-import { admitNext, recordLoose, runAtWork } from "./decide.runs.ts";
+import { admitNext, prepareSession, recordLoose, runAtWork } from "./decide.runs.ts";
 import { rotateSession, switchModel, setRuntimeMode, chooseAgent } from "./decide.settings.ts";
 import { requeue, steer, takeBack } from "./decide.steer.ts";
 import { armWake, wakeFired } from "./decide.wakes.ts";
@@ -149,6 +149,8 @@ const handle = (b: StepBuilder, command: Command): void => {
         b.emit({ _tag: "AgentAssigned", agent: command.agent, by: b.envelope.principal });
       }
       return;
+    case "PrepareSession":
+      return prepareSession(b);
     case "CloseSession":
       return closeSession(b, command.reason);
     case "ReplaceTools":

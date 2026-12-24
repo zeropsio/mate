@@ -3365,7 +3365,12 @@ function ConversationView(props: ChatViewProps) {
     );
   }, []);
   // Every conversation is the engine's once the account's engine is up, its record come or not.
-  const engineConversation = useAtomValue(mateEngineHostAtom) !== null;
+  const engineHost = useAtomValue(mateEngineHostAtom);
+  const engineConversation = engineHost !== null;
+  const onWriting = useCallback(() => {
+    if (activeThreadId === null) return;
+    engineHost?.writing({ environmentId, conversationId: activeThreadId });
+  }, [activeThreadId, engineHost, environmentId]);
   const persistThreadSettingsForNextTurn = useCallback(
     async (input: {
       threadId: ThreadId;
@@ -6391,6 +6396,7 @@ function ConversationView(props: ChatViewProps) {
                                 serverThread: routeKind === "server",
                                 status: routeThreadState.status,
                               })}
+                              onWriting={onWriting}
                               promptHistoryMessages={timelineMessages}
                               isServerThread={isServerThread}
                               isLocalDraftThread={isLocalDraftThread}

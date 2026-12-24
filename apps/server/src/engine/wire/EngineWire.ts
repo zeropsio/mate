@@ -57,6 +57,7 @@ import {
   type EngineSetArchivedInput,
   type EngineSetRuntimeModeInput,
   type EngineAssignAgentInput,
+  type EnginePrepareSessionInput,
   type EngineStopInput,
   type EngineContinueInput,
   type EngineSubscribeInput,
@@ -175,6 +176,10 @@ export interface EngineWireShape {
   ) => Effect.Effect<EngineCallResult, EngineWireError>;
   readonly assignAgent: (
     input: EngineAssignAgentInput,
+    caller: WireCaller,
+  ) => Effect.Effect<EngineCallResult, EngineWireError>;
+  readonly prepareSession: (
+    input: EnginePrepareSessionInput,
     caller: WireCaller,
   ) => Effect.Effect<EngineCallResult, EngineWireError>;
 }
@@ -1396,6 +1401,10 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
         command(input.protocol, input.conversationId, input.commandId, caller, {
           _tag: "SetRuntimeMode",
           runtimeMode: input.runtimeMode,
+        }),
+      prepareSession: (input, caller) =>
+        command(input.protocol, input.conversationId, input.commandId, caller, {
+          _tag: "PrepareSession",
         }),
       // The instance names its driver, and whether its sessions resume the current agent's.
       assignAgent: (input, caller) =>

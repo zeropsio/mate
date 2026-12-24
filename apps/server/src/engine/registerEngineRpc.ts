@@ -61,7 +61,8 @@ type EngineRpcTag =
   | typeof WS_METHODS.engineSwitchModel
   | typeof WS_METHODS.engineSetArchived
   | typeof WS_METHODS.engineSetRuntimeMode
-  | typeof WS_METHODS.engineAssignAgent;
+  | typeof WS_METHODS.engineAssignAgent
+  | typeof WS_METHODS.enginePrepareSession;
 
 type EngineRpc = Extract<RpcGroup.Rpcs<typeof ServedWsRpcGroup>, { readonly _tag: EngineRpcTag }>;
 
@@ -204,6 +205,11 @@ export const registerEngineRpc = ({
       admit(
         WS_METHODS.engineAssignAgent,
         asCaller((who) => wire.assignAgent(input, who)),
+      ),
+    [WS_METHODS.enginePrepareSession]: (input) =>
+      admit(
+        WS_METHODS.enginePrepareSession,
+        asCaller((who) => wire.prepareSession(input, who)),
       ),
   } satisfies EngineRpcHandlers;
 };

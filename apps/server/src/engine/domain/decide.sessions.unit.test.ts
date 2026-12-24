@@ -1,10 +1,17 @@
 import { expect, it } from "vite-plus/test";
-import { ConversationId, wakeId } from "@t3tools/contracts";
+import {
+  type ConversationAgent,
+  ConversationId,
+  effectId,
+  ProviderInstanceId,
+  wakeId,
+} from "@t3tools/contracts";
 
-import { SESSION_IDLE_MS } from "./decide.sessions.ts";
+import { PREPARED_IDLE_MS, SESSION_IDLE_MS } from "./decide.sessions.ts";
 import {
   ended,
   fired,
+  opened,
   play,
   prepared,
   r,
@@ -20,7 +27,7 @@ import {
 
 const conversation = ConversationId.make("mate");
 
-// witness: apps/server/src/engine/domain/decide.sessions.ts | dueAt: b.now + SESSION_IDLE_MS, → dueAt: b.now,
+// witness: apps/server/src/engine/domain/decide.sessions.ts | idleMs = SESSION_IDLE_MS → idleMs = 0
 it("ED97: A session with nothing to do is closed after its idle time, unless background work keeps it busy or an admission cancels the wait", () => {
   const idle = play([...running, turnEnded]);
   expect(idle.state.wakes[wakeId(conversation, "session-idle", "s1")]?.dueAt).toBe(
@@ -49,6 +56,83 @@ it("ED98: Signing out closes the conversation's session", () => {
   expect(scene.effects).toMatchObject([
     { kind: "session.close", payload: { reason: "signed-out" } },
   ]);
+});
+
+const writing = { _tag: "PrepareSession" } as const;
+const agent: ConversationAgent = {
+  instanceId: ProviderInstanceId.make("claude"),
+  driver: "claude",
+  model: "test-model",
+  profile: { kind: "mate" },
+};
+const idleClosed = [
+  { _tag: "AssignAgent", agent } as const,
+  ...running,
+  turnEnded,
+  fired("session-idle", "s1", T0 + SESSION_IDLE_MS),
+  settled("s1", "session.close", { kind: "ok" }),
+];
+const at = T0 + SESSION_IDLE_MS;
+
+// witness: apps/server/src/engine/domain/decide.runs.ts | (effect.runId === run || effect.runId === null) → effect.runId === run
+it("ED-WRITING: Writing after a pause starts the conversation's session before the message is sent, once, and the message goes on it, or on one of its own where that start failed; breaks: the first message after a pause waits for the agent's process to start, or starts a second one.", () => {
+  const paused = play(idleClosed).state;
+  expect(paused.session).toBeNull();
+  const asked = play([{ command: writing, at }], paused);
+  expect(asked.effects).toMatchObject([
+    { kind: "session.open", runId: null, payload: { runId: null, resume: "native-1" } },
+  ]);
+  const id = asked.effects[0]!.effectId;
+  expect(play([{ command: writing, at }], asked.state).effects).toEqual([]);
+  const told = play(
+    [
+      { command: send("next"), at },
+      { command: prepared(2), at },
+    ],
+    asked.state,
+  );
+  expect(told.effects).toEqual([]);
+  const open = opened(1, { session: "s2" });
+  if (open._tag !== "EffectSettled") throw new Error("not a settlement");
+  const ready = play([{ command: { ...open, effectId: id }, at }], told.state);
+  expect(ready.effects).toMatchObject([
+    { kind: "provider.send", payload: { runId: r(2), sessionId: "s2" } },
+  ]);
+  const failed = { kind: "failed", reason: "It did not start." } as const;
+  const own = play(
+    [{ command: { _tag: "EffectSettled", effectId: id, outcome: failed }, at }],
+    told.state,
+  );
+  expect(own.effects).toMatchObject([
+    { kind: "session.open", effectId: effectId(r(2), "session.open", 1), payload: { runId: r(2) } },
+  ]);
+});
+
+// witness: apps/server/src/engine/domain/decide.effects.ts | armIdle(b, PREPARED_IDLE_MS); → armIdle(b);
+it("ED-WRITINGIDLE: A session started for a message never sent closes after minutes, and writing on keeps it; breaks: every conversation someone began to write in holds an agent's process for half an hour.", () => {
+  const asked = play([...idleClosed, { command: writing, at }]);
+  const open = opened(1, { session: "s2" });
+  if (open._tag !== "EffectSettled") throw new Error("not a settlement");
+  const ready = play(
+    [{ command: { ...open, effectId: asked.effects[0]!.effectId }, at }],
+    asked.state,
+  );
+  const wake = wakeId(conversation, "session-idle", "s2");
+  expect(ready.state.wakes[wake]?.dueAt).toBe(at + PREPARED_IDLE_MS);
+  const later = play([{ command: writing, at: at + 60_000 }], ready.state);
+  expect(later.effects).toEqual([]);
+  expect(later.state.wakes[wake]?.dueAt).toBe(at + 60_000 + PREPARED_IDLE_MS);
+  const over = at + 60_000 + PREPARED_IDLE_MS;
+  expect(play([fired("session-idle", "s2", over)], later.state).effects).toMatchObject([
+    { kind: "session.close", payload: { reason: "idle" } },
+  ]);
+});
+
+// witness: apps/server/src/engine/domain/decide.runs.ts | if (state.archived || state.heldBy → if (state.heldBy
+it("ED-WRITINGNOT: Writing starts nothing in a conversation that never ran, is archived or works already; breaks: an agent's process starts where no message can use it.", () => {
+  expect(play([{ _tag: "AssignAgent", agent }, writing]).effects).toEqual([]);
+  expect(play([...running, writing]).effects).toEqual([]);
+  expect(play([...idleClosed, { _tag: "Archive" }, writing]).effects).toEqual([]);
 });
 
 const replaceTools = { _tag: "ReplaceTools" } as const;

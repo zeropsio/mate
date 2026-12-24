@@ -30,6 +30,7 @@ import * as told from "./told.ts";
 import {
   activeRun,
   attachmentsOf,
+  crewCarriesOn,
   type ConversationState,
   type OpenItem,
   type RunRecord,
@@ -57,6 +58,7 @@ import {
   closeSession,
   endStaleTools,
   expectAgentTurn,
+  holdForWriting,
   misfit,
   turnDueWakeId,
 } from "./decide.sessions.ts";
@@ -322,10 +324,7 @@ export const dispatch = (b: StepBuilder, run: RunRecord, justOpened = false): vo
     }
   }
   if (b.state.closing !== null) return;
-  const opening = Object.values(b.state.effects).some(
-    (effect) => effect.kind === "session.open" && effect.runId === run.id,
-  );
-  if (opening) return;
+  if (opening(b.state, run.id)) return;
   // Every task of an automated Mate's one conversation is worked there: a task's run never goes on
   // with another task's work in mind (a review of an earlier change, say), so it starts afresh.
   const task = run.principal.kind === "task" ? run.principal.taskId : null;
@@ -367,22 +366,56 @@ export const dispatch = (b: StepBuilder, run: RunRecord, justOpened = false): vo
     armWatchdog(b, b.run(run.id), b.now);
     return;
   }
-  // Read loosely: a record from before the rotation was kept carries none.
-  const rotation = b.state.rotation ?? null;
   b.effect("session.open", run.id, run.sessionOpenAttempts + 1, run.id, {
     runId: run.id,
-    instanceId: b.state.agent?.instanceId ?? null,
-    driver: b.state.agent?.driver ?? null,
-    model: b.state.model,
-    options: b.state.agent?.options ?? null,
-    ...(b.state.runtimeMode === null ? {} : { runtimeMode: b.state.runtimeMode }),
+    ...openWith(b.state),
+  });
+};
+
+/** A session on its way: this run's own, or the one opened while the person wrote. */
+const opening = (state: ConversationState, run: RunId | null): boolean =>
+  Object.values(state.effects).some(
+    (effect) => effect.kind === "session.open" && (effect.runId === run || effect.runId === null),
+  );
+
+/** What a session opens with, as the conversation stands. */
+const openWith = (state: ConversationState) => {
+  // Read loosely: a record from before the rotation was kept carries none.
+  const rotation = state.rotation ?? null;
+  return {
+    instanceId: state.agent?.instanceId ?? null,
+    driver: state.agent?.driver ?? null,
+    model: state.model,
+    options: state.agent?.options ?? null,
+    ...(state.runtimeMode === null ? {} : { runtimeMode: state.runtimeMode }),
     // A fresh rotation resumes nothing: its session starts on a thread of its own.
-    resume: rotation?.fresh === true ? null : b.state.lastNativeRef,
-    rotateFrom: b.state.rotatingFrom,
-    generation: b.state.threadGeneration,
+    resume: rotation?.fresh === true ? null : state.lastNativeRef,
+    rotateFrom: state.rotatingFrom,
+    generation: state.threadGeneration,
     ...(rotation === null ? {} : { fresh: rotation.fresh, seed: rotation.seed }),
     // Another agent took the conversation over: its session reads the record into a brief.
-    ...(b.state.brief === "due" ? { brief: true } : {}),
+    ...(state.brief === "due" ? { brief: true } : {}),
+  };
+};
+
+/**
+ * The person writes to a conversation whose session has closed (a pause, a restart): the next one
+ * starts now, under no run, so their message does not wait for the agent's process. Only one that
+ * resumes as the conversation stands; everything else opens with its run. A session still open is
+ * kept from closing under the message being written.
+ */
+export const prepareSession = (b: StepBuilder): void => {
+  const state = b.state;
+  if (state.activeRunId !== null || state.closing !== null) return;
+  if (state.session !== null) return holdForWriting(b, state.session.id);
+  if (state.agent === null || state.lastNativeRef === null) return;
+  if (state.archived || state.heldBy !== null || paused(b) || crewCarriesOn(state)) return;
+  if ((state.rotation ?? null) !== null || state.brief === "due") return;
+  if (state.queue.length > 0 || opening(state, null)) return;
+  b.effect("session.open", state.conversationId, state.headSeq, null, {
+    runId: null,
+    principal: b.envelope.principal,
+    ...openWith(state),
   });
 };
 

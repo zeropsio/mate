@@ -404,6 +404,8 @@ interface ChatComposerProps {
   threadDetailLoading: boolean;
   /** The conversation's thread is live, or there is none to wait for (a draft). */
   conversationIn: boolean;
+  /** The person edits the message: the conversation's agent may get ready for it. */
+  onWriting: () => void;
   /** Timeline messages including optimistic sends, for ArrowUp prompt recall. */
   promptHistoryMessages: ReadonlyArray<ChatMessage>;
   isServerThread: boolean;
@@ -613,6 +615,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     activeThreadId,
     activeThreadEnvironmentId: _activeThreadEnvironmentId,
     activeThread,
+    onWriting,
     promptHistoryMessages,
     isServerThread: _isServerThread,
     isLocalDraftThread: _isLocalDraftThread,
@@ -1918,6 +1921,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         setPrompt(healedPrompt);
         return;
       }
+      if (nextPrompt !== promptRef.current) onWriting();
       promptRef.current = nextPrompt;
       setPrompt(nextPrompt);
       // Any edit ends browsing, even one later undone by hand: typing a
@@ -1952,6 +1956,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       composerPictures,
       composerTerminalContexts,
       setComposerDraftTerminalContexts,
+      onWriting,
     ],
   );
 

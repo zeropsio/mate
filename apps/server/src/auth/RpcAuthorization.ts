@@ -211,6 +211,7 @@ const RPC_ACCESS = {
   [WS_METHODS.engineSetArchived]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.engineSetRuntimeMode]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.engineAssignAgent]: { scope: AuthOrchestrationOperateScope, door: "operate" },
+  [WS_METHODS.enginePrepareSession]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.vcsRefreshStatus]: { scope: AuthOrchestrationReadScope, door: "work" },
   [WS_METHODS.vcsPull]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.vcsListRefs]: { scope: AuthOrchestrationReadScope, door: "work" },

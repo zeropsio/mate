@@ -144,6 +144,11 @@ export interface EngineConversationWire {
     width: number,
     height: number,
   ) => Effect.Effect<void, StreamFault>;
+  /** The person began writing: the agent starts its session (`engine.prepareSession`). */
+  readonly prepareSession?: (
+    key: EngineConversationKey,
+    commandId: string,
+  ) => Effect.Effect<void, StreamFault>;
   /**
    * The Mate's access as its connection learns it: a fault, or `null` each time it connects (a new
    * session, or the network back under the old one), verified again.
@@ -281,6 +286,20 @@ export function makeEngineConversationWire(
             itemId: itemId as never,
             width,
             height,
+          }),
+        )
+        .pipe(
+          Effect.asVoid,
+          Effect.catchCause((cause) => Effect.fail(classifyEngineFailure(cause))),
+        ),
+    prepareSession: (key, commandId) =>
+      registry
+        .run(
+          key.environmentId as EnvironmentId,
+          request(WS_METHODS.enginePrepareSession, {
+            protocol: PROTOCOL,
+            conversationId: key.conversationId as never,
+            commandId: commandId as never,
           }),
         )
         .pipe(

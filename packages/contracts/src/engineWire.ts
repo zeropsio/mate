@@ -706,6 +706,13 @@ export type EngineSwitchModelInput = typeof EngineSwitchModelInput.Type;
 export const EngineSetArchivedInput = Schema.Struct({ ...call, archived: Schema.Boolean });
 export type EngineSetArchivedInput = typeof EngineSetArchivedInput.Type;
 
+/**
+ * The person began writing: the conversation's agent starts its session now, so a message sent
+ * after a pause waits for none. Told and forgotten: nothing in the conversation shows it.
+ */
+export const EnginePrepareSessionInput = Schema.Struct(call);
+export type EnginePrepareSessionInput = typeof EnginePrepareSessionInput.Type;
+
 /** How freely the agent works: from the next run on, in a session that resumes this one. */
 export const EngineSetRuntimeModeInput = Schema.Struct({ ...call, runtimeMode: RuntimeMode });
 export type EngineSetRuntimeModeInput = typeof EngineSetRuntimeModeInput.Type;

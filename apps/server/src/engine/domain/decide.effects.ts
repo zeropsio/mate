@@ -15,7 +15,7 @@ import type {
 
 import { activeRun, type ConversationState, type OpenRequest, type RunRecord } from "./state.ts";
 import { Rejected, type StepBuilder, isLive } from "./decide.step.ts";
-import { armIdle, sessionClosed } from "./decide.sessions.ts";
+import { armIdle, PREPARED_IDLE_MS, sessionClosed } from "./decide.sessions.ts";
 import { reopenCarried } from "./decide.carried.ts";
 import {
   admitNext,
@@ -25,6 +25,7 @@ import {
   markWaiting,
   markStarted,
   recordLoose,
+  redispatch,
   sendAgain,
 } from "./decide.runs.ts";
 import { leaseReleaseSettled, leaseTaskSettled } from "./decide.lease.ts";
@@ -121,6 +122,12 @@ export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutco
   }
   if (run === undefined || run.state === "ended") {
     if (effect.kind === "session.open" && outcome.kind === "ok") openSession(b, outcome.value);
+    // Opened while the person wrote: a message sent meanwhile goes on it (or opens its own, where
+    // this one failed); with none, it waits for one only shortly.
+    if (effect.kind === "session.open" && effect.runId === null) {
+      if (b.state.activeRunId !== null) return redispatch(b);
+      armIdle(b, PREPARED_IDLE_MS);
+    }
     // A send its session's exit outran: the end left the message unknown while the send was in
     // flight; its outcome proving it never reached the agent settles it refused.
     if (
