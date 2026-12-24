@@ -122,6 +122,9 @@ export function DesignInspector(props: DesignInspectorProps) {
     usesOf: props.usesOf,
     ...(props.gapWhereTheyStand ? { gapWhereTheyStand: props.gapWhereTheyStand } : {}),
     ...(props.seenAt ? { seenAt: props.seenAt } : {}),
+    ...(selection.kind === "elements"
+      ? { nodeOf: (node: NodeId) => selection.nodes.get(node) }
+      : {}),
   };
   // A new selection starts every section afresh: a per-side toggle is the selection's own.
   const key = hands.elements.map((element) => element.node.id).join(" ");

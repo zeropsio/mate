@@ -5,6 +5,7 @@
  */
 import type { ScreenEdit } from "@t3tools/shared/design/model";
 import { nodeSource } from "@t3tools/shared/design/tree";
+import { isMaskGroup } from "@t3tools/shared/design/naming";
 import { GRAIN_ATTRIBUTE, inputAttribute } from "@t3tools/shared/design/shaders/code";
 import {
   EFFECT_ATTRIBUTE,
@@ -145,7 +146,11 @@ export function PaintEffects({ hands }: { readonly hands: InspectorHands }) {
   // A cropped picture's inset is its crop, shown in Fill: no clip of its own.
   const cropped =
     readCrop(first.computed.scale, first.computed["transform-origin"], first.box) !== null;
-  const clip = cropped ? null : readClip(first.computed["clip-path"] ?? "none");
+  // A mask group's clip is its mask's outline: no clip of its own to choose (2/19).
+  const masks = elements.every((element) =>
+    isMaskGroup(element.node, (node) => hands.nodeOf?.(node)),
+  );
+  const clip = cropped || masks ? null : readClip(first.computed["clip-path"] ?? "none");
 
   /** Where the masked element and its wrapper stand in the file, read when a shadow changes. */
   const shadowPlace = (): ShadowPlace | null => {

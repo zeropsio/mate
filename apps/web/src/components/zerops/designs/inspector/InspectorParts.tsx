@@ -3,7 +3,7 @@
  * column's one grid of two halves, presses with tooltips, and numbers, choices and colours that
  * may be variables.
  */
-import type { DesignToken, ScreenEdit } from "@t3tools/shared/design/model";
+import type { DesignToken, NodeId, ScreenEdit, ScreenNode } from "@t3tools/shared/design/model";
 import { DiamondIcon, UnlinkIcon } from "lucide-react";
 import {
   Children,
@@ -73,6 +73,8 @@ export interface InspectorHands {
   readonly gapWhereTheyStand?: () => Promise<LayoutGap | null>;
   /** Where the elements stand in the window; null where they are not in view. */
   readonly seenAt?: () => DOMRect | null;
+  /** An element of their screen by its node: what they hold. */
+  readonly nodeOf?: (node: NodeId) => ScreenNode | undefined;
 }
 
 /**
