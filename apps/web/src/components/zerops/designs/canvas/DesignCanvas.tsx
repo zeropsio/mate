@@ -89,6 +89,7 @@ import type { DesignRoom } from "~/zerops/designs/designRoom";
 import { Player } from "../io/Player";
 import { setPlaying, type Playing } from "../io/playing";
 import { HandMarks } from "../versions/HandMarks";
+import { RoomPeopleContext, useRoomPeople } from "../people/RoomMarks";
 import { NamedMark } from "../versions/NamedMark";
 import { useVersionSteps, useVersionsSelected } from "../versions/KeepVersion";
 import { JoinedShapes } from "../paint/JoinedShapes";
@@ -196,6 +197,10 @@ export interface VisitorHead {
     readonly onPress: () => void;
     /** What it does, said under the pointer before it is pressed. */
     readonly does?: string;
+    /** It brings the Mate back (Start, Restart, Try now): done here, not a way on elsewhere. */
+    readonly wakes?: true;
+    /** Its ask is under way. */
+    readonly busy?: boolean;
   } | null;
 }
 
@@ -260,6 +265,7 @@ export function DesignCanvas({
   useEffect(() => {
     onSession?.(store);
   }, [onSession, store]);
+  const people = useRoomPeople(room);
   // ⇧⌘E exports wherever the keyboard is in the canvas (its panel, after a press on Export): the
   // stage answers it itself; anywhere else it is the canvas's here, never the app's own shortcut.
   const root = useRef<HTMLDivElement>(null);
@@ -287,46 +293,48 @@ export function DesignCanvas({
         <WithStills source={source} tailwindUrl={tailwindUrl}>
           <CanvasAskContext value={asks && ((ask, how) => asks(ask, undefined, how))}>
             <CanvasMateContext value={mate}>
-              <div className="relative flex size-full min-h-0 min-w-0 bg-background" ref={root}>
-                <CanvasStage
-                  onBuild={uses ? onBuild : undefined}
-                  beside={beside}
-                  pageTool={pageTool}
-                  share={share}
-                  sign={sign}
-                  past={past}
-                  inspector={inspector}
-                  mate={mate}
-                  onAsk={asks}
-                  onBack={onBack}
-                  onStopHand={stops}
-                  room={room}
-                  look={look}
-                  onOpen={onOpen}
-                  agent={agent}
-                  hostActs={hostActs}
-                  source={source}
-                  starting={starting}
-                  tailwindUrl={tailwindUrl}
-                  viewed={session !== undefined}
-                  onStands={onStands}
-                />
-                <Player
-                  ask={
-                    asks && mate !== undefined
-                      ? {
-                          mate,
-                          about: (file, title) =>
-                            asks(undefined, {
-                              design: source.path,
-                              at: [{ kind: "screen", file, title }],
-                            }),
-                        }
-                      : undefined
-                  }
-                />
-                <hand.Pickers />
-              </div>
+              <RoomPeopleContext value={people}>
+                <div className="relative flex size-full min-h-0 min-w-0 bg-background" ref={root}>
+                  <CanvasStage
+                    onBuild={uses ? onBuild : undefined}
+                    beside={beside}
+                    pageTool={pageTool}
+                    share={share}
+                    sign={sign}
+                    past={past}
+                    inspector={inspector}
+                    mate={mate}
+                    onAsk={asks}
+                    onBack={onBack}
+                    onStopHand={stops}
+                    room={room}
+                    look={look}
+                    onOpen={onOpen}
+                    agent={agent}
+                    hostActs={hostActs}
+                    source={source}
+                    starting={starting}
+                    tailwindUrl={tailwindUrl}
+                    viewed={session !== undefined}
+                    onStands={onStands}
+                  />
+                  <Player
+                    ask={
+                      asks && mate !== undefined
+                        ? {
+                            mate,
+                            about: (file, title) =>
+                              asks(undefined, {
+                                design: source.path,
+                                at: [{ kind: "screen", file, title }],
+                              }),
+                          }
+                        : undefined
+                    }
+                  />
+                  <hand.Pickers />
+                </div>
+              </RoomPeopleContext>
             </CanvasMateContext>
           </CanvasAskContext>
         </WithStills>
@@ -905,7 +913,7 @@ function CanvasStage({
             {/* Each of the left card's pages has its own press: it opens that page, and closes it
                 again. No press ever opens another page than the one it names. */}
             {open
-              ? COLUMN_PAGES.map((each) => {
+              ? columnPagesOf(sourceState).map((each) => {
                   const shown =
                     each.page === "history" ? historyShown : listShown && columnPage === each.page;
                   const press = () => {
@@ -1127,6 +1135,13 @@ const COLUMN_PAGES = [
 ] as const;
 
 /**
+ * The pages a design offers as it stands: drawn as the project saved it while its Mate is away, it
+ * has no history to read (the Mate reads it), so no press opens one.
+ */
+const columnPagesOf = (state: DesignSource["state"]) =>
+  state === "saved" ? COLUMN_PAGES.filter((each) => each.page !== "history") : COLUMN_PAGES;
+
+/**
  * What the corner bar has no room for on a narrow canvas, behind one press and named in full: the
  * left card's other pages, forward in the person's own changes, and the zoom where its number has
  * no room beside who is at work (`useZoomBehind`). Undo and Stop never go behind it.
@@ -1139,13 +1154,14 @@ function BarMore({
   readonly zoom: boolean;
 }) {
   const mayEdit = useDesignSession((s) => s.mayEdit);
+  const state = useDesignSession((s) => s.sourceState);
   return (
     <Menu>
       <MenuTrigger render={<Button aria-label="More" size="icon-sm" variant="ghost" />}>
         <EllipsisIcon aria-hidden />
       </MenuTrigger>
       <MenuPopup align="start" side="bottom">
-        {COLUMN_PAGES.map((each) =>
+        {columnPagesOf(state).map((each) =>
           each.page === "layers" ? null : (
             <MenuItem key={each.page} onClick={() => onPage(each.page)}>
               <each.Icon aria-hidden />
@@ -1349,6 +1365,24 @@ function DesignName() {
  */
 function LookingLine({ look }: { readonly look: DesignCanvasProps["look"] }) {
   const mayEdit = useDesignSession((s) => s.mayEdit);
+  const editAsked = useDesignSession((s) => s.editAsked);
+  const press = useRef<HTMLButtonElement>(null);
+  // A double press to change what one may only look at: the way to edit lights up, no words.
+  const seen = useRef(editAsked);
+  useEffect(() => {
+    if (editAsked === seen.current) return;
+    seen.current = editAsked;
+    press.current?.animate(
+      [
+        {
+          boxShadow: "0 0 0 0 var(--color-info)",
+          backgroundColor: "color-mix(in oklab, var(--color-info) 18%, transparent)",
+        },
+        { boxShadow: "0 0 0 6px transparent", backgroundColor: "transparent" },
+      ],
+      { duration: 700, easing: "ease-out" },
+    );
+  }, [editAsked]);
   if (mayEdit) return null;
   const looking = look ?? { words: "View only", press: null };
   return (
@@ -1359,9 +1393,20 @@ function LookingLine({ look }: { readonly look: DesignCanvasProps["look"] }) {
           {looking.words}
         </Text>
       </span>
-      {looking.press ? (
+      {looking.press?.wakes ? (
+        <Button
+          aria-busy={looking.press.busy || undefined}
+          disabled={looking.press.busy}
+          onClick={looking.press.onPress}
+          size="xs"
+          variant="ghost"
+        >
+          {looking.press.busy ? <Spinner aria-hidden /> : null}
+          {looking.press.label}
+        </Button>
+      ) : looking.press ? (
         <Tip label={looking.press.does ?? looking.press.label} side="bottom">
-          <Button onClick={looking.press.onPress} size="xs" variant="ghost">
+          <Button onClick={looking.press.onPress} ref={press} size="xs" variant="ghost">
             {looking.press.label}
             <ChevronRightIcon aria-hidden />
           </Button>

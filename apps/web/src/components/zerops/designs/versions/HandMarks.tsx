@@ -9,6 +9,7 @@ import { readMateFace } from "@t3tools/shared/mateFaces";
 import type { Box } from "@t3tools/shared/design/model";
 import {
   memo,
+  use,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -57,8 +58,8 @@ import type { DesignRoom, RoomPerson, RoomPoint } from "~/zerops/designs/designR
 import {
   RoomFaces,
   RoomMarks,
+  RoomPeopleContext,
   useFollowPerson,
-  useRoomPeople,
   useSayHere,
   useWordsKept,
   type HandRests,
@@ -127,7 +128,7 @@ export const HandMarks = memo(function HandMarks({
     [rests],
   );
   useSayHere(room, stage, hands, rests, restsChanged);
-  const people = useRoomPeople(room);
+  const people = use(RoomPeopleContext);
   // Who is writing this moment: a call that names their screen runs, or their screen just changed.
   const writingNow = (hand: PlacedHand) =>
     hand.writing || (recent.has(hand.screen) && store.getState().writerOf(hand.screen) === hand.id);

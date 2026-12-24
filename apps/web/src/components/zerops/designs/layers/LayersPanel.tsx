@@ -6,7 +6,7 @@
  * showing where they would land.
  */
 import { CopyPlusIcon, ListFilterIcon, SearchIcon } from "lucide-react";
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, use, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useStore } from "zustand";
 
@@ -37,6 +37,8 @@ import { prefersReducedMotion } from "~/lib/reducedMotion";
 
 import { goOut, layersKeyOf } from "../canvas/canvasActs";
 import { focusCanvas } from "../canvas/canvasFocus";
+import { RoomPeopleContext } from "../people/RoomMarks";
+import type { RoomPerson } from "~/zerops/designs/designRoom";
 import { screenBox, useDesignSession, useDesignSessionStore } from "../designSession";
 import { instanceChanges } from "../system/instance.logic";
 import { INDENT } from "./drop";
@@ -435,6 +437,22 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
     return at;
   }, [glow, index, layers]);
 
+  // What the others here hold, by the row that stands for it: their face stands there.
+  const people = use(RoomPeopleContext);
+  const heldKeys = useMemo(() => {
+    const held = new Map<string, RoomPerson>();
+    for (const person of people) {
+      const sel = person.here.sel;
+      if (!sel) continue;
+      const identity = layers.getState().identity(sel.s);
+      for (const node of sel.n) {
+        const shown = rowFor(index, identity, sel.s, node);
+        if (shown !== null) held.set(shown, person);
+      }
+    }
+    return held;
+  }, [index, layers, people]);
+
   // ── Presses ────────────────────────────────────────────────────────────────────────────────
   const anchor = useRef<string | null>(null);
   const select = (row: LayerRow, keys: { readonly shift: boolean; readonly meta: boolean }) => {
@@ -693,6 +711,7 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
     changed: changedOf(row),
     dragged: drag.dragged?.has(row.key) ?? false,
     glow: glowing.get(row.key) ?? null,
+    heldBy: heldKeys.get(row.key) ?? null,
     lit: litKey === row.key && drag.drop === null,
     mayEdit,
     renaming: renaming === row.key,

@@ -9,7 +9,15 @@ import type { Box, NodeId } from "@t3tools/shared/design/model";
 import { readScreen } from "@t3tools/shared/design/tree";
 import { clashWords, names, takenWords } from "./clashLines";
 import { readMateFace } from "@t3tools/shared/mateFaces";
-import { memo, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import {
+  createContext,
+  memo,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 
 import { Button } from "~/components/ui/button";
 import { Text } from "~/components/ui/text";
@@ -56,6 +64,9 @@ const CHIP_ROOM = 180;
 
 /** Where a writer's pointer rests, by hand, as its canvas placed it: what the room hears of it. */
 export type HandRests = Map<string, RoomPoint>;
+
+/** The people in the room, for every part of the canvas that shows them: heard once, by the canvas. */
+export const RoomPeopleContext = createContext<ReadonlyArray<RoomPerson>>([]);
 
 /** The people in the room, as it last said. */
 export function useRoomPeople(room: DesignRoom | undefined): ReadonlyArray<RoomPerson> {
@@ -288,7 +299,37 @@ function useBoxes(screen: string | null, nodes: ReadonlyArray<NodeId>): Readonly
   return boxes;
 }
 
-/** What a person selected, a thin outline in their colour; the text they type, named on it. */
+/** Who holds it, said at an element's top left: their face and name, over the element. */
+function HeldBy({
+  person,
+  words,
+  at,
+}: {
+  readonly person: RoomPerson;
+  readonly words: string;
+  readonly at: { readonly x: number; readonly y: number };
+}) {
+  return (
+    <div
+      className="pointer-events-none absolute top-0 left-0"
+      style={{ ...worldPoint(at.x, at.y), "--person-hue": personHue(person) } as CSSProperties}
+    >
+      <div className="-translate-y-full pb-1">
+        <Toolbar aria-label={words}>
+          <span className="flex items-center gap-1 px-1">
+            <PersonAvatar name={person.name} picture={person.picture} size={16} />
+            <Text variant="meta">{words}</Text>
+          </span>
+        </Toolbar>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * What a person holds: an outline in their colour, the pointer's, never the blue of one's own
+ * choice, and their name on it; the text they type, named on it.
+ */
 const PersonElements = memo(function PersonElements({ person }: { readonly person: RoomPerson }) {
   const place = useDesignSession((s) => {
     const screen = person.here.typing?.s ?? person.here.sel?.s;
@@ -301,12 +342,13 @@ const PersonElements = memo(function PersonElements({ person }: { readonly perso
     person.here.sel ? s.places.get(person.here.sel.s) : undefined,
   );
   const hue = { "--person-hue": personHue(person) } as CSSProperties;
+  const first = selected[0];
   return (
     <>
       {selPlace
         ? selected.map((box, index) => (
             <div
-              className="pointer-events-none absolute top-0 left-0 ring-1 ring-person-to"
+              className="pointer-events-none absolute top-0 left-0 ring-2 ring-person-to"
               key={`sel-${index}`}
               style={{
                 ...worldBox({ ...box, x: selPlace.x + box.x, y: selPlace.y + box.y }),
@@ -316,19 +358,17 @@ const PersonElements = memo(function PersonElements({ person }: { readonly perso
           ))
         : null}
       {place && typed[0] ? (
-        <div
-          className="pointer-events-none absolute top-0 left-0"
-          style={{ ...worldPoint(place.x + typed[0].x, place.y + typed[0].y), ...hue }}
-        >
-          <div className="-translate-y-full pb-1">
-            <Toolbar aria-label={`${person.name} is typing here`}>
-              <span className="flex items-center gap-1 px-1">
-                <PersonAvatar name={person.name} picture={person.picture} size={16} />
-                <Text variant="meta">{person.name} is typing here</Text>
-              </span>
-            </Toolbar>
-          </div>
-        </div>
+        <HeldBy
+          at={{ x: place.x + typed[0].x, y: place.y + typed[0].y }}
+          person={person}
+          words={`${person.name} is typing here`}
+        />
+      ) : selPlace && first ? (
+        <HeldBy
+          at={{ x: selPlace.x + first.x, y: selPlace.y + first.y }}
+          person={person}
+          words={person.name}
+        />
       ) : null}
     </>
   );

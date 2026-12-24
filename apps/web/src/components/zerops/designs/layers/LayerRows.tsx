@@ -21,6 +21,9 @@ import { PictureFrame } from "~/components/ui/picture-frame";
 import { Text } from "~/components/ui/text";
 import { TooltipWhole } from "~/components/ui/tooltip";
 
+import { PersonAvatar } from "~/components/zerops/primitives/PersonAvatar";
+import type { RoomPerson } from "~/zerops/designs/designRoom";
+
 import { useDesignSession } from "../designSession";
 import { INDENT } from "./drop";
 import { KindMark } from "./KindMark";
@@ -45,6 +48,8 @@ interface RowProps {
   readonly lit: boolean;
   /** The tint of a hand that just wrote here. */
   readonly glow: string | null;
+  /** Somebody else here holds it: their face stands at its row. */
+  readonly heldBy: RoomPerson | null;
   readonly renaming: boolean;
   /** Dragged rows would land in this one. */
   readonly taking: boolean;
@@ -219,6 +224,7 @@ export const ElementRow = memo(function ElementRow(props: RowProps) {
       {renaming ? null : (
         // Under a finger Lock and Hide stand a whole target apart.
         <span className="flex shrink-0 items-center text-icon-muted pointer-coarse:gap-6">
+          <HeldBy person={props.heldBy} />
           {props.changed ? (
             <span className="mx-1 flex text-component">
               <Dot aria-label="Changed here" size="sm" tone="current" />
@@ -264,6 +270,16 @@ export const ElementRow = memo(function ElementRow(props: RowProps) {
     </div>
   );
 }, sameRow);
+
+/** Somebody else here holds the row's element (or one inside a closed row): their face. */
+function HeldBy({ person }: { readonly person: RoomPerson | null }) {
+  if (person === null) return null;
+  return (
+    <span aria-label={`${person.name} has it`} className="mx-1 flex shrink-0" role="img">
+      <PersonAvatar name={person.name} picture={person.picture} size={16} />
+    </span>
+  );
+}
 
 /**
  * A row's name: its words, the end fading where they are cut. Under the pointer it is also the
@@ -419,6 +435,7 @@ export const ScreenRow = memo(function ScreenRow(props: RowProps & { readonly pi
           </span>
         )}
       </span>
+      <HeldBy person={props.heldBy} />
     </div>
   );
 }, sameRow);
