@@ -1663,6 +1663,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       });
       // Edits made while it was sent belong to the next save.
       leaveHands(drawnHere);
+      // Steps of this Mate's own that wait (behind another's unsaved step) are in no save yet.
+      if (put.mine.length > ready.length)
+        return { _tag: "settled", saved: { _tag: "saving" } } as const;
       return {
         _tag: "settled",
         saved: lastDrawn(yield* savesOf(sha, name, 20)),
