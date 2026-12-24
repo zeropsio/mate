@@ -542,12 +542,17 @@ export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
           : setsOf(tree, use).find((each) => each.attributes.get("name") === named);
       const hidden = set?.attributes.has("hidden") ?? isHidden(node);
       const dim = faint || hidden || node.layer.undrawn;
+      // Words this use gives it, by its prop (`{title}`) or in its set, name its row as they show.
+      const prop = /^\{([\w-]+)\}$/u.exec(node.text?.trim() ?? "")?.[1];
+      const given =
+        (prop === undefined ? undefined : use?.attributes.get(prop)) ??
+        (set?.text?.trim() || undefined);
       push({
         key,
         screen: listed.file,
         node: inner,
         depth,
-        label: input.shown(node) ?? node.label,
+        label: given ?? input.shown(node) ?? node.label,
         written: node.label,
         words: null,
         changed: false,
