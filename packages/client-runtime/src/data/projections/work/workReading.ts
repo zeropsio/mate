@@ -48,8 +48,12 @@ function workChangeOf(own: number, sources: WorkSources): WorkChange | undefined
           ...navigation,
           mergedAt: detail?.mergedAt,
           ...(detail?.task === undefined ? {} : { task: detail.task }),
-          authorUserId:
-            detail?.updatedAt === navigation.updatedAt ? detail.authorUserId : undefined,
+          ...(detail?.updatedAt === navigation.updatedAt
+            ? {
+                authorUserId: detail.authorUserId,
+                repos: judgedRepos(navigation.repos, detail.repos),
+              }
+            : { authorUserId: undefined }),
         }
       : // A merged change keeps its card, in its task's chapter where a task links it: it goes out
         // with the release. A closed one keeps it as its ended row, task or none: dropped, or
@@ -76,6 +80,19 @@ function workChangeOf(own: number, sources: WorkSources): WorkChange | undefined
     ...(named === undefined ? {} : { named }),
     nextRelease: sources.nextRelease,
   };
+}
+
+/** Navigation's repositories of a change, each with how it merges there as its detail record judges it. */
+function judgedRepos(
+  listed: HqNavigationChange["repos"],
+  judged: HqChange["repos"],
+): ReadonlyArray<
+  HqNavigationChange["repos"][number] & Pick<HqChange["repos"][number], "mergeability">
+> {
+  return listed.map((entry) => ({
+    ...entry,
+    mergeability: judged.find(({ repo }) => repo === entry.repo)?.mergeability ?? "unknown",
+  }));
 }
 
 /**

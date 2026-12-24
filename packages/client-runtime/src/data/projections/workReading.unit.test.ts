@@ -101,6 +101,26 @@ it("PJ-CLOSEDTASK: A task's change HQ closed stays in its Mate's reading, droppe
   ]);
 });
 
+// witness: packages/client-runtime/src/data/projections/work/workReading.ts | repos: judgedRepos(navigation.repos, detail.repos) → repos: navigation.repos
+it("PJ-JUDGED: A change navigation lists says how it merges into each repository as its detail record at the same moment judges it, which navigation never carries; an older record judges nothing of it; breaks: a change main already holds whole waits on its card for a merger for good", () => {
+  const listed = navigationStandingLiteral(5, "Colours", standingLiterals.ready);
+  const detail = changeDetailLiteral(listed);
+  const judged = {
+    ...detail,
+    repos: detail.repos.map((entry) => ({ ...entry, mergeability: "empty" as const })),
+  };
+  const readingOf = (ended: HqChange) =>
+    handedReading({
+      rows: [listed],
+      ended: [ended],
+      mate: { id: "mate", name: "Opal", tint: "violet" },
+    }).changes.flatMap(({ repos }) =>
+      repos.map((entry) => ("mergeability" in entry ? entry.mergeability : undefined)),
+    );
+  expect(readingOf(judged)).toEqual(["empty"]);
+  expect(readingOf({ ...judged, updatedAt: "2020-01-01T00:00:00Z" })).toEqual([undefined]);
+});
+
 // witness: packages/client-runtime/src/data/projections/work/workReading.ts | .filter((change) => isRecipeChange(change) && !isDesignChange(change)) → .filter((change) => isRecipeChange(change))
 it("PJ-SETUPCHANGE: The application's setup change is its open recipe change, never a code Draft that adds a part beside its code, nor a design's own; breaks: a new Mate waits for a design to merge as if it were the setup it starts from", () => {
   const code = navigationStandingLiteral(8, "Filter", standingLiterals.ready);
