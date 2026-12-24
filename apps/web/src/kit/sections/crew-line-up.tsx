@@ -101,7 +101,7 @@ function CrewLineUpSpecimens() {
           </Specimen>
         </SpecimenGrid>
       </SpecimenBlock>
-      <SpecimenBlock note="The crews' popover." title="At 32">
+      <SpecimenBlock note="The crews' card on a phone." title="At 32">
         <SpecimenGrid size="md">
           <Specimen label={specimenLabel({ size: 32 })}>
             <LineUp crew="three" size={32} />

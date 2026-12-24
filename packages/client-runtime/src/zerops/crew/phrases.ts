@@ -1267,7 +1267,6 @@ export const CREW_TASK_WORDS = {
     left === 0 ? `${String(done)} done` : `${String(done)} done, ${String(left)} not added`,
   piecesNext: (more: number) => `${String(more)} more planned`,
   /** The panel's folds. */
-  pieces: "Pieces",
   used: "Used",
 } as const;
 

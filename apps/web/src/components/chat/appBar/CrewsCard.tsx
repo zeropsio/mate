@@ -1,12 +1,8 @@
 /**
- * The Mate's crews under the top bar's faces: what the crew at work is making, read from the top
- * down in the order a person asks. The task and how far it is; what of it waits on the reader; the
- * pieces being made now; then, each on one quiet line, what comes next and who is free. The Mate's
- * other crews follow on a line each; they take turns, so one is at its task at most.
- *
- * A row's words are the work and its mark is who does it: whoever works stands large inside the
- * turning ring, whoever is free is a small pale face. One grid holds the whole card: a column of
- * marks, one edge every word starts on, and what ends a line.
+ * The Mate's crews under the top bar's faces, each from its own side. The crew at its task stands
+ * whole (`CrewAtTask`): its people, what of it waits on the reader and every piece, led by who has
+ * it. A Mate's one crew with no task keeps the same head, with the place a task goes. The Mate's
+ * other crews follow by name, a line each; they take turns, so one is at its task at most.
  */
 import { crewLights, type CrewLineUpReader } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import type { CrewPieceTime } from "@t3tools/client-runtime/zerops/crew/crewPieceTime";
@@ -369,8 +365,8 @@ function AlsoWaits({ crew, waits, onFace }: CrewPartProps) {
 }
 
 /**
- * Who of a crew stands on a row: whoever works, has a piece in hand or asks the reader something. Whom
- * the wait on the reader is about already stands with it, and nobody of either is free. While the
+ * Who of a crew with no task stands on a row all the same: whoever works, has a piece in hand or
+ * asks the reader something. Whom the wait on the reader is about already stands with it. While the
  * crew only gets its copies ready, that is its one line, not a row for each builder.
  */
 function handsOf(
@@ -386,11 +382,7 @@ function handsOf(
       ? run?.still?.moves !== true
       : !said(seat) && (seat.asks || pieceOf(seat) !== undefined),
   );
-  return {
-    atWork,
-    free: crew.seats.filter((seat) => !atWork.includes(seat) && !said(seat)),
-    pieceOf,
-  };
+  return { atWork, pieceOf };
 }
 
 interface CrewPartProps {

@@ -100,8 +100,19 @@ function ReaderSeat({ you }: { readonly you: CrewLineUpReader }) {
   return you.waits === true ? <WaitsOnYou>{avatar}</WaitsOnYou> : avatar;
 }
 
-/** "2 of 5": the meter's figures. */
-const meterWords = (done: number, total: number): string => `${String(done)} of ${String(total)}`;
+/** How far a crew is on its task, wherever its line or its head ends: its meter, or a word before a plan. */
+export function CrewEnd({ end }: { readonly end: CrewOnCard["end"] }) {
+  return end === null ? null : end.kind === "word" ? (
+    <Text className="shrink-0" variant="note">
+      {end.word}
+    </Text>
+  ) : (
+    <PiecesMeter
+      meter={end.meter}
+      words={`${String(end.meter.done)} of ${String(end.meter.total)}`}
+    />
+  );
+}
 
 /**
  * The crew's one line: who does the task, who of them works, and how far its pieces are. A face
@@ -124,10 +135,6 @@ export function CrewLine({
   readonly onFold: (() => void) | null;
 }) {
   const { end } = crew;
-  const meter =
-    end?.kind === "meter" ? (
-      <PiecesMeter meter={end.meter} words={meterWords(end.meter.done, end.meter.total)} />
-    ) : null;
   const reviews = crew.seats.some((seat) => seat.kind === "reader");
   return (
     <div className="@container flex min-h-6 w-full min-w-0 items-center gap-2" data-crew-line="">
@@ -171,15 +178,11 @@ export function CrewLine({
         )}
       </span>
       <span className="min-w-0 flex-1" />
-      {end?.kind === "word" ? (
-        <Text className="shrink-0" variant="note">
-          {end.word}
-        </Text>
-      ) : meter === null ? null : onFold === null ? (
-        meter
+      {end?.kind !== "meter" || onFold === null ? (
+        <CrewEnd end={end} />
       ) : (
         <CrewPiecesFold onFold={onFold} open={open}>
-          {meter}
+          <CrewEnd end={end} />
         </CrewPiecesFold>
       )}
     </div>

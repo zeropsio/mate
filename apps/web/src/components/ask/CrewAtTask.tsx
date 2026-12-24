@@ -21,6 +21,7 @@ import {
   crewLineUpSeats,
 } from "./crewOnCard.logic";
 import {
+  CrewEnd,
   crewHasWords,
   CrewPeople,
   CrewPieceList,
@@ -28,7 +29,6 @@ import {
   CrewTurn,
   CrewWords,
 } from "./CrewWorker";
-import { PiecesMeter } from "./EndedRunRow";
 
 /** A crew's name and its people, with its task between them (`task`), or the place one goes. */
 export function CrewHead({
@@ -61,16 +61,7 @@ export function CrewHead({
           <Text className="min-w-0" render={<h4 />} truncate variant="headline">
             {name}
           </Text>
-          {end?.kind === "meter" ? (
-            <PiecesMeter
-              meter={end.meter}
-              words={`${String(end.meter.done)} of ${String(end.meter.total)}`}
-            />
-          ) : end?.kind === "word" ? (
-            <Text className="shrink-0" variant="note">
-              {end.word}
-            </Text>
-          ) : null}
+          <CrewEnd end={end} />
         </div>
         {task}
       </div>
