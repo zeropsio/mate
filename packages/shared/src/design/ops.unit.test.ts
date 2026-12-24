@@ -438,6 +438,49 @@ describe("structure decided by the order", () => {
     expect(told.lost.map(({ by }) => by)).toEqual([{ seat: "juno", clock: 4 }]);
   });
 
+  // witness: packages/shared/src/design/ops.ts | return by !== undefined && later(step, by) && !standsHere(step.file, id); → return false;
+  it("DSG-OPS-WAITBACK: My step into an element that stands only because another seat's unsaved undo brought it back, earlier than my step, waits for their save; breaks: my card put into the brought-back list is saved as nothing and the save says it holds it", () => {
+    const del = step("juno", 2, {
+      op: "delete",
+      id: ul,
+      was: "<ul>\n    <li>One</li>\n  </ul>",
+      ids: [ul, li],
+      parent: "body",
+      after: card,
+    });
+    const back = step("juno", 3, { op: "undo", of: { seat: "juno", clock: 2 } });
+    const put = step("mira", 4, {
+      op: "insert",
+      id: "s:mira:4:0",
+      parent: ul,
+      after: li,
+      html: "<li>Two</li>",
+    });
+    const saved = new Map([
+      [FILE, { text: pageNow(FILE, start, [del]).text, ids: pageNow(FILE, start, [del]).ids }],
+    ]);
+    const before = designOps({
+      project: saved,
+      holds: new Map([["juno", new Map([[FILE, 2]])]]),
+      known: [del],
+      seat: "mira",
+      mine: [put],
+      theirs: [back],
+    });
+    expect(before.waiting.map(({ clock }) => clock)).toEqual([4]);
+    expect(before.see.get(FILE)!.text).toContain("<li>Two</li>");
+    const after = designOps({
+      project: saved,
+      holds: new Map([["juno", new Map([[FILE, 3]])]]),
+      known: [del, back],
+      seat: "mira",
+      mine: [put],
+      theirs: [],
+    });
+    expect(after.ready.map(({ clock }) => clock)).toEqual([4]);
+    expect(after.save.get(FILE)!.text).toContain("<li>Two</li>");
+  });
+
   // witness: packages/shared/src/design/ops.ts | return recent(PIECES, `${String(head.length)}:${text}`, () => { → return recent(PIECES, text, () => {
   it("DSG-OPS-PIECEINPIECE: An element moved inside the piece that made it is laid once; breaks: the piece stands twice, once inside itself", () => {
     const made = step("juno", 2, {

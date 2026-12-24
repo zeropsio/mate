@@ -1375,15 +1375,53 @@ export function designOps(input: {
       theme: input.theme ?? null,
       ...(input.gone?.get(file) === undefined ? {} : { gone: input.gone.get(file)! }),
     });
-  // A step of mine waits on an element another seat made in a step the project does not hold:
-  // always one earlier in the order, so the earliest waiting step of all can go, and none loops.
+  // A step of mine waits on an element another seat made in a step the project does not hold,
+  // or one that stands only because such a step EARLIER than mine brought it back (an undo of
+  // its deletion): what one waits on is always earlier in the order, so the earliest waiting step
+  // of all can go, and none loops. One brought back later than mine is the fold's business.
+  const all = new Map(
+    [...input.known, ...mine, ...input.theirs].map((step) => [stepKey(step), step]),
+  );
+  const back = new Map<Id, Stamp>();
+  for (const step of theirs) {
+    if (step.seat === input.seat) continue;
+    for (const op of step.ops) {
+      const ids =
+        op.op === "restore"
+          ? [op.id, ...op.ids]
+          : op.op === "undo"
+            ? (all.get(stepKey(op.of))?.ops ?? []).flatMap((one) =>
+                one.op === "delete" ? [one.id, ...one.ids] : [],
+              )
+            : [];
+      for (const id of ids) {
+        const known = back.get(id);
+        if (known === undefined || later(known, step)) back.set(id, step);
+      }
+    }
+  }
+  const standingHere = new Map<string, ReadonlySet<Id>>();
+  const standsHere = (file: string, id: Id) => {
+    let ids = standingHere.get(file);
+    if (ids === undefined) {
+      const alone = fold(file, [...input.known, ...mine]).file;
+      ids = new Set(alone === null ? [] : ["body", ...alone.ids.values()]);
+      standingHere.set(file, ids);
+    }
+    return ids.has(id);
+  };
+  const needsTheirs = (step: OpStep, id: Id) => {
+    if (unsaved.has(stepKey(stampOf(id)))) return true;
+    const by = back.get(id);
+    return by !== undefined && later(step, by) && !standsHere(step.file, id);
+  };
   const ready: Array<OpStep> = [];
   const waiting: Array<OpStep> = [];
   const behind = new Set<string>();
   for (const step of mine) {
     const waits =
       behind.has(step.file) ||
-      step.ops.some((op) => needsOf(op).some((id) => unsaved.has(stepKey(stampOf(id)))));
+      step.ops.some((op) => needsOf(op).some((id) => needsTheirs(step, id)));
     if (waits) {
       behind.add(step.file);
       waiting.push(step);
