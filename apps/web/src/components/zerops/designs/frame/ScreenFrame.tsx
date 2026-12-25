@@ -396,7 +396,11 @@ export const ScreenFrame = memo(function ScreenFrame({
         typingListeners.add(listener);
         return () => typingListeners.delete(listener);
       },
-      namesNow: (version, nodes) => toNow(version, nodes),
+      drawn: (version, node) => {
+        const text = versions.current.get(version);
+        const named = rename(nowText(), text, [node]).get(node);
+        return text === undefined || named === undefined ? null : { text, node: named };
+      },
       still,
     };
     const session = store.getState();

@@ -467,14 +467,14 @@ function Field({ editing }: { readonly editing: EditingText }) {
         return;
       }
       if (settled.current) return;
-      // Names its inline elements had in the page the writing began on, as today's text names them.
+      // The field's own elements, by the names they have in the page the writing began on.
       if (names.current === null && !first.includes("/")) {
         const parsed = holdingOf(message.html, null);
-        names.current = port.namesNow(
-          message.laid,
-          [...parsed.querySelectorAll("[data-node]")].map((each) =>
-            each.getAttribute("data-node")!,
-          ),
+        names.current = new Map(
+          [...parsed.querySelectorAll("[data-node]")].map((each) => {
+            const name = each.getAttribute("data-node")!;
+            return [name, name] as const;
+          }),
         );
       }
       const element = holdingOf(message.html, names.current);
@@ -488,14 +488,20 @@ function Field({ editing }: { readonly editing: EditingText }) {
       }
       if (laid.current === null) {
         const now = store.getState();
-        const text = now.files.get(screen)?.text;
-        const tree = now.tree(screen);
-        if (text === undefined || !tree) return;
-        const named = innerElement(now, screen, first) ? null : componentFieldOf(text, tree, first);
+        const today = now.files.get(screen)?.text;
+        if (today === undefined) return;
+        const typing = now.editingText?.id === editing.id ? now.editingText.node : first;
+        // Laid from the page the frame had drawn, which the words it says come from: on a newer one
+        // the words another person just put into the line would read as taken out by this person.
+        const drawn = port.drawn(message.laid, typing);
+        const { text, node: at } = drawn ?? { text: today, node: typing };
+        const named = innerElement(now, screen, first)
+          ? null
+          : componentFieldOf(text, readScreen(text), at);
         laid.current = {
           words: typedOf(element),
           text,
-          node: first,
+          node: at,
           named: (inline) => inline,
           field: named && { template: named.template, name: named.name },
         };

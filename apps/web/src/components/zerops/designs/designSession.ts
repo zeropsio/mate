@@ -422,8 +422,14 @@ export interface FramePort {
   readonly typing: (
     listener: (message: Extract<FromFrame, { readonly kind: "typed" | "key" }>) => void,
   ) => () => void;
-  /** Names of the page `version` as the canvas names them today; a gone element has none. */
-  readonly namesNow: (version: number, nodes: ReadonlyArray<NodeId>) => ReadonlyMap<NodeId, NodeId>;
+  /**
+   * The page the frame had drawn as it said `version`, with an element of today's page as that
+   * one names it; null where that page is not held any more or the element was not in it.
+   */
+  readonly drawn: (
+    version: number,
+    node: NodeId,
+  ) => { readonly text: string; readonly node: NodeId } | null;
   /**
    * A picture the page draws of itself, `width` px wide (`FromFrame.still`), of the newest text
    * the frame was sent; null where the browser cannot draw a page so, the page did not draw in
