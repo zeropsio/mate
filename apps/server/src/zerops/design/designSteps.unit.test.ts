@@ -190,11 +190,11 @@ describe("a design's steps and saves, as ops on element ids", () => {
         },
       },
     ];
-    const at = (theirs: typeof insert) =>
+    const at = (theirs: typeof insert, own: typeof mine = mine) =>
       putTogether({
         seat: "juno",
         project: new Map([[HOME, { text, ids }]]),
-        mine,
+        mine: own,
         theirs,
         log: [],
         now: 2_000,
@@ -205,10 +205,11 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.strictEqual(waits.ready.length, 0);
     assert.strictEqual(waits.save.get(HOME)!.text, text);
     assert.match(waits.see.get(HOME)!.text, /class="card red">two/u);
-    const undone = at([
-      ...insert,
-      ...heard(43, [{ op: "undo", of: { seat: "jade.b", clock: 41 } }]),
-    ]);
+    // Taken back where nobody here changed it since (a change since would keep it: DG-THINGSTAYS).
+    const undone = at(
+      [...insert, ...heard(43, [{ op: "undo", of: { seat: "jade.b", clock: 41 } }])],
+      [],
+    );
     assert.notMatch(undone.see.get(HOME)!.text, /two/u);
   });
   // witness: apps/server/src/zerops/design/designSteps.ts | for (const op of step.ops) { → for (const op of step.ops.slice(0, 1)) {
@@ -894,5 +895,77 @@ describe("a design's steps and saves, as ops on element ids", () => {
     const gone = fileNow(file, null, [made, undo, drawn, backed]);
     assert.isNull(gone.file);
     assert.isFalse(gone.lost.some(({ step }) => step === undo));
+  });
+  // witness: packages/shared/src/design/ops.ts |           !cancelled(one.step, one.at), →           true,
+  it("DG-THINGSTAYS: Things a person drew and took back stand, all that one step drew, while a later step of another seat changes one of them, and the undo is lost to its maker by that step; once that step is taken back they go; a person's deletion still stands against a later change; breaks: Ben's undo of his boxes taken before his Mate heard Ana retitle one removes both with her words, and nobody is told", () => {
+    const file = HOME;
+    const start = page();
+    const project = { text: start, ids: idsOf(start, K1) };
+    const drew: OpStep = {
+      seat: "mira.ben",
+      clock: 320,
+      file,
+      ops: [
+        { op: "insert", id: "s:mira.ben:320:0", parent: "body", after: null, html: "<p>Fig</p>" },
+        {
+          op: "insert",
+          id: "s:mira.ben:320:1",
+          parent: "body",
+          after: "s:mira.ben:320:0",
+          html: "<p>Pot</p>",
+        },
+      ],
+    };
+    const undo: OpStep = {
+      seat: "mira.ben",
+      clock: 331,
+      file,
+      ops: [{ op: "undo", of: { seat: "mira.ben", clock: 320 } }],
+    };
+    const words: OpStep = {
+      seat: "juno.ana",
+      clock: 325,
+      file,
+      ops: [{ op: "text", id: "s:mira.ben:320:0", to: "Figs by Ana", from: "Fig" }],
+    };
+    const back: OpStep = {
+      seat: "juno.ana",
+      clock: 340,
+      file,
+      ops: [{ op: "undo", of: { seat: "juno.ana", clock: 325 } }],
+    };
+    for (const steps of [
+      [drew, words, undo],
+      [undo, words, drew],
+      [words, drew, undo],
+    ]) {
+      const now = fileNow(file, project, steps);
+      assert.include(now.file?.text ?? "", "<p>Figs by Ana</p>");
+      assert.include(now.file?.text ?? "", "<p>Pot</p>");
+      assert.deepStrictEqual(
+        now.lost.filter(({ step }) => step === undo),
+        [{ step: undo, op: undo.ops[0]!, by: { seat: "juno.ana", clock: 325 } }],
+      );
+    }
+    const gone = fileNow(file, project, [drew, words, undo, back]);
+    assert.notInclude(gone.file?.text ?? "", "Fig");
+    assert.notInclude(gone.file?.text ?? "", "Pot");
+    assert.isFalse(gone.lost.some(({ step }) => step === undo));
+    const deleted: OpStep = {
+      seat: "mira.ben",
+      clock: 331,
+      file,
+      ops: [
+        {
+          op: "delete",
+          id: "s:mira.ben:320:0",
+          was: "<p>Fig</p>",
+          ids: ["s:mira.ben:320:0"],
+          parent: "body",
+          after: null,
+        },
+      ],
+    };
+    assert.notInclude(fileNow(file, project, [drew, words, deleted]).file?.text ?? "", "Fig");
   });
 });

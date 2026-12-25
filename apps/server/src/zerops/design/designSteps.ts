@@ -540,7 +540,20 @@ export const lostName = (
   steps: ReadonlyArray<OpStep>,
   now: IdText | null,
 ): ThingName | null => {
-  const id = "id" in op && typeof op.id === "string" ? op.id : null;
+  // An undo that did not stand names the first thing its step put in (a page's has none).
+  const undone =
+    op.op === "undo"
+      ? steps
+          .find(
+            (step) =>
+              step.seat === op.of.seat &&
+              step.clock === op.of.clock &&
+              step.file === mine.step.file,
+          )
+          ?.ops.find((each) => each.op === "insert")
+      : undefined;
+  const id =
+    "id" in op && typeof op.id === "string" ? op.id : undone?.op === "insert" ? undone.id : null;
   if (id === null) return null;
   const took =
     by === undefined

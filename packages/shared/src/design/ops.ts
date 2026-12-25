@@ -1571,6 +1571,8 @@ function cancelledOf(steps: ReadonlyArray<OpStep>): {
   readonly cancelled: (step: Stamp, at: number) => boolean;
   /** The undo that took a step back, newest first. */
   readonly takenBy: ReadonlyMap<string, Stamp>;
+  /** A step whose things its undo does not take back, by the step of another that holds them. */
+  readonly held: ReadonlyMap<string, Stamp>;
 } {
   const taken = new Map<string, ReadonlySet<number> | null>();
   const takenBy = new Map<string, Stamp>();
@@ -1595,7 +1597,83 @@ function cancelledOf(steps: ReadonlyArray<OpStep>): {
             : new Set([...before].filter((one) => keep.has(one))),
       );
     });
-  return { cancelled, takenBy };
+  return { cancelled, takenBy, held: heldOf(steps, taken, cancelled) };
+}
+
+/**
+ * A thing taken back by its maker stands while a later step of another seat that stands changes
+ * it or puts something in it (SAVES-OPS §3), as a page does (`fileNow`): the taken-back step's
+ * puttings in are kept, all of them (one act), and the step that holds them is named. Decided
+ * from the newest back, so a holder that is itself held is known first; once the holder is taken
+ * back, the things go.
+ */
+function heldOf(
+  steps: ReadonlyArray<OpStep>,
+  taken: Map<string, ReadonlySet<number> | null>,
+  cancelled: (step: Stamp, at: number) => boolean,
+): ReadonlyMap<string, Stamp> {
+  const held = new Map<string, Stamp>();
+  const putting = (step: OpStep) =>
+    step.ops.flatMap((op, at) => (op.op === "insert" && cancelled(step, at) ? [at] : []));
+  const taking = steps.filter((step) => taken.has(stepKey(step)) && putting(step).length > 0);
+  if (taking.length === 0) return held;
+  const keys = new Set(taking.map(stepKey));
+  const oldest = taking.reduce((one, other) => (later(one, other) ? other : one));
+  // `s:<seat>:<clock>:<n>`: the step that made it, as `stepKey` names it.
+  const makerOf = (id: Id) => (id.startsWith("s:") ? id.slice(2, id.lastIndexOf(":")) : null);
+  // Where each thing was last put or moved in: what is in a thing, at any depth.
+  const parentOf = new Map<Id, { readonly parent: Id; readonly stamp: Stamp }>();
+  for (const step of steps)
+    for (const op of step.ops)
+      if (
+        (op.op === "insert" || op.op === "move" || op.op === "restore") &&
+        !later(parentOf.get(op.id)?.stamp ?? NEVER, step)
+      )
+        parentOf.set(op.id, { parent: op.parent, stamp: step });
+  // The later ops on what a taken-back step made, by that step: on it, or on something in it.
+  const on = new Map<string, Array<{ readonly step: OpStep; readonly at: number }>>();
+  for (const step of steps) {
+    if (!later(step, oldest)) continue;
+    const own = stepKey(step);
+    step.ops.forEach((op, at) => {
+      if (op.op === "undo" || op.op === "delete") return;
+      const makers = new Set<string>();
+      for (const first of [
+        "id" in op && typeof op.id === "string" ? op.id : null,
+        "parent" in op && typeof op.parent === "string" ? op.parent : null,
+      ])
+        for (
+          let id: Id | undefined | null = first, depth = 0;
+          id != null && depth < 64;
+          id = parentOf.get(id)?.parent, depth++
+        ) {
+          const key = makerOf(id);
+          if (key !== null && key !== own && keys.has(key)) makers.add(key);
+        }
+      for (const key of makers) {
+        const list = on.get(key) ?? [];
+        list.push({ step, at });
+        on.set(key, list);
+      }
+    });
+  }
+  for (const step of taking.toSorted((a, b) => (later(a, b) ? -1 : later(b, a) ? 1 : 0))) {
+    const key = stepKey(step);
+    const by = on
+      .get(key)
+      ?.find(
+        (one) =>
+          one.step.seat !== step.seat &&
+          one.step.file === step.file &&
+          later(one.step, step) &&
+          !cancelled(one.step, one.at),
+      );
+    if (by === undefined) continue;
+    const kept = taken.get(key);
+    taken.set(key, new Set([...(kept ?? []), ...putting(step)]));
+    held.set(key, { seat: by.step.seat, clock: by.step.clock });
+  }
+  return held;
 }
 
 /** One op where it stands in the order, and whether it stands at all. */
@@ -1609,6 +1687,8 @@ interface Placed {
   readonly undoneBy?: Stamp;
   /** An undo that is itself not taken back. */
   readonly stands?: true;
+  /** An undo whose things stand for another's later change of them: by that step (`heldOf`). */
+  readonly heldBy?: Stamp;
 }
 const beforeIn = (a: Said, b: Said) =>
   later(b.stamp, a.stamp) || (!later(a.stamp, b.stamp) && a.at < b.at);
@@ -1653,7 +1733,7 @@ const once = (steps: ReadonlyArray<OpStep>) => {
 /** The ops of one file's steps in the order, each with whether it stands. */
 function placedOf(file: string, steps: ReadonlyArray<OpStep>): ReadonlyArray<Placed> {
   const all = once(steps);
-  const { cancelled, takenBy } = cancelledOf(all);
+  const { cancelled, takenBy, held } = cancelledOf(all);
   return all
     .filter((step) => step.file === file)
     .flatMap((step) =>
@@ -1662,6 +1742,13 @@ function placedOf(file: string, steps: ReadonlyArray<OpStep>): ReadonlyArray<Pla
         const live = op.op !== "undo" && !cancelled(stamp, at);
         const undoneBy = live ? undefined : takenBy.get(stepKey(stamp));
         const stands = op.op === "undo" && !cancelled(stamp, at);
+        // The undo that took its step back, where another's change holds that step's things.
+        const of = op.op === "undo" && stands ? stepKey(op.of) : null;
+        const by = of === null ? undefined : held.get(of);
+        const heldBy =
+          by !== undefined && stepKey(takenBy.get(of!) ?? NEVER) === stepKey(stamp)
+            ? by
+            : undefined;
         return {
           op,
           step,
@@ -1670,6 +1757,7 @@ function placedOf(file: string, steps: ReadonlyArray<OpStep>): ReadonlyArray<Pla
           live,
           ...(undoneBy === undefined ? {} : { undoneBy }),
           ...(stands ? { stands: true as const } : {}),
+          ...(heldBy === undefined ? {} : { heldBy }),
         };
       }),
     )
@@ -1976,8 +2064,11 @@ function foldPage(
     return false;
   };
   const deleter = new Map<Id, Placed>();
-  /** Who took away what an op needed: its deleter, or the undo that took back its making. */
-  /** The undo that stands of the step whose id made it, that step among these or saved already. */
+  /**
+   * Who took away what an op needed: its deleter, or the standing undo of the step that made it,
+   * that step among these or saved already. Another's change keeps a thing its maker took back
+   * (`heldOf`), so the undo is only ever the taker of the maker's own changes: no loss.
+   */
   const undoOfMaking = (missing: Id): Stamp | undefined => {
     const made = /^s:(.+):(\d+):\d+$/u.exec(missing);
     if (made === null) return undefined;
@@ -2808,7 +2899,12 @@ export function knownFor(
           for (const id of namedBy(one)) named.add(id);
   return known.flatMap((step) => {
     if (whole.has(stepKey(step)) || madeBack.has(step.file)) return [step];
-    const ops = step.ops.filter((op) => !VALUES.has(op.op) || ("id" in op && named.has(op.id)));
+    // A look on what a taken-back step made (inside a box, too) is read: a change there holds it.
+    const ops = step.ops.filter(
+      (op) =>
+        !VALUES.has(op.op) ||
+        ("id" in op && (named.has(op.id) || whole.has(stepKey(stampOf(op.id))))),
+    );
     return ops.length === step.ops.length ? [step] : ops.length === 0 ? [] : [{ ...step, ops }];
   });
 }
@@ -2896,8 +2992,8 @@ export function designOps(input: {
     const page = ownPage(step);
     return page != null && (id === "body" || [...page.ids.values()].includes(id));
   };
-  // An element whose making step its maker took back, unsaved: it stands nowhere, so what needs
-  // it is lost and told now, never waited for (SAVES-OPS §3 "Waiting").
+  // An element whose making step its maker took back, unsaved, that no change of another keeps
+  // (`heldOf`): it stands nowhere, so a deletion of it never waits (SAVES-OPS §3 "Waiting").
   const { cancelled } = cancelledOf([...all.values()]);
   const takenBack = (id: Id) => {
     const made = all.get(stepKey(stampOf(id)));
@@ -3085,12 +3181,9 @@ export function undoOf(
   const placed = placedOf(step.file, now.steps);
   const after = placed.filter((one) => one.live && later(one.stamp, stamp));
   const madeHere = (id: Id) => stepKey(stampOf(id)) === stepKey(stamp);
-  /** Who took it away: its deleter, or the undo that took back its making (as the fold says). */
+  /** Who took it away: its deleter. */
   const deletedBy = (id: Id) =>
-    after.findLast(({ op }) => op.op === "delete" && (op.id === id || op.ids.includes(id)))
-      ?.stamp ??
-    placed.findLast((one) => one.op.op === "insert" && stepKey(one.stamp) === stepKey(stampOf(id)))
-      ?.undoneBy;
+    after.findLast(({ op }) => op.op === "delete" && (op.id === id || op.ids.includes(id)))?.stamp;
   const by = (one: Placed | Stamp | undefined) => {
     const at = one === undefined ? undefined : "stamp" in one ? one.stamp : one;
     return at === undefined ? {} : { by: { seat: at.seat, clock: at.clock } };
@@ -3395,6 +3488,14 @@ export function fileNow(
           : { by: { seat: standing.stamp.seat, clock: standing.stamp.clock } }),
       });
   }
+  // An undo whose things another's later change keeps: told to its maker, by that change.
+  for (const one of placed)
+    if (one.heldBy !== undefined)
+      lost.push({
+        step: one.step,
+        op: one.op,
+        by: { seat: one.heldBy.seat, clock: one.heldBy.clock },
+      });
   let base: IdText | null = null;
   let from: Placed | undefined;
   if (standing === "before")

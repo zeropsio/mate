@@ -544,7 +544,7 @@ describe("structure decided by the order", () => {
   });
 
   // witness: packages/shared/src/design/ops.ts |     deleter.get(missing)?.stamp ?? undoOfMaking(missing); →     deleter.get(missing)?.stamp;
-  it("DSG-OPS-LOSTBY: A change lost because its element's making was taken back names the undo that took it back, as a deletion names its deleter; breaks: Ben is told his words were not kept without who took the card away", () => {
+  it("DSG-OPS-OWNTAKEN: A change of the maker's own on a thing their own undo took back is no loss and nothing is told, though the thing goes; breaks: Ben, whose ⌘Z took back his card past a change of his own that could not be taken back, is told his words found no place", () => {
     const made = step("juno", 2, {
       op: "insert",
       id: "s:juno:2:0",
@@ -552,18 +552,11 @@ describe("structure decided by the order", () => {
       after: null,
       html: "<div>Card</div>",
     });
-    const words = step("mira", 3, { op: "text", id: "s:juno:2:0", to: "Ben's", from: "Card" });
+    const words = step("juno", 3, { op: "text", id: "s:juno:2:0", to: "Ben's", from: "Card" });
     const back = step("juno", 4, { op: "undo", of: { seat: "juno", clock: 2 } });
-    expect(pageNow(FILE, start, [made, words, back]).lost).toEqual([words.ops[0]]);
-    const told = designOps({
-      project: new Map([[FILE, start]]),
-      holds: new Map(),
-      known: [made, back],
-      seat: "mira",
-      mine: [words],
-      theirs: [],
-    });
-    expect(told.lost.map(({ by }) => by)).toEqual([{ seat: "juno", clock: 4 }]);
+    const now = pageNow(FILE, start, [made, words, back]);
+    expect(now.text).not.toContain("Ben's");
+    expect(now.lost).toEqual([]);
   });
 
   // witness: packages/shared/src/design/ops.ts | return by !== undefined && later(step, by) && !standsHere(step, id); → return false;
@@ -949,59 +942,6 @@ describe("structure decided by the order", () => {
       },
       told: [],
     });
-  });
-
-  // witness: packages/shared/src/design/ops.ts | placed.findLast((one) => one.op.op === "insert" && stepKey(one.stamp) === stepKey(stampOf(id))) → placed.findLast(() => false)
-  it("DSG-OPS-UNDOBY: An undo of a change on something its maker took back names that undo as who took it away; breaks: Ben is told somebody deleted the card Ana took back", () => {
-    const made = step("juno", 1, {
-      op: "insert",
-      id: "s:juno:1:0",
-      parent: "body",
-      after: null,
-      html: "<div>Card</div>",
-    });
-    const back = step("juno", 2, { op: "undo", of: { seat: "juno", clock: 1 } });
-    const fill = step("mira", 3, {
-      op: "style",
-      id: "s:juno:1:0",
-      prop: "background-color",
-      to: "#b39818",
-      from: "#525cbd",
-      add: ["bg-[#b39818]"],
-      drop: ["bg-[#525cbd]"],
-    });
-    const steps = [made, back, fill];
-    expect(undoOf(fill, { steps, ids: pageNow(FILE, start, steps).ids }, 4)).toEqual({
-      refused: [{ step: fill, op: fill.ops[0], by: { seat: "juno", clock: 2 } }],
-      keep: [],
-    });
-  });
-
-  // witness: packages/shared/src/design/ops.ts |     const made = /^s:(.+):(\d+):\d+$/u.exec(missing); →     const made = null;
-  it("DSG-OPS-UNDOBYSAVED: A change on something its maker took back names that undo as who took it away also on a save that already lacks it, its making not among the steps; breaks: Ana is told somebody, not Ben, took away the card she grouped", () => {
-    const made = step("mira", 1, {
-      op: "insert",
-      id: "s:mira:1:0",
-      parent: "body",
-      after: null,
-      html: "<div>Card</div>",
-    });
-    const back = step("mira", 2, { op: "undo", of: { seat: "mira", clock: 1 } });
-    const grouped = step("juno", 3, {
-      op: "move",
-      id: "s:mira:1:0",
-      from: { parent: "body", after: null },
-      parent: "body",
-      after: "c:p0:0",
-    });
-    const saved = pageNow(FILE, start, [made, back]);
-    for (const [from, steps] of [
-      [start, [made, back, grouped]],
-      [saved, [back, grouped]],
-    ] as const) {
-      const { lost } = fileNow(FILE, from, steps);
-      expect(lost).toEqual([{ step: grouped, op: grouped.ops[0], by: { seat: "mira", clock: 2 } }]);
-    }
   });
 
   // witness: packages/shared/src/design/ops.ts | (!("id" in one.op) || typeof one.op.id !== "string" || standing.has(one.op.id)), → true,
@@ -2783,7 +2723,7 @@ it("DSG-OPS-ONEVALUE: Ana and Ben move one box at once: Ana's canvas shows her m
 });
 
 // witness: packages/shared/src/design/ops.ts |     if (unsaved.has(stepKey(stampOf(id)))) return !takenBack(id); →     if (unsaved.has(stepKey(stampOf(id)))) return true;
-it("DSG-OPS-MAKERUNDONE: Ben draws a box, Ana types in it, Ben takes his drawing back, all before his Mate saves: Ana's typing waits no more, it is lost and told, and her save goes at once; breaks: her steps wait on a box that stands nowhere until his steps are dropped 45 s later", () => {
+it("DSG-OPS-MAKERUNDONE: Ben draws a box and takes it back before his Mate saves: Ana's typing in it keeps it standing, and her steps wait for his save as on any box of his; had she deleted it instead, her deletion waits for nothing and her save goes at once; breaks: her deletion of a box that stands nowhere waits until his steps are dropped 45 s later", () => {
   const start = project(page("<p>Come</p>"));
   const box = "s:mira:5:0";
   const draw = step("mira", 5, {
@@ -2796,22 +2736,31 @@ it("DSG-OPS-MAKERUNDONE: Ben draws a box, Ana types in it, Ben takes his drawing
   const typed = step("juno", 6, { op: "runs", id: box, to: ["k6 wa"], from: ["k6"] });
   const after = step("juno", 8, { op: "attr", id: "c:p0:0", name: "title", to: "x", from: null });
   const back = step("mira", 23, { op: "undo", of: { seat: "mira", clock: 5 } });
-  const ask = (theirs: ReadonlyArray<OpStep>) =>
+  const ask = (mine: ReadonlyArray<OpStep>, theirs: ReadonlyArray<OpStep>) =>
     designOps({
       project: new Map([[FILE, start]]),
       holds: new Map(),
       known: [],
       seat: "juno",
-      mine: [typed, after],
+      mine,
       theirs,
     });
-  // While his box stands unsaved, her typing in it waits, and her later step behind it.
-  expect(ask([draw]).waiting.map(({ clock }) => clock)).toEqual([6, 8]);
-  // His drawing taken back: nothing to wait for; her typing is lost and told, the rest saved.
-  const now = ask([draw, back]);
+  // Her typing keeps his box: it shows with her words, and her steps wait for his save.
+  const kept = ask([typed, after], [draw, back]);
+  expect(kept.waiting.map(({ clock }) => clock)).toEqual([6, 8]);
+  expect(kept.see.get(FILE)!.text).toContain("k6 wa");
+  // Her deletion of it instead: it stands nowhere, nothing to wait for, her save goes.
+  const gone = step("juno", 6, {
+    op: "delete",
+    id: box,
+    was: "<div>k6</div>",
+    ids: [box],
+    parent: "body",
+    after: null,
+  });
+  const now = ask([gone, after], [draw, back]);
   expect(now.waiting).toEqual([]);
   expect(now.ready.map(({ clock }) => clock)).toEqual([6, 8]);
-  expect(now.lost.map(({ step: one }) => one.clock)).toContain(6);
   expect(now.save.get(FILE)!.text).toContain('<p title="x">Come</p>');
   expect(now.save.get(FILE)!.text).not.toContain("k6");
 });
