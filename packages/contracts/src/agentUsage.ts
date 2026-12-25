@@ -209,6 +209,12 @@ export const UsageDailyDetail = Schema.Struct({
   nativeCost: Schema.Record(Schema.String, UsageQuantity),
 });
 export type UsageDailyDetail = typeof UsageDailyDetail.Type;
+/** A Zerops project deleted while it stood in a project, and what it was there. */
+export const EndedProject = Schema.Struct({
+  projectId: UsageIdentity,
+  kind: Schema.Literals(["mate", "devstage", "stage", "production"]),
+});
+export type EndedProject = typeof EndedProject.Type;
 export const UsageReport = Schema.Struct({
   query: UsageReportQuery,
   generation: UsageReportGeneration,
@@ -264,6 +270,11 @@ export const UsageReport = Schema.Struct({
   groupsMore: Schema.Boolean,
   detail: Schema.Array(Schema.Union([UsageFact, UsageDailyDetail])).check(Schema.isMaxLength(200)),
   /** HQ reads one detail page and hands out no continuation. */
+  /**
+   * The projects of the query's `appId` Zerops deleted since its start: what each cost stays the
+   * project's. HQ sends them only to a reader who sees costs, where there are any.
+   */
+  ended: Schema.optionalKey(Schema.Array(EndedProject)),
   next: Schema.Null,
 });
 export type UsageReport = typeof UsageReport.Type;

@@ -148,6 +148,23 @@ it("PJ225: A project's spend sums every project HQ places in it, its production,
   });
 });
 
+// witness: packages/client-runtime/src/data/projections/projectSpend.ts |     ...ended.filter( →     ...[].filter(
+it("PJ-ENDED-SPEND: A project's spend sums what a Mate or a Stage deleted there cost, once each; breaks: deleting a Mate takes the money it spent out of the last 30 days", () => {
+  expect(
+    spendPartsOf(
+      [
+        { projectId: "prod", kind: "production" },
+        { projectId: "m1", kind: "mate" },
+      ],
+      [
+        { projectId: "m0", kind: "mate" },
+        { projectId: "s0", kind: "stage" },
+        { projectId: "prod", kind: "production" },
+      ],
+    ),
+  ).toEqual({ production: ["prod"], stages: ["s0"], mates: ["m1", "m0"] });
+});
+
 // witness: packages/client-runtime/src/data/projections/projectSpend.ts | reached: spentUsd >= budgetUsd, → reached: spentUsd > budgetUsd,
 it("PJ226: The month's automated spend is said against its budget with the share of it spent, reached once the spend meets the budget, and alone where none is set; breaks: the Board's meter and Settings say the budget is not spent while HQ starts no task, or a set budget goes unnamed", () => {
   expect({

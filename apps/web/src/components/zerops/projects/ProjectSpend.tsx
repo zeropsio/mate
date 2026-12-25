@@ -64,7 +64,8 @@ interface ProjectSpendInput {
 
 /**
  * The project's spend as the data layer reads it: billing's days of each project HQ places in it,
- * read for that project alone, joined with HQ's tokens, and what each place cost of it
+ * read for that project alone, and of each one deleted there since (HQ's report names them), joined
+ * with HQ's tokens, and what each place cost of it
  * (`placeTotals`). Until HQ names those projects nothing is read or summed: none named yet is no
  * project with no spend. The Cost door and Places read it alike, so both say one figure: the door
  * says `total`, the 30 days' total in money words ("Nothing spent yet" at zero), none until read.
@@ -77,15 +78,6 @@ export function useProjectSpend({ appId }: ProjectSpendInput): {
 } {
   const { registry, loading } = useZeropsRegistry();
   const placed = registry.groups.find((group) => group.groupId === appId)?.projects;
-  const parts = useMemo(
-    () => spendPartsOf(loading ? undefined : (placed ?? NO_PROJECTS)),
-    [loading, placed],
-  );
-  const projectKey = parts === undefined ? undefined : spendProjectIdsOf(parts).join(",");
-  const projectIds = useMemo(
-    () => (projectKey === undefined ? undefined : projectKey.split(",").filter((id) => id !== "")),
-    [projectKey],
-  );
   const orgId = useAccountOrgId();
   const account = useAccountDataOptional();
   const timeZone = useMemo(hostTimeZone, []);
@@ -95,6 +87,22 @@ export function useProjectSpend({ appId }: ProjectSpendInput): {
   const owner = useMemo(
     () => agentUsageOwner(tokenSpendQuery(appId, today, timeZone)),
     [appId, today, timeZone],
+  );
+  useDetailDemand("agentUsage", undefined, owner);
+  const tokens = useProjection(
+    agentUsage,
+    orgId === null ? null : { orgId, owner },
+    READING_TOKENS,
+  );
+  const ended = tokens.kind === "read" ? tokens.report.ended : undefined;
+  const parts = useMemo(
+    () => spendPartsOf(loading ? undefined : (placed ?? NO_PROJECTS), ended),
+    [loading, placed, ended],
+  );
+  const projectKey = parts === undefined ? undefined : spendProjectIdsOf(parts).join(",");
+  const projectIds = useMemo(
+    () => (projectKey === undefined ? undefined : projectKey.split(",").filter((id) => id !== "")),
+    [projectKey],
   );
   const demandDetail = account?.demandDetail;
   useEffect(() => {
@@ -106,16 +114,10 @@ export function useProjectSpend({ appId }: ProjectSpendInput): {
       for (const release of releases) release();
     };
   }, [demandDetail, orgId, projectIds]);
-  useDetailDemand("agentUsage", undefined, owner);
   const compute = useProjection(
     computeSpend,
     orgId === null || projectIds === undefined ? null : { orgId, projectIds },
     READING_COMPUTE,
-  );
-  const tokens = useProjection(
-    agentUsage,
-    orgId === null ? null : { orgId, owner },
-    READING_TOKENS,
   );
   // No organization shown: nothing is read, and the Cost door says Cost is unavailable.
   return useMemo(() => {

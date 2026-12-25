@@ -13,7 +13,12 @@
  *
  * @module data/projections/projectSpend
  */
-import { USAGE_AUTOMATED_OWNER, type UsageReport, type UsageReportQuery } from "@t3tools/contracts";
+import {
+  USAGE_AUTOMATED_OWNER,
+  type EndedProject,
+  type UsageReport,
+  type UsageReportQuery,
+} from "@t3tools/contracts";
 import type { HqTaskLimitsView } from "@t3tools/shared/hqIntake";
 import { formatUsd } from "@t3tools/shared/usageFormat";
 import { isMateKind, type RoleProjectKind } from "@t3tools/shared/zeropsRoles";
@@ -450,17 +455,24 @@ export interface SpendParts {
 }
 
 /**
- * What a project's spend sums: the projects HQ places in it (`ZeropsRegistryGroup.projects`), by
- * what each is; `undefined` while HQ has not named them, which is no project with no spend.
+ * What a project's spend sums: the projects HQ places in it (`ZeropsRegistryGroup.projects`) and
+ * those Zerops deleted while they stood there (`ended`, the usage report's), whose cost was spent
+ * all the same, by what each is; `undefined` while HQ has not named them, which is no project with
+ * no spend.
  */
 export function spendPartsOf(
   projects:
     | ReadonlyArray<{ readonly projectId: string; readonly kind: RoleProjectKind }>
     | undefined,
+  ended: ReadonlyArray<EndedProject> = [],
 ): SpendParts | undefined {
   if (projects === undefined) return undefined;
+  const all = [
+    ...projects,
+    ...ended.filter(({ projectId }) => !projects.some((placed) => placed.projectId === projectId)),
+  ];
   const of = (wanted: (kind: RoleProjectKind) => boolean) =>
-    projects.flatMap(({ projectId, kind }) => (wanted(kind) ? [projectId] : []));
+    all.flatMap(({ projectId, kind }) => (wanted(kind) ? [projectId] : []));
   return {
     production: of((kind) => kind === "production"),
     stages: of((kind) => kind === "stage"),
