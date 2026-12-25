@@ -295,8 +295,9 @@ function isMountFixture<Props extends object>(
 }
 
 // The design pages' own account: what a page keeps in the browser (a canvas's unsent steps) is
-// kept under it, never a real account's.
-openAccountLifetime("design-flows");
+// kept under it, never a real account's. The unit files that share a worker read these fixtures with
+// no browser: an account left open there writes a later file's draft into a window that is gone.
+if (typeof window !== "undefined") openAccountLifetime("design-flows");
 
 const ignore = () => {};
 const noSessionChange = async () => {};
