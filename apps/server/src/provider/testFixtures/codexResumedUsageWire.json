@@ -1,0 +1,520 @@
+{
+  "about": "Codex 0.179.0 against a pretend model that billed the usage: a session, then the same one resumed in a new process, with subagents and a compaction. Methods as the runtime passes them on.",
+  "started": [
+    {
+      "method": "usage/threadTotal",
+      "params": {
+        "threadId": "thread-1",
+        "turnId": "turn-1",
+        "tokenUsage": {
+          "total": {
+            "totalTokens": 1051,
+            "inputTokens": 1000,
+            "cachedInputTokens": 100,
+            "cacheWriteInputTokens": 10,
+            "outputTokens": 51,
+            "reasoningOutputTokens": 1
+          },
+          "last": {
+            "totalTokens": 1051,
+            "inputTokens": 1000,
+            "cachedInputTokens": 100,
+            "cacheWriteInputTokens": 10,
+            "outputTokens": 51,
+            "reasoningOutputTokens": 1
+          }
+        }
+      }
+    },
+    {
+      "method": "usage/threadTotal",
+      "params": {
+        "threadId": "thread-1",
+        "turnId": "turn-1",
+        "tokenUsage": {
+          "total": {
+            "totalTokens": 3103,
+            "inputTokens": 3000,
+            "cachedInputTokens": 300,
+            "cacheWriteInputTokens": 30,
+            "outputTokens": 103,
+            "reasoningOutputTokens": 3
+          },
+          "last": {
+            "totalTokens": 2052,
+            "inputTokens": 2000,
+            "cachedInputTokens": 200,
+            "cacheWriteInputTokens": 20,
+            "outputTokens": 52,
+            "reasoningOutputTokens": 2
+          }
+        }
+      }
+    },
+    {
+      "method": "usage/turnCompleted",
+      "params": {
+        "threadId": "thread-1",
+        "turn": {
+          "id": "turn-1"
+        }
+      }
+    },
+    {
+      "method": "usage/threadTotal",
+      "params": {
+        "threadId": "thread-1",
+        "turnId": "turn-2",
+        "tokenUsage": {
+          "total": {
+            "totalTokens": 6156,
+            "inputTokens": 6000,
+            "cachedInputTokens": 600,
+            "cacheWriteInputTokens": 60,
+            "outputTokens": 156,
+            "reasoningOutputTokens": 6
+          },
+          "last": {
+            "totalTokens": 3053,
+            "inputTokens": 3000,
+            "cachedInputTokens": 300,
+            "cacheWriteInputTokens": 30,
+            "outputTokens": 53,
+            "reasoningOutputTokens": 3
+          }
+        }
+      }
+    },
+    {
+      "method": "usage/threadTotal",
+      "params": {
+        "threadId": "thread-2",
+        "turnId": "turn-3",
+        "tokenUsage": {
+          "total": {
+            "totalTokens": 5055,
+            "inputTokens": 5000,
+            "cachedInputTokens": 500,
+            "cacheWriteInputTokens": 50,
+            "outputTokens": 55,
+            "reasoningOutputTokens": 5
+          },
+          "last": {
+            "totalTokens": 5055,
+            "inputTokens": 5000,
+            "cachedInputTokens": 500,
+            "cacheWriteInputTokens": 50,
+            "outputTokens": 55,
+            "reasoningOutputTokens": 5
+          }
+        }
+      }
+    },
+    {
+      "method": "usage/threadTotal",
+      "params": {
+        "threadId": "thread-2",
+        "turnId": "turn-3",
+        "tokenUsage": {
+          "total": {
+            "totalTokens": 11111,
+            "inputTokens": 11000,
+            "cachedInputTokens": 1100,
+            "cacheWriteInputTokens": 110,
+            "outputTokens": 111,
+            "reasoningOutputTokens": 11
+          },
+          "last": {
+            "totalTokens": 6056,
+            "inputTokens": 6000,
+            "cachedInputTokens": 600,
+            "cacheWriteInputTokens": 60,
+            "outputTokens": 56,
+            "reasoningOutputTokens": 6
+          }
+        }
+      }
+    },
+    {
+      "method": "usage/turnCompleted",
+      "params": {
+        "threadId": "thread-2",
+        "turn": {
+          "id": "turn-3"
+        }
+      }
+    },
+    {
+      "method": "usage/threadTotal",
+      "params": {
+        "threadId": "thread-1",
+        "turnId": "turn-2",
+        "tokenUsage": {
+          "total": {
+            "totalTokens": 10210,
+            "inputTokens": 10000,
+            "cachedInputTokens": 1000,
+            "cacheWriteInputTokens": 100,
+            "outputTokens": 210,
+            "reasoningOutputTokens": 10
+          },
+          "last": {
+            "totalTokens": 4054,
+            "inputTokens": 4000,
+            "cachedInputTokens": 400,
+            "cacheWriteInputTokens": 40,
+            "outputTokens": 54,
+            "reasoningOutputTokens": 4
+          }
+        }
+      }
+    },
+    {
+      "method": "usage/threadTotal",
+      "params": {
+        "threadId": "thread-1",
+        "turnId": "turn-2",
+        "tokenUsage": {
+          "total": {
+            "totalTokens": 17267,
+            "inputTokens": 17000,
+            "cachedInputTokens": 1700,
+            "cacheWriteInputTokens": 170,
+            "outputTokens": 267,
+            "reasoningOutputTokens": 17
+          },
+          "last": {
+            "totalTokens": 7057,
+            "inputTokens": 7000,
+            "cachedInputTokens": 700,
+            "cacheWriteInputTokens": 70,
+            "outputTokens": 57,
+            "reasoningOutputTokens": 7
+          }
+        }
+      }
+    },
+    {
+      "method": "usage/turnCompleted",
+      "params": {
+        "threadId": "thread-1",
+        "turn": {
+          "id": "turn-2"
+        }
+      }
+    }
+  ],
+  "resumed": [
+    {
+      "method": "usage/threadTotal",
+      "params": {
+        "threadId": "thread-1",
+        "turnId": "turn-2",
+        "tokenUsage": {
+          "total": {
+            "totalTokens": 17267,
+            "inputTokens": 17000,
+            "cachedInputTokens": 1700,
+            "cacheWriteInputTokens": 170,
+            "outputTokens": 267,
+            "reasoningOutputTokens": 17
+          },
+          "last": {
+            "totalTokens": 7057,
+            "inputTokens": 7000,
+            "cachedInputTokens": 700,
+            "cacheWriteInputTokens": 70,
+            "outputTokens": 57,
+            "reasoningOutputTokens": 7
+          }
+        }
+      }
+    },
+    {
+      "method": "usage/threadTotal",
+      "params": {
+        "threadId": "thread-1",
+        "turnId": "turn-4",
+        "tokenUsage": {
+          "total": {
+            "totalTokens": 25325,
+            "inputTokens": 25000,
+            "cachedInputTokens": 2500,
+            "cacheWriteInputTokens": 250,
+            "outputTokens": 325,
+            "reasoningOutputTokens": 25
+          },
+          "last": {
+            "totalTokens": 8058,
+            "inputTokens": 8000,
+            "cachedInputTokens": 800,
+            "cacheWriteInputTokens": 80,
+            "outputTokens": 58,
+            "reasoningOutputTokens": 8
+          }
+        }
+      }
+    },
+    {
+      "method": "usage/threadTotal",
+      "params": {
+        "threadId": "thread-1",
+        "turnId": "turn-4",
+        "tokenUsage": {
+          "total": {
+            "totalTokens": 34384,
+            "inputTokens": 34000,
+            "cachedInputTokens": 3400,
+            "cacheWriteInputTokens": 340,
+            "outputTokens": 384,
+            "reasoningOutputTokens": 34
+          },
+          "last": {
+            "totalTokens": 9059,
+            "inputTokens": 9000,
+            "cachedInputTokens": 900,
+            "cacheWriteInputTokens": 90,
+            "outputTokens": 59,
+            "reasoningOutputTokens": 9
+          }
+        }
+      }
+    },
+    {
+      "method": "usage/turnCompleted",
+      "params": {
+        "threadId": "thread-1",
+        "turn": {
+          "id": "turn-4"
+        }
+      }
+    },
+    {
+      "method": "usage/threadTotal",
+      "params": {
+        "threadId": "thread-1",
+        "turnId": "turn-5",
+        "tokenUsage": {
+          "total": {
+            "totalTokens": 34384,
+            "inputTokens": 34000,
+            "cachedInputTokens": 3400,
+            "cacheWriteInputTokens": 340,
+            "outputTokens": 384,
+            "reasoningOutputTokens": 34
+          },
+          "last": {
+            "totalTokens": 9059,
+            "inputTokens": 9000,
+            "cachedInputTokens": 900,
+            "cacheWriteInputTokens": 90,
+            "outputTokens": 59,
+            "reasoningOutputTokens": 9
+          }
+        }
+      }
+    },
+    {
+      "method": "usage/threadTotal",
+      "params": {
+        "threadId": "thread-1",
+        "turnId": "turn-5",
+        "tokenUsage": {
+          "total": {
+            "totalTokens": 44444,
+            "inputTokens": 44000,
+            "cachedInputTokens": 4400,
+            "cacheWriteInputTokens": 440,
+            "outputTokens": 444,
+            "reasoningOutputTokens": 44
+          },
+          "last": {
+            "totalTokens": 10060,
+            "inputTokens": 10000,
+            "cachedInputTokens": 1000,
+            "cacheWriteInputTokens": 100,
+            "outputTokens": 60,
+            "reasoningOutputTokens": 10
+          }
+        }
+      }
+    },
+    {
+      "method": "usage/threadTotal",
+      "params": {
+        "threadId": "thread-1",
+        "turnId": "turn-5",
+        "tokenUsage": {
+          "total": {
+            "totalTokens": 44444,
+            "inputTokens": 44000,
+            "cachedInputTokens": 4400,
+            "cacheWriteInputTokens": 440,
+            "outputTokens": 444,
+            "reasoningOutputTokens": 44
+          },
+          "last": {
+            "totalTokens": 10731,
+            "inputTokens": 0,
+            "cachedInputTokens": 0,
+            "cacheWriteInputTokens": 0,
+            "outputTokens": 0,
+            "reasoningOutputTokens": 0
+          }
+        }
+      }
+    },
+    {
+      "method": "usage/turnCompleted",
+      "params": {
+        "threadId": "thread-1",
+        "turn": {
+          "id": "turn-5"
+        }
+      }
+    },
+    {
+      "method": "usage/threadTotal",
+      "params": {
+        "threadId": "thread-1",
+        "turnId": "turn-6",
+        "tokenUsage": {
+          "total": {
+            "totalTokens": 55505,
+            "inputTokens": 55000,
+            "cachedInputTokens": 5500,
+            "cacheWriteInputTokens": 550,
+            "outputTokens": 505,
+            "reasoningOutputTokens": 55
+          },
+          "last": {
+            "totalTokens": 11061,
+            "inputTokens": 11000,
+            "cachedInputTokens": 1100,
+            "cacheWriteInputTokens": 110,
+            "outputTokens": 61,
+            "reasoningOutputTokens": 11
+          }
+        }
+      }
+    },
+    {
+      "method": "usage/threadTotal",
+      "params": {
+        "threadId": "thread-3",
+        "turnId": "turn-7",
+        "tokenUsage": {
+          "total": {
+            "totalTokens": 13063,
+            "inputTokens": 13000,
+            "cachedInputTokens": 1300,
+            "cacheWriteInputTokens": 130,
+            "outputTokens": 63,
+            "reasoningOutputTokens": 13
+          },
+          "last": {
+            "totalTokens": 13063,
+            "inputTokens": 13000,
+            "cachedInputTokens": 1300,
+            "cacheWriteInputTokens": 130,
+            "outputTokens": 63,
+            "reasoningOutputTokens": 13
+          }
+        }
+      }
+    },
+    {
+      "method": "usage/threadTotal",
+      "params": {
+        "threadId": "thread-3",
+        "turnId": "turn-7",
+        "tokenUsage": {
+          "total": {
+            "totalTokens": 27127,
+            "inputTokens": 27000,
+            "cachedInputTokens": 2700,
+            "cacheWriteInputTokens": 270,
+            "outputTokens": 127,
+            "reasoningOutputTokens": 27
+          },
+          "last": {
+            "totalTokens": 14064,
+            "inputTokens": 14000,
+            "cachedInputTokens": 1400,
+            "cacheWriteInputTokens": 140,
+            "outputTokens": 64,
+            "reasoningOutputTokens": 14
+          }
+        }
+      }
+    },
+    {
+      "method": "usage/turnCompleted",
+      "params": {
+        "threadId": "thread-3",
+        "turn": {
+          "id": "turn-7"
+        }
+      }
+    },
+    {
+      "method": "usage/threadTotal",
+      "params": {
+        "threadId": "thread-1",
+        "turnId": "turn-6",
+        "tokenUsage": {
+          "total": {
+            "totalTokens": 67567,
+            "inputTokens": 67000,
+            "cachedInputTokens": 6700,
+            "cacheWriteInputTokens": 670,
+            "outputTokens": 567,
+            "reasoningOutputTokens": 67
+          },
+          "last": {
+            "totalTokens": 12062,
+            "inputTokens": 12000,
+            "cachedInputTokens": 1200,
+            "cacheWriteInputTokens": 120,
+            "outputTokens": 62,
+            "reasoningOutputTokens": 12
+          }
+        }
+      }
+    },
+    {
+      "method": "usage/threadTotal",
+      "params": {
+        "threadId": "thread-1",
+        "turnId": "turn-6",
+        "tokenUsage": {
+          "total": {
+            "totalTokens": 82632,
+            "inputTokens": 82000,
+            "cachedInputTokens": 8200,
+            "cacheWriteInputTokens": 820,
+            "outputTokens": 632,
+            "reasoningOutputTokens": 82
+          },
+          "last": {
+            "totalTokens": 15065,
+            "inputTokens": 15000,
+            "cachedInputTokens": 1500,
+            "cacheWriteInputTokens": 150,
+            "outputTokens": 65,
+            "reasoningOutputTokens": 15
+          }
+        }
+      }
+    },
+    {
+      "method": "usage/turnCompleted",
+      "params": {
+        "threadId": "thread-1",
+        "turn": {
+          "id": "turn-6"
+        }
+      }
+    }
+  ]
+}

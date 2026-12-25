@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import * as AcpWireSchema from "effect-acp/schema-v1";
 
 import askWire from "../provider/testFixtures/antigravityAskQuestionWire.json" with { type: "json" };
+import codexResumedUsageWire from "../provider/testFixtures/codexResumedUsageWire.json" with { type: "json" };
 import {
   makeAcpTurnUsage,
   makeClaudeTurnUsage,
@@ -196,114 +197,86 @@ it("SP6: An OpenCode turn counts each step once under the model that ran it, sub
   expect(usage.complete("ses-main", "turn-2")).toEqual([]);
 });
 
-// One Codex response's exact meter.
-const codexResponse = (
-  threadId: string,
-  turnId: string,
-  responseId: string,
-  usage: { input: number; cached: number; output: number; reasoning: number },
-  parentThreadId?: string,
-) => ({
+// A thread's running total as Codex says it, in answers of 100 tokens in and 10 out each.
+const codexTotal = (threadId: string, turnId: string, answers: number, model?: string) => ({
   threadId,
   turnId,
-  responseId,
-  ...(parentThreadId === undefined ? {} : { parentThreadId }),
-  usage: {
-    inputTokens: usage.input,
-    cachedInputTokens: usage.cached,
-    cacheWriteInputTokens: 0,
-    outputTokens: usage.output,
-    reasoningOutputTokens: usage.reasoning,
-    totalTokens: usage.input + usage.output,
-  },
+  ...(model === undefined ? {} : { model }),
+  tokenUsage: { total: codexAnswers(answers), last: codexAnswers(1) },
+});
+const codexAnswers = (answers: number) => ({
+  inputTokens: 100 * answers,
+  cachedInputTokens: 40 * answers,
+  cacheWriteInputTokens: 0,
+  outputTokens: 10 * answers,
+  reasoningOutputTokens: 2 * answers,
+  totalTokens: 110 * answers,
 });
 
-// witness: apps/server/src/spi/responseUsage.ts | if (JSON.stringify(old.components) !== JSON.stringify(components)) → if (JSON.stringify(old.components) === JSON.stringify(components))
-it("SP7: A Codex turn counts each of its own responses once, and conflicting retries fail instead of inflating the count", () => {
-  const read = makeCodexTurnUsage();
-  const first = codexResponse("thread", "turn-a", "resp-1", {
-    input: 500,
-    cached: 200,
-    output: 30,
-    reasoning: 10,
+// witness: apps/server/src/spi/responseUsage.ts | totals.set(threadId, now); → totals.delete(threadId);
+it("SP7: A Codex conversation is counted whole across a restart of its Mate: each turn holds what its model billed, a subagent's under its own thread, nothing twice from the total said again on resuming or around a compaction; breaks: after every update of its Mate a conversation shows no usage, or its past again", () => {
+  const counted = [codexResumedUsageWire.started, codexResumedUsageWire.resumed].map((process) => {
+    const read = makeCodexTurnUsage();
+    return process.flatMap(({ method, params }) =>
+      read(method, params).map(({ nativeThreadId, nativeTurnId, models }) => [
+        nativeThreadId,
+        nativeTurnId,
+        ...models.map(({ components }) => components),
+      ]),
+    );
   });
-  read("rawResponse/completed", first);
-  expect(() =>
-    read(
-      "rawResponse/completed",
-      codexResponse("thread", "turn-a", "resp-1", {
-        input: 500,
-        cached: 200,
-        output: 90,
-        reasoning: 10,
-      }),
-    ),
-  ).toThrow();
-  read("rawResponse/completed", first);
-  read(
-    "rawResponse/completed",
-    codexResponse("thread", "turn-a", "resp-2", {
-      input: 100,
-      cached: 100,
-      output: 10,
-      reasoning: 0,
-    }),
-  );
-  // A subagent's response belongs to its own thread's turn.
-  read(
-    "rawResponse/completed",
-    codexResponse(
-      "child",
-      "turn-c",
-      "resp-c",
-      { input: 70, cached: 0, output: 5, reasoning: 0 },
-      "thread",
-    ),
-  );
-
-  const completed = { threadId: "thread", turn: { id: "turn-a", status: "completed" } };
-  expect(read("turn/completed", completed)).toEqual([
-    {
-      nativeThreadId: "thread",
-      nativeTurnId: "turn-a",
-      parentId: null,
-      nativeCost: null,
-      models: [
-        {
-          model: null,
-          components: {
-            uncachedInput: "300",
-            cachedInput: "300",
-            cacheCreation: "0",
-            output: "40",
-            reasoning: "10",
-            inclusiveTotal: "640",
-          },
-          nativeCost: null,
-        },
-      ],
-    },
+  // The pretend model billed its nth answer n × 1000 tokens in, of them n × 100 from the cache and
+  // n × 10 written to it, and 50 + n out, of them n of reasoning.
+  const billed = (...answers: ReadonlyArray<number>) => {
+    const sum = answers.reduce((total, n) => total + n, 0);
+    const output = answers.length * 50 + sum;
+    return {
+      uncachedInput: String(sum * 890),
+      cachedInput: String(sum * 100),
+      cacheCreation: String(sum * 10),
+      output: String(output),
+      reasoning: String(sum),
+      inclusiveTotal: String(sum * 1000 + output),
+    };
+  };
+  expect(counted).toEqual([
+    [
+      ["thread-1", "turn-1", billed(1, 2)],
+      ["thread-2", "turn-3", billed(5, 6)],
+      ["thread-1", "turn-2", billed(3, 4, 7)],
+    ],
+    [
+      ["thread-1", "turn-4", billed(8, 9)],
+      ["thread-1", "turn-5", billed(10)],
+      ["thread-3", "turn-7", billed(13, 14)],
+      ["thread-1", "turn-6", billed(11, 12, 15)],
+    ],
   ]);
-  expect(read("turn/completed", completed)).toEqual([]);
 });
 
-// witness: apps/server/src/spi/responseUsage.ts | turn.responses.set(responseId, { model: text(envelope.model), components }); → turn.responses.set(responseId, { model: null, components });
-it("SP-CODEXMODEL: A Codex turn counts each response under the model Codex reported for it, one line per model; breaks: every Codex turn reads as an unknown, unpriced model", () => {
+// witness: apps/server/src/spi/responseUsage.ts | values.some((value) => value?.startsWith("-")) → values.some((value) => value === undefined)
+it("SP-CODEXSMALLER: A Codex total set anew to less counts nothing and the count goes on from it, and tokens told after their turn ended are an error; breaks: a turn is billed less than nothing, or tokens vanish without a word", () => {
   const read = makeCodexTurnUsage();
-  const usage = { input: 100, cached: 40, output: 10, reasoning: 2 };
-  read("rawResponse/completed", {
-    ...codexResponse("thread", "turn-a", "r1", usage),
-    model: "gpt-a",
-  });
-  read("rawResponse/completed", {
-    ...codexResponse("thread", "turn-a", "r2", usage),
-    model: "gpt-a",
-  });
-  read("rawResponse/completed", {
-    ...codexResponse("thread", "turn-a", "r3", usage),
-    model: "gpt-b",
-  });
-  const [fact] = read("turn/completed", { threadId: "thread", turn: { id: "turn-a" } });
+  read("usage/threadTotal", codexTotal("thread", "turn-a", 5));
+  read("usage/threadTotal", codexTotal("thread", "turn-a", 2));
+  read("usage/threadTotal", codexTotal("thread", "turn-a", 4));
+  const ended = { threadId: "thread", turn: { id: "turn-a" } };
+  const [fact] = read("usage/turnCompleted", ended);
+  // Its first total holds more than its last answer: what came before was another process's to count.
+  expect(fact?.models.map((line) => line.components.inclusiveTotal)).toEqual(["330"]);
+  expect(read("turn/completed", ended)).toEqual([]);
+  // The same total said again bills nothing, whenever it comes.
+  expect(read("usage/threadTotal", codexTotal("thread", "turn-a", 4))).toEqual([]);
+  expect(() => read("usage/threadTotal", codexTotal("thread", "turn-a", 5))).toThrow();
+});
+
+// witness: apps/server/src/spi/responseUsage.ts | const model = text(envelope.model); → const model = null;
+it("SP-CODEXMODEL: A Codex turn counts its tokens under the model Codex ran its thread on, one line per model; breaks: every Codex turn reads as an unknown, unpriced model", () => {
+  const read = makeCodexTurnUsage();
+  read("usage/threadTotal", codexTotal("thread", "turn-a", 1, "gpt-a"));
+  read("usage/threadTotal", codexTotal("thread", "turn-a", 2, "gpt-a"));
+  read("usage/threadTotal", codexTotal("thread", "turn-a", 3, "gpt-b"));
+  const [fact] = read("usage/turnCompleted", { threadId: "thread", turn: { id: "turn-a" } });
   expect(fact?.models.map((line) => [line.model, line.components.inclusiveTotal])).toEqual([
     ["gpt-a", "220"],
     ["gpt-b", "110"],

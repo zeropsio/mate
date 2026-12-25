@@ -247,7 +247,6 @@ it("PA7: A Codex child agent's lifecycle (turn start and end, thread status, usa
     "turn/completed",
     "thread/status/changed",
     "thread/tokenUsage/updated",
-    "rawResponse/completed",
     "thread/settings/updated",
     "model/rerouted",
     "item/started",

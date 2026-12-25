@@ -772,9 +772,7 @@ interface CodexThreadOpenClient {
     request(
       method: "thread/start" | "thread/resume" | "thread/unarchive",
       payload:
-        | (CodexRpc.ClientRequestParamsByMethod["thread/start"] & {
-            readonly experimentalRawEvents: true;
-          })
+        | CodexRpc.ClientRequestParamsByMethod["thread/start"]
         | (CodexRpc.ClientRequestParamsByMethod["thread/resume"] & {
             readonly excludeTurns?: boolean;
           })
@@ -800,10 +798,7 @@ const openCodexThread = (input: {
   readonly contextWindow?: number;
   readonly resumeThreadId: string | undefined;
   readonly overrides?: CodexThreadSetup["thread"];
-}): Effect.Effect<
-  typeof CodexThreadResumeMetadata.Type & { readonly rawUsageEnabled: boolean },
-  CodexErrors.CodexAppServerError
-> => {
+}): Effect.Effect<typeof CodexThreadResumeMetadata.Type, CodexErrors.CodexAppServerError> => {
   const resumeThreadId = input.resumeThreadId;
   const startParams = buildThreadStartParams({
     cwd: input.cwd,
@@ -814,11 +809,7 @@ const openCodexThread = (input: {
     ...(input.overrides ? { overrides: input.overrides } : {}),
   });
 
-  // The installed native protocol exposes this internal opt-in on start only.
-  // Use the raw SPI request: the generated public start schema omits the option.
-  const start = Effect.suspend(() =>
-    input.client.raw.request("thread/start", { ...startParams, experimentalRawEvents: true }),
-  ).pipe(
+  const start = Effect.suspend(() => input.client.raw.request("thread/start", startParams)).pipe(
     Effect.flatMap((response) =>
       decodeCodexThreadResumeMetadata(response).pipe(
         Effect.mapError((error) =>
@@ -830,7 +821,6 @@ const openCodexThread = (input: {
         ),
       ),
     ),
-    Effect.map((opened) => ({ ...opened, rawUsageEnabled: true })),
   );
   if (resumeThreadId === undefined) return start;
 
@@ -872,7 +862,6 @@ const openCodexThread = (input: {
         ),
       ),
     ),
-    Effect.map((opened) => ({ ...opened, rawUsageEnabled: false })),
   );
 };
 
@@ -893,14 +882,12 @@ function readNotificationThreadId(notification: CodexServerNotification): string
     case "hook/started":
     case "turn/completed":
     case "hook/completed":
-    case "rawResponse/completed":
     case "turn/diff/updated":
     case "turn/plan/updated":
     case "item/started":
     case "item/autoApprovalReview/started":
     case "item/autoApprovalReview/completed":
     case "item/completed":
-    case "rawResponseItem/completed":
     case "item/agentMessage/delta":
     case "item/plan/delta":
     case "item/commandExecution/outputDelta":
@@ -991,7 +978,6 @@ function readRouteFields(notification: CodexServerNotification): {
         turnId: TurnId.make(notification.params.turnId),
         itemId: undefined,
       };
-    case "rawResponse/completed":
     case "turn/diff/updated":
     case "turn/plan/updated":
       return {
@@ -1190,7 +1176,6 @@ const CHILD_AGENT_EVENT_METHODS: ReadonlySet<string> = new Set([
   "turn/completed",
   "thread/status/changed",
   "thread/tokenUsage/updated",
-  "rawResponse/completed",
   "thread/settings/updated",
   "model/rerouted",
   "item/started",
@@ -1211,7 +1196,6 @@ const CHILD_CHATTER_METHODS: ReadonlySet<string> = new Set([
   "turn/plan/updated",
   "turn/diff/updated",
   "thread/name/updated",
-  "rawResponseItem/completed",
   // Child-owned thread lifecycle: the parent adapter maps these onto the
   // PARENT thread (archived/compacted state), so a child compacting would
   // rewrite the parent. Mirrors the v1 suppressor list — dropping them is
@@ -2066,7 +2050,7 @@ export const makeCodexSessionRuntime = (
           );
         }
         if (
-          notification.method === "rawResponse/completed" ||
+          notification.method === "thread/tokenUsage/updated" ||
           notification.method === "turn/completed"
         ) {
           const nativeThreadId = notification.params.threadId;
@@ -2076,7 +2060,7 @@ export const makeCodexSessionRuntime = (
               ? notification.params.turn.id
               : notification.params.turnId
           }`;
-          // A response's model, as Codex reported it: the turn's reroute, else its thread's model.
+          // The model that used the tokens, as Codex reported it: the turn's reroute, else its thread's model.
           const model =
             notification.method === "turn/completed"
               ? undefined
@@ -2103,14 +2087,13 @@ export const makeCodexSessionRuntime = (
             method:
               notification.method === "turn/completed"
                 ? "usage/turnCompleted"
-                : "rawResponse/completed",
+                : "usage/threadTotal",
             payload: {
               ...notification.params,
               ...(child ? { parentThreadId: child.parentThreadId } : {}),
               ...(model ? { model } : {}),
             },
           });
-          if (notification.method === "rawResponse/completed") return;
         }
         const isMemoryConsolidationNotification =
           suppressMemoryConsolidationNotification(notification);
@@ -2799,17 +2782,6 @@ export const makeCodexSessionRuntime = (
             ? { overrides: options.threadTools }
             : {}),
       });
-      if (!opened.rawUsageEnabled) {
-        yield* emitEvent({
-          kind: "notification",
-          threadId: options.threadId,
-          method: "session/usageUnavailable",
-          payload: {
-            message:
-              "Exact usage is unavailable for this resumed Codex session: the native resume protocol has no raw-usage opt-in.",
-          },
-        });
-      }
 
       const providerThreadId = opened.thread.id;
       const session = {

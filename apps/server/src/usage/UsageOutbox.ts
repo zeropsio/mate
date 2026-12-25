@@ -175,10 +175,7 @@ export const makeUsageOutbox = Effect.gen(function* () {
           state: "partial",
           since: starts.find((start) => start.provider === response.provider)!.at,
           through: null,
-          gaps:
-            response.provider === "claude"
-              ? ["before-first-recorded-turn"]
-              : ["before-first-recorded-turn", "codex-resumed-turns-unavailable"],
+          gaps: ["before-first-recorded-turn"],
         },
       };
       const fact: UsageFact = {

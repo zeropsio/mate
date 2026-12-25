@@ -250,10 +250,20 @@ export function makeClaudeTurnUsage(baseline: unknown) {
   });
 }
 
-function codexComponents(usage: Record<string, unknown>): UsageComponents {
-  const input = quantity(usage.inputTokens),
-    cached = quantity(usage.cachedInputTokens),
-    written = quantity(usage.cacheWriteInputTokens);
+const CODEX_METERS = [
+  "inputTokens",
+  "cachedInputTokens",
+  "cacheWriteInputTokens",
+  "outputTokens",
+  "reasoningOutputTokens",
+  "totalTokens",
+] as const;
+type CodexMeters = Readonly<Record<(typeof CODEX_METERS)[number], string | null>>;
+const codexMeters = (read: (meter: (typeof CODEX_METERS)[number]) => string | null): CodexMeters =>
+  Object.fromEntries(CODEX_METERS.map((meter) => [meter, read(meter)])) as CodexMeters;
+
+function codexComponents(usage: CodexMeters): UsageComponents {
+  const { inputTokens: input, cachedInputTokens: cached, cacheWriteInputTokens: written } = usage;
   const uncached =
     input !== null && cached !== null && written !== null
       ? BigInt(input) - BigInt(cached) - BigInt(written)
@@ -262,55 +272,73 @@ function codexComponents(usage: Record<string, unknown>): UsageComponents {
     uncachedInput: uncached !== null && uncached >= 0n ? String(uncached) : null,
     cachedInput: cached,
     cacheCreation: written,
-    output: quantity(usage.outputTokens),
-    reasoning: quantity(usage.reasoningOutputTokens),
-    inclusiveTotal: quantity(usage.totalTokens),
+    output: usage.outputTokens,
+    reasoning: usage.reasoningOutputTokens,
+    inclusiveTotal: usage.totalTokens,
   });
 }
-interface CodexResponse {
-  /** The model the runtime knew Codex ran the response's thread on (`model`), if any. */
-  readonly model: string | null;
-  readonly components: UsageComponents;
+/**
+ * What a thread's running total grew by; null where nothing was billed. A total said again and
+ * the estimate after a compaction bill nothing; a smaller total is Codex setting it anew.
+ */
+function codexGrowth(before: CodexMeters, now: CodexMeters): CodexMeters | null {
+  const growth = codexMeters((meter) => {
+    const [from, to] = [before[meter], now[meter]];
+    return from === null || to === null ? null : String(BigInt(to) - BigInt(from));
+  });
+  const values = Object.values(growth);
+  return values.some((value) => value?.startsWith("-")) ||
+    [growth.inputTokens, growth.outputTokens].every((value) => value === "0")
+    ? null
+    : growth;
 }
 interface CodexTurn {
-  readonly responses: Map<string, CodexResponse>;
+  /** What each model was billed: the model the runtime knew the thread ran on, if any. */
+  readonly byModel: Map<string | null, UsageComponents>;
   readonly parentId: string | null;
   completed: boolean;
 }
 /**
- * Accumulate exact upstream response meters, each under the model Codex reported for its thread;
- * context counters never participate.
+ * Counts what each thread's running token total grows by, under the turn and the model it grew in.
+ * A resumed thread says its total again under its last turn, which never ends here: the count
+ * goes on from it, and no earlier answer is counted twice.
  */
 export function makeCodexTurnUsage() {
   const turns = new Map<string, CodexTurn>();
+  const totals = new Map<string, CodexMeters>();
   return (method: string, payload: unknown): ReadonlyArray<TurnUsageCompletedPayload> => {
     const envelope = record(payload);
     if (!envelope) return [];
-    if (method === "rawResponse/completed") {
-      // Native raw completions may omit a meter; absence is not a corrupt accounting receipt.
-      if (envelope.usage === null || envelope.usage === undefined) return [];
+    if (method === "usage/threadTotal") {
       const threadId = text(envelope.threadId),
-        turnId = text(envelope.turnId),
-        responseId = text(envelope.responseId);
-      const usage = record(envelope.usage);
-      if (!threadId || !turnId || !responseId || !usage)
-        throw new Error("Codex exact response meter is unavailable");
+        turnId = text(envelope.turnId);
+      const usage = record(envelope.tokenUsage);
+      const total = record(usage?.total),
+        last = record(usage?.last);
+      if (!threadId || !turnId || !total || !last)
+        throw new Error("Codex reported a token total without its thread, turn or meters");
+      const now = codexMeters((meter) => quantity(total[meter]));
+      const before = totals.get(threadId);
+      totals.set(threadId, now);
+      // A thread first heard of here: its last answer alone, never what came before it.
+      const growth = before
+        ? codexGrowth(before, now)
+        : codexGrowth(
+            codexMeters(() => "0"),
+            codexMeters((meter) => quantity(last[meter])),
+          );
+      if (growth === null) return [];
       const key = JSON.stringify([threadId, turnId]);
       const turn = turns.get(key) ?? {
-        responses: new Map(),
+        byModel: new Map(),
         parentId: text(envelope.parentThreadId),
         completed: false,
       };
-      const components = codexComponents(usage);
-      const old = turn.responses.get(responseId);
-      if (old) {
-        if (JSON.stringify(old.components) !== JSON.stringify(components))
-          throw new Error("Codex repeated a response identity with changed usage");
-        return [];
-      }
-      if (turn.completed)
-        throw new Error("Codex response meter arrived after native turn completion");
-      turn.responses.set(responseId, { model: text(envelope.model), components });
+      if (turn.completed) throw new Error("Codex token total grew after its turn completed");
+      const model = text(envelope.model);
+      const components = codexComponents(growth);
+      const counted = turn.byModel.get(model);
+      turn.byModel.set(model, counted ? add(counted, components) : components);
       turns.set(key, turn);
       return [];
     }
@@ -328,12 +356,7 @@ export function makeCodexTurnUsage() {
     const turn = turns.get(JSON.stringify([threadId, turnId]));
     if (!turn || turn.completed) return [];
     turn.completed = true;
-    const byModel = new Map<string | null, UsageComponents>();
-    for (const { model, components } of turn.responses.values()) {
-      const before = byModel.get(model);
-      byModel.set(model, before ? add(before, components) : components);
-    }
-    const models = [...byModel]
+    const models = [...turn.byModel]
       .map(([model, components]) => ({
         model,
         components: normalizeComponents(components),

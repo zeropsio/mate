@@ -34,9 +34,6 @@ export function usageCoverageView(
       sources.some((source) => source.value.gaps.includes("before-first-recorded-turn"))
         ? "Activity before recording began is excluded."
         : null,
-      sources.some((source) => source.value.gaps.includes("codex-resumed-turns-unavailable"))
-        ? "Usage from resumed Codex threads is unavailable."
-        : null,
     ]
       .filter((value) => value !== null)
       .join(" ");

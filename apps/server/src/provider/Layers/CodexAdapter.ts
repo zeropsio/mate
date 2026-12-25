@@ -1221,13 +1221,6 @@ function mapToRuntimeEvents(
     ];
   }
 
-  if (event.method === "session/usageUnavailable") {
-    const payload = readPayload(Schema.Struct({ message: Schema.String }), event.payload);
-    return payload
-      ? [{ ...runtimeEventBase(event, canonicalThreadId), type: "runtime.warning", payload }]
-      : [];
-  }
-
   if (event.method === "thread/tokenUsage/updated") {
     const payload = readPayload(
       EffectCodexSchema.V2ThreadTokenUsageUpdatedNotification,
