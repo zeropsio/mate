@@ -82,7 +82,8 @@ export function useLastKnownMateWords(
   projectId: string | null | undefined,
   name: string,
 ): string | undefined {
-  return lastKnownMateWords(useToldActivity(projectId ?? ""), name);
+  const awaySince = useMateHqOfflineSince(projectId);
+  return lastKnownMateWords(useToldActivity(projectId ?? ""), name, awaySince);
 }
 
 /**

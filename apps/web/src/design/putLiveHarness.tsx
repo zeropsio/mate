@@ -257,6 +257,14 @@ const DOORS: ReadonlyArray<{ readonly name: string; readonly slot: ProductionSlo
     },
   },
   {
+    name: "Not live, your Zerops role is why",
+    slot: {
+      kind: "who-can",
+      reason:
+        "The first release creates Production as a new Zerops project, and your Zerops role does not allow creating projects.",
+    },
+  },
+  {
     name: "Not live, you may ask",
     slot: { kind: "who-can", reason: "Ana can release it.", ask: "may" },
   },

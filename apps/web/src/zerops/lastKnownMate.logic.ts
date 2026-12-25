@@ -4,10 +4,26 @@ import { formatDayAwareTimestamp } from "../timestampFormat";
 import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import { usageLimitHistoryWords } from "./noticeWords";
 
+/** The kinds a run is under way in: its activity's time is that run's start. */
+const UNDER_WAY: ReadonlySet<string> = new Set(["working", "connecting", "monitoring"]);
+
+/**
+ * When the state was last known: its own time, except work, which is dated by its start and was seen
+ * going on until HQ lost the Mate (`awaySince`, HQ's presence).
+ */
+function lastKnownAt(held: { kind: string; at: string }, awaySince: string | undefined): string {
+  return UNDER_WAY.has(held.kind) &&
+    awaySince !== undefined &&
+    Date.parse(awaySince) > Date.parse(held.at)
+    ? awaySince
+    : held.at;
+}
+
 /** Source state is always qualified by its own time, never a reconnect or browser clock. */
 export function lastKnownMateWords(
   activity: ZeropsAgentActivity | undefined,
   name: string,
+  awaySince?: string | undefined,
   timestampFormat: TimestampFormat = "locale",
 ): string | undefined {
   const held = activity?.lastKnown;
@@ -33,9 +49,7 @@ export function lastKnownMateWords(
               ? `${name} had a plan ready for review.`
               : held.waitsOnHelpers === true
                 ? `${name} was waiting for its subagents.`
-                : held.kind === "working" ||
-                    held.kind === "connecting" ||
-                    held.kind === "monitoring"
+                : UNDER_WAY.has(held.kind)
                   ? // What it was on, as its row said it: the row's one line is this line now.
                     activity.task === undefined
                     ? `${name} was working.`
@@ -54,7 +68,7 @@ export function lastKnownMateWords(
         activity.snippet === undefined
         ? undefined
         : (messagePreviewText(activity.snippet) ?? undefined);
-  return `Last known ${formatDayAwareTimestamp(held.at, timestampFormat, Date.now(), "within")}: ${words}${preview === undefined ? "" : ` ${preview}`}`;
+  return `Last known ${formatDayAwareTimestamp(lastKnownAt(held, awaySince), timestampFormat, Date.now(), "within")}: ${words}${preview === undefined ? "" : ` ${preview}`}`;
 }
 
 /** Only a current offline presence establishes when the Mate stopped answering. */

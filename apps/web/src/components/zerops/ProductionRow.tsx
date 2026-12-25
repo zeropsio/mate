@@ -120,15 +120,13 @@ export function ProductionRowView({
       {label}
     </Button>
   );
-  // A note gives way before the row's words, which are never cut. On a phone the page's note, and on
-  // a card at any width why it cannot go live yet, wrap under them instead: why there is no press
-  // reads whole (Karel 12-20 15:01), the row's words staying on their own first line.
-  const reasoned =
-    !page &&
-    (slot.kind === "who-can" ||
-      slot.kind === "nothing-yet" ||
-      (slot.kind === "again" && !slot.may));
-  const wraps = page ? "max-sm:whitespace-normal" : reasoned && "whitespace-normal";
+  // A note gives way before the row's words, which are never cut. Why it cannot go live yet reads whole
+  // at any width (Karel 12-20 15:01): on a card under the row's words, on the page beside them, on a
+  // phone under them, the words staying on their own first line.
+  const why =
+    slot.kind === "who-can" || slot.kind === "nothing-yet" || (slot.kind === "again" && !slot.may);
+  const reasoned = !page && why;
+  const wraps = why ? "whitespace-normal" : page && "max-sm:whitespace-normal";
   const quiet = (words: string) => (
     <TooltipWhole render={<span className={cn("min-w-0 truncate", wraps)} />}>
       <Text render={<span />} variant="note">
