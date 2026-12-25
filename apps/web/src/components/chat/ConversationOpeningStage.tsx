@@ -24,6 +24,12 @@ import {
   type MateFaceSlot,
 } from "../zerops/ZeropsMateEmptyState";
 import type { MateFaceProps } from "../zerops/primitives/MateFace";
+import {
+  type ConversationWaits,
+  ConversationWaitsContext,
+  waitedFor,
+  waitGoesOn,
+} from "~/zerops/conversationWaits";
 import { ConversationWait } from "./ConversationWait";
 
 export type OpeningPhase = "waiting" | "wake" | "hand-off" | "complete";
@@ -58,37 +64,7 @@ const Opening = createContext<{
   readonly setStage: (stage: StageSlot) => void;
   readonly setAvatar: (avatar: AvatarSlot) => void;
   readonly releaseStage: (node: HTMLDivElement) => void;
-  readonly waits: { current: Waited | null };
 } | null>(null);
-
-/** The conversation last waited for, and since when: a wait goes on across the surfaces drawing it. */
-interface Waited {
-  readonly projectId: string | undefined;
-  readonly since: number;
-  /** When the surface drawing it left, until another draws it on. */
-  leftAt: number | null;
-}
-const WAIT_CARRIES_MS = 250;
-
-function waitGoesOn(last: Waited | null, projectId: string | undefined, now: number): boolean {
-  return (
-    last !== null &&
-    (last.leftAt === null || now - last.leftAt < WAIT_CARRIES_MS) &&
-    (last.projectId === undefined || projectId === undefined || last.projectId === projectId)
-  );
-}
-
-function waitedFor(waits: { current: Waited | null }, projectId: string | undefined): number {
-  const now = performance.now();
-  const last = waits.current;
-  const goesOn = waitGoesOn(last, projectId, now);
-  waits.current = {
-    projectId: projectId ?? (goesOn ? last?.projectId : undefined),
-    since: goesOn && last !== null ? last.since : now,
-    leftAt: null,
-  };
-  return now - waits.current.since;
-}
 
 /**
  * How what belongs to the conversation stands while a stage opens it: held in its place unseen
@@ -155,7 +131,7 @@ export function ConversationOpeningProvider({ children }: { readonly children: R
     [],
   );
   const [host] = useState(() => document.createElement("div"));
-  const waits = useRef<Waited | null>(null);
+  const waits: ConversationWaits = useRef<ConversationWaits["current"]>(null);
   const registerStage = useCallback(
     (next: StageSlot) =>
       setStage((current) => {
@@ -207,12 +183,14 @@ export function ConversationOpeningProvider({ children }: { readonly children: R
     return () => host.remove();
   }, [host, sourceNode]);
   const context = useMemo(
-    () => ({ stage, setStage: registerStage, setAvatar, releaseStage, waits }),
+    () => ({ stage, setStage: registerStage, setAvatar, releaseStage }),
     [stage, registerStage, releaseStage],
   );
   return (
     <Opening value={context}>
-      <OpeningWaitContext value={wait}>{children}</OpeningWaitContext>
+      <ConversationWaitsContext value={waits}>
+        <OpeningWaitContext value={wait}>{children}</OpeningWaitContext>
+      </ConversationWaitsContext>
       {stage === null
         ? null
         : createPortal(
@@ -378,6 +356,7 @@ function OpeningStage({
   nothingAsked,
 }: OpeningProps) {
   const opening = use(Opening);
+  const pageWaits = use(ConversationWaitsContext);
   const layer = use(OpeningLayer);
   const ref = useRef<HTMLDivElement>(null);
   const setStage = opening?.setStage;
@@ -403,7 +382,7 @@ function OpeningStage({
   }, [ready, name, mate, threadKey, readPending, children, refusal, setStage]);
   // Words that were waited for keep the wait until they stand placed, never an empty pane between.
   const [waiting, setWaiting] = useState(() =>
-    waitGoesOn(opening?.waits.current ?? null, mate?.projectId, performance.now()),
+    waitGoesOn(pageWaits?.current ?? null, mate?.projectId, performance.now()),
   );
   const waits =
     children === undefined &&
@@ -451,14 +430,15 @@ function OpeningWaitStage({
   readonly projectId: string | undefined;
   readonly refusal: string | undefined;
 }) {
-  const waits = use(Opening)?.waits;
-  const [waited] = useState(() => (waits === undefined ? 0 : waitedFor(waits, projectId)));
-  useEffect(
-    () => () => {
-      if (waits?.current) waits.current.leftAt = performance.now();
-    },
-    [waits],
-  );
+  const waits = use(ConversationWaitsContext);
+  const [waited] = useState(() => (waits === null ? 0 : waitedFor(waits, projectId)));
+  // Its own record alone: the surface that draws the wait on has replaced it by the time this leaves.
+  useEffect(() => {
+    const drawn = waits?.current;
+    return () => {
+      if (drawn) drawn.leftAt = performance.now();
+    };
+  }, [waits]);
   return (
     <ConversationWait name={name} nothingAsked={nothingAsked} refusal={refusal} waited={waited} />
   );

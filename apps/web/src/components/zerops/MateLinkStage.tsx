@@ -20,7 +20,7 @@ import { useMateDetailRead, useTryMateAgain } from "~/zerops/accountEnvironments
 import { MateDetailFailure } from "./MateDetailFailure";
 
 import { useMateReach, useMateWatching } from "~/zerops/useMateReadOnly";
-import { stageOpens } from "~/zerops/mateOpeningStage";
+import { mateAwayBy, stageOpens } from "~/zerops/mateOpeningStage";
 import { useMateVoice } from "~/zerops/mateVoiceContext";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { useThreadDetail } from "~/state/entities";
@@ -147,6 +147,7 @@ function MateLinkStageOf({
       : {
           threadRef,
           mate: known?.name,
+          mateAway: failure !== null || mateAwayBy(voice),
           away:
             words === null
               ? null

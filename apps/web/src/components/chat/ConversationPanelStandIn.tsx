@@ -38,7 +38,8 @@ export interface StandInAway {
 
 /**
  * The thread's panel standing in beside its opening, or null where the opening is full width. A
- * design's tab is no stand-in: it draws the design as the project saved it (`DesignStandIn`), and
+ * design's tab is no stand-in: it draws the design as the project saved it (`DesignStandIn`) once the
+ * Mate is away or long waited for, and
  * says the stage's words with its press only where it takes the whole row.
  */
 export function useConversationPanelStandIn(
@@ -50,6 +51,8 @@ export function useConversationPanelStandIn(
     readonly threadRef: ComponentProps<typeof LazyDesignStandIn>["threadRef"];
     readonly mate: string | undefined;
     readonly away: StandInAway | null;
+    /** The stage says its Mate is away (`mateAwayBy`), not that it opens. */
+    readonly mateAway: boolean;
   },
 ): ReactNode {
   const stored = useRightPanelStore((state) =>
@@ -114,7 +117,7 @@ export function useConversationPanelStandIn(
         liveAgentCount={0}
       >
         {design && designTab !== undefined ? (
-          <MateNotHere value>
+          <MateNotHere value={designTab.mateAway}>
             {/* Its canvas comes in its own time: the stage beside it never waits for it. */}
             <Suspense fallback={<Loading label="The panel" shape="room" />}>
               <LazyDesignStandIn

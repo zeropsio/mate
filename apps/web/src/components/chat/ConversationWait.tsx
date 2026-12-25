@@ -8,11 +8,11 @@
  */
 import type { CSSProperties, ReactNode } from "react";
 
+import { LONG_WAIT_MS } from "~/zerops/conversationWaits";
+
 import { Loading } from "../ui/loading";
 import { Skeleton } from "../ui/skeleton";
 import { Text } from "../ui/text";
-
-const LINE_AFTER_MS = 4_000;
 
 /** Comes at `at` of the wait, whichever surface drew its beginning (`waited`). */
 const comesAt = (at: number, waited: number): CSSProperties => ({
@@ -67,7 +67,7 @@ export function ConversationWait({
             className="h-6 animate-still-reading motion-reduce:animate-none"
             data-part="line"
             key={refusal === undefined ? "waiting" : "refused"}
-            style={comesAt(refusal === undefined ? LINE_AFTER_MS : 0, waited)}
+            style={comesAt(refusal === undefined ? LONG_WAIT_MS : 0, waited)}
           >
             <Text className="block" truncate variant="voice">
               {refusal ?? `Waiting for ${name || "the Mate"}…`}

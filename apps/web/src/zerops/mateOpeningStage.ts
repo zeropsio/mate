@@ -22,3 +22,14 @@ export function stageOpens(voice: Spoken): boolean {
       voice.restarting !== true)
   );
 }
+
+/**
+ * Whether the Mate behind this voice is away, so its designs are read as the project saved them. An
+ * opening is not, unless HQ refused it: the Mate itself answers in a moment, and what HQ was asked
+ * meanwhile would be let go unseen.
+ */
+export function mateAwayBy(voice: WebMateVoice): boolean {
+  if (voice.surface === "none") return false;
+  if (voice.surface !== "stage") return voice.text !== null;
+  return !stageOpens(voice) || voice.refusal !== undefined;
+}

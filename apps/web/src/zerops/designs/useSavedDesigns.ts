@@ -165,17 +165,6 @@ export function useSavedList(appId: string | null, wanted: boolean): SavedList {
         : [],
     [places],
   );
-  const manifests = useGitBrowseReads(
-    appId === null
-      ? []
-      : listed.map(([name, place]) => ({
-          appId,
-          repo: RECIPE_REPO,
-          read: "blob" as const,
-          params: { sha: place.sha, path: `${DESIGNS_FOLDER}/${name}/${MANIFEST_FILE}` },
-        })),
-    true,
-  ).views;
   const tops = useGitBrowseReads(
     appId === null
       ? []
@@ -187,15 +176,40 @@ export function useSavedList(appId: string | null, wanted: boolean): SavedList {
         })),
     true,
   ).views;
+  // A design from before its folder named itself has no manifest, and none is asked for.
+  const manifested = useMemo(
+    () =>
+      listed.filter((_, index) => {
+        const top = tops[index];
+        return (
+          top?.state === "known" &&
+          top.answer.entries.some((entry) => entry.type === "file" && entry.name === MANIFEST_FILE)
+        );
+      }),
+    [listed, tops],
+  );
+  const manifests = useGitBrowseReads(
+    appId === null
+      ? []
+      : manifested.map(([name, place]) => ({
+          appId,
+          repo: RECIPE_REPO,
+          read: "blob" as const,
+          params: { sha: place.sha, path: `${DESIGNS_FOLDER}/${name}/${MANIFEST_FILE}` },
+        })),
+    true,
+  ).views;
   return useMemo((): SavedList => {
     if (places.state !== "known") return places;
     const designs: DesignSummary[] = [];
-    for (const [index, [name, place]] of listed.entries()) {
-      const manifest = manifests[index];
+    for (const [index, one] of listed.entries()) {
+      const [name, place] = one;
       const top = tops[index];
-      if (manifest === undefined || manifest.state === "unread") return { state: "reading" };
       if (top === undefined || top.state === "unread") return { state: "reading" };
-      const read = readManifest(manifest.state === "known" ? manifest.answer.content : null);
+      const at = manifested.indexOf(one);
+      const manifest = at < 0 ? null : manifests[at];
+      if (manifest === undefined || manifest?.state === "unread") return { state: "reading" };
+      const read = readManifest(manifest?.state === "known" ? manifest.answer.content : null);
       const screens =
         top.state === "known"
           ? top.answer.entries.filter(
@@ -213,7 +227,7 @@ export function useSavedList(appId: string | null, wanted: boolean): SavedList {
       });
     }
     return { state: "known", designs };
-  }, [listed, manifests, places, tops]);
+  }, [listed, manifested, manifests, places, tops]);
 }
 
 /** One design as the project holds it; `none` where it holds no such design. */
