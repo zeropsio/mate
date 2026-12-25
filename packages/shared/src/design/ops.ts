@@ -444,12 +444,22 @@ const asBlock = (was: string) => {
 const blockOfEl = (doc: Doc, el: El) =>
   dedent((leadOf(doc, el.parent!, el) ?? lineIndentOf(doc, el)) + sourceOf(el));
 
-const PIECES = new Map<string, ReadonlyArray<Shape> | null>();
+/**
+ * Pieces read where they stand, by what they are of: the op (or the gone thing) whose piece it is,
+ * else the page reading whose element it is; each by the place it was read at. Kept while that is.
+ */
+const PIECES = new WeakMap<object, Map<string, ReadonlyArray<Shape> | null>>();
 /**
  * A piece of text read where it is to stand, under its parent and that one's ancestors: its
  * elements, or null when HTML would not keep them there as written (a `<div>` in a `<p>`).
+ * `owner`: the op whose piece it is; none, an element of the page's own.
  */
-function shapesIn(doc: Doc, parent: El, piece: string): ReadonlyArray<Shape> | null {
+function shapesIn(
+  doc: Doc,
+  parent: El,
+  piece: string,
+  owner?: object,
+): ReadonlyArray<Shape> | null {
   const chain: Array<El> = [];
   for (let at: El | null = parent; at !== null && at !== doc.root; at = at.parent)
     chain.unshift(at);
@@ -459,7 +469,13 @@ function shapesIn(doc: Doc, parent: El, piece: string): ReadonlyArray<Shape> | n
     .map(({ tag }) => `</${tag}>`)
     .join("")}${doc.root.close}${doc.after}`;
   const text = `${head}${piece}${tail}`;
-  return recent(PIECES, `${String(head.length)}:${text}`, () => {
+  const key = `${String(head.length)}:${text}`;
+  const of = owner ?? doc.read;
+  let read = PIECES.get(of);
+  if (read === undefined) PIECES.set(of, (read = new Map()));
+  const known = read.get(key);
+  if (known !== undefined) return known;
+  const made = (() => {
     const { tree } = readScreenSource(text);
     let node = tree.nodes.get(tree.body)!;
     for (const one of chain) {
@@ -480,7 +496,9 @@ function shapesIn(doc: Doc, parent: El, piece: string): ReadonlyArray<Shape> | n
     const counted = tops.reduce((sum, top) => sum + countIn(tree, top.id), 0);
     if (inside !== counted || countTags(piece) !== counted) return null;
     return tops.map((top) => shapesOf(text, tree, top.id).root);
-  });
+  })();
+  read.set(key, made);
+  return made;
 }
 const countIn = (tree: ScreenTree, node: NodeId): number =>
   1 + tree.nodes.get(node)!.children.reduce((sum, child) => sum + countIn(tree, child), 0);
@@ -515,6 +533,8 @@ function place(
   apart: (el: El) => boolean = () => false,
   /** Where among the words of the gap it goes in (its op's place said so). */
   among?: DesignAmong,
+  /** The op whose piece it is, where an op's: its reading is kept with it. */
+  owner?: object,
 ): boolean {
   if (VOID_ELEMENTS.has(parent.tag)) return false;
   // The n-th element of a parent stands at place 2n + 1 of its kids.
@@ -573,7 +593,7 @@ function place(
         );
     }
   }
-  const shapes = shapesIn(doc, parent, piece);
+  const shapes = shapesIn(doc, parent, piece, owner);
   if (shapes === null) return false;
   const made = elsOf(shapes, parent, idAt);
   for (const el of made)
@@ -1707,14 +1727,19 @@ const pieceAt = (block: string, at: number): readonly [string | null, number] =>
     return [text.slice(from, to), countIn(tree, node.id)];
   });
 
-const SHAPES = new Map<string, ReadonlyArray<number>>();
-/** The parent of each element of a piece, by their places in its document order (-1: a top). */
-const parentsIn = (html: string): ReadonlyArray<number> =>
-  recent(SHAPES, html, () => {
-    const tree = readScreen(`<template>${blockOf(html)}</template>`);
-    const order = [...tree.nodes.keys()].filter((id) => id !== tree.body);
-    return order.map((id) => order.indexOf(tree.nodes.get(id)!.parent!));
-  });
+/** By the op (or the gone thing) whose piece it is: read once while that op is held, whatever else is read. */
+const SHAPES = new WeakMap<object, ReadonlyArray<number>>();
+/** The parent of each element of `owner`'s piece `html`, by their places in its document order (-1: a top). */
+const parentsIn = (html: string, owner: object): ReadonlyArray<number> => {
+  const known = SHAPES.get(owner);
+  if (known !== undefined) return known;
+  const tree = readScreen(`<template>${blockOf(html)}</template>`);
+  const order = [...tree.nodes.keys()].filter((id) => id !== tree.body);
+  const at = new Map(order.map((id, n) => [id, n] as const));
+  const parents = order.map((id) => at.get(tree.nodes.get(id)!.parent!) ?? -1);
+  SHAPES.set(owner, parents);
+  return parents;
+};
 
 /**
  * A page put together from a base and steps on it (SAVES-OPS.md §3), the same whatever base it
@@ -1769,21 +1794,23 @@ function foldPage(
   };
   const pieceIds = (op: Structural): ReadonlyArray<Id> =>
     op.op === "insert"
-      ? parentsIn(op.html).map((_, n) => (n === 0 ? op.id : nextOf(op.id, n)))
+      ? parentsIn(op.html, op).map((_, n) => (n === 0 ? op.id : nextOf(op.id, n)))
       : op.op === "move"
         ? [op.id]
         : op.ids.length > 0
           ? op.ids
           : [op.id];
   const buried = (id: Id): Gone | null => options.gone?.get(id) ?? null;
-  const pieces = shapes.flatMap(({ op }) => {
-    if (op.op !== "move")
-      return [{ html: op.op === "insert" ? op.html : op.was, ids: pieceIds(op) }];
-    const gone = buried(op.id);
-    return gone === null ? [] : [{ html: gone.was, ids: gone.ids }];
-  });
-  for (const { html, ids } of pieces) {
-    parentsIn(html).forEach((holder, n) => {
+  const pieces = shapes.flatMap(
+    ({ op }): Array<{ html: string; ids: ReadonlyArray<Id>; owner: object }> => {
+      if (op.op !== "move")
+        return [{ html: op.op === "insert" ? op.html : op.was, ids: pieceIds(op), owner: op }];
+      const gone = buried(op.id);
+      return gone === null ? [] : [{ html: gone.was, ids: gone.ids, owner: gone }];
+    },
+  );
+  for (const { html, ids, owner } of pieces) {
+    parentsIn(html, owner).forEach((holder, n) => {
       const id = ids[n];
       if (
         n > 0 &&
@@ -2017,7 +2044,7 @@ function foldPage(
     if (op.op === "insert" || op.op === "restore") {
       if (fallen(op.id) === null) continue;
       // An insert is one element with what it holds; several roots are refused whole, never cut.
-      if (op.op === "insert" && parentsIn(op.html).filter((holder) => holder < 0).length > 1) {
+      if (op.op === "insert" && parentsIn(op.html, op).filter((holder) => holder < 0).length > 1) {
         lose(one, null);
         continue;
       }
@@ -2050,7 +2077,7 @@ function foldPage(
   }
   // Every element an op places leaves the page (the deepest first, so each piece keeps only what
   // no op places), then each that stands goes back where it belongs, parents first.
-  const sources = new Map<Id, { block: string; ids: ReadonlyArray<Id> }>();
+  const sources = new Map<Id, { block: string; ids: ReadonlyArray<Id>; owner?: object }>();
   const depth = (el: El) => {
     let n = 0;
     for (let at = el.parent; at !== null; at = at.parent) n++;
@@ -2096,17 +2123,18 @@ function foldPage(
     if (first === null) return null;
     return { block: asBlock(first), ids: holder.ids.slice(holder.at, holder.at + size) };
   };
-  const sourceFor = (id: Id) => {
+  const sourceFor = (id: Id): { block: string; ids: ReadonlyArray<Id>; owner?: object } | null => {
     const kept = sources.get(id);
     if (kept !== undefined) return kept;
     const put = putBy.get(id) ?? earliest.get(id);
     if (put === undefined || put.op === "move") {
       const gone = buried(id);
-      return gone === null ? fromHolder(id) : { block: gone.was, ids: gone.ids };
+      return gone === null ? fromHolder(id) : { block: gone.was, ids: gone.ids, owner: gone };
     }
     return {
       block: blockOf(put.op === "insert" ? put.html : asBlock(put.was)),
       ids: pieceIds(put),
+      owner: put,
     };
   };
   const placer = new Map<Id, Placed>();
@@ -2299,7 +2327,18 @@ function foldPage(
           sources.set(inner.id, { block: asBlock(sourceOf(inner)), ids: idsIn(doc, inner) });
         return true;
       };
-      if (!place(doc, parent, index, source.block, (n) => ids[n] ?? nextOf(id, n), apart, among))
+      if (
+        !place(
+          doc,
+          parent,
+          index,
+          source.block,
+          (n) => ids[n] ?? nextOf(id, n),
+          apart,
+          among,
+          source.owner,
+        )
+      )
         failed.add(id);
     }
   }

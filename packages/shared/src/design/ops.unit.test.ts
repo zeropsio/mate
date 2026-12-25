@@ -432,7 +432,7 @@ describe("structure decided by the order", () => {
     }
   });
 
-  // witness: packages/shared/src/design/ops.ts | return gone === null ? fromHolder(id) : { block: gone.was, ids: gone.ids }; → return fromHolder(id);
+  // witness: packages/shared/src/design/ops.ts | return gone === null ? fromHolder(id) : { block: gone.was, ids: gone.ids, owner: gone }; → return fromHolder(id);
   it("DSG-OPS-BASE: A page put together from a base that already holds some of the steps is the page put together from none, also for an element moved out of a piece before the piece was deleted; breaks: a Mate that read a save shows the moved item gone", () => {
     const two = project(page("<ul>", "  <li>One</li>", "  <li>Two</li>", "</ul>"));
     const [list, one, other] = ["c:p0:0", "c:p0:1", "c:p0:2"];
@@ -632,7 +632,7 @@ describe("structure decided by the order", () => {
     expect(now.lost).toEqual([out.ops[0]]);
   });
 
-  // witness: packages/shared/src/design/ops.ts | return recent(PIECES, `${String(head.length)}:${text}`, () => { → return recent(PIECES, text, () => {
+  // witness: packages/shared/src/design/ops.ts | if (!moving.has(inner.id)) return elOf(doc, inner.id) !== undefined; → return false;
   it("DSG-OPS-PIECEINPIECE: An element moved inside the piece that made it is laid once; breaks: the piece stands twice, once inside itself", () => {
     const made = step("juno", 2, {
       op: "insert",
@@ -1467,7 +1467,7 @@ describe("structure decided by the order", () => {
     expect(now.save.has("s7.html")).toBe(false);
   });
 
-  // witness: packages/shared/src/design/ops.ts | if (op.op === "insert" && parentsIn(op.html).filter((holder) => holder < 0).length > 1) { → if (false) {
+  // witness: packages/shared/src/design/ops.ts | if (op.op === "insert" && parentsIn(op.html, op).filter((holder) => holder < 0).length > 1) { → if (false) {
   it("DSG-OPS-ONEROOT: An insert holding several roots is refused whole and said, never laid as its first alone; breaks: Ana pastes three cards, one stands, two vanish without a word", () => {
     const base = project(page("<p>One</p>"));
     const paste = step("juno", 1, {

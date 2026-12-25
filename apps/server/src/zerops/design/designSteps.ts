@@ -505,18 +505,20 @@ export function putTogether(input: {
     dropped: dropped.map(({ step }) => step),
     gone: input.gone,
   });
-  const same = (a: OpStep) => (b: OpStep) => stepFileKey(a) === stepFileKey(b);
+  const readyKeys = new Set(put.ready.map(stepFileKey));
+  const waitingKeys = new Set(put.waiting.map(stepFileKey));
+  const lostBy = Map.groupBy(put.lost, ({ step }) => stepFileKey(step));
   const ready: Array<Mine> = [];
   const mine: Array<Mine> = [];
   const lost: Array<LostHere> = [];
   for (const one of input.mine) {
-    const missed = put.lost.filter(({ step }) => same(one.step)(step));
-    for (const { op, by } of missed)
+    const key = stepFileKey(one.step);
+    for (const { op, by } of lostBy.get(key) ?? [])
       lost.push({ mine: one, op, ...(by === undefined ? {} : { by }) });
     // Lost is what the screen shows now, told; never a reason to forget a step: it leaves this
     // Mate's own only by a save that holds it (another's unsaved delete may still be taken back).
     mine.push(one);
-    if (put.ready.some(same(one.step)) && !put.waiting.some(same(one.step))) ready.push(one);
+    if (readyKeys.has(key) && !waitingKeys.has(key)) ready.push(one);
   }
   const gone = new Map(input.gone);
   for (const [file, places] of put.gone)
