@@ -3094,8 +3094,8 @@ export function undoOf(
   let some = false;
   step.ops.forEach((op, at) => {
     if (op.op === "make") {
-      // A page another seat drew in since stays, as an addition somebody changed inside, while
-      // what they drew stands (as for an insert, below).
+      // A page another seat drew in since is told so; whether it goes is the fold's to say,
+      // alike wherever and whenever the drawing is heard (`fileNow`).
       const drawn = after.find(
         (one) =>
           one.stamp.seat !== step.seat &&
@@ -3103,11 +3103,9 @@ export function undoOf(
           one.op.op !== "undo" &&
           (!("id" in one.op) || typeof one.op.id !== "string" || standing.has(one.op.id)),
       );
-      if (drawn !== undefined) {
-        keep.push(at);
-        told.push({ step, op, ...by(drawn) });
-        return;
-      }
+      if (drawn !== undefined) told.push({ step, op, ...by(drawn) });
+      some = true;
+      return;
     }
     if (op.op === "insert") {
       // Somebody's change inside counts while what it put or changed stands: one they took away
@@ -3349,8 +3347,19 @@ export function fileNow(
     (project !== null && first?.op.op !== "make") || first?.op.op === "drop" ? "before" : null;
   let dropped: Placed | undefined;
   const lost: Array<LostOp> = [];
+  // A page taken back by its maker stands while another seat's step later in the order draws in
+  // it and stands; once that is taken back too, the page goes.
+  const drawnIn = (made: Placed) =>
+    placed.some(
+      (one) =>
+        one.live &&
+        !life(one.op) &&
+        one.op.op !== "undo" &&
+        one.stamp.seat !== made.stamp.seat &&
+        later(one.stamp, made.stamp),
+    );
   for (const one of lives) {
-    if (!one.live) continue;
+    if (!one.live && !(one.op.op === "make" && drawnIn(one))) continue;
     if (one.op.op === "drop") {
       if (standing !== null) [standing, dropped] = [null, one];
     } else if (standing === null) standing = one;

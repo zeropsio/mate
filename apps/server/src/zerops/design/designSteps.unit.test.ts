@@ -804,4 +804,45 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.strictEqual(written.on?.text, second.text);
     assert.deepStrictEqual(written.ops.map(({ op }) => op).toSorted(), ["delete", "insert"]);
   });
+  // witness: packages/shared/src/design/ops.ts |     if (!one.live && !(one.op.op === "make" && drawnIn(one))) continue; →     if (!one.live) continue;
+  it("DG-MADESTAYS: An undo of a page's make does not stand while another seat's step that stands, later in the order, draws in that page, and stands again once that step is taken back: the same page at every Mate whether the drawing was heard before or after the undo was taken; breaks: Ana takes back her page copy before her Mate heard Ben draw in it, and the page goes with his box", () => {
+    const file = "s297.html";
+    const made: OpStep = {
+      seat: "juno.ana",
+      clock: 290,
+      file,
+      ops: [{ op: "make", file, text: page("a") }],
+    };
+    const box = '<div class="box">K317</div>';
+    const drawn: OpStep = {
+      seat: "mira.ben",
+      clock: 301,
+      file,
+      ops: [{ op: "insert", id: "s:mira.ben:301:0", parent: "body", after: null, html: box }],
+    };
+    const sent: OpStep = {
+      seat: "juno.ana",
+      clock: 328,
+      file,
+      ops: [{ op: "undo", of: { seat: "juno.ana", clock: 290 } }],
+    };
+    const backed: OpStep = {
+      seat: "mira.ben",
+      clock: 330,
+      file,
+      ops: [{ op: "undo", of: { seat: "mira.ben", clock: 301 } }],
+    };
+    const ids = (steps: ReadonlyArray<OpStep>) => fileNow(file, null, steps).file?.ids ?? new Map();
+    // Taken where the drawing was heard before, where it was not yet, and where its own undo was too.
+    const takes = [[made, drawn], [made], [made, drawn, backed]].map(
+      (known) => undoneAgain(sent, known, ids(known)).step,
+    );
+    for (const undo of takes) {
+      const page = fileNow(file, null, [made, drawn, undo]).file;
+      assert.isTrue(page?.text.includes(box) ?? false, JSON.stringify(undo.ops));
+      assert.strictEqual(fileNow(file, null, [made, drawn, undo, backed]).file, null);
+    }
+    assert.deepStrictEqual(takes[0], takes[1]);
+    assert.deepStrictEqual(takes[0], takes[2]);
+  });
 });
