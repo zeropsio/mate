@@ -67,6 +67,22 @@ export function idsAfter(
 }
 
 /**
+ * A version an agent read, with the steps it made since laid on: none where those took the page
+ * away, so its next write of the page makes it again rather than changing what is gone.
+ */
+export const versionWithOwn = (
+  file: string,
+  version: IdText,
+  later: ReadonlyArray<OpStep>,
+): IdText | null => (later.length === 0 ? version : fileNow(file, version, later).file);
+
+/** What stands of a page now, as a write is taken: whether it is there, and its things. */
+export interface PageNow {
+  readonly page: boolean;
+  readonly has: (id: Id) => boolean;
+}
+
+/**
  * Of the texts a write may have been made on (oldest first), the one that explains it with the
  * fewest changes, with those changes: an agent that wrote a page whole from what it read takes away
  * nothing drawn since, brings back nothing deleted since, and where its own new thing looks like one
@@ -85,6 +101,12 @@ export function fewestChanges(
   seen?: { readonly has: (id: Id) => boolean },
   /** The writer's own things: by default, what the stamp's seat made. */
   own: (id: Id) => boolean = (id) => id.startsWith(`s:${stamp.seat}:`),
+  /**
+   * What stands of the page now: a base none of whose changes would land on it (a version from
+   * before the page was taken away, or brought back under other ids) is no base where another
+   * is. Some changes that do not land (a thing deleted since) leave a base as good as before.
+   */
+  now?: PageNow,
 ): { readonly on: IdText | null; readonly ops: ReadonlyArray<Op> } {
   type Base = { readonly on: IdText | null; readonly ops: ReadonlyArray<Op> };
   const count = (ops: ReadonlyArray<Op>, which: (op: Op) => boolean) => ops.filter(which).length;
@@ -102,10 +124,24 @@ export function fewestChanges(
       (count(ops, others) < count(than.ops, others) ||
         (count(ops, others) === count(than.ops, others) &&
           count(ops, inserts) < count(than.ops, inserts))));
+  const made = `s:${stamp.seat}:${String(stamp.clock)}:`;
+  const lands = (op: Op) => {
+    if (now === undefined) return true;
+    if (op.op === "make") return !now.page;
+    if (!now.page) return false;
+    const named = [
+      ...("id" in op && op.op !== "insert" && op.op !== "restore" ? [op.id] : []),
+      ...("parent" in op ? [op.parent] : []),
+    ];
+    return named.every(
+      (id) => typeof id !== "string" || id === "body" || id.startsWith(made) || now.has(id),
+    );
+  };
+  const all = texts.map((on) => ({ on, ops: fileOps(file, on, after, stamp) }));
+  const landing = all.filter(({ ops }) => ops.length === 0 || ops.some(lands));
   let best: Base | null = null;
   let safe: Base | null = null;
-  for (const on of texts) {
-    const base = { on, ops: fileOps(file, on, after, stamp) };
+  for (const base of landing.length > 0 ? landing : all) {
     if (better(base, best)) best = base;
     if (seen === undefined) continue;
     const unseen = base.ops.some(

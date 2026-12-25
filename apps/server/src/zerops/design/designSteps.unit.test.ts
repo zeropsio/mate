@@ -16,6 +16,7 @@ import {
   seatTail,
   takeSave,
   undoneAgain,
+  versionWithOwn,
 } from "./designSteps.ts";
 
 const HOME = "home.html";
@@ -718,6 +719,87 @@ describe("a design's steps and saves, as ops on element ids", () => {
       clock: 9,
     });
     assert.strictEqual(beside.on?.text, page("one"));
+  });
+  // witness: apps/server/src/zerops/design/designSteps.ts | ): IdText | null => (later.length === 0 ? version : fileNow(file, version, later).file); → ): IdText | null => (later.length === 0 ? version : (fileNow(file, version, later).file ?? version));
+  it("DG-OWNDROPPED: A version an agent read, on which its own later step took the page away, holds no page; breaks: the agent deletes a page and writes it anew in one turn, its new page is read as changes of the deleted one, lost, and the folder is put back while saved", () => {
+    const text = page("one");
+    const read = { text, ids: idsOf(text, K1) };
+    const dropped: OpStep = {
+      seat: "juno",
+      clock: 7,
+      file: HOME,
+      ops: [{ op: "drop", file: HOME, was: text, ids: [...read.ids.values()] }],
+    };
+    assert.strictEqual(versionWithOwn(HOME, read, [dropped]), null);
+    assert.strictEqual(versionWithOwn(HOME, read, []), read);
+  });
+  // witness: apps/server/src/zerops/design/designSteps.ts | const landing = all.filter(({ ops }) => ops.length === 0 || ops.some(lands)); → const landing = all;
+  it("DG-BASELANDS: An agent's write is never read against a version none of whose changes would land on the page as it stands (taken away since, or brought back under other ids), while a version some of whose changes land stays as good as before; breaks: a page written again after its deletion, or after its design was brought back, is lost and put back while saved, or an old copy brings back what a person deleted", () => {
+    const own = () => true;
+    const old = { text: page("one"), ids: idsOf(page("one"), K1) };
+    // Gone now: the page as it stands is none, and the write makes it again.
+    const gone = fewestChanges(
+      HOME,
+      [old, null],
+      page("one again"),
+      { seat: "juno", clock: 8 },
+      undefined,
+      own,
+      {
+        page: false,
+        has: () => false,
+      },
+    );
+    assert.strictEqual(gone.on, null);
+    assert.deepStrictEqual(
+      gone.ops.map(({ op }) => op),
+      ["make"],
+    );
+    // Brought back under other ids: the change lands on the page as it stands.
+    const back = { text: page("one"), ids: idsOf(page("one"), K2) };
+    const standing = new Set(back.ids.values());
+    const again = fewestChanges(
+      HOME,
+      [old, back],
+      page("uno"),
+      { seat: "juno", clock: 9 },
+      undefined,
+      own,
+      {
+        page: true,
+        has: (id) => standing.has(id),
+      },
+    );
+    assert.strictEqual(again.on, back);
+    // Some of its changes land (Ana deleted "two" since): its old copy is still what it wrote on,
+    // and "two" does not come back.
+    const read = { text: page("one", "two"), ids: idsOf(page("one", "two"), K1) };
+    const two = [...read.ids.values()][2]!;
+    const drawn = {
+      text: page("one"),
+      ids: idsAfter(
+        HOME,
+        read,
+        fileOps(HOME, read, page("one"), { seat: "ana", clock: 5 }),
+        page("one"),
+        { seat: "ana", clock: 5 },
+      ),
+    };
+    const left = new Set(drawn.ids.values());
+    const mixed = fewestChanges(
+      HOME,
+      [read, drawn],
+      page("uno", "dos"),
+      { seat: "juno", clock: 10 },
+      undefined,
+      undefined,
+      {
+        page: true,
+        has: (id) => left.has(id),
+      },
+    );
+    assert.strictEqual(mixed.on, read);
+    assert.ok(!left.has(two));
   });
   // witness: apps/server/src/zerops/design/designSteps.ts | ? nameIn(`<body>${made.html}</body>`, [id], id) → ? null
   it("DG-UNDONENAME: A change lost because the thing's maker took its making back names the thing as it was made, also through another Mate; breaks: Ana is told she took back something on Home, nothing named", () => {

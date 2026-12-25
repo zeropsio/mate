@@ -142,6 +142,7 @@ import {
   stepFileKey,
   takeSave,
   undoneAgain,
+  versionWithOwn,
 } from "./designSteps.ts";
 import { HISTORY_SAVES, makeDesignHistory } from "./designHistory.ts";
 import { makeDesignTexts, screensOf } from "./designTexts.ts";
@@ -1098,7 +1099,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         );
         // What its readers saw, and its own steps' things, which it knows whatever it saw.
         const reads = readsOf(recorded.get(name) ?? record);
-        const read: Array<IdText> = [];
+        const read: Array<IdText | null> = [];
         if (person === undefined)
           for (const held of readVersions(reads, file, openStarts(name, reads)).filter(
             ({ id }, _, all) => id !== null || all.every((one) => one.id === null),
@@ -1109,11 +1110,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             const later = own.flatMap(({ step }) =>
               held.clock !== undefined && step.clock > held.clock ? [step] : [],
             );
-            read.push(
-              later.length === 0
-                ? text.value
-                : (fileNow(file, text.value, later).file ?? text.value),
-            );
+            // A version its own later steps took the page away from holds no page.
+            read.push(versionWithOwn(file, text.value, later));
           }
         // A file the folder should not hold, written: a page made anew only where nothing of
         // that name is known; else a change of what is known of it (the project's, or as somebody
@@ -1160,9 +1158,22 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             : { has: (id) => seen.has(id) || id.startsWith(`s:${me}:`) },
           // Its own things: what its agent's steps here made, never a person's through this Mate.
           (id) => own.some(({ step }) => id.startsWith(`s:${me}:${String(step.clock)}:`)),
+          // What stands of the page as the record holds it, which every change is laid on.
+          ["screen", "part"].includes(designFileKind(file))
+            ? { page: found.on[0]!.id !== null, has: (id) => found.on[0]!.ids.includes(id) }
+            : undefined,
         );
         if (person === undefined && ops.length > 0)
           for (const call of calls.values()) call.wrote.add(name);
+        // Written, yet the same as a version it may have been made on: nothing of it is a step, and
+        // the folder is put down as the steps leave it. Said, as that sets the bytes written back.
+        if (ops.length === 0)
+          yield* Effect.logWarning("A write changed nothing of what it was made on", {
+            design: name,
+            file,
+            on: on === null ? null : contentId(encoder.encode(on.text)),
+            hand: person === undefined ? "agent" : "person",
+          });
         if (ops.length > 0) {
           const step = { ...stamp, file, ops };
           made.push(step);
