@@ -62,6 +62,8 @@ export interface OriginAskCardProps {
   readonly onSheet?: ((open: boolean) => void) | undefined;
   /** The application whose Code settings change the answer, named under the answered line; `undefined` while HQ has not placed the Mate. */
   readonly settings?: string | undefined;
+  /** Whether HQ lets this person change the answer: a member reads who can, never a way to a page that offers them nothing. */
+  readonly changeable?: boolean;
   /** What the Mate was not told: why, and the press that tells it again. */
   readonly untold?: { readonly words: string; readonly onAgain: () => void } | undefined;
   /** Why HQ did not bring the code into Mate (`originNotBrought`): the card's answers choose again. */
@@ -80,6 +82,7 @@ export function OriginAskCard({
   reach = "unknown",
   onSheet,
   settings,
+  changeable = true,
   untold,
   notBrought,
 }: OriginAskCardProps) {
@@ -224,7 +227,11 @@ export function OriginAskCard({
                 {settings === undefined ? null : (
                   <>
                     {"\u00a0· "}
-                    <ChangeInSettings appId={settings} connect={originNotConnected(kept)} />
+                    {changeable ? (
+                      <ChangeInSettings appId={settings} connect={originNotConnected(kept)} />
+                    ) : (
+                      "An Owner or Admin can change it"
+                    )}
                   </>
                 )}
               </span>

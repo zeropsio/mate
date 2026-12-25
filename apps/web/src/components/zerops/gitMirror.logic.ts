@@ -1,11 +1,9 @@
 /**
- * What Git's surfaces say around connecting a code repository to GitHub: who may connect it, how
- * its main is protected, and the words of the connect dialog and the ask card. Where a repository's
+ * What Git's surfaces say around connecting a code repository to GitHub: how its main is
+ * protected, and the words of the connect dialog and the ask card. Where a repository's
  * code goes and whether it moves is `repoState`'s.
  */
-import { hqRefusalWords } from "@t3tools/client-runtime/zerops/hq";
 import type { HqRepoGovernance, RepoListEntry } from "@t3tools/shared/hqChanges";
-import type { HqOfferState } from "@t3tools/shared/hqOffers";
 
 /** What the person is told of an account installed but waiting. */
 export const waitingWords = (account: string) =>
@@ -55,25 +53,6 @@ export function mirrorGateLine(
 /** What connecting does, under the dialog's title. */
 export const connectLeadLine = (repo: string) =>
   `Mate pushes ${repo}'s main to the repository you pick, and its changes open there for review.`;
-
-/**
- * What stands where the way to connect would, for a person HQ does not let change remotes
- * (`HQ_REMOTE_WRITE_VERB`): who can, HQ's refusal, or that HQ has not said; null for one it does.
- */
-export function mirrorAuthorityLine(offer: HqOfferState): string | null {
-  switch (offer.kind) {
-    case "allowed":
-      return null;
-    case "refused":
-      return offer.reason === "not_structure_writer"
-        ? "Only an Owner or Admin of the organization can connect this project's code to GitHub."
-        : hqRefusalWords({ code: "forbidden", reason: offer.reason });
-    case "unknown":
-      return "It isn't known yet whether you can connect this project's code to GitHub.";
-    case "unreadable":
-      return `Couldn't read ${offer.source}.`;
-  }
-}
 
 /** The repository's page in Mate, its Disconnect open where a GitHub hold asks for it. */
 export function repoPageLocation(appId: string, repo: string, upkeep?: "disconnect") {

@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { expect, it } from "vite-plus/test";
 
 import { GitStorageFigure } from "~/components/zerops/gitBrowser/GitStorageFigure";
+import { mirrorAuthorityLine } from "~/zerops/gitAuthority";
 import { RepositoryUpkeepView } from "~/components/zerops/github/RepositoryUpkeep";
 import { stateElement } from "~/design/mount";
 import { weather } from "~/design/project-code.fixtures";
@@ -105,7 +106,7 @@ it("PCO12: A Code row whose code also lives on GitHub links that repository's pa
 });
 
 // witness: apps/web/src/components/zerops/github/RepositoryUpkeep.tsx | return input.writes ? press("Connect to GitHub", input.onConnect) : null; → return press("Connect to GitHub", input.onConnect);
-it("PCO8: A repository kept in Mate offers Connect to GitHub… in its page head to who may change remotes, and to nobody else.", async () => {
+it("PCO8: A repository kept in Mate offers Connect to GitHub… in its page head to who may change remotes, and tells anyone else who can.", async () => {
   for (const writes of [true, false]) {
     const container = await renderHead(writes);
     try {
@@ -123,6 +124,8 @@ it("PCO8: A repository kept in Mate offers Connect to GitHub… in its page head
       expect(offered, String(writes)).toEqual(
         writes ? ["Connect to GitHub", "Connect to GitHub…"] : [],
       );
+      // Who can stands where the press would.
+      expect(head.textContent?.includes("Only an Owner or Admin"), String(writes)).toBe(!writes);
     } finally {
       await unmountCode(container);
     }
@@ -211,6 +214,9 @@ async function renderHead(writes: boolean) {
     createElement(RepositoryUpkeepView, {
       actions: {},
       admin: writes,
+      authority: writes
+        ? null
+        : mirrorAuthorityLine({ kind: "refused", reason: "not_structure_writer" }),
       apps: null,
       dependencies: [],
       entry: weather,

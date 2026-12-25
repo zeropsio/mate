@@ -321,6 +321,7 @@ function AskCard({
       }
       onSheet={setSheetOpen}
       settings={appId ?? undefined}
+      changeable={offer.kind !== "refused"}
       state={originAskState({
         state: ask.state,
         pending,

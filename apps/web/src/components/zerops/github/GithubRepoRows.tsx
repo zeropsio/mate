@@ -1,7 +1,6 @@
 /** A project's code rows link to each repository and say the state of its remote. */
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
-import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import { GitBranchIcon } from "lucide-react";
 import { useState } from "react";
@@ -17,7 +16,6 @@ import { useGitTargetOperations } from "~/zerops/useGitTargetOperations";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import { GitBrowserLink, useGitLinkProps } from "../gitBrowser/GitBrowserLink";
-import { mirrorAuthorityLine } from "../gitMirror.logic";
 import {
   repoState,
   type RepoPress,
@@ -48,13 +46,12 @@ export function ProjectRepositoryRows({
     (entry) => entry.remote?.via === "app" && entry.remote.invalidSince !== null,
   );
   const mirror = useGitMirrorApps(needsApps);
-  const writes = hqOffer(git.can, HQ_REMOTE_WRITE_VERB);
   return (
     <>
       <RepoRowsView
         admin={viewerOffers(session).connectGithub}
         apps={mirror.apps?.kind === "ready" ? mirror.apps : null}
-        authority={mirrorAuthorityLine(writes)}
+        authority={git.authority}
         now={now}
         onConnect={setConnecting}
         orgId={git.orgId}

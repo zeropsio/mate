@@ -24,7 +24,6 @@ import { shownHqListNavigationAtom, shownHqPersonFactsAtom } from "@t3tools/clie
 import { OperationStopped, type RepoGovernanceRead } from "@t3tools/client-runtime/data";
 import { HqError } from "@t3tools/client-runtime/zerops/hq";
 import { repoUrl, type RepoListEntry } from "@t3tools/shared/hqChanges";
-import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import { useRouter } from "@tanstack/react-router";
 import { CheckIcon, PlusIcon } from "lucide-react";
@@ -63,7 +62,7 @@ import { OutLink } from "../../settings/automationParts";
 import { appOwner } from "../../settings/automationSettings.logic";
 import { KeyField } from "../../settings/ConnectFlow";
 import { PersonAvatar } from "../primitives";
-import { githubConnectLocation, mirrorAuthorityLine, mirrorGateLine } from "../gitMirror.logic";
+import { githubConnectLocation, mirrorGateLine } from "../gitMirror.logic";
 import { reconcileMirrorAsk } from "@t3tools/client-runtime/zerops/work/changeSheetWords";
 import { hostWords, remoteSyncedAt } from "@t3tools/client-runtime/zerops/repoState";
 import {
@@ -177,7 +176,6 @@ export function GithubConnectPicker({
     rememberSeen(back.seen, back.github);
     return seenBefore(project, repo);
   });
-  const writes = hqOffer(git.can, HQ_REMOTE_WRITE_VERB);
   const leave = () => {
     rememberLeaving(project, repo, apps);
     setBefore(seenBefore(project, repo));
@@ -299,7 +297,7 @@ export function GithubConnectPicker({
       }}
       admin={viewerOffers(session).connectGithub}
       apps={apps}
-      authority={mirrorAuthorityLine(writes)}
+      authority={git.authority}
       density={density}
       footerEnd={footerEnd}
       entry={entry}

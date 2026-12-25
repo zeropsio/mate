@@ -865,6 +865,7 @@ const CHOOSE_STATES = [
   ["member-refused", "A member: HQ can't tell they may read it"],
   ["member-reads", "A member who only reads the project"],
   ["declined", "Kept in Mate"],
+  ["member-kept", "A member: kept in Mate"],
   ["closed", "Replaced"],
 ] as const;
 type ChooseState = (typeof CHOOSE_STATES)[number][0];
@@ -942,6 +943,7 @@ function Choose() {
           state === "keep-refused" ? remoteRefusalWords({ reason: "origin_unreadable" }) : null
         }
         settings="app-shop"
+        changeable={state !== "member-kept"}
         untold={
           state === "untold"
             ? { words: "Juno didn't hear that its code is kept on GitHub.", onAgain: NOTHING }
@@ -966,9 +968,11 @@ function Choose() {
           state:
             state === "connected" || state === "declined" || state === "closed"
               ? state
-              : state === "not-connected"
-                ? "connected"
-                : "open",
+              : state === "member-kept"
+                ? "declined"
+                : state === "not-connected"
+                  ? "connected"
+                  : "open",
           pending: null,
           bringing: state === "pending" ? { kind: "running", since: PRESSED_AT } : { kind: "none" },
           outcome:
@@ -982,11 +986,17 @@ function Choose() {
           url: ORIGIN.url,
           mateName: MATE,
           by:
-            state === "connected" || state === "not-connected" || state === "declined"
+            state === "connected" ||
+            state === "not-connected" ||
+            state === "declined" ||
+            state === "member-kept"
               ? "Ada"
               : null,
           at:
-            state === "connected" || state === "not-connected" || state === "declined"
+            state === "connected" ||
+            state === "not-connected" ||
+            state === "declined" ||
+            state === "member-kept"
               ? "15:44"
               : null,
         })}

@@ -4,7 +4,6 @@ import { OperationStopped } from "@t3tools/client-runtime/data";
 import { HqError } from "@t3tools/client-runtime/zerops/hq";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import type { GitHomeAbout } from "@t3tools/shared/hqGitBrowse/home";
-import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
@@ -121,7 +120,8 @@ export function RepositoryUpkeep({
           orgName: session?.activeOrganization?.name,
           now,
           apps: mirror.apps?.kind === "ready" ? mirror.apps : null,
-          writes: hqOffer(git.can, HQ_REMOTE_WRITE_VERB).kind === "allowed",
+          writes: git.authority === null,
+          authority: git.authority,
           admin: viewerOffers(session).connectGithub,
           dependencies: flow.environments
             .filter((each) => each.target.kind === "git")
@@ -161,6 +161,8 @@ type UpkeepInput = {
   readonly orgName: string | undefined;
   readonly now: number;
   readonly writes: boolean;
+  /** Who can connect it, for a person HQ refuses it: stands where Connect would. */
+  readonly authority?: string | null;
   readonly admin: boolean;
   readonly dependencies: ReadonlyArray<string>;
   readonly actions: RepoRowActions;
@@ -235,6 +237,7 @@ function useRepositoryUpkeepSlots(
     orgName,
     now,
     writes,
+    authority = null,
     admin,
     dependencies,
     actions,
@@ -495,6 +498,11 @@ function useRepositoryUpkeepSlots(
   const status = (
     <div className="flex flex-wrap items-center gap-2">
       <StateLine state={state} />
+      {authority !== null && (state.fix === "connect" || state.fix === "reconnect") ? (
+        <Text render={<p />} variant="note">
+          {authority}
+        </Text>
+      ) : null}
       <FixButton
         state={state}
         writes={writes}

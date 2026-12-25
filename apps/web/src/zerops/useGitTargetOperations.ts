@@ -1,7 +1,12 @@
 /** Mounted Git controls use the account coordinator and the official HQ's offered verdicts. */
 import { hqEnvironmentOffers, hqNavigation } from "@t3tools/client-runtime/data";
 import type { HqEnvironmentId } from "@t3tools/contracts";
-import { HQ_FOLLOW_VERB, type HqOffers, hqOffer } from "@t3tools/shared/hqOffers";
+import {
+  HQ_FOLLOW_VERB,
+  HQ_REMOTE_WRITE_VERB,
+  type HqOffers,
+  hqOffer,
+} from "@t3tools/shared/hqOffers";
 import { Atom } from "effect/reactivity";
 import { useAccountOrgId, useProjection } from "./ZeropsAccountData";
 import {
@@ -10,6 +15,7 @@ import {
   type PressIntent,
 } from "./accountOperations";
 import { hqWritesOf } from "./hqWrites";
+import { mirrorAuthorityLine } from "./gitAuthority";
 const NONE = Atom.make(null);
 
 /** A press whose request id is read before it is sent, so its row can hold it at once. */
@@ -41,6 +47,8 @@ export function useGitTargetOperations(appId: string) {
   return {
     orgId,
     can: app?.can,
+    /** Who may connect it to GitHub, for a person HQ does not let (`mirrorAuthorityLine`); null for one it does. */
+    authority: mirrorAuthorityLine(hqOffer(app?.can, HQ_REMOTE_WRITE_VERB)),
     /** Whether HQ lets the person bring a GitHub repository's code into Mate (`actions.follow`). */
     keeps: hqOffer(app?.can, HQ_FOLLOW_VERB).kind !== "refused",
     /**
