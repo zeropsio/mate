@@ -1542,10 +1542,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             }
           } else if (!refill) record = yield* takeOwn(name, record, namedIn(record, ours));
           record = yield* bringUp(name, record, source);
-          const saves = source === null ? [] : yield* savesOf(source, name, 20);
           const put = yield* putDown(name, ours, record, (edits, see, moved) =>
             Effect.gen(function* () {
               yield* fs.makeDirectory(folder, { recursive: true });
+              const saves = source === null ? [] : yield* savesOf(source, name, 20);
               const told = new Map<string, Told>(
                 edits.flatMap(({ file }) => {
                   const save = saves.find(({ by, files }) => by.length > 0 && files.includes(file));
