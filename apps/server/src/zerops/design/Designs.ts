@@ -2332,7 +2332,7 @@ export type AgentCall =
   | { readonly _tag: "turned"; readonly conversation: string };
 
 /** A provider's event as an agent's call, for the conversation `of` its thread names. */
-const agentCall =
+export const agentCall =
   (of: (thread: string) => string | undefined) =>
   (event: SpiEvent): ReadonlyArray<AgentCall> => {
     // A turn ends however it ends: done, stopped by the person, or with its agent's process.

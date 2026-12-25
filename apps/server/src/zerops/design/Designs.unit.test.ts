@@ -626,6 +626,16 @@ it.effect(
     ),
 );
 
+// witness: apps/server/src/zerops/design/Designs.ts |       event.type === "turn.aborted" || →       false ||
+it("DG-TURNENDS: A conversation's turn ends for the designs however it ends, done, stopped by the person, or with its agent's process, and by nothing else; breaks: a turn stopped with Stop stays open until the server starts again, and every later write of a page it deleted is put back while the design says saved", () => {
+  const event = (type: string) => ({ type, threadId: "t1" }) as unknown as SpiEvent;
+  const of = Designs.agentCall((thread) => (thread === "t1" ? "c1" : undefined));
+  for (const type of ["turn.completed", "turn.aborted", "session.exited"])
+    assert.deepStrictEqual(of(event(type)), [{ _tag: "turned", conversation: "c1" }], type);
+  for (const type of ["turn.started", "session.started", "runtime.error"])
+    assert.deepStrictEqual(of(event(type)), [], type);
+});
+
 // witness: apps/server/src/zerops/design/Designs.ts |   event.type === "turn.started" || →   false ||
 it("DG-DRAFTMOVES: The Designs are looked at again when a turn starts or ends and after zcp's call on a Draft, by no other call; breaks: a returned Draft is handed over again without the newest saved Design", () => {
   const event = (type: string, name?: string) =>
