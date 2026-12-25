@@ -354,6 +354,8 @@ export interface TaskRecord {
    * once its crewmate is free (`advanceMember`).
    */
   readonly leaving?: boolean;
+  /** What its crewmate told the lead ahead of its report: how many times, and what the lead has not heard. */
+  readonly tells?: { readonly count: number; readonly unheard: ReadonlyArray<string> };
   /** The attempt its run's one nudge went to. */
   readonly nudgedAttempt: number | null;
   /** The attempt whose app the crew ran, or asked its builder to run, for a reader's review. */
@@ -579,7 +581,7 @@ export interface MissedTurn {
 export type LeadWake =
   | {
       readonly key: string;
-      readonly kind: "review" | "question" | "stopped" | "long";
+      readonly kind: "review" | "question" | "stopped" | "long" | "told";
       readonly taskId: string;
     }
   | { readonly key: string; readonly kind: "finish" | "plan" | "still"; readonly taskId: null };
@@ -1472,6 +1474,10 @@ export const agentRefused = (state: CrewState, task: TaskRecord): boolean => {
 /** A review's key, once per attempt. */
 export const reviewKey = (task: Pick<TaskRecord, "id" | "counters">): string =>
   `review:${task.id}:${task.counters.attempt}`;
+
+/** A piece of the run on, paused or not. */
+export const ofRunOn = (state: CrewState, task: TaskRecord): boolean =>
+  task.runId !== null && task.runId === runOn(state)?.id;
 
 /** The lead was asked about this piece before its reviewer could begin (`reviewerElsewhere`). */
 export const earlyReviewKey = (task: Pick<TaskRecord, "id" | "counters">): string =>

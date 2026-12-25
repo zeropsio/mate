@@ -469,6 +469,19 @@ export const standsStillCard = (state: CrewState, pieces: ReadonlyArray<TaskReco
   };
 };
 
+/** The lead's wake for what a crewmate told it ahead of its report (`TaskRecord.tells`). */
+export const toldCard = (task: TaskRecord, told: ReadonlyArray<string>): SentCard => ({
+  text: lines(`Piece ${task.number} “${task.title}” · @${task.owner} tells you`, [
+    ...told,
+    "",
+    `@${task.owner} goes on with the piece and waits for no answer. Do what it asks for: a piece ` +
+      "of its own with crew_propose, a word to a crewmate with crew_message, or nothing.",
+  ]),
+  card: taskCardOf(task, "message", told.join("\n\n"), {
+    links: [{ kind: "crewmate", handle: task.owner }],
+  }),
+});
+
 /** The lead's wake for a piece its builder has worked on for `hours` (`longPiece`): cut it, or let it go on. */
 export const longPieceCard = (task: TaskRecord, hours: number): SentCard => {
   const why =

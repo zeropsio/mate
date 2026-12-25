@@ -75,6 +75,10 @@ const PERSON_DECIDES =
 const COMPUTER_IS_THE_MATES =
   "- The person's own computer (a film, a measurement or an app that needs its screen or graphics card) is the Mate's to use, never yours or the person's to run: ask the Mate once, with crew_report blocked and needs \"mate\", giving the exact command to run there and what to bring back.";
 
+/** A progress report wakes nobody: what cannot wait for the piece's end says so. */
+const TELL_LEAD =
+  "- What the lead must hear before your piece is done (a fault that stops the people who use the app, news another piece waits for) goes to it with crew_report progress and tellLead true, each once, as you find it; then go on.";
+
 const WRITER_NO_CREW_TOOLS =
   "- You have no crew tools: your piece is done when the person lands your work; say in your answer when it is ready.";
 const READER_NO_CREW_TOOLS =
@@ -121,6 +125,7 @@ const writerRules = (
       ? [
           "- Your copy starts from the code your run works on. What other pieces land meanwhile is merged into your copy when you report done, before its check runs, and a turn the check or the review sends back starts from there. When your piece needs landed code sooner, or some landed before your last checks, take it in with crew_take_landed before you run them and stop your turn: your next turn starts with it in your copy. If code you expect has not landed, say so with crew_report.",
           "- Your piece arrives as a card in this conversation. When it is done, or when you need the person, say so with crew_report.",
+          TELL_LEAD,
           MATE_GIVES_COPY,
         ]
       : ["- Your piece arrives as a card in this conversation.", WRITER_NO_CREW_TOOLS]),
@@ -146,6 +151,7 @@ const readerRules = (
   ...(crewTools
     ? [
         "- You read files and the crew's changes, and you report what you find with crew_report.",
+        TELL_LEAD,
         "- When your piece reviews a crewmate's piece, give your verdict on that piece with crew_review before you report: the lead decides on it.",
         platformTools ? READER_LOOKS : READER_NO_BROWSER,
         "- Read, search and list the code yourself, each with an absolute path. A writer's work not landed yet is only in its copy, .crew/<crew>-<handle>/ in its service's directory; the service's own tree holds landed work only.",

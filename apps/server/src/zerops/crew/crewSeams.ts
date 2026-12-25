@@ -67,6 +67,8 @@ export interface CrewReportInput {
   readonly choices?: ReadonlyArray<string>;
   /** With a question: `mate` when only the Mate's platform tools can give it (its copy's environment). */
   readonly needs?: "person" | "mate";
+  /** With progress: the lead hears it now, in a turn of its own, not once the piece is done. */
+  readonly tellLead?: boolean;
   /** Lessons for memory (phase C); ignored without memory. */
   readonly lessons?: ReadonlyArray<string>;
 }

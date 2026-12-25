@@ -132,6 +132,12 @@ const reportFields = {
         'With "blocked", who can give what you need. "mate": your copy\'s environment, or as the lead the whole crew\'s, which only the Mate\'s platform tools give (a variable, a service, a lease, a deploy, a dev server\'s platform setup); the Mate gives it and answers you, and the person is never asked. "person" (the default): a decision only the person can make.',
     }),
   ),
+  tellLead: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description:
+        'With "progress", true when the lead must hear it before your piece is done: a fault that stops the people who use the app, or news another piece waits for. It starts a turn of the lead\'s; without it nobody is woken.',
+    }),
+  ),
   choices: Schema.optionalKey(
     Schema.Array(TrimmedNonEmptyString.check(Schema.isMaxLength(CREW_CHOICE_MAX)))
       .check(Schema.isMinLength(2), Schema.isMaxLength(4))

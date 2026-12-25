@@ -1027,6 +1027,42 @@ it("CD-PROGRESSASKS: A builder that waits for an answer and reports progress on 
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | set: { tells: { count: tells?.count ?? 0, unheard: [] } }, → set: { tells: { count: tells?.count ?? 0, unheard: tells?.unheard ?? [] } },
+it("CD-TELLLEAD: What a crewmate marks for the lead in a progress report starts a turn of the lead's once, with every such word not heard yet, while a plain progress report wakes nobody; breaks: a reviewer finds that the app cannot be used, says so, and nobody hears of it until its long piece ends", () => {
+  const w = underReview();
+  const says = (summary: string, tellLead?: boolean) =>
+    w.tool("reviewer", {
+      tool: "report",
+      input: { status: "progress", summary, ...(tellLead === undefined ? {} : { tellLead }) },
+    });
+  const turnsAfterLead = () => {
+    const before = leadTurnWords(w).length;
+    w.end("lead");
+    w.advance(LEAD_WAKE_SPACING_MS);
+    for (const wake of w.armed("lead-wake")) w.fire("lead-wake", wake.key);
+    return leadTurnWords(w).length - before;
+  };
+  w.run("lead");
+  says("The menu is read.");
+  const plain = turnsAfterLead();
+  says("The door never opens.", true);
+  const first = leadTurnWords(w).at(-1) ?? "";
+  w.run("lead");
+  says("The stairs lead nowhere.", true);
+  says("The lamp is out.", true);
+  const later = turnsAfterLead();
+  const both = leadTurnWords(w).at(-1) ?? "";
+  w.run("lead");
+  expect([
+    plain,
+    first.includes("The door never opens."),
+    later,
+    both.includes("The stairs lead nowhere.") && both.includes("The lamp is out."),
+    both.includes("The door never opens."),
+    turnsAfterLead(),
+  ]).toEqual([0, true, 1, true, false, 0]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.tools.ts | asked?.state === "blocked" && → asked?.state === "working" &&
 it("CD-MATEFORWARD: The lead passes a builder's question about its copy to the Mate with needs mate: the Mate's conversation gets it, the person is not asked, and the lead's own reply does not answer it; breaks: a lead that knows only the Mate can set a variable still puts the question to the person", () => {
   const w = new CrewWorld();
@@ -1239,7 +1275,7 @@ it("CD-LEADSTOPS: A piece of a led run that stops goes to its lead first, with w
   ]).toEqual(["parked", [], true, true, ["parked"], ["HUD bar", 0, ["parked"]]]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts |   task.runId !== null && task.runId === runOn(state)?.id; →   task.runId !== null && task.runId === runningRun(state)?.id;
+// witness: apps/server/src/zerops/crew/engine/state.ts |   task.runId !== null && task.runId === runOn(state)?.id; →   task.runId !== null && task.runId === runningRun(state)?.id;
 it("CD-PAUSEDSTOP: A piece that stopped in a run the person paused stays its lead's: nothing of it is on the person's Needs you while the run is paused, and the lead is woken for it as the run resumes; breaks: pausing a crew asks its person about every stopped piece, and the ask vanishes again as they resume", () => {
   const w = personAccepts("HUD");
   w.quiet();

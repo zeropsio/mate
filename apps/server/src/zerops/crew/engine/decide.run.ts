@@ -55,6 +55,7 @@ import {
   questionCard,
   reviewCard,
   longPieceCard,
+  toldCard,
   standsStillCard,
   stoppedCard,
   type SentCard,
@@ -88,6 +89,7 @@ import {
   longPiece,
   longPieceKey,
   noVerdictKey,
+  ofRunOn,
   reviewerElsewhere,
   reviewKey,
   reviewUnderWay,
@@ -286,10 +288,6 @@ export const leftUnfinished = (
   return { lead, at: lead.lastEnd?.at ?? run.startedAt, run };
 };
 
-/** A piece of the run on, paused or not. */
-const ofRunOn = (state: CrewState, task: TaskRecord): boolean =>
-  task.runId !== null && task.runId === runOn(state)?.id;
-
 /**
  * A piece of the run on that stopped, which its lead takes first: a crewmate's, with no failed step
  * the person's *Continue* goes on from, and not refused by its agent on the model its crewmate still
@@ -384,6 +382,15 @@ const nextWake = (
     }
   }
   for (const task of tasksInOrder(state)) {
+    if (task.tells === undefined || task.tells.unheard.length === 0 || !ofRunOn(state, task)) {
+      continue;
+    }
+    return {
+      wake: { key: `told:${task.id}:${task.tells.count}`, kind: "told", taskId: task.id },
+      card: toldCard(task, task.tells.unheard),
+    };
+  }
+  for (const task of tasksInOrder(state)) {
     const long = longPiece(state, task, now);
     if (long === undefined || long.spans === 0) continue;
     const key = longPieceKey(task, long.spans);
@@ -442,6 +449,14 @@ export const wakeLead = (b: Builder, waitsOnPerson: boolean): void => {
     },
   });
   b.emit({ _tag: "RunUpdated", set: { leadWakes: run.leadWakes + 1 } });
+  if (next.wake.kind === "told") {
+    const { id, tells } = b.task(next.wake.taskId);
+    b.emit({
+      _tag: "TaskUpdated",
+      taskId: id,
+      set: { tells: { count: tells?.count ?? 0, unheard: [] } },
+    });
+  }
   sendTurn(b, lead, next.card, crewAs(run.startedBy), "lead-wake", next.wake.taskId);
 };
 

@@ -29,6 +29,7 @@ import {
   questionKey,
   earlyReviewKey,
   noVerdictKey,
+  ofRunOn,
   reviewKey,
   runningRun,
   takingLanded,
@@ -355,11 +356,23 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
     case "progress": {
       // A blocked piece keeps its question: progress on the rest answers nothing.
       const asking = open.state === "blocked" ? open.report : null;
+      const told = input.tellLead === true && ofRunOn(b.state, open);
       b.emit({
         _tag: "TaskUpdated",
         taskId: open.id,
-        set: { report: asking === null ? reported : { ...asking, summary: reported.summary } },
+        set: {
+          report: asking === null ? reported : { ...asking, summary: reported.summary },
+          ...(told
+            ? {
+                tells: {
+                  count: (open.tells?.count ?? 0) + 1,
+                  unheard: [...(open.tells?.unheard ?? []), input.summary.trim()],
+                },
+              }
+            : {}),
+        },
       });
+      if (told) return replyText(b, "Noted. The lead hears it next; go on with your piece.");
       return replyText(
         b,
         asking === null
