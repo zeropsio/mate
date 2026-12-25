@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import { hqRefusalWords } from "./hq/refusals.ts";
+import { mergeReasonWords } from "./mergeRefusal.ts";
 
 /**
  * Every refusal HQ answers a person's press on a change with (`mate-hq spec/changes.md`, the person
@@ -339,6 +340,15 @@ it("ZV-ACT-REPOUNAVAILABLE: A change press HQ refuses with repo_unavailable is s
   expect(said("repo_unavailable", undefined)).toBe(
     "The repository couldn't be reached. Try again.",
   );
+});
+
+// witness: packages/client-runtime/src/zerops/hq/refusals.ts | still_judging: "Mate is still checking this change. Try again in a moment.", → still_judging_unsaid: "Mate is still checking this change. Try again in a moment.",
+it("ZV-ACT-STILLJUDGING: A change press or a Merge attempt HQ refuses while it judges the change (still_judging) is said in its words; breaks: the card says it was refused for a reason this version cannot name", () => {
+  const words = "Mate is still checking this change. Try again in a moment.";
+  expect([said("conflict", "still_judging"), mergeReasonWords("still_judging")]).toEqual([
+    words,
+    words,
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/hq/refusals.ts | changes_not_waiting: → changes_not_waiting_unsaid:

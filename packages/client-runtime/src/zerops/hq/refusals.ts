@@ -508,6 +508,7 @@ const CHANGE_ACT_WORDS: Readonly<Record<string, string>> = {
   held_work_dropped: "It holds work from a change that was dropped.",
   held_by_combination: "Its work is held in a combined change. Accept that change instead.",
   repo_unavailable: "The repository couldn't be reached. Try again.",
+  still_judging: "Mate is still checking this change. Try again in a moment.",
   not_author_or_admin: "Only its author or an admin can stop this.",
   build_not_found: "That Preview build is gone.",
   build_not_passed: "Its Preview build has not passed.",
