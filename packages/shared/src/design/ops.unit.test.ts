@@ -2301,16 +2301,14 @@ it("DSG-OPS-CHILDWORDS: The words of a bold word in a line are its own value: An
       lost,
     };
   };
-  // Ana's and Ben's typings of the bold word both stand, as any two people's in one element.
-  expect(words([ana, ben, again])).toEqual({ line: "Some ", bold: "more1 alone", lost: [] });
-  expect(words([ana, ben, blind]).bold).toBe("more1 alone");
+  // Ana and Ben each changed the bold word's one word: the later change has it, whole, as any two
+  // people's in one element.
+  expect(words([ana, ben, again])).toEqual({ line: "Some ", bold: "alone", lost: [] });
+  expect(words([ana, ben, blind]).bold).toBe("alone");
   const undo = (clock: number, of: number) =>
     step("juno", clock, { op: "undo", of: { seat: "juno", clock: of } });
   // Her undo of her second typing: the line's words go back, Ben's bold word stays.
-  expect(words([ana, ben, again, undo(4, 3)])).toMatchObject({
-    line: "Words ",
-    bold: "more1 alone",
-  });
+  expect(words([ana, ben, again, undo(4, 3)])).toMatchObject({ line: "Words ", bold: "alone" });
   // Her undo of her first typing, Ben's taken back too: the bold word as it was before her typing
   // (her second typing in the line put nothing in it).
   expect(
@@ -2322,4 +2320,39 @@ it("DSG-OPS-CHILDWORDS: The words of a bold word in a line are its own value: An
       undo(5, 1),
     ]).bold,
   ).toBe("bold");
+});
+
+// witness: packages/shared/src/design/words.ts |           if (out.length === 1 && mineChanged(out[0]!)) continue; →           if (false) continue;
+it("DSG-OPS-ONEWORDTWICE: Two people who each change the same one word of a link, one in the link and one by typing in its line, leave the later change, whole; breaks: both changes stand side by side (“t21xxx One32223”)", () => {
+  const start = project(page('<div><a href="#">One</a> <a href="#">Two</a></div>'));
+  const p = (n: number) => `c:p0:${String(n)}`;
+  const links = (one: string, two: string) => [
+    { node: p(1), runs: [one] },
+    " ",
+    { node: p(2), runs: [two] },
+  ];
+  // Together-type 99: Ben (mira) types on in the line, Ana (juno) types the first link anew.
+  const steps = [
+    step("juno", 1, { op: "runs", id: p(0), to: links("One3", "Two3"), from: links("One", "Two") }),
+    step("mira", 22, {
+      op: "runs",
+      id: p(0),
+      to: links("One322", "Two322"),
+      from: links("One3", "Two3"),
+    }),
+    step("mira", 23, {
+      op: "runs",
+      id: p(0),
+      to: links("One32223", "Two32223"),
+      from: links("One322", "Two322"),
+    }),
+    step("mira", 24, { op: "runs", id: p(2), to: ["t26x"], from: ["Two32223"] }),
+    step("mira", 25, { op: "runs", id: p(2), to: ["t26xx"], from: ["t26x"] }),
+    step("juno", 12, { op: "runs", id: p(1), to: ["t21x"], from: ["One3"] }),
+    step("juno", 13, { op: "runs", id: p(1), to: ["t21xxx"], from: ["t21x"] }),
+  ];
+  const words = [...pageNow(FILE, start, steps).text.matchAll(/<a[^>]*>([^<]*)<\/a>/gu)].map(
+    (m) => m[1],
+  );
+  expect(words).toEqual(["One32223", "t26xx"]);
 });

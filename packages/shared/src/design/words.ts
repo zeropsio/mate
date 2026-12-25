@@ -363,9 +363,16 @@ export function layWords(
           theirOnes.find(({ hunk }) => hunk.x <= i && i < hunk.y)?.hunk;
         const used = new Set<number>();
         // A word theirs put there that is no change of a word that stood (another word typed
-        // where one was taken out) stands too, before mine; one inside an element goes with it.
+        // where several were taken out) stands too, before mine; one inside an element goes with
+        // it. Where theirs took out one word and mine changed it, all theirs put there is their
+        // change of that word: the later change has it, whole.
         const stood = a.keys.slice(x, y).filter(isWord);
+        const mineChanged = (i: number) => mineOnes.some(({ hunk }) => hunk.x <= i && i < hunk.y);
         for (const { hunk } of theirOnes) {
+          const out = [...a.keys.keys()].filter(
+            (i) => hunk.x <= i && i < hunk.y && isWord(a.keys[i]),
+          );
+          if (out.length === 1 && mineChanged(out[0]!)) continue;
           let depth = 0;
           for (let j = hunk.u; j < hunk.v; j += 1) {
             const one = t.keys[j]!;
