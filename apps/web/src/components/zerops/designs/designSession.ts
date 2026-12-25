@@ -107,6 +107,7 @@ import type { RoomView } from "~/zerops/designs/designRoom";
 
 import {
   foldFile,
+  linesFrom,
   followAcross,
   runOn,
   setsValuesOnly,
@@ -1627,31 +1628,48 @@ export function createDesignSession(
       for (const file of waitingOn.keys()) if (!touched.includes(file)) waitingOn.delete(file);
       for (const file of touched) {
         if (!waitingOn.has(file)) waitingOn.set(file, confirmed.get(file));
-        let base = waitingOn.get(file);
+        const base = confirmed.get(file);
+        const held = waitingOn.get(file);
         // Sent and folded on another file than now: what stands may hold them (`stepsToFold`).
-        const mayHold = new Set(
-          all.flatMap((step) => {
-            const key = stampKey(step);
-            return step.file === file && everSent.has(key) && everSent.get(key) !== base
-              ? [key]
-              : [];
-          }),
+        const mayHold = (on: DesignText | undefined) =>
+          new Set(
+            all.flatMap((step) => {
+              const key = stampKey(step);
+              return step.file === file && everSent.has(key) && everSent.get(key) !== on
+                ? [key]
+                : [];
+            }),
+          );
+        // On the Mate's newest page only what it has not taken: a step it took is in that page,
+        // with what of others' this canvas cannot know.
+        const steps = stepsToFold(
+          file,
+          all.filter((step) => !heldSteps.has(stampKey(step))),
+          kept,
+          mayHold(base),
         );
-        const steps = stepsToFold(file, all, kept, mayHold);
-        // Only words are laid together by what they were typed on; nothing of the person's words
-        // waits (made and taken back unsent, or no words at all): the Mate's own file.
-        if (!steps.some(({ ops }) => ops.some((op) => op.op === "runs" || op.op === "text"))) {
-          waitingOn.delete(file);
-          base = confirmed.get(file);
-        }
-        const held = folds.get(file);
+        const folded = folds.get(file);
         let shown: IdText | null;
-        if (held !== undefined && held.base === base && sameSteps(held.steps, steps)) {
-          shown = held.file;
+        if (folded !== undefined && folded.base === base && sameSteps(folded.steps, steps)) {
+          shown = folded.file;
         } else {
           shown = foldFile(file, base === undefined ? null : idText(base), steps);
         }
         folds.set(file, { base, steps, file: shown });
+        // The lines the person's words wait in stand as they were typed on (`waitingOn`), the rest
+        // of the page as the Mate tells it now.
+        const lines = new Set(
+          all.flatMap((step) =>
+            step.file === file
+              ? step.ops.flatMap((op) => (op.op === "runs" || op.op === "text" ? [op.id] : []))
+              : [],
+          ),
+        );
+        if (lines.size === 0) waitingOn.delete(file);
+        else if (held !== base && shown !== null && held !== undefined) {
+          const typedOn = foldFile(file, idText(held), stepsToFold(file, all, kept, mayHold(held)));
+          if (typedOn !== null) shown = linesFrom(shown, typedOn, lines);
+        }
         if (shown === null) files.delete(file);
         else
           files.set(file, {

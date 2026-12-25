@@ -4,7 +4,7 @@
  * (`fileNow`), so the canvas and the Mate cannot differ. Pure.
  */
 import type { NodeId, ScreenTree } from "@t3tools/shared/design/model";
-import { elementOrder, followNodes } from "@t3tools/shared/design/tree";
+import { elementOrder, followNodes, readScreen } from "@t3tools/shared/design/tree";
 import { fileNow, type IdText, type Op, type OpStep } from "@t3tools/shared/design/ops";
 
 /** A step's place in every Mate's order: its seat and its counter. */
@@ -80,6 +80,49 @@ export function foldFile(
 ): IdText | null {
   if (steps.length === 0) return base;
   return fileNow(file, base, steps).file;
+}
+
+/**
+ * The newer page with the lines `lines` (by id) as the older shows them: each line where both hold
+ * it, its whole element and what it holds, ids and all. Pure.
+ */
+export function linesFrom(newer: IdText, older: IdText, lines: ReadonlySet<string>): IdText {
+  const [newTree, oldTree] = [readScreen(newer.text), readScreen(older.text)];
+  const [newOrder, oldOrder] = [elementOrder(newTree), elementOrder(oldTree)];
+  const [oldIds] = [[...older.ids.values()]];
+  let ids = [...newer.ids.values()];
+  let text = newer.text;
+  /** How many elements an element's own subtree holds, itself counted, from its place `at`. */
+  const size = (tree: ScreenTree, order: ReadonlyArray<NodeId>, at: number) => {
+    const end = tree.nodes.get(order[at]!)!.range[1];
+    const after = order.slice(at + 1).findIndex((node) => tree.nodes.get(node)!.range[0] >= end);
+    return after < 0 ? order.length - at : after + 1;
+  };
+  const spans = [...lines]
+    .flatMap((id) => {
+      const [at, was] = [ids.indexOf(id), oldIds.indexOf(id)];
+      return at < 0 || was < 0 || at >= newOrder.length || was >= oldOrder.length
+        ? []
+        : [{ at, was, range: newTree.nodes.get(newOrder[at]!)!.range }];
+    })
+    // The last first, so the places of those before stand; one inside another goes with it.
+    .toSorted((a, b) => b.range[0] - a.range[0])
+    .filter((one, _, all) =>
+      all.every(
+        (other) =>
+          other === one || !(other.range[0] <= one.range[0] && one.range[1] <= other.range[1]),
+      ),
+    );
+  for (const { at, was, range } of spans) {
+    const own = oldTree.nodes.get(oldOrder[was]!)!.range;
+    text = text.slice(0, range[0]) + older.text.slice(own[0], own[1]) + text.slice(range[1]);
+    ids = [
+      ...ids.slice(0, at),
+      ...oldIds.slice(was, was + size(oldTree, oldOrder, was)),
+      ...ids.slice(at + size(newTree, newOrder, at)),
+    ];
+  }
+  return { text, ids: new Map(ids.map((id, at) => [at, id] as const)) };
 }
 
 /** Whether a step only sets values: the elements and their ids stand as they were. */
