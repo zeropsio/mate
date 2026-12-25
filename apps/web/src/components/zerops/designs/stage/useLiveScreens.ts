@@ -124,8 +124,15 @@ export function useLiveScreens(store: DesignSessionStore) {
       state.setLive(
         liveScreens({
           held: heldOf(state),
-          // Seen live with no picture, or something in it moves: a picture would stand still.
-          unpictured: [...framedOnce, ...state.moving].filter(
+          // Seen live with no picture, or something in it moves: a picture would stand still. A
+          // page whose picture could not be made at all stands as its own frame where it is seen.
+          unpictured: [
+            ...framedOnce,
+            ...state.moving,
+            ...state.screens.filter(
+              (screen) => stills?.failed(screen) === true && stills.now(screen) === undefined,
+            ),
+          ].filter(
             (screen) =>
               (seen.get(screen) ?? 0) > 0 &&
               (stills?.now(screen) === undefined ||

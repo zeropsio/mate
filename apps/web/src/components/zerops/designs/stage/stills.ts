@@ -25,6 +25,7 @@ import {
 import { ownPictures } from "./ownPictures";
 import type { PageStill, PageStills } from "./pageStills";
 import { groundOf, themeColours } from "./ground";
+import { FAILS_GIVEN_UP, stillNeed } from "./stillNeed";
 import { watchViewMoving } from "./viewMoving";
 
 /**
@@ -34,8 +35,6 @@ import { watchViewMoving } from "./viewMoving";
 const WORKERS = 2;
 /** How many pages a worker frame draws before it is made anew: Tailwind's rules for every page it drew grow in it. */
 const PAGES_A_FRAME = 40;
-/** The widest a first picture is drawn: one in sight soon, a sharper one when the view rests. */
-const FIRST_WIDTH = 512;
 /** How long the view rests before pictures are drawn sharper than the first. */
 const REST_MS = 400;
 /** The longest one page may take to load and draw; past it, the page "will not load". */
@@ -71,18 +70,6 @@ interface Kept {
   readonly key: string;
   used: number;
 }
-
-/** The widest picture of a page a canvas holds, at most `width` (as the frame's runtime draws). */
-const widest = (width: number, page: { readonly width: number; readonly height: number }) =>
-  Math.round(
-    page.width *
-      Math.min(
-        width / page.width,
-        16_384 / page.width,
-        16_384 / page.height,
-        Math.sqrt(268_000_000 / (page.width * page.height)),
-      ),
-  );
 
 const bytesOf = (still: PageStill) => still.bitmap.width * still.bitmap.height * 4;
 
@@ -273,7 +260,8 @@ async function exportStill(
 
 export function createPageStills(store: DesignSessionStore): PageStillsMaker {
   const kept = new Map<string, Kept>();
-  const broken = new Map<string, string>();
+  /** Pages whose picture failed, by the page it was of and how many times in a row (`stillNeed`). */
+  const failures = new Map<string, { readonly key: string; readonly times: number }>();
   /** Screens whose picture left out a part it could not read (a photo of a site without CORS). */
   const partial = new Map<string, string>();
   /**
@@ -350,7 +338,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       entry.still.bitmap.close();
       kept.delete(screen);
       pages.delete(screen);
-      broken.delete(screen);
+      failures.delete(screen);
       partial.delete(screen);
       lacking.delete(screen);
       grounds.delete(screen);
@@ -378,7 +366,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       page: made.page,
     };
     kept.set(screen, { still, key, used: performance.now() });
-    broken.delete(screen);
+    failures.delete(screen);
     // A picture with a part it could not read stands where nothing better can, never as true.
     if (made.whole) partial.delete(screen);
     else partial.set(screen, key);
@@ -433,27 +421,32 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
   ) => {
     const page = pageOf(state, want.screen);
     if (!page) return null;
-    if (broken.get(want.screen) === page.key) return null;
     const entry = kept.get(want.screen);
-    const live = state.frame(want.screen);
+    const live = state.frame(want.screen) !== undefined && state.frame(want.screen) !== null;
     const drawn = state.drawn.get(want.screen) ?? 0;
-    if (live && liveMissed.get(want.screen) === drawn) return null;
     const lack = lacking.get(want.screen);
-    if (lack?.key === page.key && (!live || lack.drawn === drawn) && lack.ended === own.ended())
-      return null;
-    // A live page draws itself in milliseconds, at once as sharp as asked: the stage swaps it for
-    // its picture without a blur.
-    const first = live ? want.width : Math.min(want.width, FIRST_WIDTH);
-    if (!entry) return { page, width: first, first: true };
-    const stale = live
-      ? entry.still.drawn !== drawn || entry.key !== page.key
-      : entry.key !== page.key;
-    if (stale || lack?.key === page.key) return { page, width: first, first: true };
-    // At rest a picture stands at exactly the width it is shown at, from either side: a wider
-    // one made smaller blurs small words and thin lines. As wide as a canvas can hold, a long
-    // page is as sharp as it gets. Another width waits for the view to rest (`pump`).
-    if (Math.abs(entry.still.width - widest(want.width, entry.still.page)) <= 1) return null;
-    return { page, width: want.width, first: false };
+    const failed = failures.get(want.screen);
+    const need = stillNeed({
+      key: page.key,
+      width: want.width,
+      live,
+      drawn,
+      missed: liveMissed.get(want.screen),
+      failures: failed?.key === page.key ? failed.times : 0,
+      lacks:
+        lack?.key === page.key && (!live || lack.drawn === drawn) && lack.ended === own.ended(),
+      again: lack?.key === page.key,
+      kept:
+        entry === undefined
+          ? undefined
+          : {
+              key: entry.key,
+              drawn: entry.still.drawn,
+              width: entry.still.width,
+              page: entry.still.page,
+            },
+    });
+    return need === null ? null : { page, ...need };
   };
   const rested = () => moving !== null && moving.stillFor() >= REST_MS;
 
@@ -461,15 +454,29 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     want: { readonly screen: string; readonly width: number },
     page: NonNullable<ReturnType<typeof pageOf>>,
     worker: number | null,
+    /** Its live frame pictures it (`stillNeed`); else a worker does. */
+    byFrame: boolean,
   ) => {
     const { screen, width } = want;
     const generation = started;
     making.add(screen);
     const state = store.getState();
     const drawn = state.drawn.get(screen) ?? 0;
-    const live = state.frame(screen);
+    const live = byFrame ? state.frame(screen) : null;
     const ended = own.ended();
     let made: FrameStill | null = null;
+    /**
+     * No picture came of this text: tried again once (a fresh frame), then given up, and the page
+     * stands as its last picture or its own live frame (`useLiveScreens`).
+     */
+    const failed = () => {
+      const before = failures.get(screen);
+      failures.set(screen, {
+        key: page.key,
+        times: before?.key === page.key ? before.times + 1 : 1,
+      });
+      tell(screen);
+    };
     try {
       // Read as the page loads (a worker's), or at once (a live page's): over by then, mostly.
       const pictures = drawsItself ? own.handed(state, inputs, HANDED_WAIT_MS) : null;
@@ -478,6 +485,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
         const drawn = await exportStill(state, screen, width);
         // What the page holds, as a worker's frame says it: the canvas stands the page that tall.
         if (drawn) measured(screen, Math.max(1, drawn.holds));
+        else failed();
         made = drawn;
       } else if (worker !== null) {
         const pageWidth = state.tree(screen)?.head.width ?? state.places.get(screen)?.width ?? 1440;
@@ -492,8 +500,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
         if (drawn === "again") workers[worker]!.reset();
         else if (drawn === null) {
           workers[worker]!.reset();
-          broken.set(screen, page.key);
-          tell(screen);
+          failed();
         } else made = drawn;
       }
       // A live page that could not draw itself (no HTML-in-Canvas) is pictured the export's way.
@@ -554,14 +561,14 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
           continue;
         }
         const asked = { screen: want.screen, width: need.width };
-        if (state.frame(want.screen)) {
-          void run(asked, need.page, null);
+        if (need.live) {
+          void run(asked, need.page, null, true);
           continue;
         }
         const worker = idle.values().next();
         if (worker.done || workers.length - idle.size >= allowed) return;
         idle.delete(worker.value);
-        void run(asked, need.page, worker.value);
+        void run(asked, need.page, worker.value, false);
         // One page composed and sent a frame: the canvas's own frame keeps its time.
         if (idle.size > 0) {
           cancelAnimationFrame(nextFrame);
@@ -629,7 +636,10 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       return ground;
     },
     failed: (screen) => {
-      const key = broken.get(screen) ?? partial.get(screen);
+      const given = failures.get(screen);
+      const key =
+        (given !== undefined && given.times >= FAILS_GIVEN_UP ? given.key : undefined) ??
+        partial.get(screen);
       if (key === undefined) return false;
       const page = pageOf(store.getState(), screen);
       return page?.key === key;
