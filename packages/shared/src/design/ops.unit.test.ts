@@ -509,7 +509,7 @@ describe("structure decided by the order", () => {
     expect(told.lost.map(({ by }) => by)).toEqual([{ seat: "juno", clock: 4 }]);
   });
 
-  // witness: packages/shared/src/design/ops.ts | return by !== undefined && later(step, by) && !standsHere(step.file, id); → return false;
+  // witness: packages/shared/src/design/ops.ts | return by !== undefined && later(step, by) && !standsHere(step, id); → return false;
   it("DSG-OPS-WAITBACK: My step into an element that stands only because another seat's unsaved undo brought it back, earlier than my step, waits for their save; breaks: my card put into the brought-back list is saved as nothing and the save says it holds it", () => {
     const del = step("juno", 2, {
       op: "delete",
@@ -550,6 +550,38 @@ describe("structure decided by the order", () => {
     });
     expect(after.ready.map(({ clock }) => clock)).toEqual([4]);
     expect(after.save.get(FILE)!.text).toContain("<li>Two</li>");
+  });
+
+  // witness: packages/shared/src/design/ops.ts | fold(step.file, [...known, ...mine.filter((own) => later(step, own))]).file, → fold(step.file, [...known, ...mine]).file,
+  it("DSG-OPS-NOSELFWAIT: My step on an element the project holds never waits because my own steps take it away, though another seat deleted it and took that back unsaved; breaks: Ana's colour and deletion of the list Ben deleted and took back sit in saving until his steps, which change nothing and are never saved, are dropped", () => {
+    const del = step("juno", 2, {
+      op: "delete",
+      id: ul,
+      was: "<ul>\n    <li>One</li>\n  </ul>",
+      ids: [ul, li],
+      parent: "body",
+      after: card,
+    });
+    const back = step("juno", 3, { op: "undo", of: { seat: "juno", clock: 2 } });
+    const paint = step("mira", 4, { op: "attr", id: ul, name: "data-c", to: "1", from: null });
+    const gone = step("mira", 5, {
+      op: "delete",
+      id: ul,
+      was: '<ul data-c="1">\n    <li>One</li>\n  </ul>',
+      ids: [ul, li],
+      parent: "body",
+      after: card,
+    });
+    const now = designOps({
+      project: new Map([[FILE, start]]),
+      holds: new Map(),
+      known: [],
+      seat: "mira",
+      mine: [paint, gone],
+      theirs: [del, back],
+    });
+    expect(now.waiting).toEqual([]);
+    expect(names(now.save.get(FILE)!.text)).toEqual(["body", "div", "h2"]);
   });
 
   // witness: packages/shared/src/design/ops.ts |         if (!moving.has(inner.id)) return elOf(doc, inner.id) !== undefined; →         if (!moving.has(inner.id)) return false;

@@ -2880,15 +2880,11 @@ export function designOps(input: {
       }
     }
   }
-  const standingHere = new Map<string, ReadonlySet<Id>>();
-  const standsHere = (file: string, id: Id) => {
-    let ids = standingHere.get(file);
-    if (ids === undefined) {
-      const alone = fold(file, [...known, ...mine]).file;
-      ids = new Set(alone === null ? [] : ["body", ...alone.ids.values()]);
-      standingHere.set(file, ids);
-    }
-    return ids.has(id);
+  // What stands for a step of mine: the project with my steps before it, never what it or a later
+  // step of mine takes away (a thing I delete that another brought back would wait on itself).
+  const standsHere = (step: OpStep, id: Id) => {
+    const page = ownPage(step);
+    return page != null && (id === "body" || [...page.ids.values()].includes(id));
   };
   // An element whose making step its maker took back, unsaved: it stands nowhere, so what needs
   // it is lost and told now, never waited for (SAVES-OPS §3 "Waiting").
@@ -2900,7 +2896,7 @@ export function designOps(input: {
   const needsTheirs = (step: OpStep, id: Id) => {
     if (unsaved.has(stepKey(stampOf(id)))) return !takenBack(id);
     const by = back.get(id);
-    return by !== undefined && later(step, by) && !standsHere(step.file, id);
+    return by !== undefined && later(step, by) && !standsHere(step, id);
   };
   // A file another seat made in a step the project does not hold yet: a step of mine on it (its
   // drop, its title, anything) waits for that save, else my save would write their page as mine.
