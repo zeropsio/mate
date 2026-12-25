@@ -95,7 +95,7 @@ it.effect(
       expect(away.progress()).toEqual({ stage: "uncertain", next: "ask-owner-again" });
 
       const once = press("press-once", [LOST, null]);
-      yield* once.submit;
+      yield* Effect.forkChild(once.submit);
       yield* TestClock.adjust(60_000);
       expect(once.sent).toEqual(["r1"]);
       expect(once.progress()).toEqual({ stage: "uncertain", next: "ask-owner-again" });

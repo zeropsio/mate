@@ -21,7 +21,7 @@ async function pressed<T>(press: () => Promise<T>): Promise<T> {
   }
 }
 
-// witness: apps/web/src/zerops/accountOperations.ts | pressAttemptFor(held, → pressAttemptFor(null,
+// witness: apps/web/src/zerops/accountOperations.ts | JSON.stringify(body), randomUUID, open); → JSON.stringify(body), randomUUID, () => true);
 it("CDS17: A press repeated after its answer was lost goes under the same request id and asks HQ again, and a press after HQ answered goes under a new one; breaks: a second press starts a second operation, or a press after an answer reuses the finished request", async () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
