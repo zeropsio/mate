@@ -1844,16 +1844,18 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       Stream.runForEach((one) =>
         one._tag === "started"
           ? project.designs.callStarted(one.conversation, one.call, one.write)
-          : Effect.andThen(
-              Effect.forEach(
-                one.names,
-                (name) => project.designs.drawingIn(name, one.conversation, one.wrote),
-                { discard: true },
+          : one._tag === "turned"
+            ? project.designs.turnEnded(one.conversation)
+            : Effect.andThen(
+                Effect.forEach(
+                  one.names,
+                  (name) => project.designs.drawingIn(name, one.conversation, one.wrote),
+                  { discard: true },
+                ),
+                one.call === undefined
+                  ? Effect.void
+                  : project.designs.callEnded(one.conversation, one.call, one.names, one.wrote),
               ),
-              one.call === undefined
-                ? Effect.void
-                : project.designs.callEnded(one.conversation, one.call, one.names, one.wrote),
-            ),
       ),
       Effect.forkScoped,
     );
@@ -2214,7 +2216,7 @@ const designsNamed = (value: unknown, depth = 0, found = new Set<string>()): Set
 
 /**
  * A start or an end of a conversation's agent's call (`call`: the thread's item; absent where the
- * driver names none). `write`: it can write files, a command or a file change; `names`: the
+ * driver names none), or the end of its turn. `write`: it can write files, a command or a file change; `names`: the
  * project's designs its end names in what it was given or answered; `wrote`: a file change.
  */
 export type AgentCall =
@@ -2230,15 +2232,22 @@ export type AgentCall =
       readonly call: string | undefined;
       readonly names: ReadonlyArray<string>;
       readonly wrote: boolean;
-    };
+    }
+  | { readonly _tag: "turned"; readonly conversation: string };
 
 /** A provider's event as an agent's call, for the conversation `of` its thread names. */
 const agentCall =
   (of: (thread: string) => string | undefined) =>
   (event: SpiEvent): ReadonlyArray<AgentCall> => {
-    if (event.type !== "item.started" && event.type !== "item.completed") return [];
+    if (
+      event.type !== "item.started" &&
+      event.type !== "item.completed" &&
+      event.type !== "turn.completed"
+    )
+      return [];
     const conversation = of(event.threadId);
     if (conversation === undefined) return [];
+    if (event.type === "turn.completed") return [{ _tag: "turned", conversation }];
     const call = event.itemId === undefined ? undefined : `${event.threadId} ${event.itemId}`;
     const { itemType } = event.payload;
     if (event.type === "item.started")

@@ -116,6 +116,7 @@ import {
   makeDesignRecords,
   type Mine,
   prunedLog,
+  readEnded,
   readFrom,
   type Reads,
   readsAfter,
@@ -3062,6 +3063,32 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             for (const name of recorded.keys())
               endedSince.set(name, new Set([...(endedSince.get(name) ?? []), conversation]));
           }),
+        ),
+      ),
+    /**
+     * A conversation's turn ended: its calls are over, and what its agent read leaves every
+     * design's record, so a reading only an old turn held no longer keeps a version as a base.
+     */
+    turnEnded: (conversation: string) =>
+      Effect.gen(function* () {
+        opening.delete(conversation);
+        for (const [call, one] of calls) if (one.conversation === conversation) calls.delete(call);
+        for (const [name, held] of recorded)
+          if (held.reads?.from[conversation] !== undefined)
+            yield* disk.lockOf(folderOf(name)).withPermits(1)(
+              Effect.gen(function* () {
+                const record = recorded.get(name)!;
+                const reads = readsOf(record);
+                yield* keepRecord(
+                  name,
+                  record,
+                  readEnded(reads, conversation, openStarts(name, reads)),
+                );
+              }),
+            );
+      }).pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("What an agent read was not let go", { conversation, cause }),
         ),
       ),
     /**

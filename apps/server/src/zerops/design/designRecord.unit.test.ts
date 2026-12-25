@@ -3,6 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   EMPTY_RECORD,
   folderFiles,
+  readEnded,
   readFrom,
   readsAfter,
   readsOf,
@@ -99,5 +100,29 @@ describe("a design's record beside its folder", () => {
       ),
       [],
     );
+  });
+  // witness: apps/server/src/zerops/design/designRecord.ts | const { [conversation]: _, ...from } = reads.from; → const { ...from } = reads.from;
+  it("DG-READSEND: A conversation's reading leaves the design's record when its turn ends, and the versions only it held go with it, while another conversation's reading stays; breaks: a conversation from the morning keeps its first version as a base all day, and a box an agent saw and removed comes back", () => {
+    const home = (n: number) => ({ "home.html": { id: `h${n}`, ids: [`c:1:${n}`] } });
+    const versions = (reads: ReturnType<typeof readsOf>) =>
+      readVersions(reads, "home.html").map(({ id }) => id);
+    const juno = readsAfter({
+      reads: readsOf(EMPTY_RECORD),
+      before: home(0),
+      after: home(1),
+      opening: ["juno"],
+      open: [],
+    });
+    const mira = readFrom(
+      readsAfter({ reads: juno, before: home(1), after: home(2), opening: [], open: [] }),
+      "mira",
+      2,
+      [],
+    );
+    assert.deepStrictEqual(versions(mira), ["h0", "h1", "h2"]);
+    const ended = readEnded(mira, "juno", []);
+    assert.deepStrictEqual(Object.keys(ended.from), ["mira"]);
+    assert.deepStrictEqual(versions(ended), ["h2"]);
+    assert.deepStrictEqual(versions(readEnded(ended, "mira", [])), []);
   });
 });

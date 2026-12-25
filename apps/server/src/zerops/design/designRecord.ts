@@ -77,9 +77,9 @@ const Version = Schema.Struct({
 
 /**
  * What this Mate's agents may have read of the design: `at` counts the changes of what its folder
- * holds; `from`, by conversation, the version its agent's reading may have begun at (the start of
- * its last call that named the design, else of its first call that could write); `files`, each
- * file's versions since the earliest such start or an open call's.
+ * holds; `from`, by conversation whose turn goes on, the version its agent's reading may have
+ * begun at (the start of its last call that named the design, else of its first call that could
+ * write); `files`, each file's versions since the earliest such start or an open call's.
  */
 const Reads = Schema.Struct({
   at: Schema.Number,
@@ -209,6 +209,20 @@ export const readFrom = (
   at: number,
   open: ReadonlyArray<number>,
 ): Reads => sinceStart({ ...reads, from: { ...reads.from, [conversation]: at } }, open);
+
+/**
+ * A conversation's turn ended with none of its calls open: what its agent read is no base of any
+ * write to come, so its reading leaves, and the versions only it held go with it.
+ */
+export const readEnded = (
+  reads: Reads,
+  conversation: string,
+  open: ReadonlyArray<number>,
+): Reads => {
+  if (reads.from[conversation] === undefined) return reads;
+  const { [conversation]: _, ...from } = reads.from;
+  return sinceStart({ ...reads, from }, open);
+};
 
 /**
  * The versions of a file an agent's write may have been made on, oldest first: what the folder held
