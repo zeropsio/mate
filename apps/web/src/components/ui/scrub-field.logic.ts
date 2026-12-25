@@ -173,3 +173,28 @@ export function stepped(
   const bounded = Math.min(rules.max ?? Infinity, Math.max(rules.min ?? -Infinity, number));
   return formatLength({ number: bounded, unit });
 }
+
+/** A held arrow's presses: the value the last one set, and every value the presses went from. */
+export interface HeldSteps {
+  readonly to: string;
+  readonly from: ReadonlySet<string | null>;
+}
+
+/**
+ * Where an arrow's step starts: the value shown, unless that is still one the presses before went
+ * from (the page not drawn again yet), then where the last press set it. Somebody else's value
+ * shown is where it goes on from.
+ */
+export const stepStart = (value: string | null, held: HeldSteps | null): string | null =>
+  held !== null && held.from.has(value) ? held.to : value;
+
+/** The presses held after one more, from `value` shown, `start` to `to`. */
+export const heldOn = (
+  held: HeldSteps | null,
+  value: string | null,
+  start: string | null,
+  to: string,
+): HeldSteps => ({
+  to,
+  from: new Set([...(held !== null && held.from.has(value) ? held.from : []), value, start]),
+});

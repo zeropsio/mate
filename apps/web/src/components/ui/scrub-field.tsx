@@ -5,7 +5,15 @@ import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } 
 import { cn } from "~/lib/utils";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
-import { readTyped, restLength, stepped, type FieldRules } from "./scrub-field.logic";
+import {
+  heldOn,
+  readTyped,
+  restLength,
+  stepped,
+  stepStart,
+  type FieldRules,
+  type HeldSteps,
+} from "./scrub-field.logic";
 
 /** Pixels show bare, as design tools write them: `16`, `1.5rem`, `50%`; a bare number typed is px. */
 const shownLength = (value: string | null): string => value?.replace(/(\d)px$/u, "$1") ?? "";
@@ -82,6 +90,8 @@ export function ScrubField({
   // After an arrow's step the new number stands picked, as on arriving: what is typed next
   // replaces it, never joins it ("371" then "300", never "371300").
   const stepping = useRef(false);
+  // A held arrow's presses: each goes on from the last, while the value shown is not drawn again.
+  const held = useRef<HeldSteps | null>(null);
   useLayoutEffect(() => {
     // The value stepped to is shown: Mixed has none to pick.
     if (!stepping.current || value === null) return;
@@ -210,6 +220,7 @@ export function ScrubField({
           : {})}
         onBlur={() => {
           setFocused(false);
+          held.current = null;
           if (dropped.current) {
             dropped.current = false;
             setDraft(null);
@@ -233,7 +244,8 @@ export function ScrubField({
             event.currentTarget.blur();
           } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
             event.preventDefault();
-            const base = draft === null ? value : (readTyped(draft, rules, value) ?? value);
+            const shown = stepStart(value, held.current);
+            const base = draft === null ? shown : (readTyped(draft, rules, shown) ?? shown);
             const next = stepped(
               base,
               (event.key === "ArrowUp" ? 1 : -1) * (event.shiftKey ? 10 : 1),
@@ -242,6 +254,7 @@ export function ScrubField({
               from,
             );
             setDraft(null);
+            held.current = heldOn(held.current, value, base, next);
             if (next !== value) {
               stepping.current = true;
               onCommit(next);
