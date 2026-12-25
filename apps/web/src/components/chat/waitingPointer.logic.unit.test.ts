@@ -7,7 +7,7 @@ import {
 import { EventId, type OrchestrationThreadActivity, TurnId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
-import { vaultAskAnchor } from "../zerops/vault/vaultRequest.logic";
+import { vaultAskAnchor, vaultAskTitle } from "../zerops/vault/vaultRequest.logic";
 import { openVaultAsks, pointerStands, pointerWay, waitingPointer } from "./waitingPointer.logic";
 
 const asked = (
@@ -75,6 +75,20 @@ it("CS-POINTERLISTS: The pointer lists only the vault values this conversation s
   expect(cards.map(({ key, title }) => ({ key, title }))).toEqual([
     { key: "request-unread", title: "Add TEST_PASSWORD" },
     { key: "request-late", title: "Add SMTP_PASSWORD" },
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | (word) => word.toLowerCase() → (word) => word
+it("CS-ASKTITLE: A value asked for by a phrase of its own reads as one sentence, and a name keeps its capitals; breaks: a card says Add Your shop's Gmail address", () => {
+  expect(
+    ["Your shop's Gmail address", "The API key", "Gmail app password", "STRIPE_KEY"].map(
+      vaultAskTitle,
+    ),
+  ).toEqual([
+    "Add your shop's Gmail address",
+    "Add the API key",
+    "Add Gmail app password",
+    "Add STRIPE_KEY",
   ]);
 });
 

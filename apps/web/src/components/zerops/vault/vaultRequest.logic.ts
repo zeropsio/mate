@@ -256,6 +256,11 @@ export function vaultAskName(ask: Pick<VaultAsk, "environment" | "key" | "label"
   return ask.environment === undefined ? vaultAskLabel(ask) : ask.key;
 }
 
+/** What asks for the value, by its name: an agent's "Your shop's address" goes on in lower case. */
+export function vaultAskTitle(name: string): string {
+  return `Add ${name.replace(/^(?:Your|The|An?) /, (word) => word.toLowerCase())}`;
+}
+
 /** The one warning that matters: a Zerops sign-in is never the Mate's to have. */
 function vaultAskWarning(ask: Pick<VaultAsk, "key">, mateName: string): string | null {
   return vaultAskLooksLikeZeropsSignIn(ask.key)
@@ -448,7 +453,7 @@ export function vaultAskView(source: VaultAskSource): VaultAskView {
   const frame = {
     where: { scope: "mate", detail: matesOwn ? `only ${mateName}` : (host ?? "every app") },
     // In people's words ("Add Stripe secret key to the Shared vault"), never its variable's name.
-    title: `Add ${vaultAskLabel(ask)} to ${vaultName}`,
+    title: `${vaultAskTitle(vaultAskLabel(ask))} to ${vaultName}`,
     why: ask.reason,
     warning: vaultAskWarning(ask, mateName),
     note: matesOwn
@@ -551,7 +556,7 @@ function environmentAskView(
   const restarting = restart.length === 0 ? null : listWords(restart);
   const frame = {
     where: { scope: environment.kind, detail: host ?? "every app" },
-    title: `Add ${vaultAskName(ask)}`,
+    title: vaultAskTitle(vaultAskName(ask)),
     why: ask.reason,
     warning: vaultAskWarning(ask, mateName),
     note: `Goes to ${environment.name}, not the chat`,

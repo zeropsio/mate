@@ -14,7 +14,7 @@ import {
 import type { OrchestrationThreadActivity } from "@t3tools/contracts";
 import { oneOrMany } from "@t3tools/shared/listWords";
 
-import { vaultAskAnchor, vaultAskName } from "../zerops/vault/vaultRequest.logic";
+import { vaultAskAnchor, vaultAskName, vaultAskTitle } from "../zerops/vault/vaultRequest.logic";
 import { rowCardAnchors } from "./conversationCards.logic";
 import type { MessagesTimelineRow } from "./timelineRows/row";
 
@@ -65,7 +65,7 @@ export function openVaultAsks(
     return [
       {
         key: ask.requestId,
-        title: `Add ${vaultAskName(ask)}`,
+        title: vaultAskTitle(vaultAskName(ask)),
         askId: ask.requestId,
         anchor: vaultAskAnchor(ask),
         at: activity.createdAt,
