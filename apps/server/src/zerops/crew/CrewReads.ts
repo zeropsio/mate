@@ -29,7 +29,7 @@ import * as Layer from "effect/Layer";
 
 import { shellQuote } from "../ZeropsWorkspaceAccess.ts";
 import { SETTLED_SCRIPT } from "./CrewIntegration.ts";
-import { laneBranch, laneDirectory, unlandedCount, type CrewSeat } from "./crewLanes.ts";
+import { laneBranch, unlandedCount, type CrewSeat } from "./crewLanes.ts";
 import { PIECE_DIFF_MAX_BYTES } from "./crewPieceDiff.ts";
 import {
   CrewGitError,
@@ -38,6 +38,7 @@ import {
   fields,
   fieldsOf,
   git,
+  laneStands,
   runFields,
   script,
   shellVariable,
@@ -70,6 +71,27 @@ interface LaneStats {
 
 /** What a `crew_diff` answer carries at most. */
 const DIFF_MAX_CHARS = 40_000;
+
+/**
+ * A crewmate's copy against your tree as it stands now: its turn's own edits and new files too,
+ * which its branch holds only once the turn ends. They are read into a scratch index, so the copy
+ * and its index stay as they were.
+ */
+export const crewDiffScript = (seat: CrewSeat, path: string | undefined): string => {
+  const paths = path === undefined ? [] : ["--", path];
+  return (
+    `base=$(${git("integration", ["merge-base", "HEAD", `refs/heads/${laneBranch(seat)}`])}) || exit 1\n` +
+    `if ${laneStands(seat)}; then\n` +
+    `  scratch=$(mktemp -d) || exit 1\n` +
+    `  trap 'rm -r "$scratch"' EXIT\n` +
+    `  export GIT_INDEX_FILE="$scratch/index"\n` +
+    `  ${git({ lane: seat }, ["read-tree", "HEAD"])} && ${git({ lane: seat }, ["add", "-A"])} && ` +
+    `${git({ lane: seat }, ["diff", "--cached", "--stat", "--patch", shellVariable("base"), ...paths])}\n` +
+    `else\n` +
+    `  ${git("integration", ["diff", "--stat", "--patch", shellVariable("base"), `refs/heads/${laneBranch(seat)}`, ...paths])}\n` +
+    `fi\n`
+  );
+};
 
 /** What a `crew_open_app` answer carries of a page at most. */
 const PAGE_MAX_CHARS = 40_000;
@@ -237,7 +259,7 @@ export const make = Effect.gen(function* () {
         `printf 'ahead\\t%s\\n' "$ahead"\n` +
         `${git("integration", ["diff", "--numstat", range])} | awk '{ i += $1; d += $2 } END { printf "insertions\\t%d\\ndeletions\\t%d\\n", i, d }'\n` +
         `dirty=no\n` +
-        `if [ -d ${shellQuote(laneDirectory(seat))} ]; then\n` +
+        `if ${laneStands(seat)}; then\n` +
         `  if ${git({ lane: seat }, ["rev-parse", "-q", "--verify", "MERGE_HEAD"])} >/dev/null || [ -n "$(${git({ lane: seat }, ["status", "--porcelain"])})" ]; then dirty=yes; fi\n` +
         `fi\n` +
         `printf 'dirty\\t%s\\n' "$dirty"\n`,
@@ -311,26 +333,14 @@ export const make = Effect.gen(function* () {
   };
 
   const diff: CrewReadsService["diff"] = (host, seat, path) =>
-    shell
-      .run(
-        host,
-        git("integration", [
-          "diff",
-          "--stat",
-          "--patch",
-          `HEAD...refs/heads/${laneBranch(seat)}`,
-          ...(path === undefined ? [] : ["--", path]),
-        ]),
-        { timeout: READ_TIMEOUT },
-      )
-      .pipe(
-        Effect.map((result) => {
-          const text = result.code === 0 ? result.stdout : result.stderr.trim();
-          return text.length > DIFF_MAX_CHARS
-            ? `${text.slice(0, DIFF_MAX_CHARS)}\n… cut at ${DIFF_MAX_CHARS} characters; name a path to see the rest.`
-            : text;
-        }),
-      );
+    shell.run(host, script(crewDiffScript(seat, path)), { timeout: READ_TIMEOUT }).pipe(
+      Effect.map((result) => {
+        const text = result.code === 0 ? result.stdout : result.stderr.trim();
+        return text.length > DIFF_MAX_CHARS
+          ? `${text.slice(0, DIFF_MAX_CHARS)}\n… cut at ${DIFF_MAX_CHARS} characters; name a path to see the rest.`
+          : text;
+      }),
+    );
 
   const patch: CrewReadsService["patch"] = (host, seat, base) =>
     shell
@@ -368,7 +378,7 @@ export const make = Effect.gen(function* () {
     read(
       host,
       "lockfileHash",
-      `[ -d ${shellQuote(laneDirectory(seat))} ] || { printf 'hash\\t\\n'; exit 0; }\n` +
+      `${laneStands(seat)} || { printf 'hash\\t\\n'; exit 0; }\n` +
         `printf 'hash\\t%s\\n' "$(${git({ lane: seat }, ["ls-files", "-s", "--", ...LOCKFILE_PATHSPECS])} | cksum | cut -d' ' -f1)"\n`,
     ).pipe(Effect.map((out) => field(out, "hash") ?? ""));
 

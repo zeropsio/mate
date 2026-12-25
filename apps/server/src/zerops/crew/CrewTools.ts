@@ -202,7 +202,7 @@ const DiffInput = Schema.Struct({
 const diff: CrewToolDefinition<typeof DiffInput.Type> = {
   name: "crew_diff",
   description:
-    "A crewmate's changes in its copy of the code against the head of the tree: what landing its work would bring.",
+    "A crewmate's changes in its copy of the code against the head of the tree, the edits of the turn it is in included: what landing its work would bring.",
   input: DiffInput,
   run: (host, member, input) => host.diff(member, input),
 };
