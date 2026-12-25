@@ -8,6 +8,7 @@
  *
  * `frameRuntime` is sent as its own source text: it must reference nothing outside itself.
  */
+import { heardWords } from "./heardWords";
 import * as pictures from "./pictures";
 import { FRAME_PROTOCOL } from "./protocol";
 
@@ -109,6 +110,7 @@ function frameRuntime(
   lookProperties: ReadonlyArray<string>,
   picturesFirst: typeof pictures.picturesFirst,
   classLook: typeof pictures.classLook,
+  heardOver: typeof heardWords,
 ) {
   const own = document.currentScript;
   // Every message says which version of the screen's text the page was when it was sent.
@@ -872,7 +874,7 @@ function frameRuntime(
     clearCarried(true);
     // Somebody's words heard on this page are named by its elements: a new page renames them, so
     // they go with it and the canvas sends them again on the same elements (or not, where gone).
-    clearHeard();
+    overHeard.clear();
     heard.clear();
     // A new save while the last is still drawn in: the last stands at once, so the drawing is
     // never more than one save behind the file, and this one is paced to the saves' own beat.
@@ -1623,17 +1625,8 @@ function frameRuntime(
   /** How far an element stands off its own place for somebody else's drag. */
   const carriedBy = (element: Element) => carriedStyle.get(element)?.by ?? null;
 
-  /** Words somebody else types, by person: the element, the page's own children of each it lies on. */
-  const heard = new Map<
-    string,
-    { node: string; words: string; own: Map<Element, Node[]>; landing: boolean }
-  >();
-  const heardIn = new Set<Element>();
-  const insideHeard = (node: Node) => {
-    for (let parent = node.parentElement; parent; parent = parent.parentElement)
-      if (heardIn.has(parent)) return true;
-    return false;
-  };
+  /** Words somebody else types, by person. */
+  const heard = new Map<string, { node: string; words: string; landing: boolean }>();
   /** The words of an element's text, changed only between what stays the same before and after. */
   const putWords = (element: Element, words: string) => {
     const texts: Text[] = [];
@@ -1674,16 +1667,13 @@ function frameRuntime(
     range.insertNode(document.createTextNode(words.slice(start, words.length - end)));
     element.normalize();
   };
-  const clearHeard = () => {
-    // Only where they were laid: never in the element this person writes in.
-    for (const one of heard.values()) {
-      for (const [element, own] of one.own) element.replaceChildren(...own);
-      one.own.clear();
-    }
-    heardIn.clear();
+  const overHeard = heardOver(putWords);
+  const insideHeard = (node: Node) => {
+    for (let parent = node.parentElement; parent; parent = parent.parentElement)
+      if (overHeard.over(parent)) return true;
+    return false;
   };
   const applyHeard = () => {
-    heardIn.clear();
     for (const [who, one] of heard) {
       const elements = outermostOf(one.node);
       // Done typing, the words stand until the page holds them.
@@ -1693,13 +1683,7 @@ function frameRuntime(
       }
       for (const element of elements) {
         if (editing?.element === element || editing?.drawn === element) continue;
-        // The page's own words, to stand again once the person's change is in or never comes.
-        one.own.set(
-          element,
-          Array.from(element.childNodes, (child) => child.cloneNode(true)),
-        );
-        heardIn.add(element);
-        putWords(element, one.words);
+        overHeard.lay(element, one.words);
       }
     }
     watchSizes();
@@ -2057,7 +2041,7 @@ function frameRuntime(
     if (editing?.element !== element) {
       editText(null, null);
       // The writing begins on the page's own words, not on what somebody else is typing over them.
-      clearHeard();
+      overHeard.clear();
       editing = {
         element,
         version,
@@ -3023,12 +3007,11 @@ function frameRuntime(
       }
       case "heard": {
         const who = String(message.who);
-        clearHeard();
+        overHeard.clear();
         if (typeof message.node === "string" && typeof message.words === "string")
           heard.set(who, {
             node: message.node,
             words: message.words,
-            own: new Map(),
             landing: message.landing === true,
           });
         else heard.delete(who);
@@ -3239,4 +3222,4 @@ function frameRuntime(
 }
 
 /** The runtime as a page's script. */
-export const FRAME_RUNTIME = `(${frameRuntime.toString()})(${JSON.stringify(FRAME_PROTOCOL)}, ${JSON.stringify(LOOK_PROPERTIES)}, ${pictures.picturesFirst.toString()}, ${pictures.classLook.toString()});`;
+export const FRAME_RUNTIME = `(${frameRuntime.toString()})(${JSON.stringify(FRAME_PROTOCOL)}, ${JSON.stringify(LOOK_PROPERTIES)}, ${pictures.picturesFirst.toString()}, ${pictures.classLook.toString()}, ${heardWords.toString()});`;
