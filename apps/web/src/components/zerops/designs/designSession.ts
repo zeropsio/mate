@@ -106,7 +106,7 @@ import type { RoomView } from "~/zerops/designs/designRoom";
 
 import {
   foldFile,
-  followByIds,
+  followAcross,
   runOn,
   setsValuesOnly,
   stampKey,
@@ -1977,13 +1977,11 @@ export function createDesignSession(
         if (now === undefined) selection = NOTHING_SELECTED;
         else if (was !== undefined && was !== now) {
           const chosen = selection.nodes;
-          // By the elements' ids where both texts have them; by likeness else.
-          const followed =
-            followByIds(
-              { tree: treeOf(was), ids: before.files.get(selection.screen)?.ids },
-              { tree: treeOf(now), ids: files.get(selection.screen)?.ids },
-              chosen,
-            ) ?? followNodes(treeOf(was), treeOf(now), chosen);
+          const followed = followAcross(
+            { tree: treeOf(was), ids: before.files.get(selection.screen)?.ids },
+            { tree: treeOf(now), ids: files.get(selection.screen)?.ids },
+            chosen,
+          );
           const nodes = chosen.flatMap((node) => {
             const next = followed.get(node);
             return next ? [next] : [];

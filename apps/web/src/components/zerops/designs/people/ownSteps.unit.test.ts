@@ -11,7 +11,7 @@ import { closeAccountLifetime, openAccountLifetime } from "~/zerops/accountLifet
 import { accountUnsentSteps } from "~/zerops/designs/unsentSteps";
 
 import { createDesignSession, type DesignSessionStore } from "../designSession";
-import { foldFile, runOn, stampKey, stepsToFold } from "../ownSteps";
+import { followAcross, foldFile, runOn, stampKey, stepsToFold } from "../ownSteps";
 import type { DesignSource } from "../source";
 
 const HOME = "home.html";
@@ -699,4 +699,25 @@ it("PPL-LOOKRUN: Presses that set each thing its own value (line up, spread, res
     // As a reader takes a page: classes in any order.
     expect(back.map(meaningOf), name).toEqual(wanted.map(meaningOf));
   }
+});
+
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts | followByIds(was, now, nodes) ?? followNodes(was.tree, now.tree, nodes); → followNodes(was.tree, now.tree, nodes);
+it("PPL-HELDBYIDS: Ben holds a box while Ana deletes it and draws a new box where it stood: his hand holds nothing, never her new box; and a box of his she moved next to one she deleted is still his box; breaks: his drop moves Ana's new box, or he is told his box changed though it stands", () => {
+  const box = (left: number) =>
+    `<div class="absolute left-[${String(left)}px] top-6 size-10"></div>`;
+  const page = (...lefts: ReadonlyArray<number>) =>
+    `<body class="relative">${lefts.map(box).join("")}</body>`;
+  const of = (text: string, ids: ReadonlyArray<string>) => ({ tree: readScreen(text), ids });
+  const boxes = (text: string) =>
+    [...readScreen(text).nodes.values()].filter((one) => one.tag === "div").map((one) => one.id);
+  const held = of(page(10, 60, 110), ["a", "b", "c"]);
+  const [first, second] = boxes(page(10, 60, 110));
+  // Box a deleted, a new one drawn at its place: Ben's hand on a holds nothing.
+  const redrawn = page(60, 110, 10);
+  expect(followAcross(held, of(redrawn, ["b", "c", "new"]), [first!]).get(first!)).toBeUndefined();
+  // Box a moved next to b, b deleted: a is still a.
+  const moved = page(64, 110);
+  expect(followAcross(held, of(moved, ["a", "c"]), [first!, second!])).toEqual(
+    new Map([[first!, boxes(moved)[0]!]]),
+  );
 });

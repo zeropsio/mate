@@ -4,7 +4,7 @@
  * (`fileNow`), so the canvas and the Mate cannot differ. Pure.
  */
 import type { NodeId, ScreenTree } from "@t3tools/shared/design/model";
-import { elementOrder } from "@t3tools/shared/design/tree";
+import { elementOrder, followNodes } from "@t3tools/shared/design/tree";
 import {
   fileNow,
   type IdText,
@@ -182,3 +182,15 @@ export function followByIds(
   }
   return followed;
 }
+
+/**
+ * Elements of one text found in the next: by their ids, where both texts have them, so a hand, a
+ * box or a choice stays on the very element whatever moved, went or came beside it; by likeness
+ * only where a text has none.
+ */
+export const followAcross = (
+  was: { readonly tree: ScreenTree; readonly ids: ReadonlyArray<string> | undefined },
+  now: { readonly tree: ScreenTree; readonly ids: ReadonlyArray<string> | undefined },
+  nodes: ReadonlyArray<NodeId>,
+): ReadonlyMap<NodeId, NodeId> =>
+  followByIds(was, now, nodes) ?? followNodes(was.tree, now.tree, nodes);

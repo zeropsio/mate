@@ -6,8 +6,8 @@
 import { createContext, memo, use, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { ComposedScreen } from "@t3tools/shared/design/compose";
-import type { Box, NodeId, Point, ScreenTree } from "@t3tools/shared/design/model";
-import { followNodes, readScreen } from "@t3tools/shared/design/tree";
+import type { Box, DesignText, NodeId, Point, ScreenTree } from "@t3tools/shared/design/model";
+import { readScreen } from "@t3tools/shared/design/tree";
 
 import {
   SCREENS_GLIDE_MS,
@@ -17,6 +17,7 @@ import {
   type FrameStill,
 } from "../designSession";
 import type { Piece } from "../stage/closePiece";
+import { followAcross } from "../ownSteps";
 import { PageStillsContext } from "../stage/stillsContext";
 import { htmlDataOf } from "./composeFrame";
 import {
@@ -164,7 +165,17 @@ export const ScreenFrame = memo(function ScreenFrame({
       trees.set(of, tree);
       return tree;
     };
-    /** Element names of one text, named in another; a gone element has none. */
+    /** Each text of this page the canvas held, with the ids it named its elements by. */
+    const idsOfText = new Map<string, ReadonlyArray<string> | undefined>();
+    const heard = (file: Pick<DesignText, "text" | "ids"> | undefined) => {
+      if (file === undefined) return;
+      idsOfText.delete(file.text);
+      idsOfText.set(file.text, file.ids);
+      if (idsOfText.size > 16) idsOfText.delete(idsOfText.keys().next().value!);
+    };
+    heard(store.getState().files.get(screen));
+    const hearTexts = store.subscribe((state) => heard(state.files.get(screen)));
+    /** Element names of one text, named in another, by ids (`followAcross`); a gone one has none. */
     const rename = (
       from: string | undefined,
       to: string | undefined,
@@ -175,9 +186,9 @@ export const ScreenFrame = memo(function ScreenFrame({
       }
       // An element inside an instance (`n3/n2`) follows its instance; its node in the component
       // stays as it is.
-      const followed = followNodes(
-        treeOfText(from),
-        treeOfText(to),
+      const followed = followAcross(
+        { tree: treeOfText(from), ids: idsOfText.get(from) },
+        { tree: treeOfText(to), ids: idsOfText.get(to) },
         nodes.map((node) => node.split("/")[0]!),
       );
       return new Map(
@@ -461,6 +472,7 @@ export const ScreenFrame = memo(function ScreenFrame({
       window.removeEventListener("message", onMessage);
       for (const stop of waitingMissing) stop();
       stopFollowing();
+      hearTexts();
       store.getState().registerFrame(screen, null);
       for (const resolve of waiting.values())
         resolve({ chain: [], looks: [], version: posted.current });

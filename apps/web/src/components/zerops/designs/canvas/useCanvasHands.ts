@@ -16,7 +16,6 @@ import { partNameOf } from "@t3tools/shared/design/parts";
 import { readTokens } from "@t3tools/shared/design/tokens";
 import {
   DEFAULT_SCREEN_WIDTH,
-  followNodes,
   holdsWords,
   nodeSource,
   readScreen,
@@ -106,6 +105,7 @@ import {
   settleField,
   takesKeysOnArrival,
 } from "./canvasFocus";
+import { followAcross } from "../ownSteps";
 import { holdAppSize, isPinch, keepGesture, keepPinch, wheelOwnerAt } from "./wheelOwner";
 import { snapLinesOf, snapPointOf } from "./aids/aids";
 
@@ -486,7 +486,20 @@ export function useCanvasHands(
       const box = screenBox(s(), file);
       return box ? { x: world.x - box.x, y: world.y - box.y } : world;
     };
-    const treeOf = (file: string): ScreenTree | null => s().tree(file);
+    /** Each tree read here with the ids its file named its elements by then (`followAcross`). */
+    const idsOfTree = new WeakMap<ScreenTree, ReadonlyArray<string> | undefined>();
+    const treeOf = (file: string): ScreenTree | null => {
+      const tree = s().tree(file);
+      if (tree !== null) idsOfTree.set(tree, s().files.get(file)?.ids);
+      return tree;
+    };
+    /** Elements of a tree read here, found in another by their ids (`followAcross`). */
+    const followTrees = (was: ScreenTree, now: ScreenTree, nodes: ReadonlyArray<NodeId>) =>
+      followAcross(
+        { tree: was, ids: idsOfTree.get(was) },
+        { tree: now, ids: idsOfTree.get(now) },
+        nodes,
+      );
     /** The screen a link pulled from `screen` would lead to at a world point; null for none. */
     const linkTarget = (screen: string, world: Point): string | null => {
       const file = screenAt(world)?.file ?? null;
@@ -910,12 +923,12 @@ export function useCanvasHands(
     };
     /**
      * Somebody's change of the page while it is dragged names what is held anew: it is followed
-     * (`followNodes`), so the hand goes on holding the same elements; true when they were renamed.
+     * by ids (`followAcross`), so the hand goes on holding the same elements; true when renamed.
      */
     const followHeld = (move: Extract<Gesture, { kind: "move" }>) => {
       const now = treeOf(move.screen);
       if (!now || now === move.tree) return false;
-      const map = followNodes(move.tree, now, [
+      const map = followTrees(move.tree, now, [
         ...move.nodes,
         ...move.slots.map((slot) => slot.node),
       ]);
@@ -2225,7 +2238,7 @@ export function useCanvasHands(
       const now = treeOf(screen);
       if (!now) return null;
       if (now === before) return nodes;
-      const map = followNodes(before, now, nodes);
+      const map = followTrees(before, now, nodes);
       const out = nodes.map((node) => map.get(node));
       return out.every((node) => node !== undefined) ? (out as NodeId[]) : null;
     };
