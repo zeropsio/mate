@@ -150,3 +150,15 @@ it("MN-FOUND-THERE: A card the Mate's server closed because the value is there s
     "Wren hears: TEST_PASSWORD is saved in Production",
   ]);
 });
+
+// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | const answered = { ...frame, title: vaultAskLabel(ask) }; → const answered = frame;
+it("MN-ANSWERED-TITLE: A vault ask's card orders the value only while it waits; saved, put off or no longer waited on, it is titled by the value's name, in the Mate's own project and in production alike; breaks: a card that says the key is in the vault is still titled Add it to the vault", () => {
+  const titled = (asked: VaultAsk, state: "open" | "saved" | "declined" | "closed") =>
+    vaultAskView({ ...source(asked, null, false), record: { state, answer: null } }).title;
+  expect(titled(ask(), "open")).toBe("Add Test account password to zcp's vault");
+  expect(titled(PRODUCTION, "open")).toBe("Add TEST_PASSWORD");
+  for (const state of ["saved", "declined", "closed"] as const) {
+    expect(titled(ask(), state)).toBe("Test account password");
+    expect(titled(PRODUCTION, state)).toBe("TEST_PASSWORD");
+  }
+});

@@ -462,6 +462,8 @@ export function vaultAskView(source: VaultAskSource): VaultAskView {
     elsewhere: false,
     made: null,
   } as const;
+  // Answered, it names the value and no longer orders it.
+  const answered = { ...frame, title: vaultAskLabel(ask) };
   const none = { kind: "none" } as const;
   const by =
     record.answer?.by.kind === "person" ? (source.nameOf(record.answer.by.subject) ?? null) : null;
@@ -479,7 +481,7 @@ export function vaultAskView(source: VaultAskSource): VaultAskView {
     ];
     const at = record.answer === null ? null : source.clock(record.answer.at);
     return {
-      ...frame,
+      ...answered,
       state: {
         kind: "done",
         words: answeredWords(fact.filter((part) => part !== null).join(" · "), by, at),
@@ -492,7 +494,7 @@ export function vaultAskView(source: VaultAskSource): VaultAskView {
   if (record.state === "declined") {
     const at = record.answer === null ? null : source.clock(record.answer.at);
     return {
-      ...frame,
+      ...answered,
       state: { kind: "notNow", words: notNowWords(by, at) },
       body: none,
       main: null,
@@ -500,7 +502,7 @@ export function vaultAskView(source: VaultAskSource): VaultAskView {
   }
   if (record.state === "closed") {
     const words = `${mateName} isn't waiting on this any more.`;
-    return { ...frame, state: { kind: "replaced", words }, body: none, main: null };
+    return { ...answered, state: { kind: "replaced", words }, body: none, main: null };
   }
 
   const settledInVault = vault.kind === "reserved" || vault.kind === "unplaced";
@@ -563,6 +565,8 @@ function environmentAskView(
     elsewhere: true,
     made: null,
   } as const;
+  // Answered, it names the value and no longer orders it.
+  const answered = { ...frame, title: vaultAskName(ask) };
   const none = { kind: "none" } as const;
   const by =
     record.answer?.by.kind === "person" ? (source.nameOf(record.answer.by.subject) ?? null) : null;
@@ -577,7 +581,7 @@ function environmentAskView(
     ];
     const at = record.answer === null ? null : source.clock(record.answer.at);
     return {
-      ...frame,
+      ...answered,
       state: {
         kind: "done",
         words: answeredWords(fact.filter((part) => part !== null).join(" · "), by, at),
@@ -590,7 +594,7 @@ function environmentAskView(
   if (record.state === "declined") {
     const at = record.answer === null ? null : source.clock(record.answer.at);
     return {
-      ...frame,
+      ...answered,
       state: { kind: "notNow", words: notNowWords(by, at) },
       body: none,
       main: null,
@@ -598,7 +602,7 @@ function environmentAskView(
   }
   if (record.state === "closed") {
     const words = `${mateName} isn't waiting on this any more.`;
-    return { ...frame, state: { kind: "replaced", words }, body: none, main: null };
+    return { ...answered, state: { kind: "replaced", words }, body: none, main: null };
   }
 
   const settledInVault = vault.kind === "reserved" || vault.kind === "unplaced";
