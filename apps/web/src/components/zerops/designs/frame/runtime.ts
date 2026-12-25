@@ -142,6 +142,14 @@ function frameRuntime(
     "[data-mate-missing]{display:flex!important;align-items:center;justify-content:center;min-width:120px;min-height:40px;padding:8px 12px;border:1px dashed #e5267a;border-radius:6px;background:rgb(229 38 122/0.06);color:#c21d66;font:500 12px/16px ui-sans-serif,system-ui,sans-serif}" +
     "[data-mate-missing]>*{display:none!important}" +
     "[data-mate-missing]::before{content:attr(data-mate-missing)}" +
+    // While somebody draws, a component not drawn yet is a calm empty place in the page's own
+    // tone, as tall as such a thing stands: no words, no alarm. Drawn, it takes its place.
+    "html[data-mate-drawing] [data-mate-missing]{display:block!important;min-width:0;min-height:120px;padding:0;border:0;border-radius:8px;background:color-mix(in srgb,currentColor 5%,transparent)}" +
+    "html[data-mate-drawing] [data-mate-missing]::before{content:none}" +
+    'html[data-mate-drawing] :is([data-mate-missing*="header" i],[data-mate-missing*="nav" i],[data-mate-missing*="bar" i]){min-height:64px}' +
+    'html[data-mate-drawing] :is([data-mate-missing*="footer" i]){min-height:160px}' +
+    'html[data-mate-drawing] :is([data-mate-missing*="card" i],[data-mate-missing*="tile" i]){min-height:280px}' +
+    'html[data-mate-drawing] :is([data-mate-missing*="button" i],[data-mate-missing*="btn" i],[data-mate-missing*="badge" i],[data-mate-missing*="chip" i],[data-mate-missing*="tag" i]){display:inline-block!important;min-width:120px;min-height:40px;border-radius:999px}' +
     "[data-mate-editing]{outline:none!important;cursor:text}" +
     // The browser breaks long words of what is written in (`overflow-wrap: break-word` for every
     // contenteditable): words typed stand as they will stand after, by the page's own rule.
@@ -3062,6 +3070,9 @@ function frameRuntime(
             message.frame as { width: number; height: number } | undefined,
             message.piece as Parameters<typeof drawStill>[2],
           );
+        break;
+      case "drawing":
+        document.documentElement.toggleAttribute("data-mate-drawing", message.on === true);
         break;
       case "sleep":
         asleep = message.asleep === true;

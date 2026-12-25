@@ -138,6 +138,11 @@ export type ToFrame =
   | { readonly kind: "places"; readonly all: boolean; readonly nodes: ReadonlyArray<NodeId> }
   /** Out of view: animations stop and changes wait; the page stays drawn. */
   | { readonly kind: "sleep"; readonly asleep: boolean }
+  /**
+   * Somebody draws in the design: a component used before it is drawn stands as a calm empty
+   * place, never as missing. Never said (an exported page, Play, a shared link): it is missing.
+   */
+  | { readonly kind: "drawing"; readonly on: boolean }
   /** Its writer's turn ended: what is still being drawn in stands at once. */
   | { readonly kind: "settle" }
   /** Its page as it stands, for a still picture of the screen elsewhere (`FromFrame.page`). */

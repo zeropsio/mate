@@ -439,6 +439,15 @@ export const ScreenFrame = memo(function ScreenFrame({
       waitingMissing.push(stop);
     };
     const waitingMissing: Array<() => void> = [];
+    // A component used before it is drawn is no fault while anybody draws: its page holds a calm
+    // place for it (`drawing`), and says it is missing only once nobody does.
+    let drew = drawing(store.getState());
+    const sayDrawing = () => post({ kind: "drawing", on: drew });
+    const stopDrawing = store.subscribe((state) => {
+      if (drawing(state) === drew) return;
+      drew = !drew;
+      sayDrawing();
+    });
     const onMessage = (event: MessageEvent) => {
       if (event.source !== frame.contentWindow) return;
       const message = readFrameMessage(event.data);
@@ -449,6 +458,7 @@ export const ScreenFrame = memo(function ScreenFrame({
           const backlog = queued.current;
           queued.current = [];
           for (const item of backlog) post(item);
+          sayDrawing();
           break;
         }
         case "whole":
@@ -514,6 +524,7 @@ export const ScreenFrame = memo(function ScreenFrame({
     return () => {
       window.removeEventListener("message", onMessage);
       for (const stop of waitingMissing) stop();
+      stopDrawing();
       stopFollowing();
       hearTexts();
       store.getState().registerFrame(screen, null);
