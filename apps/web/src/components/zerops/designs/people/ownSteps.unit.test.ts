@@ -810,3 +810,31 @@ it("PPL-CHOSENBYIDS: Ana picks two boxes, recolours them and takes it back; Ben 
   const picked = ana.store.getState().selection;
   expect(picked.kind === "nodes" ? picked.nodes : []).toEqual([boxes(ana.store)[1]]);
 });
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts | { tree: treeOf(was), ids: before.get(editingText.screen)?.ids }, → { tree: treeOf(was), ids: undefined },
+it("PPL-TYPINGBYIDS: Ana writes in the second of three equal lines and Ben deletes it: her field is on a line that is gone, and her words go into no other line; breaks: her field, and the save of her words, slide onto the line after it, somebody else's", async () => {
+  const LINES = `<title>Home</title>\n<body>\n  <p>Same words</p>\n  <p>Same words</p>\n  <p>Same words</p>\n</body>\n`;
+  const mates = designMates({ [HOME]: LINES }, ["juno", "mira"], {
+    later: (then) => void Promise.resolve().then(then),
+    lateMs: () => 1,
+    twice: () => false,
+  });
+  const juno = mates.get("juno")!;
+  const ana = canvas(juno).store;
+  const ben = canvas(mates.get("mira")!).store;
+  const lines = (store: DesignSessionStore) =>
+    [...readScreen(textOf(store)).nodes.values()]
+      .filter((one) => one.tag === "p")
+      .map((one) => one.id);
+  ana.getState().setEditingText({ screen: HOME, node: lines(ana)[1]! });
+  ben
+    .getState()
+    .changeDesign({ screen: { file: HOME, edits: [{ kind: "remove", nodes: [lines(ben)[1]!] }] } });
+  await new Promise<void>((done) => {
+    const look = () => !ben.getState().writing && done();
+    ben.subscribe(look);
+    look();
+  });
+  expect(lines(ana)).toHaveLength(2);
+  expect(ana.getState().editingText?.gone).toBe("theirs");
+});

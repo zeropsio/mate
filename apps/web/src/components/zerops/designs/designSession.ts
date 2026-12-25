@@ -1883,8 +1883,15 @@ export function createDesignSession(
       const now = files.get(editingText.screen)?.text;
       if (was === now || was === undefined) return stays;
       const [own, inner] = editingText.node.split("/");
+      // By the element's ids: a line deleted is gone, never the next one alike (`followAcross`).
       const followed =
-        now === undefined ? undefined : followNodes(treeOf(was), treeOf(now), [own!]).get(own!);
+        now === undefined
+          ? undefined
+          : followAcross(
+              { tree: treeOf(was), ids: before.get(editingText.screen)?.ids },
+              { tree: treeOf(now), ids: files.get(editingText.screen)?.ids },
+              [own!],
+            ).get(own!);
       if (followed === undefined)
         return { editingText: { ...editingText, gone: byMe ? "mine" : "theirs" }, boxes };
       const node = inner === undefined ? followed : `${followed}/${inner}`;
