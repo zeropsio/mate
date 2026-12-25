@@ -220,7 +220,7 @@ export function OriginAskCard({
               <span className="font-normal text-muted-foreground" data-origin-kept="">
                 {/* A row that wraps keeps its dot at the line's end. */}
                 {"\u00a0· "}
-                {kept}
+                {kept.replaceAll(" · ", "\u00a0· ")}
                 {settings === undefined ? null : (
                   <>
                     {"\u00a0· "}
