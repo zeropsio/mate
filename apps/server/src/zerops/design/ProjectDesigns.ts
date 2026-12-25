@@ -103,7 +103,7 @@ import {
   type DesignSaveRecord,
   unpackSteps,
 } from "./designSave.ts";
-import { nextPass, withWrite, type Writing } from "./designPace.ts";
+import { nextInPass, nextPass, withWrite, type Writing } from "./designPace.ts";
 import {
   type DesignRecord,
   EMPTY_RECORD,
@@ -562,6 +562,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         : Effect.void;
     });
   let touchedAll = true;
+  /**
+   * The designs a pass took and has not settled yet: one that gave way to whoever waits leaves
+   * the rest here, due at once.
+   */
+  const left = new Set<string>();
+  /** Designs somebody opened while still due: settled before the rest. */
+  const inView = new Set<string>();
+  /** Presses waiting for the pass now running: it gives way to them. */
+  let pressing = 0;
   /** The designs' own folder changed: a design's folder came or went, that design is due. */
   let touchedRoot = false;
   let lookers = 0;
@@ -2331,8 +2340,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     );
   };
 
-  /** `midway`: a look while somebody draws, which brings in and saves nothing of theirs yet. */
-  const pass = (looking: boolean, midway = false) =>
+  /**
+   * `midway`: a look while somebody draws, which brings in and saves nothing of theirs yet.
+   * `asked`: a press waits on this pass, which takes what it waits for and gives way.
+   */
+  const pass = (looking: boolean, midway = false, asked = false) =>
     Effect.gen(function* () {
       if (!opened) {
         yield* git.open;
@@ -2393,24 +2405,49 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         for (const name of new Set([...here, ...recorded.keys()]))
           if (here.has(name) !== recorded.has(name)) touchedNames.add(name);
       }
+      // Somebody acted on these since the last pass: a step to save, another's save come in.
+      const acted = new Set(touchedNames);
       const due = [...found.names].filter(
         (name) =>
           touchedAll ||
-          touchedNames.has(name) ||
+          acted.has(name) ||
+          left.has(name) ||
           (recorded.get(name)?.theirs.length ?? 0) > 0 ||
           standings.get(name)?._tag === "waiting",
-      );
-      // Whoever waits for a design (its first read, a press) is not kept behind the others.
-      due.sort(
-        (one, other) =>
-          Number(firstSettles.has(other) || hurried.has(other)) -
-          Number(firstSettles.has(one) || hurried.has(one)),
       );
       touchedAll = false;
       touchedNames.clear();
       theirsDue = null;
+      left.clear();
+      for (const name of due) left.add(name);
+      /** Whoever waits for a design: its first read, a press, its page open, a step or a save. */
+      const waitedFor = (name: string) =>
+        firstSettles.has(name) ||
+        hurried.has(name) ||
+        inView.has(name) ||
+        early.has(name) ||
+        acted.has(name);
+      /** Whether something else is owed now: a press, a look, a save whose pause is over. */
+      const owedElsewhere = (now: number) =>
+        asked ||
+        pressing > 0 ||
+        (nextPass(
+          { writing, lookWanted, watched: false, hears: true, lookedAt: now, againAt: null },
+          now,
+        )?.at ?? Infinity) <= now;
+      const settledNow: Array<string> = [];
+      let restTaken = false;
       let waiting = false;
-      for (const name of due) {
+      // A pass gives way to whoever waits; what it leaves is due for the next, which comes at once.
+      for (;;) {
+        const now = yield* Clock.currentTimeMillis;
+        const next = nextInPass(left, waitedFor, restTaken, () => owedElsewhere(now));
+        if (next === null) break;
+        const { name } = next;
+        restTaken ||= next.rest;
+        left.delete(name);
+        inView.delete(name);
+        settledNow.push(name);
         let { tracked } = found;
         for (let tries = 0; ; tries++) {
           const outcome: Outcome = yield* settle(name, tracked, remote, midway).pipe(
@@ -2450,8 +2487,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             );
           tracked = yield* git.tracked;
         }
+        // What others drew before its first settle here, now that it settled.
+        yield* takeEarly(name);
       }
-      // What others drew before a design's first settle here, now that it settled.
       for (const name of early.keys()) yield* takeEarly(name);
       const passed = yield* Clock.currentTimeMillis;
       // Another Mate's live steps in a file go back together, past the last of them.
@@ -2465,12 +2503,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         for (const at of last.values())
           if (at + OTHERS_SAVE_WITHIN_MS > passed) owe({ theirsBy: at + OTHERS_SAVE_WITHIN_MS });
       }
-      if (remote._tag === "remote") yield* placeAll(remote.remote, due, looking);
+      if (remote._tag === "remote") yield* placeAll(remote.remote, settledNow, looking);
       for (const name of standings.keys())
         if (!found.names.has(name)) yield* setStanding(name, null);
-      yield* watchAll;
+      // Every folder is watched once the pass that gave way is done: the next comes at once.
+      if (left.size === 0) yield* watchAll;
       unsaved = waiting;
       retryMs = waiting ? Math.min(retryMs * 2, RETRY_LONGEST_MS) : RETRY_FIRST_MS;
+      // Given way: the loop takes up the rest once whoever waited had their turn.
+      if (left.size > 0) owe({});
     });
 
   /**
@@ -2519,10 +2560,24 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   );
 
   const one = yield* Semaphore.make(1);
-  /** One pass at a time. A repository git no longer reads is made again, and the pass with it. */
-  const run = (looking: boolean, midway = false) =>
-    one.withPermits(1)(
-      pass(looking, midway).pipe(
+  /** A press's turn after the pass now running, which knows it waits and gives way. */
+  const inLine = <A, E, R>(press: Effect.Effect<A, E, R>) =>
+    Effect.suspend(() => {
+      let waits = true;
+      pressing++;
+      const turn = Effect.sync(() => {
+        if (waits) pressing--;
+        waits = false;
+      });
+      return one.withPermits(1)(Effect.andThen(turn, press)).pipe(Effect.ensuring(turn));
+    });
+  /**
+   * One pass at a time. A repository git no longer reads is made again, and the pass with it.
+   * `asked`: a press waits on it.
+   */
+  const run = (looking: boolean, midway = false, asked = false) =>
+    (asked ? inLine : one.withPermits(1))(
+      pass(looking, midway, asked).pipe(
         Effect.catchTags({
           DesignGitError: (error) =>
             Effect.logWarning("The project's designs are read from HQ again", {
@@ -2531,18 +2586,20 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               Effect.andThen(git.remake),
               // What the repository held alone went with it: the folder has what stands.
               Effect.andThen(Effect.sync(() => besides.clear())),
-              Effect.andThen(pass(true)),
+              Effect.andThen(pass(true, false, asked)),
             ),
         }),
       ),
     );
-  const guarded = (looking: boolean, midway = false) =>
-    run(looking, midway).pipe(
+  const guarded = (looking: boolean, midway = false, asked = false) =>
+    run(looking, midway, asked).pipe(
       Effect.catchCause((cause) =>
         Effect.logWarning("The project's designs could not be kept in step", { cause }).pipe(
           Effect.andThen(
             Effect.sync(() => {
               touchedAll = true;
+              // Every design is due again: none is left behind to be taken at once.
+              left.clear();
               unsaved = true;
               retryMs = Math.min(retryMs * 2, RETRY_LONGEST_MS);
             }),
@@ -2557,7 +2614,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     Effect.gen(function* () {
       touchedNames.add(name);
       hurried.add(name);
-      yield* pass(true);
+      yield* pass(true, false, true);
       const read = yield* options.remote(false);
       const saved = standings.get(name);
       const now = changes;
@@ -2640,7 +2697,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           const why = yield* putInDraft(name, tip, main, draft, remote);
           if (why !== null) return yield* notNow(why);
           touchedNames.add(name);
-          yield* pass(true);
+          yield* pass(true, false, true);
           return { _tag: "in-draft", number: opened.number };
         }
         return { _tag: "opened", number: opened.number, files, remote };
@@ -2650,7 +2707,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   /** HQ merges such a change within seconds: a press waits for it, holding up no other save. */
   const merge = (name: string): Effect.Effect<DesignCarried, DesignError> =>
     Effect.gen(function* () {
-      const opened = yield* one.withPermits(1)(openLanding(name));
+      const opened = yield* inLine(openLanding(name));
       if (opened._tag !== "opened") return opened;
       const { number, files, remote } = opened;
       const until = (yield* Clock.currentTimeMillis) + LANDS_WITHIN_MS;
@@ -2659,16 +2716,16 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           yield* look(remote);
           const head = (yield* git.tracked).get("main");
           const landed = head !== undefined && sameFiles(yield* git.filesAt(head, name), files);
-          if (landed) yield* pass(true);
+          if (landed) yield* pass(true, false, true);
           return landed;
         }),
       );
       while ((yield* Clock.currentTimeMillis) < until) {
         yield* Effect.sleep(LANDING_LOOK);
-        if (yield* one.withPermits(1)(lands)) return { _tag: "in-main" } as const;
+        if (yield* inLine(lands)) return { _tag: "in-main" } as const;
       }
       touchedNames.add(name);
-      yield* guarded(true);
+      yield* guarded(true, false, true);
       return { _tag: "landing", number } as const;
     });
 
@@ -2722,7 +2779,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const at = yield* git.madeAt(id);
         touchedNames.add(name);
         hurried.add(name);
-        yield* pass(true);
+        yield* pass(true, false, true);
         const saved = standings.get(name);
         const tip = (yield* git.tracked).get(designBranch(name));
         const deleted =
@@ -2761,7 +2818,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         // What stands again is saved like any change.
         hurried.add(name);
         touchedNames.add(name);
-        yield* pass(true);
+        yield* pass(true, false, true);
       }),
     );
 
@@ -2817,7 +2874,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         // Another Mate saved in the same moment: what came in stands in the folder and is saved on top.
         touchedNames.add(name);
         hurried.add(name);
-        yield* pass(true);
+        yield* pass(true, false, true);
         return { _tag: "brought-in" } as const;
       }),
     );
@@ -2844,7 +2901,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             draft: draft.number,
           });
         touchedNames.add(name);
-        yield* pass(true);
+        yield* pass(true, false, true);
         return { _tag: "in-draft", number: draft.number };
       }),
     );
@@ -3172,6 +3229,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         },
         now,
       );
+      // What a pass that gave way left goes on at once, asking HQ nothing; what is drawn here
+      // meanwhile still waits for its pause.
+      if (left.size > 0 && (next === null || next.at > now)) {
+        passDecided = now;
+        yield* guarded(false, writing !== null);
+        passedAt = yield* Clock.currentTimeMillis;
+        continue;
+      }
       // Written in, asked to look or watched meanwhile: what is due is told anew.
       if (next === null || next.at > now) {
         yield* Queue.take(woken).pipe(
@@ -3225,9 +3290,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     /** Takes a design into main: a change of its own, which HQ merges by itself. */
     merge,
     /** Puts the newest save in the Draft the design goes with, and hands that over again. */
-    addToDraft: (name: string) => one.withPermits(1)(addToDraft(name)),
+    addToDraft: (name: string) => inLine(addToDraft(name)),
     /** Brings main's newer state of a design into it. */
-    bringIn: (name: string) => one.withPermits(1)(bringIn(name)),
+    bringIn: (name: string) => inLine(bringIn(name)),
     /** A design's history in sittings, newest first; as this Mate last read it from HQ. */
     history: (name: string): Effect.Effect<DesignHistory, DesignError> => pressed(historyOf(name)),
     /** What a design was, its texts whole and its pictures by name. */
@@ -3259,7 +3324,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         return found;
       }).pipe(Effect.catchTags({ DesignGitError: () => Effect.succeed(null) })),
     bringBack: (name: string, id: string, by: DesignBy | null, landed: Landed) =>
-      one.withPermits(1)(bringBack(name, id, by, landed)),
+      inLine(bringBack(name, id, by, landed)),
     /**
      * A conversation draws this design now, on its canvas or by a tool call. `wrote` false: the call
      * named it and may only have read it, so it counts where the folder moved since the last pass.
@@ -3555,7 +3620,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       Effect.gen(function* () {
         touchedNames.add(name);
         hurried.add(name);
-        yield* guarded(true);
+        yield* guarded(true, false, true);
         return standings.get(name);
       }),
     /** Where a design of the project stands; undefined before the first look at it. */
@@ -3572,6 +3637,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       Effect.gen(function* () {
         // What the record on disk holds is enough: a cold start without HQ still opens it.
         yield* recordOf(name);
+        // Still due here (a start): it goes before the designs nobody has open.
+        if (touchedAll || left.has(name)) inView.add(name);
         if (settledHere(name) !== undefined) return;
         let first = firstSettles.get(name);
         if (first === undefined) {

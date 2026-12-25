@@ -81,3 +81,24 @@ export function nextPass(pace: Pace, now: number): NextPass | null {
   const looking = look <= at;
   return { at, looking, midway: looking && writing !== null && save > at };
 }
+
+/**
+ * The design a pass settles next, of those it took and has not settled (`left`, in order): one
+ * somebody waits for, else the first of the rest; none once it took one of the rest and something
+ * else is owed. So a pass gives way to whoever waits, and the rest still goes on, at least one a
+ * pass, never starved.
+ */
+export function nextInPass(
+  left: Iterable<string>,
+  waitedFor: (name: string) => boolean,
+  restTaken: boolean,
+  owed: () => boolean,
+): { readonly name: string; readonly rest: boolean } | null {
+  let first: string | undefined;
+  for (const name of left) {
+    if (waitedFor(name)) return { name, rest: false };
+    first ??= name;
+  }
+  if (first === undefined || (restTaken && owed())) return null;
+  return { name: first, rest: true };
+}

@@ -1,6 +1,6 @@
 import { assert, it } from "@effect/vitest";
 
-import { nextPass, type Pace, withWrite } from "./designPace.ts";
+import { nextInPass, nextPass, type Pace, withWrite } from "./designPace.ts";
 
 const quiet: Pace = {
   writing: null,
@@ -69,4 +69,42 @@ it("DG-PACEALONE: One act after the designs held still for 3 seconds is saved on
   assert.strictEqual(at(withWrite(box, 200_600, { before: 200_000 })), 203_600);
   // An agent's write seen only by the folder's watch rests the whole time.
   assert.strictEqual(at(withWrite(null, 200_000, null)), 203_000);
+});
+
+// witness: apps/server/src/zerops/design/designPace.ts | if (first === undefined || (restTaken && owed())) return null; → if (first === undefined || owed()) return null;
+it("DG-PACEGIVEWAY: A pass settles first whatever somebody waits for, chosen anew at each turn, and gives way to whatever else is owed only once it took one of the rest; breaks: after a start the design a person has open waits behind the whole project, or in a busy project the rest is never settled", () => {
+  const waits = new Set(["open"]);
+  const owed = () => true;
+  assert.deepStrictEqual(
+    nextInPass(["one", "two", "open"], (name) => waits.has(name), false, owed),
+    { name: "open", rest: false },
+  );
+  // Owed elsewhere from the start, the pass still takes one of the rest, then gives way.
+  assert.deepStrictEqual(
+    nextInPass(["one", "two"], (name) => waits.has(name), false, owed),
+    {
+      name: "one",
+      rest: true,
+    },
+  );
+  assert.strictEqual(
+    nextInPass(["two"], (name) => waits.has(name), true, owed),
+    null,
+  );
+  assert.deepStrictEqual(
+    nextInPass(
+      ["two"],
+      (name) => waits.has(name),
+      true,
+      () => false,
+    ),
+    {
+      name: "two",
+      rest: true,
+    },
+  );
+  assert.strictEqual(
+    nextInPass([], () => true, false, owed),
+    null,
+  );
 });
