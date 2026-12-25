@@ -415,8 +415,7 @@ export function layWords(
   }
   emit(a.keys.slice(at), mineAt, mineAt + (a.keys.length - at), true);
   const named = (key: Key) => m.runs.get(key) ?? t.runs.get(key) ?? a.runs.get(key);
-  const runs = runsOfLine(keys, named);
-  if (caret === null) return { runs, caret: null, met };
+  if (caret === null) return { runs: runsOfLine(keys, named), caret: null, met };
   // Letters to places and back: a caret counts letters and breaks, never an element's edges.
   const width = (key: Key) => (key === BREAK ? 1 : key.startsWith(MARK) ? 0 : key.length);
   // The key the caret stands before, and how many letters into a key it stands (typing inside a
@@ -435,12 +434,26 @@ export function layWords(
     spans.find((one) => one.exact && one.to === place && one.from < one.to) ??
     spans.find((one) => one.from <= place && place <= one.to) ??
     spans.at(-1)!;
-  const out = span.exact ? span.at + (place - span.from) : place === span.from ? span.at : span.end;
+  let out = span.exact ? span.at + (place - span.from) : place === span.from ? span.at : span.end;
   // Its key stands in the result as mine has it: the caret stays between the same two letters.
   if (!(span.exact && keys[out] === m.keys[place])) within = 0;
+  // A word another put in where a new word of mine begins (the caret right after a blank of mine)
+  // stands before the caret, a blank after it: what is typed next is a word of its own, never
+  // glued to the front of theirs.
+  const theirsHere = spans.find((one) => !one.exact && one.at === out && one.end > one.at);
+  if (
+    within === 0 &&
+    theirsHere !== undefined &&
+    isWord(keys[out]) &&
+    (out === 0 || isBlank(keys[out - 1]))
+  ) {
+    out = theirsHere.end;
+    if (isWord(keys[out - 1]) && !isBlank(keys[out])) keys.splice(out, 0, " ");
+    if (isBlank(keys[out])) out += 1;
+  }
   let letters = within;
   for (const key of keys.slice(0, out)) letters += width(key);
-  return { runs, caret: letters, met };
+  return { runs: runsOfLine(keys, named), caret: letters, met };
 }
 
 /** Whether `theirs`, a change of `before`, changes or takes out any of `before[from, to)` in letters. */

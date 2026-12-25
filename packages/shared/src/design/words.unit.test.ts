@@ -160,3 +160,10 @@ it("DSG-WORDS-CARETINWORD: A caret inside a word the person is typing (at its st
     expect(laid.caret).toBe(at);
   }
 });
+
+// witness: packages/shared/src/design/words.ts |     theirsHere !== undefined && →     false &&
+it("DSG-WORDS-NEWWORDHERE: Ben has typed a blank at the end to begin a new word when Ana's word comes in at that very place: her word stands before his caret, a blank after it, so his letters make a word of their own; breaks: his letters go in at the front of her word (“b1a0979olive”), one word of two people", () => {
+  const laid = layWords([`Our menu${nb}`], [`Our menu${nb}`], [`Our menu${nb}a`], 9);
+  expect(laid.runs).toEqual([`Our menu${nb}a `]);
+  expect(laid.caret).toBe(11);
+});
