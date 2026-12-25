@@ -122,6 +122,7 @@ import {
   isDesignAssetFile,
   isDesignFileName,
   contentId,
+  fileAddress,
   isDesignTextFile,
   parseDesignPath,
   revisionOf,
@@ -302,13 +303,11 @@ const failure = (failure: DesignError["failure"], message: string) =>
 const isNotFound = (error: PlatformError.PlatformError) => error.reason._tag === "NotFound";
 
 /** `assets/hero image.png` → `assets/hero%20image.png`: each segment encoded, the slashes kept. */
-const encodeFile = (file: string) => file.split("/").map(encodeURIComponent).join("/");
-
 const assetsOf = (state: DesignState, prefix: string): ReadonlyArray<DesignAsset> =>
   [...state.assets].map(([file, revision]) => ({
     file,
     revision,
-    url: `${prefix}${encodeFile(file)}`,
+    url: fileAddress(prefix, file, revision),
   }));
 
 /** A design's event as its folder tells it, before the Mate's place in the order is put on it. */
@@ -1860,7 +1859,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           assets: standing.map(({ file, content }) => ({
             file,
             revision: content,
-            url: `${prefix}${encodeFile(file)}`,
+            url: fileAddress(prefix, file, content),
           })),
         };
       }),

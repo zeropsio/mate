@@ -178,3 +178,11 @@ export const freeCopyName = (file: string, taken: (file: string) => boolean): st
     if (!taken(candidate)) return candidate;
   }
 };
+
+/**
+ * Where a page loads a file of its design from: under the folder's signed address, with its
+ * revision, so a file written anew under its name is another address and every viewer asks for it
+ * again, past whatever a browser kept of the one before. The route reads the path alone.
+ */
+export const fileAddress = (prefix: string, file: string, revision: string): string =>
+  `${prefix}${file.split("/").map(encodeURIComponent).join("/")}?v=${encodeURIComponent(revision)}`;

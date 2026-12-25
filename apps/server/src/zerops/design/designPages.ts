@@ -12,7 +12,7 @@ import { designFileKind, UNMEASURED_SCREEN_HEIGHT } from "@t3tools/shared/design
 import { rejoinedText } from "@t3tools/shared/design/joinedPath";
 import { readScreen } from "@t3tools/shared/design/tree";
 
-import { DESIGN_ROUTE_PREFIX } from "./designFiles.ts";
+import { DESIGN_ROUTE_PREFIX, fileAddress } from "./designFiles.ts";
 import type { DesignState } from "./designRead.ts";
 
 /** Where every design page loads Tailwind's browser build from: the Mate itself. */
@@ -20,8 +20,6 @@ export const TAILWIND_PATH = `${DESIGN_ROUTE_PREFIX}tailwind.js`;
 
 /** The width the sheet draws a screen at most; a wider one is scaled down to it. */
 const SHEET_COLUMN = 720;
-
-const encodeFile = (file: string) => file.split("/").map(encodeURIComponent).join("/");
 
 const escapeHtml = (text: string) =>
   text
@@ -42,8 +40,10 @@ const pageFilesOf = (state: DesignState) =>
 
 const addressIn =
   ({ state, prefix }: DesignPageRead) =>
-  (file: string) =>
-    state.assets.has(file) || state.files.has(file) ? `${prefix}${encodeFile(file)}` : null;
+  (file: string) => {
+    const revision = state.assets.get(file) ?? state.files.get(file)?.revision;
+    return revision === undefined ? null : fileAddress(prefix, file, revision);
+  };
 
 /** The library a design uses, as compose reads it; null for none, or one that is gone. */
 const libraryOf = (library: DesignPageRead | null): ComposeLibrary | null =>
