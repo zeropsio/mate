@@ -598,7 +598,8 @@ it("PPL-FILESAID: A page rewritten whole (a transform, a page brought in) whose 
       files: [
         {
           file: HOME,
-          apply: (text) => text?.replace("<p>Spring</p>", "<!-- spring --><p>Spring</p>") ?? null,
+          // Loose words among the body's boxes: no op says them (a comment is said since 9939715051).
+          apply: (text) => text?.replace("<p>Spring</p>", "loose words <p>Spring</p>") ?? null,
           refused: "Not changed.",
         },
       ],
