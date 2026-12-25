@@ -476,6 +476,10 @@ const GIT_HARMLESS_OPTIONS = new Set([
 /** Whether `git <subcommand> <args>` only reads. */
 const gitReads = (subcommand: string, args: ReadonlyArray<string>): boolean => {
   if (GIT_READ_ONLY.has(subcommand)) return true;
+  // An archive goes to standard output, unless told a file or another repository.
+  if (subcommand === "archive") {
+    return !args.some((arg) => /^(?:-o|--output|--remote|--exec)/u.test(arg));
+  }
   const forms = GIT_LISTINGS[subcommand];
   if (forms === undefined) return false;
   if ("first" in forms) return args.length === 0 ? forms.bare : forms.first.test(args[0]!);

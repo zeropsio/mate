@@ -334,7 +334,7 @@ it("CM70: A writer's command reads anywhere but changes only its copy or /tmp: a
 });
 
 // witness: apps/server/src/zerops/crew/CrewPolicy.ts | if (GIT_READ_ONLY.has(subcommand)) return true; → if (GIT_READ_ONLY.has(subcommand) || subcommand === "fetch") return true;
-it("CM47: Git in a writer's copy only reads: its listings of branches, refs, remotes, stashes and ignored files run, while a commit, add, rm, mv, reset, checkout, merge, push, a stash, a branch or remote change, worktree, rebase, pull or fetch, Git -C out of the copy and -c are refused", () => {
+it("CM47: Git in a writer's copy only reads: its listings of branches, refs, remotes, stashes and ignored files and an archive to its output run, while a commit, add, rm, mv, reset, checkout, merge, push, a stash, a branch or remote change, worktree, rebase, pull or fetch, Git -C out of the copy and -c are refused", () => {
   expect(
     decision(writer, "Bash", {
       command: 'ssh appdev "git status && git log -5 --oneline && git diff HEAD~1..HEAD"',
@@ -360,6 +360,7 @@ it("CM47: Git in a writer's copy only reads: its listings of branches, refs, rem
     "stash list",
     "check-ignore -v dist/app.js",
     "-C apps/web log -3",
+    "archive HEAD src",
   ]) {
     expect([reads, git(reads)]).toEqual([reads, "allow"]);
   }
@@ -383,6 +384,7 @@ it("CM47: Git in a writer's copy only reads: its listings of branches, refs, rem
     "-C /var/www log",
     "-C ../frontend status",
     "-c core.hooksPath=x status",
+    "archive -o dist.tar HEAD",
   ]) {
     expect([writes, git(writes)]).toEqual([writes, "deny"]);
   }
