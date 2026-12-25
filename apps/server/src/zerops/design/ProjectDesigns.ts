@@ -2840,6 +2840,26 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     owe({ look: true });
   };
 
+  /**
+   * Every design's unsaved steps of this Mate's own, told once more as a link relays again: what
+   * was told while no link did, or into one that closed before it delivered, the others otherwise
+   * learn only at the save. A Mate that heard one knows it by its stamp.
+   */
+  const tellUnsaved = Effect.gen(function* () {
+    for (const [name, record] of recorded) {
+      if (record.mine.length === 0) continue;
+      const see = new Map<string, IdText>();
+      for (const file of new Set(record.mine.map(({ step }) => step.file))) {
+        const it = yield* idTextOf(file, record.folder[file]);
+        if (it !== null) see.set(file, it);
+      }
+      yield* tellSteps(name, record.mine, see);
+    }
+  }).pipe(
+    Effect.catchCause((cause) =>
+      Effect.logWarning("Unsaved steps were not told again over a new link", { cause }),
+    ),
+  );
   /** By design, this Mate's own steps already told once more by `tellAgain`. */
   const toldAgain = new Map<string, ReadonlySet<string>>();
   /**
@@ -2853,6 +2873,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const said = toldAgain.get(name);
       const again = ready.filter(({ step }) => said?.has(stepFileKey(step)) !== true);
       toldAgain.set(name, new Set(ready.map(({ step }) => stepFileKey(step))));
+      yield* tellSteps(name, again, see);
+    });
+  /** `steps` of this Mate's own told live as one change, with the files as `see` holds them. */
+  const tellSteps = (name: string, again: ReadonlyArray<Mine>, see: ReadonlyMap<string, IdText>) =>
+    Effect.gen(function* () {
       if (again.length === 0 || !isLiveName(name)) return;
       const writes = yield* Effect.forEach(
         [...new Set(again.map(({ step }) => step.file))],
@@ -3153,7 +3178,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         // Heard again (a start, a link back): what moved while nobody heard is asked for once,
         // and what waited for HQ is saved now that it answers.
         owe(says ? { look: true } : {});
-      }),
+      }).pipe(Effect.andThen(says ? tellUnsaved : Effect.void)),
     ),
     Effect.forkScoped,
   );
