@@ -2468,3 +2468,24 @@ it("DSG-OPS-ONEWORDTWICE: Two people who each change the same one word of a link
   ];
   expect(/<b>([^<]*)<\/b>/u.exec(pageNow(FILE, bold, beside).text)?.[1]).toBe("wa5 wb7");
 });
+
+// witness: packages/shared/src/design/ops.ts |         if (one.step.ops.some((op) => op.op === "runs" && op.id === run.node)) continue; →         if (false) continue;
+it("DSG-OPS-WORDSONCE: A step that says a bold word's typing twice, in its line's typing and in the bold word's own (as an agent's write of the page does), puts its words in once beside another's change made meanwhile; breaks: the word stands twice (“wa9 wa9 wb7”)", () => {
+  const start = project(page("<p>Start <b>bold</b> end</p>"));
+  const [line, bold] = ["c:p0:0", "c:p0:1"];
+  const steps = [
+    step("mira", 2, { op: "runs", id: bold, to: ["wb7"], from: ["bold"] }),
+    step(
+      "juno",
+      3,
+      {
+        op: "runs",
+        id: line,
+        to: ["Start ", { node: bold, runs: ["wa9 bold"] }, " end"],
+        from: ["Start ", { node: bold, runs: ["bold"] }, " end"],
+      },
+      { op: "runs", id: bold, to: ["wa9 bold"], from: ["bold"] },
+    ),
+  ];
+  expect(/<b>([^<]*)<\/b>/u.exec(pageNow(FILE, start, steps).text)?.[1]).toBe("wa9 wb7");
+});

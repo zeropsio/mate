@@ -2283,6 +2283,8 @@ function foldPage(
     const walk = (list: ReadonlyArray<WordRun>) => {
       for (const run of list) {
         if (typeof run === "string" || "break" in run || run.kept === true) continue;
+        // Its own typing in the same step says it (an agent's write says both): that one, once.
+        if (one.step.ops.some((op) => op.op === "runs" && op.id === run.node)) continue;
         const from = one.op.op === "runs" ? (fromOf(one.op.from, run.node) ?? run.runs) : run.runs;
         out.push({ ...one, op: { op: "runs", id: run.node, to: run.runs, from } });
         walk(run.runs);
