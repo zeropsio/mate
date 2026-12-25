@@ -634,6 +634,45 @@ describe("structure decided by the order", () => {
     expect(names(now.save.get(FILE)!.text)).toEqual(["body", "div", "h2"]);
   });
 
+  // witness: packages/shared/src/design/ops.ts |       if (op.op !== "insert" && cancelled(step, at)) return; →       if (op.op !== "insert" && cancelled(step, at) && false) return;
+  it("DSG-OPS-GROUPBACK: A group its maker takes back is not kept by a colleague's change on what it gathered: that stays theirs and comes out of it, and the save holds the same page as the fold; breaks: Ana's colour on a heading Ben grouped keeps his ungrouped box on one Mate and not on the other, and every save after says its steps do not give its text", () => {
+    const start = project(page("<h1>Top</h1>", "<p>Come</p>"));
+    const group = "s:mira:5:0";
+    const grouped = step(
+      "mira",
+      5,
+      { op: "insert", id: group, parent: "body", after: null, html: "<div></div>" },
+      {
+        op: "move",
+        id: "c:p0:0",
+        from: { parent: "body", after: null },
+        parent: group,
+        after: null,
+      },
+    );
+    const back = step("mira", 6, { op: "undo", of: { seat: "mira", clock: 5 } });
+    const red = step("juno", 7, {
+      op: "class",
+      id: "c:p0:0",
+      name: "text-red",
+      to: true,
+      from: false,
+    });
+    const all = pageNow(FILE, start, [grouped, back, red]).text;
+    expect(all).not.toContain("<div>");
+    expect(all).toContain('<h1 class="text-red">Top</h1>');
+    const saved = pageNow(FILE, start, [grouped, red]);
+    const now = designOps({
+      project: new Map([[FILE, { text: saved.text, ids: saved.ids }]]),
+      holds: new Map(),
+      known: [grouped, red],
+      seat: "mira",
+      mine: [back],
+      theirs: [],
+    });
+    expect(now.save.get(FILE)!.text).toBe(all);
+  });
+
   // witness: packages/shared/src/design/ops.ts |     if (whole.has(stepKey(step)) || madeBack.has(step.file)) return [step]; →     if (whole.has(stepKey(step))) return [step];
   it("DSG-OPS-MADEBACKSAVED: A page whose maker takes its making back after another seat's later change on it was saved stays, in what is shown and in the save, with that change; breaks: Ben takes back his new page after Ana's change of it was saved, his Mate saves the page away though he is told it stays", () => {
     const file = "s9.html";

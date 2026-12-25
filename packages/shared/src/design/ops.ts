@@ -1626,15 +1626,16 @@ function heldOf(
   const oldest = taking.reduce((one, other) => (later(one, other) ? other : one));
   // `s:<seat>:<clock>:<n>`: the step that made it, as `stepKey` names it.
   const makerOf = (id: Id) => (id.startsWith("s:") ? id.slice(2, id.lastIndexOf(":")) : null);
-  // Where each thing was last put or moved in: what is in a thing, at any depth.
+  // Where each thing was last put or moved in: what is in a thing, at any depth. A move or a
+  // restore taken back puts nothing in (a group taken back holds none of what it gathered).
   const parentOf = new Map<Id, { readonly parent: Id; readonly stamp: Stamp }>();
   for (const step of steps)
-    for (const op of step.ops)
-      if (
-        (op.op === "insert" || op.op === "move" || op.op === "restore") &&
-        !later(parentOf.get(op.id)?.stamp ?? NEVER, step)
-      )
+    step.ops.forEach((op, at) => {
+      if (op.op !== "insert" && op.op !== "move" && op.op !== "restore") return;
+      if (op.op !== "insert" && cancelled(step, at)) return;
+      if (!later(parentOf.get(op.id)?.stamp ?? NEVER, step))
         parentOf.set(op.id, { parent: op.parent, stamp: step });
+    });
   // The later work on what a taken-back step made, by that step: on it or in it; for a page made,
   // any step on the page.
   const madeFiles = new Map(
