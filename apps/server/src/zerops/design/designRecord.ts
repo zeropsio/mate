@@ -60,6 +60,26 @@ const Logged = Schema.Struct({
 });
 export type Logged = typeof Logged.Type;
 
+/** A file as the folder held it from version `at` of the design on. */
+const Version = Schema.Struct({
+  at: Schema.Number,
+  id: Schema.NullOr(Schema.String),
+  ids: Schema.Array(Schema.String),
+});
+
+/**
+ * What this Mate's agents may have read of the design: `at` counts the changes of what its folder
+ * holds; `from`, by conversation, the version its agent's reading may have begun at (the start of
+ * its last call that named the design, else of its first call that could write); `files`, each
+ * file's versions since the earliest such start or an open call's.
+ */
+const Reads = Schema.Struct({
+  at: Schema.Number,
+  from: Schema.Record(Schema.String, Schema.Number),
+  files: Schema.Record(Schema.String, Schema.Array(Version)),
+});
+export type Reads = typeof Reads.Type;
+
 export const DesignRecord = Schema.Struct({
   /** The project commit the folder was last brought to; null: the project holds no such design. */
   brought: Schema.NullOr(Schema.String),
@@ -76,6 +96,8 @@ export const DesignRecord = Schema.Struct({
   gone: Schema.Record(Schema.String, Schema.Record(Schema.String, Gone)),
   /** The highest step counter seen in the design. */
   clock: Schema.Number,
+  /** Absent in a record from before it: nobody's reading known. */
+  reads: Schema.optionalKey(Reads),
 });
 export type DesignRecord = typeof DesignRecord.Type;
 
@@ -103,6 +125,86 @@ export const prunedLog = (record: DesignRecord, now: number): DesignRecord =>
   record.log.every(({ at }) => at + LOG_KEPT_MS > now)
     ? record
     : { ...record, log: record.log.filter(({ at }) => at + LOG_KEPT_MS > now) };
+
+const NO_READS: Reads = { at: 0, from: {}, files: {} };
+export const readsOf = (record: DesignRecord): Reads => record.reads ?? NO_READS;
+
+/**
+ * Most versions of a file kept for an agent's write to be made on: the one the earliest reading
+ * began at always, then the newest. A drag is one change and typing one a pause: about a minute of
+ * drawing while an agent works.
+ */
+const VERSIONS_KEPT = 16;
+
+/** Each file's versions from the earliest of the readings and `open` (the open calls' starts) on. */
+const sinceStart = (reads: Reads, open: ReadonlyArray<number>): Reads => {
+  const starts = [...Object.values(reads.from), ...open];
+  if (starts.length === 0) return { ...reads, files: {} };
+  const start = Math.min(...starts);
+  const files: Record<string, ReadonlyArray<typeof Version.Type>> = {};
+  for (const [file, versions] of Object.entries(reads.files)) {
+    const since = versions.slice(
+      Math.max(
+        0,
+        versions.findLastIndex(({ at }) => at <= start),
+      ),
+    );
+    files[file] =
+      since.length <= VERSIONS_KEPT ? since : [since[0]!, ...since.slice(1 - VERSIONS_KEPT)];
+  }
+  return { ...reads, files };
+};
+
+/**
+ * The reads once the folder went from `before` to `after`: a change counts, and while anybody may
+ * be reading, each changed file's new version is kept. A conversation of `opening` whose reading
+ * no version holds yet began before this change.
+ */
+export const readsAfter = (input: {
+  readonly reads: Reads;
+  readonly before: Readonly<Record<string, Held>>;
+  readonly after: Readonly<Record<string, Held>>;
+  readonly opening: Iterable<string>;
+  readonly open: ReadonlyArray<number>;
+}): Reads => {
+  const { reads, before, after } = input;
+  const changed = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
+    (file) => (before[file]?.id ?? null) !== (after[file]?.id ?? null),
+  );
+  if (changed.length === 0) return reads;
+  const from = { ...reads.from };
+  for (const conversation of input.opening) from[conversation] ??= reads.at;
+  const at = reads.at + 1;
+  const files = { ...reads.files };
+  const version = (held: Held | undefined, then: number) => ({
+    at: then,
+    id: held?.id ?? null,
+    ids: held?.ids ?? [],
+  });
+  for (const file of changed) {
+    const versions = [...(files[file] ?? [])];
+    if (versions.length === 0 || versions.at(-1)!.id !== (before[file]?.id ?? null))
+      versions.push(version(before[file], reads.at));
+    versions.push(version(after[file], at));
+    files[file] = versions;
+  }
+  return sinceStart({ at, from, files }, input.open);
+};
+
+/** A conversation's reading begins anew at version `at`: what the folder held before is no base of its. */
+export const readFrom = (
+  reads: Reads,
+  conversation: string,
+  at: number,
+  open: ReadonlyArray<number>,
+): Reads => sinceStart({ ...reads, from: { ...reads.from, [conversation]: at } }, open);
+
+/**
+ * The versions of a file an agent's write may have been made on, oldest first: what the folder held
+ * since the earliest reading began. None: no version since is known, the folder's is the one.
+ */
+export const readVersions = (reads: Reads, file: string): ReadonlyArray<Held> =>
+  (reads.files[file] ?? []).map(({ id, ids }) => ({ id, ids }));
 
 /** What one file of the folder is to the record. */
 export type FolderFile =

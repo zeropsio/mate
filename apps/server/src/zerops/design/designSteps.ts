@@ -66,6 +66,26 @@ export function idsAfter(
   return again.ids;
 }
 
+/**
+ * Of the texts a write may have been made on (oldest first), the one that explains it with the
+ * fewest changes, the earliest of equals, with those changes: an agent that wrote a page whole from
+ * what it read takes away nothing drawn since, brings back nothing deleted since, and where its
+ * own new thing looks like one drawn since, both stand rather than one turned into the other.
+ */
+export function fewestChanges(
+  file: string,
+  texts: ReadonlyArray<IdText | null>,
+  after: string | null,
+  stamp: Stamp,
+): { readonly on: IdText | null; readonly ops: ReadonlyArray<Op> } {
+  let best: { readonly on: IdText | null; readonly ops: ReadonlyArray<Op> } | null = null;
+  for (const on of texts) {
+    const ops = fileOps(file, on, after, stamp);
+    if (best === null || ops.length < best.ops.length) best = { on, ops };
+  }
+  return best ?? { on: null, ops: fileOps(file, null, after, stamp) };
+}
+
 /** A save as one commit holds it. */
 export interface SaveRead {
   readonly sha: string;

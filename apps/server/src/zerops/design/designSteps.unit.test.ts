@@ -1,9 +1,11 @@
 import { assert, describe, it } from "@effect/vitest";
-import { applyOps, fileNow, idsOf, type OpStep } from "@t3tools/shared/design/ops";
+import { applyOps, fileNow, fileOps, idsOf, type OpStep } from "@t3tools/shared/design/ops";
 
 import { heardSteps } from "./designLive.ts";
 import { readSave, saveMessage } from "./designSave.ts";
 import {
+  fewestChanges,
+  idsAfter,
   lostNotes,
   nameIn,
   namedApart,
@@ -523,5 +525,42 @@ describe("a design's steps and saves, as ops on element ids", () => {
     );
     assert.deepStrictEqual(both.step.ops, [{ op: "undo", of: { seat: "juno.a", clock: 41 } }]);
     assert.strictEqual(both.told.length, 2);
+  });
+  // witness: apps/server/src/zerops/design/designSteps.ts | if (best === null || ops.length < best.ops.length) best = { on, ops }; → if (best === null || ops.length <= best.ops.length) best = { on, ops };
+  it("DG-AGENTBASE: An agent's whole-page write is read against the version, of those its reading may have seen, that explains it with the fewest changes, the earliest of equals, so a box a person drew meanwhile stays, one a person deleted meanwhile stays gone, and a card the agent adds that looks like hers stands beside it; breaks: the agent's old copy deletes what was drawn during its command, brings back what was deleted, or writes its words into her box", () => {
+    const versionOf = (
+      before: { text: string; ids: ReadonlyMap<number, string> },
+      text: string,
+      clock: number,
+    ) => {
+      const stamp = { seat: "ana", clock };
+      return { text, ids: idsAfter(HOME, before, fileOps(HOME, before, text, stamp), text, stamp) };
+    };
+    const read = { text: page("one"), ids: idsOf(page("one"), K1) };
+    // Ana draws a box while the agent's command runs; it writes its copy back with one card changed.
+    const drawn = versionOf(read, page("one", "box"), 5);
+    const written = fewestChanges(HOME, [read, drawn], page("uno"), { seat: "juno", clock: 6 });
+    assert.strictEqual(written.on?.text, page("one"));
+    assert.deepStrictEqual(
+      written.ops.map(({ op }) => op),
+      ["text"],
+    );
+    // Ana deletes the first card meanwhile; the agent writes its copy with a card more.
+    const deleted = versionOf(drawn, page("box"), 7);
+    const more = fewestChanges(HOME, [drawn, deleted], page("one", "box", "new"), {
+      seat: "juno",
+      clock: 8,
+    });
+    assert.strictEqual(more.on?.text, page("one", "box"));
+    assert.deepStrictEqual(
+      more.ops.map(({ op }) => op),
+      ["insert"],
+    );
+    // The agent's copy gets a card of its own, shaped like Ana's box: both stand, hers keeps its words.
+    const beside = fewestChanges(HOME, [read, drawn], page("one", "agent"), {
+      seat: "juno",
+      clock: 9,
+    });
+    assert.strictEqual(beside.on?.text, page("one"));
   });
 });

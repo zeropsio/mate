@@ -108,15 +108,22 @@ import {
   type DesignRecord,
   EMPTY_RECORD,
   folderFile,
+  folderFiles,
   type Held,
   idListOf,
   idMapOf,
   makeDesignRecords,
   type Mine,
   prunedLog,
+  readFrom,
+  type Reads,
+  readsAfter,
+  readsOf,
+  readVersions,
   type Theirs,
 } from "./designRecord.ts";
 import {
+  fewestChanges,
   idsAfter,
   namedApart,
   putTogether,
@@ -324,10 +331,48 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       recorded.set(name, record);
       return record;
     });
+  /**
+   * Agents' tool calls running now, by call: whose they are, by design the version it began at
+   * (put down at the design's first change since; none: it stands still), and the designs an agent's
+   * write was taken in meanwhile, whose call it may have been.
+   */
+  const calls = new Map<
+    string,
+    {
+      readonly conversation: string;
+      readonly at: Map<string, number>;
+      readonly wrote: Set<string>;
+    }
+  >();
+  /**
+   * Conversations whose agent began a call that can write since this start: it may have read any
+   * design, in a folder it named nowhere, so each design's next change counts its reading as begun.
+   */
+  const opening = new Set<string>();
+  /** Where the open calls began in a design: the versions their writing may be made on are kept. */
+  const openStarts = (name: string, reads: Reads) =>
+    [...calls.values()].map((call) => call.at.get(name) ?? reads.at);
   /** The record as it stands now, on disk before anything is written of what it says. */
-  const keepRecord = (name: string, record: DesignRecord) =>
+  const keepRecord = (name: string, record: DesignRecord, readsNow?: Reads) =>
     Effect.gen(function* () {
-      const kept = prunedLog(record, yield* Clock.currentTimeMillis);
+      // What agents may have read is the record's own: every change of the folder passes here.
+      const last = recorded.get(name) ?? record;
+      const was = readsNow ?? readsOf(last);
+      const reads = readsAfter({
+        reads: was,
+        before: last.folder,
+        after: record.folder,
+        opening,
+        open: openStarts(name, was),
+      });
+      if (reads.at !== was.at)
+        for (const call of calls.values()) if (!call.at.has(name)) call.at.set(name, was.at);
+      const kept = prunedLog(
+        readsNow === undefined && last.reads === undefined && reads === was
+          ? record
+          : { ...record, reads },
+        yield* Clock.currentTimeMillis,
+      );
       recorded.set(name, kept);
       yield* records.write(name, kept);
       if (settledHere(name) === undefined) return;
@@ -365,8 +410,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   const recordedFiles = (name: string): DesignFiles => filesOf(recorded.get(name)?.folder ?? {});
   /** This Mate's own steps not told to the others yet, by design: the next change they hear carries them. */
   const untold = new Map<string, ReadonlyArray<OpStep>>();
-  /** Each file as this Mate's agent last read it, or wrote it, with its ids: what its next writing is made on. */
-  const agentRead = new Map<string, Map<string, Held>>();
   /** The last change taken from each run of another Mate. */
   const heardFrom = new Map<string, number>();
   /** When another Mate's live step no save of theirs holds is due to go back here; null for none. */
@@ -895,7 +938,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   /**
    * What the folder holds that its record does not say is a step of this Mate's own (SAVES-OPS.md
    * §5b), taken once: a person's here (`by`, or the hand known on the file), else its agent's,
-   * made on what the agent last read, so what a person drew since stands on whatever it wrote.
+   * made on the version its reading may have seen that explains it with the fewest changes, so
+   * what a person drew or deleted since stands on whatever it wrote.
    * `files`: the files to look at.
    */
   const takeOwn = (
@@ -922,7 +966,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           (hand?.id === now.id
             ? [...hand.by.values()].findLast((one) => one.kind === "person")
             : undefined);
-        const read = person === undefined ? agentRead.get(name)?.get(file) : undefined;
+        // An agent's write is made on a version its reading may have seen, whose texts are at hand.
+        const read: Array<IdText> = [];
+        if (person === undefined)
+          for (const held of readVersions(readsOf(recorded.get(name) ?? record), file).filter(
+            ({ id }, _, all) => id !== null || all.every((one) => one.id === null),
+          )) {
+            const text = yield* Effect.option(idTextOf(file, held));
+            if (Option.isSome(text) && text.value !== null) read.push(text.value);
+          }
         // A file the folder should not hold, written: a page made anew only where nothing of
         // that name is known; else a change of what is known of it (the project's, or as somebody
         // took it away), so a deletion stands against it rather than a copy being made.
@@ -945,19 +997,21 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           if (dropped !== undefined && dropped.op.op === "drop")
             known.push({ id: yield* idOf(file, dropped.op.was), ids: dropped.op.ids ?? [] });
         }
-        let best: { on: IdText | null; ops: ReadonlyArray<Op> } | null = null;
         // What the folder held then: the record's, or where a write it announced may not have
         // reached the folder before a stop, what it held before (only the first look after a start).
         // A file it did not hold then is no base where one it did is: a page is never made twice.
         const bases = (fromDisk.has(name) ? found.on : found.on.slice(0, 1)).filter(
           ({ id }, _, all) => id !== null || all.every((one) => one.id === null),
         );
-        for (const held of read !== undefined ? [read] : known.length > 0 ? known : bases) {
-          const on = yield* idTextOf(file, held);
-          const ops = fileOps(file, on, now.text, stamp);
-          if (best === null || ops.length < best.ops.length) best = { on, ops };
-        }
-        const { on, ops } = best!;
+        const texts =
+          read.length > 0
+            ? read
+            : yield* Effect.forEach(known.length > 0 ? known : bases, (held) =>
+                idTextOf(file, held),
+              );
+        const { on, ops } = fewestChanges(file, texts, now.text, stamp);
+        if (person === undefined && ops.length > 0)
+          for (const call of calls.values()) call.wrote.add(name);
         if (ops.length > 0) {
           const step = { ...stamp, file, ops };
           made.push(step);
@@ -970,8 +1024,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         }
         kept[file] = { id: now.id, ids: idListOf(idsAfter(file, on, ops, now.text, stamp)) };
         if (now.text !== null && isDesignTextFile(file)) remember(now.text);
-        // What the agent wrote it knows.
-        if (person === undefined) agentRead.get(name)?.set(file, kept[file]!);
       }
       if (made.length > 0) untold.set(name, [...(untold.get(name) ?? []), ...made]);
       return {
@@ -2807,25 +2859,58 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
      * named it and may only have read it, so it counts where the folder moved since the last pass.
      */
     drawingIn: (name: string, conversation: string, wrote: boolean) =>
-      Effect.gen(function* () {
+      Effect.sync(() => {
         if (wrote || touchedNames.has(name)) drawnIn.set(name, conversation);
-        // What its agent read is what its next writing is made on.
-        if (wrote || !isDesignName(name)) return;
-        const read = yield* Effect.option(readFolder(folderOf(name)));
-        // Not read: its next writing is read against what this Mate knew last.
-        if (Option.isNone(read) || read.value === null) return;
-        const record = settledHere(name);
-        // Each file as the record knows it, with its ids; one it does not is taken as a step first.
-        agentRead.set(
-          name,
-          new Map(
-            [...read.value.files].flatMap(([file, id]) => {
-              const held = record === undefined ? null : heldAs(record, file, id);
-              return held === null ? [] : [[file, held] as const];
-            }),
-          ),
-        );
       }),
+    /**
+     * An agent's tool call began: what the folders hold from now on is what it may read. `write`: it
+     * can write (a command, a file change), in any design, named or not.
+     */
+    callStarted: (conversation: string, call: string, write: boolean) =>
+      Effect.sync(() => {
+        if (write) opening.add(conversation);
+        calls.set(call, { conversation, at: new Map(), wrote: new Set() });
+      }),
+    /**
+     * An agent's tool call ended, naming `names` in what it was given or answered. Where it did not
+     * write a design it named, it read it: that conversation's reading of it begins at the call's
+     * start, or at the start of another of its calls still running.
+     */
+    callEnded: (conversation: string, call: string, names: ReadonlyArray<string>, wrote: boolean) =>
+      Effect.gen(function* () {
+        const ended = calls.get(call);
+        if (ended === undefined) return;
+        for (const name of wrote ? [] : names) {
+          if (!isDesignName(name)) continue;
+          yield* disk.lockOf(folderOf(name)).withPermits(1)(
+            Effect.gen(function* () {
+              const record = settledHere(name);
+              const read = yield* readFolder(folderOf(name));
+              if (record === undefined || read === null || ended.wrote.has(name)) return;
+              // Written in the call and not taken yet: whatever it read before stays its base.
+              const files = folderFiles(record, read.files);
+              if ([...files.values()].some(({ _tag }) => _tag === "written")) return;
+              const reads = readsOf(record);
+              // Its own start among them: it is still open until it has been read here.
+              const at = Math.min(
+                ...[...calls.values()]
+                  .filter((one) => one.conversation === conversation)
+                  .map((one) => one.at.get(name) ?? reads.at),
+              );
+              yield* keepRecord(
+                name,
+                record,
+                readFrom(reads, conversation, at, openStarts(name, reads)),
+              );
+            }),
+          );
+        }
+      }).pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("What an agent's call read was not kept", { call, cause }),
+        ),
+        Effect.ensuring(Effect.sync(() => calls.delete(call))),
+      ),
     /**
      * A person wrote `files` of a design by hand, null for one removed; the rest is the Mate's.
      * Asked under the folder's lock as the write is taken: the step and its person are in the

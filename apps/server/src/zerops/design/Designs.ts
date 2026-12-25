@@ -46,6 +46,7 @@ import {
   type DesignSummary,
   type DesignWriteInput,
   type DesignWriteResult,
+  isToolLifecycleItemType,
   type SpiEvent,
 } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
@@ -187,15 +188,8 @@ export interface DesignsOptions {
     | undefined;
   /** Each end of an agent's tool call or turn: changes made on a service fire no watch. */
   readonly settled: Stream.Stream<unknown>;
-  /**
-   * Which conversation's agent named which of the project's designs in a call of its own; `wrote`:
-   * the call changes files, so it drew it. Any other may only have read it.
-   */
-  readonly drawing?: Stream.Stream<{
-    readonly name: string;
-    readonly conversation: string;
-    readonly wrote: boolean;
-  }>;
+  /** Each start and end of a conversation's agent's calls: what it may have read and drawn. */
+  readonly drawing?: Stream.Stream<AgentCall>;
   /** The guide's address inside the container, on the port the server really listens on. */
   readonly guide: Effect.Effect<string>;
   /** The container's own browser, to bring a page of the web in; none outside a container. */
@@ -1794,8 +1788,19 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
 
   if (project !== undefined && options.drawing !== undefined)
     yield* options.drawing.pipe(
-      Stream.runForEach(({ name, conversation, wrote }) =>
-        project.designs.drawingIn(name, conversation, wrote),
+      Stream.runForEach((one) =>
+        one._tag === "started"
+          ? project.designs.callStarted(one.conversation, one.call, one.write)
+          : Effect.andThen(
+              Effect.forEach(
+                one.names,
+                (name) => project.designs.drawingIn(name, one.conversation, one.wrote),
+                { discard: true },
+              ),
+              one.call === undefined
+                ? Effect.void
+                : project.designs.callEnded(one.conversation, one.call, one.names, one.wrote),
+            ),
       ),
       Effect.forkScoped,
     );
@@ -2154,6 +2159,57 @@ const designsNamed = (value: unknown, depth = 0, found = new Set<string>()): Set
   return found;
 };
 
+/**
+ * A start or an end of a conversation's agent's call (`call`: the thread's item; absent where the
+ * driver names none). `write`: it can write files, a command or a file change; `names`: the
+ * project's designs its end names in what it was given or answered; `wrote`: a file change.
+ */
+export type AgentCall =
+  | {
+      readonly _tag: "started";
+      readonly conversation: string;
+      readonly call: string;
+      readonly write: boolean;
+    }
+  | {
+      readonly _tag: "ended";
+      readonly conversation: string;
+      readonly call: string | undefined;
+      readonly names: ReadonlyArray<string>;
+      readonly wrote: boolean;
+    };
+
+/** A provider's event as an agent's call, for the conversation `of` its thread names. */
+const agentCall =
+  (of: (thread: string) => string | undefined) =>
+  (event: SpiEvent): ReadonlyArray<AgentCall> => {
+    if (event.type !== "item.started" && event.type !== "item.completed") return [];
+    const conversation = of(event.threadId);
+    if (conversation === undefined) return [];
+    const call = event.itemId === undefined ? undefined : `${event.threadId} ${event.itemId}`;
+    const { itemType } = event.payload;
+    if (event.type === "item.started")
+      return call === undefined || !isToolLifecycleItemType(itemType)
+        ? []
+        : [
+            {
+              _tag: "started",
+              conversation,
+              call,
+              write: itemType === "command_execution" || itemType === "file_change",
+            },
+          ];
+    return [
+      {
+        _tag: "ended",
+        conversation,
+        call,
+        names: [...designsNamed(event.payload)],
+        wrote: itemType === "file_change",
+      },
+    ];
+  };
+
 /** Whether the Mate's Drafts may stand elsewhere after this: a turn's start or end, zcp's call on one. */
 export const mayMoveDrafts = (event: SpiEvent): boolean =>
   event.type === "turn.started" ||
@@ -2298,17 +2354,9 @@ export const layer = (conversations: DesignConversations) =>
           Stream.runForEach(() => project.designs.relook),
           Effect.forkScoped,
         );
+      const callOf = agentCall(conversations.of);
       const drawing = bus.events.pipe(
-        Stream.filter((event) => event.type === "item.completed"),
-        Stream.flatMap((event) => {
-          const conversation = conversations.of(event.threadId);
-          const wrote = event.payload.itemType === "file_change";
-          return conversation === undefined
-            ? Stream.empty
-            : Stream.fromIterable(
-                [...designsNamed(event.payload)].map((name) => ({ name, conversation, wrote })),
-              );
-        }),
+        Stream.flatMap((event) => Stream.fromIterable(callOf(event))),
       );
       // The container's own browser reads pages of the web; outside a container there is none.
       const browser = zerops
