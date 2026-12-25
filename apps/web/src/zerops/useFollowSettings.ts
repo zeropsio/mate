@@ -5,7 +5,7 @@ import { followSettings, type FollowRead } from "@t3tools/client-runtime/data";
 import type { HqFollowLevel, HqFollowRequest } from "@t3tools/shared/hqFollow";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 
 import { useSettingsReadHost } from "./accountSettingsReads";
 import { followRows } from "./follow.logic";
@@ -38,13 +38,14 @@ export function useFollowSettings(level: HqFollowLevel | null) {
   useEffect(() => {
     if (host !== null && key !== null) return host.demand(key);
   }, [host, key]);
+  const again = useCallback(() => {
+    if (host !== null && key !== null) host.again(key);
+  }, [host, key]);
   return {
     rows: followRows(read, level?.level ?? "organisation", nameOf),
     save: (request: HqFollowRequest) => {
       if (host !== null && key !== null) void host.save(key, request);
     },
-    again: () => {
-      if (host !== null && key !== null) host.again(key);
-    },
+    again,
   };
 }

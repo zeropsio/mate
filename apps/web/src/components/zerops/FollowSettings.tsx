@@ -10,7 +10,7 @@
  * and the one above. A choice saves in place, its refusal under the title.
  */
 import { CheckIcon } from "lucide-react";
-import { type ReactNode, useRef } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -20,6 +20,7 @@ import { RadioCard, RadioGroup } from "~/components/ui/radio-group";
 import { SectionHeader } from "~/components/ui/section";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
+import { againWhileShown } from "~/zerops/againWhileShown";
 import {
   FOLLOW_ADVANCED_TITLE,
   FOLLOW_TITLES,
@@ -115,6 +116,8 @@ export function FollowRules({
   readonly level: FollowLevelName;
   readonly heading?: 3;
 } & ReturnType<typeof useFollowSettings>) {
+  // Another person may change a rule while this screen stands open; HQ tells nobody.
+  useEffect(() => againWhileShown(again), [again]);
   // Settings' search finds the organization's.
   const idOf = (setting: FollowRow["setting"]) =>
     level === "organisation"
