@@ -144,7 +144,8 @@ function frameRuntime(
     "[data-mate-missing]::before{content:attr(data-mate-missing)}" +
     // While somebody draws, a component not drawn yet is a calm empty place in the page's own
     // tone, as tall as such a thing stands: no words, no alarm. Drawn, it takes its place.
-    "html[data-mate-drawing] [data-mate-missing]{display:block!important;min-width:0;min-height:120px;padding:0;border:0;border-radius:8px;background:color-mix(in srgb,currentColor 5%,transparent)}" +
+    // Its colour is the page's ink, never the missing mark's; words written inside it stay unseen.
+    "html[data-mate-drawing] [data-mate-missing]{display:block!important;min-width:0;min-height:120px;padding:0;border:0;border-radius:8px;color:inherit;font-size:0;-webkit-text-fill-color:transparent;background:color-mix(in srgb,currentColor 5%,transparent)}" +
     "html[data-mate-drawing] [data-mate-missing]::before{content:none}" +
     'html[data-mate-drawing] :is([data-mate-missing*="header" i],[data-mate-missing*="nav" i],[data-mate-missing*="bar" i]){min-height:64px}' +
     'html[data-mate-drawing] :is([data-mate-missing*="footer" i]){min-height:160px}' +
