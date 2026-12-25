@@ -999,25 +999,27 @@ export function stopFailedDeploys(input: {
 }
 
 /**
- * The failed deploy *Run again* asks HQ for from where the failure is said — the stop's verdict,
- * a release's failed step in its sheet: the one failed part (`stopFailedDeploys`), of a release
- * that created what it needed (`releaseNotCreated`), while HQ records it as the service's newest.
- * None where several parts failed (each row asks its own) or nothing did. Whether the person may
- * press it is HQ's `redeploy` offer.
+ * What *Run again* asks HQ for from where the failure is said — the stop's verdict, a release's
+ * failed step in its sheet: one press for every failed part (`stopFailedDeploys`) HQ still records
+ * as its service's newest deploy, of a release that created what it needed (`releaseNotCreated`).
+ * None where nothing failed. `label`: the release or commit it runs again; on a stage, whose parts
+ * may each fail on a commit of their own, the first's. Whether the person may press it is HQ's
+ * `redeploy` offer.
  */
 export function stopRunAgain(
   failed: ReadonlyArray<StopFailedDeploy>,
   notCreated: boolean,
-): (StopFailedDeploy & { readonly redeploy: RunAgain }) | undefined {
-  const [only] = failed;
-  if (notCreated || failed.length !== 1 || only?.redeploy === undefined) return undefined;
-  return { ...only, redeploy: only.redeploy };
+): { readonly label: string; readonly redeploys: ReadonlyArray<RunAgain> } | undefined {
+  const redeploys = failed.flatMap(({ redeploy }) => (redeploy === undefined ? [] : [redeploy]));
+  const [first] = failed;
+  if (notCreated || first === undefined || redeploys.length === 0) return undefined;
+  return { label: first.label, redeploys };
 }
 
 /**
  * A stop's service rows with *Run again* on each failed part, where more than one failed: the
- * verdict names them all and offers no verb of its own, so each is asked again where it stands.
- * One failed deploy is asked again from the verdict, as it always was.
+ * verdict's asks for them all, a row's for its own alone. One failed deploy is asked again from the
+ * verdict.
  */
 export function rowsRunningAgain(
   rows: ReadonlyArray<StopServiceRow>,

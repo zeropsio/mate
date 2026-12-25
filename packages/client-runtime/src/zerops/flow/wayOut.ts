@@ -74,7 +74,7 @@ export function failedDeployWayOut(input: {
   /** HQ's cause of the failure (`deployCauseOf`); `undefined` where HQ holds none. */
   readonly cause: string | undefined;
   /**
-   * *Run again* of the one failed deploy (`stopRunAgain`), with who may press it where HQ holds it
+   * *Run again* of what failed (`stopRunAgain`), with who may press it where HQ holds it
    * from this person; `undefined` where HQ offers none.
    */
   readonly runAgain: { readonly heldBy: string | undefined } | undefined;
@@ -133,7 +133,7 @@ export interface WayOutFacts {
   readonly problems: ReadonlyArray<HqProblem> | undefined;
   /** The failed job the surface draws, by its id (`releaseFailedJob` on a release's step). */
   readonly job: string | undefined;
-  /** *Run again*'s failed deploy (`stopRunAgain`), by the release or commit it names. */
+  /** What *Run again* asks for (`stopRunAgain`), by the release or commit it names. */
   readonly again: { readonly label: string } | undefined;
   /** The release whose step draws the failure; `undefined` on a place's page. */
   readonly tag?: string | undefined;

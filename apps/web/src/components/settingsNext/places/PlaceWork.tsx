@@ -401,7 +401,12 @@ function usePlaceWork({
     const after = notCreatedOf(service)?.jobId;
     const recipe = declared?.recipeHead;
     setPressed(undefined);
-    void asked.then((answer) => setPressed({ service, after, recipe, outcome: answer }));
+    // One press may ask for several parts: one refused is said, whatever the others answered.
+    void asked.then((answer) =>
+      setPressed((held) =>
+        held !== undefined && !held.outcome.ok ? held : { service, after, recipe, outcome: answer },
+      ),
+    );
   };
 
   const { changes: asked } = useAppNeedsYou(groupId);
@@ -418,11 +423,11 @@ function usePlaceWork({
     live?.taggedAt === undefined
       ? ""
       : (agoWords(live.taggedAt, nowMs, { style: "compact" }) ?? "");
-  // One failed part is asked again from the verdict; several, each from its own row. None of a
-  // release whose services were not created: HQ would deploy the part without them.
+  // What failed is asked again from the verdict, all of it at one press; several, each from its own
+  // row too. None of a release whose services were not created: HQ would deploy the part without them.
   const askedAgain = notCreated === undefined ? failedDeploys : NO_FAILED_DEPLOYS;
   const again = stopRunAgain(failedDeploys, notCreated !== undefined);
-  const redeploy = again?.redeploy;
+  const redeploys = again?.redeploys;
   // How many changes production lacks, at least that many where HQ stopped counting.
   const notLive =
     flow.release.summary === undefined
@@ -497,15 +502,21 @@ function usePlaceWork({
       }
     : undefined;
   const runAgain =
-    redeploy === undefined || (!mayRunAgain && runAgainHeld === undefined)
+    redeploys === undefined || (!mayRunAgain && runAgainHeld === undefined)
       ? undefined
       : {
-          running: pending.has(
-            flowVerbKey({ kind: "redeploy", groupId, projectId, service: redeploy.service }),
+          running: redeploys.some(({ service }) =>
+            pending.has(flowVerbKey({ kind: "redeploy", groupId, projectId, service })),
           ),
-          refused: refusedOf(redeploy.service)?.reason ?? null,
+          refused:
+            redeploys
+              .map(({ service }) => refusedOf(service)?.reason)
+              .find((reason) => reason !== undefined) ?? null,
           held: runAgainHeld,
-          onRunAgain: () => said(redeploy.service, verbs.redeploy(flow, projectId, redeploy)),
+          onRunAgain: () => {
+            for (const redeploy of redeploys)
+              said(redeploy.service, verbs.redeploy(flow, projectId, redeploy));
+          },
         };
   // The failure's presses, as a release's failed step offers them, from the same facts
   // (`wayOutInputOf`, `failedDeployWayOut`).
@@ -523,7 +534,7 @@ function usePlaceWork({
       },
       mayRenewKey: renewKey.onRenew !== undefined,
       problems: appProblems,
-      job: redeploy?.after,
+      job: redeploys?.[0]?.after,
       again,
       mayRunAgain,
       runAgainHeld,
@@ -927,7 +938,8 @@ function usePlaceWork({
     const refused = refusedOf(hostname);
     if (production || !missing.includes(hostname))
       // The failure above says its own part's refusal.
-      return refused === undefined || (runAgain !== undefined && redeploy?.service === hostname)
+      return refused === undefined ||
+        (runAgain !== undefined && redeploys?.length === 1 && redeploys[0]?.service === hostname)
         ? undefined
         : { line: refused.reason };
     const notAdded = serviceNotAdded({

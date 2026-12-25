@@ -3,7 +3,7 @@
  * the same sources production's Work page reads: the release on its way and the person's own
  * Release press, a deploy running there, the environment's deploy key as it is now and whether the
  * person may keep one, HQ's findings and the failed job the step draws (`releaseFailedJob`), the
- * one failed deploy `stopRunAgain` names and HQ's `redeploy` offer, and whether the release created
+ * failed deploys `stopRunAgain` names and HQ's `redeploy` offer, and whether the release created
  * what it needed (`releaseNotCreated`). The same request (`FlowVerbs.redeploy`) runs Run again.
  * Nothing is decided here; the sheets draw the way out.
  */
@@ -36,8 +36,8 @@ import {
 
 /** The failed step's *Run again*: on its way, or refused by HQ. Whether it is offered is decided. */
 export interface ReleaseRunAgain {
-  /** The service it deploys again. */
-  readonly service: string;
+  /** The services it deploys again: every part of the release that failed. */
+  readonly services: ReadonlyArray<string>;
   /** Asked, until HQ's navigation brings the new job. */
   readonly running: boolean;
   /** HQ's words for why it refused the last press here; `null` while none did. */
@@ -53,7 +53,7 @@ export interface ReleaseWayOut {
   readonly facts: ReleaseWayOutFacts;
   /** HQ's cause of the failed job its step draws, which heads the step (`useReleaseFinding`). */
   readonly finding: string | undefined;
-  /** *Run again* of its failed deploy, where there is one to ask again. */
+  /** *Run again* of its failed deploys, where there is one to ask again. */
   readonly runAgain: ReleaseRunAgain | undefined;
 }
 
@@ -161,24 +161,25 @@ export function useReleaseWayOut(
     runAgainHeld,
   };
   if (again === undefined) return { facts, finding, runAgain: undefined };
-  const { redeploy } = again;
+  const { redeploys } = again;
   return {
     facts,
     finding,
     runAgain: {
-      service: redeploy.service,
-      running: verbs.pending.has(
-        flowVerbKey({
-          kind: "redeploy",
-          groupId: flow.groupId,
-          projectId,
-          service: redeploy.service,
-        }),
+      services: redeploys.map(({ service }) => service),
+      running: redeploys.some(({ service }) =>
+        verbs.pending.has(
+          flowVerbKey({ kind: "redeploy", groupId: flow.groupId, projectId, service }),
+        ),
       ),
       refused: outcome === undefined || outcome.ok ? null : outcome.reason,
       onRunAgain: () => {
         setOutcome(undefined);
-        void verbs.redeploy(flow, projectId, redeploy).then(setOutcome);
+        for (const redeploy of redeploys)
+          void verbs.redeploy(flow, projectId, redeploy).then((answer) => {
+            // One part refused is said, whatever the others answered.
+            setOutcome((held) => (held !== undefined && !held.ok ? held : answer));
+          });
       },
     },
   };

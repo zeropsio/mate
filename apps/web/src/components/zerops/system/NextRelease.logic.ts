@@ -32,6 +32,8 @@ export type NextReleaseView =
       readonly title: string;
       readonly facts: ReadonlyArray<string>;
       readonly verb: string;
+      /** The failed release's tag: *See why* opens that release's sheet, with its cause and way out. */
+      readonly tag: string;
     };
 
 /**
@@ -115,6 +117,7 @@ export function nextReleaseView(input: {
       title,
       facts: ready?.from === undefined ? [] : [`${ready.from} still runs`],
       verb: "See why",
+      tag: release.failed,
     };
   }
   return {

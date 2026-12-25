@@ -73,7 +73,7 @@ export function PlaceNextRelease({
         <Button
           data-zerops-primary-action={REVIEW_RELEASE_LABEL}
           onClick={(event) => {
-            release.onReview(event.currentTarget);
+            release.onReview(event.currentTarget, view.kind === "failed" ? view.tag : undefined);
           }}
           size="md"
           variant={view.kind === "ready" ? "primary" : "secondary"}

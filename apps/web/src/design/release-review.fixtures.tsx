@@ -981,7 +981,7 @@ const wayOutOf = (
     },
     finding: cause,
     runAgain: {
-      service: "api",
+      services: ["api"],
       running: options.running === true,
       refused: null,
       onRunAgain: noop,

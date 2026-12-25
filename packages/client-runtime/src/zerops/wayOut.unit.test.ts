@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 
 import type { HqProblem } from "@t3tools/shared/hqProblems";
 
+import { stopRunAgain, type StopFailedDeploy } from "./flow/stopDetail.ts";
 import { failedDeployWayOut, wayOutInputOf, type WayOut, type WayOutFacts } from "./flow/wayOut.ts";
 
 type Input = Parameters<typeof failedDeployWayOut>[0];
@@ -162,4 +163,25 @@ it("ZV-WAY-OUT-FACTS: A failed deploy's way out is decided over the same facts o
   ];
   for (const [name, facts, want] of cases)
     expect([name, wayOutInputOf(facts)]).toEqual([name, expect.objectContaining(want)]);
+});
+
+// witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | redeploys.length === 0) return undefined; → failed.length !== 1) return undefined;
+it("ZV-RUN-AGAIN-ALL: Run again where a failure is said asks for every failed part HQ still records as its service's newest deploy, and is not offered where none is or the release created nothing it needed; breaks: a release that failed on two services offers no Run again from its own sheet, only one per service at the bottom of Production", () => {
+  const failed = (service: string, after: string | undefined): StopFailedDeploy => ({
+    label: "v0.1.0",
+    service,
+    sha: "6190a98",
+    running: undefined,
+    message: undefined,
+    redeploy: after === undefined ? undefined : { service, sha: "6190a98", after },
+  });
+  const asked = (rows: ReadonlyArray<StopFailedDeploy>, notCreated = false) =>
+    stopRunAgain(rows, notCreated)?.redeploys.map(({ service, after }) => `${service} ${after}`);
+  expect([
+    asked([failed("api", "1176"), failed("web", "1177")]),
+    asked([failed("api", undefined), failed("web", "1177")]),
+    asked([failed("api", undefined)]),
+    asked([failed("api", "1176"), failed("web", "1177")], true),
+    asked([]),
+  ]).toEqual([["api 1176", "web 1177"], ["web 1177"], undefined, undefined, undefined]);
 });
