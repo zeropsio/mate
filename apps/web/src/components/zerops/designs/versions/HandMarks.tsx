@@ -47,6 +47,7 @@ import {
   type DesignSession,
   type DesignSessionStore,
   followedPerson,
+  followPersonId,
   type FrameWalk,
   type PlacedHand,
 } from "../designSession";
@@ -64,7 +65,7 @@ import {
 } from "../people/RoomMarks";
 import { walkBounds, walkEnd, walkPath } from "../people/walkPath";
 import { SeatFace } from "../people/SeatFace";
-import { BarGiveWay, FACES_FOLDED } from "../canvas/barGiveWay";
+import { ALL_FOLDED, BarGiveWay, FACES_FOLDED } from "../canvas/barGiveWay";
 
 /** How far the ring stands outside its screen, in the stage's pixels. */
 const RING_ROOM = 1;
@@ -246,7 +247,7 @@ export const HandMarks = memo(function HandMarks({
         hands={hands}
         waiting={waitingHands}
         onStop={onStop}
-        people={people.length === 0 ? null : <RoomFaces people={people} />}
+        people={people}
         barRef={barRef}
         view={view}
       />
@@ -976,7 +977,7 @@ function DrawingNow({
   readonly hands: ReadonlyArray<PlacedHand>;
   readonly onStop: ((stop: DesignHandStop) => void) | undefined;
   /** The people here, before the Mates: always shown, the way to each of them. */
-  readonly people: ReactNode;
+  readonly people: ReadonlyArray<RoomPerson>;
   readonly view: ReactNode;
   readonly barRef: ((bar: HTMLElement | null) => void) | undefined;
   /** Who is at work but has not written yet, each where its waiting pointer stands. */
@@ -1013,10 +1014,18 @@ function DrawingNow({
   const stop = onStop && atWork.length > 0 ? <StopMenu hands={atWork} onStop={onStop} /> : null;
   // Where the corner bars are short of room (`barGiveWay`), the faces at work fold to the first
   // and how many more, as the people here do.
-  const folded = use(BarGiveWay) >= FACES_FOLDED;
-  const shownWorkers = folded ? workers.slice(0, 1) : workers;
-  const moreWorkers = folded ? workers.slice(1) : [];
-  const anyone = workers.length > 0 || people !== null || stop !== null;
+  const giveWay = use(BarGiveWay);
+  const folded = giveWay >= FACES_FOLDED;
+  // Shorter still, everybody is one face and how many more: whoever draws now in front, the list
+  // behind it holds everybody, people and Mates.
+  const together = giveWay >= ALL_FOLDED && people.length > 0 && workers.length > 0;
+  const front = together ? (workers.find((worker) => worker.screen !== null) ?? workers[0]!) : null;
+  const shownWorkers = front !== null ? [front] : folded ? workers.slice(0, 1) : workers;
+  const moreWorkers =
+    front !== null ? workers.filter((worker) => worker !== front) : folded ? workers.slice(1) : [];
+  const morePeople = front !== null ? people : [];
+  const more = moreWorkers.length + morePeople.length;
+  const anyone = workers.length > 0 || people.length > 0 || stop !== null;
   // Nobody to show, nothing at all: never an empty bar.
   if (!anyone && (view === null || view === undefined)) return null;
   const goTo = (worker: Worker) => {
@@ -1037,7 +1046,7 @@ function DrawingNow({
       style={{ right: 12 }}
     >
       <Toolbar aria-label="Who is here, and the view" size="stage">
-        {people}
+        {people.length === 0 || front !== null ? null : <RoomFaces people={people} />}
         {shownWorkers.map((worker) => {
           const { hand, screen } = worker;
           const face = readMateFace(hand.ofFace ?? hand.face);
@@ -1075,20 +1084,35 @@ function DrawingNow({
             </Tooltip>
           );
         })}
-        {moreWorkers.length === 0 ? null : (
+        {more === 0 ? null : (
           <Menu>
             <MenuTrigger
               render={
                 <Button
-                  aria-label={`${String(moreWorkers.length)} more at work: ${moreWorkers.map(({ hand }) => handWho(hand)).join(", ")}`}
+                  aria-label={`${String(more)} more here: ${[
+                    ...morePeople.map((person) => person.name),
+                    ...moreWorkers.map(({ hand }) => handWho(hand)),
+                  ].join(", ")}`}
                   size="sm"
                   variant="ghost"
                 />
               }
             >
-              +{moreWorkers.length}
+              +{more}
             </MenuTrigger>
             <MenuPopup align="end">
+              {morePeople.map((person) => {
+                const on = following === followPersonId(person.id);
+                return (
+                  <MenuItem
+                    key={person.id}
+                    onClick={() => follow(on ? null : followPersonId(person.id))}
+                  >
+                    <SeatFace person={person} size={16} />
+                    {on ? `Following ${person.name}` : person.name}
+                  </MenuItem>
+                );
+              })}
               {moreWorkers.map((worker) => {
                 const face = readMateFace(worker.hand.ofFace ?? worker.hand.face);
                 return (

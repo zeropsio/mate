@@ -931,8 +931,10 @@ function barsChrome(): Partial<DesignCanvasProps> {
       />
     ),
     share: (
-      <Button size="sm" variant="ghost">
-        Share
+      // As the Share press stands: an icon's room, and its word only where the canvas has room.
+      <Button size="xs" variant="ghost">
+        <span aria-hidden className="inline-block size-4" />
+        <span className="@max-md:hidden">Share</span>
       </Button>
     ),
   };
