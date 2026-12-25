@@ -6,6 +6,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { AtomRegistry } from "effect/reactivity";
 import { EnvironmentId, ZeropsUserId } from "@t3tools/contracts";
 
+import type { DetailDemand } from "../demand.ts";
 import { fixtureOrganization, graceOver } from "../__fixtures__/account.ts";
 import { fixtureWire, settle, type WireRequest } from "../__fixtures__/zeropsWire.ts";
 import { ROUTINGS_AHEAD } from "../families/publicRouting.ts";
@@ -202,7 +203,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/accountRuntime/environments.ts | askLoadTicket(routedProject); → askLoadTicket(rows.length > 0 ? routedProject : null);
+// witness: packages/client-runtime/src/data/accountRuntime/environments.ts | askRouteTicket(routedProject); → askRouteTicket(rows.length > 0 ? routedProject : null);
 it.effect(
   "AD-LOAD-TICKET: A load's route asks HQ for its Mate's ticket as soon as HQ's index names the route's project, before the platform's reads of that project answer, and once; breaks: every load asks for its ticket only after the reads that compute the Mate's address, or asks again as the route is judged again.",
   () =>
@@ -269,6 +270,8 @@ it.effect(
       // The route is judged again: nothing more is asked.
       account.environments.holdOnScreen("v33")();
       account.environments.setRoute(route);
+      account.environments.setRoute(null);
+      account.environments.setRoute(route);
       yield* settle;
       yield* account.close("application-close");
       yield* Fiber.interrupt(fiber);
@@ -283,8 +286,14 @@ it.effect(
 
 const SHOP = { origin: "https://mate-shop.prg1.zerops.app", serviceId: "s33" };
 type Named = typeof SHOP | null;
-/** A load of v33's conversation: what its first dial asked, and what Zerops was asked by then. */
-const loadedWith = (named: { readonly ticket: Promise<Named>; readonly atMenu: Named }) =>
+/** A load or a press of v33's conversation: what its first dial asked, and Zerops by then. */
+const loadedWith = (named: {
+  readonly ticket: Promise<Named>;
+  readonly atMenu: Named;
+  readonly pressed?: true;
+  /** The page before the Mate's conversation shows its project and lets it go as that one opens. */
+  readonly shown?: true;
+}) =>
   Effect.gen(function* () {
     const registry = AtomRegistry.make();
     const store = makeAccountStore(registry);
@@ -296,10 +305,18 @@ const loadedWith = (named: { readonly ticket: Promise<Named>; readonly atMenu: N
       },
     );
     const { fiber, link } = yield* running(store, fixture);
+    const held: Array<DetailDemand> = [];
     registry.set(accountReadsAtom, {
       data: store.data,
       organization,
-      demandDetail: link.demandDetail,
+      demandDetail: (demand) => {
+        const letGo = link.demandDetail(demand);
+        held.push(demand);
+        return () => {
+          held.splice(held.indexOf(demand), 1);
+          letGo();
+        };
+      },
       renewHeld: () => {},
     });
 
@@ -331,7 +348,7 @@ const loadedWith = (named: { readonly ticket: Promise<Named>; readonly atMenu: N
         readInitAt: async () => null,
         intents: { read: () => null, write: () => {} },
         catalog: { listen: idle },
-        route: () => route,
+        route: () => (named.pressed ? null : route),
         hqIndex: {
           projectOf: (id) => (id === route ? "v33" : null),
           addressOf: () => named.atMenu,
@@ -340,6 +357,13 @@ const loadedWith = (named: { readonly ticket: Promise<Named>; readonly atMenu: N
       },
     });
     account.environments.setActiveOrganization(ORG);
+    if (named.shown) {
+      const letGo = account.environments.holdOnScreen("v33");
+      yield* settle;
+      letGo();
+    }
+    if (named.pressed) account.environments.setRoute(route);
+    const heldAtPress = held.map(({ family, ownerId }) => `${family} ${ownerId}`);
     yield* TestClock.adjust(1_000);
     yield* settle;
     const readsBeforeClose = fixture.requests.map(({ path }) => path);
@@ -347,7 +371,7 @@ const loadedWith = (named: { readonly ticket: Promise<Named>; readonly atMenu: N
     yield* Fiber.interrupt(fiber);
     store.close();
     registry.dispose();
-    return { door, readsAtDoor, readsBeforeClose };
+    return { door, readsAtDoor, readsBeforeClose, heldAtPress };
   });
 
 // witness: packages/client-runtime/src/data/accountRuntime/environments.ts | !listsProjectRows(listed, projectId) && !previewWaits(projectId) → !listsProjectRows(listed, projectId)
@@ -378,6 +402,35 @@ it.effect(
     Effect.gen(function* () {
       const { door } = yield* loadedWith({ ticket: new Promise(() => {}), atMenu: SHOP });
       expect(door).toMatchObject({ key: "v33:s33", projectId: "v33", origin: SHOP.origin });
+    }),
+);
+
+// witness: packages/client-runtime/src/data/accountRuntime/environments.ts | unnamedRoute = environmentId; → unnamedRoute = null;
+it.effect(
+  "AD-PRESS-NAMES: A Mate pressed before Zerops listed it is dialled at the address HQ's menu says, before Zerops's reads of its project answer; breaks: a press right after a load waits for Zerops's reads of the project before the Mate's ticket is asked.",
+  () =>
+    Effect.gen(function* () {
+      const { door } = yield* loadedWith({
+        ticket: new Promise(() => {}),
+        atMenu: SHOP,
+        pressed: true,
+      });
+      expect(door).toMatchObject({ key: "v33:s33", projectId: "v33", origin: SHOP.origin });
+    }),
+);
+
+// witness: packages/client-runtime/src/data/accountRuntime/environments.ts | || !readsWait) return false; → ) return false;
+it.effect(
+  "AD-READ-KEPT: A Mate's conversation that takes the place of the page that read its project holds that project's reads from the same moment, its ticket still asked; breaks: a link to a project's Mate asks Zerops three times more whenever HQ's menu answers before Zerops.",
+  () =>
+    Effect.gen(function* () {
+      const { heldAtPress } = yield* loadedWith({
+        ticket: new Promise(() => {}),
+        atMenu: null,
+        shown: true,
+        pressed: true,
+      });
+      expect(heldAtPress.toSorted()).toEqual(["project v33", "service v33"]);
     }),
 );
 
