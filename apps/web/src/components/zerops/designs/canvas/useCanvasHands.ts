@@ -56,6 +56,14 @@ import { componentFieldOf } from "./componentField";
 import { innerElement, innerLine } from "./instanceSets";
 import { pressTargets } from "./presses";
 import { originOf } from "./wrapPlaced";
+import {
+  CONTAINERS,
+  pageLandings,
+  takesIn,
+  type LandingKind,
+  type DropTarget,
+  type LandingTarget,
+} from "./landing";
 import { drawMark } from "./drawMark";
 import { putNote } from "./putNote";
 import { pageTextFace, textLookOf } from "./textLook";
@@ -105,7 +113,6 @@ import {
   settleField,
   takesKeysOnArrival,
 } from "./canvasFocus";
-import { followAcross } from "../ownSteps";
 import { holdAppSize, isPinch, keepGesture, keepPinch, wheelOwnerAt } from "./wheelOwner";
 import { snapLinesOf, snapPointOf } from "./aids/aids";
 
@@ -165,65 +172,12 @@ const MADE_BY_ENTER: ReadonlySet<CanvasTool> = new Set([
 /** How close an edge snaps, in the stage's pixels. */
 const SNAP = 5;
 
-/** Elements that hold others, where a drawn shape goes in. */
-const CONTAINERS = new Set([
-  "body",
-  "div",
-  "section",
-  "main",
-  "header",
-  "footer",
-  "nav",
-  "aside",
-  "article",
-  "form",
-  "li",
-]);
-
-/** A parent a dragged element may land in, as its frame measured it. */
-interface DropTarget {
-  readonly screen: string;
-  readonly parent: NodeId;
-  readonly box: Box;
-  readonly axis: "row" | "column";
-  /** Its children that stay, with their index among all of them. */
-  readonly children: ReadonlyArray<{ readonly index: number; readonly box: Box }>;
-  /** False where the engine refuses it (HTML would undo it): no drop there. */
-  readonly fits: boolean;
-  /** Its screen's tree as measured: the drop's node ids name this text. */
-  readonly tree: ScreenTree;
-}
-
-/**
- * Whether an element takes in what is drawn or dropped on it: a page, a section, a frame, or
- * anything that already holds elements. Never words, and never a drawn shape: an empty box that
- * lays nothing out is a rectangle or an ellipse, and what is drawn on it stands beside it, above.
- */
-const takesIn = (tree: ScreenTree, id: NodeId): boolean => {
-  const node = tree.nodes.get(id);
-  if (!node || !CONTAINERS.has(node.tag) || isLocked(tree, id)) return false;
-  if (node.children.length > 0) return !node.typable;
-  if ((node.text ?? "").trim() !== "") return false;
-  return (
-    node.tag !== "div" ||
-    /(?:^|\s)(?:inline-)?(?:flex|grid)(?:\s|$)/u.test(node.attributes.get("class") ?? "")
-  );
-};
-
 /** How far a thing is pulled across its parent's way, in the screen's pixels, before the canvas says it cannot go there. */
 const PULLED_ACROSS = 24;
 /** Said when what was dragged is gone, or could not be read again on the page as it is now. */
 const DRAG_LOST = "What you dragged was changed meanwhile, so it stayed where it was.";
 /** Said when the place it was let go over was taken away meanwhile. */
 const DROP_LOST = "Where you let it go was changed meanwhile, so it stayed where it was.";
-
-/** A parent as something carried from outside lands in it. */
-interface LandingTarget extends DropTarget {
-  /** Whether it lays its children out (a row, a column, a grid): else they stand where put. */
-  readonly flows: boolean;
-  /** Its own `position`: `static` is nothing a placed child stands against. */
-  readonly position: string;
-}
 
 /** The path a press on it means: itself, or the only path of an svg. */
 const pathOf = (tree: ScreenTree, node: NodeId): NodeId | null => {
@@ -244,9 +198,6 @@ const gapEdit = (node: NodeId, property: string, value: number): ScreenEdit => (
       ? { gap: `${String(value)}px`, "row-gap": null, "column-gap": null }
       : { [property]: `${String(value)}px` },
 });
-
-/** A `position` that takes an element out of its parent's layout. */
-const FREE_POSITION = /^(?:absolute|fixed)$/u;
 
 const axisOf = (layout: NodeLook["parentLayout"]): "row" | "column" =>
   layout === "column" || layout === "flow" ? "column" : "row";
@@ -365,6 +316,8 @@ type Gesture =
       tool: CanvasTool;
       /** Drawn in a layout: where it will stand in it, in the world, once the frame has said. */
       joins: { line: Box; outline: Box } | null;
+      /** Lets the page it is drawn on go back to its picture: once what is drawn is made. */
+      awake: () => void;
     }
   /** One finger down: a tap selects where it lifts; a drag moves the view. */
   | {
@@ -483,32 +436,16 @@ export function useCanvasHands(
         y: rect.top + view.y + world.y * view.zoom,
       };
     };
-    const screenAt = (world: Point): { file: string; box: Box } | null => {
-      const state = s();
-      for (const file of state.screens.toReversed()) {
-        const box = screenBox(state, file);
-        if (box && contains(box, world)) return { file, box };
-      }
-      return null;
-    };
-    const inScreen = (file: string, world: Point): Point => {
-      const box = screenBox(s(), file);
-      return box ? { x: world.x - box.x, y: world.y - box.y } : world;
-    };
-    /** Each tree read here with the ids its file named its elements by then (`followAcross`). */
-    const idsOfTree = new WeakMap<ScreenTree, ReadonlyArray<string> | undefined>();
-    const treeOf = (file: string): ScreenTree | null => {
-      const tree = s().tree(file);
-      if (tree !== null) idsOfTree.set(tree, s().files.get(file)?.ids);
-      return tree;
-    };
-    /** Elements of a tree read here, found in another by their ids (`followAcross`). */
-    const followTrees = (was: ScreenTree, now: ScreenTree, nodes: ReadonlyArray<NodeId>) =>
-      followAcross(
-        { tree: was, ids: idsOfTree.get(was) },
-        { tree: now, ids: idsOfTree.get(now) },
-        nodes,
-      );
+    const {
+      screenAt,
+      inScreen,
+      treeOf,
+      followTrees,
+      landingAt,
+      describeParent,
+      pageOutline,
+      places: componentPlaces,
+    } = pageLandings(store);
     /** The screen a link pulled from `screen` would lead to at a world point; null for none. */
     const linkTarget = (screen: string, world: Point): string | null => {
       const file = screenAt(world)?.file ?? null;
@@ -1486,6 +1423,11 @@ export function useCanvasHands(
         drawing === "text"
       ) {
         if (state.mayEdit) {
+          // A stroke makes something new: what was chosen before it is chosen no more, so no key
+          // pressed after a stroke acts on a page nobody chose. Its page stays live until what is
+          // drawn is made: its frame says where it lands.
+          s().select(NOTHING_SELECTED);
+          const page = screenAt(world)?.file;
           // Drawn in a layout it takes its place in it, shown by the gap's line while drawn (⌘:
           // it floats there); anywhere else it lies where it is drawn, over what stands there.
           const draw: Extract<Gesture, { kind: "draw" }> = {
@@ -1493,6 +1435,7 @@ export function useCanvasHands(
             from: local,
             tool: drawing,
             joins: null,
+            awake: page === undefined ? () => {} : s().keepAwake(page),
           };
           gesture = draw;
           if (drawing !== "text") {
@@ -2101,8 +2044,10 @@ export function useCanvasHands(
         );
         return;
       }
-      // A path being drawn or edited outlives each press.
-      if (drag?.kind !== "pen") s().setDrag(null);
+      // A path being drawn or edited outlives each press; a shape drawn stands in sight until it is
+      // made, however long its page takes to say where it lands.
+      const shown = done?.kind === "draw" && done.tool !== "text" && drag?.kind === "draw";
+      if (drag?.kind !== "pen" && !shown) s().setDrag(null);
       if (!done) return;
       const world = worldOf(local);
       switch (done.kind) {
@@ -2194,8 +2139,8 @@ export function useCanvasHands(
           if (done.tool === "text") {
             const from = drag?.kind === "draw" ? drag.from : worldOf(done.from);
             const wide = Math.abs(world.x - from.x) * s().view.zoom >= DRAG_START * 2;
-            if (wide) placeText(from, world);
-            else s().inTurn(() => textAt(from, local));
+            if (wide) placeText(from, world, done.awake);
+            else s().inTurn(() => textAt(from, local).finally(done.awake));
             return;
           }
           // From the press to where it let go: a press alone, or a drag too quick to be seen
@@ -2206,7 +2151,10 @@ export function useCanvasHands(
               drag?.kind === "draw" ? drag.from : worldOf(done.from),
               drag?.kind === "draw" ? drag.to : world,
               keys.metaKey,
-            ),
+            ).finally(() => {
+              done.awake();
+              if (s().drag === drag) s().setDrag(null);
+            }),
           );
           return;
         case "pictures": {
@@ -2737,7 +2685,7 @@ export function useCanvasHands(
       size: Box | null,
       html: (place: string) => string,
       look: Readonly<Record<string, string>> | null = null,
-      carried: Carried = "words",
+      carried: LandingKind = "words",
     ) => {
       const landing = await landingAt(world, carried);
       if (!landing) {
@@ -2758,7 +2706,10 @@ export function useCanvasHands(
       edits.push({
         kind: "insert",
         parent: landing.parent,
-        index: landing.index,
+        index: Math.min(
+          landing.index,
+          treeOf(landing.screen)?.nodes.get(landing.parent)?.children.length ?? 0,
+        ),
         html: html(place),
       });
       // The look it starts in is its own, on the element just made: one change with it.
@@ -2876,7 +2827,7 @@ export function useCanvasHands(
     // Letters typed between a text's press and its field taking the focus: they go into the field,
     // never to the tools. Null while no text is being placed.
     let typedEarly: string | null = null;
-    const placeText = (world: Point, to: Point | null) => {
+    const placeText = (world: Point, to: Point | null, awake: () => void = () => {}) => {
       typedEarly = "";
       const handOver = () => {
         const words = typedEarly;
@@ -2920,7 +2871,8 @@ export function useCanvasHands(
           if (made && node) s().setEditingText({ screen: made.screen, node }, { joinsLast: true });
           else handOver();
           s().setTool("move");
-        });
+        })
+        .finally(awake);
     };
 
     /** A press of the Text tool on words writes in them, where it was pressed; elsewhere a new text. */
@@ -3131,6 +3083,17 @@ export function useCanvasHands(
       if (code === "Escape" && heldPictures) {
         stop();
         heldPictures = null;
+        return;
+      }
+      // Escape in the midst of a stroke: nothing is drawn, nothing is chosen, the tool is put down.
+      if (code === "Escape" && gesture?.kind === "draw") {
+        stop();
+        const draw = gesture;
+        gesture = null;
+        draw.awake();
+        s().setDrag(null);
+        s().setTool("move");
+        s().select(NOTHING_SELECTED);
         return;
       }
       // ⇧F10 or the menu key: the menu of what is selected, under its corner, as a right press
@@ -3590,144 +3553,10 @@ export function useCanvasHands(
       event.dataTransfer !== null && [...event.dataTransfer.types].includes(COMPONENT_TYPE);
 
     /**
-     * Where something new lands at a point of the canvas, carried from outside (a component from
-     * its column, a file, copied markup) or drawn there (a shape, a text): the one answer both
-     * for what is shown while it is held or drawn and for where it is put. A component's empty place takes a component; a picture takes a photo in its
-     * place; a container that lays its children out takes it in the gap under the pointer, as a
-     * moved element's drop; any other container takes a file or markup at the point itself, as
-     * a shape drawn there, and a component among its children. Only what takes things in is
-     * such a container (`takesIn`): a drawn shape never is. Null off every screen.
-     */
-    /**
-     * What lands. A drawn shape, like anything, takes its place in a layout; `floating` is one
-     * drawn with ⌘ held, which lies where it was drawn, on top, in no flow.
-     */
-    type Carried = "component" | "files" | "words" | "shape" | "floating";
-    interface Landing extends IncomingPlace {
-      readonly line: Box | null;
-      readonly outline: Box | null;
-      readonly place?: string;
-      readonly replaces?: NodeId;
-    }
-    const componentPlaces = new Map<string, Promise<LandingTarget | null>>();
-    /** A page's whole frame, in its own pixels. */
-    const pageOutline = (screen: string): Box | null => {
-      const box = screenBox(s(), screen);
-      return box === null ? null : { x: 0, y: 0, width: box.width, height: box.height };
-    };
-    /**
-     * The last place asked, with the page it was asked on: a box drawn is asked where it is
-     * pressed, while the hand still draws, and stands the moment it is let go. Asked again only
-     * where the page changed meanwhile and the place cannot be followed onto it by ids.
-     */
-    let asked: {
-      readonly key: string;
-      readonly tree: ScreenTree | null;
-      readonly landing: Promise<Landing | null>;
-    } | null = null;
-    const landingAt = async (world: Point, carried: Carried): Promise<Landing | null> => {
-      const file = screenAt(world)?.file;
-      const key = `${file}\u0000${Math.round(world.x)}\u0000${Math.round(world.y)}\u0000${carried}`;
-      const tree = file === undefined ? null : treeOf(file);
-      const was = asked?.key === key ? asked : null;
-      if (was === null || was.tree === null || tree === null) {
-        const landing = askLanding(world, carried);
-        asked = { key, tree, landing };
-        return landing;
-      }
-      const landing = await was.landing;
-      if (landing === null || was.tree === tree) return landing;
-      // The page changed meanwhile: a place standing free follows its parent by id.
-      const parent = followTrees(was.tree, tree, [landing.parent]).get(landing.parent);
-      if (landing.free === undefined || parent === undefined) {
-        const again = askLanding(world, carried);
-        asked = { key, tree, landing: again };
-        return again;
-      }
-      return { ...landing, parent, index: tree.nodes.get(parent)?.children.length ?? 0 };
-    };
-    const askLanding = async (world: Point, carried: Carried): Promise<Landing | null> => {
-      const at = screenAt(world);
-      const port = at ? await s().wake(at.file) : null;
-      const tree = at ? treeOf(at.file) : null;
-      if (!at || !port || !tree) return null;
-      const point = inScreen(at.file, world);
-      const chain = await port.hit(point);
-      const spot = chain.at(-1);
-      // Over a component's empty place: the drop goes into its instance, in that place.
-      if (carried === "component" && spot?.place !== undefined) {
-        return {
-          screen: at.file,
-          parent: spot.node,
-          index: tree.nodes.get(spot.node)?.children.length ?? 0,
-          line: null,
-          outline: spot.box,
-          place: spot.place,
-        };
-      }
-      // A file held over a picture means that picture: it is replaced, never joined.
-      const under = spot ? tree.nodes.get(spot.node) : undefined;
-      if (carried === "files" && spot && under?.tag === "img" && !isLocked(tree, spot.node)) {
-        const parent = under.parent ?? tree.body;
-        return {
-          screen: at.file,
-          parent,
-          index: tree.nodes.get(parent)?.children.indexOf(spot.node) ?? 0,
-          line: null,
-          outline: spot.box,
-          replaces: spot.node,
-        };
-      }
-      const parent =
-        chain.toReversed().find((entry) => takesIn(tree, entry.node))?.node ?? tree.body;
-      const key = `${at.file}\u0000${parent}`;
-      let found = componentPlaces.get(key);
-      if (!found) {
-        found = describeParent(at.file, parent);
-        componentPlaces.set(key, found);
-      }
-      const target = await found;
-      if (!target) return null;
-      // A layout whose things all stand free lays nothing out: what comes stands free there too.
-      const allFree =
-        target.children.length === 0 && (tree.nodes.get(parent)?.children.length ?? 0) > 0;
-      // A component joins a layout that flows; among things that all stand free it stands free
-      // where it is let go, never at the page's top over the whole width.
-      if (
-        carried === "floating" ||
-        (carried === "component" ? allFree : !target.flows || allFree)
-      ) {
-        const own = parent === tree.body;
-        return {
-          screen: target.screen,
-          parent: target.parent,
-          index: tree.nodes.get(parent)?.children.length ?? 0,
-          line: null,
-          // A page's own ground is as tall as what it holds: it says nothing of where this goes,
-          // and a shape drawn there shows none; a file or words held over it light the page up.
-          outline: own ? (carried === "shape" ? null : pageOutline(target.screen)) : target.box,
-          free: {
-            x: point.x - (own ? 0 : target.box.x),
-            y: point.y - (own ? 0 : target.box.y),
-            anchor: !own && target.position === "static",
-          },
-        };
-      }
-      const gap = dropAmong(target.children, target.axis, point, target.box);
-      return {
-        screen: target.screen,
-        parent: target.parent,
-        index: gap.index,
-        line: gap.line,
-        outline: target.box,
-      };
-    };
-
-    /**
      * What is held over the canvas shows where it would land, as a move's drop is shown: asked
      * of the frame one question at a time, the newest pointer winning.
      */
-    let componentAt: { local: Point; carried: Carried } | null = null;
+    let componentAt: { local: Point; carried: LandingKind } | null = null;
     let componentAsking = false;
     const seekComponentPlace = async () => {
       if (componentAsking || !componentAt) return;
@@ -3760,41 +3589,6 @@ export function useCanvasHands(
         componentAsking = false;
         if (componentAt) void seekComponentPlace();
       }
-    };
-
-    /** A parent's box, layout and children, as a drop into it reads them. */
-    const describeParent = async (
-      screen: string,
-      parent: NodeId,
-    ): Promise<LandingTarget | null> => {
-      const port = await s().wake(screen);
-      const tree = treeOf(screen);
-      if (!port || !tree) return null;
-      const childIds = tree.nodes.get(parent)?.children ?? [];
-      const looks = await port.looks([parent, ...childIds]);
-      const byNode = new Map(looks.map((look) => [look.node, look]));
-      const own = byNode.get(parent);
-      if (!own) return null;
-      const display = own.style.display ?? "";
-      const direction = own.style["flex-direction"] ?? "";
-      return {
-        screen,
-        parent,
-        box: own.box,
-        axis:
-          (display.includes("flex") && !direction.startsWith("column")) || display.includes("grid")
-            ? "row"
-            : "column",
-        flows: /flex|grid/u.test(display),
-        position: own.position,
-        // What stands free takes no gap in the layout: a gap beside it means nothing.
-        children: childIds.flatMap((node, index) => {
-          const look = byNode.get(node);
-          return look && !FREE_POSITION.test(look.position) ? [{ index, box: look.box }] : [];
-        }),
-        fits: true,
-        tree,
-      };
     };
 
     /** While a component is dragged over the canvas, every frame shows its empty places. */
