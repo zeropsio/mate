@@ -600,7 +600,8 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
   let pumpQueued = false;
   /** Starts what is wanted next, nearest first, as frames come free; nothing while the view moves. */
   const pump = () => {
-    if (!running || !moving || pumpQueued) return;
+    // A tab nobody sees draws nothing: it is drawn again as it is shown (`visibilitychange`).
+    if (!running || !moving || pumpQueued || document.hidden) return;
     if (moving.moving()) {
       pumpQueued = true;
       moving.whenStill(() => {
@@ -733,6 +734,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       started += 1;
       // The tab's other designs, shown no more, stand small: this one takes the budget.
       for (const each of designsInTab()) if (each !== member && !each.running()) each.shrink();
+      document.addEventListener("visibilitychange", pump);
       workers = Array.from({ length: drawsItself ? WORKERS : 1 }, () =>
         makeWorker(store, measured),
       );
@@ -782,6 +784,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     },
     stop: () => {
       running = false;
+      document.removeEventListener("visibilitychange", pump);
       pumpQueued = false;
       clearTimeout(restTimer);
       cancelAnimationFrame(nextFrame);
