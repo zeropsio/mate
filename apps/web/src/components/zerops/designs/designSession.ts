@@ -3924,9 +3924,12 @@ export function createDesignSession(
   return store;
 }
 
-/** Which pictures and fonts a design holds, each as it stands: another key, another file or state of one. */
+/**
+ * Which pictures and fonts a design holds, each as it stands and where it loads from: another key,
+ * another file, state of one, or an address the Mate renewed before the one it gave died.
+ */
 const assetsKey = (assets: DesignSource["assets"]) =>
-  [...assets].map(([file, asset]) => `${file}@${asset.revision}`).join("\n");
+  [...assets].map(([file, asset]) => `${file}@${asset.revision}@${asset.url}`).join("\n");
 
 /** A picture, video or font is the Mate's to store: away, it is not added at all, and said so. */
 const awayWithFile = () =>

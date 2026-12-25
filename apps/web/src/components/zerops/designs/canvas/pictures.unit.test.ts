@@ -1,5 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
+import { createDesignSession } from "../designSession";
+import type { DesignSource } from "../source";
 import { aimPictures, pictureSize } from "./incoming";
 
 // witness: apps/web/src/components/zerops/designs/canvas/incoming.ts |       return { kind: "into", screen: selection.screen, parent: node, index: holder.children }; →       return { kind: "held" };
@@ -33,4 +35,33 @@ it("CNV-PICTURE-LANDS: A picture picked goes into the frame selected as its last
     width: 300,
     height: 200,
   });
+});
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts | [...assets].map(([file, asset]) => `${file}@${asset.revision}@${asset.url}`).join("\n"); → [...assets].map(([file, asset]) => `${file}@${asset.revision}`).join("\n");
+it("CNV-PICTURE-RENEWED: A picture's address the Mate renews before the old one dies reaches the canvas at once, the picture unchanged; breaks: a canvas open for hours keeps the first address and draws a broken picture once it has died", () => {
+  const files = new Map([
+    [
+      "home.html",
+      { file: "home.html", text: `<body><img src="assets/hero.png"></body>`, revision: "r0" },
+    ],
+  ]);
+  const hero = (url: string) =>
+    new Map([["assets/hero.png", { file: "assets/hero.png", revision: "a1", url }]]);
+  const source: DesignSource = {
+    path: "app/design/shop",
+    state: "live",
+    files,
+    assets: hero("/api/assets/first/assets/hero.png?v=a1"),
+    mayEdit: true,
+    order: { seat: "juno", clock: 0 },
+    hands: [],
+    write: () => Promise.reject(new Error("nothing is written here")),
+    putAsset: () => Promise.reject(new Error("no pictures here")),
+  };
+  const store = createDesignSession(source);
+  store.getState().sync(source);
+  store.getState().sync({ ...source, assets: hero("/api/assets/renewed/assets/hero.png?v=a1") });
+  expect(store.getState().assets.get("assets/hero.png")?.url).toBe(
+    "/api/assets/renewed/assets/hero.png?v=a1",
+  );
 });
