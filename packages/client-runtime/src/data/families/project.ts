@@ -9,7 +9,8 @@
  * while a screen shows it, and that row is Zerops' whole word on them (none named is none). So is
  * an update frame's list: a push that names it, empty or not, is the project's whole override
  * list. A listing's empty list is unsaid, so a listing or the roster read again never takes the
- * grants an own read brought, nor the viewer's own grant a listing named.
+ * grants an own read brought, nor the viewer's own grant a listing named. The organization's plain
+ * list does name everybody's: they are kept beside (`plainGrants`), to draw until the own row is read.
  *
  * @module data/families/project
  */
@@ -31,6 +32,11 @@ import { scopeOf, type FamilySpec, type FirstReadViewer } from "./spec.ts";
 export type ProjectValue = Omit<ZeropsProject, "hq"> & {
   readonly lastUpdate?: string;
   readonly viewerRoleCode?: string;
+  /**
+   * Everybody's grants as the plain list named them (`firstRead`): drawn until the project's own row
+   * answers, never a word on whose Mate it is or on what the viewer may do.
+   */
+  readonly plainGrants?: ZeropsProject["userRoles"];
   /** Whether the listing named grants; own-row answers never change this demand input. */
   readonly listingNamesGrants?: boolean;
 };
@@ -63,6 +69,9 @@ const Row = Schema.Struct({
         roleCode: Schema.String,
       }),
     ),
+  ),
+  plainGrants: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ clientUserId: Schema.String, roleCode: Schema.String })),
   ),
   lastUpdate: Optional(Schema.String),
   publicIpV4Shared: Optional(Schema.Boolean),
@@ -137,7 +146,7 @@ function plainListItems(answer: unknown, viewer: FirstReadViewer) {
     )
       return [];
     const userRoles = own === undefined ? [] : [{ mine: true, roleCode: own.roleCode }];
-    return [{ ...(item as object), userRoles }];
+    return [{ ...(item as object), userRoles, plainGrants: grants.userRoles }];
   });
   return { items, whole };
 }
@@ -163,7 +172,9 @@ export const projectFamily: FamilySpec<"project"> = {
     return { ...rest, ...pushed };
   },
   keepUnsaid: (held, row, from) => {
-    const { userRoles, viewerRoleCode, listingNamesGrants: _listed, ...fields } = row;
+    const { userRoles, viewerRoleCode, listingNamesGrants: _listed, ...said } = row;
+    const plainGrants = said.plainGrants ?? held?.plainGrants;
+    const fields = { ...said, ...(plainGrants === undefined ? {} : { plainGrants }) };
     // The own row is Zerops' whole word on everybody's grants: none named takes them away, and the
     // viewer's own grant a listing named is retired by it.
     if (from === "own")

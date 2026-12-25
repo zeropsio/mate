@@ -148,8 +148,8 @@ export function makeZeropsWire(options: {
     });
 
   /** The owner's answer to "gone or not yours?" is a status, not a failure. */
-  const get = (path: string) =>
-    request(path, { method: "GET" }).pipe(
+  const get = (path: string, search?: Readonly<Record<string, unknown>>) =>
+    request(path, search === undefined ? { method: "GET" } : { method: "POST", body: search }).pipe(
       Effect.map((body) => ({ status: 200, body })),
       Effect.catch(({ status, fault }) =>
         status === 404 || status === 403
@@ -242,7 +242,7 @@ export function makeZeropsWire(options: {
         frames: Stream.fromQueue(frames),
         post: (path, body) =>
           request(path, { method: "POST", body }).pipe(Effect.mapError(({ fault }) => fault)),
-        get,
+        get: (path) => get(path),
       };
     }),
   };

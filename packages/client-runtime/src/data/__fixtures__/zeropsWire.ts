@@ -68,8 +68,13 @@ export function fixtureWire(
       ),
     wire: {
       ...(options.held === undefined ? {} : { held: options.held }),
-      read: (path) =>
+      read: (path, search) =>
         Effect.suspend(() => {
+          if (search !== undefined) {
+            const request: WireRequest = { method: "POST", path, body: search, rest: true };
+            requests.push(request);
+            return Effect.map(answer(request), (body) => ({ status: 200, body }));
+          }
           const request: WireRequest = { method: "GET", path, rest: true };
           requests.push(request);
           return answer(request) as Effect.Effect<

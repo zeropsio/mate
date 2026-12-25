@@ -119,12 +119,14 @@ export interface ZeropsWire {
     path: string,
   ) => Effect.Effect<{ readonly body: unknown; readonly atMs: number }, StreamFault> | undefined;
   /**
-   * A plain REST `GET` on the session's own client, with no receiver opened: what a detail read
-   * ahead (`DetailListing.ahead`) is sent over, so the socket's login never holds it back. A 403 or
-   * 404 is a status, as `ZeropsLink.get` answers it. Absent, those details are read on the link.
+   * A plain REST `GET` on the session's own client, with no receiver opened — a `POST` with
+   * `search`: what a detail read ahead (`DetailListing.ahead`) and a value read whole are sent over,
+   * so the socket's login never holds them back. A 403 or 404 is a status, as `ZeropsLink.get`
+   * answers it. Absent, those details are read on the link.
    */
   readonly read?: (
     path: string,
+    search?: Readonly<Record<string, unknown>>,
   ) => Effect.Effect<{ readonly status: number; readonly body: unknown }, StreamFault>;
 }
 
@@ -377,6 +379,33 @@ export function zeropsNavigationLink(options: {
   const readAhead = (scope: ScopeKey, token: object): Effect.Effect<void> | null => {
     const read = options.wire.read;
     const { spec, detail } = scopeListing(scope);
+    const forgetReading = Effect.sync(() => {
+      // Only this read's own handle: a later hold's read is never let go by this one's end.
+      if (readingAhead.get(scope)?.token === token) readingAhead.delete(scope);
+    });
+    // A value read whole needs no receiver: while one still opens, its first read is under way, and
+    // the receiver's own first read takes the answer (`takenAhead`), asking nothing again.
+    const sampled = detail === null ? spec.sampled : undefined;
+    if (sampled !== undefined) {
+      if (
+        read === undefined ||
+        wakeAttempt !== null ||
+        scope === membershipScope ||
+        sampledAt.has(scope)
+      )
+        return null;
+      const owner = { orgId, ownerId: ownerOf(scope) };
+      const answer = read(sampled.path(owner), sampled.search?.(owner));
+      return Effect.timeout(answer, PLAIN_READ_LIMIT_MS).pipe(
+        Effect.flatMap((answer) =>
+          Effect.map(Clock.currentTimeMillis, (atMs) => {
+            if (answer.status === 200) answeredAhead.set(scope, { body: answer.body, atMs });
+          }),
+        ),
+        Effect.ignore,
+        Effect.ensuring(forgetReading),
+      );
+    }
     const get = detail?.zerops.path;
     const items = detail?.zerops.items;
     if (read === undefined || detail?.ahead !== true || get === undefined || items === undefined)
@@ -447,12 +476,7 @@ export function zeropsNavigationLink(options: {
       });
     }).pipe(
       Effect.catch(() => Effect.void),
-      // Only this read's own handle: a later hold's read is never let go by this one's end.
-      Effect.ensuring(
-        Effect.sync(() => {
-          if (readingAhead.get(scope)?.token === token) readingAhead.delete(scope);
-        }),
-      ),
+      Effect.ensuring(forgetReading),
     );
   };
   const key: LinkKey = linkKeys.zerops(orgId);
@@ -1479,7 +1503,8 @@ export function zeropsNavigationLink(options: {
       const takenAhead = (scope: ScopeKey) =>
         Effect.gen(function* () {
           for (const [ahead, { fiber }] of readingAhead)
-            if (aheadTakerOf(ahead) === scope && fiber !== null) yield* Fiber.await(fiber);
+            if ((ahead === scope || aheadTakerOf(ahead) === scope) && fiber !== null)
+              yield* Fiber.await(fiber);
           const answered = answeredAhead.get(scope);
           answeredAhead.delete(scope);
           return answered !== undefined &&
@@ -1643,7 +1668,7 @@ export function zeropsNavigationLink(options: {
               members: [ownerId],
               rows: [row],
             });
-            const answeredAt = verified?.atMs ?? (yield* Clock.currentTimeMillis);
+            const answeredAt = answered?.atMs ?? (yield* Clock.currentTimeMillis);
             sampledAt.set(scope, answeredAt);
             if (spec.family === "organizationUser" && (beforeMemberships || verified !== undefined))
               yield* followMissedMembership();

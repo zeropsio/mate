@@ -31,6 +31,7 @@ import { platformMembership } from "../projections/platformCapabilities.ts";
 import { platformInventory } from "../projections/platformInventory.ts";
 import { zeropsSilent } from "../projections/zeropsSilent.ts";
 import { projectsGrants } from "../projections/projectGrants.ts";
+import { organizationMembers } from "../projections/sampled.ts";
 import { projectContainers, projectServices } from "../projections/services.ts";
 import { organizationProjects } from "../projections/projects.ts";
 import { accountReadsAtom } from "../reads.ts";
@@ -1225,6 +1226,77 @@ it.effect(
       expect(cut).toBe(0);
       expect(searched()).toBe(2);
       expect(streamOf(store.state(), projectsScope(ORG)).phase).toBe("live");
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/zerops.ts | if (answer.status === 200) answeredAhead.set(scope, { body: answer.body, atMs }); → void atMs;
+it.effect(
+  "AD-SAMPLED-AHEAD: A value read whole is asked for while the receiver still logs in, and that answer is the one it shows; breaks: a page's people and money wait for a socket they never use, or are asked for twice",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      const login = yield* Deferred.make<void>();
+      const members = `/client/${ORG}/user/list?limit=100`;
+      const fixture = fixtureWire(
+        platform(
+          () => ({ items: [] }),
+          (path) =>
+            path === members
+              ? { status: 200, body: { clientUserList: [{ id: "member" }] } }
+              : { status: 403, body: null },
+        ),
+        { opening: Deferred.await(login) },
+      );
+      const { fiber, link } = yield* running(store, fixture);
+      link.demandDetail({ family: "organizationMembers", ownerId: ORG });
+      yield* settle;
+      const asked = () => fixture.requests.filter(({ path }) => path === members).length;
+      expect(asked()).toBe(1);
+      yield* Deferred.succeed(login, undefined);
+      yield* settle;
+      expect(asked()).toBe(1);
+      expect(
+        organizationMembers.derive(readsOfState(store.state()), { orgId: ORG, clientId: ORG })
+          .members,
+      ).toEqual([{ id: "member" }]);
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/projections/projectGrants.ts | fact.value.userRoles ?? fact.value.plainGrants → fact.value.userRoles
+it.effect(
+  "AD-PLAIN-GRANTS: Who has access to a project is drawn from the plain list while every search hangs, and reads as still being read; breaks: a project's page names its people only after two of Zerops' searches and each project's own read",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      const grants = [{ clientUserId: "colleague", roleCode: "READ_ONLY" }];
+      const shop = { id: "p1", name: "Shop", clientId: ORG, status: "ACTIVE", userRoles: grants };
+      const fixture = fixtureWire((request) =>
+        request.path.endsWith("/search")
+          ? Effect.never
+          : platform(
+              () => ({ items: [] }),
+              () => ({ status: 200, body: { total: 1, list: [shop] } }),
+            )(request),
+      );
+      const { fiber } = yield* running(store, fixture, {
+        id: ZeropsUserId.make("person"),
+        email: "person@example.test",
+        clientUserList: [
+          {
+            id: "member",
+            clientId: ORG,
+            roleCode: "OWNER",
+            status: "ACTIVE",
+            canCreateProjects: true,
+          },
+        ],
+      });
+      yield* settle;
+      expect(
+        projectsGrants.derive(readsOfState(store.state()), { orgId: ORG, projectIds: ["p1"] }),
+      ).toEqual({ p1: { grants, status: "loading" } });
       yield* Fiber.interrupt(fiber);
     }),
 );

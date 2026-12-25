@@ -15,7 +15,10 @@ import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
 
 export interface ProjectGrantsRead {
-  /** Everybody's grants as the own row last named them; `undefined` until one did. */
+  /**
+   * Everybody's grants as the own row last named them, before one did as the organization's plain
+   * list named them (then never `ready`); `undefined` until either did.
+   */
   readonly grants: ProjectValue["userRoles"];
   /**
    * `ready` once the held own row answered while its changes are followed; `failed` while its read faults, or its owner refused
@@ -49,7 +52,7 @@ export const projectsGrants: Projection<
         let grants: ProjectValue["userRoles"];
         switch (fact.kind) {
           case "known":
-            grants = fact.value.userRoles;
+            grants = fact.value.userRoles ?? fact.value.plainGrants;
             break;
           case "unknown":
           case "deleted":
