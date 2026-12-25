@@ -5,11 +5,12 @@
  */
 import { countWords } from "@t3tools/shared/listWords";
 import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, XIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 
 import { Button } from "~/components/ui/button";
 
 import { screenBox, useDesignSessionStore, type DesignSession } from "../designSession";
+import { BarGiveWay, NEW_FOLDED } from "./barGiveWay";
 import { Tip } from "./Tip";
 import { newScreenMarks, type NewScreensMark } from "./newScreens.logic";
 
@@ -86,6 +87,8 @@ export function NewScreens() {
       }
     });
   }, [store]);
+  // Where the corner bars are short of room, its words go last of all: it stands as its number.
+  const folded = useContext(BarGiveWay) >= NEW_FOLDED;
   if (marks.length === 0) return null;
   const screens = marks.flatMap((mark) => mark.screens);
   const Arrow = ARROWS[marks[0]!.edge];
@@ -106,8 +109,8 @@ export function NewScreens() {
   };
   return (
     <>
-      <Button onClick={goTo} size="sm" variant="ghost">
-        {words}
+      <Button aria-label={words} onClick={goTo} size="sm" variant="ghost">
+        {folded ? `+${String(screens.length)}` : words}
         <Arrow aria-hidden />
       </Button>
       <Tip label="Put away" side="bottom">

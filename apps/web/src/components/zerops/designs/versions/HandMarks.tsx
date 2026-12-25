@@ -64,6 +64,7 @@ import {
 } from "../people/RoomMarks";
 import { walkBounds, walkEnd, walkPath } from "../people/walkPath";
 import { SeatFace } from "../people/SeatFace";
+import { BarGiveWay, FACES_FOLDED } from "../canvas/barGiveWay";
 
 /** How far the ring stands outside its screen, in the stage's pixels. */
 const RING_ROOM = 1;
@@ -1010,6 +1011,11 @@ function DrawingNow({
     [hands, waiting],
   );
   const stop = onStop && atWork.length > 0 ? <StopMenu hands={atWork} onStop={onStop} /> : null;
+  // Where the corner bars are short of room (`barGiveWay`), the faces at work fold to the first
+  // and how many more, as the people here do.
+  const folded = use(BarGiveWay) >= FACES_FOLDED;
+  const shownWorkers = folded ? workers.slice(0, 1) : workers;
+  const moreWorkers = folded ? workers.slice(1) : [];
   const anyone = workers.length > 0 || people !== null || stop !== null;
   // Nobody to show, nothing at all: never an empty bar.
   if (!anyone && (view === null || view === undefined)) return null;
@@ -1032,7 +1038,7 @@ function DrawingNow({
     >
       <Toolbar aria-label="Who is here, and the view" size="stage">
         {people}
-        {workers.map((worker) => {
+        {shownWorkers.map((worker) => {
           const { hand, screen } = worker;
           const face = readMateFace(hand.ofFace ?? hand.face);
           const on = screen !== null && following === hand.id;
@@ -1069,6 +1075,40 @@ function DrawingNow({
             </Tooltip>
           );
         })}
+        {moreWorkers.length === 0 ? null : (
+          <Menu>
+            <MenuTrigger
+              render={
+                <Button
+                  aria-label={`${String(moreWorkers.length)} more at work: ${moreWorkers.map(({ hand }) => handWho(hand)).join(", ")}`}
+                  size="sm"
+                  variant="ghost"
+                />
+              }
+            >
+              +{moreWorkers.length}
+            </MenuTrigger>
+            <MenuPopup align="end">
+              {moreWorkers.map((worker) => {
+                const face = readMateFace(worker.hand.ofFace ?? worker.hand.face);
+                return (
+                  <MenuItem
+                    key={worker.key}
+                    onClick={() => (worker.screen === null ? goTo(worker) : follow(worker.hand.id))}
+                  >
+                    <MateFace
+                      shape={face?.shape}
+                      size={16}
+                      state={worker.screen === null ? "idle" : "working"}
+                      tint={face?.tint ?? "sky"}
+                    />
+                    {handWho(worker.hand)}
+                  </MenuItem>
+                );
+              })}
+            </MenuPopup>
+          </Menu>
+        )}
         {stop}
         {anyone && view ? (
           // On a narrow canvas the bar's own gaps part who is here from the view.
