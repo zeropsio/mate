@@ -2403,6 +2403,9 @@ export function createDesignSession(
     ) => {
       const state = get();
       if (!state.mayEdit) return;
+      // Nothing changes under a hand that holds a drag: the undo waits for her to let go (Escape
+      // ends the drag). A path being drawn keeps its own undo.
+      if (state.drag !== null && state.drag.kind !== "pen") return;
       // An undo or a redo ends a run: what comes after is a new change.
       lastOwn = null;
       const stack = state[from];

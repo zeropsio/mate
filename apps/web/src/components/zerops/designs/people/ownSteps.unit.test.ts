@@ -724,3 +724,32 @@ it("PPL-HELDBYIDS: Ben holds a box while Ana deletes it and draws a new box wher
     new Map([[first!, boxes(moved)[0]!]]),
   );
 });
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts | if (state.drag !== null && state.drag.kind !== "pen") return; → if (false) return;
+it("PPL-UNDODRAG: ⌘Z and ⇧⌘Z while Ana holds a drag do nothing until she lets go, and then take back as ever; breaks: the page changes under her hand and her drop lands on what the undo left, or on another thing", () => {
+  const juno = designMates({ [HOME]: PAGE }, ["juno"], {
+    later: (then) => void Promise.resolve().then(then),
+    lateMs: () => 1,
+    twice: () => false,
+  }).get("juno")!;
+  const ana = canvas(juno).store;
+  ana.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [{ kind: "style", nodes: [nodeOf(ana, "Hello")], set: { color: "#e11d48" } }],
+    },
+  });
+  const coloured = textOf(ana);
+  ana.getState().setDrag({ kind: "screens", screens: [HOME], by: { x: 4, y: 0 } });
+  ana.getState().undoChange();
+  expect(textOf(ana)).toBe(coloured);
+  ana.getState().setDrag(null);
+  ana.getState().undoChange();
+  expect(textOf(ana)).not.toContain("e11d48");
+  ana.getState().setDrag({ kind: "screens", screens: [HOME], by: { x: 4, y: 0 } });
+  ana.getState().redoChange();
+  expect(textOf(ana)).not.toContain("e11d48");
+  ana.getState().setDrag(null);
+  ana.getState().redoChange();
+  expect(textOf(ana)).toContain("e11d48");
+});
