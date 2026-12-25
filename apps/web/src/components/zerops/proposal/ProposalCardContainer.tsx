@@ -39,11 +39,7 @@ import {
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { placeKind, type PlaceKind } from "@t3tools/client-runtime/data/projections/place";
 import type { HqOperation, HqProposalEffect } from "@t3tools/client-runtime/zerops/hq";
-import {
-  askedMateNames,
-  type ZeropsOperation,
-  type ZeropsProposal,
-} from "@t3tools/client-runtime/zerops/model";
+import type { ZeropsOperation, ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
@@ -289,14 +285,7 @@ function Proposal({
         proposal,
         operatesHome,
         operatesTarget,
-        proposal.kind === "mate.message"
-          ? {
-              operates: operatesTarget,
-              project:
-                askedMateNames(proposal.params.to).project ||
-                `${proposal.params.to.mateName}'s project`,
-            }
-          : undefined,
+        proposal.kind === "mate.message" ? { operates: operatesTarget } : undefined,
       );
   const proposer = useKnownMate(environmentId);
   const directory = useZeropsMateDirectory();
