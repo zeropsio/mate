@@ -2693,58 +2693,8 @@ it("DSG-OPS-MAKERUNDONE: Ben draws a box, Ana types in it, Ben takes his drawing
   expect(now.save.get(FILE)!.text).not.toContain("k6");
 });
 
-// witness: packages/shared/src/design/ops.ts |           ...(released.has(file) ? nothing.filter((one) => one.file === file) : []), →           ...[],
-it("DSG-OPS-MAKERUNDONESAVE: Ana ungroups a header Ben had put in his new box, and Ben takes the box and the putting back unsaved: her save, made at once, keeps the header's heading and menu, as every Mate's fold of all the steps does; breaks: her save lacks them, until her Mate saves again", () => {
-  const start = project(
-    page("<header><h1>Hi</h1><nav><a>One</a></nav></header>", "<footer><p>End</p></footer>"),
-  );
-  const [header, h1, nav] = ["c:p0:0", "c:p0:1", "c:p0:2"];
-  const box = "s:mira:2:0";
-  const made = step("mira", 2, {
-    op: "insert",
-    id: box,
-    html: "<div></div>",
-    parent: "body",
-    after: null,
-  });
-  const put = step("mira", 3, {
-    op: "move",
-    id: header,
-    from: { parent: "body", after: null },
-    parent: box,
-    after: null,
-  });
-  const ungroup = step(
-    "juno",
-    4,
-    { op: "move", id: h1, from: { parent: header, after: null }, parent: box, after: null },
-    { op: "move", id: nav, from: { parent: header, after: h1 }, parent: box, after: h1 },
-    { op: "delete", id: header, was: "<header></header>", ids: [header], parent: box, after: null },
-  );
-  const back = step(
-    "mira",
-    11,
-    { op: "undo", of: { seat: "mira", clock: 3 } },
-    { op: "undo", of: { seat: "mira", clock: 2 } },
-  );
-  const theirs = [made, put, back];
-  const now = designOps({
-    project: new Map([[FILE, start]]),
-    holds: new Map(),
-    known: [],
-    seat: "juno",
-    mine: [ungroup],
-    theirs,
-  });
-  expect(now.ready.map(({ clock }) => clock)).toEqual([4]);
-  for (const one of ["<h1>Hi</h1>", "<a>One</a>"]) {
-    expect(now.save.get(FILE)!.text).toContain(one);
-    expect(pageNow(FILE, start, [made, put, ungroup, back]).text).toContain(one);
-  }
-});
-
-// witness: packages/shared/src/design/ops.ts |           each.op === "move" && !lost.some((gone) => gone.op === each) ? [each.id] : [], →           each.op === "move" ? [each.id] : [],
-it("DSG-OPS-DISSOLVELOSTMOVE: Ana ungroups a header into a box that Ben takes back: her moves out of the header are lost, and what they would have moved stays, going out with the header where it stood; breaks: the heading and the menu are gone with the header, though nobody deleted them", () => {
+// witness: packages/shared/src/design/ops.ts |         one.live ? [] : one.step.ops.flatMap((each) => (each.op === "move" ? [each.id] : [])), →         one.step.ops.flatMap((each) => (each.op === "move" ? [each.id] : [])),
+it("DSG-OPS-DISSOLVELOSTMOVE: Ana ungroups a header into a box that Ben takes back: her moves out of the header are lost, and what they would have moved stays, going out with the header where it stood, also in her save made before his steps are; breaks: the heading and the menu are gone with the header, though nobody deleted them", () => {
   const start = project(
     page("<header><h1>Hi</h1><nav><a>One</a></nav></header>", "<footer><p>End</p></footer>"),
   );
@@ -2780,8 +2730,11 @@ it("DSG-OPS-DISSOLVELOSTMOVE: Ana ungroups a header into a box that Ben takes ba
       { op: "undo", of: { seat: "mira", clock: 2 } },
     ),
   ];
-  const { text } = pageNow(FILE, start, steps);
-  expect(text).toContain("<h1>Hi</h1>");
-  expect(text).toContain("<nav><a>One</a></nav>");
-  expect(text).not.toContain("<header>");
+  // Folded with every step, and with her step alone (her save made at once, his not saved).
+  for (const these of [steps, [steps[2]!]]) {
+    const { text } = pageNow(FILE, start, these);
+    expect(text).toContain("<h1>Hi</h1>");
+    expect(text).toContain("<nav><a>One</a></nav>");
+    expect(text).not.toContain("<header>");
+  }
 });

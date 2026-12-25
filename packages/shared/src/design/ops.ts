@@ -1977,13 +1977,12 @@ function foldPage(
   for (const one of shapes) {
     const { op } = one;
     if (op.op === "delete" && dissolving(op) && present.get(op.id) !== false) {
-      // What stands in it that its own step does not move out goes where it stands, also when
-      // the deletion is taken back: it was never seen in it. A move out of its own step that is
-      // lost (into a holder gone) left the thing in it: that goes out with the rest.
+      // What stands in it when it goes goes where it stands, also when the deletion is taken back:
+      // it was never seen in it. Standing, its own step's moves have placed what they moved (a
+      // move lost into a holder gone left the thing in it: that goes out with the rest); taken
+      // back, what its own step moved out goes back with those moves, never out.
       const own = new Set(
-        one.step.ops.flatMap((each) =>
-          each.op === "move" && !lost.some((gone) => gone.op === each) ? [each.id] : [],
-        ),
+        one.live ? [] : one.step.ops.flatMap((each) => (each.op === "move" ? [each.id] : [])),
       );
       const at = placeOf.get(op.id);
       if (at !== undefined && fallen(op.id) === null) {
@@ -2771,30 +2770,10 @@ export function designOps(input: {
   };
   // An element whose making step its maker took back, unsaved: it stands nowhere, so what needs
   // it is lost and told now, never waited for (SAVES-OPS §3 "Waiting").
-  // Another's steps that net to nothing are folded into the save beside mine where such a wait was
-  // let go: they write nothing there, but the fold then knows what they made and took back, as
-  // every Mate folding all the steps does (a thing mine moved into it stays where it stood).
   const { cancelled } = cancelledOf([...all.values()]);
-  const takenWhole = (step: OpStep) => step.ops.every((_, at) => cancelled(step, at));
-  // Another's unsaved steps that net to nothing: each taken back whole, and the undos that only
-  // take back such steps.
-  const netted = theirs.filter((step) => step.seat !== input.seat && takenWhole(step));
-  const nettedKeys = new Set(netted.map(stepKey));
-  const nothing = [
-    ...netted,
-    ...theirs.filter(
-      (step) =>
-        step.seat !== input.seat &&
-        !nettedKeys.has(stepKey(step)) &&
-        step.ops.every((op) => op.op === "undo" && nettedKeys.has(stepKey(op.of))),
-    ),
-  ];
-  const released = new Set<string>();
   const takenBack = (id: Id) => {
     const made = all.get(stepKey(stampOf(id)));
-    if (made === undefined || !nettedKeys.has(stepKey(made))) return false;
-    released.add(made.file);
-    return true;
+    return made !== undefined && made.ops.every((_, at) => cancelled(made, at));
   };
   const needsTheirs = (step: OpStep, id: Id) => {
     if (unsaved.has(stepKey(stampOf(id)))) return !takenBack(id);
@@ -2941,13 +2920,7 @@ export function designOps(input: {
     lost.push(...shown.lost.filter(({ step }) => ours.has(stepKey(step))));
     // Nothing of another's and nothing waiting in this file: what is saved is what is seen.
     const same = !behind.has(file) && !theirs.some((step) => step.file === file);
-    const saving = same
-      ? shown
-      : fold(file, [
-          ...input.known,
-          ...ready,
-          ...(released.has(file) ? nothing.filter((one) => one.file === file) : []),
-        ]);
+    const saving = same ? shown : fold(file, [...input.known, ...ready]);
     const saved = saving.file;
     if (saving.gone !== undefined) gone.set(file, saving.gone);
     if (saved === null) save.delete(file);
