@@ -1597,7 +1597,25 @@ function cancelledOf(steps: ReadonlyArray<OpStep>): {
             : new Set([...before].filter((one) => keep.has(one))),
       );
     });
-  return { cancelled, takenBy, held: heldOf(steps, taken, takenBy, cancelled) };
+  const held = new Map(heldOf(steps, taken, takenBy, cancelled));
+  // A page's drop taken back stays taken back only while no later make of the page stands: the
+  // page made again is another page (SAVES-OPS §3), whoever heard which first. Its undo is told
+  // to its maker as not taken back, by that make.
+  for (const step of steps)
+    step.ops.forEach((op, at) => {
+      if (op.op !== "drop" || !cancelled(step, at)) return;
+      const anew = steps.find(
+        (one) =>
+          one.file === step.file &&
+          later(one, step) &&
+          one.ops.some((each, n) => each.op === "make" && !cancelled(one, n)),
+      );
+      if (anew === undefined) return;
+      const key = stepKey(step);
+      taken.set(key, new Set([...(taken.get(key) ?? []), at]));
+      held.set(key, { seat: anew.seat, clock: anew.clock });
+    });
+  return { cancelled, takenBy, held };
 }
 
 /**
@@ -3224,14 +3242,6 @@ export function undoOf(
   const keep: Array<number> = [];
   let some = false;
   step.ops.forEach((op, at) => {
-    // A page made again since its drop is another page: the drop is not taken back, and that is
-    // told with the make (SAVES-OPS §3).
-    const anew = op.op === "drop" ? after.find((one) => one.op.op === "make") : undefined;
-    if (anew !== undefined) {
-      keep.push(at);
-      told.push({ step, op, ...by(anew) });
-      return;
-    }
     if (op.op === "make") {
       // A page another seat drew in since is told so; whether it goes is the fold's to say,
       // alike wherever and whenever the drawing is heard (`fileNow`).

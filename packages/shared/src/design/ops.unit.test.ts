@@ -366,25 +366,21 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(marks(blind.file?.text).toSorted()).toEqual(["Back again", "Later", "New"]);
   });
 
-  // witness: packages/shared/src/design/ops.ts |     const anew = op.op === "drop" ? after.find((one) => one.op.op === "make") : undefined; →     const anew = op.op === "drop" ? after.find((one) => one.op.op === "drop") : undefined;
-  it("DSG-OPS-DROPBACKANEW: The undo of a page's drop after the page was made again under its name is refused and told with the make, taking nothing of it back; before a make it brings the page back; breaks: Ana takes back her deletion after the agent wrote the page anew, nothing comes back and nobody tells her", () => {
-    const was = page("<h1>Menu</h1>");
-    const drop = step("ana", 5, { op: "drop", file: FILE, was, ids: ["c:p0:0"] });
+  // witness: packages/shared/src/design/ops.ts |           later(one, step) && →           later(step, one) &&
+  it("DSG-OPS-DROPBACKANEW: The undo of a page's drop does not stand while a make of that page later than the drop stands, whichever of the undo and the make comes first, and its maker is told once by the make; once that make is taken back the undo brings the old page back; breaks: Ana takes back her deletion while the agent writes the page anew, her old page comes back and the agent's page is lost", () => {
+    const old = project(page("<h1>Menu</h1>"));
+    const drop = step("ana", 5, { op: "drop", file: FILE, was: old.text, ids: ["c:p0:0"] });
     const make = step("juno", 6, { op: "make", file: FILE, text: page("<h1>Back again</h1>") });
-    const ids = new Map([[0, "s:juno:6:0"]] as const);
-    expect(undoOf(drop, { steps: [drop, make], ids }, 7)).toEqual({
-      refused: [{ step: drop, op: drop.ops[0], by: { seat: "juno", clock: 6 } }],
-      keep: [0],
-    });
-    expect(undoOf(drop, { steps: [drop], ids: new Map() }, 7)).toEqual({
-      step: {
-        seat: "ana",
-        clock: 7,
-        file: FILE,
-        ops: [{ op: "undo", of: { seat: "ana", clock: 5 } }],
-      },
-      told: [],
-    });
+    for (const clock of [6, 7]) {
+      const undo = step("ana", clock, { op: "undo", of: { seat: "ana", clock: 5 } });
+      const now = fileNow(FILE, old, [drop, make, undo]);
+      expect(now.file?.text).toBe(page("<h1>Back again</h1>"));
+      expect(now.lost).toEqual([{ step: undo, op: undo.ops[0], by: { seat: "juno", clock: 6 } }]);
+      const back = step("juno", 8, { op: "undo", of: { seat: "juno", clock: 6 } });
+      const again = fileNow(FILE, old, [drop, make, undo, back]);
+      expect(again.file?.text).toBe(old.text);
+      expect(again.lost).toEqual([]);
+    }
   });
 
   // witness: packages/shared/src/design/ops.ts |       if (name === "style") { →       if (false) {

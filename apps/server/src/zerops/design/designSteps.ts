@@ -951,16 +951,12 @@ export const undoneAgain = (
   step: OpStep,
   known: ReadonlyArray<OpStep>,
   ids: IdMap,
-): {
-  readonly step: OpStep;
-  /** What was not taken back, with the step that keeps it where one does. */
-  readonly told: ReadonlyArray<{ readonly op: Op; readonly by?: LostHere["by"] }>;
-} => {
+): { readonly step: OpStep; readonly told: ReadonlyArray<{ readonly op: Op }> } => {
   if (!step.ops.some((op) => op.op === "undo")) return { step, told: [] };
   const all = known.filter(
     (one) => one.file === step.file && stepFileKey(one) !== stepFileKey(step),
   );
-  const told: Array<{ readonly op: Op; readonly by?: LostHere["by"] }> = [];
+  const told: Array<{ readonly op: Op }> = [];
   const ops: Array<Op> = [];
   for (const op of step.ops) {
     if (op.op !== "undo") {

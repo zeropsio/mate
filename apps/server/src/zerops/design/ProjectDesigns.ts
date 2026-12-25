@@ -43,6 +43,7 @@ import {
   type GonePlaces,
   type IdText,
   needsMadeBy,
+  type Op,
   type OpStep,
 } from "@t3tools/shared/design/ops";
 import { DESIGN_CHANGE_TITLE } from "@t3tools/shared/hqRecipe";
@@ -3564,7 +3565,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               step.seat === one.seat && step.clock === one.clock && step.file === one.file,
           );
         const took: Array<DesignStamp> = [];
-        const notes: Array<LostHere> = [];
+        const notes: Array<{ mine: Mine; op: Op }> = [];
         const made: Array<OpStep> = [];
         for (const { file, steps } of edits)
           for (const { seat: from, clock, ops } of steps ?? []) {
@@ -3583,13 +3584,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             // somebody changed inside what the undone step added (`keep`).
             const undone = yield* undoneHere(record, { seat: from, clock, file, ops }, made);
             const step = undone.step;
-            notes.push(
-              ...undone.told.map((one) => ({
-                mine: { step, by },
-                op: one.op,
-                ...(one.by === undefined ? {} : { by: one.by }),
-              })),
-            );
+            notes.push(...undone.told.map(({ op }) => ({ mine: { step, by }, op })));
             made.push(step);
           }
         record = {
