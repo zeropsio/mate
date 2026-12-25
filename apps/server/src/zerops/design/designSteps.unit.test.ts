@@ -364,7 +364,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.strictEqual(apart.renamed.size, 0);
     assert.strictEqual(apart.mine[0]!.step.file, "s107.html");
   });
-  // witness: apps/server/src/zerops/design/designSteps.ts |     mine.push(one); →     if (missed.length < one.step.ops.length) mine.push(one);
+  // witness: apps/server/src/zerops/design/designSteps.ts |     mine.push(one); →     if ((lostBy.get(key) ?? []).length < one.step.ops.length) mine.push(one);
   it("DG-KEPTLOST: A change of this Mate's that a colleague's unsaved deletion took off the screen stays its own and goes into its save, so when the colleague takes the deletion back it stands, saved by its drawer; once the deletion is saved it is gone; breaks: Ana's drawing comes back under Ben's name, or vanishes from her saved work without a trace", () => {
     const text = page("one");
     const ids = idsOf(text, K1);
