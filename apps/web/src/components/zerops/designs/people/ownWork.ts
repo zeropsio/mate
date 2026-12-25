@@ -20,7 +20,7 @@ const LATELY_MS = 10 * 60_000;
 /** What both changed, and what happened to the person's: `gone` taken away by the other, else `both`. */
 export type WorkMet = Pick<
   NonNullable<DesignSource["clashes"]>["list"][number],
-  "file" | "of" | "label" | "tag"
+  "file" | "of" | "label" | "tag" | "id"
 > & {
   readonly kind: "gone" | "both";
 };
@@ -36,8 +36,12 @@ export interface WorkTaken {
   readonly mine: string;
   /** The person's things another's change set otherwise ("changed after you"). */
   readonly met: ReadonlyArray<WorkMet>;
-  /** The person's things it took away, and those the person had deleted it brought back. */
-  readonly deleted: ReadonlyArray<string>;
+  /**
+   * The person's things it took away, by id and name: never said by the canvas, its Mate tells
+   * who deleted what (`fileSaid`); they are what bringing it back puts back. And those the person
+   * had deleted it brought back.
+   */
+  readonly deleted: ReadonlyArray<{ readonly id: string; readonly label: string }>;
   readonly broughtBack: ReadonlyArray<string>;
   /** Whether `mine` holds the person's own again: a press to bring it back does what it says. */
   readonly backable: boolean;
@@ -284,7 +288,7 @@ export function ownWork() {
       const stands = byId(after);
       if (stands.size === 0 && (after.ids?.length ?? 0) > 0) return null;
       const met: Array<WorkMet> = [];
-      const deleted: Array<string> = [];
+      const deleted: Array<{ readonly id: string; readonly label: string }> = [];
       const broughtBack: Array<string> = [];
       for (const [id, one] of here) {
         if (now - one.at > LATELY_MS) {
@@ -309,7 +313,7 @@ export function ownWork() {
             one.words !== null ||
             one.typed !== null
           )
-            deleted.push(one.label);
+            deleted.push({ id, label: one.label });
           here.delete(id);
           continue;
         }
@@ -321,6 +325,7 @@ export function ownWork() {
         if (otherwise || written) {
           met.push({
             ...said,
+            id,
             label: standing.label,
             of: written ? "words" : "look",
             kind: "both",
@@ -347,7 +352,7 @@ export function ownWork() {
         [...readScreen(text).nodes.values()].filter((node) => node.label === label).length;
       const backable =
         kept !== null &&
-        deleted.every((label) => has(mine, label) > has(after.text, label)) &&
+        deleted.every(({ label }) => has(mine, label) > has(after.text, label)) &&
         broughtBack.every((label) => has(mine, label) < has(after.text, label));
       return { file, theirs: after.text, mine, met, deleted, broughtBack, backable };
     },

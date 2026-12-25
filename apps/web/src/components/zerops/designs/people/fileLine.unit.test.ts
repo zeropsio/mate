@@ -2,37 +2,51 @@ import { expect, it } from "vite-plus/test";
 
 import { fileSaid, heardOf, wentApart, type FileHeard } from "./fileLine";
 
-// witness: apps/web/src/components/zerops/designs/people/fileLine.ts | if (canvas?.backable === true) return { say: canvas.gone ? null : mate, offer: true }; → if (canvas?.backable === true) return { say: null, offer: true };
-it("PPL-FILELINE: One file's happening told by the Mate and the canvas is one line: the canvas's with its press where it can bring it back, in whichever order the two came; the Mate's where the canvas cannot; two happenings, a deletion and a look taken, are both told; breaks: Ben reads the Mate's note with no press while his typed words are in no save", () => {
-  const mate = "Ana deleted “r1”, which you changed.";
-  const canvas = { line: "Ana deleted “r1”, which you changed.", backable: true, gone: true };
-  const look = {
-    line: "Ana changed the look of “t420” on Home after you did.",
+// witness: apps/web/src/components/zerops/designs/people/fileLine.ts |     ...(canvas === null || canvas.ids.some((id) => gone.has(id)) →     ...(canvas === null
+it("PPL-FILELINE: Who deleted what of mine is said once, in the Mate's words, with the canvas's press where the canvas holds every thing it names to bring back, in whichever order the two came; the canvas alone tells only another happening, a look of mine set otherwise, and a look of a thing the Mate says was deleted is no note of its own; breaks: Ben is offered his move back on a box Ana deleted, beside the line that says she deleted it", () => {
+  const mate = { line: "Ana deleted “r1”, which you changed.", ids: ["c:1:4"] };
+  const back = { ids: ["c:1:4"], backable: true };
+  const look = (id: string) => ({
+    line: "Ana changed the look of “h2” on Home after you did.",
+    ids: [id],
     backable: true,
-    gone: false,
-  };
+  });
   const heard = (...steps: ReadonlyArray<Partial<FileHeard>>) =>
     fileSaid(steps.reduce<FileHeard | null>((was, now) => heardOf(was, now), null)!);
   expect([
-    // The clash first, then the files.
-    heard({ mate }, { canvas }),
-    // The files first, then the clash.
-    heard({ canvas }, { mate }),
-    // Nothing the canvas can bring back.
-    heard({ mate }, { canvas: { ...canvas, backable: false } }),
-    // The Mate alone.
+    // The Mate's word first, then what the canvas holds, and the other way round.
+    heard({ mate }, { back }),
+    heard({ back }, { mate }),
+    // Nothing the canvas can bring back; an older Mate that names no ids.
+    heard({ mate }, { back: { ...back, backable: false } }),
+    heard({ mate: { ...mate, ids: [] } }, { back }),
+    // The Mate alone; what the canvas saw deleted alone is the Mate's to tell.
     heard({ mate }),
-    // The canvas alone, nothing to bring back.
-    heard({ canvas: { ...canvas, backable: false } }),
-    // The canvas's line of another happening (a look taken) beside the Mate's of a deletion: both.
-    heard({ mate }, { canvas: look }),
+    heard({ back }),
+    // Another happening, a look of another thing set otherwise: both, one press.
+    heard({ mate }, { canvas: look("c:1:9") }),
+    heard({ mate }, { canvas: look("c:1:9") }, { back }),
+    // Her look of the very thing she then deleted: the Mate's line alone.
+    heard({ canvas: look("c:1:4") }, { mate }),
+    // The canvas alone.
+    heard({ canvas: look("c:1:9") }),
   ]).toEqual([
-    { say: null, offer: true },
-    { say: null, offer: true },
-    { say: mate, offer: false },
-    { say: mate, offer: false },
-    { say: canvas.line, offer: false },
-    { say: mate, offer: true },
+    [{ of: "mate", press: true }],
+    [{ of: "mate", press: true }],
+    [{ of: "mate", press: false }],
+    [{ of: "mate", press: false }],
+    [{ of: "mate", press: false }],
+    [],
+    [
+      { of: "mate", press: false },
+      { of: "canvas", press: true },
+    ],
+    [
+      { of: "mate", press: true },
+      { of: "canvas", press: false },
+    ],
+    [{ of: "mate", press: false }],
+    [{ of: "canvas", press: true }],
   ]);
 });
 

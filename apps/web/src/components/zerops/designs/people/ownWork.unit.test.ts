@@ -4,7 +4,7 @@ import { mateNamedFiles } from "@t3tools/client-runtime/data/fixtures";
 import { editOps } from "@t3tools/shared/design/editOps";
 import type { DesignText } from "@t3tools/shared/design/model";
 import { fileNow, fileOps, idsOf } from "@t3tools/shared/design/ops";
-import { readScreen } from "@t3tools/shared/design/tree";
+import { elementOrder, readScreen } from "@t3tools/shared/design/tree";
 
 import { createDesignSession } from "../designSession";
 import type { DesignSource } from "../source";
@@ -60,7 +60,13 @@ it("PPL-WORKTAKEN: What another's change took of what I made or set lately is to
     const before = page.text;
     step("mira.b", edit);
     const taken = work.changedBy(HOME, before, page, 2 * MINUTE);
-    return taken && [taken.met.map(({ label }) => label), taken.deleted, taken.broughtBack];
+    return (
+      taken && [
+        taken.met.map(({ label }) => label),
+        taken.deleted.map(({ label }) => label),
+        taken.broughtBack,
+      ]
+    );
   };
   const body = readScreen(PAGE).body;
   mine({
@@ -184,11 +190,13 @@ it("PPL-WORKNEWPAGE: What I bring with a new page is mine: somebody deleting a t
     { file: FILE, revision: "r2", text: after.text, ids: [...after.ids.values()] },
     2 * MINUTE,
   );
-  expect(told && [told.deleted, told.backable, told.mine.includes("Spring offer")]).toEqual([
-    ["Title"],
-    true,
-    true,
-  ]);
+  expect(
+    told && [
+      told.deleted.map(({ label }) => label),
+      told.backable,
+      told.mine.includes("Spring offer"),
+    ],
+  ).toEqual([["Title"], true, true]);
   // My own undo of the page takes it all away, and nothing of it is mine to be told of.
   const quiet = ownWork();
   quiet.stepped(FILE, { key: "juno.a:1", ops: made }, shown, MINUTE);
@@ -242,7 +250,13 @@ it("PPL-WORKTYPED: Words I typed into a line, its bold word among them, are mine
       { seat: "juno.b", clock: 2, file: HOME, ops: hers },
     ]).file!;
     const taken = work.changedBy(HOME, withMine.text, shown(after, 2), 2 * MINUTE);
-    return taken && [taken.deleted, taken.backable, taken.mine.includes("here, typed")];
+    return (
+      taken && [
+        taken.deleted.map(({ label }) => label),
+        taken.backable,
+        taken.mine.includes("here, typed"),
+      ]
+    );
   };
   const typing = () => {
     const work = ownWork();
@@ -360,7 +374,7 @@ it("PPL-WORKWHOSE: Only another person's or another Mate's change takes my work,
 });
 
 // witness: apps/web/src/components/zerops/designs/people/ownWork.ts | else if (op.op === "runs") typedNow.add(thingOf(op.id)); → else if (op.op === "runs") void typedNow;
-it("PPL-WORKTYPEDBACK: Ben types into a line, nothing saved yet, Ana deletes it: one line is said, the canvas's with its press, and pressing it puts the line back with his words; breaks: he reads the Mate's note with no press and his words are in no save", async () => {
+it("PPL-WORKTYPEDBACK: Ben types into a line, nothing saved yet, Ana deletes it: one line is said, the Mate's, with the canvas's press, and pressing it puts the line back with his words; breaks: he reads the Mate's note with no press and his words are in no save", async () => {
   const PAGE = `<title>Home</title>\n<body>\n  <p data-name="r1">Words <b>bold</b> here</p>\n  <p data-name="r2">Other</p>\n</body>\n`;
   const ids = [...idsOf(PAGE, "c0").values()];
   let mate: DesignText = { file: HOME, revision: "r0", text: PAGE, ids };
@@ -441,14 +455,21 @@ it("PPL-WORKTYPEDBACK: Ben types into a line, nothing saved yet, Ana deletes it:
   );
   const [taken] = store.getState().taken;
   expect(taken).toBeDefined();
-  const words = takenWords(taken!, () => "Home", "Ana");
-  // The Mate's note of the same, and the canvas's own: one line, with its press.
+  const words = takenWords(
+    { ...taken!, deleted: taken!.deleted.map(({ label }) => label) },
+    () => "Home",
+    "Ana",
+  );
+  // The Mate's note of it, naming the line by its id, and what the canvas holds: one line, with
+  // its press.
+  const id = held.ids.get(elementOrder(readScreen(mate.text)).indexOf(r1))!;
   expect(
     fileSaid({
-      mate: "Ana deleted “r1”, which you changed.",
-      canvas: { line: words.line, backable: taken!.backable, gone: taken!.deleted.length > 0 },
+      mate: { line: "Ana deleted “r1”, which you changed.", ids: [id] },
+      canvas: null,
+      back: { ids: taken!.deleted.map((one) => one.id), backable: taken!.backable },
     }),
-  ).toEqual({ say: null, offer: true });
+  ).toEqual([{ of: "mate", press: true }]);
   const { file, theirs, mine } = taken!;
   store.getState().offerBack({ ...words, change: { file, theirs, mine } });
   const offer = store.getState().offers.at(-1)!;

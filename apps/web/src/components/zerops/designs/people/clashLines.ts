@@ -109,7 +109,15 @@ const thingsWords = (met: ReadonlyArray<Met>, nameOf: (screen: string) => string
 
 /** What a person is told of their work in one file that somebody changed after them (`ownWork`). */
 export function takenWords(
-  { file, met, deleted, broughtBack }: Pick<WorkTaken, "file" | "met" | "deleted" | "broughtBack">,
+  {
+    file,
+    met,
+    deleted,
+    broughtBack,
+  }: Pick<WorkTaken, "file" | "met" | "broughtBack"> & {
+    /** The things deleted, by name: the Mate's word of them, with the canvas's press. */
+    readonly deleted: ReadonlyArray<string>;
+  },
   nameOf: (screen: string) => string,
   who: string,
   /** It was the person themself through another Mate: that Mate's name, null not known. */

@@ -42,6 +42,7 @@ import {
   useDesignSessionStore,
   followedPerson,
   followPersonId,
+  type BringBackOffer,
   type DesignSessionStore,
   type PlacedHand,
 } from "../designSession";
@@ -1014,28 +1015,92 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
     // waits a moment (the clash comes just before or after the files) and stands down for it.
     const clashedAt = new Map<string, number>();
     const waiting = new Map<string, ReturnType<typeof setTimeout>>();
+    /** The person's things the canvas saw deleted, per file: what the Mate's line's press brings back. */
+    const backs = new Map<
+      string,
+      {
+        readonly ids: ReadonlyArray<string>;
+        readonly backable: boolean;
+        readonly change: BringBackOffer["change"];
+      }
+    >();
+    /** The things a canvas offer on screen names, per file: the Mate's word of their deletion takes its place. */
+    const shown = new Map<string, ReadonlyArray<string>>();
+    /** The Mate's line of a file and how its press is worded. */
+    type MateLine = {
+      readonly line: string;
+      readonly words: Omit<BringBackOffer, "id" | "change" | "line">;
+    };
     /**
      * What is heard of a file's happening within a moment, the Mate's and the canvas's, said once
-     * as one line when the moment is over (`fileSaid`), the canvas's press with it where it has one.
+     * when the moment is over (`fileSaid`), the press with it where there is one.
      */
     const heard = new Map<
       string,
-      { said: FileHeard; offer: (() => void) | null; timer: ReturnType<typeof setTimeout> }
+      {
+        said: FileHeard;
+        mate: MateLine | null;
+        offer: (() => void) | null;
+        timer: ReturnType<typeof setTimeout>;
+      }
     >();
-    const hear = (file: string, now: Partial<FileHeard>, offer?: () => void) => {
+    /** Says a file's notes now, as `fileSaid` gives them. */
+    const tell = (
+      file: string,
+      said: FileHeard,
+      mate: MateLine | null,
+      offer: (() => void) | null,
+    ) => {
+      const lines: string[] = [];
+      const back = backs.get(file);
+      for (const note of fileSaid(said)) {
+        if (note.of === "canvas" && note.press && offer !== null) {
+          offer();
+          shown.set(file, said.canvas?.ids ?? []);
+        } else if (note.of === "canvas") lines.push(said.canvas!.line);
+        else if (note.press && back !== undefined && mate !== null)
+          store.getState().offerBack({ ...mate.words, line: mate.line, change: back.change });
+        else if (mate !== null) lines.push(mate.line);
+      }
+      // What brings back a thing the Mate told of goes with its telling.
+      if (mate !== null) backs.delete(file);
+      if (lines.length > 0) store.getState().say(lines.join("\n"));
+    };
+    const hear = (
+      file: string,
+      now: Partial<FileHeard>,
+      extra: { readonly mate?: MateLine; readonly offer?: () => void } = {},
+    ) => {
       const was = heard.get(file);
-      const said = heardOf(was?.said ?? null, now);
+      const back = backs.get(file);
+      const said = heardOf(was?.said ?? null, {
+        ...now,
+        ...(back === undefined ? {} : { back: { ids: back.ids, backable: back.backable } }),
+      });
+      const mate = extra.mate ?? was?.mate ?? null;
+      const offer = extra.offer ?? was?.offer ?? null;
+      // A canvas offer on screen of a thing the Mate says was deleted gives way to the Mate's line
+      // at once, in the same place.
+      const gone = now.mate?.ids ?? [];
+      const onScreen = store.getState().offers.find((one) => one.change.file === file);
+      if (
+        was === undefined &&
+        onScreen !== undefined &&
+        shown.get(file)?.some((id) => gone.includes(id)) === true
+      ) {
+        shown.delete(file);
+        store.getState().answerOffer(onScreen.id, false);
+        tell(file, said, mate, null);
+        return;
+      }
       const timer =
         was?.timer ??
         setTimeout(() => {
           const one = heard.get(file);
           heard.delete(file);
-          if (one === undefined) return;
-          const { say, offer: offered } = fileSaid(one.said);
-          if (offered) one.offer?.();
-          if (say !== null) store.getState().say(say);
+          if (one !== undefined) tell(file, one.said, one.mate, one.offer);
         }, CLASH_WINDOW_MS);
-      heard.set(file, { said, offer: offer ?? was?.offer ?? null, timer });
+      heard.set(file, { said, mate, offer, timer });
     };
     let was = store.getState();
     const unsubscribe = store.subscribe((state) => {
@@ -1055,14 +1120,17 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
         // line of it, which can bring it back (`fileSaid`); the rest is said as it comes.
         const { went, rest } = wentApart(list, state.personId);
         for (const file of new Set(went.map((clash) => clash.file))) {
-          const [line] = clashWords(
-            went.filter((clash) => clash.file === file),
+          const here = went.filter((clash) => clash.file === file);
+          const [line] = clashWords(here, state.screenName, state.personId, [], mates).news;
+          if (line === undefined) continue;
+          // Its press, where the canvas holds what went to bring back: worded as a deletion's.
+          const { line: _line, ...words } = takenWords(
+            { file, met: [], deleted: here.map((clash) => clash.label), broughtBack: [] },
             state.screenName,
-            state.personId,
-            [],
-            mates,
-          ).news;
-          if (line !== undefined) hear(file, { mate: line });
+            names(here.flatMap((clash) => clash.who)),
+          );
+          const ids = here.flatMap((clash) => (clash.id === undefined ? [] : [clash.id]));
+          hear(file, { mate: { line, ids } }, { mate: { line, words } });
         }
         for (const { file, kind } of rest) {
           // A clash of both changing a file is its one line; the words check stands down for it.
@@ -1102,15 +1170,33 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
             ? null
             : { mate: me.mate === undefined ? null : (room?.mateOf(me.mate)?.name ?? null) };
         if (performance.now() - (clashedAt.get(file) ?? -Infinity) < CLASH_WINDOW_MS) continue;
-        const now = store.getState();
-        const text = now.files.get(file)?.text;
-        const words = takenWords({ file, met, deleted, broughtBack }, now.screenName, by, self);
         // A press only where it still brings back what the sentence names, the page lacking it.
-        const stands = text === undefined ? change.theirs === "" : asideStands(change, text);
+        const text = store.getState().files.get(file)?.text;
+        const stands =
+          backable && (text === undefined ? change.theirs === "" : asideStands(change, text));
+        // What of theirs went is the Mate's to tell; the canvas keeps what brings it back.
+        if (deleted.length > 0)
+          backs.set(file, { ids: deleted.map(({ id }) => id), backable: stands, change });
+        if (met.length === 0 && broughtBack.length === 0) {
+          if (heard.has(file)) hear(file, {});
+          continue;
+        }
+        const words = takenWords(
+          { file, met, deleted: [], broughtBack },
+          state.screenName,
+          by,
+          self,
+        );
         hear(
           file,
-          { canvas: { line: words.line, backable: backable && stands, gone: deleted.length > 0 } },
-          () => store.getState().offerBack({ ...words, change }),
+          {
+            canvas: {
+              line: words.line,
+              ids: met.flatMap((one) => (one.id === undefined ? [] : [one.id])),
+              backable: stands,
+            },
+          },
+          { offer: () => store.getState().offerBack({ ...words, change }) },
         );
       }
       if (state.files === before.files && state.ownTexts === before.ownTexts) return;
