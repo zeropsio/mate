@@ -957,7 +957,7 @@ describe("structure decided by the order", () => {
     expect(ids.filter((id) => id.startsWith("s:juno:"))).toEqual(["s:juno:1:0", "s:juno:3:0"]);
   });
 
-  // witness: packages/shared/src/design/ops.ts | const one = named.has(id) || (!cameLater(id) && seen.has(id)) ? undefined : elOf(doc, id); → const one = named.has(id) || true ? undefined : elOf(doc, id);
+  // witness: packages/shared/src/design/ops.ts | const one = named.has(id) ? undefined : elOf(doc, id); → const one = named.has(id) || true ? undefined : elOf(doc, id);
   it("DSG-OPS-WORDSTHENIN: Words set on an element keep an inline element moved into it later; breaks: Ana types a heading, drags a bold word into it, and the word is gone", () => {
     const base = project(page("<p>Hello</p>", "<b>bold</b>"));
     const [words, bold] = [...base.ids.values()];
@@ -994,7 +994,7 @@ describe("structure decided by the order", () => {
     expect(now).toMatch(/<p>Hi\s*<\/p>\s*<b>brave<\/b>/u);
   });
 
-  // witness: packages/shared/src/design/ops.ts | const one = named.has(id) || (!cameLater(id) && seen.has(id)) ? undefined : elOf(doc, id); → const one = named.has(id) || true ? undefined : elOf(doc, id);
+  // witness: packages/shared/src/design/ops.ts | const one = named.has(id) ? undefined : elOf(doc, id); → const one = named.has(id) || true ? undefined : elOf(doc, id);
   it("DSG-OPS-WORDSTHENBLOCK: Words set on an element, then a block drawn into it, both stand; breaks: Ana types a card's words, draws a box into the card, and her words are gone", () => {
     const base = project(page("<div>Hello</div>"));
     const [card] = [...base.ids.values()];
@@ -1662,7 +1662,7 @@ describe("structure decided by the order", () => {
     });
   });
 
-  // witness: packages/shared/src/design/ops.ts | const one = named.has(id) || (!cameLater(id) && seen.has(id)) ? undefined : elOf(doc, id); → const one = named.has(id) || !cameLater(id) ? undefined : elOf(doc, id);
+  // witness: packages/shared/src/design/ops.ts | const one = named.has(id) ? undefined : elOf(doc, id); → const one = named.has(id) || true ? undefined : elOf(doc, id);
   it("DSG-OPS-WORDSUNSEEN: Ana drags a box into a heading while Ben, not yet seeing it there, types new words into it: his words and her box both stand, in either order, and his undo brings his old words back with her box left alone; breaks: Ben's words vanish for everybody and he is told they could not be put in place", () => {
     const base = project(page("<h1>Hello</h1>", '<div class="box">Box</div>'));
     const [h1, box] = [...base.ids.values()];
@@ -2545,4 +2545,81 @@ it("DSG-OPS-LOOSECROSS: Words beside a box's child that become its own words whe
     expect(ops.unsaid).toBeUndefined();
     expect(pageNow(FILE, start, [step("juno", 1, ...ops)]).text).toBe(box(b));
   }
+});
+
+// witness: packages/shared/src/design/ops.ts |       const one = named.has(id) ? undefined : elOf(doc, id); →       const one = named.has(id) || id !== "" ? undefined : elOf(doc, id);
+it("DSG-OPS-WORDSKEEPTHINGS: Words never take an element out of their line: Ana groups the link in a span, Ben types the line naming the span, Ana takes the group back, and the link stands; two people who each put the line's elements in another order keep all three; breaks: the link is gone for everybody, though nobody deleted it", () => {
+  const start = project(page("<p>Start <b>bold</b> mid and <a>link</a> end</p>"));
+  const [line, bold, link, span] = ["c:p0:0", "c:p0:1", "c:p0:2", "s:juno:2:0"];
+  const at = { chars: 6, spaceBefore: true, spaceAfter: true };
+  const grouped = (end: string) => [
+    "Start ",
+    { node: bold, runs: ["bold"] },
+    " mid and ",
+    { node: span, runs: [{ node: link, runs: ["link"] }] },
+    end,
+  ];
+  // Seed 337: Ana (juno) groups, Ben (mira) types, Ana takes the group back.
+  const steps = [
+    step(
+      "juno",
+      2,
+      { op: "insert", id: span, html: "<span></span>", parent: line, after: bold, among: at },
+      {
+        op: "move",
+        id: link,
+        parent: span,
+        after: null,
+        from: { parent: line, after: bold, among: at },
+      },
+    ),
+    step("mira", 3, { op: "runs", id: line, to: grouped(" endb"), from: grouped(" end") }),
+    step("juno", 5, { op: "undo", of: { seat: "juno", clock: 2 } }),
+  ];
+  expect(pageNow(FILE, start, steps).text).toContain("<a>link</a>");
+  // Seed 1201: Ben puts the link first and the bold last, Ana, unseen, the link before the bold's
+  // neighbour.
+  const three = project(page("<p>Start <b>bold</b> mid <i>world</i> and <a>link</a> end</p>"));
+  const [b, i, a] = ["c:p0:1", "c:p0:2", "c:p0:3"];
+  const was = [
+    "Start ",
+    { node: b, runs: ["bold"] },
+    " mid ",
+    { node: i, runs: ["world"] },
+    " and ",
+    { node: a, runs: ["link"] },
+    " end",
+  ];
+  const both = [
+    step("mira", 4, {
+      op: "runs",
+      id: "c:p0:0",
+      to: [
+        "Start ",
+        { node: a, runs: ["link"] },
+        " wb1 ",
+        { node: i, runs: ["world"] },
+        " and ",
+        { node: b, runs: ["bold"] },
+        " end",
+      ],
+      from: was,
+    }),
+    step("juno", 5, {
+      op: "runs",
+      id: "c:p0:0",
+      to: [
+        "Start ",
+        { node: b, runs: ["bold"] },
+        " mid ",
+        { node: a, runs: ["link"] },
+        " and ",
+        { node: i, runs: ["world"] },
+        " wa2",
+      ],
+      from: was,
+    }),
+  ];
+  const text = pageNow(FILE, three, both).text;
+  for (const one of ["<b>bold</b>", "<i>world</i>", "<a>link</a>"]) expect(text).toContain(one);
 });
