@@ -8,7 +8,8 @@
  * order given (the change's card orders them, `changeCardLinks`). A service with no
  * public listener is a tile with its state and no press where the copy runs it, and nothing where
  * a main's preview runs it only beside. A press reads the service's name; a page other than its usual one,
- * "name · label"; with no name, the part's logical name (`partName`). Two offers that would read
+ * "name · label"; a run whose pages nobody reports (a Preview's) is called as its service's other
+ * runs call it (`PlacedService.known`); with no name, the part's logical name (`partName`). Two offers that would read
  * the same gain the smallest distinction: the path, else the part, else the run.
  *
  * The opened revision's Try (design §5) leads: each item a page of its service, or a literal path
@@ -37,6 +38,8 @@ export interface PlacedService {
   readonly beside?: boolean | undefined;
   /** Its entry in the file at the tree it serves; none: not reported. */
   readonly pages?: ServicePages | undefined;
+  /** The name another run of the same service reports, for a run whose own pages are not. */
+  readonly known?: string | undefined;
   /** It has a public HTTP listener: only then is an undescribed service offered a press. */
   readonly http: boolean;
   /** The origin its listener is reached at now; none: nothing reaches it yet. */
@@ -76,7 +79,7 @@ type Candidate = Omit<LinkOffer, "url"> & { readonly origin?: string | undefined
 
 /** A service's own offers: its usual page, else each page a person opens, else its state. */
 function serviceOffers(service: PlacedService): ReadonlyArray<Candidate> {
-  const part = partName(service.part);
+  const part = service.known ?? partName(service.part);
   const base = { service: service.key, changed: service.changed, origin: service.origin };
   const state = (name: string): Candidate => ({
     ...base,
@@ -115,7 +118,7 @@ function serviceOffers(service: PlacedService): ReadonlyArray<Candidate> {
 const serviceName = (service: PlacedService): string =>
   service.pages !== undefined && "pages" in service.pages && service.pages.name !== undefined
     ? service.pages.name
-    : partName(service.part);
+    : (service.known ?? partName(service.part));
 
 /** The opened revision's Try, in its order: each item on the service it names, where that runs. */
 function tryOffers(

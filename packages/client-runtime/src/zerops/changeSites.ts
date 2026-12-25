@@ -646,6 +646,10 @@ function buildTiles(
   });
 }
 
+/** What a run's own pages call its service. */
+const reportedName = (run: HqRun): string | undefined =>
+  run.pages !== undefined && "pages" in run.pages ? run.pages.name : undefined;
+
 /** A run a change's card draws a tile of: whether the change changed it, or it stands beside its copy. */
 interface CardService {
   readonly run: HqRun;
@@ -663,8 +667,21 @@ function offerSeats(
   tries: ReadonlyArray<HqTryItem>,
   standingOf: (run: HqRun) => RunStanding,
   awaitsAddress: AwaitsAddress,
+  /** Its Mate's runs report: what a Preview's service is called, where its own run says no pages. */
+  runs: ReadonlyArray<HqRun> | undefined,
 ): ReadonlyArray<Seat> {
   const place = { groupId: appId, mateProjectId };
+  // A dev copy of the change says its newest name, main's preview the one that is merged.
+  const named = (run: HqRun): string | undefined => {
+    const alike = (runs ?? []).filter(
+      (each) =>
+        each.repo === run.repo && each.part === run.part && reportedName(each) !== undefined,
+    );
+    const said =
+      alike.find((each) => each.slot === "dev" && each.change === number) ??
+      alike.find((each) => each.slot === "main");
+    return said === undefined ? undefined : reportedName(said);
+  };
   const byKey = new Map(services.map((service) => [service.run.host, service]));
   const offers = linkOffers(
     services.map(({ run, changed, beside }) => ({
@@ -676,6 +693,7 @@ function offerSeats(
       changed,
       beside,
       pages: run.pages,
+      known: named(run),
       http: run.address !== undefined || (run.listeners?.length ?? 0) > 0,
       origin: run.address,
     })),
@@ -756,6 +774,7 @@ export function changeCardLinks(
       tries,
       (run) => (run.slot === "main" ? runStanding(run) : copyRunStanding(run)),
       awaitsAddress,
+      runs,
     );
     // A Preview keeps a tile for each part its build names (`buildParts`) that its Mate's runs
     // report holds no run of, quiet, with nothing to open: the row never drops a part it built.
@@ -854,6 +873,7 @@ export function mergedCardLinks(
         tries,
         standingOf,
         awaitsAddress,
+        runs,
       ),
       order,
       // A settled change's copy is nobody's to start.

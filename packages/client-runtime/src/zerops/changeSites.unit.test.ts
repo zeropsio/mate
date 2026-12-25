@@ -1213,6 +1213,31 @@ it("ZV-TRYBYREVISION: A change's card opens first, of a part, the Try of the rev
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/changeSites.ts | known: named(run) → known: undefined
+it("ZV-ONENAME: A change's Preview calls a service as its Draft's copy called it, and once that copy is gone as its Mate's main does; breaks: the page a person tried as Shop is app the moment they accept it", () => {
+  const pagesOf = (name: string) =>
+    ({
+      pages: { state: "described", name, pages: [{ key: "home", purpose: "app", path: "/" }] },
+      pagesAt: { commit: "a".repeat(40) },
+    }) as const;
+  const preview = (all: ReadonlyArray<HqRun>) => {
+    const links = changeCardLinks(
+      { ...change, state: "open", open: offering("preview") },
+      all,
+      NO_ADDRESS_COMING,
+      NO_ORDER,
+    );
+    return links.kind === "none" ? [] : links.parts.map((part) => part.name);
+  };
+  const said = runs.map((run) =>
+    run.part !== "webstage" || run.slot === "preview"
+      ? run
+      : { ...run, ...pagesOf(run.slot === "dev" ? "Shop" : "Store") },
+  );
+  expect(preview(said)).toEqual(["api", "Shop"]);
+  expect(preview(said.filter((run) => run.slot !== "dev"))).toEqual(["api", "Store"]);
+});
+
 // witness: packages/client-runtime/src/zerops/changeSites.ts | return run.state === "asleep" && run.address === undefined → return run.state === "asleep" && run.address === ""
 it("ZV-STOPPED: A Draft's dev copy part asleep with no address to open reads Stopped and offers its change's wake as its start, whether its processes or its pool were stopped; running it reads Running with no start, and a copy asleep with an address keeps Asleep, opening it wakes it; breaks: a worker-only Draft whose worker stopped reads Asleep with nothing to press, or a web copy asleep asks for a press its opening already makes", () => {
   const dev = (state: HqRun["state"], address?: string) =>
