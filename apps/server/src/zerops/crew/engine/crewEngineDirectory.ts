@@ -43,6 +43,7 @@ import type {
 } from "../crewSeams.ts";
 import type { CrewInput, CrewToolCall } from "./command.ts";
 import type { CrewAccepted } from "./CrewOwner.ts";
+import { crewPieceText, crewPlanText } from "./crewPlanText.ts";
 import {
   appAddressOf,
   appToOpen,
@@ -52,7 +53,6 @@ import {
   openTaskOf,
   reviewedWorkOf,
   seatOf,
-  tasksInOrder,
   type CrewState,
   type MemberRecord,
 } from "./state.ts";
@@ -301,44 +301,14 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
       ).pipe(Effect.orElseSucceed(() => undefined));
     });
 
-  const plan = Effect.gen(function* () {
-    const state = yield* inputs.state;
-    const applied = state.applied;
-    if (applied === null) return error("No crew is applied.");
-    const roster = membersInOrder(state).map((member) => {
-      const open = openTaskOf(state, member.handle);
-      return (
-        `- @${member.handle} (${member.displayName}), ${member.kind}` +
-        `${member.host === null ? "" : ` on ${member.host}`}` +
-        `${member.jobFirstLine === "" ? "" : ` — ${member.jobFirstLine}`}` +
-        `${open === undefined ? "" : ` — on piece ${open.number} “${open.title}”`}`
-      );
+  const plan = (piece: number | undefined) =>
+    Effect.gen(function* () {
+      const state = yield* inputs.state;
+      if (state.applied === null) return error("No crew is applied.");
+      if (piece === undefined) return text(crewPlanText(state, state.applied));
+      const whole = crewPieceText(state, piece);
+      return whole === undefined ? error(`The crew has no piece ${piece}.`) : text(whole);
     });
-    // A person's message answered is no piece of the plan: the lead never plans it again.
-    const pieces = tasksInOrder(state)
-      .filter(
-        (task) =>
-          task.state !== "discarded" && (task.source !== "message" || isOpenTask(task.state)),
-      )
-      .map((task) => {
-        const done = task.card.doneWhen.trim();
-        const after = task.dependsOn
-          .map((id) => `piece ${state.tasks[id]?.number ?? "?"}`)
-          .join(", ");
-        return `- Piece ${task.number} “${task.title}” — @${task.owner} — ${task.state}${after === "" ? "" : ` — after ${after}`}${done === "" ? "" : ` — done when: ${done}`}`;
-      });
-    return text(
-      [
-        `Crew ${applied.definition.name} — brief v${applied.briefVersion}: ${applied.definition.brief.title}`,
-        "",
-        "Crewmates:",
-        ...roster,
-        "",
-        "The crew's plan:",
-        ...(pieces.length === 0 ? ["- no pieces yet"] : pieces),
-      ].join("\n"),
-    );
-  });
 
   const toolHost: CrewToolHost["Service"] = {
     report: (member, input) =>
@@ -354,7 +324,7 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
         }
         return yield* tool(member, { tool: "report", input });
       }),
-    plan: () => plan,
+    plan: (_member, input) => plan(input.piece),
     diff: (member, input) =>
       Effect.gen(function* () {
         const state = yield* inputs.state;

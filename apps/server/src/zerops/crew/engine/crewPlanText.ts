@@ -1,0 +1,109 @@
+/**
+ * The crew's plan as `crew_plan` answers it. A crewmate decides from the pieces that are not
+ * finished, so each of those stands in full; a finished one is a count and, for the latest, a title,
+ * so the answer does not grow with the crew's days. `crewPieceText` answers one piece whole.
+ *
+ * @module crew/engine/crewPlanText
+ */
+import { CREW_FINISHED_TASK_STATES } from "@t3tools/contracts";
+
+import {
+  isOpenTask,
+  membersInOrder,
+  openTaskOf,
+  tasksInOrder,
+  type CrewState,
+  type TaskRecord,
+} from "./state.ts";
+
+/** How many of the latest finished pieces the plan names. */
+const LATEST_FINISHED = 10;
+
+const pieceLine = (state: CrewState, task: TaskRecord): string => {
+  const after = task.dependsOn.map((id) => `piece ${state.tasks[id]?.number ?? "?"}`).join(", ");
+  return `Piece ${task.number} “${task.title}” — @${task.owner} — ${task.state}${after === "" ? "" : ` — after ${after}`}`;
+};
+
+const finishedLines = (finished: ReadonlyArray<TaskRecord>): ReadonlyArray<string> => {
+  if (finished.length === 0) return [];
+  const latest = finished
+    .toSorted((a, b) => b.updatedAt - a.updatedAt || b.number - a.number)
+    .slice(0, LATEST_FINISHED);
+  return [
+    "",
+    `Finished: ${finished.length}${finished.length > latest.length ? `, the latest ${latest.length} here` : ""}. crew_plan with piece set to a number answers that piece whole, finished or not.`,
+    ...latest.map(
+      (task) => `- Piece ${task.number} “${task.title}” — @${task.owner} — ${task.state}`,
+    ),
+  ];
+};
+
+export const crewPlanText = (
+  state: CrewState,
+  applied: NonNullable<CrewState["applied"]>,
+): string => {
+  const roster = membersInOrder(state).map((member) => {
+    const open = openTaskOf(state, member.handle);
+    return (
+      `- @${member.handle} (${member.displayName}), ${member.kind}` +
+      `${member.host === null ? "" : ` on ${member.host}`}` +
+      `${member.jobFirstLine === "" ? "" : ` — ${member.jobFirstLine}`}` +
+      `${open === undefined ? "" : ` — on piece ${open.number} “${open.title}”`}`
+    );
+  });
+  // A person's message answered is no piece of the plan: the lead never plans it again.
+  const planned = tasksInOrder(state).filter(
+    (task) => task.state !== "discarded" && (task.source !== "message" || isOpenTask(task.state)),
+  );
+  const ahead = planned
+    .filter((task) => !CREW_FINISHED_TASK_STATES.has(task.state))
+    .map((task) => {
+      const done = task.card.doneWhen.trim();
+      return `- ${pieceLine(state, task)}${done === "" ? "" : ` — done when: ${done}`}`;
+    });
+  return [
+    `Crew ${applied.definition.name} — brief v${applied.briefVersion}: ${applied.definition.brief.title}`,
+    "",
+    "Crewmates:",
+    ...roster,
+    "",
+    "Pieces not finished:",
+    ...(ahead.length === 0 ? ["- none"] : ahead),
+    ...finishedLines(planned.filter((task) => CREW_FINISHED_TASK_STATES.has(task.state))),
+  ].join("\n");
+};
+
+/** Piece `number` whole: its card, its report, what its review said and its landing; none unknown. */
+export const crewPieceText = (state: CrewState, number: number): string | undefined => {
+  const task = tasksInOrder(state).find((each) => each.number === number);
+  if (task === undefined) return undefined;
+  const reviewed = task.reviews === undefined ? undefined : state.tasks[task.reviews];
+  const part = (title: string, body: string | null | undefined): ReadonlyArray<string> =>
+    body == null || body.trim() === "" ? [] : ["", `${title}:`, body.trim()];
+  return [
+    pieceLine(state, task),
+    ...(reviewed === undefined ? [] : [`Reviews piece ${reviewed.number} “${reviewed.title}”`]),
+    ...(task.landedCommit === null ? [] : [`Landed as ${task.landedCommit}`]),
+    ...part("Brief", task.card.brief),
+    ...part("Done when", task.card.doneWhen),
+    ...part("Note", task.card.note),
+    ...(task.report === null
+      ? []
+      : [
+          ...part(`Report (${task.report.status})`, task.report.summary),
+          ...part("Question", task.report.question),
+        ]),
+    ...(task.answered === undefined
+      ? []
+      : part("Answered", `${task.answered.question}\n${task.answered.answer}`)),
+    ...(task.verdict === undefined
+      ? []
+      : part(`Its verdict (${task.verdict.verdict})`, task.verdict.note)),
+    ...(task.review === null
+      ? []
+      : part(
+          `Review (${task.review.verdict}, ${task.review.by === null ? "the person" : `@${task.review.by}`})`,
+          task.review.note,
+        )),
+  ].join("\n");
+};

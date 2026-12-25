@@ -165,12 +165,20 @@ const reportTool = <A extends typeof ReportInput.Type>(
       : host.report(member, report),
 });
 
-const plan: CrewToolDefinition<object> = {
+const PlanInput = Schema.Struct({
+  piece: Schema.optionalKey(
+    Schema.Int.annotate({
+      description:
+        "A piece's number: answers that piece alone, whole, with its brief, report and review. Leave it out for the plan.",
+    }),
+  ),
+});
+const plan: CrewToolDefinition<typeof PlanInput.Type> = {
   name: "crew_plan",
   description:
-    "The crew and its plan: who is on the crew, what each crewmate works on, and every piece of the plan with its number, owner, state and Done when. Read it before you propose, review, or name another crewmate.",
-  input: Schema.Struct({}),
-  run: (host, member) => host.plan(member),
+    "The crew and its plan: who is on the crew, what each crewmate works on, every piece not finished with its number, owner, state and Done when, and how many are finished with the latest by title. With piece, that one piece whole. Read it before you propose, review, or name another crewmate.",
+  input: PlanInput,
+  run: (host, member, input) => host.plan(member, input),
 };
 
 const DiffInput = Schema.Struct({

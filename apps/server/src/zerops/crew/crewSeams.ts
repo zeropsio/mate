@@ -131,8 +131,11 @@ export class CrewToolHost extends Context.Service<
       member: CrewThreadMember,
       input: CrewReportInput,
     ) => Effect.Effect<CrewToolText>;
-    /** The roster and the crew's plan (PRD Δ7: the roster is read here, never from the prompt). */
-    readonly plan: (member: CrewThreadMember) => Effect.Effect<CrewToolText>;
+    /** The roster and the crew's plan (PRD Δ7: the roster is read here, never from the prompt), or `piece` whole. */
+    readonly plan: (
+      member: CrewThreadMember,
+      input: { readonly piece?: number },
+    ) => Effect.Effect<CrewToolText>;
     /** A crewmate's changes against the integration HEAD; `handle` absent = the caller's own. */
     readonly diff: (
       member: CrewThreadMember,

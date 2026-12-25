@@ -2075,7 +2075,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
 
     const toolHost: CrewToolHost["Service"] = {
       report: (member, input) => frontOfMember(member)?.toolHost.report(member, input) ?? gone,
-      plan: (member) => frontOfMember(member)?.toolHost.plan(member) ?? gone,
+      plan: (member, input) => frontOfMember(member)?.toolHost.plan(member, input) ?? gone,
       diff: (member, input) => frontOfMember(member)?.toolHost.diff(member, input) ?? gone,
       openApp: (member, input) => frontOfMember(member)?.toolHost.openApp(member, input) ?? gone,
       showOnDev: (member, input) =>
