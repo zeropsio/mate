@@ -1941,6 +1941,8 @@ export function createDesignSession(
       return { ...view, x: view.x - dx * view.zoom, y: view.y - dy * view.zoom };
     };
 
+    /** The element a field writes in, by its id, while somebody else's deletion keeps it away. */
+    let typedAway: { readonly typing: number; readonly id: string } | null = null;
     /** Shows the files; screens, places and the selection follow. */
     /**
      * The words being typed stay with their element, never with its number, which the next one
@@ -1952,11 +1954,29 @@ export function createDesignSession(
     ): Pick<DesignSessionState, "editingText" | "boxes"> => {
       const { editingText, boxes, files: before } = get();
       const stays = { editingText, boxes };
-      if (editingText === null || editingText.gone) return stays;
+      if (editingText === null || editingText.gone === "mine") return stays;
       const was = before.get(editingText.screen)?.text;
       const now = files.get(editingText.screen)?.text;
       if (was === now || was === undefined) return stays;
       const [own, inner] = editingText.node.split("/");
+      const named = (node: NodeId) => (inner === undefined ? node : `${node}/${inner}`);
+      if (editingText.gone === "theirs") {
+        // Brought back while the field is still open (the deletion taken back): written in again,
+        // found by its id alone.
+        const page = files.get(editingText.screen);
+        const order = page === undefined ? [] : elementOrder(treeOf(page.text));
+        const back =
+          typedAway?.typing === editingText.id && page?.ids?.length === order.length
+            ? order[page.ids.indexOf(typedAway.id)]
+            : undefined;
+        if (back === undefined) return stays;
+        typedAway = null;
+        const { id, screen, at } = editingText;
+        return {
+          editingText: { id, screen, node: named(back), ...(at === undefined ? {} : { at }) },
+          boxes,
+        };
+      }
       // By the element's ids: a line deleted is gone, never the next one alike (`followAcross`).
       const followed =
         now === undefined
@@ -1966,9 +1986,14 @@ export function createDesignSession(
               { tree: treeOf(now), ids: files.get(editingText.screen)?.ids },
               [own!],
             ).get(own!);
-      if (followed === undefined)
+      if (followed === undefined) {
+        const ids = before.get(editingText.screen)?.ids;
+        const order = elementOrder(treeOf(was));
+        const id = ids?.length === order.length ? ids[order.indexOf(own!)] : undefined;
+        typedAway = byMe || id === undefined ? null : { typing: editingText.id, id };
         return { editingText: { ...editingText, gone: byMe ? "mine" : "theirs" }, boxes };
-      const node = inner === undefined ? followed : `${followed}/${inner}`;
+      }
+      const node = named(followed);
       if (node === editingText.node) return stays;
       const { [editingText.node]: box, ...rest } = boxes.get(editingText.screen) ?? {};
       return {

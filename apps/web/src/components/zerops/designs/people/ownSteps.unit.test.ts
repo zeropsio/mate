@@ -848,6 +848,47 @@ it("PPL-TYPINGBYIDS: Ana writes in the second of three equal lines and Ben delet
   expect(ana.getState().editingText?.gone).toBe("theirs");
 });
 
+// witness: apps/web/src/components/zerops/designs/designSession.ts |       if (editingText === null || editingText.gone === "mine") return stays; →       if (editingText === null || editingText.gone) return stays;
+it("PPL-TYPINGBACK: Ana writes in a box that Ben groups with another and then deletes, and Ben takes his deletion back while her field is still open: while the box is away her field writes in nothing, and once it is back her field is on her box again, never on another element; breaks: her field stays on a box that is gone for good and the words she types on after his undo never stand in it", async () => {
+  const BOXES = `<title>Home</title>\n<body class="relative">\n  <h2>h2</h2>\n  <div data-name="k81" class="absolute left-6 top-6 size-10">k81</div>\n  <div data-name="k142" class="absolute left-40 top-6 size-10">k142</div>\n</body>\n`;
+  const mates = designMates({ [HOME]: BOXES }, ["juno", "mira"], {
+    later: (then) => void Promise.resolve().then(then),
+    lateMs: () => 1,
+    twice: () => false,
+  });
+  const juno = mates.get("juno")!;
+  const ana = canvas(juno).store;
+  const ben = canvas(mates.get("mira")!).store;
+  const named = (store: DesignSessionStore, name: string) =>
+    [...readScreen(textOf(store)).nodes.values()].find(
+      (one) => one.attributes.get("data-name") === name,
+    )?.id;
+  // The Mates here answer and pass steps on in the next turns: what they do has come after these.
+  const settled = async () => {
+    for (let turn = 0; turn < 400; turn += 1) await Promise.resolve();
+  };
+  ana.getState().setEditingText({ screen: HOME, node: named(ana, "k142")! });
+  ben.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [{ kind: "wrap", nodes: [named(ben, "k81")!, named(ben, "k142")!], style: {} }],
+    },
+  });
+  await settled();
+  expect(ana.getState().editingText?.node).toBe(named(ana, "k142"));
+  ben.getState().changeDesign({
+    screen: { file: HOME, edits: [{ kind: "remove", nodes: [named(ben, "k142")!] }] },
+  });
+  await settled();
+  expect(named(ana, "k142")).toBeUndefined();
+  expect(ana.getState().editingText?.gone).toBe("theirs");
+  ben.getState().undoChange();
+  await settled();
+  expect(named(ana, "k142")).toBeDefined();
+  expect(ana.getState().editingText?.gone).toBeUndefined();
+  expect(ana.getState().editingText?.node).toBe(named(ana, "k142"));
+});
+
 // witness: apps/web/src/components/zerops/designs/designSession.ts | return { files }; → say("What you changed was deleted meanwhile, so your change was not kept."); return { files };
 it("PPL-LOSTBYMATE: Ben draws into a box while Ana's deletion of it reaches his Mate, his drawing on its way: his canvas says nothing of a loss of its own, only what his Mate says is lost is told; breaks: he is told his change was not kept though his Mate keeps it", async () => {
   const BOXES = `<title>Home</title>\n<body class="relative">\n  <div data-name="k1" class="absolute left-6 top-6 size-40"></div>\n</body>\n`;
