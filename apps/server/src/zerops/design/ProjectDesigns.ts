@@ -2978,26 +2978,35 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     owe({ look: true });
   };
 
-  /**
-   * Every design's unsaved steps of this Mate's own, told once more as a link relays again: what
-   * was told while no link did, or into one that closed before it delivered, the others otherwise
-   * learn only at the save. A Mate that heard one knows it by its stamp.
-   */
-  const tellUnsaved = Effect.gen(function* () {
-    for (const [name, record] of recorded) {
-      if (record.mine.length === 0) continue;
+  /** One design's unsaved steps of this Mate's own, told once more; its record read from disk where this start has not yet. */
+  const tellUnsavedOf = (name: string) =>
+    Effect.gen(function* () {
+      const record = yield* disk.lockOf(folderOf(name)).withPermits(1)(recordOf(name));
+      if (record.mine.length === 0) return;
       const see = new Map<string, IdText>();
       for (const file of new Set(record.mine.map(({ step }) => step.file))) {
         const it = yield* idTextOf(file, record.folder[file]);
         if (it !== null) see.set(file, it);
       }
       yield* tellSteps(name, record.mine, see);
-    }
+    });
+  /**
+   * Every design's unsaved steps of this Mate's own, told once more as a link relays again: what
+   * was told while no link did, or into one that closed before it delivered, or before a stop,
+   * the others otherwise learn only at the save. Right after a start no design has settled yet:
+   * each one in the folder is read. A Mate that heard one knows it by its stamp.
+   */
+  const tellUnsaved = Effect.gen(function* () {
+    const here = (yield* fs.exists(designs)) ? yield* fs.readDirectory(designs) : [];
+    for (const name of new Set([...here.filter(isDesignName), ...recorded.keys()]))
+      yield* tellUnsavedOf(name);
   }).pipe(
     Effect.catchCause((cause) =>
       Effect.logWarning("Unsaved steps were not told again over a new link", { cause }),
     ),
   );
+  /** By another Mate and design, the run its last frame came from. */
+  const runsOf = new Map<string, string>();
   /** By design, this Mate's own steps already told once more by `tellAgain`. */
   const toldAgain = new Map<string, ReadonlySet<string>>();
   /**
@@ -3183,6 +3192,21 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     Effect.gen(function* () {
       const { design: name } = change;
       const sender = [change.mate, change.run, name].join("\n");
+      // Another Mate started again: what it was told of this design before may be gone with its
+      // run, so this Mate's own unsaved steps of it are told once more (one of them may need what
+      // that Mate holds unsaved, and only hearing it makes that Mate save it).
+      const peer = `${change.mate}\n${name}`;
+      const run = runsOf.get(peer);
+      runsOf.set(peer, change.run);
+      if (run !== undefined && run !== change.run)
+        yield* tellUnsavedOf(name).pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning("Unsaved steps were not told again to a Mate started again", {
+              design: name,
+              cause,
+            }),
+          ),
+        );
       // A frame with steps is known by their stamps whatever its seq (a step heard before is known
       // once below): told again after its first frame was lost, it is taken.
       if (
