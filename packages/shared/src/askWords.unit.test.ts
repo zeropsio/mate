@@ -21,6 +21,10 @@ it("SH-ASKWORDS: What a Mate asks reads as a question of its own kind, never as 
       "Can you add Stripe key to the vault?",
     ],
     [
+      { kind: "vault", key: "MAIL_USER", label: "Your Gmail address", reason },
+      "Can you add your Gmail address to the vault?",
+    ],
+    [
       { kind: "secret", key: "STRIPE_KEY", reason, environment: { name: "Stage" } },
       "Can you add STRIPE_KEY to Stage?",
     ],

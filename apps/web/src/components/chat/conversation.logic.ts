@@ -2861,11 +2861,12 @@ export function deriveOutcome(input: {
   // kind — a workflow asked for a service that is not there) is a stumble
   // the log keeps, never an outcome: the run went on past it. So is a value
   // zcp refused to ask the person for (a name it keeps for itself): nothing
-  // was asked, and nothing waits on the person.
+  // was asked, and nothing waits on the person; and a request it could not close, whose card still waits.
   const notDone = unrecoveredFailures(settled)
     .filter(
       (operation) =>
         operation.envChange?.action !== "request" &&
+        operation.envChange?.action !== "withdraw" &&
         (operation.kind !== "deploy" || isGitPushOnly(operation)) &&
         operation.kind !== "verify" &&
         operation.kind !== "devServer" &&

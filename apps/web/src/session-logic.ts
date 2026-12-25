@@ -1355,7 +1355,7 @@ function toDerivedWorkLogEntry(activity: OrchestrationThreadActivity): DerivedWo
   // Mate chose, and no failure.
   if (
     activity.kind === "task.completed" &&
-    /^Background command\b.*\bexit code 124\b/su.test(entry.detail ?? entry.label)
+    /^Background command\b.*\bexit code 124\W*$/su.test(entry.detail ?? entry.label)
   ) {
     toolLifecycleStatus = "stopped";
   }

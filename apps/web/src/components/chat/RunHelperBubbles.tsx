@@ -22,6 +22,7 @@ import { usePanelDraws } from "./conversationWatch";
 import { showHelpers } from "./helperFocus";
 import { normalizeCompactToolLabel } from "@t3tools/client-runtime/work-log/presentation";
 import { capitalizePhrase } from "./timelineRows/words.logic";
+import { taskReportWords } from "~/zerops/runSteps/steps";
 import { TimelineHelpersCtx, TimelineRowCtx, TimelineWorkingCtx } from "./timelineContext";
 
 /** The record at the call's place in the transcript. */
@@ -108,11 +109,10 @@ function taskTitle(entry: WorkLogEntry): string {
   return capitalizePhrase(normalizeCompactToolLabel(entry.toolTitle ?? entry.label));
 }
 
-/** What a task reported: a helper's report in words, a shell's output as it printed it. */
-function TaskReport({ entry }: { readonly entry: WorkLogEntry }) {
-  const report = entry.detail?.trim();
-  if (!report) return null;
-  return <OutputBlock mono={entry.agentRole === undefined} text={report} />;
+/** What a task reported: a helper's report, or what a shell's end adds to its line. */
+function taskReport(entry: WorkLogEntry): string | null {
+  const said = entry.detail?.trim() ?? "";
+  return entry.agentRole === undefined ? taskReportWords(said, taskTitle(entry)) : said || null;
 }
 
 /** A background task or a helper reporting back, where its result reached the run; its report under it. */
@@ -127,11 +127,12 @@ export function TaskBubble({
   const disclosure = useDisclosure();
   const failed = workEntryDisplayIndicatesToolFailure(entry);
   const failure: Failure | null = !failed ? null : undone ? "undone" : "broken";
-  const words = `${taskTitle(entry)} ${failed ? "failed" : "finished"}`;
+  const end = entry.toolLifecycleStatus === "stopped" ? "stopped" : failed ? "failed" : "finished";
+  const words = `${taskTitle(entry)} ${end}`;
   const where = entry.agentRole !== undefined ? "subagent" : "ran in the background";
-  const reported = Boolean(entry.detail?.trim());
+  const report = taskReport(entry);
   const line = (
-    <Headline column opens={reported}>
+    <Headline column opens={report !== null}>
       <span className="text-foreground/75">{words}</span>
       <span className="text-muted-foreground">{` · ${where}`}</span>
     </Headline>
@@ -148,7 +149,7 @@ export function TaskBubble({
         )
       }
     >
-      {reported ? (
+      {report !== null ? (
         <DisclosureButton
           label={`${words}. ${disclosure.open ? "Hide" : "Show"} what it reported`}
           onToggle={disclosure.toggle}
@@ -159,13 +160,13 @@ export function TaskBubble({
       ) : (
         <div>{line}</div>
       )}
-      {disclosure.open ? (
+      {disclosure.open && report !== null ? (
         <div
           className={cn("pt-2", rises(disclosure.made))}
           data-chat-detail
           data-chat-detail-rises={disclosure.made ? "" : undefined}
         >
-          <TaskReport entry={entry} />
+          <OutputBlock mono={entry.agentRole === undefined} text={report} />
         </div>
       ) : null}
     </CallRow>

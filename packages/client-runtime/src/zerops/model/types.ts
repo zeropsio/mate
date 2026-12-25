@@ -250,7 +250,15 @@ export interface ZeropsEnvChange {
    * `generate-dotenv` writes a local `.env`, or with `preview` only reads what
    * it would change; an action it does not know updates.
    */
-  readonly action: "get" | "set" | "delete" | "request" | "dotenv" | "dotenvPreview" | "update";
+  readonly action:
+    | "get"
+    | "set"
+    | "delete"
+    | "request"
+    | "withdraw"
+    | "dotenv"
+    | "dotenvPreview"
+    | "update";
   readonly scope: "project" | "service";
   /**
    * The service by its hostname, or the setup block a `.env` is written for. Where the input names
@@ -270,7 +278,7 @@ export interface ZeropsEnvChange {
    * this many variables nothing sets — set by hand, lost on a write.
    */
   readonly refused?: number;
-  /** `request` only, when it named a key: the value it asked the person for. */
+  /** `request`, and the `withdraw` that closes one, when it named a key: the value asked for. */
   readonly request?: ZeropsVaultRequest;
 }
 

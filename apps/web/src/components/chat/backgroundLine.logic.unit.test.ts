@@ -27,7 +27,7 @@ const reported = (said: string) =>
     },
   ]);
 
-// witness: apps/web/src/session-logic.ts | \bexit code 124\b/su.test( → \bexit code 125\b/su.test(
+// witness: apps/web/src/session-logic.ts | \bexit code 124\W*$/su.test( → \bexit code 125\W*$/su.test(
 it("CS-JOB-TIME-LIMIT: A background job that ran out of the time limit the Mate gave it stopped, in no red; any other failing exit still failed; breaks: a person reads a red failure where the Mate only stopped waiting", () => {
   const line = (said: string) =>
     backgroundLineOf(

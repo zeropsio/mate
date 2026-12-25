@@ -164,39 +164,44 @@ it("MN-ANSWERED-TITLE: A vault ask's card orders the value only while it waits; 
   }
 });
 
-// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | scope.reads.some((entry) => via.includes(entry.key)) → via.length > 0
-it("MN-RESTART-READS: A Shared value saved for an ask offers to restart only the apps whose zerops.yml reads it, and a service's own value the service; breaks: a key saved for a change still in Draft offers to restart the app the change has not reached, until it merges", () => {
+// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | if (ask.scope.kind === "service") return true; → if (ask.scope.kind !== null) return true;
+it("MN-RESTART-READS: A Shared value saved for an ask offers to restart only the apps whose zerops.yml reads it, a service's own value the service, and an app that started while the vault held the value it replaces; breaks: a key saved for a change still in Draft offers to restart the app the change has not reached, until it merges", () => {
   const asked = ask({ key: "SMTP_PASSWORD", scope: { kind: "shared" } });
-  const app = (read: boolean) => ({
+  const app = (read: boolean, startedAt: string) => ({
     ...APP_SCOPE,
+    running: true,
+    startedAt,
     values: [],
     reads: read ? [{ key: "SMTP_PASSWORD" }] : [],
   });
   const kept = (key: string) => ({
     ...written.held,
     key,
+    createdAt: "2026-12-24T12:00:00Z",
     readers: [{ serviceId: "svc-app", hostname: "app", via: [key], state: "restart" }],
   });
-  const offered = (read: boolean) =>
+  const offered = (read: boolean, startedAt = "2026-12-24T10:00:00Z") =>
     vaultAskResult(asked, "saved", {
       ...VAULT,
       scopes: [
-        app(read),
+        app(read, startedAt),
         {
           ...APP_SCOPE,
           id: "shared",
           kind: "shared",
           hostname: null,
+          ref: { kind: "shared" },
           reads: [],
           values: [kept("SMTP_PASSWORD")],
         },
       ],
     } as unknown as VaultView)?.restart ?? [];
   expect(offered(false)).toEqual([]);
-  expect(offered(true)).toEqual([{ serviceId: "svc-app", hostname: "app" }]);
+  expect(offered(true)).toHaveLength(1);
+  expect(offered(false, "2026-12-24T13:00:00Z")).toHaveLength(1);
   const own = {
     ...VAULT,
-    scopes: [{ ...APP_SCOPE, reads: [], values: [kept("TEST_PASSWORD")] }],
+    scopes: [{ ...APP_SCOPE, running: true, reads: [], values: [kept("TEST_PASSWORD")] }],
   } as unknown as VaultView;
   expect(vaultAskResult(ask(), "saved", own)?.restart).toHaveLength(1);
 });

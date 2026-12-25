@@ -130,10 +130,10 @@ it("SH-SCHEMED: An address written with its scheme in a plain line links without
 });
 
 // witness: packages/shared/src/proseWord.ts | return [...schemed, ...bare].sort( → return [...schemed].sort(
-it("SH-PLAINADDRESS: A plain line links each address once, written with its scheme or without; breaks: a card that asks for a key names the page that makes it, and nobody can press it", () => {
+it("SH-PLAINADDRESS: A plain line links each address once, written with its scheme or without, and a bare server name stays words; breaks: a card that asks for a key names the page that makes it, and nobody can press it", () => {
   expect(
     plainAddresses(
-      "Create one at myaccount.google.com/apppasswords, see https://github.com/acme/app.",
+      "The password for smtp.gmail.com: create one at myaccount.google.com/apppasswords, see https://github.com/acme/app.",
     ).map(({ href }) => href),
   ).toEqual(["https://myaccount.google.com/apppasswords", "https://github.com/acme/app"]);
 });

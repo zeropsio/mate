@@ -59,3 +59,23 @@ it("ZV-SETTING-NAME: before zcp answers, a name that ends in what it says about 
     ["JWT_SECRET_EXPIRES_IN", "CACHE_KEY_PREFIX", "PREFIX_KEY", "ACCESS_KEY_ID"].map(sensitive),
   ).toEqual([false, false, true, true]);
 });
+
+// witness: packages/client-runtime/src/zerops/model/builders/simple.ts | readFlexBool(input, "withdraw") ? "withdraw" : "request" → "request"
+it("ZV-ASK-CLOSED: a request the Mate closes once the person said no reads as closed, in its own project and in production; breaks: the conversation says variables changed, or asks for the value again under the answer that ended it", () => {
+  const words = (toolName: string, input: Record<string, unknown>) => {
+    const read = callRead(toolName, input, { withdrawn: { key: "MAIL_KEY" } });
+    return [read.envChange?.action, operationLineWords(read)];
+  };
+  const closed = ["withdraw", "Closed the request for MAIL_KEY"];
+  expect(words("zerops_env", { action: "withdraw", project: true, key: "MAIL_KEY" })).toEqual(
+    closed,
+  );
+  expect(
+    words("zerops_propose_env", {
+      environment: "production",
+      scope: "project",
+      key: "MAIL_KEY",
+      withdraw: true,
+    }),
+  ).toEqual(closed);
+});

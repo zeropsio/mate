@@ -91,6 +91,11 @@ function approvalQuestion(requestKind: string, detail: string): string {
   }
 }
 
+/** A value inside the question: a label starting with "Your" or "The" goes on, no new sentence. */
+function named(ask: { readonly key: string; readonly label?: string | undefined }): string {
+  return (ask.label ?? ask.key).replace(/^(?:Your|The|An?) /u, (word) => word.toLowerCase());
+}
+
 /**
  * What a request asks, as a question; none for one whose row has words of its own (where to start,
  * a plan) and for a kind this build does not know.
@@ -104,9 +109,9 @@ export function askQuestion(ask: RequestAsk): string | null {
       return typeof first?.question === "string" ? questionAsked(first.question) : null;
     }
     case "vault":
-      return `Can you add ${ask.label ?? ask.key} to the vault?`;
+      return `Can you add ${named(ask)} to the vault?`;
     case "secret":
-      return `Can you add ${ask.label ?? ask.key} to ${ask.environment.name}?`;
+      return `Can you add ${named(ask)} to ${ask.environment.name}?`;
     case "origin":
       return originAskQuestion(ask.url, ask.ref);
     case "mirror":

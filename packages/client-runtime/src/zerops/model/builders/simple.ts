@@ -185,6 +185,7 @@ const ENV_ACTIONS: Readonly<Record<string, ZeropsEnvChange["action"]>> = {
   set: "set",
   delete: "delete",
   request: "request",
+  withdraw: "withdraw",
   "generate-dotenv": "dotenv",
 };
 
@@ -213,7 +214,8 @@ function readEnvChange(
   const scope = project && asked !== "dotenv" ? "project" : "service";
   const mate = scope === "service" && asked !== "dotenv" && readFlexBool(input, "mate");
   const refused = action === "dotenv" ? refusedByHand(document) : undefined;
-  const request = action === "request" ? readVaultRequest(input, document) : undefined;
+  const request =
+    action === "request" || action === "withdraw" ? readVaultRequest(input, document) : undefined;
   return {
     action,
     scope,
@@ -300,7 +302,7 @@ function readEnvironmentSecretAsk(
       })
     : [];
   return {
-    action: "request",
+    action: readFlexBool(input, "withdraw") ? "withdraw" : "request",
     scope,
     ...(scope === "project" || service === undefined ? {} : { service }),
     ...(key === undefined

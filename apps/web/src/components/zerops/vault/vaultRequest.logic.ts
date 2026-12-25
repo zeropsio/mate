@@ -283,8 +283,9 @@ interface VaultAskResultRow {
 /**
  * The run's row for an answered ask, off the engine's record and the vault: only what the ask's
  * own card does not say (a state is said once) — an app that runs the value it started with, to
- * restart. A Shared value reaches every app by its name, so an app none of whose entries names it is
- * left out: it runs what was built before the ask, and the change that uses the value starts it again.
+ * restart. A Shared value reaches every app by its name, so one no entry of an app names is offered
+ * only where that app started while the vault held it: started before, the app runs what was built
+ * before the ask, and the change that uses the value starts it again.
  * Nothing for a value no app needs restarting for, for Not now, or while still asked.
  */
 export function vaultAskResult(
@@ -296,16 +297,22 @@ export function vaultAskResult(
   // Mate's own vault.
   if (ask.environment !== undefined) return null;
   if (engine !== "saved" || view.status === "unread") return null;
-  const held = askScope(view, ask)?.values.find((value) => value.key === ask.key);
-  const reads = (serviceId: string, via: ReadonlyArray<string>) =>
-    view.scopes.some(
-      (scope) => scope.id === serviceId && scope.reads.some((entry) => via.includes(entry.key)),
+  const scope = askScope(view, ask);
+  const held = scope?.values.find((value) => value.key === ask.key);
+  const mayRead = (serviceId: string, via: ReadonlyArray<string>) => {
+    if (ask.scope.kind === "service") return true;
+    const service = view.scopes.find((each) => each.id === serviceId);
+    if (service === undefined) return false;
+    const heldAt = held?.createdAt ?? null;
+    return (
+      service.reads.some((entry) => via.includes(entry.key)) ||
+      (service.startedAt !== null &&
+        heldAt !== null &&
+        Date.parse(service.startedAt) >= Date.parse(heldAt))
     );
+  };
   const restart = (held?.readers ?? [])
-    .filter(
-      ({ state, serviceId, via }) =>
-        state === "restart" && (ask.scope.kind === "service" || reads(serviceId, via)),
-    )
+    .filter(({ state, serviceId, via }) => state === "restart" && mayRead(serviceId, via))
     .map(({ serviceId, hostname }) => ({ serviceId, hostname }));
   return restart.length === 0 ? null : { title: vaultAskLabel(ask), restart };
 }

@@ -132,17 +132,15 @@ function classifyZeropsMount(input: Record<string, unknown> | undefined): Zerops
 
 /**
  * A call asking the person for a secret in the application's stage or production
- * (`zerops_propose_env secret=true`): a vault ask, its card the same as `zerops_env action=request`'s.
+ * (`zerops_propose_env secret=true`), or closing that ask (`withdraw=true`): a vault ask, its card the same as `zerops_env action=request`'s.
  */
 export function isEnvironmentSecretAsk(
   toolName: string,
   input: Record<string, unknown> | undefined,
 ): boolean {
-  const secret = input?.secret;
-  return (
-    toolName === "zerops_propose_env" &&
-    (secret === true || (typeof secret === "string" && secret.toLowerCase() === "true"))
-  );
+  const set = (flag: unknown) =>
+    flag === true || (typeof flag === "string" && flag.toLowerCase() === "true");
+  return toolName === "zerops_propose_env" && (set(input?.secret) || set(input?.withdraw));
 }
 
 const CARD_ZEROPS_TOOLS: ReadonlySet<string> = new Set([

@@ -581,6 +581,11 @@ const ENV_VERB: Readonly<
   dotenv: { asked: "Write", running: "Writing", done: "Wrote" },
   dotenvPreview: { asked: "Read", running: "Reading", done: "Read" },
   request: { asked: "Ask for", running: "Asking for", done: "Asked for" },
+  withdraw: {
+    asked: "Close the request for",
+    running: "Closing the request for",
+    done: "Closed the request for",
+  },
   // An action it does not know: neutral, never a claim of what it did.
   update: { asked: "Change", running: "Changing", done: "Changed" },
 };
@@ -606,7 +611,7 @@ export function envChangeWords(
       ? dotenv
       : change.action === "dotenvPreview"
         ? `what ${dotenv} would change`
-        : change.action === "request"
+        : change.action === "request" || change.action === "withdraw"
           ? (change.request?.key ?? "a value")
           : envVariablesWords(change);
   // zcp's safety gate kept it from writing over variables set by hand.

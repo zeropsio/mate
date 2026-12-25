@@ -129,11 +129,16 @@ export function schemedAddresses(text: string): BareHostAddress[] {
   return found;
 }
 
-/** Every web address a plain line writes, with its scheme or without one, in the line's order. */
+/**
+ * Every web address a plain line writes, in the line's order. One without a scheme links only when
+ * it names a page: a bare host is as often a server (`smtp.gmail.com`) as a site.
+ */
 export function plainAddresses(text: string): BareHostAddress[] {
   const schemed = schemedAddresses(text);
   const bare = bareHostAddresses(text).filter(
-    ({ start, end }) => !schemed.some((each) => start < each.end && each.start < end),
+    ({ start, end, href }) =>
+      href.includes("/", "https://".length) &&
+      !schemed.some((each) => start < each.end && each.start < end),
   );
   return [...schemed, ...bare].sort((left, right) => left.start - right.start);
 }
