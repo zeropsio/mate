@@ -16,7 +16,7 @@ import {
   withCompanions,
 } from "@t3tools/shared/design/format";
 import type { Box, NodeId, Point, ScreenEdit, ScreenTree } from "@t3tools/shared/design/model";
-import { applyEdit } from "@t3tools/shared/design/edit";
+import { applyEdit, writtenValue } from "@t3tools/shared/design/edit";
 import { SCREEN_GAP, THEME_FILE } from "@t3tools/shared/design/format";
 import { partFileOf, partNameOf, partWords, readPart } from "@t3tools/shared/design/parts";
 import { countWords, oneOrMany } from "@t3tools/shared/listWords";
@@ -467,11 +467,6 @@ export function order(store: DesignSessionStore, step: 1 | -1, toEnd: boolean, p
   }
 }
 
-/** Where the last nudge put what it moved, while their page stands as it left it. */
-const nudged = new WeakMap<
-  DesignSessionStore,
-  { readonly run: string; readonly text: string; readonly places: ReadonlyMap<NodeId, Point> }
->();
 /** Presses that came while the page was asked where the selected stand: they go with its answer. */
 const asking = new WeakMap<
   DesignSessionStore,
@@ -479,9 +474,45 @@ const asking = new WeakMap<
 >();
 
 /**
+ * Where the canvas's own page puts free elements on the axes `dx`, `dy` move them, from their
+ * `left` and `top` as written; null where it does not say so of every one (a place written in a way
+ * only the page reads, a part of a joined shape, an element inside an instance).
+ */
+function writtenPlaces(
+  session: DesignSession,
+  screen: string,
+  nodes: ReadonlyArray<NodeId>,
+  dx: number,
+  dy: number,
+): Map<NodeId, Point> | null {
+  const tree = session.tree(screen);
+  if (!tree) return null;
+  const theme = session.files.get(THEME_FILE)?.text ?? null;
+  const places = new Map<NodeId, Point>();
+  for (const node of nodes) {
+    const element = tree.nodes.get(node);
+    if (!element || joinKindOf(tree.nodes.get(element.parent ?? "")) !== null) return null;
+    const said = (property: string) =>
+      writtenValue(element.attributes, property, theme, tree.head.width);
+    const length = (property: string) => {
+      const px = /^(-?\d*\.?\d+)px$/u.exec(said(property) ?? "")?.[1];
+      return px === undefined ? null : Number(px);
+    };
+    const position = said("position");
+    const x = dx === 0 ? 0 : length("left");
+    const y = dy === 0 ? 0 : length("top");
+    if ((position !== "absolute" && position !== "fixed") || x === null || y === null) return null;
+    places.set(node, { x, y });
+  }
+  return places;
+}
+
+/**
  * The arrows: every press counts, at any speed, and a run of them on the same things is one step.
- * The page is asked where they stand once; the presses after that move on from where the last one
- * put them, never from a page not yet drawn again.
+ * Each press moves on from where the canvas's page puts them now, whatever was written there since
+ * the last (an agent's write, a save's answer, another person's step): never from the frame's
+ * picture of the page, which may not show the last presses yet. The frame is asked only where the
+ * page does not say it, and once: the presses meanwhile go with its answer.
  */
 export async function nudge(store: DesignSessionStore, dx: number, dy: number) {
   const state = store.getState();
@@ -503,39 +534,34 @@ export async function nudge(store: DesignSessionStore, dx: number, dy: number) {
   const nodes = picked(state);
   if (!nodes) return;
   const run = `nudge:${nodes.screen}:${nodes.nodes.join()}`;
-  const textNow = () => store.getState().files.get(nodes.screen)?.text;
   /**
    * Writes only the way it moved: what another person moves the other way meanwhile stands, here
    * and wherever the write is made again on their change. `pin`: it stands nowhere yet, so both.
    */
-  const write = (from: ReadonlyMap<NodeId, Point>, byX: number, byY: number, pin = false) => {
-    const places = new Map([...from].map(([node, at]) => [node, { x: at.x + byX, y: at.y + byY }]));
-    const done = store.getState().edit(
+  const write = (from: ReadonlyMap<NodeId, Point>, byX: number, byY: number, pin = false) =>
+    store.getState().edit(
       nodes.screen,
-      [...places].map(([node, at]) => ({
+      [...from].map(([node, at]) => ({
         kind: "style" as const,
         nodes: [node],
         set: {
-          ...(pin || byX !== 0 ? { left: px(at.x) } : {}),
-          ...(pin || byY !== 0 ? { top: px(at.y) } : {}),
+          ...(pin || byX !== 0 ? { left: px(at.x + byX) } : {}),
+          ...(pin || byY !== 0 ? { top: px(at.y + byY) } : {}),
         },
       })),
       run,
     );
-    const text = textNow();
-    if (done && text !== undefined) nudged.set(store, { run, text, places });
-  };
-  const last = nudged.get(store);
-  if (last?.run === run && last.text === textNow()) {
-    write(last.places, dx, dy);
-    return;
-  }
   const waiting = asking.get(store);
   if (waiting?.run === run) {
     waiting.dx += dx;
     waiting.dy += dy;
     waiting.across += Math.sign(dx);
     waiting.down += Math.sign(dy);
+    return;
+  }
+  const written = writtenPlaces(state, nodes.screen, nodes.nodes, dx, dy);
+  if (written !== null) {
+    write(written, dx, dy);
     return;
   }
   const presses = { run, dx, dy, across: Math.sign(dx), down: Math.sign(dy) };

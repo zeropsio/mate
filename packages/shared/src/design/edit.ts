@@ -32,6 +32,7 @@ import {
   splitVariants,
   tailwindClasses,
   utilitiesFor,
+  valueOfUtility,
   type TailwindClasses,
 } from "./utilities.ts";
 
@@ -876,6 +877,39 @@ export const stylePatch = (
       patch.set("style", nextStyle.replace(/[\s;]/g, "") === "" ? null : nextStyle);
   }
   return patch;
+};
+
+/**
+ * What an element's own attributes set `property` to on a screen `width` wide, read back as
+ * `stylePatch` writes it (`59px`, `absolute`): its declaration, else its strongest class there.
+ * Null where they say nothing of it, or say it in a way read only by the page (a shorthand).
+ */
+export const writtenValue = (
+  attributes: ReadonlyMap<string, string>,
+  property: string,
+  theme: string | null,
+  width: number,
+): string | null => {
+  const tailwind = tailwindClasses(theme);
+  const declarations = readDeclarations(attributes.get("style") ?? "");
+  const own = declarations.get(property);
+  if (own !== undefined) return own;
+  if ([...declarations.keys()].some((each) => covers(each, property))) return null;
+  // Two classes of one width that set it (two people's moves met in one class list): the page's
+  // style sheet decides, not their order here.
+  let strongest = -1;
+  let found: string | null = null;
+  for (const token of (attributes.get("class") ?? "").split(/\s+/)) {
+    const { variants, utility } = splitVariants(token);
+    const strength = utility === "" ? null : tailwind.widthStrength(variants, width);
+    const sets = probesFor(property).some(
+      (probe) => tailwind.isReplacedBy(utility, probe) || tailwind.isReplacedBy(probe, utility),
+    );
+    if (strength === null || !sets || strength < strongest) continue;
+    found = strength === strongest ? null : utility;
+    strongest = strength;
+  }
+  return found === null ? null : valueOfUtility(property, found, tailwind.lengths);
 };
 
 /** The look of a new container, written the way the file writes its looks. */

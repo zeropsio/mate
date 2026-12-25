@@ -1,0 +1,212 @@
+import { expect, it } from "vite-plus/test";
+
+import { designMates, type DesignMate } from "@t3tools/client-runtime/data/fixtures";
+import { readScreen } from "@t3tools/shared/design/tree";
+
+import { createDesignSession, type DesignSessionStore, type FramePort } from "../designSession";
+import type { DesignSource } from "../source";
+import { nudge } from "./canvasActs";
+
+const HOME = "home.html";
+const PAGE = `<title>Home</title>\n<body class="relative">\n  <h1>Hello</h1>\n  <div class="absolute top-[24px] left-[59px] size-10"></div>\n</body>\n`;
+
+/** What the Mates do next, run when the case says: an answer, a step heard elsewhere. */
+function clock() {
+  const tasks: Array<() => void> = [];
+  const turns = async () => {
+    for (let turn = 0; turn < 40; turn += 1) await Promise.resolve();
+  };
+  return {
+    later: (then: () => void) => void tasks.push(then),
+    /** Runs the oldest waiting task, or the one at `at` among them. */
+    one: async (at = 0) => {
+      tasks.splice(at, 1)[0]?.();
+      await turns();
+    },
+    waiting: () => tasks.length,
+    settle: async () => {
+      await turns();
+      while (tasks.length > 0) {
+        tasks.shift()!();
+        await turns();
+      }
+    },
+  };
+}
+
+/**
+ * One canvas at `mate`, its page's frame a picture of the page as it loaded: a frame that has not
+ * drawn the newest presses yet, as a live frame may lag its canvas.
+ */
+function canvas(mate: DesignMate) {
+  const source = (): DesignSource => ({
+    path: "app/design/shop",
+    state: "live",
+    files: mate.files(),
+    assets: new Map(),
+    mayEdit: true,
+    hands: [],
+    order: { seat: mate.seat, clock: mate.clock() },
+    write: (edits) => mate.write(edits),
+    putAsset: () => Promise.reject(new Error("no pictures here")),
+  });
+  const store = createDesignSession(source());
+  store.getState().sync(source());
+  mate.listen(() => store.getState().sync(source()));
+  const frame: FramePort = {
+    post: () => {},
+    hit: () => Promise.resolve([]),
+    looks: (nodes) =>
+      Promise.resolve(
+        nodes.map((node) => ({
+          node,
+          box: { x: 59, y: 24, width: 40, height: 40 },
+          parentLayout: "flow" as const,
+          position: "absolute",
+          style: { left: "59px", top: "24px" },
+          declared: { left: "59px", top: "24px" },
+          ground: null,
+          parent: {
+            box: { x: 0, y: 0, width: 1440, height: 800 },
+            display: "block",
+            flexDirection: "row",
+            alignItems: "normal",
+            position: "relative",
+            filter: "none",
+          },
+        })),
+      ),
+    page: () => Promise.resolve(null),
+    focus: () => {},
+    typing: () => () => {},
+    namesNow: (_version, nodes) => new Map(nodes.map((node) => [node, node])),
+    still: () => Promise.resolve(null),
+  };
+  store.getState().registerFrame(HOME, frame);
+  store.getState().setHeight(HOME, 800);
+  return store;
+}
+
+const textOf = (store: DesignSessionStore) => store.getState().files.get(HOME)?.text ?? "";
+const nodeOf = (store: DesignSessionStore, tag: string) =>
+  [...readScreen(textOf(store)).nodes.values()].find((node) => node.tag === tag)!.id;
+/**
+ * Where the box stands on a page, as its classes write it; null on a side two classes set (two
+ * moves met in its class list), where the page's style sheet decides.
+ */
+const placeOf = (text: string) => {
+  const classes = /<div class="([^"]*)"/u.exec(text)?.[1] ?? "";
+  const length = (side: string) => {
+    const tokens = classes.split(" ").filter((each) => each.startsWith(`${side}-`));
+    const token = tokens.length === 1 ? tokens[0]! : null;
+    if (token === null) return null;
+    const free = /\[(-?\d+)px\]/u.exec(token)?.[1];
+    return free === undefined ? Number(token.slice(side.length + 1)) * 4 : Number(free);
+  };
+  return { x: length("left"), y: length("top") };
+};
+const holdBox = (store: DesignSessionStore) =>
+  store.getState().select({ kind: "nodes", screen: HOME, nodes: [nodeOf(store, "div")] });
+const words = (store: DesignSessionStore, said: string) =>
+  store.getState().changeDesign({
+    screen: { file: HOME, edits: [{ kind: "words", node: nodeOf(store, "h1"), runs: [said] }] },
+  });
+
+// witness: apps/web/src/components/zerops/designs/canvas/canvasActs.ts |     const x = dx === 0 ? 0 : length("left"); →     const x = dx === 0 ? 0 : length("right");
+it("CNV-HELDARROW: Ana holds → twelve times on a box at 59 px while her Mate's agent rewrites the heading between her presses: every save of the box goes on from the last, and it ends at 71 px; breaks: the press after the agent's write goes on from where the hold began, the box jumps back and presses are lost", async () => {
+  const time = clock();
+  const mates = designMates({ [HOME]: PAGE }, ["juno"], {
+    later: time.later,
+    lateMs: () => 1,
+    twice: () => false,
+  });
+  const juno = mates.get("juno")!;
+  const saved: Array<number | null> = [];
+  juno.listen(() => {
+    const x = placeOf(juno.files().get(HOME)?.text ?? "").x;
+    if (x !== saved.at(-1)) saved.push(x);
+  });
+  const ana = canvas(juno);
+  const agent = canvas(juno);
+  holdBox(ana);
+  for (let press = 1; press <= 12; press += 1) {
+    await nudge(ana, 1, 0);
+    // Her first presses are answered, then the agent writes, then the next press comes.
+    if (press === 4) {
+      await time.settle();
+      words(agent, "Hello there");
+      await time.settle();
+    }
+  }
+  await time.settle();
+  expect(placeOf(textOf(ana)).x).toBe(71);
+  expect(saved).toEqual(saved.toSorted((a, b) => (a ?? 0) - (b ?? 0)));
+  expect(saved.at(-1)).toBe(71);
+  expect(textOf(ana)).toContain("Hello there");
+});
+
+/** The same random turns every run: a seed, not the wall clock. */
+const random = (seed: number) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts |           last.on === confirmed.get(only.file) && →           last.on !== null &&
+it("CNV-HELDARROWANY: Ana holds an arrow, with ⇧ or without, on a box while anything arrives between her presses (her agent's write elsewhere, her saves' answers, Ben's words, Ben moving the same box): every press moves the box one step on from where her canvas showed it, and once all is heard every canvas shows the box where her presses and his moves put it; breaks: a press after a write goes on from an older place, and presses are lost", async () => {
+  for (let seed = 1; seed <= 40; seed += 1) {
+    const dice = random(seed);
+    const time = clock();
+    const mates = designMates({ [HOME]: PAGE }, ["juno", "mira"], {
+      later: time.later,
+      lateMs: () => 1,
+      twice: () => dice() < 0.2,
+    });
+    const ana = canvas(mates.get("juno")!);
+    const agent = canvas(mates.get("juno")!);
+    const ben = canvas(mates.get("mira")!);
+    holdBox(ana);
+    const across = dice() < 0.5;
+    const by = dice() < 0.3 ? 10 : 1;
+    let benMoved = false;
+    for (let press = 0; press < 12; press += 1) {
+      const turns = Math.floor(dice() * 4);
+      for (let turn = 0; turn < turns; turn += 1) {
+        const what = dice();
+        if (what < 0.15) words(agent, `Hello ${String(press)}`);
+        else if (what < 0.25) words(ben, `Hi ${String(press)}`);
+        else if (what < 0.3) {
+          // Ben moves the box the way she holds it.
+          benMoved = true;
+          ben.getState().changeDesign({
+            screen: {
+              file: HOME,
+              edits: [
+                {
+                  kind: "style",
+                  nodes: [nodeOf(ben, "div")],
+                  set: across ? { left: "300px" } : { top: "300px" },
+                },
+              ],
+            },
+          });
+        } else if (time.waiting() > 0) await time.one(Math.floor(dice() * time.waiting()));
+      }
+      const was = placeOf(textOf(ana));
+      await nudge(ana, across ? by : 0, across ? 0 : by);
+      const now = placeOf(textOf(ana));
+      if (was.x !== null && was.y !== null)
+        expect(now, `seed ${String(seed)}, press ${String(press)}`).toEqual(
+          across ? { x: was.x + by, y: was.y } : { x: was.x, y: was.y + by },
+        );
+    }
+    await time.settle();
+    expect(textOf(ana), `seed ${String(seed)}`).toBe(textOf(ben));
+    expect(textOf(agent), `seed ${String(seed)}`).toBe(textOf(ana));
+    if (!benMoved)
+      expect(placeOf(textOf(ana)), `seed ${String(seed)}`).toEqual(
+        across ? { x: 59 + 12 * by, y: 24 } : { x: 59, y: 24 + 12 * by },
+      );
+  }
+});

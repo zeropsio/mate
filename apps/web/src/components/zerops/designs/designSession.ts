@@ -994,6 +994,11 @@ interface PendingStep {
   readonly change?: number;
   /** The run or typing it is one of: the next edit of it joins it while it is not sent. */
   readonly run?: string;
+  /**
+   * The Mate's page it was made on: the run joins it only while nothing else was heard of that
+   * page since, so a press after another's change is a step after theirs.
+   */
+  readonly on?: DesignText | undefined;
 }
 
 const NOTHING_TOLD: ReadonlyMap<string, DesignText> = new Map();
@@ -3625,6 +3630,7 @@ export function createDesignSession(
           last !== undefined &&
           last.run === joining &&
           last.step.file === only.file &&
+          last.on === confirmed.get(only.file) &&
           !sending.has(last)
             ? runOn(last.step.ops, only.ops)
             : null;
@@ -3656,7 +3662,7 @@ export function createDesignSession(
           steps.map((step) => ({
             step,
             ...(id === undefined ? {} : { change: id }),
-            ...(joining === undefined ? {} : { run: joining }),
+            ...(joining === undefined ? {} : { run: joining, on: confirmed.get(step.file) }),
           })),
           screen === undefined || applied === null || setsScreen || keepsChoice || history === false
             ? {}

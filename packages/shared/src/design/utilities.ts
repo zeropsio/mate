@@ -902,6 +902,28 @@ export const probesFor = (property: string): ReadonlyArray<string> => {
   return [...probesOf(name), `[${name}:x]`];
 };
 
+/**
+ * The value a utility sets `property` to, as `utilitiesFor` writes it back (`left-16` is `64px`,
+ * `left-[59px]` `59px`, `absolute` itself); null for one that says it otherwise (`inset-0`).
+ */
+export const valueOfUtility = (
+  property: string,
+  utility: string,
+  lengths: DesignLengths,
+): string | null => {
+  const free =
+    /^\[[a-z-]+:(.+)\]$/u.exec(utility)?.[1] ?? /^-?[a-z][\w-]*?-\[(.+)\]$/u.exec(utility)?.[1];
+  const step = /^(-?)[a-z][\w-]*?-(px|\d*\.?\d+)$/u.exec(utility);
+  const value =
+    free !== undefined
+      ? free.replaceAll("_", " ")
+      : step !== null
+        ? `${step[1]!}${step[2] === "px" ? 1 : Number(step[2]) * lengths.step}px`
+        : utility;
+  const back = utilitiesFor(property, value, lengths);
+  return back.length === 1 && back[0] === utility ? value : null;
+};
+
 /** A value of each property its utility takes, so the utility stands for all of them. */
 const SAMPLES: Record<string, string> = {
   color: "#000001",
