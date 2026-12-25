@@ -25,12 +25,14 @@ import { dedent } from "./parts.ts";
 import { readTokens, setToken } from "./tokens.ts";
 import {
   followNodes,
+  INLINE_ELEMENTS,
   readScreen,
   readScreenSource,
   UNDRAWN,
   VOID_ELEMENTS,
   writesWords,
 } from "./tree.ts";
+import { layWords, sameLetters, wordsIn } from "./words.ts";
 
 /**
  * `s:<seat>:<clock>:<n>`: the n-th thing a step made, in the order its ops make things.
@@ -710,6 +712,79 @@ function writeText(el: El, words: string): boolean {
   return true;
 }
 
+const BASE_READS = new Map<string, { tree: ScreenTree; order: ReadonlyArray<NodeId> }>();
+/** A line's words as the page a fold starts from has them, its elements by id; null: not in it. */
+function baseWords(base: IdText, id: Id): ReadonlyArray<WordRun> | null {
+  const { tree, order } = recent(
+    BASE_READS,
+    base.text,
+    () => {
+      const tree = readScreen(base.text);
+      return { tree, order: ordered(tree) };
+    },
+    4,
+  );
+  let node: NodeId | undefined;
+  for (const [at, one] of base.ids)
+    if (one === id) {
+      node = order[at];
+      break;
+    }
+  if (node === undefined) return null;
+  const idOf = (one: NodeId) => base.ids.get(order.indexOf(one)) ?? "";
+  const named = (runs: ReadonlyArray<WordRun>): ReadonlyArray<WordRun> =>
+    runs.map((run) =>
+      typeof run === "string" || "break" in run
+        ? run
+        : { ...run, node: idOf(run.node), runs: named(run.runs) },
+    );
+  return named(runsOf(base.text, tree, node));
+}
+
+/** Words without the elements `said` does not name, and what those hold. */
+const unsaid = (runs: ReadonlyArray<WordRun>, said: ReadonlySet<Id>): ReadonlyArray<WordRun> =>
+  runs.flatMap((run): Array<WordRun> =>
+    typeof run === "string" || "break" in run
+      ? [run]
+      : said.has(run.node)
+        ? [{ ...run, runs: unsaid(run.runs, said) }]
+        : [],
+  );
+
+/**
+ * A line's words by every typing of it, each laid as the change it is on the words as they stand
+ * then, in the order (`layWords`): what each typed stands, what another typed meanwhile stays, a
+ * typing taken back takes out only its own words. The page the fold starts from is read only for
+ * words no typing says (written from outside): they are laid in too. Null where a whole-words
+ * `text` op is among them: the latest stands, as for any value.
+ */
+function wordsBy(
+  all: ReadonlyArray<{ readonly op: Op; readonly live: boolean }>,
+  said: ReadonlyArray<WordRun> | null,
+): ReadonlyArray<WordRun> | null {
+  const typings = all.flatMap(({ op, live }) => (op.op === "runs" ? [{ op, live }] : []));
+  if (typings.length === 0 || typings.length < all.length) return null;
+  // A typing's words leave out what they do not name (a thing a typing before never said): an
+  // element its `from` names and the line laid so far does not is said by this typing alone.
+  const lay = (op: Extract<Op, { op: "runs" }>, on: ReadonlyArray<WordRun>) => {
+    const said = new Set(keptIn(on));
+    return layWords(unsaid(op.from, said), op.to, on).runs;
+  };
+  let cur = typings[0]!.op.from;
+  for (const each of typings) if (each.live) cur = lay(each.op, cur);
+  // Every word the page's line says was said by a typing: nothing came from outside.
+  const told = new Set(typings.flatMap(({ op }) => [...wordsIn(op.from), ...wordsIn(op.to)]));
+  if (said === null || wordsIn(said).every((word) => told.has(word))) return cur;
+  // What the page holds of the typings (taken back since or not), laid in the order: where that
+  // reads otherwise than the page, the rest came from outside and is laid on as a change.
+  let was = typings[0]!.op.from;
+  for (const each of typings) if (sameLetters(lay(each.op, said), said)) was = lay(each.op, was);
+  if (sameLetters(was, said)) return cur;
+  // Only where they change other words than the typings do: else the typings stand.
+  const laid = layWords(was, cur, said);
+  return laid.met ? cur : laid.runs;
+}
+
 /** The ids of the elements a run of words keeps, in document order. */
 const keptIn = (runs: ReadonlyArray<WordRun>): ReadonlyArray<Id> =>
   runs.flatMap((run) =>
@@ -985,6 +1060,14 @@ function outerParts(text: string): {
       }
     };
     comments(document.childNodes);
+    // And those HTML hangs in the html element or after the body (a page that leaves its tags out).
+    for (const node of document.childNodes)
+      if (node.nodeName === "html") {
+        const html = node as DefaultTreeAdapterTypes.Element;
+        comments(html.childNodes);
+        const body = html.childNodes.find((one) => one.nodeName === "body");
+        if (body !== undefined && "childNodes" in body) comments(body.childNodes);
+      }
     return { parts: parts.toSorted((a, b) => a.from - b.from), headStart, headEnd };
   });
 }
@@ -1187,12 +1270,67 @@ function innerParts(text: string, tree: ScreenTree): ReadonlyArray<InnerPart> {
         el.tagName === "template"
           ? (el as DefaultTreeAdapterTypes.Template).content.childNodes
           : el.childNodes;
+      // Words among a box's blocks (not a line of words, which `runs` say): a part of their own.
+      // (A style or script among a line's words leaves it a line: those words stay `runs`.)
+      const drawnKids = el.childNodes.filter(
+        (one): one is DefaultTreeAdapterTypes.Element =>
+          "tagName" in one && !UNDRAWN.has(one.tagName),
+      );
+      const aLine = drawnKids.every((one) => {
+        const node = byStart.get(one.sourceCodeLocation?.startOffset ?? -1);
+        const kid = node === undefined ? undefined : tree.nodes.get(node);
+        return kid !== undefined && (kid.tag === "br" || INLINE_ELEMENTS.has(kid.tag));
+      });
+      const loose =
+        tree.nodes.get(id)!.children.length > 0 &&
+        !writesWords(tree, id) &&
+        !(aLine && el.tagName !== "body");
       for (const node of kids) {
         const where = node.sourceCodeLocation;
         if (!where) continue;
+        // Only what stands inside the holder's own tags (HTML puts what follows the body in it,
+        // into its last words).
+        const content = tree.nodes.get(id)!;
+        const contentEnd = content.endTag?.[0] ?? content.range[1];
+        if (where.startOffset < content.startTag[1] || where.startOffset >= contentEnd) continue;
+        if (loose && node.nodeName === "#text") {
+          const raw = text.slice(where.startOffset, Math.min(where.endOffset, contentEnd));
+          const words = raw.trim();
+          if (words === "") continue;
+          const from = where.startOffset + raw.indexOf(words);
+          const holderNode = tree.nodes.get(id)!;
+          const gapFrom = prior === null ? holderNode.startTag[1] : tree.nodes.get(prior)!.range[1];
+          const nextDrawn = kids
+            .slice(kids.indexOf(node) + 1)
+            .find(
+              (one) => "tagName" in one && byStart.has(one.sourceCodeLocation?.startOffset ?? -1),
+            );
+          const gapTo =
+            nextDrawn?.sourceCodeLocation?.startOffset ??
+            holderNode.endTag?.[0] ??
+            holderNode.range[1];
+          const strip = (raw: string) =>
+            raw.replace(/<!--[\s\S]*?-->|<(script|style)\b[\s\S]*?<\/\1\s*>/giu, "");
+          const before = strip(text.slice(gapFrom, from));
+          const beyond = strip(text.slice(from + words.length, gapTo));
+          const name = `in:words:${nameOfText(words)}`;
+          const n = counts.get(name) ?? 0;
+          counts.set(name, n + 1);
+          out.push({
+            part: n === 0 ? name : `${name}#${String(n)}`,
+            text: words,
+            parent: id,
+            after: prior,
+            among: {
+              chars: before.replace(/\s/gu, "").length,
+              spaceBefore: /\s$/u.test(before),
+              spaceAfter: /^\s/u.test(beyond),
+            },
+          });
+          continue;
+        }
         const undrawn =
-          node.nodeName === "#comment" ||
-          ("tagName" in node && UNDRAWN.has(node.tagName) && node.tagName !== "template");
+          node.nodeName === "#comment" || ("tagName" in node && UNDRAWN.has(node.tagName));
         if (undrawn) {
           const piece = text.slice(where.startOffset, where.endOffset);
           const src =
@@ -1271,7 +1409,10 @@ function writeInner(
   const takeOut = (el: El): boolean => {
     for (const [at, kid] of el.kids.entries()) {
       if (typeof kid !== "string") continue;
-      const hit = known.find((one) => kid.includes(one));
+      // The longest it wrote: a part grown since holds what it was before.
+      const hit = known
+        .filter((one) => kid.includes(one))
+        .toSorted((x, y) => y.length - x.length)[0];
       if (hit === undefined) continue;
       const from = kid.indexOf(hit);
       const line = kid.lastIndexOf("\n", from - 1);
@@ -1716,11 +1857,20 @@ function foldPage(
   };
   const deleter = new Map<Id, Placed>();
   /** Who took away what an op needed: its deleter, or the undo that took back its making. */
+  /** The undo that stands of the step whose id made it, that step among these or saved already. */
+  const undoOfMaking = (missing: Id): Stamp | undefined => {
+    const made = /^s:(.+):(\d+):\d+$/u.exec(missing);
+    if (made === null) return undefined;
+    return placed.findLast(
+      (one) =>
+        one.stands === true &&
+        one.op.op === "undo" &&
+        one.op.of.seat === made[1] &&
+        one.op.of.clock === Number(made[2]),
+    )?.stamp;
+  };
   const takerOf = (missing: Id): Stamp | undefined =>
-    deleter.get(missing)?.stamp ??
-    shapes.findLast(
-      (one) => one.op.id === missing && (one.op.op === "insert" || one.op.op === "restore"),
-    )?.undoneBy;
+    deleter.get(missing)?.stamp ?? undoOfMaking(missing);
   const lose = (one: Placed, missing: Id | null) => {
     const by = missing === null ? undefined : takerOf(missing);
     lost.push({
@@ -1741,6 +1891,17 @@ function foldPage(
       if (seen.has(at.parent)) break;
       seen.add(at.parent);
       at = up;
+    }
+    // A holder neither the page nor any step knows (dissolved by a step this fold does not hold,
+    // on a page that already lacks it): beside the element it was put after, where that stands.
+    if (
+      at.parent !== "body" &&
+      !knownHere(at.parent) &&
+      place.after !== null &&
+      knownHere(place.after)
+    ) {
+      const holder = holderOf(place.after);
+      if (holder !== undefined) return { parent: holder, after: place.after };
     }
     return at === place ? place : { parent: at.parent, after: place.after ?? at.after };
   };
@@ -2314,7 +2475,7 @@ function foldPage(
           done = writeWords(
             doc,
             el,
-            back ? op.from : op.to,
+            wordsBy(all, baseWords(base, op.id)) ?? (back ? op.from : op.to),
             (id) => later(stampOf(id), one.stamp),
             // What any typing of these words saw: a run of typing hands its words on step by step.
             new Set(

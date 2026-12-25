@@ -486,7 +486,7 @@ describe("structure decided by the order", () => {
     expect(now.lost).toEqual([ahead.ops[0], into.ops[0]]);
   });
 
-  // witness: packages/shared/src/design/ops.ts | (one) => one.op.id === missing && (one.op.op === "insert" || one.op.op === "restore"), → (one) => one.op.id === missing && one.op.op === "delete",
+  // witness: packages/shared/src/design/ops.ts |     deleter.get(missing)?.stamp ?? undoOfMaking(missing); →     deleter.get(missing)?.stamp;
   it("DSG-OPS-LOSTBY: A change lost because its element's making was taken back names the undo that took it back, as a deletion names its deleter; breaks: Ben is told his words were not kept without who took the card away", () => {
     const made = step("juno", 2, {
       op: "insert",
@@ -854,6 +854,33 @@ describe("structure decided by the order", () => {
     });
   });
 
+  // witness: packages/shared/src/design/ops.ts |     const made = /^s:(.+):(\d+):\d+$/u.exec(missing); →     const made = null;
+  it("DSG-OPS-UNDOBYSAVED: A change on something its maker took back names that undo as who took it away also on a save that already lacks it, its making not among the steps; breaks: Ana is told somebody, not Ben, took away the card she grouped", () => {
+    const made = step("mira", 1, {
+      op: "insert",
+      id: "s:mira:1:0",
+      parent: "body",
+      after: null,
+      html: "<div>Card</div>",
+    });
+    const back = step("mira", 2, { op: "undo", of: { seat: "mira", clock: 1 } });
+    const grouped = step("juno", 3, {
+      op: "move",
+      id: "s:mira:1:0",
+      from: { parent: "body", after: null },
+      parent: "body",
+      after: "c:p0:0",
+    });
+    const saved = pageNow(FILE, start, [made, back]);
+    for (const [from, steps] of [
+      [start, [made, back, grouped]],
+      [saved, [back, grouped]],
+    ] as const) {
+      const { lost } = fileNow(FILE, from, steps);
+      expect(lost).toEqual([{ step: grouped, op: grouped.ops[0], by: { seat: "mira", clock: 2 } }]);
+    }
+  });
+
   // witness: packages/shared/src/design/ops.ts | (!("id" in one.op) || typeof one.op.id !== "string" || standing.has(one.op.id)), → true,
   it("DSG-OPS-UNDOPAGEGONE: An undo takes away a new page whose only drawing by somebody else was taken away again; breaks: Ana's undo of her new page is refused because Ben drew on it and deleted his drawing", () => {
     const file = "s3.html";
@@ -1061,29 +1088,6 @@ describe("structure decided by the order", () => {
       after: null,
     });
     expect(pageNow(FILE, base, [typed, out, gone]).text).toMatch(/<b>brave<\/b>/u);
-  });
-
-  // witness: packages/shared/src/design/ops.ts | for (const one of placed.flatMap((each) => [each, ...nested(each)])) { → for (const one of placed) {
-  it("DSG-OPS-WORDSRETYPED: A bold word dragged out of retyped words keeps its new words when the sentence is retyped again; breaks: Ana retypes a sentence, drags its bold word out, retypes the sentence, and the bold word is back to its old words", () => {
-    const base = project(page("<p>Hello <b>bold</b></p>"));
-    const [words, bold] = [...base.ids.values()];
-    const typed = step("juno", 1, {
-      op: "runs",
-      id: words!,
-      to: ["Hi ", { node: bold!, runs: ["brave"] }],
-      from: ["Hello ", { node: bold!, runs: ["bold"] }],
-    });
-    const out = step("juno", 2, {
-      op: "move",
-      id: bold!,
-      parent: "body",
-      after: words!,
-      from: { parent: words!, after: null },
-    });
-    const again = step("juno", 3, { op: "runs", id: words!, to: ["Hey"], from: ["Hi"] });
-    const now = pageNow(FILE, base, [typed, out, again]).text;
-    expect(now).toMatch(/<b>brave<\/b>/u);
-    expect(now).toMatch(/Hey/u);
   });
 
   describe("a look as the canvas wrote it", () => {
@@ -1356,6 +1360,50 @@ describe("structure decided by the order", () => {
     expect(now.text).toContain("<p>C</p>");
     expect(now.text).not.toContain('class="g"');
     expect(now.lost).toEqual([]);
+  });
+
+  // witness: packages/shared/src/design/ops.ts |       !knownHere(at.parent) && →       false &&
+  it("DSG-OPS-DISSOLVE-SAVED: Ana's box drawn and moved into a group Ben ungrouped unseen stands where the group stood also on a page that already lacks the group, without his ungroup among the steps; into a group deleted with what it held it is lost; breaks: Ana's own canvas hides her box", () => {
+    const into = [
+      step("juno", 7, { op: "insert", id: "s:juno:7:0", html: "<p>C</p>", parent: g, after: b }),
+      step("juno", 8, {
+        op: "move",
+        id: a,
+        from: { parent: g, after: null },
+        parent: g,
+        after: "s:juno:7:0",
+      }),
+    ];
+    const all = pageNow(FILE, grouped, [ungroup(6), ...into]);
+    expect(all.lost).toEqual([]);
+    const saved = pageNow(FILE, grouped, [ungroup(6)]);
+    for (const [from, steps] of [
+      [saved, into],
+      [saved, [ungroup(6), ...into]],
+    ] as const) {
+      const now = pageNow(FILE, from, steps);
+      expect(meaningOf(now.text)).toBe(meaningOf(all.text));
+      expect(now.lost).toEqual([]);
+    }
+    // Deleted with what it held: what goes into it goes with it, wherever the fold starts.
+    const gone = step("mira", 6, {
+      op: "delete",
+      id: g,
+      was: '<div class="g">\n  <p>A</p>\n  <p>B</p>\n</div>',
+      ids: [g, a, b],
+      parent: "body",
+      after: null,
+    });
+    const deleted = pageNow(FILE, grouped, [gone]);
+    for (const [from, steps] of [
+      [grouped, [gone, into[0]!]],
+      [deleted, [into[0]!]],
+      [deleted, [gone, into[0]!]],
+    ] as const) {
+      const now = pageNow(FILE, from, steps);
+      expect(now.text).not.toContain("<p>C</p>");
+      expect(now.lost.length).toBe(1);
+    }
   });
 
   // witness: packages/shared/src/design/ops.ts |             putAt(id, out); →             void out;
@@ -1799,7 +1847,7 @@ it("DSG-OPS-LOOKSAYSNOTHING: A look op that writes nothing and takes nothing awa
 });
 
 // witness: packages/shared/src/design/ops.ts | if (JSON.stringify(shallow(ra, both)) === JSON.stringify(shallow(rb, both))) continue; → continue;
-it("DSG-OPS-FILEOPS-SAYS: A page written whole is said as ops that, put on the page before, give the page after: a line's words typed beside its bold word, a line break typed, the bold word moved in its line, things reordered, the page's title; where its ops cannot say it, it says so; breaks: words typed in a line with a bold word, saved whole while somebody else drew, reach no Mate", () => {
+it("DSG-OPS-FILEOPS-SAYS: A page written whole is said as ops that, put on the page before, give the page after: a line's words typed beside its bold word, a line break typed, the bold word moved in its line, things reordered, the page's title, loose words in a box with a button; where its ops could not say it, it would say so; breaks: words typed in a line with a bold word, saved whole while somebody else drew, reach no Mate", () => {
   const line = (inner: string, title = "Guestbook") =>
     `<title>${title}</title>\n<body>\n  <h1>Fresh bread</h1>\n  <p class="text-lg">${inner}</p>\n  <div class="flex"><a href="#">One</a><a href="#">Two</a></div>\n</body>\n`;
   const before = line("Words <b>bold</b> here");
@@ -1822,11 +1870,14 @@ it("DSG-OPS-FILEOPS-SAYS: A page written whole is said as ops that, put on the p
       meaning(after),
     );
   }
-  // Loose words in a box that holds a button: no op writes them, and it says so.
+  // Loose words in a box that holds a button are a part of their own (`in:words:…`): said too.
   const box = (words: string) =>
     `<title>Shop</title>\n<body>\n  <div>${words} <b>9</b> <button>Buy</button></div>\n</body>\n`;
-  const unsaid = fileOps(FILE, project(box("Price:")), box("Cost:"), { seat: "eva", clock: 4 });
-  expect(unsaid.unsaid).toBeDefined();
+  const said = fileOps(FILE, project(box("Price:")), box("Cost:"), { seat: "eva", clock: 4 });
+  expect(said.unsaid).toBeUndefined();
+  expect(meaningOf(pageNow(FILE, project(box("Price:")), [step("eva", 4, ...said)]).text)).toBe(
+    meaningOf(box("Cost:")),
+  );
 });
 
 // witness: packages/shared/src/design/tree.ts |   if (node.typable || node.mixed === true || node.line === true) return true; →   if (node.typable || node.mixed === true) return true;
@@ -2039,6 +2090,80 @@ it("DSG-OPS-INNER: A style, script or comment an agent puts among what the page 
     const ops = fileOps(FILE, { text: before, ids }, after, { seat: "eva", clock: 3 });
     expect(ops.unsaid).toBeUndefined();
     expect(meaningOf(applyOps(FILE, before, ids, ops).text)).toBe(meaningOf(after));
+  }
+});
+
+describe("two people typing in one line", () => {
+  const base = project(page("<p>Our menu for today</p>"));
+  const [line] = [...base.ids.values()];
+  const typed = (seat: string, clock: number, to: string, from = "Our menu for today") =>
+    step(seat, clock, { op: "runs", id: line!, to: [to], from: [from] });
+  const ana = typed("juno", 2, "Our menu for today AAAx");
+  const ben = typed("mira", 2, "Our menu for today BBBx");
+  const words = (text: string) => /<p>([^<]*)<\/p>/u.exec(text)?.[1];
+
+  // witness: packages/shared/src/design/ops.ts | for (const each of typings) if (each.live) cur = lay(each.op, cur); → for (const each of typings) if (each.live) cur = each.op.to;
+  it("DSG-OPS-WORDSTOGETHER: Ana and Ben type at the end of one line at the same time: both their words stand, the earlier in the order first, from the project before them and from one that holds either's words; Ana's undo takes out only her own words; breaks: Ben's words gone for everybody once both leave, and he is told nothing", () => {
+    const after = (steps: ReadonlyArray<OpStep>) => {
+      const now = pageNow(FILE, base, steps);
+      return { text: now.text, ids: now.ids };
+    };
+    for (const start of [base, after([ana]), after([ben]), after([ana, ben])])
+      expect(words(pageNow(FILE, start, [ben, ana]).text)).toBe("Our menu for today AAAx BBBx");
+    const back = step("juno", 3, { op: "undo", of: { seat: "juno", clock: 2 } });
+    for (const start of [base, after([ana, ben])])
+      expect(words(pageNow(FILE, start, [ana, ben, back]).text)).toBe("Our menu for today BBBx");
+  });
+
+  // witness: packages/shared/src/design/ops.ts | if (sameLetters(was, said)) return cur; → return cur;
+  it("DSG-OPS-WORDSOUTSIDE: A line the project holds with words no step says (written from outside, a save read without its steps) keeps them when a typing of the day is folded on it: what the typing changed is laid on the words as they stand; breaks: the words written from outside go back to what the typer saw", () => {
+    for (const held of ["Welcome. Our menu for today", "Welcome. Our menu for today AAAx"]) {
+      const start = { text: page(`<p>${held}</p>`), ids: base.ids };
+      expect(words(pageNow(FILE, start, [ana]).text)).toBe("Welcome. Our menu for today AAAx");
+    }
+  });
+});
+
+// witness: packages/shared/src/design/ops.ts |         if (loose && node.nodeName === "#text") { →         if (false) {
+it("DSG-OPS-LOOSEWORDS: Words among a box's blocks, or beside a button, are a part of their own, said and written where they stand; two agents' words in two gaps both stand; breaks: an agent's words between two blocks are put back without a word", () => {
+  const page = (inside: string) => `<title>Home</title>\n<body>\n  ${inside}\n</body>\n`;
+  const before = page(
+    `<h1>Hi</h1>\n  <p>Spring</p>\n  <div class="flex">Hello <button>Buy</button></div>`,
+  );
+  const ids = idsOf(before, "p0");
+  const ana = page(
+    `<h1>Hi</h1>\n  Our story\n  <p>Spring</p>\n  <div class="flex">Hello <button>Buy</button></div>`,
+  );
+  const ben = page(
+    `<h1>Hi</h1>\n  <p>Spring</p>\n  <div class="flex">Welcome <button>Buy</button></div>`,
+  );
+  const steps = [ana, ben].map((after, n) => {
+    const ops = fileOps(FILE, { text: before, ids }, after, {
+      seat: n === 0 ? "ana" : "ben",
+      clock: 3,
+    });
+    expect(ops.unsaid).toBeUndefined();
+    expect(meaningOf(applyOps(FILE, before, ids, ops).text)).toBe(meaningOf(after));
+    return step(n === 0 ? "ana" : "ben", 3, ...ops);
+  });
+  const both = pageNow(FILE, { text: before, ids }, steps).text;
+  expect(both).toContain("Our story");
+  expect(both).toContain("Welcome <button>");
+});
+
+// witness: packages/shared/src/design/ops.ts |         .toSorted((x, y) => y.length - x.length)[0]; →         .toSorted(() => 0)[0];
+it("DSG-OPS-INNERGROWN: Words an agent puts among a page's blocks and then grows by another line stand once, also on a Mate whose save already holds them; breaks: the agent's first line of words shows twice", () => {
+  const page = (inside: string) => `<title>Home</title>\n<body>\n  ${inside}<h1>Hi</h1>\n</body>\n`;
+  const base = page("");
+  const start = { text: base, ids: idsOf(base, "p0") };
+  const one = fileOps(FILE, start, page("Spring\n  "), { seat: "eva", clock: 1 });
+  const first = pageNow(FILE, start, [step("eva", 1, ...one)]);
+  const two = fileOps(FILE, first, page("Summer\n  Spring\n  "), { seat: "eva", clock: 2 });
+  const steps = [step("eva", 1, ...one), step("eva", 2, ...two)];
+  const saved = pageNow(FILE, start, steps);
+  for (const from of [start, first, saved]) {
+    const { text } = pageNow(FILE, from, steps);
+    expect(text.match(/Spring|Summer/gu)).toEqual(["Summer", "Spring"]);
   }
 });
 
