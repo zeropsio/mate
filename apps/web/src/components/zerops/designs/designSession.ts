@@ -722,6 +722,13 @@ export interface DesignSessionActions {
   readonly fitSelection: (options?: { readonly upTo?: number }) => void;
   readonly setTool: (tool: CanvasTool) => void;
   readonly holdTool: (tool: CanvasTool | null) => void;
+  /**
+   * A person's act, in the order of the presses: it runs at once when no act before it is still
+   * being done, else when the last of them is; an act that asks the page (a drawn box's place,
+   * a copy's) is done when its promise settles. So a press never lands on what was selected
+   * before the act in front of it was done.
+   */
+  readonly inTurn: (act: () => void | Promise<unknown>) => void;
   readonly select: (selection: CanvasSelection) => void;
   readonly setHover: (hover: CanvasHover | null) => void;
   readonly setDrag: (drag: CanvasDrag | null) => void;
@@ -1437,6 +1444,8 @@ export function createDesignSession(
    */
   let lookHeld: RoomView | null = options.seen?.look ?? null;
   let heldView: CanvasView | null = null;
+  /** The person's acts still being done, in order (`inTurn`); null: none. */
+  let turn: Promise<unknown> | null = null;
   /** Whether the canvas's room was measured once: before, its size is a guess. */
   let roomKnown = false;
 
@@ -2986,6 +2995,25 @@ export function createDesignSession(
       },
       setTool: (tool) => set({ tool }),
       holdTool: (heldTool) => set({ heldTool }),
+      inTurn: (act) => {
+        const run = () => {
+          try {
+            return act();
+          } catch (error) {
+            console.error("design: an act failed", error);
+          }
+        };
+        if (turn === null) {
+          const done = run();
+          if (!(done instanceof Promise)) return;
+          turn = done;
+        } else turn = turn.then(run);
+        const mine = turn.catch((error: unknown) => console.error("design: an act failed", error));
+        turn = mine;
+        void mine.then(() => {
+          if (turn === mine) turn = null;
+        });
+      },
       select: (selection) => {
         fitWaiting = null;
         set({ selection, editingText: null });

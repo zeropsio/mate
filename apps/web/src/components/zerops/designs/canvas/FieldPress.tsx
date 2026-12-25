@@ -12,7 +12,7 @@ import { Button } from "~/components/ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 
 import { useDesignSession, useDesignSessionStore } from "../designSession";
-import { actById } from "./canvasActs";
+import { actById, runAct } from "./canvasActs";
 import { FIELD_KINDS, putField, type FieldKind } from "./putField";
 import { Tip } from "./Tip";
 
@@ -38,7 +38,7 @@ export function FieldMenuItems({ keep = false }: { readonly keep?: boolean }) {
       <MenuItem
         disabled={!can}
         key={kind}
-        onClick={() => (keep ? putField(store, kind, true) : act.run(store, {}))}
+        onClick={() => (keep ? putField(store, kind, true) : runAct(store, act, {}))}
       >
         <Icon aria-hidden />
         {act.name}

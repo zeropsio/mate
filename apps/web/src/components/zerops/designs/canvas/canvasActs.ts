@@ -151,7 +151,13 @@ export interface CanvasAct {
    * design (its opposite is offered instead). Absent: always.
    */
   readonly offered?: (host: CanvasActHost, session: DesignSession) => boolean;
-  readonly run: (store: DesignSessionStore, host: CanvasActHost) => void;
+  /** An act that asks the page before it writes returns its promise: what comes after waits (`inTurn`). */
+  readonly run: (store: DesignSessionStore, host: CanvasActHost) => void | Promise<unknown>;
+}
+
+/** A person's press of an act, from any way in (a key, a menu, a tool): in its turn (`inTurn`). */
+export function runAct(store: DesignSessionStore, act: CanvasAct, host: CanvasActHost) {
+  store.getState().inTurn(() => (act.can(store.getState()) ? act.run(store, host) : undefined));
 }
 
 // ── What is selected ───────────────────────────────────────────────────────────────────────────
@@ -1447,7 +1453,7 @@ const alignAct = (side: Side, name: string, keys: string): CanvasAct => ({
   group: "Align",
   keys,
   can: (session) => editsPicked(session) || screensPicked(session, 2),
-  run: (store) => void align(store, side),
+  run: (store) => align(store, side),
 });
 
 /** Aligns the selected texts' lines, as the Type section's presses do; the keys are a design tool's. */
@@ -1519,7 +1525,7 @@ const toggleAct = (
   keys,
   can: editsPicked,
   run: (store) =>
-    void retype(
+    retype(
       store,
       (look, all) => {
         const off = all.every(has);
@@ -1563,7 +1569,7 @@ const TYPE_ACTS: ReadonlyArray<CanvasAct> = [
     keys,
     can: editsPicked,
     run: (store) =>
-      void retype(
+      retype(
         store,
         (look) => {
           const size = Number.parseFloat(look.style["font-size"] ?? "");
@@ -1584,7 +1590,7 @@ const TYPE_ACTS: ReadonlyArray<CanvasAct> = [
     keys,
     can: editsPicked,
     run: (store) =>
-      void retype(
+      retype(
         store,
         (look) => ({
           "font-weight": String(
@@ -1602,21 +1608,26 @@ const TYPE_ACTS: ReadonlyArray<CanvasAct> = [
  */
 /** How soon a second digit makes two digits one value: 2 then 5 is 25 %, as in Figma. */
 const DIGITS_MS = 600;
-let lastDigit: { readonly digit: number; readonly at: number; readonly chosen: string } | null =
-  null;
+/** Each canvas's last digit: a digit on another canvas makes no value with it. */
+const lastDigits = new WeakMap<
+  DesignSessionStore,
+  { readonly digit: number; readonly at: number; readonly chosen: string }
+>();
 
-export function setOpacity(store: DesignSessionStore, digit: number) {
-  const now = performance.now();
+/** `now`: when the digit was pressed; it may be done later, in its turn (`inTurn`). */
+export function setOpacity(store: DesignSessionStore, digit: number, now = performance.now()) {
   const chosen = JSON.stringify(store.getState().selection);
+  const lastDigit = lastDigits.get(store);
   const first =
-    lastDigit !== null && lastDigit.chosen === chosen && now - lastDigit.at < DIGITS_MS
+    lastDigit !== undefined && lastDigit.chosen === chosen && now - lastDigit.at < DIGITS_MS
       ? lastDigit.digit
       : null;
   // A second digit ends the run: 2 5 then 3 is 30 %, never 253.
-  lastDigit = first === null ? { digit, at: now, chosen } : null;
+  if (first === null) lastDigits.set(store, { digit, at: now, chosen });
+  else lastDigits.delete(store);
   // One digit: tenths, 0 the whole (100 %); two: hundredths, 0 0 nothing at all.
   const value = first === null ? (digit === 0 ? 1 : digit / 10) : (first * 10 + digit) / 100;
-  void retype(store, (look) => ({
+  return retype(store, (look) => ({
     opacity: value === 1 ? (look.declared.opacity === undefined ? null : "1") : String(value),
   }));
 }
@@ -1693,7 +1704,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
         copyScreens(store, session.selection.screens);
         return;
       }
-      void duplicateNodes(store);
+      return duplicateNodes(store);
     },
   },
   {
@@ -1755,7 +1766,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     group: "Edit",
     keys: "⌘G",
     can: editsPicked,
-    run: (store) => void wrapSelection(store, "group"),
+    run: (store) => wrapSelection(store, "group"),
   },
   {
     id: "ungroup",
@@ -1767,8 +1778,9 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     // On a joined shape the same key separates it: the menus name it so.
     offered: (_, session) => joinSelectedOf(session) === null && ungroupable(session),
     run: (store) => {
-      if (joinSelectedOf(store.getState()) !== null) void separateJoin(store);
-      else void ungroupSelection(store);
+      return joinSelectedOf(store.getState()) !== null
+        ? separateJoin(store)
+        : ungroupSelection(store);
     },
   },
   ...JOIN_KINDS.map((kind): CanvasAct => ({
@@ -1783,8 +1795,9 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
         joinKindOf(joinSelectedOf(session)?.join) !== kind &&
         joinSelectedOf(session) !== null),
     run: (store) => {
-      if (joinableOf(store.getState()) !== null) void joinShapes(store, kind);
-      else void setJoinKind(store, kind);
+      return joinableOf(store.getState()) !== null
+        ? joinShapes(store, kind)
+        : setJoinKind(store, kind);
     },
   })),
   {
@@ -1802,7 +1815,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     keys: "⇧⌘G",
     can: (session) => session.mayEdit && joinSelectedOf(session) !== null,
     offered: (_, session) => joinSelectedOf(session) !== null,
-    run: (store) => void separateJoin(store),
+    run: (store) => separateJoin(store),
   },
   {
     id: "mask-make",
@@ -1810,7 +1823,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     group: "Edit",
     keys: "⌃⌘M",
     can: (session) => maskedOf(session) !== null,
-    run: (store) => void makeMask(store),
+    run: (store) => makeMask(store),
   },
   {
     id: "mask-release",
@@ -1818,7 +1831,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     group: "Edit",
     keys: "⇧⌃⌘M",
     can: (session) => maskGroupOf(session) !== null,
-    run: (store) => void releaseMask(store),
+    run: (store) => releaseMask(store),
   },
   {
     id: "frame-selection",
@@ -1827,7 +1840,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     group: "Edit",
     keys: "⌥⌘G",
     can: editsPicked,
-    run: (store) => void wrapSelection(store, "frame"),
+    run: (store) => wrapSelection(store, "frame"),
   },
   {
     id: "make-component",
@@ -1836,7 +1849,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     keys: "⌥⌘K",
     can: (session) =>
       session.mayEdit && session.selection.kind === "nodes" && session.selection.nodes.length === 1,
-    run: (store) => void makeComponent(store),
+    run: (store) => makeComponent(store),
   },
   {
     id: "combine-variants",
@@ -1853,7 +1866,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     group: "Arrange",
     keys: "⇧A",
     can: editsPicked,
-    run: (store) => void addFlexLayout(store),
+    run: (store) => addFlexLayout(store),
   },
   {
     id: "place-freely",
@@ -1862,7 +1875,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     group: "Arrange",
     keys: null,
     can: editsPicked,
-    run: (store) => void placeFreely(store),
+    run: (store) => placeFreely(store),
   },
   {
     id: "back-in-flow",
@@ -1886,7 +1899,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     group: "Arrange",
     keys: "⇧H",
     can: editsPicked,
-    run: (store) => void flip(store, "x"),
+    run: (store) => flip(store, "x"),
   },
   {
     id: "flip-y",
@@ -1894,7 +1907,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     group: "Arrange",
     keys: "⇧V",
     can: editsPicked,
-    run: (store) => void flip(store, "y"),
+    run: (store) => flip(store, "y"),
   },
   {
     id: "forward",
@@ -1946,7 +1959,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     group: "Align",
     keys: "⌃⌥H",
     can: (session) => screensPicked(session, 3) || nodesPicked(session, 3),
-    run: (store) => void distribute(store, "x"),
+    run: (store) => distribute(store, "x"),
   },
   {
     id: "distribute-y",
@@ -1955,7 +1968,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     group: "Align",
     keys: "⌃⌥V",
     can: (session) => screensPicked(session, 3) || nodesPicked(session, 3),
-    run: (store) => void distribute(store, "y"),
+    run: (store) => distribute(store, "y"),
   },
   {
     id: "copy-style",

@@ -35,7 +35,7 @@ import { nextPageName } from "@t3tools/shared/design/format";
 
 import { useDesignSession, useDesignSessionStore } from "../designSession";
 import { COPY_ACT_IDS } from "../io/exportActs";
-import { actById, CANVAS_ACTS, type CanvasAct, type CanvasActHost } from "./canvasActs";
+import { actById, CANVAS_ACTS, runAct, type CanvasAct, type CanvasActHost } from "./canvasActs";
 import { ShortcutSheet } from "./ShortcutSheet";
 
 export const CanvasMenus = memo(function CanvasMenus({
@@ -58,7 +58,7 @@ function useRun(host: CanvasActHost, stage: HTMLElement | null) {
   return (act: CanvasAct) => {
     store.getState().setMenu(null);
     stage?.focus({ preventScroll: true });
-    if (act.can(store.getState())) act.run(store, host);
+    runAct(store, act, host);
   };
 }
 

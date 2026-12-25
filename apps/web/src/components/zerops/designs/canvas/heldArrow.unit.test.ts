@@ -5,7 +5,7 @@ import { readScreen } from "@t3tools/shared/design/tree";
 
 import { createDesignSession, type DesignSessionStore, type FramePort } from "../designSession";
 import type { DesignSource } from "../source";
-import { nudge } from "./canvasActs";
+import { actById, nudge, runAct, setOpacity } from "./canvasActs";
 
 const HOME = "home.html";
 const PAGE = `<title>Home</title>\n<body class="relative">\n  <h1>Hello</h1>\n  <div class="absolute top-[24px] left-[59px] size-10"></div>\n</body>\n`;
@@ -38,8 +38,14 @@ function clock() {
  * One canvas at `mate`, its page's frame a picture of the page as it loaded: a frame that has not
  * drawn the newest presses yet, as a live frame may lag its canvas. While `held` says so its Mate
  * tells what others save but takes nothing of hers. Not `free`: what it measures stands in the flow.
+ * `late`: when the frame answers what it is asked, busy drawing others' changes; at once unless.
  */
-function canvas(mate: DesignMate, held = () => false, free = true) {
+function canvas(
+  mate: DesignMate,
+  held = () => false,
+  free = true,
+  late = (answer: () => void) => answer(),
+) {
   // Her Mate away, as while it updates: it answers that it took nothing.
   const away = { kind: "failed", message: "Updating." } as const;
   const source = (): DesignSource => ({
@@ -61,24 +67,28 @@ function canvas(mate: DesignMate, held = () => false, free = true) {
     post: () => {},
     hit: () => Promise.resolve([]),
     looks: (nodes) =>
-      Promise.resolve(
-        nodes.map((node) => ({
-          node,
-          box: { x: 59, y: 24, width: 40, height: 40 },
-          parentLayout: "flow" as const,
-          position: free ? "absolute" : "static",
-          style: free ? { left: "59px", top: "24px" } : { left: "auto", top: "auto" },
-          declared: free ? { left: "59px", top: "24px" } : {},
-          ground: null,
-          parent: {
-            box: { x: 0, y: 0, width: 1440, height: 800 },
-            display: "block",
-            flexDirection: "row",
-            alignItems: "normal",
-            position: "relative",
-            filter: "none",
-          },
-        })),
+      new Promise((resolve) =>
+        late(() =>
+          resolve(
+            nodes.map((node) => ({
+              node,
+              box: { x: 59, y: 24, width: 40, height: 40 },
+              parentLayout: "flow" as const,
+              position: free ? "absolute" : "static",
+              style: free ? { left: "59px", top: "24px" } : { left: "auto", top: "auto" },
+              declared: free ? { left: "59px", top: "24px" } : {},
+              ground: null,
+              parent: {
+                box: { x: 0, y: 0, width: 1440, height: 800 },
+                display: "block",
+                flexDirection: "row",
+                alignItems: "normal",
+                position: "relative",
+                filter: "none",
+              },
+            })),
+          ),
+        ),
       ),
     page: () => Promise.resolve(null),
     focus: () => {},
@@ -277,4 +287,62 @@ it("CNV-FLOWARROW: An arrow on a bold word inside a line of words moves nothing 
   await time.settle();
   expect(textOf(ana).indexOf("<h1>")).toBeGreaterThan(textOf(ana).indexOf("<p>"));
   expect(juno.files().get(HOME)?.text).toBe(textOf(ana));
+});
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts |         if (turn === null) { →         if (true) {
+it("CNV-INORDER: Ana presses ⌘D on a box and ⌫ at once, while the page is busy and answers late: the copy is made and then deleted, her box stands; breaks: ⌫ deletes her box before the copy is made, and both are gone", async () => {
+  const time = clock();
+  const juno = designMates({ [HOME]: PAGE }, ["juno"], {
+    later: time.later,
+    lateMs: () => 1,
+    twice: () => false,
+  }).get("juno")!;
+  const ana = canvas(juno, () => false, true, time.later);
+  holdBox(ana);
+  runAct(ana, actById("duplicate")!, {});
+  runAct(ana, actById("delete")!, {});
+  await time.settle();
+  expect(textOf(ana)).toBe(PAGE);
+});
+
+/** A press of Ana's: an act, an arrow or a digit, as her keys give them. */
+const press = (store: DesignSessionStore, roll: number) => {
+  const acts = ["duplicate", "delete", "undo", "redo", "select-all"] as const;
+  if (roll < 0.2) store.getState().inTurn(() => nudge(store, 10, 0));
+  else if (roll < 0.3)
+    store
+      .getState()
+      .inTurn(() =>
+        store.getState().selection.kind === "nodes" ? setOpacity(store, 5) : undefined,
+      );
+  else runAct(store, actById(acts[Math.floor((roll - 0.3) / 0.14)] ?? "undo")!, {});
+};
+
+// witness: apps/web/src/components/zerops/designs/canvas/canvasActs.ts |   store.getState().inTurn(() => (act.can(store.getState()) ? act.run(store, host) : undefined)); →   const can = act.can(store.getState()); store.getState().inTurn(() => (can ? act.run(store, host) : undefined));
+it("CNV-INORDERANY: Any quick presses of Ana's (copies, deletions, arrows, a see-through digit, undo, redo, choosing all) leave the page as the same presses do one by one, however late the page answers between them; breaks: a press lands on what was chosen before the act in front of it was done", async () => {
+  for (let seed = 1; seed <= 30; seed += 1) {
+    const rolls = Array.from({ length: 10 }, random(seed));
+    const pages: string[] = [];
+    for (const busy of [false, true]) {
+      const dice = random(seed + 1000);
+      const time = clock();
+      const juno = designMates({ [HOME]: PAGE }, ["juno"], {
+        later: time.later,
+        lateMs: () => 1,
+        twice: () => false,
+      }).get("juno")!;
+      const ana = busy ? canvas(juno, () => false, true, time.later) : canvas(juno);
+      holdBox(ana);
+      for (const roll of rolls) {
+        press(ana, roll);
+        // One by one: each done before the next; busy: the page answers whenever it does.
+        if (!busy) await time.settle();
+        else if (dice() < 0.3 && time.waiting() > 0)
+          await time.one(Math.floor(dice() * time.waiting()));
+      }
+      await time.settle();
+      pages.push(textOf(ana));
+    }
+    expect(pages[1], `seed ${String(seed)}`).toBe(pages[0]);
+  }
 });

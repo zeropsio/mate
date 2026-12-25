@@ -59,7 +59,7 @@ import { originOf } from "./wrapPlaced";
 import { drawMark } from "./drawMark";
 import { putNote } from "./putNote";
 import { pageTextFace, textLookOf } from "./textLook";
-import { rememberCopies } from "./canvasActs";
+import { rememberCopies, runAct } from "./canvasActs";
 import {
   copyScreens,
   newScreenAt,
@@ -2190,28 +2190,31 @@ export function useCanvasHands(
             const from = drag?.kind === "draw" ? drag.from : worldOf(done.from);
             const wide = Math.abs(world.x - from.x) * s().view.zoom >= DRAG_START * 2;
             if (wide) placeText(from, world);
-            else void textAt(from, local);
+            else s().inTurn(() => textAt(from, local));
             return;
           }
           // From the press to where it let go: a press alone, or a drag too quick to be seen
           // moving, still draws (a click, the tool's own size).
-          void placeShape(
-            done.tool,
-            drag?.kind === "draw" ? drag.from : worldOf(done.from),
-            drag?.kind === "draw" ? drag.to : world,
-            keys.metaKey,
+          s().inTurn(() =>
+            placeShape(
+              done.tool,
+              drag?.kind === "draw" ? drag.from : worldOf(done.from),
+              drag?.kind === "draw" ? drag.to : world,
+              keys.metaKey,
+            ),
           );
           return;
         case "pictures": {
           const files = done.files;
           const box = boxBetween(worldOf(done.from), world);
           if (box.width < 8 || box.height < 8 || !screenAt({ x: box.x, y: box.y })) {
-            void placeMiddle(files);
+            s().inTurn(() => placeMiddle(files));
             return;
           }
           // Into the box dragged for them: the first takes it, the rest stand beside it.
-          void landingAt({ x: box.x, y: box.y }, "words").then((landing) => {
-            if (landing) void putPictures(landing, files, box);
+          s().inTurn(async () => {
+            const landing = await landingAt({ x: box.x, y: box.y }, "words");
+            if (landing) await putPictures(landing, files, box);
           });
           return;
         }
@@ -3201,10 +3204,11 @@ export function useCanvasHands(
         stop();
         const spot = enterSpot();
         if (making === "text") placeText(spot, null);
-        else if (making === "frame" && !screenAt(spot)) void placeShape(making, spot, spot, false);
+        else if (making === "frame" && !screenAt(spot))
+          s().inTurn(() => placeShape(making, spot, spot, false));
         else {
           const half = { x: spot.x - 50, y: spot.y - 50 };
-          void placeShape(making, half, { x: half.x + 100, y: half.y + 100 }, false);
+          s().inTurn(() => placeShape(making, half, { x: half.x + 100, y: half.y + 100 }, false));
         }
         return;
       }
@@ -3212,11 +3216,11 @@ export function useCanvasHands(
         stop();
         if (!s().mayEdit) return;
         const by = event.shiftKey ? 10 : 1;
-        void nudge(
-          store,
+        const [dx, dy] = [
           code === "ArrowLeft" ? -by : code === "ArrowRight" ? by : 0,
           code === "ArrowUp" ? -by : code === "ArrowDown" ? by : 0,
-        );
+        ];
+        s().inTurn(() => nudge(store, dx, dy));
         return;
       }
       const digit = /^Digit(\d)$/u.exec(code)?.[1];
@@ -3229,7 +3233,10 @@ export function useCanvasHands(
         s().selection.kind === "nodes"
       ) {
         stop();
-        setOpacity(store, Number(digit));
+        const at = performance.now();
+        s().inTurn(() =>
+          s().selection.kind === "nodes" ? setOpacity(store, Number(digit), at) : undefined,
+        );
         return;
       }
       // With nothing selected Tab leaves the canvas, as the browser walks the page.
@@ -3239,9 +3246,7 @@ export function useCanvasHands(
       const act = id && (!opens || id.startsWith("zoom-")) ? actIn(acts, id) : undefined;
       if (!act) return;
       stop();
-      if (act.can(s())) {
-        act.run(store, { ask: asks ? ask : undefined, find: finds ? find : undefined });
-      }
+      runAct(store, act, { ask: asks ? ask : undefined, find: finds ? find : undefined });
     };
     const onKeyUp = (event: KeyboardEvent) => {
       if (HELD_KEYS.some((each) => each.tool !== null && each.code === event.code))
@@ -3499,11 +3504,13 @@ export function useCanvasHands(
         screenBox: (screen) => screenBox(state, screen),
       });
       if (aim.kind === "into") {
-        void putPictures({ screen: aim.screen, parent: aim.parent, index: aim.index }, files);
+        s().inTurn(() =>
+          putPictures({ screen: aim.screen, parent: aim.parent, index: aim.index }, files),
+        );
         return;
       }
       if (aim.kind === "middle") {
-        void placeMiddle(files, aim.at);
+        s().inTurn(() => placeMiddle(files, aim.at));
         return;
       }
       heldPictures = files;
@@ -3808,13 +3815,16 @@ export function useCanvasHands(
         // Into an instance's empty place: the place named; the default place needs no name.
         const named = drop.place ? ` slot="${drop.place.replace(/"/gu, "")}"` : "";
         const html = `<${tag}${named}></${tag}>`;
-        void landingAt(worldOf(localOf(event)), "component").then((landing) => {
-          const edits: ReadonlyArray<ScreenEdit> =
-            landing?.free !== undefined && landing.screen === drop.screen
-              ? landingEdits(landing, html)
-              : [{ kind: "insert", parent: drop.parent, index: drop.index, html }];
-          if (!s().edit(drop.screen, edits)) s().say("The component cannot go there.");
-        });
+        const at = worldOf(localOf(event));
+        s().inTurn(() =>
+          landingAt(at, "component").then((landing) => {
+            const edits: ReadonlyArray<ScreenEdit> =
+              landing?.free !== undefined && landing.screen === drop.screen
+                ? landingEdits(landing, html)
+                : [{ kind: "insert", parent: drop.parent, index: drop.index, html }];
+            if (!s().edit(drop.screen, edits)) s().say("The component cannot go there.");
+          }),
+        );
         return;
       }
       // What was shown while it was held goes; where it lands is asked once more, at the drop.
@@ -3831,27 +3841,29 @@ export function useCanvasHands(
         return;
       }
       const picture = transfer.files.find(isPictureFile);
-      void landingAt(world, transfer.files.length > 0 ? "files" : "words").then((landing) => {
-        if (!landing) return;
-        if (landing.replaces !== undefined && picture) {
-          replacePicture(landing.screen, landing.replaces, picture);
-          return;
-        }
-        const place: IncomingPlace = {
-          screen: landing.screen,
-          parent: landing.parent,
-          // Dropped on a picture it cannot replace (a font, a drawing): after that picture.
-          index: landing.replaces === undefined ? landing.index : landing.index + 1,
-          ...(landing.free === undefined ? {} : { free: landing.free }),
-        };
-        if (offerIncoming(store, { kind: "drop", transfer, place, at: world })) return;
-        const pictures = transfer.files.filter(isPictureFile);
-        if (pictures.length === 1 && place.free !== undefined) {
-          void dropPicture(place, place.free, landing.outline, pictures[0]!);
-          return;
-        }
-        putIn(place, transfer);
-      });
+      s().inTurn(() =>
+        landingAt(world, transfer.files.length > 0 ? "files" : "words").then((landing) => {
+          if (!landing) return;
+          if (landing.replaces !== undefined && picture) {
+            replacePicture(landing.screen, landing.replaces, picture);
+            return;
+          }
+          const place: IncomingPlace = {
+            screen: landing.screen,
+            parent: landing.parent,
+            // Dropped on a picture it cannot replace (a font, a drawing): after that picture.
+            index: landing.replaces === undefined ? landing.index : landing.index + 1,
+            ...(landing.free === undefined ? {} : { free: landing.free }),
+          };
+          if (offerIncoming(store, { kind: "drop", transfer, place, at: world })) return;
+          const pictures = transfer.files.filter(isPictureFile);
+          if (pictures.length === 1 && place.free !== undefined) {
+            void dropPicture(place, place.free, landing.outline, pictures[0]!);
+            return;
+          }
+          putIn(place, transfer);
+        }),
+      );
     };
 
     /** A photo dropped on a picture takes its place: the same element, the new file. */

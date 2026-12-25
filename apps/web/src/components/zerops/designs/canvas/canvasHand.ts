@@ -95,7 +95,7 @@ const nothing = () => null;
 export const NO_HAND: CanvasHand = {
   acts: VIEW_ACTS,
   nudge: () => Promise.resolve(),
-  setOpacity: nothing,
+  setOpacity: () => Promise.resolve(),
   findLayer: nothing,
   Stills: ({ children }) => children,
   usePropertiesShown: () => [false, nothing],
