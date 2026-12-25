@@ -753,3 +753,54 @@ it("PPL-UNDODRAG: ⌘Z and ⇧⌘Z while Ana holds a drag do nothing until she l
   ana.getState().redoChange();
   expect(textOf(ana)).toContain("e11d48");
 });
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts | ...chosenIdsOf(state.selection, takenFiles), → ...{},
+it("PPL-CHOSENBYIDS: Ana picks two boxes, recolours them and takes it back; Ben deletes one and draws a new box where it stood; her redo picks the box of hers that stands, never his new one; breaks: the redo's choice lands on Ben's box, and her next press changes it", async () => {
+  const box = (left: number) =>
+    `<div class="absolute left-[${String(left)}px] top-6 size-10"></div>`;
+  const BOXES = `<title>Home</title>\n<body class="relative">\n  ${box(10)}\n  ${box(60)}\n</body>\n`;
+  const mates = designMates({ [HOME]: BOXES }, ["juno", "mira"], {
+    later: (then) => void Promise.resolve().then(then),
+    lateMs: () => 1,
+    twice: () => false,
+  });
+  const juno = mates.get("juno")!;
+  // Her link is lost while she works: nothing of hers is waited on.
+  const ana = canvas(juno, true);
+  const ben = canvas(mates.get("mira")!).store;
+  const boxes = (store: DesignSessionStore) =>
+    [...readScreen(textOf(store)).nodes.values()]
+      .filter((one) => one.tag === "div")
+      .map((one) => one.id);
+  const [first, second] = boxes(ana.store);
+  const deleted = juno.files().get(HOME)!.ids![0]!;
+  ana.store.getState().select({ kind: "nodes", screen: HOME, nodes: [first!, second!] });
+  ana.store.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [{ kind: "style", nodes: [first!, second!], set: { color: "#e11d48" } }],
+    },
+  });
+  ana.store.getState().undoChange();
+  ben.getState().changeDesign({
+    screen: { file: HOME, edits: [{ kind: "remove", nodes: [boxes(ben)[0]!] }] },
+  });
+  ben.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [{ kind: "insert", parent: readScreen(textOf(ben)).body, index: 0, html: box(10) }],
+    },
+  });
+  // Ben's writes answered: the page reads as before, byte for byte, the new box known by its id.
+  await new Promise<void>((done) => {
+    const look = () => !ben.getState().writing && done();
+    ben.subscribe(look);
+    look();
+  });
+  expect(juno.files().get(HOME)?.ids).not.toContain(deleted);
+  ana.link(false);
+  ana.store.getState().select({ kind: "nodes", screen: HOME, nodes: [] });
+  ana.store.getState().redoChange();
+  const picked = ana.store.getState().selection;
+  expect(picked.kind === "nodes" ? picked.nodes : []).toEqual([boxes(ana.store)[1]]);
+});

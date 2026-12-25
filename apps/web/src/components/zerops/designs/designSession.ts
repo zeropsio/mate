@@ -2501,22 +2501,25 @@ export function createDesignSession(
       const { files: after } = fold();
       pending = was;
       tell();
+      const takenFiles = files.map((file) => ({
+        file,
+        before: shownBefore.get(file)?.text ?? null,
+        after: after.get(file)?.text ?? null,
+      }));
       const inverse: DesignChange = {
         id: ++changeId,
         at: Date.now(),
         by: "You",
+        // What was chosen, by its elements' ids too: a redo chooses it again whatever others drew.
         chosen: state.selection,
+        ...chosenIdsOf(state.selection, takenFiles),
         was: change.was ?? {
           by: change.by,
           at: change.at,
           ...(change.agent ? { agent: true } : {}),
           ...(change.who === undefined ? {} : { who: change.who }),
         },
-        files: files.map((file) => ({
-          file,
-          before: shownBefore.get(file)?.text ?? null,
-          after: after.get(file)?.text ?? null,
-        })),
+        files: takenFiles,
         steps: undos.map(({ step }) => ({ seat: step.seat, clock: step.clock })),
       };
       set(
