@@ -1114,7 +1114,8 @@ const followTrees = (
       continue;
     }
     // Changed in place (its class, its words): the one element of its tag and parent between the
-    // same two neighbours, or the one at the same place among as many such elements. Else none.
+    // same two neighbours, or the one at the same place among as many such elements, where it keeps
+    // something of its own (`kept`); another written in its place is another thing. Else none.
     let lowA = index - 1;
     while (lowA > 0 && !inOrder.has(lowA)) lowA--;
     let highA = index + 1;
@@ -1139,7 +1140,34 @@ const followTrees = (
       .filter(
         ({ candidate, at }) => !matchedB.has(at) && alike(candidate) && candidate.parent === parent,
       );
-    if (fromA.length === fromB.length) found.set(id, fromB[fromA.indexOf(node)]!.candidate.id);
+    if (fromA.length !== fromB.length) continue;
+    const { candidate } = fromB[fromA.indexOf(node)]!;
+    if (kept(node, candidate)) found.set(id, candidate.id);
   }
   return found;
+};
+
+/** Its attributes but its look (`class`, `style`): an id, a name, a link, a picture's file. */
+const own = (node: ScreenNode) =>
+  [...node.attributes].filter(([name]) => name !== "class" && name !== "style");
+const wordsOfNode = (node: ScreenNode) =>
+  new Set((node.text ?? "").toLowerCase().split(/\s+/u).filter(Boolean));
+const classesOf = (node: ScreenNode) =>
+  new Set((node.attributes.get("class") ?? "").split(/\s+/u).filter(Boolean));
+
+const empty = (node: ScreenNode) =>
+  node.children.length === 0 && node.text === null && own(node).length === 0;
+
+/**
+ * Whether what stands in an element's place is that element changed, not another written there:
+ * it keeps a word of its own, its look (all its classes), or an attribute of its own; or neither
+ * holds anything nor says anything of its own but its look (an empty box, moved or restyled).
+ */
+const kept = (a: ScreenNode, b: ScreenNode) => {
+  const words = wordsOfNode(b);
+  if ([...wordsOfNode(a)].some((word) => words.has(word))) return true;
+  const [look, now] = [classesOf(a), classesOf(b)];
+  if (look.size === now.size && [...look].every((name) => now.has(name))) return true;
+  if (own(a).some(([name, value]) => b.attributes.get(name) === value)) return true;
+  return empty(a) && empty(b);
 };

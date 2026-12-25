@@ -374,6 +374,63 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(both).toContain("Our guestbook");
     expect(both).toContain("New line");
   });
+
+  // witness: packages/shared/src/design/tree.ts | if (kept(node, candidate)) found.set(id, candidate.id); → found.set(id, candidate.id);
+  it("DSG-OPS-ANOTHERTHING: An element written in the place of another that keeps none of its words, its look or an attribute of its own is another thing: the old one deleted, the new one put in; breaks: a person's deletion of an agent's old box takes away the new box the agent wrote in its place, and a change she made on the old box sticks to the new one", () => {
+    const fig =
+      '<div class="absolute left-[626px] top-[264px] w-[160px] h-[60px] bg-[#787ffb]">Fig</div>';
+    const pot =
+      '<div class="absolute w-[160px] h-[60px] left-[214px] top-[248px] bg-[#d95f39]">Pot</div>';
+    const copy = project(page(fig, "<p>Come</p>"));
+    const written = page(pot, "<p>Come</p>");
+    const agent = step("juno", 7, ...diffOps(copy, written, { seat: "juno", clock: 7 }));
+    expect(pageNow(FILE, copy, [agent]).text).toBe(written);
+    // Ana deleted Fig meanwhile: the agent's Pot stands, in either order and on either base.
+    const deleted = step("mira", 6, {
+      op: "delete",
+      id: "c:p0:0",
+      was: fig,
+      ids: ["c:p0:0"],
+      parent: "body",
+      after: null,
+    });
+    const without = pageNow(FILE, copy, [deleted]);
+    for (const [base, steps] of [
+      [copy, [deleted, agent]],
+      [copy, [agent, deleted]],
+      [{ text: without.text, ids: without.ids }, [deleted, agent]],
+    ] as const) {
+      expect(pageNow(FILE, base, steps).text).toBe(written);
+    }
+    // Ana gave Fig a shadow meanwhile: it went with Fig, and Pot is as the agent wrote it.
+    const shadow: Op = { op: "class", id: "c:p0:0", name: "shadow-lg", to: true, from: false };
+    const shaded = pageNow(FILE, copy, [step("mira", 6, shadow), agent]);
+    expect(shaded.text).toBe(written);
+    expect(shaded.lost).toEqual([shadow]);
+  });
+
+  // witness: packages/shared/src/design/tree.ts | return empty(a) && empty(b); → return false;
+  it("DSG-OPS-SAMETHING: An element written anew in its place that keeps its words, its look, an attribute of its own, or holds nothing on either side, is the same element changed: new words, a new look, moved; breaks: an agent's whole write that moves an empty box or retitles a heading deletes it and puts in a copy, so a person's change on it is lost", () => {
+    const copy = project(
+      page(
+        '<h2 class="text-sm">Features</h2>',
+        '<div class="absolute left-[10px] top-[10px] w-[40px] h-[40px] bg-[#111111]"></div>',
+        '<img src="a.png" class="w-10">',
+        '<p class="text-sm">Come</p>',
+      ),
+    );
+    const written = page(
+      '<h2 class="text-sm">Pricing</h2>',
+      '<div class="absolute left-[300px] top-[90px] w-[40px] h-[40px] bg-[#222222]"></div>',
+      '<img src="a.png" class="w-20">',
+      '<p class="text-lg">Come</p>',
+    );
+    const ops = diffOps(copy, written, { seat: "juno", clock: 7 });
+    expect(ops.filter(({ op }) => op === "insert" || op === "delete")).toEqual([]);
+    expect(new Set(ops.map((op) => ("id" in op ? op.id : null)))).toEqual(
+      new Set(["c:p0:0", "c:p0:1", "c:p0:2", "c:p0:3"]),
+    );
+  });
 });
 
 describe("structure decided by the order", () => {

@@ -31,7 +31,7 @@ it("DSG-IDS: Every node of a screen names bytes its file has: elements HTML inve
   expect(tree.head).toEqual({ title: "Home", width: 1440, height: null });
 });
 
-// witness: packages/shared/src/design/tree.ts | if (fromA.length === fromB.length) found.set(id, fromB[fromA.indexOf(node)]!.candidate.id); → if (fromB.length > 0) found.set(id, fromB[0]!.candidate.id);
+// witness: packages/shared/src/design/tree.ts | if (fromA.length !== fromB.length) continue; → if (fromB.length === 0) continue;
 it("DSG-FOLLOW: A selected element is found again after an agent writes around it or changes it in place, and one that is gone has no answer", () => {
   const before = readScreen(
     `<body>\n  <h1 class="a">Hi</h1>\n  <ul>\n    <li>One</li>\n    <li>Two</li>\n  </ul>\n  <p>Gone</p>\n</body>`,
