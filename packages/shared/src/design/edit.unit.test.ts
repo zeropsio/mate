@@ -994,3 +994,123 @@ it("DSG-WORDS-EDGEBLANK: A no-break space a browser left at the edge of a typed 
   expect(typed(`\n    ${nb}Hi\n  `, `${nb}Hi there`)).toBe(page(`\n    ${nb}Hi there\n  `));
   expect(typed(`Hi${nb}`, "Hi")).toBe(page("Hi"));
 });
+
+// witness: packages/shared/src/design/edit.ts |   return { splices: [place, ...removals(context, nodes.slice(1))], selected: [[0, parentId]] }; →   return { splices: [place, ...removals(context, nodes)], selected: [[0, parentId]] };
+it("DSG-ONE-LINE: Grouping, ungrouping, moving, moving into a box, duplicating and deleting on a page written in one line, with blanks, words or comments between its things, or with a thing starting in the middle of a line, change it as they change the same page with line breaks; breaks: ⌘G on a heading and a box of a page an agent wrote in one line does nothing", () => {
+  const draw = random(212);
+  interface Thing {
+    readonly k: string;
+    readonly kids: ReadonlyArray<Thing>;
+  }
+  const page = (body: string) =>
+    `<!doctype html>\n<html>\n<head><title>T</title></head>\n<body class="relative">${body}</body>\n</html>\n`;
+  const write = (
+    things: ReadonlyArray<Thing>,
+    between: ReadonlyArray<string>,
+    lines: boolean,
+    depth = 1,
+  ): string => {
+    const pad = "  ".repeat(depth);
+    const written = things
+      .map((thing, index) => {
+        const inner =
+          thing.kids.length === 0
+            ? thing.k
+            : `${write(thing.kids, [], lines, depth + 1)}${lines ? `\n${pad}` : ""}`;
+        const html = `<div data-k="${thing.k}" class="absolute">${inner}</div>`;
+        return lines ? `${between[index] ?? ""}\n${pad}${html}` : `${between[index] ?? ""}${html}`;
+      })
+      .join("");
+    return lines && depth === 1 ? `${written}\n` : written;
+  };
+  /** What a page holds, its blanks left out: things, their words and comments, in order. */
+  const shape = (text: string): string => {
+    const tree = readScreen(text);
+    const of = (id: NodeId): string => {
+      const node = tree.nodes.get(id)!;
+      const words = text
+        .slice(...(node.endTag ? [node.startTag[1], node.endTag[0]] : [0, 0]))
+        .replace(/<[^>]*>|\s+/gu, "");
+      return `${node.attributes.get("data-k") ?? node.tag}(${node.children.map(of).join(",")}|${words})`;
+    };
+    const body = tree.nodes.get(tree.body)!;
+    const between = text
+      .slice(body.startTag[1], body.endTag![0])
+      .replace(/<div[\s\S]*?>|<\/div>|\s+/gu, "");
+    return `${body.children.map(of).join(",")}|${between}`;
+  };
+  const named = (text: string) => {
+    const tree = readScreen(text);
+    const ids = new Map<string, NodeId>();
+    for (const node of tree.nodes.values()) {
+      const k = node.attributes.get("data-k");
+      if (k !== undefined) ids.set(k, node.id);
+    }
+    return { body: tree.body, id: (k: string) => ids.get(k)! };
+  };
+  const wrong: string[] = [];
+  for (let round = 0; round < 300; round += 1) {
+    let n = 0;
+    const things: Thing[] = Array.from({ length: 2 + Math.floor(draw() * 5) }, () => ({
+      k: `k${++n}`,
+      kids: chance(draw, 0.35)
+        ? Array.from({ length: 1 + Math.floor(draw() * 2) }, () => ({ k: `k${++n}`, kids: [] }))
+        : [],
+    }));
+    const between = things.map((_, index) =>
+      index === 0
+        ? pick(draw, ["", " ", "Hi "])
+        : pick(draw, ["", " ", " and ", "<!-- c -->", " <!-- c --> "]),
+    );
+    // Some things start in the middle of a line, others on their own, as an agent's page has it.
+    const oneLine = write(things, between, false);
+    const one = page(
+      chance(draw, 0.5)
+        ? oneLine.replace(/<\/div>( ?)<div data-k/gu, (whole, blank: string) =>
+            chance(draw, 0.4) ? `</div>\n  ${blank}<div data-k` : whole,
+          )
+        : oneLine,
+    );
+    const lined = page(write(things, between, true));
+    const top = things.map((thing) => thing.k);
+    const boxes = things.filter((thing) => thing.kids.length > 0);
+    const some = (most: number) => {
+      const out = new Set<string>();
+      const want = 1 + Math.floor(draw() * Math.min(most, top.length));
+      while (out.size < want) out.add(pick(draw, top));
+      return [...out];
+    };
+    const acts: Array<readonly [string, (page: ReturnType<typeof named>) => ScreenEdit]> = [];
+    const grouped = some(3);
+    acts.push(["group", (p) => ({ kind: "wrap", nodes: grouped.map(p.id), style: {} })]);
+    const copied = some(2);
+    acts.push(["duplicate", (p) => ({ kind: "duplicate", nodes: copied.map(p.id) })]);
+    const gone = some(2);
+    acts.push(["delete", (p) => ({ kind: "remove", nodes: gone.map(p.id) })]);
+    const moved = pick(draw, top);
+    const to = Math.floor(draw() * (top.length + 1));
+    acts.push(["move", (p) => ({ kind: "move", nodes: [p.id(moved)], parent: p.body, index: to })]);
+    if (boxes.length > 0) {
+      const box = pick(draw, boxes);
+      acts.push(["ungroup", (p) => ({ kind: "unwrap", node: p.id(box.k) })]);
+      const into = top.filter((k) => k !== box.k);
+      if (into.length > 0) {
+        const thing = pick(draw, into);
+        const at = Math.floor(draw() * (box.kids.length + 1));
+        acts.push([
+          "move into a box",
+          (p) => ({ kind: "move", nodes: [p.id(thing)], parent: p.id(box.k), index: at }),
+        ]);
+      }
+    }
+    for (const [act, edit] of acts) {
+      const asLines = applyEdit(lined, edit(named(lined)));
+      const inOne = applyEdit(one, edit(named(one)));
+      if (asLines === null || inOne === null || shape(asLines.text) !== shape(inOne.text))
+        wrong.push(
+          `${act} on ${one.slice(one.indexOf("<body"), one.indexOf("</body>"))}: ${inOne === null ? "nothing" : shape(inOne.text)}`,
+        );
+    }
+  }
+  expect(wrong.slice(0, 3)).toEqual([]);
+});

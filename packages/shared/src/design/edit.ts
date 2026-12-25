@@ -579,16 +579,15 @@ const wrapEdit = (
   const html = block
     ? `<${tag}${attributes}>\n${indentLines(`${unit}${indentLines(content, unit)}`, "")}\n</${tag}>`
     : `<${tag}${attributes}>${content}</${tag}>`;
-  const place = placement(
-    context,
-    parent,
-    siblings.filter((node) => !nodes.slice(1).includes(node)),
-    siblings.indexOf(first),
-    html,
-  );
-  const out = removals(context, [first]);
-  const rest = removals(context, nodes.slice(1));
-  return { splices: [...out, place, ...rest], selected: [[out.length, parentId]] };
+  // The group stands where the first of them stood, in its place: a cut of the first with the
+  // group put at its start would meet where the cut takes the blank before it (`removals`).
+  const indent = ownLines(text, first.range) ? indentBefore(text, first.range[0])! : null;
+  const place = {
+    from: first.range[0],
+    to: first.range[1],
+    insert: indent === null ? html : indentLines(html, indent),
+  };
+  return { splices: [place, ...removals(context, nodes.slice(1))], selected: [[0, parentId]] };
 };
 
 /**
