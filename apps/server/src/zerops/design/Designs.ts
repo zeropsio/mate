@@ -2335,15 +2335,15 @@ export type AgentCall =
 const agentCall =
   (of: (thread: string) => string | undefined) =>
   (event: SpiEvent): ReadonlyArray<AgentCall> => {
-    if (
-      event.type !== "item.started" &&
-      event.type !== "item.completed" &&
-      event.type !== "turn.completed"
-    )
-      return [];
+    // A turn ends however it ends: done, stopped by the person, or with its agent's process.
+    const ends =
+      event.type === "turn.completed" ||
+      event.type === "turn.aborted" ||
+      event.type === "session.exited";
+    if (event.type !== "item.started" && event.type !== "item.completed" && !ends) return [];
     const conversation = of(event.threadId);
     if (conversation === undefined) return [];
-    if (event.type === "turn.completed") return [{ _tag: "turned", conversation }];
+    if (ends) return [{ _tag: "turned", conversation }];
     const call = event.itemId === undefined ? undefined : `${event.threadId} ${event.itemId}`;
     const { itemType } = event.payload;
     if (event.type === "item.started")
