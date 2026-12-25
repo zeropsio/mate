@@ -440,6 +440,28 @@ it("PJ80: A change in a Mate's own vault is told as the Mate's alone, never as w
   expect(told).not.toMatch(/zcp|service|zerops\.yml|deploy|restart/u);
 });
 
+// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | const restart = readersToRestart(view, ref, write, true); → const restart = wouldRead(view, ref, write.key);
+it("PJ-VAULTADD: A new Shared value reaches every app by its own name with its next start, as the vault says of it once it is saved; breaks: the saved row says nothing reads the value while the vault says an app waits on a restart for it", () => {
+  const view = viewOf(
+    base,
+    sharedAnswer,
+    answered(SERVICES_SCOPE, "serviceVariable", SERVICE_ROWS),
+  );
+  const added = vaultImpact(
+    view,
+    { kind: "shared" },
+    { kind: "add", key: "SHOP_PHONE", value: "x", sensitive: false },
+  );
+  expect(added).toEqual({
+    restart: [
+      { serviceId: "s-app", hostname: "appdev" },
+      { serviceId: "s-stage", hostname: "appstage" },
+    ],
+    unread: false,
+    literal: [],
+  });
+});
+
 // witness: packages/client-runtime/src/data/projections/vaultChanges.ts | return isMates(view, ref) ? MATE_ONLY : asRead(view, impactOn(view, ref, write)); → return !isMates(view, ref) ? MATE_ONLY : asRead(view, impactOn(view, ref, write));
 it("PJ82: A write to a Mate's own vault is done once saved: it is never said to be unread, to need a restart or to leave an app on literal text", () => {
   const view = viewOf(

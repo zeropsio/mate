@@ -93,7 +93,7 @@ function impactOn(view: VaultView, ref: VaultScopeRef, write: VaultWrite): Vault
       ? scope?.values.find((each) => each.key === write.key)
       : scope?.values.find((each) => each.id === write.id);
   if (write.kind === "add" && held === undefined) {
-    const restart = wouldRead(view, ref, write.key);
+    const restart = readersToRestart(view, ref, write, true);
     return { restart, unread: restart.length === 0, literal: [] };
   }
   const readers = held?.readers ?? [];
