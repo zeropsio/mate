@@ -98,8 +98,8 @@ export interface ChatMessage extends Omit<OrchestrationMessage, "attachments"> {
    * approved): drawn as that request, never as the person's own words.
    */
   readonly fromPanel?: true | undefined;
-  /** With `fromPanel`: who pressed its send, as the engine recorded them (a person's subject). */
-  readonly panelBy?: string | undefined;
+  /** Who sent it, as the engine recorded them (a person's subject); absent, no person it knows. */
+  readonly by?: string | undefined;
   /**
    * The Draft the person aimed it at from its card (`MessageAbout`): the turn it starts names that
    * Draft from its first second.

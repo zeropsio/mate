@@ -26,6 +26,7 @@ import {
 import { useAssetUrlStates } from "../../assets/assetUrls";
 import { MessageCopyButton } from "./MessageCopyButton";
 import {
+  messageAuthorWords,
   resolveAssistantMessageCopyState,
   shouldPreserveAssistantLineBreaks,
 } from "./timelineRows/words.logic";
@@ -41,6 +42,7 @@ import { TaskQuestionCard } from "../zerops/MateTaskCard";
 import { Separator } from "~/components/ui/separator";
 import { taskQuestionOf } from "@t3tools/shared/taskQuestion";
 import type { TurnId } from "@t3tools/contracts";
+import { useRecordedPerson } from "~/zerops/useZeropsMateOwners";
 import {
   HeldMessageLine,
   MessageReceipt,
@@ -201,6 +203,7 @@ function MessageAuthorHeading({ children }: { children: string }) {
 
 export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
+  const author = useRecordedPerson(row.message.by ?? null);
   const resources = useMemo(
     () => selectMessageImageResources(row.message.attachments),
     [row.message.attachments],
@@ -309,7 +312,13 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
           data-message-aside={row.aside ? "true" : undefined}
           queued={row.receipt === "queued"}
         >
-          <MessageAuthorHeading>{ctx.asker ?? "You"}</MessageAuthorHeading>
+          <MessageAuthorHeading>
+            {messageAuthorWords({
+              recorded: row.message.by !== undefined,
+              author,
+              asker: ctx.asker,
+            })}
+          </MessageAuthorHeading>
           {imagesAbove.length > 0 && (
             <div className="mb-2 grid max-w-[420px] grid-cols-2 gap-2">
               {imagesAbove.map((image: ChatImageAttachment) => {

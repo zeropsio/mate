@@ -319,7 +319,7 @@ interface Run {
   readonly eventKey?: (t: number) => string;
   /** Its ask is another Mate's message, drawn as that Mate's row (`mateMessage`). */
   readonly askFrom?: MateMessageItem;
-  /** Its ask is a panel's request (`fromPanel`), sent by this recorded person (`panelBy`). */
+  /** Its ask is a panel's request (`fromPanel`), sent by this recorded person (`by`). */
   readonly askPanel?: { readonly by: string | undefined };
   /** What stands above its ask in place of the earlier exchange, made as the run is drawn. */
   readonly before?: () => ReadonlyArray<TimelineEntry>;
@@ -2124,7 +2124,7 @@ function entriesAt(t: number): TimelineEntry[] {
               message: {
                 ...ask.message,
                 fromPanel: true,
-                ...(RUN.askPanel.by === undefined ? {} : { panelBy: RUN.askPanel.by }),
+                ...(RUN.askPanel.by === undefined ? {} : { by: RUN.askPanel.by }),
               },
             }
           : RUN.askFrom === undefined

@@ -19,6 +19,20 @@ export function shouldPreserveAssistantLineBreaks(text: string): boolean {
   return /^★ Insight(?:\s|─)/mu.test(text);
 }
 
+/**
+ * Whose words a person's message is headed with: its author's, as the engine recorded them
+ * (`useRecordedPerson`), so a hand over leaves the earlier messages with whoever wrote them. A
+ * message that records no person is its Mate's owner's (`asker`; absent, the person looking).
+ */
+export function messageAuthorWords(input: {
+  readonly recorded: boolean;
+  readonly author: "you" | string | null;
+  readonly asker: string | undefined;
+}): string {
+  if (input.recorded) return input.author === "you" ? "You" : (input.author ?? "A colleague");
+  return input.asker ?? "You";
+}
+
 export function capitalizePhrase(value: string): string {
   const trimmed = value.trim();
   return trimmed.length === 0 ? value : `${trimmed.charAt(0).toUpperCase()}${trimmed.slice(1)}`;

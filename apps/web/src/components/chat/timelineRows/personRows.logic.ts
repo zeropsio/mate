@@ -129,7 +129,7 @@ export function personRowsOf(
         id: entry.id,
         createdAt: entry.createdAt,
         name,
-        by: entry.message.panelBy ?? null,
+        by: entry.message.by ?? null,
         text: words,
       };
     }

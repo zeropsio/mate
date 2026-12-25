@@ -482,7 +482,7 @@ export type MessagesTimelineRowBody =
       id: string;
       createdAt: string;
       name: string | null;
-      /** Who pressed its send, as the engine recorded them (`panelBy`); null where none is known. */
+      /** Who pressed its send, as the engine recorded them (`ChatMessage.by`); null where none is known. */
       by: string | null;
       text: string;
     }

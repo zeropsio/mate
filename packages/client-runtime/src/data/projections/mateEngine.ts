@@ -200,8 +200,8 @@ interface EngineMessage extends OrchestrationMessage {
   readonly pictures?: ReadonlyArray<NotePicture | NoteFilm>;
   /** Sent by a press on a page (an ask a side panel wrote), never typed by the person. */
   readonly fromPanel?: true;
-  /** With `fromPanel`: who pressed its send, as the engine recorded them (a person's subject). */
-  readonly panelBy?: string;
+  /** Who sent it, as the engine recorded them (a person's subject); absent, no person it knows. */
+  readonly by?: string;
   readonly about?: MessageAbout;
   /** Sent to be put on the Board (Put on board, `/board`): its bubble says so. */
   readonly forBoard?: true;
@@ -420,11 +420,8 @@ function messageOf(
         role: "user",
         text: item.text,
         ...fromKeys(item.from, mateNamesOf),
-        ...(item.from.kind === "aimed" &&
-        item.from.panel === true &&
-        item.by.kind === "person" &&
-        item.by.principal.kind === "person"
-          ? { panelBy: item.by.principal.subject }
+        ...(item.by.kind === "person" && item.by.principal.kind === "person"
+          ? { by: item.by.principal.subject }
           : {}),
         attachments: item.attachments.filter(
           (attachment): attachment is Extract<ChatAttachment, { type: "image" | "file" }> =>
