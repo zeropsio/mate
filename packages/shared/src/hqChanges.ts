@@ -928,8 +928,7 @@ export const RunInstant = Schema.String.check(
  * `address` is present while it serves one. `state` is `asleep` while it is stopped and `waking` while
  * a start of it runs. `serviceId` is the Zerops service it runs in, `appVersionId` a preview's or
  * main's preview's active version, `acquiredAt` a dev copy's lease acquisition; `listeners` its
- * outward ports (`[]` none, absent not said); `pages`, on a dev copy or main's preview, its
- * service's pages read at `pagesAt`, present exactly when the pages are not `unknown`.
+ * outward ports (`[]` none, absent not said); `pages` its service's pages read at `pagesAt`, present exactly when the pages are not `unknown`.
  */
 export const HqRun = Schema.Struct({
   slot: Schema.Literals(["dev", "preview", "main"]),

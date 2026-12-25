@@ -1294,7 +1294,7 @@ it("HO-RUNSDOOR: Each run of zcp's status file reaches HQ with its service, vers
     {
       label: "pages of a preview",
       runs: [{ ...preview, pages: main.pages, pagesAt: main.pagesAt }],
-      expected: [preview],
+      expected: [{ ...preview, pages: main.pages, pagesAt: main.pagesAt }],
     },
     {
       label: "a page path naming a credential",

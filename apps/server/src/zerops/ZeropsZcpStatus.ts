@@ -200,8 +200,8 @@ const isPagesAt = Schema.is(PagesAt);
 /**
  * A run's places and pages as HQ's protocol (Runs) takes them, refused here where they enter: a
  * member that breaks its rule counts as not said, and pages that break theirs, or have no commit
- * they were read at, as `unknown`, so metadata never costs the run or the report. A preview's pages
- * are its build's, never a run's. The run's own fields are left to {@link HqRun}.
+ * they were read at, as `unknown`, so metadata never costs the run or the report. The run's own fields
+ * are left to {@link HqRun}.
  */
 const runAtDoor = (raw: unknown): unknown => {
   const row = record(raw);
@@ -218,10 +218,7 @@ const runAtDoor = (raw: unknown): unknown => {
   const pages = kept["pages"];
   const at = kept["pagesAt"];
   delete kept["pagesAt"];
-  if (!("pages" in kept) || slot === "preview") {
-    delete kept["pages"];
-    return kept;
-  }
+  if (!("pages" in kept)) return kept;
   const read =
     isPages(pages) &&
     pages.state !== "unknown" &&
