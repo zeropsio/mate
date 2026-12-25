@@ -43,6 +43,7 @@ import {
   type DesignSessionStore,
 } from "../designSession";
 import type { ToFrame } from "../frame/protocol";
+import { plateLanes } from "./plateLanes";
 import { Pointer, type PointerMotion } from "./Pointer";
 import { chase, type Motion } from "./walkPath";
 import { textMark, textsSeen, type TextsSeen } from "./roomNames";
@@ -402,7 +403,14 @@ const worldOf = (store: DesignSessionStore, point: RoomPoint) => {
 };
 
 /** A person's pointer: it eases to each place they say, and leaves when they leave the screens. */
-const PersonPointer = memo(function PersonPointer({ person }: { readonly person: RoomPerson }) {
+const PersonPointer = memo(function PersonPointer({
+  person,
+  lane,
+}: {
+  readonly person: RoomPerson;
+  /** Its plate's lane among pointers close by (`plateLanes`). */
+  readonly lane: number;
+}) {
   const store = useDesignSessionStore();
   const pointer = useRef<PointerMotion>(null);
   const at = person.here.p ?? null;
@@ -421,6 +429,7 @@ const PersonPointer = memo(function PersonPointer({ person }: { readonly person:
       glideMs={PERSON_GLIDE_MS}
       hue={personHue(person)}
       label={person.name}
+      lane={lane}
       ref={pointer}
       roomRight={roomRightOf(store)}
     >
@@ -762,17 +771,20 @@ function HeldBy({
   person,
   words,
   at,
+  lane,
 }: {
   readonly person: RoomPerson;
   readonly words: string;
   readonly at: { readonly x: number; readonly y: number };
+  /** Its place among plates over the same element: each above the one before (`plateLanes`). */
+  readonly lane: number;
 }) {
   return (
     <div
       className="pointer-events-none absolute top-0 left-0"
       style={{ ...worldPoint(at.x, at.y), "--person-hue": personHue(person) } as CSSProperties}
     >
-      <div className="-translate-y-full pb-1">
+      <div className="pb-1" style={{ transform: `translateY(${String(-100 * (lane + 1))}%)` }}>
         <Toolbar aria-label={words}>
           <span className="flex items-center gap-1 px-1 whitespace-nowrap">
             <SeatFace person={person} size={16} />
@@ -788,7 +800,13 @@ function HeldBy({
  * What a person holds: an outline in their colour, the pointer's, never the blue of one's own
  * choice, and their name on it; the text they type, named on it.
  */
-const PersonElements = memo(function PersonElements({ person }: { readonly person: RoomPerson }) {
+const PersonElements = memo(function PersonElements({
+  person,
+  lane,
+}: {
+  readonly person: RoomPerson;
+  readonly lane: number;
+}) {
   const place = useDesignSession((s) => {
     const screen = person.here.typing?.s ?? person.here.sel?.s;
     return screen === undefined ? undefined : s.places.get(screen);
@@ -822,12 +840,14 @@ const PersonElements = memo(function PersonElements({ person }: { readonly perso
       {place && typed[0] ? (
         <HeldBy
           at={{ x: place.x + typed[0].x, y: place.y + typed[0].y }}
+          lane={lane}
           person={person}
           words={`${person.name} is typing here`}
         />
       ) : selPlace && first ? (
         <HeldBy
           at={{ x: selPlace.x + first.x, y: selPlace.y + first.y }}
+          lane={lane}
           person={person}
           words={person.name}
         />
@@ -842,13 +862,24 @@ export const RoomMarks = memo(function RoomMarks({
   readonly people: ReadonlyArray<RoomPerson>;
 }) {
   useHeardLines(people);
+  // Plates at one place stand apart; the zoom says which pointers stand close on the stage.
+  const zoom = useDesignSession((s) => Math.round(s.view.zoom * 100) / 100);
+  const lanes = useMemo(() => plateLanes(people, zoom), [people, zoom]);
   return (
     <>
       {people.map((person) => (
-        <PersonElements key={`elements-${person.id}`} person={person} />
+        <PersonElements
+          key={`elements-${person.id}`}
+          lane={lanes.held.get(person.id) ?? 0}
+          person={person}
+        />
       ))}
       {people.map((person) => (
-        <PersonPointer key={`pointer-${person.id}`} person={person} />
+        <PersonPointer
+          key={`pointer-${person.id}`}
+          lane={lanes.pointer.get(person.id) ?? 0}
+          person={person}
+        />
       ))}
     </>
   );
