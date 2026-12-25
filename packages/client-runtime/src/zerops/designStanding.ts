@@ -4,7 +4,7 @@
  * save and no `main` here: a design saves by itself, merges with its Draft or by a press of its own.
  */
 import type { DesignSummary } from "@t3tools/contracts";
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import { agoWords } from "@t3tools/shared/timeWords";
 
 /** What the one press does. */
@@ -67,6 +67,8 @@ export function designStanding(
     readonly away?: boolean;
     /** What the person drew is on its way to the Mate: it is being saved, whatever it said last. */
     readonly writing?: boolean;
+    /** A page's or picture's name as the canvas shows it; else its file's own name. */
+    readonly nameOf?: ((file: string) => string | undefined) | undefined;
   } | null = null,
 ): DesignStanding | null {
   if (moment?.away === true && mayDraw)
@@ -119,6 +121,19 @@ export function designStanding(
       ),
       held: true,
     };
+  // Files the Mate cannot read are saved from nowhere: said by their shown names, never as saved.
+  const unread = saved.unread ?? [];
+  if (unread.length > 0) {
+    const shown = (file: string) =>
+      moment?.nameOf?.(file) ?? (file.split("/").at(-1) ?? file).replace(/\.[^.]+$/u, "");
+    return {
+      ...at(
+        "Not saved yet",
+        `${mate} can't read ${listWords(unread.map(shown))}, so ${oneOrMany(unread.length, "its", "their")} changes aren't saved.`,
+      ),
+      held: true,
+    };
+  }
   const { place } = saved;
   if (place === undefined) return onlySaved();
   if (place.landing !== undefined)

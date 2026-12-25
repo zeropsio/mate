@@ -61,3 +61,37 @@ it("ZV-DESIGNWRITING: While what the person drew is on its way to the Mate, the 
     ["Not merged yet", null],
   ]);
 });
+
+// witness: packages/client-runtime/src/zerops/designStanding.ts | if (unread.length > 0) → if (false)
+it("ZV-DESIGNUNREAD: A design whose Mate cannot read some of its files is not said as saved: it says which pages or pictures, by their shown names, in one plain line, and offers no merge; breaks: the sign says Saved while Home's changes reach nobody", () => {
+  const stood = (unread: ReadonlyArray<string>) => ({
+    saved: {
+      _tag: "saved" as const,
+      at: null,
+      by: [],
+      place: { main: "new" as const },
+      ...(unread.length === 0 ? {} : { unread }),
+    },
+  });
+  const moment = {
+    now: 0,
+    drawing: null,
+    nameOf: (file: string) =>
+      ({ "home.html": "Home", "plans.html": "Plans" } as Record<string, string>)[file] ?? file,
+  };
+  expect(
+    [
+      designStanding(stood(["home.html"]), "Juno", true, moment),
+      designStanding(stood(["home.html", "plans.html"]), "Juno", true, moment),
+      designStanding(stood(["assets/photo43-tala.png"]), "Juno", true, {
+        ...moment,
+        nameOf: undefined,
+      }),
+    ].map((one) => [one?.word, one?.line, one?.step?.label ?? null]),
+  ).toEqual([
+    ["Not saved yet", "Juno can't read Home, so its changes aren't saved.", null],
+    ["Not saved yet", "Juno can't read Home and Plans, so their changes aren't saved.", null],
+    ["Not saved yet", "Juno can't read photo43-tala, so its changes aren't saved.", null],
+  ]);
+  expect(designStanding(stood([]), "Juno", true, moment)?.word).toBe("Not merged yet");
+});

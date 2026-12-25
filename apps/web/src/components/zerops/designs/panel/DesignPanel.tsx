@@ -3,6 +3,7 @@
  * them from the Mate, turns what the canvas points at into the composer's one design chip, and
  * takes the room while a design is open, the conversation kept beside it.
  */
+import { designFileKind } from "@t3tools/shared/design/format";
 import { loadDesignStyle } from "@t3tools/shared/design/styles";
 import { designStanding, type DesignStep } from "@t3tools/client-runtime/zerops/designStanding";
 import { drewSince } from "@t3tools/client-runtime/zerops/designSitting";
@@ -755,6 +756,9 @@ export function DesignPanel(props: DesignPanelProps) {
           drawing: source.hands[0]?.name ?? null,
           away: source.state === "away" || drawingWaits,
           writing: savingOwn,
+          // A page by the name the canvas shows it under; a picture by its file's own name.
+          nameOf: (file) =>
+            designFileKind(file) === "screen" ? canvas?.getState().screenName(file) : undefined,
         });
   // One who only looks saves nothing: somebody else's save says no "Saving" to them, and the
   // corner bar keeps its words (and the press after them its place) through it.
