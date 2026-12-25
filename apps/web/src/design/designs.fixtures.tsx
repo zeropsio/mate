@@ -19,7 +19,7 @@ import { RightPanelPage } from "~/components/RightPanelPage";
 import { RightPanelTabs } from "~/components/RightPanelTabs";
 import { ComposerFrame } from "~/components/ui/composer-frame";
 import { DesignDrawers } from "~/components/zerops/designs/panel/DesignDrawers";
-import { DesignPicture } from "~/components/zerops/designs/panel/DesignPicture";
+import { CardPicture, type DesignCardRead } from "~/components/zerops/designs/panel/CardPicture";
 import {
   DesignInTime,
   DesignLookedAt,
@@ -586,7 +586,7 @@ export function DesignsSceneView(scene: DesignsScene) {
               open={open}
               onItsWay={scene.onItsWay}
               picture={(path) => (
-                <DesignPicture assets={NO_ASSETS} files={PANEL_DESIGN_FILES[path] ?? new Map()} />
+                <CardPicture read={(onRead) => <FixtureReading onRead={onRead} path={path} />} />
               )}
               wayIn={scene.wayIn}
             />
@@ -594,6 +594,26 @@ export function DesignsSceneView(scene: DesignsScene) {
         </RightPanelTabs>
       </div>
     </div>
+  );
+}
+
+/**
+ * A card's design held as the panel holds it, its files the fixture's: each held design stands on
+ * the page as one `[data-design-hold]`, so a look counts the designs a list holds now.
+ */
+function FixtureReading(props: {
+  readonly path: string;
+  readonly onRead: (read: DesignCardRead) => void;
+}) {
+  const files = PANEL_DESIGN_FILES[props.path] ?? CHECKOUT;
+  return (
+    <span
+      data-design-hold={props.path}
+      hidden
+      ref={(held) => {
+        if (held !== null) props.onRead({ files, assets: NO_ASSETS, library: null });
+      }}
+    />
   );
 }
 
@@ -872,6 +892,15 @@ export const designsScenes = {
   "system-open": scene({ ...base, list: NONE, systemOpen: true }),
   "on-system": scene({ ...base, wayIn: "start", systemStands: true }),
   several: scene(base),
+  ninety: scene({
+    ...base,
+    list: {
+      ...KNOWN,
+      designs: Array.from({ length: 90 }, (_, at) =>
+        summary(`app/design/look-${String(at + 1)}`, `Look ${String(at + 1)}`, 10 + at * 60),
+      ),
+    },
+  }),
   new: scene({ ...base, wayIn: "start" }),
   elsewhere: scene({
     ...base,

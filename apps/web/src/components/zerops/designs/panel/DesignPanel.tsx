@@ -56,7 +56,7 @@ import { DesignDrawers } from "./DesignDrawers";
 import { heldSession, holdSession } from "../canvas/heldSessions";
 import { DesignInTime } from "./DesignInTime";
 import { DesignPanelView, type DesignStart, type DesignWayIn } from "./DesignPanelView";
-import { DesignPicture } from "./DesignPicture";
+import { CardPicture, type DesignCardRead } from "./CardPicture";
 import { DesignSign } from "./DesignSign";
 import { useRoomKeys } from "./useRoomKeys";
 import { pointingContext, pointingKey } from "./designPointing";
@@ -1058,12 +1058,31 @@ export function DesignPanel(props: DesignPanelProps) {
   );
 }
 
-/** A design's card picture, read while its card is shown. */
+/** A design's card picture: its design is read while its card may be seen (`CardPicture`). */
 function LiveDesignPicture(props: {
   readonly environmentId: DesignPanelProps["threadRef"]["environmentId"];
   readonly path: string;
 }) {
+  return (
+    <CardPicture
+      read={(onRead) => (
+        <CardReading environmentId={props.environmentId} onRead={onRead} path={props.path} />
+      )}
+    />
+  );
+}
+
+/** Holds a card's design while it is mounted, and tells its card each read that has screens. */
+function CardReading(props: {
+  readonly environmentId: DesignPanelProps["threadRef"]["environmentId"];
+  readonly path: string;
+  readonly onRead: (read: DesignCardRead) => void;
+}) {
   const source = useDesignSource(props.environmentId, props.path);
-  if (source === null || source.files.size === 0) return null;
-  return <DesignPicture assets={source.assets} files={source.files} library={source.library} />;
+  const { onRead } = props;
+  useEffect(() => {
+    if (source !== null && source.files.size > 0)
+      onRead({ files: source.files, assets: source.assets, library: source.library ?? null });
+  }, [onRead, source]);
+  return null;
 }

@@ -24,6 +24,7 @@ export default {
       label: "Its design system just started: the pages drawn from its app's theme",
     },
     { id: "several", group: wayIn, label: "Three designs" },
+    { id: "ninety", group: wayIn, label: "Ninety designs: only the cards in sight read theirs" },
     { id: "new", group: wayIn, label: "A new design beside three: its name and the wall" },
     { id: "elsewhere", group: wayIn, label: "One not in the project" },
     { id: "one-open", group: open, label: "Checkout open, the conversation beside it" },
