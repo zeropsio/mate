@@ -3293,21 +3293,22 @@ export function useCanvasHands(
     const onPaste = (event: ClipboardEvent) => {
       if (isTyping(event.target) || !s().mayEdit) return;
       const transfer = readTransfer(event.clipboardData);
-      const target = pasteTarget(s().selection, transfer.words["text/html"] ?? "");
-      const view = s().view;
-      const viewport = s().viewport;
-      const middle = {
-        x: (viewport.width / 2 - view.x) / view.zoom,
-        y: (viewport.height / 2 - view.y) / view.zoom,
-      };
       event.preventDefault();
-      // Screens copied on a canvas become screens, whatever is selected.
-      const screens = readCopiedScreens(transfer.words[SCREENS_TYPE]);
-      if (screens) {
-        pasteScreens(store, screens);
-        return;
-      }
-      void (async () => {
+      // What is read now; where it goes, in its turn, after the acts pressed before it.
+      s().inTurn(async () => {
+        // Screens copied on a canvas become screens, whatever is selected.
+        const screens = readCopiedScreens(transfer.words[SCREENS_TYPE]);
+        if (screens) {
+          pasteScreens(store, screens);
+          return;
+        }
+        const target = pasteTarget(s().selection, transfer.words["text/html"] ?? "");
+        const view = s().view;
+        const viewport = s().viewport;
+        const middle = {
+          x: (viewport.width / 2 - view.x) / view.zoom,
+          y: (viewport.height / 2 - view.y) / view.zoom,
+        };
         const place = copiedFromSelection(s().selection, transfer.words["text/html"] ?? "")
           ? target
           : await pasteLanding(target, middle);
@@ -3318,7 +3319,7 @@ export function useCanvasHands(
           return;
         }
         putIn(place, transfer);
-      })();
+      });
     };
 
     /**
@@ -3607,7 +3608,38 @@ export function useCanvasHands(
       const box = screenBox(s(), screen);
       return box === null ? null : { x: 0, y: 0, width: box.width, height: box.height };
     };
+    /**
+     * The last place asked, with the page it was asked on: a box drawn is asked where it is
+     * pressed, while the hand still draws, and stands the moment it is let go. Asked again only
+     * where the page changed meanwhile and the place cannot be followed onto it by ids.
+     */
+    let asked: {
+      readonly key: string;
+      readonly tree: ScreenTree | null;
+      readonly landing: Promise<Landing | null>;
+    } | null = null;
     const landingAt = async (world: Point, carried: Carried): Promise<Landing | null> => {
+      const file = screenAt(world)?.file;
+      const key = `${file}\u0000${Math.round(world.x)}\u0000${Math.round(world.y)}\u0000${carried}`;
+      const tree = file === undefined ? null : treeOf(file);
+      const was = asked?.key === key ? asked : null;
+      if (was === null || was.tree === null || tree === null) {
+        const landing = askLanding(world, carried);
+        asked = { key, tree, landing };
+        return landing;
+      }
+      const landing = await was.landing;
+      if (landing === null || was.tree === tree) return landing;
+      // The page changed meanwhile: a place standing free follows its parent by id.
+      const parent = followTrees(was.tree, tree, [landing.parent]).get(landing.parent);
+      if (landing.free === undefined || parent === undefined) {
+        const again = askLanding(world, carried);
+        asked = { key, tree, landing: again };
+        return again;
+      }
+      return { ...landing, parent, index: tree.nodes.get(parent)?.children.length ?? 0 };
+    };
+    const askLanding = async (world: Point, carried: Carried): Promise<Landing | null> => {
       const at = screenAt(world);
       const port = at ? await s().wake(at.file) : null;
       const tree = at ? treeOf(at.file) : null;
