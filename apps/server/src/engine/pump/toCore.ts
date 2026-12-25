@@ -47,7 +47,13 @@ import type { ProviderSignal } from "../domain/command.ts";
 import { boardAskOfCall } from "./boardAsk.ts";
 import { mirrorAskOfCall, mirrorSettledOfCall } from "./mirrorAsk.ts";
 import { originAskOfCall, originSettledOfCall } from "./originAsk.ts";
-import { isRecord, vaultAskOfCall, vaultStoredOfCall, zcpAnswerOfCall } from "./vaultAsk.ts";
+import {
+  isRecord,
+  vaultAskOfCall,
+  vaultStoredOfCall,
+  zcpAnswerOfCall,
+  vaultWithdrawnOfCall,
+} from "./vaultAsk.ts";
 
 const isStartAskValue = Schema.is(StartAskValue);
 
@@ -384,6 +390,9 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
           // A call that stored values answers the asks for them.
           const stored = vaultStoredOfCall(body);
           if (stored !== null) signals.push({ kind: "vault-stored", ...stored });
+          // A call that withdraws the ask of a value, refused in the chat, settles it.
+          const refused = vaultWithdrawnOfCall(body);
+          if (refused !== null) signals.push({ kind: "vault-withdrawn", ...refused });
           // A call that finds an asked origin already connected, or withdraws an ask, settles it.
           const settled = originSettledOfCall(body);
           if (settled !== null) signals.push({ kind: "origin-settled", ...settled });

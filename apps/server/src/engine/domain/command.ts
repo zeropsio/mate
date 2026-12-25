@@ -160,6 +160,14 @@ export type ProviderSignal =
       readonly scope: Extract<RequestAsk, { readonly kind: "vault" }>["scope"];
     }
   | {
+      /** The agent withdrew the ask of a value its person refused in the chat. */
+      readonly kind: "vault-withdrawn";
+      readonly key: string;
+      readonly scope: Extract<RequestAsk, { readonly kind: "vault" }>["scope"];
+      /** The stage or production a secret was asked for; absent for the Mate's own vaults. */
+      readonly environment?: string;
+    }
+  | {
       /**
        * zcp said an origin the person was asked about needs their pick no more: its address
        * already is an origin in HQ for the repository `repo` asked about (`connected`), or the

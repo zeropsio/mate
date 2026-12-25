@@ -65,6 +65,7 @@ import {
   sameOriginAddress,
   settleOrigins,
   settleMirrors,
+  settleValue,
   settleStarts,
   vaultAskOpen,
   secretAskOpen,
@@ -402,6 +403,12 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
           summary: `Saved to ${vaultPlace(vault)}`,
         });
       }
+      return;
+    }
+    case "vault-withdrawn": {
+      // The person said no in the chat, so their card has nothing left to ask. The agent knows
+      // already: no word reaches it.
+      settleValue(b, signal);
       return;
     }
     case "origin-settled": {

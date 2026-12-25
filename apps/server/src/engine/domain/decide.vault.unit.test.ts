@@ -363,3 +363,33 @@ it("ED-VAULTRESTARTED: HQ's vault-restarted answers the vault ask it names saved
   expect(open(restartedTold({ ownProject: false }))).toEqual([]);
   expect(open(restartedTold({ keys: ["OTHER"] }))).toEqual([]);
 });
+
+// witness: apps/server/src/engine/domain/decide.asks.ts | if (request.secret?.environment.projectId !== refused.environment) continue; → if (false) continue;
+it("ED-VAULTWITHDRAWN: a value its person refused in the chat closes its open ask unanswered once the Mate withdraws it, matched by key, vault and environment, and wakes nobody; breaks: the card goes on calling a person who already said no, or another ask closes with it", () => {
+  const production: typeof stageSecret = {
+    ...stageSecret,
+    environment: { kind: "production", projectId: "p-prod", name: "Production" },
+  };
+  const refused = (ask: RequestAsk, fields: { key?: string; environment?: string } = {}) => {
+    const { log, state } = play([
+      ...running,
+      asked(ask),
+      turnEnded(1),
+      signal({
+        kind: "vault-withdrawn",
+        key: "STRIPE_SECRET_KEY",
+        scope: { kind: "service", hostname: "api" },
+        ...fields,
+      }),
+    ]);
+    expect(told(log)).toEqual([]);
+    expect(of(log, "RequestAnswered")).toEqual([]);
+    return Object.keys(state.requests).length === 0;
+  };
+  expect(refused(apiOwn)).toBe(true);
+  expect(refused(stageSecret, { environment: "p-stage" })).toBe(true);
+  expect(refused(stripe)).toBe(false);
+  expect(refused(apiOwn, { key: "OTHER" })).toBe(false);
+  expect(refused(production, { environment: "p-stage" })).toBe(false);
+  expect(refused(stageSecret)).toBe(false);
+});

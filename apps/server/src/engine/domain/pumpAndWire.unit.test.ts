@@ -15,7 +15,7 @@ import * as Stream from "effect/Stream";
 import { makeSendLanes } from "../../sendLanes.ts";
 import { makeLiveBus } from "../LiveBus.ts";
 import { originAskOfCall, originSettledOfCall } from "../pump/originAsk.ts";
-import { vaultAskOfCall, vaultStoredOfCall } from "../pump/vaultAsk.ts";
+import { vaultAskOfCall, vaultStoredOfCall, vaultWithdrawnOfCall } from "../pump/vaultAsk.ts";
 import { bytesOf, changesFrames, cutUtf8, factsItem, fitItem, liveFrames } from "../wire/budget.ts";
 
 const URL = "https://github.com/zeropsio/mate";
@@ -589,3 +589,23 @@ it.effect(
       }
     }),
 );
+
+// witness: apps/server/src/engine/pump/vaultAsk.ts | return environment === null ? null : { key, scope, environment: environment.projectId }; → return { key, scope };
+it("ED-VAULTWITHDRAWNCALL: zcp's answer to a withdrawn value names its key and vault, and for a secret of stage or production that environment's project, without which it names no ask; breaks: a refused value's card stays open, or the Mate's own ask closes for one of production", () => {
+  const withdrawn = (fields: Record<string, unknown>) => JSON.stringify({ withdrawn: fields });
+  const secret = (fields: Record<string, unknown>) =>
+    envCall(undefined, {
+      result: { toolName: "zerops_propose_env", resultText: withdrawn(fields) },
+    });
+  const api = { key: "SMTP_PASSWORD", scope: "service", serviceHostname: "api" };
+  const named = { key: "SMTP_PASSWORD", scope: { kind: "service", hostname: "api" } };
+  expect(vaultWithdrawnOfCall(envCall(withdrawn(api)))).toEqual(named);
+  expect(
+    vaultWithdrawnOfCall(
+      secret({ ...api, environment: { kind: "production", projectId: "p-prod", name: "Shop" } }),
+    ),
+  ).toEqual({ ...named, environment: "p-prod" });
+  expect(vaultWithdrawnOfCall(secret(api))).toBeNull();
+  expect(vaultWithdrawnOfCall(envCall(withdrawn({ ...api, key: "A=b" })))).toBeNull();
+  expect(vaultWithdrawnOfCall(envCall(withdrawn(api), { state: "failed" }))).toBeNull();
+});

@@ -129,6 +129,28 @@ export function vaultAskOfCall(
 }
 
 /**
+ * The ask a closed call withdrew, its person having refused it in the chat, named as its request
+ * named it: the key, the vault, and for a secret of stage or production that environment's project.
+ * `null` for every other call, or a malformed answer.
+ */
+export function vaultWithdrawnOfCall(
+  body: ItemBody,
+): { readonly key: string; readonly scope: VaultScope; readonly environment?: string } | null {
+  const own = zcpAnswerOfCall(body, VAULT_REQUEST_TOOL)?.withdrawn;
+  const elsewhere =
+    own === undefined ? zcpAnswerOfCall(body, ENVIRONMENT_SECRET_TOOL)?.withdrawn : undefined;
+  const withdrawn = own ?? elsewhere;
+  if (!isRecord(withdrawn)) return null;
+  const { key, serviceHostname } = withdrawn;
+  const scope = vaultOf(withdrawn.scope, serviceHostname);
+  if (typeof key !== "string" || !ENV_KEY.test(key) || scope === null) return null;
+  if (own !== undefined) return { key, scope };
+  // A secret's ask is one environment's: without it, no ask is named.
+  const environment = environmentOf(withdrawn.environment);
+  return environment === null ? null : { key, scope, environment: environment.projectId };
+}
+
+/**
  * The keys a closed call stored and the vault they went to; `null` for every other call. An answer
  * that names no vault (a zcp before it did) stored nothing an ask can be matched to.
  */

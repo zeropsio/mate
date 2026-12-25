@@ -233,6 +233,29 @@ export const openValueAsks = (state: ConversationState): ReadonlyArray<OpenValue
     ];
   });
 
+/**
+ * Closes the open ask of a value its person refused in the chat, matched by key, vault and
+ * environment (absent for the Mate's own): its card asks no more and the conversation waits on
+ * them no more.
+ */
+export const settleValue = (
+  b: StepBuilder,
+  refused: Pick<VaultAsk, "key" | "scope"> & { readonly environment?: string },
+): void => {
+  for (const request of Object.values(b.state.requests)) {
+    const ask = refused.environment === undefined ? request.vault : request.secret;
+    if (ask === undefined || ask.key !== refused.key || !sameScope(ask.scope, refused.scope))
+      continue;
+    if (request.secret?.environment.projectId !== refused.environment) continue;
+    b.emit({
+      _tag: "RequestClosed",
+      runId: request.runId,
+      requestId: request.id,
+      state: "dismissed",
+    });
+  }
+};
+
 /** Whether a card still asks the person for `ask`'s value in `ask`'s vault. */
 export const vaultAskOpen = (
   state: ConversationState,
