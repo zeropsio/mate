@@ -446,7 +446,7 @@ it("PPL-WORKTYPEDBACK: Ben types into a line, nothing saved yet, Ana deletes it:
   expect(
     fileSaid({
       mate: "Ana deleted “r1”, which you changed.",
-      canvas: { line: words.line, backable: taken!.backable },
+      canvas: { line: words.line, backable: taken!.backable, gone: taken!.deleted.length > 0 },
     }),
   ).toEqual({ say: null, offer: true });
   const { file, theirs, mine } = taken!;

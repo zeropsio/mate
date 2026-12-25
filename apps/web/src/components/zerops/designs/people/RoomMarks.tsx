@@ -1033,7 +1033,7 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
           if (one === undefined) return;
           const { say, offer: offered } = fileSaid(one.said);
           if (offered) one.offer?.();
-          else if (say !== null) store.getState().say(say);
+          if (say !== null) store.getState().say(say);
         }, CLASH_WINDOW_MS);
       heard.set(file, { said, offer: offer ?? was?.offer ?? null, timer });
     };
@@ -1107,8 +1107,10 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
         const words = takenWords({ file, met, deleted, broughtBack }, now.screenName, by, self);
         // A press only where it still brings back what the sentence names, the page lacking it.
         const stands = text === undefined ? change.theirs === "" : asideStands(change, text);
-        hear(file, { canvas: { line: words.line, backable: backable && stands } }, () =>
-          store.getState().offerBack({ ...words, change }),
+        hear(
+          file,
+          { canvas: { line: words.line, backable: backable && stands, gone: deleted.length > 0 } },
+          () => store.getState().offerBack({ ...words, change }),
         );
       }
       if (state.files === before.files && state.ownTexts === before.ownTexts) return;
