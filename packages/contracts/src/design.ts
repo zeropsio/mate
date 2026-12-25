@@ -389,6 +389,11 @@ export const DesignClash = Schema.Struct({
    * `who` changed it since; `unplaced` it could not be put in place, nobody's doing (`who` empty).
    */
   kind: Schema.Literals(["both", "kept", "gone", "undone", "since", "unplaced"]),
+  /**
+   * `both` or `gone`: `who` changed or deleted it after the one in `lost`, whose step on it was
+   * the last before theirs, saved or not; absent, the two were at once. An older canvas reads past it.
+   */
+  after: Schema.optionalKey(Schema.Literal(true)),
   /** Whose stands, and whose does not. */
   who: Schema.Array(DesignBy),
   lost: Schema.Array(DesignBy),
