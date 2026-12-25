@@ -1872,6 +1872,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       // (it took back the same value), the next pass finds the project otherwise and saves them.
       if (ready.length === 0 || sameFiles(committed, theirs)) {
         leaveHands(drawn.get(name));
+        yield* tellAgain(name, ready, put.see);
         // Steps of this Mate's own still wait (on another's save): never said as saved.
         if (put.mine.length > ready.length)
           return { _tag: "settled", saved: { _tag: "saving" } } as const;
@@ -2742,6 +2743,49 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     owe({ look: true });
   };
 
+  /** By design, this Mate's own steps already told once more by `tellAgain`. */
+  const toldAgain = new Map<string, ReadonlySet<string>>();
+  /**
+   * This Mate's own ready steps that no save carries (together they change nothing of the
+   * project), told live once more: the others know them only by their frames, and a lost one
+   * (an undo) would show there until its time runs out. Each is told again once; a Mate that heard
+   * it knows it by its stamp.
+   */
+  const tellAgain = (name: string, ready: ReadonlyArray<Mine>, see: ReadonlyMap<string, IdText>) =>
+    Effect.gen(function* () {
+      const said = toldAgain.get(name);
+      const again = ready.filter(({ step }) => said?.has(stepFileKey(step)) !== true);
+      toldAgain.set(name, new Set(ready.map(({ step }) => stepFileKey(step))));
+      if (again.length === 0 || !isLiveName(name)) return;
+      const writes = yield* Effect.forEach(
+        [...new Set(again.map(({ step }) => step.file))],
+        (file) =>
+          Effect.gen(function* () {
+            const text = see.get(file)?.text ?? null;
+            const blob = yield* idOf(file, text);
+            const of = again.filter(({ step }) => step.file === file);
+            const by = of.at(-1)?.by;
+            return {
+              path: file,
+              before: blob,
+              was: text,
+              text,
+              blob,
+              by: by?.kind === "person" ? { userId: by.id, name: by.name } : null,
+              steps: of.map(({ step }) => step),
+            };
+          }),
+      );
+      const { files } = liveFiles(writes);
+      if (files.some(({ ops }) => ops !== undefined))
+        yield* options.link.tell({
+          type: "design-change",
+          design: name,
+          seq: Math.max(...again.map(({ step }) => step.clock)),
+          files,
+        });
+    });
+
   /**
    * What one write left in a design taken as this Mate's own steps, where the person's hand did
    * not already, and told to the other Mates that have it open while HQ carries it (`live`): its
@@ -2881,7 +2925,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     Effect.gen(function* () {
       const { design: name } = change;
       const sender = [change.mate, change.run, name].join("\n");
-      if (change.seq <= (heardFrom.get(sender) ?? 0)) return;
+      // A frame with steps is known by their stamps whatever its seq (a step heard before is known
+      // once below): told again after its first frame was lost, it is taken.
+      if (
+        change.seq <= (heardFrom.get(sender) ?? 0) &&
+        change.files.every(({ ops }) => ops === undefined)
+      )
+        return;
       // Deleted whole: its save says so, and by whom.
       if (
         change.files.some(({ path: file, content }) => file === MANIFEST_FILE && content === null)
@@ -2958,7 +3008,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       );
       // Written over meanwhile: the next save brings it.
       if (!written) return;
-      heardFrom.set(sender, change.seq);
+      heardFrom.set(sender, Math.max(change.seq, heardFrom.get(sender) ?? 0));
       if (behind) lookNow(name);
     });
 
