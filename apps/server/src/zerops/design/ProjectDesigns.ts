@@ -2528,7 +2528,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                     }),
             }),
           );
-          if (outcome._tag === "drawing") {
+          // A settle that read the design before a step drawn since this pass was decided says
+          // nothing of that step: never "saved" over the saving its drawing said (a waiting step
+          // is not saved). Like a drawing, it is settled again once the drawing pauses.
+          const unseen =
+            outcome._tag === "settled" &&
+            outcome.saved?._tag === "saved" &&
+            (drawnAt.get(name) ?? -Infinity) >= passDecided;
+          if (outcome._tag === "drawing" || unseen) {
             touchedNames.add(name);
             // Drawn in the very moment this pass was decided: saved once they pause all the same.
             if (writing === null) owe({ wrote: drawnAt.get(name) ?? passDecided });
