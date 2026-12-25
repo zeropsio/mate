@@ -973,7 +973,7 @@ describe("structure decided by the order", () => {
     expect(now).toMatch(/<p>[^<]*Hi[^<]*<b>bold<\/b>|<p><b>bold<\/b>[^<]*Hi/u);
   });
 
-  // witness: packages/shared/src/design/ops.ts | if (one.parent?.id !== holder) { → if (false) {
+  // witness: packages/shared/src/design/ops.ts |       if (one.parent?.id !== holder) return []; →       if (false) return [];
   it("DSG-OPS-WORDSTHENOUT: Words set on an element, then an inline element of them dragged out, both stand: the element's words and the dragged one's own; breaks: Ana retypes a sentence, drags its bold word out, and both are back to what they were", () => {
     const base = project(page("<p>Hello <b>bold</b></p>"));
     const [words, bold] = [...base.ids.values()];
@@ -1035,7 +1035,7 @@ describe("structure decided by the order", () => {
     expect(now.text).toMatch(/Hi\s*<b>first<\/b>/u);
   });
 
-  // witness: packages/shared/src/design/ops.ts | if (one.parent?.id !== holder) { → if (false) {
+  // witness: packages/shared/src/design/ops.ts |       if (one.parent?.id !== holder) return []; →       if (false) return [];
   it("DSG-OPS-WORDSTHENGROUP: Words typed in a card with a label in them, then the label grouped, keep the label's words; breaks: Ana retypes a card, groups its label, and the label shows its old words", () => {
     const base = project(page("<div>Price <span>old</span></div>"));
     const [card, label] = [...base.ids.values()];
@@ -1693,7 +1693,7 @@ describe("structure decided by the order", () => {
     expect(undone).toMatch(/<div class="box">Box<\/div>/u);
   });
 
-  // witness: packages/shared/src/design/ops.ts | if (one.parent?.id !== holder) { → if (one.parent?.id !== holder && cameLater(run.node)) {
+  // witness: packages/shared/src/design/ops.ts |       if (one.parent?.id !== holder) return []; →       if (false) return [];
   it("DSG-OPS-WORDSNAMEDOUT: Ana drags the bold word out of a sentence before Ben's retyping of it reaches her: his words stand without it, and it keeps its place where she put it; breaks: Ben's whole sentence is refused", () => {
     const base = project(page("<p>Hello <b>bold</b></p>"));
     const [words, bold] = [...base.ids.values()];
@@ -2264,4 +2264,54 @@ it("DSG-OPS-OUTERMOVED: A style an agent moves in the head, as the second after 
   const back = step("ben", 3, { op: "undo", of: { seat: "ben", clock: 2 } });
   for (const from of [start, one, between])
     expect(order(pageNow(FILE, from, [put, move, back]).text)).toEqual(["a", "z"]);
+});
+
+// witness: packages/shared/src/design/ops.ts |       return [{ ...run, kept: true }]; →       return [{ ...run }];
+it("DSG-OPS-CHILDWORDS: The words of a bold word in a line are its own value: Ana types in the line and the bold word, Ben retypes the bold word, Ana types in the line again from her older page, and Ben's bold word stands; her undo takes out only what her typing put in; breaks: the bold word goes back to Ana's first typing and Ben is told nothing", () => {
+  const start = project(page("<p>Words <b>bold</b> here</p>"));
+  const [line, bold] = ["c:p0:0", "c:p0:1"];
+  const ana = step("juno", 1, {
+    op: "runs",
+    id: line,
+    to: ["Words ", { node: bold, runs: ["more1"] }, " here"],
+    from: ["Words ", { node: bold, runs: ["bold"] }, " here"],
+  });
+  const ben = step("mira", 2, { op: "runs", id: bold, to: ["alone"], from: ["bold"] });
+  const again = step("juno", 3, {
+    op: "runs",
+    id: line,
+    to: ["Some ", { node: bold, runs: ["more1"] }, " here"],
+    from: ["Words ", { node: bold, runs: ["more1"] }, " here"],
+  });
+  // The same, her second typing made on a page that showed the line without the bold word.
+  const blind = step("juno", 3, { op: "runs", id: line, to: ["Some here"], from: ["Words here"] });
+  const words = (steps: ReadonlyArray<OpStep>) => {
+    const { text, lost } = pageNow(FILE, start, steps);
+    return {
+      line: /<p>([^<]*)<b>/u.exec(text)?.[1],
+      bold: /<b>([^<]*)<\/b>/u.exec(text)?.[1],
+      lost,
+    };
+  };
+  // Ana's and Ben's typings of the bold word both stand, as any two people's in one element.
+  expect(words([ana, ben, again])).toEqual({ line: "Some ", bold: "more1 alone", lost: [] });
+  expect(words([ana, ben, blind]).bold).toBe("more1 alone");
+  const undo = (clock: number, of: number) =>
+    step("juno", clock, { op: "undo", of: { seat: "juno", clock: of } });
+  // Her undo of her second typing: the line's words go back, Ben's bold word stays.
+  expect(words([ana, ben, again, undo(4, 3)])).toMatchObject({
+    line: "Words ",
+    bold: "more1 alone",
+  });
+  // Her undo of her first typing, Ben's taken back too: the bold word as it was before her typing
+  // (her second typing in the line put nothing in it).
+  expect(
+    words([
+      ana,
+      ben,
+      again,
+      step("mira", 4, { op: "undo", of: { seat: "mira", clock: 2 } }),
+      undo(5, 1),
+    ]).bold,
+  ).toBe("bold");
 });

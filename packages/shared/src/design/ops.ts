@@ -806,8 +806,8 @@ function writeWords(
 ): boolean {
   // The words are written on the element as it stood when they were typed: what came in after them,
   // or what the typer never saw there, steps out and goes back to its place among the elements
-  // after; what is elsewhere now is left out of them, and keeps its own words.
-  const gone: Array<{ id: Id; runs: ReadonlyArray<WordRun> }> = [];
+  // after; what is elsewhere now is left out of them. An element among them keeps the words it
+  // holds: those are its own value, written by its own key (`nested`), never by its holder's.
   const stay = (list: ReadonlyArray<WordRun>, holder: Id): ReadonlyArray<WordRun> =>
     list.flatMap((run): Array<WordRun> => {
       if (typeof run === "string" || "break" in run) return [run];
@@ -815,11 +815,8 @@ function writeWords(
       const one = elOf(doc, run.node);
       if (one === undefined) return [];
       // One put elsewhere after them (out, or into a group of its own) is left out of them.
-      if (one.parent?.id !== holder) {
-        if (run.kept !== true) gone.push({ id: run.node, runs: run.runs });
-        return [];
-      }
-      return [{ ...run, runs: stay(run.runs, run.node) }];
+      if (one.parent?.id !== holder) return [];
+      return [{ ...run, kept: true }];
     });
   const runs = stay(typed, el.id);
   // Its line breaks are words: the words' own breaks are written anew, never kept beside them.
@@ -858,11 +855,6 @@ function writeWords(
         block,
         (k) => ids[k] ?? nextOf(ids[0]!, k),
       );
-  }
-  // What went elsewhere after the words, once all stands again where it stands.
-  for (const { id, runs: own } of gone) {
-    const one = elOf(doc, id);
-    if (one !== undefined) writeWords(doc, one, own, cameLater, seen);
   }
   return done;
 }
