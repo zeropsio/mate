@@ -8,6 +8,7 @@ import { MANIFEST_FILE, readManifest, withNotesOf } from "@t3tools/shared/design
 import { failureWords } from "@t3tools/shared/failureWords";
 import {
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -16,6 +17,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { backToNow } from "../canvas/canvasFocus";
 import type { DesignSessionStore, LookedView } from "../designSession";
 import { lookingAt } from "../people/RoomMarks";
 import { HistoryCard, HistoryStands, historyStanding } from "../history/HistoryCard";
@@ -121,6 +123,20 @@ export function DesignLookedAt({
     );
   // Nothing is drawn on the design as it is under a line that says it is being read as it was.
   const plain = looking.shows === "now" && looking.next === null;
+  // A look is only a look: ⌘Z and ⇧⌘Z under it bring the design back to now and do nothing else,
+  // nothing changing unseen beneath it; the next one takes back.
+  const looked = said !== null;
+  useEffect(() => {
+    if (!looked) return;
+    const key = (event: KeyboardEvent) => {
+      if (!backToNow(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      onLook(null);
+    };
+    document.addEventListener("keydown", key, true);
+    return () => document.removeEventListener("keydown", key, true);
+  }, [looked, onLook]);
   const present = useMemo(() => (plain ? source : { ...source, mayEdit: false }), [plain, source]);
   const canvases = [looking.shows, behind(looking)].filter((canvas) => canvas !== null);
   const { session } = drawn;

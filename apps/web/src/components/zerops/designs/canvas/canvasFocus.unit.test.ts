@@ -2,7 +2,7 @@
 import { expect, it } from "vite-plus/test";
 
 import type { DesignSessionStore } from "../designSession";
-import { fieldKeeps, holdStage } from "./canvasFocus";
+import { backToNow, fieldKeeps, holdStage } from "./canvasFocus";
 
 // witness: apps/web/src/components/zerops/designs/canvas/canvasFocus.ts | return held === undefined ? hasWords(field) : wordsOf(field) !== held; → return hasWords(field);
 it("CNV-FIELDUNDO: ⌘Z in a panel field is the field's only while it holds typing of hers since it got the keys; clicked into, taken back to what it held, or set, ⌘Z is the page's again; breaks: ⌘Z in the X field she only clicked does nothing at all", () => {
@@ -31,4 +31,17 @@ it("CNV-FIELDUNDO: ⌘Z in a panel field is the field's only while it holds typi
   expect(pressed()).toBe(false);
   letGo();
   stage.remove();
+});
+
+// witness: apps/web/src/components/zerops/designs/canvas/canvasFocus.ts | (event.code === "KeyZ" || (event.code === "KeyY" && !event.shiftKey)) && → event.code === "KeyY" &&
+it("CNV-LOOKUNDO: While an earlier moment is looked at, ⌘Z and ⇧⌘Z (and ⌘Y) bring the design back to now and change nothing else; a field typed into keeps its own; breaks: ⌘Z under a look does nothing, or changes the design unseen beneath it", () => {
+  const key = (code: string, more: KeyboardEventInit = {}) =>
+    new KeyboardEvent("keydown", { code, metaKey: true, ...more });
+  expect([
+    backToNow(key("KeyZ")),
+    backToNow(key("KeyZ", { shiftKey: true })),
+    backToNow(key("KeyY")),
+    backToNow(key("KeyD")),
+    backToNow(new KeyboardEvent("keydown", { code: "KeyZ" })),
+  ]).toEqual([true, true, true, false, false]);
 });

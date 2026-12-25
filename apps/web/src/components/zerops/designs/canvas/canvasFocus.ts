@@ -203,6 +203,19 @@ export function fieldKeeps(event: KeyboardEvent): boolean {
 }
 
 /**
+ * Whether a key takes back or makes again (⌘Z, ⇧⌘Z, ⌘Y) where it is not a field's own: while an
+ * earlier moment is looked at, it brings the design back to now, and does nothing else.
+ */
+export function backToNow(event: KeyboardEvent): boolean {
+  return (
+    withMod(event) &&
+    !event.altKey &&
+    (event.code === "KeyZ" || (event.code === "KeyY" && !event.shiftKey)) &&
+    !(isTyping(event.target) && fieldKeeps(event))
+  );
+}
+
+/**
  * Whether a key pressed in the room is the canvas's: on the canvas itself; in a field, a key with
  * ⌘ or ⌃ that is no editing key of the field's words (⌘D, ⌘G, ⌘K; ⌘Z once it is empty); on one of
  * the room's controls (a heading, a layer row, a tab), a key that works no control there.
