@@ -37,6 +37,7 @@ import type { CrewDefinition } from "@t3tools/shared/crewHome";
 import type { CrewSeat } from "../crewLanes.ts";
 import {
   NO_REPORT,
+  PERSON_STOPPED,
   builtPieceReview,
   type LinkedReviews,
   type TaskCounters,
@@ -1318,6 +1319,14 @@ export const waitsSilently = (task: TaskRecord): boolean =>
   task.midway?.ending === NO_REPORT.ending &&
   task.nudgedAttempt === task.counters.attempt;
 
+/**
+ * A piece at work whose turn a person stopped: it stands until a person takes it up again (their
+ * message, Continue, Start afresh, or the run they start or resume). Neither its lead nor the crew
+ * itself starts its next turn.
+ */
+export const personStopped = (task: TaskRecord): boolean =>
+  task.state === "working" && task.midway?.ending === PERSON_STOPPED.ending;
+
 /** A crewmate the crew may hand a turn to now: nothing runs in its conversation or its copy. */
 export const isFree = (state: CrewState, handle: string): boolean =>
   !isWorking(state, handle) &&
@@ -1482,6 +1491,7 @@ export const longPiece = (
 ): { readonly spans: number; readonly next: number } | undefined => {
   const begun = task.attemptRows?.[0]?.startedAt;
   if (task.state !== "working" && task.state !== "rework") return undefined;
+  if (personStopped(task)) return undefined;
   if (begun === undefined || task.runId === null || task.runId !== runOn(state)?.id)
     return undefined;
   if (state.members[task.owner]?.kind !== "writer") return undefined;

@@ -25,6 +25,7 @@ import {
   leadReviews,
   membersInOrder,
   openTaskOf,
+  personStopped,
   questionKey,
   earlyReviewKey,
   noVerdictKey,
@@ -619,6 +620,7 @@ const withdraw = (b: Builder, numbers: ReadonlyArray<number>): void => {
   for (const number of new Set(numbers)) {
     const task = leadPiece(b.state, number);
     if (typeof task === "string") return replyError(b, task);
+    if (personStopped(task)) return replyError(b, personStoppedWords(task));
     tasks.push(task);
   }
   for (const task of tasks) discard(b, task);
@@ -648,6 +650,10 @@ const withdraw = (b: Builder, numbers: ReadonlyArray<number>): void => {
   );
 };
 
+/** What the lead reads for a piece a person stopped, which it can't move on, start again or drop. */
+const personStoppedWords = (task: TaskRecord): string =>
+  `A person stopped @${task.owner} on piece ${task.number}, and only a person takes it up again. Leave the piece as it is and go on with the others.`;
+
 /**
  * `crew_retry`: the lead moves a piece of its running run on as the person's *Try again* does, or
  * with `afresh` as their *Start afresh*, the same steps and refusals.
@@ -658,6 +664,7 @@ const retry = (b: Builder, number: number, afresh: boolean): void => {
   const task = tasksInOrder(b.state).find((row) => row.number === number);
   if (task === undefined) return replyError(b, `There is no piece ${number} in the crew's plan.`);
   if (task.runId !== run.id) return replyError(b, `Piece ${number} is not of this run.`);
+  if (personStopped(task)) return replyError(b, personStoppedWords(task));
   const as = dispatchPrincipal(b.state, task);
   if (afresh) startAfresh(b, task, as);
   else retryPiece(b, task, as);
@@ -722,7 +729,8 @@ const edit = (b: Builder, input: CrewEditInput): void => {
 
 /**
  * `crew_message`: the lead's words on a crewmate's open piece, as the person's message reaches it:
- * into its running turn, or carrying the piece on.
+ * into its running turn, or carrying the piece on. A piece a person stopped keeps the words for the
+ * turn a person starts.
  */
 const messageCrewmate = (b: Builder, lead: MemberRecord, input: CrewMessageInput): void => {
   const handle = input.handle.replace(/^@/u, "");
@@ -735,6 +743,14 @@ const messageCrewmate = (b: Builder, lead: MemberRecord, input: CrewMessageInput
     return replyError(b, `@${handle} has no open piece: give it one with crew_propose.`);
   }
   const sent = messageCard(open, lead.handle, input.text);
+  if (personStopped(open)) {
+    b.emit({
+      _tag: "CrewmateUpdated",
+      handle,
+      set: { kept: [...(member.kept ?? []), { taskId: open.id, text: sent.text }] },
+    });
+    return replyText(b, `${personStoppedWords(open)} @${handle} reads your message then.`);
+  }
   const kept = `@${handle}'s turns are held now: it reads your message with its next turn on piece ${open.number}.`;
   // The lead's words are the crew's, whoever the turn they join runs for.
   const principal = dispatchPrincipal(b.state, open);

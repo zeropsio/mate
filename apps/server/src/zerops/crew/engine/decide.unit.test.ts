@@ -383,6 +383,37 @@ it("CD4: A turn its agent stopped on its own is interrupted, not broken: its tas
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.observed.ts | ending.byPerson === true && ended.ending → ending.byPerson !== true && ended.ending
+it("CD-PERSONSTOP: A crewmate a person stopped waits on a person at once: its lead's message, retry and withdrawal start and drop nothing, and a person's message takes it up with the lead's kept words; breaks: the lead starts again within a minute what a person just stopped", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), reader("reviewer")));
+  newTask(w, "reviewer", "Read it");
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.run("reviewer");
+  w.end("reviewer", { kind: "stopped", by: OTHER });
+  const waits = crewNeedsYou(w.state, w.now).map((row) => [row.kind, row.text]);
+  const before = w.turns("reviewer").length;
+  w.tool("lead", { tool: "message", input: { handle: "reviewer", text: "Please go on now." } });
+  const told = w.reply()?.isError;
+  w.tool("lead", { tool: "retry", piece: 1, afresh: true });
+  const retried = w.reply()?.isError;
+  w.tool("lead", { tool: "withdraw", tasks: [1] });
+  const withdrawn = w.reply()?.isError;
+  const held = [w.turns("reviewer").length - before, w.task(1).state, w.task(1).midway?.ending];
+  goOn(w, "reviewer");
+  const words = turnWords(w, "reviewer").at(-1) ?? "";
+  expect([waits, told, retried, withdrawn, held]).toEqual([
+    [["stalled", "a person stopped it"]],
+    false,
+    true,
+    true,
+    [0, "working", "person-stopped"],
+  ]);
+  expect([w.task(1).midway, words.includes("Go on."), words.includes("Please go on now.")]).toEqual(
+    [null, true, true],
+  );
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.observed.ts | if (upTo <= cursor) return; → if (upTo < cursor) return;
 it("CD5: A turn's end the crew read once is not taken in again when its record is read again", () => {
   const w = new CrewWorld();

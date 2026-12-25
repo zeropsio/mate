@@ -284,6 +284,15 @@ const runStopWords = (reason: CrewRunReason, stopAtUsagePercent: number | null):
 };
 
 /**
+ * How a piece whose turn a person stopped stands: nothing but a person takes it up again
+ * (`personStopped`).
+ */
+export const PERSON_STOPPED = {
+  ending: "person-stopped",
+  detail: "a person stopped it",
+} as const;
+
+/**
  * How a turn that left its task `working` ends the task's attempt, and the
  * words for why: the crew stopped working on its own, its crewmate's plan
  * reached the run's usage stop (`heldAtStop`, that stop), something else

@@ -13,6 +13,7 @@ import { backToTreeCommand, type DevServerShape, showOnDevCommand } from "../cre
 import {
   noVerdictKey,
   opensApp,
+  personStopped,
   reviewerElsewhere,
   reviewsOf,
   verdictOn,
@@ -404,9 +405,11 @@ const standsAt = (state: CrewState, task: TaskRecord): string => {
     case "queued":
       return waitsFor.length === 0 ? "not started" : `not started, after ${waitsFor.join(", ")}`;
     case "working":
-      return task.midway === null
-        ? "its turn ended without a report"
-        : `its turn ended without a report (${task.midway.why})`;
+      return personStopped(task)
+        ? "a person stopped it: only a person takes it up again, leave it as it is"
+        : task.midway === null
+          ? "its turn ended without a report"
+          : `its turn ended without a report (${task.midway.why})`;
     case "blocked":
       return task.report?.question == null ? "blocked" : `asks: ${task.report.question.trim()}`;
     case "rework":

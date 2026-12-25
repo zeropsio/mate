@@ -8,7 +8,7 @@ import type { EffectId, KnownEngineEvent, RunId } from "@t3tools/contracts";
 import { firstLineWords } from "@t3tools/shared/messagePreview";
 import { brokeOffReason } from "@t3tools/shared/threadStatus";
 import { AGENT_STOPPED_ITSELF } from "../../../engine/MateEngine.ts";
-import { NO_REPORT, attemptEndingOf } from "../crewMachines.ts";
+import { NO_REPORT, PERSON_STOPPED, attemptEndingOf } from "../crewMachines.ts";
 import { deliveryOfCommand } from "./command.ts";
 import {
   isOpenTask,
@@ -334,14 +334,15 @@ export type Ending =
        */
       readonly refusedOn?: TaskRefusedOn;
     }
-  | { readonly kind: "stopped" }
+  /** `byPerson`: a person pressed Stop on this turn itself, not on the run, nor to apply a save. */
+  | { readonly kind: "stopped"; readonly byPerson?: true }
   | { readonly kind: "cut" }
   /** Its agent refused it at the plan's usage limit: no restart's cut, nothing to send again. */
   | { readonly kind: "usage-limit"; readonly resetsAt: number | null };
 
 const endingOf = (
   event: Extract<KnownEngineEvent, { _tag: "RunEnded" }>,
-  member: Pick<MemberRecord, "login" | "model">,
+  member: Pick<MemberRecord, "login" | "model" | "carryOn">,
 ): Ending => {
   if (event.detail === "overflow") return { kind: "overflow" };
   const end = event.end;
@@ -359,7 +360,11 @@ const endingOf = (
         : {}),
     };
   }
-  if (end.kind === "stopped") return { kind: "stopped" };
+  if (end.kind === "stopped") {
+    return end.by.kind === "person" && member.carryOn === null
+      ? { kind: "stopped", byPerson: true }
+      : { kind: "stopped" };
+  }
   if (end.kind === "usage-limit") return { kind: "usage-limit", resetsAt: end.resetsAt };
   if (end.kind === "cut-by-restart") return { kind: "cut" };
   return { kind: "completed" };
@@ -642,7 +647,7 @@ export const midwayEnding = (
 ): { readonly ending: string; readonly detail: string } => {
   const run = state.run;
   const hold = login === undefined ? null : loginHold(state, login);
-  return attemptEndingOf({
+  const ended = attemptEndingOf({
     state:
       ending.kind === "stopped"
         ? "interrupted"
@@ -665,6 +670,9 @@ export const midwayEnding = (
           },
     heldAtStop: hold?.kind === "stop" ? hold.stop : null,
   });
+  return ending.kind === "stopped" && ending.byPerson === true && ended.ending === "interrupted"
+    ? PERSON_STOPPED
+    : ended;
 };
 
 /** A crew turn ended (after its WIP commit, for a writer): what its task does next. */

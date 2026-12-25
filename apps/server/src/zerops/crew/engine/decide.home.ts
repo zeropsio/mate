@@ -24,6 +24,7 @@ import {
   isAtWork,
   membersInOrder,
   openTaskOf,
+  personStopped,
   type CrewState,
   type MemberRecord,
   type StartingRun,
@@ -493,7 +494,7 @@ export const saveHome = (
     seam(b, member, { seam: "saved", apply: choice }, savedSeamWords(change, rotation, choice));
     if (choice === "nextTurn" && rotation === "prompt-changed") continue;
     const open = openTaskOf(b.state, handle);
-    if (choice === "now" && open?.state === "working") {
+    if (choice === "now" && open?.state === "working" && !personStopped(open)) {
       b.emit({
         _tag: "CrewmateUpdated",
         handle,

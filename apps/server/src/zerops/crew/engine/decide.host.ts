@@ -15,6 +15,7 @@ import {
   membersInOrder,
   openTaskOf,
   opensApp,
+  personStopped,
   reviewedWorkOf,
   runningRun,
   takingLanded,
@@ -327,6 +328,7 @@ export const recovered = (b: Builder): void => {
     if (
       open?.state !== "working" ||
       open.midway === null ||
+      personStopped(open) ||
       isWorking(b.state, member.handle) ||
       member.carryOn !== null
     ) {
