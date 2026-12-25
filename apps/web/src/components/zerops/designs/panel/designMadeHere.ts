@@ -10,8 +10,6 @@
  * way in. Each design is decided once while its turn works in it: a person who goes to another
  * meanwhile stays there.
  */
-import type { useTurnDesignFolders } from "~/zerops/designs/useDesign";
-
 export interface MadeHereInput {
   /**
    * The designs decided while the turn works in them: opened, or left to the chat's row; those it
@@ -19,8 +17,13 @@ export interface MadeHereInput {
    */
   readonly decided: ReadonlySet<string>;
   readonly listed: ReadonlyArray<{ readonly path: string; readonly isLibrary?: true }>;
-  /** The `design/<name>` folders this conversation's turn works in now, and writes in. */
-  readonly turn: ReturnType<typeof useTurnDesignFolders>;
+  /** The `design/<name>` folders this conversation's turn works in now (`turnDesignFolders`). */
+  readonly turn: {
+    /** Those it writes in. */
+    readonly wrote: ReadonlyArray<string>;
+    /** Every one it names, read or written. */
+    readonly named: ReadonlyArray<string>;
+  };
   /** The design open on the canvas; null for none. */
   readonly open: string | null;
   /** The panel is open on a design. */
