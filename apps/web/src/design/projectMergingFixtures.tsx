@@ -72,6 +72,7 @@ const onGithub = (governance: "no_ruleset" | "permission_not_approved") =>
           via: "app",
           githubAppId: 123456,
         },
+        main: { branch: "develop", head: null, movedAt: null, movedBy: null },
       },
     ],
     { "tea-shop": { kind: "read", governance } },

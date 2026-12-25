@@ -5,7 +5,7 @@
  *
  * Pure.
  */
-import { oneOrMany } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import {
   peopleOfMembers,
   sameMergers,
@@ -32,6 +32,8 @@ export const MERGING_TITLE = "Who can merge and release";
 export interface OpenMain {
   /** `owner/name` on GitHub. */
   readonly repository: string;
+  /** The branch `main` is there: GitHub's default branch, by its own name. */
+  readonly branch: string;
   /** What closes it, in one sentence. */
   readonly fix: string;
   /** Its rulesets on GitHub, where that is done; absent where the step is not a ruleset's. */
@@ -44,15 +46,19 @@ const gateFrom = (appId: number | null | undefined) =>
 
 /** What closes a `main` GitHub leaves open, by the first step missing (`HqRepoGovernance`). */
 const OPEN_MAIN_FIX: Readonly<
-  Record<Exclude<HqRepoGovernance, "governed">, (appId: number | null | undefined) => string>
+  Record<
+    Exclude<HqRepoGovernance, "governed">,
+    (branch: string, appId: number | null | undefined) => string
+  >
 > = {
   permission_not_approved: () =>
     "Mate's GitHub app can't approve merges there yet. On GitHub, its owner adds Commit statuses: write to its permissions, then an organization owner approves them.",
-  no_ruleset: (appId) =>
-    `Add a ruleset on main there that requires a pull request and ${gateFrom(appId)}.`,
-  gate_not_required: (appId) => `Its ruleset on main has to require ${gateFrom(appId)}.`,
-  gate_not_pinned: (appId) =>
-    `Its ruleset on main has to require ${gateFrom(appId)}, not from any source.`,
+  no_ruleset: (branch, appId) =>
+    `Add a ruleset on ${branch} there that requires a pull request and ${gateFrom(appId)}.`,
+  gate_not_required: (branch, appId) =>
+    `Its ruleset on ${branch} has to require ${gateFrom(appId)}.`,
+  gate_not_pinned: (branch, appId) =>
+    `Its ruleset on ${branch} has to require ${gateFrom(appId)}, not from any source.`,
 };
 
 /**
@@ -61,10 +67,10 @@ const OPEN_MAIN_FIX: Readonly<
  * repository connected with a token, one HQ no longer reaches, or one whose rules it has not read.
  */
 export function openMains(
-  repos: ReadonlyArray<Pick<RepoListEntry, "name" | "remote">> | undefined,
+  repos: ReadonlyArray<Pick<RepoListEntry, "name" | "remote" | "main">> | undefined,
   rules: RepoGovernanceProjection["of"],
 ): ReadonlyArray<OpenMain> {
-  return (repos ?? []).flatMap(({ name, remote }): ReadonlyArray<OpenMain> => {
+  return (repos ?? []).flatMap(({ name, remote, main }): ReadonlyArray<OpenMain> => {
     if (remote?.via !== "app" || remote.invalidSince !== null) return [];
     const read = rules[name];
     const governance = read?.kind === "read" ? (read.governance ?? undefined) : undefined;
@@ -74,7 +80,8 @@ export function openMains(
     return [
       {
         repository,
-        fix: OPEN_MAIN_FIX[governance](remote.githubAppId),
+        branch: main.branch,
+        fix: OPEN_MAIN_FIX[governance](main.branch, remote.githubAppId),
         rulesUrl:
           governance === "permission_not_approved"
             ? undefined
@@ -84,8 +91,14 @@ export function openMains(
   });
 }
 
-/** What the Merging row adds under its line where a limit stands and GitHub's `main` is open. */
-export const OPEN_MAIN_LINE = "GitHub's main is still open";
+/**
+ * What the Merging row adds under its line where a limit stands and GitHub's `main` is open, the
+ * branches by their own names: "GitHub's develop is still open".
+ */
+export function openMainLine(open: ReadonlyArray<Pick<OpenMain, "branch">>): string {
+  const branches = [...new Set(open.map(({ branch }) => branch))];
+  return `GitHub's ${listWords(branches)} ${oneOrMany(branches.length, "is", "are")} still open`;
+}
 
 /** The Merging row's line: where the setting stands. The same people merge and release. */
 export function mergingLine(people: MergersPeople): string {

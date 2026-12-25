@@ -39,7 +39,7 @@ import {
   mergingNow,
   mergingPeople,
   mergingSave,
-  OPEN_MAIN_LINE,
+  openMainLine,
   type MergingDraft,
   type MergingPerson,
   type OpenMain,
@@ -98,7 +98,7 @@ export function ProjectMergingRow({
         )}
         {stillOpen ? (
           <span className="text-line text-warning-foreground" data-zerops-merging-open-main="">
-            {OPEN_MAIN_LINE}
+            {openMainLine(open)}
           </span>
         ) : null}
       </div>
@@ -317,12 +317,12 @@ function OpenMainNote({ main }: { readonly main: OpenMain }) {
       icon={<TriangleAlertIcon aria-hidden="true" />}
       variant="warning"
     >
-      <AlertTitle>GitHub's main is still open</AlertTitle>
+      <AlertTitle>{openMainLine([main])}</AlertTitle>
       <AlertDescription>
         <p>
           This limit holds Merge in Mate. On GitHub, anyone who can write to{" "}
-          <span className="font-mono text-foreground">{main.repository}</span> can still push to its
-          main.
+          <span className="font-mono text-foreground">{main.repository}</span> can still push to{" "}
+          {main.branch}.
         </p>
         <p>{main.fix}</p>
       </AlertDescription>
