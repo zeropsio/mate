@@ -241,9 +241,16 @@ const verdictLine = (reader: TaskRecord, on: TaskRecord): string => {
 export const reviewCard = (state: CrewState, task: TaskRecord): SentCard => {
   const report = task.report?.summary ?? null;
   const reviewed = task.reviews === undefined ? undefined : state.tasks[task.reviews];
-  const verdicts = reviewsOf(state, task).flatMap((reader) =>
-    verdictOn(reader, task) === undefined ? [] : [verdictLine(reader, task)],
-  );
+  // The report goes with the verdict: a reader's piece may ask for more than the verdict (a play of
+  // the whole app), and the lead hears of it nowhere else.
+  const verdicts = reviewsOf(state, task).flatMap((reader) => {
+    if (verdictOn(reader, task) === undefined) return [];
+    const found = reader.report?.summary.trim() ?? "";
+    return [
+      verdictLine(reader, task),
+      ...(found === "" ? [] : [`@${reader.owner} reports on piece ${reader.number}: ${found}`]),
+    ];
+  });
   const elsewhere = reviewerElsewhere(state, task);
   const owner = state.members[task.owner];
   const read =

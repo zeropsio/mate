@@ -2023,6 +2023,28 @@ it("CD151: A reader's verdict reaches the lead only with the attempt of the task
   ]).toEqual([2, 2, false]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/cards.ts | const found = reader.report?.summary.trim() ?? ""; → const found = "";
+it("CD-READERREPORT: The lead asked for its verdict on a piece reads the reviewer's report beside the reviewer's verdict; breaks: what the reviewer found while playing the app reaches nobody, and the lead has it looked for a second time", () => {
+  const w = underReview();
+  w.run("lead");
+  w.end("lead");
+  w.tool("reviewer", { tool: "review", input: { task: 1, verdict: "accept", note: "Clean." } });
+  w.tool("reviewer", {
+    tool: "report",
+    input: { status: "done", summary: "The menu closes behind the button." },
+  });
+  w.end("reviewer");
+  for (const wake of w.armed("lead-wake")) {
+    w.advance(wake.dueAt - w.now);
+    w.fire("lead-wake", wake.key);
+  }
+  const words = leadTurnWords(w).at(-1) ?? "";
+  expect([words.includes("Clean."), words.includes("The menu closes behind the button.")]).toEqual([
+    true,
+    true,
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/crewMachines.ts | return from === "landing" ? to(event.reviewed ? "reviewed" : "answered") : illegal; → return from === "landing" ? to("landed") : illegal;
 it("CD153: A piece that puts no code in ends reviewed when it reviewed another piece and answered otherwise, never landed, and its run counts it read-only, not as work in the Mate's code; breaks: a review or a one-line message shows as landed and counts as code that went in", () => {
   const w = underReview();
