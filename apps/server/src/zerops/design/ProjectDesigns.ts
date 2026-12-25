@@ -3191,9 +3191,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               if (record === undefined || read === null) return;
               const files = folderFiles(record, read.files);
               if ([...files.values()].some(({ _tag }) => _tag === "written")) untakenIn.add(name);
-              // Written in the call and not taken yet, or taken while it ran: it adds no reading,
-              // what it wrote from is one of those before, or what it began at (`endedSince`).
-              if (wrote || ended.wrote.has(name) || untakenIn.has(name)) return;
+              // A call that could write, and wrote here or whose write may wait untaken: it adds no
+              // reading, what it wrote from is one of those before, or what it began at
+              // (`endedSince`). A call that cannot write read, whoever else wrote meanwhile.
+              if (ended.write && (wrote || ended.wrote.has(name) || untakenIn.has(name))) return;
               // What it read stood between its own start and now: a reading beside the others of its
               // turn, never instead of one.
               const reads = readsOf(record);

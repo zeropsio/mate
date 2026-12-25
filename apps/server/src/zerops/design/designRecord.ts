@@ -78,11 +78,11 @@ const Version = Schema.Struct({
 /**
  * What this Mate's agents may have read of the design: `at` counts the changes of what its folder
  * holds; `from`, its agents' readings while their conversation's turn goes on: keyed by the
- * conversation alone, a reading of any file (its first call that named the design but no file of
- * it, or that could write), at the version it began; keyed by the conversation, a file and the
- * version a call that named that file began at (`readKey`), that call's reading, at the version
- * it ended: every such call of the turn, the first and the newest kept; `files`, each file's
- * versions since the earliest reading or an open call's start.
+ * conversation alone, a reading of any file from where its first call that could write began; keyed
+ * by the conversation, a file (`""`: any, a call that named the design but no file of it) and the
+ * version a call that named it began at (`readKey`), that call's reading, at the version it ended:
+ * every such call of the turn, the first and the newest seven kept; `files`, each file's versions
+ * since the earliest reading or an open call's start.
  */
 const Reads = Schema.Struct({
   at: Schema.Number,
@@ -151,20 +151,14 @@ interface Reading {
   readonly end: number;
 }
 
-/** Each reading of `file`: every reading of that file of a conversation, else its reading of any. */
-const readingsOf = (reads: Reads, file: string): ReadonlyArray<Reading> => {
-  const ofFile = new Map<string, Array<Reading>>();
-  for (const [key, end] of Object.entries(reads.from)) {
-    const [conversation, of, start] = key.split("\n");
-    if (of !== file) continue;
-    const reading = { start: start === undefined ? end : Number(start), end };
-    ofFile.set(conversation!, [...(ofFile.get(conversation!) ?? []), reading]);
-  }
-  return [...new Set(Object.keys(reads.from).map(readerOf))].flatMap((conversation) => {
-    const any = reads.from[conversation];
-    return ofFile.get(conversation) ?? (any === undefined ? [] : [{ start: any, end: any }]);
+/** Each reading of `file`: every reading of that file, and of any file (`""`, or a key of the conversation alone). */
+const readingsOf = (reads: Reads, file: string): ReadonlyArray<Reading> =>
+  Object.entries(reads.from).flatMap(([key, end]) => {
+    const [, of = "", start] = key.split("\n");
+    return of === file || of === ""
+      ? [{ start: start === undefined ? end : Number(start), end }]
+      : [];
   });
-};
 
 /** Whether a conversation's reading of anything stands. */
 export const isReading = (reads: Reads, conversation: string): boolean =>
@@ -269,8 +263,7 @@ export interface NamedFiles {
 /**
  * A conversation's call that began at version `at` read the design, and ends now: each file it
  * named is read from there to now, beside its conversation's other readings of it; where it named
- * the design but no file of it (`any`: a listing, a glob, a script), it may have read any: a file
- * it has read nothing of yet is read from there.
+ * the design but no file of it (`any`: a listing, a glob, a script), every file is.
  */
 export const readFrom = (
   reads: Reads,
@@ -280,8 +273,7 @@ export const readFrom = (
   open: ReadonlyArray<number>,
 ): Reads => {
   const from = { ...reads.from };
-  if (named.any) from[conversation] ??= at;
-  for (const file of named.files) {
+  for (const file of [...named.files, ...(named.any ? [""] : [])]) {
     from[readKey(conversation, file, at)] = reads.at;
     const kept = Object.keys(from)
       .filter((key) => key.startsWith(`${conversation}\n${file}\n`))

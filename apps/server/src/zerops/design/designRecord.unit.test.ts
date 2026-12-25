@@ -56,8 +56,8 @@ describe("a design's record beside its folder", () => {
       readVersions(reads, "home.html", open).map(({ id }) => id);
     const change = (reads: ReturnType<typeof readsOf>, n: number) =>
       readsAfter({ reads, before: home(n), after: home(n + 1), opening: [], open: [] });
-    // Juno's command begins (it may write anything) and Ana draws; its agent reads Home in a call of
-    // its own; Ana draws again; it reads Home again.
+    // Juno's command begins (it may read anything from there) and Ana draws; its agent reads Home in
+    // a call of its own; Ana draws again; it reads Home again.
     let reads = readsAfter({
       reads: readsOf(EMPTY_RECORD),
       before: home(0),
@@ -70,10 +70,11 @@ describe("a design's record beside its folder", () => {
     // Twenty more changes: both copies stay its bases beside the page as it stands, and every
     // version since a call still running began.
     for (let n = 2; n < 22; n++) reads = change(reads, n);
-    assert.deepStrictEqual(versions(reads), ["h1", "h2", "h22"]);
-    assert.deepStrictEqual(versions(reads, [reads.at - 1]), ["h1", "h2", "h21", "h22"]);
+    assert.deepStrictEqual(versions(reads), ["h0", "h1", "h2", "h22"]);
+    assert.deepStrictEqual(versions(reads, [reads.at - 1]), ["h0", "h1", "h2", "h21", "h22"]);
     // Mira's agent reads it too: hers stands beside Juno's.
     assert.deepStrictEqual(versions(readFrom(reads, "mira", reads.at, HOME, [])), [
+      "h0",
       "h1",
       "h2",
       "h22",
@@ -83,6 +84,7 @@ describe("a design's record beside its folder", () => {
     for (let n = 22; n < 34; n++)
       often = readFrom(change(often, n), "juno", often.at + 1, HOME, []);
     assert.deepStrictEqual(versions(often), [
+      "h0",
       "h1",
       ...Array.from({ length: 7 }, (_, n) => `h${n + 28}`),
     ]);
