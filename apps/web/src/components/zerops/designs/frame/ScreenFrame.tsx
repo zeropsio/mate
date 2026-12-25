@@ -128,6 +128,9 @@ export const ScreenFrame = memo(function ScreenFrame({
   // The last watch, sent again after each morph with its elements followed into the new text: the
   // frame names elements anew with each page, so a watch left in the old names would measure others.
   const rewatch = useRef<() => void>(() => undefined);
+  // The element written in here, followed by its id into a text the frame is sent: its name there,
+  // null where it is gone, undefined where nothing is written in.
+  const fieldIn = useRef<(text: string) => NodeId | null | undefined>(() => undefined);
 
   useEffect(() => {
     const frame = frameRef.current;
@@ -362,8 +365,20 @@ export const ScreenFrame = memo(function ScreenFrame({
     const typingListeners = new Set<
       (message: Extract<FromFrame, { readonly kind: "typed" | "key" }>) => void
     >();
+    let lastField: { readonly node: NodeId; readonly text: string | undefined } | null = null;
+    fieldIn.current = (text) => {
+      if (lastField === null) return undefined;
+      const node = rename(lastField.text, text, [lastField.node]).get(lastField.node) ?? null;
+      if (node !== null) lastField = { node, text };
+      return node;
+    };
     const port: FramePort = {
       post: (message) => {
+        if (message.kind === "text-edit")
+          lastField =
+            message.node === null || message.node.includes("/")
+              ? null
+              : { node: message.node, text: nowText() };
         if (message.kind === "watch") lastWatch = { nodes: message.nodes, text: nowText() };
         if (message.kind === "heard") {
           const who = String(message.who);
@@ -531,7 +546,18 @@ export const ScreenFrame = memo(function ScreenFrame({
       versions.current.set(version, text);
       // A frame answers at most a few changes behind.
       versions.current.delete(version - 12);
-      port.post({ kind: "morph", ...composed.live, html, animate, marked, version });
+      // The element written in here, as this text names it: the frame draws on it with that one
+      // element only, and keeps it, gone, until it is left.
+      const editing = fieldIn.current(text);
+      port.post({
+        kind: "morph",
+        ...composed.live,
+        html,
+        animate,
+        marked,
+        version,
+        ...(editing === undefined ? {} : { editing }),
+      });
     }
     const waiting = behind.current;
     behind.current = [];

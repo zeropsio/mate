@@ -181,6 +181,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     animate: boolean;
     marked?: boolean;
     version: number;
+    editing?: string | null;
   }
 
   /**
@@ -189,6 +190,9 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
    * the person types on with the caret where it was.
    */
   const orphans = new Set<Node>();
+  /** While a page is morphed: the element written in, as it names it (`MorphMessage.editing`). */
+  let fieldAs: string | null | undefined;
+  let fieldSelector = ":not(*)";
   // An element inside an instance is named by both: the instance, and its node in the component.
   const selectorOf = (node: string) => {
     const [instance, inner] = node.split("/");
@@ -410,15 +414,36 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     };
     const wanted = Array.from(toParent.childNodes);
     const signatures = wanted.map(signature);
+    // The element written in is drawn on by the one element the page names it as, never by
+    // another that reads like it; named as none, it is gone (an orphan, where it stood).
+    const field = fieldAs === undefined ? null : (editing?.element ?? null);
+    const named = (next: Node) =>
+      next instanceof Element && next.getAttribute("data-node") === fieldAs;
+    const ownField = (node: Node, next: Node) => {
+      if (field === null || (node !== field && !node.contains(field))) return true;
+      if (node === field) return fieldAs !== null && named(next);
+      // What holds it goes on as what holds it now; it gone, what held it goes on as before.
+      return (
+        fieldAs === null || (next instanceof Element && next.querySelector(fieldSelector) !== null)
+      );
+    };
     let cursor = skip(fromParent.firstChild);
     for (let index = 0; index < wanted.length; index += 1) {
       const next = wanted[index]!;
       const key = signatures[index]!;
+      if (cursor !== null && cursor === field && fieldAs === null) {
+        orphans.add(cursor);
+        cursor = skip(cursor.nextSibling);
+      }
       // The same element further on: what stands before it went away.
       let exact: Node | null = null;
       let probe = cursor;
       for (let look = 0; probe && look < 24; look += 1) {
-        if (sameKind(probe, next) && signature(probe) === key) {
+        if (
+          ownField(probe, next) &&
+          sameKind(probe, next) &&
+          (signature(probe) === key || (probe === field && named(next)))
+        ) {
           exact = probe;
           break;
         }
@@ -428,6 +453,21 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
         // Only drop what stands between when the element under the cursor is wanted nowhere later.
         const cursorKey = cursor ? signature(cursor) : "";
         if (signatures.indexOf(cursorKey, index + 1) !== -1) exact = null;
+        // The element written in (or what holds it) goes on as an element the page names later.
+        else if (
+          cursor !== null &&
+          field !== null &&
+          fieldAs !== null &&
+          (cursor === field || cursor.contains(field)) &&
+          wanted
+            .slice(index + 1)
+            .some(
+              (later) =>
+                named(later) ||
+                (later instanceof Element && later.querySelector(fieldSelector) !== null),
+            )
+        )
+          exact = null;
       }
       if (exact) {
         while (cursor && cursor !== exact) {
@@ -441,6 +481,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
       }
       if (
         cursor &&
+        ownField(cursor, next) &&
         sameKind(cursor, next) &&
         signatures.indexOf(signature(cursor), index + 1) === -1
       ) {
@@ -778,6 +819,9 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
   const morph = (message: MorphMessage) => {
     version = message.version;
     lastMorph = message;
+    fieldAs = editing ? message.editing : undefined;
+    fieldSelector =
+      typeof fieldAs === "string" ? `[data-node="${CSS.escape(fieldAs)}"]` : ":not(*)";
     const body = document.body;
     const animate = message.animate;
     // Somebody else's change: the walk says where it landed, drawn in or (less motion) still.
@@ -839,6 +883,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     template.innerHTML = message.body;
     const log: MorphLog | null = marked ? { added: [], changed: [], typed: [], gone: [] } : null;
     morphChildren(body, template.content, log);
+    fieldAs = undefined;
     if (log) {
       for (const one of landed) {
         const index = log.added.findIndex(

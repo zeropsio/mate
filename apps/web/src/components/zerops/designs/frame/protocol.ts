@@ -38,6 +38,11 @@ export type ToFrame =
       readonly marked: boolean;
       /** Which text this page is: the frame says it back with every answer. */
       readonly version: number;
+      /**
+       * The element written in, as this page names it; null: it is gone from the page (the field
+       * stands until it is left). Absent: nothing is written in here.
+       */
+      readonly editing?: NodeId | null;
     }
   /** Which elements lie under a point, for a press or the pointer passing. */
   | { readonly kind: "hit"; readonly id: number; readonly x: number; readonly y: number }
