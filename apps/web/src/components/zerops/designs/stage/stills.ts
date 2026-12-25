@@ -525,6 +525,9 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
   ) => {
     const { screen, width } = want;
     const generation = started;
+    /** The canvas closed meanwhile, or opened again with workers of its own: it says nothing more. */
+    const over = () => !running || generation !== started;
+    const painter = worker === null ? undefined : workers[worker];
     const state = store.getState();
     making.set(screen, bytesAt(state, screen, width));
     const drawn = state.drawn.get(screen) ?? 0;
@@ -536,6 +539,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
      * stands as its last picture or its own live frame (`useLiveScreens`).
      */
     const failed = () => {
+      if (over()) return;
       const before = failures.get(screen);
       failures.set(screen, {
         key: page.key,
@@ -553,32 +557,26 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
         if (drawn) measured(screen, Math.max(1, drawn.holds));
         else failed();
         made = drawn;
-      } else if (worker !== null) {
+      } else if (painter) {
         const pageWidth = pageWidthOf(state, screen);
-        const drawn = await workers[worker]!.draw(
-          screen,
-          page.composed(),
-          pageWidth,
-          width,
-          pictures!,
-        );
+        const drawn = await painter.draw(screen, page.composed(), pageWidth, width, pictures!);
         // A page that hung is let go of with its frame: the next page loads in a new one.
-        if (drawn === "again") workers[worker]!.reset();
+        if (drawn === "again") painter.reset();
         else if (drawn === null) {
-          workers[worker]!.reset();
+          painter.reset();
           failed();
         } else made = drawn;
       }
       // A live page that could not draw itself (no HTML-in-Canvas) is pictured the export's way.
       if (live && !made && !drawsItself) made = await exportStill(state, screen, width);
-      if (live && !made) liveMissed.set(screen, drawn);
+      if (live && !made && !over()) liveMissed.set(screen, drawn);
     } finally {
       if (generation === started) {
         making.delete(screen);
         if (worker !== null) idle.add(worker);
       }
     }
-    if (!running || generation !== started) {
+    if (over()) {
       made?.bitmap.close();
       return;
     }
