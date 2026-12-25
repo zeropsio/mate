@@ -388,6 +388,31 @@ it("CM47: Git in a writer's copy only reads: its listings of branches, refs, rem
   }
 });
 
+// witness: apps/server/src/zerops/crew/CrewPolicy.ts | const git = run[1] === "git" ? "git " : ""; → const git = "";
+it("CM-ZCPGIT: A builder's zcp git to its own service is judged by its git command and runs as plain git in its copy with the rest of its line, while one that writes, leaves the copy or names another service is refused; breaks: reading history is refused as writing, and the tests on the same line never start", () => {
+  const run = (command: string) => decision(writer, "Bash", { command });
+  expect([
+    run("zcp git appdev log -3 && npm test"),
+    run("cd /tmp; zcp git appdev -C /var/www/.crew/main-backend show HEAD | head"),
+    run("zcp run appdev sh -c 'zcp git appdev status'"),
+  ]).toEqual([
+    run("git log -3 && npm test"),
+    run("cd /tmp; git -C /var/www/.crew/main-backend show HEAD | head"),
+    run("git status"),
+  ]);
+  expect(run("git log -3 && npm test").kind).toBe("allow");
+  expect(
+    [
+      "zcp git appdev commit -am x",
+      "zcp git appdev push",
+      "zcp git appdev -C /var/www log",
+      "zcp git appdev",
+      "zcp git apidev log",
+      'sh -c "zcp git appdev push"',
+    ].map((command) => run(command).kind),
+  ).toEqual(["deny", "deny", "deny", "deny", "deny", "deny"]);
+});
+
 // witness: apps/server/src/zerops/crew/CrewPolicy.ts | programs.some((program) => PROCESS_FINDERS.has(program)) → programs.every((program) => PROCESS_FINDERS.has(program))
 it("CM71: A writer's command never kills by pattern: pkill, killall and a kill fed by pgrep or pidof, through $( ), backticks or xargs, are refused, as the pattern also matches the shell they run in and other people's processes, while a kill by PID and a wait on one run", () => {
   const run = (payload: string) =>
@@ -421,6 +446,47 @@ it("CM74: A crewmate reads Claude Code's saved output of a call only in its own 
     read(writer, saved("9e07"), "5f1c"),
     read(writer, saved("5f1c")),
   ]).toEqual(["allow", "allow", "deny", "deny"]);
+});
+
+// witness: apps/server/src/zerops/crew/CrewPolicy.ts | path.startsWith(browserPictures(sessionId)) && → path.startsWith("/tmp/crew-browser-") &&
+it("CM-OWNPICTURES: A reader's screenshot command that names no file gets one of its own session's, which that session reads, while another session's picture, the browser's shared folder, any other file in /tmp, a link out and a search are refused; breaks: a reviewer never sees the picture it just took, or opens the ones of the person's Mate", () => {
+  const reviewer: LiveGateContext = {
+    ...reader,
+    member: { ...reader.member, reviewsApp: "http://pool-1.internal:3001" },
+    realpath: (path) => (path.endsWith("-link.png") ? "/etc/secret.png" : realpath(path)),
+  };
+  const call = (toolName: string, input: Record<string, unknown>, sessionId = "5f1c") =>
+    decideCrewTool(reviewer, { toolName, input, sessionId, toolUseId: "toolu_1" });
+  const url = "http://pool-1.internal:3001/";
+  const taken = call("mcp__zerops__zerops_browser", {
+    url,
+    commands: [["click", "#go"], ["screenshot"], ["screenshot", "/tmp/mine.png"]],
+  });
+  const picture = "/tmp/crew-browser-5f1c-toolu_1-1.png";
+  expect(taken).toEqual({
+    kind: "allow",
+    updatedInput: {
+      url,
+      commands: [
+        ["click", "#go"],
+        ["screenshot", picture],
+        ["screenshot", "/tmp/mine.png"],
+      ],
+    },
+  });
+  expect(call("Read", { file_path: picture }).kind).toBe("allow");
+  expect(
+    [
+      call("Read", { file_path: picture }, "9e07"),
+      call("Read", { file_path: "/tmp/crew-browser-5f1c-link.png" }),
+      call("Read", { file_path: "/tmp/crew-browser-5f1c-x/../../etc/a.png" }),
+      call("Read", { file_path: "/tmp/mine.png" }),
+      call("Read", {
+        file_path: "/home/zerops/.agent-browser/tmp/screenshots/screenshot-1798159392161.png",
+      }),
+      call("Grep", { path: "/tmp", pattern: "x" }),
+    ].map(({ kind }) => kind),
+  ).toEqual(["deny", "deny", "deny", "deny", "deny", "deny"]);
 });
 
 const devServer = { name: "web", port: 3000, command: "npm run dev -- --host 0.0.0.0", cwd: "." };

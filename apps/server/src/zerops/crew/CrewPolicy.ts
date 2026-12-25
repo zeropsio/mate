@@ -81,6 +81,7 @@ export interface GateToolCall {
   readonly input: unknown;
   /** The provider's session the call runs in; unknown for a driver whose gate is not told it. */
   readonly sessionId?: string;
+  readonly toolUseId?: string;
 }
 
 /** Which shaped turn this is; `work` is every ordinary turn. */
@@ -264,6 +265,33 @@ const SAVED_OUTPUT = /\/\.claude\/projects\/[^/]+\/([^/]+)\/tool-results\/[^/]+$
 const ownSavedOutput = (path: string, sessionId: string | undefined): boolean =>
   sessionId !== undefined && SAVED_OUTPUT.exec(path)?.[1] === sessionId;
 
+/** The name every picture of a session's browser starts with; the rest is the call's and has no slash. */
+const browserPictures = (sessionId: string): string => `/tmp/crew-browser-${sessionId}-`;
+
+const ownBrowserPicture = (path: string, sessionId: string | undefined): boolean =>
+  sessionId !== undefined &&
+  path.startsWith(browserPictures(sessionId)) &&
+  /^[^/]+\.png$/u.test(path.slice(browserPictures(sessionId).length));
+
+/**
+ * The browser keeps a `screenshot` command that names no file in one folder for every agent of the
+ * Mate, so the gate names the file: its own session's crewmate can then read it, and nobody else's.
+ */
+const withOwnPictures = (args: Record<string, unknown>, call: GateToolCall): GateDecision => {
+  const { sessionId, toolUseId } = call;
+  if (sessionId === undefined || toolUseId === undefined || !Array.isArray(args.commands)) {
+    return allow;
+  }
+  let named = false;
+  const commands = args.commands.map((command: unknown, index) => {
+    if (!Array.isArray(command) || command[0] !== "screenshot") return command;
+    if (!command.slice(1).every((word) => String(word).startsWith("-"))) return command;
+    named = true;
+    return [...command, `${browserPictures(sessionId)}${toolUseId}-${index}.png`];
+  });
+  return named ? { kind: "allow", updatedInput: { ...args, commands } } : allow;
+};
+
 const decideRead = (
   ctx: LiveGateContext,
   raw: unknown,
@@ -272,6 +300,9 @@ const decideRead = (
   const paths = resolvePaths(ctx, raw);
   if (!paths) return deny("Give the file's absolute path.");
   if (ownSavedOutput(paths.lexical, sessionId) && ownSavedOutput(paths.real, sessionId)) {
+    return allow;
+  }
+  if (ownBrowserPicture(paths.lexical, sessionId) && ownBrowserPicture(paths.real, sessionId)) {
     return allow;
   }
   const refused = refusal(ctx, paths.lexical) ?? refusal(ctx, paths.real);
@@ -455,6 +486,9 @@ const gitReads = (subcommand: string, args: ReadonlyArray<string>): boolean => {
 /** The first git invocation in a payload that is not read-only, if any. */
 const gitRefusal = (payload: string, lane: CrewLane): string | undefined => {
   for (const match of payload.matchAll(/(?:^|[\s;&|(`'"])git(?=\s|$)/gu)) {
+    if (/(?:^|[\s;&|(`'"])zcp$/u.test(payload.slice(0, match.index))) {
+      return "zcp git does not run here: your commands already run in your copy, so read its history with plain git (git log, git show).";
+    }
     const rest = payload.slice(match.index + match[0].length).split(/[;&|()\n]/u)[0] ?? "";
     const tokens = rest
       .trim()
@@ -790,9 +824,9 @@ const afterHereDocuments = (
 
 /**
  * A command with each `zcp run <host> [--]` that starts one of its commands taken off, in a loop, a
- * condition or behind a `timeout` too: zcp's guidance teaches that form, and a payload already runs
- * on the host in the copy, where zcp holds no lease and refuses it. Refused when one names another
- * host, an option before the host or no command. Quoted text is left as it is, and so is a
+ * condition or behind a `timeout` too, and each `zcp git <host>` made plain `git`: zcp's guidance
+ * teaches those forms, and a payload already runs on the host in the copy, where zcp refuses them.
+ * Refused when one names another host, an option before the host or no command. Quoted text is left as it is, and so is a
  * here-document that no shell reads: it is a file's content.
  */
 const withoutZcpRun = (command: string, lane: CrewLane): string | "refused" => {
@@ -808,12 +842,14 @@ const withoutZcpRun = (command: string, lane: CrewLane): string | "refused" => {
         continue;
       }
     }
-    if (atStart && /^zcp[ \t]+run(?=\s|$|[;&|)])/u.test(text.slice(index))) {
-      const run = /^zcp[ \t]+run[ \t]+([^\s;&|()<>'"`$\\]+)(?:[ \t]+--)?[ \t]+(?=[^\s;&|)])/u.exec(
-        text.slice(index),
-      );
-      if (run === null || run[1] !== lane.host) return "refused";
-      text = text.slice(0, index) + text.slice(index + run[0].length);
+    if (atStart && /^zcp[ \t]+(?:run|git)(?=\s|$|[;&|)])/u.test(text.slice(index))) {
+      const run =
+        /^zcp[ \t]+(run|git)[ \t]+([^\s;&|()<>'"`$\\]+)(?:[ \t]+--)?[ \t]+(?=[^\s;&|)])/u.exec(
+          text.slice(index),
+        );
+      if (run === null || run[2] !== lane.host) return "refused";
+      const git = run[1] === "git" ? "git " : "";
+      text = text.slice(0, index) + git + text.slice(index + run[0].length);
     }
     const char = text[index]!;
     if (char === "<") {
@@ -1098,7 +1134,12 @@ const onLandedWork = (ctx: LiveGateContext, url: unknown): boolean => {
   }
 };
 
-const decideZerops = (ctx: LiveGateContext, tool: string, input: unknown): GateDecision => {
+const decideZerops = (
+  ctx: LiveGateContext,
+  tool: string,
+  input: unknown,
+  call: GateToolCall,
+): GateDecision => {
   // `zerops_verify` and `zerops_browser` are gated below.
   if (ZCP_CREW_READ_TOOLS.has(tool)) return allow;
   const args = isRecord(input) ? input : {};
@@ -1120,7 +1161,7 @@ const decideZerops = (ctx: LiveGateContext, tool: string, input: unknown): GateD
         onOwnContainer(ctx, args.url) ||
         onLandedWork(ctx, args.url)
       ) {
-        return allow;
+        return withOwnPictures(args, call);
       }
       if (ctx.member.kind !== "writer") return readerBrowserWay(ctx);
       return ownHost ? deny(ownContainerWay(ctx)) : notShowingOnDev(ctx, "The browser");
@@ -1145,7 +1186,7 @@ export const decideCrewTool = (ctx: GateContext, call: GateToolCall): GateDecisi
   const args = isRecord(input) ? input : {};
   if (ALWAYS_ALLOWED.has(toolName) || toolName.startsWith(CREW_TOOL_PREFIX)) return allow;
   if (toolName.startsWith(ZEROPS_TOOL_PREFIX)) {
-    return decideZerops(ctx, toolName.slice(ZEROPS_TOOL_PREFIX.length), input);
+    return decideZerops(ctx, toolName.slice(ZEROPS_TOOL_PREFIX.length), input, call);
   }
   switch (toolName) {
     case "Read":
