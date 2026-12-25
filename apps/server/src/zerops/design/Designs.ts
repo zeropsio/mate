@@ -764,10 +764,27 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
               { ...read, files: yield* held(untaken.map(({ file }) => file)) },
               { files: untaken, removed: [], pictures: false, by: null },
             );
-          const missing = [...read.unread, ...unheld().map(({ file }) => file)];
-          if (missing.length === 0) return read;
-          return { ...read, files: new Map([...read.files, ...(yield* held(missing))]) };
+          const now = untaken.length > 0 ? yield* foldedNow(read) : read;
+          const missing = [...now.unread, ...unheld().map(({ file }) => file)];
+          if (missing.length === 0) return now;
+          return { ...now, files: new Map([...now.files, ...(yield* held(missing))]) };
         });
+
+      const changedFrom = (read: DesignState, again: DesignState) => {
+        const diff = diffDesign(read, again);
+        return diff.files.length > 0 || diff.assets.length > 0 || diff.removed.length > 0;
+      };
+      /** The folder read again after a take that may have put it right; as read where it did not. */
+      const foldedNow = (read: DesignState) =>
+        Effect.map(
+          bounded(folder, readDesign(folder, read)).pipe(
+            Effect.catchCause(() => Effect.succeed(Option.none<DesignState | null>())),
+          ),
+          (again) =>
+            Option.isSome(again) && again.value !== null && changedFrom(read, again.value)
+              ? again.value
+              : read,
+        );
 
       const refresh = Effect.gen(function* () {
         const read = yield* bounded(folder, readDesign(folder, state ?? EMPTY_DESIGN)).pipe(
@@ -832,17 +849,24 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
             ),
           by: null,
         });
+        // Taking it may have put the folder right (the fold of the steps, not the bytes as
+        // written): what is told is the folder as it is now.
+        const shown = yield* foldedNow(next);
+        state = shown;
+        const told = shown === next ? diff : diffDesign(before, shown);
+        if (told.files.length === 0 && told.assets.length === 0 && told.removed.length === 0)
+          return;
         yield* publish({
           _tag: "changed",
           files: withRows(
-            diff.files.map((file) => ({
+            told.files.map((file) => ({
               ...file,
               ...disk.handOf(folder, file.file, file.revision),
             })),
             rowed,
           ),
-          assets: assetsOf({ ...next, assets: new Map(diff.assets) }, address.prefix),
-          removed: diff.removed,
+          assets: assetsOf({ ...shown, assets: new Map(told.assets) }, address.prefix),
+          removed: told.removed,
         });
       });
 
@@ -1330,18 +1354,31 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       if (!stepped || project === undefined || name === null || by?.kind !== "person") return null;
       const taken = yield* project.designs.takeSteps(name, by, input.edits);
       if (taken === null) return yield* failure("unwritable", "The design is not read here yet");
+      // What the record says the folder holds is the fold of the steps; the disk may lag behind it
+      // (a write the record announced before a stop). A page the steps did not reach yet (the
+      // folder not written: the next settle puts them down) is no answer: the canvas keeps its own
+      // until the page that holds them is told.
+      const unreached = new Set(taken.put ? [] : input.edits.map(({ file }) => file));
       const read = yield* Effect.forEach(
-        [...new Set([...input.edits.map(({ file }) => file), ...taken.changed])],
+        [...new Set([...input.edits.map(({ file }) => file), ...taken.changed])].filter(
+          (file) => !unreached.has(file),
+        ),
         (file) =>
-          Effect.map(Effect.option(fs.readFile(path.join(folder, file))), (bytes) =>
-            Option.isNone(bytes)
+          Effect.gen(function* () {
+            const held = isDesignTextFile(file)
+              ? yield* project.designs.heldText(name, file)
+              : Option.none<string>();
+            if (Option.isSome(held))
+              return {
+                file,
+                revision: revisionOf(encoder.encode(held.value)),
+                text: held.value,
+              };
+            const bytes = yield* Effect.option(fs.readFile(path.join(folder, file)));
+            return Option.isNone(bytes)
               ? { file, removed: true as const }
-              : {
-                  file,
-                  revision: revisionOf(bytes.value),
-                  text: decoder.decode(bytes.value),
-                },
-          ),
+              : { file, revision: revisionOf(bytes.value), text: decoder.decode(bytes.value) };
+          }),
       );
       const files = read.flatMap((one) =>
         "removed" in one ? [] : [{ file: one.file, revision: one.revision, text: one.text }],

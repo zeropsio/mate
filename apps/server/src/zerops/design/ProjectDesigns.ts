@@ -2730,7 +2730,22 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       );
       if (taken !== record) yield* keepRecord(name, taken);
       // Only a step made here is an act: a canvas's write its steps already took is none again.
-      if (taken.clock !== record.clock) yield* drawnNow(name, yield* Clock.currentTimeMillis);
+      if (taken.clock !== record.clock) {
+        yield* drawnNow(name, yield* Clock.currentTimeMillis);
+        // What a canvas is told is the fold of the steps, never the bytes as written: where they
+        // leave out what the steps keep (a box drawn since the agent's read), the folder is put
+        // right now, under the lock the caller holds, before anybody reads it.
+        const folder = folderOf(name);
+        const held = yield* readFolder(folder);
+        const ours = held?.files ?? NO_FILES;
+        const put = yield* putDown(name, ours, taken, held?.unread ?? NO_NAMES, (edits, _, moved) =>
+          Effect.map(
+            disk.write(folder, edits, "project", moved),
+            (wrote) => wrote._tag === "written",
+          ),
+        );
+        if (put !== null) yield* tellLost(name, put.record, put.put);
+      }
       // Taken as this Mate's own either way; told live only where HQ carries it.
       if (!live || !isLiveName(name)) return;
       const steps = untold.get(name) ?? [];
@@ -3220,7 +3235,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const changed = [...new Set([...ours.keys(), ...now.keys()])].filter(
           (file) => ours.get(file) !== now.get(file),
         );
-        return { took, changed };
+        // `put`: the folder holds what the steps leave; else what it holds is no answer to them.
+        return { took, changed, put: put !== null };
       }),
     /**
      * The files as a canvas is shown them: each page and part with its ids as this Mate holds its
