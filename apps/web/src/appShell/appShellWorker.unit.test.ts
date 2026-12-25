@@ -31,8 +31,18 @@ function host(fetched: string[], kept?: string) {
   };
 }
 
-const navigation = () => {
-  const request = new Request(`${scope}zerops`);
+/** The page an answer holds, and what follows it when it does not end there; never waits for its close. */
+const ended = async (answer: Response | undefined) => {
+  if (answer === undefined) return undefined;
+  const reader = answer.body!.getReader();
+  const first = await reader.read();
+  const next = await reader.read();
+  await reader.cancel();
+  return new TextDecoder().decode(first.value) + new TextDecoder().decode(next.value);
+};
+
+const navigation = (path = "zerops") => {
+  const request = new Request(`${scope}${path}`);
   Object.defineProperty(request, "mode", { value: "navigate" });
   Object.defineProperty(request, "destination", { value: "document" });
   return request;
@@ -108,10 +118,38 @@ it("SW-NEWERONCE: The newer page answers one reload and the load after it is ans
   expect(await third?.text()).toBe(page("three"));
 });
 
-// witness: apps/web/src/appShell/appShellWorker.ts | if (!response.ok) return ""; → if (response.ok === undefined) return "";
+// witness: apps/web/src/appShell/appShellWorker.ts | if (!response.ok) return failed(); → if (!response.ok) return "<p>failed</p>";
 it("SW-ORIGINFAILS: A kept page runs when the origin answers with an error; breaks: a failing origin takes Mate away from everyone who has it kept.", async () => {
   const worker = makeAppShellWorker(host([], page("one")));
   const failed = Promise.resolve(new Response("Bad gateway", { status: 502 }));
   const answer = await worker.answer(navigation(), () => undefined, failed);
-  expect(await answer?.text()).toBe(page("one"));
+  expect(await ended(answer)).toBe(page("one"));
+});
+
+// witness: apps/web/src/appShell/appShellWorker.ts | keepAlive(refreshShell(shells)); → keepAlive(Promise.resolve());
+it("SW-FAILEDASKEDAGAIN: An origin that failed while a kept page ran is asked once more behind it; breaks: a new version published during a failed connection waits for another load.", async () => {
+  const fetched: string[] = [];
+  const worker = makeAppShellWorker(host(fetched, page("one")));
+  const failed = Promise.resolve(new Response("Origin is unreachable", { status: 523 }));
+  const answer = await worker.answer(navigation(), () => undefined, failed);
+  expect(await ended(answer)).toBe(page("one"));
+  expect(fetched).toEqual([scope]);
+});
+
+// witness: apps/web/src/appShell/appShellWorker.ts | ? askedTwice(answered, askAgain) → ? answered
+it("SW-NOTHINGKEPT: A proxy's error page is asked for once more before a browser with nothing kept shows it; breaks: one lost connection shows a person the proxy's page.", async () => {
+  const fetched: string[] = [];
+  const worker = makeAppShellWorker(host(fetched));
+  const failed = Promise.resolve(new Response("Origin is unreachable", { status: 523 }));
+  const answer = await worker.answer(navigation(), () => undefined, failed);
+  expect(await answer?.text()).toBe("<html>origin</html>");
+  expect(fetched).toEqual([`${scope}zerops`]);
+});
+
+// witness: apps/web/src/appShell/appShell.logic.ts | const NEVER_THE_PAGE_PREFIXES = ["/assets", → const NEVER_THE_PAGE_PREFIXES = ["/mate", "/assets",
+it("SW-MATEPAGE: A Mate's page is answered with the kept page; breaks: every opening of a Mate waits for the origin, and shows the proxy's page when it fails.", async () => {
+  const worker = makeAppShellWorker(host([], page("one")));
+  const failed = Promise.resolve(new Response("Origin is unreachable", { status: 523 }));
+  const answer = await worker.answer(navigation("mate/a-mate"), () => undefined, failed);
+  expect(await ended(answer)).toBe(page("one"));
 });

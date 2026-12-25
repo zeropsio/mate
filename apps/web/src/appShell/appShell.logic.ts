@@ -73,8 +73,11 @@ export const PRECACHE_CONCURRENCY = 6;
  */
 export const PRECACHE_CALM_MS = 6_000;
 
-/** Paths the origin serves itself or that belong to a backend, never the app's page. */
-const NEVER_THE_PAGE_PREFIXES = ["/mate", "/assets", "/fonts", "/design"] as const;
+/**
+ * Paths the origin serves files of its own under, never the app's page. A Mate's page (`/mate/<id>`)
+ * is the app's: a Mate that serves the app itself does it under that path, where no worker registers.
+ */
+const NEVER_THE_PAGE_PREFIXES = ["/assets", "/fonts", "/design"] as const;
 
 type AppShellRoute = "shell" | "asset" | "pass";
 

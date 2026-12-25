@@ -55,6 +55,20 @@ function factsOf(response: Response): ResponseFacts {
   };
 }
 
+/**
+ * `first`, or one more `ask` when it brought nothing from the origin: a proxy's own error page (5xx),
+ * or no answer. One lost connection between them is no answer of the origin.
+ */
+async function askedTwice(first: Promise<Response>, ask: () => Promise<Response>) {
+  try {
+    const answer = await first;
+    if (answer.status < 500) return answer;
+  } catch {
+    return ask();
+  }
+  return ask();
+}
+
 export function makeAppShellWorker(host: AppShellWorkerHost) {
   const origin = new URL(host.scope).origin;
   const shellKey = new URL(SHELL_CACHE_KEY_PATH, origin).href;
@@ -79,7 +93,8 @@ export function makeAppShellWorker(host: AppShellWorkerHost) {
     if ((await assets.match(url, { ignoreVary: true })) !== undefined) return "kept";
     let fetched: Response;
     try {
-      fetched = await fetchAsset(url, { credentials: "same-origin" });
+      const ask = () => fetchAsset(url, { credentials: "same-origin" });
+      fetched = await askedTwice(ask(), ask);
     } catch {
       return "unavailable";
     }
@@ -189,7 +204,9 @@ export function makeAppShellWorker(host: AppShellWorkerHost) {
 
   /**
    * What the kept page ends with once the origin answered: nothing when it is the origin's page, or
-   * the origin has none to give; else its reload into the newer one, which `newer` then holds.
+   * the origin has none to give; else its reload into the newer one, which `newer` then holds. An
+   * origin that failed is asked once more behind the page, which waits no longer: a newer page it
+   * then gives is kept for the next load.
    */
   const endOf = async (
     shells: Cache,
@@ -198,8 +215,17 @@ export function makeAppShellWorker(host: AppShellWorkerHost) {
     keepAlive: KeepAlive,
   ) => {
     const began = Date.now();
-    const response = await answered;
-    if (!response.ok) return "";
+    const failed = () => {
+      keepAlive(refreshShell(shells));
+      return "";
+    };
+    let response: Response;
+    try {
+      response = await answered;
+    } catch {
+      return failed();
+    }
+    if (!response.ok) return failed();
     const read = response.clone();
     keepAlive(outcomeOf(keepShell(shells, response)));
     const headers = storedHeaders(read);
@@ -271,7 +297,8 @@ export function makeAppShellWorker(host: AppShellWorkerHost) {
     }
     let response: Response;
     try {
-      response = await answered;
+      const askAgain = () => host.fetch(request);
+      response = await (kept === undefined ? askedTwice(answered, askAgain) : answered);
     } catch (error) {
       if (kept !== undefined) return kept;
       throw error;
