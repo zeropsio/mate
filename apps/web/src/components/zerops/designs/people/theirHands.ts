@@ -8,7 +8,10 @@
 import { MATE_TINT_IDS } from "@t3tools/shared/brand";
 import { readMateFace } from "@t3tools/shared/mateFaces";
 
-import type { DesignHand, MateAtWork } from "../source";
+import type { DesignHand, DesignSource } from "../source";
+
+/** Another Mate of the organization at work now, as HQ says: its writes here are its hands. */
+type AtWork = NonNullable<DesignSource["matesAtWork"]>;
 
 /** A page another Mate wrote here while it worked, as this canvas heard it. */
 export interface TheirWrite {
@@ -28,7 +31,7 @@ export const theirHandId = (mate: string, screen: string) => `mate:${mate}\u0000
 export function theirWrites(input: {
   readonly was: ReadonlyArray<TheirWrite>;
   readonly heard: ReadonlyArray<TheirWrite>;
-  readonly atWork: ReadonlyArray<MateAtWork>;
+  readonly atWork: AtWork;
   readonly own: string | null;
   readonly onCanvas: (screen: string) => boolean;
 }): ReadonlyArray<TheirWrite> {
@@ -53,7 +56,7 @@ export function theirWrites(input: {
  */
 export function theirHands(input: {
   readonly writes: ReadonlyArray<TheirWrite>;
-  readonly atWork: ReadonlyArray<MateAtWork>;
+  readonly atWork: AtWork;
   readonly nameOf: (screen: string) => string;
   /** Their hands as they stood: a hand keeps its colour. */
   readonly was: ReadonlyArray<DesignHand>;

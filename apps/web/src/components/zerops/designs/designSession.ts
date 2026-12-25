@@ -96,7 +96,7 @@ import { madeMeanwhileLine, names, notTakenBackLine } from "./people/clashLines"
 import { ownWork, type WorkTaken } from "./people/ownWork";
 import { theirHandId, theirHands, theirWrites, type TheirWrite } from "./people/theirHands";
 import { whoWrote } from "./people/whoWrote";
-import type { DesignEdit, DesignHand, DesignLibrary, DesignSource, MateAtWork } from "./source";
+import type { DesignEdit, DesignHand, DesignLibrary, DesignSource } from "./source";
 import type { Piece } from "./stage/closePiece";
 import type { RoomView } from "~/zerops/designs/designRoom";
 
@@ -1044,7 +1044,7 @@ const REFIT_GLIDE_MS = 250;
 /** How soon edits the Mate could not take are sent again while it reads as live. */
 const SEND_AGAIN_MS = 4000;
 const NO_WAITING_HANDS: ReadonlyArray<DesignHand> = [];
-const NO_MATES: ReadonlyArray<MateAtWork> = [];
+const NO_MATES: NonNullable<DesignSource["matesAtWork"]> = [];
 /** A view watching a turn draw glides out to a new page in the pointer's own unhurried ease. */
 const WATCH_GLIDE_MS = 600;
 /** The room a watching view keeps at its edges, in the stage's pixels; more at the bottom. */
