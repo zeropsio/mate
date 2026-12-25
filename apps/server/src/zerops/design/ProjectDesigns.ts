@@ -363,6 +363,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       readonly write: boolean;
     }
   >();
+  /** Calls that can write begun or ended: whether one was open since a design's last look. */
+  let writeActs = 0;
+  /** By design, `writeActs` at its last look. */
+  const lookedAtWrites = new Map<string, number>();
+  /** Whether an agent's call that can write was open at some moment since the design's last look. */
+  const writerSince = (name: string) =>
+    [...calls.values()].some((one) => one.write) || (lookedAtWrites.get(name) ?? 0) !== writeActs;
   /** Conversations whose call that can write ended since each design's last agent's write was taken. */
   const endedSince = new Map<string, Set<string>>();
   /**
@@ -1595,7 +1602,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     name: string,
     tracked: ReadonlyMap<string, string>,
     remote: DesignRemoteRead,
-    folderLost: boolean,
     midway: boolean,
   ): Effect.Effect<Outcome, DesignGitError | DesignError | PlatformError.PlatformError> =>
     Effect.gen(function* () {
@@ -1644,8 +1650,16 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           yield* keep(
             new Map([...ours].filter(([file, id]) => before.get(file) !== id && !since.has(file))),
           );
-          // A folder that went with everything around it was not deleted: it is filled again.
-          const refill = held === null && folderLost;
+          // A folder none of whose known files is there went whole (a stop, a restore, a remount, a
+          // checkout): no deletion, it is filled again, unless an agent's call that can write was
+          // open since the last look at it, whose `rm` it then is, an act like any other.
+          const known = Object.keys(record.folder);
+          const refill =
+            known.length > 0 &&
+            (held === null ||
+              known.every((file) => !held.files.has(file) && !held.unread.has(file))) &&
+            !writerSince(name);
+          lookedAtWrites.set(name, writeActs);
           if (!refill) yield* tellDraws(name, ours, recordedFiles(name), theirs);
           if (
             tip !== null &&
@@ -2228,7 +2242,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         yield* git.open;
         opened = true;
       }
-      const folderLost = !(yield* fs.exists(designs));
       yield* fs.makeDirectory(designs, { recursive: true });
       let remote = yield* options.remote(false);
       const looked = (at: DesignRemoteRead) =>
@@ -2304,7 +2317,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       for (const name of due) {
         let { tracked } = found;
         for (let tries = 0; ; tries++) {
-          const outcome: Outcome = yield* settle(name, tracked, remote, folderLost, midway).pipe(
+          const outcome: Outcome = yield* settle(name, tracked, remote, midway).pipe(
             Effect.catchTags({
               DesignGitError: (error) =>
                 error.kind === "broken"
@@ -3078,7 +3091,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
      */
     callStarted: (conversation: string, call: string, write: boolean) =>
       Effect.sync(() => {
-        if (write) opening.add(conversation);
+        if (write) {
+          opening.add(conversation);
+          writeActs++;
+        }
         calls.set(call, { conversation, at: new Map(), wrote: new Set(), write });
       }),
     /**
@@ -3138,6 +3154,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             const ended = calls.get(call);
             calls.delete(call);
             if (!ended?.write) return;
+            writeActs++;
             // A call that ended may have written only what is still untaken there: a design it named,
             // read here; one it did not name, as its folder's watch says.
             const unnamed = [...touchedNames].filter(
@@ -3156,7 +3173,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     turnEnded: (conversation: string) =>
       Effect.gen(function* () {
         opening.delete(conversation);
-        for (const [call, one] of calls) if (one.conversation === conversation) calls.delete(call);
+        for (const [call, one] of calls)
+          if (one.conversation === conversation) {
+            calls.delete(call);
+            if (one.write) writeActs++;
+          }
         for (const [name, held] of recorded)
           if (held.reads !== undefined && isReading(held.reads, conversation))
             yield* disk.lockOf(folderOf(name)).withPermits(1)(
