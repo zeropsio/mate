@@ -2436,6 +2436,11 @@ export function createDesignSession(
           .flatMap((step) => {
             const back = undoOf(step, now, stamp.clock);
             if ("refused" in back) {
+              // Refused only for what this page does not show, of a step the Mate has not said it
+              // holds: the page may not hold what it stands on yet. The Mate, which holds every
+              // step, takes it back or tells why not.
+              if (back.keep.length === 0 && !heldSteps.has(stampKey(step)))
+                return [{ op: "undo" as const, of: { seat: step.seat, clock: step.clock } }];
               told.push(...back.refused);
               return [];
             }

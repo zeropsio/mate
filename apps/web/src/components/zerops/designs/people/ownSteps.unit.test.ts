@@ -886,3 +886,53 @@ it("PPL-LOSTBYMATE: Ben draws into a box while Ana's deletion of it reaches his 
   expect(ben.getState().notice?.text ?? null).toBeNull();
   free();
 });
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts | if (back.keep.length === 0 && !heldSteps.has(stampKey(step))) → if (false)
+it("PPL-UNDOUNSEEN: Ben draws into a box while Ana's deletion of it reaches his canvas, his drawing still on its way, and presses ⌘Z: the undo goes to his Mate, which holds his step and judges it, and stands on his stack to redo; breaks: it is refused for what his canvas cannot see, and his drawing can never be taken back", async () => {
+  const BOXES = `<title>Home</title>\n<body class="relative">\n  <div data-name="k1" class="absolute left-6 top-6 size-40"></div>\n</body>\n`;
+  const mates = designMates({ [HOME]: BOXES }, ["juno", "mira"], {
+    later: (then) => void Promise.resolve().then(then),
+    lateMs: () => 1,
+    twice: () => false,
+  });
+  const mira = mates.get("mira")!;
+  let free = () => {};
+  const held = new Promise<void>((done) => (free = done));
+  const source = (): DesignSource => ({
+    path: "app/design/shop",
+    state: "live",
+    files: mira.files(),
+    assets: new Map(),
+    mayEdit: true,
+    hands: [],
+    order: { seat: mira.seat, clock: mira.clock() },
+    unsent: accountUnsentSteps,
+    write: async (edits) => {
+      await held;
+      return mira.write(edits);
+    },
+    putAsset: () => Promise.reject(new Error("no pictures here")),
+  });
+  const ben = createDesignSession(source());
+  ben.getState().sync(source());
+  mira.listen(() => ben.getState().sync(source()));
+  const ana = canvas(mates.get("juno")!).store;
+  const box = (store: DesignSessionStore) =>
+    [...readScreen(textOf(store)).nodes.values()].find(
+      (one) => one.attributes.get("data-name") === "k1",
+    )!.id;
+  ben.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [{ kind: "insert", parent: box(ben), index: 0, html: `<p data-name="k214">In</p>` }],
+    },
+  });
+  ana
+    .getState()
+    .changeDesign({ screen: { file: HOME, edits: [{ kind: "remove", nodes: [box(ana)] }] } });
+  await until(mira, (text) => !text.includes(`data-name="k1"`));
+  ben.getState().undoChange();
+  expect(ben.getState().notice?.text ?? null).toBeNull();
+  expect(ben.getState().redo).toHaveLength(1);
+  free();
+});
