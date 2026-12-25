@@ -358,6 +358,8 @@ export interface CameStep {
   readonly step: OpStep;
   readonly by?: DesignBy;
   readonly at: number;
+  /** Taken before this Mate started: put in order only, told nothing. */
+  readonly known?: true;
 }
 
 /** The last step on each thing of a design: by file, element id and what of it (`aspectOf`). */
@@ -371,7 +373,13 @@ interface LastStep {
   readonly mine: Mine;
   readonly op: Op;
   readonly at: number;
+  /** The undo step (`seat:clock`) that took it back; its redo (an undo of that) gives it back. */
+  undone?: string;
 }
+
+/** A thing's last step that stands: not taken back. */
+const standing = (steps: ReadonlyArray<LastStep>) =>
+  steps.findLast((was) => was.undone === undefined);
 
 /** Takes off the front of a thing's steps what is older than its while, at `now`. */
 const keepRecent = (steps: Array<LastStep>, now: number) => {
@@ -406,15 +414,14 @@ const aspectOf = (op: Op): string | null => {
  * here; each thing a person stepped on lately (`AFTER_MS`) that another person's step, or another
  * Mate's agent's, sets otherwise or deletes after hers, once, the newest. Never her own steps from
  * another tab or Mate, never this Mate's own agent's (who asked it is not known here), never what she only copied from (no step of hers is on it), never what her
- * own undo took back; a page taken away whole is the canvas's to tell. `quiet`: what is known
- * already (a first read after a start) is put in order only.
+ * own undo took back (her redo gives it back); a page taken away whole is the canvas's to tell; a
+ * step taken before this Mate started (`known`) is put in order only.
  */
 export const changedAfter = (
   last: LastSteps,
   came: ReadonlyArray<CameStep>,
   /** This Mate's id: its own agent's steps are silent, the person who asked is not known here. */
   mate: string,
-  quiet = false,
 ): ReadonlyArray<LostHere> => {
   const told = new Map<string, LostHere>();
   const order = (one: CameStep, other: CameStep) =>
@@ -438,7 +445,7 @@ export const changedAfter = (
             ? who.id
             : null;
       if (
-        quiet ||
+        one.known === true ||
         hers?.kind !== "person" ||
         (who?.kind === "person"
           ? who.id === hers.id
@@ -460,16 +467,18 @@ export const changedAfter = (
         last.delete(step.file);
         continue;
       }
-      // A step taken back leaves the one before it the last on it again: her own earlier words
-      // stand hers when she takes back her later typing.
+      // A step taken back leaves the one before it the last on it again (her own earlier words
+      // stand hers when she takes back her later typing); its redo gives it back.
       if (op.op === "undo") {
+        const undone = `${op.of.seat}:${String(op.of.clock)}`;
+        const key = `${step.seat}:${String(step.clock)}`;
         for (const on of things.values())
           for (const [aspect, steps] of on) {
-            const at = steps.findIndex(
-              (was) => was.mine.step.seat === op.of.seat && was.mine.step.clock === op.of.clock,
-            );
-            if (at >= 0) steps.splice(at, 1);
-            keepRecent(steps, one.at);
+            for (const was of steps)
+              if (was.mine.step.seat === op.of.seat && was.mine.step.clock === op.of.clock)
+                was.undone = key;
+              else if (was.undone === undone) delete was.undone;
+            keepRecent(steps, at);
             if (steps.length === 0) on.delete(aspect);
           }
         continue;
@@ -478,7 +487,7 @@ export const changedAfter = (
         for (const id of [op.id, ...op.ids]) {
           for (const steps of things.get(id)?.values() ?? []) {
             keepRecent(steps, at);
-            const was = steps.at(-1);
+            const was = standing(steps);
             if (was !== undefined) tell(was, "gone", id);
           }
           things.delete(id);
@@ -492,7 +501,7 @@ export const changedAfter = (
       const steps = on.get(aspect) ?? [];
       on.set(aspect, steps);
       keepRecent(steps, at);
-      const was = steps.at(-1);
+      const was = standing(steps);
       if (was !== undefined && aspect !== "made") tell(was, "both", op.id);
       // A step that comes late but stands earlier in the order is not the last on it.
       if (was === undefined || step.clock > was.mine.step.clock) steps.push({ mine, op, at });

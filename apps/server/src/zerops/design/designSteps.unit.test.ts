@@ -417,14 +417,23 @@ describe("a design's steps and saves, as ops on element ids", () => {
           came("juno.a", 3, [{ op: "undo" as const, of: { seat: "juno.a", clock: 2 } }], ana),
           came("mira.b", 4, [left("90px")], ben),
         ),
+        // Her look taken back and brought back again (undo, redo): Ben's deletion is told.
+        told(
+          came("juno.a", 2, [{ op: "undo" as const, of: { seat: "juno.a", clock: 1 } }], ana),
+          came("juno.a", 3, [{ op: "undo" as const, of: { seat: "juno.a", clock: 2 } }], ana),
+          came("mira.b", 4, [gone], ben),
+        ),
         // Her own undo took hers back.
         told(
           came("juno.a", 2, [{ op: "undo" as const, of: { seat: "juno.a", clock: 1 } }], ana),
           came("mira.b", 3, [left("90px")], ben),
         ),
         // What stood before a start is put in order only.
-        changedAfter(new Map(), [hers, came("mira.b", 2, [left("90px")], ben)], "juno", true)
-          .length,
+        changedAfter(
+          new Map(),
+          [hers, { ...came("mira.b", 2, [left("90px")], ben), known: true as const }],
+          "juno",
+        ).length,
       ],
       [
         [["both", "mira.b"]],
@@ -437,6 +446,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
         [["gone", "mira.b"]],
         0,
         [["both", "mira.b"]],
+        [["gone", "mira.b"]],
         [],
         0,
       ],

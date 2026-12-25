@@ -1566,26 +1566,39 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   /** By design, the last step on each thing, and what of the record was put in order already. */
   const lastSteps = new Map<
     string,
-    { readonly last: LastSteps; readonly live: Set<string>; logged: number }
+    { readonly last: LastSteps; readonly live: Set<string>; logged: string | null }
   >();
+  /** When this Mate started: what its log holds from before is put in order and told nothing. */
+  const runSince = yield* Clock.currentTimeMillis;
   /**
    * What of a person's another changed or deleted after her (`changedAfter`), of the steps new
-   * since the last look: the log's newest (taken since then) and the live ones not seen yet; at
-   * the first look after a start, what is known is put in order and told nothing.
+   * since the last look: the log's steps after the one it last ended on, and the live ones not
+   * seen yet.
    */
   const cameAfter = (name: string, record: DesignRecord, now: number, mate: string) => {
-    const known = lastSteps.get(name);
-    const seen = known ?? { last: new Map(), live: new Set<string>(), logged: -Infinity };
+    const seen = lastSteps.get(name) ?? {
+      last: new Map(),
+      live: new Set<string>(),
+      logged: null,
+    };
     lastSteps.set(name, seen);
     const came: Array<CameStep> = [];
+    // The log's steps taken since the last look: back to the last it ended on.
     for (let at = record.log.length - 1; at >= 0; at -= 1) {
       const one = record.log[at]!;
-      if (one.at < seen.logged) break;
       const key = stepFileKey(one.step);
+      if (key === seen.logged) break;
       // A live step put in order already is taken now.
       if (seen.live.delete(key)) continue;
-      came.push({ step: one.step, ...(one.by === undefined ? {} : { by: one.by }), at: one.at });
+      came.push({
+        step: one.step,
+        ...(one.by === undefined ? {} : { by: one.by }),
+        at: one.at,
+        ...(one.at < runSince ? { known: true as const } : {}),
+      });
     }
+    const end = record.log.at(-1);
+    if (end !== undefined) seen.logged = stepFileKey(end.step);
     for (const one of [...record.mine, ...record.theirs]) {
       const key = stepFileKey(one.step);
       if (seen.live.has(key)) continue;
@@ -1596,8 +1609,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         at: "at" in one ? one.at : now,
       });
     }
-    seen.logged = now;
-    return changedAfter(seen.last, came, mate, known === undefined);
+    return changedAfter(seen.last, came, mate);
   };
   /** What of this Mate's steps found no place is told to whoever made it, once. */
   const tellLost = (
