@@ -13,6 +13,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type AnimationEvent,
@@ -23,6 +24,7 @@ import type * as React from "react";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { watchIntersections } from "~/lib/restingIntersections";
 import { cn } from "~/lib/utils";
+import { markSeen } from "~/lib/whileSeen";
 
 import { MateMark } from "../../MateMark";
 
@@ -331,6 +333,12 @@ function MateShapeFace({
 }: MateFaceProps) {
   const root = useRef<HTMLSpanElement>(null);
   useGaze(root, tracks);
+  // At work or waking it moves without end: only while it is seen (`mate-face.css`).
+  const endless = state === "working" || state === "waking";
+  useLayoutEffect(
+    () => (endless && root.current !== null ? markSeen(root.current) : undefined),
+    [endless],
+  );
   // Restarting, its cycle closes and opens its eyes itself: they are drawn open for it.
   const parts = mateFaceParts(restarting && !prefersStill() ? "idle" : state);
   const { player, end } = useMoment({ state, known, greets, cues });

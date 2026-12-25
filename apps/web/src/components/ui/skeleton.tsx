@@ -1,7 +1,7 @@
 import { cva, type VariantProps } from "class-variance-authority";
 
-import { watchIntersections } from "~/lib/restingIntersections";
 import { cn } from "~/lib/utils";
+import { markSeen } from "~/lib/whileSeen";
 
 // A skeleton's width and height are its content, so consumers size it through
 // className (the lint contract allows layout there). Its shape is not.
@@ -34,22 +34,12 @@ const skeletonVariants = cva(
 
 /**
  * A block `span`, so it can stand in a line of words (a `<p>`, a heading) as well as in a box.
- * Its sweep runs only while it is in view (`data-seen`, read by `index.css`): a page's stand-ins
- * out of sight keep their boxes and move nothing. One watcher serves every skeleton on the page.
+ * Its sweep runs only while a person can see it (`data-seen`, read by `foundation.css`): a page's
+ * stand-ins out of view, and the one behind a picture that has come, keep their boxes and move
+ * nothing.
  */
-const seen = watchIntersections((entries) => {
-  for (const entry of entries) entry.target.toggleAttribute("data-seen", entry.isIntersecting);
-});
-
 function sweepWhileSeen(node: HTMLSpanElement | null) {
-  if (node === null) return;
-  // Nowhere to ask (a test's page): it sweeps as it always did.
-  if (seen === undefined) {
-    node.setAttribute("data-seen", "");
-    return;
-  }
-  seen.observe(node);
-  return () => seen.unobserve(node);
+  return node === null ? undefined : markSeen(node);
 }
 
 function Skeleton({

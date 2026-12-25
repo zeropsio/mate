@@ -8,14 +8,15 @@
  * Every bright third on the page travels in one step, so a menu full of them reads as one calm
  * movement. The line fades in as work starts and out as it ends, its place kept, so nothing moves
  * beside it. Transform and opacity only: the line is a still mask and the third a wedge turning
- * under it, since a dash moved along a path repaints on every frame. At rest nothing turns, and
- * under reduced motion the third stands still at the top.
+ * under it, since a dash moved along a path repaints on every frame. At rest and out of sight
+ * nothing turns, and under reduced motion the third stands still at the top.
  */
 import { MATE_MARK, MATE_SHAPES, type MateShapeId } from "@t3tools/shared/brand";
 import { useLayoutEffect, useRef, type CSSProperties } from "react";
 
 import { cn } from "~/lib/utils";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
+import { whileSeen } from "~/lib/whileSeen";
 
 /** One turn: slow enough to stand in the corner of the eye. */
 const TURN_MS = 2400;
@@ -108,7 +109,16 @@ export function WorkRing({
     });
     // From the page's own start, whenever this one began: every third stands at the same angle.
     turn.startTime = 0;
-    return () => turn.cancel();
+    const stop = whileSeen(node, (seen) => {
+      if (seen) {
+        turn.play();
+        turn.startTime = 0;
+      } else turn.pause();
+    });
+    return () => {
+      stop();
+      turn.cancel();
+    };
   }, [on]);
   const [x, y] =
     around === "mark" || around === "circle" || around === "stop"

@@ -134,6 +134,13 @@
     animation-delay: calc(var(--mate-face-phase, 0) * -0.2s);
   }
 
+  /* Out of sight it stands where it is (`data-seen`, `lib/whileSeen.ts`). */
+  :is([data-mate-face-state="working"], [data-mate-face-state="waking"]):not([data-seen]),
+  [data-mate-face-state="working"]:not([data-seen])
+    :is([data-mate-face-body], [data-mate-face-glance]) {
+    animation-play-state: paused;
+  }
+
   /* A Mate's row under the pointer (the menu's, or any row that marks itself
      `data-mate-face-row`): its face looks up at you. Pressed, the face gives a
      little under the finger and springs back as it lets go. */
