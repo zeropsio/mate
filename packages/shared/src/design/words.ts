@@ -195,9 +195,10 @@ function onEdges(a: ReadonlyArray<Key>, b: ReadonlyArray<Key>, hunks: Array<Hunk
     const high = hunks[at + 1]?.x ?? a.length;
     let { x, y, u, v } = hunk;
     // A change that only puts in (or only takes out) can slide along what repeats around it.
-    if (x === y || u === v) {
-      const seq = x === y ? b : a;
-      const [s, e] = x === y ? [u, v] : [x, y];
+    const seq = x === y ? b : a;
+    const [s, e] = x === y ? [u, v] : [x, y];
+    // Blanks alone stay where they were typed: slid, a blank typed after a word's own lands before it.
+    if ((x === y || u === v) && seq.slice(s, e).some(isWord)) {
       let by = 0;
       while (x + by > low && s + by > 0 && seq[s + by - 1] === seq[e + by - 1]) by -= 1;
       while (!isBlank(seq[s + by]) && y + by < high && seq[s + by] === seq[e + by]) by += 1;
@@ -289,26 +290,14 @@ export function layWords(
   const keys: Array<Key> = [];
   // Where `mine`'s letters went: [from, to) of mine as [at, end) of the result, exact or not.
   const spans: Array<{ from: number; to: number; at: number; end: number; exact: boolean }> = [];
-  // Where two people's words meet, one blank stands between them: never two, never none. A seam
-  // lasts through a mixed place and up to the first words after it.
-  let seam = false;
-  let mixing = false;
   let met = false;
-  const emit = (part: ReadonlyArray<Key>, from: number, to: number, exact: boolean) => {
-    let piece = part;
-    let start = from;
-    const last = keys.at(-1);
-    if (seam && piece.length > 0 && last !== undefined) {
-      if (isWord(last) && isWord(piece[0])) keys.push(" ");
-      else if (isBlank(last) && last !== BREAK && isBlank(piece[0]) && piece[0] !== BREAK) {
-        piece = piece.slice(1);
-        if (exact) start += 1;
-      }
-    }
+  const emit = (piece: ReadonlyArray<Key>, from: number, to: number, exact: boolean) => {
+    // Two words side by side come from two hands (a word is one token): a blank between them.
+    // None is ever taken: what a field shows and the page it is laid from keep the same blanks.
+    if (isWord(keys.at(-1)) && isWord(piece[0])) keys.push(" ");
     const at = keys.length;
     keys.push(...piece);
-    spans.push({ from: start, to, at, end: keys.length, exact });
-    if (piece.length > 0 && !mixing) seam = false;
+    spans.push({ from, to, at, end: keys.length, exact });
   };
   /** One side's own version of `before[x, y)`. */
   const versionOf = (ones: ReadonlyArray<One>, x: number, y: number) => {
@@ -337,8 +326,6 @@ export function layWords(
     if (theirOnes.length === 0) emit(versionOf(mineOnes, x, y), mineFrom, mineTo, true);
     else if (mineOnes.length === 0) emit(versionOf(theirOnes, x, y), mineFrom, mineTo, false);
     else {
-      seam = true;
-      mixing = true;
       const ours = versionOf(mineOnes, x, y);
       const others = versionOf(theirOnes, x, y);
       const inside = (put: ReadonlyArray<One>, range: ReadonlyArray<One>) =>
@@ -423,7 +410,6 @@ export function layWords(
         }
         gap(y);
       }
-      mixing = false;
     }
     at = y;
   }

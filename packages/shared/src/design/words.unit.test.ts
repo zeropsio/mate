@@ -92,3 +92,22 @@ it("DSG-WORDS-LAID: Two people's changes of one line both stand: what each put i
     if (at !== undefined) expect(laid.caret).toBe(at);
   }
 });
+
+const nb = "\u00a0";
+
+// witness: packages/shared/src/design/words.ts | if ((x === y || u === v) && seq.slice(s, e).some(isWord)) { → if (x === y || u === v) {
+it("DSG-WORDS-BLANKTYPED: A blank typed at the end of a line after the blank that stood there is the newer one: where another put a word in at that place meanwhile, the caret stands after both, so the next word is a word of its own; breaks: the next letter typed glues to the other's word (“ba”), one word of two people", () => {
+  const laid = layWords([`Our menu${nb}`], [`Our menu${nb}${nb}`], [`Our menu${nb}a`], 10);
+  expect(laid.runs).toEqual([`Our menu${nb}a${nb}`]);
+  expect(laid.caret).toBe(11);
+});
+
+// witness: packages/shared/src/design/words.ts |     if (isWord(keys.at(-1)) && isWord(piece[0])) keys.push(" "); →     if (false) keys.push(" ");
+it("DSG-WORDS-NOGLUE: Two words that meet side by side from two hands keep a blank between them: Ana's word typed after a blank Ben's typing took away again stands beside his word; breaks: “peacha1”, one word of two", () => {
+  expect(layWords([`X pe${nb}`], [`X pe${nb}a1`], ["X peach"]).runs).toEqual(["X peach a1"]);
+});
+
+// witness: packages/shared/src/design/words.ts |     keys.push(...piece); →     keys.push(...(isBlank(keys.at(-1)) && isBlank(piece[0]) ? piece.slice(1) : piece));
+it("DSG-WORDS-SAMEBLANKS: Laying words together takes no blank away: what another typed with two blanks keeps both, so a field laid from the page reads it as the page does; breaks: the field holds one blank where its page holds two, and its next save says the person took a blank out beside the other's word, which then goes twice", () => {
+  expect(layWords([`X${nb}`], [`X${nb}b1`], [`X${nb}${nb}a1`]).runs).toEqual([`X${nb}${nb}a1 b1`]);
+});
