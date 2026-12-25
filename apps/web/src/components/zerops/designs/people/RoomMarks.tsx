@@ -9,7 +9,7 @@ import { runsOf } from "@t3tools/shared/design/edit";
 import type { Box, NodeId, WordRun } from "@t3tools/shared/design/model";
 import { elementOrder, readScreen } from "@t3tools/shared/design/tree";
 import { clashWords, names, takenWords } from "./clashLines";
-import { fileSaid, heardOf, mateSaid, wentApart, type FileHeard } from "./fileLine";
+import { heardOf, mateSaid, momentSaid, wentApart, type FileHeard } from "./fileLine";
 import {
   createContext,
   memo,
@@ -1040,35 +1040,47 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
       nameOf: (id: string) => room?.mateOf(id)?.name ?? null,
     };
     /**
-     * What is heard of a file's happening within a moment, the Mate's and the canvas's, said once
-     * when the moment is over (`fileSaid`), the press with it where there is one.
+     * What is heard of the files' happenings within a moment, the Mate's and the canvas's, per
+     * file, said once and together when the moment is over (`momentSaid`), each press with it
+     * where there is one. The moment lasts from the first of them to a while after the last file
+     * that came into it, at most two whiles.
      */
-    const heard = new Map<
-      string,
-      {
-        said: FileHeard;
-        offer: (() => void) | null;
-        timer: ReturnType<typeof setTimeout>;
-      }
-    >();
-    /** Says a file's notes now, as `fileSaid` gives them. */
-    const tell = (file: string, said: FileHeard, offer: (() => void) | null) => {
-      const lines: string[] = [];
-      const back = backs.get(file);
+    const heard = new Map<string, { said: FileHeard; offer: (() => void) | null }>();
+    let moment: { readonly began: number; timer: ReturnType<typeof setTimeout> } | null = null;
+    /** Says the files' notes now, as `momentSaid` gives them: the offers first, then one note. */
+    const tell = (files: ReadonlyMap<string, { said: FileHeard; offer: (() => void) | null }>) => {
       const { screenName, personId } = store.getState();
-      const mate = mateSaid(file, said.mate, screenName, personId, mates);
-      for (const note of fileSaid(said)) {
-        if (note.of === "canvas" && note.press && offer !== null) {
-          offer();
-          shown.set(file, said.canvas?.ids ?? []);
-        } else if (note.of === "canvas") lines.push(said.canvas!.line);
-        else if (note.press && back !== undefined && mate !== null)
-          store.getState().offerBack({ ...mate.words, line: mate.line, change: back.change });
-        else if (mate !== null) lines.push(mate.line);
+      const mate = new Map(
+        [...files].map(([file, { said }]) => [
+          file,
+          mateSaid(file, said.mate, screenName, personId, mates),
+        ]),
+      );
+      const told = momentSaid(new Map([...files].map(([file, { said }]) => [file, said])), {
+        mate: (file) => mate.get(file)?.line ?? null,
+        offers: (file, of) => (of === "canvas" ? files.get(file)?.offer != null : backs.has(file)),
+      });
+      for (const { file, of } of told.offers) {
+        const one = files.get(file)!;
+        if (of === "canvas") {
+          one.offer!();
+          shown.set(file, one.said.canvas?.ids ?? []);
+        } else {
+          const words = mate.get(file)!;
+          store
+            .getState()
+            .offerBack({ ...words.words, line: words.line, change: backs.get(file)!.change });
+        }
       }
       // What brings back a thing the Mate told of goes with its telling.
-      if (said.mate.length > 0) backs.delete(file);
-      if (lines.length > 0) store.getState().say(lines.join("\n"));
+      for (const [file, { said }] of files) if (said.mate.length > 0) backs.delete(file);
+      if (told.note !== null) store.getState().say(told.note);
+    };
+    const endMoment = () => {
+      moment = null;
+      const files = new Map(heard);
+      heard.clear();
+      tell(files);
     };
     const hear = (file: string, now: Partial<FileHeard>, given?: () => void) => {
       const was = heard.get(file);
@@ -1089,17 +1101,19 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
       ) {
         shown.delete(file);
         store.getState().answerOffer(onScreen.id, false);
-        tell(file, said, null);
+        tell(new Map([[file, { said, offer: null }]]));
         return;
       }
-      const timer =
-        was?.timer ??
-        setTimeout(() => {
-          const one = heard.get(file);
-          heard.delete(file);
-          if (one !== undefined) tell(file, one.said, one.offer);
-        }, CLASH_WINDOW_MS);
-      heard.set(file, { said, offer, timer });
+      heard.set(file, { said, offer });
+      if (was !== undefined && moment !== null) return;
+      // A file new to the moment waits its while too, for the canvas's word of it.
+      const at = performance.now();
+      const began = moment?.began ?? at;
+      if (moment !== null) clearTimeout(moment.timer);
+      moment = {
+        began,
+        timer: setTimeout(endMoment, Math.min(CLASH_WINDOW_MS, began + 2 * CLASH_WINDOW_MS - at)),
+      };
     };
     let was = store.getState();
     const unsubscribe = store.subscribe((state) => {
@@ -1209,7 +1223,7 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
     return () => {
       unsubscribe();
       for (const timer of waiting.values()) clearTimeout(timer);
-      for (const { timer } of heard.values()) clearTimeout(timer);
+      if (moment !== null) clearTimeout(moment.timer);
     };
   }, [room, store]);
 }

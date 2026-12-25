@@ -123,3 +123,33 @@ export function wentApart<
   );
   return { went, rest: clashes.filter((clash) => !went.includes(clash)) };
 }
+
+/**
+ * What one moment says of every file heard in it: each file's notes (`fileSaid`), a press made an
+ * offer (one a file, as offers stand) where what brings it back is there, and every line of every
+ * file in one note, so the line of one file never takes another's place.
+ */
+export function momentSaid(
+  moment: ReadonlyMap<string, FileHeard>,
+  words: {
+    /** The Mate's line of a file (`mateSaid`); null where it says nothing to this person. */
+    readonly mate: (file: string) => string | null;
+    /** Whether the canvas holds what brings back the file's things: its own offer, or the Mate's line's. */
+    readonly offers: (file: string, of: "mate" | "canvas") => boolean;
+  },
+): {
+  readonly offers: ReadonlyArray<{ readonly file: string; readonly of: "mate" | "canvas" }>;
+  readonly note: string | null;
+} {
+  const offers: Array<{ readonly file: string; readonly of: "mate" | "canvas" }> = [];
+  const lines: string[] = [];
+  for (const [file, said] of moment) {
+    const line = words.mate(file);
+    for (const { of, press } of fileSaid(said)) {
+      if (of === "mate" && line === null) continue;
+      if (press && words.offers(file, of)) offers.push({ file, of });
+      else lines.push(of === "canvas" ? said.canvas!.line : line!);
+    }
+  }
+  return { offers, note: lines.length === 0 ? null : lines.join("\n") };
+}

@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { fileSaid, heardOf, mateSaid, wentApart, type FileHeard } from "./fileLine";
+import { fileSaid, heardOf, mateSaid, momentSaid, wentApart, type FileHeard } from "./fileLine";
 
 const ANA = { kind: "person", id: "ana", name: "Ana" } as const;
 const BEN = { kind: "person", id: "ben", name: "Ben" } as const;
@@ -108,4 +108,62 @@ it("PPL-WENTJOINED: Whatever the Mate tells of mine in one file within the momen
       "Ana deleted “k43”, which you changed.",
     ],
   ]);
+});
+
+// witness: apps/web/src/components/zerops/designs/people/fileLine.ts |   return { offers, note: lines.length === 0 ? null : lines.join("\n") }; →   return { offers, note: lines.length === 0 ? null : lines.at(-1)! };
+it("PPL-MOMENTSAID: Whatever of mine the Mate tells went within a moment, over any number of files, in one event or in several close together, is said together: each file's line in one note (several things in one file said as one file's note says them), and where the canvas holds what brings a file's things back, an offer for each file; one file alone is said as before; breaks: the line of one file takes the other's place, and k231 with Ben's words in it is never named", () => {
+  const ben = { own: "mira", nameOf: () => null };
+  const pages: Record<string, string> = { "plans.html": "Plans", "s170.html": "Screen 170" };
+  const at = (file: string, clash: ReturnType<typeof went>) => ({ ...clash, file });
+  /** The moment as the files' events come into it, one by one. */
+  const moment = (...events: ReadonlyArray<ReadonlyArray<ReturnType<typeof went>>>) => {
+    const files = new Map<string, FileHeard>();
+    for (const event of events)
+      for (const file of new Set(event.map((clash) => clash.file)))
+        files.set(
+          file,
+          heardOf(files.get(file) ?? null, { mate: event.filter((one) => one.file === file) }),
+        );
+    return files;
+  };
+  const said = (files: ReadonlyMap<string, FileHeard>, backable: ReadonlySet<string> = new Set()) =>
+    momentSaid(files, {
+      mate: (file) =>
+        mateSaid(file, files.get(file)!.mate, (one) => pages[one] ?? one, BEN.id, ben)?.line ??
+        null,
+      offers: (file, of) => of === "mate" && backable.has(file),
+    });
+  const k231 = at("plans.html", went("gone", "k231", "c:1:2", "words"));
+  const k261 = at("s170.html", went("gone", "k261", "c:2:5"));
+  const k262 = at("s170.html", went("gone", "k262", "c:2:6"));
+  const names = (note: string | null) =>
+    ["k231", "k261", "k262"].filter((one) => note?.includes(`“${one}”`) === true);
+  // Two files in one event; the same two in two events 300 ms apart; three things in two files.
+  expect(names(said(moment([k231, k261])).note)).toEqual(["k231", "k261"]);
+  expect(names(said(moment([k231], [k261])).note)).toEqual(["k231", "k261"]);
+  expect(names(said(moment([k231], [k261, k262])).note)).toEqual(["k231", "k261", "k262"]);
+  // Where the canvas holds what brings both back: an offer for each, nothing said beside them.
+  const held = new Map(
+    [...moment([k231, k261])].map(([file, heard]) => [
+      file,
+      heardOf(heard, {
+        back: {
+          ids: heard.mate.flatMap(({ id }) => (id === undefined ? [] : [id])),
+          backable: true,
+        },
+      }),
+    ]),
+  );
+  expect(said(held, new Set(["plans.html", "s170.html"]))).toEqual({
+    offers: [
+      { file: "plans.html", of: "mate" },
+      { file: "s170.html", of: "mate" },
+    ],
+    note: null,
+  });
+  // One file alone: the note is that file's line, as before.
+  const one = moment([k261, k262]);
+  expect(said(one).note).toBe(
+    mateSaid("s170.html", one.get("s170.html")!.mate, (file) => pages[file]!, BEN.id, ben)?.line,
+  );
 });
