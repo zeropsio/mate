@@ -20,6 +20,7 @@ import type { Piece } from "../stage/closePiece";
 import { followAcross } from "../ownSteps";
 import { PageStillsContext } from "../stage/stillsContext";
 import { htmlDataOf } from "./composeFrame";
+import { frameQuestions } from "./questions";
 import {
   frameEnvelope,
   readFrameMessage,
@@ -135,30 +136,21 @@ export const ScreenFrame = memo(function ScreenFrame({
   useEffect(() => {
     const frame = frameRef.current;
     if (!frame) return;
-    let nextId = 0;
-    const waiting = new Map<number, (value: unknown) => void>();
+    const questions = frameQuestions();
     const failedUrls = new Set<string>();
     const post = (message: ToFrame) => {
       if (!ready.current) {
-        // Only the newest of each kind matters before the runtime is up.
-        queued.current = [...queued.current.filter((m) => m.kind !== message.kind), message];
+        // Only the newest of each kind matters before the runtime is up; a question is each its own.
+        queued.current = [
+          ...queued.current.filter((m) => m.kind !== message.kind || "id" in m),
+          message,
+        ];
         return;
       }
       frame.contentWindow?.postMessage(frameEnvelope(message), "*");
     };
     const ask = <T,>(make: (id: number) => ToFrame, fallback: T): Promise<T> =>
-      new Promise((resolve) => {
-        const id = ++nextId;
-        const timer = setTimeout(() => {
-          waiting.delete(id);
-          resolve(fallback);
-        }, ANSWER_WAIT_MS);
-        waiting.set(id, (value) => {
-          clearTimeout(timer);
-          resolve(value as T);
-        });
-        post(make(id));
-      });
+      questions.ask((id) => post(make(id)), fallback, { waitMs: ANSWER_WAIT_MS });
     const trees = new Map<string, ScreenTree>();
     const treeOfText = (of: string): ScreenTree => {
       const known = trees.get(of);
@@ -205,7 +197,7 @@ export const ScreenFrame = memo(function ScreenFrame({
     const nowText = () => store.getState().files.get(screen)?.text;
     /** Runs at once when the frame has today's text, else after its morph, at most an answer's wait later. */
     const whenCurrent = (run: () => void) => {
-      if (nowText() === versions.current.get(posted.current)) {
+      if (questions.ended() || nowText() === versions.current.get(posted.current)) {
         run();
         return;
       }
@@ -292,41 +284,39 @@ export const ScreenFrame = memo(function ScreenFrame({
       });
     };
     // No wait of its own: a page still loading answers once its rules are built, and a frame that
-    // goes answers every question left (below).
+    // goes answers every question left, and any asked after (`frameQuestions`).
     const page = () =>
-      new Promise<string | null>((resolve) => {
-        const id = ++nextId;
-        waiting.set(id, (value) => resolve((value as { page?: string }).page ?? null));
-        post({ kind: "page", id });
+      questions.ask((id) => post({ kind: "page", id }), null as string | null, {
+        read: (value) => (value as { page?: string }).page ?? null,
       });
     // A still of an older text than the one sent last is no picture of the page: let go of.
-    const still = (width: number, pictures?: ReadonlyArray<HandedPicture>, piece?: Piece) =>
-      new Promise<FrameStill | null>((resolve) => {
-        const id = ++nextId;
-        const asked = posted.current;
-        const timer = setTimeout(() => {
-          waiting.delete(id);
-          resolve(null);
-        }, STILL_WAIT_MS);
-        waiting.set(id, (value) => {
-          clearTimeout(timer);
-          const answer = value as Partial<Extract<FromFrame, { readonly kind: "still" }>>;
-          const { bitmap, page, whole } = answer;
-          if (!bitmap || !page) return resolve(null);
-          if (answer.version !== posted.current || asked !== posted.current) {
-            bitmap.close();
-            return resolve(null);
-          }
-          resolve({ bitmap, page, whole: whole !== false });
-        });
-        post({
-          kind: "still",
-          id,
-          width,
-          ...(pictures ? { pictures } : {}),
-          ...(piece ? { piece } : {}),
-        });
-      });
+    const still = (width: number, pictures?: ReadonlyArray<HandedPicture>, piece?: Piece) => {
+      const asked = posted.current;
+      return questions.ask(
+        (id) =>
+          post({
+            kind: "still",
+            id,
+            width,
+            ...(pictures ? { pictures } : {}),
+            ...(piece ? { piece } : {}),
+          }),
+        null as FrameStill | null,
+        {
+          waitMs: STILL_WAIT_MS,
+          read: (value) => {
+            const answer = value as Partial<Extract<FromFrame, { readonly kind: "still" }>>;
+            const { bitmap, page, whole } = answer;
+            if (!bitmap || !page) return null;
+            if (answer.version !== posted.current || asked !== posted.current) {
+              bitmap.close();
+              return null;
+            }
+            return { bitmap, page, whole: whole !== false };
+          },
+        },
+      );
+    };
     let lastWatch: {
       readonly nodes: ReadonlyArray<NodeId>;
       readonly text: string | undefined;
@@ -486,24 +476,17 @@ export const ScreenFrame = memo(function ScreenFrame({
           break;
         }
         case "hit":
-          waiting.get(message.id)?.({ chain: message.chain, version: message.version });
-          waiting.delete(message.id);
+          questions.answer(message.id, { chain: message.chain, version: message.version });
           break;
         case "styles":
-          waiting.get(message.id)?.({ looks: message.looks, version: message.version });
-          waiting.delete(message.id);
+          questions.answer(message.id, { looks: message.looks, version: message.version });
           break;
         case "page":
-          waiting.get(message.id)?.({ page: message.page });
-          waiting.delete(message.id);
+          questions.answer(message.id, { page: message.page });
           break;
-        case "still": {
-          const answer = waiting.get(message.id);
-          waiting.delete(message.id);
-          if (answer) answer(message);
-          else message.bitmap?.close();
+        case "still":
+          if (!questions.answer(message.id, message)) message.bitmap?.close();
           break;
-        }
         case "walk":
           store.getState().walked(screen, { animated: message.animated, steps: message.steps });
           break;
@@ -528,8 +511,7 @@ export const ScreenFrame = memo(function ScreenFrame({
       stopFollowing();
       hearTexts();
       store.getState().registerFrame(screen, null);
-      for (const resolve of waiting.values())
-        resolve({ chain: [], looks: [], version: posted.current });
+      questions.end();
     };
   }, [screen, store]);
 

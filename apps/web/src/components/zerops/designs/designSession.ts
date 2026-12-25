@@ -530,7 +530,7 @@ export interface DesignSessionState {
   readonly zoomHeld: boolean;
   /** Pages whose frame said something moves in them for good: live while in sight (`liveScreens`). */
   readonly moving: ReadonlySet<string>;
-  /** Pages an act asked to be live (`wake`) and still waits on. */
+  /** Pages an act asked to be live (`wake`, `keepAwake`) and still works on, once for each ask. */
   readonly woken: ReadonlyArray<string>;
   /**
    * The canvas stands, seen: from the moment what is in its view has drawn (`showCanvas`) until
@@ -985,6 +985,11 @@ export interface DesignSessionActions {
    * look): a picture wakes for it. Null if it does not come within `WAKES_WITHIN_MS`.
    */
   readonly wake: (screen: string) => Promise<FramePort | null>;
+  /**
+   * Keeps the screen's page live while an act works on it past one question (an export drawing it):
+   * held until the answer is called.
+   */
+  readonly keepAwake: (screen: string) => () => void;
 }
 
 export type DesignSession = DesignSessionState & DesignSessionActions;
@@ -4021,12 +4026,12 @@ export function createDesignSession(
         const now = ready(get());
         if (now) return Promise.resolve(now);
         if (!get().screens.includes(screen)) return Promise.resolve(null);
-        if (!get().woken.includes(screen)) set({ woken: [...get().woken, screen] });
+        const release = get().keepAwake(screen);
         return new Promise((resolve) => {
           const done = (port: FramePort | null) => {
             stop();
             clearTimeout(timer);
-            set({ woken: get().woken.filter((each) => each !== screen) });
+            release();
             resolve(port);
           };
           const stop = store.subscribe((state) => {
@@ -4035,6 +4040,19 @@ export function createDesignSession(
           });
           const timer = setTimeout(() => done(null), WAKES_WITHIN_MS);
         });
+      },
+      keepAwake: (screen) => {
+        set({ woken: [...get().woken, screen] });
+        let held = true;
+        return () => {
+          if (!held) return;
+          held = false;
+          const woken = [...get().woken];
+          const at = woken.indexOf(screen);
+          if (at < 0) return;
+          woken.splice(at, 1);
+          set({ woken });
+        };
       },
       walked: (screen, walk) => {
         for (const listener of walkers) listener(screen, walk);

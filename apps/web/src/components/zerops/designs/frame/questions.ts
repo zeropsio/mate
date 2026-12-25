@@ -1,0 +1,73 @@
+/**
+ * What a page's frame is asked (what is under a point, how things look, its page, a still), each
+ * question by its own number. Every one ends: with the frame's answer, with its fallback once its
+ * wait is over where it has one, and with its fallback the moment the frame goes, also one asked
+ * after it went. So nobody who asks a frame waits for ever.
+ */
+export interface FrameQuestions {
+  /**
+   * Asks with `send(id)`; answers what `read` makes of the frame's answer, else `fallback` after
+   * `waitMs`, or when the frame goes.
+   */
+  readonly ask: <T>(
+    send: (id: number) => void,
+    fallback: T,
+    options?: { readonly waitMs?: number; readonly read?: (answer: unknown) => T },
+  ) => Promise<T>;
+  /** The frame's answer to question `id`; false where nobody waits for it any more. */
+  readonly answer: (id: number, answer: unknown) => boolean;
+  /** The frame goes: every question open is answered by its fallback, and every later one too. */
+  readonly end: () => void;
+  readonly ended: () => boolean;
+}
+
+export function frameQuestions(): FrameQuestions {
+  let nextId = 0;
+  let gone = false;
+  const open = new Map<
+    number,
+    { readonly answer: (value: unknown) => void; readonly end: () => void }
+  >();
+  return {
+    ask: (send, fallback, options) =>
+      new Promise((resolve) => {
+        if (gone) {
+          resolve(fallback);
+          return;
+        }
+        const id = ++nextId;
+        const timer =
+          options?.waitMs === undefined
+            ? undefined
+            : setTimeout(() => {
+                open.delete(id);
+                resolve(fallback);
+              }, options.waitMs);
+        const read = options?.read;
+        open.set(id, {
+          answer: (value) => {
+            clearTimeout(timer);
+            resolve(read === undefined ? (value as typeof fallback) : read(value));
+          },
+          end: () => {
+            clearTimeout(timer);
+            resolve(fallback);
+          },
+        });
+        send(id);
+      }),
+    answer: (id, value) => {
+      const one = open.get(id);
+      if (one === undefined) return false;
+      open.delete(id);
+      one.answer(value);
+      return true;
+    },
+    end: () => {
+      gone = true;
+      for (const one of open.values()) one.end();
+      open.clear();
+    },
+    ended: () => gone,
+  };
+}

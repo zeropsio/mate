@@ -776,8 +776,16 @@ export async function siteOf(store: DesignSessionStore): Promise<{
     // Where and how tall it stands on the canvas; a screen the canvas does not show stands alone.
     const stands = session.places.get(screen);
     // Its rules as its frame on the canvas built them, so a visitor's canvas builds nothing.
-    // A page that is its picture wakes to hand its rules on.
-    const still = (await (await session.wake(screen))?.page()) ?? null;
+    // A page that is its picture wakes to hand its rules on, and stays awake while it is drawn.
+    const release = session.keepAwake(screen);
+    let still: string | null;
+    let picture: Awaited<ReturnType<typeof screenPicture>>;
+    try {
+      still = (await (await session.wake(screen))?.page()) ?? null;
+      picture = await screenPicture(await drawScreen(session, screen, null));
+    } finally {
+      release();
+    }
     const built = still === null ? null : await rulesBroughtIn(still);
     for (const file of built?.missing ?? []) missing.add(file);
     return {
@@ -785,7 +793,7 @@ export async function siteOf(store: DesignSessionStore): Promise<{
       title: session.screenName(screen),
       page: composed.page,
       rules: built?.rules ?? null,
-      picture: await screenPicture(await drawScreen(session, screen, null)),
+      picture,
       place: {
         x: stands?.x ?? 0,
         y: stands?.y ?? 0,
