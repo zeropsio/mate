@@ -370,8 +370,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   /** Whether an agent's call that can write was open at some moment since the design's last look. */
   const writerSince = (name: string) =>
     [...calls.values()].some((one) => one.write) || (lookedAtWrites.get(name) ?? 0) !== writeActs;
-  /** Conversations whose call that can write ended since each design's last agent's write was taken. */
-  const endedSince = new Map<string, Set<string>>();
+  /**
+   * By design, the calls that can write that ended since its last agent's write was taken: that
+   * write may be theirs, made on what stood as they began.
+   */
+  const endedSince = new Map<
+    string,
+    ReadonlyArray<{ readonly conversation: string; readonly at: Map<string, number> }>
+  >();
   /**
    * Whose agent's writing an agent's write in a design can be: a conversation with a call that can
    * write running, or one that ended since the last such write here was taken.
@@ -379,16 +385,21 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   const writersOf = (name: string) =>
     new Set([
       ...[...calls.values()].flatMap((one) => (one.write ? [one.conversation] : [])),
-      ...(endedSince.get(name) ?? []),
+      ...(endedSince.get(name) ?? []).map((one) => one.conversation),
     ]);
   /**
    * Conversations whose agent began a call that can write since this start: it may have read any
    * design, in a folder it named nowhere, so each design's next change counts its reading as begun.
    */
   const opening = new Set<string>();
-  /** Where the open calls began in a design: the versions their writing may be made on are kept. */
+  /**
+   * Where the open calls began in a design, and those whose write there waits untaken: the versions
+   * their writing may be made on are kept.
+   */
   const openStarts = (name: string, reads: Reads) =>
-    [...calls.values()].map((call) => call.at.get(name) ?? reads.at);
+    [...calls.values(), ...(endedSince.get(name) ?? [])].map(
+      (call) => call.at.get(name) ?? reads.at,
+    );
   /** The record as it stands now, on disk before anything is written of what it says. */
   const keepRecord = (name: string, record: DesignRecord, readsNow?: Reads) =>
     Effect.gen(function* () {
@@ -1065,9 +1076,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             one.step.file === file &&
             (writers.size === 0 || one.conversation === undefined || writers.has(one.conversation)),
         );
+        // What its readers saw, and its own steps' things, which it knows whatever it saw.
+        const reads = readsOf(recorded.get(name) ?? record);
         const read: Array<IdText> = [];
         if (person === undefined)
-          for (const held of readVersions(readsOf(recorded.get(name) ?? record), file).filter(
+          for (const held of readVersions(reads, file, openStarts(name, reads)).filter(
             ({ id }, _, all) => id !== null || all.every((one) => one.id === null),
           )) {
             const text = yield* Effect.option(idTextOf(file, held));
@@ -1116,8 +1129,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             : yield* Effect.forEach(known.length > 0 ? known : bases, (held) =>
                 idTextOf(file, held),
               );
-        // What its readers saw, and its own steps' things, which it knows whatever it saw.
-        const reads = readsOf(recorded.get(name) ?? record);
         const seen = read.length > 0 ? readSeen(reads, file, openStarts(name, reads)) : undefined;
         const { on, ops } = fewestChanges(
           file,
@@ -1127,6 +1138,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           seen === undefined
             ? undefined
             : { has: (id) => seen.has(id) || id.startsWith(`s:${me}:`) },
+          // Its own things: what its agent's steps here made, never a person's through this Mate.
+          (id) => own.some(({ step }) => id.startsWith(`s:${me}:${String(step.clock)}:`)),
         );
         if (person === undefined && ops.length > 0)
           for (const call of calls.values()) call.wrote.add(name);
@@ -3154,9 +3167,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       }),
     /**
      * An agent's tool call ended, naming `names` in what it was given or answered, each with the
-     * paths of it named. Where it did not write a design it named, it read it: that conversation's
-     * reading of each file named, or of any where it named no file, begins at the call's own start,
-     * whatever other calls of the conversation run.
+     * paths of it named. Where it did not write a design it named, it read it between its start and
+     * now: a reading of each file named, or of any where it named no file, beside the conversation's
+     * other readings of the turn.
      */
     callEnded: (
       conversation: string,
@@ -3178,12 +3191,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               if (record === undefined || read === null) return;
               const files = folderFiles(record, read.files);
               if ([...files.values()].some(({ _tag }) => _tag === "written")) untakenIn.add(name);
-              // Written in the call and not taken yet, or taken while it ran: whatever it read
-              // before stays its base.
+              // Written in the call and not taken yet, or taken while it ran: it adds no reading,
+              // what it wrote from is one of those before, or what it began at (`endedSince`).
               if (wrote || ended.wrote.has(name) || untakenIn.has(name)) return;
+              // What it read stood between its own start and now: a reading beside the others of its
+              // turn, never instead of one.
               const reads = readsOf(record);
-              // What it read stood at its own start: that version stays a base, while each of the
-              // conversation's calls still running keeps its own start (`openStarts`).
               const at = ended.at.get(name) ?? reads.at;
               // A path names the file it is, or each file in the folder it is.
               const named = Object.keys(record.folder).filter((file) =>
@@ -3213,7 +3226,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               (name) => !names.some((one) => one.name === name),
             );
             for (const name of [...untakenIn, ...unnamed])
-              endedSince.set(name, new Set([...(endedSince.get(name) ?? []), conversation]));
+              endedSince.set(name, [...(endedSince.get(name) ?? []), ended]);
           }),
         ),
       );

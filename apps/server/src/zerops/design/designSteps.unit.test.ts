@@ -550,7 +550,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.deepStrictEqual(both.step.ops, [{ op: "undo", of: { seat: "juno.a", clock: 41 } }]);
     assert.strictEqual(both.told.length, 2);
   });
-  // witness: apps/server/src/zerops/design/designSteps.ts | if (best === null || ops.length < best.ops.length) best = { on, ops }; → if (best === null || ops.length <= best.ops.length) best = { on, ops };
+  // witness: apps/server/src/zerops/design/designSteps.ts |     ops.length < than.ops.length || →     ops.length <= than.ops.length ||
   it("DG-AGENTBASE: An agent's whole-page write is read against the version, of those its reading may have seen, that explains it with the fewest changes, the earliest of equals, so a box a person drew meanwhile stays, one a person deleted meanwhile stays gone, and a card the agent adds that looks like hers stands beside it; breaks: the agent's old copy deletes what was drawn during its command, brings back what was deleted, or writes its words into her box", () => {
     const versionOf = (
       before: { text: string; ids: ReadonlyMap<number, string> },
@@ -626,7 +626,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.deepStrictEqual(name, nameIn(stood.text, [...stood.ids.values()], id));
     assert.notStrictEqual(name, null);
   });
-  // witness: apps/server/src/zerops/design/designSteps.ts | if (!unseen && (safe === null || ops.length < safe.ops.length)) safe = { on, ops }; → if (safe === null || ops.length < safe.ops.length) safe = { on, ops };
+  // witness: apps/server/src/zerops/design/designSteps.ts |     if (!unseen && better(base, safe)) safe = base; →     if (better(base, safe)) safe = base;
   it("DG-UNSEENKEPT: An agent's whole-page write never takes away what none of its readers saw, even where a later version explains it with fewer changes; breaks: Ana's box drawn while the agent worked goes with the agent's write because she also made four of its five changes", () => {
     const read = {
       text: page("a", "b", "c", "d", "e"),
@@ -651,5 +651,26 @@ describe("a design's steps and saves, as ops on element ids", () => {
     const written = fewestChanges(HOME, [read, drawn], after, juno, new Set(read.ids.values()));
     assert.strictEqual(written.on?.text, read.text);
     assert.isFalse(written.ops.some(({ op }) => op === "delete"));
+  });
+  // witness: apps/server/src/zerops/design/designSteps.ts |           count(ops, inserts) < count(than.ops, inserts)))); →           false)));
+  it("DG-REREAD: Of an agent's copies that explain its write with equally many changes, the one where it changes fewer things not its own wins, then the one where it puts fewer in: it read Ana's box and took it out, rather than writing from its first copy and putting in again the box she drew between; breaks: an agent that read the page twice and wrote it without her newest box doubles her earlier one and keeps the newest", () => {
+    const first = { text: page("a"), ids: idsOf(page("a"), K1) };
+    const box = (mark: string) => `  <p class="box">${mark}</p>\n`;
+    const drawn = (on: typeof first, mark: string, clock: number) => {
+      const text = on.text.replace("</body>", `${box(mark)}</body>`);
+      const stamp = { seat: "ana", clock };
+      return { text, ids: idsAfter(HOME, on, fileOps(HOME, on, text, stamp), text, stamp) };
+    };
+    // Ana draws B2 after the first read, then B3; the agent reads again and writes without B3.
+    const second = drawn(drawn(first, "B2", 2), "B3", 3);
+    const after = second.text.replace(box("B3"), "").replace("</body>", "  <h2>X</h2>\n</body>");
+    const juno = { seat: "juno", clock: 4 };
+    assert.strictEqual(
+      fileOps(HOME, first, after, juno).length,
+      fileOps(HOME, second, after, juno).length,
+    );
+    const written = fewestChanges(HOME, [first, second], after, juno, new Set(second.ids.values()));
+    assert.strictEqual(written.on?.text, second.text);
+    assert.deepStrictEqual(written.ops.map(({ op }) => op).toSorted(), ["delete", "insert"]);
   });
 });

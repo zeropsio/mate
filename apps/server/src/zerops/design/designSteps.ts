@@ -68,11 +68,13 @@ export function idsAfter(
 
 /**
  * Of the texts a write may have been made on (oldest first), the one that explains it with the
- * fewest changes, the earliest of equals, with those changes: an agent that wrote a page whole from
- * what it read takes away nothing drawn since, brings back nothing deleted since, and where its
- * own new thing looks like one drawn since, both stand rather than one turned into the other. Where
- * `seen` says what its readers saw, a base whose changes would take away anything else is taken
- * only where no other is: nothing a reader never saw goes with a whole-page write.
+ * fewest changes, with those changes: an agent that wrote a page whole from what it read takes away
+ * nothing drawn since, brings back nothing deleted since, and where its own new thing looks like one
+ * drawn since, both stand rather than one turned into the other. Of equals, the one that changes
+ * fewer things not its own (a deletion of what a reader saw is no change of it), then the one that
+ * puts fewer in (what stands is not put in again), then the earliest. Where `seen` says what its
+ * readers saw, a base whose changes would take away anything else is taken only where no other is:
+ * nothing a reader never saw goes with a whole-page write.
  */
 export function fewestChanges(
   file: string,
@@ -81,19 +83,36 @@ export function fewestChanges(
   stamp: Stamp,
   /** What its readers saw: a base whose changes take away anything else is no base where another is. */
   seen?: { readonly has: (id: Id) => boolean },
+  /** The writer's own things: by default, what the stamp's seat made. */
+  own: (id: Id) => boolean = (id) => id.startsWith(`s:${stamp.seat}:`),
 ): { readonly on: IdText | null; readonly ops: ReadonlyArray<Op> } {
   type Base = { readonly on: IdText | null; readonly ops: ReadonlyArray<Op> };
+  const count = (ops: ReadonlyArray<Op>, which: (op: Op) => boolean) => ops.filter(which).length;
+  const others = (op: Op) =>
+    op.op !== "insert" &&
+    op.op !== "delete" &&
+    op.op !== "drop" &&
+    "id" in op &&
+    !own(String(op.id));
+  const inserts = (op: Op) => op.op === "insert";
+  const better = ({ ops }: Base, than: Base | null) =>
+    than === null ||
+    ops.length < than.ops.length ||
+    (ops.length === than.ops.length &&
+      (count(ops, others) < count(than.ops, others) ||
+        (count(ops, others) === count(than.ops, others) &&
+          count(ops, inserts) < count(than.ops, inserts))));
   let best: Base | null = null;
   let safe: Base | null = null;
   for (const on of texts) {
-    const ops = fileOps(file, on, after, stamp);
-    if (best === null || ops.length < best.ops.length) best = { on, ops };
+    const base = { on, ops: fileOps(file, on, after, stamp) };
+    if (better(base, best)) best = base;
     if (seen === undefined) continue;
-    const unseen = ops.some(
+    const unseen = base.ops.some(
       (op) =>
         (op.op === "delete" || op.op === "drop") && (op.ids ?? []).some((id) => !seen.has(id)),
     );
-    if (!unseen && (safe === null || ops.length < safe.ops.length)) safe = { on, ops };
+    if (!unseen && better(base, safe)) safe = base;
   }
   return safe ?? best ?? { on: null, ops: fileOps(file, null, after, stamp) };
 }

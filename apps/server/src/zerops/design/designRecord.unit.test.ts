@@ -49,47 +49,42 @@ describe("a design's record beside its folder", () => {
     });
     assert.deepStrictEqual(files.get("about.html"), { _tag: "same" });
   });
-  // witness: apps/server/src/zerops/design/designRecord.ts | const start = Math.min(...starts); → const start = Math.max(...starts);
-  it("DG-AGENTREADS: What an agent's write may be made on is every version of the file since the earliest reading of any conversation began, a call that may write beginning one in every design and a call that named the design beginning its own anew, what stood when each reading began and the newest kept; breaks: a second conversation's agent writes its old copy over a box drawn since its read", () => {
+  // witness: apps/server/src/zerops/design/designRecord.ts |       return until === Infinity || readings.some(({ start, end }) => from <= end && until > start); →       return true;
+  it("DG-AGENTREADS: What an agent's write may be made on is what one of its conversation's readings of the turn held: the page as each call that named the file began and ended, a later reading beside an earlier one and never instead of it, the first and the newest seven of a file kept, or any version since a call still running began; the versions they name stay through any number of changes; breaks: the agent copies Home, reads it again, writes it from the first copy, and what Ana deleted between comes back", () => {
     const home = (n: number) => ({ "home.html": { id: `h${n}`, ids: [`c:1:${n}`] } });
-    const versions = (reads: ReturnType<typeof readsOf>) =>
-      readVersions(reads, "home.html").map(({ id }) => id);
-    // Juno's command begins (it may write anything); Ana draws meanwhile.
-    const drawn = readsAfter({
+    const versions = (reads: ReturnType<typeof readsOf>, open: ReadonlyArray<number> = []) =>
+      readVersions(reads, "home.html", open).map(({ id }) => id);
+    const change = (reads: ReturnType<typeof readsOf>, n: number) =>
+      readsAfter({ reads, before: home(n), after: home(n + 1), opening: [], open: [] });
+    // Juno's command begins (it may write anything) and Ana draws; its agent reads Home in a call of
+    // its own; Ana draws again; it reads Home again.
+    let reads = readsAfter({
       reads: readsOf(EMPTY_RECORD),
       before: home(0),
       after: home(1),
       opening: ["juno"],
       open: [0],
     });
-    assert.deepStrictEqual(versions(drawn), ["h0", "h1"]);
-    // Mira's agent reads the page in a call of its own, from version 1; Ana draws again.
-    const read = readFrom(drawn, "mira", drawn.at, HOME, []);
-    assert.deepStrictEqual(versions(read), ["h0", "h1"]);
-    const again = readsAfter({
-      reads: read,
-      before: home(1),
-      after: home(2),
-      opening: ["juno"],
-      open: [],
-    });
-    // Juno's agent reads it anew: Mira's reading still holds what stood when it began.
-    const both = readFrom(again, "juno", again.at, HOME, []);
-    assert.deepStrictEqual(versions(both), ["h1", "h2"]);
-    // Twenty more changes while both readings stay open: what each began at, and the newest.
-    let long = both;
-    for (let n = 2; n < 22; n++)
-      long = readsAfter({
-        reads: long,
-        before: home(n),
-        after: home(n + 1),
-        opening: [],
-        open: [],
-      });
-    assert.deepStrictEqual(versions(long), [
+    reads = readFrom(reads, "juno", reads.at, HOME, []);
+    reads = readFrom(change(reads, 1), "juno", reads.at + 1, HOME, []);
+    // Twenty more changes: both copies stay its bases beside the page as it stands, and every
+    // version since a call still running began.
+    for (let n = 2; n < 22; n++) reads = change(reads, n);
+    assert.deepStrictEqual(versions(reads), ["h1", "h2", "h22"]);
+    assert.deepStrictEqual(versions(reads, [reads.at - 1]), ["h1", "h2", "h21", "h22"]);
+    // Mira's agent reads it too: hers stands beside Juno's.
+    assert.deepStrictEqual(versions(readFrom(reads, "mira", reads.at, HOME, [])), [
       "h1",
       "h2",
-      ...Array.from({ length: 14 }, (_, n) => `h${n + 9}`),
+      "h22",
+    ]);
+    // Read after each of twelve changes: the first and the newest seven.
+    let often = reads;
+    for (let n = 22; n < 34; n++)
+      often = readFrom(change(often, n), "juno", often.at + 1, HOME, []);
+    assert.deepStrictEqual(versions(often), [
+      "h1",
+      ...Array.from({ length: 7 }, (_, n) => `h${n + 28}`),
     ]);
     // Nobody reading: nothing kept.
     assert.deepStrictEqual(
@@ -109,7 +104,7 @@ describe("a design's record beside its folder", () => {
   it("DG-READSEND: A conversation's reading leaves the design's record when its turn ends, and the versions only it held go with it, while another conversation's reading stays; breaks: a conversation from the morning keeps its first version as a base all day, and a box an agent saw and removed comes back", () => {
     const home = (n: number) => ({ "home.html": { id: `h${n}`, ids: [`c:1:${n}`] } });
     const versions = (reads: ReturnType<typeof readsOf>) =>
-      readVersions(reads, "home.html").map(({ id }) => id);
+      readVersions(reads, "home.html", []).map(({ id }) => id);
     const juno = readsAfter({
       reads: readsOf(EMPTY_RECORD),
       before: home(0),
@@ -124,14 +119,14 @@ describe("a design's record beside its folder", () => {
       HOME,
       [],
     );
-    assert.deepStrictEqual(versions(mira), ["h0", "h1", "h2"]);
+    assert.deepStrictEqual(versions(mira), ["h0", "h2"]);
     const ended = readEnded(mira, "juno", []);
-    assert.deepStrictEqual(Object.keys(ended.from), ["mira\nhome.html"]);
+    assert.deepStrictEqual(Object.keys(ended.from), ["mira\nhome.html\n2"]);
     assert.deepStrictEqual(versions(ended), ["h2"]);
     assert.deepStrictEqual(versions(readEnded(ended, "mira", [])), []);
   });
-  // witness: apps/server/src/zerops/design/designRecord.ts |   for (const file of named.files) from[readKey(conversation, file)] = at; →   for (const file of named.files) from[conversation] = at;
-  it("DG-READBYFILE: An agent's reading of a file begins anew only at a call that named that file: reading another page of the design, or the design by a listing or a glob, ends no reading that began before; breaks: the agent reads Home, Ana deletes a box there, the agent reads Plans and writes Home from its first read, and her box comes back", () => {
+  // witness: apps/server/src/zerops/design/designRecord.ts |     from[readKey(conversation, file, at)] = reads.at; →     from[conversation] = at;
+  it("DG-READBYFILE: An agent's reading of a file is begun only by a call that named that file, and ends none before it: reading another page of the design, or the design by a listing or a glob, adds none; breaks: the agent reads Home, Ana deletes a box there, the agent reads Plans and writes Home from its first read, and her box comes back", () => {
     const pages = (n: number) => ({
       "home.html": { id: `h${n}`, ids: n === 0 ? ["c:1:0", "c:1:1"] : ["c:1:0"] },
       "plans.html": { id: "p0", ids: [] },
@@ -160,7 +155,7 @@ describe("a design's record beside its folder", () => {
       const later = readFrom(drawn, "juno", drawn.at, named, []);
       // What the agent read of Home is still a base of its write, the box it saw among it.
       assert.deepStrictEqual(
-        readVersions(later, "home.html").map(({ id }) => id),
+        readVersions(later, "home.html", []).map(({ id }) => id),
         ["h0", "h1"],
       );
       assert.deepStrictEqual([...(readSeen(later, "home.html", []) ?? [])].toSorted(), [
@@ -189,11 +184,11 @@ describe("a design's record beside its folder", () => {
       "c:1:0",
       "c:1:1",
     ]);
-    // Home itself read again: its reading begins there, the box it no longer saw is no base.
+    // Home itself read again: its new reading stands beside the first.
     const again = readFrom(drawn, "juno", drawn.at, HOME, []);
     assert.deepStrictEqual(
-      readVersions(again, "home.html").map(({ id }) => id),
-      ["h1"],
+      readVersions(again, "home.html", []).map(({ id }) => id),
+      ["h0", "h1"],
     );
   });
 });

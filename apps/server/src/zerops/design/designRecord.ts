@@ -77,11 +77,12 @@ const Version = Schema.Struct({
 
 /**
  * What this Mate's agents may have read of the design: `at` counts the changes of what its folder
- * holds; `from`, the version an agent's reading may have begun at, while its conversation's turn
- * goes on: keyed by the conversation, a reading of any file (its first call that named the design
- * but no file of it, or that could write), keyed by the conversation and a file (`readKey`), a
- * reading of that file (its last call that named it); `files`, each file's versions since the
- * earliest such start or an open call's.
+ * holds; `from`, its agents' readings while their conversation's turn goes on: keyed by the
+ * conversation alone, a reading of any file (its first call that named the design but no file of
+ * it, or that could write), at the version it began; keyed by the conversation, a file and the
+ * version a call that named that file began at (`readKey`), that call's reading, at the version
+ * it ended: every such call of the turn, the first and the newest kept; `files`, each file's
+ * versions since the earliest reading or an open call's start.
  */
 const Reads = Schema.Struct({
   at: Schema.Number,
@@ -138,17 +139,32 @@ export const prunedLog = (record: DesignRecord, now: number): DesignRecord =>
 
 const NO_READS: Reads = { at: 0, from: {}, files: {} };
 
-/** The key of a conversation's reading of one file in `from`. */
-const readKey = (conversation: string, file: string) => `${conversation}\n${file}`;
+/** The key in `from` of a call's reading of one file: its conversation, the file, where it began. */
+const readKey = (conversation: string, file: string, start: number) =>
+  `${conversation}\n${file}\n${String(start)}`;
 /** The conversation a key of `from` is of. */
 const readerOf = (key: string) => key.split("\n")[0]!;
 
-/** Where each conversation's reading of `file` began: of that file, else of any. */
-const startsOf = (reads: Reads, file: string): ReadonlyArray<number> =>
-  [...new Set(Object.keys(reads.from).map(readerOf))].flatMap((conversation) => {
-    const at = reads.from[readKey(conversation, file)] ?? reads.from[conversation];
-    return at === undefined ? [] : [at];
+/** A reading: the versions an agent may have read, from where its call began to where it ended. */
+interface Reading {
+  readonly start: number;
+  readonly end: number;
+}
+
+/** Each reading of `file`: every reading of that file of a conversation, else its reading of any. */
+const readingsOf = (reads: Reads, file: string): ReadonlyArray<Reading> => {
+  const ofFile = new Map<string, Array<Reading>>();
+  for (const [key, end] of Object.entries(reads.from)) {
+    const [conversation, of, start] = key.split("\n");
+    if (of !== file) continue;
+    const reading = { start: start === undefined ? end : Number(start), end };
+    ofFile.set(conversation!, [...(ofFile.get(conversation!) ?? []), reading]);
+  }
+  return [...new Set(Object.keys(reads.from).map(readerOf))].flatMap((conversation) => {
+    const any = reads.from[conversation];
+    return ofFile.get(conversation) ?? (any === undefined ? [] : [{ start: any, end: any }]);
   });
+};
 
 /** Whether a conversation's reading of anything stands. */
 export const isReading = (reads: Reads, conversation: string): boolean =>
@@ -156,32 +172,46 @@ export const isReading = (reads: Reads, conversation: string): boolean =>
 export const readsOf = (record: DesignRecord): Reads => record.reads ?? NO_READS;
 
 /**
- * Most versions of a file kept for an agent's write to be made on: the one each reading began at
- * always, then the newest. A drag is one change and typing one a pause: about a minute of
+ * Most versions of a file kept for an agent's write to be made on: each one a reading began or
+ * ended at always, then the newest. A drag is one change and typing one a pause: about a minute of
  * drawing while an agent works.
  */
 const VERSIONS_KEPT = 16;
+/**
+ * Most readings of one file kept by one conversation's turn: its first and its newest. A long turn
+ * reads a page a hundred times; a whole write from a copy older than the newest seven and newer than
+ * the first is read against those that stand.
+ */
+const READINGS_KEPT = 8;
+
+/** The readings of `file` with the open calls' starts (`open`), each read until now. */
+const allReadings = (reads: Reads, file: string, open: ReadonlyArray<number>) => [
+  ...readingsOf(reads, file),
+  ...open.map((start) => ({ start, end: Infinity })),
+];
 
 /** Each file's versions from the earliest of the readings and `open` (the open calls' starts) on. */
 const sinceStart = (reads: Reads, open: ReadonlyArray<number>): Reads => {
   if (Object.keys(reads.from).length === 0 && open.length === 0) return { ...reads, files: {} };
   const files: Record<string, ReadonlyArray<typeof Version.Type>> = {};
   for (const [file, versions] of Object.entries(reads.files)) {
-    const starts = [...startsOf(reads, file), ...open];
-    if (starts.length === 0) continue;
-    const start = Math.min(...starts);
+    const readings = allReadings(reads, file, open);
+    if (readings.length === 0) continue;
+    const start = Math.min(...readings.map((one) => one.start));
     const since = versions.slice(
       Math.max(
         0,
         versions.findLastIndex(({ at }) => at <= start),
       ),
     );
-    // What stood when each reading began is what its writing is made on: never dropped.
+    // What stood when each reading began and ended is what its writing is made on: never dropped.
     const read = new Set(
-      starts.map((one) =>
-        Math.max(
-          0,
-          since.findLastIndex(({ at }) => at <= one),
+      readings.flatMap(({ start: from, end }) =>
+        [from, end].map((one) =>
+          Math.max(
+            0,
+            since.findLastIndex(({ at }) => at <= one),
+          ),
         ),
       ),
     );
@@ -237,10 +267,10 @@ export interface NamedFiles {
 }
 
 /**
- * A conversation's call that began at version `at` read the design: each file it named is read
- * anew from there, what the folder held of it before is no base of its; where it named the design
- * but no file of it (`any`: a listing, a glob, a script), it may have read any, and ends no reading
- * that began before: a file it has read nothing of yet is read from there.
+ * A conversation's call that began at version `at` read the design, and ends now: each file it
+ * named is read from there to now, beside its conversation's other readings of it; where it named
+ * the design but no file of it (`any`: a listing, a glob, a script), it may have read any: a file
+ * it has read nothing of yet is read from there.
  */
 export const readFrom = (
   reads: Reads,
@@ -251,7 +281,13 @@ export const readFrom = (
 ): Reads => {
   const from = { ...reads.from };
   if (named.any) from[conversation] ??= at;
-  for (const file of named.files) from[readKey(conversation, file)] = at;
+  for (const file of named.files) {
+    from[readKey(conversation, file, at)] = reads.at;
+    const kept = Object.keys(from)
+      .filter((key) => key.startsWith(`${conversation}\n${file}\n`))
+      .toSorted((a, b) => Number(a.split("\n")[2]) - Number(b.split("\n")[2]));
+    for (const key of kept.slice(1, Math.max(1, kept.length - READINGS_KEPT + 1))) delete from[key];
+  }
   return sinceStart({ ...reads, from }, open);
 };
 
@@ -272,8 +308,8 @@ export const readEnded = (
 };
 
 /**
- * Every element of a file any reading saw: in the version it began at (`open`: the open calls'
- * starts). None known: undefined.
+ * Every element of a file any reading saw: in the versions it began and ended at (`open`: the open
+ * calls' starts). None known: undefined.
  */
 export const readSeen = (
   reads: Reads,
@@ -281,22 +317,39 @@ export const readSeen = (
   open: ReadonlyArray<number>,
 ): ReadonlySet<string> | undefined => {
   const versions = reads.files[file] ?? [];
-  const starts = [...startsOf(reads, file), ...open];
-  if (versions.length === 0 || starts.length === 0) return undefined;
+  const readings = allReadings(reads, file, open);
+  if (versions.length === 0 || readings.length === 0) return undefined;
   return new Set(
-    starts.flatMap((start) => versions.findLast(({ at }) => at <= start)?.ids ?? versions[0]!.ids),
+    readings.flatMap(({ start, end }) =>
+      [start, Math.min(end, reads.at)].flatMap(
+        (one) => versions.findLast(({ at }) => at <= one)?.ids ?? versions[0]!.ids,
+      ),
+    ),
   );
 };
 
 /**
- * The versions of a file an agent's write may have been made on, oldest first: what the folder held
- * since the earliest reading began. None: no version since is known, the folder's is the one.
+ * The versions of a file an agent's write may have been made on, oldest first: each the folder held
+ * while one of its readings ran, or since an open call began (`open`), and the page as it stands (a
+ * write whose call was never told, or told late, edits it in place). None: no version since is
+ * known, the folder's is the one.
  */
 export const readVersions = (
   reads: Reads,
   file: string,
-): ReadonlyArray<Held & { readonly clock?: number | undefined }> =>
-  (reads.files[file] ?? []).map(({ id, ids, clock }) => ({ id, ids, clock }));
+  open: ReadonlyArray<number>,
+): ReadonlyArray<Held & { readonly clock?: number | undefined }> => {
+  const versions = reads.files[file] ?? [];
+  const readings = allReadings(reads, file, open);
+  return versions
+    .filter((version, at) => {
+      // Held from its own change (the first: from before any kept) until the next.
+      const from = at === 0 ? -Infinity : version.at;
+      const until = versions[at + 1]?.at ?? Infinity;
+      return until === Infinity || readings.some(({ start, end }) => from <= end && until > start);
+    })
+    .map(({ id, ids, clock }) => ({ id, ids, clock }));
+};
 
 /** What one file of the folder is to the record. */
 export type FolderFile =
