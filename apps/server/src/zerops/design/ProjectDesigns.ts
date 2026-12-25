@@ -1967,7 +1967,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const pushed = yield* git
         .push(remote.remote, sha, branch)
         .pipe(Effect.ensuring(Effect.sync(() => pushing.delete(branch))));
-      if (pushed._tag === "behind") return { _tag: "again", look: true } as const;
+      // Somebody saved first: that branch alone is taken in at once, and the save made again on it.
+      if (pushed._tag === "behind") {
+        yield* git.fetch(remote.remote, [branch]);
+        return { _tag: "again", look: false } as const;
+      }
       // The project's main came to be since it was last read: the save starts from it.
       if (pushed._tag === "refused" && main === null && pushed.reason === "unrelated_history")
         return { _tag: "again", look: true } as const;
@@ -2346,15 +2350,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             waiting = true;
             break;
           }
-          if (outcome.look && remote._tag === "remote") {
+          if (outcome.look && remote._tag === "remote")
             yield* look(remote.remote).pipe(
               Effect.catchTags({
                 DesignGitError: (error) =>
                   error.kind === "broken" ? Effect.fail(error) : Effect.void,
               }),
             );
-            tracked = yield* git.tracked;
-          }
+          tracked = yield* git.tracked;
         }
       }
       // What others drew before a design's first settle here, now that it settled.
