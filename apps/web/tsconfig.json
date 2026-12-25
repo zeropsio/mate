@@ -32,6 +32,7 @@
     "scripts/build-design-harness.ts",
     "scripts/designHarnessPass.ts",
     "scripts/designViewer.ts",
+    "scripts/pageFiles.ts",
     "scripts/pageModules.ts",
     "scripts/reactCompilerCache.ts",
     "scripts/realChanges.ts",

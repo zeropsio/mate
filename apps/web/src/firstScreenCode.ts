@@ -1,33 +1,25 @@
 /**
  * The order in which a page fetches its code: the first screen's own at once, everything else once
  * that screen stands (`lib/firstScreen.ts`), because code fetched ahead shares the connection with what
- * the person waits for. A failed fetch ahead is dropped; a press loads its own code whether or not
+ * the person waits for. A built page has asked for the first screen's files before this runs
+ * (`lib/pageFiles.ts`). A failed fetch ahead is dropped; a press loads its own code whether or not
  * this has run.
  */
 import { preloadChatView } from "./components/ChatViewBoundary";
 import { preloadMateStage } from "./components/zerops/MateLinkStageLazy";
 import { warmAppChunksAfterSettling } from "./lib/appChunks";
 import { firstScreenStands, idleAfterFirstScreen, whenFirstScreenStands } from "./lib/firstScreen";
+import { DRAWS_CONVERSATION, type RouteId } from "./firstScreen.routes";
 import type { AppRouter } from "./router";
 
 /** The latest the other code waits: a first screen that fills late or never must not keep it. */
 const LATEST_MS = 10_000;
-
-type RouteId = keyof AppRouter["routesById"];
 
 /** Routes that say themselves when they stand; `/` only leads to the overview. */
 const SAYS_ITSELF: ReadonlySet<string> = new Set<RouteId>([
   "/_chat/",
   "/zerops",
   "/_chat/$environmentId/$threadId",
-]);
-
-/** Routes that draw a conversation, or lead straight to one. */
-const DRAWS_CONVERSATION: ReadonlySet<string> = new Set<RouteId>([
-  "/_chat/$environmentId/$threadId",
-  "/_chat/draft/$draftId",
-  "/_chat/mate/$projectId",
-  "/org/$orgId/$environmentId/$threadId",
 ]);
 
 /**

@@ -24,6 +24,7 @@ import {
 import pkg from "./package.json" with { type: "json" };
 import { buildHasRoom, DESIGN_HARNESS_PASS } from "./scripts/designHarnessPass.ts";
 import { designViewerPlugin } from "./scripts/designViewer.ts";
+import { pageFilesPlugin } from "./scripts/pageFiles.ts";
 import { pageModulesPlugin } from "./scripts/pageModules.ts";
 import { realChangesPlugin } from "./scripts/realChanges.ts";
 import { cacheReactCompiler } from "./scripts/reactCompilerCache.ts";
@@ -877,6 +878,7 @@ export default defineConfig(({ command, mode }) => {
         ? [appShellWorkerPlugin(configuredAppShellWorker), appShellFilesPlugin()]
         : []),
       ...(base === "/" ? [bootEntryPlugin()] : []),
+      ...(base === "/" && !harnessBuild ? [pageFilesPlugin(import.meta.dirname)] : []),
       // A design handed on carries the viewer: packed with the app, never with the harness alone.
       designViewerPlugin({ packs: !harnessBuild }),
       // The app build has generated the route tree before it starts the harness worker.

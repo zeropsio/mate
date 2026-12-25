@@ -156,9 +156,12 @@ export async function neededFile<T>(load: Promise<T>): Promise<T> {
   }
 }
 
-/** The page's own files of its build, as its HTML names them (`index.html`, Vite's tags). */
+/**
+ * The page's own files of its build, as its HTML names them (`index.html`, Vite's tags); one asked for ahead
+ * (`pageFiles.ts`) is the app's to load again.
+ */
 const PAGE_BUILD_FILES =
-  'script[type="module"][src], link[rel="modulepreload"][href], link[rel="stylesheet"][href]';
+  'script[type="module"][src], link[rel="modulepreload"][href]:not([data-ahead]), link[rel="stylesheet"][href]';
 
 /**
  * A file the page's HTML names that is the page's own: any address of its origin. A built page names
