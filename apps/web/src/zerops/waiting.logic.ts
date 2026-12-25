@@ -540,11 +540,13 @@ export const projectWaitLabel = (entry: NeedsYouEntry): string =>
 
 /**
  * A row's sentence. An answered question has none any more, so until its row goes it keeps
- * `said`, the one it last showed: an answer never changes the words it was given to.
+ * `said`, the one it last showed: an answer never changes the words it was given to. One that now
+ * waits for an Owner or Admin says so.
  */
 export const needsYouWords = (entry: NeedsYouEntry, said: string | undefined): string => {
   if (entry.kind === "hold") return entry.title;
   const { item, row } = entry;
-  const unasked = item.kind === "question" && item.mate.text === undefined;
+  const unasked =
+    item.kind === "question" && item.mate.text === undefined && item.mate.held === undefined;
   return (unasked ? said : undefined) ?? row.title;
 };

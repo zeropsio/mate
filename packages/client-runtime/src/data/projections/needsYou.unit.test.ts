@@ -1987,7 +1987,12 @@ it("PJ-REPOASK: Needs you lists a Mate's question about a repository's GitHub fo
     });
   seed(
     { mine: false, ownerUserId: colleague, waitsOnViewer: false },
-    { "origin:q-1": ask("origin", "acme/shop"), "mirror:q-2": ask("mirror", "shop") },
+    {
+      "origin:q-1": ask("origin", "acme/shop"),
+      // The same card, for the app's second repository of that address.
+      "origin:q-3": ask("origin", "acme/shop"),
+      "mirror:q-2": ask("mirror", "shop"),
+    },
   );
   const row = { kind: "repo", projectId, threadId: "main", since: at };
   expect(read().items).toEqual([

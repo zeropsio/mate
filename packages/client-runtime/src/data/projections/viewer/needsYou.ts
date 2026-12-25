@@ -333,9 +333,14 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
 
       // HQ names these for whoever may answer them, the Mate's own person or not. A stopped Mate's
       // card cannot be read, and the answer reaches it only once it starts: it asks nobody till then.
+      const asked = new Set<string>();
       for (const [key, ask] of stopped[projectId] === true ? [] : Object.entries(asks)) {
         // Said on the question itself, above.
         if (ask.kind === "origin-held") continue;
+        // One card asks once for every repository it brings in from one address.
+        const card = JSON.stringify([ask.kind, ask.conversation, ask.title]);
+        if (ask.kind === "origin" && asked.has(card)) continue;
+        asked.add(card);
         const at = {
           projectId,
           sourceKey: key.slice(key.indexOf(":") + 1),

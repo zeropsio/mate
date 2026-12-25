@@ -32,7 +32,7 @@
  * conversation it hands over to. Only an ask that names no Mate goes to the
  * projects screen.
  */
-import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import { EnvironmentId, type ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import {
   leaseOfRepository,
   resolvePrimaryConversation,
@@ -69,6 +69,11 @@ export type AskMate = (
   ask: string,
   options?: {
     readonly threadId?: string | undefined;
+    /**
+     * Where HQ says that chat is: a browser that holds none of the Mate's chats yet opens it by this,
+     * instead of the Mate's main one. For an ask left unsent only.
+     */
+    readonly environmentId?: string | undefined;
     /** The branch of the change asked about: its lease's conversation is asked. */
     readonly branch?: string | undefined;
     /**
@@ -228,19 +233,24 @@ export function useAskMate(
               options?.repositoryUrls,
             );
       onNavigate?.();
+      const show = (threadRef: ScopedThreadRef) => {
+        askIn(threadRef, ask, send, options?.ids, options?.about, options?.onSent);
+        void router.navigate({
+          to: "/$environmentId/$threadId",
+          params: buildThreadRouteParams(threadRef),
+        });
+      };
       if (target.kind === "mate" || chat === undefined) {
+        const { environmentId, threadId } = options ?? {};
+        if (!send && environmentId !== undefined && threadId !== undefined)
+          return show(scopeThreadRef(EnvironmentId.make(environmentId), ThreadId.make(threadId)));
         // Its door: the conversation it opens — now, or once its own view hands over — is asked.
         openMate(lookup.kind === "found" ? lookup.row : { projectId: mateProjectId }, (opened) => {
           askIn(opened, ask, send, options?.ids, options?.about, options?.onSent);
         });
         return;
       }
-      const threadRef = scopeThreadRef(target.environmentId, chat.id);
-      askIn(threadRef, ask, send, options?.ids, options?.about, options?.onSent);
-      void router.navigate({
-        to: "/$environmentId/$threadId",
-        params: buildThreadRouteParams(threadRef),
-      });
+      show(scopeThreadRef(target.environmentId, chat.id));
     },
     [listing, onNavigate, openMate, router, threads],
   );

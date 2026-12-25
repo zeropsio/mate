@@ -65,8 +65,19 @@ export type OpenMateIn = (
 type AskMateIn = (
   projectId: string,
   words: string,
-  options: { readonly send?: boolean; readonly threadId?: string | undefined },
+  options: {
+    readonly send?: boolean;
+    readonly threadId?: string | undefined;
+    readonly environmentId?: string | undefined;
+  },
 ) => void;
+
+/** The conversation a wait stands in, whichever of its Mate's that is, opened with nothing written. */
+const conversationAsking = ({ environmentId, threadId }: WaitingMateItem["mate"]) => ({
+  send: false,
+  threadId,
+  environmentId,
+});
 
 /**
  * One wait, a row on the card's own ground inside the callout: who wants it, a sentence, its one
@@ -375,14 +386,13 @@ function useGoTo(openMate: OpenMateIn, askMate: AskMateIn) {
         return askToFix(item.mate.projectId, request);
       }
       case "question":
+      case "repo":
+        return askMate(item.mate.projectId, "", conversationAsking(item.mate));
       case "plan":
       case "sign-in":
       case "replied":
       case "send":
         return openMate(item.mate.projectId);
-      // Its card stands in the conversation that asks, whichever of the Mate's that is.
-      case "repo":
-        return askMate(item.mate.projectId, "", { send: false, threadId: item.mate.threadId });
     }
   };
 }
@@ -399,8 +409,8 @@ function WaitBody({
 }) {
   switch (act.body) {
     case "answer": {
-      const { name, projectId, threadId } = item.mate;
-      const onOpen = () => askMate(projectId, "", { send: false, threadId });
+      const { name, projectId } = item.mate;
+      const onOpen = () => askMate(projectId, "", conversationAsking(item.mate));
       return (
         <Suspense
           fallback={<OpenConversation onOpen={onOpen} reading={`Reading what ${name} asks`} />}
@@ -432,7 +442,7 @@ function SendBody({
   const card = useSendCard(mate.environmentId, mate.threadId, mate.send?.proposalId);
   const wayOn = (reading: boolean) => (
     <OpenConversation
-      onOpen={() => askMate(mate.projectId, "", { send: false, threadId: mate.threadId })}
+      onOpen={() => askMate(mate.projectId, "", conversationAsking(mate))}
       reading={reading ? `Reading ${mate.name}'s question` : undefined}
     />
   );
@@ -482,7 +492,7 @@ function ReplyBody({
           Mark done
         </Button>
         <Button
-          onClick={() => askMate(mate.projectId, "", { send: false, threadId: mate.threadId })}
+          onClick={() => askMate(mate.projectId, "", conversationAsking(mate))}
           size="sm"
           variant="ghost"
         >

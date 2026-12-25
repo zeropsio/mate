@@ -209,7 +209,7 @@ it("MN-CARDWAITS: Needs you holds whatever a person or a Mate wants of the reade
 
 // witness: apps/web/src/zerops/waiting.logic.ts |   return (unasked ? said : undefined) ?? row.title; →   return row.title;
 it("MN-CARDSAID: An answered question's row keeps the question until it goes, and a new question takes its place; breaks: the words change to Raya asks you under the press that answered them", () => {
-  const asked = (text: string | undefined) =>
+  const asked = (text: string | undefined, held?: string) =>
     entryOf({
       kind: "question",
       key: "m:raya",
@@ -221,6 +221,7 @@ it("MN-CARDSAID: An answered question's row keeps the question until it goes, an
         face: "needs",
         kind: "question",
         text,
+        held,
       },
     });
   const said = needsYouWords(asked("Which tea?"), undefined);
@@ -228,4 +229,7 @@ it("MN-CARDSAID: An answered question's row keeps the question until it goes, an
   expect(needsYouWords(asked(undefined), said)).toBe(said);
   expect(needsYouWords(asked("Which cup?"), said)).toBe("Raya asks: Which cup?");
   expect(needsYouWords(asked(undefined), undefined)).toBe("Raya asks you");
+  expect(needsYouWords(asked(undefined, "acme/shop"), said)).toBe(
+    "Raya waits for an Owner or Admin to bring in acme/shop",
+  );
 });
