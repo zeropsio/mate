@@ -251,7 +251,8 @@ export function layWords(
   caret: number | null = null,
   /**
    * The word a word of theirs is a change of, through every change of it (a word typed over or typed
-   * on); without it, a word theirs typed over the one word mine changed, as one word, is its change.
+   * on); without it (an open field), a word theirs typed that shares too few letters with the word
+   * stands beside mine.
    */
   rootOf?: (word: string) => string,
 ): LaidWords {
@@ -371,21 +372,13 @@ export function layWords(
         // where one was taken out) stands too, before mine; one inside an element goes with it.
         // A change of the one word mine changed does not: the later change has that word, whole.
         const stood = a.keys.slice(x, y).filter(isWord);
-        const outOf = (ones: ReadonlyArray<One>) =>
-          ones.flatMap(({ hunk }) =>
-            a.keys.flatMap((key, i) => (hunk.x <= i && i < hunk.y && isWord(key) ? [i] : [])),
-          );
-        const mineOut = outOf(mineOnes);
-        const changed = mineOut.length === 1 ? a.keys[mineOut[0]!]! : null;
-        for (const side of theirOnes) {
-          const { hunk } = side;
-          const out = outOf([side]);
-          const put = t.keys.slice(hunk.u, hunk.v).filter(isWord);
-          const changeOf = (word: Key) =>
-            changed !== null &&
-            (rootOf === undefined
-              ? out.length === 1 && out[0] === mineOut[0] && put.length === 1
-              : rootOf(word) === rootOf(changed));
+        const mineOut = a.keys.filter(
+          (key, i) => isWord(key) && mineOnes.some(({ hunk }) => hunk.x <= i && i < hunk.y),
+        );
+        const changed = mineOut.length === 1 ? mineOut[0]! : null;
+        const changeOf = (word: Key) =>
+          changed !== null && rootOf !== undefined && rootOf(word) === rootOf(changed);
+        for (const { hunk } of theirOnes) {
           let depth = 0;
           for (let j = hunk.u; j < hunk.v; j += 1) {
             const one = t.keys[j]!;

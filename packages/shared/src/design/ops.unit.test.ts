@@ -2424,7 +2424,7 @@ it("DSG-OPS-LINEOWNWORDS: A line decides only its loose words and where its elem
   expect(line(pageNow(FILE, start, steps65).text)).toBe("t23xx <b>alone24</b> <i>world</i>");
 });
 
-// witness: packages/shared/src/design/words.ts |               : rootOf(word) === rootOf(changed)); →               : false);
+// witness: packages/shared/src/design/words.ts |           changed !== null && rootOf !== undefined && rootOf(word) === rootOf(changed); →           changed !== null && rootOf !== undefined && false;
 it("DSG-OPS-ONEWORDTWICE: Two people who each change the same one word of a link, one in the link and one by typing in its line, leave the later change, whole, also where the first typed it over and on; a word one typed beside her own change stays; breaks: both changes stand side by side (“t21xxx One32223”)", () => {
   const start = project(page('<div><a href="#">One</a> <a href="#">Two</a></div>'));
   const p = (n: number) => `c:p0:${String(n)}`;
