@@ -2,7 +2,7 @@ import { makeAccountStore, type OperationExecutor } from "@t3tools/client-runtim
 import { liveZerops, ORG } from "@t3tools/client-runtime/data/fixtures";
 import * as Effect from "effect/Effect";
 import { AtomRegistry } from "effect/reactivity";
-import { expect, it, vi } from "vite-plus/test";
+import { expect, it } from "vite-plus/test";
 import { kitExecutors } from "~/design/mount";
 import { accessChangePress } from "~/zerops/accessChangePress";
 import { accountOperations } from "~/zerops/accountOperations";
@@ -10,15 +10,14 @@ import { accountOperations } from "~/zerops/accountOperations";
 /** The press and the four times it is sent again by itself. */
 const UNANSWERED = 5;
 
-/** A press run to its end, over the minute in which a lost answer's press is sent again. */
+/** A press run to its end, with the waits between its sendings passed over. */
 async function pressed<T>(press: () => Promise<T>): Promise<T> {
-  vi.useFakeTimers();
+  const wait = globalThis.setTimeout;
+  globalThis.setTimeout = ((then: () => void) => wait(then, 0)) as typeof setTimeout;
   try {
-    const ended = press();
-    await vi.advanceTimersByTimeAsync(60_000);
-    return await ended;
+    return await press();
   } finally {
-    vi.useRealTimers();
+    globalThis.setTimeout = wait;
   }
 }
 

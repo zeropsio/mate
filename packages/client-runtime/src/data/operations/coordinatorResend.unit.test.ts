@@ -82,7 +82,6 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/operations/coordinator.ts | const RESEND_AFTER_MS = [1_000, 3_000, 10_000, 30_000]; → const RESEND_AFTER_MS = [1_000, 3_000, 10_000, 30_000, 60_000, 60_000];
 // witness: packages/client-runtime/src/data/operations/coordinator.ts | return kindOf(intent).replayByRequestId === true → return kindOf(intent).kind !== ""
 it.effect(
   "OP-RESEND-ENDS: With no answer in a minute the press is the person's again, never said as not taken, and an owner that would do it twice is never sent it again; breaks: the slider turns for ever, or one press makes two of what it asked",

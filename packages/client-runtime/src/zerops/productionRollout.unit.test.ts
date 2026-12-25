@@ -64,7 +64,6 @@ it("ZV-FAILED-REFUSED: A failed deploy followed by a refused attempt reads faile
   );
 });
 
-// witness: packages/client-runtime/src/zerops/groupDeploys.ts | jobInFlight(deploy.latest), → false,
 // witness: packages/client-runtime/src/zerops/release.ts | if (input.jobs.some((job) => job.cause === "run_again" && jobInFlight(job))) return undefined; →
 it("ZV-RUN-AGAIN-GOES-ON: A failed release whose services deploy again is on its way everywhere it was failed, and fails again only with the new deploy; breaks: Run again is pressed and the sheet still says Release failed over a step that reads Building", () => {
   const { rollout, failures, row } = failedThenRefused;

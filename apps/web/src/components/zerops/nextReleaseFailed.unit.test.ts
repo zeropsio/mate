@@ -1,7 +1,7 @@
 import { failedProductionRelease } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { createElement, Fragment, type ReactNode } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { expect, it, vi } from "vite-plus/test";
+import { expect, it } from "vite-plus/test";
 
 import { PlaceNextRelease } from "./place/PlaceNext.tsx";
 import { NextRelease } from "./system/NextRelease.tsx";
@@ -44,11 +44,12 @@ it("MN546: Production's next release says it didn't go live only where HQ says t
 });
 
 // witness: apps/web/src/components/zerops/place/PlaceNext.tsx | view.kind === "failed" ? view.tag : undefined → undefined
-it("MN575: See why opens the failed release's own sheet, which says the cause and offers Run again, from Production's page as from the project's; breaks: See why opens the next version's slide with no cause", async () => {
+it("MN-SEE-WHY: See why opens the failed release's own sheet, which says the cause and offers Run again, from Production's page as from the project's; breaks: See why opens the next version's slide with no cause", async () => {
   const opened = async (
     card: (release: Parameters<typeof PlaceNextRelease>[0]["release"]) => ReactNode,
   ) => {
-    const onReview = vi.fn();
+    const reviewed: (string | undefined)[] = [];
+    const onReview = (_from: unknown, tag?: string) => void reviewed.push(tag);
     const release = {
       offered: true,
       releasing: false,
@@ -64,7 +65,7 @@ it("MN575: See why opens the failed release's own sheet, which says the cause an
     });
     const press = drawn!.root.findByProps({ "data-zerops-primary-action": "Review release" });
     await act(async () => press.props.onClick({ currentTarget: undefined }));
-    return onReview.mock.calls.map(([, tag]) => tag);
+    return reviewed;
   };
   expect([
     await opened((release) =>
