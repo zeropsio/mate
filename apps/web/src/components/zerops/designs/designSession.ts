@@ -3458,6 +3458,11 @@ export function createDesignSession(
       changeDesign: ({ screen, files = [], typing, run, history }) => {
         const state = get();
         if (!state.mayEdit) return null;
+        /** A person's press the page cannot take: nothing changes, and it is said, never dropped. */
+        const refused = () => {
+          say(NOT_TAKEN);
+          return null;
+        };
         const entries: Array<DesignChange["files"][number]> = [];
         const made: Array<OpStep> = [];
         let applied: AppliedEdit | null = null;
@@ -3481,7 +3486,7 @@ export function createDesignSession(
           for (const edit of given) {
             const read = sourceOf(text);
             const next = applyEdit(text, edit, theme, read);
-            if (!next) return null;
+            if (!next) return refused();
             done.push({ edit, on: text });
             // A look changed: the page's reading is carried over, not read again (a held arrow).
             if (!trees.has(next.text)) {
@@ -3543,8 +3548,7 @@ export function createDesignSession(
                 file: screen.file,
                 edit: unsaid.kind,
               });
-              say(NOT_TAKEN);
-              return null;
+              return refused();
             }
             // A page whose ids do not line up with its elements names elements by place wrongly: the
             // press is refused rather than stand here and go at the Mate's word, and said. It should
@@ -3556,8 +3560,7 @@ export function createDesignSession(
                 elements,
                 ids,
               });
-              say(NOT_TAKEN);
-              return null;
+              return refused();
             }
             // Where its ops lay the page otherwise than the edit's own text, the page stands as the
             // ops give it, text and ids together: ids are named by place, and ids of another order
@@ -3598,8 +3601,7 @@ export function createDesignSession(
               file: change.file,
               unsaid: ops.unsaid,
             });
-            say(NOT_TAKEN);
-            return null;
+            return refused();
           }
           if (ops.length > 0) made.push({ ...stamp, file: change.file, ops });
         }
