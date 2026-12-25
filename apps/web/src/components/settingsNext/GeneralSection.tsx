@@ -78,7 +78,7 @@ export function GeneralSection({
                     </Button>
                   }
                   controlStays
-                  line="Its places, Mates and code go with it"
+                  line="Its Mates go; you choose which places and code go too"
                   lineWraps
                   size="sm"
                   title="Delete"

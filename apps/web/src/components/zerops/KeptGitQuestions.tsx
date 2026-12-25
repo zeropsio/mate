@@ -4,6 +4,7 @@ import { hqKeptGitQuestions, type KeptGitQuestionView } from "@t3tools/client-ru
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { appBasePath } from "~/basePath";
 import { Button } from "../ui/button";
+import { useOptionalSidebar } from "../ui/sidebar";
 import { keptCodeLine } from "./KeptGitQuestions.logic";
 
 const NO_QUESTIONS = Atom.make<ReadonlyArray<KeptGitQuestionView>>([]);
@@ -50,6 +51,7 @@ export function KeptGitQuestions() {
   const orgId = useAccountOrgId();
   const questions = useProjection(hqKeptGitQuestions, orgId, NO_QUESTIONS);
   const navigate = useNavigate();
+  const sidebar = useOptionalSidebar();
   if (orgId === null || questions.length === 0) return null;
   const appId = questions.length === 1 ? questions[0]?.question.appId : undefined;
   const href = `${appBasePath()}/git${appId === undefined ? "" : `?${new URLSearchParams({ appId })}`}`;
@@ -58,6 +60,8 @@ export function KeptGitQuestions() {
       count={questions.length}
       href={href}
       onNavigate={() => {
+        // A phone's menu covers the page the line opens.
+        if (sidebar?.isMobile) sidebar.setOpenMobile(false);
         void navigate({ to: "/git", search: appId === undefined ? {} : { appId } });
       }}
     />

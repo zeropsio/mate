@@ -1566,6 +1566,10 @@ it("MN101: What the person set says what the project becomes, and the summary ag
       expect(result.stays, row.label).toContain(row.stays);
       expect(result.goes, row.label).not.toContain(row.stays);
     }
+    if (row.label === "made Production stays")
+      expect(result.becomes.line).toBe(
+        "It stays in the menu with its Production; Delete project… under Advanced on its page deletes the rest any time.",
+      );
     if (row.label === "external Production leaves")
       expect(result.goes).toContain(
         "Production attached stays in Platform and keeps running. Mate lets go of it.",
@@ -2134,7 +2138,7 @@ it("MN105: A part whose own data goes from Zerops for good asks a slide before D
       expect(part.slide?.confirmed, row.label).toBe(false);
       const confirmed = review(row.project, MATE, { ...row.selected, slid: { [row.id]: true } });
       expect(confirmed.rows.find((item) => item.id === row.id)?.slide?.confirmedLabel).toBe(
-        `${part.title} goes`,
+        `Goes: ${part.title}`,
       );
       expect(confirmed.ready, row.label).toBe(true);
       expect(confirmed.start, row.label).toBeDefined();

@@ -742,7 +742,7 @@ export function deletionReview(input: {
         ? {
             slide: {
               label: `Slide to delete ${title}`,
-              confirmedLabel: `${title} goes`,
+              confirmedLabel: `Goes: ${title}`,
               missing: `Slide ${title} to confirm it goes.`,
               confirmed: choice.slid[id] === true,
             },
@@ -915,7 +915,7 @@ export function deletionReview(input: {
     parts: keptKinds,
     line:
       place === "menu"
-        ? `It stays in the menu with its ${listWords(keptKinds)}; Delete project… on its General tab deletes the rest any time.`
+        ? `It stays in the menu with its ${listWords(keptKinds)}; Delete project… under Advanced on its page deletes the rest any time.`
         : place === "git"
           ? "It leaves the menu and waits under Code, Kept code: add a Mate to it or delete it there any time."
           : "Nothing of it stays. This can't be undone.",

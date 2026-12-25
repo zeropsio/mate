@@ -322,6 +322,7 @@ export function ZeropsDeletionPage({
           )
         }
         line={row.line}
+        lineWraps
         title={row.title}
       />
       {row.slide === undefined ? null : (
@@ -414,11 +415,13 @@ export function ZeropsDeletionPage({
               <Fact label={page.goes}>
                 {review.goes === undefined
                   ? "…"
-                  : review.goes.map((line) => (
-                      <span className="block" key={line}>
-                        {line}
-                      </span>
-                    ))}
+                  : review.goes.length === 0
+                    ? "Nothing"
+                    : review.goes.map((line) => (
+                        <span className="block" key={line}>
+                          {line}
+                        </span>
+                      ))}
               </Fact>
               <Fact label={page.stays}>
                 {review.stays.map((line) => (
