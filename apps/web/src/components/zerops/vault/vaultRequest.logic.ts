@@ -14,6 +14,7 @@ import {
   type VaultScope,
   type VaultScopeRef,
   type VaultValue,
+  type VaultReader,
   type VaultView,
   type VaultWrite,
 } from "@t3tools/client-runtime/data";
@@ -283,7 +284,9 @@ interface VaultAskResultRow {
 /**
  * The run's row for an answered ask, off the engine's record and the vault: only what the ask's
  * own card does not say (a state is said once) — an app that runs the value it started with, to
- * restart. Nothing for a value no app needs restarting for, for Not now, or while still asked.
+ * restart. A Shared value reaches every app by its name, so an app none of whose entries names it is
+ * left out: it runs what was built before the ask, and the change that uses the value starts it again.
+ * Nothing for a value no app needs restarting for, for Not now, or while still asked.
  */
 export function vaultAskResult(
   ask: VaultAsk,
@@ -295,8 +298,15 @@ export function vaultAskResult(
   if (ask.environment !== undefined) return null;
   if (engine !== "saved" || view.status === "unread") return null;
   const held = askScope(view, ask)?.values.find((value) => value.key === ask.key);
+  const throughEntry = ({ serviceId, via }: VaultReader) =>
+    view.scopes.some(
+      (scope) => scope.id === serviceId && scope.reads.some((entry) => via.includes(entry.key)),
+    );
   const restart = (held?.readers ?? [])
-    .filter((reader) => reader.state === "restart")
+    .filter(
+      (reader) =>
+        reader.state === "restart" && (ask.scope.kind === "service" || throughEntry(reader)),
+    )
     .map(({ serviceId, hostname }) => ({ serviceId, hostname }));
   return restart.length === 0 ? null : { title: vaultAskLabel(ask), restart };
 }

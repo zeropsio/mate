@@ -5,6 +5,7 @@ import {
   type VaultAskPress,
   type VaultAskSource,
   type VaultAskState,
+  vaultAskResult,
   vaultAskState,
   vaultAskView,
 } from "./vault/vaultRequest.logic";
@@ -161,4 +162,41 @@ it("MN-ANSWERED-TITLE: A vault ask's card orders the value only while it waits; 
     expect(titled(ask(), state)).toBe("Test account password");
     expect(titled(PRODUCTION, state)).toBe("TEST_PASSWORD");
   }
+});
+
+// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | scope.reads.some((entry) => via.includes(entry.key)) → via.length > 0
+it("MN-RESTART-READS: A Shared value saved for an ask offers to restart only the apps whose zerops.yml reads it, and a service's own value the service; breaks: a key saved for a change still in Draft offers to restart the app the change has not reached, until it merges", () => {
+  const asked = ask({ key: "SMTP_PASSWORD", scope: { kind: "shared" } });
+  const app = (read: boolean) => ({
+    ...APP_SCOPE,
+    values: [],
+    reads: read ? [{ key: "SMTP_PASSWORD" }] : [],
+  });
+  const kept = (key: string) => ({
+    ...written.held,
+    key,
+    readers: [{ serviceId: "svc-app", hostname: "app", via: [key], state: "restart" }],
+  });
+  const offered = (read: boolean) =>
+    vaultAskResult(asked, "saved", {
+      ...VAULT,
+      scopes: [
+        app(read),
+        {
+          ...APP_SCOPE,
+          id: "shared",
+          kind: "shared",
+          hostname: null,
+          reads: [],
+          values: [kept("SMTP_PASSWORD")],
+        },
+      ],
+    } as unknown as VaultView)?.restart ?? [];
+  expect(offered(false)).toEqual([]);
+  expect(offered(true)).toEqual([{ serviceId: "svc-app", hostname: "app" }]);
+  const own = {
+    ...VAULT,
+    scopes: [{ ...APP_SCOPE, reads: [], values: [kept("TEST_PASSWORD")] }],
+  } as unknown as VaultView;
+  expect(vaultAskResult(ask(), "saved", own)?.restart).toHaveLength(1);
 });
