@@ -359,8 +359,10 @@ export const readVersions = (
 
 /**
  * Whether an agent's write of a page that stands nowhere here (`gone`) makes it anew: one of its
- * possible calls began after it went, nothing changed here since (`undefined`), or began where the
- * versions kept say no page stood. One that began while the page stood wrote what it saw.
+ * possible calls began after it went: nothing changed in the design since it began (`undefined`),
+ * the file did not change since (no version of it kept from its start, which a call that can write
+ * keeps), or the versions kept say no page stood at its start. One that began while the page
+ * stood wrote what it saw.
  */
 export const writesAnew = (
   reads: Reads,
@@ -369,13 +371,14 @@ export const writesAnew = (
   starts: ReadonlyArray<number | undefined>,
 ): boolean => {
   const versions = reads.files[file] ?? [];
+  const unchanged = versions.length === 0;
   return (
     gone &&
     starts.some(
       (start) =>
         start === undefined ||
-        (versions.length > 0 &&
-          (versions.findLast(({ at }) => at <= start) ?? versions[0]!).id === null),
+        unchanged ||
+        (versions.findLast(({ at }) => at <= start) ?? versions[0])?.id === null,
     )
   );
 };

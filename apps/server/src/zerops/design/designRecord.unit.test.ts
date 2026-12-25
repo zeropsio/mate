@@ -19,8 +19,8 @@ import {
 const HOME = { files: ["home.html"], any: false };
 
 describe("a design's record beside its folder", () => {
-  // witness: apps/server/src/zerops/design/designRecord.ts | start === undefined || → start !== undefined &&
-  it("DG-WRITESANEW: An agent's write of a page somebody took away is the page made anew when its call began after it went (nothing changed here since it began, or the page stood nowhere at its start), and a change of what it saw when its call began while the page stood; breaks: the agent asked to make Home again after Ana deleted it writes it, and its page is taken away with her deletion, gone for everybody", () => {
+  // witness: apps/server/src/zerops/design/designRecord.ts | unchanged || → false ||
+  it("DG-WRITESANEW: An agent's write of a page somebody took away is the page made anew when its call began after it went (nothing changed here since it began, the file did not change since, or the page stood nowhere at its start), and a change of what it saw when its call began while the page stood; breaks: the agent asked to make Home again after Ana deleted it writes it, and its page is taken away with her deletion, gone for everybody", () => {
     const reads = {
       at: 3,
       from: {},
@@ -35,7 +35,7 @@ describe("a design's record beside its folder", () => {
     assert.isTrue(writesAnew(none, "home.html", true, [undefined]));
     assert.isTrue(writesAnew(reads, "home.html", true, [2]));
     assert.isFalse(writesAnew(reads, "home.html", true, [1]));
-    assert.isFalse(writesAnew(none, "home.html", true, [1]));
+    assert.isTrue(writesAnew(none, "home.html", true, [1]));
     assert.isFalse(writesAnew(reads, "home.html", false, [undefined]));
   });
 

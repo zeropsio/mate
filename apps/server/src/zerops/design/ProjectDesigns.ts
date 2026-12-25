@@ -384,6 +384,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     string,
     ReadonlyArray<{ readonly conversation: string; readonly at: Map<string, number> }>
   >();
+  /** By design, the files those calls' ends found written and not taken yet. */
+  const untaken = new Map<string, Set<string>>();
   /**
    * Whose agent's writing an agent's write in a design can be: a conversation with a call that can
    * write running, or one that ended since the last such write here was taken.
@@ -1063,12 +1065,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const kept = { ...record.folder };
       const before = { ...record.before };
       const made: Array<OpStep> = [];
+      let agents = false;
+      /** Files of the folder settled by this take: taken as an agent's, or not written since. */
+      const looked: Array<string> = [];
       for (const file of new Set(files)) {
         const now = yield* readNow(folder, file);
         // Being written: no step, and the record holds what it held.
         if (now === null) continue;
         const found = folderFile(againstFolder(name, record), file, now.id);
-        if (found._tag !== "written") continue;
+        if (found._tag !== "written") {
+          looked.push(file);
+          continue;
+        }
         const hand = drawn.get(name)?.get(file);
         const person =
           by ??
@@ -1205,7 +1213,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             ...(writer === undefined ? {} : { conversation: writer }),
           });
         }
-        if (person === undefined) endedSince.delete(name);
+        if (person === undefined) {
+          agents = true;
+          looked.push(file);
+        }
         delete before[file];
         if (now.id === null || now.text === null) {
           delete kept[file];
@@ -1215,6 +1226,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         if (now.text !== null && isDesignTextFile(file)) remember(now.text);
       }
       if (made.length > 0) untold.set(name, [...(untold.get(name) ?? []), ...made]);
+      // The calls whose write waited untaken are done with once every file it left untaken is
+      // taken: one call writes several (a page and its entry in design.json), which a watch may
+      // tell, and this take, one by one, each read against those calls.
+      const left = untaken.get(name);
+      for (const file of looked) left?.delete(file);
+      if (left === undefined ? agents : left.size === 0) {
+        endedSince.delete(name);
+        untaken.delete(name);
+      }
       return {
         ...record,
         mine,
@@ -3414,7 +3434,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               const read = yield* readFolder(folderOf(name));
               if (read === null) return;
               const files = folderFiles(againstFolder(name, record), read.files);
-              if ([...files.values()].some(({ _tag }) => _tag === "written")) untakenIn.add(name);
+              const written = [...files].flatMap(([file, { _tag }]) =>
+                _tag === "written" ? [file] : [],
+              );
+              if (written.length > 0) {
+                untakenIn.add(name);
+                untaken.set(name, new Set([...(untaken.get(name) ?? []), ...written]));
+              }
               // A call that could write, and wrote here or whose write may wait untaken: it adds no
               // reading, what it wrote from is one of those before, or what it began at
               // (`endedSince`). A call that cannot write read, whoever else wrote meanwhile.
