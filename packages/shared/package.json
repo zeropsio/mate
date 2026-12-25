@@ -544,6 +544,10 @@
       "types": "./src/design/editOps.ts",
       "import": "./src/design/editOps.ts"
     },
+    "./design/words": {
+      "types": "./src/design/words.ts",
+      "import": "./src/design/words.ts"
+    },
     "./design/steps": {
       "types": "./src/design/steps.ts",
       "import": "./src/design/steps.ts"

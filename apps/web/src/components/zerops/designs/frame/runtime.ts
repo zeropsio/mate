@@ -183,6 +183,12 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     version: number;
   }
 
+  /**
+   * What a morph took away while it holds the element written in (somebody deleted the line or
+   * its box): it stands where it stood, out of every later morph, until the writing is left, so
+   * the person types on with the caret where it was.
+   */
+  const orphans = new Set<Node>();
   // An element inside an instance is named by both: the instance, and its node in the component.
   const selectorOf = (node: string) => {
     const [instance, inner] = node.split("/");
@@ -190,7 +196,14 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
       ? `[data-node="${CSS.escape(node)}"]`
       : `[data-node="${CSS.escape(instance!)}"][data-part-node="${CSS.escape(inner)}"]`;
   };
-  const elementsOf = (node: string) => Array.from(document.querySelectorAll(selectorOf(node)));
+  // What stands only for the field written in (`orphans`) is named as an older page named it:
+  // no element of the page now.
+  const elementsOf = (node: string) => {
+    const found = Array.from(document.querySelectorAll(selectorOf(node)));
+    return orphans.size === 0
+      ? found
+      : found.filter((element) => ![...orphans].some((orphan) => orphan.contains(element)));
+  };
   // Every element a component draws answers for its use: the use stands where the outermost
   // stand, never where something inside reaches out (a joined shape's unseen parts, 1.23).
   const outerElementsOf = (node: string) => {
@@ -378,6 +391,10 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
   };
 
   const drop = (parent: Node, gone: Node, log: MorphLog | null) => {
+    if (editing && (gone === editing.element || gone.contains(editing.element))) {
+      orphans.add(gone);
+      return;
+    }
     if (log && gone instanceof Element && gone.hasAttribute("data-node") && log.gone.length < 40) {
       log.gone.push(gone);
     }
@@ -387,7 +404,8 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
   const morphChildren = (fromParent: Node, toParent: Node, log: MorphLog | null) => {
     const skip = (node: Node | null): Node | null => {
       let current = node;
-      while (current && (current === own || current === hitStyle)) current = current.nextSibling;
+      while (current && (current === own || current === hitStyle || orphans.has(current)))
+        current = current.nextSibling;
       return current;
     };
     const wanted = Array.from(toParent.childNodes);
@@ -1667,14 +1685,112 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
         return `<${kept}${named}>${serialize(child)}</${kept}>`;
       })
       .join("");
-  const sayTyped = (done: "key" | "left" | null) => {
+  /** Letters (a line break one, a thing none) before a place in the element written in. */
+  const lettersBefore = (element: Node, container: Node, offset: number): number => {
+    let count = 0;
+    let found = false;
+    const walk = (node: Node) => {
+      for (let at = 0; at < node.childNodes.length && !found; at += 1) {
+        if (node === container && at === offset) {
+          found = true;
+          return;
+        }
+        const child = node.childNodes[at]!;
+        if (child === container && child.nodeType === Node.TEXT_NODE) {
+          count += offset;
+          found = true;
+          return;
+        }
+        if (child.nodeType === Node.TEXT_NODE) count += child.nodeValue?.length ?? 0;
+        else if (child instanceof Element && child.tagName === "BR") count += 1;
+        else if (child instanceof Element && !isThing(child)) walk(child);
+      }
+      if (node === container && !found) found = true;
+    };
+    walk(element);
+    return count;
+  };
+  /** The caret put after `letters` letters of the element written in. */
+  const caretTo = (element: HTMLElement, letters: number) => {
+    let left = letters;
+    let place: [Node, number] | null = null;
+    const walk = (node: Node) => {
+      for (let at = 0; at < node.childNodes.length && place === null; at += 1) {
+        const child = node.childNodes[at]!;
+        if (child.nodeType === Node.TEXT_NODE) {
+          const length = child.nodeValue?.length ?? 0;
+          if (left <= length) place = [child, left];
+          else left -= length;
+        } else if (child instanceof Element && child.tagName === "BR") {
+          if (left === 0) place = [node, at];
+          else left -= 1;
+        } else if (child instanceof Element && !isThing(child)) walk(child);
+      }
+    };
+    walk(element);
+    const selection = window.getSelection();
+    if (!selection) return;
+    // Set inside the walk: read as what it may be.
+    const found = place as [Node, number] | null;
+    const [container, offset] = found ?? [element, element.childNodes.length];
+    selection.removeAllRanges();
+    const range = document.createRange();
+    range.setStart(container, offset);
+    selection.addRange(range);
+  };
+  /** How many times the element's holding was said: a change laid from an older one is refused. */
+  let typedSeq = 0;
+  const sayTyped = (done: "key" | "left" | null, took = false) => {
     if (!editing) return;
+    typedSeq += 1;
+    const selection = window.getSelection();
+    const focus = selection?.focusNode ?? null;
     post({
       kind: "typed",
       laid: editing.version,
       html: serialize(editing.element),
+      seq: typedSeq,
+      ...(focus !== null && editing.element.contains(focus)
+        ? { caret: lettersBefore(editing.element, focus, selection!.focusOffset) }
+        : {}),
+      ...(took ? { took: true } : {}),
       ...(done === null ? {} : { done }),
     });
+  };
+  /**
+   * The page's words changed under the field, laid with what was typed by the canvas: they stand
+   * in it, its inline elements and things the very ones it holds, the caret at the letter it stood
+   * at. Laid from an older holding than the last said, it is refused: the canvas lays it again.
+   */
+  const takeTyped = (html: string, caret: number, seq: number) => {
+    if (!editing || seq !== typedSeq) return;
+    const element = editing.element;
+    const own = new Map<string, Element>();
+    for (const one of Array.from(element.querySelectorAll("*"))) {
+      const name = nameOf(one);
+      if (name !== null && !own.has(name)) own.set(name, one);
+    }
+    const template = document.createElement("template");
+    template.innerHTML = html;
+    const rebuilt = (from: Node): Node[] =>
+      Array.from(from.childNodes).map((child) => {
+        if (!(child instanceof Element)) return child.cloneNode();
+        const name = child.getAttribute("data-node");
+        const was = name === null ? undefined : own.get(name);
+        if (was === undefined) {
+          const plain = document.createElement(child.tagName === "BR" ? "br" : "span");
+          plain.append(...rebuilt(child));
+          return plain;
+        }
+        if (child.hasAttribute("data-kept")) return was;
+        const kept = was.cloneNode(false) as Element;
+        kept.append(...rebuilt(child));
+        return kept;
+      });
+    element.replaceChildren(...rebuilt(template.content));
+    caretTo(element, caret);
+    sayTyped(null, true);
+    queueMeasure();
   };
   const caretAt = (x: number, y: number): Range | null => {
     const range = document.caretRangeFromPoint?.(x - window.scrollX, y - window.scrollY) ?? null;
@@ -1847,6 +1963,8 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
         thing.removeAttribute("data-mate-kept");
       }
       window.getSelection()?.removeAllRanges();
+      for (const orphan of orphans) orphan.parentNode?.removeChild(orphan);
+      orphans.clear();
       // What was typed meets the page as it is now: the words the file has, as written.
       if (lastMorph) morph({ ...lastMorph, animate: false, marked: false });
       queueMeasure();
@@ -2832,6 +2950,14 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
         );
         break;
       }
+      case "text-take":
+        if (
+          typeof message.html === "string" &&
+          typeof message.caret === "number" &&
+          typeof message.seq === "number"
+        )
+          takeTyped(message.html, message.caret, message.seq);
+        break;
       case "text-insert":
         if (editing && typeof message.words === "string") {
           editing.element.focus({ preventScroll: true });

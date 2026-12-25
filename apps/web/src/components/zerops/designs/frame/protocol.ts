@@ -103,6 +103,17 @@ export type ToFrame =
       /** Copies of its words drawn for effect (`twins.ts`): their words follow what is typed. */
       readonly twins?: ReadonlyArray<NodeId>;
     }
+  /**
+   * The page's words under the element written in changed: `html` (tags and words as `typed` says
+   * them) is what it holds now, laid with what was typed, and the caret stands after `caret`
+   * letters; refused where the holding said last is not `seq`.
+   */
+  | {
+      readonly kind: "text-take";
+      readonly html: string;
+      readonly caret: number;
+      readonly seq: number;
+    }
   /** Words typed before the element written in had the keys: they go in at its caret. */
   | { readonly kind: "text-insert"; readonly words: string }
   /** A press (or its drag) of the canvas's hand on the words written in: the caret goes there. */
@@ -295,6 +306,11 @@ export type FromFrame =
       readonly kind: "typed";
       readonly laid: number;
       readonly html: string;
+      /** The how-many-th holding said; `took`: the one a `text-take` made. */
+      readonly seq: number;
+      readonly took?: true;
+      /** Letters before the caret (a line break one), where it stands in the element. */
+      readonly caret?: number;
       readonly done?: "key" | "left";
     }
   /** A key of the canvas's own pressed while writing (its zoom): the canvas does what it does. */
@@ -355,11 +371,14 @@ export function readFrameMessage(data: unknown): FromFrame | null {
     case "moves":
       return { kind: "moves", moves: message.moves === true };
     case "typed":
-      return typeof message.html === "string" && isNumber(message.laid)
+      return typeof message.html === "string" && isNumber(message.laid) && isNumber(message.seq)
         ? {
             kind: "typed",
             laid: message.laid,
             html: message.html,
+            seq: message.seq,
+            ...(message.took === true ? { took: true as const } : {}),
+            ...(isNumber(message.caret) ? { caret: message.caret } : {}),
             ...(message.done === "key" || message.done === "left" ? { done: message.done } : {}),
           }
         : null;

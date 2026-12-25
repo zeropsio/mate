@@ -4,14 +4,18 @@
  * browser's own. The frame says back what the element holds (`typed`); Enter, Escape and leaving
  * all keep the words (⇧Enter breaks the line); ⌘Z takes them back. Inline elements (a link, an
  * emphasis) stay in the file as written. Words that are one of a component's fields set that
- * field's default (`componentField.ts`).
+ * field's default (`componentField.ts`). Somebody else's change of the words under the field is
+ * taken into it as it comes (`layWords`), the caret at the letter it stood at; the element
+ * deleted under it, the field stands until it is left.
  */
 import { memo, useEffect, useRef, useState, type PointerEvent } from "react";
 
-import { applyEdit } from "@t3tools/shared/design/edit";
+import { applyEdit, runsOf as wordsInText } from "@t3tools/shared/design/edit";
 import { THEME_FILE } from "@t3tools/shared/design/format";
 import { joinFile } from "@t3tools/shared/design/join";
-import type { Box, NodeId, ScreenEdit, WordRun } from "@t3tools/shared/design/model";
+import type { Box, NodeId, ScreenEdit, ScreenTree, WordRun } from "@t3tools/shared/design/model";
+import { followNodes, readScreen } from "@t3tools/shared/design/tree";
+import { changesWithin, layWords, ownRanges } from "@t3tools/shared/design/words";
 
 import {
   useDesignSession,
@@ -102,11 +106,112 @@ const changeOf = ({ node, named, field }: Laid, element: HTMLElement): ScreenEdi
         value: typedOf(element),
       };
 
+const namesIn = (runs: ReadonlyArray<WordRun>): ReadonlyArray<NodeId> =>
+  runs.flatMap((run) =>
+    typeof run === "string" || "break" in run ? [] : [run.node, ...namesIn(run.runs)],
+  );
+const renamed = (
+  runs: ReadonlyArray<WordRun>,
+  name: (node: NodeId) => NodeId | undefined,
+): ReadonlyArray<WordRun> =>
+  runs.flatMap((run): ReadonlyArray<WordRun> => {
+    if (typeof run === "string" || "break" in run) return [run];
+    const node = name(run.node);
+    const inside = renamed(run.runs, name);
+    return node === undefined ? inside : [{ ...run, node, runs: inside }];
+  });
+/** What a reader reads of words: their letters, a line break as one. */
+const lettersOf = (runs: ReadonlyArray<WordRun>): string =>
+  runs
+    .map((run) => (typeof run === "string" ? run : "break" in run ? "\n" : lettersOf(run.runs)))
+    .join("");
+const escaped = (words: string) =>
+  words.replace(/&/gu, "&amp;").replace(/</gu, "&lt;").replace(/>/gu, "&gt;");
+
 /**
- * Writes the words typed as a change of the text they were laid from, with what somebody else
- * changed meanwhile joined to it as two saves are: the same words changed by both stand as theirs,
- * a line taken away stays away. Then the person's own are not written; `done`, they are offered
- * back, and they are never written on another element. Answers whether the screen has them now.
+ * The page's words now under a field, taken into what it holds (`layWords`: the page's change and
+ * the person's typing both stand, the caret at its letter). `laid` is the field laid from the page
+ * as it is now; `runs` the words as the page names them now; `theirs` whether the page's change
+ * changed words this field had typed since it opened (`typed`: its own ranges).
+ */
+function layIn(
+  was: Laid,
+  element: HTMLElement,
+  text: string,
+  tree: ScreenTree,
+  node: NodeId,
+  caret: number | null,
+): {
+  readonly laid: Laid;
+  readonly runs: ReadonlyArray<WordRun>;
+  /** The field's inline elements and things by their names in the field: undefined, new to it. */
+  readonly fieldRuns: ReadonlyArray<WordRun>;
+  readonly caret: number | null;
+  readonly page: ReadonlyArray<WordRun>;
+  readonly before: ReadonlyArray<WordRun>;
+  /** What the field held, as the page names its elements now. */
+  readonly mine: ReadonlyArray<WordRun>;
+} | null {
+  const wasTree = readScreen(was.text);
+  if (!wasTree.nodes.has(was.node) || !tree.nodes.has(node)) return null;
+  const before = wordsInText(was.text, wasTree, was.node);
+  const field = [...element.querySelectorAll("[data-node]")].map((each) =>
+    each.getAttribute("data-node")!,
+  );
+  const wasOf = new Map(
+    field.flatMap((name) => {
+      const at = was.named(name);
+      return at === undefined ? [] : [[at, name] as const];
+    }),
+  );
+  const mine = runsNamed(runsOf(element), was.named);
+  const follow = followNodes(wasTree, tree, [...new Set([...namesIn(before), ...namesIn(mine)])]);
+  const back = new Map([...follow].map(([from, to]) => [to, from] as const));
+  const page = wordsInText(text, tree, node);
+  // New to the line since: named apart, so no name of the text it was laid from is taken.
+  const theirs = renamed(page, (one) => back.get(one) ?? `+${one}`);
+  const laid = layWords(before, mine, theirs, caret);
+  const now = (one: NodeId) => (one.startsWith("+") ? one.slice(1) : follow.get(one));
+  return {
+    laid: {
+      words: lettersOf(page),
+      text,
+      node,
+      named: (name) => follow.get(was.named(name) ?? ""),
+      field: was.field,
+    },
+    runs: renamed(laid.runs, now),
+    fieldRuns: renamed(laid.runs, (one) => wasOf.get(one)),
+    caret: laid.caret,
+    page,
+    before,
+    mine: renamed(mine, (one) => follow.get(one)),
+  };
+}
+
+/** The field's holding as the frame's `text-take` says it, its elements by the frame's names. */
+const takeHtml = (
+  runs: ReadonlyArray<WordRun>,
+  frameName: (field: NodeId) => NodeId | undefined,
+): string =>
+  runs
+    .map((run) => {
+      if (typeof run === "string") return escaped(run);
+      if ("break" in run) return "<br>";
+      const name = frameName(run.node);
+      const named =
+        name === undefined ? "" : ` data-node="${escaped(name).replace(/"/gu, "&quot;")}"`;
+      if (run.kept === true) return name === undefined ? "" : `<span${named} data-kept></span>`;
+      return `<span${named}>${takeHtml(run.runs, frameName)}</span>`;
+    })
+    .join("");
+
+/**
+ * Writes the words typed as a change of the text they were laid from. Where somebody else changed
+ * the page meanwhile, the typing is laid on the words as they are now (`layIn`); a component's
+ * field is joined to it as two saves are, the same words changed by both standing as theirs. A
+ * line taken away stays away: the person's own are not written; `done`, they are offered back, and
+ * they are never written on another element. Answers whether the screen has them now.
  */
 function keepWords(
   store: DesignSessionStore,
@@ -123,12 +228,26 @@ function keepWords(
   const now = session.files.get(screen)?.text;
   if (now === laid.text)
     return session.changeDesign({ screen: { file: screen, edits: [change] }, typing }) !== null;
+  const away = now === undefined || gone !== undefined;
+  // Somebody else's change of the page meanwhile and the person's typing both stand.
+  const tree = session.tree(screen);
+  const node = session.editingText?.id === typing ? session.editingText.node : null;
+  const taken =
+    away || laid.field !== null || !tree || node === null
+      ? null
+      : layIn(laid, element, now, tree, node, null);
+  if (taken !== null)
+    return (
+      session.changeDesign({
+        screen: { file: screen, edits: [{ kind: "words", node: node!, runs: taken.runs }] },
+        typing,
+      }) !== null
+    );
   const theme = session.files.get(THEME_FILE)?.text ?? null;
   const mine = applyEdit(laid.text, change, theme)?.text;
   if (mine === undefined) return false;
   const who = changedBy(session, screen) ?? "Someone";
   const words = quoted(typedOf(element));
-  const away = now === undefined || gone !== undefined;
   const both = away ? null : joinFile(screen, laid.text, mine, now);
   if (both !== null && both.met.length === 0) {
     session.changeDesign({
@@ -197,9 +316,65 @@ function Field({ editing }: { readonly editing: EditingText }) {
     setStood({ place: placeNow, box: measured });
   const settled = useRef(false);
   const laid = useRef<Laid | null>(null);
-  // What the element holds, as the frame last said it.
+  // What the element holds, as the frame last said it, and the how-many-th saying with its caret.
   const holding = useRef<HTMLElement | null>(null);
+  const said = useRef<{ readonly seq: number; readonly caret: number | null }>({
+    seq: 0,
+    caret: null,
+  });
+  // Names of its inline elements as the frame's page names them -> as the field names them.
+  const names = useRef<ReadonlyMap<NodeId, NodeId> | null>(null);
+  // A change of the page sent to the frame to take in, and the field laid from it once taken.
+  const pending = useRef<{ readonly seq: number; readonly laid: Laid } | null>(null);
+  // Its words as it opened: what it typed since is the person's own.
+  const opened = useRef<string | null>(null);
   const pause = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  /** The page's words under the field changed: taken into it, the caret where it stood. */
+  const takeIn = () => {
+    const was = laid.current;
+    const element = holding.current;
+    if (settled.current || pending.current || !was || !element || was.field !== null) return;
+    if (node.includes("/")) return;
+    const session = store.getState();
+    const typing = session.editingText;
+    if (typing?.id !== editing.id || typing.gone) return;
+    const text = session.files.get(screen)?.text;
+    const tree = session.tree(screen);
+    const port = session.frame(screen);
+    if (text === undefined || text === was.text || !tree || !port) return;
+    const taken = layIn(was, element, text, tree, typing.node, said.current.caret);
+    if (taken === null) return;
+    const frameOf = new Map([...(names.current ?? [])].map(([frame, field]) => [field, frame]));
+    pending.current = { seq: said.current.seq, laid: taken.laid };
+    port.post({
+      kind: "text-take",
+      html: takeHtml(taken.fieldRuns, (field) => frameOf.get(field)),
+      caret: taken.caret ?? lettersOf(taken.fieldRuns).length,
+      seq: said.current.seq,
+    });
+    // Words this field typed, changed by somebody else meanwhile: theirs stand, the person's offered back.
+    const before = lettersOf(taken.before);
+    if (
+      opened.current === null ||
+      !changesWithin([before], [lettersOf(taken.page)], ownRanges([opened.current], [before]))
+    )
+      return;
+    const own = applyEdit(
+      text,
+      { kind: "words", node: typing.node, runs: taken.mine },
+      session.files.get(THEME_FILE)?.text ?? null,
+    )?.text;
+    if (own === undefined) return;
+    const who = changedBy(session, screen) ?? "Someone";
+    const words = quoted(typedOf(element));
+    session.offerBack({
+      who,
+      what: words,
+      line: `${who} changed the same words, and theirs stand. You wrote: ${words}`,
+      change: { file: screen, theirs: text, mine: own },
+    });
+  };
 
   /** Saves what was typed so far and types on: what follows is a change of what was saved. */
   const saveSoFar = () => {
@@ -207,6 +382,11 @@ function Field({ editing }: { readonly editing: EditingText }) {
     const was = laid.current;
     // An instance's words are saved as the element is left: its set may be no element yet.
     if (settled.current || !element || !was || node.includes("/")) return;
+    // The page changed under the field: taken in first, saved once the field holds it.
+    if (was.field === null && store.getState().files.get(screen)?.text !== was.text) {
+      takeIn();
+      return;
+    }
     if (!keepWords(store, editing, was, element, false)) return;
     const session = store.getState();
     const text = session.files.get(screen)?.text;
@@ -247,9 +427,9 @@ function Field({ editing }: { readonly editing: EditingText }) {
     if (session.editingText?.id === editing.id) session.setEditingText(null);
   };
 
-  const keeping = useRef({ saveSoFar, finish });
+  const keeping = useRef({ saveSoFar, finish, takeIn });
   useEffect(() => {
-    keeping.current = { saveSoFar, finish };
+    keeping.current = { saveSoFar, finish, takeIn };
   });
 
   // The element is written in where it stands; what it holds comes back at every change.
@@ -258,8 +438,6 @@ function Field({ editing }: { readonly editing: EditingText }) {
     const session = store.getState();
     const port = session.frame(screen);
     if (!port) return;
-    // Names its inline elements had in the page the writing began on, as today's text names them.
-    let names: ReadonlyMap<NodeId, NodeId> | null = null;
     const stop = port.typing((message) => {
       if (message.kind === "key") {
         // A key of the canvas's (its zoom) does there what it does.
@@ -278,17 +456,24 @@ function Field({ editing }: { readonly editing: EditingText }) {
         return;
       }
       if (settled.current) return;
-      if (names === null && !first.includes("/")) {
+      // Names its inline elements had in the page the writing began on, as today's text names them.
+      if (names.current === null && !first.includes("/")) {
         const parsed = holdingOf(message.html, null);
-        names = port.namesNow(
+        names.current = port.namesNow(
           message.laid,
           [...parsed.querySelectorAll("[data-node]")].map((each) =>
             each.getAttribute("data-node")!,
           ),
         );
       }
-      const element = holdingOf(message.html, names);
+      const element = holdingOf(message.html, names.current);
       holding.current = element;
+      said.current = { seq: message.seq, caret: message.caret ?? null };
+      // The frame took the page's change in (or refused it: it is laid again from this holding).
+      if (pending.current !== null) {
+        if (message.took === true) laid.current = pending.current.laid;
+        pending.current = null;
+      }
       if (laid.current === null) {
         const now = store.getState();
         const text = now.files.get(screen)?.text;
@@ -302,6 +487,7 @@ function Field({ editing }: { readonly editing: EditingText }) {
           named: (inline) => inline,
           field: named && { template: named.template, name: named.name },
         };
+        opened.current = typedOf(element);
       }
       if (message.done !== undefined) {
         keeping.current.finish();
@@ -311,6 +497,7 @@ function Field({ editing }: { readonly editing: EditingText }) {
       }
       clearTimeout(pause.current);
       pause.current = setTimeout(() => keeping.current.saveSoFar(), PAUSE_MS);
+      keeping.current.takeIn();
     });
     // The cursor stands where the person pressed for it; opened another way, every word is chosen.
     const at = editing.at ? screenPointOf(store, screen, editing.at) : null;
@@ -344,6 +531,16 @@ function Field({ editing }: { readonly editing: EditingText }) {
     const who = changedBy(session, screen) ?? "Someone";
     session.say(`${who} deleted this line. What you write is kept.`);
   }, [gone, screen, store]);
+
+  // Somebody else's change of the page comes into the field as it comes.
+  useEffect(() => {
+    let files = store.getState().files;
+    return store.subscribe((state) => {
+      if (state.files === files) return;
+      files = state.files;
+      keeping.current.takeIn();
+    });
+  }, [store]);
 
   // The page going away keeps the words as leaving does.
   useEffect(() => {
