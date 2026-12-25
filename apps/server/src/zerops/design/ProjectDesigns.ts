@@ -2857,8 +2857,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       }
       // Taken as this Mate's own either way; told live only where HQ carries it.
       if (!live || !isLiveName(name)) return;
-      const steps = untold.get(name) ?? [];
-      untold.delete(name);
+      // The steps of the files this write left; those of a file it did not change (a put not
+      // written, a step that waits on another's) go with the write that changes it.
+      const paths = new Set(writes.map(({ path: file }) => file));
+      const steps = (untold.get(name) ?? []).filter(({ file }) => paths.has(file));
+      const rest = (untold.get(name) ?? []).filter(({ file }) => !paths.has(file));
+      if (rest.length === 0) untold.delete(name);
+      else untold.set(name, rest);
       if (steps.length === 0) return;
       const seq = Math.max(...steps.map(({ clock }) => clock));
       const { files, whole } = liveFiles(
