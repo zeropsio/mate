@@ -91,6 +91,9 @@ const IDS = "Design-Ids: ";
 const KEY = "Design-Key: ";
 const STEPS = "Design-Steps: ";
 
+/** Whether a commit's whole message is a save that carries its steps. */
+export const carriesSteps = (message: string): boolean => message.includes(`\n${STEPS}`);
+
 const CarriedSteps = Schema.Array(
   Schema.Struct({
     ...DesignOpStep.fields,

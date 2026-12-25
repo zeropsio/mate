@@ -2934,6 +2934,18 @@ const needsOf = (op: Op): ReadonlyArray<Id> =>
         : [op.id];
 
 /**
+ * Whether `step` waits on `made` while no save holds them (§3 "Waiting"): it needs an element one
+ * of them made, or it is on a page one of them made.
+ */
+export const needsMadeBy = (step: OpStep, made: ReadonlyArray<OpStep>): boolean => {
+  const stamps = new Set(made.map(stepKey));
+  return (
+    step.ops.some((op) => needsOf(op).some((id) => stamps.has(stepKey(stampOf(id))))) ||
+    made.some((one) => one.file === step.file && one.ops.some((op) => op.op === "make"))
+  );
+};
+
+/**
  * A design at one Mate, of ops (SAVES-OPS.md §3, §7): `see`, the project with every step known
  * here, as a person here sees it; `save`, the project with this seat's steps that may go. A step
  * of mine waits whole when one of its ops needs an element that stands only by another seat's

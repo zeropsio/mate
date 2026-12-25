@@ -15,7 +15,13 @@ import * as Schema from "effect/Schema";
 import { VcsProcess, type VcsProcessOutput } from "../../vcs/VcsProcess.ts";
 import { contentId } from "./designFiles.ts";
 import type { DesignFiles } from "./designMerge.ts";
-import { DESIGN_BRANCHES, type SavedChanges, designFolder, refusalOf } from "./designSave.ts";
+import {
+  carriesSteps,
+  DESIGN_BRANCHES,
+  type SavedChanges,
+  designFolder,
+  refusalOf,
+} from "./designSave.ts";
 
 /** The project's repository at HQ: its address, and the environment that authorizes git there. */
 export interface DesignRemote {
@@ -475,13 +481,18 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
         }),
     );
 
-  /** Commits that touched the design, newest first, each with what it changed. */
+  /**
+   * Commits that touched the design, newest first, each with what it changed. `empty`: also the
+   * saves on the walk that change nothing of it and carry steps (SAVES-OPS §6c), read for those
+   * steps alone; every list of what the design was leaves them out, as git's path does.
+   */
   const saves = (
     commit: string,
     name: string,
     limit: number,
     walk: ReadonlyArray<string>,
     whole = false,
+    empty = false,
   ) =>
     Effect.map(
       git("read", [
@@ -491,7 +502,8 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
         "--raw",
         "--no-abbrev",
         "--no-renames",
-        `--max-count=${String(limit)}`,
+        // Every commit walked, counted after the ones that are neither are left out.
+        ...(empty ? ["--sparse"] : [`--max-count=${String(limit)}`]),
         `--format=%x00%H%x00%cI%x00${whole ? "%B" : SHORT}%x00`,
         commit,
         "--",
@@ -516,13 +528,21 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
             after: held(is, after),
           });
         }
-        return read;
+        return empty
+          ? read
+              .filter(({ changes, message }) => changes.length > 0 || carriesSteps(message))
+              .slice(0, limit)
+          : read;
       },
     );
   /** The saves on the line the branch itself went, a merge by what it brought there. */
   const line = (commit: string, name: string, limit: number) =>
     saves(commit, name, limit, ["--first-parent", "--diff-merges=first-parent"]);
-  /** The saves on the line the branch went since `since` (null: all of them), oldest first. */
+  /**
+   * The saves on the line the branch went since `since` (null: all of them), oldest first: past a
+   * known `since`, those that change nothing too, for the steps they carry (a walk bounded by it).
+   * Read from no `since`, the design's text is all that is taken of them, and they hold none.
+   */
   const lineSince = (commit: string, since: string | null, name: string, limit: number) =>
     Effect.map(
       saves(
@@ -531,6 +551,7 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
         limit,
         ["--first-parent", "--diff-merges=first-parent", ...(since === null ? [] : [`^${since}`])],
         true,
+        since !== null,
       ),
       (read) => read.toReversed(),
     );

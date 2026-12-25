@@ -42,6 +42,7 @@ import {
   fileNow,
   type GonePlaces,
   type IdText,
+  needsMadeBy,
   type Op,
   type OpStep,
 } from "@t3tools/shared/design/ops";
@@ -1981,7 +1982,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       // Ready steps that change nothing of the project stay this Mate's, saved by no save of their
       // own: whether a save is owed is asked of the fold, so once another's save makes them count
       // (it took back the same value), the next pass finds the project otherwise and saves them.
-      if (ready.length === 0 || sameFiles(committed, theirs)) {
+      // Unless another Mate's live step needs what they made (drawn and taken back while somebody
+      // worked in it): that step waits for a save holding them, so one is made, its files as they
+      // were, and the thing stands by that step's save (SAVES-OPS §6c).
+      const needed =
+        ready.length > 0 &&
+        kept.theirs.some(({ step }) =>
+          needsMadeBy(
+            step,
+            ready.map((one) => one.step),
+          ),
+        );
+      if (ready.length === 0 || (sameFiles(committed, theirs) && !needed)) {
         leaveHands(drawn.get(name));
         yield* tellAgain(name, ready, put.see);
         // Steps of this Mate's own still wait (on another's save): never said as saved.

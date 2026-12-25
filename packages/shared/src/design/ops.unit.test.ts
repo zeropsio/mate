@@ -12,6 +12,7 @@ import {
   type Op,
   type OpStep,
   meaningOf,
+  needsMadeBy,
 } from "./ops.ts";
 
 const FILE = "home.html";
@@ -114,6 +115,48 @@ describe("a page put together of ops on its elements' ids", () => {
     ]);
     expect(tops(back.text)).toEqual([469]);
     expect([...back.ids.values()]).toContain(h3);
+  });
+
+  // witness: packages/shared/src/design/ops.ts | step.ops.some((op) => needsOf(op).some((id) => stamps.has(stepKey(stampOf(id))))) || → step.ops.some((op) => "id" in op && stamps.has(stepKey(stampOf(op.id)))) ||
+  it("DSG-OPS-NEEDSMADE: Another seat's step needs what my unsaved steps made, even taken back, when one of its ops needs an element one of them put in (a change of it, a thing put into it) or it is on a page one of them made; a step on what the project holds does not; breaks: Ana's box taken back unsaved while Ben puts a shape into it is never saved, and his shape goes for everybody", () => {
+    const box = "s:juno:4:0";
+    const made = [
+      step("juno", 4, {
+        op: "insert",
+        id: box,
+        parent: "body",
+        after: null,
+        html: "<div>box</div>",
+      }),
+      step("juno", 5, { op: "undo", of: { seat: "juno", clock: 4 } }),
+      {
+        seat: "juno",
+        clock: 6,
+        file: "copy.html",
+        ops: [{ op: "make", file: "copy.html", text: page("<h1>Copy</h1>") }],
+      } satisfies OpStep,
+    ];
+    const into = (file: string, parent: string): OpStep => ({
+      seat: "mira",
+      clock: 7,
+      file,
+      ops: [{ op: "insert", id: "s:mira:7:0", parent, after: null, html: "<p>his</p>" }],
+    });
+    expect(
+      needsMadeBy(
+        step("mira", 7, { op: "attr", id: box, name: "data-x", to: "40", from: null }),
+        made,
+      ),
+    ).toBe(true);
+    expect(needsMadeBy(into(FILE, box), made)).toBe(true);
+    expect(needsMadeBy(into("copy.html", "body"), made)).toBe(true);
+    expect(needsMadeBy(into(FILE, "body"), made)).toBe(false);
+    expect(
+      needsMadeBy(
+        step("mira", 7, { op: "attr", id: "c:p0:0", name: "data-x", to: "40", from: null }),
+        made,
+      ),
+    ).toBe(false);
   });
 
   // witness: packages/shared/src/design/ops.ts | behind.has(step.file) || → false ||
