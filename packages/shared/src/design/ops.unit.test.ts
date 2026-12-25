@@ -641,6 +641,40 @@ describe("structure decided by the order", () => {
     expect(names(now.save.get(FILE)!.text)).toEqual(["body", "div", "h2"]);
   });
 
+  // witness: packages/shared/src/design/ops.ts |     if (whole.has(stepKey(step)) || madeBack.has(step.file)) return [step]; →     if (whole.has(stepKey(step))) return [step];
+  it("DSG-OPS-MADEBACKSAVED: A page whose maker takes its making back after another seat's later change on it was saved stays, in what is shown and in the save, with that change; breaks: Ben takes back his new page after Ana's change of it was saved, his Mate saves the page away though he is told it stays", () => {
+    const file = "s9.html";
+    const made: OpStep = {
+      seat: "mira.ben",
+      clock: 8,
+      file,
+      ops: [{ op: "make", file, text: page("<p>one</p>") }],
+    };
+    const ana: OpStep = {
+      seat: "juno.ana",
+      clock: 10,
+      file,
+      ops: [{ op: "attr", id: "s:mira.ben:8:0", name: "data-a", to: "1", from: null }],
+    };
+    const undo: OpStep = {
+      seat: "mira.ben",
+      clock: 11,
+      file,
+      ops: [{ op: "undo", of: { seat: "mira.ben", clock: 8 } }],
+    };
+    const saved = fileNow(file, null, [made, ana]).file!;
+    const now = designOps({
+      project: new Map([[file, saved]]),
+      holds: new Map(),
+      known: [made, ana],
+      seat: "mira",
+      mine: [undo],
+      theirs: [],
+    });
+    expect(now.see.get(file)?.text).toContain('data-a="1"');
+    expect(now.save.get(file)?.text).toContain('data-a="1"');
+  });
+
   // witness: packages/shared/src/design/ops.ts |         if (!moving.has(inner.id)) return elOf(doc, inner.id) !== undefined; →         if (!moving.has(inner.id)) return false;
   it("DSG-OPS-ONCE: An id stands once: a deleted group brought back holds no element that stands elsewhere here, because the step that moved it in was not heard, and what is typed in it shows; breaks: a heading stands twice and the words typed in it go into the hidden copy", () => {
     const start2 = project(page("<h3>Hi</h3>", "<h4>Old</h4>"));

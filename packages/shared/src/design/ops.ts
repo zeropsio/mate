@@ -2766,7 +2766,8 @@ const VALUES = new Set(["style", "class", "attr"]);
  * The saved steps a fold of `fresh` reads: every one but the looks, classes and attributes of
  * elements no fresh step names and no undo took a saved step back on. The project holds those as
  * the saved steps left them, so writing them again changes no byte. A saved step a fresh undo
- * names, and what it names in turn, stays whole, with every look on what it names.
+ * names, and what it names in turn, stays whole, with every look on what it names; a file whose
+ * making an undo takes back keeps every saved step on it (a change there keeps the page standing).
  */
 export function knownFor(
   known: ReadonlyArray<OpStep>,
@@ -2775,6 +2776,15 @@ export function knownFor(
   const byKey = new Map(known.map((step) => [stepKey(step), step]));
   const whole = new Set<string>();
   const named = new Set<Id>();
+  // Files whose making an undo takes back: a change there keeps the page standing (`fileNow`).
+  const madeBack = new Set<string>();
+  const freshByKey = new Map(fresh.map((step) => [stepKey(step), step]));
+  for (const step of [...known, ...fresh])
+    for (const op of step.ops) {
+      if (op.op !== "undo") continue;
+      const undone = byKey.get(stepKey(op.of)) ?? freshByKey.get(stepKey(op.of));
+      if (undone?.ops.some((one) => one.op === "make")) madeBack.add(undone.file);
+    }
   const reach = (step: OpStep) => {
     for (const op of step.ops) {
       if (op.op !== "undo") {
@@ -2797,7 +2807,7 @@ export function knownFor(
         for (const one of byKey.get(stepKey(op.of))?.ops ?? [])
           for (const id of namedBy(one)) named.add(id);
   return known.flatMap((step) => {
-    if (whole.has(stepKey(step))) return [step];
+    if (whole.has(stepKey(step)) || madeBack.has(step.file)) return [step];
     const ops = step.ops.filter((op) => !VALUES.has(op.op) || ("id" in op && named.has(op.id)));
     return ops.length === step.ops.length ? [step] : ops.length === 0 ? [] : [{ ...step, ops }];
   });
