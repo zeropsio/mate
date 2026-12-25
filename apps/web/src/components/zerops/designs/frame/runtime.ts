@@ -1667,7 +1667,7 @@ function frameRuntime(
     range.insertNode(document.createTextNode(words.slice(start, words.length - end)));
     element.normalize();
   };
-  const overHeard = heardOver(putWords);
+  const overHeard = heardOver(putWords, finishTyping);
   const insideHeard = (node: Node) => {
     for (let parent = node.parentElement; parent; parent = parent.parentElement)
       if (overHeard.over(parent)) return true;
