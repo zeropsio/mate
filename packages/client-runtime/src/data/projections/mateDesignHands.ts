@@ -457,14 +457,23 @@ export interface TurnDesignFoldersKey {
   readonly conversationId: string;
 }
 
-const NO_FOLDERS: ReadonlyArray<string> = [];
+/** The designs a turn works in, by their `design/<name>` folders: those it writes, and every one. */
+export interface TurnDesignFolders {
+  /** The designs it writes in: a call's edit names a file of it, or the Mate saw its agent draw one. */
+  readonly wrote: ReadonlyArray<string>;
+  /** Every design its calls name, read or written. */
+  readonly named: ReadonlyArray<string>;
+}
+
+const NO_FOLDERS: TurnDesignFolders = { wrote: [], named: [] };
 
 /**
  * The designs the conversation's own turn works in now, by their `design/<name>` folders: what the
- * calls of its running turn and of the subagents still at work name. A crewmate or another
- * conversation is not this turn: their designs are not here.
+ * calls of its running turn and of the subagents still at work name, and of those what they write
+ * (an edit's files, or what the Mate saw its runs at work draw, `RunSummary.drew`: a command's
+ * write too). A crewmate or another conversation is not this turn: their designs are not here.
  */
-export const turnDesignFolders: Projection<TurnDesignFoldersKey, ReadonlyArray<string>> = {
+export const turnDesignFolders: Projection<TurnDesignFoldersKey, TurnDesignFolders> = {
   name: "turnDesignFolders",
   keyOf: (key) => JSON.stringify(key),
   equals: sameValue,
@@ -477,13 +486,25 @@ export const turnDesignFolders: Projection<TurnDesignFoldersKey, ReadonlyArray<s
       if (item.kind === "known") all.push(item.value);
     }
     const runs = runsAtWork(row.value.activeRunId, all);
-    const folders = new Set<string>();
+    const named = new Set<string>();
+    const wrote = new Set<string>();
+    for (const runId of runs) {
+      const run = read.fact("mateEngineRun", engineFactId(environmentId, runId));
+      if (run.kind !== "known") continue;
+      for (const drawn of run.value.summary.drew ?? []) wrote.add(`design/${drawn.design}`);
+    }
     for (const item of all) {
       if (item.kind !== "call" || item.runId === null || !runs.has(item.runId)) continue;
       for (const changed of extractChangedFiles({ data: item.shows ?? null }))
-        for (const folder of designFoldersNamed(changed)) folders.add(folder);
-      for (const folder of designFoldersNamed(callWords(item))) folders.add(folder);
+        for (const folder of designFoldersNamed(changed)) {
+          named.add(folder);
+          if (item.step === "edit") wrote.add(folder);
+        }
+      for (const folder of designFoldersNamed(callWords(item))) named.add(folder);
     }
-    return folders.size === 0 ? NO_FOLDERS : [...folders].toSorted();
+    for (const folder of wrote) named.add(folder);
+    return named.size === 0
+      ? NO_FOLDERS
+      : { wrote: [...wrote].toSorted(), named: [...named].toSorted() };
   },
 };

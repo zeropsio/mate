@@ -1,13 +1,17 @@
 /**
- * A design opens on the canvas by itself only where this conversation's own turn works in it (its
- * calls name its `design/<name>` folder, reading or writing): one it makes new, or one that stands
- * already, asked for by name; a stranger's, another conversation's or a crewmate's never opens over
- * the one open here. It opens as a tab of its own, at once, unless the person is in the middle of
- * an edit by hand on the open design, or the panel is closed: then the chat's row is the way in.
- * Each design is decided once while its turn works in it: a person who goes to another meanwhile
- * stays there. Where the turn works in the open design too, another it reads (its library) is
- * no reason to leave it; of several, one that is no library opens first.
+ * A design opens on the canvas by itself only where this conversation's own turn works in it; a
+ * stranger's, another conversation's or a crewmate's never opens over the one open here. Writing
+ * decides first: the design the turn writes in opens over the open one, made new or standing,
+ * whatever it reads beside it; the open one stays only where the turn writes in it (then nothing it
+ * reads, a library or an example, takes the canvas). A design only read opens only where it is the
+ * one the turn was asked about: it reads no other and writes nowhere yet; it gives way the moment
+ * the turn writes in another. It opens as a tab of its own, at once, unless the person is in the
+ * middle of an edit by hand on the open design, or the panel is closed: then the chat's row is the
+ * way in. Each design is decided once while its turn works in it: a person who goes to another
+ * meanwhile stays there.
  */
+import type { useTurnDesignFolders } from "~/zerops/designs/useDesign";
+
 export interface MadeHereInput {
   /**
    * The designs decided while the turn works in them: opened, or left to the chat's row; those it
@@ -15,8 +19,8 @@ export interface MadeHereInput {
    */
   readonly decided: ReadonlySet<string>;
   readonly listed: ReadonlyArray<{ readonly path: string; readonly isLibrary?: true }>;
-  /** The `design/<name>` folders this conversation's turn works in now (`turnDesignFolders`). */
-  readonly turn: ReadonlyArray<string>;
+  /** The `design/<name>` folders this conversation's turn works in now, and writes in. */
+  readonly turn: ReturnType<typeof useTurnDesignFolders>;
   /** The design open on the canvas; null for none. */
   readonly open: string | null;
   /** The panel is open on a design. */
@@ -30,18 +34,23 @@ export function designMadeHere(input: MadeHereInput): {
   /** Every design decided now: those the turn still works in. */
   readonly decided: ReadonlyArray<string>;
 } {
-  const inTurn = (path: string) =>
-    input.turn.some((folder) => path === folder || path.endsWith(`/${folder}`));
-  const kept = [...input.decided].filter(inTurn);
-  const worked = input.listed.filter(({ path }) => inTurn(path));
-  const fresh = worked.filter(({ path }) => !input.decided.has(path));
-  // Working in the open design too, the turn only reads the others it names.
-  const stays = worked.some(({ path }) => path === input.open);
-  const goes = stays
-    ? []
-    : fresh
-        .filter(({ path }) => path !== input.open)
-        .toSorted((a, b) => Number(a.isLibrary === true) - Number(b.isLibrary === true));
+  const among = (folders: ReadonlyArray<string>) => (path: string) =>
+    folders.some((folder) => path === folder || path.endsWith(`/${folder}`));
+  const named = among(input.turn.named);
+  const written = input.listed.filter(({ path }) => among(input.turn.wrote)(path));
+  // Read alone: the one design the turn was asked about, while it writes nowhere.
+  const asked =
+    input.turn.wrote.length === 0 && input.turn.named.length === 1
+      ? input.listed.filter(({ path }) => named(path))
+      : [];
+  const kept = [...input.decided].filter(named);
+  const stays = written.some(({ path }) => path === input.open);
+  const fresh = (stays ? [] : written.length > 0 ? written : asked).filter(
+    ({ path }) => !input.decided.has(path) && path !== input.open,
+  );
+  const goes = fresh.toSorted(
+    (a, b) => Number(a.isLibrary === true) - Number(b.isLibrary === true),
+  );
   return {
     open: input.shown && !input.handsOn ? (goes[0]?.path ?? null) : null,
     decided: [...kept, ...fresh.map(({ path }) => path)],

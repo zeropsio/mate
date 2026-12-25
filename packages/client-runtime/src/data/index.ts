@@ -542,6 +542,7 @@ export {
   type MateAtWork,
   type MateDesignHand,
   type MateDesignHandsKey,
+  type TurnDesignFolders,
   type TurnDesignFoldersKey,
 } from "./projections/mateDesignHands.ts";
 export { designRoomFaces, type DesignRoomFaces } from "./projections/designRoomFaces.ts";
