@@ -428,7 +428,9 @@ export const lostNotes = (
     .filter(({ mine }) => mine.by !== undefined || mine.step.file !== MANIFEST_FILE)
     .map((one) => {
       const { mine, op, by } = one;
-      const who = by === undefined ? undefined : handOf(by);
+      // A step of this Mate's own seat with no hand is its agent's: named by the Mate.
+      const who =
+        by === undefined ? undefined : (handOf(by) ?? (by.seat === mate.id ? mate : undefined));
       const name = nameOf(one);
       return {
         file: mine.step.file,
@@ -442,6 +444,7 @@ export const lostNotes = (
                 : "all",
         label: name?.label ?? "",
         ...(name?.tag === undefined ? {} : { tag: name.tag }),
+        ...("id" in op ? { id: op.id } : {}),
         kind: builtOn ? "since" : by === undefined ? "unplaced" : tookBack(one) ? "undone" : "gone",
         who: who === undefined ? [] : [who],
         lost: [mine.by ?? mate],

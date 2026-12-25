@@ -343,6 +343,28 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.deepStrictEqual(told(lost), ["unplaced", [], [ana], true]);
     assert.deepStrictEqual(told(lost, true), ["since", [], [ana], true]);
   });
+  // witness: apps/server/src/zerops/design/designSteps.ts |         by === undefined ? undefined : (handOf(by) ?? (by.seat === mate.id ? mate : undefined)); →         by === undefined ? undefined : handOf(by);
+  it("DG-LOSTAGENT: A change of Ana's that her Mate's agent deleted is told as the agent's doing, by its Mate's name, with the thing's id; breaks: Ana reads that someone deleted what she changed, and her canvas cannot find the thing", () => {
+    const ana = { kind: "person" as const, id: "u-ana", name: "Ana" };
+    const mate = { kind: "mate" as const, id: "juno", name: "Juno" };
+    const step = {
+      seat: "juno.a",
+      clock: 30,
+      file: HOME,
+      ops: [{ op: "class" as const, id: "x", name: "red", to: true, from: false }],
+    };
+    const [note] = lostNotes(
+      [{ mine: { step, by: ana }, op: step.ops[0]!, by: { seat: "juno", clock: 31 } }],
+      () => undefined,
+      () => ({ label: "Price card" }),
+      () => false,
+      mate,
+    );
+    assert.deepStrictEqual(
+      [note!.kind, note!.who, note!.lost, note!.id],
+      ["gone", [mate], [ana], "x"],
+    );
+  });
   // witness: apps/server/src/zerops/design/designSteps.ts | if ([...held.ids.values()].some((id) => id.startsWith(made))) return; → if (made === "") return;
   it("DG-OWNPAGEBACK: A page this Mate made, which another's save brought into the project with what it made, keeps its name and stands once; breaks: Ana's new page stands twice, under its name and under page-2, with the same things in both", () => {
     const seat = "juno.a";
