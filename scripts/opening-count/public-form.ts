@@ -19,8 +19,11 @@ const version = /^v?\d+\.\d+\.\d+$/u;
 /** The wire words of the parts that write no literal here: an address, a Mate's RPC, Zerops's search. */
 const wireWords =
   "http https www com github localhost _tag Request Chunk Exit Success Ack Ping Pong requestId values exit value public rest";
-/** The words of an address every part shares. */
-const hostWords = new Set("http https www zerops app io com github prg1".split(" "));
+/**
+ * The words of an address every part shares, and a Mate's own: the page makes its address of the
+ * service's name and port before Zerops answers it, and the two are one address.
+ */
+const hostWords = new Set("http https www zerops app io com github prg1 zcp 8080".split(" "));
 const zones = new Set(Intl.supportedValuesOf("timeZone"));
 /** What a person wrote: its words are made up, unless the whole of it is a word of this source. */
 const writtenKeys =

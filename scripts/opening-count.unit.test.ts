@@ -45,12 +45,15 @@ it("GA-OPENINGS-PUBLIC: A recording keeps the source's own words and one made-up
       { url: `/project/${id}/harbour-shop.example` },
       { base: "alpine/nodejs@24" },
       { base: commit },
+      { url: "https://zcp-4e2a-8080.prg1.zerops.app" },
     ]),
   );
   expect(said).toContain('"status":"ACTIVE"');
   expect(said).not.toMatch(/harbour|shop|example/iu);
   expect(said).toContain('"base":"alpine/nodejs@24"');
   expect(said).not.toContain(commit);
+  // A Mate's address stays the one the page makes of its service's name and port.
+  expect(said).toMatch(/https:\/\/zcp-(?!4e2a)\w+-8080\.prg1\.zerops\.app/u);
   expect(said).not.toContain(id);
   expect(said.match(/Openings\d{14}/gu)).toEqual(
     Array.from({ length: 2 }, () => "Openings00000000000001"),
