@@ -2927,6 +2927,9 @@ function frameRuntime(
       });
     } finally {
       canvas.remove();
+      // Its pixels go now, not when the collector comes: the picture taken of it is its own.
+      canvas.width = 0;
+      canvas.height = 0;
     }
   };
 
