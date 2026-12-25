@@ -82,7 +82,7 @@ it("PPL-CLASHWORDS: What happened to my change is said in one sentence by its ki
   ]);
 });
 
-// witness: apps/web/src/components/zerops/designs/people/clashLines.ts | const placed = clashes.filter((clash) => clash.kind === "both" || clash.kind === "kept"); → const placed = clashes.filter((clash) => clash.kind !== "unplaced" && clash.kind !== "since");
+// witness: apps/web/src/components/zerops/designs/people/clashLines.ts |     (clash) => (clash.kind === "both" && clash.after !== true) || clash.kind === "kept", →     (clash) => clash.kind !== "unplaced" && clash.kind !== "since" && clash.after !== true,
 it("PPL-GONEKEPT: A thing Ben deleted with my change in it and a thing I deleted that Ben changed are told apart, each once: gone says it is gone, kept says it stands; breaks: one is said in the other's words, or twice", () => {
   expect(told(clash("gone", "Card"))).toEqual(["Ben deleted “Card”, which you changed."]);
   expect(told(clash("kept", "Card"))).toEqual([
@@ -158,5 +158,16 @@ it("PPL-TAKENWORDS: What another's change did to my own work is said as what is 
   expect(said(["k0"], [], { mate: null })).toEqual([
     "You deleted “k0” elsewhere, which you had changed here.",
     "Bring it back",
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/designs/people/clashLines.ts |     (clash) => (clash.kind === "both" && clash.after !== true) || clash.kind === "kept", →     (clash) => clash.kind === "both" || clash.kind === "kept",
+it("PPL-AFTERWORDS: What of mine Ben set otherwise after my change is said once, as his after mine, by the thing's name, never as at once nor offered as overruled; breaks: Ana reads that Ben changed her box as she did, and is offered hers back by the Mate's word", () => {
+  expect([
+    told({ ...clash("both", "Card"), after: true }),
+    told({ ...clash("both", "Card"), after: true }, { ...clash("both", "Hero"), after: true }),
+  ]).toEqual([
+    ["Ben changed the look of “Card” on Home after you did."],
+    ["Ben changed the look of “Card” on Home and the look of “Hero” on Home after you did."],
   ]);
 });

@@ -340,7 +340,19 @@ export function clashWords(
       `You ${did} ${thing}${other === null ? " elsewhere" : ` with ${other}`}, which you had changed here.`,
     );
   }
-  const placed = clashes.filter((clash) => clash.kind === "both" || clash.kind === "kept");
+  // What another person set otherwise after the person's own step on it: told to that person.
+  const after = clashes.filter(
+    (clash) => clash.kind === "both" && clash.after === true && clash.lost.some(self),
+  );
+  for (const file of new Set(after.map(fileOf))) {
+    const here = after.filter((clash) => fileOf(clash) === file);
+    news.push(
+      `${names(here.flatMap((clash) => clash.who))} changed ${thingsWords(here, nameOf)} after you did.`,
+    );
+  }
+  const placed = clashes.filter(
+    (clash) => (clash.kind === "both" && clash.after !== true) || clash.kind === "kept",
+  );
   for (const file of new Set(placed.map(fileOf))) {
     const here = placed.filter((clash) => fileOf(clash) === file);
     const { who: saved, lost: overruled } = here[0]!;

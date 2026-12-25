@@ -50,8 +50,8 @@ it("PPL-FILELINE: Who deleted what of mine is said once, in the Mate's words, wi
   ]);
 });
 
-// witness: apps/web/src/components/zerops/designs/people/fileLine.ts | (clash.kind === "gone" || clash.kind === "undone") && → (clash.kind === "gone" || clash.kind === "undone" || clash.kind === "since") &&
-it("PPL-FILELINESPLIT: Of a file's notes only what went of mine with another's deletion waits for the canvas's own line; an undo not taken beside it is said as it comes, and neither is lost; breaks: Ben's Not taken back vanishes behind the canvas's offer", () => {
+// witness: apps/web/src/components/zerops/designs/people/fileLine.ts | (clash.kind === "gone" || clash.kind === "undone" || clash.after === true) && → (clash.kind === "gone" || clash.kind === "undone" || clash.kind === "since") &&
+it("PPL-FILELINESPLIT: Of a file's notes only what went of mine with another's deletion, or was set otherwise after me, waits for what the canvas holds to bring it back; an undo not taken beside it is said as it comes, and neither is lost; breaks: Ben's Not taken back vanishes behind the canvas's offer", () => {
   const ben = { kind: "person", id: "ben" };
   const ana = { kind: "person", id: "ana" };
   const { went, rest } = wentApart(
@@ -60,11 +60,12 @@ it("PPL-FILELINESPLIT: Of a file's notes only what went of mine with another's d
       { kind: "since", lost: [ben] },
       { kind: "both", lost: [ben] },
       { kind: "gone", lost: [ana] },
+      { kind: "both", after: true as const, lost: [ben] },
     ],
     "ben",
   );
   expect([went.map(({ kind }) => kind), rest.map(({ kind }) => kind)]).toEqual([
-    ["gone"],
+    ["gone", "both"],
     ["since", "both", "gone"],
   ]);
 });

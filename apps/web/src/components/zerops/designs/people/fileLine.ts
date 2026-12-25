@@ -50,13 +50,14 @@ export function fileSaid({ mate, canvas, back }: FileHeard): ReadonlyArray<{
 }
 
 /**
- * A file's clashes split: what of the person's went with another's deletion (`gone`, `undone`),
- * which waits a moment for the canvas's own line, and the rest (both, kept, since, unplaced),
- * said as they come.
+ * A file's clashes split: what of the person's went with another's deletion (`gone`, `undone`)
+ * or was set otherwise after her (`after`), which waits a moment for what the canvas holds to
+ * bring it back, and the rest (both at once, kept, since, unplaced), said as they come.
  */
 export function wentApart<
   C extends {
     readonly kind: string;
+    readonly after?: true;
     readonly lost: ReadonlyArray<{ readonly kind: string; readonly id: string }>;
   },
 >(
@@ -65,7 +66,7 @@ export function wentApart<
 ): { readonly went: ReadonlyArray<C>; readonly rest: ReadonlyArray<C> } {
   const went = clashes.filter(
     (clash) =>
-      (clash.kind === "gone" || clash.kind === "undone") &&
+      (clash.kind === "gone" || clash.kind === "undone" || clash.after === true) &&
       clash.lost.some((one) => one.kind === "person" && one.id === person),
   );
   return { went, rest: clashes.filter((clash) => !went.includes(clash)) };

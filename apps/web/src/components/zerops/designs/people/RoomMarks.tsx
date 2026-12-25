@@ -1121,11 +1121,30 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
         const { went, rest } = wentApart(list, state.personId);
         for (const file of new Set(went.map((clash) => clash.file))) {
           const here = went.filter((clash) => clash.file === file);
-          const [line] = clashWords(here, state.screenName, state.personId, [], mates).news;
-          if (line === undefined) continue;
-          // Its press, where the canvas holds what went to bring back: worded as a deletion's.
+          const lines = clashWords(here, state.screenName, state.personId, [], mates).news;
+          if (lines.length === 0) continue;
+          const line = lines.join("\n");
+          // Its press, where the canvas holds what went to bring back, worded as what went.
           const { line: _line, ...words } = takenWords(
-            { file, met: [], deleted: here.map((clash) => clash.label), broughtBack: [] },
+            {
+              file,
+              met: here.flatMap(({ file: at, of, label, tag, id, kind }) =>
+                kind === "both"
+                  ? [
+                      {
+                        file: at,
+                        of,
+                        label,
+                        kind,
+                        ...(tag === undefined ? {} : { tag }),
+                        ...(id === undefined ? {} : { id }),
+                      },
+                    ]
+                  : [],
+              ),
+              deleted: here.flatMap((clash) => (clash.kind === "both" ? [] : [clash.label])),
+              broughtBack: [],
+            },
             state.screenName,
             names(here.flatMap((clash) => clash.who)),
           );
@@ -1174,28 +1193,28 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
         const text = store.getState().files.get(file)?.text;
         const stands =
           backable && (text === undefined ? change.theirs === "" : asideStands(change, text));
-        // What of theirs went is the Mate's to tell; the canvas keeps what brings it back.
-        if (deleted.length > 0)
-          backs.set(file, { ids: deleted.map(({ id }) => id), backable: stands, change });
-        if (met.length === 0 && broughtBack.length === 0) {
+        // What another set otherwise or deleted of theirs is the Mate's to tell; the canvas keeps
+        // what brings it back. It tells alone only a page taken away whole and a thing they
+        // deleted brought back.
+        const whole = met.filter((one) => one.of === "all");
+        const held = [
+          ...met.flatMap((one) => (one.id === undefined ? [] : [one.id])),
+          ...deleted.map(({ id }) => id),
+        ];
+        if (held.length > 0) backs.set(file, { ids: held, backable: stands, change });
+        if (whole.length === 0 && broughtBack.length === 0) {
           if (heard.has(file)) hear(file, {});
           continue;
         }
         const words = takenWords(
-          { file, met, deleted: [], broughtBack },
+          { file, met: whole, deleted: [], broughtBack },
           state.screenName,
           by,
           self,
         );
         hear(
           file,
-          {
-            canvas: {
-              line: words.line,
-              ids: met.flatMap((one) => (one.id === undefined ? [] : [one.id])),
-              backable: stands,
-            },
-          },
+          { canvas: { line: words.line, ids: [], backable: stands } },
           { offer: () => store.getState().offerBack({ ...words, change }) },
         );
       }
