@@ -57,7 +57,7 @@ export function requestedChangesPrompt(
 
 /**
  * A Merge pressed for the accepted version that still stands and refused by HQ, while the change
- * waits for its recheck: whose press it was ("you" for the reader), the repositories it already
+ * waits for its recheck or can merge again: whose press it was ("you" for the reader), the repositories it already
  * landed in (a merged repository stays merged, HQ's `repos[].mergedSha`) and HQ's reason.
  * Undefined once a later Merge or version replaced it, and where the standing says why it did not
  * merge itself.
@@ -78,7 +78,8 @@ export function missedMergeOf(
   },
 ) {
   const merge = change.merge;
-  if (side?.kind !== "rebuilding" && side?.kind !== "main-moved") return undefined;
+  if (side?.kind !== "rebuilding" && side?.kind !== "main-moved" && side?.kind !== "mergeable")
+    return undefined;
   if (merge?.state !== "refused" || merge.version !== change.acceptedVersion?.number)
     return undefined;
   const who = merge.by === reader.userId ? "you" : reader.person(merge.by);

@@ -2,10 +2,14 @@ import { listWords } from "@t3tools/shared/listWords";
 import type { HqMergeRefusal } from "@t3tools/shared/hqChanges";
 
 import { changeReference } from "./baseNote.ts";
+import { knownRefusalWords } from "./hq/refusals.ts";
 
 type TitleOf = (number: number) => string | undefined;
 
-/** HQ's merge reasons (its protocol, Merge), each said once. */
+/**
+ * HQ's merge reasons (its protocol, Merge) this table words of the change as it stands; every other
+ * one is said as the press's own refusal says it (`hq/refusals.ts`).
+ */
 const reasonWords: Readonly<Record<string, (changes: string, many: boolean) => string>> = {
   change_not_open: () => "The change is no longer open.",
   // Recorded on an attempt, it is a race: other work reached `main` between its claim and its merge.
@@ -44,6 +48,14 @@ const accessWords: Readonly<Record<string, string>> = {
   needs_owner_seal: "Your organization's GitHub app waits for an owner to confirm it.",
   ambiguous: "Several of your organization's GitHub apps reach the repository.",
   app_gone: "The GitHub app the repository was connected through is gone.",
+};
+
+/** One HQ merge reason in words: this table's, else those a refused press says it with. */
+const wordsOf = (reason: string): ((changes: string, many: boolean) => string) | undefined => {
+  const said = own(reasonWords, reason);
+  if (said !== undefined) return said;
+  const refused = knownRefusalWords({ code: "conflict", reason });
+  return refused === undefined ? undefined : () => refused;
 };
 
 const own = <T>(table: Readonly<Record<string, T>>, key: string): T | undefined =>
@@ -96,7 +108,7 @@ export function mergeRefusalWords(
     ? () => "The merge never reached GitHub."
     : refusal === undefined
       ? undefined
-      : own(reasonWords, refusal.reason);
+      : wordsOf(refusal.reason);
   if (refusal === undefined || words === undefined) return undefined;
   const numbers = refusal.changes ?? [];
   const changes = listWords(numbers.map((number) => changeReference(number, titleOf)));
@@ -108,7 +120,7 @@ export function mergeRefusalWords(
 
 /** One HQ merge reason in plain words; undefined for a reason this client does not know. */
 export const mergeReasonWords = (reason: string): string | undefined =>
-  own(reasonWords, reason)?.("another change", false);
+  wordsOf(reason)?.("another change", false);
 
 /**
  * Where a Merge across several repositories stopped (HQ's protocol, Merge): the repository that

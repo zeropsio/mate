@@ -256,3 +256,32 @@ it("ZV-MERGE-MISSED: A Merge the reader pressed that HQ refused for the version 
   expect(missed?.pressed).toBe("The Merge you pressed did not happen.");
   expect(missedMergeOf(refused(acceptedVersion.number + 1), side, presser)).toBeUndefined();
 });
+
+// witness: packages/client-runtime/src/zerops/githubWait.ts | side?.kind !== "main-moved" && side?.kind !== "mergeable" → side?.kind !== "main-moved"
+it("ZV-MERGE-STOPPED: A Merge HQ refused while the change can merge again is said with its reason, one only a press's own refusal words too; breaks: after a Merge that waited ten minutes the page offers Merge again with no word of what became of the first", () => {
+  const { acceptedVersion } = taskStandingLiterals.mergeableMerger;
+  const missedFor = (reason: string) =>
+    missedMergeOf(
+      {
+        acceptedVersion,
+        merge: {
+          id: "merge-1",
+          version: acceptedVersion.number,
+          by: "ada",
+          state: "refused",
+          reason,
+          repos: [],
+        },
+      },
+      { kind: "mergeable" },
+      { ...reader, userId: "ada" },
+    );
+  const pressed = "The Merge you pressed did not happen.";
+  expect(missedFor("recipe_validation_unavailable")).toEqual({
+    pressed,
+    why: "The recipe could not be validated right now. Try again.",
+  });
+  expect(missedFor("recipe_validation_invalid")?.why).toBeDefined();
+  expect(missedFor("repo_unavailable")?.why).toBeDefined();
+  expect(missedFor("a_newer_reason")?.pressed).toBe(pressed);
+});

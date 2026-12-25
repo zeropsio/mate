@@ -369,7 +369,7 @@ export function changeSheetVerdict(
       };
     });
   const notice = changeNoticeWords(look.row?.notice, mateName);
-  // A pressed Merge HQ refused while the change waits for its recheck: said, with HQ's reason.
+  // A pressed Merge HQ refused, on a change that waits for its recheck or can merge again: said, with HQ's reason.
   const missed = missedMergeOf(change, changeSide, reader);
   const missedNotes =
     missed === undefined ? [] : [[missed.pressed, missed.why].filter(Boolean).join(" ")];
