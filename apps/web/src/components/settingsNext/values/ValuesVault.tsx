@@ -119,7 +119,9 @@ function ValueSummary({
   return (
     <span className="flex min-w-0 items-center gap-2">
       {(value.readers.length > 0 || scope.kind === "mate") && (
-        <Text truncate variant="meta">
+        // Beside a name a phone has no room for it: the opened row says it whole. The read-only list,
+        // whose rows do not open, is no container and keeps it.
+        <Text className="@max-md:hidden" truncate variant="meta">
           {usedByWords(value, scope, mateName)}
         </Text>
       )}

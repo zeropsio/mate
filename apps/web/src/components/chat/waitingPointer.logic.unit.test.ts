@@ -81,12 +81,17 @@ it("CS-POINTERLISTS: The pointer lists only the vault values this conversation s
 // witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | (word) => word.toLowerCase() → (word) => word
 it("CS-ASKTITLE: A value asked for by a phrase of its own reads as one sentence, and a name keeps its capitals; breaks: a card says Add Your shop's Gmail address", () => {
   expect(
-    ["Your shop's Gmail address", "The API key", "Gmail app password", "STRIPE_KEY"].map(
-      vaultAskTitle,
-    ),
+    [
+      "Your shop's Gmail address",
+      "The API key",
+      "Who to call when a reminder fails",
+      "Gmail app password",
+      "STRIPE_KEY",
+    ].map(vaultAskTitle),
   ).toEqual([
     "Add your shop's Gmail address",
     "Add the API key",
+    "Add who to call when a reminder fails",
     "Add Gmail app password",
     "Add STRIPE_KEY",
   ]);

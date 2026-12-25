@@ -258,7 +258,7 @@ export function vaultAskName(ask: Pick<VaultAsk, "environment" | "key" | "label"
 
 /** What asks for the value, by its name: an agent's "Your shop's address" goes on in lower case. */
 export function vaultAskTitle(name: string): string {
-  return `Add ${name.replace(/^(?:Your|The|An?) /, (word) => word.toLowerCase())}`;
+  return `Add ${name.replace(/^(?:Your|Our|My|The|An?|Who|What|Where|When|Which|How|Why) /, (word) => word.toLowerCase())}`;
 }
 
 /** The one warning that matters: a Zerops sign-in is never the Mate's to have. */
