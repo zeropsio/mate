@@ -398,29 +398,67 @@ export interface CameStep {
   readonly known?: true;
 }
 
-/** The last step on each thing of a design: by file, element id and what of it (`aspectOf`). */
-export type LastSteps = Map<string, Map<string, Map<string, Array<LastStep>>>>;
+/** A design's steps as this Mate heard them, by file: what `changedAfter` keeps between two looks. */
+export type LastSteps = Map<string, FileHeard>;
 
-/**
- * A recent step on a thing. A thing keeps its steps of the last `AFTER_MS`, oldest first: the
- * last is the one told, and an undo of it leaves the one before it last again.
- */
-interface LastStep {
+/** One op of a step on one thing, at its place in the order. */
+interface Heard {
+  readonly came: CameStep;
   readonly mine: Mine;
   readonly op: Op;
-  readonly at: number;
-  /** The undo step (`seat:clock`) that took it back; its redo (an undo of that) gives it back. */
-  undone?: string;
+  /** Its place among its step's ops. */
+  readonly place: number;
+  /**
+   * What it does to the thing: what of it it sets (`aspectOf`, `made` its making), `gone` it
+   * deletes it, `back` it comes back inside a restored piece, `drop` its page goes.
+   */
+  readonly does: string;
 }
 
-/** A thing's last step that stands: not taken back. */
-const standing = (steps: ReadonlyArray<LastStep>) =>
-  steps.findLast((was) => was.undone === undefined);
+/** A thing's ops in the order, and what stood on it after the last of them. */
+interface Thing {
+  readonly heard: Array<Heard>;
+  /** The last op standing on each aspect since it was made or came back. */
+  readonly last: Map<string, Heard>;
+  /** The deletion that took it, while nothing brought it back. */
+  gone: Heard | null;
+  /**
+   * By person, the newest of what she is to be told of it, and what makes it one loss: her op
+   * (`stepFileKey`, place), and the step that changed or deleted it, to her. Either told is told.
+   */
+  readonly notes: Map<
+    string,
+    { readonly lost: LostHere; readonly once: readonly [string, string] }
+  >;
+  /** What of it was told already (each `once`). */
+  readonly told: Set<string>;
+  /** The latest arrival among its ops. */
+  newest: number;
+}
 
-/** Takes off the front of a thing's steps what is older than its while, at `now`. */
-const keepRecent = (steps: Array<LastStep>, now: number) => {
-  while (steps.length > 0 && now - steps[0]!.at > AFTER_MS) steps.shift();
-};
+/** A file's steps as heard: by thing, the drops of the page, and what each undo names. */
+interface FileHeard {
+  readonly things: Map<string, Thing>;
+  /** The page's drops, in the order. */
+  readonly drops: Array<Heard>;
+  /** By step (`seat:clock`): when it came, the things its ops touch, the steps its undos name. */
+  readonly steps: Map<
+    string,
+    {
+      readonly at: number;
+      readonly things: Set<string>;
+      readonly names: Set<string>;
+      drops: boolean;
+    }
+  >;
+  /** By step (`seat:clock`): the undo ops naming it, and the places of its ops each keeps. */
+  readonly undos: Map<
+    string,
+    Array<{ readonly by: string; readonly place: number; readonly keep: ReadonlySet<number> }>
+  >;
+  /** The arrival at which the old was last let go. */
+  swept: number;
+}
 
 /** What of an element an op sets: a property, its words, its place, its making; null for none. */
 const aspectOf = (op: Op): string | null => {
@@ -444,14 +482,136 @@ const aspectOf = (op: Op): string | null => {
   }
 };
 
+/** Two ops in the order: by clock, seat and place in the step. */
+const inOrder = (one: Heard, other: Heard) =>
+  one.mine.step.clock - other.mine.step.clock ||
+  one.mine.step.seat.localeCompare(other.mine.step.seat) ||
+  one.place - other.place;
+
+const stepKey = (step: { readonly seat: string; readonly clock: number }) =>
+  `${step.seat}:${String(step.clock)}`;
+
 /**
- * What of a person's somebody else changed or deleted after her (law 2): the steps new here, in
- * their order, each against the last step on every thing it touches, kept in `last` and changed
- * here; each thing a person stepped on lately (`AFTER_MS`) that another person's step, or another
- * Mate's agent's, sets otherwise or deletes after hers, once, the newest. Never her own steps from
- * another tab or Mate, never this Mate's own agent's (who asked it is not known here), never what she only copied from (no step of hers is on it), never what her
- * own undo took back (her redo gives it back); a page taken away whole is the canvas's to tell; a
- * step taken before this Mate started (`known`) is put in order only.
+ * Whether the op at `place` of the step `key` is taken back: an undo that is not taken back
+ * itself names the step and does not keep the op. Wherever that undo stands in the order, as the
+ * fold has it.
+ */
+const takenBack = (file: FileHeard, key: string, place: number): boolean => {
+  const undos = file.undos.get(key);
+  return (
+    undos !== undefined &&
+    undos.some((undo) => !undo.keep.has(place) && !takenBack(file, undo.by, undo.place))
+  );
+};
+
+/** Puts `one` in the order of `into`, from the end, where what comes late mostly belongs. */
+const putInOrder = (into: Array<Heard>, one: Heard) => {
+  let at = into.length;
+  while (at > 0 && inOrder(into[at - 1]!, one) > 0) at -= 1;
+  into.splice(at, 0, one);
+};
+
+/**
+ * Her op `was` on a thing, and `doer`, another's op that changed it later in the order
+ * (`both`) or the deletion that took it, before or after hers (`gone`): whether she is told.
+ */
+const tells = (doer: Heard, was: Heard, after: "both" | "gone", mate: string): boolean => {
+  const { by: who, at, known } = doer.came;
+  const { step } = doer.mine;
+  const hers = was.mine.by;
+  // Another Mate's agent (a step of its own seat) is nobody she talks to: never her own, unless
+  // at the Mate she did it at.
+  const agent =
+    who === undefined
+      ? step.seat.includes(".")
+        ? null
+        : step.seat
+      : who.kind === "mate"
+        ? who.id
+        : null;
+  return !(
+    known === true ||
+    hers?.kind !== "person" ||
+    (who?.kind === "person"
+      ? who.id === hers.id
+      : agent === null || agent === mate || agent === hers.mate) ||
+    at - was.came.at > AFTER_MS ||
+    // A value set at the same clock is no change after hers.
+    (after === "both" && step.clock <= was.mine.step.clock)
+  );
+};
+
+/** One op played on what stood on its thing: what it sets stands, and whom it tells. */
+const play = (thing: Thing, one: Heard, mate: string) => {
+  const note = (doer: Heard, was: Heard, after: "both" | "gone") => {
+    const hers = was.mine.by;
+    if (!tells(doer, was, after, mate) || hers?.kind !== "person") return;
+    thing.notes.set(hers.id, {
+      lost: {
+        mine: was.mine,
+        op: was.op,
+        by: { seat: doer.mine.step.seat, clock: doer.mine.step.clock },
+        after,
+      },
+      once: [
+        `${stepFileKey(was.mine.step)}\n${String(was.place)}\n${after}`,
+        `${hers.id}\n${stepKey(doer.mine.step)}\n${after}`,
+      ],
+    });
+  };
+  switch (one.does) {
+    case "drop":
+      thing.last.clear();
+      thing.gone = null;
+      return;
+    case "gone":
+      if (thing.gone !== null) return;
+      for (const was of thing.last.values()) note(one, was, "gone");
+      thing.last.clear();
+      thing.gone = one;
+      return;
+    case "back":
+      thing.gone = null;
+      return;
+    case "made":
+      thing.gone = null;
+      thing.last.set(one.does, one);
+      return;
+  }
+  // A deletion stands against any change, whichever came first: what comes after it is gone too.
+  if (thing.gone !== null) {
+    note(thing.gone, one, "gone");
+    return;
+  }
+  const was = thing.last.get(one.does);
+  if (was !== undefined) note(one, was, "both");
+  thing.last.set(one.does, one);
+};
+
+/** A thing played again from its first op heard: what is taken back plays no part. */
+const replay = (file: FileHeard, thing: Thing, mate: string) => {
+  thing.last.clear();
+  thing.gone = null;
+  thing.notes.clear();
+  const all =
+    file.drops.length === 0 ? thing.heard : [...thing.heard, ...file.drops].toSorted(inOrder);
+  for (const one of all)
+    if (!takenBack(file, stepKey(one.mine.step), one.place)) play(thing, one, mate);
+};
+
+/**
+ * What of a person's somebody else changed or deleted after her (law 2), of the steps new here;
+ * `last` keeps what was heard. What she is told is the steps' as a set, whatever order they come
+ * in: each thing's ops are played in the order, without what an undo took back (wherever that
+ * undo stands, as the fold has it), against what stood before: another person's step, or
+ * another Mate's agent's, that sets what was hers otherwise, or deletes it before or after her
+ * step on it, tells her once, the newest of it. Only the things the new steps touch are played:
+ * one that comes later than all on its thing is played on what stood, one that comes earlier or
+ * takes something back plays its things again from the start. Never her own steps from another
+ * tab or Mate, never this Mate's own agent's (who asked it is not known here), never what she only
+ * copied from (no step of hers is on it), never what her own undo took back (her redo gives it
+ * back), never what is older than its while (`AFTER_MS`); a page taken away whole is the
+ * canvas's to tell; a step taken before this Mate started (`known`) is put in order only.
  */
 export const changedAfter = (
   last: LastSteps,
@@ -459,91 +619,148 @@ export const changedAfter = (
   /** This Mate's id: its own agent's steps are silent, the person who asked is not known here. */
   mate: string,
 ): ReadonlyArray<LostHere> => {
-  const told = new Map<string, LostHere>();
+  /** By file, the things to play again and the things whose notes may be new. */
+  const again = new Map<FileHeard, Set<string> | "all">();
+  const seen = new Map<FileHeard, Set<string>>();
+  const playAgain = (file: FileHeard, id: string | "all") => {
+    const was = again.get(file);
+    if (was === "all") return;
+    if (id === "all") again.set(file, "all");
+    else if (was === undefined) again.set(file, new Set([id]));
+    else was.add(id);
+  };
+  /** The things the steps `key` names touch, through undos of undos. */
+  const touchedBy = (file: FileHeard, key: string, into: Set<string>) => {
+    const step = file.steps.get(key);
+    if (step === undefined) return;
+    if (step.drops) playAgain(file, "all");
+    for (const id of step.things) into.add(id);
+    for (const named of step.names) touchedBy(file, named, into);
+  };
+  let now = -Infinity;
   const order = (one: CameStep, other: CameStep) =>
     one.step.clock - other.step.clock || one.step.seat.localeCompare(other.step.seat);
   for (const one of came.toSorted(order)) {
-    const { step, by: who, at } = one;
-    const things = last.get(step.file) ?? new Map<string, Map<string, Array<LastStep>>>();
-    last.set(step.file, things);
-    const mine: Mine = { step, ...(who === undefined ? {} : { by: who }) };
-    /** Her step on it, told to her where this one is another person's, later and soon after. */
-    const tell = (was: LastStep, after: "both" | "gone", id: string) => {
-      const hers = was.mine.by;
-      // Another Mate's agent (a step of its own seat) is nobody she talks to: never her own,
-      // unless at the Mate she did it at.
-      const agent =
-        who === undefined
-          ? step.seat.includes(".")
-            ? null
-            : step.seat
-          : who.kind === "mate"
-            ? who.id
-            : null;
-      if (
-        one.known === true ||
-        hers?.kind !== "person" ||
-        (who?.kind === "person"
-          ? who.id === hers.id
-          : agent === null || agent === mate || agent === hers.mate) ||
-        at - was.at > AFTER_MS ||
-        // A value set earlier in the order stands under hers; a deletion takes it whenever it comes.
-        (after === "both" && step.clock <= was.mine.step.clock)
-      )
-        return;
-      told.set(`${step.file}\n${id}\n${hers.id}`, {
-        mine: was.mine,
-        op: was.op,
-        by: { seat: step.seat, clock: step.clock },
-        after,
-      });
+    const { step } = one;
+    now = Math.max(now, one.at);
+    const file: FileHeard = last.get(step.file) ?? {
+      things: new Map(),
+      drops: [],
+      steps: new Map(),
+      undos: new Map(),
+      swept: one.at,
     };
-    for (const op of one.step.ops) {
-      if (op.op === "drop") {
-        last.delete(step.file);
-        continue;
-      }
-      // A step taken back leaves the one before it the last on it again (her own earlier words
-      // stand hers when she takes back her later typing); its redo gives it back.
+    last.set(step.file, file);
+    const key = stepKey(step);
+    if (file.steps.has(key)) continue;
+    const ofStep = {
+      at: one.at,
+      things: new Set<string>(),
+      names: new Set<string>(),
+      drops: false,
+    };
+    file.steps.set(key, ofStep);
+    const mine: Mine = { step, ...(one.by === undefined ? {} : { by: one.by }) };
+    const touched = seen.get(file) ?? new Set<string>();
+    seen.set(file, touched);
+    step.ops.forEach((op, place) => {
       if (op.op === "undo") {
-        const undone = `${op.of.seat}:${String(op.of.clock)}`;
-        const key = `${step.seat}:${String(step.clock)}`;
-        for (const on of things.values())
-          for (const [aspect, steps] of on) {
-            for (const was of steps)
-              if (was.mine.step.seat === op.of.seat && was.mine.step.clock === op.of.clock)
-                was.undone = key;
-              else if (was.undone === undone) delete was.undone;
-            keepRecent(steps, at);
-            if (steps.length === 0) on.delete(aspect);
-          }
-        continue;
-      }
-      if (op.op === "delete") {
-        for (const id of [op.id, ...op.ids]) {
-          for (const steps of things.get(id)?.values() ?? []) {
-            keepRecent(steps, at);
-            const was = standing(steps);
-            if (was !== undefined) tell(was, "gone", id);
-          }
-          things.delete(id);
+        const named = stepKey(op.of);
+        ofStep.names.add(named);
+        const undos = file.undos.get(named) ?? [];
+        file.undos.set(named, undos);
+        undos.push({ by: key, place, keep: new Set(op.keep ?? []) });
+        const things = new Set<string>();
+        touchedBy(file, named, things);
+        for (const id of things) {
+          playAgain(file, id);
+          touched.add(id);
         }
-        continue;
+        return;
+      }
+      if (op.op === "drop") {
+        ofStep.drops = true;
+        putInOrder(file.drops, { came: one, mine, op, place, does: "drop" });
+        playAgain(file, "all");
+        return;
       }
       const aspect = aspectOf(op);
-      if (aspect === null || !("id" in op)) continue;
-      const on = things.get(op.id) ?? new Map<string, Array<LastStep>>();
-      things.set(op.id, on);
-      const steps = on.get(aspect) ?? [];
-      on.set(aspect, steps);
-      keepRecent(steps, at);
-      const was = standing(steps);
-      if (was !== undefined && aspect !== "made") tell(was, "both", op.id);
-      // A step that comes late but stands earlier in the order is not the last on it.
-      if (was === undefined || step.clock > was.mine.step.clock) steps.push({ mine, op, at });
+      const ons: ReadonlyArray<readonly [string, string]> =
+        op.op === "delete"
+          ? [...new Set([op.id, ...op.ids])].map((id) => [id, "gone"] as const)
+          : op.op === "restore"
+            ? [
+                [op.id, "made"] as const,
+                ...op.ids.filter((id) => id !== op.id).map((id) => [id, "back"] as const),
+              ]
+            : aspect !== null && "id" in op
+              ? [[op.id, aspect] as const]
+              : [];
+      for (const [id, does] of ons) {
+        ofStep.things.add(id);
+        touched.add(id);
+        const thing: Thing = file.things.get(id) ?? {
+          heard: [],
+          last: new Map(),
+          gone: null,
+          notes: new Map(),
+          told: new Set(),
+          newest: one.at,
+        };
+        file.things.set(id, thing);
+        thing.newest = Math.max(thing.newest, one.at);
+        const heard: Heard = { came: one, mine, op, place, does };
+        const end = thing.heard.at(-1);
+        const dropped = file.drops.at(-1);
+        // Later than all on it: played on what stood. Else it is played again from the start.
+        if (
+          (end === undefined || inOrder(end, heard) < 0) &&
+          (dropped === undefined || inOrder(dropped, heard) < 0) &&
+          again.get(file) !== "all" &&
+          !(again.get(file) as Set<string> | undefined)?.has(id)
+        ) {
+          thing.heard.push(heard);
+          if (!takenBack(file, key, place)) play(thing, heard, mate);
+        } else {
+          putInOrder(thing.heard, heard);
+          playAgain(file, id);
+        }
+      }
+    });
+  }
+  for (const [file, ids] of again) {
+    const things = ids === "all" ? [...file.things.keys()] : ids;
+    for (const id of things) {
+      const thing = file.things.get(id);
+      if (thing === undefined) continue;
+      replay(file, thing, mate);
+      seen.get(file)?.add(id);
     }
   }
-  return [...told.values()];
+  const told: Array<LostHere> = [];
+  for (const [file, ids] of seen)
+    for (const id of ids) {
+      const thing = file.things.get(id);
+      if (thing === undefined) continue;
+      for (const { lost, once } of thing.notes.values()) {
+        if (once.some((key) => thing.told.has(key))) continue;
+        for (const key of once) thing.told.add(key);
+        told.push(lost);
+      }
+    }
+  // What is older than its while tells nobody any more: its thing is let go, a minute at a time.
+  for (const file of last.values()) {
+    if (now - file.swept < AFTER_MS / 10) continue;
+    file.swept = now;
+    for (const [id, thing] of file.things)
+      if (now - thing.newest > AFTER_MS) file.things.delete(id);
+    for (const [key, step] of file.steps) if (now - step.at > AFTER_MS) file.steps.delete(key);
+    for (const [key, undos] of file.undos)
+      if (!file.steps.has(key) && undos.every(({ by }) => !file.steps.has(by)))
+        file.undos.delete(key);
+    while (file.drops.length > 0 && now - file.drops[0]!.came.at > AFTER_MS) file.drops.shift();
+  }
+  return told;
 };
 
 /** What a thing is called, as Layers says it, and its tag. */

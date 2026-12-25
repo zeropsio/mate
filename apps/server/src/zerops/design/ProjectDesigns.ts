@@ -1736,8 +1736,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         mine.step.ops.forEach((op, at) => {
           if (op.op === "undo") told.add(keyOf(mine, at));
         });
-      const fresh = all.filter(({ mine, op }) => {
-        const key = keyOf(mine, mine.step.ops.indexOf(op));
+      // A change told is one loss, a deletion of it later another: told once each, however found.
+      const fresh = all.filter(({ mine, op, after }) => {
+        const key = `${keyOf(mine, mine.step.ops.indexOf(op))}${after === "both" ? "\nboth" : ""}`;
         if (told.has(key)) return false;
         told.add(key);
         return true;

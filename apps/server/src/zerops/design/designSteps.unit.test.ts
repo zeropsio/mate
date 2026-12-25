@@ -5,6 +5,7 @@ import { applyOps, fileNow, fileOps, idsOf, type OpStep } from "@t3tools/shared/
 import { heardSteps } from "./designLive.ts";
 import { readSave, saveMessage } from "./designSave.ts";
 import {
+  type CameStep,
   changedAfter,
   fewestChanges,
   idsAfter,
@@ -368,7 +369,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.deepStrictEqual(told(lost), ["unplaced", [], [ana], true]);
     assert.deepStrictEqual(told(lost, true), ["since", [], [ana], true]);
   });
-  // witness: apps/server/src/zerops/design/designSteps.ts |           ? who.id === hers.id →           ? false
+  // witness: apps/server/src/zerops/design/designSteps.ts |       ? who.id === hers.id →       ? false
   it("DG-CHANGEDAFTER: What of Ana's another person changes or deletes after her, saved or not, is told to her once a thing, by the step that did it; never her own from another tab or Mate, her own Mate's agent's, a thing she only copied from; another Mate's agent is told by that Mate, what her own undo took back, what is older than its while, or what stood before a start; breaks: Ana's saved box deleted by Ben is told to nobody, or Ana is told Ben changed what her other tab did", () => {
     const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
     const ben = { kind: "person" as const, id: "u-ben", name: "Ben", mate: "mira" };
@@ -473,6 +474,114 @@ describe("a design's steps and saves, as ops on element ids", () => {
         [],
         0,
       ],
+    );
+  });
+  /** Ben at Mira and Ana at Juno, each step heard alone, in the order given. */
+  const heardAlone = (steps: ReadonlyArray<CameStep>, mate: string) => {
+    const last = new Map();
+    return steps.map((one) =>
+      changedAfter(last, [one], mate).map((told) => [told.after, told.by?.seat] as const),
+    );
+  };
+  const benAt = { kind: "person" as const, id: "u-ben", name: "Ben", mate: "mira" };
+  const anaAt = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
+  const heardStep = (
+    seat: string,
+    clock: number,
+    ops: OpStep["ops"],
+    by: DesignBy,
+    at = 0,
+  ): CameStep => ({ step: { seat, clock, file: HOME, ops }, by, at });
+  const deleted = (id: string) => ({
+    op: "delete" as const,
+    id,
+    was: "",
+    ids: [],
+    parent: "body",
+    after: null,
+  });
+  const undoOf = (seat: string, clock: number) => ({ op: "undo" as const, of: { seat, clock } });
+  const words = (id: string, to: string) => ({ op: "text" as const, id, to, from: "" });
+  // witness: apps/server/src/zerops/design/designSteps.ts |     if (!takenBack(file, stepKey(one.mine.step), one.place)) play(thing, one, mate); →     if (one.does === "gone" || !takenBack(file, stepKey(one.mine.step), one.place)) play(thing, one, mate);
+  it("DG-DELETEUNDONE: A deletion its maker took back leaves what stood before it: Ben's pasted heading, deleted with others and taken back at once, is still his, so Ana's deletion of it 22 s later is told to him; breaks: the undone deletion erases that Ben made it and nobody is told", () => {
+    const heading = "s:mira.b:1:0";
+    assert.deepStrictEqual(
+      heardAlone(
+        [
+          heardStep(
+            "mira.b",
+            1,
+            [{ op: "insert", id: heading, html: "<h1>Hi</h1>", parent: "body", after: null }],
+            benAt,
+          ),
+          heardStep("mira.b", 2, [deleted(heading), deleted("c:1:4"), deleted("c:1:5")], benAt),
+          heardStep("mira.b", 3, [undoOf("mira.b", 2)], benAt),
+          heardStep("juno.a", 4, [deleted(heading)], anaAt, 22_000),
+        ],
+        "mira",
+      ),
+      [[], [], [], [["gone", "juno.a"]]],
+    );
+  });
+  // witness: apps/server/src/zerops/design/designSteps.ts |         `${stepFileKey(was.mine.step)}\n${String(was.place)}\n${after}`, →         `${stepFileKey(was.mine.step)}\n${String(was.place)}`,
+  it("DG-LATEUNDO: An undo heard after a deletion it comes before in the order counts before it: Ben's words, set back by Ana's other tab and taken back, then her deletion of the box, tell Ben of the deletion when the undo comes late, after he was told of the setback; breaks: the late undo finds nothing, or the setback told keeps the deletion untold", () => {
+    const box = "c:1:2";
+    const ana2 = { ...anaAt };
+    const last = new Map();
+    const told = (steps: ReadonlyArray<CameStep>) =>
+      changedAfter(last, steps, "mira").map((one) => [one.after, one.by?.seat]);
+    assert.deepStrictEqual(
+      [
+        told([
+          heardStep("mira.b", 239, [words(box, "w372")], benAt, 1),
+          heardStep("juno.c", 250, [words(box, "w346")], ana2, 2),
+          heardStep("juno.a", 271, [deleted(box)], anaAt, 3),
+        ]),
+        // Juno started again: its undo comes 0.3 s after the deletion.
+        told([heardStep("juno.c", 255, [undoOf("juno.c", 250)], ana2, 4)]),
+      ],
+      [[["both", "juno.c"]], [["gone", "juno.a"]]],
+    );
+  });
+  // witness: apps/server/src/zerops/design/designSteps.ts |           (end === undefined || inOrder(end, heard) < 0) && →           true &&
+  it("DG-ANYORDER: What a set of steps tells is the set's, in whatever order its steps are heard: every note the whole set gives (a change after hers, a deletion of her thing after her change or before it in the order) is told in every order, one step a hearing, and nothing twice; breaks: a step heard after a later one is played on what that one left, and a note goes untold in some orders", () => {
+    const box = "c:1:2";
+    const card = "c:1:3";
+    const title = "c:1:4";
+    const set = [
+      heardStep("mira.b", 1, [words(box, "w1")], benAt),
+      heardStep("juno.a", 4, [deleted(box)], anaAt),
+      // Ben deletes the card before Ana's change of it in the order: hers goes with it.
+      heardStep("mira.b", 5, [deleted(card)], benAt),
+      heardStep("juno.a", 6, [words(card, "w6")], anaAt),
+      heardStep("juno.a", 7, [words(title, "w7")], anaAt),
+      heardStep("mira.b", 8, [words(title, "w8")], benAt),
+    ];
+    const orders = (rest: ReadonlyArray<CameStep>): ReadonlyArray<ReadonlyArray<CameStep>> =>
+      rest.length === 0
+        ? [[]]
+        : rest.flatMap((one, at) => orders(rest.toSpliced(at, 1)).map((order) => [one, ...order]));
+    const notes = [
+      `${box} to u-ben gone by juno.a:4`,
+      `${card} to u-ana gone by mira.b:5`,
+      `${title} to u-ana both by mira.b:8`,
+    ];
+    const told = (order: ReadonlyArray<CameStep>) => {
+      const last = new Map();
+      const all = order
+        .flatMap((one) => changedAfter(last, [one], "juno"))
+        .map(
+          (one) =>
+            `${"id" in one.op ? one.op.id : ""} to ${one.mine.by?.id} ${one.after} by ${one.by?.seat}:${one.by?.clock}`,
+        );
+      return [
+        ...notes.filter((note) => all.includes(note)),
+        `${all.length - new Set(all).size} twice`,
+      ];
+    };
+    assert.deepStrictEqual(
+      [...new Set(orders(set).map((order) => told(order).join(", ")))],
+      [[...notes, "0 twice"].join(", ")],
     );
   });
   // witness: apps/server/src/zerops/design/designSteps.ts |         by === undefined ? undefined : (handOf(by) ?? (by.seat === mate.id ? mate : undefined)); →         by === undefined ? undefined : handOf(by);
