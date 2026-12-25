@@ -73,6 +73,7 @@ import { FONT_FILE } from "@t3tools/shared/design/fonts";
 
 import { signFolderAddress } from "../../assets/AssetAccess.ts";
 import { readFontFile } from "./designFonts.ts";
+import type { NamedFiles } from "./designRecord.ts";
 import { seatTail } from "./designSteps.ts";
 import {
   findOpenFonts,
@@ -1886,7 +1887,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
             : Effect.andThen(
                 Effect.forEach(
                   one.names,
-                  (name) => project.designs.drawingIn(name, one.conversation, one.wrote),
+                  ({ name }) => project.designs.drawingIn(name, one.conversation, one.wrote),
                   { discard: true },
                 ),
                 one.call === undefined
@@ -2239,17 +2240,46 @@ const PROJECT_STATE = "project-designs";
 /** How much of a call is searched for a design's folder: a path stands near its start. */
 const CALL_TEXT = 20_000;
 const CALL_DEPTH = 5;
-const NAMED = new RegExp(`${PROJECT_HOME}/${DESIGNS_FOLDER}/([^/\\s"'\\\\]+)/`, "gu");
+const NAMED = new RegExp(
+  `${PROJECT_HOME}/${DESIGNS_FOLDER}/([^/\\s"'\\\\]+)/([^\\s"'\\\\\`<>|;&()]*)`,
+  "gu",
+);
 
-/** The project's designs a tool call names in what it was given or answered, whoever's tool it is. */
-const designsNamed = (value: unknown, depth = 0, found = new Set<string>()): Set<string> => {
+/** A path in a design as a call wrote it, without what follows it in a message (a line, a stop). */
+const pathIn = (rest: string) =>
+  rest
+    .replace(/[.,:]+$/u, "")
+    .replace(/(?::\d+)+$/u, "")
+    .replace(/[.,:]+$/u, "");
+
+/** The project's designs, with the paths of each, a tool call names somewhere in `value`. */
+const designsNamed = (
+  value: unknown,
+  depth = 0,
+  found = new Map<string, { files: Set<string>; any: boolean }>(),
+): Map<string, { files: Set<string>; any: boolean }> => {
   if (typeof value === "string") {
-    for (const match of value.slice(0, CALL_TEXT).matchAll(NAMED)) found.add(match[1]!);
+    for (const match of value.slice(0, CALL_TEXT).matchAll(NAMED)) {
+      const named = found.get(match[1]!) ?? { files: new Set<string>(), any: false };
+      const path = pathIn(match[2]!);
+      if (path === "" || path.endsWith("/") || /[*?[{]/u.test(path)) named.any = true;
+      else named.files.add(path);
+      found.set(match[1]!, named);
+    }
   } else if (typeof value === "object" && value !== null && depth < CALL_DEPTH) {
     for (const inner of Object.values(value)) designsNamed(inner, depth + 1, found);
   }
   return found;
 };
+
+/**
+ * The project's designs a tool call names in what it was given or answered, whoever's tool it is,
+ * each with the paths of it named, or `any` where it named the design, a folder or a glob in it.
+ */
+export const designsNamedIn = (
+  value: unknown,
+): ReadonlyArray<{ readonly name: string } & NamedFiles> =>
+  [...designsNamed(value)].map(([name, { files, any }]) => ({ name, files: [...files], any }));
 
 /**
  * A start or an end of a conversation's agent's call (`call`: the thread's item; absent where the
@@ -2267,7 +2297,8 @@ export type AgentCall =
       readonly _tag: "ended";
       readonly conversation: string;
       readonly call: string | undefined;
-      readonly names: ReadonlyArray<string>;
+      /** The designs, with the paths of each it named (`any`: the design, a folder or a glob). */
+      readonly names: ReadonlyArray<{ readonly name: string } & NamedFiles>;
       readonly wrote: boolean;
     }
   | { readonly _tag: "turned"; readonly conversation: string };
@@ -2303,7 +2334,7 @@ const agentCall =
         _tag: "ended",
         conversation,
         call,
-        names: [...designsNamed(event.payload)],
+        names: designsNamedIn(event.payload),
         wrote: itemType === "file_change",
       },
     ];

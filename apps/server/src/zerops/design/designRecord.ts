@@ -77,9 +77,11 @@ const Version = Schema.Struct({
 
 /**
  * What this Mate's agents may have read of the design: `at` counts the changes of what its folder
- * holds; `from`, by conversation whose turn goes on, the version its agent's reading may have
- * begun at (the start of its last call that named the design, else of its first call that could
- * write); `files`, each file's versions since the earliest such start or an open call's.
+ * holds; `from`, the version an agent's reading may have begun at, while its conversation's turn
+ * goes on: keyed by the conversation, a reading of any file (its first call that named the design
+ * but no file of it, or that could write), keyed by the conversation and a file (`readKey`), a
+ * reading of that file (its last call that named it); `files`, each file's versions since the
+ * earliest such start or an open call's.
  */
 const Reads = Schema.Struct({
   at: Schema.Number,
@@ -135,6 +137,22 @@ export const prunedLog = (record: DesignRecord, now: number): DesignRecord =>
     : { ...record, log: record.log.filter(({ at }) => at + LOG_KEPT_MS > now) };
 
 const NO_READS: Reads = { at: 0, from: {}, files: {} };
+
+/** The key of a conversation's reading of one file in `from`. */
+const readKey = (conversation: string, file: string) => `${conversation}\n${file}`;
+/** The conversation a key of `from` is of. */
+const readerOf = (key: string) => key.split("\n")[0]!;
+
+/** Where each conversation's reading of `file` began: of that file, else of any. */
+const startsOf = (reads: Reads, file: string): ReadonlyArray<number> =>
+  [...new Set(Object.keys(reads.from).map(readerOf))].flatMap((conversation) => {
+    const at = reads.from[readKey(conversation, file)] ?? reads.from[conversation];
+    return at === undefined ? [] : [at];
+  });
+
+/** Whether a conversation's reading of anything stands. */
+export const isReading = (reads: Reads, conversation: string): boolean =>
+  Object.keys(reads.from).some((key) => readerOf(key) === conversation);
 export const readsOf = (record: DesignRecord): Reads => record.reads ?? NO_READS;
 
 /**
@@ -146,11 +164,12 @@ const VERSIONS_KEPT = 16;
 
 /** Each file's versions from the earliest of the readings and `open` (the open calls' starts) on. */
 const sinceStart = (reads: Reads, open: ReadonlyArray<number>): Reads => {
-  const starts = [...Object.values(reads.from), ...open];
-  if (starts.length === 0) return { ...reads, files: {} };
-  const start = Math.min(...starts);
+  if (Object.keys(reads.from).length === 0 && open.length === 0) return { ...reads, files: {} };
   const files: Record<string, ReadonlyArray<typeof Version.Type>> = {};
   for (const [file, versions] of Object.entries(reads.files)) {
+    const starts = [...startsOf(reads, file), ...open];
+    if (starts.length === 0) continue;
+    const start = Math.min(...starts);
     const since = versions.slice(
       Math.max(
         0,
@@ -211,13 +230,30 @@ export const readsAfter = (input: {
   return sinceStart({ at, from, files }, input.open);
 };
 
-/** A conversation's reading begins anew at version `at`: what the folder held before is no base of its. */
+/** What a call named of one design: the files by their paths in it, and whether it named the design but no file of it. */
+export interface NamedFiles {
+  readonly files: ReadonlyArray<string>;
+  readonly any: boolean;
+}
+
+/**
+ * A conversation's call that began at version `at` read the design: each file it named is read
+ * anew from there, what the folder held of it before is no base of its; where it named the design
+ * but no file of it (`any`: a listing, a glob, a script), it may have read any, and ends no reading
+ * that began before: a file it has read nothing of yet is read from there.
+ */
 export const readFrom = (
   reads: Reads,
   conversation: string,
   at: number,
+  named: NamedFiles,
   open: ReadonlyArray<number>,
-): Reads => sinceStart({ ...reads, from: { ...reads.from, [conversation]: at } }, open);
+): Reads => {
+  const from = { ...reads.from };
+  if (named.any) from[conversation] ??= at;
+  for (const file of named.files) from[readKey(conversation, file)] = at;
+  return sinceStart({ ...reads, from }, open);
+};
 
 /**
  * A conversation's turn ended with none of its calls open: what its agent read is no base of any
@@ -228,8 +264,10 @@ export const readEnded = (
   conversation: string,
   open: ReadonlyArray<number>,
 ): Reads => {
-  if (reads.from[conversation] === undefined) return reads;
-  const { [conversation]: _, ...from } = reads.from;
+  if (!isReading(reads, conversation)) return reads;
+  const from = Object.fromEntries(
+    Object.entries(reads.from).filter(([key]) => readerOf(key) !== conversation),
+  );
   return sinceStart({ ...reads, from }, open);
 };
 
@@ -243,7 +281,7 @@ export const readSeen = (
   open: ReadonlyArray<number>,
 ): ReadonlySet<string> | undefined => {
   const versions = reads.files[file] ?? [];
-  const starts = [...Object.values(reads.from), ...open];
+  const starts = [...startsOf(reads, file), ...open];
   if (versions.length === 0 || starts.length === 0) return undefined;
   return new Set(
     starts.flatMap((start) => versions.findLast(({ at }) => at <= start)?.ids ?? versions[0]!.ids),

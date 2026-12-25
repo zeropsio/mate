@@ -116,6 +116,8 @@ import {
   makeDesignRecords,
   type Mine,
   prunedLog,
+  isReading,
+  type NamedFiles,
   readEnded,
   readFrom,
   type Reads,
@@ -3045,14 +3047,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         calls.set(call, { conversation, at: new Map(), wrote: new Set(), write });
       }),
     /**
-     * An agent's tool call ended, naming `names` in what it was given or answered. Where it did not
-     * write a design it named, it read it: that conversation's reading of it begins at the call's
-     * start, or at the start of another of its calls still running.
+     * An agent's tool call ended, naming `names` in what it was given or answered, each with the
+     * paths of it named. Where it did not write a design it named, it read it: that conversation's
+     * reading of each file named, or of any where it named no file, begins at the call's start, or
+     * at the start of another of its calls still running.
      */
     callEnded: (
       conversation: string,
       call: string,
-      names: ReadonlyArray<string>,
+      names: ReadonlyArray<{ readonly name: string } & NamedFiles>,
       wrote: boolean,
     ) => {
       /** Designs whose folder holds a write nobody took yet as this call ends: it may be its. */
@@ -3060,7 +3063,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       return Effect.gen(function* () {
         const ended = calls.get(call);
         if (ended === undefined) return;
-        for (const name of names) {
+        for (const { name, files: paths, any } of names) {
           if (!isDesignName(name)) continue;
           yield* disk.lockOf(folderOf(name)).withPermits(1)(
             Effect.gen(function* () {
@@ -3079,10 +3082,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                   .filter((one) => one.conversation === conversation)
                   .map((one) => one.at.get(name) ?? reads.at),
               );
+              // A path names the file it is, or each file in the folder it is.
+              const named = Object.keys(record.folder).filter((file) =>
+                paths.some((path) => file === path || file.startsWith(`${path}/`)),
+              );
               yield* keepRecord(
                 name,
                 record,
-                readFrom(reads, conversation, at, openStarts(name, reads)),
+                readFrom(reads, conversation, at, { files: named, any }, openStarts(name, reads)),
               );
             }),
           );
@@ -3098,7 +3105,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             if (!ended?.write) return;
             // A call that ended may have written only what is still untaken there: a design it named,
             // read here; one it did not name, as its folder's watch says.
-            const unnamed = [...touchedNames].filter((name) => !names.includes(name));
+            const unnamed = [...touchedNames].filter(
+              (name) => !names.some((one) => one.name === name),
+            );
             for (const name of [...untakenIn, ...unnamed])
               endedSince.set(name, new Set([...(endedSince.get(name) ?? []), conversation]));
           }),
@@ -3114,7 +3123,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         opening.delete(conversation);
         for (const [call, one] of calls) if (one.conversation === conversation) calls.delete(call);
         for (const [name, held] of recorded)
-          if (held.reads?.from[conversation] !== undefined)
+          if (held.reads !== undefined && isReading(held.reads, conversation))
             yield* disk.lockOf(folderOf(name)).withPermits(1)(
               Effect.gen(function* () {
                 const record = recorded.get(name)!;
