@@ -192,7 +192,7 @@ export type LimitsEntry =
 
 export interface LimitsPage<P> {
   /**
-   * The stand-in until what the app opens at its start is named, then `shown` as answers arrive;
+   * The stand-in until the Mates read for it are known, then `shown` as answers arrive;
    * `none` only when discovery and every read are complete. Once the page said an answer it says
    * one while more is read (`answered`): never the stand-in again.
    */
@@ -234,7 +234,7 @@ export function keepPlaced<T>(
 /** Progressive limits: only complete readable evidence can establish absence. */
 export function limitsPage<P extends LimitsPresentation>(input: {
   readonly listed: boolean;
-  /** What the app opens at its start is not named yet: Mates may still come. */
+  /** Which Mates are read for the page is not known yet: they may still come. */
   readonly starting: boolean;
   readonly presentations: ReadonlyMap<EnvironmentId, P>;
   readonly placed: readonly string[];
@@ -270,7 +270,7 @@ export function limitsPage<P extends LimitsPresentation>(input: {
     })),
   ];
   const entries = keepPlaced(input.placed, fresh, (entry) => entry.key);
-  // Until the start names its Mates the page stands in; then each card comes with its Mate's
+  // Until its Mates are known the page stands in; then each card comes with its Mate's
   // answer, and only the words for nothing wait for the last of them.
   const waiting = input.starting || (entries.length === 0 && reading);
   return {

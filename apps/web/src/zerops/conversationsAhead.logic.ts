@@ -46,30 +46,31 @@ export function likelyConversations(
     .slice(0, AHEAD_AT_MOST);
 }
 
+/**
+ * The likely ones as a page that reads from them keeps them: one it has stays while it may be
+ * opened, and only a place left free goes to the next likely one.
+ */
+export function likelyKept(
+  kept: ReadonlyArray<AheadConversation>,
+  mates: ReadonlyArray<AheadConversation>,
+  opened: ReadonlyArray<string>,
+): ReadonlyArray<AheadConversation> {
+  const still = kept.filter(({ key }) => mates.some((mate) => mate.key === key));
+  const others = mates.filter(({ key }) => !still.some((mate) => mate.key === key));
+  return [...still, ...likelyConversations(others, opened)].slice(0, AHEAD_AT_MOST);
+}
+
 /** A read under way: whether it brought the words, and the way to end it. */
 export interface AheadRead {
   readonly done: Promise<boolean>;
   readonly stop: () => void;
 }
 
-/**
- * The first round's reads, once the page first stood quiet: each conversation it reads, and how
- * that read ended. Before it, none is named yet; a round that reads nothing names none.
- */
-export type AheadStart =
-  | { readonly kind: "naming" }
-  | {
-      readonly kind: "named";
-      readonly reads: ReadonlyMap<string, "reading" | "brought" | "failed">;
-    };
-
 export function makeConversationsAhead(options: {
   readonly now: () => number;
   /** Whether the tab holds the conversation's words. */
   readonly held: (key: string) => boolean;
   readonly read: (key: string) => AheadRead;
-  /** The first round as it stands, each time it changes. */
-  readonly started?: (start: AheadStart) => void;
 }) {
   /** What each conversation had said when it was last read or on screen, and when that was. */
   const last = new Map<string, { said: string; at: number; failed: boolean }>();
@@ -79,10 +80,6 @@ export function makeConversationsAhead(options: {
   let intended: string | null = null;
   let current: { readonly key: string; readonly read: AheadRead } | null = null;
   let closed = false;
-  let start: Map<string, "reading" | "brought" | "failed"> | null = null;
-  const told = () => {
-    if (start !== null) options.started?.({ kind: "named", reads: new Map(start) });
-  };
 
   const due = ({ key, said }: AheadConversation): boolean => {
     const before = last.get(key);
@@ -112,10 +109,6 @@ export function makeConversationsAhead(options: {
     const mine = { key, read };
     current = mine;
     void read.done.then((brought) => {
-      if (start?.get(key) === "reading") {
-        start.set(key, brought ? "brought" : "failed");
-        told();
-      }
       if (current !== mine) return;
       current = null;
       last.set(key, { said, at: options.now(), failed: !brought });
@@ -127,19 +120,12 @@ export function makeConversationsAhead(options: {
     current = null;
     ended?.read.stop();
   };
-  /** The first quiet moment names what this round reads: the likely ones that are due. */
-  const name = () => {
-    if (start !== null || !quiet) return;
-    start = new Map(likely.filter(due).map(({ key }) => [key, "reading" as const]));
-    told();
-  };
 
   return {
     /** The likely conversations as they stand, and whether the page is quiet enough to read them. */
     see: (next: ReadonlyArray<AheadConversation>, isQuiet: boolean) => {
       likely = next;
       quiet = isQuiet;
-      name();
       step();
     },
     /** The person rests on a conversation's row: it is read before any other. */

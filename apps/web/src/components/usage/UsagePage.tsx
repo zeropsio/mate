@@ -272,6 +272,7 @@ export function UsagePage({
 
   const limitsNow = useNowMs();
   const limits = useUsageLimits({
+    showing: showingLimits,
     identities: identityRead.identities,
     environmentIds: permitted,
     listed: listed && baseline === "resolved",

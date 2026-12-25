@@ -3,6 +3,7 @@ import { expect, it } from "vite-plus/test";
 import {
   AHEAD_AGAIN_AFTER_MS,
   likelyConversations,
+  likelyKept,
   makeConversationsAhead,
   type AheadConversation,
 } from "./conversationsAhead.logic";
@@ -96,4 +97,14 @@ it("CDS-AHEADAGAIN: A conversation read ahead is read again only once its Mate s
   await finish();
   ahead.see([mate("ada", { said: "Done, twice" })], true);
   expect(began).toEqual(["ada", "ada"]);
+});
+
+// witness: apps/web/src/zerops/conversationsAhead.logic.ts | const still = kept.filter(({ key }) => mates.some((mate) => mate.key === key)); → const still: AheadConversation[] = [];
+it("CDS-LIKELYKEPT: Usage keeps the Mates it reads limits from while they may be opened, and only a freed place goes to the next likely one; breaks: a card's Mate is let go, and its connection made anew, whenever another Mate asks something", () => {
+  const mates = [mate("ada"), mate("bea"), mate("cid"), mate("dan", { waits: true })];
+  const opened = ["ada", "bea", "cid", "dan"];
+  const kept = likelyKept([mate("ada"), mate("bea"), mate("cid")], mates, opened);
+  expect(kept.map(({ key }) => key)).toEqual(["ada", "bea", "cid"]);
+  const asleep = mates.filter(({ key }) => key !== "bea");
+  expect(likelyKept(kept, asleep, opened).map(({ key }) => key)).toEqual(["ada", "cid", "dan"]);
 });

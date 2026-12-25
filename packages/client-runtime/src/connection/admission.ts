@@ -33,8 +33,9 @@ import * as Context from "effect/Context";
 
 /** How long the route, named but not yet attempting (its exchange running), holds the others. */
 const ROUTE_FIRST_HOLD_MS = 15_000;
-/** How long another environment's attempt may hold the lock before it gives way. */
-const OTHER_ATTEMPT_MS = 8_000;
+/** How long another environment's attempt may hold the lock before it gives way: twice the slowest
+ * handshake measured above, so one Mate that never answers costs the ones behind it this and no more. */
+const OTHER_ATTEMPT_MS = 4_000;
 /** A ticket nobody claimed is let go after this. */
 const UNCLAIMED_TICKET_MS = 1_000;
 

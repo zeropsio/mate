@@ -8,23 +8,17 @@ import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/e
 import {
   appDeliveriesDemand,
   followTakenRights,
-  hqMateAddressAtom,
-  mateAttentionAtom,
   mateDetailDemand,
   mateDetailOwner,
   mateEngineHostAtom,
   projectServicesDemand,
   shownHqNavigationAtom,
-  shownHqPersonFactsAtom,
-  shownMateVisibilityAtom,
 } from "@t3tools/client-runtime/data";
 import type { AccountEnvironments } from "@t3tools/client-runtime/data/accountRuntime";
-import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 import { useContext, useEffect, useMemo, useState } from "react";
 
-import { tellAheadStart } from "./aheadStart";
 import { useWarmTimelineAsk } from "./warmTimeline";
 import { environmentThreadHeldAtom, environmentThreadStateAtom } from "../state/threads";
 import { hqMainChatsAtom } from "../state/zerops";
@@ -35,10 +29,10 @@ import { useTabShown } from "./browserSignals";
 import {
   likelyConversations,
   makeConversationsAhead,
-  type AheadConversation,
   type AheadRead,
 } from "./conversationsAhead.logic";
 import { useMatesOpened } from "./matesOpened";
+import { mayRead, openableMates } from "./openableMates";
 import { useNowMs } from "./useNowMs";
 
 /** How long the page is left alone after its own words stand. */
@@ -47,33 +41,6 @@ const QUIET_AFTER_MS = 1_000;
 const READ_DEADLINE_MS = 10_000;
 /** What the closed cards of the runs just read still ask for, once the conversation is live. */
 const READ_REST_MS = 1_000;
-
-/** The Mates whose conversation the person may open now, asking nothing of any Mate. */
-const openableMates = Atom.family((opened: string) => {
-  const lately = opened.split(",");
-  return Atom.make((get): ReadonlyArray<AheadConversation> => {
-    const facts = get(shownHqPersonFactsAtom);
-    return Object.entries(get(hqMainChatsAtom)).flatMap(([projectId, { chat }]) => {
-      const mine = facts[projectId]?.mine === true;
-      if (chat === undefined || (!mine && !lately.includes(projectId))) return [];
-      if (!mayRead(get, projectId)) return [];
-      const { attention, unseen } = get(mateAttentionAtom(projectId));
-      return [
-        {
-          key: scopedThreadKey(chat),
-          projectId,
-          mine,
-          waits: (attention?.waiting ?? 0) > 0 || (unseen ?? 0) > 0,
-          said: JSON.stringify([attention?.results[0] ?? null, attention?.questions[0] ?? null]),
-        },
-      ];
-    });
-  }).pipe(Atom.withEquality(sameValue), Atom.withLabel("zerops:conversations-ahead"));
-});
-
-/** Up and open to the person by HQ's word: a Mate asleep is never read ahead, so never woken. */
-const mayRead = (get: <A>(atom: Atom.Atom<A>) => A, projectId: string): boolean =>
-  get(shownMateVisibilityAtom(projectId)) === "open" && get(hqMateAddressAtom(projectId)) !== null;
 
 /**
  * What the results of the Mate's runs draw from besides its words — its application's detail at HQ,
@@ -203,7 +170,6 @@ export function ConversationsAhead() {
               if (readDetail !== undefined) void readBeside(registry, readDetail, key);
               return readConversation(registry, environments, key);
             },
-            started: (start) => tellAheadStart(registry, start),
           }),
     [environments, readDetail, registry],
   );
@@ -216,10 +182,7 @@ export function ConversationsAhead() {
       mates.filter(({ key }) => key !== openKey),
       opened,
     );
-    const fetches = mayFetchAhead();
-    ahead.see(likely, quiet && fetches);
-    // Where nothing is fetched ahead, the first quiet moment names no read.
-    if (quiet && !fetches) ahead.see([], true);
+    ahead.see(likely, quiet && mayFetchAhead());
     // Each minute what waited on time is looked at again.
   }, [ahead, mates, minute, openKey, opened, quiet]);
   useEffect(() => {
