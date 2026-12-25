@@ -43,14 +43,16 @@ function joinBasePath(basePath: string, path: string): string {
 }
 
 /**
- * Resolve a route path against a base URL, preserving the prefix the base URL
+ * Resolve a route against a base URL, preserving the prefix the base URL
  * carries. Query and fragment on the base URL are dropped — a base URL names a
- * location, not a request.
+ * location, not a request. The route's own query stays its query
+ * (`/api/assets/…/hero.png?v=3`): set as a path, its `?` would be escaped.
  */
-export function withBasePath(baseUrl: string | URL, path: string): string {
+export function withBasePath(baseUrl: string | URL, route: string): string {
   const url = new URL(baseUrl);
-  url.pathname = joinBasePath(url.pathname, path);
-  url.search = "";
+  const query = route.indexOf("?");
+  url.pathname = joinBasePath(url.pathname, query === -1 ? route : route.slice(0, query));
+  url.search = query === -1 ? "" : route.slice(query);
   url.hash = "";
   return url.toString();
 }
