@@ -103,9 +103,9 @@ export interface DesignPanelViewProps {
    * a colleague's Mate: nothing to start there.
    */
   readonly onStart?: ((start: DesignStart) => Promise<string | null>) | undefined;
-  /** This conversation's code holds an app a design can start from. */
+  /** This conversation's code is known: "From your app" can start from it (else it waits). */
   readonly fromApp?: boolean;
-  /** The app's own theme as read for "Your app's design system"; absent where there is no app. */
+  /** The app's own theme as read for "Your app's design system"; absent: being read. */
   readonly system?: AppSystemOffer | null | undefined;
   /** The project's design system, where it stands already: the card opens it. */
   readonly systemAt?: string | null | undefined;
@@ -209,6 +209,8 @@ interface GrownStyle {
 
 const NO_ASSETS = () => null;
 const NO_DESIGNS: ReadonlyArray<ListedDesign> = [];
+/** The app's theme not given: being read. */
+const READING: AppSystemOffer = { kind: "reading" };
 
 /**
  * A picked style's picture grows from its card to where its first screen will stand, on the
@@ -437,7 +439,7 @@ function WayIn(
             app: system?.kind === "found" ? { file: system.file, css: system.css } : null,
           });
         }}
-        system={props.system ?? null}
+        system={props.system ?? READING}
         systemStands={typeof props.systemAt === "string"}
         onSystem={props.onSystem}
         onStart={start}
@@ -554,9 +556,9 @@ function StartDesign(props: {
   /** The Mate's server keeps designs in the project; an older one has nowhere for a new one. */
   readonly kept: boolean;
   readonly onStart: (begin: { readonly kind: "words" | "empty" | "app" }) => void;
-  /** The conversation's code holds an app to start from. */
+  /** The conversation's code is known: "From your app" can start from it. */
   readonly fromApp: boolean;
-  readonly system: AppSystemOffer | null;
+  readonly system: AppSystemOffer;
   readonly systemStands: boolean;
   readonly onSystem: DesignPanelViewProps["onSystem"];
   readonly onPick: (picked: PickedStyle) => void;
@@ -578,29 +580,25 @@ function StartDesign(props: {
       disabled={blocked}
       first={
         <>
-          {/* The app's own system leads the wall: its card is drawn from the app itself. */}
-          {props.system === null ? null : (
-            <SystemCard
-              disabled={blocked}
-              offer={props.system}
-              onPick={props.onPick}
-              opens={props.systemStands}
-            />
-          )}
+          {/* The app's own system leads the wall: its card is drawn from the app itself. It and
+              "From your app" stand from the first frame, waiting while the app is read: nothing
+              comes later to push the ways to start down under a press. */}
+          <SystemCard
+            disabled={blocked}
+            offer={props.system}
+            onPick={props.onPick}
+            opens={props.systemStands}
+          />
           {/* One place of the wall for the ways that are no style, so its first row shows styles.
               Its one column shrinks with the wall's: a long line never runs its cards out of it. */}
-          <div
-            className={`grid grid-cols-1 gap-4 ${props.fromApp ? "grid-rows-3" : "grid-rows-2"}`}
-          >
-            {props.fromApp ? (
-              <StartCard
-                disabled={blocked}
-                icon={<AppWindowIcon />}
-                line="Its theme, components and a page"
-                onClick={() => props.onStart({ kind: "app" })}
-                title="From your app"
-              />
-            ) : null}
+          <div className="grid grid-cols-1 grid-rows-3 gap-4">
+            <StartCard
+              disabled={blocked || !props.fromApp}
+              icon={<AppWindowIcon />}
+              line="Its theme, components and a page"
+              onClick={() => props.onStart({ kind: "app" })}
+              title="From your app"
+            />
             <StartCard
               disabled={blocked}
               icon={<MessageSquareTextIcon />}

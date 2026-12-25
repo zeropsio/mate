@@ -10,7 +10,10 @@ import { useEffect, useState } from "react";
 import { useAppCode } from "./useDesign";
 
 export type AppSystemOffer =
-  /** The app's files are being read: the card stands, its picture not drawn yet. */
+  /**
+   * The app's files are being read, or its code is not known yet (its Mate being reached): the card
+   * stands at its place, waiting.
+   */
   | { readonly kind: "reading" }
   /** The app's stylesheet, whole. */
   | { readonly kind: "found"; readonly file: string; readonly css: string }
@@ -19,12 +22,15 @@ export type AppSystemOffer =
   /** Its stylesheets stand but none of them could be read: the Mate reads the look instead. */
   | { readonly kind: "failed" };
 
-/** `shown`: read only while the way in is on the screen. Null where the conversation has no app. */
+/**
+ * `shown`: read only while the way in is on the screen. A Mate's conversation always has its code;
+ * until its folder is known the offer is being read, so the card stands from the first frame.
+ */
 export function useAppSystemOffer(
   environmentId: EnvironmentId,
   codeFolder: string | null,
   shown: boolean,
-): AppSystemOffer | null {
+): AppSystemOffer {
   const { appFiles, appFile } = useAppCode(environmentId, null, codeFolder);
   const [offer, setOffer] = useState<AppSystemOffer>({ kind: "reading" });
   const reads = shown && codeFolder !== null;
@@ -53,5 +59,5 @@ export function useAppSystemOffer(
       current = false;
     };
   }, [appFile, appFiles, reads]);
-  return codeFolder === null ? null : offer;
+  return offer;
 }

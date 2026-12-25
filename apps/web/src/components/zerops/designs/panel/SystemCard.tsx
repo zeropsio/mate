@@ -9,6 +9,7 @@ import { useMemo, useRef } from "react";
 
 import { Card } from "~/components/ui/card";
 import { Row } from "~/components/ui/row";
+import { Skeleton } from "~/components/ui/skeleton";
 
 import type { AppSystemOffer } from "~/zerops/designs/appSystem";
 import { stylePageFiles } from "./designFiles";
@@ -62,7 +63,9 @@ export function SystemCard(props: {
           />
         ) : offer.kind === "none" || offer.kind === "failed" ? (
           <AppWindowIcon aria-hidden="true" className="size-6" />
-        ) : null}
+        ) : (
+          <Skeleton className="size-full" surface="card" />
+        )}
       </span>
       <Row
         meta={
