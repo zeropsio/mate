@@ -690,23 +690,26 @@ const attributePatch = (el: El, name: string, value: string | null) => {
  * a canvas's own steps) as much as the one it was made on. Read by Tailwind's own scale, never a
  * theme's, so every Mate writes the same bytes; a theme's name (`text-hero`) is never taken.
  */
-const withoutRivals = (list: string, token: string, property: string): string => {
-  const put = splitVariants(token).variants;
+const withoutRivals = (list: string, token: string, property: string | null): string => {
+  const put = splitVariants(token);
   const tailwind = tailwindClasses(null);
+  const same = (a: string, b: string) => tailwind.isReplacedBy(a, b) && tailwind.isReplacedBy(b, a);
   // A value of it on Tailwind's scale (`top-16`), or a free one (`top-[300px]`) of a class of it
-  // alone (not `px-[4px]` for `padding`: a side of it another set stays).
+  // alone (not `px-[4px]` for `padding`: a side of it another set stays). Without the property
+  // (a class put in by name): a value of the class's own kind, both said by value.
+  const valued = (utility: string) => /-(?:\[[^\]]+\]|px|\d*\.?\d+)$/u.test(utility);
   const sets = (utility: string) =>
-    /-\[[^\]]+\]$/u.test(utility)
-      ? probesFor(property).some(
-          (probe) => tailwind.isReplacedBy(utility, probe) && tailwind.isReplacedBy(probe, utility),
-        )
-      : valueOfUtility(property, utility, tailwind.lengths) !== null;
+    property === null
+      ? valued(utility) && valued(put.utility) && same(utility, put.utility)
+      : /-\[[^\]]+\]$/u.test(utility)
+        ? probesFor(property).some((probe) => same(utility, probe))
+        : valueOfUtility(property, utility, tailwind.lengths) !== null;
   return list
     .split(/\s+/u)
     .filter((one) => {
       if (one === "" || one === token) return true;
       const own = splitVariants(one);
-      return own.variants !== put || !sets(own.utility);
+      return own.variants !== put.variants || !sets(own.utility);
     })
     .join(" ");
 };
@@ -2539,7 +2542,14 @@ function foldPage(
             new Map([
               [
                 "class",
-                classesWith(el.attributes.get("class") ?? "", op.name, back ? op.from : op.to),
+                classesWith(
+                  // A class put in takes the place of another of its kind the page holds.
+                  (back ? op.from : op.to)
+                    ? withoutRivals(el.attributes.get("class") ?? "", op.name, null)
+                    : (el.attributes.get("class") ?? ""),
+                  op.name,
+                  back ? op.from : op.to,
+                ),
               ],
             ]),
           );

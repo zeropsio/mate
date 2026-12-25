@@ -2738,3 +2738,41 @@ it("DSG-OPS-DISSOLVELOSTMOVE: Ana ungroups a header into a box that Ben takes ba
     expect(text).not.toContain("<header>");
   }
 });
+
+// witness: packages/shared/src/design/ops.ts |                     ? withoutRivals(el.attributes.get("class") ?? "", op.name, null) →                     ? (el.attributes.get("class") ?? "")
+it("DSG-OPS-ONEVALUECLASS: Ana lines a box up while her agent writes the whole page from a copy where the box stood elsewhere: the agent's later left stands alone, as one value a side; breaks: the box holds both lefts (“left-36.5 left-[214px]”) and an undo later brings back the one she never saw (one-d 236)", () => {
+  const start = project(page('<div class="absolute left-[626px] top-[264px]">Box</div>'));
+  const box = "c:p0:0";
+  const aligned = step("juno", 360, {
+    op: "style",
+    id: box,
+    prop: "left",
+    to: "146px",
+    from: null,
+    add: ["left-36.5"],
+    drop: ["left-[626px]"],
+  });
+  const written = step(
+    "agent",
+    387,
+    { op: "class", id: box, name: "left-[214px]", to: true, from: false },
+    { op: "class", id: box, name: "left-[626px]", to: false, from: true },
+  );
+  const lefts = (text: string) =>
+    /class="([^"]*)"/u
+      .exec(text.slice(text.indexOf("<div")))![1]!
+      .split(" ")
+      .filter((one) => one.startsWith("left-"));
+  expect(lefts(pageNow(FILE, start, [aligned, written]).text)).toEqual(["left-[214px]"]);
+  // The other way round in the order: her later move stands alone.
+  const later = step("juno", 390, {
+    op: "style",
+    id: box,
+    prop: "left",
+    to: "146px",
+    from: null,
+    add: ["left-36.5"],
+    drop: ["left-[626px]"],
+  });
+  expect(lefts(pageNow(FILE, start, [written, later]).text)).toEqual(["left-36.5"]);
+});
