@@ -411,6 +411,12 @@ describe("a design's steps and saves, as ops on element ids", () => {
           ],
           "juno",
         ).length,
+        // Her later look taken back by her own undo: her first stands hers, and Ben's after it is told.
+        told(
+          came("juno.a", 2, [left("20px")], ana),
+          came("juno.a", 3, [{ op: "undo" as const, of: { seat: "juno.a", clock: 2 } }], ana),
+          came("mira.b", 4, [left("90px")], ben),
+        ),
         // Her own undo took hers back.
         told(
           came("juno.a", 2, [{ op: "undo" as const, of: { seat: "juno.a", clock: 1 } }], ana),
@@ -430,6 +436,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
         [["both", "juno.a"]],
         [["gone", "mira.b"]],
         0,
+        [["both", "mira.b"]],
         [],
         0,
       ],

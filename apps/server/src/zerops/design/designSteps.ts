@@ -361,10 +361,15 @@ export interface CameStep {
 }
 
 /** The last step on each thing of a design: by file, element id and what of it (`aspectOf`). */
-export type LastSteps = Map<
-  string,
-  Map<string, Map<string, { readonly mine: Mine; readonly op: Op; readonly at: number }>>
->;
+export type LastSteps = Map<string, Map<string, Map<string, LastStep>>>;
+
+/** The last step on a thing, and the one it came over (`under`), which an undo of it gives back. */
+interface LastStep {
+  readonly mine: Mine;
+  readonly op: Op;
+  readonly at: number;
+  readonly under?: LastStep;
+}
 
 /** What of an element an op sets: a property, its words, its place, its making; null for none. */
 const aspectOf = (op: Op): string | null => {
@@ -413,11 +418,7 @@ export const changedAfter = (
     last.set(step.file, things);
     const mine: Mine = { step, ...(who === undefined ? {} : { by: who }) };
     /** Her step on it, told to her where this one is another person's, later and soon after. */
-    const tell = (
-      was: { readonly mine: Mine; readonly op: Op; readonly at: number },
-      after: "both" | "gone",
-      id: string,
-    ) => {
+    const tell = (was: LastStep, after: "both" | "gone", id: string) => {
       const hers = was.mine.by;
       // Another Mate's agent (a step of its own seat) is nobody she talks to: never her own,
       // unless at the Mate she did it at.
@@ -452,12 +453,15 @@ export const changedAfter = (
         last.delete(step.file);
         continue;
       }
-      // What its maker's undo took back is no longer hers to be told of.
+      // A step taken back leaves the one it came over the last on it again: her own earlier
+      // words stand hers when she takes back her later typing.
       if (op.op === "undo") {
         for (const on of things.values())
           for (const [aspect, was] of on)
-            if (was.mine.step.seat === op.of.seat && was.mine.step.clock === op.of.clock)
-              on.delete(aspect);
+            if (was.mine.step.seat === op.of.seat && was.mine.step.clock === op.of.clock) {
+              if (was.under === undefined) on.delete(aspect);
+              else on.set(aspect, was.under);
+            }
         continue;
       }
       if (op.op === "delete") {
@@ -474,7 +478,14 @@ export const changedAfter = (
       const was = on.get(aspect);
       if (was !== undefined && aspect !== "made") tell(was, "both", op.id);
       // A step that comes late but stands earlier in the order is not the last on it.
-      if (was === undefined || step.clock > was.mine.step.clock) on.set(aspect, { mine, op, at });
+      if (was === undefined || step.clock > was.mine.step.clock)
+        on.set(aspect, {
+          mine,
+          op,
+          at,
+          // What it came over, while it is recent: what an undo of it gives back.
+          ...(was !== undefined && at - was.at <= AFTER_MS ? { under: was } : {}),
+        });
     }
   }
   return [...told.values()];
