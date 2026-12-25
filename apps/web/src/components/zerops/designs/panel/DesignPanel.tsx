@@ -717,9 +717,9 @@ export function DesignPanel(props: DesignPanelProps) {
   // The canvas's session once it stands: what the panel says on the canvas waits for it.
   const [canvas, setCanvas] = useState<DesignSessionStore | null>(null);
 
-  // A new design this conversation's own turn makes opens here as a tab of its own, at once,
+  // A design this conversation's own turn works in opens here as a tab of its own, at once,
   // unless the person is editing by hand on the open one (`designMadeHere`).
-  useOpenMadeHere(threadRef, read, session);
+  useOpenMadeHere(threadRef, read, path, session);
   // A page and the screen it was built from, compared over the canvas.
   const [comparing, setComparing] = useState<LiveScreen | null>(null);
   const fix = (page: LiveScreen) => {

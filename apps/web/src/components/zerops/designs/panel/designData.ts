@@ -649,35 +649,24 @@ export function useDesignFilesOf(
 }
 
 /**
- * A new design this conversation's own turn makes opens in the panel as a tab of its own, at once,
- * unless the person is typing in a field or dragging on the open design (`designMadeHere`). The
- * designs listed when the panel first read them are not new.
+ * A design this conversation's own turn works in opens in the panel as a tab of its own, at once
+ * (`designMadeHere`): one it makes new, or one that stands, asked for by name. Not while the person
+ * is typing in a field or dragging on the open design; those it worked in as the panel first read
+ * the list are left to the chat's row.
  */
 export function useOpenMadeHere(
   threadRef: ScopedThreadRef,
   list: DesignListView,
+  open: string | null,
   session: RefObject<DesignSessionStore | null>,
 ): void {
   const turn = useTurnDesignFolders(threadRef.environmentId, threadRef.threadId);
   const shown = useRightPanelStore(
     (store) => selectThreadRightPanelState(store.byThreadKey, threadRef).isOpen,
   );
-  const made = useRef<{ first: ReadonlySet<string> | null; decided: Set<string> }>({
-    first: null,
-    decided: new Set(),
-  });
-  const listed =
-    list.state === "known"
-      ? [...list.designs, ...list.elsewhere].map((design) => design.path).join("\n")
-      : null;
+  const decided = useRef<ReadonlySet<string> | null>(null);
   useEffect(() => {
-    if (listed === null) return;
-    const paths = listed === "" ? [] : listed.split("\n");
-    const seen = made.current;
-    if (seen.first === null) {
-      seen.first = new Set(paths);
-      return;
-    }
+    if (list.state !== "known") return;
     const state = session.current?.getState();
     const focused = document.activeElement;
     const typing =
@@ -685,17 +674,20 @@ export function useOpenMadeHere(
       focused.matches("input, textarea, [contenteditable='true']") &&
       focused.closest("[aria-label='Design canvas']") !== null;
     const answer = designMadeHere({
-      first: seen.first,
-      decided: seen.decided,
-      listed: paths,
+      decided: decided.current ?? new Set(),
+      listed: [...list.designs, ...list.elsewhere],
       turn,
+      open,
       shown,
       handsOn:
         typing ||
         (state !== undefined &&
           (state.editingText !== null || state.drag !== null || state.writeNote !== null)),
     });
-    for (const path of answer.decided) seen.decided.add(path);
-    if (answer.open !== null) useRightPanelStore.getState().openDesign(threadRef, answer.open);
-  }, [listed, session, shown, threadRef, turn]);
+    // As the panel first reads the list, what the turn works in already is the chat's row's.
+    const first = decided.current === null;
+    decided.current = new Set(answer.decided);
+    if (!first && answer.open !== null)
+      useRightPanelStore.getState().openDesign(threadRef, answer.open);
+  }, [list, open, session, shown, threadRef, turn]);
 }
