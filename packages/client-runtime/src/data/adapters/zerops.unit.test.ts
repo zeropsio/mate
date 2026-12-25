@@ -202,7 +202,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/accountRuntime/environments.ts | askRouteTicket(routedProject); → askRouteTicket(rows.length > 0 ? routedProject : null);
+// witness: packages/client-runtime/src/data/accountRuntime/environments.ts | askLoadTicket(routedProject); → askLoadTicket(rows.length > 0 ? routedProject : null);
 it.effect(
   "AD-LOAD-TICKET: A load's route asks HQ for its Mate's ticket as soon as HQ's index names the route's project, before the platform's reads of that project answer, and once; breaks: every load asks for its ticket only after the reads that compute the Mate's address, or asks again as the route is judged again.",
   () =>
@@ -269,8 +269,6 @@ it.effect(
       // The route is judged again: nothing more is asked.
       account.environments.holdOnScreen("v33")();
       account.environments.setRoute(route);
-      account.environments.setRoute(null);
-      account.environments.setRoute(route);
       yield* settle;
       yield* account.close("application-close");
       yield* Fiber.interrupt(fiber);
@@ -285,12 +283,8 @@ it.effect(
 
 const SHOP = { origin: "https://mate-shop.prg1.zerops.app", serviceId: "s33" };
 type Named = typeof SHOP | null;
-/** A load or a press of v33's conversation: what its first dial asked, and Zerops by then. */
-const loadedWith = (named: {
-  readonly ticket: Promise<Named>;
-  readonly atMenu: Named;
-  readonly pressed?: true;
-}) =>
+/** A load of v33's conversation: what its first dial asked, and what Zerops was asked by then. */
+const loadedWith = (named: { readonly ticket: Promise<Named>; readonly atMenu: Named }) =>
   Effect.gen(function* () {
     const registry = AtomRegistry.make();
     const store = makeAccountStore(registry);
@@ -337,7 +331,7 @@ const loadedWith = (named: {
         readInitAt: async () => null,
         intents: { read: () => null, write: () => {} },
         catalog: { listen: idle },
-        route: () => (named.pressed ? null : route),
+        route: () => route,
         hqIndex: {
           projectOf: (id) => (id === route ? "v33" : null),
           addressOf: () => named.atMenu,
@@ -346,7 +340,6 @@ const loadedWith = (named: {
       },
     });
     account.environments.setActiveOrganization(ORG);
-    if (named.pressed) account.environments.setRoute(route);
     yield* TestClock.adjust(1_000);
     yield* settle;
     const readsBeforeClose = fixture.requests.map(({ path }) => path);
@@ -385,21 +378,6 @@ it.effect(
     Effect.gen(function* () {
       const { door } = yield* loadedWith({ ticket: new Promise(() => {}), atMenu: SHOP });
       expect(door).toMatchObject({ key: "v33:s33", projectId: "v33", origin: SHOP.origin });
-    }),
-);
-
-// witness: packages/client-runtime/src/data/accountRuntime/environments.ts | unnamedRoute = environmentId; → unnamedRoute = null;
-it.effect(
-  "AD-PRESS-NAMES: A Mate pressed before Zerops listed it is dialled at the address HQ's menu says, and its project is not read from Zerops first; breaks: a press right after a load waits for Zerops's reads of the project before the Mate's ticket is asked.",
-  () =>
-    Effect.gen(function* () {
-      const { door, readsAtDoor } = yield* loadedWith({
-        ticket: new Promise(() => {}),
-        atMenu: SHOP,
-        pressed: true,
-      });
-      expect(door).toMatchObject({ key: "v33:s33", projectId: "v33", origin: SHOP.origin });
-      expect(readsAtDoor.filter((path) => path.startsWith("/project/v33"))).toEqual([]);
     }),
 );
 
