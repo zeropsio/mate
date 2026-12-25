@@ -3062,7 +3062,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     Stream.runForEach((says) =>
       Effect.sync(() => {
         hears = says;
-        owe({});
+        // Heard again (a start, a link back): what moved while nobody heard is asked for once,
+        // and what waited for HQ is saved now that it answers.
+        owe(says ? { look: true } : {});
       }),
     ),
     Effect.forkScoped,
