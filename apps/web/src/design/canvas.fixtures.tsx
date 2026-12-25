@@ -22,6 +22,9 @@ import {
   SYSTEM_WITH_COMPONENTS,
 } from "./system.fixtures";
 import { SessionInspector } from "~/components/zerops/designs/inspector/SessionInspector";
+import { DesignSign } from "~/components/zerops/designs/panel/DesignSign";
+import { Button } from "~/components/ui/button";
+import { loopRoom } from "./peopleRoom.fixtures";
 import type { DesignHand, DesignSource } from "~/components/zerops/designs/source";
 
 export const DESIGN_PATH = "app/design/checkout";
@@ -894,6 +897,48 @@ function initialFiles(kind: CanvasSceneKind): Record<string, string> {
 }
 
 /**
+ * The top edge as a person's canvas has it beside a conversation: the way back, the design's
+ * standing, its Share, and `people` others here (the page's address says how many, 2 by default),
+ * each at a Mate of their own.
+ */
+function barsChrome(): Partial<DesignCanvasProps> {
+  const asked = new URLSearchParams(globalThis.location?.search ?? "");
+  const count = Math.max(0, Math.min(8, Number(asked.get("people") ?? "2")));
+  const room = loopRoom();
+  const names = ["Ana", "Ben", "Mira", "Kit", "Lea", "Ola", "Tom", "Uma"];
+  for (const [at, name] of names.slice(0, count).entries())
+    room.join({
+      personId: name.toLowerCase(),
+      called: name,
+      picture: null,
+      mate: { id: `mate-${String(at)}`, name: `Mate ${String(at)}`, tint: "coral" },
+    });
+  return {
+    room: room.join({ personId: "you", called: "You", picture: null, mate: null }),
+    onBack: () => {},
+    sign: (
+      <DesignSign
+        name="Checkout"
+        onStep={async () => null}
+        standing={{
+          word: "Not merged yet",
+          line: "Merging adds it to the merged code, beside the setup.",
+          step: { does: "merge", label: "Merge" },
+          moving: false,
+          held: false,
+          listed: true,
+        }}
+      />
+    ),
+    share: (
+      <Button size="sm" variant="ghost">
+        Share
+      </Button>
+    ),
+  };
+}
+
+/**
  * One state's canvas: its files in memory, written as the Mate writes them, and in the drawing
  * states an agent that writes its screen one step at a time once the canvas is up. Selection
  * states select once every screen has measured.
@@ -1120,6 +1165,7 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
     inspector: <SessionInspector />,
     // Ask stands in the bar as it does beside a conversation.
     mate: "Juno",
+    ...(kind === "bars" ? barsChrome() : {}),
     // Who reads the notes: their own say You.
     ...(kind === "notes" || kind === "notes-drawing" ? { person: "Kit", personId: "kit" } : {}),
     // What a press puts in the composer, said on the canvas: the words and what the chip carries.

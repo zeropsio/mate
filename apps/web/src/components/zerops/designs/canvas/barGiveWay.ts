@@ -4,7 +4,8 @@
  * else. When the bars would touch, they give way, decided once for both from how far apart they
  * stand, what they hold measured whole (what runs past a bar's own room counts): first the zoom's
  * number goes behind the bar's dots, then the design's standing keeps its mark without its words,
- * then the faces at work and the people here fold to one face and how many more. Each comes back
+ * then the faces at work and the people here fold to one face and how many more, then the left bar
+ * folds as on a narrow canvas (its pages but Layers, and forward, behind its More). Each comes back
  * once there is room for what it took, never earlier, so nothing flickers at an edge. The notice
  * stands between the bars where it has room whole; else it stands on its own under them, centred
  * on the canvas, in its words: a thing to press is never squeezed to a number nobody can read.
@@ -19,6 +20,8 @@ export const ZOOM_BEHIND = 1;
 export const SIGN_FOLDED = 2;
 /** The faces at work and the people here stand as one face and how many more. */
 export const FACES_FOLDED = 3;
+/** The left bar folds as on a narrow canvas: its pages but Layers, and forward, behind its More. */
+export const BAR_FOLDED = 4;
 
 /** How far given way the bars are, for each part of them that gives way. */
 export const BarGiveWay = createContext(BARS_WHOLE);
@@ -51,7 +54,7 @@ export function giveWayStep(now: GiveWay, free: number): GiveWay {
     freed = [...freed];
     (freed as Array<number | undefined>)[now.level] = Math.max(0, free - now.taken.before);
   }
-  if (free < BARS_APART + 1 && now.level < FACES_FOLDED)
+  if (free < BARS_APART + 1 && now.level < BAR_FOLDED)
     return { level: now.level + 1, freed, taken: { level: now.level + 1, before: free } };
   const back = now.level > BARS_WHOLE ? freed[now.level] : undefined;
   const level =

@@ -316,7 +316,12 @@ function ZoomItem(props: {
  * width: a finger slips on a phone first; forward leaves a narrow canvas's bar (`RedoItem` behind
  * its More). Everybody's changes are the history's card.
  */
-export function UndoPresses() {
+export function UndoPresses({
+  folded = false,
+}: {
+  /** The corner bar is short of room: forward goes behind its More, at any width. */
+  readonly folded?: boolean;
+}) {
   const actById = useActs();
   const canUndo = useDesignSession((s) => s.mayEdit && s.undo.some((c) => c.by === "You"));
   const canRedo = useDesignSession((s) => s.mayEdit && s.redo.length > 0);
@@ -329,7 +334,7 @@ export function UndoPresses() {
           <Undo2Icon aria-hidden />
         </Button>
       </Tip>
-      <span className="contents @max-lg:hidden">
+      <span className={folded ? "hidden" : "contents @max-lg:hidden"}>
         <Tip keys={actById("redo")?.keys} label={actById("redo")?.name ?? "Redo"} side="bottom">
           <Button
             aria-label="Redo"

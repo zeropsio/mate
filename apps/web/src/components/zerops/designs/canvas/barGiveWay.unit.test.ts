@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import {
+  BAR_FOLDED,
   BARS_APART,
   FACES_FOLDED,
   giveWayStep,
@@ -13,9 +14,10 @@ import {
 
 /**
  * The bars of a narrow panel, as measured: how far apart they stand with nothing given way, and
- * what each step frees: the zoom's number, the standing's words, the faces to +n.
+ * what each step frees: the zoom's number, the standing's words, the faces to +n, the left bar's
+ * pages behind its More.
  */
-const FREES = [30, 70, 60];
+const FREES = [30, 70, 60, 120];
 const freeAt = (whole: number, level: number) =>
   whole + FREES.slice(0, level).reduce((sum, each) => sum + each, 0);
 
@@ -26,8 +28,11 @@ function settle(from: GiveWay, whole: number): GiveWay {
   return now;
 }
 
-// witness: apps/web/src/components/zerops/designs/canvas/barGiveWay.ts | if (free < BARS_APART + 1 && now.level < FACES_FOLDED) → if (free < BARS_APART + 1 && now.level < SIGN_FOLDED)
-it("CNV-BARSAPART: With many faces at work, Stop, Share, Play and the standing at once in the narrowest panel the corner bars give way until they stand apart, the zoom's number first, then the standing's words, then the faces fold to +n; widened, each comes back only with room for it; breaks: the bars lie over each other, the faces over the standing", () => {
+// witness: apps/web/src/components/zerops/designs/canvas/barGiveWay.ts | if (free < BARS_APART + 1 && now.level < BAR_FOLDED) → if (free < BARS_APART + 1 && now.level < FACES_FOLDED)
+it("CNV-BARSAPART: With people and faces at work, Stop, Share, Play, the way back and the standing at once in the narrowest panel the corner bars give way until they stand apart, the zoom's number first, then the standing's words, then the faces fold to +n, then the left bar puts its pages behind its More; widened, each comes back only with room for it; breaks: the standing's mark slips under the right bar's first face", () => {
+  const crowded = settle(NOTHING_GIVEN, -250);
+  expect(crowded.level).toBe(BAR_FOLDED);
+  expect(freeAt(-250, crowded.level)).toBeGreaterThanOrEqual(BARS_APART);
   const narrow = settle(NOTHING_GIVEN, -150);
   expect(narrow.level).toBe(FACES_FOLDED);
   expect(freeAt(-150, narrow.level)).toBeGreaterThanOrEqual(BARS_APART);

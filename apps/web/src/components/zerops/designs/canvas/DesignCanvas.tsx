@@ -75,7 +75,7 @@ import { HandedFrames, ScreenFrame } from "../frame/ScreenFrame";
 import { usePaintBudget } from "../paint/usePaintBudget";
 import type { PointedDesign } from "../pointed";
 import type { DesignHandStop, DesignSource } from "../source";
-import { BarGiveWay, BARS_APART, useBarsGiveWay, ZOOM_BEHIND } from "./barGiveWay";
+import { BAR_FOLDED, BarGiveWay, BARS_APART, useBarsGiveWay, ZOOM_BEHIND } from "./barGiveWay";
 import { useStartsFromFile } from "../io/fileIn";
 import { CanvasOverlay } from "./CanvasOverlay";
 import { SHEET_GLIDE, SHEET_LINE, SHEET_RISE } from "./CanvasSheet";
@@ -685,6 +685,9 @@ function CanvasStage({
     stageRoom,
   );
   const zoomBehind = giveWay >= ZOOM_BEHIND;
+  // Short of room still, the left bar folds as on a narrow canvas: its pages but Layers, and
+  // forward, behind its More.
+  const barFolded = giveWay >= BAR_FOLDED;
   const leftRoom = useLeftRoom(stage, rightBar);
 
   useCanvasHands(stage, store, {
@@ -1100,7 +1103,13 @@ function CanvasStage({
                     return (
                       <span
                         // Layers stays at every width; the other two go behind the bar's dots.
-                        className={each.page === "layers" ? "contents" : "contents @max-lg:hidden"}
+                        className={
+                          each.page === "layers"
+                            ? "contents"
+                            : barFolded
+                              ? "hidden"
+                              : "contents @max-lg:hidden"
+                        }
                         key={each.page}
                       >
                         <Tip
@@ -1125,9 +1134,9 @@ function CanvasStage({
                     );
                   })
                 : null}
-              {open && mayEdit ? <UndoPresses /> : null}
+              {open && mayEdit ? <UndoPresses folded={barFolded} /> : null}
               {open ? (
-                <span className="contents @lg:hidden">
+                <span className={barFolded ? "contents" : "contents @lg:hidden"}>
                   <BarMore
                     zoom={zoomBehind}
                     onPage={(page) => {
