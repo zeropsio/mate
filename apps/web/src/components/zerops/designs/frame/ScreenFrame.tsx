@@ -328,9 +328,26 @@ export const ScreenFrame = memo(function ScreenFrame({
       readonly nodes: ReadonlyArray<NodeId>;
       readonly text: string | undefined;
     } | null = null;
+    /**
+     * Words heard from each person as last sent, with the text they were named in: a new page
+     * renames its elements, so they are sent again after each one, on the same element by its id,
+     * or taken away where it is gone; never left under a name another element now has.
+     */
+    const lastHeard = new Map<
+      string,
+      { readonly message: Extract<ToFrame, { kind: "heard" }>; readonly text: string | undefined }
+    >();
     rewatch.current = () => {
-      if (!lastWatch) return;
       const now = nowText();
+      for (const [who, { message, text }] of lastHeard) {
+        if (message.node === null) continue;
+        const node = rename(text, now, [message.node]).get(message.node) ?? null;
+        const again = { ...message, node };
+        if (node === null) lastHeard.delete(who);
+        else lastHeard.set(who, { message: again, text: now });
+        post(translated(again));
+      }
+      if (!lastWatch) return;
       const map = rename(lastWatch.text, now, lastWatch.nodes);
       lastWatch = { nodes: lastWatch.nodes.flatMap((node) => map.get(node) ?? []), text: now };
       post(translated({ kind: "watch", nodes: lastWatch.nodes }));
@@ -341,6 +358,11 @@ export const ScreenFrame = memo(function ScreenFrame({
     const port: FramePort = {
       post: (message) => {
         if (message.kind === "watch") lastWatch = { nodes: message.nodes, text: nowText() };
+        if (message.kind === "heard") {
+          const who = String(message.who);
+          if (message.node === null) lastHeard.delete(who);
+          else lastHeard.set(who, { message, text: nowText() });
+        }
         if (message.kind === "morph" || message.kind === "sleep") post(message);
         else whenCurrent(() => post(translated(message)));
       },

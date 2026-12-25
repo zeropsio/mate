@@ -779,6 +779,10 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     clearStandIns();
     clearArranged();
     clearCarried(true);
+    // Somebody's words heard on this page are named by its elements: a new page renames them, so
+    // they go with it and the canvas sends them again on the same elements (or not, where gone).
+    clearHeard();
+    heard.clear();
     // A new save while the last is still drawn in: the last stands at once, so the drawing is
     // never more than one save behind the file, and this one is paced to the saves' own beat.
     const now = performance.now();
@@ -833,7 +837,6 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     // What a hand holds stays where it was shown.
     if (heldWas) holdAgain(heldWas, log, before);
     applyCarried();
-    applyHeard();
     // A page drawn again while the next one waits for its fonts keeps what it stands on.
     if (!fontsComing) leaveFonts();
     markMissing();

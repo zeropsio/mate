@@ -659,7 +659,11 @@ function useHeardWords(person: RoomPerson) {
     /** Words done in an element stand there, found by its id: one gone takes them nowhere. */
     const land = (one: { s: string; node: NodeId; id: string | null; words: string }) => {
       const node = one.id === null ? null : nodeOfId(store, one.s, one.id);
-      if (node === null) return;
+      // Its element gone: the words go with it, at once, never left standing on another.
+      if (node === null) {
+        postTo(store, one.s, { kind: "heard", who: person.id, node: null });
+        return;
+      }
       postTo(store, one.s, {
         kind: "heard",
         who: person.id,
