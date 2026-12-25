@@ -17,6 +17,34 @@ const undoneBy = (step: OpStep): ReadonlyArray<StepStamp> =>
   step.ops.flatMap((op) => (op.op === "undo" ? [op.of] : []));
 
 /**
+ * An undo of the person's as their Mate made it again once it says it did not take back things
+ * somebody built on since (`since`, by the things' ids: `built`): the making of such a thing stays
+ * (`keep`), as the Mate's `undoneAgain` keeps it, and the undo of a step with nothing of it left to
+ * take back names that step no more. The same step where none of them is its to take back.
+ */
+export function keptBuiltOn(
+  undo: OpStep,
+  built: ReadonlySet<string>,
+  stepOf: (stamp: StepStamp) => OpStep | undefined,
+): OpStep {
+  let changed = false;
+  const ops = undo.ops.flatMap((op): ReadonlyArray<Op> => {
+    const named = op.op === "undo" ? stepOf(op.of) : undefined;
+    if (op.op !== "undo" || named === undefined) return [op];
+    const keep = new Set(op.keep);
+    named.ops.forEach((one, at) => {
+      if (one.op === "insert" && built.has(one.id)) keep.add(at);
+    });
+    if (keep.size === (op.keep?.length ?? 0)) return [op];
+    changed = true;
+    return keep.size === named.ops.length
+      ? []
+      : [{ ...op, keep: [...keep].toSorted((a, b) => a - b) }];
+  });
+  return changed ? { ...undo, ops } : undo;
+}
+
+/**
  * The steps a file shown here is put together from, over what the Mate shows: the person's steps
  * it has not taken yet, and the taken ones those take back or bring back (`kept`), so an undo of a
  * step the Mate holds has the step to take back. A step taken back with its undo, both untaken,

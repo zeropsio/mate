@@ -104,6 +104,7 @@ import {
   foldFile,
   linesFrom,
   followAcross,
+  keptBuiltOn,
   runOn,
   setsValuesOnly,
   stampKey,
@@ -1257,6 +1258,13 @@ export function createDesignSession(
   const everSent = new Map<string, DesignText | undefined>();
   /** Steps of this canvas the Mate said it holds (`written.took`): what the person's work is judged by. */
   const heldSteps = new Set<string>();
+  /**
+   * Undos on their way the Mate said it did not take whole, somebody having built on what they
+   * take back (`since`), as it made them again (`keptBuiltOn`): shown so from its word on.
+   */
+  const madeAgain = new Map<string, OpStep>();
+  /** The Mate's last word of clashes this canvas has read (`DesignClashes.seq`). */
+  let clashesRead: number | null = null;
   /** The highest counter of a step seen: the next one of this canvas's stamps past it. */
   let clockSeen = 0;
   /** Per file: the steps its shown text was folded from, over which text of the Mate's. */
@@ -1627,7 +1635,9 @@ export function createDesignSession(
       const touched = [...new Set(pending.map(({ step }) => step.file))];
       // The theme first: a page's look ops write classes by it.
       touched.sort((a, b) => (a === THEME_FILE ? -1 : b === THEME_FILE ? 1 : 0));
-      const all = pending.map(({ step }) => step);
+      const all = pending.map(({ step }) => madeAgain.get(stampKey(step)) ?? step);
+      for (const key of madeAgain.keys())
+        if (!pending.some(({ step }) => stampKey(step) === key)) madeAgain.delete(key);
       for (const [file] of folds) if (!touched.includes(file)) folds.delete(file);
       for (const file of waitingOn.keys()) if (!touched.includes(file)) waitingOn.delete(file);
       for (const file of touched) {
@@ -2377,7 +2387,7 @@ export function createDesignSession(
             const took = new Set(answer.took.map(stampKey));
             for (const { step } of batch)
               if (took.has(stampKey(step))) {
-                kept.set(stampKey(step), step);
+                kept.set(stampKey(step), madeAgain.get(stampKey(step)) ?? step);
                 heldSteps.add(stampKey(step));
               }
             // A step the Mate would not take (not this Mate's seat) is not kept.
@@ -2884,6 +2894,23 @@ export function createDesignSession(
           if (!writer && saved.length === 0 && text !== undefined && text.by === undefined)
             agents.add(file);
           if (text !== undefined && !(text.back !== undefined && themself)) broughtByMe = false;
+        }
+        // An undo on its way that the Mate did not take whole, somebody having built since on a
+        // thing it takes back that stands here: shown as the Mate made it again at its word, not
+        // at the answer. Only this canvas's undos name its steps, whose things ids say apart.
+        if (next.clashes != null && next.clashes.seq !== clashesRead) {
+          clashesRead = next.clashes.seq;
+          for (const { file, kind, id } of next.clashes.list) {
+            if (kind !== "since" || id === undefined || !confirmed.get(file)?.ids?.includes(id))
+              continue;
+            for (const { step } of pending) {
+              const key = stampKey(step);
+              if (step.file !== file || !everSent.has(key)) continue;
+              const was = madeAgain.get(key) ?? step;
+              const again = keptBuiltOn(was, new Set([id]), stepOf);
+              if (again !== was) madeAgain.set(key, again);
+            }
+          }
         }
         // Steps the Mate told back stay until it says it holds them: put on again they change
         // nothing (an id stands once), and a step it never took goes again.

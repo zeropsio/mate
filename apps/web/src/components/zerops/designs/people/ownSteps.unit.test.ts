@@ -5,7 +5,7 @@ import { applyEdit } from "@t3tools/shared/design/edit";
 import type { DesignText } from "@t3tools/shared/design/model";
 import { editOps } from "@t3tools/shared/design/editOps";
 import { fileNow, idsOf, meaningOf, undoOf, type Op } from "@t3tools/shared/design/ops";
-import { readScreen } from "@t3tools/shared/design/tree";
+import { elementOrder, readScreen } from "@t3tools/shared/design/tree";
 
 import { closeAccountLifetime, openAccountLifetime } from "~/zerops/accountLifetime";
 import { accountUnsentSteps } from "~/zerops/designs/unsentSteps";
@@ -503,7 +503,7 @@ it("PPL-TOLDWHILESENT: Ana's recolour of a heading is on its way, its answer lat
   await alike(ana, juno);
 });
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts | const all = pending.map(({ step }) => step); → const all = pending.filter((one) => !sending.has(one)).map(({ step }) => step);
+// witness: apps/web/src/components/zerops/designs/designSession.ts | const all = pending.map(({ step }) => madeAgain.get(stampKey(step)) ?? step); → const all = pending.filter((one) => !sending.has(one)).map(({ step }) => madeAgain.get(stampKey(step)) ?? step);
 it("PPL-ONEWAY: Ana recolours a heading and types into a paragraph's open field while Ben's change to another line is told; every page her canvas shows is her Mate's with her steps on it by the one fold, a page that reads the same is never drawn anew, and her field stays open on its words; breaks: her colour or her words go from the page and come back as the answers land, or her field loses its place", async () => {
   const mates = designMates({ [HOME]: PAGE }, ["juno", "mira"], {
     later: (then) => void Promise.resolve().then(then),
@@ -992,4 +992,89 @@ it("PPL-REFUSEDNAMED: Ben, with another box chosen, draws a box; Ana deletes it;
   ben.getState().undoChange();
   expect(ben.getState().notice?.text).toContain("k214");
   expect(ben.getState().notice?.text).not.toContain("k166");
+});
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts |       const all = pending.map(({ step }) => madeAgain.get(stampKey(step)) ?? step); →       const all = pending.map(({ step }) => step);
+it("PPL-SINCESHOWN: Ben takes back a box he pasted, inside which Ana changed something his Mate already holds, and his undo is on its way: the moment his Mate says it did not take it back, his canvas shows the box again as his Mate does, not only once his write is answered; breaks: the box shows gone for as long as the answer takes, though his Mate keeps it", async () => {
+  const BOXES = `<title>Home</title>\n<body class="relative">\n  <h1>Hello</h1>\n</body>\n`;
+  const mates = designMates({ [HOME]: BOXES }, ["juno", "mira"], {
+    later: (then) => void Promise.resolve().then(then),
+    lateMs: () => 1,
+    twice: () => false,
+  });
+  const mira = mates.get("mira")!;
+  let held = false;
+  let clashes: NonNullable<DesignSource["clashes"]> | null = null;
+  const source = (): DesignSource => ({
+    path: "app/design/shop",
+    state: "live",
+    files: mira.files(),
+    assets: new Map(),
+    mayEdit: true,
+    hands: [],
+    order: { seat: mira.seat, clock: mira.clock() },
+    unsent: accountUnsentSteps,
+    clashes,
+    // While held, the write's answer is late: it never comes in this case.
+    write: (edits) => (held ? new Promise(() => {}) : mira.write(edits)),
+    putAsset: () => Promise.reject(new Error("no pictures here")),
+  });
+  const ben = createDesignSession(source());
+  ben.getState().sync(source());
+  mira.listen(() => ben.getState().sync(source()));
+  const ana = canvas(mates.get("juno")!).store;
+  const named = (store: DesignSessionStore, name: string) =>
+    [...readScreen(textOf(store)).nodes.values()].find(
+      (one) => one.attributes.get("data-name") === name,
+    )?.id;
+  ben.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [
+        {
+          kind: "insert",
+          parent: readScreen(textOf(ben)).body,
+          index: 1,
+          html: `<div data-name="k338" class="absolute left-6 top-6 size-40"><p data-name="k338_1">In</p></div>`,
+        },
+      ],
+    },
+  });
+  await new Promise<void>((done) => {
+    const look = () => named(ana, "k338_1") !== undefined && done();
+    ana.subscribe(look);
+    look();
+  });
+  ana.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [{ kind: "style", nodes: [named(ana, "k338_1")!], set: { color: "#e11d48" } }],
+    },
+  });
+  await until(mira, (text) => text.includes("e11d48"));
+  await alike(ben, mira);
+  held = true;
+  ben.getState().undoChange();
+  expect(named(ben, "k338")).toBeUndefined();
+  const page = mira.files().get(HOME)!;
+  const tree = readScreen(page.text);
+  const box = [...tree.nodes.values()].find((one) => one.attributes.get("data-name") === "k338");
+  const pasted = page.ids![elementOrder(tree).indexOf(box!.id)]!;
+  clashes = {
+    seq: 1,
+    list: [
+      {
+        file: HOME,
+        of: "place",
+        label: "",
+        id: pasted,
+        kind: "since",
+        who: [],
+        lost: [{ kind: "person", id: "u-ben", name: "Ben" }],
+      },
+    ],
+    asides: [],
+  };
+  ben.getState().sync(source());
+  expect(textOf(ben)).toBe(mira.files().get(HOME)?.text);
 });
