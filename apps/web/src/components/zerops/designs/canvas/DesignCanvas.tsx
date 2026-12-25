@@ -2115,8 +2115,8 @@ function useFollowingFit(store: DesignSessionStore) {
  * the view gives way by the least it takes, in the card's own glide, once the press is over. Under
  * a mouse that is when it lies wholly under, and its edge comes in sight. Under a finger, which
  * covers what it taps, the tapped thing stands clear of the card: all of it where it fits beside
- * it, else the place tapped and a finger's reach around it. Keys coming up on the glass over a
- * text being written bring that text above them. The left card, opened by its own press, never
+ * it, else the place tapped and a finger's reach around it. A text opened to be written in stands
+ * clear of the foot, the sheet's and the keys' on the glass. The left card, opened by its own press, never
  * moves anything.
  */
 function useGiveWay(store: DesignSessionStore, stage: HTMLElement | null) {
@@ -2150,7 +2150,10 @@ function useGiveWay(store: DesignSessionStore, stage: HTMLElement | null) {
       const top = Math.min(...boxes.map((box) => view.y + box.y * view.zoom));
       const bottom = Math.max(...boxes.map((box) => view.y + (box.y + box.height) * view.zoom));
       const cardEdge = viewport.width - insetRight;
-      const footEdge = viewport.height - insetBottom;
+      // The tools ride on the sheet, over its edge.
+      const tools = stage.querySelector<HTMLElement>("[data-canvas-tools]")?.offsetHeight ?? 0;
+      const foot =
+        viewport.height - insetBottom - (tools > 0 ? tools + TOOLS_OFF_FOOT : 0) - FLOAT_CLEAR;
       const finger = tapped && {
         x: view.x + tapped.x * view.zoom,
         y: view.y + tapped.y * view.zoom,
@@ -2170,9 +2173,6 @@ function useGiveWay(store: DesignSessionStore, stage: HTMLElement | null) {
         if (insetRight > 0 && right > cardEdge) {
           by = clear(left, right, finger.x, insetLeft + FLOAT_CLEAR, cardEdge - FLOAT_CLEAR);
         }
-        // The tools ride on the sheet, over its edge.
-        const tools = stage.querySelector<HTMLElement>("[data-canvas-tools]")?.offsetHeight ?? 0;
-        const foot = footEdge - (tools > 0 ? tools + TOOLS_OFF_FOOT : 0) - FLOAT_CLEAR;
         if (insetBottom > 0 && bottom > foot) {
           down = clear(top, bottom, finger.y, CORNER_CLEAR, foot);
         }
@@ -2180,11 +2180,10 @@ function useGiveWay(store: DesignSessionStore, stage: HTMLElement | null) {
         by = cardEdge - EDGE_IN_SIGHT - left;
       }
       if (state.keysHeld || state.editingText !== null) {
-        // Written under the keys: the line being written stands above them.
-        if (bottom > footEdge - FLOAT_CLEAR)
-          down = Math.max(footEdge - FLOAT_CLEAR - bottom, CORNER_CLEAR - top);
-      } else if (!finger && insetBottom > 0 && top > footEdge - EDGE_IN_SIGHT) {
-        down = footEdge - EDGE_IN_SIGHT - top;
+        // Written under the keys or the sheet: the line being written stands above them.
+        if (bottom > foot) down = Math.max(foot - bottom, CORNER_CLEAR - top);
+      } else if (!finger && insetBottom > 0 && top > foot - EDGE_IN_SIGHT) {
+        down = foot - EDGE_IN_SIGHT - top;
       }
       if (Math.abs(by) >= 1 || Math.abs(down) >= 1) {
         state.glideView({ ...view, x: view.x + by, y: view.y + down }, CARD_GLIDE_MS, true);
@@ -2224,6 +2223,9 @@ function useGiveWay(store: DesignSessionStore, stage: HTMLElement | null) {
       if (state.selection !== previous.selection && state.insetRight === previous.insetRight) {
         pending = pending && state.insetBottom > previous.insetBottom;
       }
+      // A text opened to be written in stands clear of the foot whatever brought the sheet: the
+      // second press of a double click stopped the glide the first one began.
+      if (state.editingText !== null && previous.editingText === null) pending = true;
       if (pending && (state.boxes !== previous.boxes || state.drag !== previous.drag || !pressed)) {
         settle();
       }
