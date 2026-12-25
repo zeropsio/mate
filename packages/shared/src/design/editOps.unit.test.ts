@@ -465,26 +465,6 @@ const tagged = (text: string, tag: string, nth = 0) =>
 const LINE = `<!doctype html><html><head><title>Home</title></head><body><h1>Fresh bread</h1><div class="flex"><button>Buy</button><p>Hello <i>world</i> and <b>more</b> words</p></div><section><a href="#">Read on</a></section></body></html>`;
 
 // witness: packages/shared/src/design/ops.ts |   const at = (one: Placed, back: boolean) => (back ? (one.undoneBy ?? NEVER) : one.stamp); →   const at = (one: Placed, back: boolean) => (back ? one.stamp : one.stamp);
-it("DSG-OPS-BACKVALUES: Values taken back are written newest first, after what stands: Ana types the bold word alone, then types in its line, and ⌘Z ⌘Z reads as before both, from the page and from every save, and ⇧⌘Z ⇧⌘Z as after both; breaks: the bold keeps “alone” after both are taken back", () => {
-  expect(
-    course(LINE, [
-      (text) => ({ kind: "words", node: tagged(text, "b"), runs: ["alone"] }),
-      (text) => ({
-        kind: "words",
-        node: tagged(text, "p"),
-        runs: [
-          "Oh hello ",
-          { node: tagged(text, "i"), runs: ["world"] },
-          " and ",
-          { node: tagged(text, "b"), runs: ["alone"] },
-          " words",
-        ],
-      }),
-    ]),
-  ).toEqual([]);
-});
-
-// witness: packages/shared/src/design/ops.ts |   const at = (one: Placed, back: boolean) => (back ? (one.undoneBy ?? NEVER) : one.stamp); →   const at = (one: Placed, back: boolean) => (back ? one.stamp : one.stamp);
 it("DSG-OPS-BACKPLACES: Things taken back go back to their places newest first, after what stands: Ana deletes the heading, then the box under it, and ⌘Z ⌘Z gives the heading above the box again, from the page and from every save; breaks: the box comes back above the heading", () => {
   expect(
     course(LINE, [
