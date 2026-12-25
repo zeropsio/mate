@@ -436,7 +436,8 @@ export const changedAfter = (
           ? who.id === hers.id
           : agent === null || agent === mate || agent === hers.mate) ||
         at - was.at > AFTER_MS ||
-        step.clock <= was.mine.step.clock
+        // A value set earlier in the order stands under hers; a deletion takes it whenever it comes.
+        (after === "both" && step.clock <= was.mine.step.clock)
       )
         return;
       told.set(`${step.file}\n${id}\n${hers.id}`, {

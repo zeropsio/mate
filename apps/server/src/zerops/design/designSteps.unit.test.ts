@@ -380,6 +380,15 @@ describe("a design's steps and saves, as ops on element ids", () => {
         told(came("mira", 2, [gone], { kind: "mate", id: "mira", name: "Mira" })),
         told(came("mira.b", 2, [left("90px")], ben, 11 * 60_000)),
         told(came("mira.b", 0, [left("90px")], ben)),
+        // Ben's deletion made on less than he had seen of hers, coming after it.
+        (() => {
+          const last = new Map();
+          changedAfter(last, [hers], "juno");
+          return changedAfter(last, [came("mira.b", 0, [gone], ben)], "juno").map((one) => [
+            one.after,
+            one.by?.seat,
+          ]);
+        })(),
         // She only copied the box: Ben deletes the original.
         changedAfter(
           new Map(),
@@ -419,6 +428,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
         [["gone", "mira"]],
         [],
         [["both", "juno.a"]],
+        [["gone", "mira.b"]],
         0,
         [],
         0,
