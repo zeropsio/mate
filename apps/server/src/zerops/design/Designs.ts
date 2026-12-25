@@ -720,6 +720,55 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         return { _tag: "gone", ...deletion } satisfies Unversioned;
       });
 
+      /**
+       * A state as a whole design is shown (a snapshot): every page and part that is there is in
+       * it, never one left out as if gone. A text this Mate has not taken yet (an agent's write a
+       * stop came between) is taken first, as a write read here is; one that did not read, or
+       * changed again meanwhile, shows what this Mate's record holds of it. Under the lock.
+       */
+      const whole = (read: DesignState) =>
+        Effect.gen(function* () {
+          const name = projectName(designPath);
+          if (project === undefined || name === null) return read;
+          const unheld = () =>
+            [...read.files.values()].filter(
+              (file) =>
+                ["screen", "part"].includes(designFileKind(file.file)) &&
+                project.designs.shownFiles(name, [file]).length === 0,
+            );
+          /** Each file as the record holds it, where it does. */
+          const held = (files: ReadonlyArray<string>) =>
+            Effect.map(
+              Effect.forEach(files, (file) =>
+                Effect.map(project.designs.heldText(name, file), (text) =>
+                  Option.isNone(text)
+                    ? []
+                    : [
+                        [
+                          file,
+                          {
+                            file,
+                            revision: revisionOf(encoder.encode(text.value)),
+                            text: text.value,
+                          },
+                        ] as const,
+                      ],
+                ),
+              ),
+              (pairs) => new Map(pairs.flat()),
+            );
+          const untaken = unheld();
+          if (untaken.length > 0)
+            yield* tellOthers(
+              folder,
+              { ...read, files: yield* held(untaken.map(({ file }) => file)) },
+              { files: untaken, removed: [], pictures: false, by: null },
+            );
+          const missing = [...read.unread, ...unheld().map(({ file }) => file)];
+          if (missing.length === 0) return read;
+          return { ...read, files: new Map([...read.files, ...(yield* held(missing))]) };
+        });
+
       const refresh = Effect.gen(function* () {
         const read = yield* bounded(folder, readDesign(folder, state ?? EMPTY_DESIGN)).pipe(
           Effect.catchCause((cause) =>
@@ -738,7 +787,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         }
         watches.set([...next.folders, ...above]);
         if (state === null) {
-          state = next;
+          state = yield* whole(next);
           // A design this Mate's own agent began here is placed as it comes.
           yield* placeArrivals(
             new Set(
@@ -932,6 +981,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
             Effect.gen(function* () {
               // Its first settle may have just put it down: the folder is read as it stands now.
               if (state === null) yield* refresh;
+              else state = yield* whole(state);
               const subscription = yield* PubSub.subscribe(events);
               // The state as it stands now, read under the lock with its own next number: newer
               // than anything told or answered of the design before it.

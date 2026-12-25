@@ -194,6 +194,36 @@ it.effect(
     }).pipe(run),
 );
 
+// witness: apps/server/src/zerops/design/designRead.ts | if (!kept) unread.push(file); → if (kept) unread.push(file);
+it.effect(
+  "DG-UNREAD: A screen that is there but does not read, with nothing read of it before, is named among the design's unread files, never left out unsaid; breaks: a page an agent is writing as its Mate starts is told to the canvas as gone",
+  () =>
+    Effect.gen(function* () {
+      const nodeFs = yield* FileSystem.FileSystem;
+      const denied = FileSystem.FileSystem.of({
+        ...nodeFs,
+        readFile: (file) =>
+          file.endsWith("/home.html")
+            ? Effect.fail(
+                PlatformError.systemError({
+                  _tag: "PermissionDenied",
+                  module: "FileSystem",
+                  method: "readFile",
+                }),
+              )
+            : nodeFs.readFile(file),
+      });
+      const { designs } = yield* workspace({ "home.html": SCREEN, "plans.html": SCREEN }).pipe(
+        Effect.provideService(FileSystem.FileSystem, denied),
+      );
+      const read = yield* designs.read("design/demo");
+      assert.deepStrictEqual(
+        { files: [...read.state.files.keys()], unread: read.state.unread },
+        { files: ["plans.html"], unread: ["home.html"] },
+      );
+    }).pipe(run),
+);
+
 // witness: apps/server/src/zerops/design/Designs.ts | yield* Deferred.await(turn.ended).pipe(Effect.timeoutOption(left)); → return Option.none();
 it.effect(
   "DG-READTURN: Everybody who reads one design at the same moment is answered, each in turn, and while a read has run past its bound, as on a copy asleep, whoever asks hears at once that it did not answer and no read is started beside it; breaks: a design's history draws one picture of many, and its rows refuse to open",

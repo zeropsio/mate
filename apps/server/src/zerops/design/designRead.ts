@@ -26,6 +26,11 @@ export interface DesignState {
   /** Picture or font → its revision. */
   readonly assets: ReadonlyMap<string, string>;
   readonly skipped: ReadonlyArray<string>;
+  /**
+   * Files that are there but did not read (being written, or not answering) and that `previous`
+   * held nothing of: never a removal, only not known yet.
+   */
+  readonly unread: ReadonlyArray<string>;
   /** Every folder of the design, its own first: what a watch arms. */
   readonly folders: ReadonlyArray<string>;
 }
@@ -34,6 +39,7 @@ export const EMPTY_DESIGN: DesignState = {
   files: new Map(),
   assets: new Map(),
   skipped: [],
+  unread: [],
   folders: [],
 };
 
@@ -105,7 +111,8 @@ const decoder = new TextDecoder();
 /**
  * Reads the design folder `folder` (absolute, canonical). Null when it is gone. A file that would
  * not hold still or could not be read keeps what `previous` had of it, so a change half seen is
- * no removal. A link that leads out of the folder is never followed.
+ * no removal; with nothing of it there it is `unread`, never left out unsaid. A link that leads
+ * out of the folder is never followed.
  */
 export const readDesign = Effect.fn("Designs.readDesign")(function* (
   folder: string,
@@ -119,14 +126,25 @@ export const readDesign = Effect.fn("Designs.readDesign")(function* (
   const files = new Map<string, DesignFile>();
   const assets = new Map<string, string>();
   const skipped: Array<string> = [];
+  const unread: Array<string> = [];
   const folders: Array<string> = [folder];
   let count = 0;
 
   /** A file or folder that did not answer keeps what the last read had of it: no removal. */
   const keepPrevious = (file: string) => {
     const under = (name: string) => name === file || name.startsWith(`${file}/`);
-    for (const [name, text] of previous.files) if (under(name)) files.set(name, text);
-    for (const [name, revision] of previous.assets) if (under(name)) assets.set(name, revision);
+    let kept = false;
+    for (const [name, text] of previous.files)
+      if (under(name)) {
+        files.set(name, text);
+        kept = true;
+      }
+    for (const [name, revision] of previous.assets)
+      if (under(name)) {
+        assets.set(name, revision);
+        kept = true;
+      }
+    if (!kept) unread.push(file);
   };
 
   const visit = (
@@ -192,7 +210,7 @@ export const readDesign = Effect.fn("Designs.readDesign")(function* (
     });
 
   yield* visit(folder, "", top.value, 0);
-  return { files, assets, skipped, folders } satisfies DesignState;
+  return { files, assets, skipped, unread, folders } satisfies DesignState;
 });
 
 /** What changed from `before` to `after`: new or other revisions, and what is gone. */

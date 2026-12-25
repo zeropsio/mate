@@ -3079,6 +3079,17 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         return held === undefined ? [] : [{ ...file, ids: held.ids }];
       });
     },
+    /**
+     * The text this Mate's record says the design's folder holds of a file; none where it holds
+     * none, or git no longer has it. What a canvas is shown of a page that is there but not read yet.
+     */
+    heldText: (name: string, file: string) =>
+      Effect.suspend(() => {
+        const id = settledHere(name)?.folder[file]?.id ?? null;
+        return id === null || !isDesignTextFile(file)
+          ? Effect.succeedNone
+          : Effect.option(textOf(id));
+      }),
     /** This Mate's place in a design's order: its seat, and the highest counter it has seen. */
     orderOf: (name: string) => ({ seat, clock: recorded.get(name)?.clock ?? 0 }),
     /** Whose hand wrote a file last, while it holds what they wrote; null for an agent's. */
