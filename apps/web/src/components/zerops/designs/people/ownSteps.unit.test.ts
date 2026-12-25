@@ -936,3 +936,51 @@ it("PPL-UNDOUNSEEN: Ben draws into a box while Ana's deletion of it reaches his 
   expect(ben.getState().redo).toHaveLength(1);
   free();
 });
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts | const node = lost === undefined ? undefined : thingOf(lost.op, shownNow, treeOf); → const node = undefined as { readonly label: string } | undefined;
+it("PPL-REFUSEDNAMED: Ben, with another box chosen, draws a box; Ana deletes it; his ⌘Z is refused and names the box he drew, never the one he had chosen before; breaks: the note names k166 for his k214", async () => {
+  const BOXES = `<title>Home</title>\n<body class="relative">\n  <div data-name="k166" class="absolute left-6 top-6 size-10"></div>\n</body>\n`;
+  const mates = designMates({ [HOME]: BOXES }, ["juno", "mira"], {
+    later: (then) => void Promise.resolve().then(then),
+    lateMs: () => 1,
+    twice: () => false,
+  });
+  const mira = mates.get("mira")!;
+  const ben = canvas(mira).store;
+  const ana = canvas(mates.get("juno")!).store;
+  const named = (store: DesignSessionStore, name: string) =>
+    [...readScreen(textOf(store)).nodes.values()].find(
+      (one) => one.attributes.get("data-name") === name,
+    )?.id;
+  ben.getState().select({ kind: "nodes", screen: HOME, nodes: [named(ben, "k166")!] });
+  ben.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [
+        {
+          kind: "insert",
+          parent: readScreen(textOf(ben)).body,
+          index: 1,
+          html: `<div data-name="k214" class="absolute left-40 top-6 size-10"></div>`,
+        },
+      ],
+    },
+  });
+  await new Promise<void>((done) => {
+    const look = () => !ben.getState().writing && done();
+    ben.subscribe(look);
+    look();
+  });
+  await new Promise<void>((done) => {
+    const look = () => named(ana, "k214") !== undefined && done();
+    ana.subscribe(look);
+    look();
+  });
+  ana.getState().changeDesign({
+    screen: { file: HOME, edits: [{ kind: "remove", nodes: [named(ana, "k214")!] }] },
+  });
+  await until(mira, (text) => !text.includes(`data-name="k214"`));
+  ben.getState().undoChange();
+  expect(ben.getState().notice?.text).toContain("k214");
+  expect(ben.getState().notice?.text).not.toContain("k166");
+});

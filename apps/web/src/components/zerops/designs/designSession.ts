@@ -55,6 +55,7 @@ import {
   type IdText,
   type LostOp,
   meaningOf,
+  type Op,
   type OpStep,
   undoOf,
 } from "@t3tools/shared/design/ops";
@@ -1079,6 +1080,28 @@ const drawable = (source: DesignSource): boolean =>
   source.order !== undefined &&
   source.order !== null &&
   source.order.look !== true;
+
+/**
+ * The element an op is about, as Layers names it: the one it puts in (by its own html), else the
+ * one of its id in a page that holds it.
+ */
+const thingOf = (
+  op: Op,
+  page: { readonly text: string; readonly ids: ReadonlyArray<string> | undefined } | null,
+  read: (text: string) => ScreenTree,
+): ScreenNode | undefined => {
+  if (op.op === "insert") {
+    const piece = read(`<body>${op.html}</body>`);
+    return piece.nodes.get(piece.nodes.get(piece.body)?.children[0] ?? "");
+  }
+  if (!("id" in op) || typeof op.id !== "string" || page === null || page.ids === undefined)
+    return undefined;
+  const tree = read(page.text);
+  const order = elementOrder(tree);
+  return order.length === page.ids.length
+    ? tree.nodes.get(order[page.ids.indexOf(op.id)] ?? "")
+    : undefined;
+};
 
 /** Said of a press the canvas refused because the page changed under it (a defect, logged too). */
 const NOT_TAKEN = "That did not take: the page changed as you did it. Try it again.";
@@ -2451,7 +2474,8 @@ export function createDesignSession(
       });
       /**
        * What could not be taken back, said once: it is no longer there, or it was changed since. The
-       * thing by what was chosen as it was made, as Layers names it; else by its page.
+       * thing by the refused op's own element, as Layers names it: what it put in, or where it stood
+       * in the change's pages; else by its page. Never by what was chosen around it.
        */
       const tell = () => {
         const lost = told[0];
@@ -2462,14 +2486,8 @@ export function createDesignSession(
         const gone = told.some(
           ({ op }) => "id" in op && typeof op.id === "string" && !standing.has(op.id),
         );
-        const chosen = change.chosen;
-        const before = change.files.find((one) => one.file === file)?.before ?? null;
-        const first =
-          chosen?.kind === "nodes" && chosen.screen === file ? chosen.nodes[0] : undefined;
-        const node =
-          first === undefined || before === null
-            ? undefined
-            : treeOf(before).nodes.get(first.split("/")[0]!);
+        const shownNow = shown === undefined ? null : { text: shown.text, ids: shown.ids };
+        const node = lost === undefined ? undefined : thingOf(lost.op, shownNow, treeOf);
         say(
           notTakenBackLine({
             label: node?.label ?? "",
