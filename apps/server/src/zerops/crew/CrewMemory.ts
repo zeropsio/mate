@@ -91,9 +91,13 @@ const refused = (text: string): CrewMemoryOutcome => ({
   answer: { text, isError: true },
 });
 
-const INDEX_FULL = refused(
-  `Your index is full (${INDEX_ENTRIES_MAX} entries or ${count(INDEX_CHARS_MAX)} characters): merge or remove an entry first.`,
-);
+/** A full index, with what it takes to fit the entry: told only that it is full, a crewmate tries again too soon. */
+const indexFull = (over: number): CrewMemoryOutcome =>
+  refused(
+    over > 0
+      ? `Your index is full: it holds ${count(INDEX_CHARS_MAX)} characters and this is ${count(over)} too many. Update an entry this one replaces, or remove or shorten entries by that much first.`
+      : `Your index is full: it holds ${INDEX_ENTRIES_MAX} entries. Update an entry this one replaces, or remove one first.`,
+  );
 
 const unknownEntry = (id: string) =>
   refused(`No entry ${id}: crew_memory list shows your entries.`);
@@ -112,15 +116,17 @@ const tooLong = (kind: CrewMemoryKind, text: string): CrewMemoryOutcome | undefi
         `A${kind === "open" ? "n" : ""} ${kind} holds at most ${count(TEXT_MAX[kind])} characters; this one has ${count(text.length)}.`,
       );
 
-/** Whether the index still holds `text` in place of the entry `replacing`. */
-const indexHolds = (
+/** The refusal of `text` in place of the entry `replacing`, where the index does not hold it. */
+const indexRefusal = (
   entries: ReadonlyArray<CrewMemoryEntry>,
   text: string,
   replacing?: string,
-): boolean => {
+): CrewMemoryOutcome | undefined => {
   const kept = entries.filter((entry) => INDEX_KINDS.has(entry.kind) && entry.id !== replacing);
   const chars = kept.reduce((sum, entry) => sum + entry.text.length, text.length);
-  return kept.length < INDEX_ENTRIES_MAX && chars <= INDEX_CHARS_MAX;
+  return kept.length < INDEX_ENTRIES_MAX && chars <= INDEX_CHARS_MAX
+    ? undefined
+    : indexFull(chars - INDEX_CHARS_MAX);
 };
 
 const add = (
@@ -165,8 +171,10 @@ const add = (
       }
       break;
     }
-    default:
-      if (!indexHolds(entries, op.text)) return INDEX_FULL;
+    default: {
+      const full = indexRefusal(entries, op.text);
+      if (full) return full;
+    }
   }
   return answered(`Added ${entry.id}.`, { kind: "put", entry });
 };
@@ -178,9 +186,13 @@ const label = (entry: CrewMemoryEntry, withTopic: boolean): string =>
 
 /**
  * Without a topic: the index, the notes by topic (a note is read on demand),
- * handoffs and unfiled lessons. With one: that topic's entries, notes in full.
+ * the open piece's handoff and unfiled lessons. With one: that topic's entries, notes in full.
  */
-const listed = (entries: ReadonlyArray<CrewMemoryEntry>, topic: string | undefined): string => {
+const listed = (
+  entries: ReadonlyArray<CrewMemoryEntry>,
+  topic: string | undefined,
+  assignment: string | undefined,
+): string => {
   if (topic !== undefined) {
     const onTopic = entries.filter((entry) => entry.topic === topic);
     return onTopic.length === 0
@@ -190,12 +202,15 @@ const listed = (entries: ReadonlyArray<CrewMemoryEntry>, topic: string | undefin
           ...onTopic.map((entry) => `- ${entry.id} [${label(entry, false)}] ${entry.text}`),
         ].join("\n");
   }
-  if (entries.length === 0) return "Your memory is empty.";
   const index = entries.filter((entry) => INDEX_KINDS.has(entry.kind));
   const notes = entries.filter((entry) => entry.kind === "note");
-  const handoffs = entries.filter((entry) => entry.kind === "handoff");
+  // A piece's handoff ends with it: those of earlier pieces would come in full with every list.
+  const handoffs = entries.filter(
+    (entry) =>
+      entry.kind === "handoff" && assignment !== undefined && entry.fromAssignment === assignment,
+  );
   const unfiled = entries.filter((entry) => entry.kind === "unfiled");
-  return [
+  const shown = [
     ...(index.length === 0
       ? []
       : ["Index:", ...index.map((entry) => `- ${entry.id} [${label(entry, true)}] ${entry.text}`)]),
@@ -211,7 +226,8 @@ const listed = (entries: ReadonlyArray<CrewMemoryEntry>, topic: string | undefin
           "Unfiled lessons, to file with add and then remove:",
           ...unfiled.map((lesson) => `- ${lesson.id} ${lesson.text}`),
         ]),
-  ].join("\n");
+  ];
+  return shown.length === 0 ? "Your memory is empty." : shown.join("\n");
 };
 
 /**
@@ -232,9 +248,10 @@ export const applyMemoryOp = (
       if (!current) return unknownEntry(op.id);
       const long = tooLong(current.kind, op.text);
       if (long) return long;
-      if (INDEX_KINDS.has(current.kind) && !indexHolds(entries, op.text, current.id)) {
-        return INDEX_FULL;
-      }
+      const full = INDEX_KINDS.has(current.kind)
+        ? indexRefusal(entries, op.text, current.id)
+        : undefined;
+      if (full) return full;
       return answered(`Updated ${current.id}.`, {
         kind: "put",
         entry: {
@@ -250,7 +267,7 @@ export const applyMemoryOp = (
         ? answered(`Removed ${op.id}.`, { kind: "delete", id: op.id })
         : unknownEntry(op.id);
     case "list":
-      return answered(listed(entries, op.topic), { kind: "none" });
+      return answered(listed(entries, op.topic, ctx.assignment), { kind: "none" });
   }
 };
 

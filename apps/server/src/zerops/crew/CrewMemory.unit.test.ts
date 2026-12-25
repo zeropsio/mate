@@ -321,3 +321,28 @@ it("CM42: A crewmate's packet carries its memory index with its stale marks, the
     ],
   });
 });
+
+// witness: apps/server/src/zerops/crew/CrewMemory.ts | entry.kind === "handoff" && assignment !== undefined && entry.fromAssignment === assignment → entry.kind === "handoff"
+it("CM-HANDOFFOPEN: A crewmate's list of its memory carries the open piece's handoff and none of earlier pieces; breaks: every list brings dozens of old handoffs in full into the crewmate's context", () => {
+  const handoffs = [
+    entry({ id: "m5", kind: "handoff", topic: null, text: "Now.", fromAssignment: "a-12" }),
+    entry({ id: "m6", kind: "handoff", topic: null, text: "Long done.", fromAssignment: "a-9" }),
+  ];
+  const listed = (ctx: { readonly assignment?: string; readonly now: string }) =>
+    applyMemoryOp(handoffs, { op: "list" }, ctx).answer.text;
+  expect([listed(CTX), listed({ now: NOW })]).toEqual([
+    "Handoff m5: Now.",
+    "Your memory is empty.",
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/CrewMemory.ts | : indexFull(chars - INDEX_CHARS_MAX); → : indexFull(0);
+it("CM-INDEXROOM: A full memory index says how many characters too many the entry is; breaks: a crewmate told only that it is full makes too little room and is refused again", () => {
+  const held = Array.from({ length: 13 }, (_, index) =>
+    entry({ id: `m${index + 1}`, text: "x".repeat(190) }),
+  );
+  expect(
+    applyMemoryOp(held, { op: "add", kind: "decision", topic: "x", text: "y".repeat(130) }, CTX)
+      .answer.text,
+  ).toContain("100 too many");
+});
