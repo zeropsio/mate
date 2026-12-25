@@ -2771,10 +2771,30 @@ export function designOps(input: {
   };
   // An element whose making step its maker took back, unsaved: it stands nowhere, so what needs
   // it is lost and told now, never waited for (SAVES-OPS §3 "Waiting").
+  // Another's steps that net to nothing are folded into the save beside mine where such a wait was
+  // let go: they write nothing there, but the fold then knows what they made and took back, as
+  // every Mate folding all the steps does (a thing mine moved into it stays where it stood).
   const { cancelled } = cancelledOf([...all.values()]);
+  const takenWhole = (step: OpStep) => step.ops.every((_, at) => cancelled(step, at));
+  // Another's unsaved steps that net to nothing: each taken back whole, and the undos that only
+  // take back such steps.
+  const netted = theirs.filter((step) => step.seat !== input.seat && takenWhole(step));
+  const nettedKeys = new Set(netted.map(stepKey));
+  const nothing = [
+    ...netted,
+    ...theirs.filter(
+      (step) =>
+        step.seat !== input.seat &&
+        !nettedKeys.has(stepKey(step)) &&
+        step.ops.every((op) => op.op === "undo" && nettedKeys.has(stepKey(op.of))),
+    ),
+  ];
+  const released = new Set<string>();
   const takenBack = (id: Id) => {
     const made = all.get(stepKey(stampOf(id)));
-    return made !== undefined && made.ops.every((_, at) => cancelled(made, at));
+    if (made === undefined || !nettedKeys.has(stepKey(made))) return false;
+    released.add(made.file);
+    return true;
   };
   const needsTheirs = (step: OpStep, id: Id) => {
     if (unsaved.has(stepKey(stampOf(id)))) return !takenBack(id);
@@ -2921,7 +2941,13 @@ export function designOps(input: {
     lost.push(...shown.lost.filter(({ step }) => ours.has(stepKey(step))));
     // Nothing of another's and nothing waiting in this file: what is saved is what is seen.
     const same = !behind.has(file) && !theirs.some((step) => step.file === file);
-    const saving = same ? shown : fold(file, [...input.known, ...ready]);
+    const saving = same
+      ? shown
+      : fold(file, [
+          ...input.known,
+          ...ready,
+          ...(released.has(file) ? nothing.filter((one) => one.file === file) : []),
+        ]);
     const saved = saving.file;
     if (saving.gone !== undefined) gone.set(file, saving.gone);
     if (saved === null) save.delete(file);
