@@ -6,7 +6,7 @@
  * the text being typed and their Mate's hands where they rest. Never oneself; nothing is kept.
  */
 import type { Box, NodeId } from "@t3tools/shared/design/model";
-import { readScreen } from "@t3tools/shared/design/tree";
+import { elementOrder, readScreen } from "@t3tools/shared/design/tree";
 import { clashWords, names, takenWords } from "./clashLines";
 import { fileSaid, heardOf, wentApart, type FileHeard } from "./fileLine";
 import { readMateFace } from "@t3tools/shared/mateFaces";
@@ -622,6 +622,26 @@ function useCarried(
   useEffect(() => () => end(), []);
 }
 
+/** An element's id in the screen's text as this canvas holds it now; null where it has none. */
+const idOfNode = (store: DesignSessionStore, screen: string, node: NodeId): string | null => {
+  const state = store.getState();
+  const tree = state.tree(screen);
+  const ids = state.files.get(screen)?.ids;
+  if (!tree || ids === undefined) return null;
+  const order = elementOrder(tree);
+  return order.length === ids.length ? (ids[order.indexOf(node.split("/")[0]!)] ?? null) : null;
+};
+
+/** The element of that id as this canvas names it now; null where it is gone. */
+const nodeOfId = (store: DesignSessionStore, screen: string, id: string): NodeId | null => {
+  const state = store.getState();
+  const tree = state.tree(screen);
+  const ids = state.files.get(screen)?.ids;
+  if (!tree || ids === undefined) return null;
+  const order = elementOrder(tree);
+  return order.length === ids.length ? (order[ids.indexOf(id)] ?? null) : null;
+};
+
 /**
  * The words a person types, shown in this canvas's frame as they type them; done, they stand
  * until the change that holds them is drawn, or a while.
@@ -632,15 +652,18 @@ function useHeardWords(person: RoomPerson) {
   const screen = typing?.s ?? null;
   const node = typing?.n[0] ?? null;
   const words = typing?.t;
-  const last = useRef<{ s: string; node: NodeId; words: string } | null>(null);
+  const last = useRef<{ s: string; node: NodeId; id: string | null; words: string } | null>(null);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
   useEffect(() => {
     const was = last.current;
-    const land = (one: { s: string; node: NodeId; words: string }) => {
+    /** Words done in an element stand there, found by its id: one gone takes them nowhere. */
+    const land = (one: { s: string; node: NodeId; id: string | null; words: string }) => {
+      const node = one.id === null ? null : nodeOfId(store, one.s, one.id);
+      if (node === null) return;
       postTo(store, one.s, {
         kind: "heard",
         who: person.id,
-        node: one.node,
+        node,
         words: one.words,
         landing: true,
       });
@@ -651,10 +674,13 @@ function useHeardWords(person: RoomPerson) {
       timers.current.add(timer);
     };
     if (screen !== null && node !== null && words !== undefined) {
-      if (was && (was.s !== screen || was.node !== node)) land(was);
+      const id = idOfNode(store, screen, node);
+      // Renamed only (something before it went or came): the same element, written on.
+      const moved = was !== null && (was.s !== screen || (was.id ?? was.node) !== (id ?? node));
+      if (was && moved) land(was);
       for (const timer of timers.current) clearTimeout(timer);
       timers.current.clear();
-      last.current = { s: screen, node, words };
+      last.current = { s: screen, node, id, words };
       postTo(store, screen, { kind: "heard", who: person.id, node, words });
       return;
     }

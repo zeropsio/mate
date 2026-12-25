@@ -231,9 +231,11 @@ export const ScreenFrame = memo(function ScreenFrame({
         case "preview":
           return { ...message, nodes: toFrame(message.nodes) };
         case "heard":
+          // Words heard on an element the frame's page does not hold are laid nowhere, never on
+          // the element that stands at its old place.
           return message.node === null
             ? message
-            : { ...message, node: toFrame([message.node])[0] ?? message.node };
+            : { ...message, node: toFrame([message.node])[0] ?? null };
         case "arrange":
         case "carried": {
           const keys = Object.keys(message.moves);
