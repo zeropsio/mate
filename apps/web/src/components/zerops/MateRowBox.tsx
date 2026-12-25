@@ -1,5 +1,5 @@
 import { LayoutDashboardIcon, SettingsIcon } from "lucide-react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { cn } from "~/lib/utils";
 import { mateSettingsLocation } from "../settingsNext/mates/mates.logic";
 import { useOptionalSidebar } from "../ui/sidebar";
@@ -206,7 +206,7 @@ export function MateSettingsMark({
 }
 
 /** "Project · Mate": the Mate's name after the project's, muted, gives way first. */
-export const MATE_NAME_AFTER =
+const MATE_NAME_AFTER =
   "min-w-0 max-w-max flex-[1_0_3rem] truncate font-normal text-sidebar-muted-foreground";
 
 /**
@@ -215,7 +215,48 @@ export const MATE_NAME_AFTER =
  * first the marks, then a Mate's name with less than 3 rem, which leaves the last thing in it, a
  * strut. It shrinks so much sooner that the project's name loses not even a part of a pixel.
  */
-export const MARKS_THEN_MATE =
+const MARKS_THEN_MATE =
   "flex h-5.25 min-w-0 flex-[0_100000_auto] flex-wrap-reverse content-end items-center overflow-hidden";
+
+/**
+ * A project's name that gives way before its end: of two projects named alike, the end is what
+ * tells them apart. One that fits reads as it is.
+ */
+function NameCutInside({ name }: { readonly name: string }) {
+  const end = name.length > 14 ? name.slice(-6) : "";
+  return (
+    <span className="flex min-w-0">
+      <span className="min-w-0 truncate whitespace-pre">
+        {end === "" ? name : name.slice(0, -end.length)}
+      </span>
+      {end === "" ? null : <span className="shrink-0 whitespace-pre">{end}</span>}
+    </span>
+  );
+}
+
+/**
+ * A project's only Mate, named with it: "Project · Mate". The project's name holds; the Mate's gives
+ * way first. The space before the dot is a fixed one: a flex item drops a leading space.
+ */
+export function SoloMateName({
+  project,
+  name,
+  marks,
+}: {
+  readonly project: string;
+  readonly name: string;
+  readonly marks: ReactNode;
+}) {
+  return (
+    <>
+      <NameCutInside name={project} />
+      <span className={MARKS_THEN_MATE}>
+        {marks}
+        <span className={MATE_NAME_AFTER}>{`\u00a0· ${name}`}</span>
+        <span aria-hidden="true" className="h-5.25 w-px" />
+      </span>
+    </>
+  );
+}
 
 export const TIME_CLASS = "shrink-0 text-caption text-muted-foreground tabular-nums";

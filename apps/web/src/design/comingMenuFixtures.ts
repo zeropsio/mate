@@ -348,8 +348,8 @@ const REFUSED_QUINN = stoppedCreationsOf(
   "fixture-org",
 );
 
-/** The menu with Quinn in one of its phases. */
-export function comingMenu(phase: ComingPhase): ComingMenu {
+/** The menu with Quinn in one of its phases, beside Fen and Ada or as its project's only Mate. */
+export function comingMenu(phase: ComingPhase, alone: boolean): ComingMenu {
   const quinn: CandidateRow | undefined = (() => {
     switch (phase) {
       case "pending":
@@ -399,7 +399,7 @@ export function comingMenu(phase: ComingPhase): ComingMenu {
         : undefined;
   const quinnInTree = quinnMember(phase, quinn);
   return {
-    candidates: [FEN, ADA, ...(quinn === undefined ? [] : [quinn])],
+    candidates: [...(alone ? [] : [FEN, ADA]), ...(quinn === undefined ? [] : [quinn])],
     stoppedCreations: phase === "refused-here" ? REFUSED_QUINN : [],
     // Empty but for its one group (`ungrouped`, `platform`, `undrawn`, and whatever else a tree
     // with members holds as MENU_LOADING does), so the literal follows the tree's shape.
@@ -412,8 +412,7 @@ export function comingMenu(phase: ComingPhase): ComingMenu {
           createdAt: minutesAgo(60),
           hiddenEnvironments: [],
           members: [
-            placedMate(FEN),
-            placedMate(ADA),
+            ...(alone ? [] : [placedMate(FEN), placedMate(ADA)]),
             ...(quinnInTree === undefined ? [] : [quinnInTree]),
           ],
         },

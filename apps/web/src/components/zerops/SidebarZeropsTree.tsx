@@ -157,6 +157,7 @@ import {
   projectKeyMove,
   projectRowKey,
   projectRowKind,
+  sameName,
   viewerMates,
 } from "./SidebarProjectRow.logic";
 import { SidebarProjectFold, type ProjectFoldMotion } from "./SidebarProjectFold";
@@ -212,8 +213,7 @@ import { type MateRowKeys, typedIntoField } from "./sidebarRowKeys";
 import { SidebarEmptyPlace } from "./SidebarEmptyPlace";
 import { SidebarComingMateRow } from "./SidebarComingMate";
 import {
-  MARKS_THEN_MATE,
-  MATE_NAME_AFTER,
+  SoloMateName,
   MateSettingsMark,
   ProjectPageMark,
   ROW_BOX,
@@ -1270,10 +1270,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     );
     const shownIds = new Set(mateEntries.map(({ item }) => item.project.id));
     const ordered = everyOrdered.filter(({ projectId }) => shownIds.has(projectId));
-    // A lone birth is its own row, below the project's door, until its Mate is listed.
-    const kind = projectRowKind({
-      mates: mateEntries.length === 0 && mateCount === 1 ? 0 : mateCount,
-    });
+    const kind = projectRowKind({ listed: mateEntries.length, coming: coming.length });
     // A group's fold, from its row's press or its keys: its Mates unfold under it or
     // fold away.
     const toggle = (opening: boolean) => {
@@ -1420,9 +1417,12 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         </MateUnit>
       );
     };
-    const comingRow = (member: ZeropsGroupPendingMember, at: "kid" | "alone") => {
+    const comingRow = (member: ZeropsGroupPendingMember, at: "solo" | "kid" | "alone") => {
       const stopped = stoppedByKey.get(memberKeyOf(member));
-      const active = member.projectId === selectedMate || memberKeyOf(member) === selectedMate;
+      const active =
+        member.projectId === selectedMate ||
+        memberKeyOf(member) === selectedMate ||
+        (at === "solo" && projectSelected);
       return (
         // Keyed by its birth: the row stays the same row while its project's id replaces the
         // birth's own, and once its Mate's row stands in its place.
@@ -1443,6 +1443,17 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             stopped={stopped}
             keys={mateKeys}
             onOut={at === "kid" ? refs.out : undefined}
+            project={
+              at === "solo"
+                ? {
+                    groupId: id,
+                    name: projectName,
+                    sites,
+                    onOpenPage: refs.openPage,
+                    onDragStart: dragOf === undefined ? undefined : refs.drag,
+                  }
+                : undefined
+            }
           />
         </MateUnit>
       );
@@ -1484,21 +1495,25 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     }
     if (kind === "solo") {
       const only = ordered[0];
-      if (projectSelected) bandKey = only?.projectId;
+      const born = coming[0];
+      if (projectSelected) bandKey = only?.projectId ?? born?.projectId;
       return {
         drawn: only === undefined ? [] : [only.projectId],
         order,
         folds: false,
         render: () => (
           <RowMarksScope review={review}>
-            {only === undefined ? null : drawMateRow(only.item, "solo")}
+            {only !== undefined
+              ? drawMateRow(only.item, "solo")
+              : born === undefined
+                ? null
+                : comingRow(born, "solo")}
           </RowMarksScope>
         ),
       };
     }
     if (kind === "bare") {
-      // A Mate coming up under it is in it: the row neither says it has none nor offers its Delete.
-      const empty = everyMate.length === 0 && coming.length === 0;
+      const empty = everyMate.length === 0;
       if (projectSelected) bandKey = `group:${id}`;
       return {
         drawn: [],
@@ -1530,7 +1545,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
                 sites={sites}
               />
             </SeenProjectRow>
-            {coming.map((member) => comingRow(member, "kid"))}
           </RowMarksScope>
         ),
       };
@@ -2616,11 +2630,6 @@ export function MenuMateLine<T extends RosterCandidate>({
   });
 }
 
-/** A Mate named as its project: "Project · Mate" would say one name twice, so it says it once. */
-function sameName(project: string, mate: string): boolean {
-  return project.trim().toLocaleLowerCase() === mate.trim().toLocaleLowerCase();
-}
-
 function MateRowView<T extends RosterCandidate>({
   candidate,
   tint,
@@ -2929,16 +2938,11 @@ function MateRowView<T extends RosterCandidate>({
             {project === undefined || sameName(project, name) ? (
               <span className="min-w-0 truncate">{name}</span>
             ) : (
-              // The project's name holds; the Mate's gives way first. The space before the dot is
-              // a fixed one: a flex item drops a leading space.
-              <>
-                <NameCutInside name={project} />
-                <span className={MARKS_THEN_MATE}>
-                  {kid ? null : <ProjectNameMarks />}
-                  <span className={MATE_NAME_AFTER}>{`\u00a0· ${name}`}</span>
-                  <span aria-hidden="true" className="h-5.25 w-px" />
-                </span>
-              </>
+              <SoloMateName
+                marks={kid ? null : <ProjectNameMarks />}
+                name={name}
+                project={project}
+              />
             )}
             {/* In the name's own line, so it stays whole where the marks after it give way. */}
             <span className="ms-1.5 flex empty:hidden">
@@ -3142,22 +3146,6 @@ function withProjectParts(
     <ProjectSites {...sites} rowChange={rowChange}>
       {({ tag }) => body(tag)}
     </ProjectSites>
-  );
-}
-
-/**
- * A project's name that gives way before its end: of two projects named alike, the end is what
- * tells them apart. One that fits reads as it is.
- */
-function NameCutInside({ name }: { readonly name: string }) {
-  const end = name.length > 14 ? name.slice(-6) : "";
-  return (
-    <span className="flex min-w-0">
-      <span className="min-w-0 truncate whitespace-pre">
-        {end === "" ? name : name.slice(0, -end.length)}
-      </span>
-      {end === "" ? null : <span className="shrink-0 whitespace-pre">{end}</span>}
-    </span>
   );
 }
 

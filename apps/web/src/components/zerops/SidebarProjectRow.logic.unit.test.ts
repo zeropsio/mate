@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { projectKeyMove } from "./SidebarProjectRow.logic";
+import { projectKeyMove, projectRowKind } from "./SidebarProjectRow.logic";
 import { waitingNextKey } from "~/zerops/waiting.logic";
 
 const order = ["first", "second", "third"];
@@ -49,4 +49,13 @@ it("MN514: Under Mine, Alt+Shift+Up and Alt+Shift+Down move a project past the d
     order: "custom",
     customOrder: ["a", "c", "d", "b", "e"],
   });
+});
+
+// witness: apps/web/src/components/zerops/SidebarProjectRow.logic.ts | const mates = input.listed + input.coming; → const mates = input.listed;
+it("MN-BORN-ROW: A project's only Mate is one row, Project · Mate, from its birth on, before the listing holds it and after, and a second one being made opens the group; breaks: a new project stands as two rows that jump into one as its Mate is listed", () => {
+  const born = projectRowKind({ listed: 0, coming: 1 });
+  expect(born).toBe("solo");
+  expect(projectRowKind({ listed: 1, coming: 0 })).toBe(born);
+  expect(projectRowKind({ listed: 1, coming: 1 })).toBe("group");
+  expect(projectRowKind({ listed: 0, coming: 0 })).toBe("bare");
 });

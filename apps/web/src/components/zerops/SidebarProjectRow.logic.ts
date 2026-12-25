@@ -4,7 +4,8 @@
  * and it would expand instead of going to detail (or expanding and going to detail if only one of
  * the mates is yours)").
  *
- * A project with one visible Mate is that Mate's row, "Project · Mate". With several, one row
+ * A project with one visible Mate is that Mate's row, "Project · Mate", from its birth on: one HQ is
+ * still making stands as the row it will be. With several, one row
  * shares their faces and opens their rows. With no visible Mate, including under Mine, the
  * project stands alone. Each row's marks end its title line (`rowMarks`).
  * What needs the viewer rises to the project's row: the asking face leads and the line says the ask.
@@ -22,10 +23,14 @@ const SOLO_MATES = 1;
 /** What a project is in the menu: one Mate's row, a group of Mates, or the project alone. */
 type ProjectRowKind = "solo" | "group" | "bare";
 
-/** `mates`: its Mates the menu lists, those being created included. */
-export function projectRowKind(input: { readonly mates: number }): ProjectRowKind {
-  if (input.mates === 0) return "bare";
-  return input.mates === SOLO_MATES ? "solo" : "group";
+/** `listed`: its Mates the menu lists; `coming`: those HQ is making that the listing lacks yet. */
+export function projectRowKind(input: {
+  readonly listed: number;
+  readonly coming: number;
+}): ProjectRowKind {
+  const mates = input.listed + input.coming;
+  if (mates === 0) return "bare";
+  return mates === SOLO_MATES ? "solo" : "group";
 }
 
 interface GroupMate {
@@ -190,4 +195,9 @@ export function projectKeyMove(
     before = order[order.indexOf(below) + 1] ?? null;
   } else return undefined;
   return { order: "custom", customOrder: movedBefore(order, groupId, before) };
+}
+
+/** A Mate named as its project: "Project · Mate" would say one name twice, so it says it once. */
+export function sameName(project: string, mate: string): boolean {
+  return project.trim().toLocaleLowerCase() === mate.trim().toLocaleLowerCase();
 }

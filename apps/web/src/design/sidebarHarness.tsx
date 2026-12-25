@@ -1087,9 +1087,10 @@ const OWNERS = new Map<string, ZeropsMateOwner>([
 
 /**
  * `?set=coming`: one project while its new Mate comes up (`comingMenuFixtures.ts`), its phase
- * from `&phase=` and `window.__comingMenu.go(phase)`.
+ * from `&phase=` and `window.__comingMenu.go(phase)`; `&alone=1` makes it the project's only Mate.
  */
 const COMING_SET = new URLSearchParams(location.search).get("set") === "coming";
+const COMING_ALONE = new URLSearchParams(location.search).get("alone") === "1";
 const COMING_PHASE: ComingPhase =
   COMING_PHASES.find((phase) => phase === new URLSearchParams(location.search).get("phase")) ??
   "coming";
@@ -1744,7 +1745,7 @@ const FIXTURES: {
   readonly collapsed: ReadonlyArray<string>;
 } = COMING_SET
   ? {
-      candidates: comingMenu(COMING_PHASE).candidates,
+      candidates: comingMenu(COMING_PHASE, COMING_ALONE).candidates,
       activity: new Map<string, ZeropsAgentActivity>(),
       flows: new Map<string, FlowFixture>(),
       owners: new Map<string, ZeropsMateOwner>([
@@ -2070,7 +2071,7 @@ function useComingSet(): {
       phases: COMING_PHASES,
     };
   }, []);
-  const coming = useMemo(() => (COMING_SET ? comingMenu(phase) : null), [phase]);
+  const coming = useMemo(() => (COMING_SET ? comingMenu(phase, COMING_ALONE) : null), [phase]);
   const registry = useMemo(
     () =>
       coming === null
