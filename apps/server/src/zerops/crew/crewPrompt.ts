@@ -72,6 +72,9 @@ const MATE_GIVES_COPY =
 const PERSON_DECIDES =
   "- A question for the person is a decision in their words, never plumbing: no lease, no variable reference such as ${…}, no internal guard or tool name. Never offer them an answer that is an action someone must take on a copy.";
 
+const COMPUTER_IS_THE_MATES =
+  "- The person's own computer (a film, a measurement or an app that needs its screen or graphics card) is the Mate's to use, never yours or the person's to run: ask the Mate once, with crew_report blocked and needs \"mate\", giving the exact command to run there and what to bring back.";
+
 const WRITER_NO_CREW_TOOLS =
   "- You have no crew tools: your piece is done when the person lands your work; say in your answer when it is ready.";
 const READER_NO_CREW_TOOLS =
@@ -181,7 +184,7 @@ const commonRules = (
   handoffs: boolean,
 ): ReadonlyArray<string> => [
   "- Your context is compacted automatically; do not stop early. Files are the truth: re-read a file before you edit or judge it.",
-  ...(crewTools ? [PERSON_DECIDES] : []),
+  ...(crewTools ? [PERSON_DECIDES, COMPUTER_IS_THE_MATES] : []),
   ...(answeredByLead && crewTools
     ? [
         "- When the lead's answer leaves you only waiting for another piece, end your turn: its landing starts your next one. When it leaves your question open, report blocked again with crew_report: it then goes to the person. Never end a turn silently while a question of yours is open.",

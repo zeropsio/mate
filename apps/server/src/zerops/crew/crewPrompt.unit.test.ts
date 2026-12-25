@@ -78,3 +78,22 @@ it("CM-READERLOOKS: A reader whose agent has the platform's tools is told to loo
     blind.includes("not checked"),
   ]).toEqual([true, true, false, true]);
 });
+
+// witness: apps/server/src/zerops/crew/crewPrompt.ts | ...(crewTools ? [PERSON_DECIDES, COMPUTER_IS_THE_MATES] : []), → ...(crewTools ? [PERSON_DECIDES] : []),
+it("CM-COMPUTER: Every crewmate with crew tools is told the person's computer is the Mate's, asked once with the exact command and what to bring back, and one without them is not sent to a tool it lacks; breaks: a builder searches its own machine for the person's computer, or asks for a film in several turns", () => {
+  const told = (kind: "lead" | "reader", crewTools: boolean) =>
+    crewSessionContext({
+      member: { handle: kind, kind },
+      brief: { title: "Pricing", text: "Ship the pricing page.", doneWhen: [] },
+      briefVersion: 1,
+      job: JOB,
+      jobVersion: 1,
+      memory: false,
+      crewTools,
+    }).includes("The person's own computer");
+  expect([told("lead", true), told("reader", true), told("reader", false)]).toEqual([
+    true,
+    true,
+    false,
+  ]);
+});
