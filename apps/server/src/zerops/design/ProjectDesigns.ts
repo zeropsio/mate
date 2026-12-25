@@ -1077,9 +1077,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           ),
         );
         const writers = possible.size <= 1 ? possible : running.size === 1 ? running : null;
+        // Its agents' steps are this Mate's seat's with no person's hand: another Mate's agent's
+        // steps come with no hand either, carried in that Mate's save.
         const own = [...record.log, ...record.mine].filter(
           (one) =>
             writers !== null &&
+            one.step.seat === me &&
             one.by === undefined &&
             one.step.file === file &&
             (writers.size === 0 || one.conversation === undefined || writers.has(one.conversation)),
