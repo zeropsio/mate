@@ -1176,9 +1176,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           );
         const texts = anew && !onWhat.includes(null) ? [...onWhat, null] : onWhat;
         const seen = read.length > 0 ? readSeen(reads, file, openStarts(name, reads)) : undefined;
+        // A file removed whole goes as the folder held it then: an rm reads nothing, so its drop
+        // names every thing that stood there, never only what a reading once saw (SAVES-OPS §3).
+        const removed =
+          now.text === null ? yield* Effect.forEach(bases, (held) => idTextOf(file, held)) : null;
         const { on, ops } = fewestChanges(
           file,
-          texts,
+          removed ?? texts,
           now.text,
           stamp,
           seen === undefined
