@@ -99,7 +99,7 @@ it("PPL-BROUGHTBACK: Somebody bringing the design back to what it was is said to
 });
 
 // witness: apps/web/src/components/zerops/designs/designSession.ts | ? (change.typing !== undefined && last.typing === change.typing) || → ? false ||
-it("PPL-TYPINGSTEP: However often one typing is saved while its field is open, Undo takes all of it back in one step, and what somebody else changed meanwhile stays; breaks: taking back a sentence takes as many presses as I paused in it", () => {
+it("PPL-TYPINGSTEP: However often one typing is saved while its field is open, Undo takes all of it back in one step, and what somebody else changed meanwhile stays (shown once no words of mine wait on the line); breaks: taking back a sentence takes as many presses as I paused in it", () => {
   const between = "The garden is open from noon until the last lamp goes out by the gate";
   const invite = (day: string, last: string) => page(day, between, last);
   const store = session(invite("Saturday", "RSVP"));
@@ -116,7 +116,8 @@ it("PPL-TYPINGSTEP: However often one typing is saved while its field is open, U
   type(2, "Sunday, at one");
   store.getState().sync(source(invite("Saturday", "RSVP to Ana")));
   store.getState().undoChange();
-  expect(store.getState().files.get(HOME)?.text).toBe(invite("Sunday, at noon", "RSVP to Ana"));
+  // My first typing still waits: the line stands as it did when I typed it.
+  expect(store.getState().files.get(HOME)?.text).toBe(invite("Sunday, at noon", "RSVP"));
   store.getState().undoChange();
   expect(store.getState().files.get(HOME)?.text).toBe(invite("Saturday", "RSVP to Ana"));
 });

@@ -329,6 +329,8 @@ function Field({ editing }: { readonly editing: EditingText }) {
   // Its words as it opened: what it typed since is the person's own.
   const opened = useRef<string | null>(null);
   const pause = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // A save waiting for the answer to the last one, or for the page's change to be in the field.
+  const saveAfter = useRef(false);
 
   /** The page's words under the field changed: taken into it, the caret where it stood. */
   const takeIn = () => {
@@ -382,11 +384,20 @@ function Field({ editing }: { readonly editing: EditingText }) {
     const was = laid.current;
     // An instance's words are saved as the element is left: its set may be no element yet.
     if (settled.current || !element || !was || node.includes("/")) return;
+    // While what it saved last is on its way, nothing more is made a step: the answer brings the
+    // page with what others did meanwhile, it comes into the field, and then the words are saved,
+    // stamped after it. So the page under the field is never held back for more than that.
+    if (store.getState().writing) {
+      saveAfter.current = true;
+      return;
+    }
     // The page changed under the field: taken in first, saved once the field holds it.
     if (was.field === null && store.getState().files.get(screen)?.text !== was.text) {
+      saveAfter.current = true;
       takeIn();
       return;
     }
+    saveAfter.current = false;
     if (!keepWords(store, editing, was, element, false)) return;
     const session = store.getState();
     const text = session.files.get(screen)?.text;
@@ -473,6 +484,7 @@ function Field({ editing }: { readonly editing: EditingText }) {
       if (pending.current !== null) {
         if (message.took === true) laid.current = pending.current.laid;
         pending.current = null;
+        if (saveAfter.current) queueMicrotask(() => keeping.current.saveSoFar());
       }
       if (laid.current === null) {
         const now = store.getState();
@@ -532,13 +544,18 @@ function Field({ editing }: { readonly editing: EditingText }) {
     session.say(`${who} deleted this line. What you write is kept.`);
   }, [gone, screen, store]);
 
-  // Somebody else's change of the page comes into the field as it comes.
+  // Somebody else's change of the page comes into the field as it comes; a save held while the
+  // last was on its way goes once its answer is in.
   useEffect(() => {
-    let files = store.getState().files;
+    let { files, writing } = store.getState();
     return store.subscribe((state) => {
-      if (state.files === files) return;
-      files = state.files;
-      keeping.current.takeIn();
+      const answered = writing && !state.writing;
+      writing = state.writing;
+      if (state.files !== files) {
+        files = state.files;
+        keeping.current.takeIn();
+      }
+      if (answered && saveAfter.current) keeping.current.saveSoFar();
     });
   }, [store]);
 

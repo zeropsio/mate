@@ -1223,6 +1223,15 @@ export function createDesignSession(
   let confirmed = new Map<string, DesignText>();
   /** The person's steps the Mate has not taken yet, in the order they were made. */
   let pending: PendingStep[] = [];
+  /**
+   * Per file the person's typed words wait in: the Mate's file the first of them was made on. The
+   * waiting steps are shown on it, never on a newer one: every step it holds was seen before they
+   * were stamped, so laid on top they stand in the order every Mate folds them by. On a newer page
+   * another's words would stand under them that the Mates lay after them, and words typed on from
+   * that page would say the line in another order than any Mate has it, leaving fragments. Only
+   * words: looks and places settle by their own order and leave nothing behind.
+   */
+  const waitingOn = new Map<string, DesignText | undefined>();
   /** Their steps the Mate took that an undo or a redo on the stacks names: what it takes back. */
   const kept = new Map<string, OpStep>();
   /**
@@ -1595,8 +1604,10 @@ export function createDesignSession(
       touched.sort((a, b) => (a === THEME_FILE ? -1 : b === THEME_FILE ? 1 : 0));
       const all = pending.map(({ step }) => step);
       for (const [file] of folds) if (!touched.includes(file)) folds.delete(file);
+      for (const file of waitingOn.keys()) if (!touched.includes(file)) waitingOn.delete(file);
       for (const file of touched) {
-        const base = confirmed.get(file);
+        if (!waitingOn.has(file)) waitingOn.set(file, confirmed.get(file));
+        let base = waitingOn.get(file);
         // Sent and folded on another file than now: what stands may hold them (`stepsToFold`).
         const mayHold = new Set(
           all.flatMap((step) => {
@@ -1607,6 +1618,12 @@ export function createDesignSession(
           }),
         );
         const steps = stepsToFold(file, all, kept, mayHold);
+        // Only words are laid together by what they were typed on; nothing of the person's words
+        // waits (made and taken back unsent, or no words at all): the Mate's own file.
+        if (!steps.some(({ ops }) => ops.some((op) => op.op === "runs" || op.op === "text"))) {
+          waitingOn.delete(file);
+          base = confirmed.get(file);
+        }
         const held = folds.get(file);
         let shown: IdText | null;
         if (held !== undefined && held.base === base && sameSteps(held.steps, steps)) {
@@ -2275,7 +2292,9 @@ export function createDesignSession(
           const touched = new Set(batch.map(({ step }) => step.file));
           const edits: DesignEdit[] = [...touched].map((file) => ({
             file,
-            base: confirmed.get(file)?.revision ?? null,
+            // What the text is folded on (an old Mate writes it over that, or answers a conflict).
+            base:
+              (waitingOn.has(file) ? waitingOn.get(file) : confirmed.get(file))?.revision ?? null,
             text: shown.get(file)?.text ?? null,
             steps: batch.flatMap(({ step }) =>
               step.file === file ? [{ seat: step.seat, clock: step.clock, ops: step.ops }] : [],
@@ -2295,6 +2314,13 @@ export function createDesignSession(
             break;
           }
           followNames(answer.files);
+          // A file where a step made meanwhile still waits keeps the steps just taken shown on
+          // the page the waiting ones stand on (they go again with them; a Mate takes a step once).
+          const stillWaiting = new Set(
+            pending
+              .filter((one) => !batch.includes(one) && waitingOn.has(one.step.file))
+              .map(({ step }) => step.file),
+          );
           for (const file of answer.files) confirmed.set(file.file, file);
           if (answer.kind === "written") {
             for (const file of touched) {
@@ -2308,7 +2334,11 @@ export function createDesignSession(
               }
             // A step the Mate would not take (not this Mate's seat) is not kept.
             const refused = batch.filter(({ step }) => !took.has(stampKey(step)));
-            pending = pending.filter((one) => !batch.includes(one));
+            pending = pending.filter(
+              (one) =>
+                !batch.includes(one) ||
+                (stillWaiting.has(one.step.file) && took.has(stampKey(one.step))),
+            );
             if (refused.length > 0) say("Some of what you changed was not kept by your Mate.");
             keepNamed();
           } else {
