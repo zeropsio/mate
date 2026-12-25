@@ -5,7 +5,9 @@
  * It says the person's own the same way: the pointer while it moves over a screen, the selection,
  * the text being typed and their Mate's hands where they rest. Never oneself; nothing is kept.
  */
-import type { Box, NodeId } from "@t3tools/shared/design/model";
+import { runsOf } from "@t3tools/shared/design/edit";
+import type { Box, NodeId, WordRun } from "@t3tools/shared/design/model";
+import { layWords } from "@t3tools/shared/design/words";
 import { elementOrder, readScreen } from "@t3tools/shared/design/tree";
 import { clashWords, names, takenWords } from "./clashLines";
 import { fileSaid, heardOf, wentApart, type FileHeard } from "./fileLine";
@@ -51,6 +53,8 @@ import { changedBy } from "./whoWrote";
 import { wordsAfterOwn, wordsTakenLine, wordsTakenOver, type OwnWords } from "./wordsKept";
 import {
   hereChanges,
+  laidOf,
+  laidSaid,
   MAX_TYPED,
   seatNames,
   type DesignRoom,
@@ -255,6 +259,13 @@ export function useSayHere(
     let words: string | null = null;
     let typingId: number | null = null;
     let stopTyping: (() => void) | null = null;
+    /** The words typed, with what the typing changed of the page's: within the room's bound. */
+    const typedSaid = (screen: string, node: NodeId) => {
+      if (words === null || words.length > MAX_TYPED) return {};
+      const laid = pageWordsOf(store, screen, node);
+      const f = laid === null ? null : laidSaid(laid, words);
+      return f === null || words.length + f[2].length > MAX_TYPED ? { t: words } : { t: words, f };
+    };
     const say = () => {
       const { selection, editingText } = store.getState();
       tell.want({
@@ -272,7 +283,7 @@ export function useSayHere(
                 s: editingText.screen,
                 n: [editingText.node],
                 ...markOf(store, editingText.screen),
-                ...(words !== null && words.length <= MAX_TYPED ? { t: words } : {}),
+                ...typedSaid(editingText.screen, editingText.node),
               }
             : null,
       });
@@ -362,6 +373,19 @@ const markOf = (store: DesignSessionStore, screen: string) => {
 /** The words of what the frame says is typed (tags and words, parsed inert): its text alone. */
 const wordsOf = (html: string) =>
   new DOMParser().parseFromString(`<div>${html}</div>`, "text/html").body.textContent ?? "";
+
+/** An element's words as this canvas's page has them, as a field's text reads them. */
+function pageWordsOf(store: DesignSessionStore, screen: string, node: NodeId): string | null {
+  const session = store.getState();
+  const text = session.files.get(screen)?.text;
+  const tree = session.tree(screen);
+  if (text === undefined || !tree?.nodes.has(node)) return null;
+  const letters = (runs: ReadonlyArray<WordRun>): string =>
+    runs
+      .map((run) => (typeof run === "string" ? run : "break" in run ? "" : letters(run.runs)))
+      .join("");
+  return letters(runsOf(text, tree, node));
+}
 
 /** What the person says to one room: only what changed since it last spoke, at most every tick. */
 function tellerOf(room: DesignRoom) {
@@ -651,7 +675,18 @@ function useHeardWords(person: RoomPerson) {
   const typing = person.here.typing ?? null;
   const screen = typing?.s ?? null;
   const node = typing?.n[0] ?? null;
-  const words = typing?.t;
+  // What they typed, laid on the words as this page has them now: what is saved here meanwhile
+  // (somebody's words their field has not taken in yet) stands in what is shown of theirs too.
+  const page = useDesignSession((s) => (screen === null ? undefined : s.files.get(screen)?.text));
+  const laid = typing === null ? undefined : laidOf(typing);
+  const typed = typing?.t;
+  const words = useMemo(() => {
+    if (typed === undefined || laid === undefined || screen === null || node === null) return typed;
+    const here = page === undefined ? null : pageWordsOf(store, screen, node);
+    if (here === null || here === laid) return typed;
+    const runs = layWords([laid], [typed], [here]).runs;
+    return runs.map((run) => (typeof run === "string" ? run : "")).join("");
+  }, [typed, laid, page, screen, node, store]);
   const last = useRef<{ s: string; node: NodeId; id: string | null; words: string } | null>(null);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
   useEffect(() => {

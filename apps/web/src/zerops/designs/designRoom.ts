@@ -37,10 +37,35 @@ export interface RoomCarry extends RoomElements {
   readonly y: number;
 }
 
-/** The element whose words are being typed, and the words as they stand (`t`, when short). */
+/**
+ * The element whose words are being typed, and the words as they stand (`t`, when short). `f`:
+ * the words the typer's field was laid from, said as what the typing changed of them: they are
+ * `t`'s first `f[0]` letters, then `f[2]`, then `t`'s last `f[1]` (absent: not said).
+ */
 export interface RoomTyping extends RoomElements {
   readonly t?: string;
+  readonly f?: readonly [number, number, string];
 }
+
+/** The words a field was laid from, said as `RoomTyping.f` beside what it holds now. */
+export function laidSaid(laid: string, now: string): readonly [number, number, string] {
+  let start = 0;
+  while (start < laid.length && start < now.length && laid[start] === now[start]) start += 1;
+  let end = 0;
+  while (
+    end < laid.length - start &&
+    end < now.length - start &&
+    laid[laid.length - 1 - end] === now[now.length - 1 - end]
+  )
+    end += 1;
+  return [start, end, laid.slice(start, laid.length - end)];
+}
+
+/** The words a typer's field was laid from, as `RoomTyping.f` says them; undefined: not said. */
+export const laidOf = (typing: RoomTyping): string | undefined =>
+  typing.t === undefined || typing.f === undefined
+    ? undefined
+    : `${typing.t.slice(0, typing.f[0])}${typing.f[2]}${typing.t.slice(typing.t.length - typing.f[1])}`;
 
 /** One of a person's own Mate's hands, as their canvas places it. */
 export interface RoomHand {
@@ -206,8 +231,8 @@ export function hereChanges(was: RoomHere, now: RoomHere): RoomHere | null {
 
 const MAX_NODES = 24;
 /**
- * The most words said as they are typed: a person's whole `here` is at most 2 KiB at HQ. Longer
- * words arrive with the change itself.
+ * The most words said as they are typed (`t` with what `f` says, together): a person's whole
+ * `here` is at most 2 KiB at HQ. Longer words arrive with the change itself.
  */
 export const MAX_TYPED = 480;
 const MAX_HANDS = 6;
@@ -252,9 +277,23 @@ function readCarry(value: unknown): RoomCarry | null {
 function readTyping(value: unknown): RoomTyping | null {
   const elements = readElements(value);
   if (elements === null || !isRecord(value)) return elements;
-  return typeof value.t === "string" && value.t.length <= MAX_TYPED
-    ? { ...elements, t: value.t }
-    : elements;
+  if (typeof value.t !== "string" || value.t.length > MAX_TYPED) return elements;
+  const t = value.t;
+  const f = value.f;
+  // What the typing changed, read whole or left out: its two places within `t`, its words short.
+  const laid =
+    Array.isArray(f) &&
+    f.length === 3 &&
+    Number.isInteger(f[0]) &&
+    Number.isInteger(f[1]) &&
+    f[0] >= 0 &&
+    f[1] >= 0 &&
+    f[0] + f[1] <= t.length &&
+    typeof f[2] === "string" &&
+    t.length + f[2].length <= MAX_TYPED
+      ? ([f[0], f[1], f[2]] as const)
+      : null;
+  return laid === null ? { ...elements, t } : { ...elements, t, f: laid };
 }
 
 function readHand(value: unknown): RoomHand | null {
