@@ -36,6 +36,7 @@ import {
   boundNote,
   followedMergesOf,
   mainHeadsOf,
+  mainNameOf,
   mainPreviewVerdict,
   mergedDraftOf,
   settledNote,
@@ -105,6 +106,11 @@ export interface DraftMergedOptions {
   readonly engine: DraftMergedEngine;
   /** HQ's state of the Mate as it answers now; `null` while HQ is silent. */
   readonly state: Effect.Effect<HqMateState | null>;
+  /**
+   * The branch each repository of application `appId` has for `main`, by name, as HQ answers now;
+   * empty while HQ is silent, so a note says "main".
+   */
+  readonly mainBranches: (appId: string) => Effect.Effect<ReadonlyMap<string, string>>;
   /** What runs for the Mate's application, as zcp's status file says now; none while unread. */
   readonly runs: Effect.Effect<ReadonlyArray<HqRun> | undefined>;
 }
@@ -197,9 +203,12 @@ export const makeDraftMerged = (options: DraftMergedOptions) =>
           if (yield* engine.wakeHeld(KIND, key)) return;
           const merged = mergedDraftOf(state.changes, number);
           if (merged === undefined) return;
-          const draft = followedMergesOf(merged, state.repos);
           const handing = yield* handover(state.appId, number);
           if (handing === undefined) return;
+          const draft = {
+            ...followedMergesOf(merged, state.repos),
+            main: mainNameOf(merged, yield* options.mainBranches(state.appId)),
+          };
           const heads = mainHeadsOf(state.repos);
           const note = settledNote(draft, mainPreviewVerdict(draft, heads, yield* options.runs));
           const now = yield* Clock.currentTimeMillis;
@@ -248,14 +257,18 @@ export const makeDraftMerged = (options: DraftMergedOptions) =>
           }
           if (armed.length === 0) return;
           let state: HqMateState | null | undefined;
-          const fromHq = (appId: string, number: number) =>
+          const fromHq = (appId: string, number: number, main: string | undefined) =>
             Effect.gen(function* () {
               if (state === undefined) state = yield* options.state;
               if (state === null || state.appId !== appId) return undefined;
               const draft = mergedDraftOf(state.changes, number);
-              return draft === undefined
-                ? undefined
-                : { draft: followedMergesOf(draft, state.repos), heads: mainHeadsOf(state.repos) };
+              if (draft === undefined) return undefined;
+              // Read once for a Draft: what the armed wake knew is kept.
+              const name = main ?? mainNameOf(draft, yield* options.mainBranches(appId));
+              return {
+                draft: { ...followedMergesOf(draft, state.repos), main: name },
+                heads: mainHeadsOf(state.repos),
+              };
             });
           for (const wake of armed) {
             const of = draftOfKey(wake.key);
@@ -266,7 +279,7 @@ export const makeDraftMerged = (options: DraftMergedOptions) =>
             let entry: KnownDraft | undefined =
               kept !== undefined && (kept.draft.held === undefined || kept.settled === true)
                 ? kept
-                : ((yield* fromHq(of.appId, of.number)) ?? kept);
+                : ((yield* fromHq(of.appId, of.number, kept?.draft.main)) ?? kept);
             // Moved to now already: it fires at once.
             if (entry === undefined || entry.settled === true) continue;
             let verdict = mainPreviewVerdict(entry.draft, entry.heads, runs);
@@ -274,7 +287,7 @@ export const makeDraftMerged = (options: DraftMergedOptions) =>
             if (verdict.kind === "waiting" && verdict.unnamed.some((commit) => !seen.has(commit))) {
               for (const commit of verdict.unnamed) seen.add(commit);
               asked.set(wake.key, seen);
-              entry = (yield* fromHq(of.appId, of.number)) ?? entry;
+              entry = (yield* fromHq(of.appId, of.number, entry.draft.main)) ?? entry;
               verdict = mainPreviewVerdict(entry.draft, entry.heads, runs);
             }
             const note = settledNote(entry.draft, verdict);

@@ -1857,9 +1857,11 @@ export const layer = (
           Effect.forkScoped,
         );
       const relaysRuns = zcpStatus.named;
+      const hqState = yield* ZeropsMateState;
       const draftMerged = yield* makeDraftMerged({
         engine,
-        state: (yield* ZeropsMateState).current,
+        state: hqState.current,
+        mainBranches: hqState.mainBranches,
         runs: Effect.map(zcpStatus.current, (status) => status?.runs),
       });
       if (relaysRuns) {

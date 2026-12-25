@@ -68,11 +68,55 @@ export const askState = (
     Effect.timeoutOrElse({ duration: STATE_WAIT, orElse: () => Effect.succeed(null) }),
   );
 
+/** The branch HQ names for `main` of each repository it lists; a repository not read is left out. */
+const RepoBranches = Schema.Struct({ repos: Schema.Array(Schema.Unknown) });
+const decodeRepoBranches = Schema.decodeUnknownOption(RepoBranches);
+const decodeRepoBranch = Schema.decodeUnknownOption(
+  Schema.Struct({ name: Schema.String, main: Schema.Struct({ branch: Schema.String }) }),
+);
+
+/** HQ's list of an application's repositories, as the branch each has for `main`. */
+export const readMainBranches = (body: unknown): ReadonlyMap<string, string> =>
+  new Map(
+    Option.match(decodeRepoBranches(body), { onNone: () => [], onSome: ({ repos }) => repos })
+      .flatMap((entry) => Option.toArray(decodeRepoBranch(entry)))
+      .map(({ name, main }) => [name, main.branch] as const),
+  );
+
+/** One ask of HQ for the application's repositories under the Mate's key; empty while HQ is silent. */
+const askMainBranches = (
+  http: HttpClient.HttpClient,
+  mateKey: ZeropsMateKeyReader,
+  hqOrigin: string,
+  appId: string,
+): Effect.Effect<ReadonlyMap<string, string>> =>
+  requestWithMateKey(mateKey, (key) =>
+    http.get(`${hqOrigin}/api/apps/${encodeURIComponent(appId)}/repos`, {
+      headers: { authorization: `Project ${key}`, accept: "application/json" },
+    }),
+  ).pipe(
+    Effect.flatMap(({ response }) =>
+      response?.status === 200
+        ? Effect.map(response.json, readMainBranches)
+        : Effect.succeed(NO_BRANCHES),
+    ),
+    Effect.result,
+    Effect.map(Result.match({ onFailure: () => NO_BRANCHES, onSuccess: (read) => read })),
+    Effect.timeoutOrElse({ duration: STATE_WAIT, orElse: () => Effect.succeed(NO_BRANCHES) }),
+  );
+
+const NO_BRANCHES: ReadonlyMap<string, string> = new Map();
+
 export class ZeropsMateState extends Context.Service<
   ZeropsMateState,
   {
     /** The Mate's state as HQ answers now; `null` while HQ does not answer. */
     readonly current: Effect.Effect<HqMateState | null>;
+    /**
+     * The branch each repository of the Mate's application has for `main`, by name: GitHub's
+     * default branch for one kept on GitHub. Empty while HQ does not answer.
+     */
+    readonly mainBranches: (appId: string) => Effect.Effect<ReadonlyMap<string, string>>;
   }
 >()("t3/zerops/ZeropsMateState") {}
 
@@ -82,7 +126,13 @@ export const make = Effect.gen(function* () {
   const http = yield* HttpClient.HttpClient;
   const current: Effect.Effect<HqMateState | null> =
     zerops === undefined ? Effect.succeed(null) : askState(http, mateKey, zerops.hqOrigin);
-  return ZeropsMateState.of({ current });
+  return ZeropsMateState.of({
+    current,
+    mainBranches: (appId) =>
+      zerops === undefined
+        ? Effect.succeed(NO_BRANCHES)
+        : askMainBranches(http, mateKey, zerops.hqOrigin, appId),
+  });
 });
 
 /**

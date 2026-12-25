@@ -8,6 +8,7 @@
 import type { HqRun, MateChange } from "@t3tools/shared/hqChanges";
 import { mainLineOf, runsMainSince } from "@t3tools/shared/hqChanges";
 import type { HqMateState } from "@t3tools/shared/mateLink";
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 
 /** How long after its merge a Draft's conversation waits for main's previews before it is told anyway. */
 export const MAIN_PREVIEW_BOUND_MS = 30 * 60_000;
@@ -24,6 +25,8 @@ export interface MergedDraft {
   readonly held?: ReadonlyArray<string> | undefined;
   /** HQ refuses an Update of one of `held`: a change is only partly merged there. */
   readonly landing?: true | undefined;
+  /** What the person calls the branch it merged into (`mainNameOf`); absent, "main". */
+  readonly main?: string | undefined;
 }
 
 /** The Draft `number` as HQ's changes name it once merged; none while unmerged or with no merge named. */
@@ -38,6 +41,21 @@ export const mergedDraftOf = (
     if (mergedSha !== null) merges.set(repo, mergedSha);
   }
   return merges.size === 0 ? undefined : { number, title: change.title, merges };
+};
+
+/**
+ * What the person calls the branch the Draft merged into: GitHub's default branch where its code
+ * repositories follow one of the same name (`branches`, by repository, as HQ names them), else
+ * "main". The recipe repository is Mate's own and is not counted beside a code repository.
+ */
+export const mainNameOf = (draft: MergedDraft, branches: ReadonlyMap<string, string>): string => {
+  const names = new Set(
+    [...draft.merges.keys()]
+      .filter((repo) => repo !== RECIPE_REPO)
+      .map((repo) => branches.get(repo) ?? "main"),
+  );
+  const [name] = names;
+  return names.size === 1 && name !== undefined ? name : "main";
 };
 
 /** Each repository's `main` head as HQ records it, by name. */
@@ -163,11 +181,11 @@ const mainPreview = (hosts: string) =>
   `the merged app (${hosts}; call it the merged app to the person, never Stage or a hostname)`;
 
 /**
- * How the person's message opens, whatever the verdict: that the Draft is on main comes first, and
- * what it means for them after it.
+ * How the person's message opens, whatever the verdict: that the Draft is on main, by the
+ * branch's own name, comes first, and what it means for them after it.
  */
 const opensWith = (draft: MergedDraft, rest: string) =>
-  `tell the person, in their language, in a message that opens with "#${String(draft.number)} is on main${rest}"`;
+  `tell the person, in their language, in a message that opens with "#${String(draft.number)} is on ${draft.main ?? "main"}${rest}"`;
 
 /**
  * Where the person opens it: the wake can come before the first address is on, so none is named. One

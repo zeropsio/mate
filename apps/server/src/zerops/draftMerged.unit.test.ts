@@ -40,6 +40,9 @@ const change = (
   branch: `mate/change-${String(number)}`,
 });
 
+/** An application whose repositories all have `main` on "main". */
+const onMain = () => Effect.succeed<ReadonlyMap<string, string>>(new Map());
+
 const main = (
   host: string,
   commit: string | null,
@@ -299,7 +302,7 @@ it("RH-HELDLANDING: A merged Draft whose held stage waits while a change is only
   assert.include(note(true), "only partly merged");
 });
 
-// witness: apps/server/src/zerops/draftMerged.logic.ts | is on main${rest}" → merged${rest}"
+// witness: apps/server/src/zerops/draftMerged.logic.ts | is on ${draft.main ?? "main"}${rest}" → merged${rest}"
 it("RH-MERGEDWORDS: Whatever its main's previews' word, a merged Draft's wake has the person's message open with the Draft being on main, and one that runs links the address it runs at, each service's where there are several, the checks kept out of it (Karel #1418); breaks: after an import is merged the person is told how a missing page answered and never where their app runs", () => {
   const draft = mergedDraftOf([change(12, sha("c"), ["api", "web"])], 12);
   assert.isDefined(draft);
@@ -318,6 +321,39 @@ it("RH-MERGEDWORDS: Whatever its main's previews' word, a merged Draft's wake ha
   assert.include(notes[1], "each public address as a link");
   assert.include(notes[0], "a page that does not exist, stays out of it");
 });
+
+// witness: apps/server/src/zerops/draftMerged.ts | main: mainNameOf(merged, yield* options.mainBranches(state.appId)), → main: "main",
+it.effect(
+  "RH-MERGEDBRANCH: A Draft merged into a repository that follows another default branch on GitHub is told to be on that branch by its name, before main's previews run it and once they do; with repositories on different ones, or HQ silent, it is on main; breaks: a person whose GitHub has develop and no main is told their change is on main",
+  () =>
+    Effect.gen(function* () {
+      const told = (branches: ReadonlyArray<readonly [string, string]>, repos = ["api"]) =>
+        Effect.gen(function* () {
+          const fake = engineOf([handed(lead, 12)]);
+          let runs: ReadonlyArray<HqRun> = [main("apistage", sha("b"), "running")];
+          const observer = yield* makeDraftMerged({
+            engine: fake.engine,
+            mainBranches: () => Effect.succeed(new Map(branches)),
+            state: Effect.succeed(stateOf([change(12, sha("c"), repos)])),
+            runs: Effect.sync(() => runs),
+          });
+          assert.isTrue(yield* observer.merged(12));
+          runs = [main("apistage", sha("c"), "running")];
+          yield* observer.runsChanged;
+          return fake.armings.map(({ text }) => /"#12 is on ([a-z]+)/u.exec(text)?.[1]);
+        });
+      assert.deepStrictEqual(yield* told([["api", "develop"]]), ["develop", "develop"]);
+      assert.deepStrictEqual(yield* told([]), ["main", "main"]);
+      const apart = yield* told(
+        [
+          ["api", "develop"],
+          ["web", "trunk"],
+        ],
+        ["api", "web"],
+      );
+      assert.strictEqual(apart[0], "main");
+    }),
+);
 
 // witness: apps/server/src/zerops/draftMerged.logic.ts | If a page fails, find out why and repair it now: → If a page fails, say so:
 it("RH-MERGEDREPAIR: A merged Draft's wake has its agent turn on an address that stays off where the app answers HTTP, unless zcp's record keeps it closed, say nothing of a worker's, and repair a failing page or build with a value or a new Draft before it tells the person; breaks: after a merge the person hears that the app fails and nobody was asked to repair it", () => {
@@ -346,6 +382,7 @@ it.effect(
       const state = stateOf([change(12, sha("c"))]);
       const observer = yield* makeDraftMerged({
         engine: fake.engine,
+        mainBranches: onMain,
         state: Effect.succeed(state),
         runs: Effect.sync(() => runs),
       });
@@ -373,6 +410,7 @@ it.effect(
       let runs: ReadonlyArray<HqRun> = [main("apistage", sha("b"), "running")];
       const observer = yield* makeDraftMerged({
         engine: fake.engine,
+        mainBranches: onMain,
         state: Effect.succeed(stateOf([change(12, sha("c"))])),
         runs: Effect.sync(() => runs),
       });
@@ -399,6 +437,7 @@ it.effect(
       const state = stateOf([change(12, sha("c"))]);
       const observer = yield* makeDraftMerged({
         engine: fake.engine,
+        mainBranches: onMain,
         state: Effect.succeed(state),
         runs: Effect.sync(() => runs),
       });
@@ -430,6 +469,7 @@ it.effect(
       let asks = 0;
       const observer = yield* makeDraftMerged({
         engine: fake.engine,
+        mainBranches: onMain,
         state: Effect.sync(() => {
           asks += 1;
           return state;
@@ -456,6 +496,7 @@ it.effect(
       const fake = engineOf([handed(lead, 12)]);
       const observer = yield* makeDraftMerged({
         engine: fake.engine,
+        mainBranches: onMain,
         state: Effect.succeed(stateOf([change(12, sha("c"))])),
         runs: Effect.succeed([main("apistage", sha("c"), "running")]),
       });
@@ -483,6 +524,7 @@ it.effect(
       const fake = engineOf([handed(lead, 12), proposed]);
       const observer = yield* makeDraftMerged({
         engine: fake.engine,
+        mainBranches: onMain,
         state: Effect.succeed(stateOf([change(12, sha("c")), change(13, sha("d"), ["group"])])),
         runs: Effect.succeed([main("apistage", sha("c"), "running")]),
       });
@@ -513,6 +555,7 @@ it.effect(
       );
       const observer = yield* makeDraftMerged({
         engine: fake.engine,
+        mainBranches: onMain,
         state: Effect.succeed(stateOf([change(12, sha("c"))])),
         runs: Effect.succeed([main("apistage", sha("c"), "running")]),
       });
@@ -569,6 +612,7 @@ it.effect(
         const fake = engineOf([call]);
         const observer = yield* makeDraftMerged({
           engine: fake.engine,
+          mainBranches: onMain,
           state: Effect.succeed(stateOf([change(12, sha("c"))])),
           runs: Effect.succeed([main("apistage", sha("c"), "running")]),
         });
@@ -593,6 +637,7 @@ it.effect(
       const fake = engineOf([handed(lead, 12)], [lead]);
       const observer = yield* makeDraftMerged({
         engine: fake.engine,
+        mainBranches: onMain,
         state: Effect.succeed(stateOf([change(12, sha("c"))])),
         runs: Effect.succeed([]),
       });
@@ -611,6 +656,7 @@ it.effect(
       let answersAt = 2;
       const observer = yield* makeDraftMerged({
         engine: fake.engine,
+        mainBranches: onMain,
         state: Effect.sync(() => {
           asks += 1;
           return asks >= answersAt ? stateOf([change(12, sha("c"))]) : null;
