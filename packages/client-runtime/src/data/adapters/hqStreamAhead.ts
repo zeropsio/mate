@@ -25,10 +25,10 @@
  * that its own does not (`addressAhead`). The app then shows that organization
  * (`apps/web/src/zerops/openingAhead.ts`, `addressHolder`).
  *
- * Where the address opens a Mate the last visit remembered, the socket's address asks its
- * application's detail too, which its conversation draws its changes' cards from: the reader is told
- * so (`HqSocket.detailAsked`) and asks it no more. Asked only once the menu names the application,
- * its answer kept the words out of sight for 0.2 s on average, up to 0.8 (2026-12-23).
+ * Where the address names an application, or opens a Mate the last visit remembered, the socket's
+ * address asks that application's detail too (`applicationAhead`): the reader is told so
+ * (`HqSocket.detailAsked`) and asks it no more. Asked only once the menu names the application, its
+ * answer kept a conversation's words out of sight for 0.2 s on average, up to 0.8 (2026-12-23).
  *
  * The same opening asks the ticket of the Mate a reload of a conversation opens, with the same
  * session, and opens that Mate's socket at the address the app's attempt will dial
@@ -50,7 +50,7 @@ import {
   type ZeropsMembershipRow,
   type ZeropsOrganizationAhead,
 } from "../../zerops/accountScope.ts";
-import type { AddressNames } from "../../zerops/hq/addressNames.ts";
+import { addressNames, type AddressNames } from "../../zerops/hq/addressNames.ts";
 import {
   appDetailScope,
   hearStructureSocket,
@@ -180,6 +180,17 @@ export function keptHqSession(
   if (typeof expiresAtEpochMs !== "number" || nowEpochMs + SESSION_LEAD_MS >= expiresAtEpochMs)
     return null;
   return text(token);
+}
+
+/**
+ * The application whose detail the page at `pathname` draws: the one its address names, else that of
+ * the Mate it opens. HQ answers for it only what this person may read.
+ */
+export function applicationAhead(storage: Kept, pathname: string, userId: string): string | null {
+  const names = addressNames(pathname);
+  return names !== null && "appId" in names
+    ? names.appId
+    : (aheadMate(storage, pathname, userId)?.appId ?? null);
 }
 
 /** What the page offers a stream opened ahead; the browser's own outside tests. */
@@ -444,7 +455,7 @@ export function openHqStreamAhead(
     openSocket: (url, protocols) => new WebSocket(url, protocols),
     setTimeout: (run, ms) => setTimeout(run, ms),
   };
-  const appId = aheadMate(storage, opening.pathname, userId)?.appId ?? null;
+  const appId = applicationAhead(storage, opening.pathname, userId);
   const askTicket = (held: { readonly orgId: string; readonly session: string }) =>
     openMateTicketAhead(
       address,

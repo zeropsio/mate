@@ -25,4 +25,5 @@ export const LEADS_TO: Readonly<Record<string, RouteId>> = {
   "/_chat/group/$groupId/": "/_chat/group/$groupId/settings",
   "/_chat/group/$groupId/$projectId": "/_chat/group/$groupId/settings",
   "/_chat/group/$groupId/flow": "/_chat/group/$groupId/settings",
+  "/settings": "/settings/general",
 } satisfies Partial<Record<RouteId, RouteId>>;

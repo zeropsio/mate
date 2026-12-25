@@ -5,7 +5,7 @@ import type { Plugin } from "vite-plus";
 
 import { addressFilesOf } from "../src/lib/pageFilesBuild.logic.ts";
 
-/** Ahead of the page's boot entry, which reads the list (`bootEntryPlugin`). */
+/** Between the start-up script, which it must not delay, and the boot entry that reads it (`bootEntryPlugin`). */
 export function pageFilesPlugin(web: string): Plugin {
   return {
     name: "mate:page-files",
@@ -33,9 +33,10 @@ export function pageFilesPlugin(web: string): Plugin {
           ),
         );
         const json = JSON.stringify(list).replaceAll("<", "\\u003c");
-        const script = /<script>/u.exec(html);
-        if (script === null) throw new Error("The page has no script to list its files before");
-        return `${html.slice(0, script.index)}<script>window.__pageFiles=${json}</script>\n    ${html.slice(script.index)}`;
+        const startup = /<script type="module"[^>]* src="[^"]*"><\/script>/u.exec(html);
+        if (startup === null) throw new Error("The page names no start-up script");
+        const at = startup.index + startup[0].length;
+        return `${html.slice(0, at)}\n    <script>window.__pageFiles=${json}</script>${html.slice(at)}`;
       },
     },
   };

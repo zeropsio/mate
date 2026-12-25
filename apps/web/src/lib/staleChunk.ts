@@ -158,7 +158,7 @@ export async function neededFile<T>(load: Promise<T>): Promise<T> {
 
 /**
  * The page's own files of its build, as its HTML names them (`index.html`, Vite's tags); one asked for ahead
- * (`pageFiles.ts`) is the app's to load again.
+ * (`pageFiles.ts`) is recovered once the app needs it.
  */
 const PAGE_BUILD_FILES =
   'script[type="module"][src], link[rel="modulepreload"][href]:not([data-ahead]), link[rel="stylesheet"][href]';

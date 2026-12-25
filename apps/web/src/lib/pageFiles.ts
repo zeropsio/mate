@@ -34,7 +34,7 @@ export function filesOfPage({ files, pages }: PageFiles, pathname: string): Read
   return (page?.[1] ?? []).flatMap((at) => files[at] ?? []);
 }
 
-/** One file asked for ahead: a failure is left to the app, which asks again as it opens the page. */
+/** One file asked for ahead: the app meets a failure as it opens the page (`staleChunkRecovery`). */
 function askAhead(href: string): HTMLLinkElement {
   const link = document.createElement("link");
   link.rel = "modulepreload";

@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import {
+  applicationAhead,
   keptHqSession,
   keptOwner,
   makeHqDoorAhead,
@@ -245,4 +246,13 @@ it("AD-ADDRESS-ELSEWHERE: A connection opened with a kept session asks HQ of wha
   expect(await heardOf('{"held":true,"type":"address"}')).toEqual(['{"projectId":"v12"}', false]);
   expect(await heardOf(null)).toEqual(['{"projectId":"v12"}', false]);
   expect(new URL(openedAhead().asked().url).searchParams.has("names")).toBe(false);
+});
+
+// witness: packages/client-runtime/src/data/adapters/hqStreamAhead.ts | ? names.appId → ? null
+it("AD-APPAHEAD: An address that names an application says whose detail the page asks of HQ ahead of the app's code; breaks: a project's page asks for its own project only after the whole menu came.", () => {
+  const app = "11111111-1111-4111-8111-111111111111";
+  const { getItem } = browser();
+  expect(applicationAhead({ getItem }, `/group/${app}/settings`, "v3")).toBe(app);
+  expect(applicationAhead({ getItem }, `/change/${app}/r/1`, "v3")).toBe(app);
+  expect(applicationAhead({ getItem }, "/zerops", "v3")).toBeNull();
 });
