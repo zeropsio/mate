@@ -79,7 +79,7 @@ function canvas(mate: DesignMate) {
     page: () => Promise.resolve(null),
     focus: () => {},
     typing: () => () => {},
-    namesNow: (_version, nodes) => new Map(nodes.map((node) => [node, node])),
+    drawn: () => null,
     still: () => Promise.resolve(null),
   };
   store.getState().registerFrame(HOME, frame);
