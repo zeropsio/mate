@@ -80,6 +80,9 @@ const CTL_UNKNOWN_NAME = 3;
 const LANE_MISSING = "crew-app-lane-missing";
 const LANE_APP = "crew-app-from-lane";
 
+/** The working directories in the copy at `$lane`, one removed meanwhile included. */
+const IN_LANE = `"$lane" | "$lane"/* | "$lane (deleted)" | "$lane"/*" (deleted)"`;
+
 /**
  * Sets `$listeners` to the processes whose working directory is in the copy and that listen on its
  * crew port: the listening socket's inode from `/proc/net/tcp{,6}`, the process holding it, that
@@ -95,7 +98,7 @@ const LANE_LISTENERS = (directory: string, port: number) =>
   `  for pid in $(ls -l /proc/[0-9]*/fd 2>/dev/null | awk -v s="socket:[$inode]" ` +
   `'/^\\/proc\\/[0-9]+\\/fd:$/ { split($0, part, "/"); pid = part[3] } index($0, s) { print pid }'); do\n` +
   `    case "$(readlink /proc/$pid/cwd 2>/dev/null)" in\n` +
-  `      "$lane" | "$lane"/* | "$lane (deleted)" | "$lane"/*" (deleted)") listeners="$listeners $pid" ;;\n` +
+  `      ${IN_LANE}) listeners="$listeners $pid" ;;\n` +
   `    esac\n` +
   `  done\n` +
   `done\n`;
@@ -105,22 +108,36 @@ const LANE_APP_RUNNING = (directory: string, port: number) =>
   LANE_LISTENERS(directory, port) +
   `for pid in $listeners; do printf '%s\\t%s\\n' ${LANE_APP} "$pid"; exit 0; done\n`;
 
+/** Stops the processes `$<list>` names: TERM, then KILL after the stop's grace. */
+const stopListed = (list: string): string =>
+  `if [ -n "$${list}" ]; then\n` +
+  `  kill -s TERM $${list} 2>/dev/null\n` +
+  `  n=0\n` +
+  `  while [ "$n" -lt ${STOP_GRACE_TENTHS} ]; do\n` +
+  `    alive=; for pid in $${list}; do kill -0 "$pid" 2>/dev/null && alive=1; done\n` +
+  `    [ -n "$alive" ] || break\n` +
+  `    sleep 0.1; n=$((n + 1))\n` +
+  `  done\n` +
+  `  [ -z "$alive" ] || kill -s KILL $${list} 2>/dev/null\n` +
+  `fi\n`;
+
 /**
  * Stops every process of the copy listening on its crew port, the app its crewmate ran itself
- * included: TERM, then KILL after the stop's grace.
+ * included.
  */
 const LANE_APP_STOP = (directory: string, port: number) =>
-  LANE_LISTENERS(directory, port) +
-  `[ -z "$listeners" ] && exit 0\n` +
-  `kill -s TERM $listeners 2>/dev/null\n` +
-  `n=0\n` +
-  `while [ "$n" -lt ${STOP_GRACE_TENTHS} ]; do\n` +
-  `  alive=; for pid in $listeners; do kill -0 "$pid" 2>/dev/null && alive=1; done\n` +
-  `  [ -z "$alive" ] && exit 0\n` +
-  `  sleep 0.1; n=$((n + 1))\n` +
+  LANE_LISTENERS(directory, port) + stopListed("listeners") + `exit 0\n`;
+
+/** Stops every process whose working directory is in the copy, for a copy about to go. */
+export const stopLaneProcesses = (directory: string): string =>
+  `lane="$(pwd -P)/${directory}"\n` +
+  `running=\n` +
+  `for process in /proc/[0-9]*; do\n` +
+  `  case "$(readlink "$process/cwd" 2>/dev/null)" in\n` +
+  `    ${IN_LANE}) running="$running \${process#/proc/}" ;;\n` +
+  `  esac\n` +
   `done\n` +
-  `kill -s KILL $listeners 2>/dev/null\n` +
-  `exit 0\n`;
+  stopListed("running");
 
 const appLogPath = (seat: CrewSeat): string => `${laneDirectory(seat)}.run.log`;
 const appPidPath = (seat: CrewSeat): string => `${laneDirectory(seat)}.run.pid`;

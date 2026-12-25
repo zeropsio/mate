@@ -50,7 +50,7 @@ import {
   type TreeMove,
   type TreeRead,
 } from "./crewDraft.ts";
-import { laneBranch, laneDirectory, seatOfLane } from "./crewLanes.ts";
+import { laneBranch, seatOfLane } from "./crewLanes.ts";
 import {
   CREW_GIT_IDENTITY,
   CrewGitError,
@@ -58,6 +58,7 @@ import {
   field,
   fieldsOf,
   git,
+  laneStands,
   runFields,
   shellVariable,
   type CrewShellError,
@@ -327,7 +328,7 @@ export const make = Effect.gen(function* () {
    * check is asked for, behind the copy.
    */
   const laneReady = (row: CrewLaneRow, tracked = false): string =>
-    `[ -d ${shellQuote(laneDirectory(seatOfLane(row)))} ] || { printf 'status\\tlane-missing\\n'; exit 0; }\n` +
+    `${laneStands(seatOfLane(row))} || { printf 'status\\tlane-missing\\n'; exit 0; }\n` +
     `tip=$(${git({ lane: seatOfLane(row) }, ["rev-parse", "HEAD"])}) || exit 1\n` +
     `[ "$tip" = ${shellQuote(row.recordedTip ?? "")} ] || { printf 'status\\tunknown-tip\\ntip\\t%s\\n' "$tip"; exit 0; }\n` +
     `[ -z "$(${git({ lane: seatOfLane(row) }, ["status", "--porcelain", ...(tracked ? ["--untracked-files=no"] : [])])})" ] || { printf 'status\\tuncommitted\\n'; exit 0; }\n`;

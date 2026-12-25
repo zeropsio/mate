@@ -92,6 +92,13 @@ export const git = (at: GitAt, args: ReadonlyArray<string | ShellVariable>): Cre
     ].join(" "),
   );
 
+/**
+ * The shell test that a seat's copy stands: its directory with its own link to git. A directory
+ * without it is what an unfinished removal left, where git reads and writes the tree around it.
+ */
+export const laneStands = (seat: CrewSeat): string =>
+  `[ -e ${shellQuote(`${laneDirectory(seat)}/.git`)} ]`;
+
 /** Inherited git environment never steers a crew script. */
 const PRELUDE =
   "unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES\n" +

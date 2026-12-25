@@ -5,7 +5,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import type { ProcessRunInput } from "../../processRunner.ts";
 import type { ZeropsRepository } from "../ZeropsRepositorySource.ts";
 import type { ZeropsWorkspaceObservation } from "../ZeropsWorkspaceObserver.ts";
-import { makeCrewShell, script } from "./CrewShell.ts";
+import { laneStands, makeCrewShell, script } from "./CrewShell.ts";
 
 const OBSERVED_AT = "2026-12-14T10:00:00.000Z";
 
@@ -104,3 +104,8 @@ it.effect(
       expect(ran).toEqual([]);
     }),
 );
+
+// witness: apps/server/src/zerops/crew/CrewShell.ts | ${laneDirectory(seat)}/.git → ${laneDirectory(seat)}
+it("CM-COPYSTANDS: A copy stands only with its own link to git; breaks: a folder an unfinished removal left counts as a copy, and its builder's git reads and commits the tree around it", () => {
+  expect(laneStands({ crew: "crew1", handle: "ada" })).toBe("[ -e .crew/crew1-ada/.git ]");
+});

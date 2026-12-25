@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { attemptRef, SAVE_LINE } from "./CrewWorkspace.ts";
+import { attemptRef, removeCopy, SAVE_LINE } from "./CrewWorkspace.ts";
 
 // witness: apps/server/src/zerops/crew/CrewWorkspace.ts | `refs/t3/crew/${(input.run ?? "manual").replace(/[^A-Za-z0-9._-]/g, "-")}/ → `refs/t3/crew/${input.run ?? "manual"}/
 it("CM66: The person's discard of a started task keeps its attempt under a ref name git accepts whatever the run's id, so the discard never fails on the name", () => {
@@ -21,4 +21,13 @@ it("CM66: The person's discard of a started task keeps its attempt under a ref n
 it("CM-SAVETEMP: Two sweeps on one service that write the crew's save at once each write through a temp file of their own, so neither moves the other's away and fails", () => {
   expect(SAVE_LINE).toContain('tmp=$(mktemp "$save.XXXXXX") || exit 1');
   expect(SAVE_LINE).not.toContain('"$save.tmp"');
+});
+
+// witness: apps/server/src/zerops/crew/CrewWorkspace.ts | stopLaneProcesses(laneDirectory(seat)) + → "" +
+it("CM-COPYGONE: What still runs in a copy is stopped before the copy goes; breaks: a dev server left on writes files back, half the copy stays, and the next run gives its builder that half", () => {
+  const removal = removeCopy({ crew: "crew1", handle: "ada" });
+  const stopped = removal.indexOf("kill -s TERM $running");
+  expect(removal).toContain('lane="$(pwd -P)/.crew/crew1-ada"');
+  expect(stopped).toBeGreaterThan(0);
+  expect(removal.indexOf("worktree prune")).toBeGreaterThan(stopped);
 });

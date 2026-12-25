@@ -24,10 +24,11 @@ import type { HandlerResult } from "../../../../engine/outbox/EffectWorker.ts";
 import type { EffectRow } from "../../../../engine/outbox/EffectOutbox.ts";
 import { shellQuote } from "../../../ZeropsWorkspaceAccess.ts";
 import { crewIdOfOwner } from "@t3tools/contracts";
-import { laneDirectory, type CrewSeat } from "../../crewLanes.ts";
+import type { CrewSeat } from "../../crewLanes.ts";
 import {
   field,
   git,
+  laneStands,
   runFields,
   shellVariable,
   type CrewGitError,
@@ -191,7 +192,7 @@ export const readLane = (
             `v=$(${git("integration", ["rev-parse", "-q", "--verify", ref])}) && printf 'ref\\t%s %s\\n' ${shellQuote(ref)} "$v"\n`,
         )
         .join("") +
-      `[ -d ${shellQuote(laneDirectory(seat))} ] || { printf 'present\\tno\\n'; exit 0; }\n` +
+      `${laneStands(seat)} || { printf 'present\\tno\\n'; exit 0; }\n` +
       `printf 'present\\tyes\\n'\n` +
       `tip=$(${git({ lane: seat }, ["rev-parse", "HEAD"])}) || exit 1\n` +
       `printf 'tip\\t%s\\n' "$tip"\n` +
