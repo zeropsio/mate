@@ -1080,6 +1080,9 @@ const drawable = (source: DesignSource): boolean =>
   source.order !== null &&
   source.order.look !== true;
 
+/** Said of a press the canvas refused because the page changed under it (a defect, logged too). */
+const NOT_TAKEN = "That did not take: the page changed as you did it. Try it again.";
+
 /** A held arrow repeats every 33 ms, a scrub moves each frame: a pause this long ends the run. */
 const RUN_MS = 1000;
 const HISTORY_HELD = 200;
@@ -3488,18 +3491,19 @@ export function createDesignSession(
                 ? { text: after, ids: page.ids }
                 : applyOps(screen.file, page.text, page.ids, ops);
             }
-            // A page whose ids do not line up with its elements names elements by place wrongly: the
-            // press does nothing, seen as nothing, rather than stand here and go at the Mate's word.
-            // It should never happen; the log says it did.
             // A page changed by an edit that no step says would stand here and never reach any Mate:
-            // it must not happen. The press is refused, seen as nothing, and said as a defect.
+            // it must not happen. The press is refused, said to the person, and logged as a defect.
             if (unsaid !== null) {
               console.error("design: an edit changed the page but its ops say nothing; refused", {
                 file: screen.file,
                 edit: unsaid.kind,
               });
+              say(NOT_TAKEN);
               return null;
             }
+            // A page whose ids do not line up with its elements names elements by place wrongly: the
+            // press is refused rather than stand here and go at the Mate's word, and said. It should
+            // never happen; the log says it did.
             if (apart !== null) {
               const { elements, ids } = apart;
               console.warn("design: an edit on a page whose ids are apart did nothing", {
@@ -3507,6 +3511,7 @@ export function createDesignSession(
                 elements,
                 ids,
               });
+              say(NOT_TAKEN);
               return null;
             }
             // Where its ops lay the page otherwise than the edit's own text, the page stands as the
@@ -3548,6 +3553,7 @@ export function createDesignSession(
               file: change.file,
               unsaid: ops.unsaid,
             });
+            say(NOT_TAKEN);
             return null;
           }
           if (ops.length > 0) made.push({ ...stamp, file: change.file, ops });

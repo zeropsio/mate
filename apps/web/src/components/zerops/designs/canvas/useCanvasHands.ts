@@ -207,6 +207,10 @@ const takesIn = (tree: ScreenTree, id: NodeId): boolean => {
 
 /** How far a thing is pulled across its parent's way, in the screen's pixels, before the canvas says it cannot go there. */
 const PULLED_ACROSS = 24;
+/** Said when what was dragged is gone, or could not be read again on the page as it is now. */
+const DRAG_LOST = "What you dragged was changed meanwhile, so it stayed where it was.";
+/** Said when the place it was let go over was taken away meanwhile. */
+const DROP_LOST = "Where you let it go was changed meanwhile, so it stayed where it was.";
 
 /** A parent as something carried from outside lands in it. */
 interface LandingTarget extends DropTarget {
@@ -858,9 +862,21 @@ export function useCanvasHands(
     ) => {
       let built: Gesture | null = null;
       if (press.then === "move") {
-        const picked = selectedNodes();
-        if (picked)
-          built = await startMove(press.from, picked.screen, picked.nodes, press.duplicate);
+        // What the frame said was of a page changed meanwhile (somebody's change, an answer that
+        // came too late): asked once more on today's page, the drag goes on and lands where she
+        // let go. Only what is gone, or cannot be read again, ends it, and that is said.
+        const start = async () => {
+          const picked = selectedNodes();
+          return picked
+            ? startMove(press.from, picked.screen, picked.nodes, press.duplicate)
+            : null;
+        };
+        built = await start();
+        if (built === null && gesture === waiting) built = await start();
+        // An element inside a component's use stands where its component puts it: no drag, as ever.
+        const inside = selectedNodes()?.nodes.some((node) => node.includes("/")) ?? false;
+        if (built === null && gesture === waiting && waiting.released !== null && !inside)
+          s().say(DRAG_LOST);
       } else if (press.then === "marquee") {
         built = await startMarquee(press.from, press.screen);
       } else if (press.then === "screens") {
@@ -2289,8 +2305,7 @@ export function useCanvasHands(
         arrangedKey = "";
         session.frame(done.screen)?.post({ kind: "arrange", moves: {} });
         // A page taken away under the hand is told with who did it and a way back (`ownWork`).
-        if (s().files.has(done.screen))
-          session.say("What you dragged was changed meanwhile, so it stayed where it was.");
+        if (s().files.has(done.screen)) session.say(DRAG_LOST);
         return;
       }
       done = { ...done, nodes: followed };
@@ -2369,6 +2384,8 @@ export function useCanvasHands(
       const drop = followDrop(drag.drop, done.target);
       if (!drop) {
         settleRoom();
+        // Where it was let go was there no more: never a drop gone in silence.
+        if (drag.drop !== null) session.say(DROP_LOST);
         return;
       }
       const tree = treeOf(done.screen);

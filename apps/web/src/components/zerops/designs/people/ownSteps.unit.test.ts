@@ -582,7 +582,7 @@ it("PPL-EDITSAID: An edit whose page reads as before (Ana writes the heading's c
 });
 
 // witness: apps/web/src/components/zerops/designs/designSession.ts | if (ops.unsaid !== undefined) { → if (false) {
-it("PPL-FILESAID: A page rewritten whole (a transform, a page brought in) whose ops do not give what was written is refused and said as a defect, the page as it stood and nothing sent; breaks: the canvas draws part of it, no Mate is ever sent the rest, and nobody hears of it", async () => {
+it("PPL-FILESAID: A page rewritten whole (a transform, a page brought in) whose ops do not give what was written is refused, said to the person and logged as a defect, the page as it stood and nothing sent; breaks: the canvas draws part of it, no Mate is ever sent the rest, and nobody hears of it", async () => {
   const juno = designMates({ [HOME]: PAGE }, ["juno"], {
     later: (then) => void Promise.resolve().then(then),
     lateMs: () => 1,
@@ -608,6 +608,9 @@ it("PPL-FILESAID: A page rewritten whole (a transform, a page brought in) whose 
     console.error = error;
   }
   expect(defects).toHaveLength(1);
+  expect(ana.getState().notice?.text).toBe(
+    "That did not take: the page changed as you did it. Try it again.",
+  );
   expect(textOf(ana)).toBe(was);
   expect(ana.getState().writing).toBe(false);
   expect(juno.files().get(HOME)?.text).toBe(PAGE);
