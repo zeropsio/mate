@@ -142,6 +142,15 @@ export const renamedOp = (op: Op, rename: (id: Id) => Id): Op => {
           after: op.from.after === null ? null : rename(op.from.after),
         },
       };
+    // A part inside the root stands in an element, after one; one outside it names other parts.
+    case "outer":
+      return op.parent === undefined
+        ? op
+        : {
+            ...op,
+            parent: rename(op.parent),
+            ...(typeof op.after === "string" ? { after: rename(op.after) } : {}),
+          };
     default:
       return op;
   }

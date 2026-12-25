@@ -102,6 +102,29 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.match(applyOps(HOME, second, carried.ids, recolour).text, /class="card red">one/u);
   });
 
+  // witness: apps/server/src/zerops/design/designSteps.ts | (typeof op.after === "string" ? { after: rename(op.after) } : {}) → {}
+  it("DG-SAVEOUTER: A style a save brings right after an element it brings too is said to stand after that element by the name the save gives it; breaks: an agent's new card comes to the other Mates with its style, and the style is lost on the way because it names the card otherwise", () => {
+    const first = page("one");
+    const second = page("one", "two").replace(
+      "</body>",
+      "<style>.two { color: red }</style></body>",
+    );
+    const named = [...idsOf(second, "x").keys()].map((at) => `mira:${String(at)}`);
+    const { logged, project } = takeSave({
+      project: new Map([[HOME, { text: first, ids: idsOf(first, K1) }]]),
+      save: { sha: K2, changed: new Map([[HOME, second]]), ids: { [HOME]: named } },
+      steps: [],
+      log: [],
+      clock: 2,
+    });
+    const parts = logged.flatMap(({ ops }) => ops).filter((op) => op.op === "outer");
+    const known = new Set<string>([...project.get(HOME)!.ids.values(), "body"]);
+    assert.deepStrictEqual(
+      parts.map(({ parent, after }) => [parent, after].map((id) => known.has(id ?? "body"))),
+      [[true, true]],
+    );
+  });
+
   // witness: apps/server/src/zerops/design/designSteps.ts | .some((one) => one.step.file === step.file && one.step.ops.some((op) => op.op === "drop")); → .some((one) => one.step.file === step.file && one.step.ops.some((op) => op.op === "make"));
   it("DG-NAMEAPART: A page made here under a name another's save took meanwhile goes, with every step on it, to a free name, so both pages stand; one taken away here first and made again keeps its name; breaks: two people add a page at once and one of them is lost", () => {
     const text = page("one");
