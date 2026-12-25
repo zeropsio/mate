@@ -56,9 +56,13 @@ export function operationNowWords(operation: ZeropsOperation): string {
     : `Looking at ${designLookWords(look)}`;
 }
 
-/** A wait on the person, in words: their answer to its question, or their approval. */
-export function waitingWords(on: "answer" | "approval"): string {
-  return on === "approval" ? "Waiting for your approval" : "Waiting for your answer";
+/**
+ * A wait on the person, in words: their answer to its question, or their approval. `whose` names
+ * them to a colleague who reads along and cannot give it; absent, it is the reader's own.
+ */
+export function waitingWords(on: "answer" | "approval", whose?: string): string {
+  const theirs = whose === undefined ? "your" : `${whose}'s`;
+  return on === "approval" ? `Waiting for ${theirs} approval` : `Waiting for ${theirs} answer`;
 }
 
 /** One call at work this moment, in words. */

@@ -6,7 +6,15 @@ import { joinedOf } from "./timelineRows/record.logic";
 import { ranNone } from "./timelineRows/turns.logic";
 import { sentInto } from "./timelineRows/personRows.logic";
 import type { RecordItem, RunStatus } from "./timelineRows/row";
-import { failureStanding, recoveredFailures, workedMeta } from "./runCard.logic";
+import { handDoingWords } from "./handDoing.logic";
+import {
+  failureStanding,
+  nowLineOf,
+  nowLineWords,
+  recoveredFailures,
+  slotWords,
+  workedMeta,
+} from "./runCard.logic";
 import type { ChatMessage } from "../../types";
 import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
 
@@ -301,4 +309,26 @@ it("CS-NEVER-STARTED: A card none of whose runs started says once that it didn't
   const ended = status(false, "stopped");
   expect(workedMeta({ ...ended, neverStarted: true })).toBe("didn't start");
   expect(workedMeta(ended)).toBe("stopped after 2m");
+});
+
+// witness: apps/web/src/components/chat/runCard.logic.ts |       return { kind: "waiting", on: now.on, whose: input.asker }; →       return { kind: "waiting", on: now.on };
+it("CS-WAITS-WHOSE: A card waiting on its Mate's person says your answer or approval to them, and names them to a colleague who reads along; breaks: a colleague is told a Mate waits for an answer they cannot give", () => {
+  const waits = (on: "answer" | "approval", asker?: string) =>
+    nowLineOf({
+      status: status(true, "working", true),
+      now: { kind: "waiting", on },
+      answering: false,
+      compacting: false,
+      speaker: "Ana",
+      effort: null,
+      asker,
+    });
+  expect(nowLineWords(waits("answer"))).toBe("Waiting for your answer");
+  expect(nowLineWords(waits("approval"))).toBe("Waiting for your approval");
+  expect(nowLineWords(waits("answer", "Karlos"))).toBe("Waiting for Karlos's answer");
+  expect(nowLineWords(waits("approval", "Karlos"))).toBe("Waiting for Karlos's approval");
+  expect(slotWords(null, { kind: "waiting", on: "answer" }, "Karlos")).toBe(
+    "Waiting for Karlos's answer",
+  );
+  expect(handDoingWords(waits("approval", "Karlos"))).toBe("waiting for Karlos to allow it");
 });

@@ -639,8 +639,12 @@ export type NowLine =
   | { readonly kind: "operation"; readonly operation: ZeropsOperation }
   /** Several calls at once, oldest first: how many, and a line each under it. */
   | { readonly kind: "several"; readonly calls: ReadonlyArray<LiveCall> }
-  /** It waits on the person: their answer to its question, or their approval. */
-  | { readonly kind: "waiting"; readonly on: "answer" | "approval" }
+  /** It waits on the person: their answer to its question, or their approval; `whose`, a colleague's. */
+  | {
+      readonly kind: "waiting";
+      readonly on: "answer" | "approval";
+      readonly whose?: string | undefined;
+    }
   /** Its turns are over, and the helpers it launched work on — or what its engine names. */
   | { readonly kind: "after"; readonly on?: AfterWait }
   /** Its run is not started yet: what its engine does first. */
@@ -811,7 +815,7 @@ export function nowLineOf(input: {
   if (now === null) return { kind: "thinking", thought: null };
   switch (now.kind) {
     case "waiting":
-      return { kind: "waiting", on: now.on };
+      return { kind: "waiting", on: now.on, whose: input.asker };
     case "after":
       return now.on === undefined ? { kind: "after" } : { kind: "after", on: now.on };
     case "starting":
@@ -1052,7 +1056,7 @@ export function nowLineWords(line: NowLine): string {
     case "several":
       return severalCallsWords(line.calls);
     case "waiting":
-      return waitingWords(line.on);
+      return waitingWords(line.on, line.whose);
     case "after":
       return AFTER_WORDS;
     case "starting":
@@ -1138,11 +1142,11 @@ export function thoughtOpening(text: string): string | null {
  * line shows, so they change when the slot does and never between (a probe
  * read them flip to `THINKING_WORDS` for 200 ms while a step still stood).
  */
-export function slotWords(item: RecordItem | null, filler: SlotFiller): string {
+export function slotWords(item: RecordItem | null, filler: SlotFiller, whose?: string): string {
   if (item === null) {
     switch (filler.kind) {
       case "waiting":
-        return nowLineWords({ kind: "waiting", on: filler.on });
+        return nowLineWords({ kind: "waiting", on: filler.on, whose });
       case "after":
       case "starting":
       case "away":
@@ -1168,9 +1172,9 @@ export function slotWords(item: RecordItem | null, filler: SlotFiller): string {
       return check === undefined ? "Checking in the browser" : operationNowWords(check);
     }
     case "question":
-      return nowLineWords({ kind: "waiting", on: "answer" });
+      return nowLineWords({ kind: "waiting", on: "answer", whose });
     case "person":
-      return "Your message reached it";
+      return whose === undefined ? "Your message reached it" : `${whose}'s message reached it`;
     case "crew":
       return "Its crew's message reached it";
     case "note":

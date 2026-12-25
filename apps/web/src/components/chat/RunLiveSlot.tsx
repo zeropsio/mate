@@ -150,7 +150,13 @@ function placeRows(
  * edge, so what comes next replaces it where it stands (2026-11-10: a bare
  * word 12 px left of every item, no mark beside it).
  */
-function SlotFillerWords({ filler }: { readonly filler: SlotFiller }) {
+function SlotFillerWords({
+  filler,
+  whose,
+}: {
+  readonly filler: SlotFiller;
+  readonly whose: string | undefined;
+}) {
   switch (filler.kind) {
     case "thinking":
       return <span className={SLOT_WORD}>Thinking</span>;
@@ -169,7 +175,9 @@ function SlotFillerWords({ filler }: { readonly filler: SlotFiller }) {
         </>
       );
     case "waiting":
-      return <span className={SLOT_WORD}>{nowLineWords({ kind: "waiting", on: filler.on })}</span>;
+      return (
+        <span className={SLOT_WORD}>{nowLineWords({ kind: "waiting", on: filler.on, whose })}</span>
+      );
     case "away":
       return <span className={SLOT_WORD}>{filler.words}</span>;
     case "paused":
@@ -259,6 +267,7 @@ export function LiveSlot({
     speaker: ctx.speaker.name,
     effort: null,
     stopping: isStopping === true,
+    asker: ctx.asker,
   });
   const latest = useCalmLine(doing, nowLineWords(doing), !status.live);
   // "Thinking", "Writing": what the empty slot says stands its dwell too. A wait is the head's to
@@ -534,7 +543,7 @@ export function LiveSlot({
                       )}
                     </Mark>
                     <span className="min-w-0 flex-1 truncate font-medium">
-                      {slotWords(firstDrawn?.item ?? null, said)}
+                      {slotWords(firstDrawn?.item ?? null, said, ctx.asker)}
                     </span>
                     <span className="flex-none text-line tabular-nums text-muted-foreground">{`${burst.at} of ${burst.of}`}</span>
                     <span className="flex h-5 w-3.5 flex-none items-center justify-center">
@@ -558,7 +567,7 @@ export function LiveSlot({
                       {said.kind === "thinking" ? THOUGHT_MARK : null}
                     </Mark>
                     <span className={RUN_NOW_WORDS}>
-                      <SlotFillerWords filler={said} />
+                      <SlotFillerWords filler={said} whose={ctx.asker} />
                     </span>
                   </li>
                 ) : (
@@ -603,7 +612,7 @@ export function LiveSlot({
       </div>
       {/* What a screen reader hears: what the slot shows, as it changes. */}
       <span className="sr-only" role="status">
-        {slotWords(firstDrawn?.item ?? null, said)}
+        {slotWords(firstDrawn?.item ?? null, said, ctx.asker)}
       </span>
     </div>
   );

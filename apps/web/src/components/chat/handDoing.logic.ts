@@ -18,6 +18,11 @@ export function handDoingWords(line: ReturnType<typeof nowLineOf>): string | nul
     case "after":
       return "waiting for its subagents";
     case "waiting":
+      if (line.whose !== undefined) {
+        return line.on === "answer"
+          ? `waiting for ${line.whose}'s answer`
+          : `waiting for ${line.whose} to allow it`;
+      }
       return line.on === "answer" ? "waiting for your answer" : "waiting for you to allow it";
     case "operation":
       return "checking the app";
