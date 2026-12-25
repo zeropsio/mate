@@ -3152,8 +3152,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     /**
      * An agent's tool call ended, naming `names` in what it was given or answered, each with the
      * paths of it named. Where it did not write a design it named, it read it: that conversation's
-     * reading of each file named, or of any where it named no file, begins at the call's start, or
-     * at the start of another of its calls still running.
+     * reading of each file named, or of any where it named no file, begins at the call's own start,
+     * whatever other calls of the conversation run.
      */
     callEnded: (
       conversation: string,
@@ -3179,12 +3179,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               // before stays its base.
               if (wrote || ended.wrote.has(name) || untakenIn.has(name)) return;
               const reads = readsOf(record);
-              // Its own start among them: it is still open until it has been read here.
-              const at = Math.min(
-                ...[...calls.values()]
-                  .filter((one) => one.conversation === conversation)
-                  .map((one) => one.at.get(name) ?? reads.at),
-              );
+              // What it read stood at its own start: that version stays a base, while each of the
+              // conversation's calls still running keeps its own start (`openStarts`).
+              const at = ended.at.get(name) ?? reads.at;
               // A path names the file it is, or each file in the folder it is.
               const named = Object.keys(record.folder).filter((file) =>
                 paths.some((path) => file === path || file.startsWith(`${path}/`)),
