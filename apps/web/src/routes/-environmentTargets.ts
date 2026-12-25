@@ -60,6 +60,7 @@ import {
 } from "../threadRoutes";
 import { useClientSettings } from "../hooks/useSettings";
 import { useHqOutage, type hqOutage, type HqOutage } from "../zerops/hqNavigation";
+import { useMateSeenGoing, type MateSeenGoing } from "../zerops/mateSeenGoing";
 import { useMateRecovery } from "../zerops/useMateRecovery";
 import { useZeropsMate } from "../zerops/useZeropsMates";
 import { STILL_READING_PATIENCE_MS } from "@t3tools/client-runtime/zerops/projections";
@@ -244,6 +245,8 @@ export interface RouteGateInputs {
   readonly serviceId?: string | undefined;
   /** The owner's verdict on the route's Mate (`mateRecovery`). */
   readonly recovery: MateRecovery;
+  /** The deletion this tab saw of the route's Mate, kept once nothing read names it. */
+  readonly seenGoing: MateSeenGoing | null;
   /** The page holds the route's conversation (`RouteTarget`'s `conversationHeld`). */
   readonly conversationHeld: boolean;
 }
@@ -409,6 +412,12 @@ export function useRouteGateInputs(
   const projectId = environmentId === null ? null : openMate.projectId;
   const serviceId = environmentId === null ? undefined : openMate.serviceId;
   const { recovery, stopped } = useRouteMate(projectId, serviceId);
+  const seenGoing = useMateSeenGoing({
+    environmentId,
+    projectId: projectId ?? undefined,
+    name: mate.kind === "mate" ? mate.mate.name : undefined,
+    standing: recovery.standing,
+  });
   // The route's one deadline, the listings' patience: it runs while, but for it, the route would
   // wait without end (`routeDeadlineRuns`) — on HQ to name its environment, on the environment to
   // be found, or on a Mate's quiet verdict over nothing to show. Past it HQ's waits say so and a
@@ -447,13 +456,21 @@ export function useRouteGateInputs(
     return () => account.setRoute(null);
   }, [account, environmentId]);
   if (environmentId === null)
-    return { target: null, projectId: null, mateName: "This Mate", recovery, conversationHeld };
+    return {
+      target: null,
+      projectId: null,
+      mateName: "This Mate",
+      recovery,
+      seenGoing,
+      conversationHeld,
+    };
   return {
     target,
     serviceId,
     projectId,
     mateName: remembered.mateName ?? "This Mate",
     recovery,
+    seenGoing,
     conversationHeld,
   };
 }

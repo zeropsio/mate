@@ -243,13 +243,16 @@ function SignedInRootRouteView() {
         : waited.kind === "wait" || waited.kind === "unavailable"
           ? waited.reachability
           : null;
-  const { recovery } = gateInputs;
+  const { recovery, seenGoing } = gateInputs;
   const nowMs = useSecondsNowMs(reachabilityCountsDown(linkReachability));
-  const recoveryPhrase = recoveryNotice(recovery, speakingMateName ?? gateInputs.mateName);
   const projectUnavailable = mateProjectUnavailable(recovery.standing);
-  const speakingName = speakingMateName ?? "The Mate";
   const speakingProjectId =
     openMate.environmentId === null ? undefined : (openMate.projectId ?? undefined);
+  const recoveryPhrase = recoveryNotice(
+    recovery,
+    speakingMateName ?? seenGoing?.name ?? gateInputs.mateName,
+  );
+  const speakingName = speakingMateName ?? seenGoing?.name ?? "The Mate";
   const lastKnown = useLastKnownMateWords(speakingProjectId, speakingName);
   // Whether the viewer may operate the speaking Mate's project; unread claims nothing.
   const speakingCapabilities = useProjectCapabilities(speakingProjectId);
@@ -294,6 +297,7 @@ function SignedInRootRouteView() {
           linkHeld,
           linkSlow,
           hqKey,
+          deletion: seenGoing?.state,
           nowMs,
           mateName: speakingName,
           operates: speakingCapabilities.projectAccessKnown

@@ -191,6 +191,8 @@ export function mateNoticeVoice(
     readonly hqKey?: MateHqKey | undefined;
     /** Whether the viewer may operate the Mate's project; undefined while unread. */
     readonly operates?: boolean | undefined;
+    /** The deletion this tab saw of it (`mateSeenGoing`): it outranks what its link says. */
+    readonly deletion?: "deleting" | "deleted" | undefined;
   },
 ): WebMateVoice {
   const { reachability } = input;
@@ -222,6 +224,18 @@ export function mateNoticeVoice(
         input.limit.detail,
       ),
       severity: "attention",
+    };
+  if (input.deletion !== undefined)
+    return {
+      ...(input.deletion === "deleting"
+        ? say(`${name} is being deleted.`, "Its conversations go with it.")
+        : say(
+            `${name}'s project was deleted.`,
+            "This conversation is no longer available.",
+            "sleep",
+            ["go-to-projects"],
+          )),
+      severity: "info",
     };
   const { recovery, recoveringRestart } = decision;
   if (recovery !== null)
