@@ -463,7 +463,10 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
   /** The design a path names: its folder, canonical where it exists, and whether it does. */
   const locate = (designPath: string) =>
     Effect.gen(function* () {
-      const parsed = parseDesignPath(designPath);
+      // A bare name, as an agent takes the guide's `<folder>`, is the design in its own folder.
+      const parsed =
+        parseDesignPath(designPath) ??
+        (isDesignName(designPath) ? { copy: (yield* home) ?? "", name: designPath } : null);
       if (parsed === null) return yield* failure("outside_workspace", "Not a design's folder");
       if (!(yield* places).includes(parsed.copy))
         return yield* failure("not_found", "No working copy holds this design");

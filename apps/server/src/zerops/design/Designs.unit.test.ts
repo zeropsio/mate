@@ -678,3 +678,28 @@ it.effect(
       }),
     ),
 );
+
+// witness: apps/server/src/zerops/design/Designs.ts | (isDesignName(designPath) ? { copy: (yield* home) ?? "", name: designPath } : null); → null;
+it.effect(
+  "DG-BARENAME: A design asked for by its name alone, as an agent takes the guide's folder, is the one in the designs' own folder, and a name no design has is told missing; breaks: an agent asks for its page by the design's name, is told it is no design's folder, and says it could not look at what it drew",
+  () =>
+    run(
+      Effect.gen(function* () {
+        const { designs } = yield* workspace({ "home.html": SCREEN });
+        const shown = (path: string) =>
+          designs.subscribe(path).pipe(
+            Stream.take(1),
+            Stream.runHead,
+            Effect.match({
+              onFailure: () => "refused",
+              onSuccess: (event) =>
+                Option.isSome(event) && event.value._tag === "snapshot"
+                  ? event.value.files.map(({ text }) => text).join()
+                  : "nothing",
+            }),
+          );
+        assert.strictEqual(yield* shown("demo"), SCREEN);
+        assert.strictEqual(yield* shown("nowhere"), yield* shown("design/nowhere"));
+      }),
+    ),
+);
