@@ -1366,8 +1366,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     name: string,
     ours: DesignFiles,
     held: DesignRecord,
-    /** Files there that do not read: the folder is never written there, the record keeps them. */
-    unread: ReadonlySet<string>,
+    /**
+     * `unread`: files there that do not read: the folder is never written there, the record keeps
+     * them. `refill`: the folder went with everything around it, so what it lacks was not taken
+     * away and is written again.
+     */
+    folder: { readonly unread: ReadonlySet<string>; readonly refill?: boolean },
     write: (
       edits: ReadonlyArray<DiskEdit>,
       see: DesignFiles,
@@ -1375,7 +1379,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     ) => Effect.Effect<boolean, DesignGitError | DesignError | PlatformError.PlatformError>,
   ) =>
     Effect.gen(function* () {
-      const folder = folderOf(name);
+      const { unread, refill = false } = folder;
       const project = yield* projectOf(held);
       const apart = namedApart(
         project,
@@ -1400,22 +1404,39 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       });
       const shown: Record<string, Held> = {};
       for (const [file, it] of put.see) shown[file] = yield* heldOf(file, it);
-      for (const file of unread) {
+      /**
+       * What the folder holds of a file now, as the record knows it, with its ids; null for bytes
+       * nobody took (written since the take read the folder): no entry is ever made of those.
+       */
+      const heldNow = (file: string): Held | null => {
+        const id = ours.get(file) ?? null;
+        for (const one of [record.folder[file], record.before[file]])
+          if (one !== undefined && one.id === id) return one;
+        // Not there: nothing, where it was never known, or the folder went with all around it.
+        return id === null &&
+          (refill || (record.folder[file] === undefined && record.before[file] === undefined))
+          ? { id: null, ids: [] }
+          : null;
+      };
+      // Files there that do not read, and bytes nobody took, are left out of the put whatever kind
+      // of file: never written over, deleted, announced or entered as held; the record keeps what
+      // it knew of them.
+      const strangers = new Set(
+        [...new Set([...ours.keys(), ...put.see.keys(), ...Object.keys(record.folder)])].filter(
+          (file) => !unread.has(file) && heldNow(file) === null,
+        ),
+      );
+      for (const file of [...unread, ...strangers]) {
         const kept = record.folder[file];
         if (kept === undefined) delete shown[file];
         else shown[file] = kept;
       }
       const see = filesOf(shown);
-      /** What the folder holds of a file now, with its ids where the record knows them. */
-      const heldNow = (file: string): Held => {
-        const id = ours.get(file) ?? null;
-        for (const one of [record.folder[file], record.before[file]])
-          if (one !== undefined && one.id === id) return one;
-        return { id, ids: [] };
-      };
       const before: Record<string, Held> = {};
-      for (const file of new Set([...ours.keys(), ...see.keys()]))
-        if (ours.get(file) !== see.get(file)) before[file] = heldNow(file);
+      for (const file of new Set([...ours.keys(), ...see.keys()])) {
+        const now = heldNow(file);
+        if (now !== null && ours.get(file) !== see.get(file)) before[file] = now;
+      }
       const next = {
         ...record,
         mine: put.mine,
@@ -1444,7 +1465,16 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       );
       if (telling.length === 0) untold.delete(name);
       else untold.set(name, telling);
-      const edits = yield* editsTo(folder, ours, see);
+      const edits = yield* editsTo(
+        folderOf(name),
+        new Map([...ours].filter(([file]) => !strangers.has(file))),
+        new Map([...see].filter(([file]) => !strangers.has(file))),
+      );
+      // What nobody took is taken by the next pass, which the folder's watch may not tell again.
+      if (strangers.size > 0) {
+        touchedNames.add(name);
+        owe({ wrote: yield* Clock.currentTimeMillis });
+      }
       const wrote = edits !== null && (edits.length === 0 || (yield* write(edits, see, moved)));
       if (wrote) fromDisk.delete(name);
       if (!wrote) {
@@ -1741,7 +1771,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             name,
             ours,
             record,
-            held?.unread ?? NO_NAMES,
+            { unread: held?.unread ?? NO_NAMES, refill },
             (edits, see, moved) =>
               Effect.gen(function* () {
                 yield* fs.makeDirectory(folder, { recursive: true });
@@ -2740,11 +2770,16 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const folder = folderOf(name);
         const held = yield* readFolder(folder);
         const ours = held?.files ?? NO_FILES;
-        const put = yield* putDown(name, ours, taken, held?.unread ?? NO_NAMES, (edits, _, moved) =>
-          Effect.map(
-            disk.write(folder, edits, "project", moved),
-            (wrote) => wrote._tag === "written",
-          ),
+        const put = yield* putDown(
+          name,
+          ours,
+          taken,
+          { unread: held?.unread ?? NO_NAMES },
+          (edits, _, moved) =>
+            Effect.map(
+              disk.write(folder, edits, "project", moved),
+              (wrote) => wrote._tag === "written",
+            ),
         );
         if (put !== null) yield* tellLost(name, put.record, put.put);
       }
@@ -2890,7 +2925,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             name,
             ours,
             record,
-            read?.unread ?? NO_NAMES,
+            { unread: read?.unread ?? NO_NAMES },
             (edits, _, moved) =>
               Effect.gen(function* () {
                 yield* fs.makeDirectory(folder, { recursive: true });
@@ -3229,7 +3264,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           name,
           ours,
           record,
-          read?.unread ?? NO_NAMES,
+          { unread: read?.unread ?? NO_NAMES },
           (edits, _, moved) =>
             Effect.map(
               disk.write(folder, edits, "person", moved),
