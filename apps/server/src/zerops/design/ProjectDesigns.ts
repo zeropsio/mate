@@ -1162,7 +1162,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       if (main !== undefined && (yield* git.namesAt(main)).includes(name)) return undefined;
       const held = yield* readFolder(folderOf(name));
       const written = new Set(files);
-      if (held === null || [...held.files.keys()].some((file) => !written.has(file)))
+      if (
+        held === null ||
+        held.unread.size > 0 ||
+        [...held.files.keys()].some((file) => !written.has(file))
+      )
         return undefined;
       // Every byte of it is this write's: whose it is, is known.
       unknown.delete(name);
