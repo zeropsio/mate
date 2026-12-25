@@ -377,6 +377,11 @@ export const DesignClash = Schema.Struct({
   /** The element's tag, for one of a page. */
   tag: Schema.optionalKey(Schema.String),
   /**
+   * The element's id in its file, where it is one (the ids a file's steps name it by): what a
+   * canvas knows its own work by. An older Mate sends none.
+   */
+  id: Schema.optionalKey(DesignId),
+  /**
    * What happened, to the one in `lost` (SAVES-OPS.md, "What a person is told"): `both` both
    * changed it and `who`'s stands; `kept` they deleted it and `who` changed it, so it stands;
    * `gone` `who` deleted it and their change went with it; `undone` `who`, its maker, took it back
