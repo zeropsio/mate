@@ -260,7 +260,7 @@ function makeWorker(
 }
 
 /** Where HTML-in-Canvas is missing, a picture is the export's own (`io/exportRuntime`). */
-const drawsItself =
+const drawsItself = () =>
   typeof CanvasRenderingContext2D !== "undefined" &&
   "drawElementImage" in CanvasRenderingContext2D.prototype;
 
@@ -549,9 +549,9 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     };
     try {
       // Read as the page loads (a worker's), or at once (a live page's): over by then, mostly.
-      const pictures = drawsItself ? own.handed(state, inputs, HANDED_WAIT_MS) : null;
+      const pictures = drawsItself() ? own.handed(state, inputs, HANDED_WAIT_MS) : null;
       if (live) made = pictures ? await live.still(width, await pictures) : null;
-      else if (!drawsItself) {
+      else if (!drawsItself()) {
         const drawn = await exportStill(state, screen, width);
         // What the page holds, as a worker's frame says it: the canvas stands the page that tall.
         if (drawn) measured(screen, Math.max(1, drawn.holds));
@@ -568,7 +568,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
         } else made = drawn;
       }
       // A live page that could not draw itself (no HTML-in-Canvas) is pictured the export's way.
-      if (live && !made && !drawsItself) made = await exportStill(state, screen, width);
+      if (live && !made && !drawsItself()) made = await exportStill(state, screen, width);
       if (live && !made && !over()) liveMissed.set(screen, drawn);
     } finally {
       if (generation === started) {
@@ -733,7 +733,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       // The tab's other designs, shown no more, stand small: this one takes the budget.
       for (const each of designsInTab()) if (each !== member && !each.running()) each.shrink();
       document.addEventListener("visibilitychange", pump);
-      workers = Array.from({ length: drawsItself ? WORKERS : 1 }, () =>
+      workers = Array.from({ length: drawsItself() ? WORKERS : 1 }, () =>
         makeWorker(store, measured),
       );
       idle = new Set(workers.map((_, index) => index));
