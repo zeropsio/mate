@@ -51,7 +51,19 @@ export function DesignLevel() {
     };
   }, [libraryText, themeText]);
   const colours = theme.tokens.filter((token) => token.kind === "color");
-  const faces = theme.tokens.filter((token) => token.kind === "font");
+  // The fonts people chose, each once: a variable that only points at another (`var(--font-display)`)
+  // is no font of its own.
+  const faces = theme.tokens.filter(
+    (token, at, all) =>
+      token.kind === "font" &&
+      !token.value.trim().startsWith("var(") &&
+      all.findIndex(
+        (other) =>
+          other.kind === "font" &&
+          !other.value.trim().startsWith("var(") &&
+          familyOf(other.value) === familyOf(token.value),
+      ) === at,
+  );
   // Light and dark; another axis's themes (a brand's) are chosen among the variables.
   const themes = themeAxes(theme.themes).find((each) => each.axis === "theme")?.values ?? [];
   // A theme's row holds the colours that theme sets its own value for.
