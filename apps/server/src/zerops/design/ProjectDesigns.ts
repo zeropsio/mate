@@ -1487,6 +1487,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         held.mine,
         new Set([...ours.keys(), ...Object.keys(held.project)]),
         held.theirs.map(({ step }) => step),
+        held.log.map(({ step }) => step),
       );
       const record = { ...held, mine: apart.mine };
       const moved = new Map<string, Told>(

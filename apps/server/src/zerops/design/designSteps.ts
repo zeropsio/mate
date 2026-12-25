@@ -847,6 +847,8 @@ export function namedApart(
   mine: ReadonlyArray<Mine>,
   taken: ReadonlySet<string>,
   theirs: ReadonlyArray<OpStep> = [],
+  /** The saves' steps known here: a page a saved drop took before a make is that make's to make again. */
+  log: ReadonlyArray<OpStep> = [],
 ): { readonly mine: ReadonlyArray<Mine>; readonly renamed: ReadonlyMap<string, string> } {
   const names = new Set([...taken, ...theirs.map(({ file }) => file)]);
   const renamed = new Map<string, string>();
@@ -857,7 +859,13 @@ export function namedApart(
     const dropped = mine
       .slice(0, at)
       .some((one) => one.step.file === step.file && one.step.ops.some((op) => op.op === "drop"));
-    if (dropped) return;
+    // A page a saved drop took before this make is this make's to make again (SAVES-OPS §3): the
+    // fold decides it, also where the project holds the page again by an undo of that drop.
+    const anew = log.some(
+      (one) =>
+        one.file === step.file && earlier(one, step) && one.ops.some((op) => op.op === "drop"),
+    );
+    if (dropped || anew) return;
     const held = project.get(step.file);
     if (held === undefined) {
       // Unsaved both: only an earlier make of another Mate's takes the name from this one.
