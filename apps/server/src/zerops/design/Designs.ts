@@ -589,13 +589,12 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       if (writes.length > 0 || change.pictures)
         yield* project.designs.tell(name, writes, change.pictures, live);
     });
-  /** The list told to read again: `copies` where the working copies may hold other designs. */
-  let listChanged: ((copies: boolean) => void) | undefined;
+  let listChanged: Queue.Queue<void> | undefined;
   const poke = (folder: string) =>
     Effect.sync(() => {
       const design = watched.get(folder);
       if (design !== undefined) Queue.offerUnsafe(design.changes, undefined);
-      listChanged?.(true);
+      if (listChanged !== undefined) Queue.offerUnsafe(listChanged, undefined);
     });
 
   /** One design's watch, read and viewers; lives while one viewer does. */
@@ -1092,14 +1091,10 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     Effect.gen(function* () {
       const events = yield* PubSub.unbounded<DesignList>();
       const changes = yield* Queue.sliding<void>(1);
-      /** A copy may hold other designs since it was last read; a standing alone changes none. */
-      let copiesMoved = true;
-      const changed = (copies: boolean) => {
-        if (copies) copiesMoved = true;
-        Queue.offerUnsafe(changes, undefined);
-      };
       const lock = yield* Semaphore.make(1);
-      const watches = makeWatches(() => changed(true));
+      const watches = makeWatches(() => {
+        Queue.offerUnsafe(changes, undefined);
+      });
       yield* Effect.addFinalizer(() => Effect.sync(watches.close));
       /** What each working copy last answered: one asleep keeps its designs in the list. */
       const byCopy = new Map<
@@ -1125,13 +1120,13 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           }),
         );
         yield* project.designs.changes.pipe(
-          Stream.runForEach(() => Effect.sync(() => changed(false))),
+          Stream.runForEach(() => Queue.offer(changes, undefined)),
           Effect.forkScoped,
         );
       }
 
-      /** Every working copy's designs read again. */
-      const readCopies = Effect.gen(function* () {
+      const refresh = Effect.gen(function* () {
+        const into = yield* home;
         const read = yield* Effect.forEach(
           yield* places,
           (copy) =>
@@ -1154,13 +1149,6 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         const kept = new Set(read.map(([absolute]) => absolute));
         for (const absolute of byCopy.keys()) if (!kept.has(absolute)) byCopy.delete(absolute);
         watches.set([...byCopy.values()].flatMap((copy) => copy.folders));
-      });
-      const refresh = Effect.gen(function* () {
-        const into = yield* home;
-        if (copiesMoved) {
-          copiesMoved = false;
-          yield* readCopies;
-        }
         const next: DesignList = {
           designs: [...byCopy.values()]
             .flatMap((copy) => copy.summaries)
@@ -1191,7 +1179,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         Effect.forever,
         Effect.forkScoped,
       );
-      listChanged = changed;
+      listChanged = changes;
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
           listChanged = undefined;
@@ -1214,7 +1202,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     Stream.runForEach(() =>
       Effect.sync(() => {
         for (const design of watched.values()) Queue.offerUnsafe(design.changes, undefined);
-        listChanged?.(true);
+        if (listChanged !== undefined) Queue.offerUnsafe(listChanged, undefined);
       }),
     ),
     Effect.forkScoped,

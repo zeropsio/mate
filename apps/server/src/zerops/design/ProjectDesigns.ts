@@ -1711,9 +1711,17 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       // The design's own branch is the newest; one that has none yet starts from main.
       const source =
         tip ?? (main !== null && (yield* git.filesAt(main, name)).size > 0 ? main : null);
+      const theirs = source === null ? NO_FILES : yield* git.filesAt(source, name);
       const mate = yield* options.mate;
 
-      const known = yield* recordOf(name);
+      const lastFiles = filesOf((yield* recordOf(name)).project);
+      // What this folder holds that no save does is kept before anything is decided on it.
+      const keep = (files: DesignFiles) =>
+        git.keepFiles(
+          [...files]
+            .filter(([file, id]) => lastFiles.get(file) !== id && theirs.get(file) !== id)
+            .map(([file, id]) => [path.join(folder, file), id] as const),
+        );
       const found = yield* readFolder(folder);
       // A file that is there but did not read is being written: nothing is decided on the folder
       // (no step, no save, nothing put down) until it reads, which its watch tells. One that does
@@ -1728,37 +1736,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       else unreadSince.set(name, since);
       if ([...since.values()].some((at) => at + UNREAD_WAITED_MS > now))
         return { _tag: "drawing" } as const;
-      // As its record says: the folder as last settled, on the save it was brought to, nobody's
-      // step in it, nothing of it in the air. Nothing to fold, put down or save (a start's many).
-      if (
-        found !== null &&
-        found.files.size > 0 &&
-        since.size === 0 &&
-        known.brought === source &&
-        known.mine.length === 0 &&
-        known.theirs.length === 0 &&
-        sameFiles(found.files, recordedFiles(name)) &&
-        !unknown.has(name) &&
-        ![deletions, broughtBack, besides].some((held) => held.has(name))
-      ) {
-        lookedAtWrites.set(name, writeActs);
-        yield* tellLost(name, known, { lost: [], dropped: [] });
-        if (Object.keys(known.project).length === 0)
-          return { _tag: "settled", saved: null } as const;
-        return {
-          _tag: "settled",
-          saved: tip === null ? NEVER_SAVED : lastDrawn(yield* savesOf(tip, name, 20)),
-        } as const;
-      }
-      const theirs = source === null ? NO_FILES : yield* git.filesAt(source, name);
-      const lastFiles = filesOf(known.project);
-      // What this folder holds that no save does is kept before anything is decided on it.
-      const keep = (files: DesignFiles) =>
-        git.keepFiles(
-          [...files]
-            .filter(([file, id]) => lastFiles.get(file) !== id && theirs.get(file) !== id)
-            .map(([file, id]) => [path.join(folder, file), id] as const),
-        );
       const before = found?.files ?? NO_FILES;
       yield* keep(before);
 
