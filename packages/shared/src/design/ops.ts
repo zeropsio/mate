@@ -741,14 +741,29 @@ function baseWords(base: IdText, id: Id): ReadonlyArray<WordRun> | null {
   return named(runsOf(base.text, tree, node));
 }
 
+/**
+ * Words side by side as one: where an element left from between two blanks, one blank stays, as
+ * where it was dragged out of them.
+ */
+const seamed = (runs: ReadonlyArray<WordRun>): ReadonlyArray<WordRun> =>
+  runs.reduce((out: Array<WordRun>, run) => {
+    const last = out.at(-1);
+    if (typeof run === "string" && typeof last === "string")
+      out[out.length - 1] = /\s$/u.test(last) ? last + run.replace(/^\s/u, "") : last + run;
+    else out.push(run);
+    return out;
+  }, []);
+
 /** Words without the elements `said` does not name, and what those hold. */
 const unsaid = (runs: ReadonlyArray<WordRun>, said: ReadonlySet<Id>): ReadonlyArray<WordRun> =>
-  runs.flatMap((run): Array<WordRun> =>
-    typeof run === "string" || "break" in run
-      ? [run]
-      : said.has(run.node)
-        ? [{ ...run, runs: unsaid(run.runs, said) }]
-        : [],
+  seamed(
+    runs.flatMap((run): Array<WordRun> =>
+      typeof run === "string" || "break" in run
+        ? [run]
+        : said.has(run.node)
+          ? [{ ...run, runs: unsaid(run.runs, said) }]
+          : [],
+    ),
   );
 
 /**
@@ -839,7 +854,7 @@ function writeWords(
       if (one.parent?.id !== holder) return [];
       return [{ ...run, kept: true }];
     });
-  const runs = stay(typed, el.id);
+  const runs = seamed(stay(typed, el.id));
   // Its line breaks are words: the words' own breaks are written anew, never kept beside them.
   for (const kid of elementsIn(el).toReversed())
     if (kid.tag === "br") cut(doc, elOf(doc, idOfKid(doc, kid))!);

@@ -2489,3 +2489,39 @@ it("DSG-OPS-WORDSONCE: A step that says a bold word's typing twice, in its line'
   ];
   expect(/<b>([^<]*)<\/b>/u.exec(pageNow(FILE, start, steps).text)?.[1]).toBe("wa9 wb7");
 });
+
+// witness: packages/shared/src/design/ops.ts |       out[out.length - 1] = /\s$/u.test(last) ? last + run.replace(/^\s/u, "") : last + run; →       out[out.length - 1] = last + run;
+it("DSG-OPS-DRAGGEDBLANK: Ana drags the italic word out of a line and types over a word in it; Ben, from the page before, types over the same word: the line holds his change alone, one blank where the italic stood; breaks: both changes stand (“midb mida”), or two blanks", () => {
+  const start = project(page("<p>Start mid <i>world</i> and end</p>"));
+  const [line, italic] = ["c:p0:0", "c:p0:1"];
+  const steps = [
+    step("juno", 3, {
+      op: "move",
+      id: italic,
+      parent: "body",
+      after: line,
+      from: { parent: line, after: null, among: { chars: 8, spaceBefore: true, spaceAfter: true } },
+    }),
+    step("juno", 5, {
+      op: "runs",
+      id: line,
+      to: ["Start mida and end"],
+      from: ["Start mid and end"],
+    }),
+    step("juno", 6, {
+      op: "runs",
+      id: line,
+      to: ["Start wa5 mida and end"],
+      from: ["Start mida and end"],
+    }),
+    step("mira", 7, {
+      op: "runs",
+      id: line,
+      to: ["Start midb ", { node: italic, runs: ["world"] }, " and end"],
+      from: ["Start mid ", { node: italic, runs: ["world"] }, " and end"],
+    }),
+  ];
+  expect(/<p>([^<]*)<\/p>/u.exec(pageNow(FILE, start, steps).text)?.[1]).toBe(
+    "Start wa5 midb and end",
+  );
+});
