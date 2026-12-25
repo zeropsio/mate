@@ -1626,7 +1626,7 @@ function frameRuntime(
   const carriedBy = (element: Element) => carriedStyle.get(element)?.by ?? null;
 
   /** Words others type, by line: one an element, its typists' words laid together by the canvas. */
-  const heard = new Map<string, { node: string; words: string; landing: boolean }>();
+  const heard = new Map<string, { node: string; words: string }>();
   /** The words of an element's text, changed only between what stays the same before and after. */
   const putWords = (element: Element, words: string) => {
     const texts: Text[] = [];
@@ -1674,14 +1674,8 @@ function frameRuntime(
     return false;
   };
   const applyHeard = () => {
-    for (const [line, one] of heard) {
-      const elements = outermostOf(one.node);
-      // Done typing, the words stand until the page holds them.
-      if (one.landing && elements.every((element) => element.textContent === one.words)) {
-        heard.delete(line);
-        continue;
-      }
-      for (const element of elements) {
+    for (const one of heard.values()) {
+      for (const element of outermostOf(one.node)) {
         if (editing?.element === element || editing?.drawn === element) continue;
         overHeard.lay(element, one.words);
       }
@@ -3009,11 +3003,7 @@ function frameRuntime(
         const line = String(message.line);
         overHeard.clear();
         if (typeof message.node === "string" && typeof message.words === "string")
-          heard.set(line, {
-            node: message.node,
-            words: message.words,
-            landing: message.landing === true,
-          });
+          heard.set(line, { node: message.node, words: message.words });
         else heard.delete(line);
         applyHeard();
         break;

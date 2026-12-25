@@ -88,15 +88,14 @@ export type ToFrame =
     }
   /**
    * The words others type in an element, as their room says it: one `line` an element, every
-   * typist's change laid in it by the canvas (`heardLine`). No `node`: the page's own words again.
-   * `landing`: all of them are done, and the words stand until a change of the page holds them.
+   * typist's change laid in it by the canvas, which alone says when nothing heard stands any more
+   * (`lineNow`). No `node`: the page's own words again.
    */
   | {
       readonly kind: "heard";
       readonly line: string;
       readonly node: NodeId | null;
       readonly words?: string;
-      readonly landing?: boolean;
     }
   /**
    * This element is written in where it stands: editable, the caret at `at` (the screen's own

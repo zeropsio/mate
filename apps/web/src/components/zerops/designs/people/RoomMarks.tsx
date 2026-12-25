@@ -49,7 +49,7 @@ import type { ToFrame } from "../frame/protocol";
 import { Pointer, type PointerMotion } from "./Pointer";
 import { chase, type Motion } from "./walkPath";
 import { textMark, textsSeen, type TextsSeen } from "./roomNames";
-import { heardLine, type Typing } from "./heardLine";
+import { lineNow, type Typing, type Typist } from "./heardLine";
 import { changedBy } from "./whoWrote";
 import { wordsAfterOwn, wordsTakenLine, wordsTakenOver, type OwnWords } from "./wordsKept";
 import {
@@ -676,9 +676,10 @@ interface HeardTyping extends Typing {
 
 /**
  * The words others type, shown in this canvas's frames as they type them: one line an element, all
- * its typists' changes laid together on the page's own words (`heardLine`), in the room's order,
- * so their letters stand at once and each frame is told one line once. Done, a person's words
- * stand until the change that holds them is drawn, or a while; an element gone takes them along.
+ * its typists' changes laid together on the page's own words (`lineNow`), in the room's order,
+ * so their letters stand at once and each frame is told one line once. Left, a person's words
+ * stand until the page told holds them, or a while; an element gone takes them along. Only here
+ * is it decided what of the room's typing stands: a frame lays the line it is told.
  */
 function useHeardLines(people: ReadonlyArray<RoomPerson>) {
   const store = useDesignSessionStore();
@@ -687,7 +688,7 @@ function useHeardLines(people: ReadonlyArray<RoomPerson>) {
   const files = useDesignSession((s) => s.files);
   /** Each person's typing as last seen. */
   const last = useRef(new Map<string, HeardTyping>());
-  /** Typing done (or gone on to another element), by person: it stands a while where it was. */
+  /** Typing left (or gone on to another element), by person: it stands where it was until held, or a while. */
   const done = useRef(
     new Map<string, HeardTyping & { readonly timer: ReturnType<typeof setTimeout> }>(),
   );
@@ -699,7 +700,6 @@ function useHeardLines(people: ReadonlyArray<RoomPerson>) {
         readonly s: string;
         readonly node: NodeId;
         readonly words: string;
-        readonly landing: boolean;
       }
     >(),
   );
@@ -731,43 +731,37 @@ function useHeardLines(people: ReadonlyArray<RoomPerson>) {
       done.current.set(who, { ...was, timer });
     }
     last.current = now;
-    /** Each element's typists, in the room's order, and whether all of them are done. */
-    const lines = new Map<
-      string,
-      { s: string; node: NodeId; typings: Array<Typing & { who: string }>; landing: boolean }
-    >();
-    const add = (who: string, one: HeardTyping, landing: boolean) => {
+    /** Each element's typists, and those who left it whose words may still stand. */
+    const lines = new Map<string, { s: string; node: NodeId; typing: Typist[]; left: Typist[] }>();
+    const add = (who: string, one: HeardTyping, gone: boolean) => {
       const node = one.id === null ? one.node : nodeOfId(store, one.s, one.id);
       // Its element gone: the words go with it, never left standing on another.
       if (node === null) return;
       const key = `${one.s}\u0000${one.id ?? node}`;
-      const line = lines.get(key) ?? { s: one.s, node, typings: [], landing: true };
-      line.typings.push({ who, laid: one.laid, typed: one.typed });
-      line.landing &&= landing;
+      const line = lines.get(key) ?? { s: one.s, node, typing: [], left: [] };
+      (gone ? line.left : line.typing).push({ who, laid: one.laid, typed: one.typed });
       lines.set(key, line);
     };
-    for (const [who, one] of done.current) {
-      const is = now.get(who);
-      // Typing there again: what they type now is theirs there.
-      if (is && same(is, one)) continue;
-      add(who, one, true);
-    }
+    for (const [who, one] of done.current) add(who, one, true);
     for (const [who, one] of now) add(who, one, false);
     for (const [key, line] of lines) {
-      const typings = line.typings.toSorted((a, b) => (a.who < b.who ? -1 : a.who > b.who ? 1 : 0));
-      const page = pageWordsOf(store, line.s, line.node) ?? typings[0]!.laid ?? "";
-      const words = heardLine(page, typings);
+      const page = pageWordsOf(store, line.s, line.node);
+      const { words, left } = lineNow(page ?? "", line.typing, line.left);
+      // Left, and the page told holds their words (or they type there again): let go of for good.
+      for (const one of line.left) {
+        if (left.some((each) => each.who === one.who)) continue;
+        clearTimeout(done.current.get(one.who)?.timer);
+        done.current.delete(one.who);
+      }
       const was = told.current.get(key);
-      if (was && was.node === line.node && was.words === words && was.landing === line.landing)
+      if (words === null) {
+        if (was) postTo(store, was.s, { kind: "heard", line: key, node: null });
+        told.current.delete(key);
         continue;
-      told.current.set(key, { s: line.s, node: line.node, words, landing: line.landing });
-      postTo(store, line.s, {
-        kind: "heard",
-        line: key,
-        node: line.node,
-        words,
-        ...(line.landing ? { landing: true } : {}),
-      });
+      }
+      if (was && was.node === line.node && was.words === words) continue;
+      told.current.set(key, { s: line.s, node: line.node, words });
+      postTo(store, line.s, { kind: "heard", line: key, node: line.node, words });
     }
     for (const [key, was] of told.current) {
       if (lines.has(key)) continue;

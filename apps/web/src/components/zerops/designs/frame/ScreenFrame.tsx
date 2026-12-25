@@ -333,9 +333,9 @@ export const ScreenFrame = memo(function ScreenFrame({
     } | null = null;
     /**
      * Words heard in each line as last sent, with the text they were named in: a new page
-     * renames its elements, so words being typed are sent again after each one, on the same
-     * element by its id, or taken away where it is gone; never left under a name another element
-     * now has. Words done are not: the new page holds them, or says they were taken back.
+     * renames its elements, so the line is sent again after each one, on the same element by its
+     * id, or taken away where it is gone; never left under a name another element now has. When
+     * nothing heard stands any more is the canvas's to say (`lineNow`), never the frame's.
      */
     const lastHeard = new Map<
       string,
@@ -345,12 +345,6 @@ export const ScreenFrame = memo(function ScreenFrame({
       const now = nowText();
       for (const [line, { message, text }] of lastHeard) {
         if (message.node === null) continue;
-        // Words done (`landing`) stand only until a new page: the page then says what is true,
-        // her words in it or taken back, and they are never laid over it again.
-        if (message.landing === true) {
-          lastHeard.delete(line);
-          continue;
-        }
         const node = rename(text, now, [message.node]).get(message.node) ?? null;
         const again = { ...message, node };
         if (node === null) lastHeard.delete(line);
