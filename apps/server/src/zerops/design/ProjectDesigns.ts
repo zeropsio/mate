@@ -355,8 +355,21 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       readonly conversation: string;
       readonly at: Map<string, number>;
       readonly wrote: Set<string>;
+      /** It can write: a command or a file change. */
+      readonly write: boolean;
     }
   >();
+  /** Conversations whose call that can write ended since each design's last agent's write was taken. */
+  const endedSince = new Map<string, Set<string>>();
+  /**
+   * Whose agent's writing an agent's write in a design can be: a conversation with a call that can
+   * write running, or one that ended since the last such write here was taken.
+   */
+  const writersOf = (name: string) =>
+    new Set([
+      ...[...calls.values()].flatMap((one) => (one.write ? [one.conversation] : [])),
+      ...(endedSince.get(name) ?? []),
+    ]);
   /**
    * Conversations whose agent began a call that can write since this start: it may have read any
    * design, in a folder it named nowhere, so each design's next change counts its reading as begun.
@@ -377,6 +390,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         after: record.folder,
         opening,
         open: openStarts(name, was),
+        clocks: [last.clock, record.clock],
       });
       if (reads.at !== was.at)
         for (const call of calls.values()) if (!call.at.has(name)) call.at.set(name, was.at);
@@ -1020,13 +1034,33 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             ? [...hand.by.values()].findLast((one) => one.kind === "person")
             : undefined);
         // An agent's write is made on a version its reading may have seen, whose texts are at hand.
+        // What it wrote itself it knows: each version with that agent's own steps on it, so only
+        // what people and other agents did since is in doubt.
+        // A writer nobody knows (no call told, a restart in its midst): every agent's step here is
+        // its own, as a doubled page is met daily and two agents rewriting one page from old copies hardly.
+        const writers = person === undefined ? writersOf(name) : new Set<string>();
+        const own = [...record.log, ...record.mine].filter(
+          (one) =>
+            one.by === undefined &&
+            one.step.file === file &&
+            (writers.size === 0 || one.conversation === undefined || writers.has(one.conversation)),
+        );
         const read: Array<IdText> = [];
         if (person === undefined)
           for (const held of readVersions(readsOf(recorded.get(name) ?? record), file).filter(
             ({ id }, _, all) => id !== null || all.every((one) => one.id === null),
           )) {
             const text = yield* Effect.option(idTextOf(file, held));
-            if (Option.isSome(text) && text.value !== null) read.push(text.value);
+            if (Option.isNone(text) || text.value === null) continue;
+            // Its own steps the version does not hold yet: made after the record's counter then.
+            const later = own.flatMap(({ step }) =>
+              held.clock !== undefined && step.clock > held.clock ? [step] : [],
+            );
+            read.push(
+              later.length === 0
+                ? text.value
+                : (fileNow(file, text.value, later).file ?? text.value),
+            );
           }
         // A file the folder should not hold, written: a page made anew only where nothing of
         // that name is known; else a change of what is known of it (the project's, or as somebody
@@ -1068,8 +1102,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         if (ops.length > 0) {
           const step = { ...stamp, file, ops };
           made.push(step);
-          mine.push({ step, ...(person === undefined ? {} : { by: { ...person, mate: me } }) });
+          // Whose agent's it is, where that is one conversation alone.
+          const [writer] = writers.size === 1 ? writers : [];
+          mine.push({
+            step,
+            ...(person === undefined ? {} : { by: { ...person, mate: me } }),
+            ...(writer === undefined ? {} : { conversation: writer }),
+          });
         }
+        if (person === undefined) endedSince.delete(name);
         delete before[file];
         if (now.id === null || now.text === null) {
           delete kept[file];
@@ -1233,13 +1274,23 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const handOf = (step: OpStep) =>
           [...mine, ...theirs].find((one) => stepFileKey(one.step) === stepFileKey(step))?.by ??
           carried?.find((one) => stepFileKey(one.step) === stepFileKey(step))?.by;
+        // Whose agent's writing a step of this Mate's was, as its own record says.
+        const ownMine = mine;
+        const conversationOf = (step: OpStep) =>
+          ownMine.find((one) => stepFileKey(one.step) === stepFileKey(step))?.conversation;
         mine = mine.filter((one) => !held.has(one.step));
         theirs = theirs.filter((one) => !held.has(one.step));
         if (known)
           log = log.concat(
             took.logged.map((step) => {
               const by = handOf(step);
-              return { step, at: now, ...(by === undefined ? {} : { by }) };
+              const conversation = conversationOf(step);
+              return {
+                step,
+                at: now,
+                ...(by === undefined ? {} : { by }),
+                ...(conversation === undefined ? {} : { conversation }),
+              };
             }),
           );
         clock = Math.max(
@@ -2964,7 +3015,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     callStarted: (conversation: string, call: string, write: boolean) =>
       Effect.sync(() => {
         if (write) opening.add(conversation);
-        calls.set(call, { conversation, at: new Map(), wrote: new Set() });
+        calls.set(call, { conversation, at: new Map(), wrote: new Set(), write });
       }),
     /**
      * An agent's tool call ended, naming `names` in what it was given or answered. Where it did not
@@ -3004,7 +3055,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         Effect.catchCause((cause) =>
           Effect.logWarning("What an agent's call read was not kept", { call, cause }),
         ),
-        Effect.ensuring(Effect.sync(() => calls.delete(call))),
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (!calls.get(call)?.write) return void calls.delete(call);
+            calls.delete(call);
+            for (const name of recorded.keys())
+              endedSince.set(name, new Set([...(endedSince.get(name) ?? []), conversation]));
+          }),
+        ),
       ),
     /**
      * A person wrote `files` of a design by hand, null for one removed; the rest is the Mate's.

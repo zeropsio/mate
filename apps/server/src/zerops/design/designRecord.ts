@@ -33,7 +33,12 @@ const Held = Schema.Struct({
 export type Held = typeof Held.Type;
 
 /** A step of this Mate's own; `by`: the person whose hand it was here, absent for its agent's. */
-const Mine = Schema.Struct({ step: OpStepSchema, by: Schema.optionalKey(DesignBy) });
+/** `conversation`: its agent's, whose writing it was; absent for a person's or one not known. */
+const Mine = Schema.Struct({
+  step: OpStepSchema,
+  by: Schema.optionalKey(DesignBy),
+  conversation: Schema.optionalKey(Schema.String),
+});
 export type Mine = typeof Mine.Type;
 
 /** Another Mate's live step: when it came, the run it came from, whose hand it was. */
@@ -57,6 +62,7 @@ const Logged = Schema.Struct({
   step: OpStepSchema,
   at: Schema.Number,
   by: Schema.optionalKey(DesignBy),
+  conversation: Schema.optionalKey(Schema.String),
 });
 export type Logged = typeof Logged.Type;
 
@@ -65,6 +71,8 @@ const Version = Schema.Struct({
   at: Schema.Number,
   id: Schema.NullOr(Schema.String),
   ids: Schema.Array(Schema.String),
+  /** The record's step counter then: this Mate's steps up to it stand in it. */
+  clock: Schema.optionalKey(Schema.Number),
 });
 
 /**
@@ -166,6 +174,8 @@ export const readsAfter = (input: {
   readonly after: Readonly<Record<string, Held>>;
   readonly opening: Iterable<string>;
   readonly open: ReadonlyArray<number>;
+  /** The record's step counter before and after. */
+  readonly clocks?: readonly [number, number];
 }): Reads => {
   const { reads, before, after } = input;
   const changed = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
@@ -176,16 +186,17 @@ export const readsAfter = (input: {
   for (const conversation of input.opening) from[conversation] ??= reads.at;
   const at = reads.at + 1;
   const files = { ...reads.files };
-  const version = (held: Held | undefined, then: number) => ({
+  const version = (held: Held | undefined, then: number, clock: number | undefined) => ({
     at: then,
     id: held?.id ?? null,
     ids: held?.ids ?? [],
+    ...(clock === undefined ? {} : { clock }),
   });
   for (const file of changed) {
     const versions = [...(files[file] ?? [])];
     if (versions.length === 0 || versions.at(-1)!.id !== (before[file]?.id ?? null))
-      versions.push(version(before[file], reads.at));
-    versions.push(version(after[file], at));
+      versions.push(version(before[file], reads.at, input.clocks?.[0]));
+    versions.push(version(after[file], at, input.clocks?.[1]));
     files[file] = versions;
   }
   return sinceStart({ at, from, files }, input.open);
@@ -203,8 +214,11 @@ export const readFrom = (
  * The versions of a file an agent's write may have been made on, oldest first: what the folder held
  * since the earliest reading began. None: no version since is known, the folder's is the one.
  */
-export const readVersions = (reads: Reads, file: string): ReadonlyArray<Held> =>
-  (reads.files[file] ?? []).map(({ id, ids }) => ({ id, ids }));
+export const readVersions = (
+  reads: Reads,
+  file: string,
+): ReadonlyArray<Held & { readonly clock?: number | undefined }> =>
+  (reads.files[file] ?? []).map(({ id, ids, clock }) => ({ id, ids, clock }));
 
 /** What one file of the folder is to the record. */
 export type FolderFile =
