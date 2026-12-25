@@ -8,6 +8,7 @@
  *
  * `frameRuntime` is sent as its own source text: it must reference nothing outside itself.
  */
+import * as pictures from "./pictures";
 import { FRAME_PROTOCOL } from "./protocol";
 
 /** Computed properties the inspector and the canvas read, by what they say of an element. */
@@ -103,7 +104,12 @@ const LOOK_PROPERTIES = Object.values({
   ],
 }).flat();
 
-function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
+function frameRuntime(
+  protocol: string,
+  lookProperties: ReadonlyArray<string>,
+  picturesFirst: typeof pictures.picturesFirst,
+  classLook: typeof pictures.classLook,
+) {
   const own = document.currentScript;
   // Every message says which version of the screen's text the page was when it was sent.
   const post = (message: object) =>
@@ -788,21 +794,44 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     });
   };
 
-  /** A change waiting for its fonts; the last one asked for, drawn once they are in. */
+  /** A change waiting for its fonts and pictures; the last one asked for, drawn once they are in. */
   let fontsWaiting: MorphMessage | null = null;
   let fontsComing = false;
+  /** How long a page to come waits for a new picture: what somebody draws is never held longer. */
+  const PICTURES_WAIT_MS = 1000;
+  /** Pictures a page waited for once: a later page waits for none of them again. */
+  const picturesTried = new Set<string>();
+  const loadPicture = (address: string) => {
+    const picture = new Image();
+    picture.src = address;
+    return picture.decode();
+  };
 
-  /** Draws a page to come once the fonts it stands on are in; at once when it brings none. */
+  /**
+   * Draws a page to come once the fonts it stands on are in, and the pictures it names anew: a
+   * picture written anew or at a renewed address is loaded in this frame (of no origin, it keeps
+   * nothing across documents) while the one before stays painted, so a ground never blanks. At
+   * once when it brings neither. A picture the frame read for its stills (`readable`) is none to
+   * wait for: a frame that draws one screen after another for stills waits for none of their own.
+   */
   const morphWhenFonts = (message: MorphMessage) => {
     if (fontsComing) {
       fontsWaiting = message;
       return;
     }
-    const ready = bringFonts(message.imports, message.styles, () => {
-      const template = document.createElement("template");
-      template.innerHTML = message.body;
-      return lettersOf(template.content);
-    });
+    const template = document.createElement("template");
+    template.innerHTML = message.body;
+    const fonts = bringFonts(message.imports, message.styles, () => lettersOf(template.content));
+    const shown = picturesIn(document.body, tailwindStyle()?.textContent ?? "");
+    const loading = picturesFirst(
+      picturesIn(template.content, message.styles),
+      (address) => shown.has(address) || readable.has(address),
+      picturesTried,
+      loadPicture,
+      () => new Promise((done) => setTimeout(done, PICTURES_WAIT_MS)),
+    );
+    const ready =
+      fonts === null ? loading : loading === null ? fonts : Promise.all([fonts, loading]);
     if (ready === null) {
       morph(message);
       return;
@@ -1428,7 +1457,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
   const pixels = /^(-?[\d.]+)px (-?[\d.]+)px$/u;
   /** What an element is to the eye: the same one after a change that named it anew. */
   const lookOf = (element: Element) =>
-    `${element.tagName}\u0000${element.getAttribute("class") ?? ""}\u0000${element.childElementCount}\u0000${(element.textContent ?? "").slice(0, 400)}`;
+    `${element.tagName}\u0000${classLook(element.getAttribute("class") ?? "")}\u0000${element.childElementCount}\u0000${(element.textContent ?? "").slice(0, 400)}`;
   const previewElements = (
     elements: Element[],
     set: Record<string, string | null>,
@@ -2587,6 +2616,30 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
       if (address && !/^(?:data|blob):/u.test(address)) into.add(address);
     }
   };
+  /**
+   * Every picture a page names, by its address: its pictures, posters and an SVG's images, and
+   * what its styles, style attributes and classes (`bg-[url(…)]`, `\_` as Tailwind reads it) load.
+   */
+  const picturesIn = (root: ParentNode, css: string) => {
+    const addresses = new Set<string>();
+    const add = (address: string | null) => {
+      const full = address === null ? null : absolute(address);
+      if (full && !/^(?:data|blob):/u.test(full)) addresses.add(full);
+    };
+    for (const image of root.querySelectorAll("img[src]")) add(image.getAttribute("src"));
+    for (const video of root.querySelectorAll("video[poster]")) add(video.getAttribute("poster"));
+    for (const image of root.querySelectorAll("image"))
+      add(image.getAttribute("href") ?? image.getAttribute("xlink:href"));
+    for (const element of root.querySelectorAll("[style]"))
+      cssAddresses(element.getAttribute("style") ?? "", addresses);
+    for (const sheet of root.querySelectorAll("style"))
+      cssAddresses(sheet.textContent ?? "", addresses);
+    for (const element of root.querySelectorAll('[class*="url("]'))
+      for (const found of (element.getAttribute("class") ?? "").matchAll(CSS_URL))
+        add(found[2]!.replaceAll("\\_", "_"));
+    cssAddresses(css, addresses);
+    return addresses;
+  };
   const cssWith = (css: string, as: ReadonlyMap<string, string | null>) =>
     css.replace(
       /@font-face\s*\{[^}]*\}|@import[^;]*;|url\(\s*(['"]?)([^'")]+)\1\s*\)/gu,
@@ -3183,4 +3236,4 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
 }
 
 /** The runtime as a page's script. */
-export const FRAME_RUNTIME = `(${frameRuntime.toString()})(${JSON.stringify(FRAME_PROTOCOL)}, ${JSON.stringify(LOOK_PROPERTIES)});`;
+export const FRAME_RUNTIME = `(${frameRuntime.toString()})(${JSON.stringify(FRAME_PROTOCOL)}, ${JSON.stringify(LOOK_PROPERTIES)}, ${pictures.picturesFirst.toString()}, ${pictures.classLook.toString()});`;
