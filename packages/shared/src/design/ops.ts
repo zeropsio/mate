@@ -3346,7 +3346,7 @@ export function fileNow(
   // A page taken back by its maker stands while another seat's step later in the order draws in
   // it and stands; once that is taken back too, the page goes.
   const drawnIn = (made: Placed) =>
-    placed.some(
+    placed.find(
       (one) =>
         one.live &&
         !life(one.op) &&
@@ -3354,8 +3354,25 @@ export function fileNow(
         one.stamp.seat !== made.stamp.seat &&
         later(one.stamp, made.stamp),
     );
+  /** The undo of a page's make that does not stand for the drawing in it: its maker is told. */
+  const notTakenBack = (made: Placed, drawn: Placed) => {
+    const undo = placed.find(
+      (one) =>
+        one.op.op === "undo" &&
+        made.undoneBy !== undefined &&
+        stepKey(one.stamp) === stepKey(made.undoneBy),
+    );
+    if (undo !== undefined)
+      lost.push({
+        step: undo.step,
+        op: undo.op,
+        by: { seat: drawn.stamp.seat, clock: drawn.stamp.clock },
+      });
+  };
   for (const one of lives) {
     if (!one.live && !(one.op.op === "make" && drawnIn(one))) continue;
+    const drawn = one.live ? undefined : drawnIn(one);
+    if (drawn !== undefined) notTakenBack(one, drawn);
     if (one.op.op === "drop") {
       if (standing !== null) [standing, dropped] = [null, one];
     } else if (standing === null) standing = one;

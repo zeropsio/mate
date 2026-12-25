@@ -845,4 +845,54 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.deepStrictEqual(takes[0], takes[1]);
     assert.deepStrictEqual(takes[0], takes[2]);
   });
+  // witness: packages/shared/src/design/ops.ts |     if (drawn !== undefined) notTakenBack(one, drawn); →     if (drawn !== undefined && one.live) notTakenBack(one, drawn);
+  it("DG-MADESTAYSTOLD: An undo of a page's make that does not stand because another seat drew in the page later is lost to its maker, by that drawing, and told as not taken back; once the drawing is taken back the undo stands and nothing is told; breaks: Ben takes back his new page before his Mate hears Ana change it, the page simply comes back and nobody ever tells him", () => {
+    const file = "s385.html";
+    const made: OpStep = {
+      seat: "mira.ben",
+      clock: 320,
+      file,
+      ops: [{ op: "make", file, text: page("a") }],
+    };
+    const undo: OpStep = {
+      seat: "mira.ben",
+      clock: 331,
+      file,
+      ops: [{ op: "undo", of: { seat: "mira.ben", clock: 320 } }],
+    };
+    const drawn: OpStep = {
+      seat: "juno.ana",
+      clock: 335,
+      file,
+      ops: [{ op: "attr", id: "s:mira.ben:320:1", name: "data-x", to: "1", from: null }],
+    };
+    const backed: OpStep = {
+      seat: "juno.ana",
+      clock: 340,
+      file,
+      ops: [{ op: "undo", of: { seat: "juno.ana", clock: 335 } }],
+    };
+    const now = fileNow(file, null, [made, undo, drawn]);
+    assert.isNotNull(now.file);
+    const lost = now.lost.filter(({ step }) => step === undo);
+    assert.deepStrictEqual(lost, [
+      { step: undo, op: undo.ops[0]!, by: { seat: "juno.ana", clock: 335 } },
+    ]);
+    const ana = { kind: "person" as const, id: "u-ana", name: "Ana" };
+    const ben = { kind: "person" as const, id: "u-ben", name: "Ben" };
+    const mate = { kind: "mate" as const, id: "mira", name: "Mira" };
+    const [note] = lostNotes(
+      [{ mine: { step: undo, by: ben }, op: undo.ops[0]!, by: { seat: "juno.ana", clock: 335 } }],
+      (stamp) => (stamp.seat === "juno.ana" ? ana : undefined),
+      () => null,
+      () => false,
+      mate,
+    );
+    assert.strictEqual(note?.kind, "since");
+    assert.deepStrictEqual(note?.who, [ana]);
+    assert.deepStrictEqual(note?.lost, [ben]);
+    const gone = fileNow(file, null, [made, undo, drawn, backed]);
+    assert.isNull(gone.file);
+    assert.isFalse(gone.lost.some(({ step }) => step === undo));
+  });
 });

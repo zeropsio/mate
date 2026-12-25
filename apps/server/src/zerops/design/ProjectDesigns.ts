@@ -1656,8 +1656,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       // Each lost op is told once: the step keeps it until a save holds it, and every fold sees it.
       const told = toldLost.get(name) ?? new Set<string>();
       toldLost.set(name, told);
+      const keyOf = (mine: Mine, at: number) => `${stepFileKey(mine.step)}\n${String(at)}`;
+      // An undo told at its take as not taken back is not told again when a fold finds it so.
+      for (const { mine } of builtOn)
+        mine.step.ops.forEach((op, at) => {
+          if (op.op === "undo") told.add(keyOf(mine, at));
+        });
       const fresh = all.filter(({ mine, op }) => {
-        const key = `${stepFileKey(mine.step)}\n${String(mine.step.ops.indexOf(op))}`;
+        const key = keyOf(mine, mine.step.ops.indexOf(op));
         if (told.has(key)) return false;
         told.add(key);
         return true;

@@ -571,8 +571,9 @@ export const lostName = (
 /**
  * What a person is told of their ops that found no place (law 7), in one word (`kind`): `gone`
  * where a deletion took the thing away, `undone` where its maker's undo did, naming whoever made
- * that step; `since` for an undo refused because
- * somebody built on what it would take (`builtOn`); else `unplaced`, nobody named. `handOf` says
+ * that step; `since` for an undo refused because somebody built on what it would take
+ * (`builtOn`), and for one the fold does not let stand (a page another drew in since); else
+ * `unplaced`, nobody named. `handOf` says
  * whose hand a step was, `nameOf` what the thing is called where it last stood here. This Mate's
  * own placing of screens in design.json is its bookkeeping, nobody's work, and is not told.
  */
@@ -607,15 +608,16 @@ export const lostNotes = (
         label: name?.label ?? "",
         ...(name?.tag === undefined ? {} : { tag: name.tag }),
         ...("id" in op ? { id: op.id } : {}),
-        kind: builtOn
-          ? "since"
-          : one.after !== undefined
-            ? one.after
-            : by === undefined
-              ? "unplaced"
-              : tookBack(one)
-                ? "undone"
-                : "gone",
+        kind:
+          builtOn || op.op === "undo"
+            ? "since"
+            : one.after !== undefined
+              ? one.after
+              : by === undefined
+                ? "unplaced"
+                : tookBack(one)
+                  ? "undone"
+                  : "gone",
         ...(one.after === undefined ? {} : { after: true as const }),
         who: who === undefined ? [] : [who],
         lost: [mine.by ?? mate],
