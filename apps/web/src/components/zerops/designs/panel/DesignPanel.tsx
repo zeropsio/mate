@@ -3,7 +3,7 @@
  * them from the Mate, turns what the canvas points at into the composer's one design chip, and
  * takes the room while a design is open, the conversation kept beside it.
  */
-import { designFileKind } from "@t3tools/shared/design/format";
+import { designFileKind, folderInWords } from "@t3tools/shared/design/format";
 import { loadDesignStyle } from "@t3tools/shared/design/styles";
 import { designStanding, type DesignStep } from "@t3tools/client-runtime/zerops/designStanding";
 import { drewSince } from "@t3tools/client-runtime/zerops/designSitting";
@@ -357,7 +357,12 @@ export function DesignPanel(props: DesignPanelProps) {
         const sample = first === undefined ? undefined : files.get(first)?.text;
         if (sample === undefined) return [];
         return [
-          { path, name: read.name ?? path.split("/").at(-1) ?? path, design: read.page, sample },
+          {
+            path,
+            name: read.name ?? folderInWords(path.split("/").at(-1) ?? path),
+            design: read.page,
+            sample,
+          },
         ];
       }),
     [lookFiles],

@@ -10,6 +10,7 @@ import {
   DESIGNS_FOLDER,
   MANIFEST_FILE,
   PROJECT_HOME,
+  folderInWords,
   readManifest,
 } from "@t3tools/shared/design/format";
 import type { DesignText } from "@t3tools/shared/design/model";
@@ -218,7 +219,7 @@ export function useSavedList(appId: string | null, wanted: boolean): SavedList {
           : 0;
       designs.push({
         path: savedDesignPath(name),
-        name: read.name ?? name,
+        name: read.name ?? folderInWords(name),
         screens,
         changedAt: place.at,
         saved: { _tag: "saved", at: place.at, by: [] },

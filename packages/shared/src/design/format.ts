@@ -211,6 +211,12 @@ const readNote = (value: unknown): DesignNote | null => {
   };
 };
 
+/** What a design whose file says no name is called: its folder's name in words, `night-market` as Night market. */
+export const folderInWords = (folder: string): string => {
+  const words = folder.replace(/[-_]+/g, " ").trim();
+  return words === "" ? folder : words[0]!.toUpperCase() + words.slice(1);
+};
+
 /** Reads what is there and leaves the rest at its default: a hand-written file never fails whole. */
 export const readManifest = (text: string | null): DesignManifest => {
   const json = readJson(text);

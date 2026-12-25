@@ -4,6 +4,7 @@
  * reads with no tool of ours. The block says the design's folder, each screen or element with its
  * file, lines and source, and where the Mate's server tells how to write a design.
  */
+import { folderInWords } from "@t3tools/shared/design/format";
 import { countWords, listWords } from "@t3tools/shared/listWords";
 
 import { formatShortcutLabel } from "~/keybindings";
@@ -22,12 +23,12 @@ export const designFolderName = (path: string): string =>
 
 /**
  * What a design is called on every surface (its tab, the chat, the list, the panel, a link, an
- * export): the name `design.json` holds, as the person gave it, else its folder's.
+ * export): the name `design.json` holds, as the person gave it, else its folder's in words.
  */
 export const designNameOf = (design: {
   readonly manifest: { readonly name?: string | null | undefined };
   readonly path: string;
-}): string => design.manifest.name ?? designFolderName(design.path);
+}): string => design.manifest.name ?? folderInWords(designFolderName(design.path));
 
 type Pointed = PointedDesign["at"][number];
 

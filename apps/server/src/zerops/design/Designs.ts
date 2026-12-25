@@ -92,6 +92,7 @@ import {
   PROJECT_HOME,
   designFileKind,
   projectDesignsIn,
+  folderInWords,
   readManifest,
   rowArrivals,
   writeManifest,
@@ -1076,7 +1077,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         const read = readManifest(manifest);
         summaries.push({
           path: designPath,
-          name: read.name ?? name,
+          name: read.name ?? folderInWords(name),
           screens: screens.length,
           changedAt: newest === 0 ? null : DateTime.formatIso(DateTime.makeUnsafe(newest)),
           ...(read.isLibrary ? { isLibrary: true as const } : {}),
