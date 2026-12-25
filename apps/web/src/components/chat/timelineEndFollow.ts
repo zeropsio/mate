@@ -205,6 +205,9 @@ export function createEndFollow({
   let at = 0;
   // What the rows measured in this frame shrank by so far, and where the view stood before the first.
   let shrinking: { readonly from: number; by: number } | undefined;
+  // How far the browser itself has pulled the view up to a shorter end in this frame, before the
+  // rows that shrank are told.
+  let pulled = 0;
   // The viewport whose position `at` describes, including after a glide stops.
   let observedViewport: HTMLElement | null = null;
   // The conversation's last row when the view last stood at its end: another one since arrived.
@@ -320,6 +323,12 @@ export function createEndFollow({
     // round to integers while scrollTop stays fractional, so allow 1 px.
     if (element === observedViewport && at > end && Math.abs(end - element.scrollTop) <= 1) {
       ownTops.set(element, { top: element.scrollTop, by: "page" });
+      if (pulled === 0) {
+        setTimeout(() => {
+          pulled = 0;
+        }, 0);
+      }
+      pulled += at - element.scrollTop;
     }
     observedViewport = element;
     at = element.scrollTop;
@@ -378,10 +387,11 @@ export function createEndFollow({
       // where it stood either way; nothing glides toward the old end. Rows measured in one frame
       // are counted together from where the first found the view: the list may take them all before
       // the second is told, and its shrink came off a view already moved (two pictures settling at
-      // once threw a reply 54 px down, and it glided back).
+      // once threw a reply 54 px down, and it glided back). What the browser already took of it is
+      // counted in where the view stood, never taken again.
       if (grew < 0) {
         if (shrinking === undefined) {
-          shrinking = { from: at, by: 0 };
+          shrinking = { from: at + pulled, by: 0 };
           setTimeout(() => {
             shrinking = undefined;
           }, 0);

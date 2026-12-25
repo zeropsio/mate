@@ -262,10 +262,9 @@ it("CS-STEPCARRIED: A row stepping its own height by hand at the end grows in pl
   ]).toEqual([false, true, false]);
 });
 
-// witness: apps/web/src/components/chat/timelineEndFollow.ts |         const top = Math.max(0, shrinking.from + shrinking.by); →         const top = Math.max(0, at + grew);
-it("CS-SHRINKTOGETHER: Two rows above the view that shrink in one frame take it up by both together, and it stands at the end the list already holds; breaks: two pictures settling at once throw the reply down by the second's shrink and it glides back", () => {
+/** A conversation followed at its end, in a browser, which holds a scroll within the end. */
+const followedAtItsEnd = () => {
   let top = 2400;
-  // A browser holds a scroll within the end.
   const element = {
     scrollHeight: 3000,
     clientHeight: 600,
@@ -283,12 +282,27 @@ it("CS-SHRINKTOGETHER: Two rows above the view that shrink in one frame take it 
     placeEnd: () => undefined,
   });
   follow.observe();
+  return { element, follow };
+};
+
+// witness: apps/web/src/components/chat/timelineEndFollow.ts |         const top = Math.max(0, shrinking.from + shrinking.by); →         const top = Math.max(0, at + grew);
+it("CS-SHRINKTOGETHER: Two rows above the view that shrink in one frame take it up by both together, and it stands at the end the list already holds; breaks: two pictures settling at once throw the reply down by the second's shrink and it glides back", () => {
+  const { element, follow } = followedAtItsEnd();
   // The list takes both rows' heights before the second is told.
   element.scrollHeight = 2893;
   follow.follow(-53.5);
   follow.observe();
   follow.follow(-53.5);
   expect(element.scrollTop).toBe(2293);
+});
+
+// witness: apps/web/src/components/chat/timelineEndFollow.ts |           shrinking = { from: at + pulled, by: 0 }; →           shrinking = { from: at, by: 0 };
+it("CS-SHRINKTAKEN: A row above the view that shrinks, whose shorter end the browser has already pulled the view to before the shrink is told, takes the view up once: it stands at the end; breaks: a conversation opened for the first time shows 54 px short of its end and glides there", () => {
+  const { element, follow } = followedAtItsEnd();
+  element.scrollHeight = 2946;
+  follow.observe();
+  follow.follow(-54);
+  expect(element.scrollTop).toBe(2346);
 });
 
 // witness: apps/web/src/components/chat/timelineRows/personRows.logic.ts |         entry.message.stoppedUnread !== undefined →         entry.message.stoppedUnread === undefined
