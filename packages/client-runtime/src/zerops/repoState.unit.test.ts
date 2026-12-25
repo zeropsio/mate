@@ -35,3 +35,18 @@ it("ZV-APP-UNSEEN: An app remote stopped on an account where the app is installe
     "Stopped Dec 20 · GitHub refused Zerops Mate's access",
   );
 });
+
+// witness: packages/client-runtime/src/zerops/repoState.ts | case "content_refused": → case "content_refused_unsaid":
+it("ZV-PAUSED-CONTENT: A connected repository whose code HQ's Git refused says the code on GitHub is the cause and offers Check again; breaks: the person reads only that Mate stopped pushing and looks for a broken connection", () => {
+  const paused = repoState(
+    {
+      remote: { ...stoppedRemote, invalidSince: null, pauseReason: "content_refused" } as never,
+      main: { branch: "main", head: null, movedAt: null, movedBy: null },
+    },
+    { apps: appsSeeing([{ fullName: "KRLS2020/jouda" }]), orgName: "Acme", now: NOW },
+  );
+  expect(paused.line).toBe(
+    "Paused · Mate can't take in the code on GitHub: a file there is too large or damaged",
+  );
+  expect(paused.fix).toBe("check");
+});

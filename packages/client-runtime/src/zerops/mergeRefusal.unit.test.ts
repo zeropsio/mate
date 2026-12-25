@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
+import { mergeTooLargeWords } from "./hq/refusals.ts";
 import { mergeRefusalWords } from "./mergeRefusal.ts";
 
 const none = () => undefined;
@@ -27,4 +28,14 @@ it("ZV-MERGE-CAUSE: The line of a refused Merge says in the page's words what co
       none,
     ),
   ).toBe("GitHub did not answer.");
+});
+
+// witness: packages/client-runtime/src/zerops/hq/refusals.ts | "Automatic merge refused: it is too large for Mate to merge. → "Automatic merge refused: a file is above the merge limit.
+it("ZV-MERGE-TOO-LARGE: A merge HQ refused as too large without naming a file's size says the merge is too large; breaks: a merge that needed more memory than Mate has tells the person to resolve a file that does not exist", () => {
+  expect(mergeTooLargeWords(undefined, undefined)).toBe(
+    "Automatic merge refused: it is too large for Mate to merge. Merge main into the branch and push.",
+  );
+  expect(mergeRefusalWords({ reason: "too_large" }, none)).toBe(
+    "It is too large for Mate to merge. Merge main into the branch and push.",
+  );
 });

@@ -179,6 +179,13 @@ function pausedWords(
         tone: "warn",
         fix: "reconnect",
       };
+    // HQ's Git refused what it fetched: an object it holds broken, or one over the limit.
+    case "content_refused":
+      return {
+        line: "Paused · Mate can't take in the code on GitHub: a file there is too large or damaged",
+        tone: "warn",
+        fix: "check",
+      };
     default:
       return { line: "Paused · Mate stopped pushing to GitHub", tone: "warn", fix: null };
   }

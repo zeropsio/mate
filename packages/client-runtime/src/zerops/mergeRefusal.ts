@@ -20,6 +20,7 @@ const reasonWords: Readonly<Record<string, (changes: string, many: boolean) => s
   already_merged: () => "It is merged already.",
   unrelated: () => "It shares no history with the merged code.",
   no_change: () => "It has nothing to merge.",
+  too_large: () => "It is too large for Mate to merge. Merge main into the branch and push.",
   head_moved: () => "Its branch moved on GitHub before the merge.",
   github_disconnected: () => "GitHub is disconnected.",
   github_no_pull: () => "It has no pull request on GitHub.",

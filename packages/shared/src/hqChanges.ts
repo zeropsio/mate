@@ -1373,7 +1373,8 @@ export const HqRepoRemote = Schema.Struct({
   githubState: Schema.optionalKey(Schema.String),
   /**
    * Why the mirror stands still: `main_diverged` (with `divergedSince`), `production_branch` (HQ's own
-   * rule), `main_refused`, `github_unreachable` or `github_refused`; `null` or absent while it follows. Open, as above.
+   * rule), `main_refused`, `github_unreachable`, `github_refused` or `content_refused` (HQ's Git refused what it
+   * fetched); `null` or absent while it follows. Open, as above.
    */
   pauseReason: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });

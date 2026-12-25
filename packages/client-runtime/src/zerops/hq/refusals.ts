@@ -106,20 +106,18 @@ const MERGE_WORDS: { readonly [R in (typeof MERGE_REFUSALS)[number]]: string } =
     "Its pull request on GitHub now merges into another branch, not the repository's default one, so Mate won't merge it. See the pull request on GitHub.",
 };
 
-/** HQ's code for a merge it refused before Git merged anything: a file in it is above its limit. */
+/** HQ's code for a merge it refused before Git merged anything: a file above its limit, or more than its box has memory for. */
 export const MERGE_TOO_LARGE = "too_large";
 
 /**
- * A merge HQ refused for a file above its limit (`413 too_large`), as one sentence the person hands
+ * A merge HQ refused for its size (`413 too_large`), as one sentence the person hands
  * to their Mate as it is. HQ names no file: the Mate finds it itself. Every merge `too_large` gets
  * it, as the review's Copy beside it keys on the code alone; the sizes are said where HQ gave them.
  */
 export const mergeTooLargeWords = (limit: number | undefined, size: number | undefined) =>
-  `Automatic merge refused: ${
-    limit === undefined || size === undefined
-      ? "a file changed both in the merged code and in this change is above the merge limit"
-      : `a file of ${fileSize(size)} changed both in the merged code and in this change, above the ${fileSize(limit)} merge limit`
-  }. Merge main into the branch, resolve the file, and push.`;
+  limit === undefined || size === undefined
+    ? "Automatic merge refused: it is too large for Mate to merge. Merge main into the branch and push."
+    : `Automatic merge refused: a file of ${fileSize(size)} changed both in the merged code and in this change, above the ${fileSize(limit)} merge limit. Merge main into the branch, resolve the file, and push.`;
 
 /**
  * HQ's code for a call Zerops refused HQ outright (`mate-hq spec/protocol.md` § Refusals and retries):
