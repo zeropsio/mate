@@ -37,9 +37,9 @@ function clock() {
 /**
  * One canvas at `mate`, its page's frame a picture of the page as it loaded: a frame that has not
  * drawn the newest presses yet, as a live frame may lag its canvas. While `held` says so its Mate
- * tells what others save but takes nothing of hers.
+ * tells what others save but takes nothing of hers. Not `free`: what it measures stands in the flow.
  */
-function canvas(mate: DesignMate, held = () => false) {
+function canvas(mate: DesignMate, held = () => false, free = true) {
   // Her Mate away, as while it updates: it answers that it took nothing.
   const away = { kind: "failed", message: "Updating." } as const;
   const source = (): DesignSource => ({
@@ -66,9 +66,9 @@ function canvas(mate: DesignMate, held = () => false) {
           node,
           box: { x: 59, y: 24, width: 40, height: 40 },
           parentLayout: "flow" as const,
-          position: "absolute",
-          style: { left: "59px", top: "24px" },
-          declared: { left: "59px", top: "24px" },
+          position: free ? "absolute" : "static",
+          style: free ? { left: "59px", top: "24px" } : { left: "auto", top: "auto" },
+          declared: free ? { left: "59px", top: "24px" } : {},
           ground: null,
           parent: {
             box: { x: 0, y: 0, width: 1440, height: 800 },
@@ -248,4 +248,33 @@ it("CNV-HELDARROWANY: Ana holds an arrow, with ⇧ or without, on a box while an
         across ? { x: 59 + 12 * by, y: 24 } : { x: 59, y: 24 + 12 * by },
       );
   }
+});
+
+// witness: apps/web/src/components/zerops/designs/canvas/canvasActs.ts |   if (layout === "flow" && tree && parent != null && holdsWords(tree, parent)) return; →   if (layout === "row" && tree && parent != null && holdsWords(tree, parent)) return;
+it("CNV-FLOWARROW: An arrow on a bold word inside a line of words moves nothing and writes no place, any way it points; on a heading in the flow it moves the heading one place on among its neighbours; breaks: the word is carried past another mark of its line and its words stand in another order", async () => {
+  const LINE = `<title>Home</title>\n<body>\n  <h1>Hello</h1>\n  <p>Fresh <i>rye</i> and <b>more</b> bread</p>\n</body>\n`;
+  const time = clock();
+  const juno = designMates({ [HOME]: LINE }, ["juno"], {
+    later: time.later,
+    lateMs: () => 1,
+    twice: () => false,
+  }).get("juno")!;
+  const ana = canvas(juno, () => false, false);
+  ana.getState().select({ kind: "nodes", screen: HOME, nodes: [nodeOf(ana, "b")] });
+  for (const [dx, dy] of [
+    [0, -1],
+    [-1, 0],
+    [1, 0],
+    [0, 1],
+    [0, -10],
+  ] as const) {
+    await nudge(ana, dx, dy);
+    await time.settle();
+    expect(textOf(ana)).toBe(LINE);
+  }
+  ana.getState().select({ kind: "nodes", screen: HOME, nodes: [nodeOf(ana, "h1")] });
+  await nudge(ana, 0, 1);
+  await time.settle();
+  expect(textOf(ana).indexOf("<h1>")).toBeGreaterThan(textOf(ana).indexOf("<p>"));
+  expect(juno.files().get(HOME)?.text).toBe(textOf(ana));
 });

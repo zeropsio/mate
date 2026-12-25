@@ -609,9 +609,12 @@ export async function nudge(store: DesignSessionStore, dx: number, dy: number) {
   // row, up and down in a column, and in a grid one place sideways or one line up or down. An
   // arrow across that way does nothing: a column is not turned over by a slip onto →.
   const layout = first.parentLayout;
+  const tree = store.getState().tree(nodes.screen);
+  const parent = tree?.nodes.get(nodes.nodes[0]!)?.parent;
+  // A word inside a line of words has no place of its own to step to: moved among the line's
+  // other marks it would carry its words past theirs. An arrow moves nothing there.
+  if (layout === "flow" && tree && parent != null && holdsWords(tree, parent)) return;
   if (layout === "grid" && presses.down !== 0) {
-    const tree = store.getState().tree(nodes.screen);
-    const parent = tree?.nodes.get(nodes.nodes[0]!)?.parent;
     const siblings = parent
       ? await looksOf(store, nodes.screen, tree!.nodes.get(parent)!.children)
       : [];
