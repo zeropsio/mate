@@ -96,6 +96,8 @@ export const setsValuesOnly = (ops: ReadonlyArray<Op>): boolean =>
       op.op === "class" ||
       op.op === "attr" ||
       op.op === "head" ||
+      // What stands outside the elements (the head, a style or comment in the body): no element moves.
+      op.op === "outer" ||
       op.op === "token" ||
       op.op === "entry",
   );
