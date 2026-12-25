@@ -77,13 +77,7 @@ import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { firstPageView, nothingDrawn } from "./canvas/firstSheet";
 import { lighterPicture } from "./io/lighterPicture";
 import { freeScreenFile } from "./screenFiles";
-import {
-  keptViewOpens,
-  READ_ZOOM,
-  viewMove,
-  type ViewCause,
-  type ViewOwner,
-} from "./canvas/viewOwner";
+import { keptViewOpens, READ_ZOOM, viewCause, viewMove, type ViewOwner } from "./canvas/viewOwner";
 import { innerEdits } from "./canvas/instanceSets";
 import { viewToSee } from "./canvas/undoSight";
 import { keepMeasured, lastMeasured, measuredFor } from "./pageHeights";
@@ -1516,19 +1510,24 @@ export function createDesignSession(
     };
 
     /**
-     * While a turn draws: the view, at most at the present zoom, that holds what is in sight and
-     * what the turn drew; null when it holds that already.
+     * While anybody draws: the views, at most at the present zoom, that hold what is in sight with
+     * what was drawn, what was drawn alone, and the pages being drawn now, in that order
+     * (`viewMove` takes the first pages are still recognised at); none where what was drawn is held.
      */
-    const widerView = (state: DesignSessionState): CanvasView | null => {
-      if (holdAt(state, state.view.zoom) === null) return null;
+    const drawingViews = (state: DesignSessionState): ReadonlyArray<CanvasView> => {
+      if (holdAt(state, state.view.zoom) === null) return [];
       const drawn = turnScreens.flatMap((screen) => screenBox(state, screen) ?? []);
       const seen = state.screens.flatMap((screen) =>
         !turnScreens.includes(screen) && screenInView(state, screen)
           ? (screenBox(state, screen) ?? [])
           : [],
       );
-      const box = unionBox([...seen, ...drawn]);
-      return box ? viewToFit(box, state.view.zoom) : null;
+      const now = [...new Set(state.hands.map((hand) => hand.screen))].flatMap(
+        (screen) => screenBox(state, screen) ?? [],
+      );
+      return [unionBox([...seen, ...drawn]), unionBox(drawn), unionBox(now)].flatMap((box) =>
+        box ? [viewToFit(box, state.view.zoom)] : [],
+      );
     };
 
     /**
@@ -1878,7 +1877,7 @@ export function createDesignSession(
       const view = viewMove({
         owner: "fit",
         cause: "measured",
-        aim: box ? viewToFit(box, kept.upTo) : null,
+        aims: box ? [viewToFit(box, kept.upTo)] : [],
         now: state.view,
       });
       if (view === null) return;
@@ -3435,30 +3434,24 @@ export function createDesignSession(
         // Never under a hand at work: the view follows once the words or the drag are let go.
         // Before the canvas is shown its opening aims it (`openView`).
         if (!state.shown || state.drag !== null || state.editingText !== null) return;
+        // Every Mate's hands are here, another's too (`theirHands`): one's end waits for the rest.
         const drawing = state.hands.length > 0 && turnScreens.length > 0;
-        const cause: ViewCause | null = !opened
-          ? "firstPages"
-          : newRoom
-            ? "room"
-            : drawing
-              ? "drawing"
-              : turnMade !== null
-                ? "turnEnd"
-                : null;
+        const cause = viewCause({ opened, newRoom, drawing, made: turnMade !== null });
         if (cause === null) return;
         const made = turnMade ?? [];
         if (cause === "turnEnd") turnMade = null;
         const now = state.view;
-        const aim =
+        const aims = (
           cause === "firstPages"
-            ? firstView(state)
+            ? [firstView(state)]
             : cause === "room"
-              ? openingView(state)
+              ? [openingView(state)]
               : cause === "drawing"
-                ? widerView(state)
-                : madeView(state, made);
-        if (cause === "firstPages" && aim === null) return;
-        const view = viewMove({ owner: state.viewOwner, cause, aim, now });
+                ? drawingViews(state)
+                : [madeView(state, made)]
+        ).flatMap((aim) => aim ?? []);
+        if (cause === "firstPages" && aims.length === 0) return;
+        const view = viewMove({ owner: state.viewOwner, cause, aims, now });
         opened = true;
         if (!view) return;
         // The first page comes where the blank page stood: aimed at once, never flown to.

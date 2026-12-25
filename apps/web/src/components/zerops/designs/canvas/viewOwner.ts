@@ -24,14 +24,33 @@ export type ViewOwner = "canvas" | "fit" | "person";
 export type ViewCause =
   /** A design shown empty gets its first pages. */
   | "firstPages"
-  /** A turn draws on the design. */
+  /** Somebody draws on the design: any Mate's hand, this canvas's own or another's. */
   | "drawing"
-  /** The turn that drew new pages ended. */
+  /** The turns that drew new pages ended, and nobody draws. */
   | "turnEnd"
   /** The canvas's room changed: the conversation beside it came, went or was dragged. */
   | "room"
   /** Pages the person's fit holds measured their height for the first time. */
   | "measured";
+
+/**
+ * What asks the canvas's view to follow now, or null: nothing. A design not opened yet is opened by
+ * its first pages; a new room is fitted; while anybody draws (every Mate's hands count), the view
+ * follows the drawing; only once nobody draws do the turns' new pages take it, so one Mate's end
+ * never takes the view away from what another still draws.
+ */
+export function viewCause(input: {
+  readonly opened: boolean;
+  readonly newRoom: boolean;
+  readonly drawing: boolean;
+  /** Turns that drew new pages ended, and their pages are not shown yet. */
+  readonly made: boolean;
+}): ViewCause | null {
+  if (!input.opened) return "firstPages";
+  if (input.newRoom) return "room";
+  if (input.drawing) return "drawing";
+  return input.made ? "turnEnd" : null;
+}
 
 interface View {
   readonly x: number;
@@ -54,25 +73,29 @@ const MOVES: Record<ViewCause, ReadonlyArray<ViewOwner>> = {
 };
 
 /**
- * Where the view goes for `cause`, or null: it stays. `aim` is where the cause would take it (the
- * session's geometry): the opening's view for the first pages and a new room; for a turn drawing,
- * the view at most at the present zoom that holds what is in sight and what the turn drew (null
- * when it holds it already); for a turn's end, its new pages in the free part of the canvas, as
- * many as stand at `READ_ZOOM`, the first always; for measured pages, the fit again. While a turn
- * draws the view only widens, and never under `RECOGNISED_ZOOM`: past that the new pages are named
- * in the corner bar (`NewScreens`).
+ * Where the view goes for `cause`, or null: it stays. `aims` are where the cause would take it (the
+ * session's geometry), the one it would rather first: the opening's view for the first pages and a
+ * new room; for drawing, the view that holds what is in sight and what was drawn, then the one
+ * that holds what was drawn alone, then the pages being drawn now, each at most at the present
+ * zoom (none: it holds them already); for a turn's end, its new pages in the free part of the
+ * canvas, as many as stand at `READ_ZOOM`, the first always; for measured pages, the fit again.
+ * While anybody draws the view only widens, to the first of them pages are still recognised at
+ * (`RECOGNISED_ZOOM`), never further: past that the new pages are named in the corner bar
+ * (`NewScreens`).
  */
 export function viewMove(input: {
   readonly owner: ViewOwner;
   readonly cause: ViewCause;
-  readonly aim: View | null;
+  readonly aims: ReadonlyArray<View>;
   readonly now: View;
 }): View | null {
-  const { owner, cause, aim, now } = input;
-  if (aim === null || !MOVES[cause].includes(owner)) return null;
-  if (cause === "drawing" && (aim.zoom > now.zoom + 0.001 || aim.zoom < RECOGNISED_ZOOM)) {
-    return null;
-  }
+  const { owner, cause, aims, now } = input;
+  if (!MOVES[cause].includes(owner)) return null;
+  const aim =
+    cause === "drawing"
+      ? aims.find((one) => one.zoom <= now.zoom + 0.001 && one.zoom >= RECOGNISED_ZOOM)
+      : aims[0];
+  if (aim === undefined) return null;
   const same =
     Math.abs(aim.zoom - now.zoom) < 0.001 &&
     Math.abs(aim.x - now.x) < 1 &&

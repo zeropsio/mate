@@ -1,6 +1,13 @@
 import { expect, it } from "vite-plus/test";
 
-import { keptViewOpens, viewMove, type ViewCause, type ViewOwner } from "./viewOwner";
+import {
+  keptViewOpens,
+  RECOGNISED_ZOOM,
+  viewCause,
+  viewMove,
+  type ViewCause,
+  type ViewOwner,
+} from "./viewOwner";
 
 const now = { x: 0, y: 0, zoom: 0.3 };
 const wider = { x: 120, y: 80, zoom: 0.2 };
@@ -33,13 +40,42 @@ it("CNV-VIEWOWNER: Only a view the person has not touched follows what others dr
     ["person", "measured", wider, false],
   ];
   for (const [owner, cause, aim, moves] of cases) {
-    expect({ owner, cause, aim, to: viewMove({ owner, cause, aim, now }) }).toEqual({
+    const aims = aim === null ? [] : [aim];
+    expect({ owner, cause, aim, to: viewMove({ owner, cause, aims, now }) }).toEqual({
       owner,
       cause,
       aim,
       to: moves ? aim : null,
     });
   }
+});
+
+// witness: apps/web/src/components/zerops/designs/canvas/viewOwner.ts | ? aims.find((one) => one.zoom <= now.zoom + 0.001 && one.zoom >= RECOGNISED_ZOOM) → ? aims.slice(0, 1).find((one) => one.zoom <= now.zoom + 0.001 && one.zoom >= RECOGNISED_ZOOM)
+it("CNV-DRAWNINSIGHT: While anybody draws, the canvas's view widens to hold what is in sight with what was drawn, else what was drawn alone, else the pages being drawn now, the first of them pages are still recognised at; breaks: a page being drawn stands cut off at the canvas's edge the whole time because the pages beside it would not fit as well", () => {
+  const seenAndDrawn = { x: 0, y: 0, zoom: RECOGNISED_ZOOM - 0.02 };
+  const drawn = { x: 40, y: 0, zoom: RECOGNISED_ZOOM + 0.01 };
+  const drawingNow = { x: 90, y: 0, zoom: 0.2 };
+  expect(viewMove({ owner: "canvas", cause: "drawing", aims: [seenAndDrawn, drawn], now })).toBe(
+    drawn,
+  );
+  expect(
+    viewMove({ owner: "canvas", cause: "drawing", aims: [seenAndDrawn, speck, drawingNow], now }),
+  ).toBe(drawingNow);
+  expect(viewMove({ owner: "canvas", cause: "drawing", aims: [wider, drawn], now })).toBe(wider);
+  expect(viewMove({ owner: "canvas", cause: "drawing", aims: [seenAndDrawn, speck], now })).toBe(
+    null,
+  );
+  expect(viewMove({ owner: "person", cause: "drawing", aims: [drawn], now })).toBe(null);
+});
+
+// witness: apps/web/src/components/zerops/designs/canvas/viewOwner.ts | if (input.drawing) return "drawing"; → if (input.drawing && !input.made) return "drawing";
+it("CNV-ENDWAITS: The canvas's view goes to a turn's new pages only once nobody draws: while another Mate's hands are still at work it goes on following the drawing; breaks: one Mate's turn ends and the view flies close to its page while another Mate draws two pages out of sight", () => {
+  const base = { opened: true, newRoom: false, drawing: false, made: false };
+  expect(viewCause({ ...base, made: true })).toBe("turnEnd");
+  expect(viewCause({ ...base, made: true, drawing: true })).toBe("drawing");
+  expect(viewCause(base)).toBe(null);
+  expect(viewCause({ ...base, opened: false, drawing: true })).toBe("firstPages");
+  expect(viewCause({ ...base, newRoom: true, drawing: true })).toBe("room");
 });
 
 // witness: apps/web/src/components/zerops/designs/canvas/viewOwner.ts | return stands ? view : "fit"; → return view;
