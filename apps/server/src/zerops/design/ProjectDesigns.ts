@@ -1055,7 +1055,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const now = yield* readNow(folder, file);
         // Being written: no step, and the record holds what it held.
         if (now === null) continue;
-        const found = folderFile(record, file, now.id);
+        const found = folderFile(againstFolder(name, record), file, now.id);
         if (found._tag !== "written") continue;
         const hand = drawn.get(name)?.get(file);
         const person =
@@ -1218,6 +1218,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       fromDisk.delete(name);
       return record;
     });
+  /**
+   * A record as the folder is read against it. What it held before a write the record announced
+   * (`before`) tells only of a write announced before this start, which the folder may not have
+   * got: this run's own writes landed, or were taken back unwritten.
+   */
+  const againstFolder = (name: string, record: DesignRecord): DesignRecord =>
+    fromDisk.has(name) || Object.keys(record.before).length === 0
+      ? record
+      : { ...record, before: {} };
   /** Every file the folder or its record names. */
   const namedIn = (record: DesignRecord, files: DesignFiles) =>
     new Set([...files.keys(), ...Object.keys(record.folder)]);
@@ -1442,7 +1451,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
        */
       const heldNow = (file: string): Held | null => {
         const id = ours.get(file) ?? null;
-        for (const one of [record.folder[file], record.before[file]])
+        for (const one of [record.folder[file], againstFolder(name, record).before[file]])
           if (one !== undefined && one.id === id) return one;
         // Not there: nothing, where the record says it is not there (never known, or taken away
         // by the write it announced), or the folder went with all around it.
@@ -3297,7 +3306,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               const record = settledHere(name) ?? (yield* recordOf(name));
               const read = yield* readFolder(folderOf(name));
               if (read === null) return;
-              const files = folderFiles(record, read.files);
+              const files = folderFiles(againstFolder(name, record), read.files);
               if ([...files.values()].some(({ _tag }) => _tag === "written")) untakenIn.add(name);
               // A call that could write, and wrote here or whose write may wait untaken: it adds no
               // reading, what it wrote from is one of those before, or what it began at
