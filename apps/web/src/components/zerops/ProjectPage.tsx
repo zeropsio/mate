@@ -5,6 +5,7 @@ import {
   hqNavigation,
   projectPageAhead,
 } from "@t3tools/client-runtime/data";
+import { hostTimeZone } from "@t3tools/shared/dateWords";
 import { useAtomValue } from "@effect/atom-react";
 import {
   applicationEnvironments,
@@ -67,6 +68,7 @@ import { ProjectLinksRow } from "./project/ProjectLinksRow";
 import { SetupRow } from "./project/SetupCard";
 import { mateSpent } from "./project/projectPage.logic";
 import { useReleaseMoment } from "~/hooks/useHourClock";
+import { useNowMs } from "~/zerops/useNowMs";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import type {
   ProjectPageSlot,
@@ -107,7 +109,13 @@ export function ProjectPageContent({
 }) {
   const orgId = useAccountOrgId();
   // Asked here, before the page's parts are drawn: they show its people and its cost from them.
-  useProjection(projectPageAhead, orgId === null ? null : { orgId, appId: groupId }, NONE_PLACED);
+  const now = useNowMs(false);
+  const [openedAt] = useState(now);
+  useProjection(
+    projectPageAhead,
+    orgId === null ? null : { orgId, appId: groupId, openedAt, timeZone: hostTimeZone() },
+    NONE_PLACED,
+  );
   const groupName = useProjectName(groupId);
   const [mirroring, setMirroring] = useState(connectReturned !== null);
   // The New Mate dialog over this page, as from every "Add a Mate" (`ZeropsNewMateHost`).
