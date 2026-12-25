@@ -570,11 +570,16 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   /** HQ was last asked in vain: it is asked at the even pace until it answers. */
   let unanswered = false;
   const clock = yield* Clock.Clock;
+  /** Designs whose folder the watch saw change, asked whether that was a write (`movedOn`). */
+  const watched = yield* Queue.unbounded<string>();
   const watches = makeWatches((folder) => {
     const [name] = path.relative(designs, folder).split(path.sep);
-    if (name === undefined || name === "") touchedRoot = true;
-    else touchedNames.add(name);
-    owe({ wrote: clock.currentTimeMillisUnsafe() });
+    if (name === undefined || name === "") {
+      touchedRoot = true;
+      return owe({ wrote: clock.currentTimeMillisUnsafe() });
+    }
+    touchedNames.add(name);
+    Queue.offerUnsafe(watched, name);
   });
   yield* Effect.addFinalizer(() => Effect.sync(watches.close));
 
@@ -2464,15 +2469,36 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     }
     watches.set(folders);
     for (const name of new Set([...names, ...recorded.keys()])) {
-      const held = yield* readFolder(folderOf(name));
-      const record = recorded.get(name);
-      // A file that does not read is no change of the folder's: settle waits for it, or leaves it.
-      const files = record === undefined ? (held?.files ?? NO_FILES) : heldIn(held, record);
-      if (sameFiles(files, recordedFiles(name))) continue;
+      if (!(yield* movedOn(name))) continue;
       touchedNames.add(name);
       owe(writing === null ? { wrote: yield* Clock.currentTimeMillis } : {});
     }
   });
+  /**
+   * Whether a design's folder holds other than what its record says it holds: a write somebody
+   * made. The Mate's own put-down (another's save or live step brought in) is in the record before
+   * it is on disk, so its watch event is no write and holds back no save.
+   */
+  const movedOn = (name: string) =>
+    Effect.gen(function* () {
+      const held = yield* readFolder(folderOf(name));
+      const record = recorded.get(name);
+      // A file that does not read is no change of the folder's: settle waits for it, or leaves it.
+      const files = record === undefined ? (held?.files ?? NO_FILES) : heldIn(held, record);
+      return !sameFiles(files, recordedFiles(name));
+    });
+  yield* Queue.take(watched).pipe(
+    Effect.flatMap(movedOn),
+    // Unread: taken as a write, as before the watch asked.
+    Effect.catchCause(() => Effect.succeed(true)),
+    Effect.flatMap((moved) =>
+      Effect.sync(() => {
+        if (moved) owe({ wrote: clock.currentTimeMillisUnsafe() });
+      }),
+    ),
+    Effect.forever,
+    Effect.forkScoped,
+  );
 
   const one = yield* Semaphore.make(1);
   /** One pass at a time. A repository git no longer reads is made again, and the pass with it. */
