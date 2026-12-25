@@ -64,6 +64,8 @@ it("PPL-CLASHWORDS: What happened to my change is said in one sentence by its ki
     // Herself through a Mate not named, or named nowhere: never as if here.
     ...told(clash("undone", "Card", [ANA])),
     ...told(clash("undone", "Card", [{ ...ANA, mate: "nowhere" }])),
+    // Her own other tab at this same Mate: one person, and her own taking away is no loss.
+    ...told(clash("gone", "Card", [{ ...ANA, mate: "juno" }])),
   ]).toEqual([
     "Ben deleted 2 things you changed.",
     "Ben took back 2 things you changed.",

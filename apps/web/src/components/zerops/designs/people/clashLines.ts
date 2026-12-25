@@ -324,12 +324,13 @@ export function clashWords(
       );
       continue;
     }
-    // Herself at this Mate (another tab) is plain "you"; at a Mate not known by name, elsewhere:
-    // never as if it were here.
-    const other =
-      me.mate === mates.own ? null : me.mate === undefined ? null : mates.nameOf(me.mate);
-    const at = me.mate === mates.own ? "" : other === null ? " elsewhere" : ` with ${other}`;
-    news.push(`You ${did} ${thing}${at}, which you had changed here.`);
+    // Herself at this Mate (another tab) is this same person: her own taking away is no loss,
+    // and nothing is said. At a Mate not known by name, elsewhere: never as if it were here.
+    if (me.mate === mates.own) continue;
+    const other = me.mate === undefined ? null : mates.nameOf(me.mate);
+    news.push(
+      `You ${did} ${thing}${other === null ? " elsewhere" : ` with ${other}`}, which you had changed here.`,
+    );
   }
   const placed = clashes.filter((clash) => clash.kind === "both" || clash.kind === "kept");
   for (const file of new Set(placed.map(fileOf))) {
