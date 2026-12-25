@@ -12,6 +12,11 @@ export default {
     { id: "selected", group: working, label: "One element selected" },
     { id: "several", group: working, label: "Several selected" },
     { id: "many", group: working, label: "Sixty screens" },
+    {
+      id: "bars",
+      group: working,
+      label: "The top edge full: faces at work, their Stop, and new pages out of view",
+    },
     { id: "fonts", group: real, label: "Two faces taken from another site" },
     { id: "empty", group: standing, label: "No screens yet" },
     { id: "starting", group: standing, label: "Started from words: Juno is starting" },

@@ -20,6 +20,7 @@ import {
   VariableIcon,
 } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
+import { cn } from "~/lib/utils";
 import { memo, use, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 
 import { DesignIcon } from "~/components/Icons";
@@ -667,7 +668,22 @@ function CanvasStage({
   // The two corner bars, and whether the zoom's number still has room between them.
   const [leftBar, setLeftBar] = useState<HTMLElement | null>(null);
   const [rightBar, setRightBar] = useState<HTMLElement | null>(null);
-  const giveWay = useBarsGiveWay(stage, leftBar, rightBar);
+  const [noticeSlot, setNoticeSlot] = useState<HTMLElement | null>(null);
+  // The notice of new pages has a place of its own in the top edge, decided with the bars.
+  const stageRoom = useMemo(
+    () => ({
+      left: insetLeft,
+      right: Number.isFinite(stageWidth) ? stageWidth - insetRight : insetLeft,
+    }),
+    [insetLeft, insetRight, stageWidth],
+  );
+  const { level: giveWay, notice: noticeSpot } = useBarsGiveWay(
+    stage,
+    leftBar,
+    rightBar,
+    noticeSlot,
+    stageRoom,
+  );
   const zoomBehind = giveWay >= ZOOM_BEHIND;
   const leftRoom = useLeftRoom(stage, rightBar);
 
@@ -1122,10 +1138,25 @@ function CanvasStage({
                 </span>
               ) : null}
               {sign}
-              {open ? <hand.NewPages /> : null}
               {open ? <LookingLine look={look} /> : null}
             </Toolbar>
           ) : null}
+        </div>
+        {/* The notice of new pages out of view: between the bars where it has room, else under them
+          (`useBarsGiveWay`); unseen until it is placed, then it fades in there and glides to each
+          new place. */}
+        <div
+          className={cn(
+            "absolute top-0 left-0 w-max duration-200 ease-out empty:hidden motion-reduce:transition-none",
+            noticeSpot?.glides === true ? "transition-[transform,opacity]" : "transition-opacity",
+          )}
+          ref={setNoticeSlot}
+          style={{
+            transform: `translate(${String(noticeSpot?.x ?? 0)}px, ${String(noticeSpot?.y ?? 0)}px)`,
+            opacity: noticeSpot === null ? 0 : 1,
+          }}
+        >
+          {open && !past && !handed ? <hand.NewPages /> : null}
         </div>
         {open && !handed ? <hand.LayersFloat folded={!listShown} /> : null}
         {!past && open ? <StandingLine /> : null}

@@ -1,16 +1,17 @@
 /**
  * Pages that arrive out of view stay new until they have been in view: the corner bar names them
  * ("The roastery, new", or "2 new pages") with an arrow to where they lie, a press goes to them and
- * its × puts the word away. It stands in the bar, never over a page.
+ * its × puts the word away. It stands in the canvas's top edge where its owner places it
+ * (`useBarsGiveWay`): between the corner bars, else under them, always in its words.
  */
 import { countWords } from "@t3tools/shared/listWords";
 import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, XIcon } from "lucide-react";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "~/components/ui/button";
+import { Toolbar } from "~/components/ui/toolbar";
 
 import { screenBox, useDesignSessionStore, type DesignSession } from "../designSession";
-import { BarGiveWay, NEW_FOLDED } from "./barGiveWay";
 import { Tip } from "./Tip";
 import { newScreenMarks, type NewScreensMark } from "./newScreens.logic";
 
@@ -87,8 +88,6 @@ export function NewScreens() {
       }
     });
   }, [store]);
-  // Where the corner bars are short of room, its words go last of all: it stands as its number.
-  const folded = useContext(BarGiveWay) >= NEW_FOLDED;
   if (marks.length === 0) return null;
   const screens = marks.flatMap((mark) => mark.screens);
   const Arrow = ARROWS[marks[0]!.edge];
@@ -108,9 +107,9 @@ export function NewScreens() {
     read.current(store.getState());
   };
   return (
-    <>
-      <Button aria-label={words} onClick={goTo} size="sm" variant="ghost">
-        {folded ? `+${String(screens.length)}` : words}
+    <Toolbar aria-label="New pages" data-canvas-chrome size="stage">
+      <Button onClick={goTo} size="sm" variant="ghost">
+        {words}
         <Arrow aria-hidden />
       </Button>
       <Tip label="Put away" side="bottom">
@@ -118,6 +117,6 @@ export function NewScreens() {
           <XIcon aria-hidden />
         </Button>
       </Tip>
-    </>
+    </Toolbar>
   );
 }

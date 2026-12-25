@@ -664,7 +664,8 @@ export type CanvasSceneKind =
   | "system-components"
   | "system-apart"
   | "system-unread"
-  | "close";
+  | "close"
+  | "bars";
 
 /** The ledger page as a design of its own; `count` of it side by side in rows of ten. */
 function ledgerFiles(count: number): Record<string, string> {
@@ -994,6 +995,61 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
       }, STEP_MS / 2);
     }, NEW_PAGES_AFTER_MS);
   };
+  /**
+   * The canvas's top edge full, as the page's address asks: `faces` hands at work (0 to 8), their
+   * Stop or not (`stop=0`), and the notice of new pages in one of its forms (`notice`: one,
+   * twelve, gone (two came, one was deleted), left, right, up, down; none), the pages a moment
+   * after the canvas stands, far out of view on their side.
+   */
+  const bars = () => {
+    const asked = new URLSearchParams(globalThis.location?.search ?? "");
+    const count = Math.max(0, Math.min(8, Number(asked.get("faces") ?? "3")));
+    const screens = ["home.html", "product.html", "cart.html", "checkout.html"];
+    const tints = ["coral", "amber", "olive", "violet", "rose", "sand", "slate", "sky"];
+    hands = Array.from({ length: count }, (_, at) => ({
+      ...AGENT,
+      id: `juno-${String(at)}`,
+      name: at === 0 ? "Juno" : `Page ${String(at)}`,
+      face: tints[at % tints.length]!,
+      by: at === 0 ? ("mate" as const) : ("subagent" as const),
+      of: at === 0 ? null : "Juno",
+      ofFace: "sky",
+      screen: screens[at % screens.length]!,
+      writing: false,
+    }));
+    session?.getState().sync(sourceNow());
+    const notice = asked.get("notice") ?? "right";
+    if (notice === "none") return;
+    const many = notice === "twelve" ? 12 : notice === "gone" ? 2 : 1;
+    const far = { left: [-40000, 0], up: [0, -40000], down: [0, 40000] }[notice] ?? [40000, 0];
+    setTimeout(() => {
+      const manifest = JSON.parse(files.get("design.json")!.text) as {
+        places: Record<string, { x: number; y: number }>;
+      };
+      // Ben's, from his Mate: no hand here draws them, so the view stays where it is.
+      const bens = (file: string, text: string): DesignText => ({
+        ...agentWrote(file, text),
+        by: "project",
+        who: [{ kind: "person", id: "ben", name: "Ben" }],
+      });
+      let next = new Map(files);
+      for (let at = 0; at < many; at += 1) {
+        const file = `far-${String(at + 1)}.html`;
+        manifest.places[file] = { x: far[0]! + at * 1560, y: far[1]! };
+        next = next.set(file, bens(file, accountScreen(ACCOUNT_STEPS)));
+      }
+      next = next.set("design.json", bens("design.json", JSON.stringify(manifest, null, 2)));
+      files = next;
+      session?.getState().sync(sourceNow());
+      if (notice !== "gone") return;
+      setTimeout(() => {
+        const left = new Map(files);
+        left.delete("far-2.html");
+        files = left;
+        session?.getState().sync(sourceNow());
+      }, 600);
+    }, 1200);
+  };
   const select = (store: DesignSessionStore) => {
     const unsubscribe = store.subscribe((state) => {
       if (!state.screens.every((s) => state.heights.has(s))) return;
@@ -1078,10 +1134,15 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
     // Build this stands on a screen's bar as it does beside a conversation.
     onBuild: () => session?.getState().say("In the composer: Build this, for the screen selected"),
     // Stop ends the scripted agent's turn: its hand leaves.
-    onStopHand: () => {
-      hands = [];
-      session?.getState().sync(sourceNow());
-    },
+    ...(kind === "bars" &&
+    new URLSearchParams(globalThis.location?.search ?? "").get("stop") === "0"
+      ? {}
+      : {
+          onStopHand: () => {
+            hands = [];
+            session?.getState().sync(sourceNow());
+          },
+        }),
     onSession: (store) => {
       // The canvas hands its session once; a second hand (a remount) changes nothing.
       if (session === store) return;
@@ -1096,6 +1157,7 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
       if (kind === "new-pages") drawPages();
       if (kind === "selected" || kind === "several" || kind === "words") select(store);
       if (kind === "slow") slow(store);
+      if (kind === "bars") bars();
     },
   };
 }
