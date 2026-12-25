@@ -3563,10 +3563,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               (wrote) => wrote._tag !== "conflict",
             ),
         );
-        // Not written: they are in the record, and the next settle puts them down.
-        if (put === null)
+        // Not written: they are in the record, and the next settle puts them down. What of an undo
+        // was refused here is told now whatever became of the put: no later fold says it again.
+        if (put === null) {
           yield* keepRecord(name, { ...(yield* recordOf(name)), mine: record.mine });
-        else yield* tellLost(name, put.record, put.put, notes);
+          if (notes.length > 0) yield* tellLost(name, record, { lost: [], dropped: [] }, notes);
+        } else yield* tellLost(name, put.record, put.put, notes);
         const now = (yield* readFolder(folder))?.files ?? NO_FILES;
         const changed = [...new Set([...ours.keys(), ...now.keys()])].filter(
           (file) => ours.get(file) !== now.get(file),
