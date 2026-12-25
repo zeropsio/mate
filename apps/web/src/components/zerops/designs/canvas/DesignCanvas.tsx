@@ -117,6 +117,7 @@ import { FIRST_SCREENS, type PreparedAsk } from "../asks";
 import { StageCanvas } from "../stage/StageCanvas";
 import { PageStillsContext } from "../stage/stillsContext";
 import { useLiveScreens } from "../stage/useLiveScreens";
+import { sayingTakesPresses } from "./sayingLayers";
 
 export interface DesignCanvasProps {
   readonly source: DesignSource;
@@ -488,6 +489,8 @@ function CanvasStage({
   const worldLayer = useRef<HTMLDivElement>(null);
   const viewLayer = useRef<HTMLDivElement>(null);
   const tool = useDesignSession((s) => s.heldTool ?? s.tool);
+  // A drag, a wire or a placing under way: nothing that only says something takes the pointer.
+  const busy = useDesignSession((s) => s.drag !== null);
   const sourceState = useDesignSession((s) => s.sourceState);
   const hasScreens = useDesignSession((s) => s.screens.length > 0);
   // A new design's one page, nothing on it yet: what its Mate starts says it there.
@@ -917,11 +920,15 @@ function CanvasStage({
   return (
     <div
       aria-label="Design canvas"
+      // What only says something (a Mate's plate, a note's mark) lets a press through to the page
+      // under it where it takes none (`sayingTakesPresses`).
+      data-through-note={sayingTakesPresses("note", tool, busy) ? undefined : ""}
+      data-through-plate={sayingTakesPresses("plate", tool, busy) ? undefined : ""}
       // The canvas's own chrome draws its icons at a thinner stroke than the app's, as a design
       // tool's panels do: at 12–16 px a stroke of 2 reads bolder than the words beside it.
       // Clipped, never scrolled: a focus or a scrollIntoView inside would slide the whole stage out
       // of its frame (4.8), where the view moves only by its transform.
-      className={`@container relative min-w-0 flex-1 touch-none overflow-clip contain-strict bg-muted outline-ring select-none data-tabbed:outline-2 data-tabbed:-outline-offset-2 not-data-tabbed:outline-none [&_[data-canvas-chrome]_svg.lucide]:[stroke-width:1.5] ${CURSORS[tool] ?? "cursor-default"}`}
+      className={`@container relative min-w-0 flex-1 touch-none overflow-clip contain-strict bg-muted outline-ring select-none data-tabbed:outline-2 data-tabbed:-outline-offset-2 not-data-tabbed:outline-none [&_[data-canvas-chrome]_svg.lucide]:[stroke-width:1.5] data-through-note:[&_[data-says=note],&_[data-says=note]_*]:pointer-events-none data-through-plate:[&_[data-says=plate],&_[data-says=plate]_*]:pointer-events-none ${CURSORS[tool] ?? "cursor-default"}`}
       ref={setStage}
       role="application"
       tabIndex={0}
@@ -1037,6 +1044,7 @@ function CanvasStage({
           <NamedMark />
           <div
             className="pointer-events-none absolute inset-0 overflow-hidden *:pointer-events-auto"
+            data-says="note"
             style={arrives(shown)}
           >
             <hand.Notes assets={assets} mate={mate} onAsk={onAsk} room={room} />

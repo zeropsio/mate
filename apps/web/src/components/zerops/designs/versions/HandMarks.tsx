@@ -612,6 +612,7 @@ function HandPointer({
       <div
         className="group/plate pointer-events-auto w-fit"
         data-canvas-chrome="design"
+        data-says="plate"
         data-open={opened || undefined}
         onPointerUp={(event) => {
           if (event.pointerType !== "mouse") setOpened((was) => !was);

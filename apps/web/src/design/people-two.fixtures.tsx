@@ -5,14 +5,14 @@
  * them alike. In `typing` Mira is typing in Home's headline when Ada arrives at it; in `late`
  * steps take seconds to reach the other Mate. In `seats` Ana draws through two Mates of hers,
  * Juno and Mira, beside Ben through his: three canvases, three seats. Over each canvas its Mate's
- * link can be lost and brought back. In `rewrite` Juno's agent writes Home whole every 0.3 s.
+ * link can be lost and brought back. In `rewrite` Juno's agent, its plate on the page, writes Home whole every 0.3 s.
  */
 
 import type { DesignCanvasProps } from "~/components/zerops/designs/canvas/DesignCanvas";
 import { DesignCanvas } from "~/components/zerops/designs/canvas/DesignCanvas";
 import { canvasHand } from "~/components/zerops/designs/canvas/hand";
 import type { DesignSessionStore } from "~/components/zerops/designs/designSession";
-import type { DesignSource } from "~/components/zerops/designs/source";
+import type { DesignHand, DesignSource } from "~/components/zerops/designs/source";
 import { Text } from "~/components/ui/text";
 
 import { DESIGN_FILES, DESIGN_PATH, noAssets } from "./canvas.fixtures";
@@ -109,6 +109,22 @@ const FREE_HOME = `<!doctype html>
 </body>
 `;
 const REWRITE_MS = 300;
+/** Juno's agent at work on Home: its plate stands on the page, where it writes. */
+const AGENT_AT_WORK: DesignHand = {
+  id: "juno-agent",
+  name: "Juno",
+  face: "sky",
+  screen: "home.html",
+  looking: false,
+  words: null,
+  by: "mate",
+  of: null,
+  copy: false,
+  writing: false,
+  waiting: false,
+  conversation: "juno",
+  alone: null,
+};
 const REWRITE_FROM_MS = 3000;
 const agentLine = (n: number) =>
   `  <div class="absolute left-[1100px] top-[${String(40 + (n % 8) * 40)}px] h-[30px] w-[60px] bg-neutral-300" data-name="Agent ${String(n)}"></div>\n`;
@@ -184,7 +200,7 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
           : side.mate.write(edits),
       order: { seat: side.mate.seat, clock: side.mate.clock() },
       putAsset: async (file) => `assets/${file.name}`,
-      hands: [],
+      hands: kind === "rewrite" ? [AGENT_AT_WORK] : [],
       clashes: index === 1 ? told : null,
     };
   };

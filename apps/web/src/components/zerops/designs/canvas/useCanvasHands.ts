@@ -974,19 +974,19 @@ export function useCanvasHands(
         const corner = handle !== null && (handle.getAttribute("data-handle") ?? "").length === 2;
         if (link && (!corner || link.away <= awayFrom(handle, local))) {
           mouseFinger = event.pointerId;
-          onPointerDown(asMouse({ pointerId: event.pointerId, target: link.element }, local));
+          pressDown(asMouse({ pointerId: event.pointerId, target: link.element }, local));
           return;
         }
         if (handle) {
           mouseFinger = event.pointerId;
-          onPointerDown(asMouse({ pointerId: event.pointerId, target: handle }, local));
+          pressDown(asMouse({ pointerId: event.pointerId, target: handle }, local));
           return;
         }
         // A tool in hand puts its thing where the finger lands, at its own size, or the size
         // the finger drags out: the finger is the mouse. Two fingers still move the view.
         if (DRAWN_BY_FINGER.has(tool())) {
           mouseFinger = event.pointerId;
-          onPointerDown(asMouse(event, local));
+          pressDown(asMouse(event, local));
           return;
         }
         const held: Extract<Gesture, { kind: "finger" }> = {
@@ -1072,7 +1072,7 @@ export function useCanvasHands(
           gesture = null;
           clearTimeout(holdTimer);
           mouseFinger = event.pointerId;
-          onPointerDown(asMouse({ pointerId: event.pointerId, target: takes }, from));
+          pressDown(asMouse({ pointerId: event.pointerId, target: takes }, from));
           moveTo(local, keysOf(asMouse(event, local)));
           return;
         }
@@ -1131,7 +1131,7 @@ export function useCanvasHands(
       local: Point,
     ) => {
       const pressed = asMouse(event, local);
-      onPointerDown(pressed);
+      pressDown(pressed);
       onPointerUp(pressed);
     };
     /** A finger's event as the mouse's, with no keys held, for the gestures a mouse makes. */
@@ -1205,8 +1205,27 @@ export function useCanvasHands(
       return Math.hypot(local.x - lastPress.x, local.y - lastPress.y) < DRAG_START * 2;
     };
 
+    /**
+     * A press under Move on what only says something (a Mate's plate): a press alone is the
+     * plate's (it follows that Mate); once it moves it is the canvas's, from where it began, as if
+     * the plate were not there (`sayingLayers`).
+     */
+    let saysPress: PointerEvent | null = null;
     const onPointerDown = (event: PointerEvent) => {
-      if ((event.target as Element).closest("[data-canvas-chrome]")) {
+      saysPress = null;
+      if (
+        event.pointerType === "mouse" &&
+        event.button === 0 &&
+        (event.target as Element).closest("[data-says]") &&
+        !secondPressOver(event)
+      ) {
+        saysPress = event;
+        return;
+      }
+      pressDown(event);
+    };
+    const pressDown = (event: PointerEvent, past: "chrome" | null = null) => {
+      if (past === null && (event.target as Element).closest("[data-canvas-chrome]")) {
         if (!secondPressOver(event)) return;
         // Nothing of the card under it presses, takes the focus or opens its list.
         event.stopPropagation();
@@ -1673,6 +1692,15 @@ export function useCanvasHands(
         return;
       }
       const local = localOf(event);
+      if (saysPress !== null) {
+        const from = localOf(saysPress);
+        if ((event.buttons & 1) === 0) saysPress = null;
+        else if (Math.hypot(local.x - from.x, local.y - from.y) >= DRAG_START) {
+          const press = saysPress;
+          saysPress = null;
+          pressDown(press, "chrome");
+        }
+      }
       const pen = s().drag;
       if (pen?.kind === "pen") {
         penMove(pen, local, event.altKey);
@@ -2012,6 +2040,7 @@ export function useCanvasHands(
     };
 
     const onPointerUp = (event: PointerEvent) => {
+      saysPress = null;
       if (event.pointerType === "touch") {
         fingerUp(event);
         return;
