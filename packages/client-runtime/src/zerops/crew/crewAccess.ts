@@ -157,8 +157,10 @@ export function crewAccess(input: {
     crewSnapshotRoster(input.snapshot ?? { crewmates: [], board: { tasks: [] }, hosts: [] }, home);
   const first = (logins: ReadonlyArray<string>) =>
     logins.map(lockOf).find((lock) => lock !== null) ?? null;
+  // Read along, every press is closed though the crew it reaches is still to be made: a card that
+  // proposes a crew has no login yet to ask of.
   const reach = (target: CrewCommandReach, home?: CrewLoginRoster["home"]) =>
-    first(crewReachLogins(target, roster(home)));
+    input.readsAlong ? READS_ALONG : first(crewReachLogins(target, roster(home)));
   const crew = crewmates.length === 0 ? lockOf(input.defaultLogin) : reach({ kind: "crew" });
   const lead = crewmates.find((mate) => mate.kind === "lead");
   const composer =

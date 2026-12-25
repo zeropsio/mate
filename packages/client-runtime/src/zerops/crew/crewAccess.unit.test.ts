@@ -128,3 +128,11 @@ it("CA7: Apply of a crew home is closed on any login the home names, a crewmate 
     access(none, ["claudeAgent"]).home(home),
   ]).toEqual([locked("claudeAgent_eva"), null, locked("claudeAgent")]);
 });
+
+// witness: packages/client-runtime/src/zerops/crew/crewAccess.ts | input.readsAlong ? READS_ALONG : first(crewReachLogins(target, roster(home))); → first(crewReachLogins(target, roster(home)));
+it("CA-UNMADE: A viewer reading along finds the start of a crew still to be made closed; breaks: a colleague is offered Create crew and start, which the Mate's server refuses", () => {
+  const none = crewSnapshotFixture({ status: "none", crewmates: [], board: { tasks: [] } });
+  expect(access(none, [], "claudeAgent", true).reach({ kind: "crew" })).toEqual({
+    ownership: "reads-along",
+  });
+});
