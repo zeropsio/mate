@@ -14,7 +14,7 @@ import {
   type MateComing,
   type ZeropsAgentActivity,
 } from "@t3tools/client-runtime/data";
-import { mateStatusOf } from "@t3tools/client-runtime/data/mateStatus";
+import { MATE_STOP_WORDS, mateStatusOf } from "@t3tools/client-runtime/data/mateStatus";
 import { mateArrivingUntil, type MateLineStanding } from "@t3tools/client-runtime/zerops";
 import { mateSignInAttention, mateSignInLine } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { mateState } from "@t3tools/client-runtime/data/mateState";
@@ -25,6 +25,7 @@ import { useCallback, useMemo } from "react";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { useChangedSinceShown } from "~/hooks/useChangedSinceShown";
 import { useStopPress, useStopPressStore } from "~/zerops/conversationStop";
+import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
 import { mateFaceCues } from "~/zerops/mateFace.logic";
 import { hqPlacementKnownAtom } from "~/zerops/platformProjects";
 import { usePendingSentAsk } from "~/zerops/sentAsk";
@@ -43,8 +44,10 @@ import {
 import { useNowMs } from "~/zerops/useNowMs";
 import { useHqProjectPerson, type ZeropsMateOwner } from "~/zerops/useZeropsMateOwners";
 
+import { useAgentLimitClock } from "../chat/agentUsageLimit";
 import { useCrewRows } from "./crew/SidebarCrewMinis";
 import {
+  askedMateWord,
   mateFaceView,
   mateLineOf,
   type MateFaceAsk,
@@ -322,4 +325,12 @@ export function useMateFaceLine<T extends CandidateRow>({
     /** Its crews' facts (`useCrewRows`): the mark after its name draws them. */
     crew,
   };
+}
+
+/** What asked Mate `projectId` is on now (`askedMateWord`). */
+export function useAskedMateWord(projectId: string): string | undefined {
+  const activity = useAtomValue(mateActivityAtom(projectId));
+  const { stop } = useMateRow(projectId);
+  const { until } = useAgentLimitClock();
+  return askedMateWord(activity, stop === undefined ? undefined : MATE_STOP_WORDS[stop], until);
 }

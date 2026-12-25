@@ -7,6 +7,7 @@ import {
   agentPlanLeft,
   agentUsageLimitLines,
   continueOnAgent,
+  planUsedUpWords,
   type AgentLimitClock,
 } from "./agentUsageLimit";
 
@@ -135,5 +136,17 @@ it("CS-PLANUNTIL: One model's used-up weekly limit leaves Claude's plan with roo
     50,
     "50% left this week",
     null,
+  ]);
+});
+
+// witness: apps/web/src/components/chat/agentUsageLimit.ts | input.watching ? "its" : "your" → "your"
+it("CS-LIMIT-WHOSE: A Mate at its usage limit says whose plan is used up to its owner and to a colleague reading along; breaks: a colleague is told their own plan is used up", () => {
+  const limit = { mateName: "Boris", provider: "Claude", beforeStart: true };
+  expect([
+    planUsedUpWords({ ...limit, watching: false }),
+    planUsedUpWords({ ...limit, watching: true }),
+  ]).toEqual([
+    "Boris can't start: your Claude plan is used up",
+    "Boris can't start: its Claude plan is used up",
   ]);
 });

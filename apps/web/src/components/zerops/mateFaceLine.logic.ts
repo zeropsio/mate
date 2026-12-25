@@ -448,3 +448,20 @@ function mateAutomatedSecond(input: {
   });
   return said.kind === "none" ? mateAutomatedTitle(automated) : said;
 }
+
+/**
+ * What an asked Mate is on while its answer is awaited, as its menu row says it: its computer
+ * stopped or on its way first, then its usage limit, then its work; "Idle" where the row has no
+ * word for nothing going on. Undefined while the Mate is not read.
+ */
+export function askedMateWord(
+  activity: Pick<ZeropsAgentActivity, "status" | "usageLimited" | "pausedUntil"> | undefined,
+  stopWord: string | undefined,
+  until: (iso: string) => string,
+): string | undefined {
+  if (stopWord !== undefined) return stopWord;
+  if (activity === undefined) return undefined;
+  if (activity.pausedUntil !== undefined) return `Paused until ${until(activity.pausedUntil)}`;
+  if (activity.usageLimited === true) return "Paused";
+  return activity.status?.label ?? "Idle";
+}

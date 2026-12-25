@@ -27,6 +27,7 @@ import {
 import { cn } from "~/lib/utils";
 import { useAtomValue } from "@effect/atom-react";
 import { shownHqAppChangesAtom } from "@t3tools/client-runtime/data";
+import { CHIEF_NAME } from "@t3tools/client-runtime/zerops/chief";
 import { mateAnswerWaitLine } from "@t3tools/client-runtime/zerops/model";
 import {
   type MateMessageFrom,
@@ -62,6 +63,7 @@ import { FoldedWords } from "../chat/FoldedWords";
 import { foldsLikeAMessage } from "../chat/messageFold";
 import { InlineButton } from "../ui/button";
 import { Text } from "../ui/text";
+import { useAskedMateWord } from "./mateFaceLine";
 import { useRecordedPerson } from "../../zerops/useZeropsMateOwners";
 import { MateFace } from "./primitives";
 import {
@@ -343,7 +345,7 @@ function PeerMessageRow({
   const folds = !answered && foldsLikeAMessage(text);
   return (
     <SpeakerTurn
-      face={<MateFace size={20} state="idle" {...look} />}
+      face={<MateFace mark={name === CHIEF_NAME} size={20} state="idle" {...look} />}
       meta={answered ? "answered" : item.kind === "ask" ? rest : null}
       name={name}
       surface="mate-message"
@@ -375,8 +377,9 @@ export function MateMessageRunMark({ item }: { readonly item: MateMessageItem })
   return item.kind === "notice" ? <NoteMark /> : <PeerFace projectId={item.from.projectId} />;
 }
 
+/** Another Mate's own face, in a Chief's conversation too: the mark there is the Chief's. */
 function PeerFace({ projectId }: { readonly projectId: string }) {
-  return <MateFace size={20} state="idle" {...useMateLook(projectId)} />;
+  return <MateFace mark={false} size={20} state="idle" {...useMateLook(projectId)} />;
 }
 
 /**
@@ -454,10 +457,8 @@ function AwaitedAnswerRow({
   readonly awaited: AwaitedMateAnswer;
   readonly named: boolean;
 }) {
-  const activity = useAtomValue(mateActivityAtom(awaited.projectId));
+  const state = useAskedMateWord(awaited.projectId);
   const openMate = use(OpenMateContext);
-  // Its state as its menu row says it; "Idle" where the row's words have none for nothing going on.
-  const state = activity === undefined ? undefined : (activity.status?.label ?? "Idle");
   const word = named ? (state === undefined ? awaited.name : `${awaited.name} · ${state}`) : state;
   return (
     <DetailRow
@@ -502,6 +503,7 @@ export function MateAnswerWait({
       <div className={RUN_NOW_LINE}>
         <MateFace
           className="justify-self-center"
+          mark={false}
           size={24}
           state={activity?.face ?? "idle"}
           {...look}

@@ -2006,6 +2006,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: [
       "useMateFaceLine",
       "useMateFaceViews",
+      "useAskedMateWord",
       "mateFaceView",
       "mateLineOf",
       "mateWithCrews",
@@ -2017,7 +2018,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "MateFaceCandidate",
     ],
     derive: [],
-    read: "`useMateFaceLine` or `useMateFaceViews` from `components/zerops/mateFaceLine.ts`",
+    read: "`useMateFaceLine`, `useMateFaceViews` or `useAskedMateWord` (what an asked Mate is on) from `components/zerops/mateFaceLine.ts`",
   },
   {
     // The person's own Chief heads the menu and is none of its rows: the menu's top row and Needs you

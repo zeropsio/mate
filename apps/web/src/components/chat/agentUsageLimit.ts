@@ -80,6 +80,22 @@ export function agentPlanLeft({ usageLimits: limits }: AgentUsage, clock: AgentL
   };
 }
 
+/**
+ * A conversation's usage limit in the reader's words, whose plan is used up — "Rosa can't start:
+ * your Claude plan is used up", then until when — never the provider's own notice. A colleague
+ * reading along (`watching`) reads it as the Mate's: the plan is its owner's, not theirs.
+ */
+export function planUsedUpWords(input: {
+  readonly mateName: string;
+  readonly provider: string;
+  /** The limit refused the turn before it did anything. */
+  readonly beforeStart: boolean;
+  readonly watching: boolean;
+}): string {
+  const plan = input.provider === "coding agent" ? "coding agent's" : input.provider;
+  return `${input.mateName} ${input.beforeStart ? "can't start" : "can't go on"}: ${input.watching ? "its" : "your"} ${plan} plan is used up`;
+}
+
 /** An agent at its usage limit, as every place that offers it says it. */
 export function agentLimitTitle(
   agent: AgentUsage & { readonly name: string },

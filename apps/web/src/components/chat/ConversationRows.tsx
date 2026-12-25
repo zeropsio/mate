@@ -41,7 +41,7 @@ import {
   Undo2Icon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { use, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { subscribeSecond } from "~/lib/secondTicker";
 import { cn } from "~/lib/utils";
@@ -57,6 +57,8 @@ import { Button, InlineButton } from "../ui/button";
 import { Card } from "../ui/card";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { planUsedUpWords } from "./agentUsageLimit";
+import { ConversationWatchContext } from "./conversationWatch";
 import type { DeliveryWords } from "./deliveryWords.logic";
 import { type DrawnChangeNotice, formatWorkDuration } from "./conversation.logic";
 import type { ConversationEvent, MessagesTimelineRow } from "./timelineRows/row";
@@ -874,20 +876,6 @@ export function ErrorLine({
   );
 }
 
-/**
- * A usage limit in the person's words, whose plan is used up — "Rosa can't start: your Claude
- * plan is used up", then until when — never the provider's own notice.
- */
-function planUsedUpWords(input: {
-  readonly mateName: string;
-  readonly provider: string;
-  /** The limit refused the turn before it did anything. */
-  readonly beforeStart: boolean;
-}): string {
-  const plan = input.provider === "coding agent" ? "coding agent's" : input.provider;
-  return `${input.mateName} ${input.beforeStart ? "can't start" : "can't go on"}: your ${plan} plan is used up`;
-}
-
 /** A moment as a sentence says it: "at 10:25 PM", "yesterday at 10:25 PM", "on Sep 24 at 9:14 PM". */
 function spokenMoment(iso: string, timestampFormat: TimestampFormat): string {
   const stamp = formatDayAwareTimestamp(iso, timestampFormat);
@@ -1037,6 +1025,7 @@ export function PauseBlock({
    */
   readonly stage?: boolean;
 }) {
+  const watching = use(ConversationWatchContext);
   const resumed = row.resumedAt !== null;
   const resetsAt = limit.kind === "none" ? row.resetsAt : limit.resetsAt;
   const refused = limit.kind === "limited";
@@ -1151,6 +1140,7 @@ export function PauseBlock({
                     mateName: speaker.name,
                     provider: provider ?? "coding agent",
                     beforeStart: row.beforeStart === true,
+                    watching,
                   })}
                   {untilWords === null ? null : (
                     <>
