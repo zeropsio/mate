@@ -32,6 +32,7 @@ import {
   VOID_ELEMENTS,
   writesWords,
 } from "./tree.ts";
+import { probesFor, splitVariants, tailwindClasses, valueOfUtility } from "./utilities.ts";
 import { layWords, sameLetters, wordsIn } from "./words.ts";
 
 /**
@@ -682,6 +683,34 @@ const attributePatch = (el: El, name: string, value: string | null) => {
 };
 
 /** A class list with one name there or not. */
+/**
+ * A class list without the other classes that set `property` at `token`'s variants as the canvas
+ * writes a value of it (`top-16`, `top-[300px]`), so an element holds one value a side whatever page
+ * its op is folded on: one that holds another's value its op never saw (a save, a Mate's page under
+ * a canvas's own steps) as much as the one it was made on. Read by Tailwind's own scale, never a
+ * theme's, so every Mate writes the same bytes; a theme's name (`text-hero`) is never taken.
+ */
+const withoutRivals = (list: string, token: string, property: string): string => {
+  const put = splitVariants(token).variants;
+  const tailwind = tailwindClasses(null);
+  // A value of it on Tailwind's scale (`top-16`), or a free one (`top-[300px]`) of a class of it
+  // alone (not `px-[4px]` for `padding`: a side of it another set stays).
+  const sets = (utility: string) =>
+    /-\[[^\]]+\]$/u.test(utility)
+      ? probesFor(property).some(
+          (probe) => tailwind.isReplacedBy(utility, probe) && tailwind.isReplacedBy(probe, utility),
+        )
+      : valueOfUtility(property, utility, tailwind.lengths) !== null;
+  return list
+    .split(/\s+/u)
+    .filter((one) => {
+      if (one === "" || one === token) return true;
+      const own = splitVariants(one);
+      return own.variants !== put || !sets(own.utility);
+    })
+    .join(" ");
+};
+
 const classesWith = (list: string, name: string, there: boolean): string | null => {
   const all = list.split(/\s+/u).filter((one) => one !== "");
   // There already: it keeps its place, so writing a class again moves no byte.
@@ -2340,6 +2369,8 @@ function foldPage(
     away: ReadonlyArray<string>,
     put: ReadonlyArray<string>,
     value: string | null,
+    /** The property they set: another's class of it the page holds goes too (`withoutRivals`). */
+    property: string,
   ) => {
     let classes = el.attributes.get("class") ?? "";
     const patch = new Map<string, string | null>();
@@ -2355,7 +2386,8 @@ function foldPage(
     }
     for (const token of put) {
       const declaration = declared(token);
-      if (declaration === null) classes = classesWith(classes, token, true) ?? "";
+      if (declaration === null)
+        classes = classesWith(withoutRivals(classes, token, property), token, true) ?? "";
       else {
         style = editDeclarations(style, { [declaration]: value });
         styled = true;
@@ -2489,10 +2521,11 @@ function foldPage(
               away,
               first.op === "style" ? first.drop : [],
               first.op === "style" ? first.from : null,
+              op.prop,
             );
           } else {
             const away = ours.filter((token) => !op.add.includes(token));
-            done = writeTokens(el, away, op.add, op.to);
+            done = writeTokens(el, away, op.add, op.to, op.prop);
           }
           break;
         }

@@ -1102,7 +1102,7 @@ describe("structure decided by the order", () => {
     ) => step(seat, clock, { op: "style", id, prop, to: "x", from: null, add, drop });
     const classes = (text: string) => /class="([^"]*)"/u.exec(text)![1]!.split(" ").sort();
 
-    // witness: packages/shared/src/design/ops.ts | done = writeTokens(el, away, op.add, op.to); → done = writeTokens(el, away, [], op.to);
+    // witness: packages/shared/src/design/ops.ts | done = writeTokens(el, away, op.add, op.to, op.prop); → done = writeTokens(el, away, [], op.to, op.prop);
     it("DSG-OPS-LOOK-WRITTEN: Ana changes the theme's spacing step, then moves her card: every Mate writes the move as her canvas wrote it, whatever theme it knows; breaks: the card lands 507 px out instead of 676", () => {
       const base = card();
       const [id] = [...base.ids.values()];
@@ -1111,7 +1111,7 @@ describe("structure decided by the order", () => {
     });
 
     // witness: packages/shared/src/design/ops.ts | one.op.op === "style" ? [...one.op.add, ...one.op.drop] : [], → one.op.op === "style" ? [...one.op.drop] : [],
-    it("DSG-OPS-LOOK-SAME: Ana and Ben move the same card at once: the later move stands alone; breaks: the card holds both positions", () => {
+    it("DSG-OPS-LOOK-SAME: Ana and Ben move the same card at once, or colour it by the theme's names: the later change stands alone; breaks: the card holds both colours", () => {
       const base = card();
       const [id] = [...base.ids.values()];
       const ana = look("juno", 1, id!, "left", ["left-[100px]"], ["left-[40px]"]);
@@ -1129,6 +1129,13 @@ describe("structure decided by the order", () => {
         "left-[200px]",
         "p-4",
       ]);
+      // A theme's names say nothing of the property they set but to the theme: only the ops do.
+      const red = look("juno", 3, id!, "background-color", ["bg-brand"], []);
+      const blue = look("mira", 4, id!, "background-color", ["bg-accent"], []);
+      const colored = pageNow(FILE, base, [red]);
+      expect(
+        classes(pageNow(FILE, { text: colored.text, ids: colored.ids }, [red, blue]).text),
+      ).toEqual(["absolute", "bg-accent", "left-[40px]", "p-4"]);
     });
 
     // witness: packages/shared/src/design/ops.ts |   if (later(x, y)) return 1; →   if (later(x, y)) return -1;
@@ -1209,7 +1216,7 @@ describe("structure decided by the order", () => {
       ]);
     });
 
-    // witness: packages/shared/src/design/ops.ts | if (declaration === null) classes = classesWith(classes, token, true) ?? ""; → if (true) classes = classesWith(classes, token, true) ?? "";
+    // witness: packages/shared/src/design/ops.ts |         style = editDeclarations(style, { [declaration]: value }); →         void value;
     it("DSG-OPS-LOOK-INLINE: In a page without Tailwind a move is written into its style, and taken back out of it; breaks: a page of plain CSS gets a class nothing styles", () => {
       const base = project(page('<div style="position: absolute; left: 40px">Card</div>'));
       const [id] = [...base.ids.values()];
@@ -2622,4 +2629,32 @@ it("DSG-OPS-WORDSKEEPTHINGS: Words never take an element out of their line: Ana 
   ];
   const text = pageNow(FILE, three, both).text;
   for (const one of ["<b>bold</b>", "<i>world</i>", "<a>link</a>"]) expect(text).toContain(one);
+});
+
+// witness: packages/shared/src/design/ops.ts |         classes = classesWith(withoutRivals(classes, token, property), token, true) ?? ""; →         classes = classesWith(classes, token, true) ?? "";
+it("DSG-OPS-ONEVALUE: Ana and Ben move one box at once: Ana's canvas shows her move over her Mate's page, which already holds Ben's, with one value a side, as every Mate has it; breaks: the box holds both moves' classes (“top-16 top-75”) and the style sheet's order decides where it stands", () => {
+  const start = project(page('<div class="absolute left-[40px] top-[200px]">Box</div>'));
+  const box = "c:p0:0";
+  const move = (seat: string, clock: number, to: string, token: string): OpStep =>
+    step(seat, clock, {
+      op: "style",
+      id: box,
+      prop: "top",
+      to,
+      from: null,
+      add: [token],
+      drop: ["top-[200px]"],
+    });
+  const ben = move("mira", 1, "64px", "top-16");
+  const ana = move("juno", 2, "300px", "top-75");
+  // Ana's Mate holds Ben's move; her own move, not taken yet, is put on that page.
+  const mates = pageNow(FILE, start, [ben]);
+  const shown = fileNow(FILE, { text: mates.text, ids: mates.ids }, [ana], {}).file!.text;
+  const tops = (text: string) =>
+    /class="([^"]*)"/u
+      .exec(text.slice(text.indexOf("<div")))![1]!
+      .split(" ")
+      .filter((one) => one.startsWith("top-"));
+  expect(tops(shown)).toEqual(["top-75"]);
+  expect(tops(pageNow(FILE, start, [ben, ana]).text)).toEqual(["top-75"]);
 });
