@@ -2131,6 +2131,12 @@ it("MN105: A part whose own data goes from Zerops for good asks a slide before D
     const part = result.rows.find((item) => item.id === row.id)!;
     expect(part.fate, row.label).toBe(row.fate);
     expect(part.slide?.label, row.label).toBe(row.slide);
+    // Its track says the kind alone, which the name it stands under completes.
+    if (part.slide !== undefined) {
+      expect(part.slide.label, row.label).toBe(
+        `${part.slide.words} ${row.id === "p" ? "plain" : "live"}`,
+      );
+    }
     expect(result.missing, row.label).toBe(row.missing);
     expect(result.ready, row.label).toBe(row.missing === null);
     if (row.missing !== null) {
@@ -2138,7 +2144,7 @@ it("MN105: A part whose own data goes from Zerops for good asks a slide before D
       expect(part.slide?.confirmed, row.label).toBe(false);
       const confirmed = review(row.project, MATE, { ...row.selected, slid: { [row.id]: true } });
       expect(confirmed.rows.find((item) => item.id === row.id)?.slide?.confirmedLabel).toBe(
-        `Goes: ${part.title}`,
+        `Goes: ${part.badge}`,
       );
       expect(confirmed.ready, row.label).toBe(true);
       expect(confirmed.start, row.label).toBeDefined();

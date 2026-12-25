@@ -334,6 +334,7 @@ export function ZeropsDeletionPage({
           )}
           <SlideConfirm
             label={row.slide.label}
+            words={row.slide.words}
             confirmedLabel={row.slide.confirmedLabel}
             confirmed={row.slide.confirmed}
             locked={pending}

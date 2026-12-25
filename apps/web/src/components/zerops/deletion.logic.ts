@@ -531,7 +531,10 @@ export interface DeletionRow {
   readonly line: string;
   readonly summary: string;
   readonly slide?: {
+    /** What it deletes, whole, for a screen reader. */
     readonly label: string;
+    /** The words on its track, which stands under the part's name: its kind, never cut on a phone. */
+    readonly words: string;
     readonly confirmedLabel: string;
     readonly missing: string;
     readonly confirmed: boolean;
@@ -690,6 +693,7 @@ export function deletionReview(input: {
   }) => {
     const { kind, id, deletable, madeByMate } = part;
     const name = part.name?.trim() ? part.name : undefined;
+    const badge = kind === "plain" ? "Zerops project" : kind === "stage" ? "Stage" : "Production";
     const title =
       name === undefined
         ? kind === "plain"
@@ -697,7 +701,7 @@ export function deletionReview(input: {
           : kind === "stage"
             ? "A Stage"
             : "A Production"
-        : `${kind === "plain" ? "Zerops project" : kind === "stage" ? "Stage" : "Production"} ${name}`;
+        : `${badge} ${name}`;
     const switchable =
       !part.unavailable &&
       (kind === "production" && !madeByMate ? true : deletable && name !== undefined);
@@ -733,7 +737,7 @@ export function deletionReview(input: {
       kind,
       id,
       title,
-      badge: kind === "plain" ? "Zerops project" : kind === "stage" ? "Stage" : "Production",
+      badge,
       fate,
       switchable,
       line,
@@ -742,7 +746,8 @@ export function deletionReview(input: {
         ? {
             slide: {
               label: `Slide to delete ${title}`,
-              confirmedLabel: `Goes: ${title}`,
+              words: `Slide to delete ${badge}`,
+              confirmedLabel: `Goes: ${badge}`,
               missing: `Slide ${title} to confirm it goes.`,
               confirmed: choice.slid[id] === true,
             },

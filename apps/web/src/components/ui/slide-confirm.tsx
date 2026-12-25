@@ -16,12 +16,13 @@ import {
 
 /**
  * A one-way confirmation that something in Zerops is deleted: a track one control high in the
- * destructive ink with its words inside ("Slide to delete Production shop-live"), dragged by its square
+ * destructive ink with its words inside ("Slide to delete Production"), dragged by its square
  * thumb from left to right. Let go of short of the end, it returns to the start; at the end it
  * locks, the track fills, the words read `confirmedLabel` and an Undo press beside it takes it
  * back. The deletion's Delete stays shut until each required slide is `confirmed`. Not a value
  * picked along a range: that is a `Slider`.
  *
+ * `words` are the track's own where the name it deletes stands above it and would be cut on a phone.
  * The thumb is a focusable slider named by `label`, "Not confirmed" or "Confirmed": an arrow
  * moves it a quarter, End confirms at once, Home or an arrow back takes it back, and Enter and
  * Space do nothing on it, so the form's Enter never confirms. A press on the track moves nothing.
@@ -29,6 +30,7 @@ import {
  */
 export function SlideConfirm({
   label,
+  words = label,
   confirmedLabel,
   confirmed,
   onConfirmedChange,
@@ -36,6 +38,7 @@ export function SlideConfirm({
   className,
 }: {
   readonly label: string;
+  readonly words?: string;
   readonly confirmedLabel: string;
   readonly confirmed: boolean;
   readonly onConfirmedChange: (confirmed: boolean) => void;
@@ -105,7 +108,7 @@ export function SlideConfirm({
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 flex items-center justify-center ps-10 pe-3 font-medium text-body text-destructive-foreground"
             >
-              <span className="min-w-0 truncate">{label}</span>
+              <span className="min-w-0 truncate">{words}</span>
             </span>
             <SliderPrimitive.Indicator
               className="rounded-control bg-destructive transition-[width] duration-200 ease-out-strong group-data-dragging/slide-confirm:transition-none motion-reduce:transition-none"
