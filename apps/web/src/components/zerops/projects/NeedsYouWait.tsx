@@ -130,8 +130,8 @@ export function NeedsYouWait({
   readonly openMate: OpenMateIn;
 }) {
   const act = needsYouAct(entry);
-  const go = useGoTo(openMate);
   const askMate = useAskMate();
+  const go = useGoTo(openMate, askMate);
   const [said, setSaid] = useState<string>();
   const words = needsYouWords(entry, said);
   if (words !== said) setSaid(words);
@@ -305,7 +305,7 @@ function OldKeyWait({
  * crewmate on its Mate's Crew tab, the GitHub connection, a given task taken in place, a failed
  * Mate asked to fix it, else the conversation that asks.
  */
-function useGoTo(openMate: OpenMateIn) {
+function useGoTo(openMate: OpenMateIn, askMate: AskMateIn) {
   const openReview = useOpenReview();
   const navigate = useNavigate();
   const askToFix = useAskMateToFix();
@@ -380,6 +380,9 @@ function useGoTo(openMate: OpenMateIn) {
       case "replied":
       case "send":
         return openMate(item.mate.projectId);
+      // Its card stands in the conversation that asks, whichever of the Mate's that is.
+      case "repo":
+        return askMate(item.mate.projectId, "", { send: false, threadId: item.mate.threadId });
     }
   };
 }

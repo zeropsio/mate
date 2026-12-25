@@ -9,7 +9,8 @@
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { hqOfferWords } from "@t3tools/client-runtime/zerops/hq";
 import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
-import { useMemo } from "react";
+import { use, useMemo } from "react";
+import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 
 import { useThreadDetail } from "~/state/entities";
 import { useAnsweredAt } from "../../ask/answeredAt";
@@ -20,6 +21,7 @@ import { useGitTargetOperations } from "~/zerops/useGitTargetOperations";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
+import { originAskSeat } from "../origin/originAsk.logic";
 import { GithubConnectPicker, GithubConnectReading } from "../github/GithubConnectPicker";
 import { NOT_NOW } from "../../ask/ask.logic";
 import { Button } from "../../ui/button";
@@ -90,7 +92,9 @@ function MirrorAsk({
   // It waits on the person while open with no remote: the organization's apps are read then.
   const waits = ask.state === "open" && remote === null;
   const github = useGitMirrorApps(waits);
-  const notNowPress = (
+  // HQ connects it and tells the Mate itself, so one HQ lets connect it answers from here too.
+  const readerPresses = originAskSeat(use(ConversationWatchContext), target.connects) === "answers";
+  const notNowPress = readerPresses ? undefined : (
     <Button onClick={notNow} size="md" variant="ghost">
       {NOT_NOW}
     </Button>
@@ -117,6 +121,7 @@ function MirrorAsk({
         )
       }
       pickerFoots
+      readerPresses={readerPresses}
       reason={ask.reason}
       remoteUrl={remote}
       repo={ask.repo}

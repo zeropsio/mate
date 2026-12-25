@@ -164,7 +164,7 @@ const REMOTE_WORDS: Record<KnownRemoteRefusalReason, string> = {
     "You need more than Read access to one of this project's Zerops projects to bring code into it.",
   // Everybody who reads the question reads this, the Owner who answers it too.
   origin_needs_admin:
-    "This repository is private, or not there, and Mate can't tell that the person who chose this may read it. An Owner or Admin answers here instead.",
+    "This repository is private, or not there, and Mate can't tell that the person who chose this may read it. It waits for an Owner or Admin, who finds it in Needs you and answers here.",
 };
 
 /** The same explanation reaches HTTP clients and internal Git consumers. */

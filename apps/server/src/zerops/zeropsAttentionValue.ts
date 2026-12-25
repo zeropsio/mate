@@ -9,6 +9,7 @@ import {
   type MateAttention,
   type MateAttentionQuestion,
   type MateAttentionQuestionKind,
+  type MateAttentionRepo,
   type MateAttentionResult,
   type MateAttentionSend,
   type MateAttentionSource,
@@ -50,8 +51,8 @@ function fitted(source: Omit<MateAttentionSource, "revision">, body: AttentionBo
     );
   let candidate = body;
   while (bytes(candidate) > MATE_LINK_FRAME_MAX) {
-    const { results, questions, sends = [] } = candidate;
-    const longest = Math.max(results.length, questions.length, sends.length);
+    const { results, questions, sends = [], repos = [] } = candidate;
+    const longest = Math.max(results.length, questions.length, sends.length, repos.length);
     if (longest === 0) break;
     candidate = {
       ...candidate,
@@ -59,12 +60,19 @@ function fitted(source: Omit<MateAttentionSource, "revision">, body: AttentionBo
         ? { results: results.slice(0, -1) }
         : questions.length === longest
           ? { questions: questions.slice(0, -1) }
-          : { sends: sends.slice(0, -1) }),
+          : sends.length === longest
+            ? { sends: sends.slice(0, -1) }
+            : { repos: repos.slice(0, -1) }),
       truncated: true,
     };
   }
   return candidate;
 }
+
+const newest = <A extends { readonly since: string }>(asked: ReadonlyArray<A>) =>
+  asked
+    .toSorted((left, right) => Date.parse(right.since) - Date.parse(left.since))
+    .slice(0, MATE_ATTENTION_IDS_MAX);
 
 /**
  * The attention of `threads` from the source `source` names; `previous`, the value last published,
@@ -82,8 +90,10 @@ export function mateAttentionOf(
   const questions: Array<MateAttentionQuestion & { readonly at: number }> = [];
   const results: Array<MateAttentionResult> = [];
   const sends: Array<MateAttentionSend> = [];
-  for (const { shell: thread, state, ask, sends: cards = [] } of chats) {
+  const repos: Array<MateAttentionRepo> = [];
+  for (const { shell: thread, state, ask, sends: cards = [], repos: asked = [] } of chats) {
     for (const card of cards) sends.push({ ...card, threadId: thread.id });
+    for (const each of asked) repos.push({ ...each, threadId: thread.id });
     const kind = rowKind(state);
     if (kind === "working") working += 1;
     if (isQuestionKind(kind)) {
@@ -114,14 +124,11 @@ export function mateAttentionOf(
       .toSorted((left, right) => right.at - left.at)
       .slice(0, MATE_ATTENTION_IDS_MAX)
       .map(({ at: _at, ...question }) => question),
-    ...(sends.length === 0
-      ? {}
-      : {
-          sends: sends
-            .toSorted((left, right) => Date.parse(right.since) - Date.parse(left.since))
-            .slice(0, MATE_ATTENTION_IDS_MAX),
-        }),
-    truncated: [results, questions, sends].some((list) => list.length > MATE_ATTENTION_IDS_MAX),
+    ...(sends.length === 0 ? {} : { sends: newest(sends) }),
+    ...(repos.length === 0 ? {} : { repos: newest(repos) }),
+    truncated: [results, questions, sends, repos].some(
+      (list) => list.length > MATE_ATTENTION_IDS_MAX,
+    ),
   });
   if (previous === undefined) return { source: { ...source, revision: 0 }, ...body };
   const { source: held, ...heldBody } = previous;

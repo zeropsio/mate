@@ -94,6 +94,52 @@ it("CDS-SENDASK: A Mate's question that waits for a Send says who wants to ask w
   expect(waitingAct(waitingRowOf(item, facts))).toEqual({ press: "go" });
 });
 
+// witness: apps/web/src/zerops/waitingKinds.ts | act: (item) => (item.mate.held === undefined ? answerAct(item) : GO), → act: (item) => answerAct(item),
+it("CDS-REPOASK: A question about a repository's GitHub names the repository to the Owner or Admin who may answer it, and its press goes to the conversation that asks; the Mate's own person, who may not, reads whom it waits for; breaks: the member is asked to answer what Mate refuses from them", () => {
+  const place = { projectId: "juno", name: "Juno", tint: "olive", shape: "hexagon" } as const;
+  const named = {
+    ...facts,
+    mates: new Map([["juno", { place: { ...place, environmentId: "env" }, appName: "Coffee" }]]),
+  };
+  const asked = (on: "origin" | "mirror", repository: string) =>
+    waitingRowOf(
+      {
+        kind: "repo",
+        on,
+        projectId: "juno",
+        sourceKey: "q-1",
+        threadId: "side",
+        repository,
+        since,
+      },
+      named,
+    );
+  const origin = asked("origin", "acme/shop");
+  expect(origin).toMatchObject({ kind: "repo", since, mate: { threadId: "side" } });
+  expect(needsYouRow(origin)).toMatchObject({
+    title: "Juno asks where to keep acme/shop",
+    word: "Answer",
+  });
+  expect(waitingAct(origin)).toEqual({ press: "go" });
+  expect(needsYouRow(asked("mirror", "shop")).title).toBe("Juno asks to connect shop to GitHub");
+  const held = waitingRowOf(
+    {
+      kind: "mate",
+      projectId: "juno",
+      sourceKey: "side",
+      question: "input",
+      turnId: null,
+      held: "acme/shop",
+    },
+    named,
+  );
+  expect(needsYouRow(held)).toMatchObject({
+    title: "Juno waits for an Owner or Admin to bring in acme/shop",
+    word: "Open",
+  });
+  expect(waitingAct(held)).toEqual({ press: "go" });
+});
+
 // witness: apps/web/src/zerops/waitingRow.ts | (projectId === null ? undefined : crews.get(projectId)?.environmentId) → undefined
 it("CDS-ASKFIRSTVISIT: What a Mate asks opens in place in a browser that has never connected to that Mate, by the environment HQ names; breaks: a question's press leaves the overview until its Mate was opened once", () => {
   const read = {

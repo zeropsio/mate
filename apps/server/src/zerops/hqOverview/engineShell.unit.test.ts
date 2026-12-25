@@ -504,6 +504,18 @@ it.effect(
         { threadId: thread, kind: "approval", turnId: turn(1), id: "q1" },
       ]);
 
+      const url = "https://github.com/acme/shop";
+      const repos = engineAttentionReads(
+        liveEngine([
+          view({
+            activeRun: run(1, { state: "waiting" }),
+            openRequests: [request({ kind: "origin", url, repo: "shop", reason: null })],
+          }),
+        ]),
+      );
+      const [named] = mateAttentionOf(yield* repos.threadsOf(), undefined, source).repos ?? [];
+      assert.deepInclude(named, { id: "q1", threadId: thread, on: "origin", repo: "shop", url });
+
       const done = view({ lastEnded: ended(1, { kind: "completed" }) });
       const results = mateAttentionOf(
         yield* engineAttentionReads(liveEngine([done])).threadsOf(),

@@ -46,6 +46,18 @@ function mateWorkWords({ name, reviewCounts }: WaitingMate): {
   };
 }
 
+/** A question its own person may not answer: "Orla waits for an Owner or Admin to bring in acme/shop". */
+const heldWords = (name: string, repository: string): string =>
+  `${name} waits for an Owner or Admin to bring in ${repository}`;
+
+/** What a Mate asks an Owner or Admin about a repository's GitHub. */
+function repoAskWords({ name, repo }: WaitingMate): string {
+  if (repo === undefined) return `${name} asks you`;
+  return repo.on === "origin"
+    ? `${name} asks where to keep ${repo.name}`
+    : `${name} asks to connect ${repo.name} to GitHub`;
+}
+
 /** Who gave a Mate a task, and what: "Karlos gave Nova a task: Fix the docs header". */
 function givenWords(name: string, given: WaitingGiven | undefined): string {
   const who = given?.by?.called ?? "Somebody";
@@ -386,14 +398,32 @@ const KINDS: { readonly [K in Kind]: WaitKind<ItemOf<K>> } = {
   question: {
     ...ofMate,
     soon: () => SOON.stuck,
-    phrase: ({ mate }) => startQuestionOf(mate)?.title ?? `Answer ${mate.name}`,
-    row: ({ mate }) => ({
-      title:
-        startQuestionOf(mate)?.title ??
-        (mate.text === undefined ? `${mate.name} asks you` : `${mate.name} asks: ${mate.text}`),
-      word: NEED_WORDS.answer,
-    }),
-    act: answerAct,
+    phrase: ({ mate }) =>
+      mate.held === undefined
+        ? (startQuestionOf(mate)?.title ?? `Answer ${mate.name}`)
+        : heldWords(mate.name, mate.held),
+    row: ({ mate }) =>
+      mate.held === undefined
+        ? {
+            title:
+              startQuestionOf(mate)?.title ??
+              (mate.text === undefined
+                ? `${mate.name} asks you`
+                : `${mate.name} asks: ${mate.text}`),
+            word: NEED_WORDS.answer,
+          }
+        : { title: heldWords(mate.name, mate.held), word: NEED_WORDS.open },
+    act: (item) => (item.mate.held === undefined ? answerAct(item) : GO),
+    label: ({ mate }, where) =>
+      mate.held === undefined ? `Answer ${mate.name} in ${where}` : `Open ${mate.name} in ${where}`,
+  },
+  // A question about a repository's GitHub its own person may not answer: its card, where it stands.
+  repo: {
+    ...ofMate,
+    soon: () => SOON.stuck,
+    phrase: ({ mate }) => `Answer ${mate.name}`,
+    row: ({ mate }) => ({ title: repoAskWords(mate), word: NEED_WORDS.answer }),
+    act: () => GO,
     label: ({ mate }, where) => `Answer ${mate.name} in ${where}`,
   },
   // A Mate's question to another Mate: its card, whole, with its own Send.

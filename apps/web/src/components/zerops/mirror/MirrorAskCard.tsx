@@ -32,13 +32,15 @@ interface MirrorAskCardProps {
   /** Done: the remote's address, opened from the card. */
   readonly remoteUrl: string | null;
   readonly onNotNow: () => void;
+  /** Its presses are HQ's: an Owner or Admin connects it from a conversation they only read. */
+  readonly readerPresses?: boolean;
   /** Failed: tells the engine again. */
   readonly onRetry: () => void;
 }
 
 export function MirrorAskCard(props: MirrorAskCardProps) {
-  const watching = use(ConversationWatchContext);
-  const { state } = props;
+  const { readerPresses = false, state } = props;
+  const watching = use(ConversationWatchContext) && !readerPresses;
   // In the conversation the picker opens under the card's line at its press, not before.
   const [picking, setPicking] = useState(false);
   const picker = !watching && state.kind === "waiting" && picking ? props.picker : null;
@@ -61,17 +63,20 @@ export function MirrorAskCard(props: MirrorAskCardProps) {
     <div data-mirror-request={props.repo} data-mirror-request-face={state.kind}>
       <AskCard
         askId={props.askId}
-        onNotNow={props.onNotNow}
+        // Not now is the Mate's own person's: it is said to the Mate.
+        onNotNow={readerPresses ? undefined : props.onNotNow}
         footer={
           props.pickerFoots === true && picker !== null ? null : (
             <AskFooter
               action={action}
               main={picker === null ? { label: "Connect…", onPress: () => setPicking(true) } : null}
+              readerPresses={readerPresses}
               state={state}
             />
           )
         }
         kind="mirror"
+        readerPresses={readerPresses}
         state={state.kind}
         title={mirrorAskTitle(props.repo)}
         where={{ scope: "project", detail: props.repo }}

@@ -96,7 +96,7 @@ export function originMemberWords(input: {
   if (!input.keeps)
     return `You can only read this project. Someone who works on it can keep the code in Mate, and ${admin} can also connect it to GitHub.`;
   if (input.visibility === "hidden")
-    return `${githubName(input.url) ?? originAddress(input.url)} is private, or not there. You can keep its code in Mate if a project you work in already has it. Otherwise ${admin} answers this question.`;
+    return `${githubName(input.url) ?? originAddress(input.url)} is private, or not there. Press Keep the code in Mate: if a project you work in already has it, ${mate} gets it at once. Otherwise the question goes to ${admin}, who finds it in Needs you.`;
   return `In Mate, ${mate} keeps the code here and only reads from GitHub. To have its changes open on GitHub, ask ${admin}: they answer this same question.`;
 }
 

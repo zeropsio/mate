@@ -26,7 +26,7 @@ import { useGithubReach, useGitMirrorApps } from "~/zerops/useGitMirrorApps";
 import { githubName } from "@t3tools/client-runtime/zerops/repoState";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { hqOfferWords } from "@t3tools/client-runtime/zerops/hq";
-import { HQ_REMOTE_WRITE_VERB, type HqOfferState, hqOffer } from "@t3tools/shared/hqOffers";
+import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
 import { useGitTargetOperations } from "~/zerops/useGitTargetOperations";
 import { useHqAppDetail, useHqAppFailure } from "~/zerops/useHqAppDetail";
 import { useHqStructure, useOrgOffers } from "~/zerops/useHqOffers";
@@ -113,7 +113,7 @@ function AskCard({
   const target = useGitTargetOperations(appId ?? "");
   const offer = hqOffer(target.can, HQ_REMOTE_WRITE_VERB);
   const send = target.send;
-  const mountable = mountableOf(offer, send !== undefined);
+  const mountable = target.connects;
   const seat = originAskSeat(!inConversation, mountable);
   const watching = seat === "watches";
   const structure = useHqStructure();
@@ -345,17 +345,3 @@ function AskCard({
 /** HQ's answer to the start never came: its record says so if it took it, and a press asks the same. */
 const FOLLOW_UNSURE =
   "No answer in time. If this went through, the card shows the code coming in; if not, choose again.";
-
-/** HQ's verdict on mounting, drawn per state: a yes only once its operations can be sent, a no only
- * when HQ refused, and not known yet while it is unread or unreadable. */
-function mountableOf(offer: HqOfferState, canSend: boolean): boolean | undefined {
-  switch (offer.kind) {
-    case "allowed":
-      return canSend ? true : undefined;
-    case "refused":
-      return false;
-    case "unknown":
-    case "unreadable":
-      return undefined;
-  }
-}

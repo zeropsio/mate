@@ -113,3 +113,27 @@ it("RH-SENDS: Attention lists the questions to other Mates that stand on cards, 
   ]);
   assert.isFalse("sends" in mateAttentionOf([chat("main", {})], undefined, SOURCE));
 });
+
+// witness: apps/server/src/zerops/zeropsAttentionValue.ts | repos.push({ ...each, threadId: thread.id }) → repos.push({ ...each, threadId: chats[0]!.shell.id })
+it("RH-REPOS: Attention lists the open questions about a repository's GitHub, each by the chat that shows it, newest first, and names none where there is none; breaks: a question only an Owner or Admin may answer reaches none of them", () => {
+  const asked = (id: string, minutes: number) => ({
+    id,
+    on: "origin" as const,
+    repo: "shop",
+    url: "https://github.com/acme/shop",
+    since: minute(minutes),
+  });
+  const attention = mateAttentionOf(
+    [
+      { ...chat("main", {}), repos: [asked("first", 1)] },
+      { ...chat("draft", {}, WORKING), repos: [asked("last", 3)] },
+    ],
+    undefined,
+    SOURCE,
+  );
+  assert.deepStrictEqual<unknown>(attention.repos, [
+    { ...asked("last", 3), threadId: "draft" },
+    { ...asked("first", 1), threadId: "main" },
+  ]);
+  assert.isFalse("repos" in mateAttentionOf([chat("main", {})], undefined, SOURCE));
+});

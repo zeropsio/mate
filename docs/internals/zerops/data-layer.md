@@ -450,7 +450,9 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
 - The organization-wide Needs you projection indexes HQ's Work and Board asks, the Mate's
   conversation questions and crew needs, the questions Mates put to other Mates that wait for a
   Send this reader may press (Navigation's `asks`, a colleague's Mates too; HQ alone decides who
-  reads one and drops it with its decision), the viewer's sign-in standing, and a failed release.
+  reads one and drops it with its decision), a Mate's questions about a repository's GitHub that its
+  own person may not answer (`asks` again, for an Owner or Admin; the person's own row says it waits
+  for them), the viewer's sign-in standing, and a failed release.
   An application Work ask supplies the entry when Work and the Board name the same task. The organization and Mate counts follow their keyed lists, including when a Mate
   reports more waiting conversations than its attention snapshot can name.
 - Navigation serves a Mate’s inventory in `inventoryWork` after its first report. The client

@@ -42,7 +42,8 @@ export interface BoardWait extends TaskAnswer {
 /**
  * What waits in a Mate's own conversation: its plan, its question, its stop, its change, its sign-in,
  * its reply to a task the viewer took, which HQ asks them to mark done (`mark-done`), its question to
- * another Mate that goes once a person sends it, or a task
+ * another Mate that goes once a person sends it, its question about a repository's GitHub that only
+ * an Owner or Admin may answer (`repo`), or a task
  * somebody put for it on the Board, which HQ asks its owner to take (`take`).
  */
 export type WaitingKind =
@@ -53,7 +54,8 @@ export type WaitingKind =
   | "sign-in"
   | "replied"
   | "given"
-  | "send";
+  | "send"
+  | "repo";
 
 /**
  * A task somebody put on the Board for the viewer's own Mate: who put it, and the task the one
@@ -132,6 +134,10 @@ export interface WaitingMate {
   readonly reply?: string | undefined;
   /** The question to another Mate a `send` wait is about: its card's proposal, and who it asks. */
   readonly send?: { readonly proposalId: string; readonly to: string } | undefined;
+  /** The question about a repository's GitHub a `repo` wait is about: its origin, or to connect it. */
+  readonly repo?: { readonly on: "origin" | "mirror"; readonly name: string } | undefined;
+  /** The repository its question is about, where the viewer may not answer it: an Owner or Admin does. */
+  readonly held?: string | undefined;
   /** The Board's task a `replied` wait is about, which its Mark done marks. */
   readonly boardTask?: { readonly appId: string; readonly taskId: string } | undefined;
 }

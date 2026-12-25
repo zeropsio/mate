@@ -22,6 +22,7 @@ import {
   type ConversationRow,
   type ConversationRowState,
   type CrewSnapshot,
+  type MateAttentionRepo,
   type OrchestrationLatestTurn,
   type OrchestrationSession,
   type OrchestrationShellSnapshot,
@@ -327,7 +328,27 @@ export interface EngineChat {
   readonly ask?: string;
   /** Its questions to other Mates on cards a person sends, where the attention read them. */
   readonly sends?: ReadonlyArray<SendCard>;
+  /** Its open questions about a repository's GitHub, where the attention read them. */
+  readonly repos?: ReadonlyArray<Omit<MateAttentionRepo, "threadId">>;
 }
+
+/** The view's open questions about a repository's GitHub, which HQ asks whoever may answer. */
+const reposOf = (view: ConversationView): Pick<EngineChat, "repos"> => {
+  const repos = view.openRequests.flatMap(({ id, at, ask }) => {
+    if (ask.kind !== "origin" && ask.kind !== "mirror") return [];
+    const { repo } = ask;
+    return [
+      {
+        id,
+        on: ask.kind,
+        repo,
+        ...(ask.kind === "origin" ? { url: ask.url } : {}),
+        since: iso(at),
+      },
+    ];
+  });
+  return repos.length === 0 ? {} : { repos };
+};
 
 const askOf = (view: ConversationView): Pick<EngineChat, "ask"> => {
   const waits = waitedOn(view);
@@ -431,7 +452,7 @@ export const chatsSource = (
 export const engineAttentionReads = (engine: MateEngineService) => {
   const read = new Map<ConversationId, SendCards>();
   const chatOf = (view: ConversationView): Effect.Effect<EngineChat> => {
-    const chat = engineChatOf(view);
+    const chat = { ...engineChatOf(view), ...reposOf(view) };
     // A crewmate speaks through the crew: its cards are not the person's chats'.
     if (view.archived || view.agent?.profile.kind === "crewmate") return Effect.succeed(chat);
     const id = view.conversationId;

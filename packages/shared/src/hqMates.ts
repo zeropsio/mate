@@ -102,9 +102,11 @@ export const NavigationConversations = Schema.Array(NavigationConversationRow).c
 
 /**
  * What a Mate asks of the reader on its own, as HQ names it for whoever may answer: a question to
- * another Mate that waits for their Send (`send:<proposal id>`), until somebody decides it.
+ * another Mate that waits for their Send (`send:<proposal id>`), until somebody decides it; a question
+ * about a repository's GitHub its own person may not answer (`origin:<request id>`, `mirror:<request
+ * id>`), asked of an Owner or Admin, and told to its own person as waiting for them (`origin-held`).
  */
-export const HqMateAsk = Schema.Struct({
+const HqMateSendAsk = Schema.Struct({
   kind: Schema.Literal("send"),
   since: Schema.String,
   /** The asked Mate's name. */
@@ -114,6 +116,14 @@ export const HqMateAsk = Schema.Struct({
   /** The asking Mate's conversation, which shows the card. */
   conversation: Schema.String,
 });
+const HqMateRepoAsk = Schema.Struct({
+  kind: Schema.Literals(["origin", "mirror", "origin-held"]),
+  since: Schema.String,
+  /** The repository: `owner/name` of the origin, or the project's own that asks to be connected. */
+  title: Schema.String,
+  conversation: Schema.String,
+});
+export const HqMateAsk = Schema.Union([HqMateSendAsk, HqMateRepoAsk]);
 export type HqMateAsk = typeof HqMateAsk.Type;
 const readMateAsk = Schema.decodeUnknownOption(HqMateAsk);
 /** A Mate's asks by key: one this build cannot read is left out, never the others with it. */

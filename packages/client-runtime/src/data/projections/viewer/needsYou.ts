@@ -127,6 +127,20 @@ export type NeedsYouItem = { readonly sourceKey: string } & (
       readonly projectId: string;
       readonly question: MateAttentionQuestion["kind"];
       readonly turnId: MateAttentionQuestion["turnId"];
+      /** The repository it asks about, where only an Owner or Admin answers and the viewer is neither. */
+      readonly held?: string;
+    }
+  | {
+      /**
+       * A Mate's question about a repository's GitHub that its own person may not answer and the
+       * reader, an Owner or Admin, may: its key is the request's.
+       */
+      readonly kind: "repo";
+      readonly on: "origin" | "mirror";
+      readonly projectId: string;
+      readonly threadId: string;
+      readonly repository: string;
+      readonly since: string;
     }
   | {
       /**
@@ -294,37 +308,46 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
       const placement = read.fact("placement", projectId);
       if (placement.kind !== "known" || placement.value.mate == null) continue;
 
+      const { asks = {} } = read.derived(hqMateOverview, { orgId, projectId }) ?? {};
       const parts = read.fact("mateParts", projectId);
       if (parts.kind === "known" && parts.value.waitsOnViewer === true) {
         const current = attention[projectId];
         if (current?.live === true && current.attention !== null) {
           // The aggregate waiting count can include questions past the published keys.
-          for (const question of current.attention.questions)
+          for (const question of current.attention.questions) {
+            const held = question.id === undefined ? undefined : asks[`origin-held:${question.id}`];
             items.push({
               kind: "mate",
               projectId,
               sourceKey: question.threadId,
               question: question.kind,
               turnId: question.turnId,
+              ...(held === undefined ? {} : { held: held.title }),
             });
+          }
         }
         items.push(
           ...crewWaits(projectId, read.derived(hqMateOverview, { orgId, projectId }), viewer),
         );
       }
 
-      // HQ names these for whoever may send them, the Mate's own person or not. A stopped Mate's
+      // HQ names these for whoever may answer them, the Mate's own person or not. A stopped Mate's
       // card cannot be read, and the answer reaches it only once it starts: it asks nobody till then.
-      const { asks = {} } = read.derived(hqMateOverview, { orgId, projectId }) ?? {};
-      for (const [key, ask] of stopped[projectId] === true ? [] : Object.entries(asks))
-        items.push({
-          kind: "send",
+      for (const [key, ask] of stopped[projectId] === true ? [] : Object.entries(asks)) {
+        // Said on the question itself, above.
+        if (ask.kind === "origin-held") continue;
+        const at = {
           projectId,
           sourceKey: key.slice(key.indexOf(":") + 1),
           threadId: ask.conversation,
-          to: ask.title,
           since: ask.since,
-        });
+        };
+        items.push(
+          ask.kind === "send"
+            ? { kind: "send", ...at, to: ask.title }
+            : { kind: "repo", on: ask.kind, ...at, repository: ask.title },
+        );
+      }
 
       // The one verdict its row reads (`asksViewer`): a sign-in its container cannot take now asks
       // nobody.

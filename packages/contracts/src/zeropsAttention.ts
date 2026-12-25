@@ -127,6 +127,22 @@ export const MateAttentionSend = Schema.Struct({
 });
 export type MateAttentionSend = typeof MateAttentionSend.Type;
 
+/**
+ * An open question about a repository's GitHub: where the code of `url` is kept (`origin`), or to
+ * connect `repo` to GitHub (`mirror`). Where the Mate's own person may not answer it, HQ asks who may.
+ */
+export const MateAttentionRepo = Schema.Struct({
+  /** The open request. */
+  id: TrimmedNonEmptyString,
+  threadId: ThreadId,
+  on: Schema.Literals(["origin", "mirror"]),
+  /** The application's repository. */
+  repo: TrimmedNonEmptyString,
+  url: Schema.optionalKey(TrimmedNonEmptyString),
+  since: IsoDateTime,
+});
+export type MateAttentionRepo = typeof MateAttentionRepo.Type;
+
 const atMostIds = Schema.isMaxLength(MATE_ATTENTION_IDS_MAX);
 
 export const MateAttention = Schema.Struct({
@@ -145,7 +161,9 @@ export const MateAttention = Schema.Struct({
   questions: Schema.Array(MateAttentionQuestion).check(atMostIds),
   /** Questions to other Mates on cards a person sends, the newest first; absent where none. */
   sends: Schema.optionalKey(Schema.Array(MateAttentionSend).check(atMostIds)),
-  /** Whether `results`, `questions` or `sends` were cut at {@link MATE_ATTENTION_IDS_MAX}. */
+  /** Open questions about a repository's GitHub, the newest first; absent where none. */
+  repos: Schema.optionalKey(Schema.Array(MateAttentionRepo).check(atMostIds)),
+  /** Whether `results`, `questions`, `sends` or `repos` were cut at {@link MATE_ATTENTION_IDS_MAX}. */
   truncated: Schema.Boolean,
 });
 export type MateAttention = typeof MateAttention.Type;

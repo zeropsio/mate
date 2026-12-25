@@ -5,6 +5,7 @@ import {
   HQ_FOLLOW_VERB,
   HQ_REMOTE_WRITE_VERB,
   type HqOffers,
+  type HqOfferState,
   hqOffer,
 } from "@t3tools/shared/hqOffers";
 import { Atom } from "effect/reactivity";
@@ -34,6 +35,20 @@ export function useGitEnvironmentOffers(appId: string, environmentId: string) {
   );
 }
 
+/** HQ's verdict on mounting, drawn per state: a yes only once its operations can be sent, a no only
+ * when HQ refused, and not known yet while it is unread or unreadable. */
+function mountableOf(offer: HqOfferState, canSend: boolean): boolean | undefined {
+  switch (offer.kind) {
+    case "allowed":
+      return canSend ? true : undefined;
+    case "refused":
+      return false;
+    case "unknown":
+    case "unreadable":
+      return undefined;
+  }
+}
+
 export function useGitTargetOperations(appId: string) {
   const orgId = useAccountOrgId();
   const navigation = useProjection(hqNavigation, orgId, NONE);
@@ -49,6 +64,11 @@ export function useGitTargetOperations(appId: string) {
     can: app?.can,
     /** Who may connect it to GitHub, for a person HQ does not let (`mirrorAuthorityLine`); null for one it does. */
     authority: mirrorAuthorityLine(hqOffer(app?.can, HQ_REMOTE_WRITE_VERB)),
+    /** Whether the person connects a repository to GitHub here; undefined while that is not known. */
+    connects: mountableOf(
+      hqOffer(app?.can, HQ_REMOTE_WRITE_VERB),
+      scope !== null && operations !== null,
+    ),
     /** Whether HQ lets the person bring a GitHub repository's code into Mate (`actions.follow`). */
     keeps: hqOffer(app?.can, HQ_FOLLOW_VERB).kind !== "refused",
     /**

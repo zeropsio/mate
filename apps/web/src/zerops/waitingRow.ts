@@ -64,7 +64,7 @@ export function waitingRowOf(item: NeedsYouItem, facts: WaitingRowFacts): Waitin
   const since =
     item.kind === "work"
       ? item.ask.since
-      : item.kind === "release-asked" || item.kind === "send"
+      : item.kind === "release-asked" || item.kind === "send" || item.kind === "repo"
         ? item.since
         : item.kind === "mate"
           ? facts.mates.get(item.projectId)?.activity?.at
@@ -126,6 +126,7 @@ function rowOf(
             }
           : // Its question or nothing: its last message is no question.
             { text: activity?.question }),
+        ...(item.held === undefined ? {} : { held: item.held }),
         ...(activity?.asksFor === "start" ? { startQuestion: true as const } : {}),
       },
     };
@@ -139,6 +140,16 @@ function rowOf(
         threadId: item.threadId,
         // Named as its card's press names it: "Vera", not "Billing - Vera".
         send: { proposalId: item.sourceKey, to: askedMateNames({ mateName: item.to }).mate },
+      },
+    };
+  if (item.kind === "repo")
+    return {
+      key,
+      kind: "repo",
+      mate: {
+        ...mate("repo"),
+        threadId: item.threadId,
+        repo: { on: item.on, name: item.repository },
       },
     };
   if (item.kind === "sign-in") {

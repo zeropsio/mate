@@ -1975,6 +1975,29 @@ it("PJ-SENDSTOPPED: A stopped Mate's question to another Mate asks nobody until 
   expect(listed("STOPPED")).toEqual([]);
 });
 
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | if (ask.kind === "origin-held") continue; →
+it("PJ-REPOASK: Needs you lists a Mate's question about a repository's GitHub for the Owner or Admin HQ asks, and marks it on the Mate's own person's question as waiting for them, without a second row; breaks: only the member's screen knows the Mate stands, or it lists one question twice", () => {
+  const { store, read } = account();
+  const ask = (kind: "origin" | "mirror" | "origin-held", title: string) =>
+    ({ kind, since: at, title, conversation: "main" }) as const;
+  const seed = (mate: object, asks: Record<string, ReturnType<typeof ask>>) =>
+    seedHqNavigation(store, orgId, {
+      person: { ...person, ...mate },
+      mates: { [projectId]: { presence, asks } },
+    });
+  seed(
+    { mine: false, ownerUserId: colleague, waitsOnViewer: false },
+    { "origin:q-1": ask("origin", "acme/shop"), "mirror:q-2": ask("mirror", "shop") },
+  );
+  const row = { kind: "repo", projectId, threadId: "main", since: at };
+  expect(read().items).toEqual([
+    { ...row, on: "origin", sourceKey: "q-1", repository: "acme/shop" },
+    { ...row, on: "mirror", sourceKey: "q-2", repository: "shop" },
+  ]);
+  seed({}, { "origin-held:q-1": ask("origin-held", "acme/shop") });
+  expect(read().items.filter(({ kind }) => kind !== "mate")).toEqual([]);
+});
+
 // witness: packages/shared/src/hqStream.ts | asks: Schema.UndefinedOr(HqMateAsks), → asks: HqMateAsks,
 it("PJ-SENDASK: Needs you lists a Mate's question that waits for a Send the reader may press, on a colleague's Mate too, by its card's proposal, and drops it once HQ says it no longer; an ask this build cannot read leaves the others; breaks: a decided question stays in Needs you, or one HQ added later takes the rest with it", () => {
   const { store, read } = account();
