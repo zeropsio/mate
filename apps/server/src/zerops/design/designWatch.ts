@@ -6,8 +6,10 @@ import * as NodeFS from "node:fs";
 export const makeWatches = (changed: (folder: string) => void) => {
   const open = new Map<string, NodeFS.FSWatcher>();
   return {
-    set: (folders: ReadonlyArray<string>) => {
+    /** Watches exactly these folders; whether one of them was not watched before. */
+    set: (folders: ReadonlyArray<string>): boolean => {
       const wanted = new Set(folders);
+      let armed = false;
       for (const [folder, watcher] of open) {
         if (wanted.has(folder)) continue;
         watcher.close();
@@ -22,10 +24,12 @@ export const makeWatches = (changed: (folder: string) => void) => {
             changed(folder);
           });
           open.set(folder, watcher);
+          armed = true;
         } catch {
           // Gone between its read and its watch: the next read says so.
         }
       }
+      return armed;
     },
     close: () => {
       for (const watcher of open.values()) watcher.close();

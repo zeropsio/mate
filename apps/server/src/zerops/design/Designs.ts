@@ -626,7 +626,9 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       /** Null while the folder is not there: its viewers have `gone` and wait for it. */
       let state: DesignState | null = first.value;
       let address = yield* addressOf(folder);
-      if (state !== null) watches.set([...state.folders, ...above]);
+      // What came into a folder in it between its read and its watch is read then.
+      if (state !== null && watches.set([...state.folders, ...above]))
+        Queue.offerUnsafe(changes, undefined);
 
       /** The row this server gave each screen: one an agent's design.json dropped comes back. */
       const rowedHere = new Map<string, RowSpot>();
@@ -803,7 +805,8 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           watches.set([folder, ...above]);
           return;
         }
-        watches.set([...next.folders, ...above]);
+        // A folder new in it (its first part) may hold more than was read before its watch stood.
+        if (watches.set([...next.folders, ...above])) Queue.offerUnsafe(changes, undefined);
         if (state === null) {
           state = yield* whole(next);
           // A design this Mate's own agent began here is placed as it comes.
@@ -1074,9 +1077,10 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
               isNotFound(error) ? Effect.succeed<ReadonlyArray<string>>([]) : Effect.fail(error),
           }),
         );
+        // Watched before it holds anything: a new design's folder comes first, its files after.
+        folders.push(design);
         const screens = entries.filter((entry) => designFileKind(entry) === "screen");
         if (screens.length === 0 && !entries.includes("design.json")) continue;
-        folders.push(design);
         let newest = 0;
         for (const entry of entries) {
           if (!isDesignFileName(entry)) continue;
@@ -1170,7 +1174,9 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         }
         const kept = new Set(read.map(([absolute]) => absolute));
         for (const absolute of byCopy.keys()) if (!kept.has(absolute)) byCopy.delete(absolute);
-        watches.set([...byCopy.values()].flatMap((copy) => copy.folders));
+        // What came into a folder between its read and its watch is read now.
+        if (watches.set([...byCopy.values()].flatMap((copy) => copy.folders)))
+          Queue.offerUnsafe(changes, undefined);
         const next: DesignList = {
           designs: [...byCopy.values()]
             .flatMap((copy) => copy.summaries)
