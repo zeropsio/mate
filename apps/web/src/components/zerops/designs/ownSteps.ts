@@ -5,13 +5,7 @@
  */
 import type { NodeId, ScreenTree } from "@t3tools/shared/design/model";
 import { elementOrder, followNodes } from "@t3tools/shared/design/tree";
-import {
-  fileNow,
-  type IdText,
-  type LostOp,
-  type Op,
-  type OpStep,
-} from "@t3tools/shared/design/ops";
+import { fileNow, type IdText, type Op, type OpStep } from "@t3tools/shared/design/ops";
 
 /** A step's place in every Mate's order: its seat and its counter. */
 export type StepStamp = Pick<OpStep, "seat" | "clock">;
@@ -83,9 +77,9 @@ export function foldFile(
   file: string,
   base: IdText | null,
   steps: ReadonlyArray<OpStep>,
-): { readonly file: IdText | null; readonly lost: ReadonlyArray<LostOp> } {
-  if (steps.length === 0) return { file: base, lost: [] };
-  return fileNow(file, base, steps);
+): IdText | null {
+  if (steps.length === 0) return base;
+  return fileNow(file, base, steps).file;
 }
 
 /** Whether a step only sets values: the elements and their ids stand as they were. */

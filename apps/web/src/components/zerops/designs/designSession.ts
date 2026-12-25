@@ -1220,8 +1220,6 @@ export function createDesignSession(
       readonly file: IdText | null;
     }
   >();
-  /** Steps whose loss was said: each is said once. */
-  const toldLost = new Set<string>();
   /** The seats whose unsent steps this canvas keeps in the browser. */
   let keptSeats = new Set<string>();
   /** The browser could not keep them: said once. */
@@ -1564,14 +1562,11 @@ export function createDesignSession(
     /**
      * Every file as shown: what the Mate shows with the person's steps it has not taken put on it
      * by every Mate's own fold (`foldFile`), so the canvas and the Mate cannot differ. What of a
-     * step finds no place (its element deleted meanwhile) is `lost`.
+     * step finds no place here is never told from here: only the Mate, which holds every step,
+     * says what is lost (its clashes).
      */
-    const fold = (): {
-      files: Map<string, DesignText>;
-      lost: Array<LostOp>;
-    } => {
+    const fold = (): { files: Map<string, DesignText> } => {
       const files = new Map(confirmed);
-      const lost: Array<LostOp> = [];
       const touched = [...new Set(pending.map(({ step }) => step.file))];
       // The theme first: a page's look ops write classes by it.
       touched.sort((a, b) => (a === THEME_FILE ? -1 : b === THEME_FILE ? 1 : 0));
@@ -1594,9 +1589,7 @@ export function createDesignSession(
         if (held !== undefined && held.base === base && sameSteps(held.steps, steps)) {
           shown = held.file;
         } else {
-          const done = foldFile(file, base === undefined ? null : idText(base), steps);
-          shown = done.file;
-          lost.push(...done.lost);
+          shown = foldFile(file, base === undefined ? null : idText(base), steps);
         }
         folds.set(file, { base, steps, file: shown });
         if (shown === null) files.delete(file);
@@ -1607,17 +1600,7 @@ export function createDesignSession(
             ids: [...shown.ids.values()],
           });
       }
-      return { files, lost };
-    };
-
-    /** Says once each step whose op found no place: its element was deleted meanwhile. */
-    const tellLost = (lost: ReadonlyArray<LostOp>) => {
-      for (const { step } of lost) {
-        const key = stampKey(step);
-        if (toldLost.has(key)) continue;
-        toldLost.add(key);
-        say("What you changed was deleted meanwhile, so your change was not kept.");
-      }
+      return { files };
     };
 
     /**
@@ -1686,9 +1669,8 @@ export function createDesignSession(
         pending = [...left.map((step) => ({ step })), ...pending].toSorted(
           (a, b) => a.step.clock - b.step.clock,
         );
-        const { files, lost } = fold();
+        const { files } = fold();
         show(files, {}, true);
-        tellLost(lost);
         keepUnsent();
         void flush();
       });
@@ -2228,7 +2210,7 @@ export function createDesignSession(
           folded = fold();
         }
       }
-      const { files, lost } = folded;
+      const { files } = folded;
       const before = get().files;
       const ownTexts = new Map(get().ownTexts);
       for (const file of new Set(made.map(({ step }) => step.file))) {
@@ -2241,7 +2223,6 @@ export function createDesignSession(
         else if (designFileKind(file) === "screen") ownTexts.set(file, text);
       }
       show(files, { ...extra, ownTexts }, true);
-      tellLost(lost);
       keepUnsent();
       void flush();
     };
@@ -2310,9 +2291,8 @@ export function createDesignSession(
           } else {
             for (const file of answer.removed) confirmed.delete(file);
           }
-          const { files, lost } = fold();
+          const { files } = fold();
           show(files);
-          tellLost(lost);
           keepUnsent();
         }
         if (pending.length === 0 && get().heldForMate) set({ heldForMate: false });
@@ -2799,7 +2779,7 @@ export function createDesignSession(
         // nothing (an id stands once), and a step it never took goes again.
         if (next.order !== undefined && next.order !== null)
           clockSeen = Math.max(clockSeen, next.order.clock);
-        const { files, lost } = fold();
+        const { files } = fold();
         show(files, {
           path: next.path,
           sourceState: next.state,
@@ -2821,7 +2801,6 @@ export function createDesignSession(
           library: next.library ?? null,
           appWrites: next.appWrites ?? null,
         });
-        tellLost(lost);
         adopt();
         const brought = changes
           .map(({ file }) => next.files.get(file))

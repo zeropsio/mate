@@ -289,7 +289,7 @@ it("PPL-UNDOHELD: One undo takes back a press the Mate holds and two not yet sen
   expect(base.text).toContain("left-[653px]");
   const pending = [press(2, "663px"), press(3, "673px"), undo];
   const steps = stepsToFold(HOME, pending, new Map([[stampKey(held), held]]));
-  expect(foldFile(HOME, base, steps).file?.text).toContain("left-[643px]");
+  expect(foldFile(HOME, base, steps)?.text).toContain("left-[643px]");
 });
 
 // witness: apps/web/src/components/zerops/designs/designSession.ts | mine && (change.run !== undefined || change.typing !== undefined) ? own : undo.at(-1); → undo.at(-1);
@@ -370,7 +370,7 @@ it("PPL-UNDOONWAY: A change on its way to the Mate and taken back before its ans
       ops: [{ op: "undo" as const, of: { seat: "juno.a", clock: 1 } }],
     };
     const folded = stepsToFold(HOME, [sent, undo], new Map(), new Set([stampKey(sent)]));
-    return foldFile(HOME, base, folded).file?.text;
+    return foldFile(HOME, base, folded)?.text;
   });
   /** A page as it looks: its classes in any order. */
   const look = (text: string | undefined) =>
@@ -837,4 +837,52 @@ it("PPL-TYPINGBYIDS: Ana writes in the second of three equal lines and Ben delet
   });
   expect(lines(ana)).toHaveLength(2);
   expect(ana.getState().editingText?.gone).toBe("theirs");
+});
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts | return { files }; → say("What you changed was deleted meanwhile, so your change was not kept."); return { files };
+it("PPL-LOSTBYMATE: Ben draws into a box while Ana's deletion of it reaches his Mate, his drawing on its way: his canvas says nothing of a loss of its own, only what his Mate says is lost is told; breaks: he is told his change was not kept though his Mate keeps it", async () => {
+  const BOXES = `<title>Home</title>\n<body class="relative">\n  <div data-name="k1" class="absolute left-6 top-6 size-40"></div>\n</body>\n`;
+  const mates = designMates({ [HOME]: BOXES }, ["juno", "mira"], {
+    later: (then) => void Promise.resolve().then(then),
+    lateMs: () => 1,
+    twice: () => false,
+  });
+  const mira = mates.get("mira")!;
+  let free = () => {};
+  const held = new Promise<void>((done) => (free = done));
+  const source = (): DesignSource => ({
+    path: "app/design/shop",
+    state: "live",
+    files: mira.files(),
+    assets: new Map(),
+    mayEdit: true,
+    hands: [],
+    order: { seat: mira.seat, clock: mira.clock() },
+    unsent: accountUnsentSteps,
+    write: async (edits) => {
+      await held;
+      return mira.write(edits);
+    },
+    putAsset: () => Promise.reject(new Error("no pictures here")),
+  });
+  const ben = createDesignSession(source());
+  ben.getState().sync(source());
+  mira.listen(() => ben.getState().sync(source()));
+  const ana = canvas(mates.get("juno")!).store;
+  const box = (store: DesignSessionStore) =>
+    [...readScreen(textOf(store)).nodes.values()].find(
+      (one) => one.attributes.get("data-name") === "k1",
+    )!.id;
+  ben.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [{ kind: "insert", parent: box(ben), index: 0, html: `<p>Inside</p>` }],
+    },
+  });
+  ana
+    .getState()
+    .changeDesign({ screen: { file: HOME, edits: [{ kind: "remove", nodes: [box(ana)] }] } });
+  await until(mira, (text) => !text.includes(`data-name="k1"`));
+  expect(ben.getState().notice?.text ?? null).toBeNull();
+  free();
 });
