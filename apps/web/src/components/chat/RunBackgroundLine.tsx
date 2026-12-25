@@ -74,11 +74,12 @@ export function BackgroundLine({ line }: { readonly line: BackgroundLineModel })
   const { words, detail, failed, items, single: lone } = line;
   const opens = items.length > 0;
   const head = (
-    <Text className="flex min-w-0 items-center gap-2" render={<span />} variant="voice">
+    <Text className="flex min-w-0 items-start gap-2" render={<span />} variant="voice">
       <LineMark>
         <StateMark standing={failed} state={line.mark} />
       </LineMark>
-      <span className="min-w-0 truncate">
+      {/* A line that opens onto nothing is read here or nowhere: it wraps. */}
+      <span className={opens ? "min-w-0 truncate" : "min-w-0 wrap-anywhere"}>
         {/* Several: the mark says one failed, the words say which in their own. */}
         <span className={failed && lone ? "text-status-failed-text" : undefined}>{words}</span>
         {detail === null ? null : ` · ${detail}`}
@@ -86,14 +87,14 @@ export function BackgroundLine({ line }: { readonly line: BackgroundLineModel })
       {opens ? (
         <ChevronDownIcon
           aria-hidden="true"
-          className="size-3.5 shrink-0 text-muted-foreground transition-[rotate] duration-150 group-aria-expanded/disclose:rotate-180"
+          className="size-3.5 shrink-0 self-center text-muted-foreground transition-[rotate] duration-150 group-aria-expanded/disclose:rotate-180"
         />
       ) : null}
     </Text>
   );
   const said = backgroundSaid(line);
   return (
-    <div className="grid min-w-0 gap-2" data-background-line>
+    <div className="grid min-w-0 grid-cols-1 gap-2" data-background-line>
       {opens ? (
         <Collapsible className="contents" open={open} onOpenChange={setOpen}>
           <CollapsibleTrigger
