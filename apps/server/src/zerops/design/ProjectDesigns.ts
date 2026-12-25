@@ -130,8 +130,8 @@ import {
   namedApart,
   putTogether,
   type LostHere,
+  lostName,
   lostNotes,
-  nameIn,
   type ThingName,
   stepFileKey,
   takeSave,
@@ -1486,7 +1486,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   const tellLost = (
     name: string,
     record: DesignRecord,
-    all: ReadonlyArray<LostHere>,
+    put: Pick<ReturnType<typeof putTogether>, "lost" | "dropped">,
     builtOn: ReadonlyArray<LostHere> = [],
   ) =>
     Effect.gen(function* () {
@@ -1496,29 +1496,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         )?.by;
       const mate = yield* options.mate;
       // What each thing is called where it last stood here: in what took it away, else the page now.
-      const steps = [...record.log, ...record.mine, ...record.theirs].map(({ step }) => step);
+      // A colleague's unsaved step let go now still says what it made.
+      const steps = [...record.log, ...record.mine, ...record.theirs, ...put.dropped].map(
+        ({ step }) => step,
+      );
+      const all = put.lost;
       const names = new Map<LostHere, ThingName | null>();
       for (const one of [...all, ...builtOn]) {
-        const { op, by, mine } = one;
-        const id = "id" in op && typeof op.id === "string" ? op.id : null;
-        if (id === null) {
-          names.set(one, null);
-          continue;
-        }
-        const took =
-          by === undefined
-            ? undefined
-            : steps.find((step) => step.seat === by.seat && step.clock === by.clock);
-        const piece = took?.ops.flatMap((each) =>
-          each.op === "delete" && each.ids.includes(id) ? [each] : [],
-        )[0];
-        const now = yield* idTextOf(mine.step.file, record.folder[mine.step.file]);
-        names.set(
-          one,
-          (piece === undefined ? null : nameIn(`<body>${piece.was}</body>`, piece.ids, id)) ??
-            (now === null ? null : nameIn(now.text, [...now.ids.values()], id)) ??
-            (op.op === "insert" ? nameIn(`<body>${op.html}</body>`, [id], id) : null),
-        );
+        const now = yield* idTextOf(one.mine.step.file, record.folder[one.mine.step.file]);
+        names.set(one, lostName(one, steps, now));
       }
       const nameOf = (one: LostHere) => names.get(one) ?? null;
       // Taken away by an undo (its maker took the making back), not by a deletion.
@@ -1766,7 +1752,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       }
       const { put, ours, drawnHere, record: kept } = settled;
       if (put.save.size > 0) deletions.delete(name);
-      yield* tellLost(name, kept, put.lost);
+      yield* tellLost(name, kept, put);
       const committed = new Map<string, string>();
       for (const [file, it] of put.save) committed.set(file, (yield* idOf(file, it.text))!);
       if (committed.size === 0 && theirs.size === 0)
@@ -2872,7 +2858,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                 return true;
               }),
           );
-          if (put !== null) yield* tellLost(name, put.record, put.put.lost);
+          if (put !== null) yield* tellLost(name, put.record, put.put);
           // Gone back unless their save comes: a pass is due by then, whether one runs or not.
           if (put !== null) owe({ theirsBy: now + OTHERS_SAVE_WITHIN_MS });
           // A page of this Mate's gave way to another's earlier make heard now: saved soon.
@@ -3190,7 +3176,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         // Not written: they are in the record, and the next settle puts them down.
         if (put === null)
           yield* keepRecord(name, { ...(yield* recordOf(name)), mine: record.mine });
-        else yield* tellLost(name, put.record, put.put.lost, notes);
+        else yield* tellLost(name, put.record, put.put, notes);
         const now = (yield* readFolder(folder))?.files ?? NO_FILES;
         const changed = [...new Set([...ours.keys(), ...now.keys()])].filter(
           (file) => ours.get(file) !== now.get(file),

@@ -6,6 +6,7 @@ import { readSave, saveMessage } from "./designSave.ts";
 import {
   fewestChanges,
   idsAfter,
+  lostName,
   lostNotes,
   nameIn,
   namedApart,
@@ -585,5 +586,44 @@ describe("a design's steps and saves, as ops on element ids", () => {
       clock: 9,
     });
     assert.strictEqual(beside.on?.text, page("one"));
+  });
+  // witness: apps/server/src/zerops/design/designSteps.ts | ? nameIn(`<body>${made.html}</body>`, [id], id) → ? null
+  it("DG-UNDONENAME: A change lost because the thing's maker took its making back names the thing as it was made, also through another Mate; breaks: Ana is told she took back something on Home, nothing named", () => {
+    const read = { text: page("one"), ids: idsOf(page("one"), K1) };
+    const id = "s:mira.a:5:0";
+    const made = {
+      seat: "mira.a",
+      clock: 5,
+      file: HOME,
+      ops: [
+        {
+          op: "insert" as const,
+          id,
+          parent: "body",
+          after: null,
+          html: '<div class="card">Price card</div>',
+        },
+      ],
+    };
+    const undone = {
+      seat: "mira.a",
+      clock: 7,
+      file: HOME,
+      ops: [{ op: "undo" as const, of: { seat: "mira.a", clock: 5 } }],
+    };
+    const moved = {
+      seat: "juno.a",
+      clock: 6,
+      file: HOME,
+      ops: [{ op: "attr" as const, id, name: "data-x", to: "40", from: null }],
+    };
+    const stood = applyOps(HOME, read.text, read.ids, made.ops);
+    const name = lostName(
+      { mine: { step: moved }, op: moved.ops[0]!, by: { seat: "mira.a", clock: 7 } },
+      [made, moved, undone],
+      read,
+    );
+    assert.deepStrictEqual(name, nameIn(stood.text, [...stood.ids.values()], id));
+    assert.notStrictEqual(name, null);
   });
 });

@@ -338,6 +338,44 @@ export const nameIn = (text: string, ids: ReadonlyArray<Id>, id: Id): ThingName 
 };
 
 /**
+ * What a lost op's thing is called where it last stood here, as Layers says it: in the deletion
+ * that took it (`steps` holds the step `by`), else in the page `now`, else in the op itself, else
+ * in the step that made it or brought it back (taken away by its maker's undo). Null for none.
+ */
+export const lostName = (
+  { op, by, mine }: LostHere,
+  steps: ReadonlyArray<OpStep>,
+  now: IdText | null,
+): ThingName | null => {
+  const id = "id" in op && typeof op.id === "string" ? op.id : null;
+  if (id === null) return null;
+  const took =
+    by === undefined
+      ? undefined
+      : steps.find((step) => step.seat === by.seat && step.clock === by.clock);
+  const piece = took?.ops.flatMap((each) =>
+    each.op === "delete" && each.ids.includes(id) ? [each] : [],
+  )[0];
+  const made = steps
+    .flatMap((step) => (step.file === mine.step.file ? step.ops : []))
+    .findLast(
+      (each) =>
+        (each.op === "insert" && each.id === id) ||
+        (each.op === "restore" && each.ids.includes(id)),
+    );
+  return (
+    (piece === undefined ? null : nameIn(`<body>${piece.was}</body>`, piece.ids, id)) ??
+    (now === null ? null : nameIn(now.text, [...now.ids.values()], id)) ??
+    (op.op === "insert" ? nameIn(`<body>${op.html}</body>`, [id], id) : null) ??
+    (made?.op === "insert"
+      ? nameIn(`<body>${made.html}</body>`, [id], id)
+      : made?.op === "restore"
+        ? nameIn(`<body>${made.was}</body>`, made.ids, id)
+        : null)
+  );
+};
+
+/**
  * What a person is told of their ops that found no place (law 7), in one word (`kind`): `gone`
  * where a deletion took the thing away, `undone` where its maker's undo did, naming whoever made
  * that step; `since` for an undo refused because
