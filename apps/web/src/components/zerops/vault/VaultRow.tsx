@@ -43,7 +43,13 @@ import { MiddleTruncate } from "../../ui/middle-truncate";
 import { Row } from "../../ui/row";
 import { Spinner } from "../../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
-import { generateVaultValue, referenceFor, removeAsk } from "./vault.logic";
+import {
+  changedUnderneathLine,
+  generateVaultValue,
+  referenceFor,
+  removeAsk,
+  savedUnderneath,
+} from "./vault.logic";
 import {
   looksSecret,
   revealRefusalWords,
@@ -344,7 +350,15 @@ function VaultShown({ show }: { readonly show: VaultShow }) {
 function RowBody(props: VaultRowProps) {
   const { value, scope } = props;
   const masked = !value.sensitive && looksSecret(value.key);
-  const [draft, setDraft] = useState(value.sensitive ? "" : (value.value ?? ""));
+  const saved = value.sensitive ? "" : (value.value ?? "");
+  const [draft, setDraft] = useState(saved);
+  const [from, setFrom] = useState(saved);
+  const [sent, setSent] = useState<string | null>(null);
+  const underneath = savedUnderneath({ from, saved, typed: draft, sent });
+  if (underneath === "follow") {
+    if (draft === from) setDraft(saved);
+    setFrom(saved);
+  }
   const [reveal, setReveal] = useState(false);
   /** A secret as Zerops decrypted it for this person, held only while the row is open. */
   const [revealed, setRevealed] = useState<string | null>(null);
@@ -395,6 +409,7 @@ function RowBody(props: VaultRowProps) {
   const unset = !value.sensitive && (value.value ?? "") === "";
   const save = () => {
     if (!changed || busy) return;
+    setSent(draft);
     props.onWrite({
       kind: "update",
       id: value.id,
@@ -488,6 +503,11 @@ function RowBody(props: VaultRowProps) {
             {mates
               ? `Hidden: ${HIDDEN_READERS}. ${props.mateName ?? "Your Mate"} still gets it.`
               : `Hidden: ${HIDDEN_READERS}, ${props.mateName ?? "your Mate"} can't. Your apps still get it.`}
+          </p>
+        ) : null}
+        {underneath === "tell" && !busy ? (
+          <p className="text-warning-foreground" data-vault-underneath="" role="status">
+            {changedUnderneathLine(saved, masked)}
           </p>
         ) : null}
         {/* Open, the line above says none of it: how the last save ended is said here. */}

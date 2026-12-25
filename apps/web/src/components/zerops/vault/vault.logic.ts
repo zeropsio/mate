@@ -33,6 +33,31 @@ export function mateVaultName(mateName: string | null): string {
   return `${crewPossessive(mateName ?? "This Mate")} vault`;
 }
 
+/**
+ * A saved value that changed under an open row, where Zerops takes whichever Save comes last: a
+ * field nobody typed in follows it, the person's own Save is no change to tell, and over typed
+ * words the row says it before Save replaces it.
+ */
+export function savedUnderneath(row: {
+  /** The saved value the field started from. */
+  readonly from: string;
+  readonly saved: string;
+  readonly typed: string;
+  /** What this row last sent, or null. */
+  readonly sent: string | null;
+}): "same" | "follow" | "tell" {
+  if (row.saved === row.from) return "same";
+  return row.typed === row.from || row.typed === row.saved || row.saved === row.sent
+    ? "follow"
+    : "tell";
+}
+
+/** The saved value now, beside what was typed; one whose name says secret is not spelled out. */
+export function changedUnderneathLine(saved: string, masked: boolean): string {
+  const now = saved === "" ? " and is empty now" : masked ? "" : ` to “${saved}”`;
+  return `It was changed${now} while you were editing. Save replaces that.`;
+}
+
 /** Who a sentence is about: the shared vault, or the service by its hostname. */
 function scopeName(scope: Pick<VaultScope, "hostname">): string {
   return scope.hostname ?? SHARED_NAME;

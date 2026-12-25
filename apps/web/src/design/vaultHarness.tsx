@@ -15,7 +15,8 @@
  *   kind);
  * - `composer` (the message box's key card over a message: *Add to message* puts the key in it).
  * `?actor=environment` draws it without a Mate (restart buttons). Writes answer after
- * 600 ms; `?fail=1` refuses each with `projectEnvDuplicateKey`. `?reveal=slow` lets a hidden value's
+ * 600 ms; `?changes=info` saves that as `LOG_LEVEL` 4 s after the page opened, as somebody else would (with
+ * `?state=open`, under the open row). `?fail=1` refuses each with `projectEnvDuplicateKey`. `?reveal=slow` lets a hidden value's
  * Show wait 30 s for its answer, so the row says it is slow. `?theme=dark` for dark.
  *
  * Served by the dev server at `/design-vault.html`. Fixtures only: nothing here ships, and no
@@ -23,7 +24,7 @@
  */
 import type { VaultView } from "@t3tools/client-runtime/data";
 import { KeyRoundIcon } from "lucide-react";
-import { StrictMode, useMemo, useRef, useState } from "react";
+import { StrictMode, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import {
@@ -202,7 +203,31 @@ function ComposerKeyHarness() {
   );
 }
 
+const CHANGES = params.get("changes");
+
+/** The view, with `LOG_LEVEL` saved by somebody else once the page has stood a while. */
+function useView(): VaultView {
+  const [changed, setChanged] = useState(false);
+  useEffect(() => {
+    if (CHANGES === null) return;
+    const timer = setTimeout(() => setChanged(true), 4000);
+    return () => clearTimeout(timer);
+  }, []);
+  return changed
+    ? {
+        ...VIEW,
+        scopes: VIEW.scopes.map((scope) => ({
+          ...scope,
+          values: scope.values.map((value) =>
+            value.key === "LOG_LEVEL" ? { ...value, value: CHANGES } : value,
+          ),
+        })),
+      }
+    : VIEW;
+}
+
 function Harness() {
+  const view = useView();
   if (STATE === "composer") return <ComposerKeyHarness />;
   return (
     <div className="flex h-screen bg-background text-foreground">
@@ -254,7 +279,7 @@ function Harness() {
                 ? { ok: false, code: "projectEnvDuplicateKey", message: null }
                 : { ok: true };
             }}
-            view={VIEW}
+            view={view}
             who={
               ACTOR === "mate"
                 ? { kind: "mate", name: "Fen", tint: "olive" }
