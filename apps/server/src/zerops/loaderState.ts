@@ -267,6 +267,13 @@ const zcpGenerationToReplace = (
     ? read.state.zcpGeneration
     : undefined;
 
+/** Whether the loader's last ask of HQ went unanswered, so what it holds waits for its timer. */
+export const loaderMissedHq = (path: string | undefined): Effect.Effect<boolean> =>
+  Effect.sync(() => {
+    const read = path === undefined ? undefined : readLoaderStateFile(path);
+    return read?.kind === "read" && read.state.lastAskError !== undefined;
+  });
+
 /**
  * A request to the loader (C4, revision 7): `update` for a person's Update, `wake` for a run now.
  * Targets: each named component's newest offered version (""); one not named stays as it is.

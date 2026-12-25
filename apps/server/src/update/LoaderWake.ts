@@ -1,7 +1,8 @@
 /**
  * The release loader's wake as the Mate server starts it: the same unit zcp's `wakeLoader` starts
  * (`sudo systemctl start --no-block mate-loader-wake.service`), so the loader runs now and asks HQ
- * rather than at its timer, which stays the floor. HQ's `release` frame starts it (ZeropsHqLink).
+ * rather than at its timer, which stays the floor. HQ's `release` frame starts it, and so does HQ's
+ * welcome when the loader's last ask went unanswered (ZeropsHqLink).
  *
  * @module update/LoaderWake
  */
@@ -28,7 +29,7 @@ export const makeLoaderWake = (
   runner.run({ ...LOADER_WAKE_COMMAND, timeout: "30 seconds", maxOutputBytes: 4096 }).pipe(
     Effect.flatMap((out) =>
       out.code === 0
-        ? Effect.logInfo("mate loader: woken for a new release")
+        ? Effect.logInfo("mate loader: woken to ask HQ")
         : Effect.logWarning("mate loader: the wake did not start", {
             code: out.code,
             stderr: out.stderr.trim(),

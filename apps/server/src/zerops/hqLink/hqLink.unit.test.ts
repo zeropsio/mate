@@ -292,6 +292,7 @@ const rig = (
     readonly usage?: UsageLink;
     readonly end?: Parameters<typeof makeZeropsHqLink>[0]["end"];
     readonly loaderWake?: Parameters<typeof makeZeropsHqLink>[0]["loaderWake"];
+    readonly loaderMissedHq?: Effect.Effect<boolean>;
     readonly valuesMoved?: Effect.Effect<void>;
   } = {},
 ) =>
@@ -377,6 +378,7 @@ const rig = (
       ...(options.usage === undefined ? {} : { usage: options.usage }),
       ...(options.end === undefined ? {} : { end: options.end }),
       ...(options.loaderWake === undefined ? {} : { loaderWake: options.loaderWake }),
+      ...(options.loaderMissedHq === undefined ? {} : { loaderMissedHq: options.loaderMissedHq }),
       ...(options.valuesMoved === undefined ? {} : { valuesMoved: options.valuesMoved }),
       reconnectDelaysMs: options.reconnectDelaysMs ?? [20],
       ...(options.everyMs === undefined ? {} : { overviewEveryMs: options.everyMs }),
@@ -2309,6 +2311,29 @@ it.effect(
             acks: [deliveryIdOf(1), deliveryIdOf(2)],
           },
         );
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | Effect.flatMap((missed) => (missed ? wakeLoader : Effect.void)), → Effect.asVoid,
+it.effect(
+  "HL-MISSEDASK: A link HQ welcomes wakes the loader when its last ask of HQ went unanswered, and only then; breaks: an update pressed while HQ was away for a few seconds waits for the loader's timer, 10 to 20 minutes",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        let woken = 0;
+        let missed = false;
+        const { sockets } = yield* rig({
+          loaderWake: Effect.sync(() => void (woken += 1)),
+          loaderMissedHq: Effect.sync(() => missed),
+        });
+        const first = yield* linked(sockets, 0);
+        const answered = woken;
+        missed = true;
+        first.emit("close");
+        yield* TestClock.adjust(Duration.millis(30));
+        yield* linked(sockets, 1);
+        assert.deepStrictEqual({ answered, woken }, { answered: 0, woken: 1 });
       }),
     ),
 );

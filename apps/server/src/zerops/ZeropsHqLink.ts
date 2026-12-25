@@ -200,6 +200,8 @@ import type { UsageLink } from "../usage/UsageLink.ts";
 import { makeUsageCapture } from "../usage/UsageCapture.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { makeLoaderWake } from "../update/LoaderWake.ts";
+import { loaderAttempt } from "../update/UpdateCandidate.ts";
+import { loaderMissedHq } from "./loaderState.ts";
 
 /** The part of a WebSocket the link uses; the global `WebSocket` is one. */
 export interface LinkSocket {
@@ -458,6 +460,8 @@ interface ZeropsHqLinkOptions {
   ) => Effect.Effect<LinkCommandResultUp>;
   /** Starts the release loader's wake on HQ's `release` frame (`update/LoaderWake.ts`); none: passed by. */
   readonly loaderWake?: Effect.Effect<void>;
+  /** Whether the loader's last ask of HQ went unanswered: HQ's welcome then wakes it; none: never. */
+  readonly loaderMissedHq?: Effect.Effect<boolean>;
   /** The waits before each next attempt; the last one repeats. */
   readonly reconnectDelaysMs?: ReadonlyArray<number>;
   /** The least time between two frames of the overview (`MATE_OVERVIEW_EVERY_MS`). */
@@ -1209,6 +1213,10 @@ export const makeZeropsHqLink = (
       const relaysDesigns = yield* Deferred.make<DesignRelays>();
       const heldAt = (kind: VersionOnlyKind, version: number | undefined) =>
         version === undefined ? Effect.void : values.held(kind, version);
+      const wakeLoader =
+        options.loaderWake === undefined
+          ? Effect.void
+          : options.loaderWake.pipe(Effect.forkIn(commands), Effect.asVoid);
       /** HQ opened this link: its `welcome`. */
       const opening = (frame: Extract<KeyLinkDown, { type: "welcome" }>) =>
         // One naming the dead admission has not heard the refusal: it is told again. One naming
@@ -1228,6 +1236,9 @@ export const makeZeropsHqLink = (
           // HQ's standing is readable again: a change's notice that waited for it while the link
           // was down is looked at now, not at the next merge.
           Effect.andThen(messages?.standingChanged ?? Effect.void),
+          // An update pressed while HQ was away waits in the loader: it goes on now, not at its timer.
+          Effect.andThen(options.loaderMissedHq ?? Effect.succeed(false)),
+          Effect.flatMap((missed) => (missed ? wakeLoader : Effect.void)),
           Effect.andThen(usage?.sender(frame.usage) ?? Effect.void),
           Effect.andThen(
             frame.rooms === 1 || frame.moves === 1
@@ -1463,9 +1474,7 @@ export const makeZeropsHqLink = (
           }
           case "release":
             // The loader asks HQ itself; run aside, so the frames after it are not held back.
-            return options.loaderWake === undefined
-              ? Effect.void
-              : options.loaderWake.pipe(Effect.forkIn(commands), Effect.asVoid);
+            return wakeLoader;
           case "command":
             // Run aside, past this link's end, so pings and the frames after it are not held back.
             return options.command === undefined
@@ -2007,6 +2016,7 @@ export const layer = (
         designs: yield* DesignLink,
         command: yield* makeLinkCommands,
         loaderWake: makeLoaderWake(yield* ProcessRunner.ProcessRunner),
+        loaderMissedHq: loaderMissedHq(loaderAttempt()?.statePath),
         attention: attention.changes,
         health: attention.healthChanges,
         inventory: {
