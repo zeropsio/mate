@@ -598,8 +598,13 @@ it("PPL-FILESAID: A page rewritten whole (a transform, a page brought in) whose 
       files: [
         {
           file: HOME,
-          // Loose words among the body's boxes: no op says them (a comment is said since 9939715051).
-          apply: (text) => text?.replace("<p>Spring</p>", "loose words <p>Spring</p>") ?? null,
+          // Two styles side by side among a line's words, the last write ops cannot yet say
+          // exactly (the blank between them); loose words and comments are said since page-whole.
+          apply: (text) =>
+            text?.replace(
+              "<p>Spring</p>",
+              "<p>Spring<style>.a{}</style><style>.b{}</style> now</p>",
+            ) ?? null,
           refused: "Not changed.",
         },
       ],
