@@ -269,6 +269,8 @@ it.effect(
       // The route is judged again: nothing more is asked.
       account.environments.holdOnScreen("v33")();
       account.environments.setRoute(route);
+      account.environments.setRoute(null);
+      account.environments.setRoute(route);
       yield* settle;
       yield* account.close("application-close");
       yield* Fiber.interrupt(fiber);

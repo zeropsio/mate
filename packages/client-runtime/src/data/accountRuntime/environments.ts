@@ -1173,8 +1173,13 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
       intend: (key, intent) => !closed && built.intend(key, intent),
       initAt: (key) => (closed ? Promise.resolve(null) : built.initAt(key)),
       setRoute: (environmentId) => {
-        // Pressed before Zerops listed its Mate: HQ names it, as it does the load's.
-        if (environmentId !== null && environmentId !== route && targetOf(environmentId) === null)
+        // Pressed before Zerops listed its Mate: HQ names it, as it does the load's, once a Mate.
+        if (
+          environmentId !== null &&
+          environmentId !== route &&
+          targetOf(environmentId) === null &&
+          (ticketed === null || ticketed.projectId !== projectOfEnvironment(environmentId))
+        )
           unnamedRoute = environmentId;
         route = environmentId;
         preferRoute();
