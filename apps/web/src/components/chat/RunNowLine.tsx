@@ -31,7 +31,8 @@ import { mateFailureWords, mateRestartWords } from "@t3tools/client-runtime/data
 import { calmClockMs } from "./nowLineCalm.logic";
 import { useCalmLine } from "./useCalmLine";
 import { useRunEffort } from "./runResultFacts";
-import { LimitContinue, ReasonWords } from "./ConversationRows";
+import { LimitContinue } from "./ConversationRows";
+import { ReasonWords } from "./ReasonWords";
 import type { RunStatus } from "./timelineRows/row";
 import type { TurnHeaderActivity } from "./liveCalls.logic";
 import {

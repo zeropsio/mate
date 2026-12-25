@@ -24,7 +24,6 @@ import {
 import { mateFailureWords } from "@t3tools/client-runtime/data/mateStatus";
 import { releaseEndedTitle, type ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { schemedAddresses } from "@t3tools/shared/proseWord";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import {
   CheckIcon,
@@ -67,6 +66,7 @@ import { TEXT_EDGE } from "./runTray";
 import { Text } from "~/components/ui/text";
 import { Separator } from "~/components/ui/separator";
 import { CrewReport } from "../ask/CrewReport";
+import { ReasonWords } from "./ReasonWords";
 import { FixAction } from "./FixAction";
 import { LineMark, NoteMark } from "./LineMark";
 
@@ -113,32 +113,6 @@ function failureParts(words: string): { readonly head: string; readonly rest: st
 /** What went wrong, in the failed ink and the weight of a name: the head of a failure's line. */
 export function WrongWords({ children }: { readonly children: ReactNode }) {
   return <span className="font-medium text-status-failed-text">{children}</span>;
-}
-
-/** A failure's reason as it was told, each address in it (where to pay, what to renew) a link. */
-export function ReasonWords({ words }: { readonly words: string }) {
-  const parts: ReactNode[] = [];
-  let cursor = 0;
-  for (const { start, end, href } of schemedAddresses(words)) {
-    parts.push(
-      words.slice(cursor, start),
-      <InlineButton
-        // Above the press that covers its row; a long address wraps with the sentence.
-        className="pointer-events-auto relative z-1 inline font-normal whitespace-normal wrap-anywhere"
-        key={start}
-        render={<a href={href} rel="noopener noreferrer" target="_blank" />}
-      >
-        {words.slice(start, end)}
-      </InlineButton>,
-    );
-    cursor = end;
-  }
-  return (
-    <>
-      {parts}
-      {words.slice(cursor)}
-    </>
-  );
 }
 
 function elapsedSince(since: string, leftOutMs: number, standingSince: string | null): string {

@@ -37,7 +37,6 @@ const ACRONYMS = new Set([
   "ID",
   "IP",
   "JWT",
-  "OAUTH",
   "OIDC",
   "RAM",
   "S3",
@@ -64,13 +63,15 @@ function keyWords(key: string): ReadonlyArray<string> {
 
 /** Words as a sentence-case label, acronyms kept: API, KEY → "API key". */
 function labelOf(words: ReadonlyArray<string>): string {
-  return words
+  const label = words
     .map((word, index) => {
       if (ACRONYMS.has(word)) return word;
+      if (word === "OAUTH") return "OAuth";
       const lower = word.toLowerCase();
       return index === 0 ? lower.charAt(0).toUpperCase() + lower.slice(1) : lower;
     })
     .join(" ");
+  return label.replace(/^Claude code\b/u, "Claude Code");
 }
 
 /** A value's name in words, from its key: `STRIPE_SECRET_KEY` → "Stripe secret key". */

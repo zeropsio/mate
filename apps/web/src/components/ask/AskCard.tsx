@@ -50,6 +50,7 @@ import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { subscribeSecond } from "~/lib/secondTicker";
 import { formatWorkDuration } from "../chat/conversation.logic";
 import { AskUnderRowContext, ConversationWatchContext } from "../chat/conversationWatch";
+import { ReasonWords } from "../chat/ReasonWords";
 
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
@@ -234,7 +235,7 @@ export function AskCard(props: AskCardProps) {
               {production}{" "}
             </span>
           )}
-          {why?.words}
+          {why == null ? null : <ReasonWords words={why.words} />}
         </Text>
       )}
     </>
