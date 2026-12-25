@@ -1528,10 +1528,10 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
   /** How far an element stands off its own place for somebody else's drag. */
   const carriedBy = (element: Element) => carriedStyle.get(element)?.by ?? null;
 
-  /** Words somebody else types, by person: the element, its page's own children, the words. */
+  /** Words somebody else types, by person: the element, the page's own children of each it lies on. */
   const heard = new Map<
     string,
-    { node: string; words: string; own: Node[] | null; landing: boolean }
+    { node: string; words: string; own: Map<Element, Node[]>; landing: boolean }
   >();
   const heardIn = new Set<Element>();
   const insideHeard = (node: Node) => {
@@ -1580,11 +1580,10 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     element.normalize();
   };
   const clearHeard = () => {
+    // Only where they were laid: never in the element this person writes in.
     for (const one of heard.values()) {
-      for (const element of outermostOf(one.node)) {
-        if (one.own) element.replaceChildren(...one.own.map((child) => child.cloneNode(true)));
-      }
-      one.own = null;
+      for (const [element, own] of one.own) element.replaceChildren(...own);
+      one.own.clear();
     }
     heardIn.clear();
   };
@@ -1597,12 +1596,13 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
         heard.delete(who);
         continue;
       }
-      // The page's own words, to stand again once the person's change is in or never comes.
-      one.own = elements[0]
-        ? Array.from(elements[0].childNodes, (child) => child.cloneNode(true))
-        : null;
       for (const element of elements) {
-        if (editing?.element === element) continue;
+        if (editing?.element === element || editing?.drawn === element) continue;
+        // The page's own words, to stand again once the person's change is in or never comes.
+        one.own.set(
+          element,
+          Array.from(element.childNodes, (child) => child.cloneNode(true)),
+        );
         heardIn.add(element);
         putWords(element, one.words);
       }
@@ -1861,6 +1861,8 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     finishTyping();
     if (editing?.element !== element) {
       editText(null, null);
+      // The writing begins on the page's own words, not on what somebody else is typing over them.
+      clearHeard();
       editing = {
         element,
         version,
@@ -1881,6 +1883,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
       element.addEventListener("paste", onEditPaste);
       element.addEventListener("input", onEditInput);
       element.addEventListener("blur", onEditBlur);
+      applyHeard();
     }
     element.focus({ preventScroll: true });
     const selection = window.getSelection();
@@ -2803,7 +2806,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
           heard.set(who, {
             node: message.node,
             words: message.words,
-            own: null,
+            own: new Map(),
             landing: message.landing === true,
           });
         else heard.delete(who);

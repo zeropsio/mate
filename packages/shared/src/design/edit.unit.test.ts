@@ -957,3 +957,17 @@ it("DSG-WORDS-THINGS: In a line with a thing among its words (an icon before a b
   const box = readScreen(page("<div>Words <p>and a paragraph</p></div>"));
   expect(box.nodes.get("n1")?.mixed).toBeUndefined();
 });
+
+// witness: packages/shared/src/design/edit.ts | export const leadOf = (raw: string) => /^[ \t\n\f\r]*/u.exec(raw)![0]; → export const leadOf = (raw: string) => /^\s*/u.exec(raw)![0];
+it("DSG-WORDS-EDGEBLANK: A no-break space a browser left at the edge of a typed line is one of its words, the page's own indentation around it is not: writing the line again keeps each once, and typing it away takes it away; breaks: every visit to a line that ends or begins with a typed space doubles those spaces, and the line walks off to the right", () => {
+  const nb = "\u00a0";
+  const page = (inside: string) =>
+    `<!doctype html>\n<title>Home</title>\n<body>\n  <p>${inside}</p>\n</body>\n`;
+  const typed = (inside: string, words: string) =>
+    applyEdit(page(inside), { kind: "words", node: "n1", runs: [words] }, null)?.text;
+  expect(typed(`${nb}${nb}Hi${nb}`, `${nb}${nb}Hi there${nb}`)).toBe(
+    page(`${nb}${nb}Hi there${nb}`),
+  );
+  expect(typed(`\n    ${nb}Hi\n  `, `${nb}Hi there`)).toBe(page(`\n    ${nb}Hi there\n  `));
+  expect(typed(`Hi${nb}`, "Hi")).toBe(page("Hi"));
+});

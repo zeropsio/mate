@@ -1113,6 +1113,11 @@ const escapeText = (text: string) =>
 /** Words as the file writes them: escaped, a line break as `<br>`. */
 export const textHtml = (text: string) => text.split("\n").map(escapeText).join("<br>");
 
+/** The page's own white space, as HTML counts it: a no-break space somebody typed is a word's. */
+export const leadOf = (raw: string) => /^[ \t\n\f\r]*/u.exec(raw)![0];
+export const trailOf = (raw: string) => /[ \t\n\f\r]*$/u.exec(raw)![0];
+const blanksAsOne = (words: string) => words.replace(/[ \t\n\f\r]+/gu, " ");
+
 /**
  * What a person typed in a typable element, written over what it held. Each inline element that
  * stays is written with its own start and end tag; words between the same two elements that read
@@ -1179,11 +1184,15 @@ const wordsEdit = (context: Context, id: NodeId, runs: ReadonlyArray<WordRun>): 
         ? (pending as string[]).join("")
         : null;
       const same = (a: string, b: string) => {
-        let x = a.replace(/\s+/g, " ");
-        let y = b.replace(/\s+/g, " ");
-        if (top && previous === "^") [x, y] = [x.trimStart(), y.trimStart()];
-        if (top && next === "$") [x, y] = [x.trimEnd(), y.trimEnd()];
-        return x === y;
+        const read = (words: string) => {
+          const one = blanksAsOne(words);
+          const from = top && previous === "^" ? leadOf(one).length : 0;
+          return one.slice(
+            from,
+            top && next === "$" ? one.length - trailOf(one).length : undefined,
+          );
+        };
+        return read(a) === read(b);
       };
       if (before && typed !== null && same(typed, before.words)) {
         out += before.raw;
@@ -1193,9 +1202,9 @@ const wordsEdit = (context: Context, id: NodeId, runs: ReadonlyArray<WordRun>): 
           .join("");
         // The edges' own white space (the agent's line breaks and indentation) stays.
         const edges = segments.get(`^|${owner.children[0] ?? "$"}`)?.raw ?? "";
-        const lead = top && previous === "^" ? /^\s*/.exec(edges)![0] : "";
+        const lead = top && previous === "^" ? leadOf(edges) : "";
         const last = segments.get(`${owner.children.at(-1) ?? "^"}|$`)?.raw ?? "";
-        const trail = top && next === "$" ? /\s*$/.exec(last)![0] : "";
+        const trail = top && next === "$" ? trailOf(last) : "";
         out += `${lead}${written}${trail}`;
       }
       pending = [];
@@ -1417,7 +1426,7 @@ export function runsOf(text: string, tree: ScreenTree, node: NodeId): ReadonlyAr
   if (!found) return [];
   const runs: WordRun[] = [];
   const words = (from: number, to: number) => {
-    const plain = decoded(text.slice(from, to)).replace(/\s+/gu, " ");
+    const plain = decoded(blanksAsOne(text.slice(from, to)));
     if (plain !== "") runs.push(plain);
   };
   let at = found.startTag[1];
@@ -1437,9 +1446,10 @@ export function runsOf(text: string, tree: ScreenTree, node: NodeId): ReadonlyAr
   words(at, found.endTag?.[0] ?? found.range[1]);
   // The edges' own white space is the page's layout, not its words.
   const first = runs[0];
-  if (typeof first === "string") runs[0] = first.trimStart();
+  if (typeof first === "string") runs[0] = first.slice(leadOf(first).length);
   const last = runs.at(-1);
-  if (typeof last === "string") runs[runs.length - 1] = last.trimEnd();
+  if (typeof last === "string")
+    runs[runs.length - 1] = last.slice(0, last.length - trailOf(last).length);
   return runs.filter((run) => run !== "");
 }
 
