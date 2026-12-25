@@ -2424,8 +2424,8 @@ it("DSG-OPS-LINEOWNWORDS: A line decides only its loose words and where its elem
   expect(line(pageNow(FILE, start, steps65).text)).toBe("t23xx <b>alone24</b> <i>world</i>");
 });
 
-// witness: packages/shared/src/design/words.ts |           if (out.length === 1 && mineChanged(out[0]!)) continue; →           if (false) continue;
-it("DSG-OPS-ONEWORDTWICE: Two people who each change the same one word of a link, one in the link and one by typing in its line, leave the later change, whole; breaks: both changes stand side by side (“t21xxx One32223”)", () => {
+// witness: packages/shared/src/design/words.ts |               : rootOf(word) === rootOf(changed)); →               : false);
+it("DSG-OPS-ONEWORDTWICE: Two people who each change the same one word of a link, one in the link and one by typing in its line, leave the later change, whole, also where the first typed it over and on; a word one typed beside her own change stays; breaks: both changes stand side by side (“t21xxx One32223”)", () => {
   const start = project(page('<div><a href="#">One</a> <a href="#">Two</a></div>'));
   const p = (n: number) => `c:p0:${String(n)}`;
   const links = (one: string, two: string) => [
@@ -2457,4 +2457,14 @@ it("DSG-OPS-ONEWORDTWICE: Two people who each change the same one word of a link
     (m) => m[1],
   );
   expect(words).toEqual(["One32223", "t26xx"]);
+  // Together-type line words, two people: Ana types the bold word over, then a word before it; Ben,
+  // later, types the bold word over from the page before hers. His change has the word, her word
+  // beside it stays.
+  const bold = project(page("<p>Start <b>bold</b> end</p>"));
+  const beside = [
+    step("juno", 5, { op: "runs", id: p(1), to: ["wa3"], from: ["bold"] }),
+    step("juno", 6, { op: "runs", id: p(1), to: ["wa5 wa3"], from: ["wa3"] }),
+    step("mira", 7, { op: "runs", id: p(1), to: ["wb7"], from: ["bold"] }),
+  ];
+  expect(/<b>([^<]*)<\/b>/u.exec(pageNow(FILE, bold, beside).text)?.[1]).toBe("wa5 wb7");
 });

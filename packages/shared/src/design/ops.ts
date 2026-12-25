@@ -769,11 +769,21 @@ function wordsBy(
   );
   if (typings.length === 0 || typings.length < all.length) return null;
   const said = page === null ? null : own(page);
+  // A word typed over one word, or typed on, is a change of that word, through every change of it.
+  const roots = new Map<string, string>();
+  for (const { op } of typings) {
+    const [from, to] = [wordsIn(op.from), wordsIn(op.to)];
+    const out = from.filter((word) => !to.includes(word));
+    if (out.length === 1)
+      for (const word of to)
+        if (!from.includes(word)) roots.set(word, roots.get(out[0]!) ?? out[0]!);
+  }
+  const rootOf = (word: string) => roots.get(word) ?? word;
   // A typing's words leave out what they do not name (a thing a typing before never said): an
   // element its `from` names and the line laid so far does not is said by this typing alone.
   const lay = (op: Extract<Op, { op: "runs" }>, on: ReadonlyArray<WordRun>) => {
     const said = new Set(keptIn(on));
-    return layWords(unsaid(op.from, said), op.to, on).runs;
+    return layWords(unsaid(op.from, said), op.to, on, null, rootOf).runs;
   };
   let cur = typings[0]!.op.from;
   for (const each of typings) if (each.live) cur = lay(each.op, cur);

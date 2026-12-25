@@ -249,6 +249,11 @@ export function layWords(
   mine: ReadonlyArray<WordRun>,
   theirs: ReadonlyArray<WordRun>,
   caret: number | null = null,
+  /**
+   * The word a word of theirs is a change of, through every change of it (a word typed over or typed
+   * on); without it, a word theirs typed over the one word mine changed, as one word, is its change.
+   */
+  rootOf?: (word: string) => string,
 ): LaidWords {
   const a = lineOf(before);
   const m = lineOf(mine);
@@ -363,22 +368,35 @@ export function layWords(
           theirOnes.find(({ hunk }) => hunk.x <= i && i < hunk.y)?.hunk;
         const used = new Set<number>();
         // A word theirs put there that is no change of a word that stood (another word typed
-        // where several were taken out) stands too, before mine; one inside an element goes with
-        // it. Where theirs took out one word and mine changed it, all theirs put there is their
-        // change of that word: the later change has it, whole.
+        // where one was taken out) stands too, before mine; one inside an element goes with it.
+        // A change of the one word mine changed does not: the later change has that word, whole.
         const stood = a.keys.slice(x, y).filter(isWord);
-        const mineChanged = (i: number) => mineOnes.some(({ hunk }) => hunk.x <= i && i < hunk.y);
-        for (const { hunk } of theirOnes) {
-          const out = [...a.keys.keys()].filter(
-            (i) => hunk.x <= i && i < hunk.y && isWord(a.keys[i]),
+        const outOf = (ones: ReadonlyArray<One>) =>
+          ones.flatMap(({ hunk }) =>
+            a.keys.flatMap((key, i) => (hunk.x <= i && i < hunk.y && isWord(key) ? [i] : [])),
           );
-          if (out.length === 1 && mineChanged(out[0]!)) continue;
+        const mineOut = outOf(mineOnes);
+        const changed = mineOut.length === 1 ? a.keys[mineOut[0]!]! : null;
+        for (const side of theirOnes) {
+          const { hunk } = side;
+          const out = outOf([side]);
+          const put = t.keys.slice(hunk.u, hunk.v).filter(isWord);
+          const changeOf = (word: Key) =>
+            changed !== null &&
+            (rootOf === undefined
+              ? out.length === 1 && out[0] === mineOut[0] && put.length === 1
+              : rootOf(word) === rootOf(changed));
           let depth = 0;
           for (let j = hunk.u; j < hunk.v; j += 1) {
             const one = t.keys[j]!;
             if (one.startsWith(`${MARK}o`)) depth += 1;
             else if (one.startsWith(`${MARK}c`)) depth -= 1;
-            else if (depth === 0 && isWord(one) && stood.every((word) => !akin(word, one))) {
+            else if (
+              depth === 0 &&
+              isWord(one) &&
+              stood.every((word) => !akin(word, one)) &&
+              !changeOf(one)
+            ) {
               used.add(j);
               emit([one], mineFrom, mineFrom, false);
             }
