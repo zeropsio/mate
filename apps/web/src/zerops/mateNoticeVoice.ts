@@ -110,7 +110,7 @@ export function mateArrivalNotice(input: MateArrivalNoticeInput) {
 export const comingSentenceOf = (input: MateArrivalNoticeInput) =>
   mateArrivalNotice(input).secondary;
 
-import type { MateRecovery } from "@t3tools/client-runtime/data";
+import type { MateRecovery, RecoveryNotice } from "@t3tools/client-runtime/data";
 import { mateUnreachableWords } from "./lastKnownMate.logic";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { mateNoticeDecision } from "@t3tools/client-runtime/data";
@@ -164,6 +164,21 @@ export function settlesQuietly(reachability: Reachability): boolean {
     reachability.kind === "container" ||
     (reachability.kind === "connecting" && reachability.waitingOn === "mate-link")
   );
+}
+
+/** A deletion this tab saw (`mateSeenGoing`), in the words every place that ends with it says. */
+export function deletionNotice(state: "deleting" | "deleted", mateName: string): RecoveryNotice {
+  const [headline, secondary] =
+    state === "deleting"
+      ? [`${mateName} is being deleted.`, "Its conversations go with it."]
+      : [`${mateName}'s project was deleted.`, "This conversation is no longer available."];
+  return {
+    headline,
+    secondary,
+    text: `${headline} ${secondary}`,
+    actions: state === "deleting" ? [] : ["go-to-projects"],
+    tone: "default",
+  };
 }
 
 /** Web copy and pose follow source evidence. */
@@ -225,18 +240,13 @@ export function mateNoticeVoice(
       ),
       severity: "attention",
     };
-  if (input.deletion !== undefined)
+  if (input.deletion !== undefined) {
+    const words = deletionNotice(input.deletion, name);
     return {
-      ...(input.deletion === "deleting"
-        ? say(`${name} is being deleted.`, "Its conversations go with it.")
-        : say(
-            `${name}'s project was deleted.`,
-            "This conversation is no longer available.",
-            "sleep",
-            ["go-to-projects"],
-          )),
+      ...say(words.headline, words.secondary, "sleep", words.actions),
       severity: "info",
     };
+  }
   const { recovery, recoveringRestart } = decision;
   if (recovery !== null)
     return {

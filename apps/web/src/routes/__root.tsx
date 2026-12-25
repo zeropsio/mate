@@ -248,11 +248,13 @@ function SignedInRootRouteView() {
   const projectUnavailable = mateProjectUnavailable(recovery.standing);
   const speakingProjectId =
     openMate.environmentId === null ? undefined : (openMate.projectId ?? undefined);
-  const recoveryPhrase = recoveryNotice(
-    recovery,
-    speakingMateName ?? seenGoing?.name ?? gateInputs.mateName,
-  );
   const speakingName = speakingMateName ?? seenGoing?.name ?? "The Mate";
+  // A deletion seen here outranks what its reads fail with on the way: a refused read of its
+  // services is no trouble of the person's access.
+  const recoveryPhrase =
+    seenGoing === null
+      ? recoveryNotice(recovery, speakingMateName ?? gateInputs.mateName)
+      : seenGoing.notice;
   const lastKnown = useLastKnownMateWords(speakingProjectId, speakingName);
   // Whether the viewer may operate the speaking Mate's project; unread claims nothing.
   const speakingCapabilities = useProjectCapabilities(speakingProjectId);
