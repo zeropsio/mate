@@ -76,6 +76,11 @@ export const DesignSaved = Schema.Union([
     by: Schema.Array(DesignBy),
     /** Absent until HQ's main and the Mate's Drafts have been read. */
     place: Schema.optionalKey(DesignPlace),
+    /**
+     * Files the folder holds that this Mate cannot read (no permission, a broken disk): the
+     * project holds them as it did, and nothing of them is saved from here. Absent: none.
+     */
+    unread: Schema.optionalKey(Schema.Array(DesignFileName)),
   }),
   Schema.TaggedStruct("saving", {}),
   Schema.TaggedStruct("waiting", {
