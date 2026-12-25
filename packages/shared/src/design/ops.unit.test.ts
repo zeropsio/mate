@@ -323,6 +323,49 @@ describe("a page put together of ops on its elements' ids", () => {
     }
   });
 
+  // witness: packages/shared/src/design/ops.ts |       (named.length === 0 ? beforeIn(one, last) : named.some((id) => gone.has(id))); →       beforeIn(one, last);
+  it("DSG-OPS-MADEANEW: A page made again after a drop holds nothing its deleter had of the old page, by the ids the drop carries, and whatever the deleter did not have stays, whatever its counter: a box put into the old page unheard, one put into the new page numbered before the make; a drop from outside without ids takes all before it; breaks: Ana's line comes back in the agent's new page, or Ben's box in the new page goes with the old one", () => {
+    const old = project(page("<h1>Menu</h1>"));
+    const box = (seat: string, clock: number, mark: string): OpStep =>
+      step(seat, clock, {
+        op: "insert",
+        id: `s:${seat}:${String(clock)}:0`,
+        parent: "body",
+        after: null,
+        html: `<div class="rect">${mark}</div>`,
+      });
+    const line = box("ana", 2, "Our menu");
+    const into = step("ana", 3, {
+      op: "insert",
+      id: "s:ana:3:0",
+      parent: "s:ana:2:0",
+      after: null,
+      html: "<b>Bold</b>",
+    });
+    const look = step("ana", 4, {
+      op: "attr",
+      id: "s:ana:3:0",
+      name: "data-x",
+      to: "1",
+      from: null,
+    });
+    const was = page("<h1>Menu</h1>", '<div class="rect">Our menu<b>Bold</b></div>');
+    const drop = (ids?: ReadonlyArray<string>) =>
+      step("juno", 5, { op: "drop", file: FILE, was, ...(ids === undefined ? {} : { ids }) });
+    const unheard = box("ben", 5, "Old");
+    const make = step("juno", 6, { op: "make", file: FILE, text: page("<h1>Back again</h1>") });
+    const behind = box("ben", 6, "New");
+    const after = box("mira", 7, "Later");
+    const marks = (text: string | undefined) =>
+      [...(text ?? "").matchAll(/(?:class="rect"|<h1|<b)>([^<]+)</gu)].map((m) => m[1]);
+    const steps = (cut: OpStep) => [line, into, look, cut, unheard, make, behind, after];
+    const anew = fileNow(FILE, old, steps(drop(["c:p0:0", "s:ana:2:0", "s:ana:3:0"])));
+    expect(marks(anew.file?.text).toSorted()).toEqual(["Back again", "Later", "New", "Old"]);
+    expect(anew.lost).toEqual([]);
+    const blind = fileNow(FILE, old, steps(drop()));
+    expect(marks(blind.file?.text).toSorted()).toEqual(["Back again", "Later", "New"]);
+  });
+
   // witness: packages/shared/src/design/ops.ts |       if (name === "style") { →       if (false) {
   it("DSG-OPS-INLINE: Two writes from one copy that change two properties of one inline style each stand: an inline style is diffed one property at a time; breaks: Ana's move down and Ben's move right of the same box, unseen by each other, keep only one", () => {
     const copy = project(page('<div style="top: 10px; left: 10px">Box</div>'));

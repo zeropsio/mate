@@ -1705,6 +1705,8 @@ interface Placed {
   /** An undo whose things stand for another's later change of them: by that step (`heldOf`). */
   readonly heldBy?: Stamp;
 }
+/** One op of one step, whichever fold placed it. */
+const placeKey = (one: Said) => `${stepKey(one.stamp)}#${String(one.at)}`;
 const beforeIn = (a: Said, b: Said) =>
   later(b.stamp, a.stamp) || (!later(a.stamp, b.stamp) && a.at < b.at);
 /** Where a thing goes: after `after`, right after the one its op named (`named`), past what was placed after the neighbour whose place it takes (`past`). */
@@ -1858,13 +1860,16 @@ function foldPage(
   base: IdText,
   steps: ReadonlyArray<OpStep>,
   options: { readonly gone?: GonePlaces },
+  /** Ops that went with a page before it was made again (`fileNow`, by `placeKey`): never laid on this one. */
+  wentBefore: ReadonlySet<string> | null = null,
 ): {
   readonly text: string;
   readonly ids: IdMap;
   readonly lost: ReadonlyArray<LostOp>;
   readonly gone: GonePlaces;
 } {
-  const placed = placedOf(file, steps);
+  const all = placedOf(file, steps);
+  const placed = wentBefore === null ? all : all.filter((one) => !wentBefore.has(placeKey(one)));
   const doc = docOf(base.text, base.ids);
   const lost: Array<LostOp> = [];
   const shapes = placed.filter((one): one is Placed & { op: Structural } =>
@@ -3472,12 +3477,17 @@ export function fileNow(
   let standing: Placed | "before" | null =
     (project !== null && first?.op.op !== "make") || first?.op.op === "drop" ? "before" : null;
   let dropped: Placed | undefined;
+  // Every drop that took the page, in the order: what a page made again leaves behind.
+  const drops: Array<Placed> = [];
   const lost: Array<LostOp> = [];
   // A page taken back while somebody's later work stands in it stands (`heldOf`).
   for (const one of lives) {
     if (!one.live) continue;
     if (one.op.op === "drop") {
-      if (standing !== null) [standing, dropped] = [null, one];
+      if (standing !== null) {
+        [standing, dropped] = [null, one];
+        drops.push(one);
+      }
     } else if (standing === null) standing = one;
     else
       lost.push({
@@ -3539,7 +3549,13 @@ export function fileNow(
   }
   const kind = designFileKind(file);
   if (kind === "screen" || kind === "part") {
-    const folded = foldPage(file, base, steps, options);
+    const folded = foldPage(
+      file,
+      base,
+      steps,
+      options,
+      from === undefined || drops.length === 0 ? null : wentWith(placed, drops, from),
+    );
     return {
       file: { text: folded.text, ids: folded.ids },
       lost: [...lost, ...folded.lost],
@@ -3581,6 +3597,50 @@ export function fileNow(
   }
   if (entries !== null) text = `${JSON.stringify(jsonOfEntries(entries, away), null, 2)}\n`;
   return { file: { text, ids: base.ids }, lost };
+}
+
+/**
+ * What went with a page before it was made again (SAVES-OPS §3): of the ops before the make, each
+ * on a thing a drop took (in its `ids`, as its deleter had the page) or put into one, and what
+ * such an op put in; the head's and the page's outer parts, which name no element, where they
+ * came before the last drop. A drop without `ids` (a commit from outside) takes every op before
+ * it. Whatever no drop had stays: a thing put into the body unheard, before or after the make.
+ */
+function wentWith(
+  placed: ReadonlyArray<Placed>,
+  drops: ReadonlyArray<Placed>,
+  make: Placed,
+): ReadonlySet<string> {
+  const gone = new Set<Id>();
+  let blind: Placed | undefined;
+  for (const drop of drops)
+    if (drop.op.op === "drop")
+      if (drop.op.ids === undefined) blind = drop;
+      else for (const id of drop.op.ids) gone.add(id);
+  const last = drops.at(-1)!;
+  const went = new Set<string>();
+  for (const one of placed) {
+    if (!beforeIn(one, make)) break;
+    const { op } = one;
+    if (op.op === "make" || op.op === "drop" || op.op === "undo") continue;
+    const named = [
+      "id" in op && typeof op.id === "string" ? op.id : null,
+      "parent" in op && typeof op.parent === "string" ? op.parent : null,
+    ].filter((id): id is Id => id !== null && id !== "body");
+    const goes =
+      (blind !== undefined && beforeIn(one, blind)) ||
+      (named.length === 0 ? beforeIn(one, last) : named.some((id) => gone.has(id)));
+    if (!goes) continue;
+    went.add(placeKey(one));
+    // What it put in or moved went with it: later ops on that go too.
+    if (op.op === "insert")
+      parentsIn(op.html, op).forEach((_, n) => gone.add(n === 0 ? op.id : nextOf(op.id, n)));
+    else if (op.op === "move" || op.op === "restore") {
+      gone.add(op.id);
+      if (op.op === "restore") for (const id of op.ids) gone.add(id);
+    }
+  }
+  return went;
 }
 
 const isLoose = (part: string) => part.startsWith("in:words:");
