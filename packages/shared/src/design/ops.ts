@@ -1978,8 +1978,13 @@ function foldPage(
     const { op } = one;
     if (op.op === "delete" && dissolving(op) && present.get(op.id) !== false) {
       // What stands in it that its own step does not move out goes where it stands, also when
-      // the deletion is taken back: it was never seen in it.
-      const own = new Set(one.step.ops.flatMap((each) => (each.op === "move" ? [each.id] : [])));
+      // the deletion is taken back: it was never seen in it. A move out of its own step that is
+      // lost (into a holder gone) left the thing in it: that goes out with the rest.
+      const own = new Set(
+        one.step.ops.flatMap((each) =>
+          each.op === "move" && !lost.some((gone) => gone.op === each) ? [each.id] : [],
+        ),
+      );
       const at = placeOf.get(op.id);
       if (at !== undefined && fallen(op.id) === null) {
         for (const id of moving)

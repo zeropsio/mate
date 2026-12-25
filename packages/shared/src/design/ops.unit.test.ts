@@ -2692,3 +2692,46 @@ it("DSG-OPS-MAKERUNDONE: Ben draws a box, Ana types in it, Ben takes his drawing
   expect(now.save.get(FILE)!.text).toContain('<p title="x">Come</p>');
   expect(now.save.get(FILE)!.text).not.toContain("k6");
 });
+
+// witness: packages/shared/src/design/ops.ts |           each.op === "move" && !lost.some((gone) => gone.op === each) ? [each.id] : [], →           each.op === "move" ? [each.id] : [],
+it("DSG-OPS-DISSOLVELOSTMOVE: Ana ungroups a header into a box that Ben takes back: her moves out of the header are lost, and what they would have moved stays, going out with the header where it stood; breaks: the heading and the menu are gone with the header, though nobody deleted them", () => {
+  const start = project(
+    page("<header><h1>Hi</h1><nav><a>One</a></nav></header>", "<footer><p>End</p></footer>"),
+  );
+  const [header, h1, nav] = ["c:p0:0", "c:p0:1", "c:p0:2"];
+  const box = "s:mira:2:0";
+  const steps = [
+    step("mira", 2, { op: "insert", id: box, html: "<div></div>", parent: "body", after: null }),
+    step("mira", 3, {
+      op: "move",
+      id: header,
+      from: { parent: "body", after: null },
+      parent: box,
+      after: null,
+    }),
+    step(
+      "juno",
+      4,
+      { op: "move", id: h1, from: { parent: header, after: null }, parent: box, after: null },
+      { op: "move", id: nav, from: { parent: header, after: h1 }, parent: box, after: h1 },
+      {
+        op: "delete",
+        id: header,
+        was: "<header></header>",
+        ids: [header],
+        parent: box,
+        after: null,
+      },
+    ),
+    step(
+      "mira",
+      11,
+      { op: "undo", of: { seat: "mira", clock: 3 } },
+      { op: "undo", of: { seat: "mira", clock: 2 } },
+    ),
+  ];
+  const { text } = pageNow(FILE, start, steps);
+  expect(text).toContain("<h1>Hi</h1>");
+  expect(text).toContain("<nav><a>One</a></nav>");
+  expect(text).not.toContain("<header>");
+});
