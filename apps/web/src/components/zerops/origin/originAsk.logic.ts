@@ -959,3 +959,16 @@ export function originAskGroup(asks: ReadonlyArray<OriginAskOfRequest>): {
         : originOutcome({ url, repo: holderOf(listed) }, listed),
   };
 }
+
+/**
+ * How a person meets the ask. HQ carries out the pick and tells the Mate itself, so one HQ lets
+ * connect a repository answers also from a conversation they only read (`reads`): a member's card
+ * sends them there. Everybody else who only reads it watches.
+ */
+export function originAskSeat(
+  reads: boolean,
+  mayConnect: boolean | undefined,
+): "writes" | "answers" | "watches" {
+  if (!reads) return "writes";
+  return mayConnect === true ? "answers" : "watches";
+}

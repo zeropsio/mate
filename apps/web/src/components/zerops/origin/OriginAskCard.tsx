@@ -52,6 +52,8 @@ export interface OriginAskCardProps {
   readonly member?: boolean;
   /** Whether HQ lets the person bring the code into Mate: not one who only reads the project. */
   readonly keeps?: boolean;
+  /** Its presses are HQ's: an Owner or Admin answers from a conversation they only read. */
+  readonly readerPresses?: boolean;
   /** Tells the engine the pick; `null` once it took it, else why not. */
   readonly onAnswer: (outcome: OriginAskSaid) => Promise<string | null>;
   /** Whether GitHub shows the repository to anyone: a private one is given access on GitHub. */
@@ -77,6 +79,7 @@ export function OriginAskCard({
   github,
   member = false,
   keeps = true,
+  readerPresses = false,
   onAnswer,
   visibility = "unknown",
   reach = "unknown",
@@ -200,6 +203,7 @@ export function OriginAskCard({
                             step?.kind === "used",
                         }
                 }
+                readerPresses={readerPresses}
                 state={state}
               />
             )
@@ -213,6 +217,7 @@ export function OriginAskCard({
             ) : undefined
           }
           kind="origin"
+          readerPresses={readerPresses}
           state={state.kind}
           // Answered, the card folds to one row: the repository, where its code is kept, who and when.
           title={

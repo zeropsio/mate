@@ -19,6 +19,7 @@ import { type OrchestrationThreadActivity, TurnId } from "@t3tools/contracts";
 import { type ReactNode, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
+import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 import {
   type AskState,
   type AskWhere,
@@ -866,6 +867,7 @@ const CHOOSE_STATES = [
   ["member-reads", "A member who only reads the project"],
   ["declined", "Kept in Mate"],
   ["member-kept", "A member: kept in Mate"],
+  ["owner-reads", "An Owner reads a member's conversation"],
   ["closed", "Replaced"],
 ] as const;
 type ChooseState = (typeof CHOOSE_STATES)[number][0];
@@ -891,6 +893,7 @@ const CHOOSE_PRIVATE = new Set<ChooseState>([
   "private-unknown",
   "member-private",
   "member-refused",
+  "owner-reads",
 ]);
 const CHOOSE_MEMBER = new Set<ChooseState>([
   "member",
@@ -908,99 +911,103 @@ function Choose() {
       chips={<States label="Choose" onChange={setState} states={CHOOSE_STATES} value={state} />}
       name="Choose: where the code is kept"
     >
-      <OriginAskCard
-        ask={
-          state === "branch" && BRANCH_REF !== undefined ? { ...ORIGIN, ref: BRANCH_REF } : ORIGIN
-        }
-        github={{
-          apps:
-            state === "private-unreached"
-              ? { kind: "ready", apps: MIRROR_READY.apps, installations: [] }
-              : state === "private-unknown" || state === "keep-refused"
-                ? null
-                : MIRROR_APPS,
-          viewerId: "u-ada",
-          organization: "Acme",
-          repos: [],
-          mountable: true,
-          refusal: undefined,
-          checking: false,
-          installing: { kind: "idle" },
-          unreadable: undefined,
-          projectNameOf: () => undefined,
-          press: { kind: "none" },
-          onMount: async () => null,
-          onCheckAgain: NOTHING,
-          onOpenAutomation: NOTHING,
-          admin: false,
-          onInstall: NOTHING,
-          onMake: NOTHING,
-        }}
-        mateName={MATE}
-        member={CHOOSE_MEMBER.has(state)}
-        keeps={state !== "member-reads"}
-        onAnswer={async () =>
-          state === "keep-refused" ? remoteRefusalWords({ reason: "origin_unreadable" }) : null
-        }
-        settings="app-shop"
-        changeable={state !== "member-kept"}
-        untold={
-          state === "untold"
-            ? { words: "Juno didn't hear that its code is kept on GitHub.", onAgain: NOTHING }
-            : undefined
-        }
-        notBrought={
-          state === "follow-failed"
-            ? originNotBrought([{ repo: "shop", code: "github_unavailable" }], 1)
-            : state === "member-refused"
-              ? originNotBrought([{ repo: "shop", code: "origin_needs_admin" }], 1)
+      <ConversationWatchContext value={state === "owner-reads"}>
+        <OriginAskCard
+          ask={
+            state === "branch" && BRANCH_REF !== undefined ? { ...ORIGIN, ref: BRANCH_REF } : ORIGIN
+          }
+          github={{
+            apps:
+              state === "private-unreached"
+                ? { kind: "ready", apps: MIRROR_READY.apps, installations: [] }
+                : state === "private-unknown" || state === "keep-refused"
+                  ? null
+                  : MIRROR_APPS,
+            viewerId: "u-ada",
+            organization: "Acme",
+            repos: [],
+            mountable: true,
+            refusal: undefined,
+            checking: false,
+            installing: { kind: "idle" },
+            unreadable: undefined,
+            projectNameOf: () => undefined,
+            press: { kind: "none" },
+            onMount: async () => null,
+            onCheckAgain: NOTHING,
+            onOpenAutomation: NOTHING,
+            admin: false,
+            onInstall: NOTHING,
+            onMake: NOTHING,
+          }}
+          mateName={MATE}
+          member={CHOOSE_MEMBER.has(state)}
+          keeps={state !== "member-reads"}
+          readerPresses={state === "owner-reads"}
+          onAnswer={async () =>
+            state === "keep-refused" ? remoteRefusalWords({ reason: "origin_unreadable" }) : null
+          }
+          settings="app-shop"
+          changeable={state !== "member-kept"}
+          untold={
+            state === "untold"
+              ? { words: "Juno didn't hear that its code is kept on GitHub.", onAgain: NOTHING }
               : undefined
-        }
-        visibility={CHOOSE_PRIVATE.has(state) || state === "keep-refused" ? "hidden" : "public"}
-        reach={
-          state === "private"
-            ? "reached"
-            : state === "private-unreached"
-              ? "not-reached"
-              : "unknown"
-        }
-        state={originAskState({
-          state:
-            state === "connected" || state === "declined" || state === "closed"
-              ? state
-              : state === "member-kept"
-                ? "declined"
-                : state === "not-connected"
-                  ? "connected"
-                  : "open",
-          pending: null,
-          bringing: state === "pending" ? { kind: "running", since: PRESSED_AT } : { kind: "none" },
-          outcome:
-            state === "copying" || state === "paused"
-              ? { kind: state }
-              : state === "untold" || state === "connected"
-                ? { kind: "copied" }
-                : state === "refused"
-                  ? { kind: "refused" }
-                  : { kind: "mounting" },
-          url: ORIGIN.url,
-          mateName: MATE,
-          by:
-            state === "connected" ||
-            state === "not-connected" ||
-            state === "declined" ||
-            state === "member-kept"
-              ? "Ada"
-              : null,
-          at:
-            state === "connected" ||
-            state === "not-connected" ||
-            state === "declined" ||
-            state === "member-kept"
-              ? "15:44"
-              : null,
-        })}
-      />
+          }
+          notBrought={
+            state === "follow-failed"
+              ? originNotBrought([{ repo: "shop", code: "github_unavailable" }], 1)
+              : state === "member-refused" || state === "owner-reads"
+                ? originNotBrought([{ repo: "shop", code: "origin_needs_admin" }], 1)
+                : undefined
+          }
+          visibility={CHOOSE_PRIVATE.has(state) || state === "keep-refused" ? "hidden" : "public"}
+          reach={
+            state === "private"
+              ? "reached"
+              : state === "private-unreached"
+                ? "not-reached"
+                : "unknown"
+          }
+          state={originAskState({
+            state:
+              state === "connected" || state === "declined" || state === "closed"
+                ? state
+                : state === "member-kept"
+                  ? "declined"
+                  : state === "not-connected"
+                    ? "connected"
+                    : "open",
+            pending: null,
+            bringing:
+              state === "pending" ? { kind: "running", since: PRESSED_AT } : { kind: "none" },
+            outcome:
+              state === "copying" || state === "paused"
+                ? { kind: state }
+                : state === "untold" || state === "connected"
+                  ? { kind: "copied" }
+                  : state === "refused"
+                    ? { kind: "refused" }
+                    : { kind: "mounting" },
+            url: ORIGIN.url,
+            mateName: MATE,
+            by:
+              state === "connected" ||
+              state === "not-connected" ||
+              state === "declined" ||
+              state === "member-kept"
+                ? "Ada"
+                : null,
+            at:
+              state === "connected" ||
+              state === "not-connected" ||
+              state === "declined" ||
+              state === "member-kept"
+                ? "15:44"
+                : null,
+          })}
+        />
+      </ConversationWatchContext>
     </Specimen>
   );
 }

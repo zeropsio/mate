@@ -6,6 +6,7 @@ import { closeAccountLifetime, openAccountLifetime } from "~/zerops/accountLifet
 import { markOriginTrip, originTripBack, takeOriginTrip } from "../github/githubTripPress";
 import {
   originAskGroup,
+  originAskSeat,
   originAsksFromKey,
   originAsksKey,
   originAskAnswer,
@@ -42,6 +43,20 @@ it("OASK-ONE-HOLDER: Two open asks naming one GitHub address are held by one HQ 
   expect(group.holder(listed)).toBe("web");
   expect(group.outcome(listed)).toEqual({ kind: "copied" });
   expect(group.open).toEqual(["r-1", "r-2"]);
+});
+
+// witness: apps/web/src/components/zerops/origin/originAsk.logic.ts | mayConnect === true ? "answers" : "watches" → "watches"
+it("OASK-SEAT: An Owner or Admin answers the question from another person's conversation, which they only read, since HQ carries the answer out and tells the Mate; anybody else who only reads it, and one HQ has not answered for, watches; breaks: a member's card says an Owner or Admin answers here, and the Owner who opens it finds nothing to press", () => {
+  expect([true, false, undefined].map((may) => originAskSeat(true, may))).toEqual([
+    "answers",
+    "watches",
+    "watches",
+  ]);
+  expect([true, false, undefined].map((may) => originAskSeat(false, may))).toEqual([
+    "writes",
+    "writes",
+    "writes",
+  ]);
 });
 
 const store = new Map<string, string>();

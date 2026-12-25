@@ -42,6 +42,7 @@ import {
   originAskAnswer,
   originAskState,
   originAskGroup,
+  originAskSeat,
   originAsksFromKey,
   originAsksKey,
   keepInMate,
@@ -95,7 +96,7 @@ function AskCard({
   readonly environmentId: EnvironmentId;
   readonly threadRef: ScopedThreadRef;
 }) {
-  const watching = use(ConversationWatchContext);
+  const inConversation = !use(ConversationWatchContext);
   const group = useMemo(() => originAskGroup(asks), [asks]);
   const { ask, open, repos: asked } = group;
   const mate = useKnownMate(environmentId);
@@ -112,6 +113,9 @@ function AskCard({
   const target = useGitTargetOperations(appId ?? "");
   const offer = hqOffer(target.can, HQ_REMOTE_WRITE_VERB);
   const send = target.send;
+  const mountable = mountableOf(offer, send !== undefined);
+  const seat = originAskSeat(!inConversation, mountable);
+  const watching = seat === "watches";
   const structure = useHqStructure();
   const projectNameOf = useCallback(
     (id: string) => structure?.apps.find((app) => app.id === id)?.name,
@@ -124,7 +128,6 @@ function AskCard({
   const [sheetOpen, setSheetOpen] = useState(false);
   const reach = useGithubReach(asking ? githubName(ask.url) : null);
   const reached = originAppReach(reach.reach);
-  const mountable = mountableOf(offer, send !== undefined);
   // Reached, and HQ lets the person connect: the card itself names the repository, its branch and
   // what stops it (archived, used, unsealed, suspended), and connects in one press (D3).
   const github = useGitMirrorApps(
@@ -146,6 +149,8 @@ function AskCard({
     async (outcome: OriginAskSaid): Promise<string | null> => {
       // The sheet's production and HQ's record both answer connected: the engine hears it once.
       if (pendingRef.current === outcome) return null;
+      // A reader has no say in the Mate's conversation: HQ's own word reaches the Mate.
+      if (!inConversation) return null;
       pendingRef.current = outcome;
       setPending(outcome);
       // Every ask the card stands for that is still open hears the one pick.
@@ -161,7 +166,7 @@ function AskCard({
       }
       return null;
     },
-    [answerOriginAsk, environmentId, open, threadRef.threadId],
+    [answerOriginAsk, environmentId, inConversation, open, threadRef.threadId],
   );
   const onAnswer = useCallback(
     async (outcome: OriginAskSaid): Promise<string | null> => {
@@ -222,14 +227,15 @@ function AskCard({
     [tell],
   );
   useEffect(() => {
-    if (watching || due === null || answered.current) return;
+    if (!inConversation || due === null || answered.current) return;
     answered.current = true;
     tellDue(due);
-  }, [due, tellDue, watching]);
+  }, [due, inConversation, tellDue]);
   return (
     <OriginAskCard
       member={!watching && offer.kind === "refused"}
       keeps={target.keeps}
+      readerPresses={seat === "answers"}
       ask={unmounted[0] === undefined ? ask : { ...ask, repo: unmounted[0] }}
       github={
         watching || appId === null
