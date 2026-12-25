@@ -1,10 +1,30 @@
 import { expect, it } from "vite-plus/test";
 
-import { fileSaid, heardOf, wentApart, type FileHeard } from "./fileLine";
+import { fileSaid, heardOf, mateSaid, wentApart, type FileHeard } from "./fileLine";
+
+const ANA = { kind: "person", id: "ana", name: "Ana" } as const;
+const BEN = { kind: "person", id: "ben", name: "Ben" } as const;
+/** What Ana told Ben of his work: deleted, or set otherwise after him. */
+const went = (
+  kind: "gone" | "both",
+  label: string,
+  id?: string,
+  of: "look" | "words" = "look",
+) => ({
+  file: "home.html",
+  of,
+  label,
+  tag: "div",
+  kind,
+  ...(kind === "both" ? { after: true as const } : {}),
+  ...(id === undefined ? {} : { id }),
+  who: [ANA],
+  lost: [BEN],
+});
 
 // witness: apps/web/src/components/zerops/designs/people/fileLine.ts |     ...(canvas === null || canvas.ids.some((id) => gone.has(id)) →     ...(canvas === null
 it("PPL-FILELINE: Who deleted what of mine is said once, in the Mate's words, with the canvas's press where the canvas holds every thing it names to bring back, in whichever order the two came; the canvas alone tells only another happening, a look of mine set otherwise, and a look of a thing the Mate says was deleted is no note of its own; breaks: Ben is offered his move back on a box Ana deleted, beside the line that says she deleted it", () => {
-  const mate = { line: "Ana deleted “r1”, which you changed.", ids: ["c:1:4"] };
+  const mate = [went("gone", "r1", "c:1:4")];
   const back = { ids: ["c:1:4"], backable: true };
   const look = (id: string) => ({
     line: "Ana changed the look of “h2” on Home after you did.",
@@ -19,7 +39,7 @@ it("PPL-FILELINE: Who deleted what of mine is said once, in the Mate's words, wi
     heard({ back }, { mate }),
     // Nothing the canvas can bring back; an older Mate that names no ids.
     heard({ mate }, { back: { ...back, backable: false } }),
-    heard({ mate: { ...mate, ids: [] } }, { back }),
+    heard({ mate: [went("gone", "r1")] }, { back }),
     // The Mate alone; what the canvas saw deleted alone is the Mate's to tell.
     heard({ mate }),
     heard({ back }),
@@ -67,5 +87,25 @@ it("PPL-FILELINESPLIT: Of a file's notes only what went of mine with another's d
   expect([went.map(({ kind }) => kind), rest.map(({ kind }) => kind)]).toEqual([
     ["gone", "both"],
     ["since", "both", "gone"],
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/designs/people/fileLine.ts |   mate: [...(was?.mate ?? []), ...(now.mate ?? [])], →   mate: now.mate ?? was?.mate ?? [],
+it("PPL-WENTJOINED: Whatever the Mate tells of mine in one file within the moment, in several events, is one note that says all of it: Ana's look of h1, her deletion of k43 and her words, each as what happened; breaks: only the last event is said and Ben never hears that Ana deleted his box", () => {
+  const heard = [
+    { mate: [went("both", "h1", "c:1:1")] },
+    { mate: [went("gone", "k43", "c:1:4"), went("gone", "k43", "c:1:4")] },
+    { mate: [went("both", "t320x", "c:1:7", "words")] },
+  ].reduce<FileHeard | null>((was, now) => heardOf(was, now), null)!;
+  const said = mateSaid("home.html", heard.mate, () => "Home", BEN.id, {
+    own: "mira",
+    nameOf: () => null,
+  });
+  expect([fileSaid(heard), said?.line.split("\n").toSorted()]).toEqual([
+    [{ of: "mate", press: false }],
+    [
+      "Ana changed the look of “h1” on Home and the words of Home's text after you did.",
+      "Ana deleted “k43”, which you changed.",
+    ],
   ]);
 });

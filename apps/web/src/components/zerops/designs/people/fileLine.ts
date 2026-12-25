@@ -5,9 +5,18 @@
  * alone only what the Mate does not: a look or words of theirs somebody set otherwise after them,
  * a thing they deleted brought back. Heard in either order within a moment, then said.
  */
+import type { BringBackOffer } from "../designSession";
+import type { DesignSource } from "../source";
+import { clashWords, names, takenWords } from "./clashLines";
+
+type Clash = NonNullable<DesignSource["clashes"]>["list"][number];
+
 export interface FileHeard {
-  /** The Mate's line of what of the person's went, and the things' ids (none from an older Mate). */
-  readonly mate: { readonly line: string; readonly ids: ReadonlyArray<string> } | null;
+  /**
+   * What the Mate told of the person's in the file within the moment (`wentApart`'s `went`), every
+   * event of it, in turn: one note of them all.
+   */
+  readonly mate: ReadonlyArray<Clash>;
   /** The canvas's own line of what was set otherwise, the things it names by id, and its press. */
   readonly canvas: {
     readonly line: string;
@@ -20,7 +29,7 @@ export interface FileHeard {
 
 /** What is heard of a file so far, with what comes now. */
 export const heardOf = (was: FileHeard | null, now: Partial<FileHeard>): FileHeard => ({
-  mate: now.mate ?? was?.mate ?? null,
+  mate: [...(was?.mate ?? []), ...(now.mate ?? [])],
   canvas: now.canvas ?? was?.canvas ?? null,
   back: now.back ?? was?.back ?? null,
 });
@@ -34,19 +43,62 @@ export function fileSaid({ mate, canvas, back }: FileHeard): ReadonlyArray<{
   readonly of: "mate" | "canvas";
   readonly press: boolean;
 }> {
-  const gone = new Set(mate?.ids ?? []);
+  const gone = new Set(mate.flatMap(({ id }) => (id === undefined ? [] : [id])));
   const pressed =
-    mate !== null &&
+    mate.length > 0 &&
     back?.backable === true &&
     gone.size > 0 &&
     [...gone].every((id) => back.ids.includes(id));
   return [
-    ...(mate === null ? [] : [{ of: "mate" as const, press: pressed }]),
+    ...(mate.length === 0 ? [] : [{ of: "mate" as const, press: pressed }]),
     // One press a file: a second would take the first's place.
     ...(canvas === null || canvas.ids.some((id) => gone.has(id))
       ? []
       : [{ of: "canvas" as const, press: canvas.backable && !pressed }]),
   ];
+}
+
+/**
+ * The Mate's note of a file, of all it told within the moment: one line a happening, and the
+ * press's words where the canvas holds what went (`takenWords`); null where it says nothing to
+ * this person.
+ */
+export function mateSaid(
+  file: string,
+  went: ReadonlyArray<Clash>,
+  nameOf: (screen: string) => string,
+  person: string | null,
+  mates: Parameters<typeof clashWords>[4],
+): {
+  readonly line: string;
+  readonly words: Omit<BringBackOffer, "id" | "change" | "line">;
+} | null {
+  const lines = clashWords(went, nameOf, person, [], mates).news;
+  if (lines.length === 0) return null;
+  const { line: _line, ...words } = takenWords(
+    {
+      file,
+      met: went.flatMap(({ file: at, of, label, tag, id, kind }) =>
+        kind === "both"
+          ? [
+              {
+                file: at,
+                of,
+                label,
+                kind,
+                ...(tag === undefined ? {} : { tag }),
+                ...(id === undefined ? {} : { id }),
+              },
+            ]
+          : [],
+      ),
+      deleted: went.flatMap((clash) => (clash.kind === "both" ? [] : [clash.label])),
+      broughtBack: [],
+    },
+    nameOf,
+    names(went.flatMap((clash) => clash.who)),
+  );
+  return { line: lines.join("\n"), words };
 }
 
 /**

@@ -465,7 +465,17 @@ it("PPL-WORKTYPEDBACK: Ben types into a line, nothing saved yet, Ana deletes it:
   const id = held.ids.get(elementOrder(readScreen(mate.text)).indexOf(r1))!;
   expect(
     fileSaid({
-      mate: { line: "Ana deleted “r1”, which you changed.", ids: [id] },
+      mate: [
+        {
+          file: HOME,
+          of: "words",
+          label: "r1",
+          kind: "gone",
+          id,
+          who: [{ kind: "person", id: "ana", name: "Ana" }],
+          lost: [{ kind: "person", id: "ben", name: "Ben" }],
+        },
+      ],
       canvas: null,
       back: { ids: taken!.deleted.map((one) => one.id), backable: taken!.backable },
     }),
