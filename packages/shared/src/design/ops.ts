@@ -19,6 +19,7 @@ import {
   textHtml,
 } from "./edit.ts";
 import { designFileKind } from "./format.ts";
+import { parse, type DefaultTreeAdapterTypes } from "parse5";
 import type { NodeId, ScreenTree, TextRange, WordRun } from "./model.ts";
 import { dedent } from "./parts.ts";
 import { readTokens, setToken } from "./tokens.ts";
@@ -153,7 +154,7 @@ interface Doc {
   readonly read: Read;
   before: string;
   readonly root: El;
-  readonly after: string;
+  after: string;
   width: number;
   readonly unit: string;
   /** Every element that stands in the page and has been made an object, by id. */
@@ -857,6 +858,238 @@ function wordsOn(doc: Doc, el: El, runs: ReadonlyArray<WordRun>): boolean {
   return true;
 }
 
+/** One part of a page outside its body (SAVES-OPS §2 `outer`): its name and its range. */
+interface OuterPart {
+  readonly part: string;
+  readonly from: number;
+  readonly to: number;
+  /** The title and the viewport: the `head` op's, a neighbour for a new part, never one itself. */
+  readonly anchor?: true;
+}
+const OUTERS = new Map<
+  string,
+  { parts: ReadonlyArray<OuterPart>; headStart: number | null; headEnd: number | null }
+>();
+/** A short name of a text that has none of its own: the same text, the same name, on every Mate. */
+const nameOfText = (text: string) => {
+  let hash = 0x811c9dc5;
+  for (let at = 0; at < text.length; at++) hash = Math.imul(hash ^ text.charCodeAt(at), 0x01000193);
+  return (hash >>> 0).toString(16).padStart(8, "0");
+};
+/**
+ * The parts of a page outside its body, in document order: its doctype, the html element's start
+ * tag, and each element or comment of its head but the title and the viewport (the `head` op's),
+ * by what it is; and where the head ends, where a new part goes.
+ */
+function outerParts(text: string): {
+  parts: ReadonlyArray<OuterPart>;
+  headStart: number | null;
+  headEnd: number | null;
+} {
+  return recent(OUTERS, text, () => {
+    // Only what stands outside the page's own root (a page's body, a component's template).
+    const read = readPage(text);
+    const rootStart = read.before.length;
+    const rootEnd = text.length - read.after.length;
+    const outside = (from: number, to: number) => to <= rootStart || from >= rootEnd;
+    const document = parse(text, { sourceCodeLocationInfo: true });
+    const parts: Array<OuterPart> = [];
+    const counts = new Map<string, number>();
+    // A part with something of its own is named by it; others by their kind and their text, so
+    // a part's name never hangs on how many stand before it (another's part put in first).
+    const push = (kind: string, named: boolean, from: number, to: number) => {
+      if (!outside(from, to)) return;
+      // What stands after the root is named so, and goes back after it.
+      const side = from >= rootEnd ? `after:${kind}` : kind;
+      const name = named ? side : `${side}:${nameOfText(text.slice(from, to))}`;
+      const n = counts.get(name) ?? 0;
+      counts.set(name, n + 1);
+      parts.push({ part: n === 0 ? name : `${name}#${String(n)}`, from, to });
+    };
+    let headStart: number | null = null;
+    let headEnd: number | null = null;
+    for (const node of document.childNodes) {
+      const at = node.sourceCodeLocation;
+      if (node.nodeName === "#documentType" && at)
+        push("doctype", true, at.startOffset, at.endOffset);
+      if (node.nodeName !== "html") continue;
+      const html = node as DefaultTreeAdapterTypes.Element;
+      const start = html.sourceCodeLocation?.startTag;
+      if (start) push("html", true, start.startOffset, start.endOffset);
+      const head = html.childNodes.find(
+        (one): one is DefaultTreeAdapterTypes.Element => one.nodeName === "head",
+      );
+      if (head === undefined) continue;
+      const end = head.sourceCodeLocation?.endTag?.startOffset;
+      headEnd = end !== undefined && end <= rootStart ? end : null;
+      const begun = head.sourceCodeLocation?.startTag?.endOffset;
+      headStart = begun !== undefined && begun <= rootStart ? begun : null;
+      for (const one of head.childNodes) {
+        const where = one.sourceCodeLocation;
+        if (!where) continue;
+        if (one.nodeName === "#comment") {
+          push("comment", false, where.startOffset, where.endOffset);
+          continue;
+        }
+        if (!("tagName" in one)) continue;
+        const attr = (name: string) => one.attrs.find((a) => a.name === name)?.value;
+        const tag = one.tagName;
+        if (tag === "title" || (tag === "meta" && attr("name") === "viewport")) {
+          if (outside(where.startOffset, where.endOffset))
+            parts.push({
+              part: tag === "title" ? "title" : "meta:viewport",
+              from: where.startOffset,
+              to: where.endOffset,
+              anchor: true,
+            });
+          continue;
+        }
+        const own =
+          tag === "meta"
+            ? (attr("name") ??
+              attr("property") ??
+              attr("http-equiv") ??
+              (attr("charset") === undefined ? undefined : "charset"))
+            : tag === "link"
+              ? `${attr("rel") ?? ""}:${attr("href") ?? ""}`
+              : tag === "script"
+                ? attr("src")
+                : tag === "base"
+                  ? ""
+                  : undefined;
+        push(
+          own === undefined ? tag : `${tag}:${own}`,
+          own !== undefined,
+          where.startOffset,
+          where.endOffset,
+        );
+      }
+    }
+    // Comments around the root that the reading keeps outside the head.
+    const comments = (nodes: ReadonlyArray<DefaultTreeAdapterTypes.ChildNode>) => {
+      for (const one of nodes) {
+        const where = one.sourceCodeLocation;
+        if (
+          one.nodeName === "#comment" &&
+          where &&
+          !parts.some((p) => p.from === where.startOffset)
+        )
+          push("comment", false, where.startOffset, where.endOffset);
+      }
+    };
+    comments(document.childNodes);
+    return { parts: parts.toSorted((a, b) => a.from - b.from), headStart, headEnd };
+  });
+}
+/** The text of each part of a page outside its body, by its name. */
+const outerTexts = (text: string): ReadonlyMap<string, string> =>
+  new Map(
+    outerParts(text).parts.flatMap(({ part, from, to, anchor }) =>
+      anchor ? [] : [[part, text.slice(from, to)] as const],
+    ),
+  );
+
+/**
+ * One part of the page outside its body written, put in at the head's end where it is not there,
+ * or taken away with its line (null). False where the page has no head to put it in.
+ */
+function writeOuter(
+  doc: Doc,
+  part: string,
+  value: string | null,
+  after: string | null | undefined,
+): boolean {
+  const tail = `${doc.root.open}${doc.root.close}${doc.after}`;
+  const text = `${doc.before}${tail}`;
+  const { parts, headStart, headEnd } = outerParts(text);
+  const found = parts.find((one) => one.part === part);
+  // A new part goes right after the part it was put in after, on a line of its own where that
+  // one stands on its own; first: at the head's start (a component's file: at its start).
+  if (found === undefined && value !== null && after !== undefined) {
+    const prior = after === null ? undefined : parts.find((one) => one.part === after);
+    const at =
+      prior !== undefined
+        ? prior.to
+        : after === null
+          ? part.startsWith("after:")
+            ? doc.before.length + doc.root.open.length + doc.root.close.length
+            : (headStart ??
+              parts.find(
+                (one) => !one.part.startsWith("after:") && !["doctype", "html"].includes(one.part),
+              )?.from ??
+              doc.before.length)
+          : null;
+    if (at !== null) {
+      const lineEnd = text.indexOf("\n", at);
+      const ownLine = lineEnd >= 0 && /^[ \t]*$/u.test(text.slice(at, lineEnd));
+      const indent =
+        prior === undefined
+          ? /^[ \t]*/u.exec(
+              text.slice(
+                text.lastIndexOf("\n", (parts.find((one) => one.from >= at)?.from ?? at) - 1) + 1,
+              ),
+            )![0]
+          : /^[ \t]*/u.exec(text.slice(text.lastIndexOf("\n", prior.from - 1) + 1))![0];
+      const written = ownLine
+        ? `${text.slice(0, lineEnd + 1)}${indent}${value}\n${text.slice(lineEnd + 1)}`
+        : prior === undefined && after === null && headStart === null && !part.startsWith("after:")
+          ? `${text.slice(0, at)}${value}\n${text.slice(at)}`
+          : `${text.slice(0, at)}${value}${text.slice(at)}`;
+      return settle(written);
+    }
+  }
+  if (found === undefined && value !== null && part.startsWith("after:")) {
+    // After the root, before the html element's end where there is one, on a line of its own.
+    const close = doc.after.search(/<\/html\s*>/iu);
+    const at = close < 0 ? doc.after.length : close;
+    const lead = doc.after.slice(0, at);
+    doc.after = `${lead}${lead === "" || lead.endsWith("\n") ? "" : "\n"}${value}\n${doc.after.slice(at)}`;
+    return true;
+  }
+  let written: string;
+  if (found !== undefined) {
+    if (value === null) {
+      const start = text.lastIndexOf("\n", found.from - 1) + 1;
+      const end = text.indexOf("\n", found.to);
+      const own =
+        /^[ \t]*$/u.test(text.slice(start, found.from)) &&
+        end >= 0 &&
+        /^[ \t]*$/u.test(text.slice(found.to, end));
+      written = own
+        ? text.slice(0, start) + text.slice(end + 1)
+        : text.slice(0, found.from) + text.slice(found.to);
+    } else written = text.slice(0, found.from) + value + text.slice(found.to);
+  } else {
+    if (value === null) return true;
+    // No head of its own (a component, a page that leaves it out): right before its root.
+    const end = headEnd ?? doc.before.length;
+    const start = text.lastIndexOf("\n", end - 1) + 1;
+    // On the line before the head's end, at the indentation of the head's last part.
+    if (/^[ \t]*$/u.test(text.slice(start, end))) {
+      const last = parts.findLast((one) => one.to <= end && !one.part.startsWith("html"));
+      const indent =
+        last === undefined
+          ? headEnd === null
+            ? text.slice(start, end)
+            : `${text.slice(start, end)}${doc.unit}`
+          : /^[ \t]*/u.exec(text.slice(text.lastIndexOf("\n", last.from - 1) + 1))![0];
+      written = `${text.slice(0, start)}${indent}${value}\n${text.slice(start)}`;
+    } else written = `${text.slice(0, end)}${value}\n${text.slice(end)}`;
+  }
+  return settle(written);
+  /** The page with one part written: before its root, or after it. */
+  function settle(text: string): boolean {
+    const head = `${doc.before}${doc.root.open}${doc.root.close}`;
+    if (text.startsWith(head)) {
+      doc.after = text.slice(head.length);
+      return true;
+    }
+    if (!text.endsWith(tail)) return false;
+    doc.before = text.slice(0, text.length - tail.length);
+    return true;
+  }
+}
+
 /** A page's title and size written in its head, as the canvas's `head` edit does. */
 function writeHead(doc: Doc, to: Extract<Op, { op: "head" }>["to"]): boolean {
   const tail = `${doc.root.open}${doc.root.close}${doc.after}`;
@@ -1010,6 +1243,8 @@ function keyOf(op: Op): string | null {
       return `${op.id}|class|${op.name}`;
     case "attr":
       return `${op.id}|attr|${op.name}`;
+    case "outer":
+      return `outer|${op.part}`;
     case "text":
     case "runs":
       return `${op.id}|words`;
@@ -1737,6 +1972,8 @@ function foldPage(
     if (op.op === "head") {
       const field = key.slice(5) as keyof typeof op.to;
       done = writeHead(doc, { [field]: (back ? op.from : op.to)[field] });
+    } else if (op.op === "outer") {
+      done = writeOuter(doc, op.part, back ? op.from : op.to, op.after);
     } else if ("id" in op) {
       const el = elOf(doc, op.id);
       if (el === undefined) continue;
@@ -2585,6 +2822,61 @@ export function diffOps(
   const nowIds = new Map<NodeId, Id>([[now.body, "body"]]);
   for (const [a, b] of to) nowIds.set(b, idOf(a));
   let made = 0;
+  // What changed on an element, class by class, attribute by attribute (the body's own too).
+  const changedOn = (id: Id, a: ReadonlyMap<string, string>, b: ReadonlyMap<string, string>) => {
+    const classes = (of: ReadonlyMap<string, string>) =>
+      new Set((of.get("class") ?? "").split(/\s+/u).filter(Boolean));
+    const [ca, cb] = [classes(a), classes(b)];
+    for (const name of cb)
+      if (!ca.has(name)) ops.push({ op: "class", id, name, to: true, from: false });
+    for (const name of ca)
+      if (!cb.has(name)) ops.push({ op: "class", id, name, to: false, from: true });
+    for (const name of new Set([...a.keys(), ...b.keys()])) {
+      if (name === "class") continue;
+      if (name === "style") {
+        // One op per property: two people's left and top on one element both stand.
+        const [was, now] = [
+          readDeclarations(a.get(name) ?? ""),
+          readDeclarations(b.get(name) ?? ""),
+        ];
+        for (const prop of new Set([...was.keys(), ...now.keys()])) {
+          const [x, y] = [was.get(prop) ?? null, now.get(prop) ?? null];
+          if (x !== y) ops.push({ op: "attr", id, name: `style:${prop}`, to: y, from: x });
+        }
+        continue;
+      }
+      const [x, y] = [a.get(name) ?? null, b.get(name) ?? null];
+      if (x !== y) ops.push({ op: "attr", id, name, to: y, from: x });
+    }
+  };
+  changedOn("body", was.nodes.get(was.body)!.attributes, now.nodes.get(now.body)!.attributes);
+  // What stands outside the body, part by part: the html element's tag, the head's elements.
+  {
+    const [a, b] = [outerTexts(page.text), outerTexts(after)];
+    // A part put in says the part right before it on its side of the root (null: first).
+    const order = outerParts(after).parts.map(({ part }) => part);
+    const priorOf = (part: string) => {
+      const side = part.startsWith("after:");
+      const at = order.indexOf(part);
+      const prior = order
+        .slice(0, at)
+        .findLast(
+          (one) => one.startsWith("after:") === side && one !== "html" && one !== "doctype",
+        );
+      return prior ?? null;
+    };
+    for (const part of new Set([...a.keys(), ...b.keys()])) {
+      const [from, to] = [a.get(part) ?? null, b.get(part) ?? null];
+      if (from === to) continue;
+      ops.push({
+        op: "outer",
+        part,
+        to,
+        from,
+        ...(from === null && to !== null ? { after: priorOf(part) } : {}),
+      });
+    }
+  }
   // The page's title and size, as the canvas's `head` edit says them.
   const fields = (["title", "width", "height"] as const).filter(
     (field) => was.head[field] !== now.head[field],
@@ -2752,30 +3044,7 @@ export function diffOps(
     }
     // What changed on it, class by class, attribute by attribute, and its own words.
     const [a, b] = [was.nodes.get(old)!, now.nodes.get(node)!];
-    const classes = (node: typeof a) =>
-      new Set((node.attributes.get("class") ?? "").split(/\s+/u).filter(Boolean));
-    const [ca, cb] = [classes(a), classes(b)];
-    for (const name of cb)
-      if (!ca.has(name)) ops.push({ op: "class", id, name, to: true, from: false });
-    for (const name of ca)
-      if (!cb.has(name)) ops.push({ op: "class", id, name, to: false, from: true });
-    for (const name of new Set([...a.attributes.keys(), ...b.attributes.keys()])) {
-      if (name === "class") continue;
-      if (name === "style") {
-        // One op per property: two people's left and top on one element both stand.
-        const [was, now] = [
-          readDeclarations(a.attributes.get(name) ?? ""),
-          readDeclarations(b.attributes.get(name) ?? ""),
-        ];
-        for (const prop of new Set([...was.keys(), ...now.keys()])) {
-          const [x, y] = [was.get(prop) ?? null, now.get(prop) ?? null];
-          if (x !== y) ops.push({ op: "attr", id, name: `style:${prop}`, to: y, from: x });
-        }
-        continue;
-      }
-      const [x, y] = [a.attributes.get(name) ?? null, b.attributes.get(name) ?? null];
-      if (x !== y) ops.push({ op: "attr", id, name, to: y, from: x });
-    }
+    changedOn(id, a.attributes, b.attributes);
     // Its words, also where they took the place of what it held (deleted by their own ops).
     if (!lines.has(node) && b.children.length === 0 && a.text !== b.text && b.text !== null)
       ops.push({ op: "text", id, to: b.text, from: a.text ?? "" });
@@ -2898,6 +3167,14 @@ export const meaningOf = (text: string) =>
       const sorted = list.split(/\s+/u).filter(Boolean).toSorted().join(" ");
       return sorted === "" ? "" : ` class="${sorted}"`;
     })
+    // A tag's attributes in any order mean the same (a new one is written last).
+    .replace(
+      /<([a-z][\w-]*)((?:\s+[^\s=>/]+(?:="[^"]*")?)+)(\s*\/?)>/giu,
+      (_, tag: string, list: string, end: string) => {
+        const sorted = (list.match(/[^\s=>/]+(?:="[^"]*")?/gu) ?? []).toSorted().join(" ");
+        return `<${tag} ${sorted}${end}>`;
+      },
+    )
     .replace(/\s+/gu, " ")
     .replace(BLOCK_TAG, "$1")
     .trim();

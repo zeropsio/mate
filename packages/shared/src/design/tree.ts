@@ -516,8 +516,8 @@ export function carriedSource(
 
 /**
  * The one `<template>` a file is, when it is nothing else: a component's file (`parts/card.html`).
- * HTML puts a template first in the file into the head; anything drawn beside it makes the file a
- * screen.
+ * HTML puts a template first in the file into the head; what a head holds may stand beside it
+ * (its own style, a font); anything drawn beside it makes the file a screen.
  */
 const soleTemplate = (
   text: string,
@@ -525,13 +525,22 @@ const soleTemplate = (
   body: Element | undefined,
 ): Element | null => {
   const bare = text.replace(/<!--[\s\S]*?-->/gu, "").trim();
-  if (!/^<template[\s>]/iu.test(bare) || !/<\/template\s*>$/iu.test(bare)) return null;
+  // A component's file never writes a page's own frame; beside its template it may hold what a
+  // page's head would (its own style, a font, a script), before or after it.
+  if (/<(?:html|head|body)[\s>]/iu.test(bare) || !/<template[\s>]/iu.test(bare)) return null;
   const head = html?.childNodes.find(
     (node): node is Element => isElement(node) && node.tagName === "head",
   );
   const templates = [...(head?.childNodes ?? []), ...(body?.childNodes ?? [])].filter(
     (node): node is Element => isElement(node) && node.tagName === "template",
   );
+  const beside = (head?.childNodes ?? []).every(
+    (node) =>
+      !isElement(node) ||
+      node.tagName === "template" ||
+      ["style", "link", "script", "meta", "base", "noscript"].includes(node.tagName),
+  );
+  if (!beside) return null;
   const drawn = (body?.childNodes ?? []).some(
     (node) =>
       (isElement(node) && node.tagName !== "template") ||

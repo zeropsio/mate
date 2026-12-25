@@ -271,6 +271,20 @@ export const DesignOp = Schema.Union([
     ...DesignPlaceAt,
   }),
   Schema.Struct({ op: Schema.Literal("head"), to: DesignHead, from: DesignHead }),
+  /**
+   * One part of the page outside the body (SAVES-OPS.md §2): `html` (its start tag), `doctype`,
+   * or an element or comment of the head (not its title or viewport, which `head` says), named by
+   * what it is (`link:<rel>:<href>`, `meta:<name>`, `script:<src>`, else `style#0`); its text,
+   * null where it is not there.
+   */
+  Schema.Struct({
+    op: Schema.Literal("outer"),
+    part: Schema.String,
+    to: Schema.NullOr(Schema.String),
+    from: Schema.NullOr(Schema.String),
+    /** A part put in: the part right before it on its side of the root, null where it is first. */
+    after: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  }),
   Schema.Struct({
     op: Schema.Literal("token"),
     id: DesignId,

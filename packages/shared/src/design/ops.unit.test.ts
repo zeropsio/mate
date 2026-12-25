@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  applyOps,
   designOps,
   diffOps,
   fileNow,
@@ -10,6 +11,7 @@ import {
   undoOf,
   type Op,
   type OpStep,
+  meaningOf,
 } from "./ops.ts";
 
 const FILE = "home.html";
@@ -1940,5 +1942,81 @@ it("DSG-OPS-WAITUNSEENINSIDE: Ana's deletion of a section, or her typing in a li
       theirs: [out],
     });
     expect(now.ready).toEqual([]);
+  }
+});
+
+const framed = (head: string, html = "<html>", body = "<body>", inside = "<h1>Hi</h1>") =>
+  `<!doctype html>\n${html}\n<head>\n<meta charset="utf-8" />\n<title>Home</title>\n${head}\n</head>\n${body}\n  ${inside}\n</body>\n</html>\n`;
+
+// witness: packages/shared/src/design/ops.ts |       if (from === to) continue; →       continue;
+it("DSG-OPS-OUTER: What an agent writes outside the body, a style or font or script in the head or a class on the html element, is said part by part and every Mate writes it; two agents' two fonts both stand; breaks: an agent's new font or dark class is put back without a word", () => {
+  const before = framed(`<style>\n.a { color: red }\n</style>`);
+  const ids = idsOf(before, "p0");
+  for (const after of [
+    framed(`<style>\n.a { color: blue }\n</style>`),
+    framed(
+      `<style>\n.a { color: red }\n</style>\n<link rel="stylesheet" href="https://fonts.example/a.css" />`,
+    ),
+    framed(`<style>\n.a { color: red }\n</style>\n<script src="/x.js"></script>`),
+    framed(`<style>\n.a { color: red }\n</style>`, `<html class="dark">`),
+    framed(""),
+  ]) {
+    const ops = fileOps(FILE, { text: before, ids }, after, { seat: "eva", clock: 3 });
+    expect(ops.unsaid).toBeUndefined();
+    expect(meaningOf(applyOps(FILE, before, ids, ops).text)).toBe(meaningOf(after));
+  }
+  const font = (name: string) =>
+    `<link rel="stylesheet" href="https://fonts.example/${name}.css" />`;
+  const ana = fileOps(
+    FILE,
+    { text: before, ids },
+    framed(`<style>\n.a { color: red }\n</style>\n${font("a")}`),
+    { seat: "ana", clock: 3 },
+  );
+  const ben = fileOps(
+    FILE,
+    { text: before, ids },
+    framed(`<style>\n.a { color: red }\n</style>\n${font("b")}`),
+    { seat: "ben", clock: 3 },
+  );
+  const both = pageNow(FILE, { text: before, ids }, [
+    step("ana", 3, ...ana),
+    step("ben", 3, ...ben),
+  ]).text;
+  expect(both).toContain(font("a"));
+  expect(both).toContain(font("b"));
+});
+
+// witness: packages/shared/src/design/ops.ts |   changedOn("body", was.nodes.get(was.body)!.attributes, now.nodes.get(now.body)!.attributes); →   void changedOn;
+it("DSG-OPS-BODYATTRS: The body's own classes and attributes are said as any element's, on `body`: an agent's background on the body stands beside a person's class on it; breaks: the agent's body class is put back 25 s later without a word", () => {
+  const before = framed("", "<html>", `<body class="bg-page text-ink">`);
+  const ids = idsOf(before, "p0");
+  const after = framed("", "<html>", `<body class="bg-stone-200 text-ink" data-theme="dark">`);
+  const agent = fileOps(FILE, { text: before, ids }, after, { seat: "eva", clock: 3 });
+  expect(agent.unsaid).toBeUndefined();
+  const person = step("ana", 4, {
+    op: "class",
+    id: "body",
+    name: "font-serif",
+    to: true,
+    from: false,
+  });
+  const text = pageNow(FILE, { text: before, ids }, [step("eva", 3, ...agent), person]).text;
+  expect(text).toMatch(/<body class="[^"]*bg-stone-200[^"]*" data-theme="dark">/u);
+  expect(text).toMatch(/<body class="[^"]*font-serif/u);
+});
+
+// witness: packages/shared/src/design/tree.ts |   if (!beside) return null; →   if (beside) return null;
+it("DSG-OPS-COMPONENTBESIDE: A component's file with its own style or a comment beside its template stays a component, and what an agent writes there is said: a prop added, a style put before it; breaks: the fold deletes the button and writes a page's viewport into the component", () => {
+  const part = `<template label="Buy" tone="a | b">\n  <button class="px-4">{label}</button>\n</template>\n`;
+  const ids = idsOf(part, "p0");
+  for (const after of [
+    part.replace(`tone="a | b"`, `tone="a | b" size="s | m"`),
+    `<style>.x{color:red}</style>\n${part}`,
+    `<!-- the buy button -->\n${part}`,
+  ]) {
+    const ops = fileOps("parts/button.html", { text: part, ids }, after, { seat: "eva", clock: 3 });
+    expect(ops.unsaid).toBeUndefined();
+    expect(meaningOf(applyOps("parts/button.html", part, ids, ops).text)).toBe(meaningOf(after));
   }
 });
