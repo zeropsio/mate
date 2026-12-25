@@ -15,7 +15,7 @@ import { designLookOf, designLookWords } from "@t3tools/client-runtime/zerops/de
 import { listWords } from "@t3tools/shared/listWords";
 import { mateMessageAskedLine, workflowActionWords } from "@t3tools/client-runtime/zerops/model";
 
-import type { WorkLogEntry } from "../../session-logic";
+import { taskTimedOut, type WorkLogEntry } from "../../session-logic";
 import { spilledOutputOf, spilledOutputPhrase, type SpilledOutput } from "./spilledOutput";
 import { lookedAt, namedToolCall, toolCallWords } from "./toolCalls";
 import { jobLost, type LiveJobs } from "./liveJobs";
@@ -517,7 +517,7 @@ export function backgroundJobOf(
         : task.taskLost === true
           ? "lost"
           : // Stopped is the engine's word for it, though the kill ended it with an error.
-            task.toolLifecycleStatus === "stopped"
+            task.toolLifecycleStatus === "stopped" || taskTimedOut(task)
             ? "stopped"
             : failed
               ? "failed"
@@ -539,7 +539,8 @@ export function taskSaid(task: WorkLogEntry): string | undefined {
 /**
  * What a task reported, past what its line already says: Claude Code says
  * `Background command "Run the soak test" failed with exit code 3`, whose
- * title and verdict the line has — "Exit code 3" is all it adds.
+ * title and verdict the line has — "Exit code 3" is all it adds. Exit code 124 is `timeout`'s own
+ * (`taskTimedOut`).
  */
 export function taskReportWords(detail: string | undefined, title: string): string | null {
   const whole = (detail ?? "").trim();
@@ -558,6 +559,7 @@ export function taskReportWords(detail: string | undefined, title: string): stri
     return code === undefined || code === "0" ? null : `Exit code ${code}`;
   }
   if (/^(?:was\s+)?(?:stopped|killed)\b/iu.test(rest)) return "Stopped";
+  if (code === "124") return "Time limit reached";
   const said = rest.replace(/^failed\b\s*(?:with\s+)?/iu, "").trim();
   return said.length === 0 ? null : said.charAt(0).toUpperCase() + said.slice(1);
 }

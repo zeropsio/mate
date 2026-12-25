@@ -1,6 +1,46 @@
 import { expect, it } from "vite-plus/test";
 import type { BackgroundJob } from "~/zerops/runSteps/steps";
-import { jobListOf, jobsListStands } from "./backgroundLine.logic";
+import type { WorkLogEntry } from "../../session-logic";
+import {
+  backgroundLineOf,
+  backgroundRowItems,
+  jobListOf,
+  jobsListStands,
+} from "./backgroundLine.logic";
+
+const reported = (said: string): WorkLogEntry => ({
+  id: "task",
+  createdAt: "2026-12-09T10:00:00.000Z",
+  label: "Wait for the preview",
+  toolTitle: "Wait for the preview",
+  detail: `Background command "Wait for the preview" ${said}`,
+  tone: "error",
+  sourceActivityKind: "task.completed",
+});
+
+// witness: apps/web/src/session-logic.ts |   return /^Background command\b.*\bexit code 124\b/su.test(entry.detail ?? entry.label); →   return false;
+it("CS-JOB-TIME-LIMIT: A background job that ran out of the time limit the Mate gave it stopped, in no red; any other failing exit still failed; breaks: a person reads a red failure where the Mate only stopped waiting", () => {
+  const line = (said: string) =>
+    backgroundLineOf(
+      backgroundRowItems({
+        key: "row",
+        entries: [reported(said)],
+        failed: 1,
+        helpers: false,
+        title: null,
+      }),
+      false,
+    );
+  expect(line("failed with exit code 124")).toMatchObject({
+    words: "Background job stopped",
+    detail: "Wait for the preview · Time limit reached",
+    failed: false,
+  });
+  expect(line("failed with exit code 1")).toMatchObject({
+    words: "Background job failed",
+    failed: true,
+  });
+});
 
 const job = (key: string, state: BackgroundJob["state"]): BackgroundJob => ({
   key,

@@ -469,7 +469,16 @@ function workEntryIndicatesToolFailureFromOutput(
   return failed;
 }
 
+/**
+ * A background command that ended with exit code 124: `timeout` stopped it at the limit the Mate gave
+ * it (a watch, a wait), which is an end the Mate chose and no failure.
+ */
+export function taskTimedOut(entry: Pick<WorkLogEntry, "detail" | "label">): boolean {
+  return /^Background command\b.*\bexit code 124\b/su.test(entry.detail ?? entry.label);
+}
+
 function readToolFailureFromOutput(entry: WorkLogEntry, includeCommand: boolean): boolean {
+  if (taskTimedOut(entry)) return false;
   if (entry.tone === "error") {
     return true;
   }
