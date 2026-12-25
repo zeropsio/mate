@@ -1597,24 +1597,29 @@ function cancelledOf(steps: ReadonlyArray<OpStep>): {
             : new Set([...before].filter((one) => keep.has(one))),
       );
     });
-  return { cancelled, takenBy, held: heldOf(steps, taken, cancelled) };
+  return { cancelled, takenBy, held: heldOf(steps, taken, takenBy, cancelled) };
 }
 
 /**
- * A thing taken back by its maker stands while a later step of another seat that stands changes
- * it or puts something in it (SAVES-OPS §3), as a page does (`fileNow`): the taken-back step's
- * puttings in are kept, all of them (one act), and the step that holds them is named. Decided
- * from the newest back, so a holder that is itself held is known first; once the holder is taken
- * back, the things go.
+ * A thing or page taken back by its maker stands while anybody's work made after it stands in it
+ * (SAVES-OPS §3): a step of another seat later than the making, or one of the maker's own seat
+ * later than the undo (he worked on, told it stays); his own steps before the undo are what he
+ * takes back. Work in a thing is a change of it or of anything in it, at any depth, or putting
+ * something in; in a page, any step on it. What that act put in is kept, all of it, and the step
+ * that keeps it is named. Decided from the newest back, so a holder that is itself held is known
+ * first; once no such work stands, the thing goes.
  */
 function heldOf(
   steps: ReadonlyArray<OpStep>,
   taken: Map<string, ReadonlySet<number> | null>,
+  takenBy: ReadonlyMap<string, Stamp>,
   cancelled: (step: Stamp, at: number) => boolean,
 ): ReadonlyMap<string, Stamp> {
   const held = new Map<string, Stamp>();
   const putting = (step: OpStep) =>
-    step.ops.flatMap((op, at) => (op.op === "insert" && cancelled(step, at) ? [at] : []));
+    step.ops.flatMap((op, at) =>
+      (op.op === "insert" || op.op === "make") && cancelled(step, at) ? [at] : [],
+    );
   const taking = steps.filter((step) => taken.has(stepKey(step)) && putting(step).length > 0);
   if (taking.length === 0) return held;
   const keys = new Set(taking.map(stepKey));
@@ -1630,13 +1635,26 @@ function heldOf(
         !later(parentOf.get(op.id)?.stamp ?? NEVER, step)
       )
         parentOf.set(op.id, { parent: op.parent, stamp: step });
-  // The later ops on what a taken-back step made, by that step: on it, or on something in it.
+  // The later work on what a taken-back step made, by that step: on it or in it; for a page made,
+  // any step on the page.
+  const madeFiles = new Map(
+    taking.flatMap((step) => (step.ops.some((op) => op.op === "make") ? [[step.file, step]] : [])),
+  );
   const on = new Map<string, Array<{ readonly step: OpStep; readonly at: number }>>();
+  const add = (key: string, step: OpStep, at: number) => {
+    const list = on.get(key) ?? [];
+    list.push({ step, at });
+    on.set(key, list);
+  };
   for (const step of steps) {
     if (!later(step, oldest)) continue;
     const own = stepKey(step);
+    const page = madeFiles.get(step.file);
     step.ops.forEach((op, at) => {
-      if (op.op === "undo" || op.op === "delete") return;
+      if (op.op === "undo") return;
+      if (page !== undefined && op.op !== "make" && op.op !== "drop" && stepKey(page) !== own)
+        add(stepKey(page), step, at);
+      if (op.op === "delete") return;
       const makers = new Set<string>();
       for (const first of [
         "id" in op && typeof op.id === "string" ? op.id : null,
@@ -1650,22 +1668,18 @@ function heldOf(
           const key = makerOf(id);
           if (key !== null && key !== own && keys.has(key)) makers.add(key);
         }
-      for (const key of makers) {
-        const list = on.get(key) ?? [];
-        list.push({ step, at });
-        on.set(key, list);
-      }
+      for (const key of makers) add(key, step, at);
     });
   }
   for (const step of taking.toSorted((a, b) => (later(a, b) ? -1 : later(b, a) ? 1 : 0))) {
     const key = stepKey(step);
+    const undo = takenBy.get(key) ?? NEVER;
     const by = on
       .get(key)
       ?.find(
         (one) =>
-          one.step.seat !== step.seat &&
           one.step.file === step.file &&
-          later(one.step, step) &&
+          (one.step.seat === step.seat ? later(one.step, undo) : later(one.step, step)) &&
           !cancelled(one.step, one.at),
       );
     if (by === undefined) continue;
@@ -3446,36 +3460,9 @@ export function fileNow(
     (project !== null && first?.op.op !== "make") || first?.op.op === "drop" ? "before" : null;
   let dropped: Placed | undefined;
   const lost: Array<LostOp> = [];
-  // A page taken back by its maker stands while another seat's step later in the order draws in
-  // it and stands; once that is taken back too, the page goes.
-  const drawnIn = (made: Placed) =>
-    placed.find(
-      (one) =>
-        one.live &&
-        !life(one.op) &&
-        one.op.op !== "undo" &&
-        one.stamp.seat !== made.stamp.seat &&
-        later(one.stamp, made.stamp),
-    );
-  /** The undo of a page's make that does not stand for the drawing in it: its maker is told. */
-  const notTakenBack = (made: Placed, drawn: Placed) => {
-    const undo = placed.find(
-      (one) =>
-        one.op.op === "undo" &&
-        made.undoneBy !== undefined &&
-        stepKey(one.stamp) === stepKey(made.undoneBy),
-    );
-    if (undo !== undefined)
-      lost.push({
-        step: undo.step,
-        op: undo.op,
-        by: { seat: drawn.stamp.seat, clock: drawn.stamp.clock },
-      });
-  };
+  // A page taken back while somebody's later work stands in it stands (`heldOf`).
   for (const one of lives) {
-    if (!one.live && !(one.op.op === "make" && drawnIn(one))) continue;
-    const drawn = one.live ? undefined : drawnIn(one);
-    if (drawn !== undefined) notTakenBack(one, drawn);
+    if (!one.live) continue;
     if (one.op.op === "drop") {
       if (standing !== null) [standing, dropped] = [null, one];
     } else if (standing === null) standing = one;
@@ -3488,7 +3475,7 @@ export function fileNow(
           : { by: { seat: standing.stamp.seat, clock: standing.stamp.clock } }),
       });
   }
-  // An undo whose things another's later change keeps: told to its maker, by that change.
+  // An undo whose things somebody's later work keeps: told to its maker once, by that work.
   for (const one of placed)
     if (one.heldBy !== undefined)
       lost.push({

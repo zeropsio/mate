@@ -805,7 +805,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.strictEqual(written.on?.text, second.text);
     assert.deepStrictEqual(written.ops.map(({ op }) => op).toSorted(), ["delete", "insert"]);
   });
-  // witness: packages/shared/src/design/ops.ts |     if (!one.live && !(one.op.op === "make" && drawnIn(one))) continue; →     if (!one.live) continue;
+  // witness: packages/shared/src/design/ops.ts |       if (page !== undefined && op.op !== "make" && op.op !== "drop" && stepKey(page) !== own) →       if (false)
   it("DG-MADESTAYS: An undo of a page's make does not stand while another seat's step that stands, later in the order, draws in that page, and stands again once that step is taken back: the same page at every Mate whether the drawing was heard before or after the undo was taken; breaks: Ana takes back her page copy before her Mate heard Ben draw in it, and the page goes with his box", () => {
     const file = "s297.html";
     const made: OpStep = {
@@ -846,7 +846,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.deepStrictEqual(takes[0], takes[1]);
     assert.deepStrictEqual(takes[0], takes[2]);
   });
-  // witness: packages/shared/src/design/ops.ts |     if (drawn !== undefined) notTakenBack(one, drawn); →     if (drawn !== undefined && one.live) notTakenBack(one, drawn);
+  // witness: packages/shared/src/design/ops.ts |     if (one.heldBy !== undefined) →     if (one.heldBy !== undefined && one.live)
   it("DG-MADESTAYSTOLD: An undo of a page's make that does not stand because another seat drew in the page later is lost to its maker, by that drawing, and told as not taken back; once the drawing is taken back the undo stands and nothing is told; breaks: Ben takes back his new page before his Mate hears Ana change it, the page simply comes back and nobody ever tells him", () => {
     const file = "s385.html";
     const made: OpStep = {
@@ -967,5 +967,102 @@ describe("a design's steps and saves, as ops on element ids", () => {
       ],
     };
     assert.notInclude(fileNow(file, project, [drew, words, deleted]).file?.text ?? "", "Fig");
+  });
+  // witness: packages/shared/src/design/ops.ts |           (one.step.seat === step.seat ? later(one.step, undo) : later(one.step, step)) && →           (one.step.seat === step.seat ? false : later(one.step, step)) &&
+  it("DG-OWNWORKSTAYS: A page or a box its maker took back, kept by another's later change, stays with the maker's own work made after his undo when that change is taken back; his steps from before the undo do not keep it; breaks: Ben, told his copy of Home stays, works on in it, Ana takes her words back and the page goes with his work", () => {
+    const file = "s39.html";
+    const made: OpStep = {
+      seat: "mira.ben",
+      clock: 30,
+      file,
+      ops: [{ op: "make", file, text: page("a") }],
+    };
+    const before: OpStep = {
+      seat: "mira.ben",
+      clock: 31,
+      file,
+      ops: [{ op: "attr", id: "s:mira.ben:30:1", name: "data-b", to: "0", from: null }],
+    };
+    const undo: OpStep = {
+      seat: "mira.ben",
+      clock: 32,
+      file,
+      ops: [{ op: "undo", of: { seat: "mira.ben", clock: 30 } }],
+    };
+    const ana: OpStep = {
+      seat: "juno.ana",
+      clock: 33,
+      file,
+      ops: [{ op: "text", id: "s:mira.ben:30:0", to: "Ana's", from: "Guestbook" }],
+    };
+    const work: OpStep = {
+      seat: "mira.ben",
+      clock: 35,
+      file,
+      ops: [{ op: "attr", id: "s:mira.ben:30:1", name: "data-k", to: "80", from: null }],
+    };
+    const back: OpStep = {
+      seat: "juno.ana",
+      clock: 36,
+      file,
+      ops: [{ op: "undo", of: { seat: "juno.ana", clock: 33 } }],
+    };
+    for (const steps of [
+      [made, before, undo, ana, work, back],
+      [back, work, ana, undo, before, made],
+      [made, ana, back, before, work, undo],
+    ]) {
+      const now = fileNow(file, null, steps).file;
+      assert.include(
+        now?.text ?? "",
+        'data-k="80"',
+        JSON.stringify(steps.map(({ clock }) => clock)),
+      );
+      assert.notInclude(now?.text ?? "", "Ana's");
+    }
+    // Without his later work, Ana's undo lets his undo stand: the page goes.
+    assert.isNull(fileNow(file, null, [made, before, undo, ana, back]).file);
+    // A box the same way.
+    const box = "s:mira.ben:40:0";
+    const drew: OpStep = {
+      seat: "mira.ben",
+      clock: 40,
+      file: HOME,
+      ops: [{ op: "insert", id: box, parent: "body", after: null, html: "<p>Fig</p>" }],
+    };
+    const take: OpStep = {
+      seat: "mira.ben",
+      clock: 41,
+      file: HOME,
+      ops: [{ op: "undo", of: { seat: "mira.ben", clock: 40 } }],
+    };
+    const words: OpStep = {
+      seat: "juno.ana",
+      clock: 42,
+      file: HOME,
+      ops: [{ op: "text", id: box, to: "Figs", from: "Fig" }],
+    };
+    const his: OpStep = {
+      seat: "mira.ben",
+      clock: 43,
+      file: HOME,
+      ops: [{ op: "attr", id: box, name: "data-k", to: "80", from: null }],
+    };
+    const unsaid: OpStep = {
+      seat: "juno.ana",
+      clock: 44,
+      file: HOME,
+      ops: [{ op: "undo", of: { seat: "juno.ana", clock: 42 } }],
+    };
+    const start = { text: page(), ids: idsOf(page(), K1) };
+    for (const steps of [
+      [drew, take, words, his, unsaid],
+      [unsaid, his, words, take, drew],
+    ]) {
+      const now = fileNow(HOME, start, steps).file?.text ?? "";
+      assert.include(now, 'data-k="80"');
+      assert.notInclude(now, "Figs");
+    }
+    assert.notInclude(fileNow(HOME, start, [drew, take, words, unsaid]).file?.text ?? "", "Fig");
   });
 });
