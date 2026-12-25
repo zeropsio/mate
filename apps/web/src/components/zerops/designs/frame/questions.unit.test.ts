@@ -2,12 +2,11 @@ import { expect, it } from "vite-plus/test";
 
 import { frameQuestions } from "./questions";
 
-/** What a question has come to by now: its answer, or still open. */
-const by = <T>(asked: Promise<T>) =>
-  Promise.race([asked, new Promise<"open">((done) => setTimeout(() => done("open"), 0))]);
+/** What a question has come to by now: its answer where it has ended, else still open. */
+const by = <T>(asked: Promise<T>) => Promise.race([asked, Promise.resolve("open" as const)]);
 
 // witness: apps/web/src/components/zerops/designs/frame/questions.ts |         if (gone) { →         if (false) {
-it("CNV-FRAMEENDS: Every question to a page's frame ends: the frame's answer where it answers, and where the frame goes before it does, or the question comes after it went (an export asking a page the canvas let go a moment after waking it), its fallback at once; breaks: the export's press stays busy for ever on a page whose frame went", async () => {
+it("FRM-ENDS: Every question to a page's frame ends: the frame's answer where it answers, and where the frame goes before it does, or the question comes after it went (an export asking a page the canvas let go a moment after waking it), its fallback at once; breaks: the export's press stays busy for ever on a page whose frame went", async () => {
   const questions = frameQuestions();
   const sent: number[] = [];
   // Answered by the frame.
