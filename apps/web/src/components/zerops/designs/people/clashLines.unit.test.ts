@@ -67,14 +67,14 @@ it("PPL-CLASHWORDS: What happened to my change is said in one sentence by its ki
     // Her own other tab at this same Mate: one person, and her own taking away is no loss.
     ...told(clash("gone", "Card", [{ ...ANA, mate: "juno" }])),
   ]).toEqual([
-    "Ben deleted 2 things you changed.",
-    "Ben took back 2 things you changed.",
-    "Ben removed 3 things you changed.",
+    "Ben deleted “Card” and “Hero”, which you changed.",
+    "Ben took back “Card” and “Hero”, which you changed.",
+    "Ben removed “Card”, “Hero” and “Logo”, which you changed.",
     "You deleted “Card” with Hearth, which you had changed here.",
     "You took back “Card” with Hearth, which you had changed here.",
-    "You deleted 2 things with Hearth, which you had changed here.",
-    "You took back 2 things with Hearth, which you had changed here.",
-    "You removed 2 things with Hearth, which you had changed here.",
+    "You deleted “Card” and “Hero” with Hearth, which you had changed here.",
+    "You took back “Card” and “Hero” with Hearth, which you had changed here.",
+    "You removed “Card” and “Hero” with Hearth, which you had changed here.",
     "Someone deleted “Card”, which you changed.",
     "Not taken back: “Card” was changed after that.",
     "You took back “Card” elsewhere, which you had changed here.",
@@ -114,11 +114,16 @@ it("PPL-NOTTAKENBACK: An undo the canvas cannot make says only what the canvas k
 });
 
 // witness: apps/web/src/components/zerops/designs/people/clashLines.ts | const things = thingsOf(here).length; → const things = here.length;
-it("PPL-CLASHCOUNT: A thing whose two changes of mine both went is one thing in the note, and a number comes only from two different things on; breaks: one box I drew and recoloured is said as two things", () => {
+it('PPL-CLASHCOUNT: A thing whose two changes of mine both went is one thing in the note; things are named each, up to three, and only past three counted; breaks: one box I drew and recoloured is said as two things, or Ana reads "Fern deleted 2 things" and never which', () => {
   const fill = { ...clash("gone", "Card"), of: "look" as const };
   const made = { ...clash("gone", "Card"), of: "all" as const };
   expect(told(made, fill)).toEqual(["Ben deleted “Card”, which you changed."]);
-  expect(told(made, fill, clash("gone", "Hero"))).toEqual(["Ben deleted 2 things you changed."]);
+  expect(told(made, fill, clash("gone", "Hero"), clash("gone", "Logo"))).toEqual([
+    "Ben deleted “Card”, “Hero” and “Logo”, which you changed.",
+  ]);
+  expect(told(made, clash("gone", "Hero"), clash("gone", "Logo"), clash("gone", "Menu"))).toEqual([
+    "Ben deleted 4 things you changed.",
+  ]);
 });
 
 // witness: apps/web/src/components/zerops/designs/people/clashLines.ts | if (broughtBack.length > 0) { → if (false) {

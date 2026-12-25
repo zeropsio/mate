@@ -318,17 +318,15 @@ export function clashWords(
     const here = away.filter((clash) => clash.file === file);
     const kinds = new Set(here.map((clash) => clash.kind));
     const did = kinds.size > 1 ? "removed" : kinds.has("gone") ? "deleted" : "took back";
+    // Each thing by its name, as far as a sentence holds names; past that, how many.
+    const labels = [...new Set(thingsOf(here).map(({ label }) => named(label, nameOf(file))))];
     const things = thingsOf(here).length;
-    const thing = oneOrMany(
-      things,
-      named(here[0]!.label, nameOf(file)),
-      countWords(things, "thing"),
-    );
+    const thing = things > NAMED ? countWords(things, "thing") : listWords(labels);
     const by = here.flatMap((clash) => clash.who);
     const me = by.find(self);
     if (me === undefined) {
       news.push(
-        `${names(by)} ${did} ${thing}${oneOrMany(things, ", which you changed.", " you changed.")}`,
+        `${names(by)} ${did} ${thing}${things > NAMED ? " you changed." : ", which you changed."}`,
       );
       continue;
     }
