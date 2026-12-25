@@ -361,15 +361,22 @@ export interface CameStep {
 }
 
 /** The last step on each thing of a design: by file, element id and what of it (`aspectOf`). */
-export type LastSteps = Map<string, Map<string, Map<string, LastStep>>>;
+export type LastSteps = Map<string, Map<string, Map<string, Array<LastStep>>>>;
 
-/** The last step on a thing, and the one it came over (`under`), which an undo of it gives back. */
+/**
+ * A recent step on a thing. A thing keeps its steps of the last `AFTER_MS`, oldest first: the
+ * last is the one told, and an undo of it leaves the one before it last again.
+ */
 interface LastStep {
   readonly mine: Mine;
   readonly op: Op;
   readonly at: number;
-  readonly under?: LastStep;
 }
+
+/** Takes off the front of a thing's steps what is older than its while, at `now`. */
+const keepRecent = (steps: Array<LastStep>, now: number) => {
+  while (steps.length > 0 && now - steps[0]!.at > AFTER_MS) steps.shift();
+};
 
 /** What of an element an op sets: a property, its words, its place, its making; null for none. */
 const aspectOf = (op: Op): string | null => {
@@ -414,7 +421,7 @@ export const changedAfter = (
     one.step.clock - other.step.clock || one.step.seat.localeCompare(other.step.seat);
   for (const one of came.toSorted(order)) {
     const { step, by: who, at } = one;
-    const things = last.get(step.file) ?? new Map();
+    const things = last.get(step.file) ?? new Map<string, Map<string, Array<LastStep>>>();
     last.set(step.file, things);
     const mine: Mine = { step, ...(who === undefined ? {} : { by: who }) };
     /** Her step on it, told to her where this one is another person's, later and soon after. */
@@ -453,39 +460,42 @@ export const changedAfter = (
         last.delete(step.file);
         continue;
       }
-      // A step taken back leaves the one it came over the last on it again: her own earlier
-      // words stand hers when she takes back her later typing.
+      // A step taken back leaves the one before it the last on it again: her own earlier words
+      // stand hers when she takes back her later typing.
       if (op.op === "undo") {
         for (const on of things.values())
-          for (const [aspect, was] of on)
-            if (was.mine.step.seat === op.of.seat && was.mine.step.clock === op.of.clock) {
-              if (was.under === undefined) on.delete(aspect);
-              else on.set(aspect, was.under);
-            }
+          for (const [aspect, steps] of on) {
+            const at = steps.findIndex(
+              (was) => was.mine.step.seat === op.of.seat && was.mine.step.clock === op.of.clock,
+            );
+            if (at >= 0) steps.splice(at, 1);
+            keepRecent(steps, one.at);
+            if (steps.length === 0) on.delete(aspect);
+          }
         continue;
       }
       if (op.op === "delete") {
         for (const id of [op.id, ...op.ids]) {
-          for (const was of things.get(id)?.values() ?? []) tell(was, "gone", id);
+          for (const steps of things.get(id)?.values() ?? []) {
+            keepRecent(steps, at);
+            const was = steps.at(-1);
+            if (was !== undefined) tell(was, "gone", id);
+          }
           things.delete(id);
         }
         continue;
       }
       const aspect = aspectOf(op);
       if (aspect === null || !("id" in op)) continue;
-      const on = things.get(op.id) ?? new Map();
+      const on = things.get(op.id) ?? new Map<string, Array<LastStep>>();
       things.set(op.id, on);
-      const was = on.get(aspect);
+      const steps = on.get(aspect) ?? [];
+      on.set(aspect, steps);
+      keepRecent(steps, at);
+      const was = steps.at(-1);
       if (was !== undefined && aspect !== "made") tell(was, "both", op.id);
       // A step that comes late but stands earlier in the order is not the last on it.
-      if (was === undefined || step.clock > was.mine.step.clock)
-        on.set(aspect, {
-          mine,
-          op,
-          at,
-          // What it came over, while it is recent: what an undo of it gives back.
-          ...(was !== undefined && at - was.at <= AFTER_MS ? { under: was } : {}),
-        });
+      if (was === undefined || step.clock > was.mine.step.clock) steps.push({ mine, op, at });
     }
   }
   return [...told.values()];
