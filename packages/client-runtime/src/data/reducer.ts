@@ -526,7 +526,9 @@ function commitBaseline(
   const staged = answered?.staged ?? [];
   const knownAtBegin = answered?.knownAtBegin ?? new Set<string>();
   let next = reduceRows(state, { ...input, method: "baseline" }, changed, directives);
-  const coverage = input.partial === true ? "partial" : "complete";
+  // A plain read after the search's whole answer only adds to it.
+  const searched = input.unsearched === true && membership.coverage === "complete";
+  const coverage = input.partial === true && !searched ? "partial" : "complete";
   if (answered !== null) changed.add(`members:${scope}`);
   if (membership.coverage !== coverage) {
     changed.add(`coverage:${scope}`);

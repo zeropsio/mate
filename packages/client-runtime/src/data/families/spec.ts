@@ -73,7 +73,7 @@ interface ZeropsFamilySource<Value> {
   /**
    * A plain `GET` of the scope's members, read as the link starts, because the search behind
    * `membership` may answer late. Its answer is the scope's first baseline until the registration's
-   * replaces it. `items` keeps only what the search would list to `viewer`; `undefined` for an
+   * replaces it; after that one it only adds what the search does not list yet. `items` keeps only what the search would list to `viewer`; `undefined` for an
    * answer it cannot judge.
    */
   readonly firstRead?: {

@@ -48,6 +48,7 @@ export { hqMateOverview, hqIndexWord, type HqIndexWord } from "./projections/hqM
 export {
   projectList,
   projectOffers,
+  projectPageAhead,
   projectRelease,
   releaseFailures,
   mergedGate,

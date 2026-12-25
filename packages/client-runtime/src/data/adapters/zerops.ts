@@ -130,7 +130,7 @@ export interface ZeropsWire {
   ) => Effect.Effect<{ readonly status: number; readonly body: unknown }, StreamFault>;
 }
 
-/** A plain first read ends here, unanswered: its scope's registration waits for it to end. */
+/** A plain first read ends here, unanswered: its scope, asked again, may then make another. */
 const PLAIN_READ_LIMIT_MS = 10_000;
 /** How often a plain first read whose connection dropped is asked again, and after how long. */
 const PLAIN_READ_RETRIES = 2;
@@ -645,9 +645,10 @@ export function zeropsNavigationLink(options: {
 
   /**
    * The plain first read of a navigation scope whose family declares one
-   * (`ZeropsFamilySource.firstRead`). Its answer commits under the generation the scope has before
-   * its registration, which waits for this read and whose answer replaces it as a fresh baseline
-   * would. It never makes a scope live, and a failure says nothing. `null` if the scope was read before, or if the viewer, who
+   * (`ZeropsFamilySource.firstRead`), beside its registration: whichever answers first is drawn.
+   * Before the registration's answer it is the scope's first baseline; after it, it only adds what
+   * the search, which trails Zerops, does not list yet. It never makes a scope live, and a failure
+   * says nothing. `null` if the scope was read before, or if the viewer, who
    * decides which rows are theirs, is not known.
    */
   const readPlainFirst = (scope: ScopeKey): Effect.Effect<void> | null => {
@@ -655,7 +656,7 @@ export function zeropsNavigationLink(options: {
     const { family, zerops } = scopeSpec(scope);
     const first = zerops?.firstRead;
     const viewer = activeViewer();
-    const { phase, generation } = streamOf(store.state(), scope);
+    const { phase } = streamOf(store.state(), scope);
     if (
       read === undefined ||
       first === undefined ||
@@ -673,12 +674,13 @@ export function zeropsNavigationLink(options: {
       }),
       Effect.map((answer) => {
         const list = answer.status === 200 ? first.items(answer.body, viewer) : undefined;
-        if (list === undefined) return;
+        const now = streamOf(store.state(), scope);
+        if (list === undefined || now.phase === "refused") return;
         const rows = rowsOf(family, list.items);
         store.dispatch({
           kind: "baseline-commit",
           scope,
-          generation,
+          generation: now.generation,
           via: "zerops-read",
           members: membersOf(list.items),
           rows,
@@ -1956,10 +1958,9 @@ export function zeropsNavigationLink(options: {
        */
       const observeNavigation = (scope: ScopeKey): Effect.Effect<never> =>
         Effect.gen(function* () {
-          // Its plain first read, still under way, is waited for: its answer stands sooner than the
-          // registration's, and cut, it would be asked for nothing.
-          const first = firstReads.get(scope);
-          if (first !== undefined) yield* Fiber.await(first);
+          // Its plain first read, still under way, is neither waited for nor cut: of a large
+          // organization it takes longer than the login and the registration together.
+          let plain = firstReads.get(scope);
           while (true) {
             yield* register(scope).pipe(
               Effect.catch((fault) =>
@@ -1977,8 +1978,10 @@ export function zeropsNavigationLink(options: {
             if (phase === "live" || phase === "refused")
               yield* Deferred.succeed(navigationReady.get(scope)!, undefined);
             yield* untilAsked(scope);
-            // A list never read is read by its plain path again before its search is.
-            yield* readPlainFirst(scope) ?? Effect.void;
+            // A list never read is read by its plain path again beside its search.
+            if (plain !== undefined && plain.pollUnsafe() === undefined) continue;
+            const again = readPlainFirst(scope);
+            if (again !== null) plain = yield* Effect.forkIn(again, attemptScope);
           }
         });
       const observeForever = Effect.forever(

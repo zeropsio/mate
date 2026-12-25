@@ -1,5 +1,10 @@
 import { unreadEnvironmentsWords } from "@t3tools/client-runtime/zerops/hq";
-import { accessAsksOf, appEnvironments, hqNavigation } from "@t3tools/client-runtime/data";
+import {
+  accessAsksOf,
+  appEnvironments,
+  hqNavigation,
+  projectPageAhead,
+} from "@t3tools/client-runtime/data";
 import { useAtomValue } from "@effect/atom-react";
 import {
   applicationEnvironments,
@@ -100,6 +105,9 @@ export function ProjectPageContent({
    */
   readonly connectReturned?: { readonly repo?: string | undefined } | null;
 }) {
+  const orgId = useAccountOrgId();
+  // Asked here, before the page's parts are drawn: they show its people and its cost from them.
+  useProjection(projectPageAhead, orgId === null ? null : { orgId, appId: groupId }, NONE_PLACED);
   const groupName = useProjectName(groupId);
   const [mirroring, setMirroring] = useState(connectReturned !== null);
   // The New Mate dialog over this page, as from every "Add a Mate" (`ZeropsNewMateHost`).
@@ -143,6 +151,7 @@ export function ProjectPageContent({
 }
 
 const NO_SEARCH = {};
+const NONE_PLACED = Atom.make<ReadonlyArray<string>>([]);
 const NO_ASKS: ReturnType<typeof accessAsksOf> = [];
 
 /** The page once the overview's flow holds the project: its own reads, then its body. */

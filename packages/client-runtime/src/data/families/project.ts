@@ -10,7 +10,8 @@
  * an update frame's list: a push that names it, empty or not, is the project's whole override
  * list. A listing's empty list is unsaid, so a listing or the roster read again never takes the
  * grants an own read brought, nor the viewer's own grant a listing named. The organization's plain
- * list does name everybody's: they are kept beside (`plainGrants`), to draw until the own row is read.
+ * list does name everybody's, and so does a row read ahead of the roster (`ROUTE_PROJECT`): they are
+ * kept beside (`plainGrants`), to draw until the own row is read.
  *
  * @module data/families/project
  */
@@ -224,15 +225,24 @@ export const projectFamily: FamilySpec<"project"> = {
       },
     },
     {
-      // The route's project, read ahead of the roster (`DetailListing.ahead`): what its Mate's
-      // target needs — its status and organization — while the platform's socket logs in.
+      // A project the address names, read ahead of the roster (`DetailListing.ahead`), while the
+      // platform's socket logs in: the route's, whose Mate's target needs its status and
+      // organization, and those of a project's own page, whose people are drawn from their grants.
+      // Read before its changes are followed, it says those as the plain list does.
       suffix: ROUTE_PROJECT,
       leaving: "absent-unverified",
       ahead: true,
       zerops: {
         path: ({ ownerId }) => `/project/${encodeURIComponent(ownerId ?? "")}`,
         items: (answer) =>
-          typeof answer === "object" && answer !== null && "id" in answer ? [answer] : undefined,
+          typeof answer === "object" && answer !== null && "id" in answer
+            ? [
+                Option.match(decodePlainGrants(answer), {
+                  onNone: () => answer,
+                  onSome: ({ userRoles }) => ({ ...answer, plainGrants: userRoles }),
+                }),
+              ]
+            : undefined,
       },
     },
   ],

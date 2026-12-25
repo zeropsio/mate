@@ -23,6 +23,7 @@ import { projectPlacesOf } from "./places.ts";
 import { repositoriesOfOrganization } from "./organizationRepositories.ts";
 import { listOfProjects, type ProjectListRead } from "./projectList.ts";
 import { offersOfProject, type ProjectOffersRead } from "./projectOffers.ts";
+import { readAheadOfProject } from "./projectPageAhead.ts";
 import { newProjectOfOrganization, type NewProjectRead } from "./newProject.ts";
 import { setupOfProject } from "./projectSetup.ts";
 import { productionOfProject } from "./projectProduction.ts";
@@ -98,6 +99,9 @@ export const organizationRepositories: Projection<string, OrganizationRepositori
   repositoriesOfOrganization;
 /** What the reader may do on this application's page (`project.offers`). */
 export const projectOffers: Projection<HqAppKey, ProjectOffersRead> = offersOfProject;
+
+/** The application's projects, with what its own page draws of them from Zerops held (`project.page`). */
+export const projectPageAhead: Projection<HqAppKey, ReadonlyArray<string>> = readAheadOfProject;
 
 /** May the reader make a project in the organization, by its id (`project.create`). */
 export const newProject: Projection<string, NewProjectRead> = newProjectOfOrganization;

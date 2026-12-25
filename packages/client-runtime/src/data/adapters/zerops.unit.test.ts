@@ -1179,9 +1179,9 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/zerops.ts | if (first !== undefined) yield* Fiber.await(first); → if (first !== undefined) yield* Fiber.interrupt(first);
+// witness: packages/client-runtime/src/data/adapters/zerops.ts | let plain = firstReads.get(scope); → let plain = firstReads.get(scope); if (plain !== undefined) yield* Fiber.await(plain);
 it.effect(
-  "AD-FIRST-READ: The plain project list under way while the receiver opens is answered, never cut, and the projects' registration asks only after it; breaks: a slow list is stopped and asked for again beside a receiver that opened late",
+  "AD-FIRST-READ: The projects stand from whichever answers first, the plain list or the registration beside it, and the plain list still under way is never cut: it adds what the search does not list yet; breaks: a large organization's projects, their people and services wait for its slow list though the search answered long before",
   () =>
     Effect.gen(function* () {
       const store = makeAccountStore(AtomRegistry.make());
@@ -1191,7 +1191,7 @@ it.effect(
       const shop = { id: "p1", name: "Shop", clientId: ORG, status: "ACTIVE", userRoles: [] };
       const listed = platform(
         (path) => ({ items: path === PROJECT_SEARCH ? [{ ...shop, _version: 1 }] : [] }),
-        () => ({ status: 200, body: { total: 1, list: [shop] } }),
+        () => ({ status: 200, body: { total: 3, list: [shop, { ...shop, id: "p2" }] } }),
       );
       const fixture = fixtureWire(
         (request) =>
@@ -1220,12 +1220,16 @@ it.effect(
       yield* TestClock.adjust(1_000);
       yield* Deferred.succeed(login, undefined);
       yield* settle;
-      expect(searched()).toBe(0);
+      const roster = () => store.state().memberships.get(projectsScope(ORG));
+      expect(streamOf(store.state(), projectsScope(ORG)).phase).toBe("live");
+      expect([...(roster()?.members.keys() ?? [])]).toEqual(["p1"]);
       yield* Deferred.succeed(first, undefined);
       yield* settle;
       expect(cut).toBe(0);
       expect(searched()).toBe(2);
-      expect(streamOf(store.state(), projectsScope(ORG)).phase).toBe("live");
+      expect(roster()?.coverage).toBe("complete");
+      expect([...(roster()?.members.keys() ?? [])]).toEqual(["p1", "p2"]);
+      expect([...(roster()?.unsearched ?? [])]).toEqual(["p2"]);
       yield* Fiber.interrupt(fiber);
     }),
 );
@@ -1518,18 +1522,22 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/zerops.ts | Effect.timeout(PLAIN_READ_LIMIT_MS), → Effect.timeout(PLAIN_READ_LIMIT_MS * 1_000),
+// witness: packages/client-runtime/src/data/adapters/zerops.ts | if (plain !== undefined && plain.pollUnsafe() === undefined) continue; → if (plain !== undefined) yield* Fiber.await(plain);
 it.effect(
-  "AD-PLAIN-HANGS: A plain list that never answers gives way to the search after ten seconds; breaks: a hung plain list keeps the organization's projects from ever being listed",
+  "AD-PLAIN-HANGS: A plain list that never answers holds back neither the search nor its retry; breaks: a hung plain list keeps the organization's projects from being listed",
   () =>
     Effect.gen(function* () {
       const store = makeAccountStore(AtomRegistry.make());
       const listed = platform(() => ({
         items: [{ id: "p1", name: "Shop", clientId: ORG, status: "ACTIVE", _version: 1 }],
       }));
-      const fixture = fixtureWire((request) =>
-        request.path.startsWith(`/client/${ORG}/project?`) ? Effect.never : listed(request),
-      );
+      let searches = 0;
+      const fixture = fixtureWire((request) => {
+        if (request.path.startsWith(`/client/${ORG}/project?`)) return Effect.never;
+        if (request.path === PROJECT_SEARCH && (searches += 1) === 1)
+          return Effect.fail({ outcome: "transient" as const, message: "Search is down." });
+        return listed(request);
+      });
       const { fiber } = yield* running(store, fixture, {
         id: ZeropsUserId.make("person"),
         email: "person@example.test",
@@ -1544,10 +1552,9 @@ it.effect(
         ],
       });
       const phase = () => streamOf(store.state(), projectsScope(ORG)).phase;
-      yield* TestClock.adjust(9_000);
       yield* settle;
-      expect(phase()).not.toBe("live");
-      yield* TestClock.adjust(1_000);
+      expect(phase()).toBe("recovering");
+      yield* TestClock.adjust(5_000);
       yield* settle;
       expect(phase()).toBe("live");
       yield* Fiber.interrupt(fiber);

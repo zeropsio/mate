@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import { liveZerops, ORG } from "../__fixtures__/account.ts";
+import { projectFamily, ROUTE_PROJECT } from "../families/project.ts";
 import { emptyAccount } from "../model.ts";
 import { reduceAccount } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
@@ -15,6 +16,24 @@ it("PJ37: A project that is only listed names nobody's grants yet: its grants re
   expect(
     projectsGrants.derive(readsOfState(listed), { orgId: ORG, projectIds: ["p"] })["p"],
   ).toEqual({ grants: undefined, status: "loading" });
+});
+
+// witness: packages/client-runtime/src/data/families/project.ts | onSome: ({ userRoles }) => ({ ...answer, plainGrants: userRoles }), → onSome: () => answer,
+it("PJ-GRANTS-AHEAD: A project's own row read ahead of the roster names everybody's grants to draw, and its people still read as being read; breaks: a page's people wait for the organization's whole list", () => {
+  const read = projectFamily.details!.find(({ suffix }) => suffix === ROUTE_PROJECT)!;
+  const grants = [{ clientUserId: "colleague", roleCode: "OWNER" }];
+  const row = { id: "p", name: "p", status: "ACTIVE", clientId: ORG, userRoles: grants };
+  const listed = read.zerops!.items!(row, { orgId: ORG, ownerId: "p" })!.map((raw) =>
+    projectFamily.zerops!.decode(raw),
+  );
+  expect(listed.map((one) => one?.value.plainGrants)).toEqual([grants]);
+  // A row that names only the viewer's own grant stands without anybody's.
+  const own = { ...row, userRoles: [{ mine: true, roleCode: "READ_ONLY" }] };
+  expect(
+    read.zerops!.items!(own, { orgId: ORG, ownerId: "p" })!.map(
+      (raw) => projectFamily.zerops!.decode(raw)?.value,
+    ),
+  ).toMatchObject([{ viewerRoleCode: "READ_ONLY" }]);
 });
 
 const grantsKey = { orgId: ORG, projectIds: ["p"] };
