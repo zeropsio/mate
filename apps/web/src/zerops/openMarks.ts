@@ -63,10 +63,18 @@ function placeOf(router: AppRouter, location: ParsedLocation): OpenPlace {
 /** A part of the page still on its way (`Loading`, `Skeleton`), the menu's own left out. */
 const ON_ITS_WAY = '[data-slot="loading"], [data-slot="skeleton"]';
 
+/** The part of the page still on its way, by the nearest surface's name; none outside every one. */
+let onItsWay: string | undefined;
+
 function wordsStand(router: AppRouter): boolean {
   if (router.state.status !== "idle") return false;
   const page = document.querySelector('[data-slot="sidebar-inset"]');
-  return page !== null && page.querySelector(ON_ITS_WAY) === null && page.textContent !== "";
+  const part = page?.querySelector(ON_ITS_WAY);
+  if (part != null) {
+    const surface = part.closest("[data-zerops-surface]")?.getAttribute("data-zerops-surface");
+    onItsWay = surface != null && /^[a-z][a-z0-9-]{0,63}$/u.test(surface) ? surface : undefined;
+  }
+  return page !== null && part === null && page.textContent !== "";
 }
 
 /** After this long the page is looked at four times a second instead of at each frame. */
@@ -82,6 +90,7 @@ function lookForWords(): void {
   lookingSince = performance.now();
   if (looking || router === null) return;
   looking = true;
+  onItsWay = undefined;
   const look = () => {
     const route = openTiming.waitsFor();
     const looked = performance.now() - lookingSince;
@@ -91,7 +100,11 @@ function lookForWords(): void {
       // The frame after the one they were drawn for: they were painted.
       requestAnimationFrame(() => {
         looking = false;
-        openTiming.mark({ kind: "words", route });
+        openTiming.mark({
+          kind: "words",
+          route,
+          ...(onItsWay === undefined ? {} : { last: onItsWay }),
+        });
         lookForWords();
       });
     } else if (looked < EACH_FRAME_MS) requestAnimationFrame(look);

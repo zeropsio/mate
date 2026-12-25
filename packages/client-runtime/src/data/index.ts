@@ -49,6 +49,7 @@ export {
   projectList,
   projectOffers,
   projectPageAhead,
+  projectPeopleGrants,
   projectRelease,
   releaseFailures,
   mergedGate,
@@ -371,7 +372,11 @@ export {
   type MembersRead,
   type SampledRead,
 } from "./projections/sampled.ts";
-export { projectsGrants, type ProjectGrantsRead } from "./projections/projectGrants.ts";
+export {
+  projectsGrants,
+  projectsGrantsSeen,
+  type ProjectGrantsRead,
+} from "./projections/projectGrants.ts";
 export {
   makeOperations,
   type OperationExecutor,

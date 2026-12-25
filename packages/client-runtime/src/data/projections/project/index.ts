@@ -24,6 +24,7 @@ import { repositoriesOfOrganization } from "./organizationRepositories.ts";
 import { listOfProjects, type ProjectListRead } from "./projectList.ts";
 import { offersOfProject, type ProjectOffersRead } from "./projectOffers.ts";
 import { readAheadOfProject } from "./projectPageAhead.ts";
+import { projectsGrantsSeen, type ProjectGrantsRead, type ProjectsKey } from "../projectGrants.ts";
 import { newProjectOfOrganization, type NewProjectRead } from "./newProject.ts";
 import { setupOfProject } from "./projectSetup.ts";
 import { productionOfProject } from "./projectProduction.ts";
@@ -102,6 +103,12 @@ export const projectOffers: Projection<HqAppKey, ProjectOffersRead> = offersOfPr
 
 /** The application's projects, with what its own page draws of them from Zerops held (`project.page`). */
 export const projectPageAhead: Projection<HqAppKey, ReadonlyArray<string>> = readAheadOfProject;
+
+/** Everybody's grants on some projects, for a line that says how many reach them (`project.people`). */
+export const projectPeopleGrants: Projection<
+  ProjectsKey,
+  Readonly<Record<string, ProjectGrantsRead>>
+> = projectsGrantsSeen;
 
 /** May the reader make a project in the organization, by its id (`project.create`). */
 export const newProject: Projection<string, NewProjectRead> = newProjectOfOrganization;

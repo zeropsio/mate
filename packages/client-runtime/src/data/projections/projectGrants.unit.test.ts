@@ -5,7 +5,7 @@ import { projectFamily, ROUTE_PROJECT } from "../families/project.ts";
 import { emptyAccount } from "../model.ts";
 import { reduceAccount } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
-import { projectsGrants } from "./projectGrants.ts";
+import { projectsGrants, projectsGrantsSeen } from "./projectGrants.ts";
 
 // witness: packages/client-runtime/src/data/projections/projectGrants.ts | grants = fact.value.userRoles ?? fact.value.plainGrants; → grants = fact.value.userRoles ?? [];
 it("PJ37: A project that is only listed names nobody's grants yet: its grants read as reading, never as none", () => {
@@ -50,4 +50,16 @@ it("PJ-GRANTS-ONCE: Grants drawn before the projects' changes are followed ask f
     [],
     [{ family: "project", listing: "project", ownerId: "p" }],
   ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/projectGrants.ts | demand: (_read, { projectIds }) => projectIds.map(rowAhead), →
+it("PJ-GRANTS-SEEN: Grants a screen only says ask for the row read ahead alone, before the projects' changes are followed and after; breaks: a project's page asks Zerops for each of its projects twice at every opening", () => {
+  const followed = liveZerops({ running: [], projects: [{ id: "p" }] }).reduce(
+    (current, input) => reduceAccount(current, input).state,
+    emptyAccount,
+  );
+  for (const state of [emptyAccount, followed])
+    expect(projectsGrantsSeen.demand?.(readsOfState(state), grantsKey)).toEqual([
+      { family: "project", listing: ROUTE_PROJECT, ownerId: "p" },
+    ]);
 });

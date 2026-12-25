@@ -24,6 +24,7 @@ import {
   NO_ACCESS_OPERATIONS,
   organizationMembers,
   projectsGrants,
+  projectPeopleGrants,
   shownHqProjectPeopleAtom,
   shownProjectsAtom,
   type AccessOperationRow as AccessOperation,
@@ -125,9 +126,10 @@ const NO_GRANTS: ReadonlyArray<ProjectGrant> = [];
 
 /**
  * What access to `projects` is drawn from, as the data layer holds it now: the members, each
- * project's grants (its own row held while this is mounted), whose each Mate is, and who looks.
+ * project's grants (its own row held while this is mounted; `projectPeopleGrants` where nothing is
+ * changed), whose each Mate is, and who looks.
  */
-function useAccessReads(projects: AccessProjects) {
+function useAccessReads(projects: AccessProjects, grantsRead = projectsGrants) {
   const session = useZeropsSessionOptional();
   const orgId = useAccountOrgId();
   const projectIds = useMemo(() => projects.map(({ projectId }) => projectId), [projects]);
@@ -142,7 +144,7 @@ function useAccessReads(projects: AccessProjects) {
     UNREAD_MEMBERS,
   );
   const grants = useProjection(
-    projectsGrants,
+    grantsRead,
     orgId === null ? null : { orgId, projectIds },
     UNREAD_GRANTS,
   );
@@ -817,7 +819,7 @@ export function ProjectPeopleRow({
   readonly onManage: (from: HTMLElement) => void;
 }) {
   const projects = useGroupProjects(groupId);
-  const { base } = useAccessReads(projects);
+  const { base } = useAccessReads(projects, projectPeopleGrants);
   const view = useMemo(() => accessTable({ ...base, projects }), [base, projects]);
   return <ProjectPeopleRowView onManage={onManage} view={view} />;
 }

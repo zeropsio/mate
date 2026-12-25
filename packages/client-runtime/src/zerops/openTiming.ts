@@ -40,8 +40,8 @@ export type OpenMark =
   | ({ readonly kind: "synchronized" } & Conversation)
   /** A conversation's messages were painted. */
   | ({ readonly kind: "paint" } & Conversation)
-  /** Another page's words were painted. */
-  | { readonly kind: "words"; readonly route: string }
+  /** Another page's words were painted; `last` names the part of it that stood last. */
+  | { readonly kind: "words"; readonly route: string; readonly last?: string }
   /** Out of sight an opening measures no waiting person: none starts and none goes on. */
   | { readonly kind: "hidden" }
   | { readonly kind: "shown" };
@@ -74,6 +74,8 @@ export type OpenRecord = {
   readonly syncMs?: number;
   readonly drawMs?: number;
   readonly menuMs?: number;
+  /** The part of the page that was on its way the longest, by its surface's name. */
+  readonly last?: string;
 };
 
 type Open = {
@@ -395,10 +397,15 @@ export function openStep(
         return { state: { ...state, open: { ...open, paintAt: now } }, told: null };
       return { state: { ...state, open: null }, told: recordOf(state, open, now, mate) };
     }
-    case "words":
+    case "words": {
       if (open === null || open.place.conversation !== undefined) return same;
       if (open.place.route !== mark.route) return same;
-      return { state: { ...state, open: null }, told: recordOf(state, open, now, undefined) };
+      const record = recordOf(state, open, now, undefined);
+      return {
+        state: { ...state, open: null },
+        told: record === null || mark.last === undefined ? record : { ...record, last: mark.last },
+      };
+    }
     case "hidden":
       return {
         state: { ...state, hidden: true, open: null, way: null },

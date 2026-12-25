@@ -286,6 +286,8 @@ export const HqStreamRequest = Schema.Union([
     ms: Schema.Number,
     drawMs: Schema.optionalKey(Schema.Number),
     menuMs: Schema.optionalKey(Schema.Number),
+    /** The part of the page that was on its way the longest, by its surface's name in the web. */
+    last: Schema.optionalKey(Schema.String),
     hqAsks: Schema.optionalKey(Schema.Number),
     zeropsAsks: Schema.optionalKey(Schema.Number),
     mateAsks: Schema.optionalKey(Schema.Number),

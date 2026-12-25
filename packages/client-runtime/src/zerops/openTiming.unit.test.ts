@@ -237,7 +237,7 @@ it("ZV-OPENOWN: A Mate's own page gives its start and its wait to that Mate's co
 });
 
 // witness: packages/client-runtime/src/zerops/openTiming.ts | if (open.place.route !== mark.route) return same; →
-it("ZV-OPENPAGE: A page that is no conversation is timed to its own words, cold or warm as the document, held once its organization's menu stands, first or back when another organization is shown, with when the app could draw and the menu stood; breaks: only conversations are measured and an overview that grows slow is seen by nobody", () => {
+it("ZV-OPENPAGE: A page that is no conversation is timed to its own words, cold or warm as the document, held once its organization's menu stands, first or back when another organization is shown, with when the app could draw, the menu stood and which part of the page stood last; breaks: only conversations are measured and an overview that grows slow is seen by nobody", () => {
   const SETTINGS: OpenPlace = { route: "/settings/team" };
   expect(
     told([
@@ -246,7 +246,7 @@ it("ZV-OPENPAGE: A page that is no conversation is timed to its own words, cold 
       [{ kind: "organization", orgId: "o1" }, 600],
       [{ kind: "words", route: SETTINGS.route }, 650],
       [{ kind: "menu", orgId: "o1" }, 900],
-      [{ kind: "words", route: HOME.route }, 1500],
+      [{ kind: "words", route: HOME.route, last: "project-spend" }, 1500],
       [{ kind: "route", at: SETTINGS }, 2000],
       [{ kind: "words", route: SETTINGS.route }, 2080],
       [{ kind: "organization", orgId: "o2" }, 3000],
@@ -256,7 +256,15 @@ it("ZV-OPENPAGE: A page that is no conversation is timed to its own words, cold 
       [{ kind: "words", route: SETTINGS.route }, 4100],
     ]),
   ).toEqual([
-    { orgId: "o1", route: HOME.route, kind: "cold", ms: 1500, drawMs: 400, menuMs: 900 },
+    {
+      orgId: "o1",
+      route: HOME.route,
+      kind: "cold",
+      ms: 1500,
+      drawMs: 400,
+      menuMs: 900,
+      last: "project-spend",
+    },
     { orgId: "o1", route: SETTINGS.route, kind: "held", ms: 80, drawMs: 0, menuMs: 0 },
     { orgId: "o2", route: SETTINGS.route, kind: "first", ms: 500, drawMs: 0, menuMs: 400 },
     { orgId: "o1", route: SETTINGS.route, kind: "back", ms: 100, drawMs: 0, menuMs: 0 },
