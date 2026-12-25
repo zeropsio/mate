@@ -36,6 +36,8 @@ export const PUT_LIVE_WORDS = {
   /** The first release, its own step since it creates Production: Put live (Aleš, Karel 12-20 23:12). */
   title: (project: string) => `Put ${project} live`,
   line: "Public on the internet. You get its address once it runs.",
+  /** Under its title where no part of it gets an address. */
+  unreached: "Nobody outside can open it. It gets no public address.",
   /** Its one question, asked by what the answers are: either is right for a real app (the owner, 12-24). */
   asks: (project: string) => `How should ${project} run?`,
   /** Over the one answer there is. */

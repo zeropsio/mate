@@ -11,7 +11,7 @@
       "value.open names each place whose code or reason is not a constant (a formatted message, a stored row, a box's message, a person's id): its words are made at run time; a code whose every reason is made so is listed with none.",
       "internal/door's test of this file fails when the code refuses with a pair or an open place the file does not hold, or the file holds one the code no longer makes."
     ],
-    "recordedAt": "2026-12-24T02:00:16Z"
+    "recordedAt": "2026-12-25T11:45:59Z"
   },
   "value": {
     "refusals": {
@@ -277,6 +277,7 @@
         "slot_taken",
         "stage_follows",
         "stage_rollout_running",
+        "still_judging",
         "tag_not_newer",
         "tag_not_refused",
         "tag_taken",
@@ -426,9 +427,9 @@
         "project_not_reached",
         "recipe_validation_invalid",
         "recipe_validation_unavailable",
-        "repo_unavailable",
         "revision_moved",
         "slot_taken",
+        "still_judging",
         "task_not_taken_or_assigned",
         "too_large",
         "unknown",

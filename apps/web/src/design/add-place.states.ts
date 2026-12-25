@@ -146,6 +146,31 @@ export default {
       label:
         "Put live with the app's widest values: 10 containers, 8 dedicated cores, 47.875 GB of memory",
     },
+    {
+      id: "public-several",
+      label: "Put live with several parts: which one gets a public address, named on its row",
+    },
+    {
+      id: "public-open",
+      label:
+        "The same row opened: a switch per part, the api its setup leaves unsaid beside the web closed",
+    },
+    {
+      id: "public-all",
+      label: "The same with the api opened by the person: both named",
+    },
+    {
+      id: "public-unknown",
+      label: "Put live with a part HQ cannot judge: said as maybe, its switch the person's",
+    },
+    {
+      id: "public-none",
+      label: "Put live with every part closed: nobody outside opens it",
+    },
+    {
+      id: "public-reading",
+      label: "Put live with several parts while HQ reads who can reach them: the row's room held",
+    },
     { id: "live-sending", label: "First release pressed: on its way to HQ" },
     { id: "live-creating", label: "Production being created: its row opens its steps" },
     { id: "live-going", label: "The same window once pressed: Production is set up" },

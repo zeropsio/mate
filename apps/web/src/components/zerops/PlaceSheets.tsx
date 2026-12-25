@@ -135,6 +135,8 @@ function PutLiveWindow({
           headingRef={titled}
           lost={sheet.lost}
           changed={sheet.plan?.changed}
+          publicRow={sheet.publicRow}
+          unreached={sheet.unreached}
           kept={sheet.kept}
           ahead={ahead}
           limit={limit}

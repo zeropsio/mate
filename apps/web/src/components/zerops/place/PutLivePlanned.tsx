@@ -7,6 +7,7 @@ import type { ComponentProps } from "react";
 
 import { keptForGood, type PlanEdits, type PlanService } from "~/zerops/productionPlan.logic";
 import { useProductionPlan } from "~/zerops/useProductionPlan";
+import { usePublicParts, type PublicPartsRead } from "~/zerops/usePublicParts";
 
 import { ProductionServices } from "./ProductionServices";
 import { PutLiveConfirm } from "./PutLiveConfirm";
@@ -19,17 +20,37 @@ export function PutLivePlanned({
   edits,
   opened,
   shapes,
+  reach,
   ...confirm
 }: Omit<
   ConfirmProps,
-  "shape" | "onShape" | "plan" | "creates" | "changed" | "kept" | "planOpen"
+  | "publicRow"
+  | "unreached"
+  | "shape"
+  | "onShape"
+  | "plan"
+  | "creates"
+  | "changed"
+  | "kept"
+  | "planOpen"
 > & {
   readonly services: ReadonlyArray<PlanService>;
   readonly shape: NonNullable<ConfirmProps["shape"]>;
   readonly edits?: PlanEdits | undefined;
   readonly opened?: string | undefined;
+  /** HQ's reading of who may reach each part, the person's switches over it; `opened` its row. */
+  readonly reach?:
+    | (PublicPartsRead & {
+        readonly edits?: Parameters<typeof usePublicParts>[1];
+        readonly opened?: boolean;
+      })
+    | undefined;
 }) {
   const held = useProductionPlan(services, first, edits, shapes);
+  const { row, unreached } = usePublicParts(
+    reach ?? { answered: undefined, reading: false },
+    reach?.edits,
+  );
   return (
     <PutLiveConfirm
       {...confirm}
@@ -37,6 +58,8 @@ export function PutLivePlanned({
       changed={held.plan.changed}
       kept={keptForGood(services)}
       onShape={held.pick}
+      publicRow={row && { ...row, opened: reach?.opened ?? false }}
+      unreached={unreached}
       plan={
         <ProductionServices
           disabled={confirm.sending}

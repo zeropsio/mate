@@ -6,6 +6,8 @@
  * and the removal dialogs are the shipped ones: `design-put-live.html?sheet=running`,
  * `design-stages.html?state=remove-open`.
  */
+import type { ComponentProps } from "react";
+
 import { Card } from "~/components/ui/card";
 import { DialogPopup } from "~/components/ui/dialog";
 import { Text } from "~/components/ui/text";
@@ -425,6 +427,20 @@ const PLAN_CROWDED: ReadonlyArray<PlanService> = [
   },
 ];
 
+/** Almanac split into the page people open, the api it calls and a worker, over one database. */
+const PLAN_PARTS: ReadonlyArray<PlanService> = [
+  { ...PLAN_ALMANAC[1]!, hostname: "web" },
+  { ...PLAN_ALMANAC[1]!, hostname: "api" },
+  { ...PLAN_ALMANAC[1]!, hostname: "worker" },
+  PLAN_ALMANAC[0]!,
+];
+const REACH = [
+  { service: "web", visitors: "yes", public: true },
+  { service: "api", visitors: "yes", public: false },
+  { service: "worker", visitors: "no", public: false },
+];
+const REACH_UNKNOWN = [REACH[0]!, { service: "api", visitors: "unknown", public: true }, REACH[2]!];
+
 const PLANS: Partial<
   Record<
     State,
@@ -433,9 +449,40 @@ const PLANS: Partial<
       readonly shape: "small" | "available";
       readonly edits?: PlanEdits;
       readonly opened?: string;
+      readonly reach?: ComponentProps<typeof PutLivePlanned>["reach"];
     }
   >
 > = {
+  "public-several": {
+    services: PLAN_PARTS,
+    shape: "small",
+    reach: { answered: REACH, reading: false },
+  },
+  "public-open": {
+    services: PLAN_PARTS,
+    shape: "small",
+    reach: { answered: REACH, reading: false, opened: true },
+  },
+  "public-all": {
+    services: PLAN_PARTS,
+    shape: "small",
+    reach: { answered: REACH, reading: false, edits: { api: true }, opened: true },
+  },
+  "public-unknown": {
+    services: PLAN_PARTS,
+    shape: "small",
+    reach: { answered: REACH_UNKNOWN, reading: false, opened: true },
+  },
+  "public-none": {
+    services: PLAN_PARTS,
+    shape: "small",
+    reach: { answered: REACH, reading: false, edits: { web: false } },
+  },
+  "public-reading": {
+    services: PLAN_PARTS,
+    shape: "small",
+    reach: { answered: undefined, reading: true },
+  },
   "plan-untouched": { services: PLAN_ALMANAC, shape: "small" },
   "plan-runtime": { services: PLAN_ALMANAC, shape: "available", opened: "app" },
   "plan-database-ha": {
@@ -493,13 +540,18 @@ function PlanDialog({ state }: { readonly state: State }) {
       onWay={noop}
       ahead={undefined}
       opened={plan.opened}
+      reach={plan.reach}
       project="Almanac"
       sending={false}
       way={undefined}
       services={plan.services}
       shape={plan.shape}
       shapes={state === "plan-unread" ? LIVE_SHAPES_READING : LIVE_SHAPES}
-      view={state === "plan-unread" ? LIVE_VIEW.checking : LIVE_VIEW.picked}
+      view={
+        state === "plan-unread" || state === "public-reading"
+          ? LIVE_VIEW.checking
+          : LIVE_VIEW.picked
+      }
       zeropsName="Almanac - production"
     />
   );

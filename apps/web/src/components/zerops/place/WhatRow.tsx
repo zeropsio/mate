@@ -19,6 +19,7 @@ export function WhatRow({
   meta,
   held = false,
   open,
+  defaultOpen,
   onOpen,
   children,
 }: {
@@ -28,11 +29,13 @@ export function WhatRow({
   readonly held?: boolean;
   /** Held open or shut by the window, which another of its presses opens too. */
   readonly open?: boolean;
+  /** Stands open at first, the person's from there. */
+  readonly defaultOpen?: boolean;
   readonly onOpen?: (open: boolean) => void;
   readonly children: ReactNode;
 }) {
   return (
-    <Collapsible disabled={held} onOpenChange={onOpen} open={open}>
+    <Collapsible defaultOpen={defaultOpen} disabled={held} onOpenChange={onOpen} open={open}>
       <CollapsibleTrigger
         nativeButton={false}
         render={

@@ -72,6 +72,7 @@ import {
   type PlanEdits,
   type ServiceSettings,
 } from "~/zerops/productionPlan.logic";
+import { usePublicParts } from "~/zerops/usePublicParts";
 import { useServiceTypeLimits } from "~/zerops/useServiceTypeLimits";
 import { useApplicationEnvironmentFacts, useEnvironmentOffers } from "~/zerops/useAddEnvironment";
 import { useAppOutsideProduction } from "~/zerops/useAppOutsideProduction";
@@ -287,8 +288,9 @@ export function usePutLiveSheet(groupId: string) {
     work.answer?.release?.candidate ?? undefined,
     shape,
   );
-  // How many containers each part can run is the merged code's, whoever production is for: held while
-  // the other answer's review is read, so no row loses its number on a change of answer.
+  // How many containers each part can run, and who can reach it, is the merged code's, whoever
+  // production is for: held while the other answer's review is read, so no row loses its number on a
+  // change of answer.
   const mergedKey =
     release === undefined
       ? ""
@@ -296,13 +298,14 @@ export function usePutLiveSheet(groupId: string) {
           release.groupHead,
           ...release.entries.map(({ service, commit }) => `${service}@${commit}`),
         ].join();
-  const reviewed = firstReview.view.kind === "ready" ? firstReview.view.plan.containers : undefined;
+  const reviewed = firstReview.view.kind === "ready" ? firstReview.view.plan : undefined;
   const [lines, setLines] = useState<{
     readonly of: string;
-    readonly containers: NonNullable<typeof reviewed>;
+    readonly containers: NonNullable<typeof reviewed>["containers"];
+    readonly answered: NonNullable<typeof reviewed>["public"];
   }>();
   if (reviewed !== undefined && lines?.of !== mergedKey)
-    setLines({ of: mergedKey, containers: reviewed });
+    setLines({ of: mergedKey, containers: reviewed.containers, answered: reviewed.public });
   const services = useMemo(
     () => linesOn(planServices, lines?.of === mergedKey ? lines.containers : undefined),
     [lines, mergedKey, planServices],
@@ -321,6 +324,13 @@ export function usePutLiveSheet(groupId: string) {
         : undefined,
   };
   const firstRelease = firstReleaseOf(first);
+  const publicParts = usePublicParts({
+    answered: lines?.of === mergedKey ? lines.answered : undefined,
+    reading:
+      firstRelease === "checking" &&
+      lines?.of !== mergedKey &&
+      services.filter(({ managed }) => !managed).length > 1,
+  });
   // What HQ found, the start's own refusal first while no newer review answered.
   const findings = firstFindingsOf(first);
   // Pressed here: the run stands from the press until HQ shows it, on any device.
@@ -387,7 +397,9 @@ export function usePutLiveSheet(groupId: string) {
           ...(shape === undefined ? {} : { shape }),
           ...(plan === undefined || shape === undefined
             ? {}
-            : { services: productionServicesOf(plan, shape) }),
+            : {
+                services: productionServicesOf(plan, shape, publicParts.sent),
+              }),
         },
         // The press approves what the sheet named, and nothing else.
         approves: putLiveApproves(
@@ -583,6 +595,10 @@ export function usePutLiveSheet(groupId: string) {
         setPlanEdits((now) => editPlan(now, service, shape, change));
     },
     resetPlan: () => setPlanEdits({}),
+    /** The row naming the parts that get a public address; its room while HQ reads several. */
+    publicRow: publicParts.row,
+    /** No part of it gets a public address: nobody outside opens it. */
+    unreached: publicParts.unreached,
     changes,
     putLive,
     /** What the sheet says beside its free press where the start's answer was lost. */

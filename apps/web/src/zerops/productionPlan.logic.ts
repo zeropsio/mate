@@ -543,16 +543,19 @@ export function shapesSaying<
  * The rows as the press sends them (HQ, production services): what each service is created with. A
  * runtime's containers go only where they are not what the answer and its line give: what is sent
  * is kept, and a kept 1 would hold a part on one after its setup says it can run several. An
- * organization's own limit goes too, or HQ would ask Zerops for more than it allows.
+ * organization's own limit goes too, or HQ would ask Zerops for more than it allows. `open` is each
+ * part's public address as the sheet named it (`publicSent`).
  */
 export function productionServicesOf(
   plan: ProductionPlan,
   shape: ProductionShape,
+  open: Readonly<Record<string, boolean>> = {},
 ): ProductionServiceChoices {
   return Object.fromEntries(
     plan.rows.map(({ service, settings }) => {
       const given = presetOf(service, shape);
       const { ha, upTo } = settings;
+      const isPublic = open[service.hostname];
       return [
         service.hostname,
         {
@@ -566,6 +569,7 @@ export function productionServicesOf(
           cpuMode: settings.cpu === "shared" ? ("SHARED" as const) : ("DEDICATED" as const),
           maxCpu: settings.cores,
           maxRam: settings.memory,
+          ...(isPublic === undefined ? {} : { public: isPublic }),
         },
       ];
     }),

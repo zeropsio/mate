@@ -14,6 +14,7 @@ import {
   type PlanEdits,
   type PlanService,
 } from "./productionPlan.logic";
+import { publicAsks, publicNames, publicPartsOf, publicSent } from "./publicParts.logic";
 import type { PutLiveShapeChoice } from "./putLive.logic";
 
 const app: PlanService = {
@@ -169,6 +170,29 @@ describe("productionPlan", () => {
       files: shared,
       old: { ...shared, ha: true, maxContainers: 4 },
     });
+  });
+
+  // witness: apps/web/src/zerops/publicParts.logic.ts | (edits[service] ?? starts) → starts
+  it("CDS-PLAN-PUBLIC: The row names the parts that get a public address, one HQ cannot judge as maybe, and the press sends the address of every part a visitor may reach as it was read; breaks: a part the person closed goes public, or a part goes public that the window never named", () => {
+    const answered = [
+      { service: "web", visitors: "yes", public: true },
+      { service: "api", visitors: "yes", public: false },
+      { service: "engine", visitors: "unknown", public: true },
+      { service: "worker", visitors: "no", public: false },
+    ];
+    expect(publicNames(publicPartsOf(answered, {}))).toBe("web and maybe engine");
+    const parts = publicPartsOf(answered, { web: false, api: true });
+    expect(publicNames(parts)).toBe("api and maybe engine");
+    expect(publicSent(parts)).toEqual({ web: false, api: true, engine: true });
+    const [web, , , worker] = answered;
+    expect(publicAsks([web!])).toBe(false);
+    expect(publicAsks([worker!])).toBe(false);
+    expect(publicAsks([{ ...web!, public: false }])).toBe(true);
+    expect(publicAsks(answered)).toBe(true);
+    const old = { ...app, hostname: "api" };
+    expect(
+      productionServicesOf(productionPlan([old], "small", {}), "small", publicSent(parts)).api,
+    ).toEqual({ cpuMode: "SHARED", maxCpu: 2, maxRam: 2, public: true });
   });
 
   // witness: apps/web/src/zerops/productionPlan.logic.ts | service.declared?.most ?? 0) → 0)

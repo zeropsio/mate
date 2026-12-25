@@ -193,6 +193,18 @@ export const ServiceContainers = Schema.Struct({
 export type ServiceContainers = typeof ServiceContainers.Type;
 
 /**
+ * Who may reach one part of a first release (HQ `spec/delivery.md`, `ReleaseServicePlan.public`):
+ * `visitors` whether its setup answers web visitors (`yes`, `no`, `unknown` where the setup does not
+ * say, read as words), `public` whether it gets a public address unless the person says otherwise.
+ */
+export const ServicePublic = Schema.Struct({
+  service: Schema.String,
+  visitors: Schema.String,
+  public: Schema.Boolean,
+});
+export type ServicePublic = typeof ServicePublic.Type;
+
+/**
  * One thing the plan a release was approved with does to its production besides its deploys
  * (`Release.effects`): a creation, by its service and the type it runs, or a settings change of a
  * service production runs, and how it went there as HQ derives it (`state`: `pending`, `done` or
@@ -433,6 +445,8 @@ export const ReleaseServicePlan = Schema.Struct({
   notCarried: Schema.optionalKey(Schema.Array(HqNotCarried)),
   /** Each service's line at the commits the release lists, on a first release's review too. */
   containers: Schema.optionalKey(Schema.Array(ServiceContainers)),
+  /** Which parts a first release makes public; only on its review before production exists. */
+  public: Schema.optionalKey(Schema.Array(ServicePublic)),
   /** The release's tag pushes to GitHub (`ReleaseTagPush`). */
   tags: Schema.Array(ReleaseTagPush),
 });
@@ -455,6 +469,7 @@ export type ProductionShape = typeof ProductionShape.Type;
  * whole `maxCpu` and `maxRam` in GB (a 0.125 GB step). HQ applies them over the shape to the
  * services the release creates and keeps them with it on production. A runtime's `ha` and
  * `maxContainers` left out follow the shape and its setup's line, now and at each later release.
+ * `public` is whether a runtime gets a public address at its first deploy; left out, its setup says.
  */
 export const ProductionServiceSettings = Schema.Struct({
   ha: Schema.optionalKey(Schema.Boolean),
@@ -462,6 +477,7 @@ export const ProductionServiceSettings = Schema.Struct({
   cpuMode: Schema.Literals(["SHARED", "DEDICATED"]),
   maxCpu: Schema.Int,
   maxRam: Schema.Number,
+  public: Schema.optionalKey(Schema.Boolean),
 });
 export const ProductionServiceChoices = Schema.Record(Schema.String, ProductionServiceSettings);
 export type ProductionServiceChoices = typeof ProductionServiceChoices.Type;

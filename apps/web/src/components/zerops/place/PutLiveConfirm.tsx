@@ -32,6 +32,7 @@ import type { ElsewhereRepositories, usePutLiveSheet } from "../usePutLiveSheet"
 import { TOP_UP, type ProjectLimitHeld } from "../ZeropsCreditForecast";
 import { AddPlaceDialog } from "./AddPlaceDialog";
 import { PlaceField } from "./PlaceField";
+import { PublicPartsRow, type PublicRow } from "./PublicParts";
 import { StepsAhead } from "./StepsAhead";
 import { WhatRow, WhatRows } from "./WhatRow";
 
@@ -92,6 +93,8 @@ export function PutLiveConfirm({
   headingRef,
   plan,
   planOpen = false,
+  publicRow,
+  unreached = false,
   changed = 0,
   kept = NOTHING_KEPT,
 }: {
@@ -135,6 +138,10 @@ export function PutLiveConfirm({
   readonly plan?: ReactNode;
   /** *What it runs on* stands open: a design state, or one of its services named. */
   readonly planOpen?: boolean;
+  /** Which parts get a public address; none where the app's one part is it, or HQ does not say. */
+  readonly publicRow?: PublicRow | undefined;
+  /** No part of it gets a public address. */
+  readonly unreached?: boolean | undefined;
   /** How many services the person set apart from the answer. */
   readonly changed?: number | undefined;
   /** What the answer decides for good, by kind (`keptForGood`). */
@@ -291,7 +298,13 @@ export function PutLiveConfirm({
       }
       foot={says.foot}
       headingRef={headingRef}
-      line={way === "zerops" ? PUT_LIVE_WORDS.line : OTHER_WAYS[way].line}
+      line={
+        way !== "zerops"
+          ? OTHER_WAYS[way].line
+          : unreached
+            ? PUT_LIVE_WORDS.unreached
+            : PUT_LIVE_WORDS.line
+      }
       makes={
         way !== "zerops" || says.notice === "limit" ? undefined : ahead !== undefined ? (
           <StepsAhead steps={ahead.steps} />
@@ -313,6 +326,7 @@ export function PutLiveConfirm({
                 <ReleaseChangeRows rows={changes ?? []} />
               </div>
             </WhatRow>
+            {publicRow === undefined ? null : <PublicPartsRow {...publicRow} disabled={sending} />}
             <WhatRow
               held={creates === undefined}
               onOpen={setRunsOnOpen}
