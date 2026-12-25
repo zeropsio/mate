@@ -1,6 +1,15 @@
 import { expect, it } from "vite-plus/test";
 
-import { laySheets, sheetsGuessed, turnDesignRows, type DesignSheet } from "./turnDesigns.logic";
+import type { DesignText } from "@t3tools/shared/design/model";
+
+import {
+  laySheets,
+  sheetsGuessed,
+  sheetsOf,
+  turnDesignRows,
+  type DesignSheet,
+  type TurnDesign,
+} from "./turnDesigns.logic";
 
 const page = (title: string): DesignSheet => ({
   file: `${title}.html`,
@@ -45,4 +54,27 @@ it("DA-ROWS-AHEAD: A reply holds room for the pages its turn drew only while the
     designs: [],
     ahead: [],
   });
+});
+
+const screenText = (title: string) =>
+  `<!doctype html><html><head><title>${title}</title></head><body><h1>${title}</h1></body></html>`;
+
+// witness: apps/web/src/components/zerops/designs/app/turnDesigns.logic.ts | (file) => told(design, file) && !stands(file), → (file) => !stands(file),
+it("DA-GONE-TOLD: A reply says a page its turn drew is no longer there only where its Mate told what the work left of it and the design no longer holds it; a page a call names that the Mate has not seen yet, or saw made and gone again while it was written, is neither shown nor said gone; breaks: under a reply stands No longer there: Checkout phone while that page comes a moment later and stands", () => {
+  const design: TurnDesign = {
+    path: "app/design/tidewater",
+    name: "Tidewater",
+    screens: ["cart.html", "checkout-phone.html", "gift.html"],
+    parts: [],
+    theme: false,
+    added: ["cart.html", "gift.html"],
+    changed: [],
+    removed: [],
+  };
+  const files = new Map<string, DesignText>([
+    ["cart.html", { file: "cart.html", revision: "r1", text: screenText("Cart") }],
+  ]);
+  const sheets = sheetsOf(design, files);
+  expect(sheets.sheets.map((sheet) => sheet.file)).toEqual(["cart.html"]);
+  expect(sheets.gone).toEqual(["gift.html"]);
 });

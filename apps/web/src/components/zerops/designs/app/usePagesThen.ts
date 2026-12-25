@@ -141,7 +141,16 @@ export function usePagesThen(input: {
     setHeld(input.stand);
   const { files: drawn, stand } = input;
   const pages = useMemo((): PagesAsThen => {
-    if (held === null || (answer.kind !== "now" && answer.kind !== "reading")) return answer;
+    if (answer.kind === "then") {
+      // What its work drew after the state of then (a subagent's page, on after its turn ended) is
+      // no page that is gone: it stands as it is now.
+      const later = drawn.filter((file) => !answer.files.has(file) && stand.has(file));
+      if (later.length === 0) return answer;
+      const files = new Map(answer.files);
+      for (const file of later) files.set(file, stand.get(file)!);
+      return { ...answer, files };
+    }
+    if (held === null || answer.kind === "lost") return answer;
     const files = new Map(stand);
     for (const file of drawn) {
       const then = held.get(file);

@@ -324,9 +324,20 @@ export function sheetsOf(design: TurnDesign, files: ReadonlyMap<string, DesignTe
       };
     }),
     parts: design.parts.filter(stands),
-    gone: [...design.screens, ...design.parts].filter((file) => !stands(file)),
+    gone: [...design.screens, ...design.parts].filter(
+      (file) => told(design, file) && !stands(file),
+    ),
   };
 }
+
+/**
+ * Whether the Mate told what its turn's work left of a file (`TurnDesign.added`, `changed`,
+ * `removed`): only then is one the design does not hold gone. A file a call names that the Mate
+ * has not seen yet, or saw made and gone again within the work (written anew, moved, read in the
+ * middle of a write), is no page of the reply, and no page that is gone.
+ */
+const told = (design: TurnDesign, file: string): boolean =>
+  design.added.includes(file) || design.changed.includes(file) || design.removed.includes(file);
 
 /** Whether a page a check took is one of the Mate's own designs: its picture is the design row's. */
 export const isDesignPage = (page: string): boolean =>
