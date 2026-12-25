@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import type { BackgroundJob } from "~/zerops/runSteps/steps";
-import type { WorkLogEntry } from "../../session-logic";
+import { EventId } from "@t3tools/contracts";
+import { deriveWorkLogEntries } from "../../session-logic";
 import {
   backgroundLineOf,
   backgroundRowItems,
@@ -8,23 +9,31 @@ import {
   jobsListStands,
 } from "./backgroundLine.logic";
 
-const reported = (said: string): WorkLogEntry => ({
-  id: "task",
-  createdAt: "2026-12-09T10:00:00.000Z",
-  label: "Wait for the preview",
-  toolTitle: "Wait for the preview",
-  detail: `Background command "Wait for the preview" ${said}`,
-  tone: "error",
-  sourceActivityKind: "task.completed",
-});
+const reported = (said: string) =>
+  deriveWorkLogEntries([
+    {
+      id: EventId.make("task"),
+      tone: "error",
+      kind: "task.completed",
+      summary: "Wait for the preview",
+      turnId: null,
+      payload: {
+        taskId: "task",
+        title: "Wait for the preview",
+        detail: `Background command "Wait for the preview" ${said}`,
+        status: "failed",
+      },
+      createdAt: "2026-12-09T10:00:00.000Z",
+    },
+  ]);
 
-// witness: apps/web/src/session-logic.ts |   return /^Background command\b.*\bexit code 124\b/su.test(entry.detail ?? entry.label); →   return false;
+// witness: apps/web/src/session-logic.ts | \bexit code 124\b/su.test( → \bexit code 125\b/su.test(
 it("CS-JOB-TIME-LIMIT: A background job that ran out of the time limit the Mate gave it stopped, in no red; any other failing exit still failed; breaks: a person reads a red failure where the Mate only stopped waiting", () => {
   const line = (said: string) =>
     backgroundLineOf(
       backgroundRowItems({
         key: "row",
-        entries: [reported(said)],
+        entries: reported(said),
         failed: 1,
         helpers: false,
         title: null,

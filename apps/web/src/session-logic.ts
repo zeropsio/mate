@@ -469,16 +469,9 @@ function workEntryIndicatesToolFailureFromOutput(
   return failed;
 }
 
-/**
- * A background command that ended with exit code 124: `timeout` stopped it at the limit the Mate gave
- * it (a watch, a wait), which is an end the Mate chose and no failure.
- */
-export function taskTimedOut(entry: Pick<WorkLogEntry, "detail" | "label">): boolean {
-  return /^Background command\b.*\bexit code 124\b/su.test(entry.detail ?? entry.label);
-}
-
 function readToolFailureFromOutput(entry: WorkLogEntry, includeCommand: boolean): boolean {
-  if (taskTimedOut(entry)) return false;
+  // Stopped says how it ended, though the kill ended it with an error.
+  if (entry.toolLifecycleStatus === "stopped") return false;
   if (entry.tone === "error") {
     return true;
   }
@@ -1357,6 +1350,14 @@ function toDerivedWorkLogEntry(activity: OrchestrationThreadActivity): DerivedWo
   // Its turn's end closed it: the call never returned, so no result.
   if (activity.kind === "tool.completed" && payload?.unreturned === true) {
     toolLifecycleStatus = "inProgress";
+  }
+  // `timeout` stopped a background command at the limit the Mate gave it (exit code 124): an end the
+  // Mate chose, and no failure.
+  if (
+    activity.kind === "task.completed" &&
+    /^Background command\b.*\bexit code 124\b/su.test(entry.detail ?? entry.label)
+  ) {
+    toolLifecycleStatus = "stopped";
   }
   if (toolLifecycleStatus) {
     entry.toolLifecycleStatus = toolLifecycleStatus;

@@ -6,11 +6,7 @@
  *
  * Pure: the row hands its jobs or its tasks' entries here, and the row draws this.
  */
-import {
-  taskTimedOut,
-  workEntryDisplayIndicatesToolFailure,
-  type WorkLogEntry,
-} from "../../session-logic";
+import { workEntryDisplayIndicatesToolFailure, type WorkLogEntry } from "../../session-logic";
 import { normalizeCompactToolLabel } from "@t3tools/client-runtime/work-log/presentation";
 import { taskReportWords, taskSaid, type BackgroundJob } from "~/zerops/runSteps/steps";
 import { formatWorkDuration } from "./conversation.logic";
@@ -252,11 +248,12 @@ function taskItems(entries: ReadonlyArray<WorkLogEntry>): ReadonlyArray<Backgrou
     return {
       key: entry.id,
       title,
-      state: taskTimedOut(entry)
-        ? "stopped"
-        : workEntryDisplayIndicatesToolFailure(entry)
-          ? "failed"
-          : "done",
+      state:
+        entry.toolLifecycleStatus === "stopped"
+          ? "stopped"
+          : workEntryDisplayIndicatesToolFailure(entry)
+            ? "failed"
+            : "done",
       report: taskReportWords(taskSaid(entry), title),
       mono: entry.agentRole === undefined,
     };
