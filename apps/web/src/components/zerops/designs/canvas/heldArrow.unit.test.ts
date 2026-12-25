@@ -36,23 +36,27 @@ function clock() {
 
 /**
  * One canvas at `mate`, its page's frame a picture of the page as it loaded: a frame that has not
- * drawn the newest presses yet, as a live frame may lag its canvas.
+ * drawn the newest presses yet, as a live frame may lag its canvas. While `held` says so its Mate
+ * tells what others save but takes nothing of hers.
  */
-function canvas(mate: DesignMate) {
+function canvas(mate: DesignMate, held = () => false) {
+  // Her Mate away, as while it updates: it answers that it took nothing.
+  const away = { kind: "failed", message: "Updating." } as const;
   const source = (): DesignSource => ({
     path: "app/design/shop",
     state: "live",
-    files: mate.files(),
-    assets: new Map(),
     mayEdit: true,
     hands: [],
+    files: mate.files(),
+    assets: new Map(),
     order: { seat: mate.seat, clock: mate.clock() },
-    write: (edits) => mate.write(edits),
+    write: (edits) => (held() ? Promise.resolve(away) : mate.write(edits)),
     putAsset: () => Promise.reject(new Error("no pictures here")),
   });
   const store = createDesignSession(source());
-  store.getState().sync(source());
-  mate.listen(() => store.getState().sync(source()));
+  const again = () => store.getState().sync(source());
+  again();
+  mate.listen(again);
   const frame: FramePort = {
     post: () => {},
     hit: () => Promise.resolve([]),
@@ -84,7 +88,7 @@ function canvas(mate: DesignMate) {
   };
   store.getState().registerFrame(HOME, frame);
   store.getState().setHeight(HOME, 800);
-  return store;
+  return Object.assign(store, { again });
 }
 
 const textOf = (store: DesignSessionStore) => store.getState().files.get(HOME)?.text ?? "";
@@ -145,6 +149,41 @@ it("CNV-HELDARROW: Ana holds → twelve times on a box at 59 px while her Mate's
   expect(textOf(ana)).toContain("Hello there");
 });
 
+// witness: apps/web/src/components/zerops/designs/designSession.ts |           last.on === confirmed.get(only.file) && →           last.on !== null &&
+it("CNV-HELDARROWORDER: Ana holds → on a box while her Mate takes nothing yet, Ben moves the box after seeing her agent's writes, and her next press, after his move reached her, stands at every Mate once hers takes it; breaks: the press joins her step from before his move, his move stands over it at every Mate and her box jumps back to where he put it", async () => {
+  let held = true;
+  const time = clock();
+  const mates = designMates({ [HOME]: PAGE }, ["juno", "mira"], {
+    later: time.later,
+    lateMs: () => 1,
+    twice: () => false,
+  });
+  const ana = canvas(mates.get("juno")!, () => held);
+  const agent = canvas(mates.get("juno")!);
+  const ben = canvas(mates.get("mira")!);
+  holdBox(ana);
+  await nudge(ana, 1, 0);
+  await nudge(ana, 1, 0);
+  for (const said of ["Hello 1", "Hello 2", "Hello 3"]) {
+    words(agent, said);
+    await time.settle();
+  }
+  ben.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [{ kind: "style", nodes: [nodeOf(ben, "div")], set: { left: "300px" } }],
+    },
+  });
+  await time.settle();
+  expect(textOf(ana)).toContain("Hello 3");
+  await nudge(ana, 1, 0);
+  expect(placeOf(textOf(ana)).x).toBe(62);
+  held = false;
+  ana.again();
+  await time.settle();
+  for (const store of [ana, ben, agent]) expect(placeOf(textOf(store)).x).toBe(62);
+});
+
 /** The same random turns every run: a seed, not the wall clock. */
 const random = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0;
@@ -153,7 +192,7 @@ const random = (seed: number) => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts |           last.on === confirmed.get(only.file) && →           last.on !== null &&
+// witness: apps/web/src/components/zerops/designs/canvas/canvasActs.ts |     const y = dy === 0 ? 0 : length("top"); →     const y = dy === 0 ? 0 : length("bottom");
 it("CNV-HELDARROWANY: Ana holds an arrow, with ⇧ or without, on a box while anything arrives between her presses (her agent's write elsewhere, her saves' answers, Ben's words, Ben moving the same box): every press moves the box one step on from where her canvas showed it, and once all is heard every canvas shows the box where her presses and his moves put it; breaks: a press after a write goes on from an older place, and presses are lost", async () => {
   for (let seed = 1; seed <= 40; seed += 1) {
     const dice = random(seed);

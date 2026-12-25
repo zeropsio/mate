@@ -239,18 +239,27 @@ it("PPL-UPDATING: A page Ben puts on the canvas while his Mate updates and refus
 });
 
 // witness: apps/web/src/components/zerops/designs/ownSteps.ts | const drop = [...was.drop, ...op.drop.filter((token) => !was.add.includes(token))]; → const drop = [...op.drop];
-it("PPL-RUNTOKENS: A held arrow's presses joined into one step take away the place that stood before the run and write the place it ends on, so the saved page holds one place, and an undo gives the page back as it was; breaks: a box jumps back once the Mate answers, its first place kept beside the new one", () => {
-  const PAGE = `<!doctype html><html><head><title>Home</title></head><body class="relative"><div class="absolute top-0 left-[643px] size-10"></div></body></html>`;
+it("PPL-RUNTOKENS: A held arrow's presses joined into one step take away the place that stood before the run, written by the design's own name for a length, and write the place it ends on, so the saved page holds one place, and an undo gives the page back as it was; breaks: a box jumps back once the Mate answers, its first place kept beside the new one", () => {
+  const PAGE = `<!doctype html><html><head><title>Home</title></head><body class="relative"><div class="absolute top-0 left-gutter size-10"></div></body></html>`;
+  // A name only the design's theme gives a length: no Mate reads it as a place but by the run.
+  const THEME = `@theme {\n  --spacing-gutter: 643px;\n}\n`;
   const ids = idsOf(PAGE, "c0");
   const box = [...readScreen(PAGE).nodes.values()].find((node) => node.tag === "div")!.id;
   let text = PAGE;
   let joined: ReadonlyArray<Op> = [];
   for (const left of ["653px", "663px", "673px"]) {
     const edit = { kind: "style" as const, nodes: [box], set: { left } };
-    const ops = editOps({ text, ids }, edit, { seat: "juno.a", clock: 1 }, () => null);
+    const ops = editOps(
+      { text, ids },
+      edit,
+      { seat: "juno.a", clock: 1 },
+      () => null,
+      readScreen(text),
+      THEME,
+    );
     if ("apart" in ops) throw new Error("the page's ids are apart");
     joined = joined.length === 0 ? ops : (runOn(joined, ops) ?? ops);
-    text = applyEdit(text, edit)!.text;
+    text = applyEdit(text, edit, THEME)!.text;
   }
   const step = { seat: "juno.a", clock: 1, file: HOME, ops: joined };
   const saved = fileNow(HOME, { text: PAGE, ids }, [step]).file!.text;
