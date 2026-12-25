@@ -40,7 +40,6 @@ import {
 } from "@t3tools/shared/design/join";
 import {
   fileNow,
-  fileOps,
   type GonePlaces,
   type IdText,
   type Op,
@@ -1432,9 +1431,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const id = ours.get(file) ?? null;
         for (const one of [record.folder[file], record.before[file]])
           if (one !== undefined && one.id === id) return one;
-        // Not there: nothing, where it was never known, or the folder went with all around it.
-        return id === null &&
-          (refill || (record.folder[file] === undefined && record.before[file] === undefined))
+        // Not there: nothing, where the record says it is not there (never known, or taken away
+        // by the write it announced), or the folder went with all around it.
+        return id === null && (refill || record.folder[file] === undefined)
           ? { id: null, ids: [] }
           : null;
       };
@@ -2882,18 +2881,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       ),
     );
 
-  /** A text a record knows the ids of, by its contents: the folder's, before, or the project's. */
-  const heldAs = (record: DesignRecord, file: string, id: string): Held | null => {
-    for (const one of [record.folder[file], record.before[file], record.project[file]])
-      if (one !== undefined && one.id === id) return one;
-    return null;
-  };
-
-  /**
-   * Another Mate's write, into this folder at once: its steps, or where it sent none (a Mate
-   * before ops), its text diffed once against the text it was made on, where that is known here.
-   * `landed` is told what stands then, before anybody else writes or reads the folder.
-   */
   /**
    * Another Mate's frames heard before a design's first settle here (just started, or just
    * opened): kept, at most the last `EARLY_KEPT` and none past the time their steps would go back
@@ -2937,6 +2924,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           );
       }
     });
+  /**
+   * Another Mate's write, into this folder at once: its steps; a file it sent without them waits
+   * for the next save. `landed` is told what stands then, before anybody else writes or reads the
+   * folder.
+   */
   const takeNow = (change: DesignChangeDown, landed: Landed) =>
     Effect.gen(function* () {
       const { design: name } = change;
@@ -2968,23 +2960,16 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           record = yield* takeOwn(name, record, namedIn(record, ours));
           const whose = new Map<string, ReadonlyArray<DesignBy>>();
           const steps: Array<Theirs> = [];
-          const stamp = { seat: change.mate, clock: change.seq };
-          for (const { path: file, content, base, by, ops } of change.files) {
+          for (const { path: file, content, by, ops } of change.files) {
             if (!isDesignFileName(file) || !isDesignTextFile(file)) continue;
             if (content !== undefined && content !== null) remember(content);
-            let made: ReadonlyArray<OpStep>;
-            if (ops !== undefined) made = heardSteps(change, file, ops);
-            else {
-              // Too large for a frame, or made on a text whose ids are not known here: the next
-              // save brings it.
-              const on = base === undefined ? null : heldAs(record, file, base);
-              if (content === undefined || (base !== undefined && on === null)) {
-                behind = true;
-                continue;
-              }
-              const diffed = fileOps(file, yield* idTextOf(file, on ?? undefined), content, stamp);
-              made = diffed.length === 0 ? [] : [{ ...stamp, file, ops: diffed }];
+            // Without its steps (too large for a frame, or no step of the sender's): its text is no
+            // step, the next save brings it.
+            if (ops === undefined) {
+              behind = true;
+              continue;
             }
+            const made = heardSteps(change, file, ops);
             if (made.length === 0) continue;
             whose.set(file, [hand(by)]);
             for (const step of made) steps.push({ step, at: now, from: sender, by: hand(by) });
