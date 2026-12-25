@@ -1555,7 +1555,7 @@ it("CD16: A task back from rework is reviewed afresh, its earlier accept gone", 
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.land.ts | if (review.state !== "blocked") continue; → if (review.state !== "working") continue;
+// witness: apps/server/src/zerops/crew/engine/decide.land.ts | if (review.state !== "blocked" && !waitsSilently(review)) continue; → if (!waitsSilently(review)) continue;
 it("CD84: A reader blocked while the task it reviews went back to its builder goes on with its review, unasked, once that task is back in review", () => {
   const w = underReview();
   // The lead's wake for #1 waits for the reader's verdict.
@@ -1586,6 +1586,28 @@ it("CD84: A reader blocked while the task it reviews went back to its builder go
     "review",
     "working",
     ["task", "continue"],
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.land.ts | if (review.state !== "blocked" && !waitsSilently(review)) continue; → if (review.state !== "blocked") continue;
+it("CD-REVIEWAGAIN: A reader that ended its turns with no report, waiting for the piece it reviews to come back from its builder, goes on with its review once that piece is back; breaks: the finished piece waits for the reader, the reader for the piece, the lead for the reader, and every builder behind it stands idle", () => {
+  const w = underReview();
+  w.run("lead");
+  w.tool("lead", {
+    tool: "review",
+    input: { task: 1, verdict: "reject", note: "It stops at every kerb." },
+  });
+  w.end("lead");
+  w.end("reviewer");
+  w.run("reviewer");
+  w.end("reviewer");
+  const waiting = [w.task(1).state, w.task(2).state, ...w.turns("reviewer")];
+  w.run("backend");
+  finish(w, "backend");
+  expect([waiting, w.task(1).state, w.turns("reviewer").at(-1)]).toEqual([
+    ["working", "working", "task", "nudge"],
+    "review",
+    "continue",
   ]);
 });
 

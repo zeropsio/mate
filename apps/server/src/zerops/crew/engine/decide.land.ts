@@ -19,6 +19,7 @@ import {
   linkedVerdictsOf,
   reviewsOf,
   reviewsUnderWay,
+  waitsSilently,
   REVIEW_UNDER_WAY,
   tasksInOrder,
   type CrewState,
@@ -247,10 +248,13 @@ export const checkPassed = (b: Builder, task: TaskRecord, set: TaskPatch = {}): 
   const done = step(b, task, { type: "check-passed", reviewed }, set);
   if (done?.state !== "review") return;
   unattended(b, done);
-  // A reader that blocked while the task it reviews was sent back waits on news nobody else
-  // brings: the lead's review waits on the reader's verdict, so the lead is not woken for it.
+  // A reader that blocked, or ended its turns with no report, while the task it reviews was sent
+  // back waits on news nobody else brings: the lead's review waits on the reader's verdict, so the
+  // lead is not woken for it.
   for (const review of reviewsOf(b.state, done)) {
-    if (review.state !== "blocked") continue;
+    if (review.state !== "blocked" && !waitsSilently(review)) continue;
+    // Its next silent end is asked about once more: this is a new round.
+    b.emit({ _tag: "TaskUpdated", taskId: review.id, set: { nudgedAttempt: null } });
     continueTask(
       b,
       review,
