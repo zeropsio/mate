@@ -1,8 +1,12 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 
 import {
   EMPTY_RECORD,
   folderFiles,
+  makeDesignRecords,
   readEnded,
   readFrom,
   readSeen,
@@ -193,4 +197,59 @@ describe("a design's record beside its folder", () => {
       ["h0", "h1"],
     );
   });
+});
+
+describe("a design's record on disk", () => {
+  const style = (seat: string, clock: number) => ({
+    seat,
+    clock,
+    file: "home.html",
+    ops: [
+      {
+        op: "style" as const,
+        id: "c:1:0",
+        prop: "left",
+        to: `${String(clock)}px`,
+        from: null,
+        add: [`left-[${String(clock)}px]`],
+        drop: [],
+      },
+    ],
+  });
+  const saved = { step: style("s:mira", 1), at: 1 };
+  const unsaved = { step: style("s:ana", 2) };
+  // witness: apps/server/src/zerops/design/designRecord.ts |         const log = own.value.filter(({ step }) => !unsaved.has(stepFileKey(step))); →         const log = own.value;
+  it.effect(
+    "DG-RECORDTWO: A record is kept as its day's saved steps and the rest, the steps written first; a stop between the two leaves no step both saved and unsaved, and a record of one file is read with its log and written as two; breaks: a Mate killed in a save's write holds Ana's step as hers and as saved, and saves it twice",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const state = yield* fs.makeTempDirectoryScoped();
+        const folder = `${state}/design-records`;
+        // Today's one-file record: its log inside.
+        yield* fs.makeDirectory(folder, { recursive: true });
+        yield* fs.writeFileString(
+          `${folder}/shop.json`,
+          JSON.stringify({ ...EMPTY_RECORD, log: [saved], mine: [unsaved] }),
+        );
+        const first = yield* makeDesignRecords(state);
+        const read = yield* first.read("shop");
+        assert.strictEqual(read._tag, "record");
+        if (read._tag !== "record") return;
+        assert.deepStrictEqual(read.record.log, [saved]);
+        yield* first.write("shop", read.record);
+        assert.include(yield* fs.readFileString(`${folder}/shop.log.json`), '"s:mira"');
+        assert.notInclude(yield* fs.readFileString(`${folder}/shop.json`), '"s:mira"');
+        // A save's write stopped after the log: Ana's step logged, the rest still holding it unsaved.
+        yield* fs.writeFileString(
+          `${folder}/shop.log.json`,
+          JSON.stringify([saved, { step: unsaved.step, at: 2 }]),
+        );
+        const again = yield* (yield* makeDesignRecords(state)).read("shop");
+        assert.strictEqual(again._tag, "record");
+        if (again._tag !== "record") return;
+        assert.deepStrictEqual(again.record.log, [saved]);
+        assert.deepStrictEqual(again.record.mine, [unsaved]);
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
 });

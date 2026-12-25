@@ -125,6 +125,7 @@ import {
   readsOf,
   readVersions,
   type Theirs,
+  withLogged,
 } from "./designRecord.ts";
 import {
   fewestChanges,
@@ -1331,7 +1332,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         mine = mine.filter((one) => !held.has(one.step));
         theirs = theirs.filter((one) => !held.has(one.step));
         if (known)
-          log = log.concat(
+          log = withLogged(
+            log,
             took.logged.map((step) => {
               const by = handOf(step);
               const conversation = conversationOf(step);
@@ -1908,14 +1910,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               project,
               clock: Math.max(record.clock, ...ready.map(({ step }) => step.clock)),
               mine: record.mine.filter(({ step }) => !held.has(stepFileKey(step))),
-              log: [
-                ...record.log,
-                ...ready.map(({ step, by }) => ({
+              log: withLogged(
+                record.log,
+                ready.map(({ step, by }) => ({
                   step,
                   at: now,
                   ...(by === undefined ? {} : { by }),
                 })),
-              ],
+              ),
             });
           }),
         );

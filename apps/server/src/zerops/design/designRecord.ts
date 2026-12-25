@@ -11,6 +11,7 @@
  */
 import { DesignBy, DesignOp } from "@t3tools/contracts";
 import type { Id } from "@t3tools/shared/design/ops";
+import { stepFileKey } from "./designSteps.ts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -66,6 +67,16 @@ const Logged = Schema.Struct({
 });
 export type Logged = typeof Logged.Type;
 
+/** The log with `more` after it: a step is logged once, by its stamp and file. */
+export const withLogged = (
+  log: ReadonlyArray<Logged>,
+  more: ReadonlyArray<Logged>,
+): ReadonlyArray<Logged> => {
+  const known = new Set(log.map(({ step }) => stepFileKey(step)));
+  const fresh = more.filter(({ step }) => !known.has(stepFileKey(step)));
+  return fresh.length === 0 ? log : [...log, ...fresh];
+};
+
 /** A file as the folder held it from version `at` of the design on. */
 const Version = Schema.Struct({
   at: Schema.Number,
@@ -115,6 +126,9 @@ export type DesignRecord = typeof DesignRecord.Type;
 const RecordJson = Schema.fromJsonString(DesignRecord);
 const readRecord = Schema.decodeUnknownEffect(RecordJson);
 const writeRecord = Schema.encodeEffect(RecordJson);
+const LogJson = Schema.fromJsonString(Schema.Array(Logged));
+const readLog = Schema.decodeUnknownEffect(LogJson);
+const writeLog = Schema.encodeEffect(LogJson);
 
 /** How long a saved step is kept: undo and the order of values look back over the day. */
 const LOG_KEPT_MS = 24 * 60 * 60_000;
@@ -391,7 +405,17 @@ export const makeDesignRecords = Effect.fn("makeDesignRecords")(function* (state
   /** Kept before this start: absent, every record of an earlier version or a lost one is unknown. */
   let kept = yield* fs.exists(folder);
   const fileOf = (name: string) => path.join(folder, `${encodeURIComponent(name)}.json`);
+  /** The saved steps of the day, apart: they change only at a save or as one ages out. */
+  const logOf = (name: string) => path.join(folder, `${encodeURIComponent(name)}.log.json`);
   const said = new Map<string, string>();
+  /** The log each design's files hold, as the record last written or read had it. */
+  const saidLog = new Map<string, ReadonlyArray<Logged>>();
+  const swap = (file: string, text: string) =>
+    Effect.gen(function* () {
+      yield* fs.makeDirectory(folder, { recursive: true });
+      yield* fs.writeFileString(`${file}.new`, text);
+      yield* fs.rename(`${file}.new`, file);
+    });
   return {
     read: (name: string): Effect.Effect<ReadRecord> =>
       Effect.gen(function* () {
@@ -401,16 +425,34 @@ export const makeDesignRecords = Effect.fn("makeDesignRecords")(function* (state
         const record = yield* readRecord(text.value).pipe(Effect.option);
         if (Option.isNone(record)) return { _tag: "unknown" as const };
         said.set(name, text.value);
-        return { _tag: "record" as const, record: record.value };
+        // A record of one file holds its log; one of two, beside it. A stop between the two
+        // writes leaves the log one save ahead: a step the rest still holds unsaved is not in it.
+        const logText = yield* fs.readFileString(logOf(name)).pipe(Effect.option);
+        const own = Option.isNone(logText)
+          ? Option.some(record.value.log)
+          : yield* readLog(logText.value).pipe(Effect.option);
+        if (Option.isNone(own)) return { _tag: "unknown" as const };
+        const unsaved = new Set(
+          [...record.value.mine, ...record.value.theirs].map(({ step }) => stepFileKey(step)),
+        );
+        const log = own.value.filter(({ step }) => !unsaved.has(stepFileKey(step)));
+        // A record of one file: its log is written apart at its next write, before the rest drops it.
+        if (Option.isSome(logText)) saidLog.set(name, log);
+        return { _tag: "record" as const, record: { ...record.value, log } };
       }),
-    /** Written whole and swapped in, and only when it changed. */
+    /**
+     * Written as two files, each swapped in and only when it changed: the log first, then the
+     * rest, which says what is saved. A stop between them leaves the log ahead, never behind.
+     */
     write: (name: string, record: DesignRecord) =>
       Effect.gen(function* () {
-        const text = yield* Effect.orDie(writeRecord(record));
+        if (saidLog.get(name) !== record.log) {
+          yield* swap(logOf(name), yield* Effect.orDie(writeLog(record.log)));
+          saidLog.set(name, record.log);
+        }
+        const text = yield* Effect.orDie(writeRecord({ ...record, log: [] }));
         if (said.get(name) === text) return;
-        yield* fs.makeDirectory(folder, { recursive: true });
-        yield* fs.writeFileString(`${fileOf(name)}.new`, text);
-        yield* fs.rename(`${fileOf(name)}.new`, fileOf(name));
+        yield* swap(fileOf(name), text);
         said.set(name, text);
         // Kept from now on: a design never recorded since is new to this Mate, not lost.
         kept = true;
@@ -418,7 +460,9 @@ export const makeDesignRecords = Effect.fn("makeDesignRecords")(function* (state
     remove: (name: string) =>
       Effect.gen(function* () {
         said.delete(name);
+        saidLog.delete(name);
         yield* fs.remove(fileOf(name), { force: true });
+        yield* fs.remove(logOf(name), { force: true });
       }),
   };
 });
