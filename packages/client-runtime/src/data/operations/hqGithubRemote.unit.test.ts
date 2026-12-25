@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import { AtomRegistry } from "effect/reactivity";
 import { HqError } from "../../zerops/hq/client.ts";
 import { hqRefusalWords } from "../../zerops/hq/refusals.ts";
+import { afterResends } from "../__fixtures__/operations.ts";
 import { hqAppDetailScope, type HqAppDetailValue } from "../families/hqAppDetail.ts";
 import { operationProgress } from "../projections/operation.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
@@ -103,8 +104,7 @@ it.effect(
             }
           },
         );
-        const request = yield* operations.submit(intent, ID);
-        yield* operations.retry(request);
+        yield* afterResends(operations.submit(intent, ID));
       }
       const found = { repo: "web", request: { id: ID, repository: "acme/web", githubAppId: 7 } };
       const made = { repo: "web", request: { id: ID, installationId: 3, name: "web" } };

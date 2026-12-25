@@ -549,7 +549,10 @@ export interface ReleaseDeploys {
    * the version's name spells it.
    */
   readonly production: ReadonlyMap<string, string>;
-  /** Failed jobs HQ lists for production, each with the release that asked for it. */
+  /**
+   * Failed jobs HQ lists for production, each with the release that asked for it. One whose commit
+   * deploys again there is under way, not failed.
+   */
   readonly failed: ReadonlyArray<ReleaseDeployFailure>;
   /** Each production's newest release rollout, as HQ told it (`productionRolloutOf`). */
   readonly rollouts: ReadonlyArray<ReleaseRollout | null | undefined>;
@@ -580,7 +583,18 @@ export function releaseDeploys(
       for (const [repo, sha] of environment.git.lastPushed) production.set(repo, sha);
       continue;
     }
-    failed.push(...(environment.releaseFailures ?? []));
+    failed.push(
+      ...(environment.releaseFailures ?? []).filter(
+        ({ service, sha }) =>
+          !environment.services.some(
+            ({ hostname, deploy }) =>
+              hostname === service &&
+              deploy?.latest !== undefined &&
+              deploy.latest.sha === sha &&
+              jobInFlight(deploy.latest),
+          ),
+      ),
+    );
     for (const service of environment.services) {
       const latest = service.deploy?.latest;
       if (latest !== undefined) jobs.push(latest);

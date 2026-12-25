@@ -241,6 +241,7 @@ function flowWrite(
       return Effect.map(
         write(() =>
           api.release(intent.appId, {
+            requestId,
             tag: intent.tag,
             ...(intent.candidateKey === undefined ? {} : { candidateKey: intent.candidateKey }),
             ...(intent.selection === undefined ? {} : { selection: intent.selection }),
@@ -267,13 +268,16 @@ function flowWrite(
       );
     case "roll-back":
       return Effect.map(
-        write(() => api.rollback(intent.appId, intent.tag, { groupHead: intent.groupHead })),
+        write(() =>
+          api.rollback(intent.appId, intent.tag, { requestId, groupHead: intent.groupHead }),
+        ),
         ({ made, deploys }) => receipt(requestId, made.tag, { tag: made.tag, deploys }, PENDING),
       );
     case "redeploy":
       return Effect.map(
         write(() =>
           api.redeploy(intent.appId, intent.environment, {
+            requestId,
             service: intent.service,
             sha: intent.sha,
           }),
@@ -282,7 +286,9 @@ function flowWrite(
       );
     case "add-service":
       return Effect.map(
-        write(() => api.addService(intent.appId, intent.environment, intent.service)),
+        write(() =>
+          api.addService(intent.appId, intent.environment, { requestId, service: intent.service }),
+        ),
         (deploys) =>
           receipt(
             requestId,

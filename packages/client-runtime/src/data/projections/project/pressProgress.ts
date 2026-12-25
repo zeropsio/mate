@@ -3,7 +3,7 @@
  * followed; `refused` in its owner's words (`taken`: accepted, then not finished); `applied`
  * once the account holds every HQ delivery its receipt names or, where it names none, once its
  * owner said it succeeded while still in sight; `unconfirmed` when nothing more will be heard of it
- * — its answer lost (`taken: false`) or, accepted, out of sight before the account shows it
+ * — its answer lost and not found again (`taken: false`) or, accepted, out of sight before the account shows it
  * (`taken: true`).
  * No clock decides it: the HQ client's own write bound turns a lost answer uncertain, and a link
  * or detail that stops observing ends an accepted wait (`outOfSight`).
@@ -50,8 +50,9 @@ export const pressProgress: Projection<
       case "refused":
         return { stage: "refused", reason: progress.reason, taken: false };
       // Its answer lost, or its observation run out with someone else to act: it may have landed.
+      // While Mate still asks by itself, it is on its way.
       case "uncertain":
-        return UNSURE;
+        return progress.next === "asking-owner" ? SENDING : UNSURE;
       case "unresolved":
         return { ...UNSURE, next: progress.nextAction ?? progress.reason ?? null };
       case "done":

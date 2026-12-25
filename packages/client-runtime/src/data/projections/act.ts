@@ -113,8 +113,9 @@ function settledAct(
         reason: progress.reason,
         taken: false,
       };
+    // Mate still asks by itself: nothing is the person's to check yet.
     case "uncertain":
-      return LOST;
+      return progress.next === "asking-owner" ? { stage: "working", sinceMs } : LOST;
     case "unresolved":
       return {
         stage: "unconfirmed",
@@ -170,7 +171,9 @@ export const mateActState: Projection<string, ActState | null> = {
           taken: false,
         };
       case "uncertain":
-        return { stage: "unconfirmed", taken: false, next: null };
+        return progress.next === "asking-owner"
+          ? { stage: "working", sinceMs: record.sentAt ?? null }
+          : LOST;
       case "unresolved":
         return { stage: "unconfirmed", taken: false, next: progress.nextAction ?? null };
       case "done": {

@@ -2,7 +2,9 @@
  * Submitting an operation to its owner: the intent and its request id are recorded
  * before the request leaves; the owner's receipt goes through the store's one reducer. A lost answer
  * is never sent again blindly: the owner is asked by the original id first, and only an owner that
- * holds no such request is sent it again — under the same id, which the owner applies once. An
+ * holds no such request is sent it again — under the same id, which the owner applies once. An owner
+ * that answers a repeated id with what the first send made (`replayByRequestId`) is sent it again a
+ * bounded few times, so a person whose network changed at the press is asked nothing. An
  * owner that keeps no ids has its facts read afresh where it offers that, and facts so read on the
  * person's ask that prove no effect end the request as not taken: only their press sends it again.
  *
@@ -106,6 +108,12 @@ export interface Operations {
   ) => Effect.Effect<void>;
 }
 
+/** How long after each lost answer the same request leaves again, to an owner that answers it once. */
+const RESEND_AFTER_MS = [1_000, 3_000, 10_000, 30_000];
+
+/** The last moment after the first lost answer at which another send leaves: a person waits on it. */
+const RESEND_WITHIN_MS = 60_000;
+
 export function makeOperations(options: {
   readonly store: AccountStore;
   /** Each owner's executor; an intent goes to the one its kind names. */
@@ -149,39 +157,77 @@ export function makeOperations(options: {
       onFailure: (fault) => {
         if (fault.outcome === "uncertain-acceptance") {
           store.dispatch({ kind: "operation-uncertain", requestId, reason: fault.message });
-          return reconcile(requestId, intent, resend, false);
+          return kindOf(intent).replayByRequestId === true
+            ? sendAgain(requestId, intent)
+            : reconcile(requestId, intent, resend, false);
         }
-        if (fault.outcome === "definitive-refusal" || fault.outcome === "authoritative-denial")
-          return Effect.sync(() =>
-            store.dispatch({
-              kind: "operation-receipt",
-              receipt: {
-                requestId,
-                operationId: requestId,
-                executor: executorOf(intent).owner,
-                affected: [],
-                handles: [],
-                acceptance: {
-                  kind: "refused",
-                  reason: fault.message,
-                  ...(fault.problems === undefined ? {} : { problems: fault.problems }),
-                  ...(fault.code === undefined ? {} : { code: fault.code }),
-                  ...(fault.change === undefined ? {} : { change: fault.change }),
-                  ...(fault.synchronousRefusal === true
-                    ? { synchronousRefusal: true as const }
-                    : {}),
-                  ...(fault.writeNotSent === true ? { writeNotSent: true as const } : {}),
-                },
-                outcome: { kind: "pending" },
-              },
-            }),
-          );
-        // Not taken: shown as unsent, sent again under the same id when the person asks.
-        return Effect.sync(() =>
-          store.dispatch({ kind: "operation-unsent", requestId, reason: fault.message }),
-        );
+        return settleFault(fault, requestId, intent);
       },
     });
+
+  /**
+   * A replayed request whose answer was lost leaves again under its id until the owner answers it,
+   * its facts show it taken, or the time a person waits is over; it stands as asking meanwhile. An
+   * owner out of reach took nothing now, and may have taken the first send: only its answer ends it.
+   */
+  const sendAgain = (requestId: string, intent: OperationIntent): Effect.Effect<void> =>
+    Effect.gen(function* () {
+      const { owner, executor } = executorOf(intent);
+      const lostAt = yield* Clock.currentTimeMillis;
+      for (const wait of RESEND_AFTER_MS) {
+        if ((yield* Clock.currentTimeMillis) - lostAt + wait > RESEND_WITHIN_MS) break;
+        yield* Effect.sleep(wait);
+        if (store.state().operations.get(requestId)?.receipt !== null) return;
+        if (executor.isCurrent?.(intent) === false) break;
+        const adopted = adoptable(requestId, intent, false);
+        if (adopted !== null && adopted !== "none")
+          return yield* admit(adoptedReceipt(requestId, intent, owner, adopted), requestId);
+        const settled = yield* Effect.matchEffect(executor.submit(requestId, intent), {
+          onSuccess: (answer) => Effect.as(admit(answer, requestId), true),
+          onFailure: (fault) =>
+            fault.outcome === "definitive-refusal" || fault.outcome === "authoritative-denial"
+              ? Effect.as(settleFault(fault, requestId, intent), true)
+              : Effect.succeed(false),
+        });
+        if (settled) return;
+      }
+      yield* reconcile(requestId, intent, false, false);
+    });
+
+  /** Files a send its owner did not take: refused in its words, or unsent and sendable again. */
+  const settleFault = (
+    fault: Exclude<SubmissionFault, UncertainAcceptance>,
+    requestId: string,
+    intent: OperationIntent,
+  ): Effect.Effect<void> => {
+    if (fault.outcome === "definitive-refusal" || fault.outcome === "authoritative-denial")
+      return Effect.sync(() =>
+        store.dispatch({
+          kind: "operation-receipt",
+          receipt: {
+            requestId,
+            operationId: requestId,
+            executor: executorOf(intent).owner,
+            affected: [],
+            handles: [],
+            acceptance: {
+              kind: "refused",
+              reason: fault.message,
+              ...(fault.problems === undefined ? {} : { problems: fault.problems }),
+              ...(fault.code === undefined ? {} : { code: fault.code }),
+              ...(fault.change === undefined ? {} : { change: fault.change }),
+              ...(fault.synchronousRefusal === true ? { synchronousRefusal: true as const } : {}),
+              ...(fault.writeNotSent === true ? { writeNotSent: true as const } : {}),
+            },
+            outcome: { kind: "pending" },
+          },
+        }),
+      );
+    // Not taken: shown as unsent, sent again under the same id when the person asks.
+    return Effect.sync(() =>
+      store.dispatch({ kind: "operation-unsent", requestId, reason: fault.message }),
+    );
+  };
 
   /** Whether an operation has ended — by its owner's receipt, or by its owner's facts. */
   const ended = (read: ProjectionReads, record: OperationRecord) =>
@@ -384,10 +430,16 @@ export function makeOperations(options: {
       Effect.suspend(() => {
         const record = store.state().operations.get(requestId);
         if (record === undefined || record.receipt !== null) return Effect.void;
-        if (
-          record.submission === "unsent" ||
-          (record.submission === "uncertain-unasked" && kindOf(record.intent).replayByRequestId)
-        )
+        const replayed =
+          record.submission === "uncertain-unasked" && kindOf(record.intent).replayByRequestId;
+        // The owner's facts may have come to show it since.
+        const adopted = replayed ? adoptable(requestId, record.intent, false) : null;
+        if (adopted !== null && adopted !== "none")
+          return admit(
+            adoptedReceipt(requestId, record.intent, executorOf(record.intent).owner, adopted),
+            requestId,
+          );
+        if (record.submission === "unsent" || replayed)
           return Effect.andThen(baselineOf(record.intent), (baseline) => {
             store.dispatch({ kind: "operation-absent", requestId, ...baseline });
             return send(requestId, record.intent, true);

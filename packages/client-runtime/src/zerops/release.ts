@@ -51,7 +51,7 @@ import type { HqGitReleasePreflight, HqReleaseTarget } from "@t3tools/shared/hqR
 import type { HqNavigationRollout } from "@t3tools/shared/hqStream";
 import { agoWords } from "@t3tools/shared/timeWords";
 import type { GitDelivery } from "./gitDelivery.ts";
-import type { HqJob } from "./hq/environments.ts";
+import { type HqJob, jobInFlight } from "./hq/environments.ts";
 
 import type { ReleaseDeployFailure } from "./groupDeploys.ts";
 import { RELEASE_GATE_WORDS } from "./hq/refusals.ts";
@@ -377,6 +377,8 @@ export function releaseStalled(input: {
   const { rollout } = input;
   if (rollout === undefined || (rollout.state !== "failed" && rollout.state !== "refused"))
     return undefined;
+  // Run again on a production sends this release's own entries once more (mate-hq `runAgain`): it goes on.
+  if (input.jobs.some((job) => job.cause === "run_again" && jobInFlight(job))) return undefined;
   const its = rollout.rollouts;
   const reasons = new Set<string>();
   for (const each of its) {

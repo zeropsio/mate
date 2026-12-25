@@ -18,12 +18,14 @@ const DISCONNECT = {
 const progress = (store: AccountStore) =>
   pressProgress.derive(readsOfState(store.state()), { requestId: "r1", orgId: ORG });
 
-// witness: packages/client-runtime/src/data/projections/project/pressProgress.ts | return UNSURE; → return SENDING;
-it("PJ377: A press whose answer was lost is unconfirmed, and applied once its receipt says it succeeded and every HQ delivery the receipt names has arrived; breaks: a lost answer reads as still sending, or a press reads applied while its row still shows what it changed", () => {
+// witness: packages/client-runtime/src/data/projections/project/pressProgress.ts | return progress.next === "asking-owner" ? SENDING : UNSURE; → return SENDING;
+it("PJ377: A press whose answer was lost is on its way while Mate asks again by itself, unconfirmed once nothing answered, and applied once its receipt says it succeeded and every HQ delivery the receipt names has arrived; breaks: a lost answer nobody finds reads as still sending, or a press reads applied while its row still shows what it changed", () => {
   const store = makeAccountStore(AtomRegistry.make());
   store.dispatch({ kind: "operation-recorded", requestId: "r1", intent: DISCONNECT });
   expect(progress(store)).toEqual({ stage: "sending" });
   store.dispatch({ kind: "operation-uncertain", requestId: "r1" });
+  expect(progress(store)).toEqual({ stage: "sending" });
+  store.dispatch({ kind: "operation-lookup-failed", requestId: "r1" });
   expect(progress(store)).toEqual({ stage: "unconfirmed", taken: false });
   store.dispatch({
     kind: "operation-receipt",

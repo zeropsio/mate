@@ -4,7 +4,7 @@
  * (`mark-restarts-written`), or that Zerops refused them (`mark-restarts-unwritten`: HQ ends them
  * `not_written` at once, never restarting for a value that is not there); HQ restarts the services that read them one at a time on the
  * person's token and tells the asking Mate how they ended, with or without the tab. HQ answers each
- * at once; a start sent again with its id is answered again.
+ * at once; a start or a mark sent again with its id is answered again.
  *
  * @module data/operations/hqVaultRestarts
  */
@@ -39,18 +39,21 @@ const answered = (_read: unknown, _intent: unknown, receipt: OperationReceipt) =
 const startVaultRestarts: OperationKind<"start-vault-restarts"> = {
   kind: "start-vault-restarts",
   executor: "hq",
+  replayByRequestId: true,
   reflected: answered,
 };
 
 const markRestartsWritten: OperationKind<"mark-restarts-written"> = {
   kind: "mark-restarts-written",
   executor: "hq",
+  replayByRequestId: true,
   reflected: answered,
 };
 
 const markRestartsUnwritten: OperationKind<"mark-restarts-unwritten"> = {
   kind: "mark-restarts-unwritten",
   executor: "hq",
+  replayByRequestId: true,
   reflected: answered,
 };
 

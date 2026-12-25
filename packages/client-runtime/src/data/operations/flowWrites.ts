@@ -277,6 +277,7 @@ function releaseListed(
 const releaseWrite: OperationKind<"release"> = {
   kind: "release",
   executor: "hq",
+  replayByRequestId: true,
   reflected: (read, intent, receipt) => releaseListed(read, intent.appId, receipt) !== null,
   settledBy: (read, intent, receipt) => releaseListed(read, intent.appId, receipt),
   observedIn: (intent) => appDetail(intent.appId),
@@ -288,6 +289,7 @@ const releaseWrite: OperationKind<"release"> = {
 const rollBackWrite: OperationKind<"roll-back"> = {
   kind: "roll-back",
   executor: "hq",
+  replayByRequestId: true,
   reflected: (read, intent, receipt) => releaseListed(read, intent.appId, receipt) !== null,
   settledBy: (read, intent, receipt) => releaseListed(read, intent.appId, receipt),
   observedIn: (intent) => appDetail(intent.appId),
@@ -309,6 +311,7 @@ const askedAgain = (read: ProjectionReads, intent: IntentOf<"redeploy">) => {
 const redeployWrite: OperationKind<"redeploy"> = {
   kind: "redeploy",
   executor: "hq",
+  replayByRequestId: true,
   reflected: (read, intent) => askedAgain(read, intent),
   settledBy: (read, intent) => (askedAgain(read, intent) ? { kind: "succeeded" } : null),
   effectHandles: (read, intent) => (askedAgain(read, intent) ? [environmentHandle(intent)] : []),
@@ -324,6 +327,7 @@ const added = (read: ProjectionReads, intent: IntentOf<"add-service">) =>
 const addServiceWrite: OperationKind<"add-service"> = {
   kind: "add-service",
   executor: "hq",
+  replayByRequestId: true,
   reflected: (read, intent) => added(read, intent),
   settledBy: (read, intent) => (added(read, intent) ? { kind: "succeeded" } : null),
   effectHandles: (read, intent) => (added(read, intent) ? [environmentHandle(intent)] : []),

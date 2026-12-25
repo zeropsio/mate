@@ -4,8 +4,9 @@ import { expect, it } from "vite-plus/test";
 import { failedThenRefused } from "./__fixtures__/failedThenRefused.ts";
 import { releasesNotDeployed } from "./flow/stopDetail.ts";
 import { productionRolloutOf } from "./productionRollout.ts";
-import { releaseStalled } from "./release.ts";
-import { releaseFailureOf } from "./releaseFacts.ts";
+import { releaseDeploys, type GroupEnvironmentRowInput } from "./groupDeploys.ts";
+import { releaseRow, releaseStalled } from "./release.ts";
+import { releaseFailureOf, releaseOutcomeOf } from "./releaseFacts.ts";
 
 const at = (state: ReleaseRollout["state"], tag = "v1.0.0"): ReleaseRollout => ({
   id: `rollout-${state}`,
@@ -61,4 +62,46 @@ it("ZV-FAILED-REFUSED: A failed deploy followed by a refused attempt reads faile
   expect([...review(stalled === undefined ? undefined : { ...stalled, state: "refused" })]).toEqual(
     ["v1.0.9"],
   );
+});
+
+// witness: packages/client-runtime/src/zerops/groupDeploys.ts | jobInFlight(deploy.latest), → false,
+// witness: packages/client-runtime/src/zerops/release.ts | if (input.jobs.some((job) => job.cause === "run_again" && jobInFlight(job))) return undefined; →
+it("ZV-RUN-AGAIN-GOES-ON: A failed release whose services deploy again is on its way everywhere it was failed, and fails again only with the new deploy; breaks: Run again is pressed and the sheet still says Release failed over a step that reads Building", () => {
+  const { rollout, failures, row } = failedThenRefused;
+  const read = (state: "building" | "failed") => {
+    const latest = {
+      id: "53",
+      kind: "deploy",
+      cause: "run_again",
+      ref: null,
+      service: "api",
+      sha: row.entries[0]!.commit,
+      state,
+    };
+    const environment = {
+      tier: "production",
+      release: rollout,
+      releaseFailures: failures,
+      services: [{ hostname: "api", deploy: { latest, live: null } }],
+    } as unknown as GroupEnvironmentRowInput;
+    const deploys = releaseDeploys([environment]);
+    const stalled = releaseStalled({
+      rollout: productionRolloutOf(deploys.rollouts),
+      notes: undefined,
+      jobs: deploys.jobs,
+    });
+    const tagged = releaseRow(row, 0, { ...deploys, live: false });
+    const outcome = releaseOutcomeOf({
+      tagged,
+      releasing: true,
+      stalled: stalled !== undefined && tagged.standing === undefined,
+      reads: { environmentInputs: [environment], stalled },
+      pressing: false,
+      tag: row.tag,
+      clockMs: Date.parse(row.taggedAt),
+    });
+    return [tagged.standing, stalled?.state, outcome.kind];
+  };
+  expect(read("building")).toEqual([undefined, undefined, "releasing"]);
+  expect(read("failed")).toEqual(["deploy-failed", "failed", "failed"]);
 });

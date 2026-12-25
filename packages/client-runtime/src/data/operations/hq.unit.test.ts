@@ -1,9 +1,12 @@
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import { AtomRegistry } from "effect/reactivity";
+import * as TestClock from "effect/testing/TestClock";
 import { HqError, makeHqApi } from "../../zerops/hq/client.ts";
 import { knownRefusalWords } from "../../zerops/hq/refusals.ts";
 import { liveZerops, ORG } from "../__fixtures__/account.ts";
+import { afterResends } from "../__fixtures__/operations.ts";
 import { gitEnvironment } from "../__fixtures__/hqWire.ts";
 import { seedHqNavigation, type SeededHq } from "../__fixtures__/hqNavigation.ts";
 import { HQ_AWAY_BUDGET_MS, hqAwayAnswer } from "../projections/hqLink.ts";
@@ -168,23 +171,25 @@ it.effect(
             throw new Error("The answer was lost");
           }),
         );
-        yield* operations.submit({
-          kind: intent,
-          orgId: ORG,
-          projectId: project.projectId,
-          id: "ours",
-        });
-        expect(starts).toEqual([
-          {
+        yield* afterResends(
+          operations.submit({
+            kind: intent,
+            orgId: ORG,
+            projectId: project.projectId,
+            id: "ours",
+          }),
+        );
+        expect(starts.length).toBeGreaterThan(1);
+        for (const start of starts)
+          expect(start).toEqual({
             path: `/api/projects/mate-1/${verb}`,
             method: "POST",
             body: { id: "ours", accessToken: "person-token", expiresAt: expiry },
-          },
-        ]);
+          });
         publish("theirs");
         expect(progress(store, "r1")).toMatchObject({ stage: "uncertain" });
         publish("ours");
-        yield* operations.retry("r1");
+        yield* afterResends(operations.retry("r1"));
         expect(progress(store, "r1")).toMatchObject({ stage: "done", outcome: "succeeded" });
         const placement = readsOfState(store.state()).fact("placement", project.projectId);
         expect(
@@ -330,9 +335,9 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/operations/hqWrites.ts | replayByRequestId: true as const, → ...{},
+// witness: packages/client-runtime/src/data/operations/hqWrites.ts | return { ...shown(...declared), replayByRequestId: true }; → return shown(...declared);
 it.effect(
-  "OP-PUT-LIVE-LOST: A Put live whose answer was lost is sent once, and only the person's next press sends the same start again under its own id; breaks: the sheet stands disabled with no way on, or a second production is started",
+  "OP-PUT-LIVE-LOST: A Put live whose answer was lost is sent again by itself under its own id, and stands as asked, never as unconfirmed, until HQ answers; breaks: a person whose network changed at the press is told to check the project, or a second production is started",
   () =>
     Effect.gen(function* () {
       const store = account();
@@ -345,23 +350,28 @@ it.effect(
           return Response.json({ id: "live-1" }, { status: 202 });
         }),
       );
-      yield* operations.submit(
-        {
-          kind: "start-put-live",
-          orgId: ORG,
-          appId: shop.id,
-          start: {
-            id: "live-1",
-            production: { name: "Shop - Production", access: { changes: [] } },
-            release: { tag: "v0.1.0", groupHead: "a".repeat(40), entries: [] },
-            approves: [],
-          },
-        } as never,
-        "live-1",
-      );
+      const pressed = yield* operations
+        .submit(
+          {
+            kind: "start-put-live",
+            orgId: ORG,
+            appId: shop.id,
+            start: {
+              id: "live-1",
+              production: { name: "Shop - Production", access: { changes: [] } },
+              release: { tag: "v0.1.0", groupHead: "a".repeat(40), entries: [] },
+              approves: [],
+            },
+          } as never,
+          "live-1",
+        )
+        .pipe(Effect.forkChild);
+      yield* Effect.promise(() => new Promise<void>((next) => setImmediate(next)));
+      yield* TestClock.adjust(900);
       expect(sent).toHaveLength(1);
-      expect(progress(store, "live-1")).toMatchObject({ stage: "uncertain" });
-      yield* operations.retry("live-1");
+      expect(progress(store, "live-1")).toEqual({ stage: "uncertain", next: "asking-owner" });
+      yield* TestClock.adjust(100);
+      yield* Fiber.join(pressed);
       expect(sent).toHaveLength(2);
       expect(sent[1]).toEqual(sent[0]);
       expect(progress(store, "live-1").stage).not.toBe("uncertain");
@@ -516,34 +526,40 @@ it.effect(
       const store = account({
         structure: { apps: [{ ...shop, operation: previous }], ungrouped: [] },
       });
-      yield* operationsOf(store, {
-        startAppRename: async (_appId, start) => {
-          hqSays(store, [{ ...shop, operation: { ...previous, id: start.id, phase: "renaming" } }]);
-          throw lost;
-        },
-      }).submit({
-        kind: "start-app-rename",
-        orgId: ORG,
-        appId: shop.id,
-        id: "retry-1",
-        name: shop.name,
-      });
+      yield* afterResends(
+        operationsOf(store, {
+          startAppRename: async (_appId, start) => {
+            hqSays(store, [
+              { ...shop, operation: { ...previous, id: start.id, phase: "renaming" } },
+            ]);
+            throw lost;
+          },
+        }).submit({
+          kind: "start-app-rename",
+          orgId: ORG,
+          appId: shop.id,
+          id: "retry-1",
+          name: shop.name,
+        }),
+      );
       expect(progress(store, "r1")).toMatchObject({ stage: "done", outcome: "succeeded" });
 
       const unchanged = account({
         structure: { apps: [{ ...shop, operation: previous }], ungrouped: [] },
       });
-      yield* operationsOf(unchanged, {
-        startAppRename: async () => {
-          throw lost;
-        },
-      }).submit({
-        kind: "start-app-rename",
-        orgId: ORG,
-        appId: shop.id,
-        id: "retry-2",
-        name: shop.name,
-      });
+      yield* afterResends(
+        operationsOf(unchanged, {
+          startAppRename: async () => {
+            throw lost;
+          },
+        }).submit({
+          kind: "start-app-rename",
+          orgId: ORG,
+          appId: shop.id,
+          id: "retry-2",
+          name: shop.name,
+        }),
+      );
       expect(progress(unchanged, "r1")).toEqual({ stage: "uncertain", next: "ask-owner-again" });
     }),
 );
@@ -761,17 +777,19 @@ it.effect(
         ["op-other", false],
       ] as const) {
         const store = account({ structure: { apps: [shop], ungrouped: [] } });
-        yield* operationsOf(store, {
-          startEnvironment: async () => {
-            hqSays(store, [going(shownId)]);
-            throw lost;
-          },
-        }).submit({
-          kind: "start-environment",
-          orgId: ORG,
-          appId: "app-1",
-          start: { id: "op-1", tier: "stage", projectId: "p-stage" },
-        });
+        yield* afterResends(
+          operationsOf(store, {
+            startEnvironment: async () => {
+              hqSays(store, [going(shownId)]);
+              throw lost;
+            },
+          }).submit({
+            kind: "start-environment",
+            orgId: ORG,
+            appId: "app-1",
+            start: { id: "op-1", tier: "stage", projectId: "p-stage" },
+          }),
+        );
         expect(progress(store, "r1").stage === "done", shownId).toBe(adopted);
       }
     }),
@@ -1236,15 +1254,16 @@ it.effect(
           if (ids.length === 1) throw lost;
         },
       });
-      const request = yield* operations.submit({
-        kind: "follow-github-repository",
-        orgId: ORG,
-        appId: "app-1",
-        id: "f0b1f7ae-2a5e-4a0b-9d5e-6a1f3f0f7c11",
-        repos: ["web"],
-        url: "https://github.com/o/web",
-      });
-      yield* operations.retry(request);
+      yield* afterResends(
+        operations.submit({
+          kind: "follow-github-repository",
+          orgId: ORG,
+          appId: "app-1",
+          id: "f0b1f7ae-2a5e-4a0b-9d5e-6a1f3f0f7c11",
+          repos: ["web"],
+          url: "https://github.com/o/web",
+        }),
+      );
       expect(ids).toEqual([
         "f0b1f7ae-2a5e-4a0b-9d5e-6a1f3f0f7c11",
         "f0b1f7ae-2a5e-4a0b-9d5e-6a1f3f0f7c11",

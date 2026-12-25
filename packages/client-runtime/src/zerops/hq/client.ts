@@ -1147,7 +1147,7 @@ export interface HqApi {
   readonly redeploy: (
     appId: string,
     environment: string,
-    deploy: { readonly service: string; readonly sha: string },
+    deploy: { readonly requestId?: string; readonly service: string; readonly sha: string },
   ) => Promise<HqDeployAnswer>;
   /**
    * "Add <service>": a service the environment's tier declares, imported into its project and
@@ -1156,7 +1156,7 @@ export interface HqApi {
   readonly addService: (
     appId: string,
     environment: string,
-    service: string,
+    added: { readonly requestId?: string; readonly service: string },
   ) => Promise<HqDeployAnswer>;
   /**
    * Points the application's automated Mates at a GitHub repository's issues carrying a label
@@ -1674,8 +1674,8 @@ interface DoorAnswer {
 }
 
 /**
- * A lost answer can mean the write landed. Keep an uncertain receipt rather than repeat it
- * without checking what HQ accepted.
+ * A lost answer can mean the write landed. Said only once Mate itself could not find out: a request
+ * HQ answers again under its id is sent again first (`data/operations/coordinator`).
  */
 export const HQ_WRITE_UNCERTAIN =
   "It isn't confirmed whether this finished. Check the project before trying again.";
@@ -1685,7 +1685,7 @@ const uncertain = () =>
 
 /**
  * A call whose answer never arrived whole. A read is one its reader asks again; a write may have
- * landed, so its outcome is uncertain and nothing sends it again.
+ * landed, so its outcome is uncertain; only its operation sends it again, under the same id.
  */
 const lostAnswer = (write: boolean, cause: unknown): HqError => {
   if (write) return uncertain();
@@ -2886,12 +2886,12 @@ export function makeHqApi(input: {
           ),
         )
       ).deploys,
-    addService: async (appId, environment, service) =>
+    addService: async (appId, environment, added) =>
       (
         await readDeploys(
           await authorized(
             `${environmentPath(appId, environment)}/services`,
-            { method: "POST", body: JSON.stringify({ service }) },
+            { method: "POST", body: JSON.stringify(added) },
             true,
           ),
         )

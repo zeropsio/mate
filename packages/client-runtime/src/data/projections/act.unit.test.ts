@@ -51,6 +51,8 @@ it("PJ-ACTREFUSED: A refused act carries its owner's code and words for its act 
   const store = makeAccountStore(AtomRegistry.make());
   store.dispatch({ kind: "operation-recorded", requestId: "r1", intent: STOP });
   store.dispatch({ kind: "operation-uncertain", requestId: "r1" });
+  expect(act(store)).toMatchObject({ stage: "working" });
+  store.dispatch({ kind: "operation-lookup-failed", requestId: "r1" });
   expect(act(store)).toEqual({ stage: "unconfirmed", taken: false, next: null });
   const refused = makeAccountStore(AtomRegistry.make());
   refused.dispatch({ kind: "operation-recorded", requestId: "r1", intent: STOP });
@@ -104,13 +106,15 @@ const engineReceipt = (requestId: string, acceptance: unknown, outcome: unknown)
 const mateAct = (store: AccountStore, commandId = "m1") =>
   mateActState.derive(readsOfState(store.state()), commandId);
 
-// witness: packages/client-runtime/src/data/projections/act.ts | return { stage: "unconfirmed", taken: false, next: null }; → return { stage: "failed", code: null, reason: null, taken: false };
+// witness: packages/client-runtime/src/data/projections/act.ts | const LOST: ActState = { stage: "unconfirmed", taken: false, next: null }; → const LOST: ActState = { stage: "failed", code: null, reason: null, taken: false };
 it("PJ-MATEACT: A write to a Mate's conversation is nothing until the engine records its press's id, working while sent, failed in the engine's code and words, unconfirmed when its answer is lost, and a steer the run no longer took follows its resend; breaks: a lost answer shown as a failure the person sends twice, or a resent message read as refused", () => {
   const store = makeAccountStore(AtomRegistry.make());
   expect(mateAct(store)).toBeNull();
   store.dispatch({ kind: "operation-recorded", requestId: "m1", intent: SEND });
   expect(mateAct(store)?.stage).toBe("working");
   store.dispatch({ kind: "operation-uncertain", requestId: "m1" });
+  expect(mateAct(store)?.stage).toBe("working");
+  store.dispatch({ kind: "operation-lookup-failed", requestId: "m1" });
   expect(mateAct(store)).toEqual({ stage: "unconfirmed", taken: false, next: null });
 
   const refused = makeAccountStore(AtomRegistry.make());

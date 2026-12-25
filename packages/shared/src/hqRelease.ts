@@ -472,6 +472,8 @@ export type ProductionServiceChoices = typeof ProductionServiceChoices.Type;
  * head then. HQ tags that head only while it is still `main`.
  */
 export const CreateReleaseRequest = Schema.Struct({
+  /** The press's own id: the same person's press sent again under it is answered the release it made. */
+  requestId: Schema.optionalKey(Schema.String),
   candidateKey: Schema.optionalKey(Schema.String),
   tag: ReleaseTag,
   groupHead: Sha,
@@ -514,7 +516,11 @@ export const CreateReleaseRequest = Schema.Struct({
 export type CreateReleaseRequest = typeof CreateReleaseRequest.Type;
 
 /** A rollback tags the recipe repository's `main` head read with its offer, as a release does. */
-export const RollbackRequest = Schema.Struct({ groupHead: Sha });
+export const RollbackRequest = Schema.Struct({
+  /** As a release's: the press sent again under it is answered the release it made. */
+  requestId: Schema.optionalKey(Schema.String),
+  groupHead: Sha,
+});
 export type RollbackRequest = typeof RollbackRequest.Type;
 
 /**

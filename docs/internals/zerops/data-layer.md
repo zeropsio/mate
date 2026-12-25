@@ -531,7 +531,9 @@ person sees one restart; the pressing tab's operation speaks only until its proc
 handles and never a clock, and keeps a refusal's words. A further owner's record gets an adapter there.
 
 Resolve a lost answer by its original request identity, handle or uniquely attributable owner
-evidence. Never blindly repeat a write that may have been accepted. A disappearing process or an
+evidence. Never blindly repeat a write that may have been accepted. A write its owner answers again
+under the same id (`replayByRequestId`: HQ's starts, change presses, releases, Run again) is sent
+again by the coordinator itself for up to a minute; the person is told it isn't confirmed only after that. A disappearing process or an
 observation deadline cannot manufacture success or failure. When the outcome cannot be recovered,
 retain an unresolved receipt naming who acts next and what they can do.
 

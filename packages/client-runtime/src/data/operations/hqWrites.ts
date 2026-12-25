@@ -1,8 +1,8 @@
 /**
  * The writes a creation makes at HQ, which HQ executes and answers at once: a Mate's birth, the Continue of an operation waiting for its maker, a project attached to an
- * application, a Mate's hand-over. HQ keeps no
- * request id for them: after a lost answer, HQ's navigation showing the write's effect — absent at
- * the send — adopts it, and nothing is sent again blindly.
+ * application, a Mate's hand-over. After a lost answer, HQ's navigation showing the write's effect —
+ * absent at the send — adopts it; a start, which HQ runs once under its own id, is also sent again
+ * under it, and nothing else is sent again blindly.
  *
  * @module data/operations/hqWrites
  */
@@ -238,6 +238,16 @@ function shown<Kind extends keyof import("../model.ts").OperationIntents & strin
   return { kind, executor: "hq", ...shownInFacts(targetOf, shows) };
 }
 
+/**
+ * A start HQ runs once under its own id, however often it is sent: the same person's same start sent
+ * again is answered as the first one was (mate-hq `startReplay`).
+ */
+function started<Kind extends keyof import("../model.ts").OperationIntents & string>(
+  ...declared: Parameters<typeof shown<Kind>>
+): OperationKind<Kind> {
+  return { ...shown(...declared), replayByRequestId: true };
+}
+
 /** The birth whose operation is `id`, in whichever application of the organization holds it. */
 const operationBirth = (read: ProjectionReads, orgId: string, id: string) =>
   read
@@ -266,6 +276,7 @@ const appOperation = (read: ProjectionReads, appId: string, id: string) => {
 const createBirth: OperationKind<"create-birth"> = {
   kind: "create-birth",
   executor: "hq",
+  replayByRequestId: true,
   // In the application it names, or, for a new one, the application HQ answered with; a Mate on a
   // project that exists, where HQ places it: the project's open birth holds the id.
   reflected: (read, intent, receipt) => {
@@ -355,7 +366,7 @@ const endOperation = shown(
  * HQ's answer is its end: its operation runs on without the tab. Navigation showing this operation's id on the project, whatever its state, or the project
  * no longer placed, adopts a lost answer.
  */
-const startMateDeletion = shown(
+const startMateDeletion = started(
   "start-mate-deletion",
   (intent) => intent.projectId,
   (read, intent) => {
@@ -370,7 +381,7 @@ const startMateDeletion = shown(
  * HQ's answer is its end. Navigation showing the restart under its id on the project, open or
  * ended, or the project no longer placed, adopts a lost answer.
  */
-const startMateRestart = shown(
+const startMateRestart = started(
   "start-mate-restart",
   (intent) => intent.projectId,
   (read, intent) => {
@@ -384,15 +395,15 @@ const startMateRestart = shown(
 const mateStartShown = (read: ProjectionReads, intent: MateOperationStart): boolean =>
   placementOf(read, intent.projectId)?.operation?.id === intent.id;
 
-const startMateStop = shown("start-mate-stop", (intent) => intent.projectId, mateStartShown);
-const startMateStart = shown("start-mate-start", (intent) => intent.projectId, mateStartShown);
-const startMateRename = shown("start-mate-rename", (intent) => intent.projectId, mateStartShown);
+const startMateStop = started("start-mate-stop", (intent) => intent.projectId, mateStartShown);
+const startMateStart = started("start-mate-start", (intent) => intent.projectId, mateStartShown);
+const startMateRename = started("start-mate-rename", (intent) => intent.projectId, mateStartShown);
 
 /**
  * HQ's answer is its end. Navigation showing the production's removal open, or the production no
  * longer among its application's environments, adopts a lost answer.
  */
-const startProductionRemoval = shown(
+const startProductionRemoval = started(
   "start-production-removal",
   (intent) => intent.projectId,
   (read, intent) => {
@@ -416,7 +427,7 @@ const startProductionRemoval = shown(
  * HQ's answer is its end. Navigation showing this removal's id on the application, or the Stage no
  * longer among its application's environments, adopts a lost answer.
  */
-const startStageRemoval = shown(
+const startStageRemoval = started(
   "start-stage-removal",
   (intent) => intent.appId,
   (read, intent) => {
@@ -435,7 +446,7 @@ const startStageRemoval = shown(
  * HQ's answer is its end. Navigation showing this operation's id on the application, whatever its state, or the
  * application gone, adopts a lost answer.
  */
-const startAppDeletion = shown(
+const startAppDeletion = started(
   "start-app-deletion",
   (intent) => intent.appId,
   (read, intent) => {
@@ -450,35 +461,30 @@ const startAppDeletion = shown(
  * under its id on the application, open or ended, adopts a lost answer; the same id sent again is
  * answered as taken.
  */
-const startEnvironment = shown(
+const startEnvironment = started(
   "start-environment",
   (intent) => intent.appId,
   (read, { appId, start }) => appOperation(read, appId, start.id) !== undefined,
 );
 
-const startDeployKey = shown(
+const startDeployKey = started(
   "start-deploy-key",
   (intent) => intent.appId,
   (read, intent) => structureOf(read, intent.appId)?.operation?.id === intent.id,
 );
 
-// HQ starts one Put live under one id, however often it is asked: a lost answer's press is the
-// person's again.
-const startPutLive = {
-  ...shown(
-    "start-put-live",
-    (intent) => intent.appId,
-    (read, intent) => appOperation(read, intent.appId, intent.start.id) !== undefined,
-  ),
-  replayByRequestId: true as const,
-};
+const startPutLive = started(
+  "start-put-live",
+  (intent) => intent.appId,
+  (read, intent) => appOperation(read, intent.appId, intent.start.id) !== undefined,
+);
 
 /**
  * HQ's answer is its end: its operation runs on without the tab. Navigation showing the project
  * with this move (`id`), or placed where it moves in an application that stands (the start writes
  * the placement, and a move that ended done shows no operation), adopts a lost answer.
  */
-const startProjectMove = shown(
+const startProjectMove = started(
   "start-project-move",
   (intent) => intent.projectId,
   (read, intent) => {
@@ -500,6 +506,7 @@ const startProjectMove = shown(
 const startAppRename: OperationKind<"start-app-rename"> = {
   kind: "start-app-rename",
   executor: "hq",
+  replayByRequestId: true,
   ...shownInFacts<IntentOf<"start-app-rename">>(
     (intent) => intent.appId,
     (read, intent) => {
@@ -519,6 +526,7 @@ const startAppRename: OperationKind<"start-app-rename"> = {
 const deleteBirth: OperationKind<"delete-birth"> = {
   kind: "delete-birth",
   executor: "hq",
+  replayByRequestId: true,
   reflected: (read, intent) => {
     const fact = read.fact("hqBirthDeletion", intent.id);
     return fact.kind === "known" && fact.value.birthId === intent.birthId;
@@ -582,7 +590,7 @@ const updateMateStage: OperationKind<"update-mate-stage"> = {
  * hand-over (`id`) on the project, or the project no longer placed, adopts a lost answer; a press
  * again sends the same id, which HQ answers again.
  */
-const startMateHandover = shown(
+const startMateHandover = started(
   "start-mate-handover",
   (intent) => intent.projectId,
   (read, intent) => {

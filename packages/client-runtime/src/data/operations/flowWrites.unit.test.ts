@@ -22,6 +22,7 @@ import {
   PROTOCOL_2_CORE,
 } from "../__fixtures__/hqProtocol2.ts";
 import { ORG } from "../__fixtures__/account.ts";
+import { afterResends } from "../__fixtures__/operations.ts";
 import { hqAppDetailScope, type HqAppDetailValue } from "../families/hqAppDetail.ts";
 import { hqAppWorkScope } from "../families/hqAppWork.ts";
 import { hqAppChangesScope, hqAppsScope } from "../families/hqNavigation.ts";
@@ -162,11 +163,12 @@ it.effect(
         candidateKey,
       );
       if ("refused" in request) throw new Error(request.refused);
-      yield* operations.submit({ ...request, orgId: ORG, appId: "shop" });
+      const requestId = yield* operations.submit({ ...request, orgId: ORG, appId: "shop" });
       expect(writes).toEqual([
         [
           "shop",
           {
+            requestId,
             candidateKey,
             tag: made.tag,
             groupHead: HEAD,
@@ -501,14 +503,16 @@ it.effect(
       for (const [answer, respond] of Object.entries(answers)) {
         const store = makeAccountStore(AtomRegistry.make());
         const operations = changeOperations(store, respond);
-        const requestId = yield* operations.submit({
-          kind: "release",
-          orgId: ORG,
-          appId: "app-1",
-          tag: "v1.0.1",
-          groupHead: HEAD,
-          entries: [{ service: "api", sha: SHA }],
-        });
+        const requestId = yield* afterResends(
+          operations.submit({
+            kind: "release",
+            orgId: ORG,
+            appId: "app-1",
+            tag: "v1.0.1",
+            groupHead: HEAD,
+            entries: [{ service: "api", sha: SHA }],
+          }),
+        );
         const progress = operationProgress.derive(readsOfState(store.state()), requestId);
         ended[answer] = {
           stage: progress?.stage,
@@ -824,9 +828,7 @@ const exercisePress = (press: Press) =>
         ? new Response(null, { status: 204 })
         : Response.json(example.body, { status: example.status });
     });
-    const requestId = yield* operations.submit(intent);
-    expect(store.state().operations.get(requestId)?.receipt).toBeNull();
-    yield* operations.retry(requestId);
+    const requestId = yield* afterResends(operations.submit(intent));
     expect(store.state().operations.get(requestId)?.receipt?.acceptance).toEqual({
       kind: "accepted",
       ...(example.status === 204
@@ -871,19 +873,19 @@ it.effect(
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | wish: intent.wish, → wish: "change",
 it.effect(
-  "OP124: Accept and merge sends the merge wish with the reviewed revision under the same request id on retry; breaks: the press only accepts",
+  "OP124: Accept and merge sends the merge wish with the reviewed revision under the same request id when sent again; breaks: the press only accepts",
   () => exercisePress("acceptAndMerge"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | api.stopAutomaticMerge(link, { requestId, expectedVersion: intent.expectedVersion }) → api.stopAutomaticMerge(link, { requestId, expectedVersion: intent.expectedVersion + 1 })
 it.effect(
-  "OP125: Not now pins the version the person reviewed under the same request id on retry; breaks: it stops a different automatic merge",
+  "OP125: Not now pins the version the person reviewed under the same request id when sent again; breaks: it stops a different automatic merge",
   () => exercisePress("notNow"),
 );
 
 // witness: packages/client-runtime/src/zerops/hq/client.ts | changePress(link, "try-again", request, readWriteCommit) → changePress(link, "not-now", request, readWriteCommit)
 it.effect(
-  "OP126: Let it try again resumes the rule with the original request id on retry; breaks: the press stops a merge or resumes the rule twice",
+  "OP126: Let it try again resumes the rule with the original request id when sent again; breaks: the press stops a merge or resumes the rule twice",
   () => exercisePress("tryAgain"),
 );
 
@@ -919,7 +921,7 @@ it.effect(
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts |           ...(intent.note === undefined ? {} : { note: intent.note }), →           ...(intent.note === undefined ? {} : { note: intent.note.toLowerCase() }),
 it.effect(
-  "OP140: Send back sends the person's note to the Draft's send-back route under the same request id on retry; breaks: the Mate gets other words, or the note twice",
+  "OP140: Send back sends the person's note to the Draft's send-back route under the same request id when sent again; breaks: the Mate gets other words, or the note twice",
   () => exercisePress("sendBack"),
 );
 

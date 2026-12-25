@@ -2,17 +2,32 @@ import { makeAccountStore, type OperationExecutor } from "@t3tools/client-runtim
 import { liveZerops, ORG } from "@t3tools/client-runtime/data/fixtures";
 import * as Effect from "effect/Effect";
 import { AtomRegistry } from "effect/reactivity";
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 import { kitExecutors } from "~/design/mount";
 import { accessChangePress } from "~/zerops/accessChangePress";
 import { accountOperations } from "~/zerops/accountOperations";
+
+/** The press and the four times it is sent again by itself. */
+const UNANSWERED = 5;
+
+/** A press run to its end, over the minute in which a lost answer's press is sent again. */
+async function pressed<T>(press: () => Promise<T>): Promise<T> {
+  vi.useFakeTimers();
+  try {
+    const ended = press();
+    await vi.advanceTimersByTimeAsync(60_000);
+    return await ended;
+  } finally {
+    vi.useRealTimers();
+  }
+}
 
 // witness: apps/web/src/zerops/accountOperations.ts | pressAttemptFor(held, → pressAttemptFor(null,
 it("CDS17: A press repeated after its answer was lost goes under the same request id and asks HQ again, and a press after HQ answered goes under a new one; breaks: a second press starts a second operation, or a press after an answer reuses the finished request", async () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
   const sent: string[] = [];
-  let lost = 1;
+  let lost = UNANSWERED;
   const submit: OperationExecutor["submit"] = (id) => {
     sent.push(id);
     if (lost-- > 0) return Effect.fail({ outcome: "uncertain-acceptance", message: "No answer." });
@@ -37,16 +52,17 @@ it("CDS17: A press repeated after its answer was lost goes under the same reques
     value: "main",
   } as const;
 
-  const first = await operations.press(intent);
+  const first = await pressed(() => operations.press(intent));
   expect(first.progress.stage).toBe("uncertain");
   const again = await operations.press(intent);
   expect(again.requestId).toBe(first.requestId);
-  expect(sent).toEqual([first.requestId, first.requestId]);
+  const under = Array.from({ length: UNANSWERED + 1 }, () => first.requestId);
+  expect(sent).toEqual(under);
   expect(again.progress.stage).not.toBe("uncertain");
 
   const next = await operations.press(intent);
   expect(next.requestId).not.toBe(first.requestId);
-  expect(sent).toEqual([first.requestId, first.requestId, next.requestId]);
+  expect(sent).toEqual([...under, next.requestId]);
 });
 
 // witness: apps/web/src/zerops/accountOperations.ts | stage === "unknown" || → stage === "done" ||
@@ -188,7 +204,7 @@ it("CDS-ACCESSAGAIN: An access choice pressed again after a lost answer goes to 
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
   const sent: Array<ReadonlyArray<string>> = [];
-  let lost = 2;
+  let lost = 2 * UNANSWERED;
   const submit: OperationExecutor["submit"] = (id, intent) => {
     if (intent.kind === "start-access-changes") sent.push(intent.changes.map((one) => one.id));
     if (lost-- > 0) return Effect.fail({ outcome: "uncertain-acceptance", message: "No answer." });
@@ -212,11 +228,13 @@ it("CDS-ACCESSAGAIN: An access choice pressed again after a lost answer goes to 
       people.map((userId) => ({ kind: "remove", userId })),
     );
 
-  await operations.press(remove("u1", "u2"));
-  await operations.press(remove("u3"));
+  await pressed(() => operations.press(remove("u1", "u2")));
+  await pressed(() => operations.press(remove("u3")));
   await operations.press(remove("u1", "u2"));
 
-  const [first, other, again] = sent;
+  const first = sent[0];
+  const other = sent[UNANSWERED];
+  const again = sent[2 * UNANSWERED];
   expect(again).toEqual(first);
   expect(other).not.toEqual(first);
   expect(new Set(first).size).toBe(2);

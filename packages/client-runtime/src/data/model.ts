@@ -206,7 +206,8 @@ export interface OperationRecord {
   readonly intent: OperationIntent;
   /**
    * Sent and its answer lost: ask the owner by this id. Only a kind the owner admits again by its
-   * request id (`replayByRequestId`) is sent again, under the same id; any other is never resent.
+   * request id (`replayByRequestId`) is sent again, by itself for up to a minute and then at the
+   * person's press, under the same id; any other is never resent.
    */
   readonly submission:
     | "recorded"

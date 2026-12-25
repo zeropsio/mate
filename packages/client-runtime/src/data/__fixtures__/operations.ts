@@ -2,7 +2,10 @@
  * One account's operations with Zerops as the only owner, for a Zerops kind's tests: the kind's
  * own executor answers, request ids count up from `r1`, and progress is read as a screen reads it.
  */
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import { AtomRegistry } from "effect/reactivity";
+import * as TestClock from "effect/testing/TestClock";
 
 import type { OperationIntent } from "../model.ts";
 import type { AccountInput } from "../reducer.ts";
@@ -21,6 +24,20 @@ export function accountOf(inputs: ReadonlyArray<AccountInput>): AccountStore {
   inputs.forEach(store.dispatch);
   return store;
 }
+
+/**
+ * A press run to its end, over the minute in which a lost answer's press is sent again by itself.
+ * A real turn passes between the seconds: the door's answers are read by real promises.
+ */
+export const afterResends = <A, E>(press: Effect.Effect<A, E>) =>
+  Effect.gen(function* () {
+    const pressed = yield* Effect.forkChild(press);
+    for (let second = 0; second < 60; second += 1) {
+      yield* Effect.promise(() => new Promise<void>((next) => setImmediate(next)));
+      yield* TestClock.adjust(1_000);
+    }
+    return yield* Fiber.join(pressed);
+  });
 
 /** Zerops answering with one kind's executor: every intent the test submits is of that kind. */
 export function zeropsOperations<Intent extends OperationIntent>(
