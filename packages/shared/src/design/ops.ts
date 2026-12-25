@@ -3298,6 +3298,13 @@ export function fileNow(
   return { file: { text, ids: base.ids }, lost };
 }
 
+const isLoose = (part: string) => part.startsWith("in:words:");
+/** The loose words beside what an element holds (`in:words` parts), in their order. */
+const looseOf = (text: string, tree: ScreenTree, node: NodeId): ReadonlyArray<string> =>
+  innerParts(text, tree).flatMap((one) =>
+    one.parent === node && isLoose(one.part) ? [one.text] : [],
+  );
+
 /**
  * What came from outside (an agent's page written anew, somebody's git, a save whose ops were
  * never heard), as ops, diffed ONCE by likeness against the page with its ids (SAVES-OPS.md §5):
@@ -3323,6 +3330,9 @@ export function diffOps(
   const nowIds = new Map<NodeId, Id>([[now.body, "body"]]);
   for (const [a, b] of to) nowIds.set(b, idOf(a));
   let made = 0;
+  // The elements whose loose words beside what they held are their own words now: their `text`
+  // ops say them.
+  const crossed = new Set<Id>();
   // What changed on an element, class by class, attribute by attribute (the body's own too).
   const changedOn = (id: Id, a: ReadonlyMap<string, string>, b: ReadonlyMap<string, string>) => {
     const classes = (of: ReadonlyMap<string, string>) =>
@@ -3585,9 +3595,24 @@ export function diffOps(
     // What changed on it, class by class, attribute by attribute, and its own words.
     const [a, b] = [was.nodes.get(old)!, now.nodes.get(node)!];
     changedOn(id, a.attributes, b.attributes);
-    // Its words, also where they took the place of what it held (deleted by their own ops).
-    if (!lines.has(node) && b.children.length === 0 && a.text !== b.text && b.text !== null)
-      ops.push({ op: "text", id, to: b.text, from: a.text ?? "" });
+    // Its words, also where they took the place of what it held (deleted by their own ops). Words
+    // that cross between its own and loose parts beside what it holds are said once, by the shape
+    // they have after: loose words that are its own now by its `text` op alone; its own words that
+    // now stand beside a new child are taken out by it and put in as loose parts.
+    const loose = looseOf(page.text, was, old);
+    if (!lines.has(node) && b.children.length === 0 && b.text !== null) {
+      if (loose.length > 0) {
+        ops.push({ op: "text", id, to: b.text, from: loose.join(" ") });
+        crossed.add(id);
+      } else if (a.text !== b.text) ops.push({ op: "text", id, to: b.text, from: a.text ?? "" });
+    } else if (
+      !lines.has(node) &&
+      a.children.length === 0 &&
+      (a.text ?? "") !== "" &&
+      b.children.length > 0 &&
+      !writesWords(now, node)
+    )
+      ops.push({ op: "text", id, to: "", from: a.text ?? "" });
   }
   // (After the puts, so a new neighbour has its id.)
   // Styles, scripts and comments among what the page draws: by name, each with its holder and
@@ -3618,6 +3643,8 @@ export function diffOps(
         );
       if (same !== undefined) left.splice(left.indexOf(same), 1);
       if (same !== undefined && same.text === one.text && same.prior === one.prior) continue;
+      // Loose words that became the holder's own words: its `text` op says them.
+      if (same === undefined && crossed.has(one.holder) && isLoose(one.part)) continue;
       const at = same ?? one;
       ops.push({
         op: "outer",

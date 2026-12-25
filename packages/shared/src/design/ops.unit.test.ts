@@ -339,7 +339,7 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(pageNow(FILE, copy, [step("juno", 4, ...ops)]).text).toBe(moved);
   });
 
-  // witness: packages/shared/src/design/ops.ts |     if (!lines.has(node) && b.children.length === 0 && a.text !== b.text && b.text !== null) →     if (!lines.has(node) && b.children.length === 0 && a.children.length === 0 && a.text !== b.text && b.text !== null)
+  // witness: packages/shared/src/design/ops.ts |       } else if (a.text !== b.text) ops.push({ op: "text", id, to: b.text, from: a.text ?? "" }); →       } else if (a.children.length === 0 && a.text !== b.text) ops.push({ op: "text", id, to: b.text, from: a.text ?? "" });
   it("DSG-OPS-WORDSFORCHILDREN: Words written from outside where an element's elements stood are its words, and the elements go; put back on its copy it gives the page as written; breaks: a button's label typed over its slot is lost and the button has no words", () => {
     const copy = project(page('<button class="px-4"><slot>{label}</slot></button>'));
     const typed = page('<button class="px-4">buy6</button>');
@@ -2524,4 +2524,25 @@ it("DSG-OPS-DRAGGEDBLANK: Ana drags the italic word out of a line and types over
   expect(/<p>([^<]*)<\/p>/u.exec(pageNow(FILE, start, steps).text)?.[1]).toBe(
     "Start wa5 midb and end",
   );
+});
+
+// witness: packages/shared/src/design/ops.ts |       if (same === undefined && crossed.has(one.holder) && isLoose(one.part)) continue; →       if (false) continue;
+it("DSG-OPS-LOOSECROSS: Words beside a box's child that become its own words when the child goes, or its own words that come to stand beside a new child, are said once, by the shape they have after: an agent's page written from a copy where the heading holds only its words keeps them on every Mate; breaks: the heading's words are gone (one-d 212)", () => {
+  const box = (inside: string) => framed("", "<html>", "<body>", `<div class="a">${inside}</div>`);
+  const child = '<div class="k">t80</div>';
+  const rows: ReadonlyArray<readonly [string, string]> = [
+    // One-d 212: Ana dragged a box into the heading; the agent writes the page from a copy without it.
+    [`h1${child}`, "h1"],
+    [`h1${child}`, "h2"],
+    [`x${child}y`, "x y"],
+    ["h1", `h1${child}`],
+    ["h1", `h2${child}`],
+    ["h1", child],
+  ];
+  for (const [a, b] of rows) {
+    const start = project(box(a));
+    const ops = fileOps(FILE, start, box(b), { seat: "juno", clock: 1 });
+    expect(ops.unsaid).toBeUndefined();
+    expect(pageNow(FILE, start, [step("juno", 1, ...ops)]).text).toBe(box(b));
+  }
 });
