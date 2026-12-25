@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { stillNeed } from "./stillNeed";
+import { stillNeed, stillWidths } from "./stillNeed";
 
 // witness: apps/web/src/components/zerops/designs/stage/stillNeed.ts | const live = input.live && input.missed !== input.drawn; → const live = input.live;
 it("STG-STILLOWED: At rest every page wanted has a picture of its text at its width, or one is made: a page's first picture, a page changed, a sharper one; a live frame that could not picture itself is pictured by a worker, never left blurred until it draws again; a page that failed is tried once more, then owes nothing (its last picture, or its frame, stands); breaks: after a fit every page stays blurred, or a page just drawn by another never shows", () => {
@@ -45,4 +45,45 @@ it("STG-STILLOWED: At rest every page wanted has a picture of its text at its wi
     null,
     [512, true, false],
   ]);
+});
+
+// witness: apps/web/src/components/zerops/designs/stage/stillNeed.ts | room(each) >= Math.max(most, size(each)) → room(each) >= 0
+it("STG-STILLBUDGET: The design's pictures together stay within one budget, with room for one being replaced beside its old one: the pages nearest the view are as sharp as they stand, the farther ones step down to smaller pictures, and every page keeps at least a small one; breaks: a design of eighty pages held 850 MB of pictures at 100 % and the tab died reloading it", () => {
+  // Square pages, so a picture `w` wide holds w × w × 4 bytes: 256 → 262 144, 128 → 65 536, 64 → 16 384.
+  const page = (screen: string, width: number) => ({ screen, width, tall: 1 });
+  // Room for all, and for one of them twice.
+  expect(stillWidths([page("a", 256), page("b", 256)], 10_000_000)).toEqual(
+    new Map([
+      ["a", 256],
+      ["b", 256],
+    ]),
+  );
+  // Three of 256 within 600 000: the nearest is sharp (262 144 and its replacement beside it);
+  // the next at 256 or 128 would leave no room for that replacement, so it and the last keep 64.
+  expect(stillWidths([page("a", 256), page("b", 256), page("c", 256)], 600_000)).toEqual(
+    new Map([
+      ["a", 256],
+      ["b", 64],
+      ["c", 64],
+    ]),
+  );
+  // Nearest first: the same pages, the other way round.
+  expect(stillWidths([page("c", 256), page("b", 256), page("a", 256)], 600_000)).toEqual(
+    new Map([
+      ["c", 256],
+      ["b", 64],
+      ["a", 64],
+    ]),
+  );
+  // A step between: within 650 000 the second is 128 (262 144 + 65 536 + 16 384, and 262 144 of
+  // room: 606 208); the last at 128 would need 655 360, so it keeps 64.
+  expect(stillWidths([page("a", 256), page("b", 256), page("c", 256)], 650_000)).toEqual(
+    new Map([
+      ["a", 256],
+      ["b", 128],
+      ["c", 64],
+    ]),
+  );
+  // A page shown smaller than the least step keeps its own width.
+  expect(stillWidths([page("a", 40)], 1)).toEqual(new Map([["a", 40]]));
 });

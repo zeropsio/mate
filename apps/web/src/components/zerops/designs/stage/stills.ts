@@ -6,7 +6,9 @@
  * `FIRST_WIDTH` wide, sharper ones once the view has rested `REST_MS`. The pictures are held by
  * what the page shows, so a changed page is drawn again and an unchanged one never is; they live
  * as long as the design's session (`heldSessions`), so a design opened again in the tab shows all
- * at once; those no longer wanted go, oldest first, past `KEPT_BYTES`.
+ * at once, small (`HELD_WIDTH`) while another design is shown. All of the tab's pictures together,
+ * those being made included, stay within `PICTURE_BYTES` (`stillWidths`): the pages nearest the
+ * view as sharp as they stand, the farther ones smaller.
  */
 import { useEffect } from "react";
 
@@ -25,7 +27,7 @@ import {
 import { ownPictures } from "./ownPictures";
 import type { PageStill, PageStills } from "./pageStills";
 import { groundOf, themeColours } from "./ground";
-import { FAILS_GIVEN_UP, stillNeed } from "./stillNeed";
+import { FAILS_GIVEN_UP, PICTURE_BYTES, stillNeed, stillWidths } from "./stillNeed";
 import { watchViewMoving } from "./viewMoving";
 
 /**
@@ -39,12 +41,10 @@ const PAGES_A_FRAME = 40;
 const REST_MS = 400;
 /** The longest one page may take to load and draw; past it, the page "will not load". */
 const PAGE_WAIT_MS = 12_000;
-/** Memory the pictures not wanted now may hold together before the oldest go. */
-const KEPT_BYTES = 512 * 1024 * 1024;
+/** The widest a design's pictures stand while another design is shown in the tab. */
+const HELD_WIDTH = 256;
 /** The longest a still waits for the app's read of the design's own pictures, a worker's page loading meanwhile. */
 const HANDED_WAIT_MS = 4000;
-/** A picture this much wider than wanted is drawn again smaller when memory runs short. */
-const OVERSIZE = 1.5;
 
 /** What composes a screen's page as the canvas would: its live frame loads the same page. */
 export interface StillInputs {
@@ -72,6 +72,32 @@ interface Kept {
 }
 
 const bytesOf = (still: PageStill) => still.bitmap.width * still.bitmap.height * 4;
+
+interface InTab {
+  readonly running: () => boolean;
+  readonly bytes: () => number;
+  readonly shrink: () => void;
+}
+/**
+ * The tab's designs' pictures, one budget for them all: what each holds and whether it is shown.
+ * Held weakly: a design let go with its tab (`heldSessions`) leaves with its pictures.
+ */
+const inTab = new Set<WeakRef<InTab>>();
+/** The tab's designs still held. */
+const designsInTab = (): InTab[] =>
+  [...inTab].flatMap((ref) => {
+    const each = ref.deref();
+    if (each === undefined) inTab.delete(ref);
+    return each === undefined ? [] : [each];
+  });
+
+/** A page's height per unit of its width, as its frame stands. */
+const tallOf = (state: DesignSession, screen: string) =>
+  frameHeightOf(state, screen) / Math.max(1, pageWidthOf(state, screen));
+
+/** The width a screen's page is laid out at. */
+const pageWidthOf = (state: DesignSession, screen: string) =>
+  state.tree(screen)?.head.width ?? state.places.get(screen)?.width ?? 1440;
 
 /** The height a screen's frame stands at on the canvas. */
 const frameHeightOf = (state: DesignSession, screen: string) =>
@@ -288,7 +314,8 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
   let pageCount = 0;
   let workers: Array<ReturnType<typeof makeWorker>> = [];
   let idle = new Set<number>();
-  const making = new Set<string>();
+  /** Pictures being made, by screen: the bytes each will hold, which the budget counts already. */
+  const making = new Map<string, number>();
   let moving: ReturnType<typeof watchViewMoving> | null = null;
   let unsubscribe = () => {};
   let running = false;
@@ -374,47 +401,84 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     else partial.set(screen, key);
     if (before && before.still.bitmap !== made.bitmap) before.still.bitmap.close();
     tell(screen);
-    trim();
+    fit();
   };
 
-  /** Pictures not wanted now go, oldest first, while all hold more than `KEPT_BYTES`. */
-  const trim = () => {
+  /** The bytes a picture of a screen `width` wide holds. */
+  const bytesAt = (state: DesignSession, screen: string, width: number) =>
+    width * Math.max(1, Math.round(width * tallOf(state, screen))) * 4;
+  /** What this design's pictures hold, those being made included. */
+  const held = () => {
     let bytes = 0;
     for (const entry of kept.values()) bytes += bytesOf(entry.still);
-    if (bytes <= KEPT_BYTES) return;
+    for (const under of making.values()) bytes += under;
+    return bytes;
+  };
+  /** What the tab leaves this design: the budget less what its other designs hold. */
+  const budget = () => {
+    let others = 0;
+    for (const each of designsInTab()) if (each !== member) others += each.bytes();
+    return Math.max(0, PICTURE_BYTES - others);
+  };
+  /**
+   * Within the budget: pictures no longer wanted go, oldest first; then the wanted ones wider than
+   * the budget gives them are made smaller from themselves, farthest first, until a worker draws
+   * them at their width (a picture owed is always made: `stillNeed`).
+   */
+  const fit = () => {
+    let bytes = held();
+    const room = budget();
+    if (bytes <= room) return;
     const wanted = new Map(wants.map((want) => [want.screen, want.width]));
     const oldest = [...kept].filter(([screen]) => !wanted.has(screen));
     oldest.sort((a, b) => a[1].used - b[1].used);
     for (const [screen, entry] of oldest) {
-      if (bytes <= KEPT_BYTES) return;
+      if (bytes <= room) return;
       bytes -= bytesOf(entry.still);
       entry.still.bitmap.close();
       kept.delete(screen);
       tell(screen);
     }
-    // Still too much: the wanted ones far sharper than wanted are drawn smaller from themselves.
-    for (const [screen, entry] of kept) {
-      const width = wanted.get(screen);
-      if (width === undefined || entry.still.width <= width * OVERSIZE) continue;
-      const { bitmap } = entry.still;
-      const height = Math.max(1, Math.round((bitmap.height * width) / bitmap.width));
-      void createImageBitmap(bitmap, {
-        resizeWidth: width,
-        resizeHeight: height,
-        resizeQuality: "high",
-      })
-        .then((smaller) => {
-          if (kept.get(screen) !== entry) return smaller.close();
-          keep(
-            screen,
-            entry.key,
-            { bitmap: smaller, page: entry.still.page, whole: partial.get(screen) !== entry.key },
-            entry.still.drawn,
-          );
-        })
-        .catch(() => undefined);
+    for (const { screen, width } of wants.toReversed()) {
+      if (bytes <= room) return;
+      const entry = kept.get(screen);
+      if (!entry || entry.still.width <= width) continue;
+      bytes -= bytesOf(entry.still) - bytesAt(store.getState(), screen, width);
+      shrink(screen, entry, width);
     }
   };
+  /** Pictures being made smaller from themselves now. */
+  const shrinking = new Set<Kept>();
+  /** A kept picture made smaller from itself: the old one stands until the smaller one comes. */
+  const shrink = (screen: string, entry: Kept, width: number) => {
+    if (shrinking.has(entry)) return;
+    shrinking.add(entry);
+    const { bitmap } = entry.still;
+    const height = Math.max(1, Math.round((bitmap.height * width) / bitmap.width));
+    void createImageBitmap(bitmap, {
+      resizeWidth: width,
+      resizeHeight: height,
+      resizeQuality: "high",
+    })
+      .then((smaller) => {
+        if (kept.get(screen) !== entry) return smaller.close();
+        keep(
+          screen,
+          entry.key,
+          { bitmap: smaller, page: entry.still.page, whole: partial.get(screen) !== entry.key },
+          entry.still.drawn,
+        );
+      })
+      .catch(() => undefined)
+      .finally(() => shrinking.delete(entry));
+  };
+  /** Shown no more (another design is): every picture as small as `HELD_WIDTH`, made smaller from itself. */
+  const shrinkAll = () => {
+    for (const [screen, entry] of kept)
+      if (entry.still.width > HELD_WIDTH) shrink(screen, entry, HELD_WIDTH);
+  };
+  const member: InTab = { running: () => running, bytes: held, shrink: shrinkAll };
+  inTab.add(new WeakRef(member));
 
   /** What a wanted screen still needs: a picture at all, of what it shows now, and as sharp. */
   const needs = (
@@ -461,8 +525,8 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
   ) => {
     const { screen, width } = want;
     const generation = started;
-    making.add(screen);
     const state = store.getState();
+    making.set(screen, bytesAt(state, screen, width));
     const drawn = state.drawn.get(screen) ?? 0;
     const live = byFrame ? state.frame(screen) : null;
     const ended = own.ended();
@@ -490,7 +554,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
         else failed();
         made = drawn;
       } else if (worker !== null) {
-        const pageWidth = state.tree(screen)?.head.width ?? state.places.get(screen)?.width ?? 1440;
+        const pageWidth = pageWidthOf(state, screen);
         const drawn = await workers[worker]!.draw(
           screen,
           page.composed(),
@@ -563,6 +627,9 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
           continue;
         }
         const asked = { screen: want.screen, width: need.width };
+        // Beside what is held and being made, within the budget: past it one at a time, the next
+        // asked again as one ends.
+        if (making.size > 0 && held() + bytesAt(state, want.screen, need.width) > budget()) return;
         if (need.live) {
           void run(asked, need.page, null, true);
           continue;
@@ -608,12 +675,21 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       return entry?.still;
     },
     want: (next) => {
-      wants = next;
+      const state = store.getState();
+      const widths = stillWidths(
+        next.map((want) => ({ ...want, tall: tallOf(state, want.screen) })),
+        budget(),
+      );
+      wants = next.map((want) => ({
+        screen: want.screen,
+        width: widths.get(want.screen) ?? want.width,
+      }));
       const at = performance.now();
       for (const want of next) {
         const entry = kept.get(want.screen);
         if (entry) entry.used = at;
       }
+      fit();
       pump();
     },
     subscribe: (listener) => {
@@ -655,6 +731,8 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       if (running) return;
       running = true;
       started += 1;
+      // The tab's other designs, shown no more, stand small: this one takes the budget.
+      for (const each of designsInTab()) if (each !== member && !each.running()) each.shrink();
       workers = Array.from({ length: drawsItself ? WORKERS : 1 }, () =>
         makeWorker(store, measured),
       );

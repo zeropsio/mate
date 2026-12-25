@@ -26,8 +26,8 @@ import { createStageDrawing2d } from "./stageDrawing2d";
 import { standOnStage } from "./stageStands";
 import { PageStillsContext } from "./stillsContext";
 
-/** Picture widths asked for out of sight, in device pixels: the least as wide as the page stands. */
-const STILL_WIDTHS = [64, 128, 256, 512, 1024, 2048, 4096] as const;
+/** The widest picture of a page asked for, in device pixels. */
+const STILL_WIDEST = 4096;
 /** A picture is never taller than this, in pixels: a long page far out is drawn smaller. */
 const STILL_TALLEST = 8192;
 /** How long a page no longer live keeps its frame at most, waiting for its picture. */
@@ -148,21 +148,14 @@ function wantsOf(state: DesignSessionState, scale: number) {
     if (!box) return [];
     const across = box.width * view.zoom * scale;
     const tallest = (STILL_TALLEST * box.width) / Math.max(1, box.height);
-    // In sight a page is drawn at the very pixels it stands at, so its text is as sharp as its
-    // live page's; far out twice as fine and halved, as the browser rasters a live page there.
-    // Out of sight at a step, which a zoom finds again.
-    const left = view.x + box.x * view.zoom;
-    const top = view.y + box.y * view.zoom;
-    const inSight =
-      left < viewport.width &&
-      left + box.width * view.zoom > 0 &&
-      top < viewport.height &&
-      top + box.height * view.zoom > 0;
+    // A page is asked for at the very pixels it stands at, so its text is as sharp as its live
+    // page's; far out twice as fine and halved, as the browser rasters a live page there. The
+    // pictures' budget gives that to the pages nearest the view, the farther ones less
+    // (`stillWidths`), so a page panned into sight is sharp already.
     const width = Math.min(
-      inSight
-        ? Math.min(Math.ceil(across) * (view.zoom * scale < FAR_OUT ? 2 : 1), STILL_WIDTHS.at(-1)!)
-        : (STILL_WIDTHS.find((step) => step >= across) ?? STILL_WIDTHS.at(-1)!),
-      Math.max(STILL_WIDTHS[0], Math.floor(tallest)),
+      Math.ceil(across) * (view.zoom * scale < FAR_OUT ? 2 : 1),
+      STILL_WIDEST,
+      Math.max(1, Math.floor(tallest)),
     );
     const away = Math.hypot(
       box.x + box.width / 2 - middle.x,

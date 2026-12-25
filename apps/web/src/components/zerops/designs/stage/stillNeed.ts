@@ -8,6 +8,62 @@
 /** The first picture of a page asked of a worker: soon, then as sharp as it stands. */
 export const FIRST_WIDTH = 512;
 
+/**
+ * What all of a tab's pictures of pages may hold together, in bytes: the design shown and the ones
+ * held in its other tabs. Measured: a design of 80 pages held 848 MB at 100 % on DPR 2, and tabs
+ * with designs died reloading them (V8 out of memory) as the renderer passed 3.5 GB.
+ */
+export const PICTURE_BYTES = 300 * 1024 * 1024;
+
+/** The widths a page farther from the view steps down through; the least is every page's floor. */
+const STILL_STEPS = [64, 128, 256, 512, 1024, 2048, 4096] as const;
+
+/** A page the stage wants a picture of, as wide as it stands; `tall`: its height per unit of width. */
+export interface StillWant {
+  readonly screen: string;
+  readonly width: number;
+  readonly tall: number;
+}
+
+/**
+ * How wide each wanted page's picture is, nearest the view first: as wide as it stands while the
+ * pictures together, with room for the largest again (a picture being replaced stands beside its
+ * old one), stay within `budget`; else the widest step that does; else the least, which every page
+ * keeps, so none is ever without one.
+ */
+export function stillWidths(
+  wants: ReadonlyArray<StillWant>,
+  budget: number,
+): ReadonlyMap<string, number> {
+  const bytesOf = (want: StillWant) => (width: number) =>
+    width * Math.max(1, Math.round(width * want.tall)) * 4;
+  const least = (want: StillWant) => Math.min(STILL_STEPS[0], want.width);
+  let total = 0;
+  let most = 0;
+  for (const want of wants) {
+    const floor = bytesOf(want)(least(want));
+    total += floor;
+    most = Math.max(most, floor);
+  }
+  const widths = new Map<string, number>();
+  for (const want of wants) {
+    const size = bytesOf(want);
+    const floorWidth = least(want);
+    const floor = size(floorWidth);
+    /** What is left once this page is `width` wide, the others as they are given so far. */
+    const room = (width: number) => budget - (total - floor + size(width));
+    const steps = STILL_STEPS.filter((step) => step < want.width && step > floorWidth).toReversed();
+    const width =
+      [want.width, ...steps].find(
+        (each) => each > floorWidth && room(each) >= Math.max(most, size(each)),
+      ) ?? floorWidth;
+    total += size(width) - floor;
+    most = Math.max(most, size(width));
+    widths.set(want.screen, width);
+  }
+  return widths;
+}
+
 /** A page whose picture failed this many times for the same text owes nothing more. */
 export const FAILS_GIVEN_UP = 2;
 

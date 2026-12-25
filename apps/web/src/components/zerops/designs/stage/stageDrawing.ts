@@ -8,6 +8,7 @@ import type { Box } from "@t3tools/shared/design/model";
 
 import type { CanvasView } from "../designSession";
 import type { PageStill } from "./pageStills";
+import { PICTURE_BYTES } from "./stillNeed";
 
 /** One page as the stage draws it. */
 export interface StagePage {
@@ -64,8 +65,11 @@ export interface StageDrawing {
 const TAKEN_PER_FRAME = 3_000_000;
 /** How long a page's first picture takes to come in over its ground. */
 const FADES_MS = 160;
-/** Bytes of pictures held at most; the ones drawn longest ago go first. */
-const HELD_BYTES = 640 * 1024 * 1024;
+/**
+ * Bytes of pictures held at most, the ones drawn longest ago first to go: the pictures' budget
+ * with their smaller levels (a third more), as every texture is of a picture the budget holds.
+ */
+const HELD_BYTES = Math.round(PICTURE_BYTES * 1.34);
 
 const VERTEX = `#version 300 es
 layout(location=0) in vec4 box;
