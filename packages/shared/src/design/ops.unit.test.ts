@@ -2148,6 +2148,14 @@ describe("two people typing in one line", () => {
       expect(words(pageNow(FILE, start, [ana]).text)).toBe("Welcome. Our menu for today AAAx");
     }
   });
+
+  // witness: packages/shared/src/design/words.ts |     .replace(/[ \t\n\f\r]+/gu, " ") →     .replace(/\s+/gu, " ")
+  it("DSG-OPS-WORDSBLANKKEPT: A blank Ana typed last (a no-break space, as a browser leaves it), folded on a page that already holds Ben's change of the line, stays: she starts her next word after it; breaks: the page holds her line without its blank, her canvas lays that into her field, and her next word is glued to the one before (“menuc0364olive”)", () => {
+    const nb = "\u00a0";
+    const start = { text: page("<p>Our menu for today, ben</p>"), ids: base.ids };
+    const blank = typed("juno", 3, `Our menu for today${nb}`);
+    expect(words(pageNow(FILE, start, [blank]).text)).toBe(`Our menu for today, ben${nb}`);
+  });
 });
 
 // witness: packages/shared/src/design/ops.ts |         if (loose && node.nodeName === "#text") { →         if (false) {

@@ -487,8 +487,10 @@ const lettersOf = (runs: ReadonlyArray<WordRun>): string =>
   runs
     .map((run) => (typeof run === "string" ? run : "break" in run ? " " : ""))
     .join("")
-    .replace(/\s+/gu, " ")
-    .trim();
+    // Only what HTML counts as white space is the page's own; a no-break space somebody typed is a
+    // word's, and two lines that differ by one read otherwise.
+    .replace(/[ \t\n\f\r]+/gu, " ")
+    .replace(/^ | $/gu, "");
 
 /** Whether two lines read the same, whatever elements stand among their words. */
 export const sameLetters = (a: ReadonlyArray<WordRun>, b: ReadonlyArray<WordRun>) =>
@@ -497,5 +499,5 @@ export const sameLetters = (a: ReadonlyArray<WordRun>, b: ReadonlyArray<WordRun>
 /** The words a line says itself, each once. */
 export const wordsIn = (runs: ReadonlyArray<WordRun>): ReadonlyArray<string> =>
   lettersOf(runs)
-    .split(" ")
+    .split(/\s+/u)
     .filter((word) => word !== "");
