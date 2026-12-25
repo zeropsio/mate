@@ -10,10 +10,11 @@
  * widens it, or full screen over the app, where the row names the version and What changed opens
  * beside the site; a panel wide enough offers What changed too.
  *
- * The cookie note is true of every frame: a `*.zerops.app` host is its own site (the public suffix
- * list), so the frame is cross-site wherever Mate runs and a browser keeps out the cookies a site
- * sets without `SameSite=None` (measured in Chrome 2026-09-29); sign-ins and carts need a new tab.
- * It is said on the way out, *Open in new tab*'s hover.
+ * A `*.zerops.app` host is its own site (the public suffix list), so the frame is cross-site
+ * wherever Mate runs and a browser keeps out the cookies a site sets without `SameSite=None`
+ * (measured in Chrome 2026-09-29). A Draft's dev copy has its cookies made ones the frame keeps
+ * (zcp's preview forward); a Preview and Stage send the app's own, so there sign-ins and carts need
+ * a new tab, and *Open in new tab*'s hover says it on them alone (`newTabHover`).
  */
 import type { AppAddress, VersionsFrom } from "@t3tools/client-runtime/data/projections/place";
 import type { CopyFollow } from "@t3tools/client-runtime/zerops/changeSites";
@@ -128,6 +129,12 @@ export interface MateBrowserProps {
   /** The header a design's page refuses framing by; a real page's own Mate is asked. */
   readonly frameRefusal?: string | undefined;
 }
+
+/** What *New tab* says on hover: why a sign-in needs one, only where the frame loses its cookies. */
+const newTabHover = (shown: AppAddress | undefined): string =>
+  shown?.place === "draft"
+    ? "Open in new tab"
+    : "Open in new tab: browsers block most cookies here, so sign-ins and carts need one.";
 
 export function MateBrowser({
   addresses,
@@ -275,7 +282,7 @@ export function MateBrowser({
             <Button
               render={<a href={shownUrl} rel="noreferrer" target="_blank" />}
               size="sm"
-              title="Open in new tab: browsers block most cookies here, so sign-ins and carts need one."
+              title={newTabHover(target)}
               variant="ghost"
             >
               <ExternalLinkIcon />
