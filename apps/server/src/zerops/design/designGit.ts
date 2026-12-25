@@ -147,9 +147,9 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
     if (!reads) yield* remake;
   });
   /**
-   * Contents this repository is known to hold since the pass began: what was kept, and what a
-   * commit read holds. A text kept again is then no process. Forgotten when a pass begins
-   * (`anew`), so nothing git may have let go of since is taken as held.
+   * Contents this repository is known to hold: what was kept, and what a commit read holds. A
+   * content kept again is then no process. Forgotten at every fetch, the one command here whose
+   * clean-up may let go of what no branch holds, and with the repository.
    */
   const known = new Set<string>();
   /** Forgets the repository and makes an empty one: the next look at HQ fills it. */
@@ -215,7 +215,7 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
               ...branches.map((branch) => `+refs/heads/${branch}:${TRACKED}${branch}`),
             ],
             { env: remote.env, remote: true },
-          ),
+          ).pipe(Effect.ensuring(Effect.sync(() => known.clear()))),
         );
 
   const setRef = (ref: string, sha: string) =>
@@ -257,20 +257,21 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
         ) as ReadonlySet<string>,
     );
 
-  /** Keeps the contents of files on disk, in the order given; answers each one's id. */
-  const keepFiles = (absolute: ReadonlyArray<string>) =>
-    absolute.length === 0
-      ? Effect.succeed<ReadonlyArray<string>>([])
-      : Effect.map(
-          git("keep", ["hash-object", "-w", "--no-filters", "--stdin-paths"], {
-            stdin: `${absolute.join("\n")}\n`,
-          }),
-          ({ stdout }) => {
-            const ids = stdout.split("\n").filter((line) => line !== "");
-            for (const id of ids) known.add(id);
-            return ids;
-          },
-        );
+  /** Keeps the contents of files on disk, each by the path and the id it was read as. */
+  const keepFiles = (files: ReadonlyArray<readonly [absolute: string, id: string]>) =>
+    Effect.suspend(() => {
+      const unkept = files.flatMap(([absolute, id]) => (known.has(id) ? [] : [absolute]));
+      return unkept.length === 0
+        ? Effect.void
+        : Effect.map(
+            git("keep", ["hash-object", "-w", "--no-filters", "--stdin-paths"], {
+              stdin: `${unkept.join("\n")}\n`,
+            }),
+            ({ stdout }) => {
+              for (const id of stdout.split("\n")) if (id !== "") known.add(id);
+            },
+          );
+    });
 
   const keepText = (text: string) =>
     Effect.suspend(() => {
@@ -593,8 +594,6 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
   return {
     open,
     remake,
-    /** A pass begins: what the repository holds is learnt again. */
-    anew: Effect.sync(() => known.clear()),
     heads,
     tracked,
     fetch,

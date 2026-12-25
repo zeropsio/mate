@@ -1407,7 +1407,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         git.keepFiles(
           [...files]
             .filter(([file, id]) => lastFiles.get(file) !== id && theirs.get(file) !== id)
-            .map(([file]) => path.join(folder, file)),
+            .map(([file, id]) => [path.join(folder, file), id] as const),
         );
       const before = (yield* readFolder(folder))?.files ?? NO_FILES;
       yield* keep(before);
@@ -1991,7 +1991,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   /** `midway`: a look while somebody draws, which brings in and saves nothing of theirs yet. */
   const pass = (looking: boolean, midway = false) =>
     Effect.gen(function* () {
-      yield* git.anew;
       if (!opened) {
         yield* git.open;
         opened = true;
