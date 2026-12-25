@@ -52,9 +52,25 @@ export function savedUnderneath(row: {
     : "tell";
 }
 
-/** The saved value now, beside what was typed; one whose name says secret is not spelled out. */
-export function changedUnderneathLine(saved: string, masked: boolean): string {
-  const now = saved === "" ? " and is empty now" : masked ? "" : ` to “${saved}”`;
+/** The same for a hidden value, whose saved text Mate never reads: only that it was written again. */
+export function hiddenUnderneath(row: {
+  /** When the saved value was last written as the field started, and now. */
+  readonly from: string | null;
+  readonly changedAt: string | null;
+  readonly typed: boolean;
+  /** This row's own Save is on its way or just landed. */
+  readonly sent: boolean;
+}): "same" | "follow" | "tell" {
+  if (row.changedAt === row.from) return "same";
+  return row.typed && !row.sent ? "tell" : "follow";
+}
+
+/**
+ * The saved value now, beside what was typed; one whose name says secret is not spelled out, and
+ * a hidden one (`null`) has nothing to spell.
+ */
+export function changedUnderneathLine(saved: string | null, masked: boolean): string {
+  const now = saved === "" ? " and is empty now" : masked || saved === null ? "" : ` to “${saved}”`;
   return `It was changed${now} while you were editing. Save replaces that.`;
 }
 

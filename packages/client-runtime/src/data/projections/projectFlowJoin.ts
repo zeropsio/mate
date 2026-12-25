@@ -339,6 +339,8 @@ export function joinProjectFlows(input: {
   readonly permissions: ReadonlyMap<string, ReleaseGate | undefined>;
   /** The same rule for a roll back, said in a roll back's words. */
   readonly rollbackPermissions: ReadonlyMap<string, ReleaseGate | undefined>;
+  /** Why nobody can roll a group's Production back now: it has none, or it is being removed. */
+  readonly rollbackBlocked?: ReadonlyMap<string, string>;
   /**
    * What a release of each group would put live, as HQ compared it, and the production services
    * whose commit cannot be told; absent while not asked.
@@ -422,6 +424,7 @@ export function joinProjectFlows(input: {
     const recipe = git ? undefined : input.recipes.get(group.groupId);
     const permission = input.permissions.get(group.groupId);
     const rollbackPermission = input.rollbackPermissions.get(group.groupId);
+    const rollbackBlocked = input.rollbackBlocked?.get(group.groupId);
     const live = input.live.get(group.groupId) ?? NOT_ASKED;
     const changesFailure = input.changesFailure;
     const releasesRead: ReleasesRead =
@@ -444,6 +447,7 @@ export function joinProjectFlows(input: {
       recipe === undefined ? null : [...recipe.productionRepositories],
       permission ?? null,
       rollbackPermission ?? null,
+      rollbackBlocked ?? null,
       liveKey(live.moved),
       live.untold,
       live.runs === undefined ? null : [...live.runs],
@@ -470,6 +474,7 @@ export function joinProjectFlows(input: {
           recipe,
           permission,
           rollbackPermission,
+          rollbackBlocked,
           live,
           navigationOffer,
           review: input.review,
@@ -524,6 +529,7 @@ function projectFlow(
     readonly recipe: AppRecipe | undefined;
     readonly permission: ReleaseGate | undefined;
     readonly rollbackPermission: ReleaseGate | undefined;
+    readonly rollbackBlocked: string | undefined;
     readonly live: ReleaseLive;
     readonly review?: boolean | undefined;
     readonly navigationOffer?: HqNavigationAppReleases["releaseOffer"] | undefined;
@@ -566,7 +572,9 @@ function projectFlow(
       failed: sides.failed,
       live: entry.tag === liveTag,
     });
-    return hasProduction === true ? row : { ...row, rollBack: false };
+    return hasProduction === true && offered.rollbackBlocked === undefined
+      ? row
+      : { ...row, rollBack: false };
   });
   // Until HQ's releases, its repositories and the recipe are read, nothing is known to release:
   // the gate says it is checking.
@@ -675,10 +683,16 @@ function projectFlow(
             comparisonFailure: live.moved?.state === "failed" ? live.moved : undefined,
             permission,
             others: releaseOthersOf(navigation),
-            rollback: {
-              permission: offered.rollbackPermission,
-              others: rollbackOthersOf(navigation),
-            },
+            rollback:
+              offered.rollbackBlocked === undefined
+                ? {
+                    permission: offered.rollbackPermission,
+                    others: rollbackOthersOf(navigation),
+                  }
+                : {
+                    permission: { allowed: false, reason: offered.rollbackBlocked },
+                    others: rollbackOthersOf(undefined),
+                  },
             groupHead: gitTarget ? (navigation?.head ?? undefined) : read?.groupHead,
             ...(gitTarget
               ? {

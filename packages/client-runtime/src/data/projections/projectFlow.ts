@@ -270,6 +270,15 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
     };
     const releases = releasesNow(read, appId);
     const permission = releaserOf(releases, mergers);
+    const placedProduction = environments?.find(({ tier }) => tier === "production");
+    const rollbackBlocked =
+      placedProduction === undefined
+        ? environments === undefined || outside !== undefined
+          ? undefined
+          : "The app has no Production to roll back."
+        : hqOperationOf(placedProduction.operation, "production_removal").kind === "going"
+          ? "Production is being removed."
+          : undefined;
     const flow = joinProjectFlows({
       groups: [{ groupId: appId }],
       navigationOffers: {
@@ -283,6 +292,7 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
       review: key.review !== undefined,
       permissions: new Map([[appId, permission]]),
       rollbackPermissions: new Map([[appId, releaserOf(releases, mergers, "roll back")]]),
+      rollbackBlocked: new Map(rollbackBlocked === undefined ? [] : [[appId, rollbackBlocked]]),
       live: new Map(key.review === undefined ? [] : [[appId, key.review.live]]),
       changes: changes ?? null,
       changesFailure: unavailable ? HQ_CHANGES_UNANSWERED : undefined,

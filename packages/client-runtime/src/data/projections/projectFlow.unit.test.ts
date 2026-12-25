@@ -28,6 +28,7 @@ const key = {
 function fixture(
   productionTag = "v1.2.3",
   releaseOffers?: Parameters<typeof seedHqNavigation>[2]["releaseOffers"],
+  standing: "standing" | "removing" | "absent" = "standing",
 ) {
   const registry = AtomRegistry.make();
   const store = mountRoster(
@@ -64,9 +65,9 @@ function fixture(
           environments: [
             {
               name: "production",
-              tier: "production",
+              tier: "production" as const,
               id: HqEnvironmentId.make("prod"),
-              target: { kind: "zerops", projectId: ProjectId.make("prod") },
+              target: { kind: "zerops" as const, projectId: ProjectId.make("prod") },
               sources: ["release"],
               order: 1,
               keyHeld: true,
@@ -74,8 +75,19 @@ function fixture(
               jobs: [],
               release: null,
               birth: null,
+              ...(standing === "removing"
+                ? {
+                    operation: {
+                      id: "removal",
+                      kind: "production_removal",
+                      phase: "delete_requested",
+                      at: "2026-11-23T10:00:05Z",
+                      acceptedAt: "2026-11-23T10:00:00Z",
+                    },
+                  }
+                : {}),
             },
-          ],
+          ].filter(() => standing !== "absent"),
         },
         { id: "other", name: "Other", projects: [] },
       ],
@@ -469,4 +481,59 @@ it("PJ374: An application's releases read that leaves its release offer unsaid k
   deliverReleases({ id: "shop", problems: [], releaseOffer: null }, 4);
   expect(read().release.gate.allowed).toBe(false);
   registry.dispose();
+});
+
+// witness: packages/client-runtime/src/data/projections/projectFlow.ts | rollbackBlocked: new Map(rollbackBlocked === undefined ? [] : [[appId, rollbackBlocked]]), → rollbackBlocked: new Map(),
+it("PJ-ROLLBACKLESS: No earlier release is offered to roll back to, and the roll back says why, while Production is being removed or there is none; breaks: Roll back is offered beside Production being removed", () => {
+  const release = (tag: string, at: string) => ({
+    tag,
+    sha: SHA,
+    entries: [{ service: "web", sha: tag === "v1.2.3" ? OTHER_SHA : SHA }],
+    by: "ada",
+    at,
+    state: "approved" as const,
+    reason: null,
+    rollbackOf: null,
+    effects: [],
+    tags: [],
+  });
+  const said = (standing: "standing" | "removing" | "absent") => {
+    const f = fixture("v1.2.3", undefined, standing);
+    f.store.dispatch({
+      kind: "baseline-commit",
+      scope: hqAppDetailScope(key.orgId, key.appId),
+      generation: 0,
+      via: "hq-stream",
+      members: ["shop/releases"],
+      rows: [
+        {
+          family: "hqAppDetail",
+          id: "shop/releases",
+          revision: { kind: "hq", incarnation: "seed", revision: 1 },
+          value: {
+            kind: "releases",
+            value: [
+              release("v1.2.3", "2026-10-25T00:00:00Z"),
+              release("v1.2.2", "2026-10-24T00:00:00Z"),
+            ],
+          },
+        },
+      ],
+    });
+    const flow = f.read()!;
+    f.registry.dispose();
+    return {
+      offered: flow.releases.filter(({ rollBack }) => rollBack).map(({ tag }) => tag),
+      permission: flow.release.rollback.permission,
+    };
+  };
+  expect(said("standing").offered).toEqual(["v1.2.2"]);
+  expect(said("removing")).toEqual({
+    offered: [],
+    permission: { allowed: false, reason: "Production is being removed." },
+  });
+  expect(said("absent")).toEqual({
+    offered: [],
+    permission: { allowed: false, reason: "The app has no Production to roll back." },
+  });
 });

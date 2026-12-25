@@ -1945,6 +1945,8 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
     props.leaving.state === "known"
       ? props.leaving.rows.flatMap((row) => (row.change === undefined ? [] : [row.change.number]))
       : [];
+  // No Production to go back: nothing leaves it and nothing comes, so its one line is all there is.
+  const nothingRuns = !offers.steps && refusal !== undefined && props.live === undefined;
   const comesBackEmpty = props.comingBack.state === "known" && props.comingBack.rows.length === 0;
   const foot = (stoppedAt: StoppedStep | undefined) => (
     <>
@@ -2018,20 +2020,22 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
       }
       writing={(model.primary?.enabled !== true && !asksMate) || press.kind === "running"}
     >
-      <RollbackListSection
-        appId={props.appId}
-        list={props.leaving}
-        onOpen={props.onOpenChange}
-        side="leaving"
-        title={RELEASE_SHEET_WORDS.leaves(outcome, offers.steps)}
-      >
-        {untold.length === 0 || !untoldSaid(props.outcome.kind) ? null : (
-          <Text className="mt-1.5" render={<p />} variant="description">
-            {UNTOLD_WORDS.rollback(untold, tag)}.
-          </Text>
-        )}
-      </RollbackListSection>
-      {comesBackEmpty ? null : (
+      {nothingRuns ? null : (
+        <RollbackListSection
+          appId={props.appId}
+          list={props.leaving}
+          onOpen={props.onOpenChange}
+          side="leaving"
+          title={RELEASE_SHEET_WORDS.leaves(outcome, offers.steps)}
+        >
+          {untold.length === 0 || !untoldSaid(props.outcome.kind) ? null : (
+            <Text className="mt-1.5" render={<p />} variant="description">
+              {UNTOLD_WORDS.rollback(untold, tag)}.
+            </Text>
+          )}
+        </RollbackListSection>
+      )}
+      {nothingRuns || comesBackEmpty ? null : (
         <RollbackListSection
           appId={props.appId}
           list={props.comingBack}
@@ -2040,7 +2044,7 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
           title={RELEASE_SHEET_WORDS.comesBack(outcome)}
         />
       )}
-      {props.where.length === 0 && answer === undefined ? null : (
+      {nothingRuns || (props.where.length === 0 && answer === undefined) ? null : (
         <WhereFold count={props.where.length}>
           <ReviewWhere
             answer={answer}

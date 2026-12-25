@@ -46,6 +46,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import {
   changedUnderneathLine,
   generateVaultValue,
+  hiddenUnderneath,
   referenceFor,
   removeAsk,
   savedUnderneath,
@@ -354,14 +355,28 @@ function RowBody(props: VaultRowProps) {
   const [draft, setDraft] = useState(saved);
   const [from, setFrom] = useState(saved);
   const [sent, setSent] = useState<string | null>(null);
-  const underneath = savedUnderneath({ from, saved, typed: draft, sent });
-  if (underneath === "follow") {
-    if (draft === from) setDraft(saved);
-    setFrom(saved);
-  }
+  const [writtenAt, setWrittenAt] = useState(value.changedAt);
   const [reveal, setReveal] = useState(false);
   /** A secret as Zerops decrypted it for this person, held only while the row is open. */
   const [revealed, setRevealed] = useState<string | null>(null);
+  // A refused Save wrote nothing: the next change is somebody else's.
+  const own = props.activity.kind === "refused" ? null : sent;
+  const hiddenTyped = draft !== "" && draft !== revealed && draft !== from;
+  const underneath = value.sensitive
+    ? hiddenUnderneath({
+        from: writtenAt,
+        changedAt: value.changedAt,
+        typed: hiddenTyped,
+        sent: own !== null,
+      })
+    : savedUnderneath({ from, saved, typed: draft, sent: own });
+  if (underneath === "follow") {
+    if (value.sensitive ? !hiddenTyped : draft === from) setDraft(saved);
+    setFrom(saved);
+    setWrittenAt(value.changedAt);
+    // What was shown is the value before.
+    setRevealed(null);
+  }
   const [revealing, setRevealing] = useState(false);
   const [revealRefusal, setRevealRefusal] = useState<string | null>(null);
   const slow = useHeldFor(revealing, SLOW_AFTER_MS);
@@ -507,7 +522,7 @@ function RowBody(props: VaultRowProps) {
         ) : null}
         {underneath === "tell" && !busy ? (
           <p className="text-warning-foreground" data-vault-underneath="" role="status">
-            {changedUnderneathLine(saved, masked)}
+            {changedUnderneathLine(value.sensitive ? null : saved, masked)}
           </p>
         ) : null}
         {/* Open, the line above says none of it: how the last save ended is said here. */}
