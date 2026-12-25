@@ -464,23 +464,30 @@ export interface PutLiveSheetView {
 /** Zerops begins opening an app's address seconds after its first deploy (seen: up to 14 s). */
 const ADDRESS_FOLLOWS_MS = 30_000;
 
+/** No address yet, and one may come: a web port waits for it, or its first deploy is not on record. */
+export const mayStillOpen = (
+  address: Pick<PlaceAddresses, "addresses" | "webTargets" | "nothingDeployed">,
+): boolean =>
+  address.addresses.length === 0 && (address.webTargets.length > 0 || address.nothingDeployed);
+
 /**
  * Production went live and its address is still on its way: Zerops opens it now, it is still read,
- * or it went live a moment ago (`liveAt`, wall ms) with a web port and nothing says yet that its
- * address is being opened. Bounded: an app whose setup opens none is not waited for.
+ * or it went live a moment ago (`liveAt`, wall ms) with a web port, or with Zerops' own record of it
+ * still before the deploy HQ saw run, and nothing says yet that its address is being opened. Bounded:
+ * an app whose setup opens none is not waited for.
  */
 export function putLiveAddressFollows(
-  address: Pick<PlaceAddresses, "state" | "opening" | "addresses" | "webTargets">,
+  address: Pick<
+    PlaceAddresses,
+    "state" | "opening" | "addresses" | "webTargets" | "nothingDeployed"
+  >,
   liveAt: number | undefined,
   nowMs: number,
 ): boolean {
   return (
     address.opening === true ||
     address.state === "reading" ||
-    (address.addresses.length === 0 &&
-      address.webTargets.length > 0 &&
-      liveAt !== undefined &&
-      nowMs - liveAt < ADDRESS_FOLLOWS_MS)
+    (mayStillOpen(address) && liveAt !== undefined && nowMs - liveAt < ADDRESS_FOLLOWS_MS)
   );
 }
 

@@ -34,13 +34,13 @@ import { environmentOffersOf } from "@t3tools/client-runtime/zerops/addEnvironme
 import { productionOffer } from "@t3tools/client-runtime/zerops/groupEnvironments";
 import { releaseAskOf } from "@t3tools/client-runtime/zerops/work/mergedGate";
 
-// witness: apps/web/src/zerops/putLive.logic.ts |       nowMs - liveAt < ADDRESS_FOLLOWS_MS) →       nowMs - liveAt < 0)
+// witness: apps/web/src/zerops/putLive.logic.ts | nowMs - liveAt < ADDRESS_FOLLOWS_MS) → nowMs - liveAt < 0)
 it("MN-PUT-LIVE-ADDRESS-FOLLOWS: Production that went live a moment ago with a web port and no address yet still gets one, for a bounded time; an app with no web port or one live for long is not waited for; breaks: the window says live and offers to add an address seconds before its own stands there, or waits for good", () => {
   const live = Date.parse("2026-12-24T12:35:40Z");
   const web = [{ serviceId: "s1", serviceName: "app", port: 3000 }] as never;
   const follows = (over: object, seconds: number) =>
     putLiveAddressFollows(
-      { state: "ready", addresses: [], webTargets: web, ...over },
+      { state: "ready", addresses: [], webTargets: web, nothingDeployed: false, ...over },
       live,
       live + seconds * 1000,
     );
@@ -51,6 +51,16 @@ it("MN-PUT-LIVE-ADDRESS-FOLLOWS: Production that went live a moment ago with a w
   ]);
   expect(follows({ opening: true }, 60)).toBe(true);
   expect(follows({ addresses: [{}] }, 2)).toBe(false);
+});
+
+// witness: apps/web/src/zerops/putLive.logic.ts | (address.webTargets.length > 0 || address.nothingDeployed) → (address.webTargets.length > 0)
+it("MN-PUT-LIVE-RECORD-BEHIND: While Zerops' record of the app is still before the deploy HQ saw run, its ports are not known, and its address is waited for, for the same bounded time; breaks: the window says live and offers to add an address to an app that is about to have one", () => {
+  const live = Date.parse("2026-12-24T23:58:20Z");
+  const behind = { state: "ready", addresses: [], webTargets: [], nothingDeployed: true } as const;
+  expect([2, 60].map((s) => putLiveAddressFollows(behind, live, live + s * 1000))).toEqual([
+    true,
+    false,
+  ]);
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts | : { unplacedProjectId: standing.unplacedProjectId }), → : {}),

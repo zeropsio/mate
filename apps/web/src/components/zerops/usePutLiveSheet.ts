@@ -45,6 +45,7 @@ import {
   firstReleaseOf,
   firstReviewWanted,
   makerOf,
+  mayStillOpen,
   putLiveAddressFollows,
   putLiveApproves,
   putLiveChanges,
@@ -233,7 +234,7 @@ export function usePutLiveSheet(groupId: string) {
   const address = usePlaceAddresses(productionProject);
   const site = openFrontDoor(address.addresses);
   // Counts the moment after it goes live in which its address still follows.
-  const second = useSecondsNowMs(address.addresses.length === 0 && address.webTargets.length > 0);
+  const second = useSecondsNowMs(mayStillOpen(address));
   const version = useAtomValue(placeLineAtom(groupId)).production?.version;
   // Its release's failed step offers the way out a release's sheet offers, from the same facts.
   const wayOut = useReleaseWayOut(flow, production?.release?.tag);
