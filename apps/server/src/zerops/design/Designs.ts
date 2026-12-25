@@ -851,8 +851,30 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           by: null,
         });
         // Taking it may have put the folder right (the fold of the steps, not the bytes as
-        // written): what is told is the folder as it is now.
-        const shown = yield* foldedNow(next);
+        // written): what is told is the folder as it is now. A file this read again finds
+        // written since the first (an agent's next write, landing in between) was not taken:
+        // it stays as the first read had it, so the next read, at once, takes and tells it.
+        const again = yield* foldedNow(next);
+        const taken = new Set([...diff.files.map(({ file }) => file), ...diff.removed]);
+        const late = diffDesign(next, again);
+        const untaken = [
+          ...late.files.map(({ file }) => file),
+          ...late.removed.filter((file) => next.files.has(file)),
+        ].filter((file) => !taken.has(file));
+        const shown =
+          untaken.length === 0
+            ? again
+            : {
+                ...again,
+                files: new Map([
+                  ...[...again.files].filter(([file]) => !untaken.includes(file)),
+                  ...untaken.flatMap((file) => {
+                    const was = next.files.get(file);
+                    return was === undefined ? [] : [[file, was] as const];
+                  }),
+                ]),
+              };
+        if (untaken.length > 0) Queue.offerUnsafe(changes, undefined);
         state = shown;
         const told = shown === next ? diff : diffDesign(before, shown);
         if (told.files.length === 0 && told.assets.length === 0 && told.removed.length === 0)
