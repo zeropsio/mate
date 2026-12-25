@@ -2093,6 +2093,32 @@ it("DSG-OPS-INNER: A style, script or comment an agent puts among what the page 
   }
 });
 
+// witness: packages/shared/src/design/ops.ts |       broken !== null && →       broken === "" &&
+it("DSG-OPS-BREAKNAME: A line break Ana types before a link takes a name of its own: what Ben then does to the link, and to what stands after it, lands on them, from the project and from a page that holds her words; breaks: the link's words are gone and its new look sits on a line break", () => {
+  const base = project(page('<p><a href="#">Read on</a> or <b>wait</b></p>'));
+  const [line, link, bold] = [...base.ids.values()] as [string, string, string];
+  const things = [{ node: link, runs: ["Read on"] }, " or ", { node: bold, runs: ["wait"] }];
+  const ana = step("juno", 1, {
+    op: "runs",
+    id: line,
+    to: ["Oh", { break: true }, ...things],
+    from: things,
+  });
+  const ben = step(
+    "mira",
+    2,
+    { op: "class", id: link, name: "underline", to: true, from: false },
+    { op: "runs", id: bold, to: ["go"], from: ["wait"] },
+  );
+  for (const start of [base, pageNow(FILE, base, [ana])]) {
+    const now = pageNow(FILE, start, [ana, ben]);
+    expect(now.text).toContain(
+      '<p>Oh<br><a href="#" class="underline">Read on</a> or <b>go</b></p>',
+    );
+    expect(new Set(now.ids.values()).size).toBe(now.ids.size);
+  }
+});
+
 describe("two people typing in one line", () => {
   const base = project(page("<p>Our menu for today</p>"));
   const [line] = [...base.ids.values()];

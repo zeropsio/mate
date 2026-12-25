@@ -929,7 +929,26 @@ function wordsOn(doc: Doc, el: El, runs: ReadonlyArray<WordRun>): boolean {
     });
   const kept = [el.id, ...keptIds(runs)];
   if (shapes?.length !== 1) return false;
-  const [made] = elsOf(shapes, parent, (n) => kept[n] ?? `?:${el.id}:${String(n)}`);
+  // A line break among the words is named by nobody: its name comes from the element that holds
+  // it, the same at every Mate, and it never takes the name of what stands after it.
+  const names: Array<Id> = [];
+  let next = 0;
+  const give = (shape: Shape, broken: Id | null) => {
+    const own = kept[next];
+    const isBreak =
+      broken !== null &&
+      shape.tag === "br" &&
+      (own === undefined || entryOf(doc, own)?.tag !== "br");
+    const id = isBreak ? broken : (own ?? `?:${el.id}:${String(names.length)}`);
+    if (!isBreak) next++;
+    names.push(id);
+    let breaks = 0;
+    for (const kid of shape.kids)
+      if (typeof kid !== "string")
+        give(kid, kid.tag === "br" ? `${id}/br${String(breaks++)}` : null);
+  };
+  give(shapes[0]!, null);
+  const [made] = elsOf(shapes, parent, (n) => names[n]!);
   for (const one of pieceOf(el)) doc.byId.delete(one.id);
   el.open = made!.open;
   el.close = made!.close;
