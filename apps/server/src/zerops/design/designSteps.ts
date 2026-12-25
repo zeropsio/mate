@@ -346,7 +346,125 @@ export interface LostHere {
   readonly mine: Mine;
   readonly op: Op;
   readonly by?: { readonly seat: string; readonly clock: number };
+  /** Told because `by` changed (`both`) or deleted (`gone`) it after her, saved or not. */
+  readonly after?: "both" | "gone";
 }
+
+/** How long a person's step on a thing stays hers to be told of: as long as a canvas held its work. */
+export const AFTER_MS = 10 * 60_000;
+
+/** A step as it comes to a Mate: whose hand, and when it was taken here. */
+export interface CameStep {
+  readonly step: OpStep;
+  readonly by?: DesignBy;
+  readonly at: number;
+}
+
+/** The last step on each thing of a design: by file, element id and what of it (`aspectOf`). */
+export type LastSteps = Map<
+  string,
+  Map<string, Map<string, { readonly mine: Mine; readonly op: Op; readonly at: number }>>
+>;
+
+/** What of an element an op sets: a property, its words, its place, its making; null for none. */
+const aspectOf = (op: Op): string | null => {
+  switch (op.op) {
+    case "style":
+      return `style:${op.prop}:${op.when === undefined ? "" : `${op.when.prop}=${op.when.value}`}`;
+    case "class":
+      return `class:${op.name}`;
+    case "attr":
+      return `attr:${op.name}`;
+    case "text":
+    case "runs":
+      return "words";
+    case "move":
+      return "place";
+    case "insert":
+    case "restore":
+      return "made";
+    default:
+      return null;
+  }
+};
+
+/**
+ * What of a person's somebody else changed or deleted after her (law 2): the steps new here, in
+ * their order, each against the last step on every thing it touches, kept in `last` and changed
+ * here; each thing a person stepped on lately (`AFTER_MS`) that another person's step sets
+ * otherwise or deletes after hers, once, the newest. Never her own steps from another tab or Mate,
+ * never an agent's, never what she only copied from (no step of hers is on it), never what her
+ * own undo took back; a page taken away whole is the canvas's to tell. `quiet`: what is known
+ * already (a first read after a start) is put in order only.
+ */
+export const changedAfter = (
+  last: LastSteps,
+  came: ReadonlyArray<CameStep>,
+  quiet = false,
+): ReadonlyArray<LostHere> => {
+  const told = new Map<string, LostHere>();
+  const order = (one: CameStep, other: CameStep) =>
+    one.step.clock - other.step.clock || one.step.seat.localeCompare(other.step.seat);
+  for (const one of came.toSorted(order)) {
+    const { step, by: who, at } = one;
+    const things = last.get(step.file) ?? new Map();
+    last.set(step.file, things);
+    const mine: Mine = { step, ...(who === undefined ? {} : { by: who }) };
+    /** Her step on it, told to her where this one is another person's, later and soon after. */
+    const tell = (
+      was: { readonly mine: Mine; readonly op: Op; readonly at: number },
+      after: "both" | "gone",
+      id: string,
+    ) => {
+      const hers = was.mine.by;
+      if (
+        quiet ||
+        hers?.kind !== "person" ||
+        who?.kind !== "person" ||
+        who.id === hers.id ||
+        at - was.at > AFTER_MS ||
+        step.clock <= was.mine.step.clock
+      )
+        return;
+      told.set(`${step.file}\n${id}\n${hers.id}`, {
+        mine: was.mine,
+        op: was.op,
+        by: { seat: step.seat, clock: step.clock },
+        after,
+      });
+    };
+    for (const op of one.step.ops) {
+      if (op.op === "drop") {
+        last.delete(step.file);
+        continue;
+      }
+      // What its maker's undo took back is no longer hers to be told of.
+      if (op.op === "undo") {
+        for (const on of things.values())
+          for (const [aspect, was] of on)
+            if (was.mine.step.seat === op.of.seat && was.mine.step.clock === op.of.clock)
+              on.delete(aspect);
+        continue;
+      }
+      if (op.op === "delete") {
+        for (const id of [op.id, ...op.ids]) {
+          for (const was of things.get(id)?.values() ?? []) tell(was, "gone", id);
+          things.delete(id);
+        }
+        continue;
+      }
+      const aspect = aspectOf(op);
+      if (aspect === null || !("id" in op)) continue;
+      const on = things.get(op.id) ?? new Map();
+      things.set(op.id, on);
+      const was = on.get(aspect);
+      if (was !== undefined && aspect !== "made") tell(was, "both", op.id);
+      // A step that comes late but stands earlier in the order is not the last on it.
+      if (was === undefined || step.clock > was.mine.step.clock) on.set(aspect, { mine, op, at });
+    }
+  }
+  return [...told.values()];
+};
 
 /** What a thing is called, as Layers says it, and its tag. */
 export interface ThingName {
@@ -445,7 +563,16 @@ export const lostNotes = (
         label: name?.label ?? "",
         ...(name?.tag === undefined ? {} : { tag: name.tag }),
         ...("id" in op ? { id: op.id } : {}),
-        kind: builtOn ? "since" : by === undefined ? "unplaced" : tookBack(one) ? "undone" : "gone",
+        kind: builtOn
+          ? "since"
+          : one.after !== undefined
+            ? one.after
+            : by === undefined
+              ? "unplaced"
+              : tookBack(one)
+                ? "undone"
+                : "gone",
+        ...(one.after === undefined ? {} : { after: true as const }),
         who: who === undefined ? [] : [who],
         lost: [mine.by ?? mate],
       };

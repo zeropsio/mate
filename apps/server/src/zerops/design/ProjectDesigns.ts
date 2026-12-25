@@ -131,6 +131,9 @@ import {
   idsAfter,
   namedApart,
   putTogether,
+  type CameStep,
+  changedAfter,
+  type LastSteps,
   type LostHere,
   lostName,
   lostNotes,
@@ -1558,6 +1561,42 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
 
   /** By design, the lost ops already told: by step and the op's place in it. */
   const toldLost = new Map<string, Set<string>>();
+  /** By design, the last step on each thing, and what of the record was put in order already. */
+  const lastSteps = new Map<
+    string,
+    { readonly last: LastSteps; readonly live: Set<string>; logged: number }
+  >();
+  /**
+   * What of a person's another changed or deleted after her (`changedAfter`), of the steps new
+   * since the last look: the log's newest (taken since then) and the live ones not seen yet; at
+   * the first look after a start, what is known is put in order and told nothing.
+   */
+  const cameAfter = (name: string, record: DesignRecord, now: number) => {
+    const known = lastSteps.get(name);
+    const seen = known ?? { last: new Map(), live: new Set<string>(), logged: -Infinity };
+    lastSteps.set(name, seen);
+    const came: Array<CameStep> = [];
+    for (let at = record.log.length - 1; at >= 0; at -= 1) {
+      const one = record.log[at]!;
+      if (one.at < seen.logged) break;
+      const key = stepFileKey(one.step);
+      // A live step put in order already is taken now.
+      if (seen.live.delete(key)) continue;
+      came.push({ step: one.step, ...(one.by === undefined ? {} : { by: one.by }), at: one.at });
+    }
+    for (const one of [...record.mine, ...record.theirs]) {
+      const key = stepFileKey(one.step);
+      if (seen.live.has(key)) continue;
+      seen.live.add(key);
+      came.push({
+        step: one.step,
+        ...(one.by === undefined ? {} : { by: one.by }),
+        at: "at" in one ? one.at : now,
+      });
+    }
+    seen.logged = now;
+    return changedAfter(seen.last, came, known === undefined);
+  };
   /** What of this Mate's steps found no place is told to whoever made it, once. */
   const tellLost = (
     name: string,
@@ -1576,7 +1615,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const steps = [...record.log, ...record.mine, ...record.theirs, ...put.dropped].map(
         ({ step }) => step,
       );
-      const all = put.lost;
+      const all = [...put.lost, ...cameAfter(name, record, yield* Clock.currentTimeMillis)];
       const names = new Map<LostHere, ThingName | null>();
       for (const one of [...all, ...builtOn]) {
         const now = yield* idTextOf(one.mine.step.file, record.folder[one.mine.step.file]);
