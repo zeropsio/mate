@@ -14,7 +14,6 @@ import {
   type VaultScope,
   type VaultScopeRef,
   type VaultValue,
-  type VaultReader,
   type VaultView,
   type VaultWrite,
 } from "@t3tools/client-runtime/data";
@@ -298,14 +297,14 @@ export function vaultAskResult(
   if (ask.environment !== undefined) return null;
   if (engine !== "saved" || view.status === "unread") return null;
   const held = askScope(view, ask)?.values.find((value) => value.key === ask.key);
-  const throughEntry = ({ serviceId, via }: VaultReader) =>
+  const reads = (serviceId: string, via: ReadonlyArray<string>) =>
     view.scopes.some(
       (scope) => scope.id === serviceId && scope.reads.some((entry) => via.includes(entry.key)),
     );
   const restart = (held?.readers ?? [])
     .filter(
-      (reader) =>
-        reader.state === "restart" && (ask.scope.kind === "service" || throughEntry(reader)),
+      ({ state, serviceId, via }) =>
+        state === "restart" && (ask.scope.kind === "service" || reads(serviceId, via)),
     )
     .map(({ serviceId, hostname }) => ({ serviceId, hostname }));
   return restart.length === 0 ? null : { title: vaultAskLabel(ask), restart };
