@@ -346,3 +346,43 @@ it("CNV-INORDERANY: Any quick presses of Ana's (copies, deletions, arrows, a see
     expect(pages[1], `seed ${String(seed)}`).toBe(pages[0]);
   }
 });
+
+// witness: apps/web/src/components/zerops/designs/canvas/canvasActs.ts |   const run = `nudge:${nodes.screen}:${nodes.nodes.map((node) => ids[placed.indexOf(node)] ?? node).join()}`; →   const run = `nudge:${nodes.screen}:${nodes.nodes.join()}`;
+it("CNV-HELDARROWONE: An arrow held on a box while her agent puts a heading in before it, which moves every element's place on the page, is one act: one ⌘Z puts the box back where the hold began, one ⇧⌘Z where it ended; breaks: the hold is two acts and one ⌘Z leaves the box part of the way", async () => {
+  const time = clock();
+  const juno = designMates({ [HOME]: PAGE }, ["juno"], {
+    later: time.later,
+    lateMs: () => 1,
+    twice: () => false,
+  }).get("juno")!;
+  const ana = canvas(juno);
+  const agent = canvas(juno);
+  holdBox(ana);
+  for (let press = 1; press <= 6; press += 1) {
+    await nudge(ana, 10, 0);
+    if (press === 3) {
+      agent.getState().changeDesign({
+        screen: {
+          file: HOME,
+          edits: [
+            {
+              kind: "insert",
+              parent: readScreen(textOf(agent)).body,
+              index: 0,
+              html: "<h2>New</h2>",
+            },
+          ],
+        },
+      });
+      await time.settle();
+    }
+  }
+  await time.settle();
+  expect(placeOf(textOf(ana)).x).toBe(119);
+  ana.getState().undoChange();
+  await time.settle();
+  expect(placeOf(textOf(ana)).x).toBe(59);
+  ana.getState().redoChange();
+  await time.settle();
+  expect(placeOf(textOf(ana)).x).toBe(119);
+});

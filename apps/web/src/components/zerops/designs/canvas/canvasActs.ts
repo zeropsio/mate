@@ -21,7 +21,13 @@ import { SCREEN_GAP, THEME_FILE } from "@t3tools/shared/design/format";
 import { partFileOf, partNameOf, partWords, readPart } from "@t3tools/shared/design/parts";
 import { countWords, oneOrMany } from "@t3tools/shared/listWords";
 import { readTokens } from "@t3tools/shared/design/tokens";
-import { followNodes, holdsWords, nodeSource, readScreen } from "@t3tools/shared/design/tree";
+import {
+  elementOrder,
+  followNodes,
+  holdsWords,
+  nodeSource,
+  readScreen,
+} from "@t3tools/shared/design/tree";
 
 import {
   NOTHING_SELECTED,
@@ -539,7 +545,12 @@ export async function nudge(store: DesignSessionStore, dx: number, dy: number) {
   }
   const nodes = picked(state);
   if (!nodes) return;
-  const run = `nudge:${nodes.screen}:${nodes.nodes.join()}`;
+  // One hold is one act: its run is known by the elements' own ids, which another's change of the
+  // page leaves as they are, never by their places.
+  const page = state.tree(nodes.screen);
+  const ids = state.files.get(nodes.screen)?.ids ?? [];
+  const placed = page === null ? [] : elementOrder(page);
+  const run = `nudge:${nodes.screen}:${nodes.nodes.map((node) => ids[placed.indexOf(node)] ?? node).join()}`;
   /**
    * Writes only the way it moved: what another person moves the other way meanwhile stands, here
    * and wherever the write is made again on their change. `pin`: it stands nowhere yet, so both.
