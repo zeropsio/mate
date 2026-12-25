@@ -2776,3 +2776,33 @@ it("DSG-OPS-ONEVALUECLASS: Ana lines a box up while her agent writes the whole p
   });
   expect(lefts(pageNow(FILE, start, [written, later]).text)).toEqual(["left-36.5"]);
 });
+
+// witness: packages/shared/src/design/ops.ts |     if (one.live || one.undoneBy === undefined) continue; →     if (one.live || one.undoneBy !== undefined) continue;
+it("DSG-OPS-UNDONEPLACE: Ana moves a heading to the top, takes the move back, then puts a box in after the heading: the box goes after it where it stands again, from the project and from a page that holds her move and its undo; breaks: from the project the box goes to the top, where only the taken-back move had put the heading (one-a 207)", () => {
+  const start = project(page("<p>One</p>", "<p>Two</p>", "<p>Three</p>"));
+  const [two, three] = ["c:p0:1", "c:p0:2"];
+  const before = [
+    step("juno", 1, {
+      op: "move",
+      id: three,
+      from: { parent: "body", after: two },
+      parent: "body",
+      after: null,
+    }),
+    step("juno", 2, { op: "undo", of: { seat: "juno", clock: 1 } }),
+  ];
+  const put = step("juno", 3, {
+    op: "insert",
+    id: "s:juno:3:0",
+    html: "<p>New</p>",
+    parent: "body",
+    after: three,
+  });
+  const order = (text: string) => [...text.matchAll(/<p>(\w+)<\/p>/gu)].map((m) => m[1]);
+  const between = pageNow(FILE, start, before);
+  for (const [from, steps] of [
+    [start, [...before, put]],
+    [{ text: between.text, ids: between.ids }, [put]],
+  ] as const)
+    expect(order(pageNow(FILE, from, steps).text)).toEqual(["One", "Two", "Three", "New"]);
+});

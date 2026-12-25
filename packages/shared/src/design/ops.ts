@@ -1848,6 +1848,27 @@ function foldPage(
             said: one,
           },
     ]);
+  // Taken back: from its undo on, it stood where it stood before the op (a move's `from`, a
+  // deletion's place; nowhere for what the op put in), so an op made after the undo names it
+  // where it stood then, not where the taken-back op had put it.
+  for (const one of shapes) {
+    if (one.live || one.undoneBy === undefined) continue;
+    const { op } = one;
+    const back: Place =
+      op.op === "move"
+        ? op.from
+        : op.op === "delete"
+          ? {
+              parent: op.parent,
+              after: op.after,
+              ...(op.among === undefined ? {} : { among: op.among }),
+            }
+          : { parent: "", after: null };
+    history.set(op.id, [
+      ...(history.get(op.id) ?? []),
+      { ...back, said: { stamp: one.undoneBy, at: -1 } },
+    ]);
+  }
   // Where a neighbour that does not stand stood: by the base and the steps here alone (its latest
   // delete, else its first move's or put's place). Never by `gone`: each Mate gathers its own, and
   // a place read from it would differ between Mates (it brings back bytes, nothing else).
