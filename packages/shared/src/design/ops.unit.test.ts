@@ -366,6 +366,27 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(marks(blind.file?.text).toSorted()).toEqual(["Back again", "Later", "New"]);
   });
 
+  // witness: packages/shared/src/design/ops.ts |     const anew = op.op === "drop" ? after.find((one) => one.op.op === "make") : undefined; →     const anew = op.op === "drop" ? after.find((one) => one.op.op === "drop") : undefined;
+  it("DSG-OPS-DROPBACKANEW: The undo of a page's drop after the page was made again under its name is refused and told with the make, taking nothing of it back; before a make it brings the page back; breaks: Ana takes back her deletion after the agent wrote the page anew, nothing comes back and nobody tells her", () => {
+    const was = page("<h1>Menu</h1>");
+    const drop = step("ana", 5, { op: "drop", file: FILE, was, ids: ["c:p0:0"] });
+    const make = step("juno", 6, { op: "make", file: FILE, text: page("<h1>Back again</h1>") });
+    const ids = new Map([[0, "s:juno:6:0"]] as const);
+    expect(undoOf(drop, { steps: [drop, make], ids }, 7)).toEqual({
+      refused: [{ step: drop, op: drop.ops[0], by: { seat: "juno", clock: 6 } }],
+      keep: [0],
+    });
+    expect(undoOf(drop, { steps: [drop], ids: new Map() }, 7)).toEqual({
+      step: {
+        seat: "ana",
+        clock: 7,
+        file: FILE,
+        ops: [{ op: "undo", of: { seat: "ana", clock: 5 } }],
+      },
+      told: [],
+    });
+  });
+
   // witness: packages/shared/src/design/ops.ts |       if (name === "style") { →       if (false) {
   it("DSG-OPS-INLINE: Two writes from one copy that change two properties of one inline style each stand: an inline style is diffed one property at a time; breaks: Ana's move down and Ben's move right of the same box, unseen by each other, keep only one", () => {
     const copy = project(page('<div style="top: 10px; left: 10px">Box</div>'));

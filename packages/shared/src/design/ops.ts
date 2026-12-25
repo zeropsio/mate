@@ -3224,6 +3224,14 @@ export function undoOf(
   const keep: Array<number> = [];
   let some = false;
   step.ops.forEach((op, at) => {
+    // A page made again since its drop is another page: the drop is not taken back, and that is
+    // told with the make (SAVES-OPS §3).
+    const anew = op.op === "drop" ? after.find((one) => one.op.op === "make") : undefined;
+    if (anew !== undefined) {
+      keep.push(at);
+      told.push({ step, op, ...by(anew) });
+      return;
+    }
     if (op.op === "make") {
       // A page another seat drew in since is told so; whether it goes is the fold's to say,
       // alike wherever and whenever the drawing is heard (`fileNow`).
