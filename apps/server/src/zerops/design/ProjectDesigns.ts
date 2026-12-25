@@ -1571,7 +1571,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
    * since the last look: the log's newest (taken since then) and the live ones not seen yet; at
    * the first look after a start, what is known is put in order and told nothing.
    */
-  const cameAfter = (name: string, record: DesignRecord, now: number) => {
+  const cameAfter = (name: string, record: DesignRecord, now: number, mate: string) => {
     const known = lastSteps.get(name);
     const seen = known ?? { last: new Map(), live: new Set<string>(), logged: -Infinity };
     lastSteps.set(name, seen);
@@ -1595,7 +1595,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       });
     }
     seen.logged = now;
-    return changedAfter(seen.last, came, known === undefined);
+    return changedAfter(seen.last, came, mate, known === undefined);
   };
   /** What of this Mate's steps found no place is told to whoever made it, once. */
   const tellLost = (
@@ -1615,7 +1615,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const steps = [...record.log, ...record.mine, ...record.theirs, ...put.dropped].map(
         ({ step }) => step,
       );
-      const all = [...put.lost, ...cameAfter(name, record, yield* Clock.currentTimeMillis)];
+      const all = [
+        ...put.lost,
+        ...cameAfter(name, record, yield* Clock.currentTimeMillis, mate.id),
+      ];
       const names = new Map<LostHere, ThingName | null>();
       for (const one of [...all, ...builtOn]) {
         const now = yield* idTextOf(one.mine.step.file, record.folder[one.mine.step.file]);

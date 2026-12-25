@@ -391,15 +391,17 @@ const aspectOf = (op: Op): string | null => {
 /**
  * What of a person's somebody else changed or deleted after her (law 2): the steps new here, in
  * their order, each against the last step on every thing it touches, kept in `last` and changed
- * here; each thing a person stepped on lately (`AFTER_MS`) that another person's step sets
- * otherwise or deletes after hers, once, the newest. Never her own steps from another tab or Mate,
- * never an agent's, never what she only copied from (no step of hers is on it), never what her
+ * here; each thing a person stepped on lately (`AFTER_MS`) that another person's step, or another
+ * Mate's agent's, sets otherwise or deletes after hers, once, the newest. Never her own steps from
+ * another tab or Mate, never this Mate's own agent's (who asked it is not known here), never what she only copied from (no step of hers is on it), never what her
  * own undo took back; a page taken away whole is the canvas's to tell. `quiet`: what is known
  * already (a first read after a start) is put in order only.
  */
 export const changedAfter = (
   last: LastSteps,
   came: ReadonlyArray<CameStep>,
+  /** This Mate's id: its own agent's steps are silent, the person who asked is not known here. */
+  mate: string,
   quiet = false,
 ): ReadonlyArray<LostHere> => {
   const told = new Map<string, LostHere>();
@@ -417,11 +419,22 @@ export const changedAfter = (
       id: string,
     ) => {
       const hers = was.mine.by;
+      // Another Mate's agent (a step of its own seat) is nobody she talks to: never her own,
+      // unless at the Mate she did it at.
+      const agent =
+        who === undefined
+          ? step.seat.includes(".")
+            ? null
+            : step.seat
+          : who.kind === "mate"
+            ? who.id
+            : null;
       if (
         quiet ||
         hers?.kind !== "person" ||
-        who?.kind !== "person" ||
-        who.id === hers.id ||
+        (who?.kind === "person"
+          ? who.id === hers.id
+          : agent === null || agent === mate || agent === hers.mate) ||
         at - was.at > AFTER_MS ||
         step.clock <= was.mine.step.clock
       )

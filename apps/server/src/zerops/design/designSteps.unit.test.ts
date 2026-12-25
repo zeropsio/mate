@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import type { DesignBy } from "@t3tools/contracts";
 import { applyOps, fileNow, fileOps, idsOf, type OpStep } from "@t3tools/shared/design/ops";
 
 import { heardSteps } from "./designLive.ts";
@@ -344,8 +345,8 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.deepStrictEqual(told(lost), ["unplaced", [], [ana], true]);
     assert.deepStrictEqual(told(lost, true), ["since", [], [ana], true]);
   });
-  // witness: apps/server/src/zerops/design/designSteps.ts |         who.id === hers.id || →         false ||
-  it("DG-CHANGEDAFTER: What of Ana's another person changes or deletes after her, saved or not, is told to her once a thing, by the step that did it; never her own from another tab or Mate, an agent's, a thing she only copied from, what her own undo took back, what is older than its while, or what stood before a start; breaks: Ana's saved box deleted by Ben is told to nobody, or Ana is told Ben changed what her other tab did", () => {
+  // witness: apps/server/src/zerops/design/designSteps.ts |           ? who.id === hers.id →           ? false
+  it("DG-CHANGEDAFTER: What of Ana's another person changes or deletes after her, saved or not, is told to her once a thing, by the step that did it; never her own from another tab or Mate, her own Mate's agent's, a thing she only copied from; another Mate's agent is told by that Mate, what her own undo took back, what is older than its while, or what stood before a start; breaks: Ana's saved box deleted by Ben is told to nobody, or Ana is told Ben changed what her other tab did", () => {
     const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
     const ben = { kind: "person" as const, id: "u-ben", name: "Ben", mate: "mira" };
     const box = "c:1:2";
@@ -358,14 +359,14 @@ describe("a design's steps and saves, as ops on element ids", () => {
       add: [`left-[${to}]`],
       drop: [],
     });
-    const came = (seat: string, clock: number, ops: OpStep["ops"], by?: typeof ana, at = 0) => ({
+    const came = (seat: string, clock: number, ops: OpStep["ops"], by?: DesignBy, at = 0) => ({
       step: { seat, clock, file: HOME, ops },
       ...(by === undefined ? {} : { by }),
       at,
     });
     const hers = came("juno.a", 1, [left("10px")], ana);
     const told = (...steps: ReadonlyArray<ReturnType<typeof came>>) =>
-      changedAfter(new Map(), [hers, ...steps]).map((one) => [one.after, one.by?.seat]);
+      changedAfter(new Map(), [hers, ...steps], "juno").map((one) => [one.after, one.by?.seat]);
     const gone = { op: "delete" as const, id: box, was: "", ids: [], parent: "body", after: null };
     assert.deepStrictEqual(
       [
@@ -375,35 +376,53 @@ describe("a design's steps and saves, as ops on element ids", () => {
         // is his told to him, hers after it.
         told(came("juno.c", 2, [left("90px")], { ...ana, mate: "juno" })),
         told(came("juno", 2, [left("90px")])),
+        // Ben's Mate's agent deletes it: told, by that Mate.
+        told(came("mira", 2, [gone], { kind: "mate", id: "mira", name: "Mira" })),
         told(came("mira.b", 2, [left("90px")], ben, 11 * 60_000)),
         told(came("mira.b", 0, [left("90px")], ben)),
         // She only copied the box: Ben deletes the original.
-        changedAfter(new Map(), [
-          came(
-            "juno.a",
-            1,
-            [
-              {
-                op: "insert" as const,
-                id: "c:1:9",
-                html: "<div></div>",
-                parent: "body",
-                after: box,
-              },
-            ],
-            ana,
-          ),
-          came("mira.b", 2, [gone], ben),
-        ]).length,
+        changedAfter(
+          new Map(),
+          [
+            came(
+              "juno.a",
+              1,
+              [
+                {
+                  op: "insert" as const,
+                  id: "c:1:9",
+                  html: "<div></div>",
+                  parent: "body",
+                  after: box,
+                },
+              ],
+              ana,
+            ),
+            came("mira.b", 2, [gone], ben),
+          ],
+          "juno",
+        ).length,
         // Her own undo took hers back.
         told(
           came("juno.a", 2, [{ op: "undo" as const, of: { seat: "juno.a", clock: 1 } }], ana),
           came("mira.b", 3, [left("90px")], ben),
         ),
         // What stood before a start is put in order only.
-        changedAfter(new Map(), [hers, came("mira.b", 2, [left("90px")], ben)], true).length,
+        changedAfter(new Map(), [hers, came("mira.b", 2, [left("90px")], ben)], "juno", true)
+          .length,
       ],
-      [[["both", "mira.b"]], [["gone", "mira.b"]], [], [], [], [["both", "juno.a"]], 0, [], 0],
+      [
+        [["both", "mira.b"]],
+        [["gone", "mira.b"]],
+        [],
+        [],
+        [["gone", "mira"]],
+        [],
+        [["both", "juno.a"]],
+        0,
+        [],
+        0,
+      ],
     );
   });
   // witness: apps/server/src/zerops/design/designSteps.ts |         by === undefined ? undefined : (handOf(by) ?? (by.seat === mate.id ? mate : undefined)); →         by === undefined ? undefined : handOf(by);
