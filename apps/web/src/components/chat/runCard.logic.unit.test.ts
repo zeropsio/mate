@@ -159,6 +159,36 @@ it("CS-COMMANDTITLE: A command its agent described nothing of (Codex, Grok) is t
   expect(said("bun test").words).toBe("Ran a command");
 });
 
+// witness: apps/web/src/zerops/runSteps/steps.ts | zerops_check_log: [ → zerops_check: [
+it("CS-TOOLWORDS: A Zerops tool no card shows is said by what it does, running and done; breaks: the first thing a person reads after their build failed is Used a tool, twice", () => {
+  const said = (tool: string) =>
+    stepOf(
+      {
+        id: tool,
+        createdAt: "2026-12-25T00:10:52.000Z",
+        label: tool,
+        tone: "tool",
+        itemType: "mcp_tool_call",
+        toolLifecycleStatus: "completed",
+      },
+      undefined,
+      false,
+    ).words;
+  expect(said("zerops_check_log")).toBe("Read what failed");
+  expect(
+    [
+      "zerops_observe",
+      "zerops_verify",
+      "zerops_process",
+      "zerops_lease",
+      "zerops_export",
+      "zerops_board_list",
+      "zerops_org_overview",
+      "zerops_org_services",
+    ].filter((tool) => said(tool) === "Used a tool"),
+  ).toEqual([]);
+});
+
 // witness: apps/web/src/zerops/runSteps/steps.ts | ? "Writing a command" → ? null
 it("CS-UNWRITTENCOMMAND: A command whose agent is still writing it is said as written, never as run; breaks: minutes of writing a long script read as a command that runs for minutes", () => {
   const opened = {
