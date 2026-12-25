@@ -113,8 +113,11 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
           (cause) =>
             new DesignGitError({
               operation,
+              // A lock a stopped git left here (`retryable`) is this repository's fault, not HQ's:
+              // read as HQ out of reach, it was waited on for good and nothing was saved again.
               kind:
-                input.remote !== true
+                input.remote !== true ||
+                (cause._tag === "VcsProcessExitError" && cause.retryable === true)
                   ? "broken"
                   : cause._tag === "VcsProcessExitError" && cause.failureKind === "authentication"
                     ? "denied"
