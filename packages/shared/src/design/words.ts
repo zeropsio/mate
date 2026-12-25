@@ -419,15 +419,26 @@ export function layWords(
   if (caret === null) return { runs, caret: null, met };
   // Letters to places and back: a caret counts letters and breaks, never an element's edges.
   const width = (key: Key) => (key === BREAK ? 1 : key.startsWith(MARK) ? 0 : key.length);
+  // The key the caret stands before, and how many letters into a key it stands (typing inside a
+  // word: at its start, glued to the next word, or in its middle).
   let place = 0;
-  for (let count = 0; place < m.keys.length && count < caret; place += 1)
+  let count = 0;
+  while (place < m.keys.length && count + width(m.keys[place]!) <= caret) {
     count += width(m.keys[place]!);
+    place += 1;
+  }
+  let within = count < caret && place < m.keys.length ? caret - count : 0;
   const span =
+    (within > 0
+      ? spans.find((one) => one.exact && one.from <= place && place < one.to)
+      : undefined) ??
     spans.find((one) => one.exact && one.to === place && one.from < one.to) ??
     spans.find((one) => one.from <= place && place <= one.to) ??
     spans.at(-1)!;
   const out = span.exact ? span.at + (place - span.from) : place === span.from ? span.at : span.end;
-  let letters = 0;
+  // Its key stands in the result as mine has it: the caret stays between the same two letters.
+  if (!(span.exact && keys[out] === m.keys[place])) within = 0;
+  let letters = within;
   for (const key of keys.slice(0, out)) letters += width(key);
   return { runs, caret: letters, met };
 }

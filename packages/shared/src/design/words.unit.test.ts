@@ -111,3 +111,52 @@ it("DSG-WORDS-NOGLUE: Two words that meet side by side from two hands keep a bla
 it("DSG-WORDS-SAMEBLANKS: Laying words together takes no blank away: what another typed with two blanks keeps both, so a field laid from the page reads it as the page does; breaks: the field holds one blank where its page holds two, and its next save says the person took a blank out beside the other's word, which then goes twice", () => {
   expect(layWords([`X${nb}`], [`X${nb}b1`], [`X${nb}${nb}a1`]).runs).toEqual([`X${nb}${nb}a1 b1`]);
 });
+
+// witness: packages/shared/src/design/words.ts |   if (!(span.exact && keys[out] === m.keys[place])) within = 0; →   within = 0;
+it("DSG-WORDS-CARETINWORD: A caret inside a word the person is typing (at its start, glued to the next word; in its middle; at its end) stays between the same two letters while another's words come in before it, after it or right beside it; breaks: the caret jumps behind the word and the rest of the person's word goes in there (“b4c3999berry999peach”), broken for everybody", () => {
+  const rows: ReadonlyArray<{
+    mine: string;
+    theirs: string;
+    caret: number;
+    runs: string;
+    at: number;
+  }> = [
+    // Typing at a line's start, glued to its first word; another types at its end.
+    {
+      mine: "b4c3999berry tail",
+      theirs: "c3999berry tail a4",
+      caret: 2,
+      runs: "b4c3999berry tail a4",
+      at: 2,
+    },
+    // Another's word in before it.
+    {
+      mine: "b4c3999berry tail",
+      theirs: "a4 c3999berry tail",
+      caret: 2,
+      runs: "a4 b4c3999berry tail",
+      at: 5,
+    },
+    // In a word's middle, another's word right after it.
+    {
+      mine: "c39X99berry tail",
+      theirs: "c3999berry a4 tail",
+      caret: 4,
+      runs: "c39X99berry a4 tail",
+      at: 4,
+    },
+    // At its end.
+    {
+      mine: "c3999berryX tail",
+      theirs: "c3999berry tail a4",
+      caret: 11,
+      runs: "c3999berryX tail a4",
+      at: 11,
+    },
+  ];
+  for (const { mine, theirs, caret, runs, at } of rows) {
+    const laid = layWords(["c3999berry tail"], [mine], [theirs], caret);
+    expect(laid.runs).toEqual([runs]);
+    expect(laid.caret).toBe(at);
+  }
+});
