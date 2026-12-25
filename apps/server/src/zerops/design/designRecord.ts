@@ -138,8 +138,8 @@ const NO_READS: Reads = { at: 0, from: {}, files: {} };
 export const readsOf = (record: DesignRecord): Reads => record.reads ?? NO_READS;
 
 /**
- * Most versions of a file kept for an agent's write to be made on: the one the earliest reading
- * began at always, then the newest. A drag is one change and typing one a pause: about a minute of
+ * Most versions of a file kept for an agent's write to be made on: the one each reading began at
+ * always, then the newest. A drag is one change and typing one a pause: about a minute of
  * drawing while an agent works.
  */
 const VERSIONS_KEPT = 16;
@@ -157,8 +157,17 @@ const sinceStart = (reads: Reads, open: ReadonlyArray<number>): Reads => {
         versions.findLastIndex(({ at }) => at <= start),
       ),
     );
-    files[file] =
-      since.length <= VERSIONS_KEPT ? since : [since[0]!, ...since.slice(1 - VERSIONS_KEPT)];
+    // What stood when each reading began is what its writing is made on: never dropped.
+    const read = new Set(
+      starts.map((one) =>
+        Math.max(
+          0,
+          since.findLastIndex(({ at }) => at <= one),
+        ),
+      ),
+    );
+    const newest = since.length - Math.max(1, VERSIONS_KEPT - read.size);
+    files[file] = since.filter((_, at) => read.has(at) || at >= newest);
   }
   return { ...reads, files };
 };
@@ -222,6 +231,23 @@ export const readEnded = (
   if (reads.from[conversation] === undefined) return reads;
   const { [conversation]: _, ...from } = reads.from;
   return sinceStart({ ...reads, from }, open);
+};
+
+/**
+ * Every element of a file any reading saw: in the version it began at (`open`: the open calls'
+ * starts). None known: undefined.
+ */
+export const readSeen = (
+  reads: Reads,
+  file: string,
+  open: ReadonlyArray<number>,
+): ReadonlySet<string> | undefined => {
+  const versions = reads.files[file] ?? [];
+  const starts = [...Object.values(reads.from), ...open];
+  if (versions.length === 0 || starts.length === 0) return undefined;
+  return new Set(
+    starts.flatMap((start) => versions.findLast(({ at }) => at <= start)?.ids ?? versions[0]!.ids),
+  );
 };
 
 /**

@@ -120,6 +120,7 @@ import {
   readFrom,
   type Reads,
   readsAfter,
+  readSeen,
   readsOf,
   readVersions,
   type Theirs,
@@ -1106,7 +1107,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             : yield* Effect.forEach(known.length > 0 ? known : bases, (held) =>
                 idTextOf(file, held),
               );
-        const { on, ops } = fewestChanges(file, texts, now.text, stamp);
+        // What its readers saw, and its own steps' things, which it knows whatever it saw.
+        const reads = readsOf(recorded.get(name) ?? record);
+        const seen = read.length > 0 ? readSeen(reads, file, openStarts(name, reads)) : undefined;
+        const { on, ops } = fewestChanges(
+          file,
+          texts,
+          now.text,
+          stamp,
+          seen === undefined
+            ? undefined
+            : { has: (id) => seen.has(id) || id.startsWith(`s:${me}:`) },
+        );
         if (person === undefined && ops.length > 0)
           for (const call of calls.values()) call.wrote.add(name);
         if (ops.length > 0) {

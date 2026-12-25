@@ -626,4 +626,30 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.deepStrictEqual(name, nameIn(stood.text, [...stood.ids.values()], id));
     assert.notStrictEqual(name, null);
   });
+  // witness: apps/server/src/zerops/design/designSteps.ts | if (!unseen && (safe === null || ops.length < safe.ops.length)) safe = { on, ops }; → if (safe === null || ops.length < safe.ops.length) safe = { on, ops };
+  it("DG-UNSEENKEPT: An agent's whole-page write never takes away what none of its readers saw, even where a later version explains it with fewer changes; breaks: Ana's box drawn while the agent worked goes with the agent's write because she also made four of its five changes", () => {
+    const read = {
+      text: page("a", "b", "c", "d", "e"),
+      ids: idsOf(page("a", "b", "c", "d", "e"), K1),
+    };
+    const text = page("A", "B", "C", "D", "e").replace(
+      "</body>",
+      '  <p class="box">Ana</p>\n</body>',
+    );
+    const stamp = { seat: "ana", clock: 5 };
+    const drawn = {
+      text,
+      ids: idsAfter(HOME, read, fileOps(HOME, read, text, stamp), text, stamp),
+    };
+    const after = page("A", "B", "C", "D", "E");
+    const juno = { seat: "juno", clock: 6 };
+    // Read against the version she drew, the write would be one change and her box taken away.
+    assert.deepStrictEqual(
+      fileOps(HOME, drawn, after, juno).map(({ op }) => op),
+      ["text", "delete"],
+    );
+    const written = fewestChanges(HOME, [read, drawn], after, juno, new Set(read.ids.values()));
+    assert.strictEqual(written.on?.text, read.text);
+    assert.isFalse(written.ops.some(({ op }) => op === "delete"));
+  });
 });

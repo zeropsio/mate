@@ -47,7 +47,7 @@ describe("a design's record beside its folder", () => {
     assert.deepStrictEqual(files.get("about.html"), { _tag: "same" });
   });
   // witness: apps/server/src/zerops/design/designRecord.ts | const start = Math.min(...starts); → const start = Math.max(...starts);
-  it("DG-AGENTREADS: What an agent's write may be made on is every version of the file since the earliest reading of any conversation began, a call that may write beginning one in every design and a call that named the design beginning its own anew, the earliest and the newest fifteen kept; breaks: a second conversation's agent writes its old copy over a box drawn since its read", () => {
+  it("DG-AGENTREADS: What an agent's write may be made on is every version of the file since the earliest reading of any conversation began, a call that may write beginning one in every design and a call that named the design beginning its own anew, what stood when each reading began and the newest kept; breaks: a second conversation's agent writes its old copy over a box drawn since its read", () => {
     const home = (n: number) => ({ "home.html": { id: `h${n}`, ids: [`c:1:${n}`] } });
     const versions = (reads: ReturnType<typeof readsOf>) =>
       readVersions(reads, "home.html").map(({ id }) => id);
@@ -73,7 +73,7 @@ describe("a design's record beside its folder", () => {
     // Juno's agent reads it anew: Mira's reading still holds what stood when it began.
     const both = readFrom(again, "juno", again.at, []);
     assert.deepStrictEqual(versions(both), ["h1", "h2"]);
-    // Twenty more changes while Mira's reading stays open: hers and the newest fifteen.
+    // Twenty more changes while both readings stay open: what each began at, and the newest.
     let long = both;
     for (let n = 2; n < 22; n++)
       long = readsAfter({
@@ -85,7 +85,8 @@ describe("a design's record beside its folder", () => {
       });
     assert.deepStrictEqual(versions(long), [
       "h1",
-      ...Array.from({ length: 15 }, (_, n) => `h${n + 8}`),
+      "h2",
+      ...Array.from({ length: 14 }, (_, n) => `h${n + 9}`),
     ]);
     // Nobody reading: nothing kept.
     assert.deepStrictEqual(
