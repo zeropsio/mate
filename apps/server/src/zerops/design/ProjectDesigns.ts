@@ -73,6 +73,7 @@ import {
   isDesignTextFile,
   revisionOf,
 } from "./designFiles.ts";
+import { readSettled } from "./designRead.ts";
 import {
   type DesignCommit,
   type DesignGitError,
@@ -532,7 +533,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   interface FolderRead {
     readonly files: DesignFiles;
     readonly folders: ReadonlyArray<string>;
+    /** Files that are there but did not read (being written, or not answering): never gone. */
+    readonly unread: ReadonlySet<string>;
   }
+  /** A file's bytes once they hold still (`readSettled`); null for none there, `unread` for no answer. */
+  const settledBytes = (absolute: string) =>
+    readSettled(absolute).pipe(
+      Effect.provideService(FileSystem.FileSystem, fs),
+      Effect.map((bytes) => (Option.isSome(bytes) ? bytes.value : ("unread" as const))),
+      Effect.catchTags({
+        PlatformError: (error) => Effect.succeed(isNotFound(error) ? null : ("unread" as const)),
+      }),
+    );
   /** A design's files as they stand on disk, by their contents; null for no such folder. */
   const readFolder = (
     folder: string,
@@ -540,6 +552,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     Effect.gen(function* () {
       const files = new Map<string, string>();
       const folders: Array<string> = [];
+      const unread = new Set<string>();
       const visit = (
         dir: string,
         prefix: string,
@@ -559,21 +572,24 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             const file = prefix === "" ? entry : `${prefix}/${entry}`;
             if (!isDesignFileName(file) || entry === "node_modules") continue;
             const absolute = path.join(dir, entry);
-            const info = yield* fs.stat(absolute).pipe(Effect.option);
-            if (Option.isNone(info)) continue;
-            if (info.value.type === "Directory") {
+            const info = yield* fs.stat(absolute).pipe(Effect.result);
+            if (info._tag === "Failure") {
+              if (!isNotFound(info.failure)) unread.add(file);
+              continue;
+            }
+            if (info.success.type === "Directory") {
               if (depth < DESIGN_FOLDER_DEPTH) yield* visit(absolute, file, depth + 1);
               continue;
             }
-            const size = Number(info.value.size);
+            const size = Number(info.success.size);
             if (
-              info.value.type !== "File" ||
+              info.success.type !== "File" ||
               files.size >= DESIGN_FILE_COUNT ||
               size > LARGEST_FILE_BYTES ||
               !(isDesignTextFile(file) || isDesignAssetFile(file))
             )
               continue;
-            const mtime = Option.match(info.value.mtime, {
+            const mtime = Option.match(info.success.mtime, {
               onNone: () => 0,
               onSome: (date) => date.getTime(),
             });
@@ -582,17 +598,34 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               files.set(file, known.id);
               continue;
             }
-            const bytes = yield* fs.readFile(absolute).pipe(Effect.option);
-            if (Option.isNone(bytes)) continue;
-            const id = contentId(bytes.value);
+            const bytes = yield* settledBytes(absolute);
+            if (bytes === null) continue;
+            if (bytes === "unread") {
+              unread.add(file);
+              continue;
+            }
+            const id = contentId(bytes);
             // A file still being written keeps its time out of the memory: it is read again.
-            if (bytes.value.length === size) contentsById.set(absolute, { size, mtime, id });
+            if (bytes.length === size) contentsById.set(absolute, { size, mtime, id });
             files.set(file, id);
           }
           return true;
         });
-      return (yield* visit(folder, "", 0)) ? { files, folders } : null;
+      return (yield* visit(folder, "", 0)) ? { files, folders, unread } : null;
     });
+  /**
+   * The folder's files as read, one that is there but did not read as the record says the folder
+   * holds it: what is being written is neither taken away nor written over.
+   */
+  const heldIn = (read: FolderRead | null, record: DesignRecord): DesignFiles => {
+    if (read === null || read.unread.size === 0) return read?.files ?? NO_FILES;
+    const files = new Map(read.files);
+    for (const file of read.unread) {
+      const held = record.folder[file]?.id;
+      if (held != null) files.set(file, held);
+    }
+    return files;
+  };
 
   /**
    * Both sides wrote `file`: what stands there, by what kind of file it is, what of it only the
@@ -926,13 +959,17 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       ),
       (pairs): ReadonlyMap<string, IdText> => new Map(pairs),
     );
-  /** A folder's file as it stands now: its text (a picture: its name in git) and its name in git. */
+  /**
+   * A folder's file as it stands now: its text (a picture: its name in git) and its name in git;
+   * null for a file that is there but did not read, which is no removal.
+   */
   const readNow = (folder: string, file: string) =>
     Effect.gen(function* () {
-      const bytes = yield* fs.readFile(path.join(folder, file)).pipe(Effect.option);
-      if (Option.isNone(bytes)) return { id: null, text: null };
-      const id = contentId(bytes.value);
-      return { id, text: isDesignTextFile(file) ? decoder.decode(bytes.value) : id };
+      const bytes = yield* settledBytes(path.join(folder, file));
+      if (bytes === "unread") return null;
+      if (bytes === null) return { id: null, text: null };
+      const id = contentId(bytes);
+      return { id, text: isDesignTextFile(file) ? decoder.decode(bytes) : id };
     });
 
   /**
@@ -958,6 +995,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const made: Array<OpStep> = [];
       for (const file of new Set(files)) {
         const now = yield* readNow(folder, file);
+        // Being written: no step, and the record holds what it held.
+        if (now === null) continue;
         const found = folderFile(record, file, now.id);
         if (found._tag !== "written") continue;
         const hand = drawn.get(name)?.get(file);
@@ -1461,7 +1500,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             .filter(([file, id]) => lastFiles.get(file) !== id && theirs.get(file) !== id)
             .map(([file, id]) => [path.join(folder, file), id] as const),
         );
-      const before = (yield* readFolder(folder))?.files ?? NO_FILES;
+      const found = yield* readFolder(folder);
+      // A file that is there but did not read is being written: nothing is decided on the folder
+      // (no step, no save, nothing put down) until it reads, which its watch tells.
+      if ((found?.unread.size ?? 0) > 0) return { _tag: "drawing" } as const;
+      const before = found?.files ?? NO_FILES;
       yield* keep(before);
 
       // Whoever writes in the folder waits for this: git was asked what it can be before.
@@ -1469,6 +1512,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         Effect.gen(function* () {
           let record = yield* recordOf(name);
           const held = yield* readFolder(folder);
+          if ((held?.unread.size ?? 0) > 0) return "unread" as const;
           const ours = held?.files ?? NO_FILES;
           yield* keep(new Map([...ours].filter(([file, id]) => before.get(file) !== id)));
           // A folder that went with everything around it was not deleted: it is filled again.
@@ -1528,7 +1572,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               asides.push({
                 file,
                 theirs: (yield* contentOf(file, project)) ?? "",
-                mine: (yield* readNow(folder, file)).text ?? "",
+                mine: (yield* readNow(folder, file))?.text ?? "",
               });
             }
             if (asides.length > 0)
@@ -1586,7 +1630,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                       return {
                         file,
                         theirs: (yield* contentOf(file, theirs.get(file) ?? null)) ?? "",
-                        mine: (yield* readNow(folder, file)).text ?? "",
+                        mine: (yield* readNow(folder, file))?.text ?? "",
                       };
                     }),
                   ),
@@ -1622,6 +1666,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         }),
       );
       if (settled === null) return { _tag: "again", look: false } as const;
+      if (settled === "unread") return { _tag: "drawing" } as const;
       if (settled === "deleted") {
         drawn.delete(name);
         return { _tag: "settled", saved: null } as const;
@@ -2679,8 +2724,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       let behind = false;
       const written = yield* disk.lockOf(folder).withPermits(1)(
         Effect.gen(function* () {
-          const ours = (yield* readFolder(folder))?.files ?? NO_FILES;
+          const read = yield* readFolder(folder);
           let record = yield* recordOf(name);
+          const ours = heldIn(read, record);
           record = yield* takeOwn(name, record, namedIn(record, ours));
           const whose = new Map<string, ReadonlyArray<DesignBy>>();
           const steps: Array<Theirs> = [];
@@ -2951,7 +2997,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         if (known === undefined) return null;
         const folder = folderOf(name);
         const me = (yield* options.mate).id;
-        const ours = (yield* readFolder(folder))?.files ?? NO_FILES;
+        const ours = heldIn(yield* readFolder(folder), known);
         let record = yield* takeOwn(name, known, namedIn(known, ours));
         const has = (one: {
           readonly seat: string;

@@ -167,7 +167,7 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/zerops/design/designRead.ts | for (let attempt = 0; attempt < SETTLE_TRIES; attempt++) { → for (let attempt = 0; attempt < 1; attempt++) {
+// witness: apps/server/src/zerops/design/designRead.ts | for (const pause of SETTLE_PAUSES_MS) { → for (const pause of SETTLE_PAUSES_MS.slice(0, 1)) {
 it.effect(
   "DG-SETTLED: A screen still being written when it is read is sent only as it stands once its size and change time hold still; breaks: the canvas draws half a file and the person's next edit is made on it",
   () =>

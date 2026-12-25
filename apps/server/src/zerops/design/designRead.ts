@@ -37,8 +37,11 @@ export const EMPTY_DESIGN: DesignState = {
   folders: [],
 };
 
-/** How often one file is read again while it keeps changing under the read. */
-const SETTLE_TRIES = 3;
+/**
+ * The pauses before each read of a file that keeps changing under it: three at once, then a few
+ * more apart (some 600 ms in all), as a write takes milliseconds; one still going is not waited for.
+ */
+const SETTLE_PAUSES_MS = [0, 0, 0, 10, 20, 40, 80, 160, 320];
 
 const isNotFound = (error: PlatformError.PlatformError) => error.reason._tag === "NotFound";
 
@@ -62,7 +65,8 @@ const mtimeOf = (info: FileSystem.File.Info): number =>
  */
 export const readSettled = Effect.fn("Designs.readSettled")(function* (file: string) {
   const fs = yield* FileSystem.FileSystem;
-  for (let attempt = 0; attempt < SETTLE_TRIES; attempt++) {
+  for (const pause of SETTLE_PAUSES_MS) {
+    if (pause > 0) yield* Effect.sleep(pause);
     const before = yield* fs.stat(file);
     const bytes = yield* fs.readFile(file);
     const after = yield* fs.stat(file);
