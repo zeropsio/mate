@@ -127,6 +127,14 @@ export function focusProperty(store: DesignSessionStore, rows: ReadonlyArray<str
  */
 export function holdStage(store: DesignSessionStore, stage: HTMLElement): () => void {
   stages.set(store, stage);
+  // A field's ⌘Z is its own only for typing since it got the keys (`fieldKeeps`).
+  const room = designRoomOf(stage);
+  const given = (event: Event) => {
+    if (isTyping(event.target))
+      heldAsGiven.set(event.target as HTMLElement, wordsOf(event.target as HTMLElement));
+  };
+  room.addEventListener("focusin", given);
+  room.addEventListener("change", given);
   let pressedHere = false;
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.code === "Tab") pressedHere = true;
@@ -152,27 +160,45 @@ export function holdStage(store: DesignSessionStore, stage: HTMLElement): () => 
     stage.removeEventListener("keyup", onKeyUp);
     stage.removeEventListener("blur", onLeft);
     stage.removeEventListener("pointerdown", onLeft);
+    room.removeEventListener("focusin", given);
+    room.removeEventListener("change", given);
   };
 }
 
 /** The keys a field keeps for its own words while it has some: select all, copy, cut, paste, undo. */
 const FIELD_KEYS = new Set(["KeyA", "KeyC", "KeyV", "KeyX", "KeyZ"]);
 
-const hasWords = (field: HTMLElement) =>
+const wordsOf = (field: HTMLElement) =>
   field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement
-    ? field.value.length > 0
-    : (field.textContent ?? "").length > 0;
+    ? field.value
+    : (field.textContent ?? "");
+
+const hasWords = (field: HTMLElement) => wordsOf(field).length > 0;
+
+/** What a field held as it got the keys, or as its value was last set: typing of hers is since. */
+const heldAsGiven = new WeakMap<HTMLElement, string>();
+
+/** Whether a field holds typing of the person's since it got the keys: its ⌘Z has something to take. */
+const typedSince = (field: HTMLElement) => {
+  const held = heldAsGiven.get(field);
+  return held === undefined ? hasWords(field) : wordsOf(field) !== held;
+};
 
 const withMod = (event: KeyboardEvent) => event.metaKey || event.ctrlKey;
 
-/** Whether a field keeps a key as one of its editing keys: ⌘ alone (⇧⌘Z too), while it has words. */
+/**
+ * Whether a field keeps a key as one of its editing keys: ⌘ alone (⇧⌘Z too), while it has words;
+ * ⌘Z and ⇧⌘Z while it holds typing of hers since it got the keys, else they are the page's.
+ */
 export function fieldKeeps(event: KeyboardEvent): boolean {
   return (
     isTyping(event.target) &&
     FIELD_KEYS.has(event.code) &&
     !event.altKey &&
     (!event.shiftKey || event.code === "KeyZ") &&
-    hasWords(event.target as HTMLElement)
+    (event.code === "KeyZ"
+      ? typedSince(event.target as HTMLElement)
+      : hasWords(event.target as HTMLElement))
   );
 }
 
