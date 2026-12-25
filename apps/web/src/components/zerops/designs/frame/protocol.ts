@@ -87,12 +87,13 @@ export type ToFrame =
       readonly landing?: boolean;
     }
   /**
-   * The words somebody else types in an element, as their room says it; no `node`: the page's own
-   * words again. `landing`: they are done, and the words stand until a change of the page holds them.
+   * The words others type in an element, as their room says it: one `line` an element, every
+   * typist's change laid in it by the canvas (`heardLine`). No `node`: the page's own words again.
+   * `landing`: all of them are done, and the words stand until a change of the page holds them.
    */
   | {
       readonly kind: "heard";
-      readonly who: string;
+      readonly line: string;
       readonly node: NodeId | null;
       readonly words?: string;
       readonly landing?: boolean;

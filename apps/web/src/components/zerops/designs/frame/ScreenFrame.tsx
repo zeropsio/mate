@@ -332,7 +332,7 @@ export const ScreenFrame = memo(function ScreenFrame({
       readonly text: string | undefined;
     } | null = null;
     /**
-     * Words heard from each person as last sent, with the text they were named in: a new page
+     * Words heard in each line as last sent, with the text they were named in: a new page
      * renames its elements, so words being typed are sent again after each one, on the same
      * element by its id, or taken away where it is gone; never left under a name another element
      * now has. Words done are not: the new page holds them, or says they were taken back.
@@ -343,18 +343,18 @@ export const ScreenFrame = memo(function ScreenFrame({
     >();
     rewatch.current = () => {
       const now = nowText();
-      for (const [who, { message, text }] of lastHeard) {
+      for (const [line, { message, text }] of lastHeard) {
         if (message.node === null) continue;
         // Words done (`landing`) stand only until a new page: the page then says what is true,
         // her words in it or taken back, and they are never laid over it again.
         if (message.landing === true) {
-          lastHeard.delete(who);
+          lastHeard.delete(line);
           continue;
         }
         const node = rename(text, now, [message.node]).get(message.node) ?? null;
         const again = { ...message, node };
-        if (node === null) lastHeard.delete(who);
-        else lastHeard.set(who, { message: again, text: now });
+        if (node === null) lastHeard.delete(line);
+        else lastHeard.set(line, { message: again, text: now });
         post(translated(again));
       }
       if (!lastWatch) return;
@@ -381,9 +381,8 @@ export const ScreenFrame = memo(function ScreenFrame({
               : { node: message.node, text: nowText() };
         if (message.kind === "watch") lastWatch = { nodes: message.nodes, text: nowText() };
         if (message.kind === "heard") {
-          const who = String(message.who);
-          if (message.node === null) lastHeard.delete(who);
-          else lastHeard.set(who, { message, text: nowText() });
+          if (message.node === null) lastHeard.delete(message.line);
+          else lastHeard.set(message.line, { message, text: nowText() });
         }
         if (message.kind === "morph" || message.kind === "sleep") post(message);
         else whenCurrent(() => post(translated(message)));

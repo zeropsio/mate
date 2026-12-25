@@ -1625,7 +1625,7 @@ function frameRuntime(
   /** How far an element stands off its own place for somebody else's drag. */
   const carriedBy = (element: Element) => carriedStyle.get(element)?.by ?? null;
 
-  /** Words somebody else types, by person. */
+  /** Words others type, by line: one an element, its typists' words laid together by the canvas. */
   const heard = new Map<string, { node: string; words: string; landing: boolean }>();
   /** The words of an element's text, changed only between what stays the same before and after. */
   const putWords = (element: Element, words: string) => {
@@ -1674,11 +1674,11 @@ function frameRuntime(
     return false;
   };
   const applyHeard = () => {
-    for (const [who, one] of heard) {
+    for (const [line, one] of heard) {
       const elements = outermostOf(one.node);
       // Done typing, the words stand until the page holds them.
       if (one.landing && elements.every((element) => element.textContent === one.words)) {
-        heard.delete(who);
+        heard.delete(line);
         continue;
       }
       for (const element of elements) {
@@ -3006,15 +3006,15 @@ function frameRuntime(
         break;
       }
       case "heard": {
-        const who = String(message.who);
+        const line = String(message.line);
         overHeard.clear();
         if (typeof message.node === "string" && typeof message.words === "string")
-          heard.set(who, {
+          heard.set(line, {
             node: message.node,
             words: message.words,
             landing: message.landing === true,
           });
-        else heard.delete(who);
+        else heard.delete(line);
         applyHeard();
         break;
       }

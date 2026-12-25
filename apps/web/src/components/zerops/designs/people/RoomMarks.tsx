@@ -7,7 +7,6 @@
  */
 import { runsOf } from "@t3tools/shared/design/edit";
 import type { Box, NodeId, WordRun } from "@t3tools/shared/design/model";
-import { layWords } from "@t3tools/shared/design/words";
 import { elementOrder, readScreen } from "@t3tools/shared/design/tree";
 import { clashWords, names, takenWords } from "./clashLines";
 import { fileSaid, heardOf, mateSaid, wentApart, type FileHeard } from "./fileLine";
@@ -50,6 +49,7 @@ import type { ToFrame } from "../frame/protocol";
 import { Pointer, type PointerMotion } from "./Pointer";
 import { chase, type Motion } from "./walkPath";
 import { textMark, textsSeen, type TextsSeen } from "./roomNames";
+import { heardLine, type Typing } from "./heardLine";
 import { changedBy } from "./whoWrote";
 import { wordsAfterOwn, wordsTakenLine, wordsTakenOver, type OwnWords } from "./wordsKept";
 import {
@@ -667,73 +667,124 @@ const nodeOfId = (store: DesignSessionStore, screen: string, id: string): NodeId
   return order.length === ids.length ? (order[ids.indexOf(id)] ?? null) : null;
 };
 
+/** One person's typing in an element, found again by the element's id in its screen. */
+interface HeardTyping extends Typing {
+  readonly s: string;
+  readonly node: NodeId;
+  readonly id: string | null;
+}
+
 /**
- * The words a person types, shown in this canvas's frame as they type them; done, they stand
- * until the change that holds them is drawn, or a while.
+ * The words others type, shown in this canvas's frames as they type them: one line an element, all
+ * its typists' changes laid together on the page's own words (`heardLine`), in the room's order,
+ * so their letters stand at once and each frame is told one line once. Done, a person's words
+ * stand until the change that holds them is drawn, or a while; an element gone takes them along.
  */
-function useHeardWords(person: RoomPerson) {
+function useHeardLines(people: ReadonlyArray<RoomPerson>) {
   const store = useDesignSessionStore();
-  const typing = person.here.typing ?? null;
-  const screen = typing?.s ?? null;
-  const node = typing?.n[0] ?? null;
-  // What they typed, laid on the words as this page has them now: what is saved here meanwhile
-  // (somebody's words their field has not taken in yet) stands in what is shown of theirs too.
-  const page = useDesignSession((s) => (screen === null ? undefined : s.files.get(screen)?.text));
-  const laid = typing === null ? undefined : laidOf(typing);
-  const typed = typing?.t;
-  const words = useMemo(() => {
-    if (typed === undefined || laid === undefined || screen === null || node === null) return typed;
-    const here = page === undefined ? null : pageWordsOf(store, screen, node);
-    if (here === null || here === laid) return typed;
-    const runs = layWords([laid], [typed], [here]).runs;
-    return runs.map((run) => (typeof run === "string" ? run : "")).join("");
-  }, [typed, laid, page, screen, node, store]);
-  const last = useRef<{ s: string; node: NodeId; id: string | null; words: string } | null>(null);
-  const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
-  useEffect(() => {
-    const was = last.current;
-    /** Words done in an element stand there, found by its id: one gone takes them nowhere. */
-    const land = (one: { s: string; node: NodeId; id: string | null; words: string }) => {
-      const node = one.id === null ? null : nodeOfId(store, one.s, one.id);
-      // Its element gone: the words go with it, at once, never left standing on another.
-      if (node === null) {
-        postTo(store, one.s, { kind: "heard", who: person.id, node: null });
-        return;
+  // What is saved here meanwhile (somebody's words their field has not taken in yet) stands in the
+  // line too: every line is laid again on the page as it is now.
+  const files = useDesignSession((s) => s.files);
+  /** Each person's typing as last seen. */
+  const last = useRef(new Map<string, HeardTyping>());
+  /** Typing done (or gone on to another element), by person: it stands a while where it was. */
+  const done = useRef(
+    new Map<string, HeardTyping & { readonly timer: ReturnType<typeof setTimeout> }>(),
+  );
+  /** What each line's frame was told, by its line: its screen, element and words. */
+  const told = useRef(
+    new Map<
+      string,
+      {
+        readonly s: string;
+        readonly node: NodeId;
+        readonly words: string;
+        readonly landing: boolean;
       }
-      postTo(store, one.s, {
-        kind: "heard",
-        who: person.id,
+    >(),
+  );
+  const [ended, setEnded] = useState(0);
+  useEffect(() => {
+    const now = new Map<string, HeardTyping>();
+    for (const person of people) {
+      const typing = person.here.typing;
+      const node = typing?.n[0];
+      if (!typing || node === undefined || typing.t === undefined) continue;
+      now.set(person.id, {
+        s: typing.s,
         node,
-        words: one.words,
-        landing: true,
+        id: idOfNode(store, typing.s, node),
+        laid: laidOf(typing) ?? null,
+        typed: typing.t,
       });
-      const timer = setTimeout(() => {
-        timers.current.delete(timer);
-        postTo(store, one.s, { kind: "heard", who: person.id, node: null });
-      }, WORDS_LANDING_MS);
-      timers.current.add(timer);
-    };
-    if (screen !== null && node !== null && words !== undefined) {
-      const id = idOfNode(store, screen, node);
-      // Renamed only (something before it went or came): the same element, written on.
-      const moved = was !== null && (was.s !== screen || (was.id ?? was.node) !== (id ?? node));
-      if (was && moved) land(was);
-      for (const timer of timers.current) clearTimeout(timer);
-      timers.current.clear();
-      last.current = { s: screen, node, id, words };
-      postTo(store, screen, { kind: "heard", who: person.id, node, words });
-      return;
     }
-    if (was) land(was);
-    last.current = null;
-  }, [screen, node, words, person.id, store]);
+    const same = (a: HeardTyping, b: HeardTyping) =>
+      a.s === b.s && (a.id ?? a.node) === (b.id ?? b.node);
+    for (const [who, was] of last.current) {
+      const is = now.get(who);
+      if (is && same(is, was)) continue;
+      clearTimeout(done.current.get(who)?.timer);
+      const timer = setTimeout(() => {
+        done.current.delete(who);
+        setEnded((n) => n + 1);
+      }, WORDS_LANDING_MS);
+      done.current.set(who, { ...was, timer });
+    }
+    last.current = now;
+    /** Each element's typists, in the room's order, and whether all of them are done. */
+    const lines = new Map<
+      string,
+      { s: string; node: NodeId; typings: Array<Typing & { who: string }>; landing: boolean }
+    >();
+    const add = (who: string, one: HeardTyping, landing: boolean) => {
+      const node = one.id === null ? one.node : nodeOfId(store, one.s, one.id);
+      // Its element gone: the words go with it, never left standing on another.
+      if (node === null) return;
+      const key = `${one.s}\u0000${one.id ?? node}`;
+      const line = lines.get(key) ?? { s: one.s, node, typings: [], landing: true };
+      line.typings.push({ who, laid: one.laid, typed: one.typed });
+      line.landing &&= landing;
+      lines.set(key, line);
+    };
+    for (const [who, one] of done.current) {
+      const is = now.get(who);
+      // Typing there again: what they type now is theirs there.
+      if (is && same(is, one)) continue;
+      add(who, one, true);
+    }
+    for (const [who, one] of now) add(who, one, false);
+    for (const [key, line] of lines) {
+      const typings = line.typings.toSorted((a, b) => (a.who < b.who ? -1 : a.who > b.who ? 1 : 0));
+      const page = pageWordsOf(store, line.s, line.node) ?? typings[0]!.laid ?? "";
+      const words = heardLine(page, typings);
+      const was = told.current.get(key);
+      if (was && was.node === line.node && was.words === words && was.landing === line.landing)
+        continue;
+      told.current.set(key, { s: line.s, node: line.node, words, landing: line.landing });
+      postTo(store, line.s, {
+        kind: "heard",
+        line: key,
+        node: line.node,
+        words,
+        ...(line.landing ? { landing: true } : {}),
+      });
+    }
+    for (const [key, was] of told.current) {
+      if (lines.has(key)) continue;
+      told.current.delete(key);
+      postTo(store, was.s, { kind: "heard", line: key, node: null });
+    }
+    // Also when a page changed (`files`) or a landing ended (`ended`): every line is laid again.
+  }, [people, files, ended, store]);
   useEffect(
     () => () => {
-      for (const timer of timers.current) clearTimeout(timer);
-      const was = last.current;
-      if (was) postTo(store, was.s, { kind: "heard", who: person.id, node: null });
+      for (const { timer } of done.current.values()) clearTimeout(timer);
+      done.current.clear();
+      for (const [key, was] of told.current)
+        postTo(store, was.s, { kind: "heard", line: key, node: null });
+      told.current.clear();
     },
-    [person.id, store],
+    [store],
   );
 }
 
@@ -785,7 +836,6 @@ const PersonElements = memo(function PersonElements({ person }: { readonly perso
   const first = selected[0];
   const held = useRef<HTMLDivElement>(null);
   useCarried(person, held, setCarried, first ? `${first.x},${first.y}` : "");
-  useHeardWords(person);
   return (
     <div className="pointer-events-none absolute inset-0" ref={held}>
       {selPlace
@@ -860,6 +910,7 @@ export const RoomMarks = memo(function RoomMarks({
 }: {
   readonly people: ReadonlyArray<RoomPerson>;
 }) {
+  useHeardLines(people);
   return (
     <>
       {people.map((person) => (
