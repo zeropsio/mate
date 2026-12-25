@@ -317,7 +317,7 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(both.match(/<span>x<\/span>/gu)).toHaveLength(1);
   });
 
-  // witness: packages/shared/src/design/ops.ts |   return [...ops, ...deletes]; →   return [...deletes, ...ops];
+  // witness: packages/shared/src/design/ops.ts |     const { text: piece, inside } = pieceWithout(page.text, was, node, (one) => to.has(one)); →     const { text: piece, inside } = pieceWithout(page.text, was, node, () => false);
   it("DSG-OPS-UNWRAP: A write from outside that takes a group away and keeps what it held moves those out before the group goes, with their ids, and put back on its copy gives the page as written; breaks: undoing a group deletes the headings it held", () => {
     const flat = page("<h1>Top</h1>", "<h2>Plans</h2>", "<h3>Sub</h3>");
     const grouped = project(
