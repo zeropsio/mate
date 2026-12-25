@@ -3232,9 +3232,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           if (!isDesignName(name)) continue;
           yield* disk.lockOf(folderOf(name)).withPermits(1)(
             Effect.gen(function* () {
-              const record = settledHere(name);
+              // Read before the design's first settle since this start (just started, HQ not
+              // answering yet): its reading stands on the record as kept, which the folder holds.
+              const record = settledHere(name) ?? (yield* recordOf(name));
               const read = yield* readFolder(folderOf(name));
-              if (record === undefined || read === null) return;
+              if (read === null) return;
               const files = folderFiles(record, read.files);
               if ([...files.values()].some(({ _tag }) => _tag === "written")) untakenIn.add(name);
               // A call that could write, and wrote here or whose write may wait untaken: it adds no
