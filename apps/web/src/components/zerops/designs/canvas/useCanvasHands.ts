@@ -148,6 +148,11 @@ const MAX_ZOOM_TOUCH = 64;
 
 /** How soon a second press counts as a double one. */
 const DOUBLE_PRESS_MS = 400;
+/**
+ * Arrows pressed on this page: each press of one that is no repeat begins an act of its own, the
+ * key's repeats while it is held go into it (`nudge`'s `hold`).
+ */
+let arrowHolds = 0;
 /** The tools whose thing Enter puts in where the keys are (`enterSpot`). */
 const MADE_BY_ENTER: ReadonlySet<CanvasTool> = new Set([
   "rectangle",
@@ -3220,7 +3225,9 @@ export function useCanvasHands(
           code === "ArrowLeft" ? -by : code === "ArrowRight" ? by : 0,
           code === "ArrowUp" ? -by : code === "ArrowDown" ? by : 0,
         ];
-        s().inTurn(() => nudge(store, dx, dy));
+        if (!event.repeat) arrowHolds += 1;
+        const hold = `hold:${String(arrowHolds)}`;
+        s().inTurn(() => nudge(store, dx, dy, hold));
         return;
       }
       const digit = /^Digit(\d)$/u.exec(code)?.[1];

@@ -345,8 +345,9 @@ export interface DesignChange {
   /** The text field it was typed in (`EditingText.id`): what one typing saves is one step. */
   readonly typing?: number;
   /**
-   * The act and what it was done to (`nudge:n3,n4`): a run of the same act on the same things,
-   * each soon after the last, is one step (arrows held, a value scrubbed).
+   * The act it is one of: a hold of a key, named at its press (`hold:3`), whatever lands meanwhile
+   * and however long; or the same look set again on the same things (`lookRun`), each soon after
+   * the last (a value scrubbed).
    */
   readonly run?: string;
   /**
@@ -868,7 +869,7 @@ export interface DesignSessionActions {
   readonly edit: (
     screen: string,
     edits: ScreenEdit | ReadonlyArray<ScreenEdit>,
-    /** The act and what it is done to: a run of it soon after itself is one step (`DesignChange.run`). */
+    /** The act it is one of, named where its press began (`DesignChange.run`): one change. */
     run?: string,
   ) => AppliedEdit | null;
   /**
@@ -881,7 +882,7 @@ export interface DesignSessionActions {
     readonly files?: ReadonlyArray<FileChange>;
     /** Saved from a text field still open, or as it closes: one step with what it saved before. */
     readonly typing?: number;
-    /** The act and what it is done to: a run of it soon after itself is one step (`DesignChange.run`). */
+    /** The act it is one of, named where its press began (`DesignChange.run`): one change. */
     readonly run?: string;
     /**
      * False for what the canvas itself derives from the person's change (a page drawn from the
@@ -907,7 +908,7 @@ export interface DesignSessionActions {
       readonly flow?: ReadonlyArray<string>;
       /** How wide the new row's lines may run before they wrap. */
       readonly wrap?: number;
-      /** A run of the same move is one step (`DesignChange.run`). */
+      /** The act it is one of (`DesignChange.run`): one change. */
       readonly run?: string;
     },
   ) => void;
@@ -1121,7 +1122,7 @@ const thingOf = (
 /** Said of a press the canvas refused because the page changed under it (a defect, logged too). */
 const NOT_TAKEN = "That did not take: the page changed as you did it. Try it again.";
 
-/** A held arrow repeats every 33 ms, a scrub moves each frame: a pause this long ends the run. */
+/** A scrub moves each frame: a pause this long ends its run of looks (`lookRun`). */
 const RUN_MS = 1000;
 const HISTORY_HELD = 200;
 /** The least zoom at which a whole design is still worth showing on opening. */
@@ -2117,7 +2118,11 @@ export function createDesignSession(
     };
     /** The person's own last change on the stack, while nothing of theirs came after it. */
     let lastOwn: number | null = null;
-    const record = (change: Omit<DesignChange, "id" | "at">): number => {
+    /**
+     * `named`: its run was named where its act began (a held key), which says alone what is in it:
+     * no pause ends it.
+     */
+    const record = (change: Omit<DesignChange, "id" | "at">, named = false): number => {
       const { undo, selection } = get();
       const now = Date.now();
       const mine = change.by === "You";
@@ -2137,7 +2142,9 @@ export function createDesignSession(
         last.agent === change.agent &&
         (last.by === "You"
           ? (change.typing !== undefined && last.typing === change.typing) ||
-            (change.run !== undefined && last.run === change.run && now - last.at < RUN_MS)
+            (change.run !== undefined &&
+              last.run === change.run &&
+              (named || now - last.at < RUN_MS))
           : now - last.at < ONE_CHANGE_MS && change.files.length === 1);
       if (joins) {
         const merged: DesignChange = {
@@ -3708,13 +3715,16 @@ export function createDesignSession(
         const id =
           history === false
             ? undefined
-            : record({
-                by: "You",
-                files: entries,
-                steps: steps.map(({ seat, clock }) => ({ seat, clock })),
-                ...(typing === undefined ? {} : { typing }),
-                ...(runs === undefined ? {} : { run: runs }),
-              });
+            : record(
+                {
+                  by: "You",
+                  files: entries,
+                  steps: steps.map(({ seat, clock }) => ({ seat, clock })),
+                  ...(typing === undefined ? {} : { typing }),
+                  ...(runs === undefined ? {} : { run: runs }),
+                },
+                run !== undefined,
+              );
         if (joined !== null) pending = pending.slice(0, -1);
         // A screen set as a whole (its name, size, theme) stays selected as a screen.
         const setsScreen =

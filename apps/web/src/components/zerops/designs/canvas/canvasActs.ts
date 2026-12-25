@@ -21,13 +21,7 @@ import { SCREEN_GAP, THEME_FILE } from "@t3tools/shared/design/format";
 import { partFileOf, partNameOf, partWords, readPart } from "@t3tools/shared/design/parts";
 import { countWords, oneOrMany } from "@t3tools/shared/listWords";
 import { readTokens } from "@t3tools/shared/design/tokens";
-import {
-  elementOrder,
-  followNodes,
-  holdsWords,
-  nodeSource,
-  readScreen,
-} from "@t3tools/shared/design/tree";
+import { followNodes, holdsWords, nodeSource, readScreen } from "@t3tools/shared/design/tree";
 
 import {
   NOTHING_SELECTED,
@@ -482,7 +476,7 @@ export function order(store: DesignSessionStore, step: 1 | -1, toEnd: boolean, p
 /** Presses that came while the page was asked where the selected stand: they go with its answer. */
 const asking = new WeakMap<
   DesignSessionStore,
-  { readonly run: string; dx: number; dy: number; across: number; down: number }
+  { readonly asked: string; dx: number; dy: number; across: number; down: number }
 >();
 
 /**
@@ -520,13 +514,14 @@ function writtenPlaces(
 }
 
 /**
- * The arrows: every press counts, at any speed, and a run of them on the same things is one step.
- * Each press moves on from where the canvas's page puts them now, whatever was written there since
- * the last (an agent's write, a save's answer, another person's step): never from the frame's
- * picture of the page, which may not show the last presses yet. The frame is asked only where the
- * page does not say it, and once: the presses meanwhile go with its answer.
+ * The arrows: every press counts, at any speed, and the presses of one hold of the key (`hold`, the
+ * act the key's press began) are one act, however long and whatever lands meanwhile. Each press
+ * moves on from where the canvas's page puts them now, whatever was written there since the last
+ * (an agent's write, a save's answer, another person's step): never from the frame's picture of
+ * the page, which may not show the last presses yet. The frame is asked only where the page does
+ * not say it, and once: the presses meanwhile go with its answer.
  */
-export async function nudge(store: DesignSessionStore, dx: number, dy: number) {
+export async function nudge(store: DesignSessionStore, dx: number, dy: number, hold: string) {
   const state = store.getState();
   // Selected screens are nudged on the canvas, as their elements are inside them.
   if (state.selection.kind === "screens") {
@@ -539,18 +534,11 @@ export async function nudge(store: DesignSessionStore, dx: number, dy: number) {
           : [];
       }),
     );
-    if (moves.size > 0)
-      state.placeScreens(moves, { run: `nudge:${state.selection.screens.join()}` });
+    if (moves.size > 0) state.placeScreens(moves, { run: hold });
     return;
   }
   const nodes = picked(state);
   if (!nodes) return;
-  // One hold is one act: its run is known by the elements' own ids, which another's change of the
-  // page leaves as they are, never by their places.
-  const page = state.tree(nodes.screen);
-  const ids = state.files.get(nodes.screen)?.ids ?? [];
-  const placed = page === null ? [] : elementOrder(page);
-  const run = `nudge:${nodes.screen}:${nodes.nodes.map((node) => ids[placed.indexOf(node)] ?? node).join()}`;
   /**
    * Writes only the way it moved: what another person moves the other way meanwhile stands, here
    * and wherever the write is made again on their change. `pin`: it stands nowhere yet, so both.
@@ -566,10 +554,11 @@ export async function nudge(store: DesignSessionStore, dx: number, dy: number) {
           ...(pin || byY !== 0 ? { top: px(at.y + byY) } : {}),
         },
       })),
-      run,
+      hold,
     );
+  const asked = `${hold}:${nodes.screen}:${nodes.nodes.join()}`;
   const waiting = asking.get(store);
-  if (waiting?.run === run) {
+  if (waiting?.asked === asked) {
     waiting.dx += dx;
     waiting.dy += dy;
     waiting.across += Math.sign(dx);
@@ -581,7 +570,7 @@ export async function nudge(store: DesignSessionStore, dx: number, dy: number) {
     write(written, dx, dy);
     return;
   }
-  const presses = { run, dx, dy, across: Math.sign(dx), down: Math.sign(dy) };
+  const presses = { asked, dx, dy, across: Math.sign(dx), down: Math.sign(dy) };
   asking.set(store, presses);
   const looks = await looksOf(store, nodes.screen, nodes.nodes);
   // Parts of a joined shape move by their own numbers, the outline and the shape following.
@@ -592,7 +581,7 @@ export async function nudge(store: DesignSessionStore, dx: number, dy: number) {
   const start = unionOf(looks.map((look) => look.box));
   if (joined && start) {
     const to = { ...start, x: start.x + presses.dx, y: start.y + presses.dy };
-    store.getState().edit(nodes.screen, joinedEdits(joined, start, to), run);
+    store.getState().edit(nodes.screen, joinedEdits(joined, start, to), hold);
     return;
   }
   if (isFree(first)) {

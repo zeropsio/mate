@@ -144,7 +144,7 @@ it("CNV-HELDARROW: Ana holds → twelve times on a box at 59 px while her Mate's
   const agent = canvas(juno);
   holdBox(ana);
   for (let press = 1; press <= 12; press += 1) {
-    await nudge(ana, 1, 0);
+    await nudge(ana, 1, 0, "hold:1");
     // Her first presses are answered, then the agent writes, then the next press comes.
     if (press === 4) {
       await time.settle();
@@ -172,8 +172,8 @@ it("CNV-HELDARROWORDER: Ana holds → on a box while her Mate takes nothing yet,
   const agent = canvas(mates.get("juno")!);
   const ben = canvas(mates.get("mira")!);
   holdBox(ana);
-  await nudge(ana, 1, 0);
-  await nudge(ana, 1, 0);
+  await nudge(ana, 1, 0, "hold:1");
+  await nudge(ana, 1, 0, "hold:1");
   for (const said of ["Hello 1", "Hello 2", "Hello 3"]) {
     words(agent, said);
     await time.settle();
@@ -186,7 +186,7 @@ it("CNV-HELDARROWORDER: Ana holds → on a box while her Mate takes nothing yet,
   });
   await time.settle();
   expect(textOf(ana)).toContain("Hello 3");
-  await nudge(ana, 1, 0);
+  await nudge(ana, 1, 0, "hold:1");
   expect(placeOf(textOf(ana)).x).toBe(62);
   held = false;
   ana.again();
@@ -243,7 +243,7 @@ it("CNV-HELDARROWANY: Ana holds an arrow, with ⇧ or without, on a box while an
         } else if (time.waiting() > 0) await time.one(Math.floor(dice() * time.waiting()));
       }
       const was = placeOf(textOf(ana));
-      await nudge(ana, across ? by : 0, across ? 0 : by);
+      await nudge(ana, across ? by : 0, across ? 0 : by, "hold:1");
       const now = placeOf(textOf(ana));
       if (was.x !== null && was.y !== null)
         expect(now, `seed ${String(seed)}, press ${String(press)}`).toEqual(
@@ -271,19 +271,20 @@ it("CNV-FLOWARROW: An arrow on a bold word inside a line of words moves nothing 
   }).get("juno")!;
   const ana = canvas(juno, () => false, false);
   ana.getState().select({ kind: "nodes", screen: HOME, nodes: [nodeOf(ana, "b")] });
-  for (const [dx, dy] of [
+  const arrows = [
     [0, -1],
     [-1, 0],
     [1, 0],
     [0, 1],
     [0, -10],
-  ] as const) {
-    await nudge(ana, dx, dy);
+  ] as const;
+  for (const [hold, [dx, dy]] of arrows.entries()) {
+    await nudge(ana, dx, dy, `hold:${String(hold)}`);
     await time.settle();
     expect(textOf(ana)).toBe(LINE);
   }
   ana.getState().select({ kind: "nodes", screen: HOME, nodes: [nodeOf(ana, "h1")] });
-  await nudge(ana, 0, 1);
+  await nudge(ana, 0, 1, "hold:5");
   await time.settle();
   expect(textOf(ana).indexOf("<h1>")).toBeGreaterThan(textOf(ana).indexOf("<p>"));
   expect(juno.files().get(HOME)?.text).toBe(textOf(ana));
@@ -306,9 +307,9 @@ it("CNV-INORDER: Ana presses ⌘D on a box and ⌫ at once, while the page is bu
 });
 
 /** A press of Ana's: an act, an arrow or a digit, as her keys give them. */
-const press = (store: DesignSessionStore, roll: number) => {
+const press = (store: DesignSessionStore, roll: number, at: number) => {
   const acts = ["duplicate", "delete", "undo", "redo", "select-all"] as const;
-  if (roll < 0.2) store.getState().inTurn(() => nudge(store, 10, 0));
+  if (roll < 0.2) store.getState().inTurn(() => nudge(store, 10, 0, `hold:${String(at)}`));
   else if (roll < 0.3)
     store
       .getState()
@@ -333,8 +334,8 @@ it("CNV-INORDERANY: Any quick presses of Ana's (copies, deletions, arrows, a see
       }).get("juno")!;
       const ana = busy ? canvas(juno, () => false, true, time.later) : canvas(juno);
       holdBox(ana);
-      for (const roll of rolls) {
-        press(ana, roll);
+      for (const [at, roll] of rolls.entries()) {
+        press(ana, roll, at);
         // One by one: each done before the next; busy: the page answers whenever it does.
         if (!busy) await time.settle();
         else if (dice() < 0.3 && time.waiting() > 0)
@@ -347,8 +348,8 @@ it("CNV-INORDERANY: Any quick presses of Ana's (copies, deletions, arrows, a see
   }
 });
 
-// witness: apps/web/src/components/zerops/designs/canvas/canvasActs.ts |   const run = `nudge:${nodes.screen}:${nodes.nodes.map((node) => ids[placed.indexOf(node)] ?? node).join()}`; →   const run = `nudge:${nodes.screen}:${nodes.nodes.join()}`;
-it("CNV-HELDARROWONE: An arrow held on a box while her agent puts a heading in before it, which moves every element's place on the page, is one act: one ⌘Z puts the box back where the hold began, one ⇧⌘Z where it ended; breaks: the hold is two acts and one ⌘Z leaves the box part of the way", async () => {
+// witness: apps/web/src/components/zerops/designs/canvas/canvasActs.ts |       hold, →       `${hold}:${nodes.nodes.join()}`,
+it("CNV-HELDARROWONE: An arrow held on a box is one act from its press to its release, whatever lands between its presses (her agent puts a heading in before the box, which moves every element's place, and recolours the box): one ⌘Z puts the box back where the hold began, the agent's colour standing, one ⇧⌘Z where the hold ended; breaks: the hold is two acts and one ⌘Z leaves the box part of the way", async () => {
   const time = clock();
   const juno = designMates({ [HOME]: PAGE }, ["juno"], {
     later: time.later,
@@ -359,7 +360,7 @@ it("CNV-HELDARROWONE: An arrow held on a box while her agent puts a heading in b
   const agent = canvas(juno);
   holdBox(ana);
   for (let press = 1; press <= 6; press += 1) {
-    await nudge(ana, 10, 0);
+    await nudge(ana, 10, 0, "hold:1");
     if (press === 3) {
       agent.getState().changeDesign({
         screen: {
@@ -375,6 +376,19 @@ it("CNV-HELDARROWONE: An arrow held on a box while her agent puts a heading in b
         },
       });
       await time.settle();
+      agent.getState().changeDesign({
+        screen: {
+          file: HOME,
+          edits: [
+            {
+              kind: "style",
+              nodes: [nodeOf(agent, "div")],
+              set: { "background-color": "#e11d48" },
+            },
+          ],
+        },
+      });
+      await time.settle();
     }
   }
   await time.settle();
@@ -382,6 +396,7 @@ it("CNV-HELDARROWONE: An arrow held on a box while her agent puts a heading in b
   ana.getState().undoChange();
   await time.settle();
   expect(placeOf(textOf(ana)).x).toBe(59);
+  expect(textOf(ana)).toContain("e11d48");
   ana.getState().redoChange();
   await time.settle();
   expect(placeOf(textOf(ana)).x).toBe(119);
