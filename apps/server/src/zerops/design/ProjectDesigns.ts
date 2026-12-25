@@ -1039,9 +1039,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         // what people and other agents did since is in doubt.
         // A writer nobody knows (no call told, a restart in its midst): every agent's step here is
         // its own, as a doubled page is met daily and two agents rewriting one page from old copies hardly.
-        const writers = person === undefined ? writersOf(name) : new Set<string>();
+        // One possible writer: its steps are its own. Several: only those of the one with a call
+        // running, if one alone has; else none, so another agent's piece stands, at worst doubled.
+        const possible = person === undefined ? writersOf(name) : new Set<string>();
+        const running = new Set(
+          [...calls.values()].flatMap((one) =>
+            one.write && possible.has(one.conversation) ? [one.conversation] : [],
+          ),
+        );
+        const writers = possible.size <= 1 ? possible : running.size === 1 ? running : null;
         const own = [...record.log, ...record.mine].filter(
           (one) =>
+            writers !== null &&
             one.by === undefined &&
             one.step.file === file &&
             (writers.size === 0 || one.conversation === undefined || writers.has(one.conversation)),
@@ -1104,7 +1113,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           const step = { ...stamp, file, ops };
           made.push(step);
           // Whose agent's it is, where that is one conversation alone.
-          const [writer] = writers.size === 1 ? writers : [];
+          const [writer] = writers?.size === 1 ? writers : [];
           mine.push({
             step,
             ...(person === undefined ? {} : { by: { ...person, mate: me } }),
@@ -3009,20 +3018,29 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
      * write a design it named, it read it: that conversation's reading of it begins at the call's
      * start, or at the start of another of its calls still running.
      */
-    callEnded: (conversation: string, call: string, names: ReadonlyArray<string>, wrote: boolean) =>
-      Effect.gen(function* () {
+    callEnded: (
+      conversation: string,
+      call: string,
+      names: ReadonlyArray<string>,
+      wrote: boolean,
+    ) => {
+      /** Designs whose folder holds a write nobody took yet as this call ends: it may be its. */
+      const untakenIn = new Set<string>();
+      return Effect.gen(function* () {
         const ended = calls.get(call);
         if (ended === undefined) return;
-        for (const name of wrote ? [] : names) {
+        for (const name of names) {
           if (!isDesignName(name)) continue;
           yield* disk.lockOf(folderOf(name)).withPermits(1)(
             Effect.gen(function* () {
               const record = settledHere(name);
               const read = yield* readFolder(folderOf(name));
-              if (record === undefined || read === null || ended.wrote.has(name)) return;
-              // Written in the call and not taken yet: whatever it read before stays its base.
+              if (record === undefined || read === null) return;
               const files = folderFiles(record, read.files);
-              if ([...files.values()].some(({ _tag }) => _tag === "written")) return;
+              if ([...files.values()].some(({ _tag }) => _tag === "written")) untakenIn.add(name);
+              // Written in the call and not taken yet, or taken while it ran: whatever it read
+              // before stays its base.
+              if (wrote || ended.wrote.has(name) || untakenIn.has(name)) return;
               const reads = readsOf(record);
               // Its own start among them: it is still open until it has been read here.
               const at = Math.min(
@@ -3044,13 +3062,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         ),
         Effect.ensuring(
           Effect.sync(() => {
-            if (!calls.get(call)?.write) return void calls.delete(call);
+            const ended = calls.get(call);
             calls.delete(call);
-            for (const name of recorded.keys())
+            if (!ended?.write) return;
+            // A call that ended may have written only what is still untaken there: a design it named,
+            // read here; one it did not name, as its folder's watch says.
+            const unnamed = [...touchedNames].filter((name) => !names.includes(name));
+            for (const name of [...untakenIn, ...unnamed])
               endedSince.set(name, new Set([...(endedSince.get(name) ?? []), conversation]));
           }),
         ),
-      ),
+      );
+    },
     /**
      * A conversation's turn ended: its calls are over, and what its agent read leaves every
      * design's record, so a reading only an old turn held no longer keeps a version as a base.
