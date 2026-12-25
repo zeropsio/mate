@@ -235,7 +235,9 @@ export function originLeft(
 export function originNotBrought(
   parts: Extract<OriginBringing, { readonly kind: "failed" }>["parts"],
   asked: number,
-): string {
+  /** Whether HQ lets the reader connect: the refusal that leaves the answer to them is no fault to them. */
+  mayConnect?: boolean,
+): string | null {
   const why = (code: string | null) => {
     switch (code) {
       case "github_unavailable":
@@ -251,11 +253,13 @@ export function originNotBrought(
         );
     }
   };
-  if (asked === 1) return why(parts[0]?.code ?? null);
-  return [...new Set(parts.map(({ code }) => code))]
+  const said = mayConnect ? parts.filter(({ code }) => code !== "origin_needs_admin") : parts;
+  if (said.length === 0 && parts.length > 0) return null;
+  if (asked === 1) return why(said[0]?.code ?? null);
+  return [...new Set(said.map(({ code }) => code))]
     .map(
       (code) =>
-        `${listWords(parts.filter((part) => part.code === code).map(({ repo }) => repo))}: ${why(code)}`,
+        `${listWords(said.filter((part) => part.code === code).map(({ repo }) => repo))}: ${why(code)}`,
     )
     .join(" ");
 }

@@ -958,7 +958,11 @@ function Choose() {
             state === "follow-failed"
               ? originNotBrought([{ repo: "shop", code: "github_unavailable" }], 1)
               : state === "member-refused" || state === "owner-reads"
-                ? originNotBrought([{ repo: "shop", code: "origin_needs_admin" }], 1)
+                ? originNotBrought(
+                    [{ repo: "shop", code: "origin_needs_admin" }],
+                    1,
+                    state === "owner-reads",
+                  )
                 : undefined
           }
           visibility={CHOOSE_PRIVATE.has(state) || state === "keep-refused" ? "hidden" : "public"}

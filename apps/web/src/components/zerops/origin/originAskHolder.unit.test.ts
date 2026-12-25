@@ -52,6 +52,9 @@ it("OASK-SEAT: An Owner or Admin answers the question from another person's conv
     "watches",
     "watches",
   ]);
+  const refused = [{ repo: "web", code: "origin_needs_admin" }];
+  expect(originNotBrought(refused, 1, true)).toBeNull();
+  expect(originNotBrought(refused, 1, false)).toContain("Owner or Admin");
   expect([true, false, undefined].map((may) => originAskSeat(false, may))).toEqual([
     "writes",
     "writes",

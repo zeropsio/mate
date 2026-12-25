@@ -315,7 +315,7 @@ function AskCard({
       onAnswer={onAnswer}
       notBrought={
         bringing.kind === "failed" && pending === null
-          ? originNotBrought(bringing.parts, asked.length)
+          ? originNotBrought(bringing.parts, asked.length, mountable)
           : undefined
       }
       visibility={visibility}

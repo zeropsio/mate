@@ -69,7 +69,7 @@ export interface OriginAskCardProps {
   /** What the Mate was not told: why, and the press that tells it again. */
   readonly untold?: { readonly words: string; readonly onAgain: () => void } | undefined;
   /** Why HQ did not bring the code into Mate (`originNotBrought`): the card's answers choose again. */
-  readonly notBrought?: string | undefined;
+  readonly notBrought?: string | null | undefined;
 }
 
 export function OriginAskCard({
