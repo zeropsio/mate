@@ -325,7 +325,9 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       from,
       key: String(++pageCount),
       // Composed when drawn and not kept: a thousand pages' documents held a few hundred MB.
-      composed: () => composeFrame(text, composeInputs, tailwindUrl, built, shown),
+      // With the inputs as they are then: a picture's address renewed since keys no page anew.
+      composed: () =>
+        composeFrame(text, inputs?.inputs ?? composeInputs, tailwindUrl, built, shown),
     };
     pages.set(screen, made);
     return made;

@@ -2,7 +2,7 @@
  * How a screen's page is composed for a frame on the canvas: the live frame of a screen and the
  * unseen frames that draw a picture of a screen no live frame shows load the same page.
  */
-import { useMemo, useRef } from "react";
+import { useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 
 import { composeScreen, type ComposedScreen } from "@t3tools/shared/design/compose";
@@ -50,20 +50,23 @@ export function useComposeInputs(source: DesignSource) {
     return map;
   }, [codeKey, store]); // eslint-disable-line react-hooks/exhaustive-deps
   // Its pictures and fonts as its session holds them, like its files: one put into the design is
-  // drawn once the session knows it.
-  const own = useKeptAssets(useDesignSession((s) => s.assets));
-  const assetUrl = useMemo(() => {
-    const assets = own.assets;
-    return (reference: string) => assets.get(reference.replace(/^\.\//u, ""))?.url ?? null;
-    // The addresses as kept when the revisions last changed.
-  }, [own.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  // drawn once the session knows it, and a page loads each from the address the Mate gave last.
+  const assets = useDesignSession((s) => s.assets);
+  const assetUrl = useMemo(
+    () => (reference: string) => assets.get(reference.replace(/^\.\//u, ""))?.url ?? null,
+    [assets],
+  );
+  const ownKey = useMemo(() => revisionsOf(assets), [assets]);
   // Its library's components and variables, read as they stand: a change there redraws here.
   const libraryFiles = source.library?.files;
-  const theirs = useKeptAssets(source.library?.assets ?? NO_ASSETS);
+  const theirAssets = source.library?.assets ?? NO_ASSETS;
+  const theirAddresses = [...theirAssets.values()].map((asset) => asset.url).join("\n");
   const library = useMemo(
-    () => (libraryFiles ? composeLibraryOf({ files: libraryFiles, assets: theirs.assets }) : null),
-    [libraryFiles, theirs.key], // eslint-disable-line react-hooks/exhaustive-deps
+    () => (libraryFiles ? composeLibraryOf({ files: libraryFiles, assets: theirAssets }) : null),
+    // Read anew when a file or an address of theirs changes, not with every reading of it.
+    [libraryFiles, theirAddresses], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  const theirsKey = useMemo(() => revisionsOf(theirAssets), [theirAddresses]); // eslint-disable-line react-hooks/exhaustive-deps
   // One whole set of page files, rebuilt only when one of them changes.
   const design = useMemo(() => ({ theme, parts, code }), [theme, parts, code]);
   const libraryKey = useMemo(
@@ -79,7 +82,8 @@ export function useComposeInputs(source: DesignSource) {
       assetUrl,
       library,
       // What they hold, in words: the same inputs made again (a canvas mounted anew) say the same.
-      key: [theme ?? "", partsKey.join("\u0000"), codeKey, own.key, theirs.key, libraryKey].join(
+      // A picture by its revision alone: a renewed address is the same picture, no still drawn again.
+      key: [theme ?? "", partsKey.join("\u0000"), codeKey, ownKey, theirsKey, libraryKey].join(
         "\u0001",
       ),
     }),
@@ -90,25 +94,9 @@ export function useComposeInputs(source: DesignSource) {
 
 const NO_ASSETS: DesignSource["assets"] = new Map();
 
-/**
- * Pictures by the address each first loaded from, kept while its revision stands: the Mate renews
- * addresses, and a new one would load the picture again. `key` changes only with a revision.
- */
-function useKeptAssets(assets: DesignSource["assets"]) {
-  const kept = useRef(new Map<string, { readonly revision: string; readonly url: string }>());
-  return useMemo(() => {
-    const next = new Map<string, { readonly revision: string; readonly url: string }>();
-    for (const [file, asset] of assets) {
-      const before = kept.current.get(file);
-      next.set(file, before && before.revision === asset.revision ? before : asset);
-    }
-    kept.current = next;
-    return {
-      assets: next as ReadonlyMap<string, { readonly url: string }>,
-      key: [...next].map(([file, a]) => `${file}@${a.revision}`).join("\n"),
-    };
-  }, [assets]);
-}
+/** Which pictures and fonts, each at its revision. */
+const revisionsOf = (assets: DesignSource["assets"]) =>
+  [...assets].map(([file, asset]) => `${file}@${asset.revision}`).join("\n");
 
 /** What a screen's page shows beside its text: the theme and axes shown, its variant, a card's ground. */
 export interface ShownAs {
