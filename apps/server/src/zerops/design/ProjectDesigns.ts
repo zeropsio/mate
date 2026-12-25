@@ -127,6 +127,7 @@ import {
   readVersions,
   type Theirs,
   withLogged,
+  writesAnew,
 } from "./designRecord.ts";
 import {
   fewestChanges,
@@ -1142,12 +1143,30 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const bases = (fromDisk.has(name) ? found.on : found.on.slice(0, 1)).filter(
           ({ id }, _, all) => id !== null || all.every((one) => one.id === null),
         );
-        const texts =
+        const onWhat =
           read.length > 0
             ? read
             : yield* Effect.forEach(known.length > 0 ? known : bases, (held) =>
                 idTextOf(file, held),
               );
+        // A page somebody took away, written by an agent whose call began after (nothing changed
+        // here since it began, or it began where no page stood): made anew, never a change of
+        // what was taken away, which that deletion would take too. One that began while the page
+        // stood is a change of what it saw, and the deletion stands against it.
+        const anew =
+          person === undefined &&
+          writesAnew(
+            reads,
+            file,
+            found.on.every(({ id }) => id === null),
+            // The calls that can write and are running, and those ended whose write waits untaken.
+            [...[...calls.values()].filter((call) => call.write), ...(endedSince.get(name) ?? [])]
+              .filter(
+                (call) => writers === null || writers.size === 0 || writers.has(call.conversation),
+              )
+              .map((call) => call.at.get(name)),
+          );
+        const texts = anew && !onWhat.includes(null) ? [...onWhat, null] : onWhat;
         const seen = read.length > 0 ? readSeen(reads, file, openStarts(name, reads)) : undefined;
         const { on, ops } = fewestChanges(
           file,

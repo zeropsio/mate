@@ -357,6 +357,29 @@ export const readVersions = (
     .map(({ id, ids, clock }) => ({ id, ids, clock }));
 };
 
+/**
+ * Whether an agent's write of a page that stands nowhere here (`gone`) makes it anew: one of its
+ * possible calls began after it went, nothing changed here since (`undefined`), or began where the
+ * versions kept say no page stood. One that began while the page stood wrote what it saw.
+ */
+export const writesAnew = (
+  reads: Reads,
+  file: string,
+  gone: boolean,
+  starts: ReadonlyArray<number | undefined>,
+): boolean => {
+  const versions = reads.files[file] ?? [];
+  return (
+    gone &&
+    starts.some(
+      (start) =>
+        start === undefined ||
+        (versions.length > 0 &&
+          (versions.findLast(({ at }) => at <= start) ?? versions[0]!).id === null),
+    )
+  );
+};
+
 /** What one file of the folder is to the record. */
 export type FolderFile =
   /** What the record says. */

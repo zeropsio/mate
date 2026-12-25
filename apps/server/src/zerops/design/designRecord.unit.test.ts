@@ -13,11 +13,32 @@ import {
   readsAfter,
   readsOf,
   readVersions,
+  writesAnew,
 } from "./designRecord.ts";
 
 const HOME = { files: ["home.html"], any: false };
 
 describe("a design's record beside its folder", () => {
+  // witness: apps/server/src/zerops/design/designRecord.ts | start === undefined || → start !== undefined &&
+  it("DG-WRITESANEW: An agent's write of a page somebody took away is the page made anew when its call began after it went (nothing changed here since it began, or the page stood nowhere at its start), and a change of what it saw when its call began while the page stood; breaks: the agent asked to make Home again after Ana deleted it writes it, and its page is taken away with her deletion, gone for everybody", () => {
+    const reads = {
+      at: 3,
+      from: {},
+      files: {
+        "home.html": [
+          { at: 0, id: "h1", ids: ["c:1:0"] },
+          { at: 2, id: null, ids: [] },
+        ],
+      },
+    };
+    const none = { at: 3, from: {}, files: {} };
+    assert.isTrue(writesAnew(none, "home.html", true, [undefined]));
+    assert.isTrue(writesAnew(reads, "home.html", true, [2]));
+    assert.isFalse(writesAnew(reads, "home.html", true, [1]));
+    assert.isFalse(writesAnew(none, "home.html", true, [1]));
+    assert.isFalse(writesAnew(reads, "home.html", false, [undefined]));
+  });
+
   // witness: apps/server/src/zerops/design/designRecord.ts | if (before !== undefined && now === before.id) return { _tag: "unwritten", held: expected }; → if (before !== undefined && now === expected.id) return { _tag: "unwritten", held: expected };
   it("DG-RECORDSTOP: A file whose write the record announced and the folder never got is written again, never taken as a step; one written over since is a step on what the folder held; breaks: a Mate killed between its record and its folder saves the others' live change as its own", () => {
     const record = {
