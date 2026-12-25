@@ -44,6 +44,7 @@ export const sameSaved = (a: DesignSaved | undefined, b: DesignSaved | undefined
     return (
       a.at === b.at &&
       samePlace(a.place, b.place) &&
+      (a.unread ?? []).join("\n") === (b.unread ?? []).join("\n") &&
       a.by.length === b.by.length &&
       a.by.every((one, index) => one.id === b.by[index]!.id && one.name === b.by[index]!.name)
     );

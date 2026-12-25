@@ -148,6 +148,11 @@ import { makeWatches } from "./designWatch.ts";
 const OTHERS_SAVE_WITHIN_MS = 45_000;
 /** A design that says saving this long with no save is said in the log, with what waits for what. */
 const SAVING_TOO_LONG_MS = 45_000;
+/**
+ * How long a design waits for a file that is there but does not read, as a write would end: one
+ * that still does not read then is left as the project holds it, and the rest saved.
+ */
+const UNREAD_WAITED_MS = 20_000;
 /** Another Mate's frames a design keeps before its first settle here. */
 const EARLY_KEPT = 64;
 /** How long a save HQ did not take waits to be tried again, doubling while it does not. */
@@ -208,6 +213,7 @@ const NO_ANSWER = "No answer yet: try again in a moment";
 const listed = new Intl.ListFormat("en", { type: "conjunction" });
 const NO_FILES: DesignFiles = new Map();
 const NO_CONTENTS: ReadonlySet<string> = new Set();
+const NO_NAMES: ReadonlySet<string> = new Set();
 /** No contents: what a file joined from two hands is to either. */
 const TITLE = /<title>([\s\S]*?)<\/title>/iu;
 const decoder = new TextDecoder();
@@ -284,6 +290,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       }
       const place = places.get(name);
       if (saved?._tag === "saved" && place !== undefined) saved = { ...saved, place };
+      // Files waited for past their bound stand as the project holds them: said, never silent.
+      const now = yield* Clock.currentTimeMillis;
+      const unread = [...(unreadSince.get(name) ?? [])].flatMap(([file, at]) =>
+        at + UNREAD_WAITED_MS <= now ? [file] : [],
+      );
+      if (saved?._tag === "saved" && unread.length > 0) saved = { ...saved, unread };
       if (sameSaved(standings.get(name), saved ?? undefined)) return;
       if (saved === null) standings.delete(name);
       else standings.set(name, saved);
@@ -446,6 +458,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
 
   /** How far each saved design is on its way into main, as the last pass read it. */
   const places = new Map<string, DesignPlace>();
+  /** By design, the files there that do not read, and since when (`UNREAD_WAITED_MS`). */
+  const unreadSince = new Map<string, ReadonlyMap<string, number>>();
   /**
    * By branch, the save this Mate is pushing there: HQ tells every Mate of a branch moved once it
    * took it, this one too, before the push here may have returned; that word is no news to look for.
@@ -1273,6 +1287,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     name: string,
     ours: DesignFiles,
     held: DesignRecord,
+    /** Files there that do not read: the folder is never written there, the record keeps them. */
+    unread: ReadonlySet<string>,
     write: (
       edits: ReadonlyArray<DiskEdit>,
       see: DesignFiles,
@@ -1305,6 +1321,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       });
       const shown: Record<string, Held> = {};
       for (const [file, it] of put.see) shown[file] = yield* heldOf(file, it);
+      for (const file of unread) {
+        const kept = record.folder[file];
+        if (kept === undefined) delete shown[file];
+        else shown[file] = kept;
+      }
       const see = filesOf(shown);
       /** What the folder holds of a file now, with its ids where the record knows them. */
       const heldNow = (file: string): Held => {
@@ -1502,8 +1523,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         );
       const found = yield* readFolder(folder);
       // A file that is there but did not read is being written: nothing is decided on the folder
-      // (no step, no save, nothing put down) until it reads, which its watch tells.
-      if ((found?.unread.size ?? 0) > 0) return { _tag: "drawing" } as const;
+      // (no step, no save, nothing put down) until it reads, which its watch tells. One that does
+      // not read for longer is no write: the rest is saved, and it stands as the project holds it.
+      const now = yield* Clock.currentTimeMillis;
+      const since = new Map(
+        [...(found?.unread ?? NO_NAMES)].map(
+          (file) => [file, unreadSince.get(name)?.get(file) ?? now] as const,
+        ),
+      );
+      if (since.size === 0) unreadSince.delete(name);
+      else unreadSince.set(name, since);
+      if ([...since.values()].some((at) => at + UNREAD_WAITED_MS > now))
+        return { _tag: "drawing" } as const;
       const before = found?.files ?? NO_FILES;
       yield* keep(before);
 
@@ -1512,9 +1543,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         Effect.gen(function* () {
           let record = yield* recordOf(name);
           const held = yield* readFolder(folder);
-          if ((held?.unread.size ?? 0) > 0) return "unread" as const;
-          const ours = held?.files ?? NO_FILES;
-          yield* keep(new Map([...ours].filter(([file, id]) => before.get(file) !== id)));
+          if ([...(held?.unread ?? NO_NAMES)].some((file) => !since.has(file)))
+            return "unread" as const;
+          const ours = heldIn(held, record);
+          yield* keep(
+            new Map([...ours].filter(([file, id]) => before.get(file) !== id && !since.has(file))),
+          );
           // A folder that went with everything around it was not deleted: it is filled again.
           const refill = held === null && folderLost;
           if (!refill) yield* tellDraws(name, ours, recordedFiles(name), theirs);
@@ -1638,22 +1672,29 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             }
           } else if (!refill) record = yield* takeOwn(name, record, namedIn(record, ours));
           record = yield* bringUp(name, record, source);
-          const put = yield* putDown(name, ours, record, (edits, see, moved) =>
-            Effect.gen(function* () {
-              yield* fs.makeDirectory(folder, { recursive: true });
-              const saves = source === null ? [] : yield* savesOf(source, name, 20);
-              const told = new Map<string, Told>(
-                edits.flatMap(({ file }) => {
-                  const save = saves.find(({ by, files }) => by.length > 0 && files.includes(file));
-                  // What came with a save is told as its; anything else here is this Mate's, or live.
-                  if (save === undefined || see.get(file) !== theirs.get(file)) return [];
-                  const { by: who, back } = save;
-                  return [[file, { who, ...(back === undefined ? {} : { back }) }] as const];
-                }),
-              );
-              for (const [file, was] of moved) told.set(file, was);
-              return (yield* disk.write(folder, edits, "project", told))._tag !== "conflict";
-            }),
+          const put = yield* putDown(
+            name,
+            ours,
+            record,
+            held?.unread ?? NO_NAMES,
+            (edits, see, moved) =>
+              Effect.gen(function* () {
+                yield* fs.makeDirectory(folder, { recursive: true });
+                const saves = source === null ? [] : yield* savesOf(source, name, 20);
+                const told = new Map<string, Told>(
+                  edits.flatMap(({ file }) => {
+                    const save = saves.find(
+                      ({ by, files }) => by.length > 0 && files.includes(file),
+                    );
+                    // What came with a save is told as its; anything else here is this Mate's, or live.
+                    if (save === undefined || see.get(file) !== theirs.get(file)) return [];
+                    const { by: who, back } = save;
+                    return [[file, { who, ...(back === undefined ? {} : { back }) }] as const];
+                  }),
+                );
+                for (const [file, was] of moved) told.set(file, was);
+                return (yield* disk.write(folder, edits, "project", told))._tag !== "conflict";
+              }),
           );
           if (put === null) return null;
           if (put.see.size === 0 && held !== null) yield* removeEmpty(held.folders);
@@ -2244,7 +2285,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     watches.set(folders);
     for (const name of new Set([...names, ...recorded.keys()])) {
       const held = yield* readFolder(folderOf(name));
-      if (sameFiles(held?.files ?? NO_FILES, recordedFiles(name))) continue;
+      const record = recorded.get(name);
+      // A file that does not read is no change of the folder's: settle waits for it, or leaves it.
+      const files = record === undefined ? (held?.files ?? NO_FILES) : heldIn(held, record);
+      if (sameFiles(files, recordedFiles(name))) continue;
       touchedNames.add(name);
       owe(writing === null ? { wrote: yield* Clock.currentTimeMillis } : {});
     }
@@ -2762,14 +2806,19 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             theirs: [...record.theirs, ...fresh],
             clock: Math.max(record.clock, change.seq),
           };
-          const put = yield* putDown(name, ours, record, (edits, _, moved) =>
-            Effect.gen(function* () {
-              yield* fs.makeDirectory(folder, { recursive: true });
-              if ((yield* disk.write(folder, edits, "project", moved))._tag !== "written")
-                return false;
-              yield* landed(name, edits, whose);
-              return true;
-            }),
+          const put = yield* putDown(
+            name,
+            ours,
+            record,
+            read?.unread ?? NO_NAMES,
+            (edits, _, moved) =>
+              Effect.gen(function* () {
+                yield* fs.makeDirectory(folder, { recursive: true });
+                if ((yield* disk.write(folder, edits, "project", moved))._tag !== "written")
+                  return false;
+                yield* landed(name, edits, whose);
+                return true;
+              }),
           );
           if (put !== null) yield* tellLost(name, put.record, put.put.lost);
           // Gone back unless their save comes: a pass is due by then, whether one runs or not.
@@ -2997,7 +3046,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         if (known === undefined) return null;
         const folder = folderOf(name);
         const me = (yield* options.mate).id;
-        const ours = heldIn(yield* readFolder(folder), known);
+        const read = yield* readFolder(folder);
+        const ours = heldIn(read, known);
         let record = yield* takeOwn(name, known, namedIn(known, ours));
         const has = (one: {
           readonly seat: string;
@@ -3041,11 +3091,16 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           const at = yield* Clock.currentTimeMillis;
           yield* drawnNow(name, at);
         }
-        const put = yield* putDown(name, ours, record, (edits, _, moved) =>
-          Effect.map(
-            disk.write(folder, edits, "person", moved),
-            (wrote) => wrote._tag !== "conflict",
-          ),
+        const put = yield* putDown(
+          name,
+          ours,
+          record,
+          read?.unread ?? NO_NAMES,
+          (edits, _, moved) =>
+            Effect.map(
+              disk.write(folder, edits, "person", moved),
+              (wrote) => wrote._tag !== "conflict",
+            ),
         );
         // Not written: they are in the record, and the next settle puts them down.
         if (put === null)
