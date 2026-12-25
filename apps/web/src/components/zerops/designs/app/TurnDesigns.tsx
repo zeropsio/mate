@@ -31,7 +31,7 @@ import { Badge } from "~/components/ui/badge";
 import { Button, InlineButton } from "~/components/ui/button";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import { Text } from "~/components/ui/text";
-import { cn } from "~/lib/utils";
+import { afterPaint } from "~/lib/afterPaint";
 import { useRightPanelStore } from "~/rightPanelStore";
 
 import { useDesignList, useDesignSource } from "../panel/designData";
@@ -438,17 +438,24 @@ export function DesignSheetsView(props: {
   );
   const onDrawn = (file: string) =>
     setDrawn((before) => (before.has(file) ? before : new Set([...before, file])));
-  // Its height glides only once it has stood: a reply drawn for the first time is there at once.
-  const [stood, setStood] = useState(false);
+  const height = laid?.height ?? 0;
+  // The height a painted frame last showed it at; null before the first. It glides only from
+  // there, and only shorter: taller, and a reply drawn for the first time, it is there at once.
+  // Taken after the paint, not in an effect: React may run that before the browser has drawn
+  // anything, which then glided the room open from the 0 px it was measured at (a reply's 180 px
+  // fell to 34 as the Mate's designs came).
+  const [stoodAt, setStoodAt] = useState<number | null>(null);
   const known = laid !== null;
   useEffect(() => {
-    if (known) setStood(true);
-  }, [known]);
-  const height = laid?.height ?? 0;
-  // The height it was drawn at, taken once that frame stood: the render that grows it still knows
-  // the height before.
-  const [heightBefore, setHeightBefore] = useState(height);
-  useEffect(() => setHeightBefore(height), [height]);
+    if (!known) return;
+    let gone = false;
+    afterPaint(() => {
+      if (!gone) setStoodAt(height);
+    });
+    return () => {
+      gone = true;
+    };
+  }, [height, known]);
   const follows = props.followUps ?? NO_FOLLOW_UPS;
   const last = laid?.lines.at(-1)?.sheets.at(-1)?.file;
   // Never "1 more": one past the named ones is named itself.
@@ -477,17 +484,14 @@ export function DesignSheetsView(props: {
       ))}
       {/* As high as its pages need: a page that joins, and the turn's end, glide it there. */}
       <div
-        className={cn(
-          "flex min-w-0 flex-col overflow-hidden",
-          stood && "transition-[height] duration-300 ease-out-strong motion-reduce:transition-none",
-        )}
+        className="flex min-w-0 flex-col overflow-hidden transition-[height] duration-300 ease-out-strong motion-reduce:transition-none"
         ref={stage}
         // Taller at once, shorter by a glide: a row that grows would cut its own names for as
         // long as it glided, one that draws in only gives room back.
         style={{
           gap: SHEET_LINE_GAP,
           height,
-          ...(height > heightBefore ? { transitionDuration: "0s" } : {}),
+          ...(stoodAt === null || height > stoodAt ? { transitionDuration: "0s" } : {}),
         }}
       >
         {files.size === 0
