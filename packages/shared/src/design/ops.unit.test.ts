@@ -2041,3 +2041,76 @@ it("DSG-OPS-INNER: A style, script or comment an agent puts among what the page 
     expect(meaningOf(applyOps(FILE, before, ids, ops).text)).toBe(meaningOf(after));
   }
 });
+
+// witness: packages/shared/src/design/ops.ts |     const key = (op.from === null ? undefined : chained.get(`${kind}|${op.from}`)) ?? own; →     const key = own;
+it("DSG-OPS-OUTERCHANGED: A style an agent puts in and another changes, in the head or among what the page draws, with a person's step between, stands once with its last value on every Mate, the one whose page never held it included; a change of a style no page holds is told lost; breaks: the agent's style is gone from the page and nobody is told", () => {
+  for (const inBody of [false, true]) {
+    const base = framed("");
+    const put = (text: string, css: string) =>
+      inBody
+        ? text.replace("<h1", `<style>.z{${css}}</style>\n  <h1`)
+        : text.replace("</head>", `<style>.z{${css}}</style>\n</head>`);
+    const start = { text: base, ids: idsOf(base, "p0") };
+    const steps: Array<OpStep> = [];
+    const pages = [start];
+    const write = (seat: string, to: (text: string) => string) => {
+      const on = pages.at(-1)!;
+      const clock = steps.length + 1;
+      steps.push(
+        seat === "ana"
+          ? step("ana", clock, {
+              op: "insert",
+              id: "s:ana:2:0",
+              html: "<p>Box</p>",
+              parent: "body",
+              after: null,
+            })
+          : step(seat, clock, ...fileOps(FILE, on, to(on.text), { seat, clock })),
+      );
+      const now = pageNow(FILE, start, steps);
+      pages.push({ text: now.text, ids: now.ids });
+    };
+    write("eva", (text) => put(text, "color:#123456"));
+    write("ana", (text) => text);
+    write("eva", (text) => text.replace("#123456", "#000000"));
+    write("ben", (text) => text.replace("#000000", "#ff0000"));
+    for (const from of pages) {
+      const { text, lost } = pageNow(FILE, from, steps);
+      expect(text.match(/\.z\{[^}]*\}/gu)).toEqual([".z{color:#ff0000}"]);
+      expect(text).toContain("<p>Box</p>");
+      expect(lost).toEqual([]);
+    }
+    // Its putting in not among the steps (saved on a project that has lost it since): told.
+    const changes = steps.slice(2);
+    expect(pageNow(FILE, start, changes).lost.length).toBeGreaterThan(0);
+  }
+});
+
+// witness: packages/shared/src/design/ops.ts |       if (from === to && moved.has(part)) ops.push({ op: "outer", part, to, from, ...place(part) }); →       if (false) ops.push({ op: "outer", part, to, from, ...place(part) });
+it("DSG-OPS-OUTERMOVED: A style an agent moves in the head, as the second after it moved before, is said as moved and every Mate writes it there, also from a save between and after the move is taken back; breaks: the agent's reordered styles go back to their old order", () => {
+  const base = framed("<style>.a{color:red}</style>");
+  const start = { text: base, ids: idsOf(base, "p0") };
+  const put = step(
+    "eva",
+    1,
+    ...fileOps(FILE, start, base.replace("</head>", "<style>.z{color:blue}</style>\n</head>"), {
+      seat: "eva",
+      clock: 1,
+    }),
+  );
+  const one = pageNow(FILE, start, [put]);
+  const swapped = one.text.replace(
+    "<style>.a{color:red}</style>\n<style>.z{color:blue}</style>",
+    "<style>.z{color:blue}</style>\n<style>.a{color:red}</style>",
+  );
+  const ops = fileOps(FILE, one, swapped, { seat: "ben", clock: 2 });
+  expect(ops.unsaid).toBeUndefined();
+  const move = step("ben", 2, ...ops);
+  const order = (text: string) => [...text.matchAll(/<style>\.(\w)/gu)].map((m) => m[1]);
+  const between = pageNow(FILE, start, [put, move]);
+  for (const from of [start, one, between])
+    expect(order(pageNow(FILE, from, [put, move]).text)).toEqual(["z", "a"]);
+  const back = step("ben", 3, { op: "undo", of: { seat: "ben", clock: 2 } });
+  for (const from of [start, one, between])
+    expect(order(pageNow(FILE, from, [put, move, back]).text)).toEqual(["a", "z"]);
+});

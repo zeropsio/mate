@@ -1009,6 +1009,10 @@ function writeOuter(
   after: string | null | undefined,
   /** Every text the ops on this part wrote or found: a part named by its text is any of them. */
   texts: ReadonlyArray<string> = [],
+  /** Moved since it was put in: it goes after `after` where it stands. */
+  moved = false,
+  /** The texts of parts put or moved after `after` later than this one: it goes past those. */
+  past: ReadonlyArray<string> = [],
 ): boolean {
   const tail = `${doc.root.open}${doc.root.close}${doc.after}`;
   const text = `${doc.before}${tail}`;
@@ -1025,12 +1029,39 @@ function writeOuter(
             [prior_, ...texts].includes(text.slice(one.from, one.to)),
         )
       : undefined);
-  // What it changed is no longer there (changed again since, or the page holds it already).
-  if (found === undefined && prior_ !== null) return true;
+  // What it changes is not on the page (nor anything its ops wrote): nothing to write it on, told;
+  // what it takes away is away.
+  if (found === undefined && prior_ !== null) return value === null;
+  // Moved: taken out where it stands, put in where it was moved to; where that neighbour is gone
+  // it stays where it stands.
+  if (
+    found !== undefined &&
+    value !== null &&
+    moved &&
+    after !== undefined &&
+    (after === null || parts.some((one) => one.part === after))
+  ) {
+    const at = text.slice(found.from, found.to);
+    return (
+      writeOuter(doc, found.part, null, at, undefined) &&
+      writeOuter(doc, part, value, null, after, [], false, past)
+    );
+  }
   // A new part goes right after the part it was put in after, on a line of its own where that
   // one stands on its own; first: at the head's start (a component's file: at its start).
   if (found === undefined && value !== null && after !== undefined) {
-    const prior = after === null ? undefined : parts.find((one) => one.part === after);
+    let prior = after === null ? undefined : parts.find((one) => one.part === after);
+    // Past what was put there later, as the course put them, one after another.
+    for (let next = prior; next !== undefined;) {
+      const end = next.to;
+      next = parts.find(
+        (one) =>
+          one.from >= end &&
+          /^\s*$/u.test(text.slice(end, one.from)) &&
+          past.includes(text.slice(one.from, one.to)),
+      );
+      if (next !== undefined) prior = next;
+    }
     const at =
       prior !== undefined
         ? prior.to
@@ -1233,7 +1264,8 @@ function writeInner(
   among?: DesignAmong,
 ): boolean {
   const holder = parent === "body" ? doc.root : elOf(doc, parent);
-  if (holder === undefined) return false;
+  // A holder taken away: what went out of it is out; what goes into it cannot, told.
+  if (holder === undefined) return value === null;
   const known = [prior, ...texts].filter((one): one is string => one !== null);
   // Take out where it stands: in its holder, or anywhere the fold has made an object.
   const takeOut = (el: El): boolean => {
@@ -1258,7 +1290,8 @@ function writeInner(
   const stood =
     takeOut(holder) || [...doc.byId.values()].some((el) => el !== holder && takeOut(el));
   if (value === null) return true;
-  if (!stood && prior !== null && known.length > 0 && prior !== value) return true;
+  // What it changes is not on the page (nor anything its ops wrote): nothing to write it on, told.
+  if (!stood && prior !== null && known.length > 0 && prior !== value) return false;
   const kids = elementsIn(holder);
   const next = after === null ? 0 : kids.findIndex((kid) => idOfKid(doc, kid) === after) + 1;
   const gapAt = 2 * (next <= 0 && after !== null ? kids.length : next);
@@ -2065,11 +2098,24 @@ function foldPage(
     walk(one.op.to);
     return out;
   };
+  // A part named by its text is named anew by each change (its name is its text's): a change of
+  // what an earlier op wrote is on that op's key, so a part put in and changed is one value.
+  const chained = new Map<string, string>();
+  const outerKey = (op: Extract<Op, { op: "outer" }>): string => {
+    const own = `outer|${op.part}`;
+    if (!/:[0-9a-f]{8}(?:#\d+)?$/u.test(op.part)) return own;
+    const kind = op.part.slice(0, op.part.lastIndexOf(":"));
+    const key = (op.from === null ? undefined : chained.get(`${kind}|${op.from}`)) ?? own;
+    if (op.to !== null) chained.set(`${kind}|${op.to}`, key);
+    return key;
+  };
   for (const one of placed.flatMap((each) => [each, ...nested(each)])) {
     const keys =
       one.op.op === "head"
         ? Object.keys(one.op.to).map((field) => `head|${field}`)
-        : [keyOf(one.op)];
+        : one.op.op === "outer"
+          ? [outerKey(one.op)]
+          : [keyOf(one.op)];
     for (const key of keys) {
       if (key === null) continue;
       const known = values.get(key) ?? { first: one, all: [] };
@@ -2117,16 +2163,37 @@ function foldPage(
     if (styled) patch.set("style", style.replace(/[\s;]/gu, "") === "" ? null : style);
     return writeAttributes(el, patch);
   };
+  // A part outside the body comes about where it was last put (what was put in after it names it);
+  // one among what the page draws stands where its own latest op says, among words written then.
+  const placedAt = ({ one, placing }: { one: Placed; placing: Placed | undefined }) =>
+    placing !== undefined && placing.op.op === "outer" && !placing.op.part.startsWith("in:")
+      ? placing
+      : one;
   const deciding = [...values]
     .map(([key, { first, last, all }]) => ({
       key,
       one: last ?? first,
       back: last === undefined,
       all,
+      // A part put in by an op that stands and changed since: the change is a putting in where
+      // the page the fold starts from holds none of its texts, at the place it was put in.
+      putIn:
+        last === undefined
+          ? undefined
+          : all.find((each) => each.live && each.op.op === "outer" && each.op.from === null),
+      // The latest op that stands and says where the part goes: its putting in, or a move.
+      placing:
+        last === undefined
+          ? undefined
+          : all.findLast(
+              (each) => each.live && each.op.op === "outer" && each.op.after !== undefined,
+            ),
     }))
     // Each where it comes about in the course: what stands at its op, what is taken back at its
     // undo, newest first (a later op's `from` holds what the earlier one made).
-    .toSorted((a, b) => effectOrder(a.one, a.back, b.one, b.back) || (a.key < b.key ? -1 : 1));
+    .toSorted(
+      (a, b) => effectOrder(placedAt(a), a.back, placedAt(b), b.back) || (a.key < b.key ? -1 : 1),
+    );
   /** Whether an element holds what an op set: writing its value again changes nothing. */
   const holdsTo = (el: El, op: Op): boolean => {
     switch (op.op) {
@@ -2149,9 +2216,11 @@ function foldPage(
     }
   };
   const refused = new Set<Placed>();
-  for (const { key, one, back, all } of deciding) {
+  for (const { key, one, back, all, putIn: putting, placing } of deciding) {
     const { op } = one;
     let done = true;
+    const putIn = putting?.op.op === "outer" ? putting.op : undefined;
+    const spot = placing?.op.op === "outer" ? placing.op : undefined;
     if (op.op === "head") {
       const field = key.slice(5) as keyof typeof op.to;
       done = writeHead(doc, { [field]: (back ? op.from : op.to)[field] });
@@ -2159,7 +2228,7 @@ function foldPage(
       done = writeInner(
         doc,
         back ? op.from : op.to,
-        back ? op.to : op.from,
+        putIn !== undefined ? null : back ? op.to : op.from,
         op.parent ?? "body",
         op.after ?? null,
         all.flatMap(({ op: each }) =>
@@ -2172,11 +2241,29 @@ function foldPage(
         doc,
         op.part,
         back ? op.from : op.to,
-        back ? op.to : op.from,
-        op.after,
+        putIn !== undefined ? null : back ? op.to : op.from,
+        // Taken back: it stays where it stands (a move taken back leaves where the others put it).
+        back ? undefined : spot !== undefined ? spot.after : op.after,
         all.flatMap(({ op: each }) =>
           each.op === "outer" ? [each.from, each.to].filter((one) => one !== null) : [],
         ),
+        // Moved once, the move standing or taken back: it goes where the latest place says.
+        !back &&
+          all.some(
+            ({ op: each }) => each.op === "outer" && each.from !== null && each.after !== undefined,
+          ),
+        placing === undefined
+          ? []
+          : deciding.flatMap((other) =>
+              other.key !== key &&
+              other.placing?.op.op === "outer" &&
+              other.placing.op.after === spot?.after &&
+              effectOrder(other.placing, false, placing, false) > 0
+                ? other.all.flatMap(({ op: each }) =>
+                    each.op === "outer" ? [each.from, each.to].filter((one) => one !== null) : [],
+                  )
+                : [],
+            ),
       );
     } else if ("id" in op) {
       const el = elOf(doc, op.id);
@@ -3083,11 +3170,33 @@ export function diffOps(
       if (other !== undefined) paired.set(part, other);
     }
     const taken = new Set(paired.values());
+    // A part on both pages whose neighbour before it, among those on both, is another is moved:
+    // said with the part now before it, its text the same or changed.
+    const toB = (part: string) => paired.get(part) ?? part;
+    const kept = [...a.keys()].filter((part) => b.has(toB(part)));
+    const beforeIn = (text: string, names: ReadonlySet<string>, part: string) => {
+      const list = outerParts(text).parts.map((one) => one.part);
+      const side = part.startsWith("after:");
+      return (
+        list
+          .slice(0, list.indexOf(part))
+          .findLast((one) => names.has(one) && one.startsWith("after:") === side) ?? null
+      );
+    };
+    const [keptA, keptB] = [new Set(kept), new Set(kept.map(toB))];
+    const moved = new Set(
+      kept.filter((part) => {
+        const was = beforeIn(page.text, keptA, part);
+        return (was === null ? null : toB(was)) !== beforeIn(after, keptB, toB(part));
+      }),
+    );
+    const place = (part: string) => (moved.has(part) ? { after: priorOf(toB(part)) } : {});
     for (const [part, now] of paired)
-      ops.push({ op: "outer", part, to: b.get(now)!, from: a.get(part)! });
+      ops.push({ op: "outer", part, to: b.get(now)!, from: a.get(part)!, ...place(part) });
     for (const part of new Set([...a.keys(), ...b.keys()])) {
       if (paired.has(part) || taken.has(part)) continue;
       const [from, to] = [a.get(part) ?? null, b.get(part) ?? null];
+      if (from === to && moved.has(part)) ops.push({ op: "outer", part, to, from, ...place(part) });
       if (from === to) continue;
       ops.push({
         op: "outer",
