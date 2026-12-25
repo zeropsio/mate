@@ -205,7 +205,7 @@ import {
 } from "./JumpBox.logic";
 import { movedAnnouncement, useProjectReorder } from "./SidebarProjectReorder";
 import { groupFlowInputOf, groupMemberFactsOf } from "./projects/projectsView.logic";
-import { NO_CONTAINER_LINE } from "@t3tools/client-runtime/zerops/candidates";
+import { mateKeyRefusedLine, NO_CONTAINER_LINE } from "@t3tools/client-runtime/zerops/candidates";
 import { NOT_IN_HQ_LINE } from "./ZeropsProjectRow.logic";
 import { SeenRow } from "./SeenRow";
 import { sidebarMenuShown } from "./SidebarStage";
@@ -3312,6 +3312,15 @@ function MateLastLine({
           data-zerops-surface="sidebar-mate-no-container"
         >
           {NO_CONTAINER_LINE}
+        </span>
+      );
+    case "zerops-key-refused":
+      return (
+        <span
+          className="block text-body leading-5.5 truncate text-status-failed-text"
+          data-zerops-surface="sidebar-mate-key-refused"
+        >
+          {mateKeyRefusedLine()}
         </span>
       );
     case "sign-in":

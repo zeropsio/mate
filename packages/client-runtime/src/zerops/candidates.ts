@@ -217,6 +217,13 @@ export function mateHasNoContainer(
 
 /** What every surface says of a Mate with no computer, in one wording. */
 export const NO_CONTAINER_LINE = "This Mate has no computer yet.";
+
+export const CANNOT_CONNECT = "Can't connect";
+export const KEY_REFUSED = "Zerops refused its key";
+
+/** A Mate whose key Zerops refused, as its menu row, its card and its page say it. */
+export const mateKeyRefusedLine = (name?: string): string =>
+  `${name === undefined ? CANNOT_CONNECT : `${name} can't connect`}: ${KEY_REFUSED}.`;
 const SERVICE_PROVISIONING_STATUSES: ReadonlySet<BareServiceWord> = new Set([
   "NEW",
   "CREATING",

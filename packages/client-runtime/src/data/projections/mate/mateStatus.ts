@@ -15,7 +15,12 @@ import type { ZeropsAgentActivity } from "./agentActivity.ts";
 import { admissionRefusalWords } from "../agentAdmission.ts";
 import { projectLimitError } from "../mateLimit.ts";
 import type { AgentAdmissionAttention } from "../../../zerops/agentAdmissionAttention.ts";
-import { NO_CONTAINER_LINE } from "../../../zerops/candidates.ts";
+import {
+  CANNOT_CONNECT,
+  KEY_REFUSED,
+  mateKeyRefusedLine,
+  NO_CONTAINER_LINE,
+} from "../../../zerops/candidates.ts";
 import { mateStartQuestion } from "../../../zerops/mateNextStep.ts";
 import { mateNoAgentSignedIn, type MateSignInStanding } from "../../../zerops/mateSignIn.ts";
 import type { MateStopStanding } from "./index.ts";
@@ -260,6 +265,7 @@ export type MateChip = {
     | "stopped"
     | "not-answering"
     | "no-container"
+    | "zerops-key-refused"
     | "restart-failed"
     | "update-failed"
     | "sign-in"
@@ -412,6 +418,7 @@ function placedStateChip({
   operation,
   noContainer,
   stop,
+  keyRefused,
   updateFailed,
   connection,
   running,
@@ -430,6 +437,8 @@ function placedStateChip({
   /** It has no computer (`mateRow.noContainer`): no presence, stop or sign-in of its own stands. */
   readonly noContainer?: boolean | undefined;
   readonly stop: MateStopStanding | undefined;
+  /** Zerops refused its key (`HqProjectPeople.keyRefused`): it connects again once handed over. */
+  readonly keyRefused?: boolean | undefined;
   /** HQ's state says its last automatic update failed (`mateRow.updateFailed`). */
   readonly updateFailed?: boolean | undefined;
   readonly connection?: MateConnection | undefined;
@@ -495,6 +504,19 @@ function placedStateChip({
         ? { kind: "stopped", needsAttention: true, cannotWork: true }
         : { powerDisabled: true }),
     });
+  }
+  if (keyRefused === true) {
+    return mateNotice(
+      {
+        label: CANNOT_CONNECT,
+        kind: "zerops-key-refused",
+        tone: "danger",
+        needsAttention: true,
+        cannotWork: true,
+        detail: `${KEY_REFUSED}.`,
+      },
+      mateKeyRefusedLine(),
+    );
   }
   if (updateFailed === true) {
     return mateNotice({

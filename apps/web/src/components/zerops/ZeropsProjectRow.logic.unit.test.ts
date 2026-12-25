@@ -699,3 +699,31 @@ it("MN-NOCOMPUTER: A Mate with no computer says so on its menu row and its card 
     "no-container",
   ]);
 });
+
+// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | if (input.keyRefused === true && input.stop === undefined) → if (input.keyRefused === true && input.away === undefined)
+it("MN-ZEROPSKEYREFUSED: A Mate whose key Zerops refused says so on its menu row and its card, over the absence it causes, and nothing of it while stopped; breaks: the row says Needs sign-in or Restarting while its page says Zerops refused its key", () => {
+  const line = (left: Partial<Parameters<typeof mateLineOf>[0]>) =>
+    mateLineOf({
+      view: { state: "idle", reply: undefined, slot: { kind: "age" } },
+      askLine: { kind: "ask", text: "Fix the oven" },
+      outsideHq: false,
+      noContainer: false,
+      mine: true,
+      change: undefined,
+      keyRefused: true,
+      ...left,
+    }).kind;
+  expect([line({}), line({ away: "restarting" }), line({ stop: "stopped" })]).toEqual([
+    "zerops-key-refused",
+    "zerops-key-refused",
+    "ask",
+  ]);
+  expect(
+    cardSecondWords({
+      second: { kind: "zerops-key-refused" },
+      reply: undefined,
+      askLine: undefined,
+      pausedUntil: (at) => at,
+    }).text,
+  ).toBe("Can't connect: Zerops refused its key.");
+});

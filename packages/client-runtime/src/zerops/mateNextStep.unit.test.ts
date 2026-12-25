@@ -279,7 +279,7 @@ it("ZV-MERGE-STOPPED: A Merge HQ refused while the change can merge again is sai
   const pressed = "The Merge you pressed did not happen.";
   expect(missedFor("recipe_validation_unavailable")).toEqual({
     pressed,
-    why: "The recipe could not be validated right now. Try again.",
+    why: "Zerops did not answer, so the project's setup files couldn't be checked.",
   });
   expect(missedFor("recipe_validation_invalid")?.why).toBeDefined();
   expect(missedFor("repo_unavailable")?.why).toBeDefined();

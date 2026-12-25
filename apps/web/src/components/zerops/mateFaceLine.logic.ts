@@ -226,6 +226,8 @@ export function mateLineOf(input: {
   readonly away?: MateAwayWord | undefined;
   /** Where its computer stands in a stop and a start (`mateRow.stop`); absent: it runs. */
   readonly stop?: MateStopStanding | undefined;
+  /** Zerops refused its key (`HqProjectPeople.keyRefused`): it connects again once handed over. */
+  readonly keyRefused?: boolean | undefined;
   /** HQ has not heard it for longer than a restart takes. */
   readonly notAnswering?: boolean | undefined;
   readonly outsideHq: boolean;
@@ -280,6 +282,10 @@ export function mateLineOf(input: {
     moveLine?.kind === "restart-failed" ||
     moveLine?.kind === "handover-failed";
   if (moveLine !== undefined && !moveEnded) return moveLine;
+  // Its link stays closed until a hand-over gives it a new key, so that is said, or why the last
+  // hand-over did not.
+  if (input.keyRefused === true && input.stop === undefined)
+    return moveLine?.kind === "handover-failed" ? moveLine : { kind: "zerops-key-refused" };
   // A stop closes its link like a restart does, and HQ reads that as restarting for a minute: where
   // its computer is said to stop, stand or start, that word is the true one.
   if (input.away !== undefined && input.stop === undefined) return MATE_AWAY_LINE[input.away];

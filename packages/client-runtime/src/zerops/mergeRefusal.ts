@@ -38,6 +38,11 @@ const reasonWords: Readonly<Record<string, (changes: string, many: boolean) => s
   held_work_dropped: (changes, many) =>
     `It holds work from ${changes}, which ${many ? "were" : "was"} dropped.`,
   holds_other_work: () => "It holds work from other changes.",
+  // Another repository of the same Merge may have landed, so neither says that nothing was merged.
+  recipe_validation_invalid: () =>
+    "The project's setup files have a mistake. Ask its Mate to correct them.",
+  recipe_validation_unavailable: () =>
+    "Zerops did not answer, so the project's setup files couldn't be checked.",
 };
 
 /** Why GitHub's app gave no token (HQ's protocol, Merge: `cause.access`). */
@@ -61,25 +66,24 @@ const wordsOf = (reason: string): ((changes: string, many: boolean) => string) |
 const own = <T>(table: Readonly<Record<string, T>>, key: string): T | undefined =>
   Object.hasOwn(table, key) ? table[key] : undefined;
 
-function causeWords(cause: NonNullable<HqMergeRefusal["cause"]>): string | undefined {
+function causeWords(
+  reason: string,
+  cause: NonNullable<HqMergeRefusal["cause"]>,
+): string | undefined {
   switch (cause.step) {
     case "remote":
-      return "The repository has no GitHub remote that can be read.";
+      return "The repository's link to GitHub can't be read.";
     case "token":
       return cause.access === undefined
         ? "GitHub gave no token."
         : (own(accessWords, cause.access) ?? `GitHub gave no token (${cause.access}).`);
     case "hq":
-      // HQ's own step stopped it before GitHub was asked: "the history check on the box failed".
-      return cause.message === undefined || cause.message === ""
-        ? "The merge stopped before GitHub was asked."
-        : `It stopped: ${cause.message}.`;
+      // HQ's message names its own step ("the history check on the box failed"), which tells a person nothing.
+      return "Something failed on Mate's side.";
     case "github": {
-      // No status: GitHub gave no usable answer; HQ says what it got ("the pull read got no answer").
+      // Without a status the message is HQ's own ("the pull read got no answer"), not GitHub's.
       if (cause.status === undefined)
-        return cause.message === undefined || cause.message === ""
-          ? "GitHub never answered the merge."
-          : `GitHub: ${cause.message}.`;
+        return reason === "github_refused" ? "It gave no reason that can be read." : undefined;
       const status = `HTTP ${String(cause.status)}`;
       return cause.message === undefined || cause.message === ""
         ? `GitHub answered ${status}.`
@@ -112,7 +116,7 @@ export function mergeRefusalWords(
   if (refusal === undefined || words === undefined) return undefined;
   const numbers = refusal.changes ?? [];
   const changes = listWords(numbers.map((number) => changeReference(number, titleOf)));
-  const cause = refusal.cause === undefined ? undefined : causeWords(refusal.cause);
+  const cause = refusal.cause === undefined ? undefined : causeWords(refusal.reason, refusal.cause);
   return [words(changes === "" ? "another change" : changes, numbers.length > 1), cause]
     .filter(Boolean)
     .join(" ");

@@ -141,6 +141,7 @@ function useSettingsMateState(
     operation: inFlight,
     noContainer,
     stop,
+    keyRefused: personFacts?.keyRefused,
     updateFailed: configuration?.updateFailed === true,
     running: configuration?.up === true,
     connection: configuration?.connection,

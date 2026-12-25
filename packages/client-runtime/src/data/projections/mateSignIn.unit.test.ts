@@ -163,3 +163,32 @@ it("PJ213: A Mate with no HQ owner waits on nobody even when its maker can sign 
   store.close();
   registry.dispose();
 });
+
+// witness: packages/client-runtime/src/data/projections/mate/mateSignIn.ts | if (mate?.keyRefused === true) return UNKNOWN_MATE_SIGN_IN; →
+it("PJ-KEYNOSIGNIN: A Mate whose key Zerops refused does not ask for a sign-in; breaks: the menu and Home say Needs sign-in while its page says Zerops refused its key", () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const orgId = "org";
+  const projectId = "wren";
+  const viewer = ZeropsUserId.make("owner");
+  const kindOf = (refused: { keyRefused?: true }) => {
+    seedHqNavigation(store, orgId, {
+      structure: {
+        apps: [],
+        ungrouped: [{ projectId, name: "Wren", mate: { face: "", madeBy: viewer, ...refused } }],
+      },
+      mates: { [projectId]: mate },
+      person: {
+        entry: "operates",
+        ownerUserId: viewer,
+        mine: true,
+        unseen: null,
+        waitsOnViewer: true,
+      },
+    });
+    return registry.get(store.data.project(mateSignIn, { orgId, projectId, viewer })).kind;
+  };
+  expect([kindOf({}), kindOf({ keyRefused: true })]).toEqual(["needs-sign-in", "unknown"]);
+  store.close();
+  registry.dispose();
+});

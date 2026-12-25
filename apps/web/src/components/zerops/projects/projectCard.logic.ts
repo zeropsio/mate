@@ -43,7 +43,7 @@ import type {
   MateRowSecond,
   MateRowView,
 } from "../SidebarMateRow.logic";
-import { NO_CONTAINER_LINE } from "@t3tools/client-runtime/zerops/candidates";
+import { mateKeyRefusedLine, NO_CONTAINER_LINE } from "@t3tools/client-runtime/zerops/candidates";
 import { WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { placeStateWord } from "../SidebarProductionChip.logic";
 import { NOT_IN_HQ_LINE } from "../ZeropsProjectRow.logic";
@@ -473,6 +473,8 @@ export function cardSecondWords(input: {
       return muted(NOT_IN_HQ_LINE);
     case "no-container":
       return muted(NO_CONTAINER_LINE);
+    case "zerops-key-refused":
+      return { text: mateKeyRefusedLine(), tone: "failed" };
     case "sign-in":
       // A sign-in the viewer owes stands in the card's Needs you with its press: the Mate's line
       // says its own last words, never the ask again.

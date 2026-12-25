@@ -175,6 +175,7 @@ const FIX_VERBS: Readonly<Record<NonNullable<MateChip["kind"]>, MateFix["verb"] 
   "key-refused": "replaceKey",
   "not-answering": "restart",
   "no-container": "setUp",
+  "zerops-key-refused": undefined,
   "restart-failed": "restart",
   "update-failed": "restart",
   "work-stopped": "restart",

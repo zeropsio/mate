@@ -516,8 +516,10 @@ const CHANGE_ACT_WORDS: Readonly<Record<string, string>> = {
   github_checks_required: "GitHub's required checks have not passed.",
   github_check_failed: "GitHub's checks failed.",
   github_review_required: "GitHub needs an approving review.",
-  recipe_validation_invalid: "The recipe did not pass its validation.",
-  recipe_validation_unavailable: "The recipe could not be validated right now. Try again.",
+  recipe_validation_invalid:
+    "The project's setup files have a mistake, so nothing was merged. Ask its Mate to correct them.",
+  recipe_validation_unavailable:
+    "Zerops did not answer, so the project's setup files couldn't be checked and nothing was merged. Try again.",
   too_large: "It is too large for Mate to take.",
   not_author_or_merger: "Only its author or a person who merges can do this.",
   automatic_merge_not_waiting: "It is no longer waiting to merge automatically.",

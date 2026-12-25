@@ -7,6 +7,7 @@
  * Pure (rule R1).
  */
 import { peopleOfMembers, type HqProjectPeople } from "@t3tools/client-runtime/data";
+import { mateKeyRefusedLine } from "@t3tools/client-runtime/zerops/candidates";
 import { zeropsRoleWords, type ZeropsOrganizationMember } from "@t3tools/client-runtime/zerops";
 import { mateMemberName } from "@t3tools/client-runtime/zerops/mateAccess";
 import { projectReach, ZEROPS_ACTIVE_MEMBER_STATUS } from "@t3tools/shared/zeropsRoles";
@@ -95,9 +96,8 @@ export function mateKeyRefused(
   handOver: boolean,
 ): { readonly headline: string; readonly sentence: string; readonly handOver: boolean } | null {
   if (people?.keyRefused !== true) return null;
-  const mate = name.length > 0 ? name : "This Mate";
   return {
-    headline: `${mate} can't connect: Zerops refused its key.`,
+    headline: mateKeyRefusedLine(name.length > 0 ? name : "This Mate"),
     sentence: handOver
       ? "Hand it over to give it a new key. Whoever you pick becomes its owner."
       : "It connects again once an owner or admin of the organization, or its owner, hands it over.",

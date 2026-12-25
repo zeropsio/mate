@@ -141,6 +141,7 @@ it("PJ375: A Mate's card offers the fix its state names: Start for a stopped Mat
     [{ operation: { kind: "move-stopped", text: "The move stopped" } }, undefined],
     [{ operation: { kind: "deletion-failed", text: "Delete failed" } }, undefined],
     [{ paused: true }, undefined],
+    [{ keyRefused: true, updateFailed: true }, undefined],
     [{ stop: "starting" }, undefined],
     [{}, undefined],
   ];

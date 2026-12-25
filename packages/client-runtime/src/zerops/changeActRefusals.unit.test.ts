@@ -241,17 +241,17 @@ it("ZV-ACT-HELDWORKDROPPED: A change press HQ refuses with conflict (held_work_d
   );
 });
 
-// witness: packages/client-runtime/src/zerops/hq/refusals.ts | recipe_validation_invalid: "The recipe did not pass its validation.", → recipe_validation_invalid_unsaid: "The recipe did not pass its validation.",
+// witness: packages/client-runtime/src/zerops/hq/refusals.ts | recipe_validation_invalid: → recipe_validation_invalid_unsaid:
 it("ZV-ACT-RECIPEVALIDATIONINVALID: A change press HQ refuses with conflict (recipe_validation_invalid) is said in its words; breaks: the card says HQ refused the request with HQ's bare code recipe_validation_invalid", () => {
   expect(said("conflict", "recipe_validation_invalid")).toBe(
-    "The recipe did not pass its validation.",
+    "The project's setup files have a mistake, so nothing was merged. Ask its Mate to correct them.",
   );
 });
 
-// witness: packages/client-runtime/src/zerops/hq/refusals.ts | recipe_validation_unavailable: "The recipe could not be validated right now. Try again.", → recipe_validation_unavailable_unsaid: "The recipe could not be validated right now. Try again.",
+// witness: packages/client-runtime/src/zerops/hq/refusals.ts | recipe_validation_unavailable: → recipe_validation_unavailable_unsaid:
 it("ZV-ACT-RECIPEVALIDATIONUNAVAILABLE: A change press HQ refuses with conflict (recipe_validation_unavailable) is said in its words; breaks: the card says HQ refused the request with HQ's bare code recipe_validation_unavailable", () => {
   expect(said("conflict", "recipe_validation_unavailable")).toBe(
-    "The recipe could not be validated right now. Try again.",
+    "Zerops did not answer, so the project's setup files couldn't be checked and nothing was merged. Try again.",
   );
 });
 

@@ -3,6 +3,7 @@ import { TurnId } from "@t3tools/contracts";
 
 import { UNKNOWN_MATE_SIGN_IN } from "../../zerops/mateSignIn.ts";
 import { NO_CONTAINER_LINE } from "../../zerops/candidates.ts";
+import { mateKeyRefusedLine } from "../../zerops/candidates.ts";
 import { mateStateChip, mateStoppedLine } from "./mate/mateStatus.ts";
 
 const auto = {
@@ -73,6 +74,17 @@ it("PJ-SETTINGUP: A Mate whose computer Set up Mate is making says Coming up on 
     operation: { kind: "setting-up", text: "Starting Gone's computer…" },
   });
   expect([chip.label, chip.row?.text]).toEqual(["Coming up…", "Starting Gone's computer…"]);
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | if (keyRefused === true) { → if (keyRefused === true && updateFailed === undefined) {
+it("PJ-KEYREFUSED: A Mate whose key Zerops refused says Can't connect and that Zerops refused its key on its menu row and its page; breaks: it says Needs sign-in or Update failed where only a new key helps", () => {
+  const chip = mateStateChip({ ...auto, keyRefused: true, updateFailed: true });
+  expect([chip.label, chip.kind, chip.row?.text, chip.needsAttention]).toEqual([
+    "Can't connect",
+    "zerops-key-refused",
+    mateKeyRefusedLine(),
+    true,
+  ]);
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | if (noContainer === true) { → if (noContainer === true && connection === undefined && stop === undefined) {
