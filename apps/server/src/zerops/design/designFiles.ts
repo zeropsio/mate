@@ -182,7 +182,8 @@ export const freeCopyName = (file: string, taken: (file: string) => boolean): st
 /**
  * Where a page loads a file of its design from: under the folder's signed address, with its
  * revision, so a file written anew under its name is another address and every viewer asks for it
- * again, past whatever a browser kept of the one before. The route reads the path alone.
+ * again, past whatever a browser kept of the one before. The route reads the path alone. Each
+ * segment of the name is encoded, the slashes kept (`assets/hero%20image.png`).
  */
 export const fileAddress = (prefix: string, file: string, revision: string): string =>
   `${prefix}${file.split("/").map(encodeURIComponent).join("/")}?v=${encodeURIComponent(revision)}`;

@@ -302,7 +302,7 @@ const failure = (failure: DesignError["failure"], message: string) =>
 
 const isNotFound = (error: PlatformError.PlatformError) => error.reason._tag === "NotFound";
 
-/** `assets/hero image.png` → `assets/hero%20image.png`: each segment encoded, the slashes kept. */
+/** A design's pictures and fonts as a canvas loads them, each at its revision's address. */
 const assetsOf = (state: DesignState, prefix: string): ReadonlyArray<DesignAsset> =>
   [...state.assets].map(([file, revision]) => ({
     file,
