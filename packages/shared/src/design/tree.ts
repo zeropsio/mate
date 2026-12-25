@@ -31,7 +31,7 @@ export const standsWide = (node: ScreenNode): boolean =>
 export const DEFAULT_SCREEN_WIDTH = 1440;
 
 /** Elements that draw nothing on the page: they are the file's, never a node of its tree. */
-const UNDRAWN = new Set([
+export const UNDRAWN = new Set([
   "script",
   "style",
   "link",

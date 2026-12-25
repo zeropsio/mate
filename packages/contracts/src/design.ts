@@ -282,8 +282,15 @@ export const DesignOp = Schema.Union([
     part: Schema.String,
     to: Schema.NullOr(Schema.String),
     from: Schema.NullOr(Schema.String),
-    /** A part put in: the part right before it on its side of the root, null where it is first. */
+    /**
+     * A part put in: the part right before it on its side of the root, null where it is first.
+     * One inside the root (`in:…`: a style, script or comment among what the page draws): the id
+     * of the element right before it in its `parent`, null where it is first there.
+     */
     after: Schema.optionalKey(Schema.NullOr(Schema.String)),
+    parent: Schema.optionalKey(Schema.String),
+    /** One inside the root: where among its holder's words, as a place says it. */
+    among: Schema.optionalKey(DesignAmong),
   }),
   Schema.Struct({
     op: Schema.Literal("token"),

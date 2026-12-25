@@ -2006,7 +2006,7 @@ it("DSG-OPS-BODYATTRS: The body's own classes and attributes are said as any ele
   expect(text).toMatch(/<body class="[^"]*font-serif/u);
 });
 
-// witness: packages/shared/src/design/tree.ts |   if (!beside) return null; →   if (beside) return null;
+// witness: packages/shared/src/design/tree.ts |   if (/<(?:html|head|body)[\s>]/iu.test(bare) || !/<template[\s>]/iu.test(bare)) return null; →   if (!/^<template[\s>]/iu.test(bare) || !/<\/template\s*>$/iu.test(bare)) return null;
 it("DSG-OPS-COMPONENTBESIDE: A component's file with its own style or a comment beside its template stays a component, and what an agent writes there is said: a prop added, a style put before it; breaks: the fold deletes the button and writes a page's viewport into the component", () => {
   const part = `<template label="Buy" tone="a | b">\n  <button class="px-4">{label}</button>\n</template>\n`;
   const ids = idsOf(part, "p0");
@@ -2018,5 +2018,26 @@ it("DSG-OPS-COMPONENTBESIDE: A component's file with its own style or a comment 
     const ops = fileOps("parts/button.html", { text: part, ids }, after, { seat: "eva", clock: 3 });
     expect(ops.unsaid).toBeUndefined();
     expect(meaningOf(applyOps("parts/button.html", part, ids, ops).text)).toBe(meaningOf(after));
+  }
+});
+
+// witness: packages/shared/src/design/ops.ts |     if (holder !== undefined) walk(holder, tree.body); →     void walk;
+it("DSG-OPS-INNER: A style, script or comment an agent puts among what the page draws, changes or takes away is said with its holder, its neighbour and its place among the words, and every Mate writes it there; breaks: an agent's script in the body is put back without a word", () => {
+  const page = (inside: string) =>
+    `<!doctype html>\n<html>\n<head>\n<title>Home</title>\n</head>\n<body>\n  ${inside}\n</body>\n</html>\n`;
+  const before = page(
+    `<style>.a{color:red}</style>\n  <h1>Hi</h1>\n  <p>Words <b>bold</b> here</p>`,
+  );
+  const ids = idsOf(before, "p0");
+  for (const after of [
+    page(`<style>.a{color:blue}</style>\n  <h1>Hi</h1>\n  <p>Words <b>bold</b> here</p>`),
+    page(`<h1>Hi</h1>\n  <p>Words <b>bold</b> here</p>`),
+    page(
+      `<style>.a{color:red}</style>\n  <h1>Hi</h1>\n  <script>let a = 1</script>\n  <p>Words <b>bold</b> <!-- note --> here</p>`,
+    ),
+  ]) {
+    const ops = fileOps(FILE, { text: before, ids }, after, { seat: "eva", clock: 3 });
+    expect(ops.unsaid).toBeUndefined();
+    expect(meaningOf(applyOps(FILE, before, ids, ops).text)).toBe(meaningOf(after));
   }
 });

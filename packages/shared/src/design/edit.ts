@@ -1443,7 +1443,11 @@ export function runsOf(text: string, tree: ScreenTree, node: NodeId): ReadonlyAr
   if (!found) return [];
   const runs: WordRun[] = [];
   const words = (from: number, to: number) => {
-    const plain = decoded(blanksAsOne(text.slice(from, to)));
+    // A comment, style or script among the words is none of them (it is a part of its own).
+    const raw = text
+      .slice(from, to)
+      .replace(/<!--[\s\S]*?-->|<(script|style)\b[\s\S]*?<\/\1\s*>/giu, "");
+    const plain = decoded(blanksAsOne(raw));
     if (plain !== "") runs.push(plain);
   };
   let at = found.startTag[1];

@@ -23,7 +23,14 @@ import { parse, type DefaultTreeAdapterTypes } from "parse5";
 import type { NodeId, ScreenTree, TextRange, WordRun } from "./model.ts";
 import { dedent } from "./parts.ts";
 import { readTokens, setToken } from "./tokens.ts";
-import { followNodes, readScreen, readScreenSource, VOID_ELEMENTS, writesWords } from "./tree.ts";
+import {
+  followNodes,
+  readScreen,
+  readScreenSource,
+  UNDRAWN,
+  VOID_ELEMENTS,
+  writesWords,
+} from "./tree.ts";
 
 /**
  * `s:<seat>:<clock>:<n>`: the n-th thing a step made, in the order its ops make things.
@@ -997,12 +1004,29 @@ function writeOuter(
   doc: Doc,
   part: string,
   value: string | null,
+  /** What it replaces: the op's `from` (its `to` when taken back); null: it is put in. */
+  prior_: string | null,
   after: string | null | undefined,
+  /** Every text the ops on this part wrote or found: a part named by its text is any of them. */
+  texts: ReadonlyArray<string> = [],
 ): boolean {
   const tail = `${doc.root.open}${doc.root.close}${doc.after}`;
   const text = `${doc.before}${tail}`;
   const { parts, headStart, headEnd } = outerParts(text);
-  const found = parts.find((one) => one.part === part);
+  // A part named by its text goes by the text it replaces (its name moves with its text).
+  const named = (want: string) => parts.find((one) => one.part === want);
+  const kind = part.slice(0, part.lastIndexOf(":"));
+  const found =
+    named(part) ??
+    (/:[0-9a-f]{8}(?:#\d+)?$/u.test(part)
+      ? parts.find(
+          (one) =>
+            one.part.startsWith(`${kind}:`) &&
+            [prior_, ...texts].includes(text.slice(one.from, one.to)),
+        )
+      : undefined);
+  // What it changed is no longer there (changed again since, or the page holds it already).
+  if (found === undefined && prior_ !== null) return true;
   // A new part goes right after the part it was put in after, on a line of its own where that
   // one stands on its own; first: at the head's start (a component's file: at its start).
   if (found === undefined && value !== null && after !== undefined) {
@@ -1088,6 +1112,165 @@ function writeOuter(
     doc.before = text.slice(0, text.length - tail.length);
     return true;
   }
+}
+
+/** A style, script or comment among what a page draws: its name, text, holder and neighbour. */
+interface InnerPart {
+  readonly part: string;
+  readonly text: string;
+  readonly parent: NodeId;
+  /** The drawn element right before it in its holder; null: none. */
+  readonly after: NodeId | null;
+  /** Where among its holder's words, where those hold any. */
+  readonly among?: DesignAmong;
+}
+const INNERS = new Map<string, ReadonlyArray<InnerPart>>();
+/**
+ * What stands among what a page draws but draws nothing (a style, a script, a comment), named
+ * `in:<kind>:<text's name>` (a script with a source by it), each with the drawn element holding it
+ * and the one right before it there.
+ */
+function innerParts(text: string, tree: ScreenTree): ReadonlyArray<InnerPart> {
+  return recent(INNERS, text, () => {
+    const byStart = new Map<number, NodeId>();
+    for (const node of tree.nodes.values()) byStart.set(node.range[0], node.id);
+    const root = tree.nodes.get(tree.body)!;
+    const document = parse(text, { sourceCodeLocationInfo: true });
+    const out: Array<InnerPart> = [];
+    const counts = new Map<string, number>();
+    const find = (
+      nodes: ReadonlyArray<DefaultTreeAdapterTypes.ChildNode>,
+    ): DefaultTreeAdapterTypes.Element | undefined => {
+      for (const node of nodes) {
+        if (!("tagName" in node)) continue;
+        if (node.sourceCodeLocation?.startOffset === root.range[0]) return node;
+        const inner = find(node.childNodes);
+        if (inner !== undefined) return inner;
+      }
+      return undefined;
+    };
+    const holder = find(document.childNodes);
+    const walk = (el: DefaultTreeAdapterTypes.Element, id: NodeId) => {
+      let prior: NodeId | null = null;
+      const kids =
+        el.tagName === "template"
+          ? (el as DefaultTreeAdapterTypes.Template).content.childNodes
+          : el.childNodes;
+      for (const node of kids) {
+        const where = node.sourceCodeLocation;
+        if (!where) continue;
+        const undrawn =
+          node.nodeName === "#comment" ||
+          ("tagName" in node && UNDRAWN.has(node.tagName) && node.tagName !== "template");
+        if (undrawn) {
+          const piece = text.slice(where.startOffset, where.endOffset);
+          const src =
+            "tagName" in node ? node.attrs.find((a) => a.name === "src")?.value : undefined;
+          const kind =
+            node.nodeName === "#comment"
+              ? "comment"
+              : (node as DefaultTreeAdapterTypes.Element).tagName;
+          const name = `in:${kind}:${src ?? nameOfText(piece)}`;
+          const n = counts.get(name) ?? 0;
+          counts.set(name, n + 1);
+          // Where among the words of its gap: the drawn neighbours' ends bound the gap.
+          const holderNode = tree.nodes.get(id)!;
+          const gapFrom = prior === null ? holderNode.startTag[1] : tree.nodes.get(prior)!.range[1];
+          const nextDrawn = kids
+            .slice(kids.indexOf(node) + 1)
+            .find(
+              (one) => "tagName" in one && byStart.has(one.sourceCodeLocation?.startOffset ?? -1),
+            );
+          const gapTo =
+            nextDrawn?.sourceCodeLocation?.startOffset ??
+            holderNode.endTag?.[0] ??
+            holderNode.range[1];
+          const strip = (raw: string) =>
+            raw.replace(/<!--[\s\S]*?-->|<(script|style)\b[\s\S]*?<\/\1\s*>/giu, "");
+          const before = strip(text.slice(gapFrom, where.startOffset));
+          const beyond = strip(text.slice(where.endOffset, gapTo));
+          out.push({
+            part: n === 0 ? name : `${name}#${String(n)}`,
+            text: piece,
+            parent: id,
+            after: prior,
+            ...(/\S/u.test(before + beyond)
+              ? {
+                  among: {
+                    chars: before.replace(/\s/gu, "").length,
+                    spaceBefore: /\s$/u.test(before),
+                    spaceAfter: /^\s/u.test(beyond),
+                  },
+                }
+              : {}),
+          });
+          continue;
+        }
+        if (!("tagName" in node)) continue;
+        const child = byStart.get(where.startOffset);
+        if (child === undefined) continue;
+        walk(node, child);
+        prior = child;
+      }
+    };
+    if (holder !== undefined) walk(holder, tree.body);
+    return out;
+  });
+}
+
+/**
+ * A style, script or comment among what the page draws written (SAVES-OPS §2 `outer`, `in:…`):
+ * found by the texts its ops wrote and taken out, then put in where it now stands, right after
+ * the element `after` in `parent` (first there where null). False where its holder is gone.
+ */
+function writeInner(
+  doc: Doc,
+  value: string | null,
+  prior: string | null,
+  parent: Id,
+  after: Id | null,
+  texts: ReadonlyArray<string>,
+  among?: DesignAmong,
+): boolean {
+  const holder = parent === "body" ? doc.root : elOf(doc, parent);
+  if (holder === undefined) return false;
+  const known = [prior, ...texts].filter((one): one is string => one !== null);
+  // Take out where it stands: in its holder, or anywhere the fold has made an object.
+  const takeOut = (el: El): boolean => {
+    for (const [at, kid] of el.kids.entries()) {
+      if (typeof kid !== "string") continue;
+      const hit = known.find((one) => kid.includes(one));
+      if (hit === undefined) continue;
+      const from = kid.indexOf(hit);
+      const line = kid.lastIndexOf("\n", from - 1);
+      const end = kid.indexOf("\n", from + hit.length);
+      const own =
+        line >= 0 &&
+        /^[ \t]*$/u.test(kid.slice(line + 1, from)) &&
+        (end < 0 || /^[ \t]*$/u.test(kid.slice(from + hit.length, end)));
+      el.kids[at] = own
+        ? kid.slice(0, line) + kid.slice(end < 0 ? kid.length : end)
+        : kid.slice(0, from) + kid.slice(from + hit.length);
+      return true;
+    }
+    return false;
+  };
+  const stood =
+    takeOut(holder) || [...doc.byId.values()].some((el) => el !== holder && takeOut(el));
+  if (value === null) return true;
+  if (!stood && prior !== null && known.length > 0 && prior !== value) return true;
+  const kids = elementsIn(holder);
+  const next = after === null ? 0 : kids.findIndex((kid) => idOfKid(doc, kid) === after) + 1;
+  const gapAt = 2 * (next <= 0 && after !== null ? kids.length : next);
+  const gap = holder.kids[gapAt] as string;
+  if (among !== undefined) {
+    const [left, right] = amongWords(gap, among);
+    holder.kids[gapAt] = `${left}${value}${right}`;
+    return true;
+  }
+  const lead = /^[ \t]*\n[ \t]*/u.exec(gap)?.[0];
+  holder.kids[gapAt] = lead === undefined ? `${value}${gap}` : `${lead}${value}${gap}`;
+  return true;
 }
 
 /** A page's title and size written in its head, as the canvas's `head` edit does. */
@@ -1972,8 +2155,29 @@ function foldPage(
     if (op.op === "head") {
       const field = key.slice(5) as keyof typeof op.to;
       done = writeHead(doc, { [field]: (back ? op.from : op.to)[field] });
+    } else if (op.op === "outer" && op.part.startsWith("in:")) {
+      done = writeInner(
+        doc,
+        back ? op.from : op.to,
+        back ? op.to : op.from,
+        op.parent ?? "body",
+        op.after ?? null,
+        all.flatMap(({ op: each }) =>
+          each.op === "outer" ? [each.from, each.to].filter((one) => one !== null) : [],
+        ),
+        op.among,
+      );
     } else if (op.op === "outer") {
-      done = writeOuter(doc, op.part, back ? op.from : op.to, op.after);
+      done = writeOuter(
+        doc,
+        op.part,
+        back ? op.from : op.to,
+        back ? op.to : op.from,
+        op.after,
+        all.flatMap(({ op: each }) =>
+          each.op === "outer" ? [each.from, each.to].filter((one) => one !== null) : [],
+        ),
+      );
     } else if ("id" in op) {
       const el = elOf(doc, op.id);
       if (el === undefined) continue;
@@ -2865,7 +3069,24 @@ export function diffOps(
         );
       return prior ?? null;
     };
+    // A part named by its text and changed is the same part changed, not one out and one in:
+    // those of one kind no longer found as they were pair up in their order.
+    const nameless = (part: string) => /:[0-9a-f]{8}(?:#\d+)?$/u.test(part);
+    const kindOf = (part: string) => part.replace(/:[0-9a-f]{8}(?:#\d+)?$/u, "");
+    const gone = [...a.keys()].filter((part) => nameless(part) && !b.has(part));
+    const come = [...b.keys()].filter((part) => nameless(part) && !a.has(part));
+    const paired = new Map<string, string>();
+    for (const part of gone) {
+      const other = come.find(
+        (one) => kindOf(one) === kindOf(part) && ![...paired.values()].includes(one),
+      );
+      if (other !== undefined) paired.set(part, other);
+    }
+    const taken = new Set(paired.values());
+    for (const [part, now] of paired)
+      ops.push({ op: "outer", part, to: b.get(now)!, from: a.get(part)! });
     for (const part of new Set([...a.keys(), ...b.keys()])) {
+      if (paired.has(part) || taken.has(part)) continue;
       const [from, to] = [a.get(part) ?? null, b.get(part) ?? null];
       if (from === to) continue;
       ops.push({
@@ -3048,6 +3269,57 @@ export function diffOps(
     // Its words, also where they took the place of what it held (deleted by their own ops).
     if (!lines.has(node) && b.children.length === 0 && a.text !== b.text && b.text !== null)
       ops.push({ op: "text", id, to: b.text, from: a.text ?? "" });
+  }
+  // (After the puts, so a new neighbour has its id.)
+  // Styles, scripts and comments among what the page draws: by name, each with its holder and
+  // the element before it; one of the same kind changed in its holder is the same one changed.
+  {
+    const name = (node: NodeId | null, ids: (node: NodeId) => Id | undefined) =>
+      node === null ? null : (ids(node) ?? null);
+    const a = innerParts(page.text, was).map((one) => ({
+      ...one,
+      holder: one.parent === was.body ? "body" : idOf(one.parent),
+      prior: name(one.after, (node) => (node === was.body ? "body" : idOf(node))),
+    }));
+    const b = innerParts(after, now).map((one) => ({
+      ...one,
+      holder: nowIds.get(one.parent) ?? "body",
+      prior: name(one.after, (node) => nowIds.get(node)),
+    }));
+    const kindOf = (part: string) => part.slice(0, part.lastIndexOf(":"));
+    const left = [...b];
+    for (const one of a) {
+      const same =
+        left.find((other) => other.part === one.part && other.holder === one.holder) ??
+        left.find(
+          (other) =>
+            kindOf(other.part) === kindOf(one.part) &&
+            other.holder === one.holder &&
+            !a.some((x) => x.part === other.part && x.holder === other.holder),
+        );
+      if (same !== undefined) left.splice(left.indexOf(same), 1);
+      if (same !== undefined && same.text === one.text && same.prior === one.prior) continue;
+      const at = same ?? one;
+      ops.push({
+        op: "outer",
+        part: one.part,
+        to: same?.text ?? null,
+        from: one.text,
+        parent: at.holder,
+        after: at.prior,
+        ...(at.among === undefined ? {} : { among: at.among }),
+      });
+    }
+    for (const one of left)
+      ops.push({
+        op: "outer",
+        part: one.part,
+        to: one.text,
+        from: null,
+        parent: one.holder,
+        after: one.prior,
+        ...(one.among === undefined ? {} : { among: one.among }),
+      });
   }
   return [...ops, ...deletes];
 }
