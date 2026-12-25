@@ -28,6 +28,7 @@ import { Button } from "../../ui/button";
 import { MirrorAskCard } from "./MirrorAskCard";
 import { useMirrorAnswer, useTellMirror } from "./mirrorAnswers";
 import {
+  MIRROR_ASK_HELD,
   mirrorAskFromKey,
   mirrorAskKey,
   mirrorAskState,
@@ -131,7 +132,12 @@ function MirrorAsk({
         refusal,
         remote,
         diverged: mirrorDiverged(ask.repo, repos),
-        refused: offer.kind === "refused" ? (hqOfferWords(offer) ?? null) : null,
+        refused:
+          offer.kind === "refused"
+            ? offer.reason === "not_structure_writer"
+              ? MIRROR_ASK_HELD
+              : (hqOfferWords(offer) ?? null)
+            : null,
         mateName,
         by: ask.answeredBy === null ? null : (nameOf(ask.answeredBy) ?? null),
         at: ask.answeredAt === null ? null : answeredAt(ask.answeredAt),

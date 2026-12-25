@@ -122,16 +122,21 @@ it("CDS-REPOASK: A question about a repository's GitHub names the repository to 
   });
   expect(waitingAct(origin)).toEqual({ press: "go" });
   expect(needsYouRow(asked("mirror", "shop")).title).toBe("Juno asks to connect shop to GitHub");
-  const held = waitingRowOf(
-    {
-      kind: "mate",
-      projectId: "juno",
-      sourceKey: "side",
-      question: "input",
-      turnId: null,
-      held: "acme/shop",
-    },
-    named,
+  const heldOn = (on: "origin" | "mirror", name: string) =>
+    waitingRowOf(
+      {
+        kind: "mate",
+        projectId: "juno",
+        sourceKey: "side",
+        question: "input",
+        turnId: null,
+        held: { on, name },
+      },
+      named,
+    );
+  const held = heldOn("origin", "acme/shop");
+  expect(needsYouRow(heldOn("mirror", "shop")).title).toBe(
+    "Juno waits for an Owner or Admin to connect shop to GitHub",
   );
   expect(needsYouRow(held)).toMatchObject({
     title: "Juno waits for an Owner or Admin to bring in acme/shop",

@@ -52,7 +52,7 @@ import {
   GithubConnectReading,
 } from "~/components/zerops/github/GithubConnectPicker";
 import { MirrorAskCard } from "~/components/zerops/mirror/MirrorAskCard";
-import { mirrorAskState } from "~/components/zerops/mirror/mirrorAsk.logic";
+import { MIRROR_ASK_HELD, mirrorAskState } from "~/components/zerops/mirror/mirrorAsk.logic";
 import { OriginAskCard } from "~/components/zerops/origin/OriginAskCard";
 import { OriginGithubSheet } from "~/components/zerops/origin/OriginGithubSheet";
 import { Dialog, DialogPopup } from "~/components/ui/dialog";
@@ -1538,10 +1538,7 @@ function Mirror() {
           pending: state === "working" ? "declined" : null,
           refusal: state === "failed" ? "The Mate did not take the answer." : null,
           remote: state === "done" ? MIRROR.remote : null,
-          refused:
-            state === "othersToAnswer"
-              ? "Only an Owner or Admin can connect a repository to GitHub here."
-              : null,
+          refused: state === "othersToAnswer" ? MIRROR_ASK_HELD : null,
           mateName: MATE,
           by: answered ? "Ada" : null,
           at: answered ? "12:20" : null,

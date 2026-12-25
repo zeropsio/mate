@@ -144,6 +144,10 @@ export function mirrorDiverged(
   return (entry?.remote?.divergedSince ?? entry?.mirror?.divergedSince ?? null) !== null;
 }
 
+/** Whom the ask waits for, to a person who may not connect it (HQ's `mirror-held`). */
+export const MIRROR_ASK_HELD =
+  "Only an Owner or Admin can connect it. It waits for one, who finds it in Needs you and answers here.";
+
 /** The card's title: the verb and its subject. */
 export const mirrorAskTitle = (repo: string): string => `Connect ${repo} to GitHub`;
 

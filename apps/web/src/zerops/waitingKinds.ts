@@ -47,8 +47,8 @@ function mateWorkWords({ name, reviewCounts }: WaitingMate): {
 }
 
 /** A question its own person may not answer: "Orla waits for an Owner or Admin to bring in acme/shop". */
-const heldWords = (name: string, repository: string): string =>
-  `${name} waits for an Owner or Admin to bring in ${repository}`;
+const heldWords = (name: string, held: NonNullable<WaitingMate["held"]>): string =>
+  `${name} waits for an Owner or Admin to ${held.on === "origin" ? `bring in ${held.name}` : `connect ${held.name} to GitHub`}`;
 
 /** What a Mate asks an Owner or Admin about a repository's GitHub. */
 function repoAskWords({ name, repo }: WaitingMate): string {

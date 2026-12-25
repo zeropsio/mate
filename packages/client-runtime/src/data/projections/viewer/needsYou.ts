@@ -127,8 +127,8 @@ export type NeedsYouItem = { readonly sourceKey: string } & (
       readonly projectId: string;
       readonly question: MateAttentionQuestion["kind"];
       readonly turnId: MateAttentionQuestion["turnId"];
-      /** The repository it asks about, where only an Owner or Admin answers and the viewer is neither. */
-      readonly held?: string;
+      /** What it asks about a repository, where only an Owner or Admin answers and the viewer is neither. */
+      readonly held?: { readonly on: "origin" | "mirror"; readonly name: string };
     }
   | {
       /**
@@ -315,14 +315,17 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
         if (current?.live === true && current.attention !== null) {
           // The aggregate waiting count can include questions past the published keys.
           for (const question of current.attention.questions) {
-            const held = question.id === undefined ? undefined : asks[`origin-held:${question.id}`];
+            const origin = asks[`origin-held:${question.id}`];
+            const held = origin ?? asks[`mirror-held:${question.id}`];
             items.push({
               kind: "mate",
               projectId,
               sourceKey: question.threadId,
               question: question.kind,
               turnId: question.turnId,
-              ...(held === undefined ? {} : { held: held.title }),
+              ...(held === undefined
+                ? {}
+                : { held: { on: origin === undefined ? "mirror" : "origin", name: held.title } }),
             });
           }
         }
@@ -336,7 +339,7 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
       const asked = new Set<string>();
       for (const [key, ask] of stopped[projectId] === true ? [] : Object.entries(asks)) {
         // Said on the question itself, above.
-        if (ask.kind === "origin-held") continue;
+        if (ask.kind === "origin-held" || ask.kind === "mirror-held") continue;
         // One card asks once for every repository it brings in from one address.
         const card = JSON.stringify([ask.kind, ask.conversation, ask.title]);
         if (ask.kind === "origin" && asked.has(card)) continue;

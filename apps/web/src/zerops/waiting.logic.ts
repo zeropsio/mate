@@ -136,8 +136,8 @@ export interface WaitingMate {
   readonly send?: { readonly proposalId: string; readonly to: string } | undefined;
   /** The question about a repository's GitHub a `repo` wait is about: its origin, or to connect it. */
   readonly repo?: { readonly on: "origin" | "mirror"; readonly name: string } | undefined;
-  /** The repository its question is about, where the viewer may not answer it: an Owner or Admin does. */
-  readonly held?: string | undefined;
+  /** What its question asks of a repository, where the viewer may not answer it: an Owner or Admin does. */
+  readonly held?: WaitingMate["repo"];
   /** The Board's task a `replied` wait is about, which its Mark done marks. */
   readonly boardTask?: { readonly appId: string; readonly taskId: string } | undefined;
 }
