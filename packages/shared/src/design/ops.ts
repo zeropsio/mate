@@ -2731,6 +2731,57 @@ export function pageNow(
 export type OpHolds = ReadonlyMap<string, ReadonlyMap<string, number>>;
 
 /** The ids an op needs standing: its element, and where it puts a piece. */
+/** Every id an op names: what it changes, where it puts it and what it takes along. */
+const namedBy = (op: Op): ReadonlyArray<Id> => [
+  ...("id" in op ? [op.id] : []),
+  ...("parent" in op && typeof op.parent === "string" ? [op.parent] : []),
+  ...("after" in op && typeof op.after === "string" ? [op.after] : []),
+  ...("ids" in op && op.ids !== undefined ? op.ids : []),
+  ...(op.op === "move" ? [op.from.parent, ...(op.from.after === null ? [] : [op.from.after])] : []),
+];
+const VALUES = new Set(["style", "class", "attr"]);
+
+/**
+ * The saved steps a fold of `fresh` reads: every one but the looks, classes and attributes of
+ * elements no fresh step names and no undo took a saved step back on. The project holds those as
+ * the saved steps left them, so writing them again changes no byte. A saved step a fresh undo
+ * names, and what it names in turn, stays whole, with every look on what it names.
+ */
+export function knownFor(
+  known: ReadonlyArray<OpStep>,
+  fresh: ReadonlyArray<OpStep>,
+): ReadonlyArray<OpStep> {
+  const byKey = new Map(known.map((step) => [stepKey(step), step]));
+  const whole = new Set<string>();
+  const named = new Set<Id>();
+  const reach = (step: OpStep) => {
+    for (const op of step.ops) {
+      if (op.op !== "undo") {
+        for (const id of namedBy(op)) named.add(id);
+        continue;
+      }
+      const key = stepKey(op.of);
+      if (whole.has(key)) continue;
+      whole.add(key);
+      const one = byKey.get(key);
+      if (one !== undefined) reach(one);
+    }
+  };
+  for (const step of fresh) reach(step);
+  // A value taken back is written back from its first op's `from`, not left as it stands: every
+  // look on what a taken-back step names is read too.
+  for (const step of known)
+    for (const op of step.ops)
+      if (op.op === "undo")
+        for (const one of byKey.get(stepKey(op.of))?.ops ?? [])
+          for (const id of namedBy(one)) named.add(id);
+  return known.flatMap((step) => {
+    if (whole.has(stepKey(step))) return [step];
+    const ops = step.ops.filter((op) => !VALUES.has(op.op) || ("id" in op && named.has(op.id)));
+    return ops.length === step.ops.length ? [step] : ops.length === 0 ? [] : [{ ...step, ops }];
+  });
+}
+
 const needsOf = (op: Op): ReadonlyArray<Id> =>
   op.op === "insert" || op.op === "restore"
     ? [op.parent]
@@ -2775,6 +2826,7 @@ export function designOps(input: {
   const mine = input.mine.filter((step) => !held(step)).toSorted((a, b) => a.clock - b.clock);
   const unsaved = new Set(theirs.filter(({ seat }) => seat !== input.seat).map(stepKey));
   const files = new Set([...mine, ...theirs, ...input.known].map(({ file }) => file));
+  const known = knownFor(input.known, [...input.mine, ...input.theirs, ...(input.dropped ?? [])]);
   const fold = (file: string, steps: ReadonlyArray<OpStep>) =>
     fileNow(
       file,
@@ -2811,7 +2863,7 @@ export function designOps(input: {
   const standsHere = (file: string, id: Id) => {
     let ids = standingHere.get(file);
     if (ids === undefined) {
-      const alone = fold(file, [...input.known, ...mine]).file;
+      const alone = fold(file, [...known, ...mine]).file;
       ids = new Set(alone === null ? [] : ["body", ...alone.ids.values()]);
       standingHere.set(file, ids);
     }
@@ -2934,7 +2986,7 @@ export function designOps(input: {
     if (!ownBefore.has(key))
       ownBefore.set(
         key,
-        fold(step.file, [...input.known, ...mine.filter((own) => later(step, own))]).file,
+        fold(step.file, [...known, ...mine.filter((own) => later(step, own))]).file,
       );
     return ownBefore.get(key);
   };
@@ -2963,13 +3015,13 @@ export function designOps(input: {
   const open = new Set([...mine, ...theirs].map(({ file }) => file));
   for (const file of files) {
     if (!open.has(file)) continue;
-    const shown = fold(file, [...input.known, ...mine, ...theirs]);
+    const shown = fold(file, [...known, ...mine, ...theirs]);
     if (shown.file === null) see.delete(file);
     else see.set(file, shown.file);
     lost.push(...shown.lost.filter(({ step }) => ours.has(stepKey(step))));
     // Nothing of another's and nothing waiting in this file: what is saved is what is seen.
     const same = !behind.has(file) && !theirs.some((step) => step.file === file);
-    const saving = same ? shown : fold(file, [...input.known, ...ready]);
+    const saving = same ? shown : fold(file, [...known, ...ready]);
     const saved = saving.file;
     if (saving.gone !== undefined) gone.set(file, saving.gone);
     if (saved === null) save.delete(file);
