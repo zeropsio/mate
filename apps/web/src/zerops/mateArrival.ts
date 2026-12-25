@@ -120,7 +120,10 @@ export function mateArrivalKind(input: {
   if (phase === "standing-up") return "standing-up";
   if (input.signIn === null || !mateSignInNeeded(input.signIn)) return "question";
   if (!input.signIn.canSignIn) return "sign-in-watching";
-  return input.addedBy === undefined ? "sign-in-plain" : "sign-in-colleague";
+  // Handed to this person, the Mate is already theirs: its sign-in no longer promises it to them.
+  return input.addedBy === undefined || input.signIn.waitsOnViewer
+    ? "sign-in-plain"
+    : "sign-in-colleague";
 }
 
 /** The headline, in the clauses it breaks between, with no name torn in two. */

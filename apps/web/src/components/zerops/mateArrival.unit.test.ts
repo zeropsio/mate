@@ -102,12 +102,12 @@ it("MN75: A new Mate HQ says is coming offers no Try now unless its container fa
 });
 
 // witness: apps/web/src/zerops/mateArrival.ts | if (!input.signIn.canSignIn) return "sign-in-watching"; → if (false) return "sign-in-watching";
-it("MN256: A Mate nobody signed in offers its sign-in only to a person HQ lets operate it, and tells a watcher who can; breaks: a colleague is promised the Mate and every sign-in press is refused", () => {
-  const needed = (canSignIn: boolean) =>
+it("MN256: A Mate nobody signed in offers its sign-in only to a person HQ lets operate it, promises it to a colleague but not to the person it was already handed to, and tells a watcher who can; breaks: a colleague is promised the Mate and every sign-in press is refused", () => {
+  const needed = (canSignIn: boolean, waitsOnViewer = false) =>
     ({
       kind: "needs-sign-in",
       canSignIn,
-      waitsOnViewer: canSignIn,
+      waitsOnViewer,
       need: "first-sign-in",
       line: canSignIn ? "Waiting for your sign-in" : "Waiting for sign-in",
     }) as const;
@@ -120,6 +120,8 @@ it("MN256: A Mate nobody signed in offers its sign-in only to a person HQ lets o
   // phase, verdict, adder → what the stage says.
   const rows = [
     [null, needed(true), "Mira", "sign-in-colleague"],
+    // Mira added it and it was handed to the reader since: it is theirs already.
+    [null, needed(true, true), "Mira", "sign-in-plain"],
     [null, needed(false), "Mira", "sign-in-watching"],
     [null, needed(false), null, "sign-in-watching"],
     [null, needed(true), undefined, "sign-in-plain"],
