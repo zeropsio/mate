@@ -2274,8 +2274,8 @@ it("DSG-OPS-OUTERMOVED: A style an agent moves in the head, as the second after 
     expect(order(pageNow(FILE, from, [put, move, back]).text)).toEqual(["a", "z"]);
 });
 
-// witness: packages/shared/src/design/ops.ts |       return [{ ...run, kept: true }]; →       return [{ ...run }];
-it("DSG-OPS-CHILDWORDS: The words of a bold word in a line are its own value: Ana types in the line and the bold word, Ben retypes the bold word, Ana types in the line again from her older page, and Ben's bold word stands; her undo takes out only what her typing put in; breaks: the bold word goes back to Ana's first typing and Ben is told nothing", () => {
+// witness: packages/shared/src/design/ops.ts |       return [{ ...run, kept: true }]; →       return [{ node: run.node, runs: run.runs }];
+it("DSG-OPS-CHILDWORDS: The words of a bold word in a line are its own value: Ana types in the line and the bold word, Ben retypes the bold word, Ana types in the line again from her older page, and Ben's bold word stands; her undo takes out only what her typing put in; breaks: the line writes the bold word's words from its own typing and Ben's are gone, untold", () => {
   const start = project(page("<p>Words <b>bold</b> here</p>"));
   const [line, bold] = ["c:p0:0", "c:p0:1"];
   const ana = step("juno", 1, {
@@ -2320,6 +2320,108 @@ it("DSG-OPS-CHILDWORDS: The words of a bold word in a line are its own value: An
       undo(5, 1),
     ]).bold,
   ).toBe("bold");
+});
+
+// witness: packages/shared/src/design/ops.ts |     op.op === "runs" ? [{ op: { ...op, from: own(op.from), to: own(op.to) }, live }] : [], →     op.op === "runs" ? [{ op, live }] : [],
+it("DSG-OPS-LINEOWNWORDS: A line decides only its loose words and where its elements stand: Ana and Ben type in a line and in its bold word, Ben drags the bold word out, Ana types the line again from her page with the bold word changed and moved before the italic, and no word the bold word once held stands loose in the line; breaks: the bold word's old words stand glued after the italic (“<i>world</i>more”), which nobody typed there", () => {
+  const start = project(page("<div>Hello <i>world</i> and <b>more</b> words</div>"));
+  const line = (text: string) =>
+    /<div>(.*?)<\/div>/su
+      .exec(text)?.[1]
+      ?.replace(/ data-k="[^"]*"/gu, "")
+      .replace(/\s+/gu, " ");
+  // Together-type 81: Ana's (juno) two typings of the line around Ben's (mira) typings of the bold word.
+  const p = (n: number) => `c:p0:${String(n)}`;
+  const was = [
+    "Hello ",
+    { node: p(1), runs: ["world"] },
+    " and ",
+    { node: p(2), runs: ["more"] },
+    " words",
+  ];
+  const oh = [
+    "Oh Hello ",
+    { node: p(1), runs: ["world"] },
+    " and ",
+    { node: p(2), runs: ["more"] },
+    " words",
+  ];
+  const moved = (words: string, bold: string) => [
+    words,
+    " ",
+    { node: p(2), runs: [bold] },
+    " ",
+    { node: p(1), runs: ["world"] },
+  ];
+  const steps81 = [
+    step("juno", 1, { op: "runs", id: p(2), to: ["alone0"], from: ["more"] }),
+    step("juno", 2, { op: "undo", of: { seat: "juno", clock: 1 } }),
+    step("juno", 3, { op: "runs", id: p(0), to: oh, from: was }),
+    step("juno", 10, {
+      op: "runs",
+      id: p(0),
+      to: moved("t20x", "b20"),
+      from: [
+        "Oh Hello ",
+        { node: p(1), runs: ["world"] },
+        " and ",
+        { node: p(2), runs: ["alone15"] },
+        " words",
+      ],
+    }),
+    step("juno", 11, {
+      op: "runs",
+      id: p(0),
+      to: moved("t20xxx", "b20"),
+      from: moved("t20x", "b20"),
+    }),
+    step("mira", 1, { op: "runs", id: p(0), to: oh, from: was }),
+    step("mira", 2, { op: "undo", of: { seat: "mira", clock: 1 } }),
+    step("mira", 3, { op: "undo", of: { seat: "mira", clock: 2 } }),
+    step("mira", 6, { op: "runs", id: p(2), to: ["alone11"], from: ["alone0"] }),
+    step("mira", 8, { op: "runs", id: p(2), to: ["alone15"], from: ["more alone11"] }),
+  ];
+  expect(line(pageNow(FILE, start, steps81).text)).toBe("t20xxx <b>b20</b> <i>world</i>");
+  // Together-type 65: Ana (juno) drags the bold word out of the line and back, Ben (mira) types the line.
+  const steps65 = [
+    step("mira", 1, { op: "runs", id: p(0), to: oh, from: was }),
+    step("juno", 1, { op: "runs", id: p(2), to: ["alone2"], from: ["more"] }),
+    step("juno", 3, {
+      op: "move",
+      id: p(2),
+      from: { parent: p(0), after: p(1), among: { chars: 3, spaceBefore: true, spaceAfter: true } },
+      parent: "body",
+      after: p(0),
+    }),
+    step("juno", 4, { op: "undo", of: { seat: "juno", clock: 3 } }),
+    step("juno", 5, { op: "undo", of: { seat: "juno", clock: 1 } }),
+    step("juno", 11, { op: "runs", id: p(2), to: ["alone24"], from: ["alone20"] }),
+    step("mira", 4, { op: "runs", id: p(2), to: ["alone9"], from: ["alone2"] }),
+    step("mira", 5, { op: "undo", of: { seat: "mira", clock: 4 } }),
+    step("mira", 6, { op: "undo", of: { seat: "mira", clock: 5 } }),
+    step("mira", 7, { op: "undo", of: { seat: "mira", clock: 4 } }),
+    step("mira", 8, { op: "undo", of: { seat: "mira", clock: 1 } }),
+    step("mira", 9, { op: "runs", id: p(2), to: ["alone20"], from: ["more"] }),
+    step("mira", 10, {
+      op: "runs",
+      id: p(0),
+      to: moved("t23x", "bold"),
+      from: [
+        "Hello ",
+        { node: p(1), runs: ["world"] },
+        " and ",
+        { node: p(2), runs: ["alone20"] },
+        " words",
+      ],
+    }),
+    step("mira", 11, {
+      op: "runs",
+      id: p(0),
+      to: moved("t23xx", "bold"),
+      from: moved("t23x", "bold"),
+    }),
+  ];
+  expect(line(pageNow(FILE, start, steps65).text)).toBe("t23xx <b>alone24</b> <i>world</i>");
 });
 
 // witness: packages/shared/src/design/words.ts |           if (out.length === 1 && mineChanged(out[0]!)) continue; →           if (false) continue;

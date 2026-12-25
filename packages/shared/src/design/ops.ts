@@ -760,10 +760,15 @@ const unsaid = (runs: ReadonlyArray<WordRun>, said: ReadonlySet<Id>): ReadonlyAr
  */
 function wordsBy(
   all: ReadonlyArray<{ readonly op: Op; readonly live: boolean }>,
-  said: ReadonlyArray<WordRun> | null,
+  page: ReadonlyArray<WordRun> | null,
 ): ReadonlyArray<WordRun> | null {
-  const typings = all.flatMap(({ op, live }) => (op.op === "runs" ? [{ op, live }] : []));
+  // A line's own words are its loose words and where its elements stand: each element among them is
+  // one thing here, whole, its words its own key's (`nested`), never counted among the line's.
+  const typings = all.flatMap(({ op, live }) =>
+    op.op === "runs" ? [{ op: { ...op, from: own(op.from), to: own(op.to) }, live }] : [],
+  );
   if (typings.length === 0 || typings.length < all.length) return null;
+  const said = page === null ? null : own(page);
   // A typing's words leave out what they do not name (a thing a typing before never said): an
   // element its `from` names and the line laid so far does not is said by this typing alone.
   const lay = (op: Extract<Op, { op: "runs" }>, on: ReadonlyArray<WordRun>) => {
@@ -784,6 +789,12 @@ function wordsBy(
   const laid = layWords(was, cur, said);
   return laid.met ? cur : laid.runs;
 }
+
+/** Words with each element among them as one thing, kept whole: what it holds is its own. */
+const own = (runs: ReadonlyArray<WordRun>): ReadonlyArray<WordRun> =>
+  runs.map((run): WordRun =>
+    typeof run === "string" || "break" in run ? run : { node: run.node, runs: [], kept: true },
+  );
 
 /** The ids of the elements a run of words keeps, in document order. */
 const keptIn = (runs: ReadonlyArray<WordRun>): ReadonlyArray<Id> =>
