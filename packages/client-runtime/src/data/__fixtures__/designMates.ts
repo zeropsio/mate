@@ -288,3 +288,24 @@ export function mateNamedFiles(): (file: string, text: string, revision?: string
     return told;
   };
 }
+
+/**
+ * An agent at `mate` writes `file` whole, as an agent's Write tool does: the Mate finds its change
+ * against what it shows (`diffOps`) and takes it as a step of the agent's own seat, which it passes
+ * on as it passes a canvas's.
+ */
+export function agentWritesWhole(
+  mate: DesignMate,
+  file: string,
+  rewrite: (text: string) => string,
+): Promise<unknown> | null {
+  const now = mate.files().get(file);
+  if (now === undefined || now.ids === undefined) return null;
+  const text = rewrite(now.text);
+  if (text === now.text) return null;
+  const step = { seat: `${mate.seat}.agent`, clock: mate.clock() + 1 };
+  const page: IdText = { text: now.text, ids: new Map(now.ids.map((id, at) => [at, id] as const)) };
+  return mate.write([
+    { file, base: null, text: null, steps: [{ ...step, ops: diffOps(page, text, step) }] },
+  ]);
+}

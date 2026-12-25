@@ -38,6 +38,7 @@ export { crewFeedDelivery, crewInDraft } from "./mateCrew.ts";
 export { taskAnswerInputs } from "./operations.ts";
 export { hqFixtureWire } from "./hqWire.ts";
 export {
+  agentWritesWhole,
   designMates,
   fixtureIds,
   memoryMate,

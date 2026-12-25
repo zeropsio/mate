@@ -5,7 +5,7 @@
  * them alike. In `typing` Mira is typing in Home's headline when Ada arrives at it; in `late`
  * steps take seconds to reach the other Mate. In `seats` Ana draws through two Mates of hers,
  * Juno and Mira, beside Ben through his: three canvases, three seats. Over each canvas its Mate's
- * link can be lost and brought back.
+ * link can be lost and brought back. In `rewrite` Juno's agent writes Home whole every 0.3 s.
  */
 
 import type { DesignCanvasProps } from "~/components/zerops/designs/canvas/DesignCanvas";
@@ -16,7 +16,7 @@ import type { DesignSource } from "~/components/zerops/designs/source";
 import { Text } from "~/components/ui/text";
 
 import { DESIGN_FILES, DESIGN_PATH, noAssets } from "./canvas.fixtures";
-import { designMates } from "@t3tools/client-runtime/data/fixtures";
+import { agentWritesWhole, designMates } from "@t3tools/client-runtime/data/fixtures";
 import { loopRoom } from "./peopleRoom.fixtures";
 
 export type TwoPeopleKind =
@@ -27,7 +27,8 @@ export type TwoPeopleKind =
   | "crowd"
   | "tabs"
   | "away"
-  | "notes";
+  | "notes"
+  | "rewrite";
 
 interface SeatAt {
   readonly name: string;
@@ -96,6 +97,29 @@ function chances(seed: number) {
   };
 }
 
+/**
+ * In `rewrite`: one page whose things all stand free, as an agent's first page does, which Juno's
+ * agent writes whole every `REWRITE_MS`, a box of its own more each time and the oldest gone.
+ */
+const FREE_HOME = `<!doctype html>
+<title>Home</title>
+<meta name="viewport" content="width=1440" />
+<body class="relative min-h-[900px] bg-white text-neutral-900">
+  <p class="absolute left-[144px] top-[60px] text-5xl">Fresh rye, every morning</p>
+</body>
+`;
+const REWRITE_MS = 300;
+const REWRITE_FROM_MS = 3000;
+const agentLine = (n: number) =>
+  `  <div class="absolute left-[1100px] top-[${String(40 + (n % 8) * 40)}px] h-[30px] w-[60px] bg-neutral-300" data-name="Agent ${String(n)}"></div>\n`;
+const rewriteFiles = (): Record<string, string> => ({
+  ...Object.fromEntries(
+    Object.entries(DESIGN_FILES).filter(([file]) => file.includes("/") || !file.endsWith(".html")),
+  ),
+  "design.json": `${JSON.stringify({ name: "Free", places: { "home.html": { x: 0, y: 0 } } }, null, 2)}\n`,
+  "home.html": FREE_HOME,
+});
+
 /** When a canvas's link is lost and back, in ms from the page's load: long enough to draw. */
 const LOST_MS = [4000, 40_000] as const;
 
@@ -121,7 +145,7 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
     return least + chance() * (most - least);
   };
   const mates = designMates(
-    DESIGN_FILES,
+    kind === "rewrite" ? rewriteFiles() : DESIGN_FILES,
     seats.map(({ mate }) => mate.toLowerCase()),
     { later: (then, ms) => setTimeout(then, ms), lateMs, twice: () => chance() < TWICE },
   );
@@ -164,6 +188,24 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
       clashes: index === 1 ? told : null,
     };
   };
+  // In `rewrite` the agent starts once a canvas shows the design: never behind another state.
+  let agentStarts = () => {};
+  if (kind === "rewrite") {
+    const juno = mates.get("juno")!;
+    let n = 0;
+    const write = () => {
+      n += 1;
+      const line = agentLine(n);
+      agentWritesWhole(juno, "home.html", (text) =>
+        text.replace(agentLine(n - 3), "").replace("</body>", `${line}</body>`),
+      );
+      setTimeout(write, REWRITE_MS);
+    };
+    agentStarts = () => {
+      agentStarts = () => {};
+      setTimeout(write, REWRITE_FROM_MS);
+    };
+  }
   if (kind === "notes") {
     const ada = { kind: "person", id: "ada", name: "Ada" } as const;
     const mira = { kind: "person", id: "mira", name: "Mira" } as const;
@@ -204,6 +246,7 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
         onSession: (store) => {
           if (side.session === store) return;
           side.session = store;
+          agentStarts();
           // Mira is in Home's headline, typing, when Ada comes to it.
           if (kind === "typing" && index === 1) {
             const unsubscribe = store.subscribe((state) => {

@@ -20,5 +20,6 @@ export default {
       group: together,
       label: "Mira is told a change of hers went, and an undo not taken",
     },
+    { id: "rewrite", group: together, label: "Juno's agent writes Home whole every 0.3 s" },
   ],
 } as const;
