@@ -1,6 +1,6 @@
 /**
- * Everyone who has a design open, as the canvas meets them: the people (each through their own
- * Mate, joined by HQ) and those people's Mates drawing. One interface, `DesignRoom`, in the
+ * Everyone who has a design open, as the canvas meets them: the people, each through their own
+ * Mate, joined by HQ (their Mates' hands are each Mate's own to tell: `theirHands`). One interface, `DesignRoom`, in the
  * canvas's words; what answers it (HQ's structure socket, `useDesignRoom`; the test page's loop) is
  * chosen where the canvas is mounted. Nothing in it is stored or is a record: a room is who is here now, and after a
  * gap the next word sets it right. Files never travel here: each person's own Mate takes the
@@ -67,18 +67,6 @@ export const laidOf = (typing: RoomTyping): string | undefined =>
     ? undefined
     : `${typing.t.slice(0, typing.f[0])}${typing.f[2]}${typing.t.slice(typing.t.length - typing.f[1])}`;
 
-/** One of a person's own Mate's hands, as their canvas places it. */
-export interface RoomHand {
-  readonly id: string;
-  readonly name: string;
-  /** The tint its face wears, as `MateFace` takes it. */
-  readonly face: string;
-  readonly by: "mate" | "subagent" | "crewmate";
-  readonly of: string | null;
-  /** Where it rests, on its screen. */
-  readonly at: RoomPoint;
-}
-
 /**
  * What a person says of themselves. Each member replaces the one said before; null takes it away;
  * a member left out stays as it was.
@@ -92,7 +80,6 @@ export interface RoomHere {
   readonly typing?: RoomTyping | null;
   /** What they drag while it goes: the others see it travel before the change arrives. */
   readonly drag?: RoomCarry | null;
-  readonly hands?: ReadonlyArray<RoomHand> | null;
 }
 
 /** The Mate a seat is at, as its face shows it. */
@@ -235,8 +222,6 @@ const MAX_NODES = 24;
  * `here` is at most 2 KiB at HQ. Longer words arrive with the change itself.
  */
 export const MAX_TYPED = 480;
-const MAX_HANDS = 6;
-const HAND_BY = new Set(["mate", "subagent", "crewmate"]);
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -296,19 +281,6 @@ function readTyping(value: unknown): RoomTyping | null {
   return laid === null ? { ...elements, t } : { ...elements, t, f: laid };
 }
 
-function readHand(value: unknown): RoomHand | null {
-  if (!isRecord(value)) return null;
-  const id = short(value.id, 200);
-  const name = short(value.name, 120);
-  const face = short(value.face, 40);
-  const at = readPoint(value.at);
-  const by =
-    typeof value.by === "string" && HAND_BY.has(value.by) ? (value.by as RoomHand["by"]) : null;
-  const of = value.of === null ? null : short(value.of, 120);
-  if (id === null || name === null || face === null || at === null || by === null) return null;
-  return { id, name, face, by, of, at };
-}
-
 /**
  * What another person's tab said of them, as HQ relays it unread: each member the canvas knows,
  * read whole or left out, so nothing a peer sends can break the canvas.
@@ -325,8 +297,5 @@ export function readHere(value: Readonly<Record<string, unknown>>): RoomHere {
   if (typing) here.typing = typing;
   const drag = readCarry(value.drag);
   if (drag) here.drag = drag;
-  if (Array.isArray(value.hands)) {
-    here.hands = value.hands.slice(0, MAX_HANDS).flatMap((hand) => readHand(hand) ?? []);
-  }
   return here;
 }

@@ -100,8 +100,9 @@ import type {
 import { joinedPathNow } from "./paint/joinedLoader";
 import { madeMeanwhileLine, names, notTakenBackLine } from "./people/clashLines";
 import { ownWork, type WorkTaken } from "./people/ownWork";
+import { theirHandId, theirHands, theirWrites, type TheirWrite } from "./people/theirHands";
 import { whoWrote } from "./people/whoWrote";
-import type { DesignEdit, DesignHand, DesignLibrary, DesignSource } from "./source";
+import type { DesignEdit, DesignHand, DesignLibrary, DesignSource, MateAtWork } from "./source";
 import type { Piece } from "./stage/closePiece";
 import type { RoomView } from "~/zerops/designs/designRoom";
 
@@ -1049,6 +1050,7 @@ const REFIT_GLIDE_MS = 250;
 /** How soon edits the Mate could not take are sent again while it reads as live. */
 const SEND_AGAIN_MS = 4000;
 const NO_WAITING_HANDS: ReadonlyArray<DesignHand> = [];
+const NO_MATES: ReadonlyArray<MateAtWork> = [];
 /** A view watching a turn draw glides out to a new page in the pointer's own unhurried ease. */
 const WATCH_GLIDE_MS = 600;
 /** The room a watching view keeps at its edges, in the stage's pixels; more at the bottom. */
@@ -1317,6 +1319,8 @@ export function createDesignSession(
   const claims = new Map<string, { screen: string; over: string | null }>();
   /** Who made each screen's last change that no person here made. */
   const lastWriter = new Map<string, string>();
+  /** The pages other Mates wrote here while they work (`theirWrites`): their hands stand there. */
+  let theirWrote: ReadonlyArray<TheirWrite> = [];
   /**
    * The screens the turns under way have drawn, in the order they first did: the view that
    * follows holds them (`openingView`). Forgotten once no hand is left.
@@ -2802,6 +2806,8 @@ export function createDesignSession(
           });
         }
         const changes: DesignChange["files"][number][] = [];
+        /** Pages another Mate's writes reached here with: its hands stand on them while it works. */
+        const theirs: Array<TheirWrite> = [];
         const byFile = new Map<string, string | null>();
         const whoFile = new Map<string, NonNullable<DesignText["who"]>>();
         /** Files the Mate's own agent wrote: on disk, by no hand and nobody's save. */
@@ -2840,7 +2846,14 @@ export function createDesignSession(
             first || text === undefined || text.by !== undefined
               ? null
               : whoWrote(next.hands, file);
-          if (!writer) lastWriter.delete(file);
+          // Another Mate's agent's write: its hand on the page walks it, while that Mate works.
+          const mate =
+            first || text?.by !== "project"
+              ? undefined
+              : saved.find((one) => one.kind === "mate")?.id;
+          if (mate !== undefined) theirs.push({ mate, screen: file });
+          if (mate !== undefined) lastWriter.set(file, theirHandId(mate, file));
+          else if (!writer) lastWriter.delete(file);
           else {
             lastWriter.set(file, writer.id);
             if (writer.screen !== file)
@@ -2871,13 +2884,30 @@ export function createDesignSession(
         if (next.order !== undefined && next.order !== null)
           clockSeen = Math.max(clockSeen, next.order.clock);
         const { files } = fold();
+        theirWrote = theirWrites({
+          was: theirWrote,
+          heard: theirs.filter(({ screen }) => onAPage(screen)),
+          atWork: next.matesAtWork ?? NO_MATES,
+          own: next.order?.seat ?? null,
+          onCanvas: (screen) => next.files.has(screen),
+        });
+        const others = theirHands({
+          writes: theirWrote,
+          atWork: next.matesAtWork ?? NO_MATES,
+          nameOf: (screen) => screenNameIn(next.files, screen),
+          was: get().hands.filter((hand) => hand.mate !== undefined),
+          worn: next.hands.map((hand) => hand.face),
+        });
         show(files, {
           path: next.path,
           sourceState: next.state,
           mayEdit: drawable(next),
           pagesOffered: next.bringPage !== undefined,
           fontsFound: next.findFonts !== undefined,
-          hands: placeHands(next.hands, get().screens),
+          hands: placeHands(
+            others.length === 0 ? next.hands : [...next.hands, ...others],
+            get().screens,
+          ),
           waitingHands: notYetDrawing(next.hands, next.doing ?? null),
           doing: next.doing ?? null,
           // As the turn begins, what the person was on is what they asked about.

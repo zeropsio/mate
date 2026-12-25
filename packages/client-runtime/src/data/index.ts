@@ -537,7 +537,9 @@ export { type MateDesignKey } from "./families/mateDesign.ts";
 export { type MateDesignRead } from "./projections/mateDesign.ts";
 export {
   mateDesignHands,
+  matesAtWork,
   turnDesignFolders,
+  type MateAtWork,
   type MateDesignHand,
   type MateDesignHandsKey,
   type TurnDesignFoldersKey,

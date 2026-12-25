@@ -1,16 +1,15 @@
 /**
  * The others on the canvas, through the design's room (`DesignRoom`): each person's pointer with
- * their name, what they selected (a thin outline in their colour), the text they type in ("Mira is
- * typing here", on the element, before anyone's words are at stake), and their own Mates' hands.
- * It says the person's own the same way: the pointer while it moves over a screen, the selection,
- * the text being typed and their Mate's hands where they rest. Never oneself; nothing is kept.
+ * their name, what they selected (a thin outline in their colour) and the text they type in ("Mira
+ * is typing here", on the element, before anyone's words are at stake). It says the person's own
+ * the same way: the pointer while it moves over a screen, the selection and the text being typed.
+ * Never oneself; nothing is kept. A Mate's hands are its own to tell (`theirHands`), never a room's.
  */
 import { runsOf } from "@t3tools/shared/design/edit";
 import type { Box, NodeId, WordRun } from "@t3tools/shared/design/model";
 import { elementOrder, readScreen } from "@t3tools/shared/design/tree";
 import { clashWords, names, takenWords } from "./clashLines";
 import { fileSaid, heardOf, mateSaid, wentApart, type FileHeard } from "./fileLine";
-import { readMateFace } from "@t3tools/shared/mateFaces";
 import {
   createContext,
   memo,
@@ -29,7 +28,6 @@ import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { Text } from "~/components/ui/text";
 import { Toolbar } from "~/components/ui/toolbar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
-import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { personMark } from "~/components/zerops/primitives/person.logic";
 
 import { BarGiveWay, FACES_FOLDED } from "../canvas/barGiveWay";
@@ -43,7 +41,6 @@ import {
   followPersonId,
   type BringBackOffer,
   type DesignSessionStore,
-  type PlacedHand,
 } from "../designSession";
 import type { ToFrame } from "../frame/protocol";
 import { Pointer, type PointerMotion } from "./Pointer";
@@ -60,7 +57,6 @@ import {
   seatNames,
   type DesignRoom,
   type RoomElements,
-  type RoomHand,
   type RoomHere,
   type RoomPerson,
   type RoomPoint,
@@ -78,9 +74,6 @@ const CLASH_WINDOW_MS = 1_500;
 const SETTLED_MS = 320;
 /** The stage's pixels a chip needs to the right of its pointer. */
 const CHIP_ROOM = 180;
-
-/** Where a writer's pointer rests, by hand, as its canvas placed it: what the room hears of it. */
-export type HandRests = Map<string, RoomPoint>;
 
 /** The people in the room, for every part of the canvas that shows them: heard once, by the canvas. */
 export const RoomPeopleContext = createContext<ReadonlyArray<RoomPerson>>([]);
@@ -199,13 +192,7 @@ export function lookingAt(store: DesignSessionStore): RoomView | null {
  * Says the person's own here to the room: what changed only, at most every `SAY_EVERY_MS`, the
  * pointer only while it moves.
  */
-export function useSayHere(
-  room: DesignRoom | undefined,
-  stage: HTMLElement | null,
-  hands: ReadonlyArray<PlacedHand>,
-  rests: HandRests,
-  restsChanged: number,
-) {
+export function useSayHere(room: DesignRoom | undefined, stage: HTMLElement | null) {
   const store = useDesignSessionStore();
   const tell = useMemo(() => (room === undefined ? null : tellerOf(room)), [room]);
   useEffect(() => (tell ? () => tell.stop() : undefined), [tell]);
@@ -351,18 +338,6 @@ export function useSayHere(
       });
     });
   }, [tell, store]);
-
-  // The person's own Mate's hands, where they rest.
-  useEffect(() => {
-    if (!tell) return;
-    const said: RoomHand[] = hands.slice(0, 6).flatMap((hand) => {
-      const at = rests.get(hand.id);
-      return at
-        ? [{ id: hand.id, name: hand.name, face: hand.face, by: hand.by, of: hand.of, at }]
-        : [];
-    });
-    tell.want({ hands: said.length === 0 ? null : said });
-  }, [hands, rests, restsChanged, tell]);
 }
 
 /** The mark of the screen's text its elements are named in now. */
@@ -861,44 +836,6 @@ const PersonElements = memo(function PersonElements({ person }: { readonly perso
   );
 });
 
-/** A hand of someone else's Mate, where their canvas says it rests. */
-const TheirHand = memo(function TheirHand({
-  hand,
-  person,
-}: {
-  readonly hand: RoomHand;
-  readonly person: RoomPerson;
-}) {
-  const store = useDesignSessionStore();
-  const pointer = useRef<PointerMotion>(null);
-  const shown = useDesignSession((s) => s.places.has(hand.at.s));
-  useEffect(() => {
-    const motion = pointer.current;
-    const world = worldOf(store, hand.at);
-    if (!motion || !world) return;
-    if (motion.at() === null) motion.set(world.x, world.y);
-    else motion.glide(world.x, world.y);
-  }, [hand.at, store, shown]);
-  if (!shown) return null;
-  const face = readMateFace(hand.face);
-  const who = person.short === "You" ? `Your ${hand.name}` : `${person.short}'s ${hand.name}`;
-  return (
-    <Pointer
-      colour={`var(--zerops-mate-tint-${face?.tint ?? "sky"})`}
-      label={who}
-      ref={pointer}
-      roomRight={roomRightOf(store)}
-    >
-      <Toolbar aria-label={who}>
-        <span className="flex items-center gap-1 px-1 whitespace-nowrap">
-          <MateFace shape={face?.shape} size={16} state="working" tint={face?.tint ?? "sky"} />
-          <Text variant="meta">{hand.name}</Text>
-        </span>
-      </Toolbar>
-    </Pointer>
-  );
-});
-
 export const RoomMarks = memo(function RoomMarks({
   people,
 }: {
@@ -910,11 +847,6 @@ export const RoomMarks = memo(function RoomMarks({
       {people.map((person) => (
         <PersonElements key={`elements-${person.id}`} person={person} />
       ))}
-      {people.flatMap((person) =>
-        (person.here.hands ?? []).map((hand) => (
-          <TheirHand hand={hand} key={`hand-${person.id}-${hand.id}`} person={person} />
-        )),
-      )}
       {people.map((person) => (
         <PersonPointer key={`pointer-${person.id}`} person={person} />
       ))}

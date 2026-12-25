@@ -12,6 +12,7 @@
  */
 import type { Item } from "@t3tools/contracts";
 import { MATE_TINT_IDS } from "@t3tools/shared/brand";
+import { formatMateFace } from "@t3tools/shared/mateFaces";
 
 import { recordedMateFace } from "../../zerops/mateTints.ts";
 import { subagentName } from "../../zerops/subagentName.ts";
@@ -413,6 +414,41 @@ export const mateDesignHands: Projection<MateDesignHandsKey, ReadonlyArray<MateD
       }
     }
     return hands.length === 0 ? NO_HANDS : hands;
+  },
+};
+
+/** A Mate of the organization whose conversation works now, as HQ relays its rows. */
+export interface MateAtWork {
+  /** Its project, as a design's change names its Mate (`DesignBy.id`). */
+  readonly id: string;
+  readonly name: string;
+  /** Its face, as `MateFace` takes it. */
+  readonly face: string;
+}
+
+const NO_MATES: ReadonlyArray<MateAtWork> = [];
+
+/**
+ * The organization's Mates at work now: a conversation of theirs works, as the rows HQ relays of
+ * each Mate say (to anybody who may see it). What another Mate draws in a design reaches a canvas
+ * as its writes; while it is at work, they are its hands there.
+ */
+export const matesAtWork: Projection<string, ReadonlyArray<MateAtWork>> = {
+  name: "matesAtWork",
+  keyOf: (orgId) => orgId,
+  equals: sameValue,
+  derive: (read, orgId) => {
+    const mates: Array<MateAtWork> = [];
+    for (const [projectId, mate] of Object.entries(read.derived(hqMateIdentities, orgId))) {
+      const rows = read.derived(hqMateOverview, { orgId, projectId })?.conversations ?? [];
+      if (!rows.some((row) => row.state.kind === "working")) continue;
+      mates.push({
+        id: projectId,
+        name: mate.name,
+        face: formatMateFace({ tint: mate.tint, shape: mate.shape }),
+      });
+    }
+    return mates.length === 0 ? NO_MATES : mates.toSorted((a, b) => a.id.localeCompare(b.id));
   },
 };
 

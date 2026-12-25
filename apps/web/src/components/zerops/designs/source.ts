@@ -4,10 +4,17 @@
  */
 import type { DesignAppWrites } from "@t3tools/shared/design/model";
 
-import type { DesignRead, useDesignHands } from "~/zerops/designs/useDesign";
+import type { DesignRead, useDesignHands, useMatesAtWork } from "~/zerops/designs/useDesign";
 
-/** Someone working on a screen now: a Mate, a crewmate. */
-export type DesignHand = ReturnType<typeof useDesignHands>[number];
+/**
+ * Someone working on a screen now: a Mate, a crewmate, a subagent; another Mate's (`mate`), seen
+ * by what it writes here (`theirHands`), which only its own Mate stops.
+ */
+export type DesignHand = ReturnType<typeof useDesignHands>[number] & {
+  readonly mate?: string;
+};
+/** Another Mate of the organization at work now: its writes here are its hands. */
+export type MateAtWork = ReturnType<typeof useMatesAtWork>[number];
 export type { DesignHandStop } from "~/zerops/designs/useDesign";
 /** On `conflict` somebody wrote first: the canvas makes its edit again on the files as they stand. */
 export type DesignWriteAnswer = Awaited<ReturnType<DesignRead["write"]>>;
@@ -29,6 +36,8 @@ export interface DesignSource extends DesignRead {
   /** False for a person who may only look. */
   readonly mayEdit: boolean;
   readonly hands: ReadonlyArray<DesignHand>;
+  /** The organization's Mates at work now; absent: none known. Its own among them counts not. */
+  readonly matesAtWork?: ReadonlyArray<MateAtWork>;
   /**
    * The files of the app the conversation's last turn wrote, once it ended: a linked component's
    * file or the theme's stylesheet among them is read again where it shows. Absent or null: none.

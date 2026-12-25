@@ -61,7 +61,6 @@ import {
   useFollowPerson,
   useSayHere,
   useWordsKept,
-  type HandRests,
 } from "../people/RoomMarks";
 import { walkBounds, walkEnd, walkPath } from "../people/walkPath";
 import { SeatFace } from "../people/SeatFace";
@@ -83,8 +82,9 @@ function plateName(hand: {
   return hand.by === "subagent" && hand.of !== null ? `${hand.of} · ${hand.name}` : hand.name;
 }
 
-/** Who a hand is, in words: a subagent says whose. */
+/** Who a hand is, in words: a subagent says whose; another Mate's, which page it draws. */
 export function handWho(hand: DesignHand): string {
+  if (hand.mate !== undefined && hand.of !== null) return `${hand.of} on ${hand.name}`;
   if (hand.by === "subagent" && hand.of !== null) return `${hand.of}'s subagent ${hand.name}`;
   return hand.name;
 }
@@ -115,19 +115,19 @@ export const HandMarks = memo(function HandMarks({
   const walkers = useWalksToHands(store);
   const lastWalk = useRef(new Map<string, number>()).current;
   const recent = useRecentlyWalked(store, lastWalk);
-  // What the room hears of this canvas, and whom it shows.
-  const rests = useRef<HandRests>(new Map()).current;
-  const [restsChanged, setRestsChanged] = useState(0);
+  // Where each pointer rests: close ones give way to each other (`lanes`), laid again as one moves.
+  const rests = useRef<Map<string, RoomPoint>>(new Map()).current;
+  const [, layAgain] = useState(0);
   const onRest = useCallback(
     (hand: string, point: RoomPoint) => {
       const was = rests.get(hand);
       if (was && was.s === point.s && was.x === point.x && was.y === point.y) return;
       rests.set(hand, point);
-      setRestsChanged((count) => count + 1);
+      layAgain((count) => count + 1);
     },
     [rests],
   );
-  useSayHere(room, stage, hands, rests, restsChanged);
+  useSayHere(room, stage);
   const people = use(RoomPeopleContext);
   // Who is writing this moment: a call that names their screen runs, or their screen just changed.
   const writingNow = (hand: PlacedHand) =>
@@ -232,7 +232,9 @@ export const HandMarks = memo(function HandMarks({
           lane={lanes.get(hand.id) ?? 0}
           onRest={onRest}
           stop={
-            onStop === undefined ? null : { words: stopWords(hand, hands), run: () => onStop(hand) }
+            onStop === undefined || hand.mate !== undefined
+              ? null
+              : { words: stopWords(hand, hands), run: () => onStop(hand) }
           }
           walkers={walkers}
         />
@@ -1002,7 +1004,11 @@ function DrawingNow({
   }, [hands, seats, waiting]);
   // The canvas's one stop stands here while anyone is at work, drawing or still waiting, in view
   // or not: never a minute after the faces.
-  const atWork = useMemo(() => [...hands, ...waiting], [hands, waiting]);
+  // Another Mate's hands stop only at that Mate.
+  const atWork = useMemo(
+    () => [...hands, ...waiting].filter((hand) => hand.mate === undefined),
+    [hands, waiting],
+  );
   const stop = onStop && atWork.length > 0 ? <StopMenu hands={atWork} onStop={onStop} /> : null;
   const anyone = workers.length > 0 || people !== null || stop !== null;
   // Nobody to show, nothing at all: never an empty bar.
