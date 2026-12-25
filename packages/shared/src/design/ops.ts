@@ -2764,8 +2764,15 @@ export function designOps(input: {
     }
     return ids.has(id);
   };
+  // An element whose making step its maker took back, unsaved: it stands nowhere, so what needs
+  // it is lost and told now, never waited for (SAVES-OPS §3 "Waiting").
+  const { cancelled } = cancelledOf([...all.values()]);
+  const takenBack = (id: Id) => {
+    const made = all.get(stepKey(stampOf(id)));
+    return made !== undefined && made.ops.every((_, at) => cancelled(made, at));
+  };
   const needsTheirs = (step: OpStep, id: Id) => {
-    if (unsaved.has(stepKey(stampOf(id)))) return true;
+    if (unsaved.has(stepKey(stampOf(id)))) return !takenBack(id);
     const by = back.get(id);
     return by !== undefined && later(step, by) && !standsHere(step.file, id);
   };

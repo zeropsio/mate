@@ -2658,3 +2658,37 @@ it("DSG-OPS-ONEVALUE: Ana and Ben move one box at once: Ana's canvas shows her m
   expect(tops(shown)).toEqual(["top-75"]);
   expect(tops(pageNow(FILE, start, [ben, ana]).text)).toEqual(["top-75"]);
 });
+
+// witness: packages/shared/src/design/ops.ts |     if (unsaved.has(stepKey(stampOf(id)))) return !takenBack(id); →     if (unsaved.has(stepKey(stampOf(id)))) return true;
+it("DSG-OPS-MAKERUNDONE: Ben draws a box, Ana types in it, Ben takes his drawing back, all before his Mate saves: Ana's typing waits no more, it is lost and told, and her save goes at once; breaks: her steps wait on a box that stands nowhere until his steps are dropped 45 s later", () => {
+  const start = project(page("<p>Come</p>"));
+  const box = "s:mira:5:0";
+  const draw = step("mira", 5, {
+    op: "insert",
+    id: box,
+    html: "<div>k6</div>",
+    parent: "body",
+    after: null,
+  });
+  const typed = step("juno", 6, { op: "runs", id: box, to: ["k6 wa"], from: ["k6"] });
+  const after = step("juno", 8, { op: "attr", id: "c:p0:0", name: "title", to: "x", from: null });
+  const back = step("mira", 23, { op: "undo", of: { seat: "mira", clock: 5 } });
+  const ask = (theirs: ReadonlyArray<OpStep>) =>
+    designOps({
+      project: new Map([[FILE, start]]),
+      holds: new Map(),
+      known: [],
+      seat: "juno",
+      mine: [typed, after],
+      theirs,
+    });
+  // While his box stands unsaved, her typing in it waits, and her later step behind it.
+  expect(ask([draw]).waiting.map(({ clock }) => clock)).toEqual([6, 8]);
+  // His drawing taken back: nothing to wait for; her typing is lost and told, the rest saved.
+  const now = ask([draw, back]);
+  expect(now.waiting).toEqual([]);
+  expect(now.ready.map(({ clock }) => clock)).toEqual([6, 8]);
+  expect(now.lost.map(({ step: one }) => one.clock)).toContain(6);
+  expect(now.save.get(FILE)!.text).toContain('<p title="x">Come</p>');
+  expect(now.save.get(FILE)!.text).not.toContain("k6");
+});
