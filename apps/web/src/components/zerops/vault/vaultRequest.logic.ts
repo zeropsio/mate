@@ -128,7 +128,7 @@ export function vaultAskState(view: VaultView, ask: VaultAsk): VaultAskState {
   // In the Mate's own vault its container's own names are kept too.
   if (isVaultHidden(scope.kind, ask.key)) return { kind: "reserved" };
   const keyIn = (from: typeof scope | undefined) =>
-    from?.values.find((value) => value.key === ask.key) ?? null;
+    from?.values.find((value) => value.key.toUpperCase() === ask.key.toUpperCase()) ?? null;
   // A service of a stage or production reads its Shared variables too: one of its own over a Shared
   // one would change what it runs on.
   const own = keyIn(scope);

@@ -120,7 +120,7 @@ it("MN-SHARED-THERE: A service's ask in a stage or production is met by a Shared
 });
 
 // witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | held !== null && showOf(held).kind !== "unset" → held !== null
-it("MN-EMPTY-UNGIVEN: A key that stands in the asked vault with nothing in it is not given, whenever it was written, so the card asks on and its answer fills that row, while a Shared one that is empty is left alone and the service gets its own; breaks: a key pasted without its value closes the card as already set and the app runs without it", () => {
+it("MN-EMPTY-UNGIVEN: A key that stands in the asked vault with nothing in it, in any case, is not given, whenever it was written, so the card asks on and its answer fills that row, while a Shared one that is empty is left alone and the service gets its own; breaks: a key pasted without its value closes the card as already set and the app runs without it", () => {
   const empty = { ...written.held, sensitive: false, value: "" };
   const holding = (own: ReadonlyArray<unknown>, inShared: ReadonlyArray<unknown>) =>
     ({
@@ -139,6 +139,10 @@ it("MN-EMPTY-UNGIVEN: A key that stands in the asked vault with nothing in it is
       sensitive: true,
     });
   }
+  // Zerops compares keys in any case, and refuses an add beside one.
+  expect(
+    vaultAskState(holding([{ ...empty, key: empty.key.toLowerCase() }], []), PRODUCTION),
+  ).toMatchObject({ kind: "open", held: { id: "env-1" } });
   expect(vaultAskState(holding([], [empty]), PRODUCTION)).toMatchObject({
     kind: "open",
     held: null,
