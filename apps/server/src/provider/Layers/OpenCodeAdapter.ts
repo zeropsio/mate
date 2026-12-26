@@ -107,6 +107,7 @@ import {
   openCodeLocation,
   openCodeModelReadsImages,
   openCodePlanPaths,
+  openCodeToolEnd,
   openCodeRuntimeErrorDetail,
   parseOpenCodeModelSlug,
   runOpenCodeSdk,
@@ -1271,6 +1272,8 @@ export function makeOpenCodeAdapter(
             readonly status: "completed";
             readonly output: string;
             readonly attachments: ReadonlyArray<unknown>;
+            /** How it ended, by its own result (`openCodeToolEnd`). */
+            readonly ended: "completed" | "failed";
           }
         | { readonly status: "error"; readonly error: string },
       createdAt: string | undefined,
@@ -1302,7 +1305,7 @@ export function makeOpenCodeAdapter(
           itemType,
           status:
             state.status === "completed"
-              ? "completed"
+              ? state.ended
               : state.status === "error"
                 ? "failed"
                 : "inProgress",
@@ -1573,6 +1576,7 @@ export function makeOpenCodeAdapter(
               status: "completed",
               output: toolOutput(event.data.content),
               attachments: toolAttachments(event.data.content),
+              ended: openCodeToolEnd(event.data.metadata),
             },
             createdAt,
             event,

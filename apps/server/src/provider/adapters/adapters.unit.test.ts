@@ -59,6 +59,7 @@ import { makeManagedServerProvider } from "../makeManagedServerProvider.ts";
 import {
   buildOpenCodePermissionRules,
   OpenCodeRuntimeError,
+  openCodeToolEnd,
   toOpenCodePermissionReply,
   verifyOpenCodeServerVersion,
 } from "../opencodeRuntime.ts";
@@ -1133,6 +1134,18 @@ it("PA-OCJOBS: An OpenCode job is told once as it starts and once as it ends: a 
     if (told === undefined) expect(task, JSON.stringify([job.status, seen])).toBeUndefined();
     else expect(task, JSON.stringify([job.status, seen])).toMatchObject(told);
   }
+});
+
+// witness: apps/server/src/provider/opencodeRuntime.ts | return (typeof exit === "number" && exit !== 0) || typeof signal === "string" || killed === true → return typeof signal === "string" || killed === true
+it("PA-OCEXIT: An OpenCode shell that exited non-zero, or that a signal ended, ends failed by the exit its result names, and one that exited 0, a tool that names no exit or a shell still running in the background ends completed; breaks: a command that exited 1 reads as done", () => {
+  const ends = [
+    { truncated: false, exit: 1 },
+    { truncated: false, signal: "SIGTERM", timeout: true },
+    { truncated: false, exit: 0 },
+    { status: "running", shellID: "sh_1" },
+    undefined,
+  ].map(openCodeToolEnd);
+  expect(ends).toEqual(["failed", "failed", "completed", "completed", "completed"]);
 });
 
 // witness: apps/server/src/provider/opencodeJobs.ts | const job = metadata?.jobID ?? metadata?.childID; → const job = metadata?.jobID;

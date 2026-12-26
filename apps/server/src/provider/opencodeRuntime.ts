@@ -494,6 +494,19 @@ export function buildOpenCodePermissionRules(
   ];
 }
 
+/**
+ * How an OpenCode tool that returned ended, by its own result: a shell that exited non-zero or was
+ * ended by a signal returns its output as a success and says so in `metadata.exit`, `signal` or
+ * `killed` (OpenCode 2.6's shell result). Any other tool's error comes as `session.tool.failed`.
+ */
+export function openCodeToolEnd(metadata: unknown): "completed" | "failed" {
+  if (!P.isObject(metadata)) return "completed";
+  const { exit, signal, killed } = metadata;
+  return (typeof exit === "number" && exit !== 0) || typeof signal === "string" || killed === true
+    ? "failed"
+    : "completed";
+}
+
 /** The plan agent's own allowed edit paths (its plan files), from its rules. */
 export function openCodePlanPaths(agent: Pick<AgentInfo, "permissions"> | undefined) {
   return (agent?.permissions ?? []).filter(
