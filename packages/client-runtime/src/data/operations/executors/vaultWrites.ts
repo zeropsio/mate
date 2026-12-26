@@ -11,6 +11,7 @@ import type { ZeropsVariableWrite } from "../../../zerops/api/variables.ts";
 import type { StreamFault } from "../../streamMachine.ts";
 import type { UncertainAcceptance } from "../coordinator.ts";
 import type { IntentOf } from "../kind.ts";
+import { hidesValue } from "../vaultWrite.ts";
 import { processReceipt } from "./serviceWrites.ts";
 import { verb } from "./write.ts";
 
@@ -31,13 +32,13 @@ function sendOf(platform: VaultPlatform, intent: IntentOf<"vault-write">): () =>
   const shared = scope.kind === "shared";
   switch (write.kind) {
     case "add": {
-      const body = { key: write.key, content: write.value, sensitive: write.sensitive };
+      const body = { key: write.key, content: write.value, sensitive: hidesValue(write) };
       return shared
         ? () => platform.addProjectVariable(intent.projectId, body)
         : () => platform.addServiceVariable(scope.serviceId, body);
     }
     case "update": {
-      const body = { key: write.key, content: write.value, sensitive: write.sensitive };
+      const body = { key: write.key, content: write.value, sensitive: hidesValue(write) };
       return shared
         ? () => platform.updateProjectVariable(write.id, body)
         : () => platform.updateServiceVariable(write.id, body);

@@ -44,17 +44,21 @@ const quote = (value: string) =>
 
 const line = (key: string, value: string) => `${key}=${needsQuotes(value) ? quote(value) : value}`;
 
-/** The scope's values as text, each section by key. */
+/** Held empty under a secret's name: plain at Zerops, and hidden once a value is typed. */
+const awaitsSecret = (value: VaultValue) =>
+  !value.sensitive && value.value === "" && sensitiveWordIn(value.key) !== null;
+
+/** The scope's values as text, each section by key; an empty secret stands with the sensitive. */
 export function vaultToText(scope: VaultScope): VaultText {
   const ordered = scope.values.toSorted((a, b) => a.key.localeCompare(b.key));
   return {
     plain: ordered
-      .filter((value) => !value.sensitive)
+      .filter((value) => !value.sensitive && !awaitsSecret(value))
       .map((value) => line(value.key, value.value ?? ""))
       .join("\n"),
     sensitive: ordered
-      .filter((value) => value.sensitive)
-      .map((value) => line(value.key, VAULT_MASK))
+      .filter((value) => value.sensitive || awaitsSecret(value))
+      .map((value) => line(value.key, value.sensitive ? VAULT_MASK : ""))
       .join("\n"),
   };
 }
@@ -132,6 +136,7 @@ export function diffVaultText(scope: VaultScope, text: VaultText): VaultTextDiff
         return update(value);
       }
       if (!current.sensitive && sensitive) {
+        if (value === "" && current.value === "") return;
         return update(value === VAULT_MASK ? (current.value ?? "") : value);
       }
       if (current.sensitive) {

@@ -407,7 +407,7 @@ export class ZeropsCli extends Context.Service<
      * included: never taken for a value that is missing or there.
      */
     readonly askHeld: (value: AskedValue) => Effect.Effect<boolean | null>;
-    /** Tells zcp the person declined a value of the Mate's own project, at `at` (ms). */
+    /** Tells zcp the person declined a value of the Mate's own project on the card opened at `at` (ms). */
     readonly askDeclined: (input: {
       readonly key: string;
       readonly service?: string;

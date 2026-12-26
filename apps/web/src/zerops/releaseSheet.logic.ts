@@ -38,6 +38,7 @@ import {
   type SettingLine,
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import { effectsWithReasons, flowVerbLabel, gitTagPushes } from "@t3tools/client-runtime/zerops";
+import type { VaultView, VaultWrite } from "@t3tools/client-runtime/data";
 import type { ValueGap } from "@t3tools/client-runtime/zerops/stageLacks";
 import type { HqGitReleasePreflight } from "@t3tools/shared/hqRelease";
 import type { WayOut } from "@t3tools/client-runtime/zerops/flow";
@@ -529,6 +530,24 @@ export function valueStepsOf(
       readers,
       write: writes.get(id)?.write ?? NOT_WRITTEN,
     }));
+}
+
+/**
+ * The one write that fills a gap: over the empty variable its vault holds under that key, else an
+ * add. HQ names a key held empty as lacking, and Zerops refuses to add a key twice.
+ */
+export function valueWriteOf(
+  view: VaultView,
+  gap: ValueGap,
+  value: string,
+  sensitive: boolean,
+): Extract<VaultWrite, { kind: "add" | "update" }> {
+  const held = view.scopes
+    .find(({ id }) => id === gap.scope)
+    ?.values.find(({ key }) => key.toUpperCase() === gap.key.toUpperCase());
+  return held === undefined
+    ? { kind: "add", key: gap.key, value, sensitive }
+    : { kind: "update", id: held.id, key: held.key, value, sensitive: held.sensitive || sensitive };
 }
 
 /** The values the release still waits on: lacking, or written and not taken yet. */

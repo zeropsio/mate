@@ -301,14 +301,22 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
     case "request-opened": {
       // A request is asked once: one delivered again, open or answered, is the same request.
       if (b.state.askedKeys[signal.key] !== undefined) return;
-      // A value asked again for the same vault while its card is open is the one question: the
-      // person may already be typing it there (a Mate asked twice for one secret, 2026-10-28).
-      if (signal.ask.kind === "vault" && vaultAskOpen(b.state, signal.ask)) return;
+      // A repeat of a value's request while its card is open is the one question: the person may
+      // already be typing it there (a Mate asked twice for one secret, 2026-10-28).
+      if (
+        signal.repeat === true &&
+        signal.ask.kind === "vault" &&
+        vaultAskOpen(b.state, signal.ask)
+      )
+        return;
       if (signal.ask.kind === "secret" && secretAskOpen(b.state, signal.ask)) return;
       const owner = routed(b, signal.turn);
       if (owner === undefined) return;
       const run = isLive(owner) ? awaken(b, owner, signal.turn) : owner;
       const id = deriveRequestId(run.id, run.nextRequestOrdinal);
+      // A value asked anew is a request of its own: its card replaces the earlier one, whose
+      // decline zcp no longer takes.
+      if (signal.ask.kind === "vault") settleValue(b, signal.ask);
       // An origin asked again for the same repository is the one question: the earlier ask
       // needs the person no more.
       if (signal.ask.kind === "origin") {

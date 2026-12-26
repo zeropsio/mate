@@ -15,7 +15,12 @@ import * as Stream from "effect/Stream";
 import { makeSendLanes } from "../../sendLanes.ts";
 import { makeLiveBus } from "../LiveBus.ts";
 import { originAskOfCall, originSettledOfCall } from "../pump/originAsk.ts";
-import { vaultAskOfCall, vaultStoredOfCall, vaultWithdrawnOfCall } from "../pump/vaultAsk.ts";
+import {
+  vaultAskOfCall,
+  vaultRepeatOfCall,
+  vaultStoredOfCall,
+  vaultWithdrawnOfCall,
+} from "../pump/vaultAsk.ts";
 import { bytesOf, changesFrames, cutUtf8, factsItem, fitItem, liveFrames } from "../wire/budget.ts";
 
 const URL = "https://github.com/zeropsio/mate";
@@ -218,6 +223,14 @@ it("ED117: A value zcp asks the person for opens an ask only from a finished `ze
       envCall(envRequested({ key: "API_KEY", scope: "shared", sensitive: true, replace: true })),
     ),
   ).toMatchObject({ replace: true });
+
+  // zcp says its person is asked already, or asks anew.
+  const requested = { key: "API_KEY", scope: "shared", sensitive: true };
+  expect(
+    [{ requested, alreadyAsked: "2026-12-26T14:00:00Z" }, { requested }].map((given) =>
+      vaultRepeatOfCall(envCall(JSON.stringify(given))),
+    ),
+  ).toEqual([true, false]);
 
   const none: ReadonlyArray<ItemBody> = [
     envCall(JSON.stringify({ alreadySet: { key: "API_KEY", scope: "shared", alreadySet: true } })),

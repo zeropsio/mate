@@ -105,7 +105,10 @@ export interface OriginAnsweredPayload {
   readonly url: string;
 }
 
-/** What the `value.declined` effect tells zcp: the person declined `key`, of one service or Shared, at `at`. */
+/**
+ * What the `value.declined` effect tells zcp: the person declined `key`, of one service or Shared,
+ * on the card that opened at `at`. A request made since stands: an old card never declines it.
+ */
 export interface ValueDeclinedPayload {
   readonly key: string;
   readonly service?: string;
@@ -701,7 +704,7 @@ export const answerVault = (
     {
       key,
       ...(scope.kind === "service" ? { service: scope.hostname } : {}),
-      at: b.now,
+      at: request.vault.askedAt ?? b.now,
     } satisfies ValueDeclinedPayload,
     held === null ? {} : { wakes: held },
   );

@@ -147,6 +147,8 @@ export type ProviderSignal =
       readonly answerable?: boolean;
       /** The agent's item that asked it: the request takes its place in the record. */
       readonly item?: string;
+      /** zcp says the value's request stands already: no ask of its own while its card is open. */
+      readonly repeat?: true;
     }
   | {
       readonly kind: "request-closed";

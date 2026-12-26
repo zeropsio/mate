@@ -50,6 +50,7 @@ import { originAskOfCall, originSettledOfCall } from "./originAsk.ts";
 import {
   isRecord,
   vaultAskOfCall,
+  vaultRepeatOfCall,
   vaultStoredOfCall,
   zcpAnswerOfCall,
   vaultWithdrawnOfCall,
@@ -385,6 +386,7 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
               turn: item.turn,
               key: `${asked.kind}:${asked.kind === "start" ? asked.start.id : signal.item}`,
               ask: asked,
+              ...(vaultRepeatOfCall(body) ? { repeat: true as const } : {}),
             });
           }
           // A call that stored values answers the asks for them.

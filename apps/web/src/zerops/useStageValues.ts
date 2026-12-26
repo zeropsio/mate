@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import { useAccountOrgId, useProjection } from "./accountData";
 import {
   valueStepsOf,
+  valueWriteOf,
   type ReleaseValueStep,
   type ReleaseValueWrite,
   type ValueWriteHeld,
@@ -56,7 +57,7 @@ export function useStageValues(projectId: string, lacks: StageLacks): StageValue
       setWrites((before) => new Map(before).set(gap.id, { gap, write }));
     const scope: VaultScopeRef =
       gap.scope === "shared" ? { kind: "shared" } : { kind: "service", serviceId: gap.scope };
-    const write = { kind: "add", key: gap.key, value, sensitive } as const;
+    const write = valueWriteOf(view, gap, value, sensitive);
     const readers = view.scopes.flatMap(({ ref, hostname }) =>
       ref.kind === "service" && hostname !== null && gap.readers.includes(hostname)
         ? [{ serviceId: ref.serviceId, hostname }]

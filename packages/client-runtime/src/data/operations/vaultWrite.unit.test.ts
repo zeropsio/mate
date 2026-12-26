@@ -11,6 +11,7 @@ import type { AccountStore } from "../store.ts";
 import { holdStandingDemands } from "./standing.ts";
 import { ZeropsApiError } from "../../zerops/errors.ts";
 import type { IntentOf } from "./kind.ts";
+import { hidesValue } from "./vaultWrite.ts";
 import { vaultWriteExecutor, type VaultPlatform } from "./executors/vaultWrites.ts";
 
 const SHARED = { kind: "shared" } as const;
@@ -92,6 +93,28 @@ it.effect("OP23: Each secret write goes to its own vault with its sensitivity al
       expect(calls).toEqual([call]);
     }
   }),
+);
+
+// witness: packages/client-runtime/src/data/operations/vaultWrite.ts | write.sensitive && write.value !== ""; → write.sensitive;
+it.effect(
+  "OP-EMPTYPLAIN: An empty value goes plain to either vault, added or written over, though a secret was asked for, and a given one keeps its flag; breaks: a pasted KEY= is hidden, reads as given, and its app starts without it",
+  () =>
+    Effect.gen(function* () {
+      const written: Array<unknown> = [];
+      for (const scope of [SHARED, APP])
+        for (const value of ["", "t"])
+          for (const kind of ["add", "update"] as const) {
+            const { operations, calls } = operationsOf(account(), async () => ({
+              processId: "proc",
+            }));
+            yield* operations.submit(
+              intent(scope, { kind, id: "u1", key: "TOKEN", value, sensitive: true }),
+            );
+            written.push((calls[0]?.[2] as { sensitive: boolean }).sensitive);
+          }
+      expect(written).toEqual([false, false, true, true, false, false, true, true]);
+      expect(hidesValue({ value: "t", sensitive: false })).toBe(false);
+    }),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/vaultWrites.ts | fault.message.includes(value) → fault.message === value

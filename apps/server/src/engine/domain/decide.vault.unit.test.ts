@@ -161,13 +161,13 @@ it("ED26: A value the person declined closes its ask declined, keeping who and w
 });
 
 // witness: apps/server/src/engine/domain/decide.asks.ts | leave the variable as it is and say so to the person.` → remove it with zerops_env action="delete".`
-it("ED-VALUEDECLINED: a declined value is told to zcp with its key, its vault and when, and the agent is woken only once zcp's answer is in, saying so when zcp did not take it; a stage's or a saved value tells zcp nothing; breaks: a Draft waits on a value the person declined, or the agent deletes a living value it was told to forget", () => {
+it("ED-VALUEDECLINED: a declined value is told to zcp with its key, its vault and when its card opened, and the agent is woken only once zcp's answer is in, saying so when zcp did not take it; a stage's or a saved value tells zcp nothing; breaks: a Draft waits on a value the person declined, or the agent deletes a living value it was told to forget", () => {
   const declined = play([...running, asked(apiOwn), turnEnded(1), answer({ outcome: "declined" })]);
   if (declined.last._tag === "Reject") throw new Error("the decline was refused");
   expect(declined.last.step.effects.map(({ kind, payload }) => ({ kind, payload }))).toContainEqual(
     {
       kind: "value.declined",
-      payload: { key: "STRIPE_SECRET_KEY", service: "api", at: T0 + running.length + 2 },
+      payload: { key: "STRIPE_SECRET_KEY", service: "api", at: T0 + running.length },
     },
   );
   const words = (...steps: ReadonlyArray<Command>) =>
@@ -191,6 +191,41 @@ it("ED-VALUEDECLINED: a declined value is told to zcp with its key, its vault an
     expect(last.step.effects.map(({ kind }) => kind)).not.toContain("value.declined");
     expect(told(log)).toHaveLength(1);
   }
+});
+
+// witness: apps/server/src/engine/domain/decide.asks.ts | at: request.vault.askedAt ?? b.now, → at: b.now,
+// witness: apps/server/src/engine/domain/decide.signals.ts | signal.repeat === true && →
+// witness: apps/server/src/engine/domain/decide.signals.ts | if (signal.ask.kind === "vault") settleValue(b, signal.ask); →
+it("ED-VALUEANEW: a value asked anew takes the place of its earlier card, another vault's card stands, a repeat zcp names changes nothing, and a decline tells zcp when its own card opened; breaks: an old card declines a newer request, or a repeat wipes what the person is typing", () => {
+  const again = (key: string, repeat?: true) =>
+    signal({
+      kind: "request-opened",
+      turn: T(1),
+      key: `vault:${key}`,
+      ask: stripe,
+      ...(repeat === undefined ? {} : { repeat }),
+    });
+  const second = requestId(r(1), 2);
+  const repeated = play([...running, asked(), again("call-2", true)]);
+  expect(Object.keys(repeated.state.requests)).toEqual([requestId(r(1), 1)]);
+  expect(of(repeated.log, "RequestClosed")).toEqual([]);
+  const anew = play([
+    ...running,
+    asked(),
+    signal({ kind: "request-opened", turn: T(1), key: "vault:api", ask: apiOwn }),
+    again("call-3"),
+    { _tag: "Answer", requestId: requestId(r(1), 3), answer: { outcome: "declined" }, summary: "" },
+  ]);
+  expect(of(anew.log, "RequestClosed")).toMatchObject([
+    { requestId: requestId(r(1), 1), state: "dismissed" },
+    { requestId: requestId(r(1), 3), state: "declined" },
+  ]);
+  expect(Object.keys(anew.state.requests)).toEqual([second]);
+  if (anew.last._tag === "Reject") throw new Error("the decline was refused");
+  expect(anew.last.step.effects.find(({ kind }) => kind === "value.declined")?.payload).toEqual({
+    key: "STRIPE_SECRET_KEY",
+    at: T0 + running.length + 2,
+  });
 });
 
 // witness: apps/server/src/engine/domain/decide.asks.ts | summary: `Already in ${place}`, → summary: `Saved to ${place}`,

@@ -108,6 +108,7 @@ import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useAppWork } from "~/zerops/useAppWork";
 import { useDeployKeyRenewal } from "~/zerops/useEnvironmentOperation";
 import { useNowMs, useSecondsNowMs } from "~/zerops/useNowMs";
+import { useProjectVault } from "~/zerops/useProjectVault";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { useProjectName, useProjectOffers, useProjectRelease } from "~/zerops/projectDoor";
 import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
@@ -139,6 +140,7 @@ import {
   type ReleaseSheetServicePlan,
   type StageTrouble,
   valueStepsOf,
+  valueWriteOf,
   type ValueWriteHeld,
   rollbackEffectsSaid,
   rollbackPlanAsked,
@@ -874,6 +876,7 @@ export function useReleaseSheetData({
     useState<ReadonlyMap<string, ValueWriteHeld>>(NO_VALUE_WRITES);
   const gaps =
     valuesAsked && reviewedPlan?.vault.state === "known" ? reviewedPlan.vault.gaps : NO_GAPS;
+  const vault = useProjectVault(gaps.length > 0 ? (productionProjectId ?? null) : null, false);
   const saveValue = async (id: string, value: string, hidden: boolean) => {
     const gap = gaps.find((each) => each.id === id) ?? valueWrites.get(id)?.gap;
     if (gap === undefined || operations === null || orgId === null) return;
@@ -889,7 +892,7 @@ export function useReleaseSheetData({
         projectId: productionProjectId,
         scope:
           gap.scope === "shared" ? { kind: "shared" } : { kind: "service", serviceId: gap.scope },
-        write: { kind: "add", key: gap.key, value, sensitive: hidden },
+        write: valueWriteOf(vault, gap, value, hidden),
       });
       const ended = vaultOutcome(progress) ??
         vaultOutcome(await operations.untilEnd(requestId, orgOf)) ?? { ok: true };

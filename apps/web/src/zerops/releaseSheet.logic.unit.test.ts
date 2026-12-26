@@ -1,3 +1,4 @@
+import type { VaultView } from "@t3tools/client-runtime/data";
 import { expect, it } from "vite-plus/test";
 
 import {
@@ -5,6 +6,7 @@ import {
   releasePressState,
   valueRowWords,
   valueStepsOf,
+  valueWriteOf,
 } from "./releaseSheet.logic.ts";
 
 const free = {
@@ -75,4 +77,30 @@ it("CDS-VALUESTEPS: The values a place lacks stand by key; one saved here stays 
     ["SMTP_KEY", "none"],
   ]);
   expect(valueRowWords(steps[0]!, "Stage").tip).toBe("web reads it. Saved in Stage's vault.");
+});
+
+// witness: apps/web/src/zerops/releaseSheet.logic.ts | .find(({ id }) => id === gap.scope) → .find(() => true)
+// witness: apps/web/src/zerops/releaseSheet.logic.ts | return held === undefined → return held !== null
+it("CDS-VALUEOVER: A value a place holds empty is written over in its own vault, whatever the key's case, and one it lacks is added; breaks: Zerops refuses the value as a key that is there already, and the release waits on it for good", () => {
+  const scope = (id: string, key: string) => ({
+    id,
+    values: [{ id: `${id}-row`, key, sensitive: false }],
+  });
+  const view = {
+    scopes: [scope("shared", "OTHER"), scope("api", "Smtp_Key")],
+  } as unknown as VaultView;
+  const gap = { id: "x", key: "SMTP_KEY", scope: "api", holder: "api", readers: ["api"] };
+  expect(valueWriteOf(view, gap, "v", true)).toEqual({
+    kind: "update",
+    id: "api-row",
+    key: "Smtp_Key",
+    value: "v",
+    sensitive: true,
+  });
+  expect(valueWriteOf(view, { ...gap, scope: "shared" }, "v", true)).toEqual({
+    kind: "add",
+    key: "SMTP_KEY",
+    value: "v",
+    sensitive: true,
+  });
 });

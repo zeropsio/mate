@@ -128,6 +128,10 @@ export function vaultAskOfCall(
   };
 }
 
+/** Whether zcp answered a value's request as one the person is asked already. */
+export const vaultRepeatOfCall = (body: ItemBody): boolean =>
+  typeof zcpAnswerOfCall(body, VAULT_REQUEST_TOOL)?.alreadyAsked === "string";
+
 /**
  * The ask a closed call withdrew, its person having refused it in the chat, named as its request
  * named it: the key, the vault, and for a secret of stage or production that environment's project.

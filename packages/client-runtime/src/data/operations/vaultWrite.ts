@@ -35,6 +35,13 @@ declare module "../model.ts" {
 
 type Intent = IntentOf<"vault-write">;
 
+/**
+ * Whether Zerops is told to hide the value. An empty one goes plain whatever was asked: there is
+ * nothing to hide, and a hidden empty value reads as a given one.
+ */
+export const hidesValue = (write: { readonly value: string; readonly sensitive: boolean }) =>
+  write.sensitive && write.value !== "";
+
 /** An effect handle: what the vault's variables show of a write, never its value. */
 const EFFECT = "vault:";
 
@@ -124,7 +131,7 @@ function effectsOf(read: ProjectionReads, intent: Intent): ReadonlyArray<string>
     case "update": {
       const row = held.find((each) => each.id === write.id);
       if (row === undefined) return [];
-      const shows = write.sensitive ? row.sensitive : !row.sensitive && row.value === write.value;
+      const shows = hidesValue(write) ? row.sensitive : !row.sensitive && row.value === write.value;
       // Its write time tells a write since the send from the value it held already.
       return shows ? [`${EFFECT}${row.id}@${row.lastUpdate ?? ""}`] : [];
     }

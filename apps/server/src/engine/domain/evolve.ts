@@ -702,6 +702,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
                     key: event.ask.key,
                     scope: event.ask.scope,
                     ...(event.ask.replace === undefined ? {} : { replace: event.ask.replace }),
+                    askedAt: event.at,
                   },
                 }
               : {}),
