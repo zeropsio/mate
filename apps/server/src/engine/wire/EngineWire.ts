@@ -90,6 +90,7 @@ import {
 } from "./budget.ts";
 import { makeRecords } from "./records.ts";
 import {
+  type FinishedRun,
   makeSentRuns,
   sentItem,
   sentRequest,
@@ -544,8 +545,17 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
           }
           const cards = new Map<string, object>();
           let left = Math.min(ENGINE_WIRE_BUDGETS.cardsBytes, snapshotBytes - bytes);
+          const sentOf = new Map<string, number>();
+          for (const { sent } of list.items) {
+            const { runId } = sent as { readonly runId: string | null };
+            if (runId !== null) sentOf.set(runId, (sentOf.get(runId) ?? 0) + 1);
+          }
+          // A job still going brings its run's call into the window: a run sent whole wants no card.
+          const whole = (run: FinishedRun) =>
+            (sentOf.get(run.id) ?? 0) >=
+            (run.sent as { readonly summary: { readonly items: number } }).summary.items;
           for (const run of done
-            .filter((run) => run.wantsCards)
+            .filter((run) => run.wantsCards && !whole(run))
             .sort((a, b) => b.ordinal - a.ordinal)) {
             // Too little left for a call's record: the runs after it are read after the snapshot.
             if (left < ENGINE_WIRE_BUDGETS.itemBytes) {

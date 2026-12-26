@@ -205,3 +205,43 @@ it.effect(
       ]);
     }),
 );
+
+// witness: apps/server/src/engine/wire/EngineWire.ts | run.wantsCards && !whole(run) → run.wantsCards
+it.effect(
+  "EW-CARD-WHOLE: An opening that sends every item of a finished run, its background job and the call that started it among them, sends no card results of it beside them; breaks: the job and its call go twice, and an older run's results no longer fit and are read after",
+  () =>
+    Effect.gen(function* () {
+      const { world, opens } = yield* inWorld;
+      yield* world.tell({ _tag: "Send", text: "Watch the build." });
+      yield* world.agent((provider, thread) =>
+        Effect.gen(function* () {
+          const toolUseId = yield* provider.zerops(thread, "zerops_logs", {}, "logs", "ok");
+          yield* provider.emit("task.started", thread, {
+            payload: {
+              taskId: "watch",
+              taskType: "local_bash",
+              description: "Watch the build",
+              toolUseId,
+            },
+          });
+          yield* provider.say(thread, "Watching.");
+          yield* provider.finish(thread);
+        }),
+      );
+      const cardsOf = Effect.map(opens, ({ runs }) =>
+        (runs as ReadonlyArray<{ readonly summary: Record<string, unknown> }>).map(
+          ({ summary }) => summary["cards"],
+        ),
+      );
+      expect(yield* cardsOf).toEqual([undefined]);
+      yield* world.tell({ _tag: "Send", text: "And write the notes." });
+      yield* world.agent((provider, thread) =>
+        Effect.gen(function* () {
+          yield* provider.write(thread, "notes.md", "# Notes");
+          yield* provider.say(thread, "Written.");
+          yield* provider.finish(thread);
+        }),
+      );
+      expect(yield* cardsOf).toEqual([undefined, expect.objectContaining({ more: false })]);
+    }),
+);
