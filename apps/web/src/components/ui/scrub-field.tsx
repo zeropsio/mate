@@ -6,11 +6,10 @@ import { cn } from "~/lib/utils";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
 import {
-  heldOn,
+  arrowStep,
   readTyped,
   restLength,
   stepped,
-  stepStart,
   type FieldRules,
   type HeldSteps,
 } from "./scrub-field.logic";
@@ -244,20 +243,16 @@ export function ScrubField({
             event.currentTarget.blur();
           } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
             event.preventDefault();
-            const shown = stepStart(value, held.current);
-            const base = draft === null ? shown : (readTyped(draft, rules, shown) ?? shown);
-            const next = stepped(
-              base,
+            const press = arrowStep(
+              { value, draft, held: held.current, step, from },
               (event.key === "ArrowUp" ? 1 : -1) * (event.shiftKey ? 10 : 1),
-              step,
               rules,
-              from,
             );
             setDraft(null);
-            held.current = heldOn(held.current, value, base, next);
-            if (next !== value) {
+            held.current = press.held;
+            if (press.edit !== null) {
               stepping.current = true;
-              onCommit(next);
+              onCommit(press.edit);
             }
           }
         }}

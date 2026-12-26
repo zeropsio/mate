@@ -185,11 +185,11 @@ export interface HeldSteps {
  * from (the page not drawn again yet), then where the last press set it. Somebody else's value
  * shown is where it goes on from.
  */
-export const stepStart = (value: string | null, held: HeldSteps | null): string | null =>
+const stepStart = (value: string | null, held: HeldSteps | null): string | null =>
   held !== null && held.from.has(value) ? held.to : value;
 
 /** The presses held after one more, from `value` shown, `start` to `to`. */
-export const heldOn = (
+const heldOn = (
   held: HeldSteps | null,
   value: string | null,
   start: string | null,
@@ -198,3 +198,25 @@ export const heldOn = (
   to,
   from: new Set([...(held !== null && held.from.has(value) ? held.from : []), value, start]),
 });
+
+/**
+ * One arrow press: the presses held after it, and the value it sets. `edit` is null when the press
+ * stops at a bound the field already holds. `value` is what the page draws, `draft` what is typed.
+ */
+export function arrowStep(
+  field: {
+    readonly value: string | null;
+    readonly draft: string | null;
+    readonly held: HeldSteps | null;
+    readonly step: number;
+    readonly from: number;
+  },
+  steps: number,
+  rules: FieldRules,
+): { readonly held: HeldSteps; readonly edit: string | null } {
+  const { value, draft } = field;
+  const start = stepStart(value, field.held);
+  const base = draft === null ? start : (readTyped(draft, rules, start) ?? start);
+  const to = stepped(base, steps, field.step, rules, field.from);
+  return { held: heldOn(field.held, value, base, to), edit: to === start ? null : to };
+}
