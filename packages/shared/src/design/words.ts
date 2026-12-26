@@ -268,15 +268,13 @@ export function layWords(
    */
   rootOf?: (word: string) => string,
 ): LaidWords {
-  // Only one side changed: that side, as it is. Runs alike are keys alike, so asked first, without
-  // reading the line.
+  // Only one side changed: that side, as it is. Runs alike are keys alike, so theirs is asked first
+  // without reading the line.
   if (caret === null && sameRuns(before, theirs)) return { runs: mine, caret: null, met: false };
-  if (caret === null && sameRuns(before, mine)) return { runs: theirs, caret: null, met: false };
   const a = lineOf(before);
   const m = lineOf(mine);
   const t = lineOf(theirs);
-  const same = (p: Line, q: Line) =>
-    p.keys.length === q.keys.length && p.keys.every((key, at) => key === q.keys[at]);
+  const same = (p: Line, q: Line) => p.keys.join("\0") === q.keys.join("\0");
   if (caret === null && same(a, t)) return { runs: mine, caret: null, met: false };
   if (caret === null && same(a, m)) return { runs: theirs, caret: null, met: false };
   const mineHunks = onEdges(a.keys, m.keys, hunksOf(a.keys, m.keys));
