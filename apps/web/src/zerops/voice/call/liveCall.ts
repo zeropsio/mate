@@ -17,6 +17,7 @@ import {
 import { openDoor } from "./callDoor";
 import { BROWSER_CLOCK } from "./callClock";
 import { type CallLevels, SILENCE } from "./callFigure";
+import { beginsHeard } from "./callLink";
 
 /** Addresses the browser may still find for its offer. */
 const GATHERS_MS = 1500;
@@ -64,8 +65,15 @@ export interface LiveLine {
     conversation: () => CallConversation | null,
     takesOver: string | null,
   ) => Promise<{ readonly callId: string; readonly answer: string }>;
-  /** Listens to the call at the server and tells why it ended it; `since`: when it was pressed. */
-  readonly watch: (callId: string, since: number, ended: (why: CallEnding) => void) => () => void;
+  /**
+   * Listens to the call at the server and tells why it ended it; `since`: when it was pressed.
+   * `heard`: the server listens to this page too, and holds the call as taken up.
+   */
+  readonly watch: (
+    callId: string,
+    since: number,
+    ended: (why: CallEnding) => void,
+  ) => { readonly heard: Promise<unknown>; readonly stop: () => void };
   /** Tells the server that it is over and how it went. */
   readonly ended: (callId: string, trace: VoiceCallTrace) => void;
 }
@@ -283,15 +291,19 @@ export const liveCall =
         session.callId,
       );
       of.callId = opened.callId;
-      of.unwatch = line.watch(opened.callId, since, (why) => {
+      const watched = line.watch(opened.callId, since, (why) => {
         if (!of.told) endWith(why);
+      });
+      of.unwatch = watched.stop;
+      const isHeard = await beginsHeard(watched.heard, async () => {
+        if (!over) await peer.setRemoteDescription({ type: "answer", sdp: opened.answer });
       });
       // Ended while it was opened: the server closes its session.
       if (over) {
         of.finished ??= "not-taken-up";
         return tellServer(of);
       }
-      await peer.setRemoteDescription({ type: "answer", sdp: opened.answer });
+      if (!isHeard) throw new CallRefused("unreachable");
       of.starts = setTimeout(
         () => (calledBack.length === 0 ? endWith("openai-failed") : drops(of)),
         STARTS_MS,

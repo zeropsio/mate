@@ -5,6 +5,29 @@
  */
 import type { VoiceCallTrace } from "@t3tools/contracts";
 
+/** From the answer to the page being heard by the Mate's server. */
+const HEARD_WITHIN_MS = 15_000;
+
+/**
+ * The sound of a call begins only once the Mate's server has heard its page. So a call the server
+ * never heard of has nobody on the line, and the server may close it without cutting anyone off.
+ * False: it was not heard in time, and nothing began.
+ */
+export async function beginsHeard(
+  heard: Promise<unknown>,
+  begin: () => Promise<void>,
+  within = HEARD_WITHIN_MS,
+): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<false>((resolve) => {
+    timer = setTimeout(() => resolve(false), within);
+  });
+  const isHeard = await Promise.race([heard.then(() => true), late]);
+  clearTimeout(timer);
+  if (isHeard) await begin();
+  return isHeard;
+}
+
 type Link = NonNullable<VoiceCallTrace["link"]>;
 
 export function callLink(ports: {

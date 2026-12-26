@@ -84,18 +84,27 @@ export function useCallLine(environmentId: EnvironmentId, who: CallWho): Connect
           },
           { immediate: true },
         );
+        let isHeard = () => {};
+        const heard = new Promise<void>((resolve) => {
+          isHeard = resolve;
+        });
         const unwatch = appAtomRegistry.subscribe(
           voiceEnvironment.watchCall(JSON.stringify([environmentId, callId])),
           (state) => {
             // Unread or lost says nothing of the call: its own line tells when it drops.
-            if (!AsyncResult.isSuccess(state) || state.value.ended === null) return;
+            if (!AsyncResult.isSuccess(state)) return;
+            isHeard();
+            if (state.value.ended === null) return;
             ended(state.value.ended === "left" ? "not-restored" : state.value.ended);
           },
           { immediate: true },
         );
-        return () => {
-          unwatch();
-          unlink();
+        return {
+          heard,
+          stop: () => {
+            unwatch();
+            unlink();
+          },
         };
       },
       ended: (callId, trace) => {
