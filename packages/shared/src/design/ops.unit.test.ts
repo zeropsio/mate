@@ -366,6 +366,28 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(marks(blind.file?.text).toSorted()).toEqual(["Back again", "Later", "New"]);
   });
 
+  // witness: packages/shared/src/design/ops.ts |         [...project.ids.values()].some((id) => id.startsWith(made)) || →         [...project.ids.values()].some((id) => id === made) ||
+  it("DSG-OPS-ANEWSAVED: A page made again and saved is folded on as the project holds it, so a look its saved steps set stands though the fold reads none of them, while a project that still holds the old page is left for the make; breaks: after an agent's rm and the page brought back, every later save takes away the colours and places Ana set since", () => {
+    const old = page("<h1>Menu</h1>");
+    const make = (seat: string, clock: number, text: string): OpStep => ({
+      seat,
+      clock,
+      file: FILE,
+      ops: [{ op: "make", file: FILE, text }],
+    });
+    const first = make("juno", 1, old);
+    // A drop from outside carries no ids: what the project holds of the make says it.
+    const drop = step("juno", 2, { op: "drop", file: FILE, was: old });
+    const anew = make("juno", 3, page("<h1>Back</h1>"));
+    const saved = {
+      text: page('<h1 data-x="1">Back</h1>'),
+      ids: new Map([[0, "s:juno:3:0"]] as const),
+    };
+    expect(fileNow(FILE, saved, [first, drop, anew]).file?.text).toBe(saved.text);
+    const unsaved = { text: old, ids: new Map([[0, "s:juno:1:0"]] as const) };
+    expect(fileNow(FILE, unsaved, [first, drop, anew]).file?.text).toBe(page("<h1>Back</h1>"));
+  });
+
   // witness: packages/shared/src/design/ops.ts |           later(one, step) && →           later(step, one) &&
   it("DSG-OPS-DROPBACKANEW: The undo of a page's drop does not stand while a make of that page later than the drop stands, whichever of the undo and the make comes first, and its maker is told once by the make; once that make is taken back the undo brings the old page back; breaks: Ana takes back her deletion while the agent writes the page anew, her old page comes back and the agent's page is lost", () => {
     const old = project(page("<h1>Menu</h1>"));

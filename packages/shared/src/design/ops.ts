@@ -3544,10 +3544,20 @@ export function fileNow(
         : null);
   else if (standing !== null && standing.op.op === "make") {
     from = standing;
-    base =
-      standing === first && project !== null
-        ? project
-        : { text: standing.op.text, ids: madeIds(standing.op.text, standing.stamp) };
+    // The project's page is this make's where it holds what the make made, or nothing the drops
+    // before it took (it is the page made again, saved): its values are its saved steps', which a
+    // fold reads only in part (`knownFor`).
+    const made = `s:${standing.stamp.seat}:${String(standing.stamp.clock)}:`;
+    const gone = new Set(drops.flatMap(({ op }) => (op.op === "drop" ? (op.ids ?? []) : [])));
+    const holdsIt =
+      project !== null &&
+      (standing === first ||
+        [...project.ids.values()].some((id) => id.startsWith(made)) ||
+        (drops.every(({ op }) => op.op === "drop" && op.ids !== undefined) &&
+          ![...project.ids.values()].some((id) => gone.has(id))));
+    base = holdsIt
+      ? project
+      : { text: standing.op.text, ids: madeIds(standing.op.text, standing.stamp) };
   } else if (dropped !== undefined) {
     const drop = dropped;
     for (const one of placed)
