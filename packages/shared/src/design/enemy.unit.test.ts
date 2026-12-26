@@ -59,6 +59,7 @@ describe("the core's mends, against the orders that break them", () => {
       });
     }
   });
+  // witness: packages/shared/src/design/ops.ts |         for (const page of pages) →         for (const page of pages.slice(-1))
   it("DSG-OPS-MADEBACKTWICE: A page its maker took back stands while another's later work on it stands, also when a later make of its name is made and taken back too: Ana makes s13 and takes it back, Ben, who saw her page, draws a box on it, Juno's agent makes s13 anew and takes that back, and Ana's page stands with Ben's box; breaks: the agent's undo of its own page takes Ana's page and Ben's box with it, for everybody", () => {
     const file = "s13.html";
     const ana = '<title>Ana</title>\n<body>\n  <div class="k13">K13</div>\n</body>\n';

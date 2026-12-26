@@ -1802,8 +1802,10 @@ function heldOf(
     });
   // The later work on what a taken-back step made, by that step: on it or in it; for a page made,
   // any step on the page.
-  const madeFiles = new Map(
-    taking.flatMap((step) => (step.ops.some((op) => op.op === "make") ? [[step.file, step]] : [])),
+  // Every make its maker took back, by file: a later step on the page may keep any of them.
+  const madeFiles = Map.groupBy(
+    taking.filter((step) => step.ops.some((op) => op.op === "make")),
+    (step) => step.file,
   );
   const on = new Map<string, Array<{ readonly step: OpStep; readonly at: number }>>();
   const add = (key: string, step: OpStep, at: number) => {
@@ -1812,20 +1814,20 @@ function heldOf(
     on.set(key, list);
   };
   // Work belongs to the make it was done on (`madeOn`): a step keeps a taken-back make only where
-  // it was done on that make, not on a later one of the name.
-  const makes = steps.filter((step) =>
-    step.ops.some((op, at) => op.op === "make" && !cancelled(step, at)),
-  );
-  const madeSince = (page: OpStep, step: OpStep) =>
-    madeOn(step, [page, ...makes], (one) => one !== page) !== page;
+  // it was done on that make, not on a later one of the name that stands.
+  const makes = steps.filter((step) => step.ops.some((op) => op.op === "make"));
+  const stands = (make: OpStep) =>
+    make.ops.some((op, at) => op.op === "make" && !cancelled(make, at));
+  const madeSince = (page: OpStep, step: OpStep) => madeOn(step, makes, stands) !== page;
   for (const step of steps) {
     if (!later(step, oldest)) continue;
     const own = stepKey(step);
-    const page = madeFiles.get(step.file);
+    const pages = madeFiles.get(step.file) ?? [];
     step.ops.forEach((op, at) => {
       if (op.op === "undo" || saysNothing(op)) return;
-      if (page !== undefined && op.op !== "make" && op.op !== "drop" && stepKey(page) !== own)
-        if (!madeSince(page, step)) add(stepKey(page), step, at);
+      if (op.op !== "make" && op.op !== "drop")
+        for (const page of pages)
+          if (stepKey(page) !== own && !madeSince(page, step)) add(stepKey(page), step, at);
       if (op.op === "delete") return;
       const makers = new Set<string>();
       for (const first of [
