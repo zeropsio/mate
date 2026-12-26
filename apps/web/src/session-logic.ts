@@ -405,105 +405,20 @@ export function isActivityWork(entry: WorkLogEntry): boolean {
   );
 }
 
-/** Heuristic: providers often emit successful lifecycle status while error text lives in `detail` / `command`. */
-function toolDetailTextLooksLikeFailure(text: string): boolean {
-  const t = text.toLowerCase();
-  if (t.includes("file not found")) {
-    return true;
-  }
-  if (t.includes("no files found")) {
-    return true;
-  }
-  if (
-    t.includes("enoent") ||
-    t.includes("no such file or directory") ||
-    t.includes("no such file")
-  ) {
-    return true;
-  }
-  if (t.includes("cannot find path") && t.includes("because it does not exist")) {
-    return true;
-  }
-  if (t.includes("commandnotfoundexception")) {
-    return true;
-  }
-  if (t.includes("is not recognized as the name of a cmdlet")) {
-    return true;
-  }
-  if (t.includes("is not recognized") && t.includes("the term '")) {
-    return true;
-  }
-  if (t.includes("a parameter cannot be found that matches parameter name")) {
-    return true;
-  }
-  if (t.includes("command not found")) {
-    return true;
-  }
-  if (/<exited with exit code\s+[1-9]\d*\s*>/i.test(text)) {
-    return true;
-  }
-  if (/exit(?:ed)? with exit code\s+[1-9]\d*/i.test(text)) {
-    return true;
-  }
-  if (/exit code\s*[:\s]\s*[1-9]\d*\b/i.test(text)) {
-    return true;
-  }
-  return false;
-}
-
-// A work-log entry never changes once derived (`derivedWorkLogEntryByActivity`
-// keeps each one for its activity): what its output says is read once. The
-// timeline asks on every streamed update, of every call of the conversation.
-const toolFailureByEntry = new WeakMap<WorkLogEntry, boolean>();
-const displayedToolFailureByEntry = new WeakMap<WorkLogEntry, boolean>();
-
-function workEntryIndicatesToolFailureFromOutput(
-  entry: WorkLogEntry,
-  includeCommand: boolean,
-): boolean {
-  const known = includeCommand ? toolFailureByEntry : displayedToolFailureByEntry;
-  const read = known.get(entry);
-  if (read !== undefined) return read;
-  const failed = readToolFailureFromOutput(entry, includeCommand);
-  known.set(entry, failed);
-  return failed;
-}
-
-function readToolFailureFromOutput(entry: WorkLogEntry, includeCommand: boolean): boolean {
-  // Stopped says how it ended, though the kill ended it with an error.
-  if (entry.toolLifecycleStatus === "stopped") return false;
-  if (entry.tone === "error") {
-    return true;
-  }
-  const ls = entry.toolLifecycleStatus;
-  if (ls === "failed" || ls === "declined") {
-    return true;
-  }
-  if (!workLogEntryIsToolLike(entry)) {
-    return false;
-  }
-  const parts: string[] = [];
-  if (entry.detail) {
-    parts.push(entry.detail);
-  }
-  if (includeCommand && entry.command) {
-    parts.push(entry.command);
-  }
-  const blob = parts.join("\n");
-  if (blob.length === 0) {
-    return false;
-  }
-  return toolDetailTextLooksLikeFailure(blob);
-}
-
-/** True when a tool failed, including providers that put error output in `command`. */
-function workEntryIndicatesToolFailure(entry: WorkLogEntry): boolean {
-  return workEntryIndicatesToolFailureFromOutput(entry, true);
-}
-
-/** True when the rendered result indicates failure. The command itself is user intent, not output. */
+/**
+ * A call failed only when its agent, its tool or its exit code said so: an error entry, or a call
+ * its agent ended failed or declined (each adapter reads its agent's own flag: Claude Code's
+ * `is_error`, Codex's status, OpenCode's exit, agy's exit code, an ACP agent's status). Never the
+ * words of its output or its command: a search that found nothing did not fail. A stop says how it
+ * ended, though the kill ended it with an error.
+ */
 export function workEntryDisplayIndicatesToolFailure(entry: WorkLogEntry): boolean {
-  return workEntryIndicatesToolFailureFromOutput(entry, false);
+  if (entry.toolLifecycleStatus === "stopped") return false;
+  return (
+    entry.tone === "error" ||
+    entry.toolLifecycleStatus === "failed" ||
+    entry.toolLifecycleStatus === "declined"
+  );
 }
 
 /** Severe failures keep the red treatment ordinary tool failures lost: runtime
@@ -522,16 +437,13 @@ function workEntryIndicatesToolSuccess(entry: WorkLogEntry): boolean {
   if (!workLogEntryIsToolLike(entry)) {
     return false;
   }
-  if (workEntryIndicatesToolFailure(entry)) {
+  if (workEntryDisplayIndicatesToolFailure(entry)) {
     return false;
   }
   if (entry.tone === "thinking") {
     return false;
   }
   const ls = entry.toolLifecycleStatus;
-  if (ls === "failed" || ls === "declined") {
-    return false;
-  }
   if (ls === "inProgress") {
     return false;
   }
@@ -556,7 +468,7 @@ export function workEntryIndicatesToolNeutralStatus(entry: WorkLogEntry): boolea
   if (entry.toolLifecycleStatus === "stopped") {
     return false;
   }
-  if (workEntryIndicatesToolFailure(entry)) {
+  if (workEntryDisplayIndicatesToolFailure(entry)) {
     return false;
   }
   if (workEntryIndicatesToolSuccess(entry)) {
