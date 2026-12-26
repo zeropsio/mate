@@ -728,6 +728,35 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(saved.text).toBe(fileNow(FILE, start, [copy, back, nudge, later]).file?.text);
   });
 
+  // witness: packages/shared/src/design/ops.ts |       for (const id of insertedIds(op)) dissolved.set(id, { parent: op.parent, after: op.after }); →       for (const id of [op.id]) dissolved.set(id, { parent: op.parent, after: op.after });
+  it("DSG-OPS-OWNBOX: A thing its maker drew by a later step into anything inside a piece he then takes back stands where the piece stood: in a box of the piece, not only in its root; breaks: Ana duplicates a card, draws a box into the copy's heading, takes the duplicate back, and her box is gone", () => {
+    const start = project(page("<h1>One</h1>"));
+    const copy = step("ana", 1, {
+      op: "insert",
+      id: "s:ana:1:0",
+      parent: "body",
+      after: "c:p0:0",
+      html: '<div class="card"><p class="head">Head</p></div>',
+    });
+    const drawn = step("ana", 2, {
+      op: "insert",
+      id: "s:ana:2:0",
+      parent: "s:ana:1:1",
+      after: null,
+      html: '<div class="k">K</div>',
+    });
+    const back = step("ana", 3, { op: "undo", of: { seat: "ana", clock: 1 } });
+    for (const steps of [
+      [copy, drawn, back],
+      [back, drawn, copy],
+    ]) {
+      const now = fileNow(FILE, start, steps);
+      expect(now.file?.text).toContain('<h1>One</h1>\n  <div class="k">K</div>');
+      expect(now.file?.text).not.toContain("Head");
+      expect(now.lost).toEqual([]);
+    }
+  });
+
   // witness: packages/shared/src/design/ops.ts |               ...(op.op === "move" ? placersOf(step, op.id) : []), →               ...[],
   it("DSG-OPS-MOVEDFROM: My move of a thing out of where another's earlier unsaved move put it waits for that save, and a save of my other steps keeps what I put into the thing before; breaks: Ben puts a copy into h3, Ana moves h3 into Ben's new box unsaved, Ben drags h3 on into h2, and his save drops his own copy", () => {
     const start = project(page("<h2>Two</h2>", '<div class="h3"><div class="h4">Four</div></div>'));
