@@ -1,4 +1,4 @@
-import type { ArrivalStep } from "@t3tools/client-runtime/data";
+import { operationFailureDetails, type ArrivalStep } from "@t3tools/client-runtime/data";
 import { comingSentenceOf } from "~/zerops/mateNoticeVoice";
 /**
  * The page a press lands on, for the add dialogs' harnesses (`design-newproject.html`,
@@ -11,7 +11,8 @@ import { comingSentenceOf } from "~/zerops/mateNoticeVoice";
  *
  * Once the platform takes its project the page hands over to the Mate's own view, as the app's
  * route does (`/mate/$projectId`). `?fail=created` refuses the first *Create* before the take, on
- * `/mate/new`, where *Try again* goes through; `?fail=sign-in` lets a Codex sign-in expire. Fixtures only: nothing here ships, and no
+ * `/mate/new`, where *Try again* goes through; `?fail=credit` refuses it for want of
+ * Zerops credit (`?credit=ask`: one who may not top up); `?fail=sign-in` lets a Codex sign-in expire. Fixtures only: nothing here ships, and no
  * route imports this module.
  */
 import type { ZeropsMateFace } from "@t3tools/client-runtime/zerops";
@@ -24,10 +25,21 @@ import { ClaudeAI } from "~/components/Icons";
 import { Button } from "~/components/ui/button";
 import { MateFace } from "~/components/zerops/primitives";
 import type { ZeropsMateIdentity } from "~/zerops/mateIdentities";
-import { ComingBelow, type ArrivalProgress } from "~/components/zerops/ZeropsMateComingPage";
+import {
+  BirthStopBelow,
+  ComingBelow,
+  type ArrivalProgress,
+} from "~/components/zerops/ZeropsMateComingPage";
 import { MateEmptyStateView } from "~/components/zerops/ZeropsMateEmptyState";
 import { openAccountLifetime } from "~/zerops/accountLifetime";
-import { creationSubsteps, newProjectComing, type NewProjectBirth } from "~/zerops/newProjectBirth";
+import {
+  creationSubsteps,
+  newProjectComing,
+  newProjectIntent,
+  type NewProjectBirth,
+} from "~/zerops/newProjectBirth";
+import { topUpAsk } from "~/zerops/hqCredit";
+import { sharedBirthPresentation } from "~/zerops/sharedBirths";
 import type { MateSignInStanding } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { AGENT_SIGN_IN_CARDS } from "@t3tools/client-runtime/zerops/agentSignIn";
 import { ZeropsAgentId, type RuntimeMode, type ZeropsAgentLoginState } from "@t3tools/contracts";
@@ -113,7 +125,7 @@ export function beginHarnessPress(input: {
   };
   const createProject = async () => {
     tries += 1;
-    const refused = FAIL === "created" && tries === 1;
+    const refused = (FAIL === "created" || FAIL === "credit") && tries === 1;
     await wait(STEP === null ? 2_000 : 0);
     if (refused) {
       moved(id, { failed: { reason: "No room in this organization.", uncertain: false } });
@@ -146,6 +158,7 @@ export function HarnessPressPage({ birthId }: { readonly birthId: string }) {
   if (birth === undefined) return null;
   // The platform took its project: the Mate's own view takes the route, as the app hands over.
   if (birth.projectId !== null) return <HarnessMatePage made={birth} projectId={birth.projectId} />;
+  if (FAIL === "credit" && birth.failed !== null) return <HarnessCreditRefused made={birth} />;
   const mate = mateOf(birth);
   const coming = newProjectComing(birth);
   return (
@@ -165,6 +178,79 @@ export function HarnessPressPage({ birthId }: { readonly birthId: string }) {
                 retries.get(birthId)?.();
               }}
               progress={progress}
+            />
+          ),
+        }}
+        mate={mate}
+        phase={null}
+        signIn={null}
+        signInStanding={null}
+        unknown={null}
+      />
+    </div>
+  );
+}
+
+/**
+ * A project Zerops refused for want of credit (`?fail=credit`), composed as `SharedBirthStage`
+ * composes it over HQ's birth; `?credit=ask` is one who may not top up.
+ */
+function HarnessCreditRefused({ made }: { readonly made: NewProjectBirth }) {
+  const failure = {
+    step: "create",
+    code: "insufficientCredit",
+    at: "2026-11-09T11:04:31.000Z",
+    origin: "zerops",
+    zerops: {
+      words: "Insufficient credit",
+      status: 400,
+      error: {
+        code: "insufficientCredit",
+        message: "Insufficient credit",
+        meta: [{ error: "Insufficient credit", code: "insufficientCredit", metadata: null }],
+      },
+      request: { method: "POST", path: "/project" },
+    },
+  } as const;
+  const presentation = sharedBirthPresentation({
+    id: made.birthId,
+    appId: "g-harness",
+    appName: made.name,
+    face: "",
+    projectId: null,
+    importProcessId: null,
+    intent: { ...newProjectIntent(made), standUp: false, location: null },
+    startedAt: made.startedAt,
+    progress: { phase: "creating-project", next: { kind: "wait", for: "hq" }, reason: null },
+    // HQ keeps it waiting for its maker, whose Continue asks Zerops for the project again.
+    state: "waiting_for_maker",
+    offers: ["continue"],
+    deletes: "birth",
+    failure,
+  });
+  const topUp = params.get("credit") === "ask" ? undefined : "https://hq.example.com";
+  const mate = mateOf(made);
+  return (
+    <div className="h-full" data-harness-page={made.birthId} data-harness-refused>
+      <MateEmptyStateView
+        focusOnArrival
+        coming={{
+          kind: "failed",
+          since: made.startedAt,
+          headline: presentation.headline ?? mate.name,
+          sentence: `${presentation.line} ${topUpAsk(topUp !== undefined, true)}`,
+          severity: "attention",
+          below: (
+            <BirthStopBelow
+              actions={presentation.actions.map((action) => ({
+                id: action,
+                label: action === "continue-operation" ? presentation.press : "Delete",
+                destructive: action !== "continue-operation",
+                onSelect:
+                  action === "continue-operation" ? () => retries.get(made.birthId)?.() : undefined,
+              }))}
+              details={operationFailureDetails(failure)}
+              topUp={topUp}
             />
           ),
         }}

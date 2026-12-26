@@ -296,7 +296,12 @@ export function agentSignInWords(agentId: ZeropsAgentId, mateName: string | null
     // ChatGPT takes a device code only once its person allowed it there.
     typeHelp:
       agentId === "codex"
-        ? "If ChatGPT refuses the code, turn on device code login in its security settings."
+        ? {
+            before: "If ChatGPT refuses the code, open",
+            page: "Security and login",
+            url: "https://chatgpt.com/settings/security",
+            after: "in its settings and turn on device code sign-in.",
+          }
         : null,
     approve: `Approve ${them} on ${brand}'s page.`,
     approveHint: `${it} signs in by itself once you do.`,

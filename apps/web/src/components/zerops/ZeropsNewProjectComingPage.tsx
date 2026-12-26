@@ -19,6 +19,7 @@ import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef } from "react";
 
 import { hqCreditUrl } from "~/zerops/hqCredit";
+import { useCreditOffers } from "~/zerops/usePlatformCapabilities";
 import { mateOpeningPhrase } from "~/zerops/mateComing";
 import { recordedMateFace } from "@t3tools/client-runtime/zerops";
 import { tryCreationAgain, useCreation, useCreationEnds } from "~/zerops/creations";
@@ -170,7 +171,8 @@ function LocalNewProjectComingPage({ birthId }: { readonly birthId: string }) {
           connected: false,
         };
   const projects = <Link to="/zerops" />;
-  const coming = birth === undefined ? undefined : newProjectComing(birth);
+  const { addCredit } = useCreditOffers();
+  const coming = birth === undefined ? undefined : newProjectComing(birth, addCredit);
   // A creation that stopped before Zerops took it ends here — an Add refused for certain also
   // starts over with its name to change.
   const ends = birth === undefined ? null : creationEnds(birth);
@@ -202,7 +204,9 @@ function LocalNewProjectComingPage({ birthId }: { readonly birthId: string }) {
               onTryAgain={() => {
                 if (birth !== undefined) tryCreationAgain(birth);
               }}
-              {...(birth === undefined ? {} : { addCredit: hqCreditUrl(birth.organizationId) })}
+              {...(birth === undefined || !addCredit
+                ? {}
+                : { addCredit: hqCreditUrl(birth.organizationId) })}
               {...(ends === null
                 ? {}
                 : {

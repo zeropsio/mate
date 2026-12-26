@@ -12,6 +12,7 @@ export default {
     { id: "signs", label: "HQ away and a Mate's link lost: the sign says it when pressed" },
     { id: "same-keys", label: "Two shortcuts with the same keys: which command, and who wins" },
     { id: "card-line", label: "A project's card: why finishing its setup was refused" },
+    { id: "card-credit", label: "A project's card: Zerops will stop it for credit" },
     { id: "usage-day", label: "Usage by day: a day pressed says its numbers" },
   ],
 } as const;

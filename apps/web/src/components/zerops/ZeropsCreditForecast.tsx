@@ -13,7 +13,7 @@ import type { ReactNode } from "react";
 
 import { useCreditForecast } from "~/zerops/useCreditForecast";
 import { useProjectLimit } from "~/zerops/useProjectLimit";
-import { hqCreditUrl } from "~/zerops/hqCredit";
+import { hqCreditUrl, TOP_UP } from "~/zerops/hqCredit";
 import { useCreditOffers } from "~/zerops/usePlatformCapabilities";
 
 import { ArrowUpRightIcon, TriangleAlertIcon } from "lucide-react";
@@ -35,9 +35,6 @@ function creditForecastWords({ projects, limit }: CreditForecastAnswer): {
     line: `This organization holds ${String(projects)} of the free tier's ${String(limit)}: each Mate, Stage and Production takes one. Top up $10 to unlock the paid tier and get $50 of promo credit.`,
   };
 }
-
-/** The way out's name, wherever it is pressed. */
-export const TOP_UP = "Top up in HQ";
 
 /** What the forecast answers of an unverified organization at its limit: its projects and the limit. */
 type CreditForecastAnswer = { readonly projects: number; readonly limit: number };

@@ -11,6 +11,7 @@ import { Text } from "~/components/ui/text";
 import { cn } from "~/lib/utils";
 
 import { CreateProjectRefused } from "./CreateProjectRefused";
+import { FirstProjectCostLines } from "./FirstProjectCost";
 import { MateFaceRing } from "./MateFacePicker";
 import {
   CreateProjectButton,
@@ -193,10 +194,10 @@ export function NewProjectStage({ input, noMate, opensAt, onClose }: NewProjectS
               >
                 Start a project
               </Button>
-              <Text render={<p />} variant="description">
-                Mate is free. You pay Zerops for what your project uses, and {called} needs your own
-                AI account: Claude, ChatGPT, Google or Cursor.
-              </Text>
+              <FirstProjectCostLines
+                cost={form.input.cost ?? { kind: "unknown" }}
+                mateName={called}
+              />
               <div className="empty:hidden">{noMate}</div>
             </div>
           </div>

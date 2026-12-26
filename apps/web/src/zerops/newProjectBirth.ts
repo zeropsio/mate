@@ -27,6 +27,7 @@ import type { AccessChange } from "@t3tools/client-runtime/zerops/projectAccess"
 
 import { COMING_UP_LINE, NOT_SET_UP_LINE } from "@t3tools/client-runtime/data";
 import { HQ_UNFOLLOWED } from "./accountOperations";
+import { topUpAsk } from "./hqCredit";
 import type { ArrivalSubstep } from "./mateArrival";
 import { asSentence, type MateComing } from "@t3tools/client-runtime/data";
 import { newMateView, type NewMateAgain } from "./newMate";
@@ -184,8 +185,7 @@ function stateOf(birth: NewProjectBirth, own: NewProjectStep): ArrivalSubstep["s
 }
 
 /** Why a project was refused for want of credit, and the way on (the owner: HQ takes the top-up). */
-const CREDIT_REFUSED_LINE =
-  "This organization needs credit before Zerops makes another project. Top up, then try again.";
+const CREDIT_REFUSED_LINE = "Zerops needs a top-up before it can create the project.";
 
 /**
  * Zerops refused the project for want of credit: a new organization's first project is free, and
@@ -247,10 +247,15 @@ export function createRefusalField(code: string | undefined): CreateRefusalField
  * platform may have taken it anyway, the projects, where it would be listed. What is to change, and
  * what nothing changes, has no press of its own: `creationEnds` says what it ends with.
  */
-export function newProjectComing(birth: NewProjectBirth): MateComing {
+export function newProjectComing(birth: NewProjectBirth, mayTopUp = true): MateComing {
   if (birth.failed === null) return { kind: "coming", line: COMING_UP_LINE };
   const way = createRefusalWay(birth.failed);
-  if (way === "add-credit") return { kind: "failed", line: CREDIT_REFUSED_LINE, verb: way };
+  if (way === "add-credit")
+    return {
+      kind: "failed",
+      line: `${CREDIT_REFUSED_LINE} ${topUpAsk(mayTopUp, true)}`,
+      verb: way,
+    };
   const why = asSentence(birth.failed.reason);
   return {
     kind: "failed",

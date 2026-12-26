@@ -405,6 +405,12 @@ const ZEROPS_INSUFFICIENT_PERMISSIONS = "insufficientPermissions";
 export const CREATE_PROJECT_ROLE_REFUSED =
   "Your Zerops role can't create projects in this organization. Ask an Owner or Admin to let you create projects, or to add the Mate for you.";
 
+/** Zerops' codes for a project it makes only after a top-up: no credit, or the free tier full. */
+const ZEROPS_NEEDS_TOP_UP: ReadonlySet<string> = new Set([
+  "insufficientCredit",
+  "clientProjectCountLimitExceededTopUp",
+]);
+
 /** The row, detail and actions of a birth, from HQ's state and offers and Zerops' evidence. */
 export function birthPresentation(birth: SharedBirth): {
   readonly line: string;
@@ -415,6 +421,8 @@ export function birthPresentation(birth: SharedBirth): {
   /** A birth that failed before its Mate was added, said plainly over `line`'s why. */
   readonly headline?: string;
   readonly attention: boolean;
+  /** Zerops makes its project only after a top-up: the stage says who does it and where. */
+  readonly topUp: boolean;
   readonly actions: ReadonlyArray<"continue-operation" | "end-operation" | "delete">;
   readonly waitsOnMaker: boolean;
   readonly press: WaitingPress;
@@ -432,6 +440,7 @@ export function birthPresentation(birth: SharedBirth): {
       stopped: failure !== undefined,
       attention: failure !== undefined,
       waitsOnMaker: continueBy !== undefined && !continues,
+      topUp: false,
       press: waitingWords(failure?.code ?? "").press,
       actions: [
         ...(continues ? ["continue-operation" as const] : []),
@@ -469,8 +478,13 @@ export function birthPresentation(birth: SharedBirth): {
     failure.code === ZEROPS_INSUFFICIENT_PERMISSIONS
       ? CREATE_PROJECT_ROLE_REFUSED
       : null;
+  const topUp =
+    failure?.origin === "zerops" &&
+    failure.step === "create" &&
+    ZEROPS_NEEDS_TOP_UP.has(failure.code);
   const failureWords =
     roleRefused ??
+    (topUp ? "Zerops needs a top-up before it can create the project." : null) ??
     platformError ??
     accessLost ??
     waiting ??
@@ -509,14 +523,17 @@ export function birthPresentation(birth: SharedBirth): {
         ? stage.going
         : [stage.detail, detail].filter((part) => part !== null).join(" · ")),
     stopped,
-    ...(birth.state === "failed" && phase !== "deleting-project"
-      ? {
-          headline: `${birth.intent?.placement.name ?? "Mate"} could not be added to ${birth.appName}.`,
-        }
-      : {}),
+    ...(topUp
+      ? { headline: `${birth.intent?.placement.name ?? "Mate"} can't start yet.` }
+      : birth.state === "failed" && phase !== "deleting-project"
+        ? {
+            headline: `${birth.intent?.placement.name ?? "Mate"} could not be added to ${birth.appName}.`,
+          }
+        : {}),
     attention,
     waitsOnMaker: waits && !continues,
-    press: waitingWords(failure?.code ?? "").press,
+    topUp,
+    press: topUp ? "Try again" : waitingWords(failure?.code ?? "").press,
     actions: [
       ...(continues ? ["continue-operation" as const] : []),
       ...(birth.offers.includes("end") ? ["end-operation" as const] : []),

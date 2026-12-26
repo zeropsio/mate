@@ -10,6 +10,8 @@
  * `?state=cannot-create` shows the disabled New project press and its reason;
  * `?unverified=1` or `2` — a free-tier organization holding that many projects (at 2, Zerops' limit,
  * which the form says too); `?tier=paid` — one a top-up unlocked, whose menu says nothing of it;
+ * `?credit=credit`, `none`, `ask` (none, and an owner tops up), `unknown` or `reading` is what the
+ * line under *Start a project* says of its cost; without it, $15 of free credit;
  * `?state=kept` is an organization whose one project HQ holds with no Mate, which is a first run like
  * an empty one: one line under the form, or under a waiting reader's words, leads to Git's Kept code.
  * Open it at the owner's 1786 × 1000. `window.__firstRunHarness.create()` walks to the project, names it and
@@ -44,6 +46,7 @@ import { NoMateProjects } from "~/components/zerops/NoMateProjects";
 import { CreditForecastLine } from "~/components/zerops/ZeropsCreditForecast";
 import { FirstRunView } from "~/components/zerops/projects/FirstRun";
 import { SidebarFirstRunHint } from "~/components/zerops/SidebarFirstRunHint";
+import type { FirstProjectCost } from "~/components/zerops/FirstProjectCost";
 import { FreeTierCard } from "~/components/zerops/SidebarFreeTier";
 import { MateFace } from "~/components/zerops/primitives";
 import { Row } from "~/components/ui/row";
@@ -65,6 +68,21 @@ const STATE = params.get("state");
 // A free-tier organization holding this many projects; at 2, Zerops' limit (`creditForecast`).
 const USED = Number(params.get("unverified") ?? "0") || 0;
 const PAID = params.get("tier") === "paid";
+const TOP_UP_URL = "https://hq.example.com";
+const FULL = !PAID && USED >= 2;
+/** What a first project costs, as `firstProjectCost` answers it for the state asked for. */
+const COST: FirstProjectCost = FULL
+  ? { kind: "full", limit: 2, topUp: ROLE === null ? TOP_UP_URL : null }
+  : (new Map<string | null, FirstProjectCost>([
+      ["credit", { kind: "credit", amount: 42.1 }],
+      ["none", { kind: "none", topUp: TOP_UP_URL }],
+      ["ask", { kind: "none", topUp: null }],
+      ["unknown", { kind: "unknown" }],
+      ["reading", { kind: "reading" }],
+    ]).get(params.get("credit") ?? (ROLE === null ? null : "unknown")) ?? {
+      kind: "free",
+      amount: 15,
+    });
 const OPENS_AT = STATE === "project" || STATE === "edit" ? STATE : "meet";
 const CREATES = NEW_PROJECT_WHY === undefined && ROLE !== "reader" && ROLE !== "guest";
 const NO_MATE = <NoMateProjects count={params.get("state") === "kept" ? 1 : 0} />;
@@ -212,6 +230,7 @@ function Harness() {
             input={{
               access: (held, _mate, shut) => <HarnessAccess held={held} shut={shut} />,
               closed: undefined,
+              cost: COST,
               creating,
               forecast:
                 // As the projection answers: only at the limit.

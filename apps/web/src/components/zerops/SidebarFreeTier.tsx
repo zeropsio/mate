@@ -10,7 +10,7 @@ import { freeTierAtom, type FreeTier } from "@t3tools/client-runtime/data";
 import { CheckIcon, ExternalLinkIcon } from "lucide-react";
 import { Atom } from "effect/reactivity";
 
-import { hqCreditUrl } from "~/zerops/hqCredit";
+import { hqCreditUrl, TOP_UP } from "~/zerops/hqCredit";
 import { useCreditOffers } from "~/zerops/usePlatformCapabilities";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 
@@ -97,7 +97,7 @@ export function FreeTierCard({
           size="sm"
           variant="secondary"
         >
-          Top up in HQ
+          {TOP_UP}
           <ExternalLinkIcon aria-hidden="true" />
         </Button>
       )}

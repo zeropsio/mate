@@ -496,6 +496,8 @@ const STEP_PRESS_CLASS = "col-start-2 justify-self-start";
 const STEP_WORDS_CLASS = "text-body text-foreground";
 const STEP_FIELD_CLASS = "col-[2/-1]";
 const STEP_HINT_CLASS = "col-[2/-1] flex items-center gap-1.5 text-caption text-muted-foreground";
+/** A hint that holds a link: words that wrap around it. */
+const STEP_HELP_CLASS = "col-[2/-1] text-pretty text-caption text-muted-foreground";
 
 function AgentLogoTile({ agentId }: { agentId: ZeropsAgentId }) {
   return (
@@ -1042,7 +1044,16 @@ function TypeCodeStep({
         {waiting ? <Spinner aria-hidden="true" size="sm" tone="muted" /> : null}
         {words.typeHint}
       </span>
-      {words.typeHelp === null ? null : <span className={STEP_HINT_CLASS}>{words.typeHelp}</span>}
+      {words.typeHelp === null ? null : (
+        <p className={STEP_HELP_CLASS}>
+          {words.typeHelp.before}{" "}
+          <InlineButton render={<a href={words.typeHelp.url} rel="noreferrer" target="_blank" />}>
+            {words.typeHelp.page}
+            <ArrowUpRightIcon aria-hidden="true" />
+          </InlineButton>{" "}
+          {words.typeHelp.after}
+        </p>
+      )}
     </div>
   );
 }

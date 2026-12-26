@@ -41,6 +41,7 @@ import { Input } from "../ui/input";
 import { RadioCard, RadioGroup } from "../ui/radio-group";
 import { SectionHeader } from "../ui/section";
 import { Spinner } from "../ui/spinner";
+import type { FirstProjectCost } from "./FirstProjectCost";
 import { MateNameText } from "./MateNameText";
 import { PressLine } from "./PressLine";
 import { ProjectNameProblem } from "./ProjectNameProblem";
@@ -110,6 +111,8 @@ export interface NewProjectFormInput {
    */
   readonly closed?: { readonly reason: string; readonly browse: () => void } | undefined;
   readonly onCreate: (choice: NewProjectChoice) => void;
+  /** What a first project costs now, said at a first run (`firstProjectCost`). */
+  readonly cost?: FirstProjectCost | undefined;
   /** Who will reach its first Mate's project, as people chips; absent, nothing of access. */
   readonly access?: ProjectAccessSlot | undefined;
   /** The line on Zerops' project limit (`CreditForecastLine`): while it stands, Create and

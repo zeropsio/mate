@@ -33,16 +33,18 @@
  * HQ accepts one Create and finishes the birth. Its pushed navigation follows the same birth id
  * even when this page missed the answer.
  */
-import { RegistryContext } from "@effect/atom-react";
+import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { useCanGoBack, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   locationChoices,
+  organizationBillingAtom,
   organizationLocations,
   regionRecommendation,
   demandLocationLatency,
   initialStream,
   type LocationChoice,
   type LocationsRead,
+  type OrganizationBilling,
 } from "@t3tools/client-runtime/data";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { Atom } from "effect/reactivity";
@@ -70,6 +72,9 @@ import {
 } from "~/zerops/newProjectBirth";
 import { useSharedBirths } from "~/zerops/sharedBirths";
 import { useCreateBirth } from "~/zerops/useRunNewProject";
+import { hqCreditUrl } from "~/zerops/hqCredit";
+import { useCreditOffers } from "~/zerops/usePlatformCapabilities";
+import { mayReadBilling } from "@t3tools/client-runtime/zerops/billingAccess";
 import { useCreditForecastRead } from "~/zerops/useCreditForecast";
 import { usePreloadMateViews } from "~/zerops/usePreloadMateViews";
 import { useProjectNames } from "~/zerops/useProjectNames";
@@ -85,6 +90,7 @@ import { PageStandIn } from "../RoutePending";
 import { SidebarInset } from "../ui/sidebar";
 import { accessShownNow, keepAccessShown } from "~/zerops/accessGiven";
 import { ProjectAccessDraft } from "./projects/ProjectPeople";
+import { firstProjectCost } from "./FirstProjectCost";
 import { CreditForecastLine } from "./ZeropsCreditForecast";
 import { ZeropsNewProjectPage } from "./NewProjectStage";
 import {
@@ -100,6 +106,7 @@ const UNREAD_NEW_PROJECT = Atom.make({ kind: "unread" } as const);
 /** How long New project waits for its reads before it opens with whatever is still out. */
 const NEW_PROJECT_OPEN_WAIT_MS = 600;
 
+const NO_BILLING = Atom.make<OrganizationBilling | null>(null);
 const NO_RECOMMENDATION = Atom.make<string | null>(null);
 const NO_CHOICES = Atom.make<ReadonlyArray<LocationChoice>>([]);
 const UNREAD_LOCATIONS = Atom.make<LocationsRead>({
@@ -275,6 +282,14 @@ export function useNewProjectAnswer(): NewProjectAnswer {
   }, []);
   const opens = waited || closedWords !== undefined || (limit.settled && !locationsLoading);
 
+  // What a first run says it costs: billing only where the person's role reads it.
+  const billing = useAtomValue(
+    activeOrganization !== null && mayReadBilling(activeOrganization.roleCode)
+      ? organizationBillingAtom(activeOrganization.id)
+      : NO_BILLING,
+  );
+  const { addCredit } = useCreditOffers();
+
   if (organizationStatus !== "selected" || activeOrganization === null)
     return { kind: "organization-wait" };
 
@@ -329,6 +344,12 @@ export function useNewProjectAnswer(): NewProjectAnswer {
         limit.forecast === null ? null : (
           <CreditForecastLine forecast={limit.forecast} organizationId={activeOrganization.id} />
         ),
+      cost: firstProjectCost({
+        billing,
+        limit: limit.forecast,
+        topUp: addCredit ? hqCreditUrl(activeOrganization.id) : null,
+        waited,
+      }),
       closed:
         closedWords === undefined || creation !== undefined
           ? undefined

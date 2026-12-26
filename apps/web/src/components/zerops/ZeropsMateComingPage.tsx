@@ -64,7 +64,8 @@ import { environmentShell } from "~/state/shell";
  * another screen on its own (the owner, 2026-09-30: "it just throws me at /zerops page").
  */
 import { chiefRegistrationOffered } from "./chief/chiefRegistration.logic";
-import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
+import { hqCreditUrl, TOP_UP, topUpAsk } from "~/zerops/hqCredit";
+import { useCreditOffers, useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 import { useMateOffers, useOrgOffers } from "~/zerops/useHqOffers";
 import { mayRemoveMate } from "./ZeropsProjectRow.logic";
 import { NO_CONTAINER_LINE } from "@t3tools/client-runtime/zerops/candidates";
@@ -276,22 +277,27 @@ export function BirthStopBelow({
   notes,
   actions,
   onward,
+  topUp,
 }: {
   readonly details: ReactNode;
   readonly notes?: ReactNode;
   readonly actions: ReadonlyArray<BirthStopAction>;
+  /** Where to top up (`hqCreditUrl`), for a stop that waits for it: it leads, the verbs quiet. */
+  readonly topUp?: string | undefined;
   /** The way on where no action of its own moves the person on: it leads, Delete quiet beside it. */
   readonly onward?: ReactNode;
 }) {
   const own = actions.find((action) => !action.destructive);
-  const lead = own ?? (onward === undefined ? actions[0] : undefined);
+  const lead =
+    topUp === undefined ? (own ?? (onward === undefined ? actions[0] : undefined)) : null;
   return (
     <div className="flex flex-col items-center gap-5.5">
       {details === null ? null : <FailureDetails align="center">{details}</FailureDetails>}
       {notes}
-      {actions.length === 0 && onward === undefined ? null : (
+      {actions.length === 0 && onward === undefined && topUp === undefined ? null : (
         <div className={ARRIVAL_ACTS_CLASS}>
-          {own === undefined ? onward : null}
+          {topUp === undefined ? null : <TopUpButton href={topUp} />}
+          {own === undefined && topUp === undefined ? onward : null}
           {actions.map((action) => (
             <Button
               disabled={action.disabled}
@@ -308,6 +314,16 @@ export function BirthStopBelow({
         </div>
       )}
     </div>
+  );
+}
+
+/** The way to a top-up as a stop's one primary press; it opens Zerops beside Mate. */
+function TopUpButton({ href }: { readonly href: string }) {
+  return (
+    <Button render={<a href={href} rel="noreferrer" target="_blank" />} size="md" variant="primary">
+      {TOP_UP}
+      <ArrowUpRightIcon aria-hidden="true" />
+    </Button>
   );
 }
 
@@ -332,6 +348,15 @@ export function SharedBirthStage({ birth }: { readonly birth: SharedBirth }) {
   };
   const presentation = sharedBirthPresentation(birth);
   const { attention, step } = presentation;
+  const { activeOrganization } = useZeropsSession();
+  const { addCredit } = useCreditOffers();
+  const topUp =
+    presentation.topUp && addCredit && activeOrganization !== null
+      ? hqCreditUrl(activeOrganization.id)
+      : undefined;
+  const sentence = presentation.topUp
+    ? `${presentation.line} ${topUpAsk(topUp !== undefined, presentation.actions.includes("continue-operation"))}`
+    : presentation.line;
   const failure = birth.deletion === undefined ? birth.failure : birth.deletion.failure;
   const zeropsAnswer = failure === undefined ? null : operationFailureDetails(failure);
   const birthBelow = (withoutDelete: boolean) => (
@@ -350,6 +375,7 @@ export function SharedBirthStage({ birth }: { readonly birth: SharedBirth }) {
             ],
       )}
       details={zeropsAnswer}
+      topUp={topUp}
       onward={
         withoutDelete || presentation.headline === undefined ? undefined : (
           <Button render={<Link to="/zerops" />} size="md" variant="primary">
@@ -392,7 +418,7 @@ export function SharedBirthStage({ birth }: { readonly birth: SharedBirth }) {
           ...(step === undefined
             ? {
                 headline: presentation.headline ?? mate.name,
-                sentence: presentation.line,
+                sentence,
               }
             : { step }),
           severity: attention ? "attention" : "info",
@@ -1655,7 +1681,10 @@ export function ComingBelow({
         <Button variant="primary" size="md" disabled={removeDisabled} onClick={onRemove}>
           {removeLabel}
         </Button>
-      ) : coming.verb === "try-again" && onTryAgain !== undefined ? (
+      ) : (coming.verb === "try-again" ||
+          // One who may not top up asks an owner, then sends it again.
+          (coming.verb === "add-credit" && addCredit === undefined)) &&
+        onTryAgain !== undefined ? (
         <>
           <Button variant="primary" size="md" onClick={onTryAgain}>
             {MATE_STAND_UP_RETRY_LABEL}
@@ -1673,16 +1702,9 @@ export function ComingBelow({
         </>
       ) : coming.verb === "add-credit" && addCredit !== undefined ? (
         <>
-          <Button
-            variant="primary"
-            size="md"
-            render={<a href={addCredit} rel="noreferrer" target="_blank" />}
-          >
-            Top up in HQ
-            <ArrowUpRightIcon aria-hidden="true" />
-          </Button>
+          <TopUpButton href={addCredit} />
           {/* Credit may come from another tab, another device or before a reload: *Try again*
-              stands beside the way to HQ for as long as the refusal does. */}
+              stands beside the way to a top-up for as long as the refusal does. */}
           {onTryAgain === undefined ? null : (
             <Button variant="ghost-muted" size="sm" onClick={onTryAgain}>
               {MATE_STAND_UP_RETRY_LABEL}

@@ -13,7 +13,7 @@ import type { JSX } from "react";
 
 import { cn } from "~/lib/utils";
 import { useAccountDataOptional } from "~/zerops/accountData";
-import { hqCreditUrl } from "~/zerops/hqCredit";
+import { hqCreditUrl, TOP_UP } from "~/zerops/hqCredit";
 import { useCreditOffers } from "~/zerops/usePlatformCapabilities";
 
 import { InlineButton } from "../../ui/button";
@@ -42,19 +42,44 @@ export function ProjectCreditLine({
   const stop = credit.stop;
   if (stop === null) return null;
   return (
+    <ProjectCreditWords
+      className={className}
+      name={project?.name ?? "A project"}
+      stop={stop}
+      tone={credit.tone}
+      topUpUrl={addCredit && orgId !== null ? hqCreditUrl(orgId) : undefined}
+    />
+  );
+}
+
+/** The line itself; `topUpUrl` only for one who may top up. */
+export function ProjectCreditWords({
+  name,
+  stop,
+  tone,
+  topUpUrl,
+  className,
+}: {
+  readonly name: string;
+  readonly stop: { readonly sentence: string; readonly topUp: boolean };
+  readonly tone: string | null;
+  readonly topUpUrl: string | undefined;
+  readonly className?: string | undefined;
+}): JSX.Element {
+  return (
     <p
       className={cn(
         "text-body",
-        credit.tone === "out" ? "text-status-failed-text" : "text-status-attention-text",
+        tone === "out" ? "text-status-failed-text" : "text-status-attention-text",
         className,
       )}
-      data-tone={credit.tone}
+      data-tone={tone}
       data-zerops-surface="project-credit"
     >
-      {project?.name ?? "A project"} {stop.sentence}{" "}
-      {!stop.topUp ? null : addCredit && orgId !== null ? (
-        <InlineButton render={<a href={hqCreditUrl(orgId)} rel="noreferrer" target="_blank" />}>
-          Top up in HQ
+      {name} {stop.sentence}{" "}
+      {!stop.topUp ? null : topUpUrl !== undefined ? (
+        <InlineButton render={<a href={topUpUrl} rel="noreferrer" target="_blank" />}>
+          {TOP_UP}
           <ArrowUpRightIcon aria-hidden="true" />
         </InlineButton>
       ) : (
