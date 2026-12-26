@@ -199,6 +199,10 @@ const heldOn = (
   from: new Set([...(held !== null && held.from.has(value) ? held.from : []), value, start]),
 });
 
+/** The edits held after a drag that set `to`: the drag's own, never an arrow's before it. */
+export const heldByScrub = (value: string | null, from: string | null, to: string): HeldSteps =>
+  heldOn(null, value, from, to);
+
 /**
  * One arrow press: the presses held after it, and the value it sets. `edit` is null when the press
  * stops at a bound the field already holds. `value` is what the page draws, `draft` what is typed.

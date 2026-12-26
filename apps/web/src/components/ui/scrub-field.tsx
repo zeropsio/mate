@@ -7,6 +7,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
 import {
   arrowStep,
+  heldByScrub,
   restLength,
   stepped,
   typedEdit,
@@ -149,15 +150,18 @@ export function ScrubField({
     onPreview?.(next);
   };
   const endScrub = (set: boolean) => {
-    const held = scrub.current;
-    if (held === null) return;
+    const pull = scrub.current;
+    if (pull === null) return;
     scrub.current = null;
-    if (!held.moved && label === null) {
+    if (!pull.moved && label === null) {
       field.current?.focus();
       return;
     }
-    if (set && held.last !== null && held.last !== held.from) onCommit(held.last);
-    if (held.last !== null) onPreview?.(null);
+    if (set && pull.last !== null && pull.last !== pull.from) {
+      held.current = heldByScrub(value, pull.from, pull.last);
+      onCommit(pull.last);
+    }
+    if (pull.last !== null) onPreview?.(null);
   };
 
   return (
@@ -230,12 +234,20 @@ export function ScrubField({
           setDraft(event.target.value);
           setRefused(false);
         }}
-        onFocus={() => setFocused(true)}
+        onFocus={() => {
+          held.current = null;
+          setFocused(true);
+        }}
         onKeyDown={(event) => {
           if (event.key === "Enter") {
             event.preventDefault();
-            if (draft === null || commit(draft)) event.currentTarget.blur();
-            else event.currentTarget.select();
+            // Leaving sets what was typed, once: Enter only asks whether it can be read.
+            if (draft === null || typedEdit({ value, held: held.current }, draft, rules) !== null)
+              event.currentTarget.blur();
+            else {
+              setRefused(true);
+              event.currentTarget.select();
+            }
           } else if (event.key === "Escape") {
             event.preventDefault();
             event.stopPropagation();

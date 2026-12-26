@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { arrowStep, typedEdit, type HeldSteps } from "./scrub-field.logic";
+import { arrowStep, heldByScrub, typedEdit, type HeldSteps } from "./scrub-field.logic";
 
 const press = (value: string, held: HeldSteps | null, steps: number, draft: string | null = null) =>
   arrowStep({ value, draft, held, step: 1, from: 0 }, steps, { unit: "px", max: 301 });
@@ -36,15 +36,25 @@ it("UI-ARROWBACK: An arrow pressed back before the page draws the first press se
 });
 
 // witness: apps/web/src/components/ui/scrub-field.logic.ts | return to === start ? { held, edit: null } → return to === value ? { held, edit: null }
-it("UI-TYPEDBACK: A number typed before the page draws an arrow's press is set against what the press set, once; breaks: up, then the old number typed, leaves the design one step off, and Enter sets it twice", () => {
+it("UI-TYPEDBACK: A number typed before the page draws an arrow's press is set against what the press set, once; breaks: up, then the old number typed, leaves the design one step off", () => {
   const up = press("59px", null, 1);
   const typed = (text: string, held: HeldSteps | null) =>
     typedEdit({ value: "59px", held }, text, { unit: "px" });
   const back = typed("59", up.held);
   expect(back?.edit).toBe("59px");
-  // Leaving the field after Enter sets the same words again: nothing more to set.
+  // The same number typed again: nothing more to set.
   expect(typed("59", back!.held)?.edit).toBeNull();
   // A sum works on what the press set.
   expect(typed("+8", up.held)?.edit).toBe("68px");
   expect(typed("wide", up.held)).toBeNull();
+});
+
+// witness: apps/web/src/components/ui/scrub-field.logic.ts |   heldOn(null, value, from, to); → ({ ...heldOn(null, value, from, to), to: from ?? to });
+it("UI-TYPEDAFTERDRAG: A number typed after a drag is set against what the drag set, not an arrow's press before it; breaks: up to 69, dragged back to 59, then 69 typed leaves the design at 59", () => {
+  const typed = (value: string, held: HeldSteps) =>
+    typedEdit({ value, held }, "69", { unit: "px" })?.edit;
+  const dragged = heldByScrub("69px", "69px", "59px");
+  // Before the page draws the drag, and after.
+  expect(typed("69px", dragged)).toBe("69px");
+  expect(typed("59px", dragged)).toBe("69px");
 });
