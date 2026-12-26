@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it } from "vite-plus/test";
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 import { designMates, type DesignMate } from "@t3tools/client-runtime/data/fixtures";
 import { applyEdit } from "@t3tools/shared/design/edit";
@@ -777,6 +777,70 @@ it("PPL-LOOKRUN: Presses that set each thing its own value (line up, spread, res
     // As a reader takes a page: classes in any order.
     expect(back.map(meaningOf), name).toEqual(wanted.map(meaningOf));
   }
+});
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts | (history === false || (goesOn !== undefined && last.change === goesOn.id)) && → true &&
+it("PPL-RUNENDS: While the Mate is away, a box set to 90 and a second later to 150 is two acts: the first undo leaves 90 on the canvas and at the Mate; within a second, or by one held key however long, it is one; breaks: one undo throws the box back to 40, past the place the person had left it at", async () => {
+  const at = (left: number) =>
+    `<title>Home</title>\n<body class="relative">\n  <div class="absolute left-[${String(left)}px] top-6 size-10"></div>\n</body>\n`;
+  const lefts = new Map([
+    ["left-[40px]", "40px"],
+    ["left-22.5", "90px"],
+    ["left-37.5", "150px"],
+  ]);
+  const leftOf = (text: string) => lefts.get(/left-[^" ]+/u.exec(text)?.[0] ?? "");
+  for (const { apart, run, back } of [
+    { apart: 999, run: undefined, back: "40px" },
+    { apart: 1000, run: undefined, back: "90px" },
+    { apart: 2000, run: "nudge:box", back: "40px" },
+  ]) {
+    const juno = designMates({ [HOME]: at(40) }, ["juno"], {
+      later: (then) => void Promise.resolve().then(then),
+      lateMs: () => 1,
+      twice: () => false,
+    }).get("juno")!;
+    const ana = canvas(juno, true);
+    const clock = vi.spyOn(Date, "now");
+    try {
+      for (const [left, now] of [
+        ["90px", 5000],
+        ["150px", 5000 + apart],
+      ] as const) {
+        clock.mockReturnValue(now);
+        const box = [...readScreen(textOf(ana.store)).nodes.values()].find(
+          (node) => node.tag === "div",
+        )!.id;
+        ana.store.getState().changeDesign({
+          screen: { file: HOME, edits: [{ kind: "style", nodes: [box], set: { left } }] },
+          ...(run === undefined ? {} : { run }),
+        });
+      }
+    } finally {
+      clock.mockRestore();
+    }
+    expect(leftOf(textOf(ana.store))).toBe("150px");
+    ana.store.getState().undoChange();
+    expect(leftOf(textOf(ana.store)), String(apart)).toBe(back);
+    ana.link(false);
+    await alike(ana.store, juno);
+    await answered(ana.store);
+    expect(leftOf(juno.files().get(HOME)!.text), String(apart)).toBe(back);
+  }
+});
+
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts | ? valueKeyOf(op) : null; → ? `${op.id}|${"prop" in op ? op.prop : "words"}` : null;
+it("PPL-RUNWIDTHS: A look set for every width and then for wide pages in one run keeps both; breaks: the wide page's value takes the other's away, and the narrow page falls back", () => {
+  const look = (to: string, token: string): Op => ({
+    op: "style",
+    id: "b",
+    prop: "left",
+    to,
+    from: null,
+    add: [token],
+    drop: [],
+  });
+  const [all, wide] = [look("90px", "left-[90px]"), look("150px", "md:left-[150px]")];
+  expect(runOn([all], [wide])).toEqual([all, wide]);
 });
 
 // witness: apps/web/src/components/zerops/designs/ownSteps.ts | followByIds(was, now, nodes) ?? followNodes(was.tree, now.tree, nodes); → followNodes(was.tree, now.tree, nodes);

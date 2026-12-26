@@ -2294,11 +2294,16 @@ export function createDesignSession(
     /** The person's own last change on the stack, while nothing of theirs came after it. */
     let lastOwn: number | null = null;
     /**
-     * `named`: its run was named where its act began (a held key), which says alone what is in it:
-     * no pause ends it.
+     * The change on the stack this one goes on with, as one act; undefined where it is an act of
+     * its own. `named`: its run was named where its act began (a held key), so no pause ends it.
      */
-    const record = (change: Omit<DesignChange, "id" | "at">, named = false): number => {
-      const { undo, selection } = get();
+    const goesOnWith = (
+      change: Omit<DesignChange, "id" | "at" | "files"> & {
+        readonly files: ReadonlyArray<{ readonly file: string }>;
+      },
+      named = false,
+    ): DesignChange | undefined => {
+      const { undo } = get();
       const now = Date.now();
       const mine = change.by === "You";
       // A run (a held arrow, typing) is one act of the person's: it joins their own last change,
@@ -2310,8 +2315,7 @@ export function createDesignSession(
         last !== undefined &&
         last.files.length === change.files.length &&
         last.files.every(({ file }, at) => change.files[at]?.file === file);
-      const joins =
-        last !== undefined &&
+      return last !== undefined &&
         sameFiles &&
         last.by === change.by &&
         last.agent === change.agent &&
@@ -2320,8 +2324,19 @@ export function createDesignSession(
             (change.run !== undefined &&
               last.run === change.run &&
               (named || now - last.at < RUN_MS))
-          : now - last.at < ONE_CHANGE_MS && change.files.length === 1);
-      if (joins) {
+          : now - last.at < ONE_CHANGE_MS && change.files.length === 1)
+        ? last
+        : undefined;
+    };
+    /** `last`: the change it goes on with (`goesOnWith`). */
+    const record = (
+      change: Omit<DesignChange, "id" | "at">,
+      last: DesignChange | undefined,
+    ): number => {
+      const { undo, selection } = get();
+      const now = Date.now();
+      const mine = change.by === "You";
+      if (last !== undefined) {
         const merged: DesignChange = {
           ...last,
           at: now,
@@ -3160,15 +3175,17 @@ export function createDesignSession(
           const whole = changes.some(({ file }) => next.files.get(file)?.back !== undefined);
           // An earlier state the person brought back is one change of their own: their undo
           // takes it back whole, like anything else they did.
-          if (whole && broughtByMe) record({ by: "You", files: changes });
+          if (whole && broughtByMe) record({ by: "You", files: changes }, undefined);
           else
-            for (const change of changes)
-              record({
+            for (const change of changes) {
+              const drawn = {
                 by: byFile.get(change.file) ?? null,
                 ...(whoFile.has(change.file) ? { who: whoFile.get(change.file) } : {}),
                 files: [change],
                 ...(agents.has(change.file) ? { agent: true as const } : {}),
-              });
+              };
+              record(drawn, goesOnWith(drawn));
+            }
         }
         const { following } = get();
         if (following && followedPerson(following) === null) {
@@ -3951,7 +3968,15 @@ export function createDesignSession(
         }
         const runs = run ?? lookRun(screen, files);
         const joining = runs ?? (typing === undefined ? undefined : `typing:${String(typing)}`);
-        // The next edit of a run joins its step while that is not sent: one step, one value.
+        const act = {
+          by: "You",
+          files: entries,
+          ...(typing === undefined ? {} : { typing }),
+          ...(runs === undefined ? {} : { run: runs }),
+        };
+        const goesOn = history === false ? undefined : goesOnWith(act, run !== undefined);
+        // The next edit of a run joins its step while that is not sent: one step, one value. Only
+        // within one act: a step in two of them would be taken back whole with either.
         const last = pending.at(-1);
         const only = made.length === 1 ? made[0]! : undefined;
         const joined =
@@ -3959,6 +3984,7 @@ export function createDesignSession(
           only !== undefined &&
           last !== undefined &&
           last.run === joining &&
+          (history === false || (goesOn !== undefined && last.change === goesOn.id)) &&
           last.step.file === only.file &&
           last.on === confirmed.get(only.file) &&
           !everSent.has(stampKey(last.step))
@@ -3969,16 +3995,7 @@ export function createDesignSession(
         const id =
           history === false
             ? undefined
-            : record(
-                {
-                  by: "You",
-                  files: entries,
-                  steps: steps.map(({ seat, clock }) => ({ seat, clock })),
-                  ...(typing === undefined ? {} : { typing }),
-                  ...(runs === undefined ? {} : { run: runs }),
-                },
-                run !== undefined,
-              );
+            : record({ ...act, steps: steps.map(({ seat, clock }) => ({ seat, clock })) }, goesOn);
         if (joined !== null) pending = pending.slice(0, -1);
         // A screen set as a whole (its name, size, theme) stays selected as a screen.
         const setsScreen =

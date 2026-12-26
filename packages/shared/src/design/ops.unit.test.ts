@@ -4666,3 +4666,32 @@ it("DSG-OPS-UNDOVALUE: Ana moves a box to 90, a helper that read it writes it at
   for (const from of [40, 90, 150])
     expect(pageNow(FILE, project(at(from)), [moved, wrote, back]).text).toBe(at(150));
 });
+
+// witness: packages/shared/src/design/ops.ts | if (op.op === "undo" || saysNothing(op)) return; → if (op.op === "undo") return;
+it("DSG-OPS-EMPTYLOOK: A look of Ben's that writes and takes away nothing, on a box Ana put in, is no work of his: her undo takes the box away and nobody is told of a loss; breaks: Ana's box stays though nobody changed it, or Ben is told a change of his was lost", () => {
+  const base = project(page("<p>A</p>"));
+  const made = step("juno", 1, {
+    op: "insert",
+    id: "s:juno:1:0",
+    parent: "body",
+    after: null,
+    html: "<div>Card</div>",
+  });
+  const nothing = step("mira", 2, {
+    op: "style",
+    id: "s:juno:1:0",
+    prop: "left",
+    to: null,
+    from: null,
+    add: [],
+    drop: [],
+  });
+  const steps = [made, nothing];
+  const undone = undoOf(made, { steps, ids: pageNow(FILE, base, steps).ids }, 3);
+  if ("refused" in undone) throw new Error("the undo was refused");
+  expect(undone.told).toEqual([]);
+  expect(undone.step.ops).toEqual([{ op: "undo", of: { seat: "juno", clock: 1 } }]);
+  const now = pageNow(FILE, base, [...steps, undone.step]);
+  expect(now.text).toBe(base.text);
+  expect(now.lost).toEqual([]);
+});

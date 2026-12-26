@@ -28,6 +28,7 @@ import {
   parentsIn,
   standingOf,
   undoOf,
+  valueKeyOf,
 } from "@t3tools/shared/design/ops";
 
 import type { Mine, Theirs } from "./designRecord.ts";
@@ -499,18 +500,30 @@ interface FileHeard {
  */
 const brings = (op: Op) => op.op === "make" || op.op === "insert" || op.op === "drop";
 
-/** What of an element an op sets: a property, its words, its place, its making; null for none. */
+/**
+ * What of an element an op sets, by the fold's own key of a value: a property at its width, its
+ * words, its place, its making; null for none.
+ */
 const aspectOf = (op: Op): string | null => {
   switch (op.op) {
-    case "style":
-      return `style:${op.prop}:${op.when === undefined ? "" : `${op.when.prop}=${op.when.value}`}`;
-    case "class":
-      return `class:${op.name}`;
+    // An agent's inline declaration is the look the canvas sets by a style op.
     case "attr":
-      return `attr:${op.name}`;
+      return op.name.startsWith("style:")
+        ? valueKeyOf({
+            op: "style",
+            id: "",
+            prop: op.name.slice("style:".length),
+            from: op.from,
+            to: op.to,
+            add: [op.name],
+            drop: [],
+          })
+        : valueKeyOf({ ...op, id: "" });
+    case "style":
+    case "class":
     case "text":
     case "runs":
-      return "words";
+      return valueKeyOf({ ...op, id: "" });
     case "move":
       return "place";
     case "insert":
@@ -677,6 +690,11 @@ const play = (thing: Thing, one: Heard, hearing: Hearing) => {
   }
   const was = thing.last.get(one.does);
   if (was !== undefined) note(one, was, "both");
+  // A page written whole says a look class by class: her token taken off is her look changed.
+  const { op } = one;
+  if (op.op === "class" && !op.to)
+    for (const look of thing.last.values())
+      if (look.op.op === "style" && look.op.add.includes(op.name)) note(one, look, "both");
   thing.last.set(one.does, one);
 };
 

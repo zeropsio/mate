@@ -527,6 +527,48 @@ describe("a design's steps and saves, as ops on element ids", () => {
       ],
     );
   });
+  // witness: apps/server/src/zerops/design/designSteps.ts | if (op.op === "class" && !op.to) → if (op.op === "class" && op.to && !op.to)
+  it("DG-LOOKTOLD: Ana is told when Ben's Mate's agent writes the page with her box placed otherwise, as a class or beside it as an inline value, and not when somebody sets the box at another width; breaks: the agent moves her box back and nobody says so, or she is told of a change of a value she never set", () => {
+    const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
+    const mira = { kind: "mate" as const, id: "mira", name: "Mira" };
+    const box = "c:1:2";
+    const look = (to: string, token: string) => ({
+      op: "style" as const,
+      id: box,
+      prop: "left",
+      to,
+      from: null,
+      add: [token],
+      drop: [],
+    });
+    const named = (name: string, to: boolean) =>
+      ({ op: "class", id: box, name, to, from: !to }) as const;
+    const told = (...ops: OpStep["ops"]) =>
+      changedAfter(
+        new Map(),
+        [
+          {
+            step: { seat: "juno.a", clock: 1, file: HOME, ops: [look("90px", "left-[90px]")] },
+            by: ana,
+            at: 0,
+          },
+          { step: { seat: "mira", clock: 2, file: HOME, ops }, by: mira, at: 0 },
+        ],
+        "juno",
+        new Set(),
+        0,
+      ).map((one) => one.after);
+    assert.deepStrictEqual(
+      [
+        told(named("left-[150px]", true), named("left-[90px]", false)),
+        told({ op: "attr", id: box, name: "style:left", to: "150px", from: null }),
+        told(look("150px", "md:left-[150px]")),
+        told(named("top-6", false)),
+      ],
+      [["both"], ["both"], [], []],
+    );
+  });
+
   /** Ben at Mira and Ana at Juno, each step heard alone, in the order given. */
   const heardAlone = (steps: ReadonlyArray<CameStep>, mate: string) => {
     const last = new Map();

@@ -1808,7 +1808,7 @@ function heldOf(
     const own = stepKey(step);
     const page = madeFiles.get(step.file);
     step.ops.forEach((op, at) => {
-      if (op.op === "undo") return;
+      if (op.op === "undo" || saysNothing(op)) return;
       if (page !== undefined && op.op !== "make" && op.op !== "drop" && stepKey(page) !== own)
         if (!madeSince(page, step)) add(stepKey(page), step, at);
       if (op.op === "delete") return;
@@ -1937,13 +1937,20 @@ function placedOf(file: string, steps: ReadonlyArray<OpStep>): ReadonlyArray<Pla
     .toSorted((a, b) => (beforeIn(a, b) ? -1 : beforeIn(b, a) ? 1 : 0));
 }
 
-/** What one op sets, by the value it sets: ops on one key decide by the order alone. */
-function keyOf(op: Op): string | null {
+/**
+ * A look that writes nothing and takes nothing away says nothing: it owns no tokens, and is no
+ * work on its element (one comes from a record, a carried step or an agent's page).
+ */
+const saysNothing = (op: Op) => op.op === "style" && op.add.length === 0 && op.drop.length === 0;
+
+/**
+ * What one op sets, by the value it sets: ops on one key decide by the order alone. Null for one
+ * that sets no value.
+ */
+export function valueKeyOf(op: Op): string | null {
   switch (op.op) {
     case "style": {
-      // A look that writes nothing and takes nothing away says nothing: it owns no tokens (one
-      // from a record, a carried step or an agent's page would else take a standing look away).
-      if (op.add.length === 0 && op.drop.length === 0) return null;
+      if (saysNothing(op)) return null;
       // A look at a width of its own (`md:`) is a value of its own: its tokens say which.
       const token = op.add[0] ?? op.drop[0] ?? "";
       const at = token.startsWith("style:") ? "" : token.slice(0, token.lastIndexOf(":") + 1);
@@ -2699,7 +2706,7 @@ function foldPage(
         ? Object.keys(one.op.to).map((field) => `head|${field}`)
         : one.op.op === "outer"
           ? [outerKey(one.op)]
-          : [keyOf(one.op)];
+          : [valueKeyOf(one.op)];
     for (const key of keys) {
       if (key === null) continue;
       const known = values.get(key) ?? { first: one, all: [] };
@@ -2968,6 +2975,7 @@ function foldPage(
   const told = new Set(lost.map(({ op }) => op));
   for (const one of placed) {
     if (!one.live || told.has(one.op) || one.op.op === "delete" || one.op.op === "undo") continue;
+    if (saysNothing(one.op)) continue;
     if (refused.has(one)) {
       lose(one, null);
       continue;
@@ -3511,7 +3519,7 @@ export function undoOf(
   const standing = new Set(["body", ...now.ids.values()]);
   const stamp = { clock: step.clock, seat: step.seat };
   const placed = placedOf(step.file, now.steps);
-  const after = placed.filter((one) => one.live && later(one.stamp, stamp));
+  const after = placed.filter((one) => one.live && !saysNothing(one.op) && later(one.stamp, stamp));
   const madeHere = (id: Id) => stepKey(stampOf(id)) === stepKey(stamp);
   /** Who took it away: its deleter. */
   const deletedBy = (id: Id) =>

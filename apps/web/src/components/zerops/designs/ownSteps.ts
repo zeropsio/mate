@@ -5,7 +5,7 @@
  */
 import type { NodeId, ScreenTree } from "@t3tools/shared/design/model";
 import { elementOrder, followNodes, readScreen } from "@t3tools/shared/design/tree";
-import { fileNow, type IdText, type Op, type OpStep } from "@t3tools/shared/design/ops";
+import { fileNow, type IdText, type Op, type OpStep, valueKeyOf } from "@t3tools/shared/design/ops";
 
 /** A step's place in every Mate's order: its seat and its counter. */
 export type StepStamp = Pick<OpStep, "seat" | "clock">;
@@ -176,12 +176,9 @@ export function runOn(
   earlier: ReadonlyArray<Op>,
   later: ReadonlyArray<Op>,
 ): ReadonlyArray<Op> | null {
+  // One value by the fold's own key: a look at a width of its own is a value of its own.
   const keyOf = (op: Op) =>
-    op.op === "style"
-      ? `${op.id}|style|${op.prop}|${op.when?.prop ?? ""}=${op.when?.value ?? ""}`
-      : op.op === "text" || op.op === "runs"
-        ? `${op.id}|words`
-        : null;
+    op.op === "style" || op.op === "text" || op.op === "runs" ? valueKeyOf(op) : null;
   const keys = later.map(keyOf);
   if (keys.some((key) => key === null)) return null;
   const firstOf = new Map<string, Op>();
