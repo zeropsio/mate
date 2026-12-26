@@ -412,8 +412,9 @@ export const readConversationView = (conversationId: ConversationId) =>
         readonly run_id: string | null;
         /** Its place in the conversation: a message sent again keeps its first one (`first`). */
         readonly place: number;
+        readonly opened_seq: number;
       }>`
-        SELECT body_json, run_id, coalesce(json_extract(body_json, '$.first.at'), at) AS at,
+        SELECT body_json, run_id, opened_seq, coalesce(json_extract(body_json, '$.first.at'), at) AS at,
           coalesce(json_extract(body_json, '$.first.seq'), opened_seq) AS place
         FROM engine_item
         WHERE conversation_id = ${conversationId} AND kind = ${where.kind}
@@ -447,15 +448,24 @@ export const readConversationView = (conversationId: ConversationId) =>
     // what the conversation is about (a `/compact` left Mates' rows reading "Nothing asked yet").
     const lastAskOf = (where: { readonly typed?: true }) =>
       Effect.gen(function* () {
-        const rows = yield* items(
-          { kind: "person", opening: true, fromPerson: true, kept: true, ...where },
-          ASK_WINDOW,
-        );
-        for (const row of rows.toSorted((left, right) => right.place - left.place)) {
-          const said = yield* textOf(row);
-          if (said !== null && userAskOf(said) !== null) return said;
+        for (let limit = ASK_WINDOW; ; limit *= 2) {
+          const rows = yield* items(
+            { kind: "person", opening: true, fromPerson: true, kept: true, ...where },
+            limit,
+          );
+          // A message sent again stands before its row's own place: one not read yet can be newer
+          // than it, and never newer than the oldest row read.
+          const readFrom = rows.length < limit ? 0 : (rows.at(-1)?.opened_seq ?? 0);
+          const newest = rows
+            .filter((row) => row.place >= readFrom)
+            .toSorted((left, right) => right.place - left.place)
+            .slice(0, ASK_WINDOW);
+          for (const row of newest) {
+            const said = yield* textOf(row);
+            if (said !== null && userAskOf(said) !== null) return said;
+          }
+          if (readFrom === 0 || newest.length === ASK_WINDOW) return null;
         }
-        return null;
       });
     // The person's latest typed ask, and another Mate's latest message: whichever came later is
     // the latest ask. A Mate's message always has words, so it always asks.

@@ -223,9 +223,9 @@ it.effect(
     }).pipe(Effect.provide(engine)),
 );
 
-// witness: apps/server/src/engine/read/conversationView.ts | rows.toSorted((left, right) => right.place - left.place) → rows
+// witness: apps/server/src/engine/read/conversationView.ts | .filter((row) => row.place >= readFrom) → .filter((row) => row.place >= 0)
 it.effect(
-  "RS-ASK-AGAIN: A message that goes again after a restart is asked where it was first sent: the conversation's latest ask stays the message sent after it; breaks: the menu row names an older message than the last one written",
+  "RS-ASK-AGAIN: Messages that go again after a restart are asked where they were first sent, however many: the conversation's latest ask stays the message sent after them; breaks: the menu row names an older message than the last one written",
   () =>
     Effect.gen(function* () {
       const store = yield* EngineStore;
@@ -238,6 +238,12 @@ it.effect(
           openedOwnTurns,
           sent(1),
           { _tag: "Steer", runId: r(1), text: "And the docs" },
+          // As many as the ask looks through: their copies are all newer rows than the header's.
+          ...Array.from({ length: 20 }, (_, part): Command => ({
+            _tag: "Steer",
+            runId: r(1),
+            text: `And part ${part}`,
+          })),
         ],
         T0,
       );
