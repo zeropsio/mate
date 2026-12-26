@@ -17,6 +17,7 @@ import {
   ZeropsUserId,
 } from "@t3tools/contracts";
 import {
+  KEY_UNRESOLVED,
   LINK_COMMAND_PROTOCOL,
   MATE_INVENTORY_LINES_MAX,
   linkFrameBytes,
@@ -1512,17 +1513,17 @@ const askedZerops = (takes: () => boolean) => {
   };
 };
 
-/** Each wait between two moments is at most its bound and at least three quarters of it. */
+/** Each wait between two moments is 5 to 30 % shorter than its bound. */
 const assertWaits = (at: ReadonlyArray<number>, bounds: ReadonlyArray<number>) => {
   assert.lengthOf(at, bounds.length);
   for (const [index, bound] of bounds.entries()) {
     const waited = (at[index] ?? 0) - (at[index - 1] ?? 0);
-    assert.isAtMost(waited, bound);
-    assert.isAtLeast(waited, bound * 0.75);
+    assert.isAtMost(waited, bound * 0.95);
+    assert.isAtLeast(waited, bound * 0.69);
   }
 };
 
-/** Runs the clock to the dial after `sockets`' last, which comes within `bound` minutes and not before three quarters of it. */
+/** Runs the clock to the dial after `sockets`' last, which comes within `bound` minutes and not before 70 % of it. */
 const nextDial = (sockets: ReadonlyArray<FakeSocket>, bound: number) =>
   Effect.gen(function* () {
     const before = sockets.length;
@@ -1532,7 +1533,7 @@ const nextDial = (sockets: ReadonlyArray<FakeSocket>, bound: number) =>
       seconds += 1;
     }
     assert.lengthOf(sockets, before + 1);
-    assert.isAtLeast(seconds, bound * 45);
+    assert.isAtLeast(seconds, bound * 42);
   });
 
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | wait = Math.min(wait * 2, REFUSED_ASK_BOUND_MS); → wait = wait * 2;
@@ -1549,14 +1550,14 @@ it.effect(
         assert.lengthOf(sockets, 1);
         const asked = zerops.askedAt.length;
         assert.isAtLeast(asked, 6);
-        assertWaits(zerops.askedAt, [1, 2, 4, 8, 10, 10, 10, 10].slice(0, asked));
+        assertWaits(zerops.askedAt, [1, 2, 4, 8, 10, 10, 10].slice(0, asked));
         assert.deepStrictEqual(yield* link.standing, {
           kind: "not-linked",
           refusal: "key_refused",
         });
         takes = true;
         let seconds = 0;
-        while (sockets.length === 1 && seconds < 600) {
+        while (sockets.length === 1 && seconds < 570) {
           yield* TestClock.adjust(Duration.seconds(1));
           seconds += 1;
         }
@@ -1615,7 +1616,33 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (refused?.revision !== mark || lived >= REFUSED_DIAL_BOUND_MS) refused = undefined; → if (lived >= REFUSED_DIAL_BOUND_MS) refused = undefined;
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (heard !== undefined && ("refusal" in heard || refused !== undefined)) { → if (heard !== undefined && "refusal" in heard) {
+it.effect(
+  "HL-REFUSED-UNCHECKED: A refused key Zerops takes and HQ then cannot check is dialled after growing waits up to ten minutes, and a link that stood ten minutes starts the waits over; breaks: a refused Mate dials HQ every thirty seconds while HQ gets no answer",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { link, sockets } = yield* rig({ zeropsTakesKey: Effect.succeed(true) });
+        (yield* opened(sockets, 0)).closeWith(4401, "key_refused");
+        for (const [index, bound] of [1, 2, 4, 8, 10, 10].entries()) {
+          yield* nextDial(sockets, bound);
+          (yield* opened(sockets, index + 1)).closeWith(1011, KEY_UNRESOLVED);
+        }
+        yield* TestClock.adjust(Duration.zero);
+        assert.deepStrictEqual(yield* link.standing, {
+          kind: "not-linked",
+          refusal: "key_refused",
+        });
+        yield* nextDial(sockets, 10);
+        const back = yield* linked(sockets, 7);
+        yield* TestClock.adjust(Duration.minutes(10));
+        back.closeWith(4401, "key_refused");
+        yield* nextDial(sockets, 1);
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (refused?.revision !== mark || lived >= REFUSED_ASK_BOUND_MS) refused = undefined; → if (lived >= REFUSED_ASK_BOUND_MS) refused = undefined;
 it.effect(
   "HL-REFUSED-KEY: A changed key ends a refused Mate's wait at once and its waits start over, and a dial HQ does not answer leaves the refusal standing and is tried again as any other; breaks: a Mate handed over waits up to an hour for its new key's first dial",
   () =>

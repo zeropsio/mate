@@ -1673,19 +1673,22 @@ export const makeZeropsHqLink = (
     );
 
     /**
-     * Completes once Zerops takes the key HQ refused `refusals` times in a row. The first question
-     * waits by that count, up to an hour, so a key only HQ refuses is dialled ever more rarely; each
-     * further one waits twice as long, up to ten minutes. Each wait is up to a quarter shorter, so
-     * Mates refused in one second do not ask together.
+     * Completes once Zerops takes the key HQ did not admit `count` times in a row. The first
+     * question waits by that count, up to `bound`, so a key only HQ refuses is dialled ever more
+     * rarely; each further one waits twice as long, up to ten minutes. Each wait is 5 to 30 %
+     * shorter: Mates refused in one second do not ask together, and the longest leaves time for the
+     * question and the dial within its ten minutes.
      */
-    const zeropsTakesRefusedKey = (refusals: number) =>
+    const zeropsTakesRefusedKey = (count: number, bound: number) =>
       Effect.gen(function* () {
         const takesKey = options.zeropsTakesKey;
         if (takesKey === undefined) return yield* Effect.never;
-        let wait = Math.min(REFUSED_FIRST_ASK_MS * 2 ** (refusals - 1), REFUSED_DIAL_BOUND_MS);
+        let wait = Math.min(REFUSED_FIRST_ASK_MS * 2 ** (count - 1), bound);
         for (;;) {
           yield* Effect.sleep(
-            Duration.millis(yield* Random.nextIntBetween(Math.floor(wait * 0.75), wait)),
+            Duration.millis(
+              yield* Random.nextIntBetween(Math.floor(wait * 0.7), Math.floor(wait * 0.95)),
+            ),
           );
           if (yield* Effect.catchCause(takesKey, () => Effect.succeed(false))) return;
           wait = Math.min(wait * 2, REFUSED_ASK_BOUND_MS);
@@ -1700,8 +1703,8 @@ export const makeZeropsHqLink = (
         // The close HQ was last logged for while the Mate has not linked since, so a refused hello
         // retried forever writes one line, not one per retry.
         let warned: string | undefined;
-        // HQ's refusals in a row, from its first `4401`, of the key as the store held it at
-        // `revision`.
+        // The dials in a row HQ did not admit, from its first `4401`, of the key as the store held
+        // it at `revision`.
         let refused: { readonly count: number; readonly revision: number } | undefined;
         for (;;) {
           // A link that failed, whatever failed in it, is tried again after a growing wait: the loop
@@ -1766,7 +1769,7 @@ export const makeZeropsHqLink = (
             );
           const now = yield* Clock.currentTimeMillis;
           const lived = ran.opened && ran.stated ? now - began : 0;
-          if (refused?.revision !== mark || lived >= REFUSED_DIAL_BOUND_MS) refused = undefined;
+          if (refused?.revision !== mark || lived >= REFUSED_ASK_BOUND_MS) refused = undefined;
           if (ended === "no_key") {
             // No key dialled nothing: a key comes as a write to the store or from HQ
             // (`hqKeyHttp.ts`), so the link dials the moment it lands, never after a growing wait
@@ -1775,20 +1778,26 @@ export const makeZeropsHqLink = (
             attempt = 0;
             continue;
           }
-          if (heard !== undefined && "refusal" in heard) {
+          if (heard !== undefined && ("refusal" in heard || refused !== undefined)) {
             // The same hello hears the same refusal until the store changes (the key, or a variable
             // it is judged by) or Zerops, which HQ's `4401` rests on, takes the key again. A
-            // `4403` with no `4401` before it is HQ's own judgment: only the store changes it.
+            // `4403` with no `4401` before it is HQ's own judgment: only the store changes it. A
+            // refused key HQ then could not check (`1011`) waits here too, never by the short
+            // reconnect waits.
             if (refused !== undefined || keyRefused(close))
               refused = { count: (refused?.count ?? 0) + 1, revision: mark };
-            yield* Effect.logWarning("zerops hq link: HQ refused the key", {
-              refusal: heard.refusal,
+            yield* Effect.logWarning("zerops hq link: HQ did not admit the key", {
+              said: "refusal" in heard ? heard.refusal : "unresolved",
               inARow: refused?.count ?? 1,
             });
             const changed = Effect.as(keyStore.changedSince(mark), false);
+            const bound = "refusal" in heard ? REFUSED_DIAL_BOUND_MS : REFUSED_ASK_BOUND_MS;
             const taken = yield* refused === undefined
               ? changed
-              : Effect.raceFirst(changed, Effect.as(zeropsTakesRefusedKey(refused.count), true));
+              : Effect.raceFirst(
+                  changed,
+                  Effect.as(zeropsTakesRefusedKey(refused.count, bound), true),
+                );
             if (taken)
               yield* Effect.logInfo("zerops hq link: Zerops takes the refused key, dialling HQ");
             attempt = 0;
@@ -1860,9 +1869,9 @@ const HQ_HANDSHAKE_BUDGET = Duration.seconds(30);
 const LINK_STABLE_MS = 30_000;
 /** The wait before a Mate whose key HQ refused first asks Zerops whether it takes the key. */
 const REFUSED_FIRST_ASK_MS = 60_000;
-/** The longest wait between two of those questions while Zerops does not take it. */
+/** The longest wait between two of those questions while Zerops does not take it; a link that stood as long starts the waits over. */
 const REFUSED_ASK_BOUND_MS = 10 * 60_000;
-/** The longest wait between two dials of a key Zerops takes and HQ refuses; a link that stood as long starts it over. */
+/** The longest wait between two dials of a key Zerops takes and HQ refuses. */
 const REFUSED_DIAL_BOUND_MS = 60 * 60_000;
 /**
  * How long a task told before HQ's welcome on a link waits for it; HQ tells a task again
