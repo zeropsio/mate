@@ -1,9 +1,15 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
 import { admit } from "./attach.ts";
+import { invite, judge, shutOut } from "./door.ts";
 import { confine } from "./host/confine.ts";
 import { newestMade, wanted } from "./host/files.ts";
 import { labelOf } from "./host/runs.ts";
@@ -25,6 +31,7 @@ import {
 } from "./wire.ts";
 import {
   chooseComputer,
+  computerPaths,
   connectLines,
   type ComputerRecord,
   describeComputer,
@@ -406,3 +413,48 @@ it.effect(
       expect(pressed).toEqual([undefined, "Mail", undefined, "Mail"]);
     }).pipe(Effect.scoped),
 );
+
+// witness: apps/server/src/zerops/computer/door.ts | if (spent === "fresh" || (spent === "again" && !gone)) { → if (spent !== undefined) {
+it("YC-KEY: A pasted line lets in the one computer that used it, until the Mate forgets it; breaks: a line seen by another person connects their computer too, or a forgotten computer lets itself back in", () => {
+  const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "door-"));
+  try {
+    const paths = computerPaths(home);
+    const code = invite(paths);
+    const asks = (id: string, word?: string) =>
+      judge(paths, "P1", id, { project: "P1", code: word });
+    expect(judge(paths, "P1", "a", { project: "P2", code })).toBe("elsewhere");
+    expect(asks("a")).toBe("unknown");
+    expect(asks("a", code)).toBe("linked");
+    expect(asks("a")).toBe("linked");
+    expect(asks("b", code)).toBe("unknown");
+    shutOut(paths, "a");
+    expect(asks("a")).toBe("forgotten");
+    expect(asks("a", code)).toBe("forgotten");
+    expect(asks("a", invite(paths))).toBe("linked");
+  } finally {
+    NodeFS.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+// witness: apps/server/src/zerops/computer/wire.ts | left = head.size - (head.from ?? 0); → left = head.size;
+it("YC-GOESON: A file goes on from the bytes that came before a cut; breaks: every deploy starts a big copy from its first byte, or the file ends with a hole", async () => {
+  let kept = "";
+  let cuts = 0;
+  const read = (...chunks: ReadonlyArray<Buffer>) =>
+    readFiles(
+      (async function* () {
+        yield* chunks;
+      })(),
+      async () => ({
+        write: async (bytes) => void (kept += bytes.toString()),
+        end: async () => {},
+        cut: async () => void (cuts += 1),
+      }),
+    );
+  const head: FileHead = { to: "film.mp4", size: 6, at: 0, mode: 0o644 };
+  const cut = await read(headLine(head), Buffer.from("fil")).catch((error: unknown) => error);
+  expect(cut).toBeInstanceOf(FilesCut);
+  expect((cut as FilesCut).cut).toBe(true);
+  await read(headLine({ ...head, from: 3 }), Buffer.from("med"), headLine({ last: true }));
+  expect([kept, cuts]).toEqual(["filmed", 1]);
+});

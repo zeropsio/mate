@@ -500,8 +500,9 @@ const run = async (root: string): Promise<void> => {
         };
         writeSettings(root, settings);
       }
-      if (link === linked) return;
-      linked = link;
+      // Why there is no link may change while there is none: the last reason is the one to tell.
+      if (link + words === linked) return;
+      linked = link + words;
       NodeFS.writeFileSync(linkFile(root), JSON.stringify({ state: link, words, held }));
     },
   });
@@ -557,7 +558,7 @@ const supervise = async (root: string): Promise<void> => {
 
 const SETUP_WAIT_MS = 45_000;
 
-const linkOf = (root: string): { state: string; held: boolean } | undefined =>
+const linkOf = (root: string): { state: string; words: string; held: boolean } | undefined =>
   NodeFS.existsSync(linkFile(root))
     ? JSON.parse(NodeFS.readFileSync(linkFile(root), "utf8"))
     : undefined;
@@ -627,8 +628,9 @@ const setup = async (word: string): Promise<void> => {
     console.log("You can close this window and go back to Mate.");
     return;
   }
+  const why = linkOf(root)?.words ?? "";
   console.error(
-    `\nThe ${APP_NAME} is set up, but your Mate does not answer it yet. It keeps trying. If Your computers in Mate does not show this computer in a minute, paste the line again.`,
+    `\nThe ${APP_NAME} is set up, but your Mate does not answer it yet.${why === "" ? "" : ` ${why}`} It keeps trying. If Your computers in Mate does not show this computer in a minute, paste the line again.`,
   );
   NodeProcess.exit(1);
 };
