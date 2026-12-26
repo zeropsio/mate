@@ -43,6 +43,7 @@ const commit = {
   sha: "5".repeat(40),
   message: saveMessage({
     design: "Shop",
+    name: "shop",
     screens: ["Home"],
     record: {
       by: [ana, juno],
@@ -200,6 +201,7 @@ const bensSave = (page: IdText, step: OpStep) => {
     sha: "7".repeat(40),
     message: saveMessage({
       design: "Shop",
+      name: "shop",
       screens: ["Home"],
       record: {
         by: [ben],
@@ -329,6 +331,7 @@ const afternoon = (seed: number, acts: number): string | null => {
     const holds = Math.max(...ready.map(({ step }) => step.clock));
     const message = saveMessage({
       design: "Shop",
+      name: "shop",
       screens: [],
       record: {
         by: [ana],

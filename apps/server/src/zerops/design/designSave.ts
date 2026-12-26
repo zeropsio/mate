@@ -86,6 +86,7 @@ const BY = "Design-By: ";
 const BACK = "Design-Back: ";
 const DREW = "Design-Drew: ";
 const MATE = "Design-Mate: ";
+const NAME = "Design-Name: ";
 const OPS = "Design-Ops: ";
 const IDS = "Design-Ids: ";
 const KEY = "Design-Key: ";
@@ -94,6 +95,10 @@ const STEPS = "Design-Steps: ";
 /** Finds the line that names a page's ids in a save's words, as `git log --grep` reads it. */
 export const idsLineOf = (file: string): string =>
   `^${IDS}[^ ]* ${file.replace(/[.*[\]^$\\]/gu, "\\$&")}$`;
+
+/** Finds the line that names a save's design, as `git log --grep` reads it. */
+export const nameLineOf = (name: string): string =>
+  `^${NAME}${name.replace(/[.*[\]^$\\]/gu, "\\$&")}$`;
 
 /** How many commits' saves are held at once, so a design far behind is brought up in bounded memory. */
 const STRETCH = 100;
@@ -117,6 +122,15 @@ export const saveHolds = (
 
 /** What a save's words name a seat by, to find the saves that hold its steps. */
 export const heldLine = (seat: string): string => `${OPS}${seat} `;
+
+/**
+ * Whether a commit on a design's line is that design's save: one that names another design is
+ * that design's, met here where its branch was merged in; one that names none is read as it stands.
+ */
+export const savesDesign = (message: string, name: string): boolean => {
+  const said = new RegExp(`^${NAME}(.*)$`, "mu").exec(message)?.[1];
+  return said === undefined || said === name;
+};
 
 /** Whether a commit's whole message is a save that carries its steps. */
 export const carriesSteps = (message: string): boolean => message.includes(`\n${STEPS}`);
@@ -254,6 +268,8 @@ const oneLine = (text: string) => text.replace(/\s+/gu, " ").trim();
  */
 export const saveMessage = (input: {
   readonly design: string;
+  /** The design's folder name. */
+  readonly name: string;
   readonly screens: ReadonlyArray<string> | "all";
   readonly record: DesignSaveRecord;
 }): string => {
@@ -281,6 +297,8 @@ export const saveMessage = (input: {
     ...(input.record.back === undefined ? [] : [`${BACK}${input.record.back}`]),
     ...(input.record.drew ?? []).map((id) => `${DREW}${id}`),
     ...(input.record.mate === undefined ? [] : [`${MATE}${input.record.mate}`]),
+    // On a line two designs share, whose steps it holds (`savesDesign`).
+    `${NAME}${input.name}`,
     ...Object.entries(input.record.holds ?? {}).flatMap(([seat, files]) =>
       Object.entries(files).map(([file, clock]) => `${heldLine(seat)}${String(clock)} ${file}`),
     ),

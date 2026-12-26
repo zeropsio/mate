@@ -10,6 +10,7 @@ import {
   saveMessage,
   sittingsOf,
   stretchesOf,
+  savesDesign,
 } from "./designSave.ts";
 
 const files = (entries: Readonly<Record<string, string>>) => new Map(Object.entries(entries));
@@ -170,7 +171,7 @@ describe("a save's words", () => {
       ] as const,
       files: ["home.html", "parts/bean card.html"],
     };
-    const message = saveMessage({ design: "Bean shop", screens: ["Home"], record });
+    const message = saveMessage({ design: "Bean shop", name: "shop", screens: ["Home"], record });
     assert.strictEqual(message.split("\n")[0], "Bean shop: Home, by Dana Novak and Opal");
     assert.deepStrictEqual(readSave(message), {
       by: [
@@ -181,11 +182,28 @@ describe("a save's words", () => {
     });
   });
 
+  // witness: apps/server/src/zerops/design/designSave.ts | return said === undefined || said === name; → return said === undefined || said.startsWith(name);
+  it("DG-SAVENAMED: A save says which design it saves, and on a line two designs share only that design takes it, while a save that names none is read as before; breaks: Blog is merged into main in Git, and the first Mate to open Shop takes Blog's steps on its home page and gives Shop's elements Blog's ids", () => {
+    const save = (name: string) =>
+      saveMessage({
+        design: "Fernwood",
+        name,
+        screens: ["Home"],
+        record: { by: [], files: ["home.html"], steps: "[]" },
+      });
+    const older = "Fernwood: Home\n\nDesign-Steps: []\n\nDesign-File: home.html\n";
+    assert.deepStrictEqual(
+      [save("shop"), save("shop.log"), save("blog"), older].map((one) => savesDesign(one, "shop")),
+      [true, false, false, true],
+    );
+  });
+
   // witness: apps/server/src/zerops/design/designSave.ts | ?? -Infinity) >= step.clock → ?? -Infinity) === step.clock
   it("DG-LONGAGO: A step sent again days later is known by the save that held a later one of its canvas in that page; breaks: a tab opened again puts a person's old value over the one she saved after it", () => {
     const save = readSave(
       saveMessage({
         design: "Shop",
+        name: "shop",
         screens: ["Home"],
         record: { by: [], files: ["home.html"], holds: { "m1.tab": { "home.html": 9 } } },
       }),
@@ -209,7 +227,7 @@ describe("a save's words", () => {
     const dana = { kind: "person", id: "u1", name: "Dana" } as const;
     const juno = { kind: "mate", id: "p1", name: "Juno" } as const;
     const drawers = (record: Parameters<typeof drawersOf>[0]) =>
-      drawersOf(readSave(saveMessage({ design: "Shop", screens: [], record }))).map(
+      drawersOf(readSave(saveMessage({ design: "Shop", name: "shop", screens: [], record }))).map(
         (one) => one.name,
       );
     const both = { by: [dana, juno], files: ["design.json", "home.html"] };

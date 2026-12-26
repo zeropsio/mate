@@ -20,7 +20,9 @@ import {
   carriesSteps,
   heldLine,
   idsLineOf,
+  nameLineOf,
   readSave,
+  savesDesign,
   DESIGN_BRANCHES,
   type SavedChanges,
   designFolder,
@@ -558,7 +560,10 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
           });
         }
         return limit === null
-          ? read.filter(({ changes, message }) => changes.length > 0 || carriesSteps(message))
+          ? read.filter(
+              ({ changes, message }) =>
+                (changes.length > 0 || carriesSteps(message)) && savesDesign(message, name),
+            )
           : read;
       },
     );
@@ -595,12 +600,18 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
         [...files].filter(([file]) => ["screen", "part"].includes(designFileKind(file))),
         ([file, id]) =>
           Effect.gen(function* () {
-            const [save] = yield* history(commit, name, 1, [
-              "--first-parent",
-              // Also one that made a page's elements others and left its text.
-              "--sparse",
-              `--grep=${idsLineOf(file)}`,
-            ]);
+            const newest = (more: ReadonlyArray<string>) =>
+              history(commit, name, 1, [
+                "--first-parent",
+                // Also one that made a page's elements others and left its text.
+                "--sparse",
+                `--grep=${idsLineOf(file)}`,
+                ...more,
+              ]);
+            let [save] = yield* newest([]);
+            // Another design's, whose branch was merged into this line: the newest of this one's.
+            if (save !== undefined && !savesDesign(save.message, name))
+              [save] = yield* newest(["--all-match", `--grep=${nameLineOf(name)}`]);
             if (save === undefined || (yield* filesAt(save.sha, name)).get(file) !== id) return [];
             const ids = readSave(save.message).ids?.[file];
             return ids === undefined ? [] : [[file, ids] as const];
