@@ -2200,6 +2200,33 @@ const underReview = () => {
   return w;
 };
 
+// witness: apps/server/src/zerops/crew/engine/decide.turns.ts | answered: reviewed.task.answered, → answered: undefined,
+it("CD-REVIEWTOLD: A reviewer's first turn says what the builder of its piece asked and what it was answered; breaks: the reviewer asks the Mate again for a picture that already lies beside the copies", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend"), reader("reviewer")));
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.quiet();
+  newTask(w, "backend", "First");
+  w.start("backend");
+  asks(w, "backend", "Show me the drawing.");
+  w.end("backend");
+  w.checkpoint("backend");
+  w.press({
+    _tag: "answer",
+    handle: "backend",
+    taskId: w.task(1).id,
+    text: "It is at /var/www/appdev/.crew/from-mate/drawing.png.",
+  });
+  w.run("backend");
+  finish(w, "backend");
+  reviewPlanned(w, "#1");
+  const told = turnWords(w, "reviewer").at(-1) ?? "";
+  expect([told.includes("Show me the drawing."), told.includes("from-mate/drawing.png")]).toEqual([
+    true,
+    true,
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/state.ts | if (target.kind !== "writer") { → if (target.kind === "lead") {
 it("CD154: crew_diff on a reader or the lead answers that it changes no files, never as a failure, and on a reader names the piece its piece reviews and that piece's writer; breaks: the lead takes a reader's diff for a failed tool and retries it, or never finds the work the reader judged", () => {
   const w = underReview();

@@ -487,6 +487,7 @@ export const startTask = (
           opens: opensApp(reviewed.owner),
           answers: reviewed.owner.app === "running",
           app: appAddressOf(reviewed.owner),
+          answered: reviewed.task.answered,
         };
   sendTurn(b, member, taskCard(started, null, reviews), principal, "task", task.id, attachments);
 };

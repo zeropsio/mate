@@ -66,6 +66,8 @@ export interface ReviewedWork {
   readonly answers: boolean;
   /** Where a browser reaches that app inside the project (`appAddressOf`). */
   readonly app: string | null;
+  /** The writer's last answered question: a file its Mate gave it is there for its reviewer too. */
+  readonly answered: TaskRecord["answered"];
 }
 
 /** How work whose app does not open is reviewed. */
@@ -87,6 +89,12 @@ const reviewLines = (work: ReviewedWork): ReadonlyArray<string> => [
               `crew_open_app (handle ${work.owner}) reads its pages.`,
         ]
       : [`@${work.owner}'s app did not start on its crew port: ${judgeUnseen(work.number)}`]),
+  ...(work.answered === undefined
+    ? []
+    : [
+        `@${work.owner} asked: ${work.answered.question.trim()}`,
+        `It was answered, and you may open what the answer names: ${work.answered.answer.trim()}`,
+      ]),
 ];
 
 /** The files a piece stopped on as conflicts: its merge is still open in its copy. */

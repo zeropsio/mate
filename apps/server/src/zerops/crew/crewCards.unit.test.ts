@@ -257,6 +257,7 @@ it("CM-REVIEWAPP: A reviewer's card names the address its writer's running app a
       opens: true,
       answers: true,
       app,
+      answered: undefined,
     }).text;
   const known = reviewed("http://quill-pool-1:3001");
   const unknown = reviewed(null);
@@ -384,6 +385,7 @@ it("CM-REVIEWNOAPP: A reviewer of a copy with no address is told to judge its ch
     opens: false,
     answers: false,
     app: null,
+    answered: undefined,
   });
   expect([text.includes("no address to open"), text.includes("could not see")]).toEqual([
     true,
