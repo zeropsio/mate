@@ -5,7 +5,12 @@
  */
 import * as Schema from "effect/Schema";
 import { ConversationId, type EffectId } from "@t3tools/contracts";
-import { CHECKED_STATES, EDITED_AFTER_CHECK, MOVED_AFTER_CHECK } from "../crewMachines.ts";
+import {
+  BUILT_STATES,
+  CHECKED_STATES,
+  EDITED_AFTER_CHECK,
+  MOVED_AFTER_CHECK,
+} from "../crewMachines.ts";
 import { crewDeliveryFailed } from "../crewCards.ts";
 import { takenLandedWords, taskCard } from "./cards.ts";
 import {
@@ -304,7 +309,17 @@ export const settled = (
         park(b, b.task(task.id), saved.detail);
         return;
       }
-      if ("tip" in saved && saved.tip !== undefined) committedAt(b, task, saved.tip);
+      if ("tip" in saved && saved.tip !== undefined) {
+        const now = committedAt(b, task, saved.tip);
+        // Changed after its report, by a turn that was no work on it: its check ran on another
+        // version, so it merges and checks again (`turnEnded` asks the merge).
+        if (
+          now.version?.number !== task.version?.number &&
+          (now.state === "checking" || BUILT_STATES.has(now.state))
+        ) {
+          step(b, now, { type: "read-afresh" }, { wait: null });
+        }
+      }
       if (purpose === "land-now") {
         if (saved._tag !== "committed" && saved._tag !== "unchanged") {
           b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { pressedLand: null } });

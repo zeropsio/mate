@@ -382,6 +382,8 @@ it("CM-REVIEWNOAPP: A reviewer of a copy with no address is told to judge its ch
     number: 4,
     title: "Pricing copy",
     owner: "Quill",
+    version: 1,
+    judged: null,
     opens: false,
     answers: false,
     app: null,

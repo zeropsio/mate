@@ -205,7 +205,7 @@ export type TaskEvent =
   | { readonly type: "review-reported" }
   /** The piece it reviews is at a version its reader was not asked about: its review opens again. */
   | { readonly type: "review-again" }
-  /** A built piece with no version on it: it merges and checks again, which gives it one. */
+  /** A piece with no version on it, or changed since its check began: it merges and checks again. */
   | { readonly type: "read-afresh" }
   | { readonly type: "merge-conflict" }
   | { readonly type: "merge-empty-base" }

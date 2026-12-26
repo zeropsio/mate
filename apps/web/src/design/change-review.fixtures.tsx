@@ -220,7 +220,10 @@ function Crew({
   history = [],
   untried,
   works,
+  refused,
 }: {
+  /** Why its last Accept was refused. */
+  readonly refused?: string;
   /** Its work cannot be tried now: *Try it* beside Accept stands off. */
   readonly untried?: true;
   /** Its builder's turn runs, so its work cannot go in yet. */
@@ -253,7 +256,7 @@ function Crew({
       onClose={noop}
       onLand={noop}
       piece={{ at: 2, of: 4 }}
-      press={{ kind: "idle" }}
+      press={refused === undefined ? { kind: "idle" } : { kind: "refused", reason: refused }}
       reader={{ person: { id: "u-dana", name: "Dana" }, now: NOW, clock: () => "14:04" }}
       task={reviewCrewTask(over)}
     />
@@ -584,6 +587,15 @@ export const changeReviewFixtures = {
   "crew-ready": { sheet: <Crew /> },
   "crew-conflict": { sheet: <Crew conflicts={["src/components/CameraRig.tsx"]} /> },
   "crew-passed": { sheet: <Crew over={{ state: "review" }} review={reviewed(false)} /> },
+  "crew-passed-changed": {
+    sheet: (
+      <Crew
+        over={{ state: "review" }}
+        refused="Piece 2 changed since you looked at it: it is at version 2 now, not 1."
+        review={reviewed(false)}
+      />
+    ),
+  },
   "crew-sent-back": {
     sheet: <Crew over={{ state: "rework", reason: "Sent back" }} review={reviewed(true)} />,
   },

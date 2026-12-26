@@ -5175,7 +5175,7 @@ it("CD-REVIEWASKS: A review of a piece whose builder's app does not answer and t
   w.run("backend");
   const whileItRuns = w.turns("reviewer").length;
   w.end("backend");
-  w.checkpoint("backend");
+  w.checkpoint("backend", false);
   w.settle("crew.app.probe", "backend", { state: "running" });
   expect([...asked, whileItRuns, w.turns("reviewer"), w.turns("backend").length]).toEqual([
     "message",
@@ -6159,6 +6159,7 @@ it("CD158: Start afresh puts a started piece's work aside and starts the same pi
     piece.state,
     piece.counters.attempt,
     piece.review,
+    piece.version,
     w.task(2).dependsOn,
     w.pending("crew.lane.reset", "backend")?.payload,
   ]).toEqual([
@@ -6167,6 +6168,7 @@ it("CD158: Start afresh puts a started piece's work aside and starts the same pi
     "queued",
     2,
     null,
+    { number: 1, tip: null, attempt: 1 },
     [id],
     { kind: "crew.lane.reset", handle: "backend", taskId: id, attempt: 2, base: null },
   ]);
@@ -7296,6 +7298,31 @@ it("CD-STALEPRESS: A person's Land and review name the version they saw: on anot
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (press.version === undefined) { → if (press.version === undefined && task.version === undefined) {
+it("CD-NOVERSION: A person's Accept, Land now or review that names no version is refused and says to reload the page, and nothing goes in; breaks: a page opened before versions were kept adds work its person never saw", () => {
+  const w = builtOnce("lead");
+  const taskId = w.task(1).id;
+  const refused = (press: Parameters<typeof w.pressRaw>[0]) => {
+    const said = JSON.stringify(w.pressRaw(press));
+    return [w.rejection(), said.includes("Reload the page")];
+  };
+  expect([
+    refused({ _tag: "land", taskId }),
+    refused({ _tag: "landNow", taskId }),
+    refused({ _tag: "review", taskId, verdict: "accept", note: "" }),
+    w.task(1).state,
+    w.task(1).review,
+    lands(w, "backend"),
+  ]).toEqual([
+    ["wrong-state", true],
+    ["wrong-state", true],
+    ["wrong-state", true],
+    "review",
+    null,
+    false,
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/state.ts | (version.tip === tip || version.tip === onto) → version.tip === tip
 it("CD-MERGEKEEPS: Landed code the crew merges into an accepted piece leaves its version and its accept standing: it lands with nobody asked again; breaks: every landing sends the crew's other accepted pieces round their reviewers once more", () => {
   const w = builtOnce("lead", reader("reviewer"));
@@ -7375,6 +7402,87 @@ it("CD-UNVERSIONED: A piece accepted before versions were kept is merged and che
   w.run("reviewer");
   readerAccepts(w);
   expect([checked, w.task(1).state]).toEqual([[1, "review"], "ready"]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | (now.state === "checking" || BUILT_STATES.has(now.state)) → false
+it("CD-CHANGEDINCHECK: Work a builder's other turn adds while its reported piece is being checked is merged and checked before the piece moves on; breaks: a check that passed on the version before lets a tree nobody checked into the Mate's code", () => {
+  const w = new CrewWorld();
+  workingOnHud(w);
+  asksToShow(w);
+  turnEnds(w);
+  w.press({ _tag: "claimGrant", host: "appdev" });
+  w.settle("crew.claim.read", "appdev", READ);
+  w.run("backend");
+  turnEnds(w);
+  w.settle("crew.claim.read", "appdev", { ...READ, served: { by: "crewmate", handle: "backend" } });
+  w.press({ _tag: "message", handle: "backend", text: "Go on.", attachments: [] });
+  w.run("backend");
+  w.tool("backend", { tool: "report", input: { status: "done", summary: "Done." } });
+  turnEnds(w);
+  w.merge("backend");
+  const reported = [w.task(1).state, w.versionOf(1)];
+  w.run("backend");
+  turnEnds(w);
+  w.settle("crew.check", "backend", { _tag: "passed", tail: "ok" });
+  expect([reported, w.task(1).state, w.versionOf(1)]).toEqual([["checking", 3], "merging", 4]);
+  w.mergeAndCheck("backend");
+  expect(w.task(1).state).toBe("ready");
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (unversioned) return mergeIn(b, resumed); → if (unversioned) return;
+it("CD-UNVERSIONEDCHECK: A piece whose check stopped before versions were kept merges first on Continue, which gives it the version its reviewer judges; breaks: it is checked and offered for review with no version anybody could accept", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend")));
+  newTask(w, "backend", "Menu");
+  w.start("backend");
+  w.tool("backend", { tool: "report", input: { status: "done", summary: "Done." } });
+  turnEnds(w);
+  w.merge("backend");
+  w.fail("crew.check", "backend", "the service is stopped");
+  const { version: _version, ...old } = w.task(1);
+  w.state = { ...w.state, tasks: { ...w.state.tasks, [old.id]: old } };
+  continueStopped(w, 1);
+  expect([w.task(1).state, w.pending("crew.mergeIn", "backend") !== undefined]).toEqual([
+    "merging",
+    true,
+  ]);
+  w.mergeAndCheck("backend");
+  expect([w.task(1).state, w.versionOf(1)]).toEqual(["ready", 1]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.land.ts | if (review.judges !== was.number) continue; → continue;
+it("CD-SAMEREWORK: A piece its reviewer sent back and its builder reports again unchanged is not read by that reviewer once more: the person judges it; breaks: a reviewer and a builder who disagree send the same work round for good", () => {
+  const rounds = (changed: boolean) => {
+    const w = builtOnce("person", reader("reviewer"));
+    w.run("reviewer");
+    w.tool("reviewer", { tool: "review", input: { task: 1, verdict: "reject", note: "Blue." } });
+    w.tool("reviewer", { tool: "report", input: { status: "done", summary: "Rejected." } });
+    w.end("reviewer");
+    w.run("backend");
+    w.tool("backend", { tool: "report", input: { status: "done", summary: "As asked." } });
+    w.end("backend");
+    w.checkpoint("backend", changed);
+    w.mergeAndCheck("backend");
+    return [w.task(1).state, w.task(1).review, w.versionOf(1), w.turns("reviewer").length];
+  };
+  expect([rounds(false), rounds(true)]).toEqual([
+    ["ready", null, 2, 1],
+    ["review", null, 2, 2],
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.land.ts | set: { appAskedAttempt: null } → set: {}
+it("CD-REVIEWRUNSAGAIN: A review that opens again for a new version has the builder's app started again where it no longer runs; breaks: the reviewer is asked about the new version and finds nothing on the crew port", () => {
+  const w = reviewOfStoppedApp("npm run dev");
+  w.settleAll("crew.app.run", () => true, { state: "running" });
+  w.run("reviewer");
+  readerAccepts(w);
+  builtAgain(w);
+  w.settle("crew.app.probe", "backend", { state: "stopped" });
+  expect([w.pending("crew.app.run", "backend")?.payload.kind, w.turns("reviewer").length]).toEqual([
+    "crew.app.run",
+    1,
+  ]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.land.ts | { version: { ...version, attempt: counters.attempt } } → { version }

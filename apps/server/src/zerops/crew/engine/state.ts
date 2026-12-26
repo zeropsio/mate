@@ -383,8 +383,11 @@ export interface TaskRecord {
   readonly tells?: { readonly count: number; readonly unheard: ReadonlyArray<string> };
   /** The attempt its run's one nudge went to. */
   readonly nudgedAttempt: number | null;
-  /** The attempt whose app the crew ran, or asked its builder to run, for a reader's review. */
-  readonly appAskedAttempt?: number;
+  /**
+   * The attempt whose app the crew ran, or asked its builder to run, for a reader's review;
+   * `null` once that review opened again, whose app it sees to anew.
+   */
+  readonly appAskedAttempt?: number | null;
   /** The attempt whose landing already took its one retry after a missing object. */
   readonly landRetriedAttempt: number | null;
   /** A turn end waits for its checkpoint before the task moves. */
@@ -1060,9 +1063,11 @@ export const landsAs = (task: TaskRecord): Principal | null =>
     ? task.pressedLand.as
     : null;
 
-/** A Land pressed on the piece as it is now. */
-export const pressedOn = (task: TaskRecord, as: Principal): PressedLand | null =>
-  task.version === undefined ? null : { as, version: task.version.number };
+/** A Land pressed on the piece as it is now: on its first version, where it has none yet. */
+export const pressedOn = (task: TaskRecord, as: Principal): PressedLand => ({
+  as,
+  version: task.version?.number ?? 1,
+});
 
 /** Why a verdict or a Land that names another version than the piece's own is refused. */
 export const changedSince = (task: TaskRecord, seen: number): string | undefined => {

@@ -213,6 +213,13 @@ export const committedAt = (
   if (was?.number !== version.number || was.tip !== version.tip) {
     b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { version } });
   }
+  // Sent back and reported again as it was: its reviewers said what they had to on that work.
+  if (was != null && was.number !== version.number && tip !== null && was.tip === tip) {
+    for (const review of reviewsOf(b.state, task)) {
+      if (review.judges !== was.number) continue;
+      b.emit({ _tag: "TaskUpdated", taskId: review.id, set: { judges: version.number } });
+    }
+  }
   return b.task(task.id);
 };
 
@@ -336,6 +343,7 @@ export const settleReviews = (b: Builder): void => {
     const piece = review.reviews === undefined ? undefined : b.state.tasks[review.reviews];
     if (piece?.state !== "review" || !reviewOwed(b.state, review, piece)) continue;
     step(b, review, { type: "review-again" }, { report: null, wait: null, midway: null });
+    b.emit({ _tag: "TaskUpdated", taskId: piece.id, set: { appAskedAttempt: null } });
   }
   for (const task of Object.values(b.state.tasks)) {
     if (task.state !== "review") continue;

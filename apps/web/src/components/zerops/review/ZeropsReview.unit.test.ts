@@ -20,6 +20,7 @@ import {
   reviewGithubRecovery,
 } from "@t3tools/client-runtime/zerops/work/changeSheetWords";
 import { sheetFootPresses } from "@t3tools/client-runtime/zerops/work/actPresses";
+import { crewShownReview } from "~/zerops/useCrewTaskSheet";
 import { sheetFilesOpen, sheetFoldsOpen } from "./ZeropsChangeReview.logic.ts";
 import {
   crewLandCommand,
@@ -732,15 +733,27 @@ it("RV4: Land now is pressed only for a crew task still working or sent back for
   expect(crewLandCommand({ id: "task-7", state: "rework" }).taskId).toBe("task-7");
 });
 
-// witness: apps/web/src/zerops/useCrewTaskSheet.ts | const seen = read.kind === "read" ? read.version : task.version; → const seen = task.version;
+// witness: apps/web/src/zerops/useCrewTaskSheet.ts | const seen = (read.kind === "unread" ? undefined : read.version) ?? task.version; → const seen = task.version;
 it("RV-LANDSEEN: Add names the version of the change its person read, and with none read the version drawn; breaks: a piece rebuilt while its change stood open goes in on a press made for the older one", () => {
   const task = { id: "task-7", state: "ready", version: 2 };
   const read = { kind: "read", files: [], truncated: false, version: 1 } as const;
   expect([
     crewLandCommand(task, read).version,
+    crewLandCommand(task, { kind: "reading", version: 1 }).version,
+    crewLandCommand(task, { kind: "failed", words: "No answer.", version: 1 }).version,
     crewLandCommand(task).version,
     "version" in crewLandCommand({ id: "task-7", state: "ready" }),
-  ]).toEqual([1, 2, false]);
+  ]).toEqual([1, 1, 1, 2, false]);
+});
+
+// witness: apps/web/src/zerops/useCrewTaskSheet.ts | (press.kind !== "refused" && JUDGED_STATES.has(state) ? review : null) → (JUDGED_STATES.has(state) ? review : null)
+it("RV-REFUSEDSAID: A piece's sheet leads with its reviewer's verdict until a press on it is refused, whose reason and Accept then stand there; breaks: the press seems to do nothing and its button is gone until the sheet opens again", () => {
+  const leads = (press: Parameters<typeof crewShownReview>[2]) =>
+    crewShownReview("Rita accepted it", "review", press);
+  expect([leads({ kind: "idle" }), leads({ kind: "refused", reason: "It changed." })]).toEqual([
+    "Rita accepted it",
+    null,
+  ]);
 });
 
 // witness: apps/web/src/zerops/renewDeployKey.logic.ts | return mayKeep === false ? "none" : "start"; → return mayKeep !== true ? "none" : "start";

@@ -192,7 +192,17 @@ export class CrewWorld {
     return undefined;
   }
 
-  press(press: CrewCommand, principal: Principal = PERSON, home?: CrewDefinition): CrewDecision {
+  /** A verdict or a Land that names no version is on the one its person has open: the piece's own. */
+  press(command: CrewCommand, principal: Principal = PERSON, home?: CrewDefinition): CrewDecision {
+    const press =
+      command._tag === "land" || command._tag === "landNow" || command._tag === "review"
+        ? { version: this.state.tasks[command.taskId]?.version?.number ?? 0, ...command }
+        : command;
+    return this.pressRaw(press, principal, home);
+  }
+
+  /** A press exactly as the page sent it. */
+  pressRaw(press: CrewCommand, principal: Principal = PERSON, home?: CrewDefinition): CrewDecision {
     return this.tell(
       { _tag: "Press", press, door: { refusal: null }, ...(home === undefined ? {} : { home }) },
       principal,

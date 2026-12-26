@@ -224,13 +224,23 @@ export function crewLandCommand(
   readonly taskId: string;
   readonly version?: number;
 } {
-  const seen = read.kind === "read" ? read.version : task.version;
+  const seen = (read.kind === "unread" ? undefined : read.version) ?? task.version;
   return {
     _tag: task.state === "working" || task.state === "rework" ? "landNow" : "land",
     taskId: task.id,
     ...(seen === undefined ? {} : { version: seen }),
   };
 }
+
+/** The states a reviewer's verdict decides what comes next in: passed and waiting, or sent back. */
+const JUDGED_STATES: ReadonlySet<string> = new Set(["review", "ready", "rework"]);
+
+/** The reviewer's verdict its sheet leads with; none where a refused press says why first. */
+export const crewShownReview = <Review>(
+  review: Review | null,
+  state: string,
+  press: ReviewPress,
+): Review | null => (press.kind !== "refused" && JUDGED_STATES.has(state) ? review : null);
 
 /**
  * What a crew piece's sheet offers its reader, from its verdict (`crewTaskReview`): its Add and its
@@ -343,8 +353,8 @@ export function useCrewTaskPress(
     const { read } = changes;
     const result = await crewCommand.send(crewLandCommand(task, read), REVIEW_ORIGIN);
     setPress(result === null ? { kind: "refused", reason: "" } : { kind: "done" });
-    // The piece changed since it was read: the next press is on the change as it is now.
-    if (result === null && read.kind === "read" && read.version !== task.version) changes.load();
+    // The piece may have changed since it was read: the next press is on the change as it is now.
+    if (result === null && read.kind !== "unread") changes.load();
   };
   return {
     onChange:
@@ -378,7 +388,8 @@ export function useCrewTaskPress(
 /** Review's read of a piece's change: not read, on its way, read, or why it could not be. */
 export type CrewPieceDiffRead =
   | { readonly kind: "unread" }
-  | { readonly kind: "reading" }
+  /** `version` is the one read before, which its person still knows it by. */
+  | { readonly kind: "reading"; readonly version?: number | undefined }
   | {
       readonly kind: "read";
       readonly files: ReadonlyArray<GitCommitFile>;
@@ -386,7 +397,11 @@ export type CrewPieceDiffRead =
       /** The version of the piece these files are; absent from an older server. */
       readonly version?: number | undefined;
     }
-  | { readonly kind: "failed"; readonly words: string };
+  | {
+      readonly kind: "failed";
+      readonly words: string;
+      readonly version?: number | undefined;
+    };
 
 /**
  * A piece's change as Review draws it, read from its builder's copy on the Mate (`pieceDiff`)
@@ -401,7 +416,8 @@ export function useCrewPieceDiff(
   const [read, setRead] = useState<CrewPieceDiffRead>({ kind: "unread" });
   const load = () => {
     if (read.kind === "reading") return;
-    setRead({ kind: "reading" });
+    const version = read.kind === "unread" ? undefined : read.version;
+    setRead({ kind: "reading", version });
     void commands.send({ _tag: "pieceDiff", taskId }).then((answer) => {
       setRead(
         answer?._tag === "pieceDiff"
@@ -411,7 +427,7 @@ export function useCrewPieceDiff(
               truncated: answer.diff.truncated,
               version: answer.version,
             }
-          : { kind: "failed", words: crewPressFailedWords(commands.lastFailure()) },
+          : { kind: "failed", words: crewPressFailedWords(commands.lastFailure()), version },
       );
     });
   };

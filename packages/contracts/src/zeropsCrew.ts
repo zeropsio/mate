@@ -1022,8 +1022,8 @@ export type CrewTaskPage = typeof CrewTaskPage.Type;
 
 const taskRef = { taskId: CrewTaskId } as const;
 /**
- * A piece as its person saw it: refused once it is at another version. Absent `version`: a surface
- * that was shown none, whose press is on the piece as it is.
+ * A piece as its person saw it: refused once it is at another version, and with none named. The key
+ * is optional so that a page from before versions is told to reload, not that its press is malformed.
  */
 const seenRef = { ...taskRef, version: Schema.optionalKey(NonNegativeInt) } as const;
 const handleRef = { handle: CrewHandle } as const;

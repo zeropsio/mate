@@ -98,7 +98,8 @@ is not in the code.
 A piece is judged by version. The crew numbers a piece's work each time its builder's work is
 committed anew, and every way to judge it names one version: `crew_diff` and the sheet's Changes
 say which they show, a reviewer's verdict, the lead's and the person's Accept say which they mean,
-and the crew refuses one the piece is past. A new version has no accept: its reviewer is asked again
+and the crew refuses one the piece is past, or an Accept that names none, which a page from before
+versions sends: it says to reload the page. A new version has no accept: its reviewer is asked again
 by the crew itself, and an Accept pressed on the one before never takes it in. Landed code the crew
 merges into a piece is not its builder's work and keeps the version, so other landings send no
 accepted piece round again. A builder with no check has versions all the same.

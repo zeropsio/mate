@@ -41,6 +41,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useOpenReview, type ReviewTarget } from "~/zerops/review";
 import { GitChangedFiles, GitDiffFiles } from "../gitBrowser/GitDiffFiles";
 import {
+  crewShownReview,
   crewTaskSheetVerdict,
   type CrewTaskSheet,
   useCrewPieceDiff,
@@ -64,9 +65,6 @@ const VERDICT_TONE = {
   done: "default",
   quiet: "default",
 } as const satisfies Record<ReviewTone, "default" | "ok" | "busy" | "attention" | "failed">;
-
-/** The states a reviewer's verdict decides what comes next in: passed and waiting, or sent back. */
-const JUDGED_STATES: ReadonlySet<string> = new Set(["review", "ready", "rework"]);
 
 /** What a check's state reads as beside its dot. */
 const CHECK_WORD = { passed: "Passed", failed: "Failed", running: "Running" } as const;
@@ -231,7 +229,7 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
   // it: Accept, Try it, Ask to change it where it passed; Accept what it has so far where it
   // went back.
   const review = props.review ?? null;
-  const judged = review !== null && JUDGED_STATES.has(task.state) ? review : null;
+  const judged = crewShownReview(review, task.state, press);
   const notesFold = useReviewFold();
   const reviewPresses =
     at === "review" && primary !== undefined ? (

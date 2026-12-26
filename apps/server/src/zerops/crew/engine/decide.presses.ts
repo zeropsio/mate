@@ -61,7 +61,7 @@ import {
   stopApp,
 } from "./decide.step.ts";
 import { deliver, sendTurn, rotateSession, startTask, continueTask } from "./decide.turns.ts";
-import { reviewTask, landPress, landNow } from "./decide.land.ts";
+import { reviewTask, landPress, landNow, mergeIn } from "./decide.land.ts";
 import { applyHome, portsAtStart, removeLane, requireRemovable, saveHome } from "./decide.home.ts";
 import { copyAtHand, copyFailed, setUpCopyAgain } from "./decide.copies.ts";
 import {
@@ -734,13 +734,21 @@ const retryRefused = (
   }
 };
 
-/** The piece a verdict or a Land is pressed on, refused once it is past the version its person saw. */
+/**
+ * The piece a verdict or a Land is pressed on, refused unless it names the version its person saw
+ * and the piece is still at it.
+ */
 const asSeen = (
   b: Builder,
   press: { readonly taskId: string; readonly version?: number | undefined },
 ): TaskRecord => {
   const task = b.task(press.taskId);
-  const changed = press.version === undefined ? undefined : changedSince(task, press.version);
+  if (press.version === undefined) {
+    throw wrongState(
+      `This page can't say which version of piece ${task.number} you looked at. Reload the page and look at the piece again`,
+    );
+  }
+  const changed = changedSince(task, press.version);
   if (changed !== undefined) throw wrongState(changed);
   return task;
 };
@@ -794,10 +802,12 @@ const continueOperation = (b: Builder, row: AttentionRecord, as: Principal): voi
   const facts = row.operation;
   const task = row.taskId === null ? undefined : b.state.tasks[row.taskId];
   if (facts?.redo !== undefined && task !== undefined && task.state === "parked") {
+    // Its check stopped before versions were kept: the merge before it gives the piece one.
+    const unversioned = facts.kind === "check" && task.version === undefined;
     const resumed = step(
       b,
       task,
-      { type: "operation-continue", to: facts.resumeState },
+      { type: "operation-continue", to: unversioned ? "merging" : facts.resumeState },
       {
         wait: null,
         ...(facts.kind === "check" ? { check: { state: "running", output: "" } } : {}),
@@ -805,6 +815,7 @@ const continueOperation = (b: Builder, row: AttentionRecord, as: Principal): voi
       },
     );
     if (resumed === undefined) return;
+    if (unversioned) return mergeIn(b, resumed);
     b.effect(facts.redo as CrewEffectPayload, task.owner, {
       handle: task.owner,
       taskId: task.id,
@@ -989,6 +1000,8 @@ export const queueAfresh = (b: Builder, task: TaskRecord, as: Principal): void =
       pressedLand: null,
       nudgedAttempt: null,
       landRetriedAttempt: null,
+      // Its copy starts anew: nothing of the version before is its work now.
+      ...(task.version === undefined ? {} : { version: { ...task.version, tip: null } }),
     },
   );
   if (queued !== undefined) pump(b, queued.owner, { taskId: queued.id, principal: as });
