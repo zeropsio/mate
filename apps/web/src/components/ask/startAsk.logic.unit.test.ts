@@ -116,8 +116,8 @@ it("AK-PLACES: A placement card offers zcp's places in zcp's order, a Draft of i
   expect(kinds("Q-one")).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/startPlaces.ts | wish === "change" ? "alone" : "merges" → wish === "change" ? "merges" : "merges"
-it("AK-PLACE-ACCEPT: A place in a Draft says how far that Draft's standing Accept goes as HQ says it now, one that leaves the merge to a person apart from one that merges by itself, and none once it ended or before HQ is read; breaks: a card says a change merges by itself when its Accept merges nothing", () => {
+// witness: packages/client-runtime/src/zerops/startPlaces.ts | { change: "alone", merge: "merges", live: "live" } → { change: "merges", merge: "merges", live: "live" }
+it("AK-PLACE-ACCEPT: A place in a Draft says how far that Draft's standing Accept goes as HQ says it now, one that leaves the merge to a person apart from one that merges by itself and one that also goes live, none once it ended, and that HQ is not read yet; breaks: a card says a change merges by itself when its Accept merges nothing, or that no Accept stands before HQ said so", () => {
   const accept = (key: keyof typeof startAskFixtures, read = true) => {
     const { ask, changes } = startAskFixtures[key];
     const row = startAskRows(ask, read ? changes : undefined).places?.rows[0];
@@ -126,9 +126,16 @@ it("AK-PLACE-ACCEPT: A place in a Draft says how far that Draft's standing Accep
   expect({
     merges: accept("P-set-to-merge"),
     alone: accept("P-accept-alone"),
+    live: accept("P-accept-live"),
     ended: accept("P-accept-ended"),
     unread: accept("P-set-to-merge", false),
-  }).toEqual({ merges: "merges", alone: "alone", ended: undefined, unread: undefined });
+  }).toEqual({
+    merges: "merges",
+    alone: "alone",
+    live: "live",
+    ended: undefined,
+    unread: "unsaid",
+  });
 });
 
 // witness: packages/client-runtime/src/zerops/startPlaces.ts | if (current !== undefined && (now === undefined || !isActiveChange(now.state))) { → if (current !== undefined && now === undefined) {

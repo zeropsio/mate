@@ -405,7 +405,7 @@ it("ZV347: An unfamiliar task source keeps the normal ready-to-merge row without
   expect(row?.taskWords).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/standingTable.ts | const note = itemNote(item, value.acceptedVersion); → const note = kind === "mergeable" && task ? "accepted-by-rule" : itemNote(item, value.acceptedVersion);
+// witness: packages/client-runtime/src/zerops/standingTable.ts | const note = itemNote(item, value); → const note = kind === "mergeable" && task ? "accepted-by-rule" : itemNote(item, value);
 it("ZV348: A person who takes a task keeps their ordinary change standing and a change of no task names none; breaks: the task link falsely credits the rule.", () => {
   const taken = standingFacts(T.taken);
   expect(taken).toMatchObject({ tone: "asks", presses: T.taken.may });

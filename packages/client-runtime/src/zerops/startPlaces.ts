@@ -25,8 +25,8 @@ export interface StartPlaceGone {
 /**
  * A place zcp admits for the new work, as it stands now. `into` adds it to Draft `number`, whose
  * standing Accept (`accept`, absent for none) that work ends: `alone` leaves the merge to a person,
- * `merges` merges by itself once its build passes. `on` is
- * a Draft of its own on that change's Accepted version, `waiting` while HQ says new work cannot
+ * `merges` merges by itself once its build passes and `live` then goes live too; `unsaid` while HQ
+ * has not said how far. `on` is a Draft of its own on that change's Accepted version, `waiting` while HQ says new work cannot
  * stand on it until a person Accepts its current revision; `main` starts from main, `without` the
  * Draft it will not show.
  */
@@ -35,7 +35,7 @@ export type StartPlaceRow =
       readonly kind: "into";
       readonly number: number;
       readonly answer: StartAnswer;
-      readonly accept?: "alone" | "merges";
+      readonly accept?: "alone" | "merges" | "live" | "unsaid";
     }
   | { readonly kind: "on"; readonly number: number; readonly answer: StartAnswer }
   | { readonly kind: "waiting"; readonly number: number }
@@ -44,6 +44,16 @@ export type StartPlaceRow =
       readonly without: ReadonlyArray<number>;
       readonly answer: StartAnswer;
     };
+
+const acceptReaches = { change: "alone", merge: "merges", live: "live" } as const;
+
+/** How far a standing Accept goes; none where HQ names no wish, for then none stands. */
+function acceptReach(wish: string | undefined) {
+  if (wish === undefined) return undefined;
+  return Object.hasOwn(acceptReaches, wish)
+    ? acceptReaches[wish as keyof typeof acceptReaches]
+    : "unsaid";
+}
 
 /**
  * zcp's places as they stand now (zcp decides which places HQ admits and their order; HQ says
@@ -73,12 +83,12 @@ export function startPlaceRows(
       continue;
     }
     if (place.place === "into") {
-      const wish = now?.acceptWish;
+      const accept = current === undefined ? "unsaid" : acceptReach(now?.acceptWish);
       rows.push({
         kind: "into",
         number: place.change,
         answer: `into:${place.change}`,
-        ...(wish === undefined ? {} : { accept: wish === "change" ? "alone" : "merges" }),
+        ...(accept === undefined ? {} : { accept }),
       });
       continue;
     }

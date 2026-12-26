@@ -25,6 +25,7 @@ type StandingAnswer = {
     | Pick<NonNullable<HqChange["acceptedVersion"]>, "number" | "byRule">
     | undefined;
   readonly state?: HqChange["state"] | undefined;
+  readonly acceptWish?: HqChange["acceptWish"] | undefined;
   readonly mergeRefusal?: HqChange["mergeRefusal"] | undefined;
 };
 
@@ -71,9 +72,26 @@ export const notMergedReasonWords = (
   mergeRefusalWords(refusal, titleOf) ??
   (Object.hasOwn(notMergedWords, reason) ? notMergedWords[reason as HqNotMergedReason] : undefined);
 
-function itemNote(item: ItemStanding | null, acceptedVersion: StandingAnswer["acceptedVersion"]) {
-  if (item?.kind === "accepting" && (item.note === "then merges" || item.note === "then puts live"))
-    return "then-merges";
+/**
+ * What follows by itself once a running Accept's build passes. HQ's `acceptWish` says it of a
+ * person's Accept whatever the Draft's note says (a clash with main takes the note's place); by a
+ * rule's Accept the note alone does.
+ */
+export function acceptGoesOn(
+  item: ItemStanding | null | undefined,
+  acceptWish: string | undefined,
+): "merges" | "live" | undefined {
+  if (item?.kind !== "accepting") return undefined;
+  if (acceptWish === "live" || item.note === "then puts live") return "live";
+  if (acceptWish === "merge" || item.note === "then merges") return "merges";
+  return undefined;
+}
+
+function itemNote(
+  item: ItemStanding | null,
+  { acceptedVersion, acceptWish }: Pick<StandingAnswer, "acceptedVersion" | "acceptWish">,
+) {
+  if (acceptGoesOn(item, acceptWish) !== undefined) return "then-merges";
   if (item?.kind === "mergeable" && acceptedVersion?.byRule === true) return "accepted-by-rule";
   if (item?.kind === "merged" && item.note === "by rule") return "merged-by-rule";
   return undefined;
@@ -271,7 +289,7 @@ export function standingFacts(
   const droppedDraft = item === null && value.state === "closed" && !accepted;
   const kind = item?.kind;
   const tone = kind === undefined || withoutTone.has(kind) ? "none" : asks ? "asks" : "quiet";
-  const note = itemNote(item, value.acceptedVersion);
+  const note = itemNote(item, value);
   const notice = item !== null && "notice" in item ? item.notice : undefined;
   const source = kind === "mergeable" && task ? changeTaskSourceWords(task.source) : undefined;
   // The HQ decoder clears may when either standing is unknown.

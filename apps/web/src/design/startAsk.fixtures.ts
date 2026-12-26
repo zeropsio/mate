@@ -104,6 +104,11 @@ export const startAskFixtures = {
   "P-accepted-since": { ask: needsFirst, changes: [nowAccepted] },
   "P-set-to-merge": { ask: setToMerge, changes: [{ ...current(layout), acceptWish: "merge" }] },
   "P-accept-alone": { ask: setToMerge, changes: [{ ...current(layout), acceptWish: "change" }] },
+  "P-accept-live": { ask: setToMerge, changes: [{ ...current(layout), acceptWish: "live" }] },
+  "P-same-files-accepted": {
+    ask: sameFiles,
+    changes: [{ ...current(layout), acceptWish: "merge" }],
+  },
   "P-accept-ended": { ask: setToMerge, changes: [current(layout)] },
   "P-same-files": { ask: sameFiles, changes: [current(layout)] },
   "P-merged": { ask: setToMerge, changes: [merged] },

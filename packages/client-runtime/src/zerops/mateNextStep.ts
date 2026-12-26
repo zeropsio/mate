@@ -458,7 +458,6 @@ function standingPress(
         : {};
     }
     case "C8": {
-      if (side?.kind === "not-merged") return { button: "Review" };
       const noticed = changeNoticeWords(row.notice, reader.mateName) !== undefined;
       return {
         button: tone === "asks" || (noticed && presses.includes("review")) ? "Review" : "View",

@@ -131,11 +131,14 @@ function placeSituation({ rows, gone, why }: Places): string {
         ...new Set(rows.flatMap((row) => (row.kind === "main" ? [] : [`#${row.number}`]))),
       ])}.`;
     case "set-to-merge":
-      return about.kind !== "into" || about.accept === undefined
-        ? `${draft} is open.`
-        : about.accept === "alone"
-          ? `${draft} is accepted. Its merge waits for a person.`
-          : `${draft} is accepted and merges once its build passes.`;
+      // zcp asks this only of a Draft whose Accept stands; how far it goes is HQ's to say.
+      if (about.kind !== "into" || about.accept === undefined) return `${draft} is open.`;
+      return {
+        unsaid: `${draft} is accepted.`,
+        alone: `${draft} is accepted. Its merge waits for a person.`,
+        merges: `${draft} is accepted and merges once its build passes.`,
+        live: `${draft} is accepted. Once its build passes, it merges and goes live.`,
+      }[about.accept];
     default:
       return `${draft} is open.`;
   }
@@ -148,16 +151,18 @@ function placeWords(
   gone: Places["gone"],
 ): { readonly title: string; readonly line: string } {
   switch (row.kind) {
-    case "into":
+    case "into": {
+      const accept = row.accept === "unsaid" && why !== "set-to-merge" ? undefined : row.accept;
       return {
         title: `Add to #${row.number}`,
         line:
-          why === "set-to-merge" && row.accept !== undefined
-            ? row.accept === "alone"
-              ? "Adding ends its Accept · you accept them together"
-              : "Add to it and accept again · it merges only after your Accept"
-            : "One Draft · you review and accept them together",
+          accept === undefined
+            ? "One Draft · you review and accept them together"
+            : accept === "merges" || accept === "live"
+              ? "Add to it and accept again · it merges only after your Accept"
+              : "Adding ends its Accept · you accept them together",
       };
+    }
     case "waiting":
       return {
         title: `Its own Draft on top of #${row.number}`,

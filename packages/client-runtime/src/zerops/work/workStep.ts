@@ -21,6 +21,7 @@ import {
 } from "../phaseWords.ts";
 import {
   acceptanceMode,
+  acceptGoesOn,
   DISCONNECT_GITHUB,
   GITHUB_DISCONNECTED,
   githubFreeMove,
@@ -468,7 +469,15 @@ export type WorkChangeEvidence = {
   readonly authorUserId?: HqChange["authorUserId"] | undefined;
 } & {
   readonly [
-    Field in "standing" | "next" | "base" | "may" | "merge" | "previewBuild" | "mergeRefusal"
+    Field in
+      | "standing"
+      | "next"
+      | "base"
+      | "may"
+      | "merge"
+      | "previewBuild"
+      | "mergeRefusal"
+      | "acceptWish"
   ]?: HqNavigationChange[Field] | undefined;
 } & {
   readonly acceptedVersion?: HqAcceptedVersionFacts | undefined;
@@ -870,16 +879,15 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     }
     if (busy.includes("preview") || draft?.kind === "accepting" || change?.kind === "rebuilding") {
       // An update that carries a waiting merge: HQ offers Not now only while that merge waits.
+      const goesOn = acceptGoesOn(draft, evidence?.acceptWish);
       const automatic =
-        (draft?.kind === "accepting" &&
-          (draft.note === "then merges" || draft.note === "then puts live")) ||
-        (change?.kind === "rebuilding" && write("not-now") !== undefined);
+        goesOn !== undefined || (change?.kind === "rebuilding" && write("not-now") !== undefined);
       return cell(
         automatic ? "C2" : "C1",
         {
           rebuilding: change?.kind === "rebuilding",
           moved: change?.kind === "rebuilding" ? change.repo : undefined,
-          goesLive: draft?.kind === "accepting" && draft.note === "then puts live",
+          goesLive: goesOn === "live",
         },
         writesWith(undefined, write("stop")),
       );

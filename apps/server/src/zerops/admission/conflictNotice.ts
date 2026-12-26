@@ -33,10 +33,11 @@ type ChangeOutcome = Pick<LinkedMate, "appId"> & {
 /**
  * Only the currently open, still conflicting Accepted version can start this notice's run: its
  * standing a clash with main. A Merge that stopped on one (`not-merged`, reason `conflict`) says
- * only that it did: HQ names a clash of now itself, so once it has judged the notice's repository at
- * main's head the notice is over, and until then it waits. So it does while HQ cannot say of that
- * version (merging, sending or rebuilding it, waiting for GitHub to judge it, GitHub disconnected;
- * all ranked above conflict).
+ * only that it did, and HQ names a clash of now itself: once it has judged every repository of the
+ * change clean the notice is over. Until then the run starts, since the clash is the last HQ judged
+ * and no later message would wake a notice that waited. It waits while HQ cannot say of that version
+ * (merging, sending or rebuilding it, waiting for GitHub to judge it, GitHub disconnected; all
+ * ranked above conflict).
  * A Draft's own notice (`version` 0) starts its run while the Draft side still reads that it clashes
  * with main and the change stands at the notice's head in its repository. The branch read admits
  * work. The link can name how a change that left the branch ended.
@@ -69,8 +70,8 @@ export function conflictNoticeDelivery(
       return "wait";
     if (standing.kind === "conflict") return "run";
     if (standing.kind === "not-merged" && standing.reason === "conflict") {
-      const judged = own.repos?.find((entry) => entry.repo === about.repo)?.mergeability;
-      if (judged === undefined || judged === "unknown" || judged === "conflict") return "wait";
+      const repos = own.repos ?? [];
+      if (repos.length === 0 || repos.some((entry) => entry.mergeability !== "clean")) return "run";
     }
   }
   return { id, kind: "notice", about, settled: settlementOf(about, standing, linked) };

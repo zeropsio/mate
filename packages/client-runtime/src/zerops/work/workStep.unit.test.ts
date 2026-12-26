@@ -368,27 +368,33 @@ it("WSA24: C2 distinguishes a running combined Accept and merge", () => {
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts |           (draft.note === "then merges" || draft.note === "then puts live")) || →           draft.note !== undefined) ||
-it("WSA-CLASHNOTE: A running Accept whose Draft HQ notes clashes with main decodes and runs as a plain Accept's check, never as one that then merges; breaks: the first clash HQ notes turns the card into Accept and merge, or into a standing it cannot read", () => {
+// witness: packages/client-runtime/src/zerops/standingTable.ts | if (acceptWish === "merge" || item.note === "then merges") return "merges"; → if (item.note !== undefined) return "merges";
+it("WSA-CLASHNOTE: A running Accept whose Draft HQ notes clashes with main runs as far as HQ says that Accept goes: a plain Accept's check, or one that then merges where its wish says so; breaks: the first clash HQ notes turns an Accept into Accept and merge, or an Accept and merge into a plain one", () => {
   const standing = decodeDraftStanding({
     kind: "accepting",
     reason: "building",
     note: "clashes with main",
     repo: "web",
   });
-  check(
-    {
-      ...change,
-      detail: {
-        ...draft,
-        ...standingLiterals.acceptingBuilding,
-        standing: { draft: standing, change: null },
-        previewBuild: acceptingPreviewBuild,
+  for (const [acceptWish, cell] of [
+    ["change", "C1"],
+    ["merge", "C2"],
+    ["live", "C2"],
+  ] as const)
+    check(
+      {
+        ...change,
+        detail: {
+          ...draft,
+          ...standingLiterals.acceptingBuilding,
+          acceptWish,
+          standing: { draft: standing, change: null },
+          previewBuild: acceptingPreviewBuild,
+        },
+        busy: ["preview"],
       },
-      busy: ["preview"],
-    },
-    { cell: "C1", tone: "busy", secondary: "stop", menu: ["drop"], waits: false },
-  );
+      { cell, tone: "busy", secondary: "stop", menu: ["drop"], waits: false },
+    );
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | { ...writesWith(undefined, write("take-back")), composer: "receipt" }, → { ...writesWith(undefined, undefined), composer: "receipt" },

@@ -729,11 +729,7 @@ export function changeSheetVerdict(
               "1 file conflicts with the merged code.",
               `${conflictCount} files conflict with the merged code.`,
             );
-      const refused =
-        changeSide?.kind === "not-merged"
-          ? `It was not merged. ${notMergedReasonWords(changeSide.reason, change.mergeRefusal, titleOf) ?? ""}`.trim()
-          : "";
-      return sheet({ body: [refused, files].filter(Boolean).join(" "), tone: "attention" });
+      return sheet({ body: files, tone: "attention" });
     }
     case "C10-not-yet": {
       const { detail } = previewNotYetWords(mateName, accept, work);
