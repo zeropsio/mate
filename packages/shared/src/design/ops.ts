@@ -2151,6 +2151,12 @@ function foldPage(
       after: before === undefined ? null : idOfKid(doc, before),
     };
   };
+  /** Whether the page the fold starts from has `inner` inside `outer`. */
+  const holdsIn = (outer: Id, inner: Id) => {
+    for (let el = elOf(doc, inner)?.parent; el != null; el = el.parent)
+      if (el.id === outer) return true;
+    return false;
+  };
   const made = new Set(
     shapes.flatMap(({ op }) => (op.op === "insert" || op.op === "restore" ? [op.id] : [])),
   );
@@ -2181,9 +2187,11 @@ function foldPage(
         said: one,
         seen: before(one),
       });
+    // A deletion's holder that the page it starts from has inside the thing itself: only a step
+    // this fold does not hold put the thing there (another's move let go unsaved).
     if (op.op === "delete")
       placeOf.set(op.id, {
-        ...(knownHere(op.parent)
+        ...(knownHere(op.parent) && !holdsIn(op.id, op.parent)
           ? { parent: op.parent, after: op.after, ...(op.among ? { among: op.among } : {}) }
           : (standsAt(op.id) ?? { parent: op.parent, after: op.after })),
         stamp: NEVER,

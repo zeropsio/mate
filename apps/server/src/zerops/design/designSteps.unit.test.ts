@@ -76,6 +76,76 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.strictEqual(at(80_000).see.get(HOME)!.text, text);
   });
 
+  // witness: packages/shared/src/design/ops.ts |         ...(knownHere(op.parent) && !holdsIn(op.id, op.parent) →         ...(knownHere(op.parent)
+  it("DG-DELETEWAITSGONE: My deletion that waits for another Mate's unsaved move of its thing saves once that Mate has been silent past its while, and the save loses nothing it did not name; breaks: Ben's Mate goes for good after he drags h3 into h4, and Ana's ungroup of h3, saved after the let-go, takes h4 with it", () => {
+    const text =
+      '<!doctype html>\n<html>\n<body>\n  <div class="k">Box</div>\n  <div class="h3"><div class="h4">Four</div></div>\n</body>\n</html>\n';
+    const ids = idsOf(text, K1);
+    const [k, h3, h4] = [...ids.values()];
+    const own = (clock: number, op: OpStep["ops"][number]) => ({
+      step: { seat: "juno.a", clock, file: HOME, ops: [op] },
+    });
+    const drag = own(1, {
+      op: "move",
+      id: h4!,
+      parent: k!,
+      after: null,
+      from: { parent: h3!, after: null },
+    });
+    const ungroup = own(3, {
+      op: "delete",
+      id: h3!,
+      was: '<div class="h3"></div>',
+      ids: [h3!],
+      parent: h4!,
+      after: null,
+    });
+    const bens = {
+      step: {
+        seat: "mira.b",
+        clock: 2,
+        file: HOME,
+        ops: [
+          {
+            op: "move" as const,
+            id: h3!,
+            parent: h4!,
+            after: null,
+            from: { parent: "body", after: k! },
+          },
+        ],
+      },
+      at: 1_000,
+      from: "mira\nrun\nshop",
+      by: { kind: "person" as const, id: "u-ben", name: "Ben" },
+    };
+    const at = (now: number) =>
+      putTogether({
+        seat: "juno",
+        project: new Map([[HOME, { text, ids }]]),
+        mine: [drag, ungroup],
+        theirs: [bens],
+        log: [],
+        now,
+        within: 45_000,
+        gone: new Map(),
+      });
+    assert.deepStrictEqual(
+      at(30_000).ready.map(({ step }) => step.clock),
+      [1],
+    );
+    const gone = at(50_000);
+    assert.deepStrictEqual(
+      gone.ready.map(({ step }) => step.clock),
+      [1, 3],
+    );
+    assert.match(
+      gone.save.get(HOME)!.text,
+      /<div class="k">Box<div class="h4">Four<\/div><\/div>/u,
+    );
+    assert.notMatch(gone.save.get(HOME)!.text, /h3/u);
+  });
+
   // witness: apps/server/src/zerops/design/designSave.ts | for (let n = Number(read[3]); n <= Number(read[4] ?? read[3]); n++) → for (let n = Number(read[3]); n < Number(read[4] ?? read[3]); n++)
   it("DG-SAVEIDS: A save names the ids of every page it changes, whole and in order, and reads them back as written, in runs; breaks: a Mate that missed a frame calls a shape otherwise and a colleague's later change to it is lost there", () => {
     const ids = [
