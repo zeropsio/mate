@@ -9,6 +9,11 @@ export default {
   states: [
     { id: "drawing", group: working, label: "Juno draws a screen" },
     { id: "new-pages", group: working, label: "Juno draws three new pages and ends her turn" },
+    {
+      id: "helpers",
+      group: working,
+      label: "Juno's three helpers draw Home, Rooms and Room, each whole in one write",
+    },
     { id: "selected", group: working, label: "One element selected" },
     { id: "several", group: working, label: "Several selected" },
     { id: "many", group: working, label: "Sixty screens" },

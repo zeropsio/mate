@@ -668,7 +668,56 @@ export type CanvasSceneKind =
   | "system-apart"
   | "system-unread"
   | "close"
-  | "bars";
+  | "bars"
+  | "helpers";
+
+/**
+ * Three pages a Mate laid out as outlines side by side, each then drawn whole in one write by a
+ * helper of its own, a few seconds apart (`helpers`).
+ */
+const HELPER_PAGES = [
+  { file: "home.html", title: "Home", face: "coral", whole: HOME },
+  {
+    file: "rooms.html",
+    title: "Rooms",
+    face: "amber",
+    whole: PRODUCT.replace("<title>Product</title>", "<title>Rooms</title>"),
+  },
+  {
+    file: "room.html",
+    title: "Room",
+    face: "olive",
+    whole: CART.replace("<title>Cart</title>", "<title>Room</title>"),
+  },
+] as const;
+
+const HELPERS_MANIFEST = `{
+  "name": "Lumi",
+  "places": {
+    "home.html": { "x": 0, "y": 0 },
+    "rooms.html": { "x": 1560, "y": 0 },
+    "room.html": { "x": 3120, "y": 0 }
+  }
+}
+`;
+
+/** A page as a Mate's outline stands before its helper draws it: its header and empty blocks. */
+const outlineOf = (title: string) => `<!doctype html>
+<title>${title}</title>
+<meta name="viewport" content="width=1440" />
+<body class="bg-ground font-sans text-ink">
+  <x-nav></x-nav>
+  <section data-name="Heading" class="mx-20 my-8 h-64 rounded-3xl border border-line bg-card"></section>
+  <section data-name="Content" class="mx-20 my-8 h-160 rounded-3xl border border-line bg-card"></section>
+  <section data-name="More" class="mx-20 my-8 h-40 rounded-3xl border border-line bg-card"></section>
+</body>
+`;
+
+/** When each helper writes its page whole, after the canvas stands; when they start. */
+const HELPERS_START_MS = 2500;
+const HELPER_WRITES_MS = [5000, 8000, 11000] as const;
+/** How long after the last write the turn ends. */
+const HELPERS_END_MS = 6000;
 
 /** The ledger page as a design of its own; `count` of it side by side in rows of ten. */
 function ledgerFiles(count: number): Record<string, string> {
@@ -822,6 +871,17 @@ function manyFiles(): Record<string, string> {
 
 function initialFiles(kind: CanvasSceneKind): Record<string, string> {
   switch (kind) {
+    case "helpers": {
+      // The theme and the parts stand; the pages are the three outlines alone.
+      const kept = Object.entries(DESIGN_FILES).filter(
+        ([file]) => !file.endsWith(".html") || file.startsWith("parts/"),
+      );
+      return {
+        ...Object.fromEntries(kept),
+        "design.json": HELPERS_MANIFEST,
+        ...Object.fromEntries(HELPER_PAGES.map((page) => [page.file, outlineOf(page.title)])),
+      };
+    }
     case "empty":
       return {
         "design.json": DESIGN_FILES["design.json"]!,
@@ -1097,6 +1157,52 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
       }, 600);
     }, 1200);
   };
+  /**
+   * Juno starts three helpers, one per outlined page ("Draw Lumi Rooms page"), and waits for
+   * them; each writes its page whole in one write that no call of its names (a shell write), a
+   * few seconds apart. Rooms' helper looks at its page first (`look=1`), as a helper may.
+   */
+  const helpers = (store: DesignSessionStore) => {
+    const asked = new URLSearchParams(globalThis.location?.search ?? "");
+    // Looked at from afar as the page's address asks (`zoom`, in per cent), all three in a row.
+    const stands = store.subscribe((state) => {
+      if (!state.screens.every((screen) => state.heights.has(screen))) return;
+      stands();
+      const zoom = Number(asked.get("zoom") ?? "22") / 100;
+      state.setView({ zoom, x: state.insetLeft + 48, y: 140 });
+    });
+    const juno: DesignHand = { ...AGENT, screen: null, writing: false, waiting: true };
+    const helper = (page: (typeof HELPER_PAGES)[number]): DesignHand => ({
+      ...AGENT,
+      id: `juno-${page.title.toLowerCase()}`,
+      name: page.title,
+      face: page.face,
+      screen: asked.get("look") === "1" && page.file === "rooms.html" ? page.file : null,
+      looking: asked.get("look") === "1" && page.file === "rooms.html",
+      words: `Draw Lumi ${page.title} page`,
+      by: "subagent",
+      of: "Juno",
+      ofFace: "sky",
+      writing: false,
+    });
+    setTimeout(() => {
+      hands = [juno, ...HELPER_PAGES.map(helper)];
+      session?.getState().sync(sourceNow());
+    }, HELPERS_START_MS);
+    for (const [at, page] of HELPER_PAGES.entries()) {
+      setTimeout(() => {
+        files = new Map(files).set(page.file, agentWrote(page.file, page.whole));
+        session?.getState().sync(sourceNow());
+      }, HELPER_WRITES_MS[at]);
+    }
+    setTimeout(
+      () => {
+        hands = [];
+        session?.getState().sync(sourceNow());
+      },
+      HELPER_WRITES_MS[HELPER_WRITES_MS.length - 1]! + HELPERS_END_MS,
+    );
+  };
   const select = (store: DesignSessionStore) => {
     const unsubscribe = store.subscribe((state) => {
       if (!state.screens.every((s) => state.heights.has(s))) return;
@@ -1206,6 +1312,7 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
       if (kind === "selected" || kind === "several" || kind === "words") select(store);
       if (kind === "slow") slow(store);
       if (kind === "bars") bars();
+      if (kind === "helpers") helpers(store);
     },
   };
 }

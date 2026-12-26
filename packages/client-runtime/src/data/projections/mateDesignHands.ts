@@ -49,7 +49,10 @@ export interface MateDesignHand {
   readonly copy: boolean;
   /** A write of it is under way now; else it rests where it last wrote while its turn runs. */
   readonly writing: boolean;
-  /** The turn's own writer waits for the subagents it started: they are at work, not it. */
+  /**
+   * The turn's own writer waits for the subagents it started: while one is at work, or its run
+   * waits on them after its turn. They are at work, not it.
+   */
   readonly waiting: boolean;
   /** The conversation whose turn it is: stopping that turn stops it, and its subagents with it. */
   readonly conversation: string;
@@ -379,6 +382,7 @@ export const mateDesignHands: Projection<MateDesignHandsKey, ReadonlyArray<MateD
           last.set(writer, { item, ...touched });
         }
       }
+      const helping = [...last.keys()].some((writer) => writer !== "");
       for (const [writer, { item, screen, own, look }] of last) {
         const helper = writer === "" ? null : subagentOf(writer);
         const run = writer === "" ? row.value.activeRunId : (helperRun.get(writer) ?? null);
@@ -406,8 +410,11 @@ export const mateDesignHands: Projection<MateDesignHandsKey, ReadonlyArray<MateD
           ...(helper === null ? {} : { ofFace: face }),
           copy: !own,
           writing: item !== null && item.state === "running" && !look,
+          // Its run waits on them after its turn, or a subagent it started works now: the
+          // subagents draw, not it.
           waiting:
-            helper === null && row.value.state.kind === "working" && row.value.state.waitsOnHelpers,
+            helper === null &&
+            ((row.value.state.kind === "working" && row.value.state.waitsOnHelpers) || helping),
           conversation: row.value.conversationId,
           alone: alone.get(writer) ?? null,
         });

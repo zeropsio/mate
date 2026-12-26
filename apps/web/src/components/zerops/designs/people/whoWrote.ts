@@ -27,6 +27,21 @@ export function wordsNameScreen(words: string, file: string): boolean {
   return stem.length > 2 && new RegExp(`(?:^|[^\\w.])${stem}(?:$|[^\\w.])`, "u").test(said);
 }
 
+/**
+ * The one page of `pages` a subagent's words name ("Draw Lumi Rooms page": `rooms.html`, never
+ * `room.html`): it waits there for its first write, which is its own (`whoWrote`). Null for any
+ * other hand, and where its words name no page or several.
+ */
+export function pageNamedBy(
+  hand: Pick<DesignHand, "by" | "words">,
+  pages: ReadonlyArray<string>,
+): string | null {
+  const words = hand.words;
+  if (hand.by !== "subagent" || words === null) return null;
+  const named = pages.filter((page) => wordsNameScreen(words, page));
+  return named.length === 1 ? named[0]! : null;
+}
+
 /** Who made a screen's last change that no person made here, by name; null where nothing says. */
 export function changedBy(
   state: Pick<DesignSession, "files" | "hands" | "writerOf">,

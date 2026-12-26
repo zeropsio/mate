@@ -95,7 +95,7 @@ import { joinedPathNow } from "./paint/joinedLoader";
 import { madeMeanwhileLine, names, notTakenBackLine } from "./people/clashLines";
 import { ownWork, type WorkTaken } from "./people/ownWork";
 import { theirHandId, theirHands, theirWrites, type TheirWrite } from "./people/theirHands";
-import { whoWrote } from "./people/whoWrote";
+import { pageNamedBy, whoWrote } from "./people/whoWrote";
 import type { DesignEdit, DesignHand, DesignLibrary, DesignSource } from "./source";
 import type { Piece } from "./stage/closePiece";
 import type { RoomView } from "~/zerops/designs/designRoom";
@@ -1055,6 +1055,7 @@ export const SCREENS_GLIDE_MS = 260;
 const REFIT_GLIDE_MS = 250;
 /** How soon edits the Mate could not take are sent again while it reads as live. */
 const SEND_AGAIN_MS = 4000;
+const NO_PLACED_HANDS: ReadonlyArray<PlacedHand> = [];
 const NO_WAITING_HANDS: ReadonlyArray<DesignHand> = [];
 const NO_MATES: NonNullable<DesignSource["matesAtWork"]> = [];
 /** A view watching a turn draw glides out to a new page in the pointer's own unhurried ease. */
@@ -1349,13 +1350,16 @@ export function createDesignSession(
   const placeHands = (
     hands: ReadonlyArray<DesignHand>,
     standing: ReadonlyArray<string>,
+    pages: ReadonlyArray<string>,
   ): ReadonlyArray<PlacedHand> => {
     for (const id of claims.keys()) if (!hands.some((hand) => hand.id === id)) claims.delete(id);
     const placed = hands.flatMap((hand) => {
       const claim = claims.get(hand.id);
-      const screen = claim && claim.over === hand.screen ? claim.screen : hand.screen;
-      // A write of the theme, the manifest or a part stands on no page: it waits beside them.
-      return screen === null || !onAPage(screen) ? [] : [{ ...hand, screen }];
+      const said = claim && claim.over === hand.screen ? claim.screen : hand.screen;
+      // A subagent started for one page stands on it from its start, before its first write; a
+      // write of the theme, the manifest or a part stands on no page: it waits beside them.
+      const screen = said !== null && onAPage(said) ? said : (pageNamedBy(hand, pages) ?? null);
+      return screen === null ? [] : [{ ...hand, screen }];
     });
     if (hands.length === 0) {
       if (turnScreens.length > 0) {
@@ -1375,17 +1379,18 @@ export function createDesignSession(
   };
   const notYetDrawing = (
     hands: ReadonlyArray<DesignHand>,
+    placed: ReadonlyArray<PlacedHand>,
     doing: DesignSessionState["doing"],
   ): ReadonlyArray<DesignHand> => {
     // A Mate's own pointer comes in with its turn's first word (its plate says what it does), or
-    // with its first subagent; never a pointer that says nothing.
+    // with its first subagent; never a pointer that says nothing, nor one waiting for its
+    // subagents: they are at work, each on its page or here.
     const subagents = hands.some((hand) => hand.by === "subagent");
     const waiting = hands.filter(
       (hand) =>
-        (hand.screen === null || !onAPage(hand.screen)) &&
+        !placed.some((one) => one.id === hand.id) &&
         !hand.copy &&
         !hand.waiting &&
-        !claims.has(hand.id) &&
         (hand.by === "subagent" || subagents || hand.conversation === doing?.conversation),
     );
     return waiting.length === 0 ? NO_WAITING_HANDS : waiting;
@@ -2770,8 +2775,9 @@ export function createDesignSession(
       unkept: false,
       pagesOffered: source.bringPage !== undefined,
       fontsFound: source.findFonts !== undefined,
-      hands: placeHands(source.hands, []),
-      waitingHands: notYetDrawing(source.hands, source.doing ?? null),
+      // Nothing is read yet: every hand waits until the first files say where.
+      hands: NO_PLACED_HANDS,
+      waitingHands: notYetDrawing(source.hands, NO_PLACED_HANDS, source.doing ?? null),
       doing: source.doing ?? null,
       askedScreen: null,
       files: new Map(),
@@ -2969,17 +2975,19 @@ export function createDesignSession(
           was: get().hands.filter((hand) => hand.mate !== undefined),
           worn: next.hands.map((hand) => hand.face),
         });
+        const placed = placeHands(
+          others.length === 0 ? next.hands : [...next.hands, ...others],
+          get().screens,
+          [...files.keys()].filter(onAPage),
+        );
         show(files, {
           path: next.path,
           sourceState: next.state,
           mayEdit: drawable(next),
           pagesOffered: next.bringPage !== undefined,
           fontsFound: next.findFonts !== undefined,
-          hands: placeHands(
-            others.length === 0 ? next.hands : [...next.hands, ...others],
-            get().screens,
-          ),
-          waitingHands: notYetDrawing(next.hands, next.doing ?? null),
+          hands: placed,
+          waitingHands: notYetDrawing(next.hands, placed, next.doing ?? null),
           doing: next.doing ?? null,
           // As the turn begins, what the person was on is what they asked about.
           askedScreen:

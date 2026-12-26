@@ -290,3 +290,25 @@ it("PJ-DESIGNWHERE: A hand stands only on the design it works in: by its own wri
   expect(names(kiln)).toEqual(["Your Mate"]);
   expect(names(night)).toEqual([]);
 });
+
+// witness: packages/client-runtime/src/data/projections/mateDesignHands.ts | ((row.value.state.kind === "working" && row.value.state.waitsOnHelpers) || helping), → (row.value.state.kind === "working" && row.value.state.waitsOnHelpers),
+it("PJ-DESIGNWAITS: A turn's own hand waits while a subagent it started works, though its run is not waiting on background work, and works again once its subagents ended; breaks: the Mate's pointer stands idle beside its three helpers' pointers while they draw", () => {
+  const waits = (rows: ReadonlyArray<Row>) =>
+    mateDesignHands
+      .derive(readsOfState(held(rows)), key)
+      .filter((hand) => hand.by === "mate")
+      .map((hand) => hand.waiting);
+  const turn = [
+    rowOf("mine", "mine/r/1"),
+    callOf("mine/r/1", 1, "done", "/var/www/app/design/checkout/theme.css"),
+  ];
+  expect(
+    waits([...turn, itemRow(workItem("mine/r/1", 2, { work: "w-home", title: "Draw Home" }))]),
+  ).toEqual([true]);
+  expect(
+    waits([
+      ...turn,
+      itemRow(workItem("mine/r/1", 2, { work: "w-home", title: "Draw Home", status: "completed" })),
+    ]),
+  ).toEqual([false]);
+});
