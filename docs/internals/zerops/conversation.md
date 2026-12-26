@@ -279,6 +279,18 @@ where a test sentence names that row, and updates the row in the same commit.
   words, and one whose send broke off "May not have reached <Mate>"; neither ever reads as waiting
   or sent. _Why:_ A refused message drawn as "reads it after this step" promised a read that never
   came. _Held by:_ CS-NOT-DELIVERED, PJ-STEER-REFUSED, ED-STEER-REFUSED-WHY
+- Every message a Mate refuses comes back whole to the composer of the browser that sent it, once
+  that composer is empty; several come back together, in their order. _Why:_ Of two refused in one
+  step the second was nowhere. _Held by:_ RPB-REFUSED-BATCH, RP-WORDS-RELOAD, RP-WORDS-MANY,
+  PJ-WORDSBACK-WHOLE
+- A message sent just before a reload is asked about at the Mate by its own id, and the ask closes
+  that id. Taken: it is done with. Not taken: its words return to an empty composer, or wait in a
+  bubble of their own beside a newer draft, until the person sends them. _Why:_ A guess from the
+  loaded history joined taken words into a newer draft, and a late first send reached the agent
+  twice. _Held by:_ CSR-TAKEN, CSR-APART, CSR-ALONE, ST-ENDOFSENT, ES3-CLOSED
+- A message that goes again after a restart keeps the place where it was first sent: in the
+  conversation, the queue and the menu's latest ask. _Why:_ It stood after a message written later.
+  _Held by:_ ED-UNREAD-PLACE, ED-UNREAD-FIRST, PJ-SENT-AGAIN-PLACE, RS-ASK-AGAIN
 - A message sent into a run the person then stopped before the agent took it is the engine's to
   judge, on a driver that reports pickup (Claude, `steerTaken`): Stop cancels the agent's queued
   messages, and the engine marks each one not taken `unread`. The web draws only that mark: alone
