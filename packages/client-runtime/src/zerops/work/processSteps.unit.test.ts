@@ -302,12 +302,21 @@ it("WSA-MERGEASK: The Merge somebody else makes holds the card's presses in its 
     const merge = processSteps(work, reader(dana), { sheet: true }).steps.at(-1)!;
     return [holdsCardPresses(merge), sheetSendsBack(work, reader(dana))];
   };
+  const says = (work: WorkProcess) => {
+    const merge = processSteps(work, reader(dana), { sheet: true }).steps.at(-1)!;
+    return merge.kind === "step" ? merge.remark : null;
+  };
   const one = { kind: "person", person: jana } as const;
   const role = { kind: "role", words: "a merger" } as const;
   expect(sheet(checked(one, { choices: [choice], asked: [] }))).toEqual([true, false]);
   expect(sheet(checked(role, { choices: [choice], asked: [] }))).toEqual([true, false]);
   expect(sheet(checked(one, { choices: [], asked: [jana], mine: true }))).toEqual([true, false]);
   expect(sheet(checked(one))).toEqual([false, true]);
+  expect(says(checked(one, { choices: [choice], asked: [] }))).toBeUndefined();
+  expect(says(checked(one, { choices: [], asked: [jana], mine: true }))).toBe("asked by you");
+  expect(says(checked(role, { choices: [], asked: [jana, rhea] }))).toBe(
+    "Jana and Rhea, already asked",
+  );
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts |   const waitsFor = waitingOn(shown[current], reader); →   const waitsFor = waitingOn(shown[shown.length - 1], reader);

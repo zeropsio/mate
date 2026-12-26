@@ -57,6 +57,12 @@ export const MERGE_ASK_WORDS = {
   takeBack: "Take back",
   /** Its line once somebody is asked. */
   waits: (names: ReadonlyArray<string>) => `Waits for ${peopleWords(names)}`,
+  /** Beside its Merge step once somebody is asked; `names` where the step names nobody else. */
+  asked: (names: ReadonlyArray<string>, mine: boolean) =>
+    [
+      ...(names.length === 0 ? [] : [peopleWords(names)]),
+      mine ? "asked by you" : "already asked",
+    ].join(", "),
   /** The asked reader's answer beside Merge: the ask goes, and nothing is held against it. */
   notNow: "Not now",
 } as const;

@@ -19,7 +19,7 @@ import type { RolloutStep } from "./releaseSteps.ts";
 import type { GithubFreeMove } from "../standingTable.ts";
 import { DEPLOY_NOT_BUILT } from "../flow/wayOut.ts";
 import { SIGN_IN_WORDS } from "../signInWords.ts";
-import type { ProcessMergeAsk } from "./mergeAsk.ts";
+import { MERGE_ASK_WORDS, type ProcessMergeAsk } from "./mergeAsk.ts";
 import type { ClashTurn } from "./workStep.ts";
 import { CREW_PROCESS_WORDS, CREW_ROW_VERBS, crewRowVerbLine } from "../crew/phrases.ts";
 import {
@@ -1584,6 +1584,17 @@ interface MergerWork {
   readonly mergeAsking?: ProcessMergeAsk | undefined;
 }
 
+/** That somebody is asked for its Merge, naming them where the step's own actor is not all of them. */
+function askedSays({ merger, mergeAsking }: MergerWork): string | undefined {
+  const asked = mergeAsking?.asked ?? [];
+  if (asked.length === 0) return undefined;
+  const named = merger.kind === "person" && asked.length === 1 && asked[0]?.id === merger.person.id;
+  return MERGE_ASK_WORDS.asked(
+    named ? [] : asked.map(({ name }) => name),
+    mergeAsking?.mine === true,
+  );
+}
+
 function mergerStep(
   work: MergerWork,
   reader: ProcessReader,
@@ -1596,10 +1607,12 @@ function mergerStep(
       ...(work.mayDrop === true ? { presses: [dropPress("quiet")] } : {}),
     });
   const asks = work.mergeAsking === undefined ? {} : { asks: true as const };
+  const says = [askedSays(work), order.remark].filter((part) => part !== undefined);
+  const remark = says.length === 0 ? {} : { remark: says.join(" · ") };
   if (work.merger.kind === "role")
-    return step("merge", "waiting", merge.label, { ...order, ...asks });
+    return step("merge", "waiting", merge.label, { ...remark, ...asks });
   const whose = whoseStep("merge", merge.label, work.merger, work.mate, reader, {
-    ...order,
+    ...(whoIsReader(work.merger, reader) ? order : remark),
     presses: mergePresses(work),
   });
   return whose.kind === "step" ? { ...whose, ...asks } : whose;
