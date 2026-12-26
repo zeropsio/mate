@@ -1932,7 +1932,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.strictEqual(written.on?.text, second.text);
     assert.deepStrictEqual(written.ops.map(({ op }) => op).toSorted(), ["delete", "insert"]);
   });
-  // witness: packages/shared/src/design/ops.ts |       if (page !== undefined && op.op !== "make" && op.op !== "drop" && stepKey(page) !== own) →       if (false)
+  // witness: packages/shared/src/design/ops.ts |       if (op.op !== "make" && op.op !== "drop") →       if (false)
   it("DG-MADESTAYS: An undo of a page's make does not stand while another seat's step that stands, later in the order, draws in that page, and stands again once that step is taken back: the same page at every Mate whether the drawing was heard before or after the undo was taken; breaks: Ana takes back her page copy before her Mate heard Ben draw in it, and the page goes with his box", () => {
     const file = "s297.html";
     const made: OpStep = {
