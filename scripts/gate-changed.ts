@@ -790,9 +790,23 @@ function typecheckPackages(paths: ReadonlyArray<string>, packages: ReadonlyArray
   return packages.filter((pkg) => affected.has(pkg.name));
 }
 
+const webRoutes = "apps/web/src/routes/";
+
+/**
+ * Whether the web build's router plugin reads the path as a route: every file under the routes
+ * directory, a test file too, unless its name or a directory starts with `-`.
+ */
+const webRoute = (path: string) =>
+  path.startsWith(webRoutes) &&
+  !path
+    .slice(webRoutes.length)
+    .split("/")
+    .some((segment) => segment.startsWith("-"));
+
 /** Files only tests and pictures of the kit read. */
 const testsOnly = (path: string) =>
-  testFile(path) || path.endsWith(".look.jsonl") || path.includes("/__fixtures__/");
+  !webRoute(path) &&
+  (testFile(path) || path.endsWith(".look.jsonl") || path.includes("/__fixtures__/"));
 
 /** Whether the paths can change what an opening of the web asks or draws, or how that is counted. */
 const changesOpenings = (paths: ReadonlyArray<string>, packages: ReadonlyArray<GatePackage>) =>
@@ -933,14 +947,10 @@ export function buildGateGraph(
 /**
  * The two builds of the hosted product, run at once: the web client's and the server's pack (the
  * pack bundles sources, never the web client's output, so neither waits for the other).
- * `readsAsRoute` is what the build reads beyond imports: the web build's router plugin reads every
- * file under its routes directory whose name and directories do not start with `-` as a route, a
- * test file too.
  */
 const buildStages: ReadonlyArray<{
   readonly packageName: string;
   readonly stage: GateStage;
-  readonly readsAsRoute?: (path: string) => boolean;
   /** The build runs with the switches of the setup that deploys it (`deployedBuild`). */
   readonly deployed?: boolean;
 }> = [
@@ -948,12 +958,6 @@ const buildStages: ReadonlyArray<{
     packageName: "@t3tools/web",
     stage: { name: webBuildName, command: "vp", args: ["build"], cwd: "apps/web" },
     deployed: true,
-    readsAsRoute: (path) =>
-      path.startsWith("apps/web/src/routes/") &&
-      !path
-        .slice("apps/web/src/routes/".length)
-        .split("/")
-        .some((segment) => segment.startsWith("-")),
   },
   {
     packageName: "t3",
@@ -1047,7 +1051,7 @@ export function webBuildInputs(
     }
     return names;
   };
-  const { packageName, stage, readsAsRoute, deployed } = buildStages[0]!;
+  const { packageName, stage, deployed } = buildStages[0]!;
   // Every kind of workspace dependency, transitively.
   const owners = new Set([packageName]);
   for (const name of owners)
@@ -1084,9 +1088,7 @@ export function webBuildInputs(
       ...(deployed && present.has(deployFile) ? [deployFile] : []),
       ...(deployed ? under(["infra/web/nginx"]) : []),
     ].filter(
-      (path) =>
-        !documentation(path) &&
-        (!testFile(path) || imported.has(path) || Boolean(readsAsRoute?.(path))),
+      (path) => !documentation(path) && (!testFile(path) || imported.has(path) || webRoute(path)),
     ),
   );
 }

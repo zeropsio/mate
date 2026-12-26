@@ -35,12 +35,10 @@ export const fileReadInputs: Readonly<Record<string, ReadonlyArray<string>>> = {
     "apps/web/src/styles/foundation.css",
     "apps/web/src/**/*.{ts,tsx}",
   ],
-  "packages/client-runtime/src/data/adapters/hq.unit.test.ts": ["scripts/data-paths-ledger.json"],
-  "packages/client-runtime/src/zerops/applicationLadder.unit.test.ts": [
-    "apps/desktop/src/**/*.{ts,tsx}",
-    "apps/web/src/**/*.{ts,tsx}",
-    "packages/client-runtime/src/**/*.{ts,tsx}",
+  "packages/client-runtime/src/data/__fixtures__/recorded.ts": [
+    "packages/client-runtime/src/data/__fixtures__/recordings/**/*.json",
   ],
+  "packages/client-runtime/src/data/adapters/hq.unit.test.ts": ["scripts/data-paths-ledger.json"],
   "packages/client-runtime/src/zerops/refusalWords.unit.test.ts": [
     "packages/client-runtime/src/data/__fixtures__/recordings/mate-hq/refusals.json",
     "packages/client-runtime/src/zerops/hq/refusals.ts",

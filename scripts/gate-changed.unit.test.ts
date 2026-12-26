@@ -101,19 +101,22 @@ it("GA-OPENINGS-SHIP: A ship counts the openings when its diff changes the web o
         "scripts/opening-count.ts",
         "apps/web/index.html",
         "apps/web/src/index.css",
+        // The router plugin builds every file under routes, whatever its name ends in.
+        "apps/web/src/routes/second.test.tsx",
         "pnpm-lock.yaml",
       ].map(counts),
-    ).toEqual([true, true, true, true, true, true]);
+    ).toEqual([true, true, true, true, true, true, true]);
     expect(
       [
         "packages/data/src/read.unit.test.ts",
         "scripts/opening-count.unit.test.ts",
         "apps/web/src/page.look.jsonl",
+        "apps/web/src/routes/-door.test.ts",
         "packages/data/src/__fixtures__/answers.json",
         "apps/app/src/view.ts",
         "docs/a.md",
       ].map(counts),
-    ).toEqual([false, false, false, false, false, false]);
+    ).toEqual([false, false, false, false, false, false, false]);
   } finally {
     NodeFS.rmSync(root, { recursive: true, force: true });
   }
@@ -228,6 +231,36 @@ it("GA38: A whole's part checks its items with the sentences, touched files, own
       "units",
       "apps/app/src/a.unit.test.ts",
     ]);
+  } finally {
+    NodeFS.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// witness: scripts/gate-file-inputs.ts | "packages/client-runtime/src/data/__fixtures__/recordings/**/*.json", → ...[],
+it("GA-RECORDINGS: A changed recording selects the units that read it through the recordings' reader; breaks: a recording taken anew from HQ lands with none of its readers run, and main's T1 turns red", () => {
+  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "gate-recordings-"));
+  try {
+    const data = "packages/client-runtime/src/data";
+    for (const directory of ["apps", "infra", `${data}/__fixtures__`])
+      NodeFS.mkdirSync(NodePath.join(root, directory), { recursive: true });
+    const write = (path: string, text: string) =>
+      NodeFS.writeFileSync(NodePath.join(root, path), text);
+    write("packages/client-runtime/package.json", JSON.stringify({ name: "client-runtime" }));
+    write(`${data}/__fixtures__/recorded.ts`, "export const recorded = 1;");
+    write(`${data}/menu.unit.test.ts`, 'import { recorded } from "./__fixtures__/recorded.ts";');
+    write(`${data}/other.unit.test.ts`, "export {};");
+    const graph = buildGateGraph(root);
+    for (const name of ["navigation.birth.link-refused", "navigation.scope-reset"]) {
+      const paths = [`${data}/__fixtures__/recordings/mate-hq/${name}.json`];
+      const units = selectGateSteps(graph, {
+        comparison: "base",
+        existing: paths,
+        paths,
+        tests: false,
+        item: { units: [`${data}/menu.unit.test.ts`, `${data}/other.unit.test.ts`] },
+      }).steps.find((stage) => stage.name === "t1 units");
+      expect(units?.args).toEqual(["scripts/t1.ts", "units", `${data}/menu.unit.test.ts`]);
+    }
   } finally {
     NodeFS.rmSync(root, { recursive: true, force: true });
   }
