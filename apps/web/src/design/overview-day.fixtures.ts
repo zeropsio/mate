@@ -496,6 +496,7 @@ export function overviewDay(
                 kind: "mark-done" as const,
                 since: minutesAgo(project.replied.minutes),
                 title: project.replied.title,
+                mate: project.replied.mate,
               },
             ] as const,
           ]),

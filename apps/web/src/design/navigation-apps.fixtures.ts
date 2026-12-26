@@ -1,4 +1,6 @@
 import { navigationEnvironmentsOf } from "@t3tools/client-runtime/zerops/__fixtures__/navigationDeploys";
+import { changeHoldRepo } from "@t3tools/client-runtime/zerops/work/workStep";
+import { changeWorkKey } from "@t3tools/shared/hqWork";
 import type { HqWait } from "@t3tools/shared/hqStream";
 
 import type { FlowEvidence } from "./mount";
@@ -82,16 +84,29 @@ const boardRecordFields: Record<keyof BoardRecord, true> = {
 const boardFields: ReadonlySet<string> = new Set(Object.keys(boardRecordFields));
 
 /** What waits for the reader in the application, as HQ reads its asks. */
-export function appWaits({ asks, releaseAsks, waits }: NavigationApp): ReadonlyArray<HqWait> {
+export function appWaits({
+  asks,
+  changes,
+  releaseAsks,
+  waits,
+}: NavigationApp): ReadonlyArray<HqWait> {
   return (
     waits ?? [
-      ...Object.entries(asks ?? {}).map(([key, { kind, since, mate }]) => ({
-        kind: "work",
-        key,
-        need: kind,
-        since,
-        ...(mate === undefined ? {} : { mate }),
-      })),
+      ...Object.entries(asks ?? {}).map(([key, { kind, since, mate }]) => {
+        // One press reconnects every change its repository holds.
+        const held =
+          kind === "reconnect"
+            ? changes?.find(({ number }) => changeWorkKey(number) === key)
+            : undefined;
+        return {
+          kind: "work",
+          key,
+          need: kind,
+          since,
+          ...(mate === undefined ? {} : { mate }),
+          ...(held === undefined ? {} : { repo: changeHoldRepo(held) }),
+        };
+      }),
       ...Object.entries(releaseAsks ?? {}).map(([key, { since }]) => ({
         kind: "release-asked",
         key,

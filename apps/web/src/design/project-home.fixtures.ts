@@ -891,7 +891,6 @@ function kettle(
             ? {
                 waits: [
                   { kind: "work", key: workKey, need: "reconnect", since: liveAt, mate: amos },
-                  { kind: "sign-in", key: amos, need: "first-sign-in", mate: amos },
                 ],
               }
             : {}),

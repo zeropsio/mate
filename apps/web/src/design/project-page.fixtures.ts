@@ -261,6 +261,8 @@ export function projectEvidence({
   readonly stopServices?: NonNullable<FlowEvidence["atomSeeds"]>["stopServices"];
 }): FlowEvidence {
   const orgId = projectFixtureOrg;
+  const mateParts = `hq:${orgId}:hq-mate-parts`;
+  const scopeOfCommit = (commit: Commit) => ("scope" in commit ? commit.scope : undefined);
   const user = { id: ZeropsUserId.make(viewerId), email: `${viewerId}@example.test` };
   return {
     viewer: {
@@ -379,6 +381,10 @@ export function projectEvidence({
                 },
               ]),
             ]),
+        // HQ has said what each Mate asks, which is nothing where the state says none.
+        ...(apps === undefined || commits.some((commit) => scopeOfCommit(commit) === mateParts)
+          ? []
+          : [projectFixtureBaseline(mateParts, [])]),
         ...commits,
       ],
     },
