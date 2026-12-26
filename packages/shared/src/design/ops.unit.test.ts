@@ -4276,6 +4276,43 @@ it("DSG-OPS-LOOSETWIN: Words a write takes out of a box it deletes never come ou
   expect(meaningOf(pageNow(FILE, start, [step("mira", 1, ...ops)]).text)).toBe(meaningOf(written));
 });
 
+// witness: packages/shared/src/design/ops.ts |     typed.has(op.parent) →     false
+it("DSG-OPS-LOOSETHENRETYPED: Words a write said beside a box, then typed over whole once the box is gone, are what was typed; breaks: Ana types “w5” on a card, a box is put in it, an agent writes the card's words “h1h2 w5” beside the box, the box is taken out, Ben types “w33” over all of it, and “h2” comes back (agents 61000399)", () => {
+  const start = project(page("<div>h2</div>", "<div>Box</div>"));
+  const [card, box] = ["c:p0:0", "c:p0:1"];
+  const typed = step("juno", 1, { op: "runs", id: card, from: ["h2"], to: ["h2 w5"] });
+  const into = step("mira", 2, {
+    op: "move",
+    id: box,
+    parent: card,
+    after: null,
+    among: { chars: 4, spaceBefore: false, spaceAfter: false },
+    from: { parent: "body", after: card },
+  });
+  const held = pageNow(FILE, start, [typed, into]);
+  const written = fileOps(FILE, held, held.text.replace("h2 w5", "h1h2 w5"), {
+    seat: "mira",
+    clock: 3,
+  });
+  expect(written.unsaid).toBeUndefined();
+  const out = step("mira", 4, {
+    op: "move",
+    id: box,
+    parent: "body",
+    after: card,
+    from: { parent: card, after: null },
+  });
+  const over = step("mira", 5, { op: "runs", id: card, from: ["h1h2 w5"], to: ["w33"] });
+  const now = pageNow(FILE, start, [typed, into, step("mira", 3, ...written), out, over]);
+  expect(
+    now.text
+      .replace(/<[^>]*>/gu, " ")
+      .split(/\s+/u)
+      .filter(Boolean),
+  ).toEqual(["Guestbook", "w33", "Box"]);
+});
+
+// witness: packages/shared/src/design/ops.ts |       const parts = partsOf(step, op.id); →       const parts = partsOf(undefined, op.id);
 it("DSG-OPS-LOOSETHENTYPED: Words a write said whole puts beside a box in an element stand when a typing of that element later in the order is laid; breaks: Juno brings back a card that held a box and read “Old”; Ana, who had not heard it, types “ world” after “Hello”, and “Old” is gone on every Mate", () => {
   const start = project(page("<div>Hello</div>", "<div>Box</div>"));
   const card = "c:p0:0";
