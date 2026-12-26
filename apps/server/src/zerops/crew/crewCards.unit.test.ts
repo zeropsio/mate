@@ -346,7 +346,7 @@ it("CM-ASKNAMESCREW: What a crew asks of its Mate, a builder's question, its lea
 });
 
 // witness: apps/server/src/zerops/crew/crewCards.ts | such as a picture, never copy for it: → such as a picture, copy for it:
-it("CM-MATEGIVES: An ask of the Mate lets it use the tools the person connected and has it describe a file it opened and copy none, for a reviewer, a builder and a lead, with a copy's rules only where the asker has a copy; breaks: a picture meant only for looking at ends in a commit", () => {
+it("CM-MATEDESCRIBES: An ask of the Mate lets it use the tools the person connected and has it describe a file it opened and copy none, for a reviewer, a builder and a lead, with a copy's rules only where the asker has a copy; breaks: a picture meant only for looking at ends in a commit", () => {
   const ask = {
     taskId: "task-3",
     number: 3,
