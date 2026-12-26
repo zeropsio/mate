@@ -1654,9 +1654,11 @@ function cancelledOf(steps: ReadonlyArray<OpStep>): {
 
 /**
  * The make of its page a step was done on, of `makes` (work belongs to the make it was done on,
- * SAVES-OPS §3): the latest whose things it names, else the latest before it in the order (a step
- * on the page itself); none, the page from before them all. One answer for the fold (`heldOf`) and
- * for the Mate that names a make apart (`namedApart`).
+ * SAVES-OPS §3): the latest whose things it works on, else the latest before it in the order (a
+ * step on the page itself); none, the page from before them all. It works on what it changes,
+ * moves, puts into, deletes or brings back, never on a neighbour it names (`after`, where a move
+ * took it from). One answer for the fold (`heldOf`) and for the Mate that names a make apart
+ * (`namedApart`).
  */
 export function madeOn(step: OpStep, makes: ReadonlyArray<OpStep>): OpStep | undefined {
   const of = makes.filter(
@@ -1664,7 +1666,11 @@ export function madeOn(step: OpStep, makes: ReadonlyArray<OpStep>): OpStep | und
   );
   const named = new Set(
     step.ops.flatMap((op) =>
-      namedBy(op).flatMap((id) => (id.startsWith("s:") ? [id.slice(2, id.lastIndexOf(":"))] : [])),
+      [
+        ...("id" in op && typeof op.id === "string" ? [op.id] : []),
+        ...("parent" in op && typeof op.parent === "string" ? [op.parent] : []),
+        ...(op.op === "delete" || op.op === "restore" ? op.ids : []),
+      ].flatMap((id) => (id.startsWith("s:") ? [id.slice(2, id.lastIndexOf(":"))] : [])),
     ),
   );
   const latest = (list: ReadonlyArray<OpStep>) =>

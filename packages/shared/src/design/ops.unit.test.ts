@@ -1102,6 +1102,44 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(checked).toBeGreaterThan(1000);
   });
 
+  // witness: packages/shared/src/design/ops.ts |         ...("parent" in op && typeof op.parent === "string" ? [op.parent] : []), →         ...namedBy(op),
+  it("DSG-OPS-NEIGHBOURNOWORK: A step that names a thing of a page taken back only as its neighbour does no work on that page: the page made anew after it stands, and the taken-back one stays taken back; breaks: Ana draws on the agent's new page next to where Ben's old box stood, Ben's page he took back comes back and the agent's page is gone", () => {
+    const S11 = "s11.html";
+    const on = (seat: string, clock: number, op: Op): OpStep => ({
+      seat,
+      clock,
+      file: S11,
+      ops: [op],
+    });
+    const ben = on("mira.t1", 1, {
+      op: "make",
+      file: S11,
+      text: page('<div class="k11">k11</div>'),
+    });
+    const back = on("mira.t1", 2, { op: "undo", of: { seat: "mira.t1", clock: 1 } });
+    const agent = on("juno", 3, {
+      op: "make",
+      file: S11,
+      text: page('<div class="k31">k31</div>'),
+    });
+    const draw = on("juno.t0", 4, {
+      op: "insert",
+      id: "s:juno.t0:4:0",
+      parent: "body",
+      after: "s:mira.t1:1:0",
+      html: '<div class="k36">k36</div>',
+    });
+    for (const steps of [
+      [ben, back, agent, draw],
+      [draw, agent, back, ben],
+    ]) {
+      const now = fileNow(S11, null, steps);
+      expect(now.file?.text).toContain("k31");
+      expect(now.file?.text).toContain("k36");
+      expect(now.file?.text).not.toContain("k11");
+    }
+  });
+
   // witness: packages/shared/src/design/ops.ts |     latest(of.filter((one) => named.has(stepKey(one)))) ?? →     undefined ??
   it("DSG-OPS-WORKONMAKE: Work belongs to the make it was done on: a step on the things of a page made again, or on the page after that make, never keeps the page taken back before it standing; a step on the old page's things still does; breaks: Ben groups two of the agent's boxes on its new page and Ana's page she took back comes back instead, the agent's page and his group gone", () => {
     const S16 = "s16.html";
