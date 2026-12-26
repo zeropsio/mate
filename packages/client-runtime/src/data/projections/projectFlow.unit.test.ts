@@ -16,6 +16,7 @@ import type { OperationReceipt } from "../model.ts";
 import { readsOfState } from "../store.ts";
 import { environmentById } from "./appEnvironments.ts";
 import { projectFlow } from "./projectFlow.ts";
+import { appWorkRecordId, hqAppWorkFamily, hqAppWorkScope } from "../families/hqAppWork.ts";
 
 const key = {
   orgId: "org",
@@ -187,6 +188,61 @@ it("PJ50: An environment's id never opens a Zerops project", () => {
     environmentById.derive(tracked, { ...key, id: HqEnvironmentId.make("project-stage") }),
   ).toBeUndefined();
   registry.dispose();
+});
+
+// witness: packages/client-runtime/src/data/projections/projectFlowJoin.ts | compareReleaseTags(landed, deployedBy) > 0 → false
+it("PJ-ONE-COMMIT-TWICE: Until its releases are read, Production is named by the last release HQ says landed where its parts were deployed by an older one, and a branch or a newer name stays; breaks: one commit released twice reads v1.2.3 on its card and v1.2.4 a moment later", () => {
+  const nameOf = (running: string) => {
+    const { registry, store, read } = fixture(running);
+    const scope = hqAppWorkScope("org", "shop");
+    for (const event of [
+      { kind: "demand", demanded: true },
+      { kind: "attempt" },
+      { kind: "handshake" },
+    ] as const)
+      store.dispatch({ kind: "stream", key: scope, now: 0, event });
+    const id = appWorkRecordId("shop", "work");
+    store.dispatch({
+      kind: "baseline-commit",
+      scope,
+      generation: 1,
+      via: "hq-stream",
+      members: [id],
+      rows: [
+        {
+          family: "hqAppWork",
+          id,
+          revision: { kind: "hq", incarnation: "test", revision: 1 },
+          value: hqAppWorkFamily.hq!.decode(
+            {
+              phases: { making: [], checked: [], live: null },
+              notStarted: [],
+              release: {
+                candidate: null,
+                carries: [],
+                gate: "closed",
+                reason: "nothing-new",
+                tag: null,
+                inFlight: null,
+                outside: 0,
+              },
+              live: { tag: "v1.2.4", at: "2026-12-22T02:54:00Z" },
+            },
+            "work",
+            { orgId: "org", ownerId: "shop" },
+          )!,
+        },
+      ],
+    });
+    const label = read()?.environments[0]?.version.label;
+    registry.dispose();
+    return label;
+  };
+  expect(["v1.2.3 1234567", "v1.2.5 1234567", "main 1234567"].map(nameOf)).toEqual([
+    "v1.2.4",
+    "v1.2.5",
+    "1234567",
+  ]);
 });
 
 // witness: packages/client-runtime/src/data/projections/projectFlowJoin.ts | inFlight: navigation?.inFlight ?? deploy.inFlight, → inFlight: undefined,

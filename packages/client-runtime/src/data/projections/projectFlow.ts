@@ -30,6 +30,7 @@ import {
 import { linkKeys } from "../model.ts";
 import type { Projection } from "../store.ts";
 import { appEnvironments } from "./appEnvironments.ts";
+import { landedRelease } from "./appWork.ts";
 import { hqAppDetail } from "./hqAppDetail.ts";
 import { hqOperationOf } from "./hqOperation.ts";
 import { platformAccess } from "./platformAccess.ts";
@@ -387,7 +388,7 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
       environmentInputs: stops?.environments ?? [],
       ...(outside === undefined ? {} : { outside }),
       environments: (stops?.environments ?? []).map((entry) =>
-        canonicalStopRow(entry, (detail.releases ?? []).map(flowReleaseOf)),
+        canonicalStopRow(entry, detail.releases?.map(flowReleaseOf), landedRelease(read, appId)),
       ),
     };
     if (!unavailable) return canonical;

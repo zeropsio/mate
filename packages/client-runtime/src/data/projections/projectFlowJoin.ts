@@ -54,8 +54,8 @@ import type {
   CanonicalGroupEnvironmentRowInput,
   CanonicalGroupStops,
 } from "../../zerops/groupDeploys.ts";
-import type { Release, HqReleaseTarget } from "@t3tools/shared/hqRelease";
-import type { GitReleaseReviewFacts } from "../../zerops/release.ts";
+import { compareReleaseTags, type HqReleaseTarget, type Release } from "@t3tools/shared/hqRelease";
+import { type GitReleaseReviewFacts, isReleaseTag } from "../../zerops/release.ts";
 import {
   releaseOthersOf,
   releaseOfferWords,
@@ -495,9 +495,21 @@ export function joinProjectFlows(input: {
  */
 export function canonicalStopRow(
   entry: CanonicalGroupEnvironmentRowInput,
-  releases: ReadonlyArray<FlowRelease>,
+  releases: ReadonlyArray<FlowRelease> | undefined,
+  /** The last release HQ says landed, which names the row until its releases are read. */
+  landed?: string | undefined,
 ): CanonicalEnvironmentRow {
-  return nameProductionRow(canonicalEnvironmentRow(entry), entry, releases);
+  const row = canonicalEnvironmentRow(entry);
+  if (releases !== undefined) return nameProductionRow(row, entry, releases);
+  // A part a later release left unchanged keeps the name of the release that deployed it.
+  const deployedBy = row.version.sha === undefined ? undefined : row.version.label;
+  return entry.tier === "production" &&
+    landed !== undefined &&
+    deployedBy !== undefined &&
+    isReleaseTag(deployedBy) &&
+    compareReleaseTags(landed, deployedBy) > 0
+    ? nameStopByRelease(row, landed)
+    : row;
 }
 function nameProductionRow<Row extends EnvironmentRow>(
   row: Row,
