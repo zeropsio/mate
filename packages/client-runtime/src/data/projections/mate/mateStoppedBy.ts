@@ -17,9 +17,10 @@ export function mateStoppedBy(
   key: { readonly orgId: string; readonly projectId: string },
 ): MateStoppedBy | undefined {
   const parts = read.fact("mateParts", key.projectId);
-  const stopped = parts.kind === "known" ? parts.value.stoppedBy : undefined;
-  const by = stopped === undefined ? undefined : stopperOf(read, key, stopped.actor);
-  return stopped === undefined || by === undefined ? undefined : { by, at: stopped.at };
+  if (parts.kind !== "known" || parts.value.stoppedBy === undefined) return undefined;
+  const { actor, at } = parts.value.stoppedBy;
+  const by = stopperOf(read, key, actor);
+  return by === undefined ? undefined : { by, at };
 }
 
 function stopperOf(

@@ -40,7 +40,7 @@ function said(entry: Partial<HqActivityEntry> & Pick<HqActivityEntry, "action">)
 }
 
 // witness: apps/web/src/components/settings/activitySettings.logic.ts | what: act?.what ?? activityWhat(entry, names), → what: activityWhat(entry, names),
-it("STG-ACTIVITY-ACTS: What people do with Mates, projects and each other reads as a sentence with the Mate, the project or the person it was done to, a deleted Mate by the name it had, and an act with no end yet says so; breaks: the organization's record reads mate handed over and names nobody", () => {
+it("TI-ACTIVITY-ACTS: What people do with Mates, projects and each other reads as a sentence with the Mate, the project or the person it was done to, a deleted Mate by the name it had, and an act with no end yet says so; breaks: the organization's record reads mate handed over and names nobody", () => {
   const lark = { subjectId: "mate-lark", subjectLabel: "Lark" };
   const stop = { action: "mate_stopped", ...lark };
   expect(said(stop)).toEqual(["Nina stopped Lark", null, null]);

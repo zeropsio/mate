@@ -43,7 +43,7 @@ function stoppedMate(status: "STOPPED" | "ACTIVE") {
 }
 
 // witness: packages/client-runtime/src/data/projections/mate/mateStoppedBy.ts | if (read.fact("organizationMembers", orgId).kind !== "known") return undefined; →
-it("PJ-STOPPEDBY: A stopped Mate's owner reads who stopped it by name and when, themselves as you, a person the organization no longer lists as somebody, and nobody while the member list is unread or HQ names nobody; breaks: the page says somebody stopped the Mate for the second its member list takes to come", () => {
+it("WSB-NAMED: A stopped Mate's owner reads who stopped it by name and when, themselves as you, a person the organization no longer lists as somebody, and nobody while the member list is unread or HQ names nobody; breaks: the page says somebody stopped the Mate for the second its member list takes to come", () => {
   const read = stoppedMate("STOPPED");
   const nina: HqActivityActor = { kind: "person", userId: "nina" };
   expect(read()).toBeUndefined();
