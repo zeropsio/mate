@@ -951,6 +951,9 @@ const keyOf = (node: ScreenNode) =>
     .toSorted()
     .join("\u0001")}\u0000${node.text ?? ""}`;
 
+/** Its start tag as it reads: its tag and its attributes, without what it holds. */
+const startOf = (node: ScreenNode) => keyOf({ ...node, text: null });
+
 /**
  * Pairs equal keys of two sequences in order, as patience diff does: the common ends first, then
  * keys that stand once on each side as anchors (their longest run in order), then the gaps
@@ -1061,13 +1064,35 @@ const pairTrees = (before: ScreenTree, after: ScreenTree) => {
   }
   const inOrder = new Map<number, number>();
   matchKeys(keysA, keysB, inOrder, { aFrom: 1, aTo: a.length, bFrom: 1, bTo: b.length });
-  const pairs = new Map([[0, 0], ...inOrder, ...whole]);
-
-  const of = new Map([...pairs].map(([one, two]) => [two, one]));
   const count = (keys: ReadonlyArray<string>) => {
     const counted = new Map<string, number>();
     for (const key of keys) counted.set(key, (counted.get(key) ?? 0) + 1);
     return counted;
+  };
+  const found = new Map([[0, 0], ...inOrder, ...whole]);
+  // An element written with the start tag (tag and attributes) it was read with is that element:
+  // nothing of its look is said changed, and a box taken out from inside it dissolves, never takes
+  // its place. Of those not found yet, one whose start tag stands once on each side is itself
+  // wherever it stands and whatever it holds; a box found with its start tag is taken below only by
+  // another of that start tag, by what it holds (two alike to likeness).
+  const [startsA, startsB] = [a.map(startOf), b.map(startOf)];
+  const foundB = new Set(found.values());
+  const [onceA, onceB] = [
+    count(startsA.filter((_, at) => !found.has(at))),
+    count(startsB.filter((_, at) => !foundB.has(at))),
+  ];
+  const readAt = new Map(startsA.flatMap((start, at) => (found.has(at) ? [] : [[start, at]])));
+  const pinned = new Map<number, number>();
+  for (let at = 1; at < b.length; at++)
+    if (!foundB.has(at) && onceA.get(startsB[at]!) === 1 && onceB.get(startsB[at]!) === 1)
+      pinned.set(readAt.get(startsB[at]!)!, at);
+  const pairs = new Map([...found, ...pinned]);
+
+  const of = new Map([...pairs].map(([one, two]) => [two, one]));
+  /** Whether what holds a written box now was read with its start tag: another takes it only so. */
+  const asRead = (box: number) => {
+    const holder = of.get(box);
+    return holder !== undefined && startsA[holder] === startsB[box];
   };
   const [manyA, manyB] = [count(keysA), count(keysB)];
   const holds = new Map<number, number>();
@@ -1081,7 +1106,12 @@ const pairTrees = (before: ScreenTree, after: ScreenTree) => {
       if (box !== null) now.set(indexOfB.get(box)!, (now.get(indexOfB.get(box)!) ?? 0) + 1);
     }
     const [best] = [...now]
-      .filter(([box, held]) => b[box]!.tag === tag && held > (holds.get(box) ?? 0))
+      .filter(
+        ([box, held]) =>
+          b[box]!.tag === tag &&
+          held > (holds.get(box) ?? 0) &&
+          (startsA[at] === startsB[box] || !asRead(box)),
+      )
       .toSorted((one, two) => two[1] - one[1]);
     const there = pairs.get(at);
     if (best !== undefined) {

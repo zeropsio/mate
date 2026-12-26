@@ -47,7 +47,7 @@ it("DSG-FOLLOW: A selected element is found again after an agent writes around i
   });
 });
 
-// witness: packages/shared/src/design/tree.ts | const pairs = new Map([[0, 0], ...inOrder, ...whole]); → const pairs = new Map([[0, 0], ...inOrder]);
+// witness: packages/shared/src/design/tree.ts | const found = new Map([[0, 0], ...inOrder, ...whole]); → const found = new Map([[0, 0], ...inOrder]);
 it("DSG-FOLLOWHELD: Among parts of one look an element is followed by what it holds: moved, it is itself where it stands now, and one taken away while the next was written in has no answer; breaks: another person's move or removal puts my selection, or the words I type, on the part beside mine", () => {
   const invite = (...names: ReadonlyArray<string>) =>
     readScreen(
@@ -63,6 +63,31 @@ it("DSG-FOLLOWHELD: Among parts of one look an element is followed by what it ho
     n1: "n1",
     n2: "n2",
   });
+});
+
+// witness: packages/shared/src/design/tree.ts | (startsA[at] === startsB[box] || !asRead(box)), → (startsA[at] === startsB[box] || asRead(box)),
+it("DSG-FOLLOWSTART: An element written with the start tag it was read with is itself whatever it holds now, and no element read with another start tag takes its place: a box taken out from inside it dissolves; breaks: an agent's ungroup of the inner box keeps the inner box in the outer's place, so the outer and a colour set on the inner go untold", () => {
+  const card = (inside: string, beside = "") =>
+    readScreen(`<body><div class="card">${inside}<p>B</p></div>${beside}</body>`);
+  // n1 the card, n2 the inner box, n3 its heading, n4 the card's words.
+  const before = card(`<div class="relative bg-red-500"><h2>A</h2></div>`);
+  const all = ["n1", "n2", "n3", "n4"];
+  const found = { n1: "n1", n3: "n2", n4: "n3" };
+  expect(Object.fromEntries(followNodes(before, card(`<h2>A</h2>`), all))).toEqual(found);
+  // The inner box's own words left loose in the card change what the card holds, not which it is.
+  const worded = card(`<div class="relative bg-red-500">Hi<h2>A</h2></div>`);
+  expect(Object.fromEntries(followNodes(worded, card(`Hi<h2>A</h2>`), all))).toEqual(found);
+  // Another card of that look beside it, found by what it holds, leaves this one its own.
+  const twin = `<div class="card"><p>C</p></div>`;
+  expect(
+    Object.fromEntries(
+      followNodes(
+        card(`<div class="relative bg-red-500"><h2>A</h2></div>`, twin),
+        card(`<h2>A</h2>`, twin),
+        all,
+      ),
+    ),
+  ).toEqual(found);
 });
 
 // witness: packages/shared/src/design/tree.ts | const root = template ?? body; → const root = body;
