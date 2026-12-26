@@ -372,26 +372,26 @@ export function layWords(
         // where one was taken out) stands too, before mine; one inside an element goes with it.
         // A change of the one word mine changed does not: the later change has that word, whole.
         const stood = a.keys.slice(x, y).filter(isWord);
-        const mineOut = a.keys.filter(
-          (key, i) => isWord(key) && mineOnes.some(({ hunk }) => hunk.x <= i && i < hunk.y),
+        const outAt = a.keys.flatMap((key, i) =>
+          isWord(key) && mineOnes.some(({ hunk }) => hunk.x <= i && i < hunk.y) ? [i] : [],
         );
-        const changed = mineOut.length === 1 ? mineOut[0]! : null;
+        const changed = outAt.length === 1 ? a.keys[outAt[0]!]! : null;
         const changeOf = (word: Key) =>
           changed !== null && rootOf !== undefined && rootOf(word) === rootOf(changed);
+        // What theirs put after their change of that word stands after mine: beside it, on its side.
+        const after: Array<Key> = [];
         for (const { hunk } of theirOnes) {
           let depth = 0;
+          let past = false;
           for (let j = hunk.u; j < hunk.v; j += 1) {
             const one = t.keys[j]!;
             if (one.startsWith(`${MARK}o`)) depth += 1;
             else if (one.startsWith(`${MARK}c`)) depth -= 1;
-            else if (
-              depth === 0 &&
-              isWord(one) &&
-              stood.every((word) => !akin(word, one)) &&
-              !changeOf(one)
-            ) {
+            else if (depth === 0 && isWord(one) && changeOf(one)) past = true;
+            else if (depth === 0 && isWord(one) && stood.every((word) => !akin(word, one))) {
               used.add(j);
-              emit([one], mineFrom, mineFrom, false);
+              if (past) after.push(one);
+              else emit([one], mineFrom, mineFrom, false);
             }
           }
         }
@@ -423,6 +423,8 @@ export function layWords(
         for (const { hunk } of mineOnes) {
           gap(Math.max(p, hunk.x));
           emit(m.keys.slice(hunk.u, hunk.v), hunk.u, hunk.v, true);
+          if (hunk.x <= outAt[0]! && outAt[0]! < hunk.y)
+            for (const one of after.splice(0)) emit([one], hunk.v, hunk.v, false);
           mp = hunk.v;
           p = Math.max(p, hunk.y);
         }

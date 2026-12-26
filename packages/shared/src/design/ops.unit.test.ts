@@ -2837,7 +2837,7 @@ describe("two people typing in one line", () => {
   const ben = typed("mira", 2, "Our menu for today BBBx");
   const words = (text: string) => /<p>([^<]*)<\/p>/u.exec(text)?.[1];
 
-  // witness: packages/shared/src/design/ops.ts | for (const each of typings) if (each.live) cur = lay(each.op, cur); → for (const each of typings) if (each.live) cur = each.op.to;
+  // witness: packages/shared/src/design/ops.ts | for (const each of typings) if (each.live) cur = lay(each, cur); → for (const each of typings) if (each.live) cur = each.op.to;
   it("DSG-OPS-WORDSTOGETHER: Ana and Ben type at the end of one line at the same time: both their words stand, the earlier in the order first, from the project before them and from one that holds either's words; Ana's undo takes out only her own words; breaks: Ben's words gone for everybody once both leave, and he is told nothing", () => {
     const after = (steps: ReadonlyArray<OpStep>) => {
       const now = pageNow(FILE, base, steps);
@@ -3031,7 +3031,7 @@ it("DSG-OPS-CHILDWORDS: The words of a bold word in a line are its own value: An
   ).toBe("bold");
 });
 
-// witness: packages/shared/src/design/ops.ts |     op.op === "runs" ? [{ op: { ...op, from: own(op.from), to: own(op.to) }, live }] : [], →     op.op === "runs" ? [{ op, live }] : [],
+// witness: packages/shared/src/design/ops.ts |       ? [{ op: { ...op, from: own(op.from), to: own(op.to) }, live, whole: false }] →       ? [{ op, live, whole: false }]
 it("DSG-OPS-LINEOWNWORDS: A line decides only its loose words and where its elements stand: Ana and Ben type in a line and in its bold word, Ben drags the bold word out, Ana types the line again from her page with the bold word changed and moved before the italic, and no word the bold word once held stands loose in the line; breaks: the bold word's old words stand glued after the italic (“<i>world</i>more”), which nobody typed there", () => {
   const start = project(page("<div>Hello <i>world</i> and <b>more</b> words</div>"));
   const line = (text: string) =>
@@ -3656,4 +3656,43 @@ it("DSG-OPS-WRITEPLAIN: What likeness does not say of an agent's write is said t
   expect(bodyOf(put.text)).toBe(bodyOf(wrote));
   expect(put.ids.get(0)).toBe("c:p0:0");
   expect([...put.ids.values()]).toContain("c:p0:3");
+});
+
+// witness: packages/shared/src/design/ops.ts |   if (typings.findLast(({ live }) => live)?.whole === true) return null; →   if (typings.some(({ whole }) => whole)) return null;
+it("DSG-OPS-TYPEDONTEXT: A typing later in the order than an agent's words set whole is laid on those words as the change it is: the agent's a39h1 and Ben's w37 typed after h1 give “a39h1 w37”; the agent's a11h4, Fern's change of h4 to w15 and Ana's w18 typed after a11h4 give “w15 w18”; the agent's words later than a typing stand whole; in every order and every cut of the saves; breaks: the agent's words go, or Fern's word goes and she is told nothing (all 3000150, 3000175)", () => {
+  const start = project(page('<div class="a">h1</div>'));
+  const h1 = "c:p0:0";
+  const set = (clock: number, to: string, from: string) =>
+    step("juno", clock, { op: "text", id: h1, to, from });
+  const typed = (seat: string, clock: number, to: string, from: string) =>
+    step(seat, clock, { op: "runs", id: h1, to: [to], from: [from] });
+  const words = (all: ReadonlyArray<OpStep>) => bodyOf(foldedInEveryCut(start, all));
+  // Ben's typing beside the agent's words: the latest whole words stand, a later typing is laid on.
+  const two = [
+    (clock: number) => set(clock, "a39h1", "h1"),
+    (clock: number) => typed("ben", clock, "h1 w37", "h1"),
+  ];
+  const ofTwo = new Map([
+    ["0,1", "a39h1 w37"],
+    ["1,0", "a39h1"],
+  ]);
+  for (const order of ordersOf(2))
+    expect(words(order.map((n, at) => two[n]!(at + 1)))).toBe(
+      `<div class="a">${ofTwo.get(order.join())!}</div>`,
+    );
+  // Fern changes h4 unseen; Ana, who saw the agent's words, types on them.
+  const three = [
+    (clock: number) => set(clock, "a11h4", "h1"),
+    (clock: number) => typed("hull", clock, "w15", "h1"),
+    (clock: number) => typed("ana", clock, "a11h4 w18", "a11h4"),
+  ];
+  const ofThree = new Map([
+    ["0,1,2", "w15 w18"],
+    ["0,2,1", "w15 w18"],
+    ["1,0,2", "a11h4 w18"],
+  ]);
+  for (const order of ordersOf(3, (n) => (n === 2 ? [0] : [])))
+    expect(words(order.map((n, at) => three[n]!(at + 1)))).toBe(
+      `<div class="a">${ofThree.get(order.join())!}</div>`,
+    );
 });

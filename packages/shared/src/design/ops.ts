@@ -822,8 +822,9 @@ const unsaid = (runs: ReadonlyArray<WordRun>, said: ReadonlySet<Id>): ReadonlyAr
  * A line's words by every typing of it, each laid as the change it is on the words as they stand
  * then, in the order (`layWords`): what each typed stands, what another typed meanwhile stays, a
  * typing taken back takes out only its own words. The page the fold starts from is read only for
- * words no typing says (written from outside): they are laid in too. Null where a whole-words
- * `text` op is among them: the latest stands, as for any value.
+ * words no typing says (written from outside): they are laid in too. A whole-words `text` op
+ * among them sets the words whole, and a later typing is laid on them; null where the latest is
+ * one: it stands, as any value.
  */
 function wordsBy(
   all: ReadonlyArray<{ readonly op: Op; readonly live: boolean }>,
@@ -832,9 +833,20 @@ function wordsBy(
   // A line's own words are its loose words and where its elements stand: each element among them is
   // one thing here, whole, its words its own key's (`nested`), never counted among the line's.
   const typings = all.flatMap(({ op, live }) =>
-    op.op === "runs" ? [{ op: { ...op, from: own(op.from), to: own(op.to) }, live }] : [],
+    op.op === "runs"
+      ? [{ op: { ...op, from: own(op.from), to: own(op.to) }, live, whole: false }]
+      : op.op === "text"
+        ? [
+            {
+              op: { op: "runs" as const, id: op.id, from: [op.from], to: [op.to] },
+              live,
+              whole: true,
+            },
+          ]
+        : [],
   );
   if (typings.length === 0 || typings.length < all.length) return null;
+  if (typings.findLast(({ live }) => live)?.whole === true) return null;
   const said = page === null ? null : own(page);
   // A word typed over one word, or typed on, is a change of that word, through every change of it.
   const roots = new Map<string, string>();
@@ -848,19 +860,24 @@ function wordsBy(
   const rootOf = (word: string) => roots.get(word) ?? word;
   // A typing's words leave out what they do not name (a thing a typing before never said): an
   // element its `from` names and the line laid so far does not is said by this typing alone.
-  const lay = (op: Extract<Op, { op: "runs" }>, on: ReadonlyArray<WordRun>) => {
+  // Words set whole stand as set.
+  const lay = (
+    { op, whole }: { readonly op: Extract<Op, { op: "runs" }>; readonly whole: boolean },
+    on: ReadonlyArray<WordRun>,
+  ) => {
+    if (whole) return op.to;
     const said = new Set(keptIn(on));
     return layWords(unsaid(op.from, said), op.to, on, null, rootOf).runs;
   };
   let cur = typings[0]!.op.from;
-  for (const each of typings) if (each.live) cur = lay(each.op, cur);
+  for (const each of typings) if (each.live) cur = lay(each, cur);
   // Every word the page's line says was said by a typing: nothing came from outside.
   const told = new Set(typings.flatMap(({ op }) => [...wordsIn(op.from), ...wordsIn(op.to)]));
   if (said === null || wordsIn(said).every((word) => told.has(word))) return cur;
   // What the page holds of the typings (taken back since or not), laid in the order: where that
   // reads otherwise than the page, the rest came from outside and is laid on as a change.
   let was = typings[0]!.op.from;
-  for (const each of typings) if (sameLetters(lay(each.op, said), said)) was = lay(each.op, was);
+  for (const each of typings) if (sameLetters(lay(each, said), said)) was = lay(each, was);
   if (sameLetters(was, said)) return cur;
   // Only where they change other words than the typings do: else the typings stand.
   const laid = layWords(was, cur, said);

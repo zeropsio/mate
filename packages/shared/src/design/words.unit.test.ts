@@ -102,6 +102,13 @@ it("DSG-WORDS-BLANKTYPED: A blank typed at the end of a line after the blank tha
   expect(laid.caret).toBe(11);
 });
 
+// witness: packages/shared/src/design/words.ts |               if (past) after.push(one); →               if (false) after.push(one);
+it("DSG-WORDS-BESIDEONITSSIDE: Where a later change has a word another changed, a word that other put in beside it stands on the side it was put: the agent typed h1 over as a11h4, Ana typed w18 after it, Fern, unseen, typed h1 over as w15, and the line reads “w15 w18”; breaks: “w18 w15”, Ana's word thrown before the word she typed it after", () => {
+  const rootOf = (word: string) => (word === "a11h4" ? "h1" : word);
+  expect(layWords(["h1"], ["w15"], ["a11h4 w18"], null, rootOf).runs).toEqual(["w15 w18"]);
+  expect(layWords(["h1"], ["w15"], ["w0 a11h4"], null, rootOf).runs).toEqual(["w0 w15"]);
+});
+
 // witness: packages/shared/src/design/words.ts |     if (isWord(keys.at(-1)) && isWord(piece[0])) keys.push(" "); →     if (false) keys.push(" ");
 it("DSG-WORDS-NOGLUE: Two words that meet side by side from two hands keep a blank between them: Ana's word typed after a blank Ben's typing took away again stands beside his word; breaks: “peacha1”, one word of two", () => {
   expect(layWords([`X pe${nb}`], [`X pe${nb}a1`], ["X peach"]).runs).toEqual(["X peach a1"]);
