@@ -2538,6 +2538,47 @@ describe("structure decided by the order", () => {
     });
   });
 
+  // witness: packages/shared/src/design/ops.ts |     if (op.op === "insert" && !standing.has(op.id)) { →     if (op.op === "insert" && !standing.has(op.id) && false) {
+  it("DSG-OPS-UNDOMADEGONE: Taking back an addition of several things, one of which somebody deleted since, takes the whole addition back and says nothing: what the deletion took is what the undo would take; breaks: Ben duplicates three boxes, Ana deletes one of the copies, Ben's undo takes the copies away and still tells him it was not taken back", () => {
+    const copies = step(
+      "mira",
+      79,
+      { op: "insert", id: "s:mira:79:0", parent: "body", after: null, html: "<div>k71</div>" },
+      {
+        op: "insert",
+        id: "s:mira:79:1",
+        parent: "body",
+        after: "s:mira:79:0",
+        html: "<div>k71</div>",
+      },
+      {
+        op: "insert",
+        id: "s:mira:79:2",
+        parent: "body",
+        after: "s:mira:79:1",
+        html: "<div>k123</div>",
+      },
+    );
+    const gone = step("juno", 84, {
+      op: "delete",
+      id: "s:mira:79:1",
+      was: "<div>k71</div>",
+      ids: ["s:mira:79:1"],
+      parent: "body",
+      after: "s:mira:79:0",
+    });
+    const steps = [copies, gone];
+    expect(undoOf(copies, { steps, ids: pageNow(FILE, start, steps).ids }, 85)).toEqual({
+      step: {
+        seat: "mira",
+        clock: 85,
+        file: FILE,
+        ops: [{ op: "undo", of: { seat: "mira", clock: 79 } }],
+      },
+      told: [],
+    });
+  });
+
   // witness: packages/shared/src/design/ops.ts | (!("id" in one.op) || typeof one.op.id !== "string" || standing.has(one.op.id)), → true,
   it("DSG-OPS-UNDOPAGEGONE: An undo takes away a new page whose only drawing by somebody else was taken away again; breaks: Ana's undo of her new page is refused because Ben drew on it and deleted his drawing", () => {
     const file = "s3.html";
