@@ -4266,6 +4266,23 @@ it("DSG-OPS-LOOSECROSS: Words beside a box's child that become its own words whe
   }
 });
 
+it("DSG-OPS-LOOSETHENTYPED: Words a write said whole puts beside a box in an element stand when a typing of that element later in the order is laid; breaks: Juno brings back a card that held a box and read “Old”; Ana, who had not heard it, types “ world” after “Hello”, and “Old” is gone on every Mate", () => {
+  const start = project(page("<div>Hello</div>", "<div>Box</div>"));
+  const card = "c:p0:0";
+  // The save brought back: the box in the card, beside the words "Old" (said by an `in:words` part).
+  const back = fileOps(FILE, start, page("<div>Old<div>Box</div></div>"), {
+    seat: "juno",
+    clock: 1,
+  });
+  expect(back.unsaid).toBeUndefined();
+  const typed = step("mira", 2, { op: "runs", id: card, from: ["Hello"], to: ["Hello world"] });
+  const now = pageNow(FILE, start, [step("juno", 1, ...back), typed]);
+  const words = now.text.replace(/<[^>]*>/gu, " ").split(/\s+/u);
+  expect(words.filter((word) => word === "Old")).toHaveLength(1);
+  expect(words.filter((word) => word === "world")).toHaveLength(1);
+  expect(now.text).toMatch(/<div>Box<\/div>/u);
+});
+
 // witness: packages/shared/src/design/ops.ts |       const one = named.has(id) ? undefined : elOf(doc, id); →       const one = named.has(id) || id !== "" ? undefined : elOf(doc, id);
 it("DSG-OPS-WORDSKEEPTHINGS: Words never take an element out of their line: Ana groups the link in a span, Ben types the line naming the span, Ana takes the group back, and the link stands; two people who each put the line's elements in another order keep all three; breaks: the link is gone for everybody, though nobody deleted it", () => {
   const start = project(page("<p>Start <b>bold</b> mid and <a>link</a> end</p>"));
