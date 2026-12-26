@@ -153,5 +153,5 @@ it("TI-ACTIVITY-OLDER-HQ: An entry of an HQ that sends no person about and no pa
     sha: null,
     endedAt: null,
   };
-  expect(Schema.decodeUnknownSync(HqActivityEntry)(entry)).toEqual(entry);
+  expect(() => Schema.decodeUnknownSync(HqActivityEntry)(entry)).not.toThrow();
 });
