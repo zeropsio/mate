@@ -1312,8 +1312,6 @@ export function createDesignSession(
   let givenId = 0;
   /** What the person did here lately, held against what others change after it. */
   const work = ownWork();
-  /** The steps of the write under way. */
-  let sending: ReadonlySet<PendingStep> = new Set();
   const frames = new Map<string, FramePort>();
   const walkers = new Set<(screen: string, walk: FrameWalk) => void>();
   /** Each text as read, the latest kept: its tree, and its bytes for an edit (`applyEdit`). */
@@ -2273,7 +2271,7 @@ export function createDesignSession(
                 ),
               }
             : step;
-        // An entry not on it stays the same object: what is on its way is known by it (`sending`).
+        // An entry not on it stays the same object: what is on its way is known by it (`batch`).
         pending = pending.map((one) =>
           one.step.file === was ? { ...one, step: renamed(one.step) } : one,
         );
@@ -2412,12 +2410,10 @@ export function createDesignSession(
               step.file === file ? [{ seat: step.seat, clock: step.clock, ops: step.ops }] : [],
             ),
           }));
-          sending = new Set(batch);
           for (const { step } of batch)
             if (!everSent.has(stampKey(step)))
               everSent.set(stampKey(step), confirmed.get(step.file));
           const answer = await latest.write(edits);
-          sending = new Set();
           if (answer.kind === "failed") {
             // Not written, whatever the reason (a lost link, a Mate updating or starting): the
             // steps stand, kept, and wait quietly; they go again soon, or as the Mate speaks next.
@@ -3805,7 +3801,7 @@ export function createDesignSession(
           last.run === joining &&
           last.step.file === only.file &&
           last.on === confirmed.get(only.file) &&
-          !sending.has(last)
+          !everSent.has(stampKey(last.step))
             ? runOn(last.step.ops, only.ops)
             : null;
         const steps: ReadonlyArray<OpStep> =

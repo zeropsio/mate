@@ -85,6 +85,13 @@ const until = (mate: DesignMate, holds: (text: string) => boolean) =>
     mate.listen(look);
     look();
   });
+/** Resolves once no write of the canvas waits for its answer. */
+const answered = (store: DesignSessionStore) =>
+  new Promise<void>((done) => {
+    const look = () => !store.getState().writing && done();
+    store.subscribe(look);
+    look();
+  });
 /** Resolves once the canvas shows what its Mate shows. */
 const alike = (store: DesignSessionStore, mate: DesignMate) =>
   new Promise<void>((done) => {
@@ -187,6 +194,59 @@ it("PPL-RELOAD: Ana puts a box in and recolours the heading while her link is lo
     after.store.subscribe(look);
     look();
   });
+});
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts | !everSent.has(stampKey(last.step)) → true
+it("PPL-LOSTREPLY: Ana types Two and her Mate takes it, its answer lost on the way; she types on to Three before the link is back, and her Mate and her canvas both end on Three, one ⌘Z taking the whole typing back; breaks: the Mate knows the step it took, so what she typed on is gone from the canvas and from the Mate", async () => {
+  const juno = designMates({ [HOME]: PAGE }, ["juno"], {
+    later: (then) => void Promise.resolve().then(then),
+    lateMs: () => 1,
+    twice: () => false,
+  }).get("juno")!;
+  const before = juno.files();
+  let lost = true;
+  let heard = () => {};
+  const failed = new Promise<void>((done) => (heard = done));
+  const source = (): DesignSource => ({
+    path: "app/design/shop",
+    state: "live",
+    // Nothing the Mate says after it took the step reaches the canvas while the link is lost.
+    files: lost ? before : juno.files(),
+    assets: new Map(),
+    mayEdit: true,
+    hands: [],
+    order: { seat: juno.seat, clock: juno.clock() },
+    unsent: accountUnsentSteps,
+    write: async (edits) => {
+      const answer = await juno.write(edits);
+      if (!lost) return answer;
+      heard();
+      return { kind: "failed", message: "Not reachable." };
+    },
+    putAsset: () => Promise.reject(new Error("no pictures here")),
+  });
+  const store = createDesignSession(source());
+  store.getState().sync(source());
+  const heading = nodeOf(store, "Hello");
+  const type = (words: string) =>
+    store.getState().changeDesign({
+      screen: { file: HOME, edits: [{ kind: "words", node: heading, runs: [words] }] },
+      typing: 1,
+    });
+  type("Two");
+  await failed;
+  await answered(store);
+  expect(juno.files().get(HOME)?.text).toContain(">Two<");
+  lost = false;
+  type("Three");
+  await answered(store);
+  expect(juno.files().get(HOME)?.text).toContain(">Three<");
+  store.getState().sync(source());
+  expect(textOf(store)).toContain(">Three<");
+  store.getState().undoChange();
+  await answered(store);
+  expect(juno.files().get(HOME)?.text).toContain(">Hello<");
+  expect(textOf(store)).toContain(">Hello<");
 });
 
 // witness: apps/web/src/components/zerops/designs/designSession.ts | if (answer.again === true) sendAgain(); → pending = [];
