@@ -76,23 +76,24 @@ export function useStageValues(projectId: string, lacks: StageLacks): StageValue
     // Nothing its readers run with changes where nothing is written.
     const plan = write.kind === "stands" ? null : vaultRestarts(view, [{ scope, write }], readers);
     setRestarts(plan !== null && plan.restart.length > 0);
+    const saved = () => held({ kind: "saved", ...(leftEmpty ? { empty: true } : {}) });
     const ended = await restartAtHq(
       plan,
       { scope, keys: [gap.key], leftEmpty },
-      async () => {
-        const outcome =
-          write.kind === "stands"
-            ? { ok: true as const }
-            : await run({ kind: "vault-write", orgId, projectId, scope, write });
-        if (outcome.ok) {
-          held({ kind: "saved", ...(leftEmpty ? { empty: true } : {}) });
-          return "written";
-        }
-        held({ kind: "failed", words: outcome.message ?? "Zerops did not take it" });
-        return outcome.unsure === true ? "unsure" : "refused";
-      },
+      write.kind === "stands"
+        ? null
+        : async () => {
+            const outcome = await run({ kind: "vault-write", orgId, projectId, scope, write });
+            if (outcome.ok) {
+              saved();
+              return "written";
+            }
+            held({ kind: "failed", words: outcome.message ?? "Zerops did not take it" });
+            return outcome.unsure === true ? "unsure" : "refused";
+          },
       () => undefined,
     );
+    if (write.kind === "stands") saved();
     setUnrestarted(ended?.failed ?? undefined);
     // Its step asks again: saving it once more is what tells HQ.
     if (ended !== null && ended.untold !== null)

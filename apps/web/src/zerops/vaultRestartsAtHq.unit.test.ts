@@ -131,6 +131,33 @@ it("CDS-VAULTRESEND: A save HQ did not take at its start is sent again under the
   });
 });
 
+// witness: apps/web/src/zerops/vaultRestartsAtHq.ts | await startEach(writeAll === null); → await startEach(false);
+// witness: apps/web/src/zerops/vaultRestartsAtHq.ts | if (writeAll !== null) → if (true)
+it("CDS-VAULTNOWRITE: A save with nothing to write is told to HQ as written with its start, and marked no more; breaks: the tab closes after the press and HQ asks again for a value a person left empty", async () => {
+  const sent: unknown[] = [];
+  const ended = await restartReadersAtHq(
+    async (intent) => {
+      sent.push(
+        intent.kind === "start-vault-restarts"
+          ? [intent.kind, intent.start.written, intent.start.leftEmpty]
+          : [intent.kind],
+      );
+      return { ok: true };
+    },
+    {
+      restartsListed: async () => new Set<string>(),
+      untilServiceRestarts: async () => ({ restarted: [], failed: null, running: false }),
+    },
+    { orgId: "o", projectId: "p" },
+    null,
+    { scope: shared, keys: ["OPTIONAL_X"], leftEmpty: true },
+    null,
+    () => {},
+  );
+  expect(sent).toEqual([["start-vault-restarts", true, true]]);
+  expect(ended).toEqual({ restarted: [], failed: null, untold: null });
+});
+
 // witness: apps/web/src/zerops/vaultRestartsAtHq.ts | ...(save.leftEmpty === true ? { leftEmpty: true } : {}), →
 it("CDS-VAULT-LEFTEMPTY: A value left empty is told to HQ as left so with the start of its write, and a value given is not; breaks: the next release asks for the value again", async () => {
   const startOf = async (leftEmpty: boolean) => {

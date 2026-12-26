@@ -17,7 +17,7 @@ import { CommandId, type ConversationId, type Principal, type RequestId } from "
 import type { HqRun } from "@t3tools/shared/hqChanges";
 import * as Effect from "effect/Effect";
 
-import type { AskedValue } from "./ZeropsCli.ts";
+import type { AskedValue, ValueHeld } from "./ZeropsCli.ts";
 
 interface OpenValueAsk extends AskedValue {
   readonly conversationId: ConversationId;
@@ -28,12 +28,16 @@ interface OpenValueAsk extends AskedValue {
 export interface AskedValuesDeps {
   /** The open asks for a value, of one conversation or of every one. */
   readonly asks: (only?: ConversationId) => Effect.Effect<ReadonlyArray<OpenValueAsk>>;
-  /** Whether the value is there; `null` where zcp did not say. */
-  readonly held: (value: AskedValue) => Effect.Effect<boolean | null>;
+  /** Whether the value is there, or a person left it empty; `null` where zcp did not say. */
+  readonly held: (value: AskedValue) => Effect.Effect<ValueHeld | null>;
   /** Delivers one command to a conversation; a failure is one the engine could not record now. */
   readonly deliver: (
     conversationId: ConversationId,
-    command: { readonly _tag: "ValueHeldTold"; readonly requestId: RequestId },
+    command: {
+      readonly _tag: "ValueHeldTold";
+      readonly requestId: RequestId;
+      readonly empty?: true;
+    },
     commandId: CommandId,
     principal: Principal,
   ) => Effect.Effect<unknown, { readonly message: string }>;
@@ -45,11 +49,16 @@ export const makeAskedValues =
   (only?: ConversationId): Effect.Effect<void> =>
     Effect.gen(function* () {
       for (const { conversationId, requestId, ...value } of yield* deps.asks(only)) {
-        if ((yield* deps.held(value)) !== true) continue;
+        const held = yield* deps.held(value);
+        if (held !== true && held !== "leftEmpty") continue;
         yield* deps
           .deliver(
             conversationId,
-            { _tag: "ValueHeldTold", requestId },
+            {
+              _tag: "ValueHeldTold",
+              requestId,
+              ...(held === "leftEmpty" ? { empty: true as const } : {}),
+            },
             CommandId.make(`value-held:${requestId}`),
             { kind: "engine" },
           )

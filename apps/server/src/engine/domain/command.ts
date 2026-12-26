@@ -536,10 +536,14 @@ export type Command =
     }
   /**
    * The Zerops side's: zcp reads that the value the vault or secret ask `requestId` asks for is
-   * there, set by whomever. The open ask is answered with it; one answered already, or none, is
-   * left as it is.
+   * there, set by whomever, or (`empty`) that a person said it stays empty. The open ask is
+   * answered with it; one answered already, or none, is left as it is.
    */
-  | { readonly _tag: "ValueHeldTold"; readonly requestId: RequestId }
+  | {
+      readonly _tag: "ValueHeldTold";
+      readonly requestId: RequestId;
+      readonly empty?: true;
+    }
   /**
    * Records a settled change notice: in place where the notice opened a run that ended, else as an
    * item of its own without a run.

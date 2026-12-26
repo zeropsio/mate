@@ -901,6 +901,7 @@ export function useReleaseSheetData({
     if (vaultWrite.kind === "stands" && vaultWrite.given) return held({ kind: "saved" });
     const write = async (): Promise<VaultSaved> => {
       if (vaultWrite.kind === "stands") return "written";
+      plan.vaultChanged();
       const ended = await run({ kind: "vault-write", ...project, scope, write: vaultWrite });
       if (ended.ok) return "written";
       held({ kind: "failed", words: ended.message ?? "Zerops did not take it" });
@@ -920,11 +921,13 @@ export function useReleaseSheetData({
         project,
         null,
         { scope, keys: [gap.key], leftEmpty: true },
-        async () => (ended.write = await write()),
+        vaultWrite.kind === "stands" ? null : async () => (ended.write = await write()),
         () => undefined,
       );
+      plan.vaultChanged();
       if (told?.untold != null) held({ kind: "failed", words: untoldWords(told.untold) });
-      else if (ended.write === "written") held({ kind: "saved", empty: true });
+      else if (vaultWrite.kind === "stands" || ended.write === "written")
+        held({ kind: "saved", empty: true });
     } catch (cause) {
       held({
         kind: "failed",

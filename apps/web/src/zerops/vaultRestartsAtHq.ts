@@ -178,7 +178,8 @@ export async function restartAskAtHq(
  * it all. HQ takes the saved keys off what production misses, so a save that restarts nothing, and
  * the keys past what one start names, are started too, and nothing is waited for. HQ takes a start
  * while another save's restarts run. One that failed is sent again once the values are written, and
- * where that fails too, the answer says why.
+ * where that fails too, the answer says why. Nothing to write (`writeAll` null) starts them as
+ * written, so nothing is left to this tab.
  */
 export async function restartReadersAtHq(
   run: VaultRestartsRun,
@@ -186,12 +187,12 @@ export async function restartReadersAtHq(
   project: Project | undefined,
   plan: VaultRestarts | null,
   save: VaultSave,
-  writeAll: () => Promise<VaultSaved>,
+  writeAll: (() => Promise<VaultSaved>) | null,
   onPart: (restarted: ReadonlyArray<Service>) => void,
 ): Promise<VaultRestartsEnded | null> {
   const restart = plan?.restart ?? [];
   if (project === undefined) {
-    if ((await writeAll()) !== "written") return null;
+    if (writeAll !== null && (await writeAll()) !== "written") return null;
     const reason = "this environment's project is not known yet";
     return restart.length === 0
       ? { restarted: [], failed: null, untold: reason }
@@ -237,8 +238,8 @@ export async function restartReadersAtHq(
       else reasons.set(part.id, answer.message ?? "the restarts didn't start");
     }
   };
-  await startEach(false);
-  const saved = await writeAll();
+  await startEach(writeAll === null);
+  const saved = writeAll === null ? "written" : await writeAll();
   if (saved === "refused") {
     for (const { id } of parts) if (started.has(id)) mark("mark-restarts-unwritten", id);
     return null;
@@ -247,7 +248,8 @@ export async function restartReadersAtHq(
     // The same id, so a start HQ took with its answer lost is not made twice, and is marked below.
     await startEach(true);
     // Without the mark HQ reads Zerops for the write itself: the restarts follow where it stands.
-    for (const { id } of parts) if (started.has(id)) mark("mark-restarts-written", id);
+    if (writeAll !== null)
+      for (const { id } of parts) if (started.has(id)) mark("mark-restarts-written", id);
   }
   const restarted: Array<Service> = [];
   let failed: VaultRestartsEnded["failed"] = null;
@@ -289,7 +291,7 @@ export function useRestartReadersAtHq(run: VaultRestartsRun, project: Project | 
     (
       plan: VaultRestarts | null,
       save: VaultSave,
-      writeAll: () => Promise<VaultSaved>,
+      writeAll: (() => Promise<VaultSaved>) | null,
       onPart: (restarted: ReadonlyArray<Service>) => void,
     ) => restartReadersAtHq(run, operations, project, plan, save, writeAll, onPart),
     [operations, project, run],

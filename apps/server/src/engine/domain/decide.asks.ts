@@ -325,7 +325,7 @@ const restartWords = ({ restarted, notRestarted, stopped }: SavedRestarts): stri
 
 /** After "Secret request for KEY: ": the person decided the code runs without a value there. */
 const leftEmptyWords = (place: string): string =>
-  `left empty in ${place} on purpose. The variable stands there with no value, which what runs reads from its next restart or deploy: make the code work without one, and do not ask for it again`;
+  `left empty in ${place} on purpose: the person gives no value there. Make the code work without one, and do not ask for it again`;
 
 /** Whether an answer declines for good, the value written empty (`{ outcome: "declined", empty: true }`). */
 const leavesEmpty = (answer: unknown): boolean =>
@@ -739,18 +739,28 @@ export const answerVault = (
 
 /**
  * zcp reads that an asked value is there, whoever set it: the open ask is answered with it, so no
- * person is asked for what is there, and the agent goes on. An ask answered already, or none, is
- * left as it is, so hearing it again answers nothing twice.
+ * person is asked for what is there, and the agent goes on. One a person left empty elsewhere (on
+ * a release or a Stage) is answered as left empty on its card is. An ask answered already, or
+ * none, is left as it is, so hearing it again answers nothing twice.
  */
-export const valueHeldTold = (b: StepBuilder, id: RequestId): void => {
-  const request = b.state.requests[id];
+export const valueHeldTold = (
+  b: StepBuilder,
+  { requestId, empty }: Extract<Command, { _tag: "ValueHeldTold" }>,
+): void => {
+  const request = b.state.requests[requestId];
   const ask = request?.secret ?? request?.vault;
   if (request === undefined || ask === undefined) return;
   const place = request.secret === undefined ? vaultPlace(ask) : secretPlace(request.secret);
   answerOnCard(b, request, {
-    declined: false,
-    summary: `Already in ${place}`,
-    tell: { wake: VAULT_ANSWER_WAKE, text: valueHeldWords(ask, place) },
+    declined: empty === true,
+    summary: empty === true ? `${LEFT_EMPTY}${place}` : `Already in ${place}`,
+    tell: {
+      wake: VAULT_ANSWER_WAKE,
+      text:
+        empty === true
+          ? `Secret request for ${ask.key}: ${leftEmptyWords(place)}.`
+          : valueHeldWords(ask, place),
+    },
   });
 };
 

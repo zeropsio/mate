@@ -198,9 +198,10 @@ it("MN-LEFT-EMPTY-WRITE: Leaving a value empty from its card adds the key where 
   ]).toEqual(["add", null]);
 });
 
-// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | !(vault.kind === "open" && holdsValue(vault.held)) → true
-it("MN-LEFT-EMPTY: A value the app's code or a place reads may be left empty from its card, one for the Mate's own use may not, nor one asked anew over a value that stands; left so, the card says who settled it, not that it was put off; breaks: a person whose app works without an optional value can only put the ask off, and it comes back, or the press erases a secret nobody can read back", () => {
-  const offered = (asked: VaultAsk, matesOwn: boolean, holds?: object) =>
+// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | !(vault.kind === "open" && vault.stands) → true
+// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | stands: holdsValue(read) → stands: holdsValue(own)
+it("MN-LEFT-EMPTY: A value the app's code or a place reads may be left empty from its card, one for the Mate's own use may not, nor one asked anew over a value that stands, its own or Shared's; left so, the card says who settled it, not that it was put off; breaks: a person whose app works without an optional value can only put the ask off, and it comes back, or the press erases a secret nobody can read back", () => {
+  const offered = (asked: VaultAsk, matesOwn: boolean, holds?: object, inShared?: object) =>
     vaultAskView({
       ...source(asked, null, matesOwn),
       vault: vaultAskState(
@@ -210,6 +211,13 @@ it("MN-LEFT-EMPTY: A value the app's code or a place reads may be left empty fro
             {
               ...APP_SCOPE,
               values: holds === undefined ? [] : [{ ...APP_SCOPE.values[0], ...holds }],
+            },
+            {
+              ...APP_SCOPE,
+              id: "shared",
+              kind: "shared",
+              hostname: null,
+              values: inShared === undefined ? [] : [{ ...APP_SCOPE.values[0], ...inShared }],
             },
           ],
         } as unknown as VaultView,
@@ -225,7 +233,9 @@ it("MN-LEFT-EMPTY: A value the app's code or a place reads may be left empty fro
     offered(ask(), false, { sensitive: false, value: "" }),
     offered(ask(), false, { sensitive: false, value: "old" }),
     offered(ask(), false, { sensitive: true, value: null }),
-  ]).toEqual([true, false, false]);
+    offered(ask(), false, undefined, { sensitive: true, value: null }),
+    offered(ask(), false, undefined, { sensitive: false, value: "" }),
+  ]).toEqual([true, false, false, false, true]);
   const said = (asked: VaultAsk, empty: boolean) => {
     const { state } = vaultAskView({
       ...source(asked, null, false),

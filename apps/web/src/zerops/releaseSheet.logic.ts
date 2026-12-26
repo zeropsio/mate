@@ -537,7 +537,8 @@ export function valueStepsOf(
  * The one write that fills a gap: over the empty variable its vault holds under that key, else an
  * add. HQ names a key held empty as lacking, and Zerops refuses to add a key twice. One left empty
  * is only ever added: over a row that is there (`stands`) nothing is written, for this read of it
- * may be older than the value somebody gave it.
+ * may be older than the value somebody gave it, nor into an app's own vault where Shared holds a
+ * value, which an empty one of the app's own would hide from it.
  */
 export function valueWriteOf(
   view: VaultView,
@@ -547,10 +548,16 @@ export function valueWriteOf(
 ):
   | Extract<VaultWrite, { kind: "add" | "update" }>
   | { readonly kind: "stands"; readonly given: boolean } {
-  const held = view.scopes
-    .find(({ id }) => id === gap.scope)
-    ?.values.find(({ key }) => key.toUpperCase() === gap.key.toUpperCase());
+  const rowIn = (scope: string) =>
+    view.scopes
+      .find(({ id }) => id === scope)
+      ?.values.find(({ key }) => key.toUpperCase() === gap.key.toUpperCase());
+  const held = rowIn(gap.scope);
   if (value === "" && held !== undefined) return { kind: "stands", given: holdsValue(held) };
+  // Read by the app itself, not only by another through its name.
+  const readsShared = gap.holder !== null && gap.readers.includes(gap.holder);
+  if (value === "" && readsShared && holdsValue(rowIn("shared") ?? null))
+    return { kind: "stands", given: true };
   return held === undefined
     ? { kind: "add", key: gap.key, value, sensitive }
     : { kind: "update", id: held.id, key: held.key, value, sensitive: held.sensitive || sensitive };

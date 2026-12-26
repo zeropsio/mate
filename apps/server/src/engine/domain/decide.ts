@@ -209,7 +209,7 @@ const handle = (b: StepBuilder, command: Command): void => {
     case "VaultRestartedTold":
       return vaultRestartedTold(b, command);
     case "ValueHeldTold":
-      return valueHeldTold(b, command.requestId);
+      return valueHeldTold(b, command);
     case "ForgetMateAnswer":
       if (
         b.state.awaits.some((awaited) => awaited.id === command.messageId) ||

@@ -914,7 +914,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsCli.ts | ...(value.replace === true ? ["--replace"] : []), → ...[],
 it.effect(
-  "ZC-ASKHELD: Whether an asked value is there is `ask held` with its key, its service, its stage's project and whether it replaces one, stdin closed; only zcp's own held answer says so, and an error, a usage of an older zcp, a timeout or a missing zcp says nothing; breaks: a card closes on a value nobody read",
+  "ZC-ASKHELD: Whether an asked value is there is `ask held` with its key, its service, its stage's project and whether it replaces one, stdin closed; only zcp's own held answer says so, or that a person left it empty, and an error, a usage of an older zcp, a timeout or a missing zcp says nothing; breaks: a card closes on a value nobody read",
   () =>
     Effect.gen(function* () {
       const held = zcpAnswering({ stdout: '{"held":true}' }, "9.676.0");
@@ -926,8 +926,9 @@ it.effect(
       });
       yield* cli.askHeld({ key: "K", replace: true });
       expect(held.calls.at(-1)?.args).toEqual(["ask", "held", "--key", "K", "--replace", "--json"]);
-      const cases: ReadonlyArray<readonly [ZcpAnswer, boolean | null]> = [
+      const cases: ReadonlyArray<readonly [ZcpAnswer, boolean | "leftEmpty" | null]> = [
         [{ stdout: '{"held":false}' }, false],
+        [{ stdout: '{"held":true,"leftEmpty":true}' }, "leftEmpty"],
         [{ stdout: '{"error":"HQ did not answer","code":"unread"}', code: 1 }, null],
         [{ stdout: "usage: zcp", code: 2 }, null],
         [missingZcp(), null],

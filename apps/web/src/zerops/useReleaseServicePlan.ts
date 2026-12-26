@@ -6,7 +6,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import type { ProductionShape } from "@t3tools/shared/hqRelease";
 import { Atom } from "effect/reactivity";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   useAccountDataOptional,
   useAccountOrgId,
@@ -122,6 +122,12 @@ export function useReleaseServicePlan(
     });
     return () => stop.abort();
   }, [account, round]);
+  // Read again once the sheet closes, not under it: a review on its way takes the steps away.
+  const closing = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    const reread = closing;
+    return () => reread.current?.();
+  }, []);
   const shown = step.shown;
   return {
     required,
@@ -146,6 +152,15 @@ export function useReleaseServicePlan(
     request: shown.kind === "ready" ? shown.request : undefined,
     /** The review's wait (`useReleasePlanWait`): another request or another round waits anew. */
     waitKey: `${owner ?? ""}#${String(rounds)}`,
+    /** Production's vault was changed from the sheet: the review held of it names what it lacked. */
+    vaultChanged: () => {
+      if (account === null || owner === null) return;
+      closing.current = () =>
+        void account.readAfresh(
+          { family: "hqReleaseReview", ownerId: owner },
+          { within: RELEASE_PLAN_WAIT_MS },
+        );
+    },
     again: () => {
       setRounds((before) => before + 1);
       setRound({ kind: "rereading", of: owner, pressed: true });

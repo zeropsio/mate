@@ -374,12 +374,14 @@ export function VaultAskHome({
       const ended = await tellHq(
         null,
         { scope, keys: [ask.key], leftEmpty },
-        async () => {
-          const notSaved = vaultWrite === null ? null : await writeIt(scope, vaultWrite);
-          refused = notSaved?.words ?? null;
-          if (notSaved === null) return "written";
-          return notSaved.unsure ? "unsure" : "refused";
-        },
+        vaultWrite === null
+          ? null
+          : async () => {
+              const notSaved = await writeIt(scope, vaultWrite);
+              refused = notSaved?.words ?? null;
+              if (notSaved === null) return "written";
+              return notSaved.unsure ? "unsure" : "refused";
+            },
         () => undefined,
       );
       const untold = ended?.untold ?? null;

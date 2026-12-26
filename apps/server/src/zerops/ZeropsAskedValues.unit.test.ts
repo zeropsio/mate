@@ -12,16 +12,19 @@ const open = [
   { conversationId: a, requestId: RequestId.make("a/2"), key: "MISSING" },
   { conversationId: b, requestId: RequestId.make("b/1"), key: "UNSAID" },
   { conversationId: b, requestId: RequestId.make("b/2"), key: "THERE", service: "api" },
+  { conversationId: b, requestId: RequestId.make("b/3"), key: "EMPTY" },
 ];
-const answers: Readonly<Record<string, boolean | null>> = {
+const answers: Readonly<Record<string, boolean | "leftEmpty" | null>> = {
+  EMPTY: "leftEmpty",
   THERE: true,
   MISSING: false,
   UNSAID: null,
 };
 
-// witness: apps/server/src/zerops/ZeropsAskedValues.ts | if ((yield* deps.held(value)) !== true) continue; → if ((yield* deps.held(value)) === false) continue;
+// witness: apps/server/src/zerops/ZeropsAskedValues.ts | if (held !== true && held !== "leftEmpty") continue; → if (held === false) continue;
+// witness: apps/server/src/zerops/ZeropsAskedValues.ts | ...(held === "leftEmpty" ? { empty: true as const } : {}), →
 it.effect(
-  "RH-ASKEDVALUES: every open ask whose value zcp says is there is told so, once per ask, under one id of the ask; one that is missing, and one zcp did not answer for, is left as it is; one conversation it could not tell holds up none; a conversation a person opened checks its own asks alone; breaks: a card waits on a value that is there, or an older zcp's silence closes one that is missing",
+  "RH-ASKEDVALUES: every open ask whose value zcp says is there, or left empty by a person, is told so, once per ask, under one id of the ask; one that is missing, and one zcp did not answer for, is left as it is; one conversation it could not tell holds up none; a conversation a person opened checks its own asks alone; breaks: a card waits on a value that is there, or an older zcp's silence closes one that is missing",
   () =>
     Effect.gen(function* () {
       const told: Array<string> = [];
@@ -37,15 +40,27 @@ it.effect(
         deliver: (conversationId, command, commandId) =>
           conversationId === a
             ? Effect.fail({ message: "unrecorded" })
-            : Effect.sync(() => void told.push(`${commandId} ${command._tag}`)),
+            : Effect.sync(
+                () =>
+                  void told.push(
+                    `${commandId} ${command._tag}${command.empty === true ? " empty" : ""}`,
+                  ),
+              ),
       };
       const check = makeAskedValues(deps);
       yield* check();
-      assert.deepStrictEqual(told, ["value-held:b/2 ValueHeldTold"]);
+      assert.deepStrictEqual(told, [
+        "value-held:b/2 ValueHeldTold",
+        "value-held:b/3 ValueHeldTold empty",
+      ]);
       assert.deepStrictEqual(asked[0], { key: "THERE", environment: "p-stage" });
       asked.length = 0;
       yield* check(b);
-      assert.deepStrictEqual(asked, [{ key: "UNSAID" }, { key: "THERE", service: "api" }]);
+      assert.deepStrictEqual(asked, [
+        { key: "UNSAID" },
+        { key: "THERE", service: "api" },
+        { key: "EMPTY" },
+      ]);
     }),
 );
 

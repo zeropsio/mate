@@ -249,7 +249,7 @@ it("ED-VALUEANEW: a value asked anew takes the place of its earlier card, anothe
   });
 });
 
-// witness: apps/server/src/engine/domain/decide.asks.ts | summary: `Already in ${place}`, → summary: `Saved to ${place}`,
+// witness: apps/server/src/engine/domain/decide.asks.ts | : `Already in ${place}`, → : `Saved to ${place}`,
 it("ED-VALUEHELD: zcp's word that an asked value is there answers its open ask, in the Mate's project or a stage, naming where it is, and wakes the agent for the person who asked; told again, or after a person answered, it changes nothing, and a late answer is refused; breaks: a person is asked for a value that is there, or their answer writes over it", () => {
   const held: Command = { _tag: "ValueHeldTold", requestId: requestId(r(1), 1) };
   for (const [ask, place] of [
@@ -275,6 +275,22 @@ it("ED-VALUEHELD: zcp's word that an asked value is there answers its open ask, 
   }
   const answered = play([...afterTurn, answer({ outcome: "saved" }), held]);
   expect(of(answered.log, "RequestAnswered")).toHaveLength(1);
+});
+
+// witness: apps/server/src/engine/domain/decide.asks.ts | declined: empty === true, → declined: false,
+it("ED-VALUEEMPTYTOLD: zcp's word that a person left an asked value empty on a release or a Stage closes its ask as left empty on its card would, and the agent hears that no value comes, not that one is set; breaks: the agent builds on a key it was told is there", () => {
+  const { log } = play([
+    ...running,
+    asked(stageSecret),
+    turnEnded(1),
+    { _tag: "ValueHeldTold", requestId: requestId(r(1), 1), empty: true },
+  ]);
+  const place = "Stage · api/STRIPE_SECRET_KEY";
+  expect(of(log, "RequestAnswered").map(({ summary }) => summary)).toEqual([
+    `Left empty in ${place}`,
+  ]);
+  expect(of(log, "RequestClosed").map(({ state }) => state)).toEqual(["declined"]);
+  expect(told(log)[0]?.text).toContain(`left empty in ${place} on purpose`);
 });
 
 // witness: apps/server/src/engine/domain/decide.asks.ts | if (ask === undefined || replace === undefined) return []; → if (ask === undefined) return [];

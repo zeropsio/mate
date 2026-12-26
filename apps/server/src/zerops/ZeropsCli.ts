@@ -204,7 +204,9 @@ const decodeOriginAnsweredAnswer = Schema.decodeUnknownOption(
 );
 
 const decodeAskHeldAnswer = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Struct({ held: Schema.Boolean })),
+  Schema.fromJsonString(
+    Schema.Struct({ held: Schema.Boolean, leftEmpty: Schema.optionalKey(Schema.Boolean) }),
+  ),
 );
 
 const decodeAskDeclinedAnswer = Schema.decodeUnknownOption(
@@ -215,6 +217,9 @@ const decodeAskDeclinedAnswer = Schema.decodeUnknownOption(
     ]),
   ),
 );
+
+/** Whether an asked value is there; `leftEmpty`, a person said it stays empty in that place. */
+export type ValueHeld = boolean | "leftEmpty";
 
 /** A value a card asks a person for: its key and where it goes, the Mate's own project for none named. */
 export interface AskedValue {
@@ -406,7 +411,7 @@ export class ZeropsCli extends Context.Service<
      * Whether the value a card asks for is there now; `null` where zcp did not say, an older zcp
      * included: never taken for a value that is missing or there.
      */
-    readonly askHeld: (value: AskedValue) => Effect.Effect<boolean | null>;
+    readonly askHeld: (value: AskedValue) => Effect.Effect<ValueHeld | null>;
     /** Tells zcp the person declined a value of the Mate's own project on the card opened at `at` (ms). */
     readonly askDeclined: (input: {
       readonly key: string;
@@ -981,7 +986,10 @@ export const make = (options: ZeropsCliOptions) =>
         (result) => {
           if (result._tag === "Failure" || result.success.code !== 0) return null;
           const answer = lastAnswer(result.success.stdout, decodeAskHeldAnswer);
-          return Option.isNone(answer) ? null : answer.value.held;
+          if (Option.isNone(answer)) return null;
+          return answer.value.held && answer.value.leftEmpty === true
+            ? "leftEmpty"
+            : answer.value.held;
         },
       );
 
