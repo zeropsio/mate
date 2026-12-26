@@ -906,7 +906,7 @@ it.effect(
   () => exercisePress("rebuild"),
 );
 
-// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ? { requestId, expectedVersion: intent.expectedVersion } → ? { requestId, expectedVersion: intent.expectedVersion + 1 }
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ? { expectedVersion: intent.expectedVersion } → ? { expectedVersion: intent.expectedVersion + 1 }
 it.effect(
   "OP78: Merge sends the version the person reviewed, or the reviewed head for a recipe; breaks: another version or recipe head lands",
   () => Effect.andThen(exercisePress("merge"), exercisePress("mergeRecipe")),
@@ -926,7 +926,7 @@ it.effect(
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | askedAt: intent.askedAt → askedAt: requestId
 it.effect(
-  "OP193: Not now answers the ask on screen by when it was made; breaks: it answers a newer ask the person never saw",
+  "OP-MERGE-NOTNOW: Not now answers the ask on screen by when it was made; breaks: it answers a newer ask the person never saw",
   () => exercisePress("notNowToAsk"),
 );
 

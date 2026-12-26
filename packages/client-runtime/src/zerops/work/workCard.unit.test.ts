@@ -1845,7 +1845,7 @@ it("WSA-NEWERFINISH: An accepted change whose Mate pushed a newer version it nev
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | some(({ kind }) => kind === "person") → some(({ kind }) => kind !== "person")
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | .steps.some(holdsCardPresses) → .steps.some((step) => !holdsCardPresses(step))
 it("WSA-ONEWAYBACK: Where HQ offers its reader Send back, a change's sheet stands one way back: on a ready Draft, Ask its Mate to change it on the reader's step and no Send back under it; on an accepted change that clashes with main and somebody else merges, which draws no step of the reader's, Send back under it; a reader who cannot ask its Mate keeps Send back alone; while its Mate repairs the clash neither stands; breaks: the sheet offers that ask and Send back side by side, leaves its reader with no way back, or takes the Accept back under the Mate's repair", () => {
   const standingReader = { mateName: "Lark", userId: "dana", person: () => "Dana" };
   const seen = (answer: Parameters<typeof navigationStandingLiteral>[2], asks: boolean) => {

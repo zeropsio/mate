@@ -848,7 +848,7 @@ it("WSA76: HQ try-again shows the stopped rule while a full detail is still arri
   check({ ...change, state: "making", ask: ask("try-again") }, { cell: "D7", waits: true });
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeReviewOffers.ts | .filter((action) => action.press !== "review") → .filter((action) => action.press !== "review" && action.press !== "rebuild")
+// witness: packages/client-runtime/src/zerops/work/changeReviewOffers.ts | !MERGE_ASK_PRESSES.has(action.press), → !MERGE_ASK_PRESSES.has(action.press) && action.press !== "rebuild",
 it("WSA77: HQ rebuild keeps the admitted rebuild write pinned to its accepted version", () => {
   const detail = { ...accepted, ...standingLiterals.rebuildFailedAuthor };
   expect(
