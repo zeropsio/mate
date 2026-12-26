@@ -24,7 +24,9 @@ import {
   madeOn,
   type Op,
   type OpStep,
+  needsOf,
   parentsIn,
+  stampOf,
   standingOf,
   stepKey,
   undoOf,
@@ -90,7 +92,70 @@ export const versionWithOwn = (
 export interface PageNow {
   readonly page: boolean;
   readonly has: (id: Id) => boolean;
+  /** Its text with its ids, where known: what of the version read was changed since. */
+  readonly text?: IdText | null;
 }
+
+/**
+ * The write said on `on` keeping, of several things alike there whole, those changed since it was
+ * read (`now`): where it takes one away and leaves an alike one nobody changed, it is that one that
+ * goes. Alike whole, either is what the write says; only the changed one would lose somebody's work.
+ */
+const keptChanged = (
+  file: string,
+  { on, ops }: { readonly on: IdText; readonly ops: ReadonlyArray<Op> },
+  now: IdText,
+  after: string | null,
+  stamp: Stamp,
+): { readonly on: IdText; readonly ops: ReadonlyArray<Op> } => {
+  const elements = (page: IdText) => {
+    const tree = readScreen(page.text);
+    return [...tree.nodes.values()]
+      .filter((node) => node.id !== tree.body)
+      .toSorted((a, b) => a.range[0] - b.range[0])
+      .map((node, at) => ({
+        id: page.ids.get(at)!,
+        whole: page.text.slice(node.range[0], node.range[1]),
+        end: node.range[1],
+      }));
+  };
+  const read = elements(on);
+  const there = new Map(elements(now).map((one) => [one.id, one.whole]));
+  const gone = new Set(ops.flatMap((op) => (op.op === "delete" ? [op.id, ...op.ids] : [])));
+  const changed = (at: number) =>
+    there.has(read[at]!.id) && there.get(read[at]!.id) !== read[at]!.whole;
+  /** An element and all it holds, by their places in `read`. */
+  const inside = (at: number) => {
+    const places = [at];
+    while (read[places.at(-1)! + 1] !== undefined && read[places.at(-1)! + 1]!.end <= read[at]!.end)
+      places.push(places.at(-1)! + 1);
+    return places;
+  };
+  const ids = new Map(on.ids);
+  const swapped = new Set<number>();
+  for (const [at, one] of read.entries()) {
+    if (!gone.has(one.id) || !changed(at) || swapped.has(at)) continue;
+    const twin = read.findIndex(
+      (other, place) =>
+        place !== at &&
+        !swapped.has(place) &&
+        other.whole === one.whole &&
+        !gone.has(other.id) &&
+        there.has(other.id) &&
+        !changed(place),
+    );
+    if (twin < 0) continue;
+    const [mine, its] = [inside(at), inside(twin)];
+    for (const [n, place] of mine.entries()) {
+      ids.set(place, read[its[n]!]!.id);
+      ids.set(its[n]!, read[place]!.id);
+      swapped.add(place).add(its[n]!);
+    }
+  }
+  if (swapped.size === 0) return { on, ops };
+  const kept = { text: on.text, ids };
+  return { on: kept, ops: fileOps(file, kept, after, stamp) };
+};
 
 /**
  * Of the texts a write may have been made on (oldest first), the one that explains it with the
@@ -173,7 +238,11 @@ export function fewestChanges(
     );
     if (!unseen && better(base, safe)) safe = base;
   }
-  return safe ?? best ?? { on: null, ops: fileOps(file, null, after, stamp) };
+  const chosen = safe ?? best;
+  if (chosen === null) return { on: null, ops: fileOps(file, null, after, stamp) };
+  return chosen.on === null || now?.text == null
+    ? chosen
+    : keptChanged(file, { on: chosen.on, ops: chosen.ops }, now.text, after, stamp);
 }
 
 /** A save as one commit holds it. */
@@ -580,7 +649,14 @@ export const lossKey = (
 ): string => `${stepFileKey(step)}\n${String(place)}${both ? "\nboth" : ""}`;
 
 /**
- * A loss of a thing as it is told once to a person: the thing, her, the step that changed or
+ * A person at the Mate a step of hers was made at (its seat's Mate part): what she is told is
+ * told there, so her work at two Mates is two losses, one at each.
+ */
+const seatOf = (person: string, step: { readonly seat: string }) =>
+  `${person}\n${step.seat.split(".")[0]!}`;
+
+/**
+ * A loss of a thing as it is told once to a person at one Mate (`seatOf`): the thing, her, the step that changed or
  * deleted it, and how. However many of her ops on it went, and by whichever path it is found.
  */
 export const thingLossKey = (
@@ -594,13 +670,27 @@ export const thingLossKey = (
 /**
  * Of this Mate's own ops that found no place, those not told yet, each then told: one loss each,
  * and one a thing, a person and the step that took it away, also when two of her ops on it went
- * or `changedAfter` told it already.
+ * or `changedAfter` told it already. One that found no place because it needs what a step not
+ * heard here made (`heard`, by stamp: a Mate started anew hears the others' unsaved steps again
+ * a moment later) is no loss yet: it is told once that step is heard and it still finds none.
  */
-export const untoldLost = (lost: ReadonlyArray<LostHere>, told: Set<string>): Array<LostHere> =>
+export const untoldLost = (
+  lost: ReadonlyArray<LostHere>,
+  told: Set<string>,
+  heard: (stamp: { readonly seat: string; readonly clock: number }) => boolean,
+): Array<LostHere> =>
   lost.filter(({ mine, op, by }) => {
+    if (
+      by === undefined &&
+      needsOf(op).some((id) => {
+        const made = stampOf(id);
+        return Number.isFinite(made.clock) && !heard(made);
+      })
+    )
+      return false;
     const keys = [lossKey(mine.step, mine.step.ops.indexOf(op), false)];
     if (by !== undefined && mine.by?.kind === "person" && "id" in op)
-      keys.push(thingLossKey(mine.step.file, op.id, mine.by.id, by, "gone"));
+      keys.push(thingLossKey(mine.step.file, op.id, seatOf(mine.by.id, mine.step), by, "gone"));
     if (keys.some((key) => told.has(key))) return false;
     for (const key of keys) told.add(key);
     return true;
@@ -691,7 +781,8 @@ const play = (thing: Thing, one: Heard, hearing: Hearing) => {
     // Told of this thing; of what one deletion took, of each of hers outermost (`changedAfter`).
     const told = thing.id;
     const own = "id" in was.op && was.op.id === told;
-    thing.notes.set(hers.id, {
+    const seat = seatOf(hers.id, was.mine.step);
+    thing.notes.set(seat, {
       lost: {
         mine: was.mine,
         op: was.op,
@@ -701,7 +792,7 @@ const play = (thing: Thing, one: Heard, hearing: Hearing) => {
       },
       once: [
         `${lossKey(was.mine.step, was.place, after === "both")}${own ? "" : `\n${told}`}`,
-        thingLossKey(was.mine.step.file, thing.id, hers.id, doer.mine.step, after),
+        thingLossKey(was.mine.step.file, thing.id, seat, doer.mine.step, after),
       ],
       doer,
     });
@@ -1273,6 +1364,32 @@ export const stepFileKey = (step: {
 }): string => `${step.seat}\n${String(step.clock)}\n${step.file}`;
 
 /**
+ * A save's book (`Design-Ops`): by seat and file, the latest counter of the steps it holds. It
+ * claims no step it does not carry: under a seat's first step this Mate keeps that the save does
+ * not carry, in any file (a step that moved to a page named apart may have been heard under the
+ * name it was made on). What it carries above that is held by its stamp, as every carried step.
+ */
+export function bookOf(
+  ready: ReadonlyArray<{ readonly step: OpStep }>,
+  mine: ReadonlyArray<{ readonly step: OpStep }>,
+): Record<string, Record<string, number>> {
+  const carried = new Set(ready.map(({ step }) => stepFileKey(step)));
+  const left = new Map<string, number>();
+  for (const { step } of mine)
+    if (!carried.has(stepFileKey(step)))
+      left.set(step.seat, Math.min(left.get(step.seat) ?? Infinity, step.clock));
+  const holds: Record<string, Record<string, number>> = {};
+  for (const { step } of ready) {
+    if (step.clock >= (left.get(step.seat) ?? Infinity)) continue;
+    holds[step.seat] = {
+      ...holds[step.seat],
+      [step.file]: Math.max(holds[step.seat]?.[step.file] ?? -Infinity, step.clock),
+    };
+  }
+  return holds;
+}
+
+/**
  * The design at this Mate (SAVES-OPS.md §3): `save`, the project with this Mate's own steps that
  * may go; `see`, that and every other Mate's live steps, as a person here sees it. Another
  * Mate's live steps in a file its own save has not followed within `within` are taken out
@@ -1564,11 +1681,18 @@ export function namedApart(
       (one) => one.file === file && one.ops.some((op) => op.op === "make"),
     );
     going.add(stepFileKey(make));
-    for (const { step } of mine.toSorted((a, b) =>
+    for (const { step, on: taken } of mine.toSorted((a, b) =>
       earlier(a.step, b.step) ? -1 : earlier(b.step, a.step) ? 1 : 0,
     )) {
       if (step.file !== file || going.has(stepFileKey(step))) continue;
-      const on = madeOn(step, makes, stands);
+      // The page it was taken on here, where that is known; else the order's answer, where a step
+      // done before the make in the order was done on the page before it and stays.
+      const on =
+        taken === undefined
+          ? earlier(step, make)
+            ? undefined
+            : madeOn(step, makes, stands)
+          : makes.find((one) => one.seat === taken.seat && one.clock === taken.clock);
       if (on !== undefined && going.has(stepFileKey(on))) going.add(stepFileKey(step));
     }
   }
@@ -1626,6 +1750,32 @@ export function namedApart(
     }),
     renamed,
   };
+}
+
+/** A page named apart here: the name it went to, and the state of the Mate its viewers were told it in. */
+export interface PageMoved {
+  readonly to: string;
+  readonly told: number;
+}
+
+/**
+ * The names a canvas's edit of `file` passes through to the page it was drawn on: a page the canvas
+ * had taken in a state of the Mate (`told`) older than the one that told its name went to another's
+ * page is that page where it went, through every renaming since. Without `told` (an older web),
+ * `file` alone: the edit goes by its name.
+ */
+export function drawnOn(
+  file: string,
+  told: number | undefined,
+  moved: ReadonlyMap<string, ReadonlyArray<PageMoved>>,
+): ReadonlyArray<string> {
+  const path = [file];
+  if (told === undefined) return path;
+  for (;;) {
+    const next = moved.get(path.at(-1)!)?.find((one) => one.told > told);
+    if (next === undefined || path.includes(next.to)) return path;
+    path.push(next.to);
+  }
 }
 
 /**
