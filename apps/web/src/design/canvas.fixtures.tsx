@@ -1213,8 +1213,17 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
       writing: false,
     });
     setTimeout(() => {
-      hands = [juno, ...HELPER_PAGES.map(helper)];
+      // Each reads first (its guide, the theme), then thinks until it writes.
+      hands = [juno, ...HELPER_PAGES.map((page) => ({ ...helper(page), step: "read" }))];
       session?.getState().sync(sourceNow());
+      setTimeout(() => {
+        hands = hands.map((hand) => {
+          if (hand.by !== "subagent") return hand;
+          const { step: _read, ...thinking } = hand;
+          return thinking;
+        });
+        session?.getState().sync(sourceNow());
+      }, 1500);
     }, HELPERS_START_MS);
     for (const [at, page] of HELPER_PAGES.entries()) {
       setTimeout(() => {

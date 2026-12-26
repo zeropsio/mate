@@ -29,25 +29,30 @@ export function handDoingWords(line: ReturnType<typeof nowLineOf>): string | nul
     case "several":
       return "drawing";
     case "step":
-      switch (line.step.kind) {
-        case "read":
-        case "search":
-          return "reading your pages";
-        case "look":
-          return "looking at the page";
-        case "web":
-          return "looking something up";
-        case "command":
-        case "edit":
-        case "tool":
-          return "drawing";
-      }
-      return "drawing";
+      return stepDoingWords(line.step.kind);
     case "working":
     case "away":
     case "paused":
     case "stopping":
     case "worked":
       return null;
+  }
+}
+
+/**
+ * What a hand says it does while one call of its runs, by the call's kind: a subagent's plate says
+ * it from its own call, as its Mate's says it from the working card's line.
+ */
+export function stepDoingWords(kind: string): string {
+  switch (kind) {
+    case "read":
+    case "search":
+      return "reading your pages";
+    case "look":
+      return "looking at the page";
+    case "web":
+      return "looking something up";
+    default:
+      return "drawing";
   }
 }

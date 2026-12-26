@@ -312,3 +312,27 @@ it("PJ-DESIGNWAITS: A turn's own hand waits while a subagent it started works, t
     ]),
   ).toEqual([false]);
 });
+
+// witness: packages/client-runtime/src/data/projections/mateDesignHands.ts | running.set(writer, item.step); → running.set("", item.step);
+it("PJ-DESIGNSTEP: A subagent's hand says the kind of the call it runs now, wherever that call reads or writes, and nothing once it ends; breaks: a helper that reads the guide before its first write stands with a plate that says nothing, or says the Mate's own step", () => {
+  const steps = (rows: ReadonlyArray<Row>) =>
+    mateDesignHands
+      .derive(readsOfState(held(rows)), key)
+      .map(({ by, step }) => ({ by, step: step ?? null }));
+  const read = (state: "running" | "done") => {
+    const item = callItem("mine/r/1", 2, {
+      step: "read",
+      tool: { name: "Read" },
+      state,
+      shows: { files: [{ path: "/var/www/app/design/guide.md" }] },
+      by: { kind: "helper" as const, helperId: "w-home" },
+    });
+    return itemRow(item);
+  };
+  const turn = [
+    rowOf("mine", "mine/r/1"),
+    itemRow(workItem("mine/r/1", 1, { work: "w-home", title: "Draw checkout Home" })),
+  ];
+  expect(steps([...turn, read("running")])).toEqual([{ by: "subagent", step: "read" }]);
+  expect(steps([...turn, read("done")])).toEqual([{ by: "subagent", step: null }]);
+});

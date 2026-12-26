@@ -36,6 +36,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { personMark } from "~/components/zerops/primitives/person.logic";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
+import { stepDoingWords } from "~/components/chat/handDoing.logic";
 
 import type { DesignHandStop } from "../source";
 import { worldBox } from "../canvas/geometry";
@@ -316,13 +317,18 @@ const widestDoing = new Map<string, number>();
 /** How long one word of a hand's doing stays at least, so its plate never flickers. */
 const DOING_HELD_MS = 1500;
 
-/** What a hand says it does, where it is the conversation's own turn's; null for any other. */
-function useHandDoing(hand: { readonly conversation: string; readonly by: string }): string | null {
-  return useDesignSession((s) =>
+/**
+ * What a hand says it does: the conversation's own turn's as its working card says it; a subagent
+ * by the call it runs now, thinking while none runs; another Mate's nothing.
+ */
+function useHandDoing(hand: DesignHand): string | null {
+  const own = useDesignSession((s) =>
     s.doing !== null && s.doing.conversation === hand.conversation && hand.by !== "subagent"
       ? s.doing.words
       : null,
   );
+  if (hand.by !== "subagent" || hand.mate !== undefined) return own;
+  return hand.step === undefined ? "thinking" : stepDoingWords(hand.step);
 }
 
 /** Words that change at most every DOING_HELD_MS: each new one waits until the last was read. */

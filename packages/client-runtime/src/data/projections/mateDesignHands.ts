@@ -50,6 +50,11 @@ export interface MateDesignHand {
   /** A write of it is under way now; else it rests where it last wrote while its turn runs. */
   readonly writing: boolean;
   /**
+   * The kind of the call it runs now, anywhere (`read`, `command`, `edit`): what its plate says it
+   * does. Absent while none runs.
+   */
+  readonly step?: string;
+  /**
    * The turn's own writer waits for the subagents it started: while one is at work, or its run
    * waits on them after its turn. They are at work, not it.
    */
@@ -355,9 +360,13 @@ export const mateDesignHands: Projection<MateDesignHandsKey, ReadonlyArray<MateD
       // The design each writer's calls named last, and each run's (whoever of it wrote).
       const wrote = new Map<string, string>();
       const runWrote = new Map<string, string>();
+      /** The call each writer runs now, the latest where several do. */
+      const running = new Map<string, string>();
       for (const item of items.toSorted((a, b) => a.seq - b.seq)) {
         if (item.kind !== "call") continue;
         const writer = item.by.kind === "helper" ? item.by.helperId : "";
+        if (item.state === "running" && (writer !== "" || item.runId === row.value.activeRunId))
+          running.set(writer, item.step);
         const folders = [
           ...extractChangedFiles({ data: item.shows ?? null }).flatMap(designFoldersNamed),
           ...designFoldersNamed(callWords(item)),
@@ -410,6 +419,7 @@ export const mateDesignHands: Projection<MateDesignHandsKey, ReadonlyArray<MateD
           ...(helper === null ? {} : { ofFace: face }),
           copy: !own,
           writing: item !== null && item.state === "running" && !look,
+          ...(running.has(writer) ? { step: running.get(writer)! } : {}),
           // Its run waits on them after its turn, or a subagent it started works now: the
           // subagents draw, not it.
           waiting:
