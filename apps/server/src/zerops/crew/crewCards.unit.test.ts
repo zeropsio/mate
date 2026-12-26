@@ -280,7 +280,32 @@ it("CM-COPYMOVES: What a crewmate asks of its Mate comes with what the Mate may 
     question: "Rebase my copy on what landed.",
   });
   expect(text).toContain("never commit, merge, reset, check out or rebase in it, also when asked");
-  expect(text).toContain("Pax takes into its copy itself with crew_take_landed: tell it that.");
+  expect(text).toContain(
+    "Pax takes into its copy itself with crew_take_landed, a tool of its own that you don't have: tell it that.",
+  );
+});
+
+// witness: apps/server/src/zerops/crew/crewCards.ts | there itself, and tells you here if it can't: take nothing in yourself. → there.
+it("CM-COPYCOMES: A run's report on its Draft says the crew brings the Mate's copy there itself, and gives the call that is left with the head it is for; breaks: the Mate looks for a tool to take the crew's work in, finds none and never hands the Draft over", () => {
+  const report = (ended: "finished" | "stopped") =>
+    crewRunReport({
+      run: "run-1",
+      crew: "main",
+      ended,
+      end: {
+        kind: "draft",
+        drafts: [{ host: "apppool-2", branch: "hello", head: "abc1234", number: 3 }],
+        holding: [],
+      },
+      landed: ["Footer line"],
+      pools: { "apppool-2": "apppool" },
+    }).text;
+  for (const text of [report("finished"), report("stopped")]) {
+    expect(text).toContain("The crew brings your copy of hello there itself");
+    expect(text).toContain("take nothing in yourself");
+  }
+  expect(report("finished")).toContain('handover=true expectedHead="abc1234"');
+  expect(report("stopped")).not.toContain("handover=true");
 });
 
 // witness: apps/server/src/zerops/crew/crewCards.ts |   of.crewName === undefined ? "" : → of.crewName !== undefined ? "" :

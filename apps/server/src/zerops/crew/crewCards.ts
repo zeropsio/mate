@@ -137,7 +137,7 @@ const workDescription = (
       return end.drafts
         .map(({ host, branch, head, number }) =>
           number !== undefined
-            ? `The crew's work is in Draft #${number} (branch ${branch}) at ${head}. Bring your copy of ${branch} up to it, then ${ended === "finished" ? 'hand the Draft over with zerops_workflow action="describe-change" handover=true' : 'rewrite its working note with zerops_workflow action="describe-change", without handover: the run did not finish'}.`
+            ? `The crew's work is in Draft #${number} (branch ${branch}) at ${head}. The crew brings your copy of ${branch} there itself, and tells you here if it can't: take nothing in yourself. ${ended === "finished" ? `Hand the Draft over with zerops_workflow action="describe-change" handover=true expectedHead="${head}"` : `Rewrite its working note with zerops_workflow action="describe-change" expectedHead="${head}", without handover: the run did not finish`}. If your copy is not there yet, wait a few seconds and call it again.`
             : branch === shippedTo
               ? `The crew's work on ${JSON.stringify(host)} is pushed as branch ${JSON.stringify(branch)} at ${head}${pools[host] === undefined ? `; ${host} stays on main` : ""}.`
               : `The integrated head on ${JSON.stringify(host)} is ${head} on branch ${JSON.stringify(branch)}.`,
@@ -381,7 +381,7 @@ export const crewMateAsk = (piece: {
       `${CREW_REPORT_OPENER}\n${piece.builder} waits on you for ${on}, building “${piece.title}” (piece ${piece.number}): ${why}\n` +
       `Give it what it asks with your platform tools: a variable, a service, a lease, a deploy or a dev server's setup. ` +
       `Its copy moves only by the crew's engine: never commit, merge, reset, check out or rebase in it, also when asked, since a copy that loses work the crew saved in it stops its piece. ` +
-      `Code the run landed after its piece started ${piece.builder} takes into its copy itself with crew_take_landed: tell it that. ` +
+      `Code the run landed after its piece started ${piece.builder} takes into its copy itself with crew_take_landed, a tool of its own that you don't have: tell it that. ` +
       `A file it asks for you may write into its copy and leave uncommitted, since the crew saves it with its work, except a .env or key file the repository does not ignore, which stops the piece. ` +
       `Then tell ${piece.builder} what you did with crew_answer${crewArg(piece)} piece=${piece.number}; if you cannot give it, say why there. ` +
       `Never ask the person for it: it is your duty, and ${piece.builder} waits for your answer.`,
