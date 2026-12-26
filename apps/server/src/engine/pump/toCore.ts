@@ -534,6 +534,7 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
         break;
       case "notice":
         if (signal.level === "error") marker(signal.turn, "error", signal.words);
+        else if (signal.forPerson === true) marker(signal.turn, "warning", signal.words);
         break;
     }
     return { signals, evidence, live, closed, pictures };

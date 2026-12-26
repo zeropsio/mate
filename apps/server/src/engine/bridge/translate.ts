@@ -1070,9 +1070,19 @@ export function makeTranslator(options: TranslatorOptions): Translator {
         });
         return;
       }
-      case "runtime.warning":
-        emit(owner, { type: "notice", level: "warning", words: event.payload.message });
+      case "runtime.warning": {
+        const turn =
+          event.turnId === undefined ? owner.open : owner.nativeTurns.get(String(event.turnId));
+        emit(owner, {
+          type: "notice",
+          level: "warning",
+          words: event.payload.message,
+          ...(event.payload.forPerson === true && turn !== undefined
+            ? { turn: turn.handle, forPerson: true }
+            : {}),
+        });
         return;
+      }
       case "message.taken": {
         const turn = turns.get(event.payload.messageId as TurnHandle);
         if (turn !== undefined) emit(owner, { type: "send.taken", turn: turn.handle });

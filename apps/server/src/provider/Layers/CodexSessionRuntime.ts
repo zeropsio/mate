@@ -373,6 +373,7 @@ function mcpElicitationFormFields(payload: EffectCodexSchema.McpServerElicitatio
 }
 
 function mcpElicitationFieldOptions(field: typeof McpElicitationFormField.Type) {
+  if (field.type === "array") return [];
   if (field.oneOf) {
     return field.oneOf.map((option) => ({ value: option.const, label: option.title }));
   }
@@ -381,6 +382,13 @@ function mcpElicitationFieldOptions(field: typeof McpElicitationFormField.Type) 
     label: field.enumNames?.[index],
   }));
 }
+
+/**
+ * A field that offers a choice, one or several. What its default grants is in no button, so it is
+ * never sent; the choices of one that takes several sit under `items`, which nothing here reads.
+ */
+const isMcpElicitationChoiceField = (field: typeof McpElicitationFormField.Type): boolean =>
+  field.enum != null || field.oneOf != null || field.type === "array";
 
 function isMcpElicitationPersistenceField(
   key: string,
@@ -417,17 +425,15 @@ function mcpElicitationStandingChoices(
   );
 }
 
-/** Whether a field's own default stands for longer than this once. */
-function grantsStanding(field: typeof McpElicitationFormField.Type): boolean {
-  const defaults = Array.isArray(field.default) ? field.default : [field.default];
-  return defaults.some((value) => {
-    if (typeof value !== "string") return false;
-    const label = mcpElicitationFieldOptions(field).find((option) => option.value === value)?.label;
-    return (
-      mcpElicitationPersistenceDecision(value) !== null ||
-      mcpElicitationPersistenceDecision(label ?? "") !== null
-    );
-  });
+/** What Approve picks in a field: the one choice whose value says it holds for this once. */
+function mcpElicitationOnceChoice(field: typeof McpElicitationFormField.Type): string | undefined {
+  const once = mcpElicitationFieldOptions(field).filter(
+    ({ value, label }) =>
+      /(^|[^a-z])once(?![a-z])/i.test(value.replace(/([a-z])([A-Z])/g, "$1 $2")) &&
+      mcpElicitationPersistenceDecision(value) === null &&
+      mcpElicitationPersistenceDecision(label ?? "") === null,
+  );
+  return once.length === 1 ? once[0]?.value : undefined;
 }
 
 /** What the request offers beside its form: how long the whole answer may stand. */
@@ -520,25 +526,22 @@ export function toMcpElicitationResponse(
 
   const standsFor = decision === "accept" ? undefined : decision;
   const standing = standsFor === undefined ? [] : mcpElicitationStandingChoices(payload, standsFor);
-  // One field with several choices of this scope: which the person means is not known.
-  if (standing.length > new Set(standing.map(({ key }) => key)).size) return { action: "decline" };
+  // Several choices of this scope: which the person means is not known.
+  if (standing.length > 1) return { action: "decline" };
   const offered = mcpElicitationOffered(payload);
   const form = mcpElicitationFormFields(payload);
   const content: Record<string, Schema.Json> = {};
 
   for (const [key, field] of Object.entries(form?.properties ?? {})) {
     const chosen = standsFor
-      ? standing.find((choice) => choice.key === key)
-      : mcpElicitationFieldOptions(field).find(
-          ({ value }) =>
-            /once|accept|approve|allow/i.test(value) &&
-            mcpElicitationPersistenceDecision(value) === null,
-        );
-    if (chosen) {
-      content[key] = chosen.value;
+      ? standing.find((choice) => choice.key === key)?.value
+      : mcpElicitationOnceChoice(field);
+    if (chosen === undefined && isMcpElicitationChoiceField(field)) continue;
+    if (chosen !== undefined) {
+      content[key] = chosen;
     } else if (field.type === "boolean" && isMcpElicitationPersistenceField(key, field)) {
       content[key] = false;
-    } else if (field.default !== undefined && field.default !== null && !grantsStanding(field)) {
+    } else if (field.default !== undefined && field.default !== null) {
       content[key] = field.default;
     }
   }
@@ -555,6 +558,15 @@ export function toMcpElicitationResponse(
     ...(form ? { content } : {}),
   };
 }
+
+/** Mate's own event: an app's approval it declined unasked, in the words the person reads. */
+export const CODEX_APPROVAL_DECLINED = "mate/approvalDeclined";
+
+/** What the person reads when Mate declines an app's form no button of it could answer. */
+export const mcpElicitationDeclinedWords = (
+  payload: EffectCodexSchema.McpServerElicitationRequestParams,
+): string =>
+  `${describeMcpElicitation(payload).appName} asked for an approval Mate can't show in full, so it was declined. Allow it in the app itself or in Codex.`;
 
 type CodexServerNotification = {
   readonly [M in CodexRpc.ServerNotificationMethod]: {
@@ -2542,10 +2554,20 @@ export const makeCodexSessionRuntime = (
             action: "decline",
           } satisfies EffectCodexSchema.McpServerElicitationRequestResponse;
         }
+        const turnId = payload.turnId
+          ? TurnId.make(payload.turnId)
+          : (yield* Ref.get(sessionRef)).activeTurnId;
         if (toMcpElicitationResponse(payload, "accept").action !== "accept") {
           yield* Effect.logWarning("Declined an unsupported MCP elicitation.", {
             serverName: payload.serverName,
             mode: payload.mode,
+          });
+          yield* emitEvent({
+            kind: "notification",
+            threadId: options.threadId,
+            method: CODEX_APPROVAL_DECLINED,
+            message: mcpElicitationDeclinedWords(payload),
+            ...(turnId ? { turnId } : {}),
           });
           return {
             action: "decline",
@@ -2553,9 +2575,6 @@ export const makeCodexSessionRuntime = (
         }
 
         const requestId = ApprovalRequestId.make(yield* randomUUIDv4("mcp-elicitation-request"));
-        const turnId = payload.turnId
-          ? TurnId.make(payload.turnId)
-          : (yield* Ref.get(sessionRef)).activeTurnId;
         const jsonRpcId = payload.mode === "url" ? payload.elicitationId : requestId;
         const decision = yield* Deferred.make<ProviderApprovalDecision>();
 

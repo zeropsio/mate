@@ -1,9 +1,20 @@
 import { expect, it } from "vite-plus/test";
-import { SessionId, type TurnHandle } from "@t3tools/contracts";
+import {
+  EventId,
+  ProviderDriverKind,
+  SessionId,
+  TurnId,
+  type TurnHandle,
+} from "@t3tools/contracts";
 
 import type { ItemKey } from "../bridge/spi3.ts";
 import { makeTranslator, translate } from "../bridge/translate.ts";
 import { hostEvent, hostThread } from "../testing/pump/hostHarness.ts";
+import { mapToRuntimeEvents } from "../../provider/Layers/CodexAdapter.ts";
+import {
+  CODEX_APPROVAL_DECLINED,
+  mcpElicitationDeclinedWords,
+} from "../../provider/Layers/CodexSessionRuntime.ts";
 import { makeToCore } from "./toCore.ts";
 
 // witness: apps/server/src/engine/pump/toCore.ts | if (signal.afterTokens === undefined) lastContext = null; → if (signal.afterTokens === undefined) lastContext = undefined;
@@ -153,6 +164,56 @@ it("PU-WITHDRAWN: A text its agent withdrew closes in the record with no words a
     { key: "r1.i2", body: { kind: "note", text: "The whole reply.", streaming: false } },
     { key: "r1.i1", body: { kind: "note", text: "", streaming: false }, detail: "" },
   ]);
+});
+
+// witness: apps/server/src/engine/pump/toCore.ts | else if (signal.forPerson === true) → else if (signal.forPerson === undefined)
+it("PU-FORMDECLINED: An app's approval Mate declined because no button could answer it is a line in that turn's record saying so and what to do, while a driver's own warning stays out of it; breaks: the app is refused in the person's name and nobody tells them", () => {
+  const session = SessionId.make("s1");
+  const turn = "r1" as TurnHandle;
+  const words = mcpElicitationDeclinedWords({
+    mode: "form",
+    message: "Allow it?",
+    serverName: "Browser",
+    threadId: "t1",
+    requestedSchema: { type: "object", properties: {} },
+  } as never);
+  expect(words).toBe(
+    "Browser asked for an approval Mate can't show in full, so it was declined. Allow it in the app itself or in Codex.",
+  );
+  const told = (method: string, message: string) =>
+    mapToRuntimeEvents(
+      {
+        id: EventId.make(method),
+        kind: "notification",
+        provider: ProviderDriverKind.make("codex"),
+        threadId: hostThread,
+        createdAt: "2026-10-07T00:00:00.000Z",
+        method,
+        message,
+        turnId: TurnId.make("T1"),
+      },
+      hostThread,
+      undefined,
+    ).map((event) => ({ kind: "event", event }) as const);
+  const signals = translate({ driver: "codex", threadId: hostThread }, [
+    { kind: "start", session, from: "fresh" },
+    { kind: "started" },
+    { kind: "send", turn, mode: "new" },
+    { kind: "sent", turn, nativeTurn: "T1" },
+    ...told("process/stderr", "a warning of its own"),
+    ...told(CODEX_APPROVAL_DECLINED, words),
+  ]);
+  const core = makeToCore();
+  const markers = signals.flatMap((signal) =>
+    core
+      .step(signal, 0)
+      .signals.flatMap((each) =>
+        each.kind === "item-closed" && each.body.kind === "marker"
+          ? [{ turn: each.turn, marker: each.body.marker }]
+          : [],
+      ),
+  );
+  expect(markers).toEqual([{ turn, marker: { kind: "warning", reason: words } }]);
 });
 
 // witness: apps/server/src/engine/bridge/translate.ts | const into = bound.phase === "ended" ? owner.open : bound; → const into = bound;

@@ -231,7 +231,7 @@ it("ED-STOP-HELD: A Stop of work a usage limit holds, of the conversation, the t
   ]);
 });
 
-// witness: apps/server/src/engine/domain/decide.send.ts | b.state.activeRunId !== null || drawn.includes(run.id) → true
+// witness: apps/server/src/engine/domain/decide.send.ts | b.state.activeRunId !== null : drawn.includes(run.id) → true : drawn.includes(run.id)
 it("ED-STOP-HELDWORDS: With no turn at work a Stop takes back only the waiting words its control drew: the others wait on for the reset and go then, the stopped work does not; breaks: a Stop delayed on the link, or of a control that gives no words back, loses a message", () => {
   const later = (command: Command) => ({ command, at: T0 + 1_000 });
   const held = [...running, send("while it ran"), limitedSignal(false), later(send("after it"))];
@@ -257,9 +257,22 @@ it("ED-STOP-HELDWORDS: With no turn at work a Stop takes back only the waiting w
   expect(wakesOf(back)).not.toContain("usage-resume");
 });
 
-// witness: apps/server/src/engine/domain/decide.send.ts | !drawn.includes(latest.id) → true
-it("ED-STOP-DRAWN: A Stop is never stale for words its control drew waiting behind the ended turn: they are taken back and that turn's helpers stop; breaks: the Stop is refused, the helpers work on and the message goes at the reset", () => {
-  const later = (command: Command) => ({ command, at: T0 + 1_000 });
+// witness: apps/server/src/engine/domain/decide.send.ts | last.admittedAt >= over → false
+it("ED-STOP-TABLE: A Stop that lists the words its control drew takes back exactly those still waiting, and stops the turn at work only when the person saw that turn or listed a message in it; one with no list stops the turn at work with all that waits behind it; breaks: a Stop loses a message nobody saw, or stops the next person's turn", () => {
+  const ben = { kind: "person", subject: "ben" } as const;
+  const at = (ms: number, command: Command, by?: typeof ben) => ({
+    command,
+    at: T0 + ms,
+    ...(by === undefined ? {} : { by }),
+  });
+  /** The conversation on a new web, which lists what it drew. */
+  const drew = (...ordinals: ReadonlyArray<number>) =>
+    ({ _tag: "Stop", expectTurnId: r(1), waiting: ordinals.map(r) }) as Command;
+  /** The sidebar and an older web name the turn they saw and list nothing. */
+  const named = { _tag: "Stop", expectTurnId: r(1) } as Command;
+  /** The canvas names no turn. */
+  const canvas = stop();
+  const begun = (run: number, ms: number) => [at(ms, prepared(run)), at(ms, sent(run))];
   const heard = signal({
     kind: "item-opened",
     turn: T(1),
@@ -267,17 +280,119 @@ it("ED-STOP-DRAWN: A Stop is never stale for words its control drew waiting behi
     by: { kind: "mate" },
     body: { kind: "note", text: "On it.", streaming: false, answer: false },
   } as never);
-  const stopped = play([
+
+  const twoWait = [...running, at(1, send("drawn")), at(2, send("not drawn"), ben)];
+  const heldTurn = [...twoWait, limitedSignal(false)];
+  const heldLeftHelpers = [...running, helper(1), limitedSignal(false)];
+  const listedRuns = [
+    ...running,
+    ended(1),
+    at(1, send("drawn")),
+    ...begun(2, 1),
+    at(2, send("drawn too"), ben),
+    at(3, send("not drawn")),
+  ];
+  const nextPersons = [
+    ...running,
+    ended(1),
+    at(1, send("the next person's"), ben),
+    ...begun(2, 1),
+    at(2, send("drawn")),
+    at(3, send("not drawn"), ben),
+  ];
+  const nothingRuns = [
     ...running,
     heard,
     helper(1),
     limitedSignal(false),
-    later(send("also this")),
-    later({ _tag: "Stop", expectTurnId: r(1), waiting: [r(2)] }),
-  ]);
-  expect(stopped.decision).toMatchObject({ _tag: "Accept" });
-  expect(stopped.state.runs[r(2)]).toMatchObject({ end: { kind: "stopped" } });
-  expect(stopped.effects).toMatchObject([{ kind: "session.close", payload: { reason: "stop" } }]);
+    at(1, send("drawn")),
+    at(2, send("not drawn"), ben),
+  ];
+  const nextLeftHelpers = [...nextPersons.slice(0, -2), at(2, helper(2)), at(3, ended(2))];
+
+  type Cell = readonly [
+    name: string,
+    before: Parameters<typeof play>[0],
+    command: Command,
+    is: "refused" | "taken",
+    stops: ReadonlyArray<number>,
+    waits: ReadonlyArray<number>,
+    closes?: boolean,
+  ];
+  const cells: ReadonlyArray<Cell> = [
+    ["the turn seen runs, listed", twoWait, drew(2), "taken", [1, 2], [3]],
+    ["the turn seen runs, none listed", twoWait, drew(), "taken", [1], [2, 3]],
+    ["the turn seen runs, named", twoWait, named, "taken", [1, 2, 3], []],
+    ["the turn seen runs, canvas", twoWait, canvas, "taken", [1, 2, 3], []],
+    ["a limit holds it, listed", heldTurn, drew(2), "taken", [1, 2], [3]],
+    ["a limit holds it, named", heldTurn, named, "taken", [1], [2, 3]],
+    ["a limit holds it, canvas", heldTurn, canvas, "taken", [1], [2, 3]],
+    ["a limit holds it with helpers, listed", heldLeftHelpers, drew(), "taken", [1], [], true],
+    ["a limit holds it with helpers, named", heldLeftHelpers, named, "taken", [1], [], true],
+    ["a limit holds it with helpers, canvas", heldLeftHelpers, canvas, "taken", [1], [], true],
+    ["a listed message runs, listed", listedRuns, drew(2, 3), "taken", [2, 3], [4]],
+    ["a listed message runs, named", listedRuns, named, "refused", [], [3, 4]],
+    ["a listed message runs, canvas", listedRuns, canvas, "taken", [2, 3, 4], []],
+    ["another's turn runs, listed", nextPersons, drew(3), "taken", [3], [4]],
+    ["another's turn runs, none listed waits", nextPersons, drew(), "refused", [], [3, 4]],
+    ["another's turn runs, named", nextPersons, named, "refused", [], [3, 4]],
+    ["another's turn runs, canvas", nextPersons, canvas, "taken", [2, 3, 4], []],
+    ["another's turn left helpers, listed", nextLeftHelpers, drew(), "refused", [], []],
+    ["nothing runs, listed", nothingRuns, drew(2), "taken", [2], [3], true],
+    ["nothing runs, none listed", nothingRuns, drew(), "taken", [], [2, 3], true],
+    ["nothing runs, named", nothingRuns, named, "refused", [], [2, 3]],
+    ["nothing runs, canvas", nothingRuns, canvas, "taken", [], [2, 3], true],
+  ];
+  for (const [name, before, command, is, stops, waits, closes = false] of cells) {
+    const stopped = play([...before, at(10, command)]);
+    expect(stopped.decision, name).toMatchObject(
+      is === "taken" ? { _tag: "Accept" } : { _tag: "Reject", rejection: { reason: "run-ended" } },
+    );
+    expect(
+      Object.values(stopped.state.runs).flatMap((run) =>
+        run.stopAsked === null ? [] : [run.ordinal],
+      ),
+      name,
+    ).toEqual(stops);
+    expect(stopped.state.queue, name).toEqual(waits.map(r));
+    expect(
+      stopped.effects.some(({ kind }) => kind === "session.close"),
+      name,
+    ).toBe(closes);
+  }
+
+  // What waited on goes next: at the turn's end, or at the reset.
+  expect(play([...twoWait, at(10, drew(2)), ended(1)]).state.activeRunId).toBe(r(3));
+  expect(play([...heldTurn, at(10, drew(2)), resumeOf(1)]).state.activeRunId).toBe(r(3));
+
+  // The same Stop again, before the turn is over and after it.
+  const twice = play([...twoWait, at(10, drew(2)), at(11, drew(2))]);
+  expect(twice.state.queue).toEqual([r(3)]);
+  const late = play([...twoWait, at(10, drew(2)), at(11, ended(1)), at(12, drew(2))]);
+  expect(late.decision).toMatchObject({ _tag: "Reject", rejection: { reason: "run-ended" } });
+  expect(late.state.runs[r(3)]).toMatchObject({ stopAsked: null, end: null });
+
+  // Two waiting messages of one person go as one turn: a Stop that lists either stops it, and both
+  // messages say the same of their way.
+  const oneTurn = [...running, at(1, send("first")), at(2, send("second")), at(3, ended(1))];
+  expect(play(oneTurn).state.runs[r(3)]?.folded.map(({ runId }) => runId)).toEqual([r(2)]);
+  for (const listed of [drew(2, 3), drew(2), drew(3)]) {
+    const { state, events } = play([...oneTurn, at(10, listed)]);
+    expect(state.activeRunId).toBeNull();
+    expect(state.queue).toEqual([]);
+    expect(
+      events
+        .flatMap((event) =>
+          event._tag === "ItemUpdated" && event.body.kind === "person"
+            ? [[event.body.text, event.body.delivery.state]]
+            : [],
+        )
+        .toSorted(),
+    ).toEqual([
+      ["first", "refused"],
+      ["second", "refused"],
+    ]);
+  }
 });
 
 // witness: apps/server/src/engine/domain/decide.queue.ts | (wake.joins === null || state.runs[wake.joins]?.stopAsked == null) && → true &&

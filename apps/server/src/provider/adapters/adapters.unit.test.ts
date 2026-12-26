@@ -244,85 +244,112 @@ it("PA-FORMSCOPE: A choice an app's form offers through Codex keeps the form's w
   expect(labels("Remember")).toBe("Always allow");
 });
 
-// witness: apps/server/src/provider/Layers/CodexSessionRuntime.ts | if (standing.length > new Set(standing.map(({ key }) => key)).size) return { action: "decline" }; → void 0;
-it("PA-FORMCHOICE: A standing grant an app's form offers in one choice is said in that choice's words and answered with it; one it offers in several is not offered; breaks: a button that says this site grants every site", () => {
-  const form = (values: ReadonlyArray<readonly [string, string]>) =>
-    ({
-      mode: "form",
-      message: "Allow it?",
-      serverName: "browser",
-      threadId: "t1",
-      requestedSchema: {
-        type: "object",
-        properties: {
-          scope: {
-            type: "string",
-            oneOf: values.map(([value, title]) => ({ const: value, title })),
-          },
-        },
-        required: ["scope"],
-      },
-    }) as never;
-  const always = (payload: never) =>
-    describeMcpElicitation(payload).options.find(({ decision }) => decision === "acceptAlways");
-  const one = form([
-    ["once", "Allow once"],
-    ["always_this_site", "Always allow this site"],
-  ]);
-  expect(always(one)?.label).toBe("Always allow this site");
-  expect(toMcpElicitationResponse(one, "acceptAlways")).toMatchObject({
-    content: { scope: "always_this_site" },
-  });
-  const several = form([
-    ["once", "Allow once"],
-    ["always_all_sites", "Always allow all sites"],
-    ["always_this_site", "Always allow this site"],
-  ]);
-  expect(always(several)).toBeUndefined();
-  expect(toMcpElicitationResponse(several, "acceptAlways")).toEqual({ action: "decline" });
-  expect(toMcpElicitationResponse(several, "accept")).toMatchObject({ content: { scope: "once" } });
-});
-
-// witness: apps/server/src/provider/Layers/CodexSessionRuntime.ts | !grantsStanding(field) → true
-it("PA-FORMDEFAULT: A form's default that stands for longer goes with no answer, and one that must be filled leaves the answer unoffered; breaks: Approve, or a grant for this site, also grants every site by a default nobody was shown", () => {
+// witness: apps/server/src/provider/Layers/CodexSessionRuntime.ts | if (chosen === undefined && isMcpElicitationChoiceField(field)) continue; → void 0;
+it("PA-FORMTABLE: A button on an app's form answers only what it says: free text, numbers and a plain yes or no go as the form set them, another choice is left out, and a form that needs one is not offered that button; breaks: Approve, or a grant for this site, also grants every site by a choice nobody was shown", () => {
   const scope = {
     type: "string",
-    enum: ["once", "always_this_site"],
-    enumNames: ["Once", "Always allow this site"],
+    oneOf: [
+      { const: "once", title: "Allow once" },
+      { const: "always_this_site", title: "Always allow this site" },
+    ],
   };
-  const reach = {
-    type: "string",
-    enum: ["none", "session_all_sites"],
-    default: "session_all_sites",
+  const plain = {
+    note: { type: "string", default: "From Mate" },
+    minutes: { type: "integer", default: 5 },
+    notify: { type: "boolean", default: true },
   };
-  const form = (required: ReadonlyArray<string>, _meta?: unknown) =>
+  const others = {
+    "said to stand": {
+      type: "string",
+      enum: ["none", "session_all_sites"],
+      default: "session_all_sites",
+    },
+    "said in no word known": { type: "string", enum: ["none", "all_sites"], default: "all_sites" },
+    "said as an allowance": { type: "string", enum: ["none", "allow_all_sites"] },
+    "said in its title": {
+      type: "string",
+      oneOf: [{ const: "all", title: "Allow all sites this session" }],
+      default: "all",
+    },
+    "of several": {
+      type: "array",
+      items: { anyOf: [{ const: "all_sites", title: "Allow all sites this session" }] },
+      default: ["all_sites"],
+    },
+    "of several, already taken": { type: "array", items: {}, default: [] },
+  };
+  const form = (properties: unknown, required: ReadonlyArray<string> = [], _meta?: unknown) =>
     ({
       mode: "form",
       message: "Allow it?",
       serverName: "browser",
       threadId: "t1",
       ...(_meta === undefined ? {} : { _meta }),
-      requestedSchema: { type: "object", properties: { scope, reach }, required },
+      requestedSchema: { type: "object", properties, required },
     }) as never;
-  const optional = form(["scope"]);
-  expect(toMcpElicitationResponse(optional, "acceptAlways")).toEqual({
-    action: "accept",
-    content: { scope: "always_this_site" },
-  });
-  expect(toMcpElicitationResponse(optional, "accept")).toEqual({
-    action: "accept",
-    content: { scope: "once" },
-  });
-  expect(toMcpElicitationResponse(form(["scope", "reach"]), "acceptAlways")).toEqual({
-    action: "decline",
-  });
-  const both = form(["scope"], { persist: "always" });
-  expect(toMcpElicitationResponse(both, "acceptAlways")).toMatchObject({
-    _meta: { persist: "always" },
-  });
-  expect(
-    describeMcpElicitation(both).options.find(({ decision }) => decision === "acceptAlways")?.label,
-  ).toBe("Always allow");
+  const button = (payload: never, decision: string) =>
+    describeMcpElicitation(payload).options.find((option) => option.decision === decision)?.label;
+  const sent = (content: unknown) => ({ action: "accept", content });
+  const standing = "acceptAlways";
+
+  const alone = form({ scope }, ["scope"]);
+  expect(button(alone, standing)).toBe("Always allow this site");
+  expect(toMcpElicitationResponse(alone, standing)).toEqual(sent({ scope: "always_this_site" }));
+  expect(toMcpElicitationResponse(alone, "accept")).toEqual(sent({ scope: "once" }));
+
+  const defaults = { note: "From Mate", minutes: 5, notify: true };
+  const beside = form({ scope, ...plain }, ["scope", "note"]);
+  expect(button(beside, standing)).toBe("Always allow this site");
+  expect(toMcpElicitationResponse(beside, standing)).toEqual(
+    sent({ scope: "always_this_site", ...defaults }),
+  );
+  expect(toMcpElicitationResponse(beside, "accept")).toEqual(sent({ scope: "once", ...defaults }));
+
+  for (const [name, reach] of Object.entries(others)) {
+    const optional = form({ scope, reach }, ["scope"]);
+    expect(button(optional, standing), name).toBe("Always allow this site");
+    expect(toMcpElicitationResponse(optional, standing), name).toEqual(
+      sent({ scope: "always_this_site" }),
+    );
+    expect(toMcpElicitationResponse(optional, "accept"), name).toEqual(sent({ scope: "once" }));
+    const required = form({ scope, reach }, ["scope", "reach"]);
+    expect(button(required, standing), name).toBeUndefined();
+    expect(toMcpElicitationResponse(required, standing), name).toEqual({ action: "decline" });
+    expect(toMcpElicitationResponse(required, "accept"), name).toEqual({ action: "decline" });
+  }
+
+  const several = (first: string, required: ReadonlyArray<string>) =>
+    form(
+      {
+        scope: {
+          type: "string",
+          oneOf: [
+            { const: first },
+            { const: "always_all_sites", title: "Always allow all sites" },
+            { const: "always_this_site", title: "Always allow this site" },
+          ],
+        },
+      },
+      required,
+    );
+  for (const required of [["scope"], []]) {
+    const once = several("allow_once", required);
+    expect(button(once, standing)).toBeUndefined();
+    expect(toMcpElicitationResponse(once, standing)).toEqual({ action: "decline" });
+    expect(toMcpElicitationResponse(once, "accept")).toEqual(sent({ scope: "allow_once" }));
+    const unsaid = several("allow", required);
+    expect(button(unsaid, standing)).toBeUndefined();
+    expect(toMcpElicitationResponse(unsaid, "accept")).toEqual(
+      required.length > 0 ? { action: "decline" } : sent({}),
+    );
+  }
+  const inTwoFields = form({ scope, always_all_sites: { type: "boolean" } });
+  expect(button(inTwoFields, standing)).toBeUndefined();
+
+  // Offered for the whole answer too, the form's words for one site would say too little.
+  const whole = form({ scope }, ["scope"], { persist: "always" });
+  expect(button(whole, standing)).toBe("Always allow");
+  expect(toMcpElicitationResponse(whole, standing)).toMatchObject({ _meta: { persist: "always" } });
 });
 
 // witness: apps/server/src/provider/opencodeRuntime.ts | if (compareSemverVersions(version, MINIMUM_OPENCODE_VERSION) < 0) { → if (compareSemverVersions(version, MINIMUM_OPENCODE_VERSION) <= 0) {

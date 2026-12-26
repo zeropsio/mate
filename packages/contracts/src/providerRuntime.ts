@@ -820,6 +820,8 @@ export type ToolDeniedPayload = typeof ToolDeniedPayload.Type;
 
 const RuntimeWarningPayload = Schema.Struct({
   message: TrimmedNonEmptyStringSchema,
+  /** The person reads it in the conversation; any other warning is the driver's own. */
+  forPerson: Schema.optional(Schema.Literal(true)),
   detail: Schema.optional(Schema.Unknown),
 });
 export type RuntimeWarningPayload = typeof RuntimeWarningPayload.Type;

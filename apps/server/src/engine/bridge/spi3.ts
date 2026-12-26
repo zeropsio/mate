@@ -330,6 +330,8 @@ export type SignalBody =
       readonly words: string;
       readonly class?: RuntimeErrorClass;
       readonly turn?: TurnHandle;
+      /** A warning the person reads in the conversation. */
+      readonly forPerson?: true;
     };
 
 export type DriverSignal = SignalHeader & SignalBody;

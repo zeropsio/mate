@@ -266,23 +266,64 @@ const liftIdlePause = (b: StepBuilder): void => {
   b.emit({ _tag: "UsagePauseLifted", reason: "the work it held was stopped" });
 };
 
+/** Whether `is` holds for a run or one it goes on with: the run it joins, and so on. */
+const goesOnWith = (
+  state: ConversationState,
+  run: RunRecord,
+  is: (run: RunRecord) => boolean,
+): boolean => {
+  for (let at: RunRecord | undefined = run; at !== undefined;) {
+    if (is(at)) return true;
+    at = at.joins === null ? undefined : state.runs[at.joins];
+  }
+  return false;
+};
+
+/** Whether a run is one of `ids` or carries the words of one. */
+const isOf =
+  (ids: ReadonlyArray<RunId>) =>
+  (run: RunRecord): boolean =>
+    ids.includes(run.id) || run.folded.some(({ runId }) => ids.includes(runId));
+
 /**
- * A conversation's Stop is stale when the turn its person saw (`seen`, its first run) has ended and
+ * A Stop that lists the words its control drew (`drawn`) finds another's turn when the run at
+ * work, else the last one admitted, began after the turn its person saw (`seen`) and carries none
+ * of those words. A turn the engine does not hold is never another's.
+ */
+const anothersTurn = (
+  state: ConversationState,
+  seen: RunId,
+  drawn: ReadonlyArray<RunId>,
+): boolean => {
+  if (state.runs[seen] === undefined) return false;
+  const runs = Object.values(state.runs);
+  const last =
+    (state.activeRunId === null ? undefined : state.runs[state.activeRunId]) ??
+    runs.reduce<RunRecord | undefined>(
+      (latest, run) =>
+        run.admittedAt !== null && run.admittedAt >= (latest?.admittedAt ?? 0) ? run : latest,
+      undefined,
+    );
+  if (last === undefined || last.admittedAt === null) return false;
+  if (goesOnWith(state, last, isOf([seen, ...drawn]))) return false;
+  const over = Math.max(
+    ...runs
+      .filter((run) => goesOnWith(state, run, isOf([seen])))
+      .map((run) => run.endedAt ?? Number.POSITIVE_INFINITY),
+  );
+  return last.admittedAt >= over;
+};
+
+/**
+ * A Stop with no list is stale when the turn its person saw (`seen`, its first run) has ended and
  * the run it would stop — the one at work, else the last to run — began after that: another device
  * began the next turn while the Stop waited on the link. A run that joins the turn, or was queued
- * while it still ran, is the turn the person saw, as are the words the control drew waiting
- * (`drawn`), and one a usage limit holds has not ended; a turn the engine does not hold is never
- * stale.
+ * while it still ran, is the turn the person saw, and one a usage limit holds has not ended; a turn
+ * the engine does not hold is never stale.
  */
-const staleStop = (state: ConversationState, seen: RunId, drawn: ReadonlyArray<RunId>): boolean => {
+const staleStop = (state: ConversationState, seen: RunId): boolean => {
   if (state.runs[seen] === undefined) return false;
-  const ofTurn = (run: RunRecord): boolean => {
-    for (let at: RunRecord | undefined = run; at !== undefined;) {
-      if (at.id === seen) return true;
-      at = at.joins === null ? undefined : state.runs[at.joins];
-    }
-    return false;
-  };
+  const ofTurn = (run: RunRecord) => goesOnWith(state, run, ({ id }) => id === seen);
   const runs = Object.values(state.runs);
   const turn = runs.filter(ofTurn);
   const held = heldByLimit(state)?.id;
@@ -294,33 +335,40 @@ const staleStop = (state: ConversationState, seen: RunId, drawn: ReadonlyArray<R
       (last, run) => (last === undefined || run.ordinal > last.ordinal ? run : last),
       undefined,
     );
-  return (
-    latest !== undefined &&
-    !ofTurn(latest) &&
-    !drawn.includes(latest.id) &&
-    latest.queuedAt > endedAt
-  );
+  return latest !== undefined && !ofTurn(latest) && latest.queuedAt > endedAt;
 };
 
+/**
+ * `expect` is the turn the person saw and `drawn` the waiting words their control showed. A Stop
+ * acts on what its screen showed: with a list it takes back exactly those words that still wait,
+ * whether a turn runs or not, so a message nobody saw is never lost by it. With none it takes back
+ * all that waits behind the turn it stops, and nothing when no turn runs.
+ */
 export const stop = (
   b: StepBuilder,
   target: RunId | undefined,
   expect?: RunId,
-  drawn: ReadonlyArray<RunId> = [],
+  drawn?: ReadonlyArray<RunId>,
 ): void => {
-  // The turn the person saw has ended and a later one runs (a Stop delayed on the link while
-  // another device began it): neither that turn, its helpers nor the words behind it are theirs.
-  if (target === undefined && expect !== undefined && staleStop(b.state, expect, drawn))
-    throw new Rejected("run-ended", "The turn it would stop has ended.");
-  // The person's Stop of a turn at work stops the conversation whole: their words still waiting
-  // behind it are taken back with it, before the next run could be admitted, never run after the
-  // Stop. With no turn at work only the words the control drew are: any other waits on.
   const takesBack = (run: RunRecord): boolean =>
-    b.state.activeRunId !== null || drawn.includes(run.id);
+    drawn === undefined ? b.state.activeRunId !== null : drawn.includes(run.id);
   const waiting = (target === undefined ? b.state.queue : []).flatMap((queued) => {
     const run = b.state.runs[queued];
     return run !== undefined && waitingWords(run) && takesBack(run) ? [run] : [];
   });
+  if (target === undefined && expect !== undefined) {
+    // The turn the person saw has ended and a later one runs: neither that turn nor its helpers
+    // are theirs to stop, only the words their control drew.
+    if (drawn === undefined ? staleStop(b.state, expect) : anothersTurn(b.state, expect, drawn)) {
+      const first = waiting[0];
+      if (drawn === undefined || first === undefined)
+        throw new Rejected("run-ended", "The turn it would stop has ended.");
+      b.result = { ...b.result, runId: first.id };
+      for (const run of waiting) withdrawRun(b, run);
+      liftIdlePause(b);
+      return admitNext(b);
+    }
+  }
   const held = heldByLimit(b.state);
   const stopsHeld = held !== undefined && (target === undefined || target === held.id);
   for (const run of waiting) withdrawRun(b, run);

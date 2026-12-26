@@ -83,6 +83,7 @@ import { makeCodexTurnUsage } from "../../spi/responseUsage.ts";
 import {
   CodexResumeCursorSchema,
   CodexSessionRuntimeThreadIdMissingError,
+  CODEX_APPROVAL_DECLINED,
   describeMcpElicitation,
   makeCodexSessionRuntime,
   type CodexSessionRuntimeError,
@@ -941,7 +942,7 @@ export function makeCodexWithdrawnReplies() {
   };
 }
 
-function mapToRuntimeEvents(
+export function mapToRuntimeEvents(
   event: ProviderEvent,
   canonicalThreadId: ThreadId,
   /** What the conversation holds once compacted (`makeCodexCompactedSize`). */
@@ -1789,6 +1790,17 @@ function mapToRuntimeEvents(
           ...(!willRetry ? { class: "provider_error" as const } : {}),
           ...(event.payload !== undefined ? { detail: event.payload } : {}),
         },
+      },
+    ];
+  }
+
+  if (event.method === CODEX_APPROVAL_DECLINED) {
+    if (!event.message) return [];
+    return [
+      {
+        type: "runtime.warning",
+        ...runtimeEventBase(event, canonicalThreadId),
+        payload: { message: event.message, forPerson: true },
       },
     ];
   }
