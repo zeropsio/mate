@@ -33,7 +33,14 @@ import {
   type RunRecord,
 } from "./state.ts";
 import { ENGINE, Rejected, type StepBuilder, isLive } from "./decide.step.ts";
-import { BY_THE_PERSON, LOST_HOW, personStopped, noteLostWork } from "./decide.lostWork.ts";
+import {
+  BY_THE_PERSON,
+  closeHelperCalls,
+  helperStillCalls,
+  LOST_HOW,
+  noteLostWork,
+  personStopped,
+} from "./decide.lostWork.ts";
 import {
   closeTaken,
   turnDueWakeId,
@@ -250,9 +257,10 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
       }
       if (signal.kind === "item-updated" && (open === undefined || !isLive(owner))) return;
       const run = isLive(owner) ? awaken(b, owner, signal.turn) : owner;
+      const by: ItemActor = open?.by ??
+        (signal.kind === "item-updated" ? undefined : signal.by) ?? { kind: "mate" };
       let id = open?.id;
       if (id === undefined) {
-        const by = (signal.kind === "item-updated" ? undefined : signal.by) ?? { kind: "mate" };
         takeUpCompaction(b, run, by, signal.body);
         id = deriveItemId(run.id, run.nextItemOrdinal);
         b.emit({
@@ -266,8 +274,11 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
       } else if (!same && signal.kind !== "item-closed") {
         b.emit({ _tag: "ItemUpdated", runId: open!.runId, itemId: id, body: signal.body });
       }
-      // A run that has ended never holds an open item: what arrives after its end is filed closed.
-      if (signal.kind === "item-closed" || run.state === "ended") {
+      // What arrives after its run's end is filed closed, but for a call its helper still runs.
+      if (
+        signal.kind === "item-closed" ||
+        (run.state === "ended" && !helperStillCalls(b.state, { by, body: signal.body }))
+      ) {
         const body = stoppedCall(signal.body, run);
         b.emit({
           _tag: "ItemClosed",
@@ -521,6 +532,7 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
             itemId: open.id,
             body: { ...body, endedAt: restedAt ?? b.now },
           });
+          closeHelperCalls(b, body.status === "stopped" ? "stopped" : "unreturned", signal.work);
           reportIfDue(b, open.runId, open.by, body.status, signal);
           expectAgentTurn(b);
           // The bridge's word that the work's session is closing: asked, for the reason asked;

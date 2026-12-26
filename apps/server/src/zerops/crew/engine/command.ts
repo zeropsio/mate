@@ -744,6 +744,12 @@ export interface CrewEffectValues {
     readonly lost: ReadonlyArray<string>;
     /** What the recovery found gone, in the crew's words: a landing, a branch, saved work. */
     readonly losses?: ReadonlyArray<string>;
+    /** Copies that came back without what their setup installs. */
+    readonly setupsFailed?: ReadonlyArray<{
+      readonly handle: string;
+      readonly command: string;
+      readonly cause: string;
+    }>;
   };
   readonly "crew.host.freeze": unknown;
   /** HQ's answer, a refusal included: the crew reads nothing of it. */

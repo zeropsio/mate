@@ -230,6 +230,25 @@ const lossesOf = (value: RecoverValue, crew: string): ReadonlyArray<string> => {
   }
 };
 
+/** The copies a recovery brought back whose setup did not pass, each with its command and why. */
+const setupsFailedOf = (
+  value: RecoverValue,
+  specs: ReadonlyArray<{ readonly handle: string; readonly setup: string | null }>,
+): ReadonlyArray<{ readonly handle: string; readonly command: string; readonly cause: string }> =>
+  value._tag !== "recovered"
+    ? []
+    : Object.entries(value.setups).flatMap(([handle, setup]) =>
+        setup._tag === "passed"
+          ? []
+          : [
+              {
+                handle,
+                command: specs.find((spec) => spec.handle === handle)?.setup ?? "",
+                cause: setupCause(setup),
+              },
+            ],
+      );
+
 /** Every kind the crew asks for, on the crew's git and app handlers; and the one it never asks. */
 export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
   const own = new Map((yield* makeCrewEffectHandlers).map((handler) => [handler.kind, handler]));
@@ -790,7 +809,11 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
           Effect.filter(asked.handles, (handle) =>
             Effect.map(readLane(shell, asked.host, laneKey(row, handle)), (copy) => !copy.present),
           ),
-          (lost) => ({ lost, losses: lossesOf(value, crewIdOfOwner(row.conversationId)) }),
+          (lost) => ({
+            lost,
+            losses: lossesOf(value, crewIdOfOwner(row.conversationId)),
+            setupsFailed: setupsFailedOf(value, asked.specs),
+          }),
         ),
     },
   );

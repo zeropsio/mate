@@ -4,7 +4,7 @@
  * @module crew/engine/decide.host
  */
 import { BUILT_STATES, CHECKED_STATES } from "../crewMachines.ts";
-import { taskAssignment } from "./command.ts";
+import { taskAssignment, type CrewEffectValues } from "./command.ts";
 import { appForReviewCard } from "./cards.ts";
 import {
   appMoving,
@@ -34,7 +34,9 @@ import {
   laneEnvironmentOf,
   dispatchPrincipal,
   step,
+  park,
 } from "./decide.step.ts";
+import { copyBaseWords, setupFailedWords } from "./decide.copies.ts";
 import { STOPPED_MIDWAY, continueTask, deliver } from "./decide.turns.ts";
 import { mergeIn } from "./decide.land.ts";
 import { renewLeadWakes } from "./decide.run.ts";
@@ -81,10 +83,11 @@ export const deploy = (b: Builder, host: string, phase: "started" | "returned"):
     }
     // The copies freeze in git too: no turn's save, merge or landing writes under the deploy.
     b.effect({ kind: "crew.host.freeze", host }, host, { host });
+    // A missing copy's recovery under way must not let go of what this call just froze.
+    if (recovering(b, host)) readDeploy(b, host);
     return;
   }
-  if (record?.frozenSince == null) return;
-  if (!recovering(b, host)) readDeploy(b, host);
+  if (record?.frozenSince != null) readDeploy(b, host);
 };
 
 /** Why a turn a redeploy stopped goes on once its copy is back. */
@@ -116,7 +119,7 @@ const readsOf = (b: Builder, host: string): number =>
 /** A read of the host's redeploy is still to answer: only the last one asked lets the host go. */
 export const reading = (b: Builder, host: string): boolean => readsOf(b, host) > 0;
 
-/** A host whose copies are being recovered is no longer read for its redeploy. */
+/** The host's copies are being brought back. A read asked meanwhile decides after it. */
 export const recovering = (b: Builder, host: string): boolean =>
   Object.values(b.state.effects).some(
     (effect) => effect.kind === "crew.recover" && effect.host === host,
@@ -156,13 +159,43 @@ const noteLosses = (b: Builder, host: string, losses: ReadonlyArray<string>): vo
   });
 };
 
-/** The host's copies are back: it thaws, unless a deploy call started meanwhile asked for a read. */
+/**
+ * The host's copies are back: it thaws, unless its deploy is read again meanwhile. The recovery
+ * thawed the copies on the host itself, so they freeze there again until that read answers.
+ */
 export const copiesBack = (
   b: Builder,
   host: string,
   lost: ReadonlyArray<string>,
   losses: ReadonlyArray<string>,
-): void => (reading(b, host) ? noteLosses(b, host, losses) : thaw(b, host, lost, losses));
+): void => {
+  if (!reading(b, host)) return thaw(b, host, lost, losses);
+  noteLosses(b, host, losses);
+  if (hostFrozen(b.state, host)) b.effect({ kind: "crew.host.freeze", host }, host, { host });
+};
+
+/**
+ * Copies a recovery brought back without their setup: each stands failed, as one that failed when
+ * it was made, and its unfinished piece stops until *Try again* sets the copy up.
+ */
+export const setupsFailed = (
+  b: Builder,
+  failed: NonNullable<CrewEffectValues["crew.recover"]["setupsFailed"]>,
+  lost: ReadonlyArray<string>,
+): void => {
+  for (const setup of failed) {
+    const member = b.state.members[setup.handle];
+    if (member?.lane == null || lost.includes(setup.handle)) continue;
+    const detail = setupFailedWords(setup, copyBaseWords(b.state, member));
+    b.emit({
+      _tag: "CrewmateUpdated",
+      handle: member.handle,
+      set: { lane: { ...member.lane, state: "failed", detail }, carryOn: null },
+    });
+    const open = openTaskOf(b.state, member.handle);
+    if (open !== undefined && !BUILT_STATES.has(open.state)) park(b, open, detail);
+  }
+};
 
 const thaw = (
   b: Builder,
@@ -294,7 +327,6 @@ export const recovered = (b: Builder): void => {
   renewLeadWakes(b);
   // A redeploy the restart cut off may still run: its host stays frozen until a read says it ended.
   for (const host of frozenHosts(b.state)) {
-    if (recovering(b, host)) continue;
     readDeploy(b, host);
   }
   // A copy kept for its work is given back again once swept, should nothing need it now.

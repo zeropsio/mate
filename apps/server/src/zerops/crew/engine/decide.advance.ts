@@ -36,7 +36,7 @@ import {
 import { claimTurn } from "./decide.claims.ts";
 import { discard } from "./decide.presses.ts";
 import { appReadyForReview } from "./decide.host.ts";
-import { copyAtHand, giveBackIdleCopies } from "./decide.copies.ts";
+import { copyAtHand, copyFailed, giveBackIdleCopies } from "./decide.copies.ts";
 
 /**
  * Starts the crewmate's oldest queued task whose dependencies wait for nothing more
@@ -83,6 +83,8 @@ export const pump = (
 
 /** What a running run does with a free crewmate's open task. */
 const carryOn = (b: Builder, member: MemberRecord, task: TaskRecord): void => {
+  // Nothing is worked on in a copy without its setup; what is ready lands without it.
+  if (copyFailed(member) && task.state !== "ready") return;
   const run = runningRun(b.state);
   if (member.carryOn !== null && task.state === "working") {
     if (member.carryOn.as === null && run === undefined) return;

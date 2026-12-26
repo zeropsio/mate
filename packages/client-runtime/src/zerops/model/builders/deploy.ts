@@ -172,8 +172,8 @@ export function buildDeployFields(
             errorFirstLine:
               errorInfo !== undefined
                 ? firstLine(errorInfo.message)
-                : card?.message !== undefined && !triggered
-                  ? firstLine(card.message)
+                : card !== undefined && !triggered
+                  ? failureLine(card)
                   : undefined,
           })
         : phase === "done" && card !== undefined
@@ -210,9 +210,20 @@ export function buildDeployFields(
   };
 }
 
+/** The build process was cancelled: no new version runs, and zcp names no phase it failed in. */
+const wasCancelled = (card: ZeropsDeployCard): boolean => card.status === "CANCELED";
+
 /** A deploy result that reports its own failure — zcp returns BUILD_FAILED and kin as a successful call. */
 const reportsFailure = (card: ZeropsDeployCard): boolean =>
-  card.failedPhase !== undefined || card.status.endsWith("FAILED");
+  card.failedPhase !== undefined || card.status.endsWith("FAILED") || wasCancelled(card);
+
+/** The first line of why a deploy did not land; zcp's message on a cancelled one is from its start. */
+const failureLine = (card: ZeropsDeployCard): string | undefined =>
+  wasCancelled(card)
+    ? "The deploy was cancelled."
+    : card.message === undefined
+      ? undefined
+      : firstLine(card.message);
 
 function deployExplanation(
   decoded: DecodedEntry,
@@ -239,12 +250,11 @@ function resultExplanation(card: ZeropsDeployCard): ReturnType<typeof explanatio
     card.failedPhase === "init"
       ? (card.runtimeLogs ?? card.buildLogs)
       : (card.buildLogs ?? card.runtimeLogs);
-  const message = card.message !== undefined ? firstLine(card.message) : undefined;
   const words =
     card.failureClass === undefined
       ? undefined
       : deployFailureWords({ category: card.failureClass, signals: card.failureSignals });
-  return explanationField(words ?? message, log);
+  return explanationField(words ?? failureLine(card), log);
 }
 
 // --- git push ----------------------------------------------------------------

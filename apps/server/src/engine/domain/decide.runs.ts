@@ -39,6 +39,7 @@ import {
 } from "./decide.step.ts";
 import { forgetUndrawn } from "./decide.cards.ts";
 import {
+  helperStillCalls,
   withLostWorkNote,
   spendLostWorkNote,
   releaseLostWork,
@@ -429,7 +430,7 @@ export const updatePerson = (b: StepBuilder, run: RunRecord, delivery: Delivery)
 };
 
 /**
- * Ends a run: its open items close (background work runs on and closes itself), its requests lapse, its watchdog is cancelled, and its
+ * Ends a run: its open items close (background work and its calls run on: `helperStillCalls`), its requests lapse, its watchdog is cancelled, and its
  * message never stays queued — refused when it never went out, or `unsent` (refused, or unknown
  * for a send that may have arrived) when it ends while sending.
  */
@@ -445,7 +446,8 @@ export const endRun = (
   // A turn the person stopped is theirs to have ended, whatever ended it first.
   const stopped = end.kind === "stopped" || run.stopAsked !== null;
   for (const item of Object.values(b.state.items)) {
-    if (item.runId !== run.id || item.body.kind === "work") continue;
+    if (item.runId !== run.id || item.body.kind === "work" || helperStillCalls(b.state, item))
+      continue;
     // One its agent never took: it takes one that came as the turn ended by itself into its next
     // turn and says so then, so it stays open for that word (`closeLateSteers` bounds it), and its
     // session's end sends it again (`queueUnheard`).

@@ -948,6 +948,7 @@ export const retryPiece = (b: Builder, task: TaskRecord, as: Principal): void =>
   } else if (task.state === "parked") {
     // Why it stopped stays with it until it starts: its first turn says it (`taskCard`).
     stepOrRefuse(b, task, { type: "retry" }, { started: false });
+    if (owner !== undefined && copyFailed(owner)) setUpCopyAgain(b, owner);
   } else {
     throw wrongState(`Piece ${task.number} is ${task.state}`);
   }

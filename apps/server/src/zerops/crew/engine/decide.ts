@@ -26,7 +26,7 @@ import { Rejected, Builder } from "./decide.step.ts";
 import { settle } from "./decide.advance.ts";
 import { tool } from "./decide.tools.ts";
 import { observed } from "./decide.observed.ts";
-import { readDeploy, recovering, loginsChanged, recovered } from "./decide.host.ts";
+import { readDeploy, loginsChanged, recovered } from "./decide.host.ts";
 import { pressed, upNextGoes } from "./decide.presses.ts";
 import { settled } from "./decide.effects.ts";
 import { boardTaskStopped, releaseOnceStarted, tellTaskProgress, usageRead } from "./decide.run.ts";
@@ -114,7 +114,7 @@ const handle = (b: Builder, input: CrewInput): void => {
     case "Recovered":
       return recovered(b);
     case "ProcessesMoved":
-      for (const host of frozenHosts(b.state)) if (!recovering(b, host)) readDeploy(b, host);
+      for (const host of frozenHosts(b.state)) readDeploy(b, host);
       return;
     case "YourTurn":
       return upNextGoes(b);

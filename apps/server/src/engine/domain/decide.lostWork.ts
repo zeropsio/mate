@@ -5,7 +5,13 @@
  *
  * @module engine/domain/decide.lostWork
  */
-import { wakeId as deriveWakeId, type SessionCloseReason, WORK_ALIVE } from "@t3tools/contracts";
+import {
+  wakeId as deriveWakeId,
+  type ItemActor,
+  type ItemBody,
+  type SessionCloseReason,
+  WORK_ALIVE,
+} from "@t3tools/contracts";
 import { listWords } from "@t3tools/shared/listWords";
 
 import { activeRun, crewCarriesOn, type ConversationState, type RunRecord } from "./state.ts";
@@ -203,3 +209,37 @@ export const workLives = (state: ConversationState): boolean =>
   Object.values(state.items).some(
     (item) => item.body.kind === "work" && WORK_ALIVE.has(item.body.status),
   );
+
+/**
+ * A call still running of a helper still at work: it runs on past the end of the turn that started
+ * its helper, and closes as it returns or with its helper (`closeHelperCalls`).
+ */
+export const helperStillCalls = (
+  state: ConversationState,
+  { by, body }: { readonly by: ItemActor; readonly body: ItemBody },
+): boolean =>
+  by.kind === "helper" &&
+  body.kind === "call" &&
+  body.state === "running" &&
+  Object.values(state.items).some(
+    (item) =>
+      item.key === by.helperId && item.body.kind === "work" && WORK_ALIVE.has(item.body.status),
+  );
+
+/** Closes the calls a helper that ended (`helper`), or every helper of a closed session, left open. */
+export const closeHelperCalls = (
+  b: StepBuilder,
+  as: "stopped" | "unreturned",
+  helper?: string,
+): void => {
+  for (const { id, runId, by, body } of Object.values(b.state.items)) {
+    if (by.kind !== "helper" || body.kind !== "call") continue;
+    if (helper !== undefined && by.helperId !== helper) continue;
+    b.emit({
+      _tag: "ItemClosed",
+      runId,
+      itemId: id,
+      body: body.state === "running" ? { ...body, state: as } : body,
+    });
+  }
+};

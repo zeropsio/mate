@@ -118,6 +118,60 @@ it("ED77: Background work outlives its turn's end and closes on its own end", ()
   expect(state.items).toEqual({});
 });
 
+/** A helper's own deploy call, as its driver reports it. */
+const helperCalls = (kind: "item-opened" | "item-closed", state: "running" | "done"): Command =>
+  signal({
+    kind,
+    turn: T(1),
+    key: "deploy-1",
+    by: { kind: "helper", helperId: "w1" },
+    body: {
+      kind: "call",
+      tool: { name: "mcp__zerops__zerops_deploy" },
+      state,
+      input: "zerops_deploy",
+    } as never,
+  });
+const callsClosed = (log: ReadonlyArray<KnownEngineEvent>) =>
+  log.flatMap((e) =>
+    e._tag === "ItemClosed" && e.body.kind === "call" ? [`${e.runId}:${e.body.state}`] : [],
+  );
+
+// witness: apps/server/src/engine/domain/decide.runs.ts | if (item.runId !== run.id || item.body.kind === "work" || helperStillCalls(b.state, item)) → if (item.runId !== run.id || item.body.kind === "work")
+it("ED-HELPERCALL: A helper's call still running when its turn ends stays open until it returns, or until its helper or its session ends; breaks: a deploy a helper runs reads as returned, and a crew starts writing in the container it replaces", () => {
+  const closing = (...then: ReadonlyArray<Command>) =>
+    callsClosed(
+      play([
+        ...proofRunning,
+        work("running"),
+        helperCalls("item-opened", "running"),
+        turnEnded,
+        ...then,
+      ]).log,
+    );
+  const restarted: Command = { _tag: "Recovered", bootId: "boot-2" as never, cutEffects: [] };
+  expect([
+    closing(),
+    closing(helperCalls("item-closed", "done")),
+    closing(work("completed")),
+    closing(restarted),
+  ]).toEqual([[], [`${r(1)}:done`], [`${r(1)}:unreturned`], [`${r(1)}:unreturned`]]);
+});
+
+// witness: apps/server/src/engine/domain/decide.signals.ts | (run.state === "ended" && !helperStillCalls(b.state, { by, body: signal.body })) → run.state === "ended"
+it("ED-HELPERCALLLATE: A call a helper starts after its turn ended stays open until it returns; breaks: a deploy started by a helper in the background reads as cut off the moment it starts", () => {
+  const steps = [
+    ...proofRunning,
+    work("running"),
+    turnEnded,
+    helperCalls("item-opened", "running"),
+  ];
+  expect([
+    callsClosed(play(steps).log),
+    callsClosed(play([...steps, helperCalls("item-closed", "done")]).log),
+  ]).toEqual([[], [`${r(1)}:done`]]);
+});
+
 // witness: apps/server/src/engine/domain/decide.signals.ts | ...(signal.status === "idle" ? { endedAt: restedAt ?? b.now } : {}), → ...(signal.status === "idle" ? { endedAt: b.now } : {}),
 it("ED-RESTEDAT: A helper that came to rest after its turn (Codex's idle) ended at that moment: a repeat of it, its session's close and its late end keep the time, and it has none while it works again; breaks: a subagent done in the first turn reads as one that finished hours later, when its session closed", () => {
   const at = (minutes: number, command: Command) => ({ command, at: T0 + minutes * 60_000 });

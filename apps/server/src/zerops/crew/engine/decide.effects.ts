@@ -30,6 +30,7 @@ import {
   type PendingEffect,
   type StartingRun,
   type TaskRecord,
+  hostFrozen,
 } from "./state.ts";
 import {
   INDEX_LOCK,
@@ -52,7 +53,15 @@ import {
 } from "./decide.land.ts";
 import { claimRead, claimReadFailed } from "./decide.claims.ts";
 import { type Ending, midwayEnding, turnEnded } from "./decide.observed.ts";
-import { frozenWords, timingOf, recovering, recover, reading, copiesBack } from "./decide.host.ts";
+import {
+  frozenWords,
+  timingOf,
+  recovering,
+  recover,
+  reading,
+  copiesBack,
+  setupsFailed,
+} from "./decide.host.ts";
 import {
   draftEffectFailed,
   isRunReport,
@@ -579,6 +588,7 @@ export const settled = (
     }
     case "crew.recover": {
       const recovered = valueOf("crew.recover", value);
+      setupsFailed(b, recovered.setupsFailed ?? [], recovered.lost);
       return copiesBack(b, pending.host!, recovered.lost, recovered.losses ?? []);
     }
     case "crew.taskProgress":
@@ -634,7 +644,8 @@ const sweptCopy = (
           set: { lane: { ...member.lane, state: "missing" } },
         });
       }
-      if (member.host !== null) recover(b, member.host);
+      // A frozen host's own recovery, once its deploy ends, brings the copy back.
+      if (member.host !== null && !hostFrozen(b.state, member.host)) recover(b, member.host);
       return;
     default:
       return;

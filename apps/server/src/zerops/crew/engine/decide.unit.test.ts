@@ -514,7 +514,7 @@ it("CD37: A deploy call that a person or a restart cut off keeps its host frozen
   expect([cutOff("stopped"), cutOff("unreturned")]).toEqual([true, true]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.host.ts | if (!recovering(b, host)) readDeploy(b, host); → recover(b, host);
+// witness: apps/server/src/zerops/crew/engine/decide.host.ts | if (record?.frozenSince != null) readDeploy(b, host); → if (record?.frozenSince != null) recover(b, host);
 it("CD-HANDEDBACK: A deploy call that returned while its deploy still runs keeps the crew's copies frozen until Zerops says the process ended; breaks: the crew writes into copies the running deploy then replaces, and that work is lost", () => {
   const w = new CrewWorld();
   w.apply(home(writer("backend")));
@@ -578,6 +578,79 @@ it("CD-NEXTDEPLOY: A deploy call that starts while the last one's end is read, o
   };
   const through = [[true, false], true, false];
   expect([during("read"), during("recovery")]).toEqual([through, through]);
+});
+
+/** A copy found gone when its crew was swept, its own deploy's or a restart's. */
+const sweptMissing = (w: CrewWorld) =>
+  w.settle("crew.sweep", "backend", { swept: false, copy: { _tag: "missing" } });
+
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | if (member.host !== null && !hostFrozen(b.state, member.host)) recover(b, member.host); → if (member.host !== null) recover(b, member.host);
+it("CD-MISSINGFROZEN: A copy found gone while its host is being redeployed comes back only once that deploy ended; breaks: the copy is made on the dying container, its writer starts there, and its work is lost", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend")));
+  w.tell({ _tag: "Recovered", bootId: BootId.make("boot-2") }, { kind: "engine" });
+  w.observe("mate-thread", [deployRow(1, "ItemOpened", "running")] as never);
+  sweptMissing(w);
+  const recovers = () => w.pending("crew.recover", "appdev") !== undefined;
+  const during = recovers();
+  w.observe("mate-thread", [deployRow(2, "ItemClosed", "done")] as never);
+  w.settle("crew.deploy.poll", "appdev", { phase: "ended" });
+  expect([during, recovers()]).toEqual([false, true]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.host.ts | if (recovering(b, host)) readDeploy(b, host); → if (recovering(b, host)) return;
+it("CD-DEPLOYINRECOVERY: A deploy that starts while a missing copy comes back keeps its host frozen, on the host too, until the deploy ends; breaks: the recovery lets the writer go on in a container about to be replaced", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend")));
+  w.tell({ _tag: "Recovered", bootId: BootId.make("boot-2") }, { kind: "engine" });
+  sweptMissing(w);
+  w.observe("mate-thread", [deployRow(1, "ItemOpened", "running")] as never);
+  w.settle("crew.host.freeze", "appdev", {});
+  w.settle("crew.recover", "appdev", { lost: [] });
+  expect([
+    w.state.hosts.appdev?.frozenSince != null,
+    w.pending("crew.host.freeze", "appdev") !== undefined,
+    w.pending("crew.deploy.poll", "appdev") !== undefined,
+  ]).toEqual([true, true, true]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.ts | for (const host of frozenHosts(b.state)) readDeploy(b, host); → for (const host of frozenHosts(b.state)) if (b.state.hosts[host] === undefined) readDeploy(b, host);
+it("CD-PUSHINRECOVERY: A process Zerops reports while a host's copies come back is read before the host goes on; breaks: a deploy the person started from Zerops replaces the container under a writer already at work", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend")));
+  w.observe("mate-thread", [deployRow(1, "ItemOpened", "running")] as never);
+  w.observe("mate-thread", [deployRow(2, "ItemClosed", "done")] as never);
+  w.settle("crew.deploy.poll", "appdev", { phase: "ended" });
+  w.tell({ _tag: "ProcessesMoved" });
+  w.settle("crew.recover", "appdev", { lost: [] });
+  expect(w.state.hosts.appdev?.frozenSince != null).toBe(true);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | setupsFailed(b, recovered.setupsFailed ?? [], recovered.lost); → setupsFailed(b, [], recovered.lost);
+it("CD-RECOVERSETUP: A copy that came back from a redeploy without its setup stops its writer's piece with why, and Try again sets the copy up; breaks: the writer goes on in a copy without its dependencies, and nobody learns the setup failed", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend", { setup: "npm ci" })));
+  newTask(w, "backend", "Orders");
+  w.start("backend");
+  w.observe("mate-thread", [deployRow(1, "ItemOpened", "running")] as never);
+  w.end("backend");
+  w.checkpoint("backend");
+  w.observe("mate-thread", [deployRow(2, "ItemClosed", "done")] as never);
+  w.settle("crew.deploy.poll", "appdev", { phase: "ended" });
+  const before = w.turns("backend").length;
+  w.settle("crew.recover", "appdev", {
+    lost: [],
+    setupsFailed: [{ handle: "backend", command: "npm ci", cause: "registry down" }],
+  });
+  const lane = w.state.members.backend?.lane;
+  expect([lane?.state, lane?.detail, w.task(1).state, w.turns("backend").length - before]).toEqual([
+    "failed",
+    "npm ci failed on main: registry down",
+    "parked",
+    0,
+  ]);
+  w.press({ _tag: "taskRetry", taskId: w.task(1).id });
+  expect(w.pending("crew.lane.create", "backend") !== undefined).toBe(true);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.observed.ts | const targets = Array.isArray(input?.targets) ? input.targets : [input]; → const targets = [input];

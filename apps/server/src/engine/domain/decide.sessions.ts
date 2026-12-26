@@ -15,7 +15,7 @@ import { changedOptionIds } from "@t3tools/shared/modelOptions";
 
 import type { ConversationState, SessionRecord } from "./state.ts";
 import { ENGINE, type StepBuilder } from "./decide.step.ts";
-import { LOST_HOW, noteLostWork, workLives } from "./decide.lostWork.ts";
+import { closeHelperCalls, LOST_HOW, noteLostWork, workLives } from "./decide.lostWork.ts";
 import { queueUnheard, unheardAt } from "./decide.queue.ts";
 
 /** How long an open session sits with nothing to do before the engine closes it. */
@@ -247,6 +247,7 @@ export const sessionClosed = (
   if (b.state.wakes[turnDueWakeId(b)] !== undefined) {
     b.emit({ _tag: "WakeCancelled", wakeId: turnDueWakeId(b), reason: "its session closed" });
   }
+  closeHelperCalls(b, reason === "stop" ? "stopped" : "unreturned");
   // Work still alive never reports and is told as lost; a resting helper reported, and ends
   // completed.
   for (const item of Object.values(b.state.items)) {

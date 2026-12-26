@@ -111,6 +111,31 @@ it("ZM-HANDEDDEPLOY: A deploy zcp answered before its end reads as the build it 
   }
 });
 
+// witness: packages/client-runtime/src/zerops/model/builders/deploy.ts | card.status.endsWith("FAILED") || wasCancelled(card); → card.status.endsWith("FAILED");
+it("ZM-DEPLOYCANCELLED: A deploy cancelled in Zerops reads as not deployed and says it was cancelled, alone and in a batch; breaks: its card turns from Failed to Deployed, and the person opens an app that never changed", () => {
+  const result = {
+    status: "CANCELED",
+    targetService: "api",
+    message: "Build triggered for api.",
+  };
+  const returned = (toolName: string, input: Record<string, unknown>, document: unknown) => ({
+    ...handed(toolName, input),
+    resultText: JSON.stringify(document),
+  });
+  const alone = returned("zerops_deploy", { targetService: "api" }, result);
+  const batch = returned(
+    "zerops_deploy_batch",
+    { targets: [{ targetService: "api" }] },
+    { entries: [{ target: { targetService: "api" }, result }] },
+  );
+  for (const deploy of [alone, batch]) {
+    expect(card(deploy, {})).toMatchObject({
+      phase: "failed",
+      closing: "The deploy was cancelled.",
+    });
+  }
+});
+
 // witness: packages/client-runtime/src/zerops/model/operations.ts | (handed === undefined ? (call.settledAt ?? call.startedAt) : undefined) → (call.settledAt ?? call.startedAt)
 it("ZM-HANDEDTIME: A deploy zcp answered before its end takes no time of its own from that answer; breaks: a deploy of five minutes reads Deployed, 20s", () => {
   const deploy = handed(
