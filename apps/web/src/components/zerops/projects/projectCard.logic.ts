@@ -15,7 +15,6 @@ import {
   STAGE_SETTING_UP,
   flowWorkStep,
   type FlowPullRequest,
-  type FlowReleaseRow,
   type GroupFlow,
   type GroupFlowMate,
   type GroupFlowStop,
@@ -379,18 +378,6 @@ export function historyOffered(input: {
   readonly runs: boolean;
 }): boolean {
   return input.releases > 0 && input.runs;
-}
-
-/**
- * The tag of the release production runs: one that has landed. A release on its way (`inFlight`)
- * has not, even once production's services name its commit; a first release on its way names none
- * and a second keeps the first.
- */
-export function releaseProductionRuns(
-  releases: ReadonlyArray<Pick<FlowReleaseRow, "tag" | "standing">>,
-  inFlight: string | undefined,
-): string | undefined {
-  return releases.find((release) => release.standing === "live" && release.tag !== inFlight)?.tag;
 }
 
 /** A Mate nobody has asked anything, its conversations read: the menu row's words for it. */

@@ -7,24 +7,18 @@
  * one application answering never republishes another.
  */
 import {
-  deployedCommit,
   flowAppChanges,
   flowReleaseOf,
-  releaseRunBy,
   nameStopByRelease,
-  releaseDeploys,
-  releaseStalled,
-  type ReleaseStall,
+  productionCommits,
   releaseCandidate,
   compareForRelease,
   releaseEntries,
   releaseRow,
   type AppRecipe,
   type CompareReads,
-  type EnvironmentRow,
   type FlowPullRequest,
   type FlowRelease,
-  type GroupEnvironmentRowInput,
   type MovedCommits,
   type ProductionRun,
   WAITING_ON_COMPARISON,
@@ -37,13 +31,11 @@ import {
   type FlowReleaseRow,
 } from "../../zerops/index.ts";
 import type { UnreadEnvironment } from "../../zerops/hq/index.ts";
-import { productionRolloutOf, rolloutOpen } from "../../zerops/productionRollout.ts";
 import type { HqChange, RepoListEntry } from "@t3tools/shared/hqChanges";
 import type {
   HqNavigationAppReleases,
   HqNavigationChange,
   HqNavigationReleaseOffer,
-  HqNavigationRollout,
 } from "@t3tools/shared/hqStream";
 import {
   canonicalEnvironmentRow,
@@ -55,7 +47,12 @@ import type {
   CanonicalGroupStops,
 } from "../../zerops/groupDeploys.ts";
 import { compareReleaseTags, type HqReleaseTarget, type Release } from "@t3tools/shared/hqRelease";
-import { type GitReleaseReviewFacts, isReleaseTag } from "../../zerops/release.ts";
+import {
+  type GitReleaseReviewFacts,
+  isReleaseTag,
+  liveRelease,
+  releaseOpen,
+} from "../../zerops/release.ts";
 import {
   releaseOthersOf,
   releaseOfferWords,
@@ -106,16 +103,11 @@ export interface ZeropsReleaseOffer {
   readonly comparison: ReadonlyArray<ReleaseComparison>;
   /** What the tag would list — what the verb tags, so it matches what was shown. */
   readonly entries: ReadonlyArray<ReleaseEntry>;
-  /** The release tag on its way to production (`productionRolloutOf`); Release waits for it. */
-  readonly inFlight: string | undefined;
   /**
-   * The newest release once HQ's rollout of it went live in production (`productionRolloutOf`):
-   * HQ's word that it was delivered, which ends its review's follow whatever production's own read
-   * of its versions names yet.
+   * The release tag on its way to production; Release waits for it. The offer's own word counts
+   * only for a release the list does not hold yet.
    */
-  readonly landed?: string | undefined;
-  /** The newest release, once HQ ended its deploy with some of it not live, and HQ's words for why. */
-  readonly stalled: ReleaseStall | undefined;
+  readonly inFlight: string | undefined;
   /**
    * What pressing it would put live, per repository HQ compared (`movedCommits`): the commits
    * `main` has that its services do not run. With squash merges each is one task delivered.
@@ -327,8 +319,6 @@ export function joinProjectFlows(input: {
     | undefined;
   /** Each group's stops, by its id, while HQ has told its environments. */
   readonly stops: ReadonlyMap<string, CanonicalGroupStops>;
-  /** HQ's notes on each group's recent rollouts, by its id: what a stalled release says. */
-  readonly rolloutNotes?: ReadonlyMap<string, ReadonlyArray<HqNavigationRollout>>;
   /** Each group's releases as HQ records them, newest first, by its id, once HQ answered. */
   readonly releases: ReadonlyMap<string, ReadonlyArray<Release>>;
   /** Each group's repositories with their `main`, read with its releases. */
@@ -400,26 +390,6 @@ export function joinProjectFlows(input: {
         return notice === undefined ? [] : [[entry.id, notice] as const];
       }),
     );
-    const { rollouts, jobs } = git
-      ? { rollouts: [], jobs: [] }
-      : releaseDeploys(stops?.environments ?? []);
-    const listed = (records ?? []).map(flowReleaseOf);
-    const newest = listed[0];
-    // HQ's word on the newest release in production; one HQ refused at its birth deploys nothing.
-    const rollout =
-      newest === undefined || newest.verdict === "refused"
-        ? undefined
-        : productionRolloutOf(rollouts, newest.tag);
-    const deploy = {
-      // HQ's word alone: its rollout of the newest release while it is open (`rolloutOpen`).
-      inFlight: rollout !== undefined && rolloutOpen(rollout.state) ? rollout.tag : undefined,
-      landed: rollout?.state === "live" ? rollout.tag : undefined,
-      stalled: releaseStalled({
-        rollout,
-        jobs,
-        notes: input.rolloutNotes?.get(group.groupId),
-      }),
-    };
     const repos = input.repos.get(group.groupId);
     const recipe = git ? undefined : input.recipes.get(group.groupId);
     const permission = input.permissions.get(group.groupId);
@@ -438,9 +408,6 @@ export function joinProjectFlows(input: {
       releasesRead,
       input.review,
       group.groupId,
-      deploy.inFlight ?? null,
-      deploy.landed ?? null,
-      deploy.stalled ?? null,
       changes === undefined ? (changesFailure ?? null) : null,
       [...withheld],
       repos ?? null,
@@ -479,7 +446,6 @@ export function joinProjectFlows(input: {
           navigationOffer,
           review: input.review,
         },
-        deploy,
         withheld,
       );
       byGroup.set(key, flow);
@@ -490,8 +456,8 @@ export function joinProjectFlows(input: {
 }
 
 /**
- * A stop's row. A production is named by the newest release all its services run, where one
- * does; a stage, and a production no release matches, keep the first labelled service's name.
+ * A stop's row. A production is named by the release that is live there, where one is; a stage, and
+ * a production without one, keep the first labelled service's name.
  */
 export function canonicalStopRow(
   entry: CanonicalGroupEnvironmentRowInput,
@@ -500,7 +466,10 @@ export function canonicalStopRow(
   landed?: string | undefined,
 ): CanonicalEnvironmentRow {
   const row = canonicalEnvironmentRow(entry);
-  if (releases !== undefined) return nameProductionRow(row, entry, releases);
+  if (releases !== undefined) {
+    const live = entry.tier === "production" ? liveRelease(releases) : undefined;
+    return live === undefined ? row : nameStopByRelease(row, live.tag);
+  }
   // A part a later release left unchanged keeps the name of the release that deployed it.
   const deployedBy = row.version.sha === undefined ? undefined : row.version.label;
   return entry.tier === "production" &&
@@ -510,20 +479,6 @@ export function canonicalStopRow(
     compareReleaseTags(landed, deployedBy) > 0
     ? nameStopByRelease(row, landed)
     : row;
-}
-function nameProductionRow<Row extends EnvironmentRow>(
-  row: Row,
-  entry: Pick<GroupEnvironmentRowInput, "tier" | "services">,
-  releases: ReadonlyArray<FlowRelease>,
-): Row {
-  if (entry.tier !== "production") return row;
-  const running = new Map<string, string>();
-  for (const service of entry.services) {
-    const sha = deployedCommit(service.appVersionName);
-    if (sha !== undefined) running.set(service.hostname, sha);
-  }
-  const tag = releaseRunBy(releases, running);
-  return tag === undefined ? row : nameStopByRelease(row, tag);
 }
 function projectFlow(
   group: { readonly groupId: string },
@@ -546,12 +501,6 @@ function projectFlow(
     readonly review?: boolean | undefined;
     readonly navigationOffer?: HqNavigationAppReleases["releaseOffer"] | undefined;
   },
-  /** The newest release on its way to production, or stalled there (`productionRolloutOf`, `releaseStalled`). */
-  deploy: {
-    readonly inFlight: string | undefined;
-    readonly landed: string | undefined;
-    readonly stalled: ReleaseStall | undefined;
-  },
   /** Why the grant withholds each of the group's environments it withholds alone, by environment id. */
   withheld: ReadonlyMap<string, string>,
 ): ZeropsProjectFlow {
@@ -567,23 +516,24 @@ function projectFlow(
   );
   const productionWithheld =
     withheldProduction === undefined ? undefined : withheld.get(withheldProduction.id);
-  const sides = gitTarget
-    ? { production: new Map<string, string>(), failed: [] }
-    : releaseDeploys(environmentInputs.filter((entry) => !withheld.has(entry.id)));
+  const production = gitTarget
+    ? new Map<string, string>()
+    : productionCommits(environmentInputs.filter((entry) => !withheld.has(entry.id)));
   const releaseList = (records ?? []).map(flowReleaseOf);
-  const liveTag = releaseRunBy(releaseList, sides.production);
+  const runs = liveRelease(releaseList);
+  const offeredInFlight = navigation?.inFlight ?? undefined;
+  const inFlight =
+    offeredInFlight !== undefined && !releaseList.some((entry) => entry.tag === offeredInFlight)
+      ? offeredInFlight
+      : releaseList.find((entry) => releaseOpen(entry.standing))?.tag;
   // Known once HQ has told the environments: an application holds a production in whatever state
   // HQ records it, and one with none has nothing to release to, nor to roll back.
   const hasProduction =
     stops === undefined
       ? undefined
       : environmentInputs.some((entry) => entry.tier === "production");
-  const releaseRows = releaseList.map((entry, index) => {
-    const row = releaseRow(entry, index, {
-      production: sides.production,
-      failed: sides.failed,
-      live: entry.tag === liveTag,
-    });
+  const releaseRows = releaseList.map((entry) => {
+    const row = releaseRow(entry, runs);
     return hasProduction === true && offered.rollbackBlocked === undefined
       ? row
       : { ...row, rollBack: false };
@@ -614,7 +564,7 @@ function projectFlow(
     entries: releaseEntries(candidate),
     comparison: compareForRelease({
       candidate,
-      production: gitTarget ? (delivery?.lastPushed ?? NOTHING_TO_LIST) : sides.production,
+      production: gitTarget ? (delivery?.lastPushed ?? NOTHING_TO_LIST) : production,
     }),
     contents: live.moved?.state === "known" ? live.moved.moved : [],
     contentsKnown: live.moved?.state === "known",
@@ -717,8 +667,7 @@ function projectFlow(
                   },
                 }
               : {}),
-            ...deploy,
-            inFlight: navigation?.inFlight ?? deploy.inFlight,
+            inFlight,
             untold: live.untold,
             runs: gitTarget ? undefined : live.runs,
             repositories: gitTarget
@@ -738,7 +687,7 @@ function projectFlow(
             groupHead: undefined,
             comparison: [],
             entries: [],
-            ...deploy,
+            inFlight,
             contents: [],
             contentsKnown: false,
             untold: [],

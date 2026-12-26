@@ -14,16 +14,21 @@ const release = (
   more: { readonly rollbackOf?: string; readonly apiFailed?: boolean } = {},
 ) => ({
   tag,
-  verdict,
+  standing:
+    verdict === "refused"
+      ? ("refused" as const)
+      : more.apiFailed === true
+        ? ("failed" as const)
+        : ("was_live" as const),
   entries: [
     { service: "api", commit: api },
     { service: "web", commit: W },
   ],
   ...(more.rollbackOf === undefined ? {} : { rollbackOf: more.rollbackOf }),
-  failedEntries: more.apiFailed === true ? [{ service: "api", commit: api }] : [],
+  ...(more.apiFailed === true ? { running: [{ service: "web", commit: W }] } : {}),
 });
 
-// witness: packages/client-runtime/src/zerops/groupHistory.ts | if (back && before !== entry.commit) named.push(release.tag); → if (back) named.push(release.tag);
+// witness: packages/client-runtime/src/zerops/groupHistory.ts |       else if (release.rollbackOf !== undefined && before !== commit) named.push(release.tag); →       else if (release.rollbackOf !== undefined) named.push(release.tag);
 it("ZV140: A commit is named by the release that first shipped it, a roll back names only the commits it brought back, and a refused release names none", () => {
   const named = releaseTagsByCommit([
     release("v0.1.3", C, "refused"),
@@ -37,7 +42,7 @@ it("ZV140: A commit is named by the release that first shipped it, a roll back n
   expect(named.has(C)).toBe(false);
 });
 
-// witness: packages/client-runtime/src/zerops/groupHistory.ts | if (release.failedEntries.some(({ service }) => service === entry.service)) continue; → if (release.failedEntries.some(({ service }) => service === "none")) continue;
+// witness: packages/client-runtime/src/zerops/groupHistory.ts | ? release.entries : (release.running ?? []); → ? release.entries : release.entries;
 it("ZV-NEVERLIVE: A commit whose deploy failed in a release is not named by that release but by the one that put it live, while the release's other parts that went live keep its name; breaks: the history draws a commit as gone live as v0.1.1 although its deploy failed there", () => {
   const named = releaseTagsByCommit([
     release("v0.1.2", B),

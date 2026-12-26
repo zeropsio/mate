@@ -20,7 +20,7 @@ import {
 import type { EnvironmentBirth } from "@t3tools/shared/hqDeploys";
 import type { GroupEnvironmentTier } from "../groupEnvironments.ts";
 import type { GitDelivery } from "../gitDelivery.ts";
-import type { ReleaseCreationFailure, ReleaseDeployFailure } from "../groupDeploys.ts";
+import type { ReleaseCreationFailure } from "../groupDeploys.ts";
 import {
   deployedVersion,
   environmentRowDisplay,
@@ -45,7 +45,6 @@ import {
   shortCommit,
   RELEASE_NOTHING_NEW_ON_MAIN,
   type FlowReleaseRow,
-  type ReleaseStall,
 } from "../release.ts";
 import {
   NOTHING_DEPLOYED,
@@ -834,11 +833,14 @@ function beforeRefusedRelease(
     : { ...rest, deploy: { latest: deploy.live, live: deploy.live } };
 }
 
-/** A production's newest release whose deploy failed, newer than the one it runs. */
+/** A production's newest release HQ took and that did not go live, newer than the one it runs. */
 function failedRelease(releases: ReadonlyArray<FlowReleaseRow>): FlowReleaseRow | undefined {
   const live = releases.findIndex((release) => release.standing === "live");
   const newer = live === -1 ? releases : releases.slice(0, live);
-  return newer.find((release) => release.failedEntries.length > 0);
+  return newer.find(
+    ({ verdict, standing }) =>
+      verdict === "approved" && (standing === "failed" || standing === "refused"),
+  );
 }
 
 /**
@@ -861,10 +863,8 @@ export function releaseNotCreated(input: {
   if (failed === undefined) return undefined;
   const { tag } = failed;
   const creation = input.creationFailures?.find((entry) => entry.tag === tag);
-  const refused = failed.failedEntries.every(({ service }) =>
-    refusedBy(input.services.find((entry) => entry.hostname === service)?.deploy?.latest, tag),
-  );
-  if (creation === undefined && !(refused && input.missing.length > 0)) return undefined;
+  if (creation === undefined && !(failed.standing === "refused" && input.missing.length > 0))
+    return undefined;
   const deployed = input.services.some(({ deploy }) =>
     [deploy?.latest, deploy?.live].some(
       (job) => job?.state === "live" && job.cause === "release" && job.ref === tag,
@@ -897,48 +897,6 @@ export function releaseNotCreatedWords(
   return `${tag} didn't go live: ${lacked}`;
 }
 
-/** What a release's row says where HQ refused it before anything of it deployed. */
-export const RELEASE_DIDNT_GO_LIVE = "Didn't go live";
-
-/**
- * The releases whose deploy never ran: HQ refused each part of it that did not go live, never a
- * build that failed. The newest release HQ says so of (`ReleaseStall.state` `refused`); an older
- * one by its jobs, by HQ's own rule: each failed part's every listed failure is HQ's refusal
- * (`ReleaseDeployFailure.refused`), or, where none is listed, the service's newest job is. Their
- * rows say {@link RELEASE_DIDNT_GO_LIVE}; one a build failed in keeps Deploy failed — a failed
- * deploy followed by a refused attempt too — and so does one HQ no longer lists the jobs of.
- */
-export function releasesNotDeployed(input: {
-  /** The group's releases, newest first. */
-  readonly releases: ReadonlyArray<FlowReleaseRow>;
-  readonly failures: ReadonlyArray<ReleaseDeployFailure> | undefined;
-  readonly services: ReadonlyArray<EnvironmentServiceState>;
-  /** HQ's word on the newest release that failed or was refused (`ZeropsProjectFlow.release.stalled`). */
-  readonly stalled: ReleaseStall | undefined;
-}): ReadonlySet<string> {
-  const tags = new Set<string>();
-  for (const release of input.releases) {
-    if (input.stalled?.tag === release.tag) {
-      if (input.stalled.state === "refused") tags.add(release.tag);
-      continue;
-    }
-    if (release.standing !== "deploy-failed") continue;
-    const refused = release.failedEntries.every(({ service }) => {
-      const listed = (input.failures ?? []).filter(
-        (failure) => failure.tag === release.tag && failure.service === service,
-      );
-      return listed.length > 0
-        ? listed.every((failure) => failure.refused === true)
-        : refusedBy(
-            input.services.find((entry) => entry.hostname === service)?.deploy?.latest,
-            release.tag,
-          );
-    });
-    if (refused) tags.add(release.tag);
-  }
-  return tags;
-}
-
 /**
  * The deploys of the stop that failed, one per part, by hostname.
  *
@@ -966,7 +924,7 @@ export function stopFailedDeploys(input: {
   };
   if (input.tier === "production") {
     const failed = failedRelease(input.releases);
-    if (failed !== undefined)
+    if (failed !== undefined && failed.failedEntries.length > 0)
       return [...failed.failedEntries]
         .sort((left, right) => left.service.localeCompare(right.service, "en"))
         .map(({ service, commit }) => {

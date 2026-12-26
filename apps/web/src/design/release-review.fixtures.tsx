@@ -585,8 +585,10 @@ const tagged57 = (over: Partial<FlowReleaseRow> = {}): FlowReleaseRow => ({
     { service: "api", commit: SEVEN_E },
   ],
   taggedAt: minutesAgo(1.2),
-  standing: undefined,
-  word: "Approved",
+  standing: "rolling",
+  standingAt: minutesAgo(1.2),
+  parts: [],
+  word: "Releasing",
   rollBack: false,
   effects: [],
   tags: [],
@@ -1002,6 +1004,20 @@ const FAILED_JOBS = [
     reason: "Build failed: npm ERR! missing script: build",
   }),
 ];
+/** v0.1.57 as HQ says it ended there: app's build failed. */
+const FAILED_57 = tagged57({
+  standing: "failed",
+  standingAt: minutesAgo(2),
+  parts: [
+    {
+      service: "app",
+      word: "failed",
+      why: "Build failed: npm ERR! missing script: build",
+      job: "job-app",
+    },
+  ],
+  failedEntries: [{ service: "app", commit: SEVEN_E }],
+});
 
 /** HQ's deploy jobs of that release: one it left because the part already runs the commit, one it ended for the creation. */
 const KEY_DEPLOYS = [
@@ -1566,13 +1582,7 @@ const RELEASE_SHEETS = [
   {
     id: "release-reopened",
     props: {
-      outcome: releaseOutcome57({
-        tagged: tagged57({
-          standing: "deploy-failed",
-          failedEntries: [{ service: "app", commit: SEVEN_E }],
-        }),
-        jobs: FAILED_JOBS,
-      }),
+      outcome: releaseOutcome57(FAILED_57),
       over: {
         steps: hqSteps(["failed", "next", "next", "next"], minutesAgo(2)),
         progress: progressOfJobs(FAILED_JOBS),
@@ -1611,7 +1621,7 @@ const RELEASE_SHEETS = [
   {
     id: "releasing",
     props: {
-      outcome: releaseOutcome57({ tagged: tagged57(), jobs: RUNNING_JOBS }),
+      outcome: releaseOutcome57(tagged57()),
       press: { kind: "done" },
       over: {
         steps: hqSteps(["now", "next", "next", "next"]),
@@ -1623,7 +1633,7 @@ const RELEASE_SHEETS = [
   {
     id: "releasing-values-added",
     props: {
-      outcome: releaseOutcome57({ tagged: tagged57(), jobs: RUNNING_JOBS }),
+      outcome: releaseOutcome57(tagged57()),
       press: { kind: "done" },
       over: {
         steps: hqSteps(["now", "next", "next", "next"]),
@@ -1743,13 +1753,7 @@ const RELEASE_SHEETS = [
   {
     id: "release-failed-words",
     props: {
-      outcome: releaseOutcome57({
-        tagged: tagged57({
-          standing: "deploy-failed",
-          failedEntries: [{ service: "app", commit: SEVEN_E }],
-        }),
-        jobs: FAILED_JOBS,
-      }),
+      outcome: releaseOutcome57(FAILED_57),
       press: { kind: "done" },
       over: {
         steps: hqSteps(["failed", "next", "next", "next"], minutesAgo(2)),
@@ -1897,16 +1901,13 @@ const RELEASE_SHEETS = [
   {
     id: "release-stalled-reason",
     props: {
-      outcome: releaseOutcome57({
-        tagged: tagged57(),
-        jobs: [],
-        stalled: {
-          tag: "v0.1.57",
-          state: "failed",
-          at: minutesAgo(3),
-          reasons: ["api: Zerops refused the deploy token"],
-        },
-      }),
+      outcome: releaseOutcome57(
+        tagged57({
+          standing: "refused",
+          standingAt: minutesAgo(3),
+          why: "api: Zerops refused the deploy token",
+        }),
+      ),
       press: { kind: "done" },
       over: { steps: hqSteps(["done", "done", "done", "failed"], minutesAgo(3)) },
     },
@@ -1914,11 +1915,7 @@ const RELEASE_SHEETS = [
   {
     id: "release-stalled-unknown",
     props: {
-      outcome: releaseOutcome57({
-        tagged: tagged57(),
-        jobs: [],
-        stalled: { tag: "v0.1.57", state: "failed", at: minutesAgo(3), reasons: [] },
-      }),
+      outcome: releaseOutcome57(tagged57({ standing: "not_known", standingAt: minutesAgo(3) })),
       press: { kind: "done" },
       over: { steps: hqSteps(["done", "done", "done", "failed"], minutesAgo(3)) },
     },

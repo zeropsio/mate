@@ -1,14 +1,11 @@
 import {
   flowVerbKey,
   flowVerbLabel,
+  RELEASE_DIDNT_GO_LIVE,
   releaseFailureIsOver,
+  releaseMoment,
   type FlowReleaseRow,
 } from "@t3tools/client-runtime/zerops";
-import { RELEASE_DIDNT_GO_LIVE } from "@t3tools/client-runtime/zerops/flow";
-import {
-  PRODUCTION_RELEASING,
-  productionStanding,
-} from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { ReactNode } from "react";
 
 import { Badge } from "~/components/ui/badge";
@@ -51,14 +48,7 @@ interface ReleaseRowsProps {
   readonly onOpen: (tag: string, from: HTMLElement) => void;
   /** What each release held (`ReleaseRowSummary`). */
   readonly summaryOf: (release: FlowReleaseRow) => ReleaseRowSummary;
-  /** The release on its way to production, by its tag: its row says so, as the page's header does. */
-  readonly releasing?: string | undefined;
-  /**
-   * The releases HQ refused before anything of them deployed (`releasesNotDeployed`): their rows
-   * say they didn't go live, where one whose build failed says its deploy failed.
-   */
-  readonly notDeployed?: ReadonlySet<string> | undefined;
-  /** When a release was made: the one form every release says its moment in. */
+  /** The one form every release says its moment in (`releaseMoment`). */
   readonly when: (at: string | undefined) => string | undefined;
   /** Who asked for a release, by their Zerops user id (`FlowReleaseRow.by`); none: unnamed. */
   readonly nameOf?: ((by: string) => string | undefined) | undefined;
@@ -94,11 +84,11 @@ export function ReleaseListFoot({ children }: { readonly children: ReactNode }) 
 /**
  * A production's releases, newest first, as its page lists them: one row each — its version, the
  * live one's pill, how many changes it held and who made them (never a title: its sheet lists
- * them), and when; a roll back says what it went back to. A calm release says no word; one that
- * is not calm says its own (Deploy failed, Refused), as a pill while nothing live came after it
- * and quietly once one did. The whole row opens the release's own sheet; the way back to an
- * earlier one shows on the row's hover or focus, and its review asks before anything moves. The
- * rows only: the card around them is the caller's.
+ * them), and when; a roll back says what it went back to. A release that was live says no word;
+ * every other says where it stands (Releasing, Deploy failed, Refused), one that didn't go live as
+ * a pill while nothing live came after it and quietly once one did. The whole row opens the
+ * release's own sheet; the way back to an earlier one shows on the row's hover or focus, and its
+ * review asks before anything moves. The rows only: the card around them is the caller's.
  */
 export function ZeropsReleaseRows(props: ReleaseRowsProps) {
   return (
@@ -119,8 +109,6 @@ function ReleaseRow({
   onRollBack,
   onOpen,
   summaryOf,
-  releasing,
-  notDeployed,
   when,
   nameOf,
 }: ReleaseRowsProps & { readonly release: FlowReleaseRow }) {
@@ -149,25 +137,18 @@ function ReleaseRow({
         <ReleaseCount {...summaryOf(release)} />
       </span>
     );
-  // Only a state that is not calm says its word: Live, Releasing, Didn't go live, Deploy failed,
-  // Refused. A failure with a live release after it is history: no pill, its words quiet.
+  // A release that was live says no word; a failure with a live release after it is history: no
+  // pill, its words quiet.
   const pill = live ? (
     <Badge>
       <span className={LIVE_INK}>{release.word}</span>
     </Badge>
-  ) : releasing === release.tag && tone === "ok" ? (
-    <Badge tone="info">
-      {productionStanding({ inFlight: release.tag, rollsBackTo: release.rollbackOf }).label ??
-        PRODUCTION_RELEASING}
-    </Badge>
   ) : tone === "ok" ? null : releaseFailureIsOver(release, every) ? (
     <Text className="shrink-0 whitespace-nowrap" variant="meta" data-zerops-surface="release-over">
-      {RELEASE_DIDNT_GO_LIVE.toLocaleLowerCase()}
+      {(tone === "failed" ? RELEASE_DIDNT_GO_LIVE : release.word).toLocaleLowerCase()}
     </Text>
   ) : (
-    <Badge tone={STATUS_BADGE_TONE[tone]}>
-      {notDeployed?.has(release.tag) === true ? RELEASE_DIDNT_GO_LIVE : release.word}
-    </Badge>
+    <Badge tone={STATUS_BADGE_TONE[tone]}>{release.word}</Badge>
   );
   return (
     <li
@@ -202,7 +183,7 @@ function ReleaseRow({
               rollingBack && "opacity-0",
             )}
           >
-            {when(release.taggedAt)}
+            {when(releaseMoment(release))}
           </span>
           {release.rollBack ? (
             // The way back takes the age's place where the row is pointed at or focused, and stays

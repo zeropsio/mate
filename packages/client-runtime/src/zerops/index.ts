@@ -228,7 +228,7 @@ export {
   gitPreflightOfTag,
   effectsWithReasons,
   gitTagPushes,
-  releaseRunBy,
+  liveRelease,
   nameStopByRelease,
   releaseEntries,
   offersMoreThan,
@@ -245,8 +245,12 @@ export {
   releaseRow,
   liveVersions,
   type LiveVersion,
-  releaseStalled,
-  type ReleaseStall,
+  RELEASE_DIDNT_GO_LIVE,
+  RELEASE_STATUS_UNKNOWN,
+  releaseMoment,
+  releaseOpen,
+  releaseWentLive,
+  type ReleaseStandingWord,
   shortCommit,
   type FlowRelease,
   type FlowReleaseRow,
@@ -266,13 +270,12 @@ export {
   canonicalGroupStopsOf,
   type CanonicalGroupEnvironmentRowInput,
   type CanonicalGroupStops,
-  releaseDeploys,
+  productionCommits,
   type AppRecipe,
   type GroupEnvironmentRowInput,
   type GroupStopProject,
   type ReleaseCreation,
   type ReleaseCreationFailure,
-  type ReleaseDeployFailure,
   type StageNotCreated,
 } from "./groupDeploys.ts";
 export {
@@ -392,7 +395,6 @@ export {
   holdReleaseFacts,
   releaseFacts,
   releaseFailure,
-  releaseFailureLine,
   releaseFailureOf,
   releaseFollows,
   releaseStarted,
@@ -401,7 +403,6 @@ export {
   rollbackOnItsWay,
   type ReleaseFacts,
   type ReleaseFailure,
-  type ReleaseFailureReads,
 } from "./releaseFacts.ts";
 export {
   addressAt,
@@ -413,7 +414,7 @@ export {
 export { crewCopyAddress, crewCopyAddresses } from "./addressCopies.ts";
 export { addressOpenTarget } from "./addressOpen.ts";
 export { framedPlace, type OpeningPlace } from "./addressFirst.ts";
-export { releaseCreationsFailed, releaseEndedEvents, releaseLiveAt } from "./releaseEnded.ts";
+export { releaseEndedEvents, releaseLiveAt } from "./releaseEnded.ts";
 export { formatRunClock } from "./runClock.ts";
 export {
   changeCommitRows,

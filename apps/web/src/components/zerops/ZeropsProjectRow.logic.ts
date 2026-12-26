@@ -761,17 +761,23 @@ export function environmentSummaryLine(
     : `${names} · deployed ${age(services.deployedAt)}`;
 }
 
-/**
- * A release row's tone as a dot's: where it stands against production first —
- * running there, or its deploy failed — else HQ's verdict on it; none before
- * it spoke.
- */
-export function releaseRowTone(
-  release: Pick<FlowReleaseRow, "verdict" | "standing">,
-): ServiceStatusToneId {
-  if (release.standing === "live") return "ok";
-  if (release.standing === "deploy-failed") return "failed";
-  return release.verdict === "approved" ? "ok" : "failed";
+/** A release row's tone as a dot's, by where HQ says it stands in production. */
+export function releaseRowTone({
+  standing,
+}: Pick<FlowReleaseRow, "standing">): ServiceStatusToneId {
+  switch (standing) {
+    case "live":
+    case "was_live":
+      return "ok";
+    case "waiting":
+    case "rolling":
+      return "busy";
+    case "failed":
+    case "refused":
+      return "failed";
+    case "not_known":
+      return "off";
+  }
 }
 
 /**

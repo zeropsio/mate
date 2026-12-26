@@ -222,6 +222,31 @@ export const ReleaseEffect = Schema.Struct({
 });
 export type ReleaseEffect = typeof ReleaseEffect.Type;
 
+/** Where one service of a release stands in its production: HQ's reason, and the job that says so. */
+export const ReleaseStandingPart = Schema.Struct({
+  service: Schema.String,
+  /** A word of the release's, or `left_out`: HQ asked nothing for it. Read as a word. */
+  word: Schema.String,
+  why: Schema.NullOr(Schema.String),
+  job: Schema.NullOr(Schema.String),
+});
+export type ReleaseStandingPart = typeof ReleaseStandingPart.Type;
+
+/**
+ * How a release ended in its production and whether production runs it now, as HQ derives it
+ * (`spec/delivery.md` "Releases"): `waiting`, `rolling`, `live`, `was_live`, `failed`, `refused` or
+ * `not_known`. Read as a word, so one a later HQ adds decodes and reads not known.
+ */
+export const HqReleaseStanding = Schema.Struct({
+  word: Schema.String,
+  /** When it came to stand there: went live, began, ended, or was made where nothing of it ran. */
+  at: Schema.NullOr(Schema.String),
+  /** Why it did not go live; `null` where HQ recorded no reason. */
+  why: Schema.NullOr(Schema.String),
+  parts: Schema.Array(ReleaseStandingPart),
+});
+export type HqReleaseStanding = typeof HqReleaseStanding.Type;
+
 /**
  * A release as HQ records it: its name, the recipe repository's `main` head it tags, what it lists,
  * who asked for it and when, HQ's verdict — the reason beside a refusal, none beside an approval —
@@ -252,6 +277,8 @@ export const Release = Schema.Struct({
    * HQ tagged code repositories.
    */
   tags: Schema.Array(ReleaseCodeTag),
+  /** Where it stands in production; absent from an HQ that does not say: not known. */
+  standing: Schema.optionalKey(HqReleaseStanding),
 }).check(Schema.makeFilter(releaseTargetMatches));
 export type Release = typeof Release.Type;
 
@@ -304,6 +331,8 @@ export const ReleaseRollout = Schema.Struct({
   requestedBy: Schema.String,
   /** Where it stands there. */
   state: ReleaseRolloutState,
+  /** The same answer the release's own record carries (`Release.standing`). */
+  standing: Schema.optionalKey(HqReleaseStanding),
   /** When its last job there ended, or when it was planned where it asked for none; ISO 8601. */
   endedAt: Schema.NullOr(Schema.String),
   /** Each service it asked nothing for there, and why: the job of the commit under way, if any. */

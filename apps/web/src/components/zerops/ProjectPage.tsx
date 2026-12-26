@@ -13,6 +13,7 @@ import {
   NO_PRODUCTION_OFFER,
   productionRunsOf,
   releaseContentsSummary,
+  releaseMoment,
 } from "@t3tools/client-runtime/zerops";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
@@ -353,7 +354,7 @@ function useProjectPageFacts(
         ? undefined
         : {
             tag: live.tag,
-            when: moment(live.taggedAt),
+            when: moment(releaseMoment(live)),
             backTo: live.rollbackOf,
             by: live.by === undefined ? undefined : personName(live.by),
           },

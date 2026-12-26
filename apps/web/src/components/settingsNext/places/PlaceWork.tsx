@@ -24,7 +24,9 @@ import {
   releaseTagsByCommit,
   type CanonicalEnvironmentRow as EnvironmentRow,
   type FlowReleaseRow,
+  liveRelease,
   mergedChangesHere,
+  releaseMoment,
   sameCommit,
 } from "@t3tools/client-runtime/zerops";
 import {
@@ -32,7 +34,6 @@ import {
   earlierReleasesLabel,
   notInZerops,
   releaseNotCreated,
-  releasesNotDeployed,
   serviceRows,
   rowsRunningAgain,
   stopFailedDeploys,
@@ -416,13 +417,11 @@ function usePlaceWork({
   const deployment = deployments.get(projectId) ?? UNREAD_DEPLOYMENT;
   const view = stopView({ deployment, row: stop, nowMs });
   const releases = production ? flow.releases : NO_RELEASES;
-  const live = flow.releases.find((entry) => entry.standing === "live");
+  const live = liveRelease(flow.releases);
   const releasingTag = flow.release.inFlight ?? (release.releasing ? release.tag : undefined);
   const releasing = production ? releasingTag : undefined;
   const releasedAge =
-    live?.taggedAt === undefined
-      ? ""
-      : (agoWords(live.taggedAt, nowMs, { style: "compact" }) ?? "");
+    live === undefined ? "" : (agoWords(releaseMoment(live), nowMs, { style: "compact" }) ?? "");
   // What failed is asked again from the verdict, all of it at one press; several, each from its own
   // row too. None of a release whose services were not created: HQ would deploy the part without them.
   const askedAgain = notCreated === undefined ? failedDeploys : NO_FAILED_DEPLOYS;
@@ -780,23 +779,12 @@ function usePlaceWork({
     <PlaceReleaseHistory
       groupId={groupId}
       nameOf={personName}
-      notDeployed={
-        declared === undefined
-          ? undefined
-          : releasesNotDeployed({
-              releases: flow.releases,
-              failures: declared.releaseFailures,
-              services: declared.services,
-              stalled: flow.release.stalled,
-            })
-      }
       onOpen={(tag, from) => {
         openReview({ kind: "release", groupId, tag }, { from });
       }}
       onRollBack={onRollBack}
       pending={pending}
       releases={releases}
-      releasing={releasing}
       summaryOf={(entry) => {
         // Who made each change it recorded: its Mate, from the merged changes the flow holds.
         const recorded = entry.history?.changes;

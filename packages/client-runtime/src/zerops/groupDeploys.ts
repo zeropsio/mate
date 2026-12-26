@@ -194,8 +194,6 @@ export interface GroupEnvironmentRowInput {
    * the environment lists it; a named job the environment no longer lists is left out.
    */
   readonly releaseJobs?: ReadonlyArray<HqJob>;
-  /** Failed release jobs HQ still lists, including those a newer service job replaced. */
-  readonly releaseFailures?: ReadonlyArray<ReleaseDeployFailure>;
   /** The releases whose services HQ could not create here first (`ReleaseCreationFailure`). */
   readonly creationFailures?: ReadonlyArray<ReleaseCreationFailure>;
   /** Each release's creation of services here, newest first, in whatever state HQ lists it. */
@@ -356,26 +354,6 @@ export function canonicalEnvironmentRowInputsOf(input: {
         (hostname) => !listed.some((service) => service.hostname === hostname),
       );
       const recipeServices = input.declared?.get(environment.tier);
-      const releaseFailures =
-        environment.tier !== "production"
-          ? []
-          : environment.jobs.flatMap((job) =>
-              job.kind === "deploy" &&
-              job.cause === "release" &&
-              job.ref !== null &&
-              job.service !== null &&
-              job.sha !== null &&
-              jobFailed(job)
-                ? [
-                    {
-                      tag: job.ref,
-                      service: job.service,
-                      sha: job.sha,
-                      ...(job.state === "refused" ? { refused: true as const } : {}),
-                    },
-                  ]
-                : [],
-            );
       const named = new Set(environment.release?.jobs ?? []);
       const releaseJobs = environment.jobs.filter((job) => named.has(job.id));
       const creationFailures =
@@ -451,7 +429,6 @@ export function canonicalEnvironmentRowInputsOf(input: {
         ...(recipeServices === undefined ? {} : { recipeServices }),
         ...(environment.release === undefined ? {} : { release: environment.release }),
         ...(releaseJobs.length === 0 ? {} : { releaseJobs }),
-        ...(releaseFailures.length === 0 ? {} : { releaseFailures }),
         ...(creationFailures.length === 0 ? {} : { creationFailures }),
         ...(releaseCreations.length === 0 ? {} : { releaseCreations }),
         ...(notCreated.length === 0 ? {} : { stageNotCreated: notCreated }),
@@ -529,39 +506,8 @@ export function canonicalGroupStopsOf(input: {
 }
 
 /**
- * A production deploy that failed — the build's own failure, or HQ's refusal — as a release's: the
- * job its rollout asked for (`cause: "release"`, `ref` its tag), or the job of the commit under way
- * it left the service out for (`ReleaseRollout.leftOut`).
- */
-export interface ReleaseDeployFailure {
-  /** The release whose rollout asked for it, or waited on it. */
-  readonly tag: string;
-  readonly service: string;
-  readonly sha: string;
-  /** HQ refused it at its one try: nothing was built, where a build's own failure ran one. */
-  readonly refused?: true;
-}
-
-/** What production runs and where its deploys failed, as a release reads them. */
-export interface ReleaseDeploys {
-  /**
-   * `{service hostname: sha}` production runs, never read from a release tag: whole or short as
-   * the version's name spells it.
-   */
-  readonly production: ReadonlyMap<string, string>;
-  /**
-   * Failed jobs HQ lists for production, each with the release that asked for it. One whose commit
-   * deploys again there is under way, not failed.
-   */
-  readonly failed: ReadonlyArray<ReleaseDeployFailure>;
-  /** Each production's newest release rollout, as HQ told it (`productionRolloutOf`). */
-  readonly rollouts: ReadonlyArray<ReleaseRollout | null | undefined>;
-  /** Each production service's newest job, as HQ lists it (`releaseStalled`). */
-  readonly jobs: ReadonlyArray<HqJob>;
-}
-
-/**
- * What *Release* compares production against, from the same snapshot the rows are built from.
+ * What *Release* compares production against, from the same snapshot the rows are built from:
+ * `{service hostname: sha}`, whole or short as the version's name spells it.
  *
  * What production runs is the sha in a deployed version's name (`deployedCommit`)
  * and nothing else — not a branch head, which is what *should* be there, and not
@@ -569,61 +515,23 @@ export interface ReleaseDeploys {
  * is running. A service whose name is not a commit has none: it was deployed by
  * hand, and a release listing a guess is a release HQ deploys.
  */
-export function releaseDeploys(
+export function productionCommits(
   environments: ReadonlyArray<GroupEnvironmentRowInput>,
-): ReleaseDeploys {
+): ReadonlyMap<string, string> {
   const production = new Map<string, string>();
-  const failed: Array<ReleaseDeployFailure> = [];
-  const rollouts: Array<ReleaseRollout | null | undefined> = [];
-  const jobs: Array<HqJob> = [];
   for (const environment of environments) {
     if (environment.tier !== "production") continue;
-    rollouts.push(environment.release);
     if (environment.git !== undefined) {
       for (const [repo, sha] of environment.git.lastPushed) production.set(repo, sha);
       continue;
     }
-    failed.push(
-      ...(environment.releaseFailures ?? []).filter(
-        ({ service, sha }) =>
-          !environment.services.some(
-            ({ hostname, deploy }) =>
-              hostname === service &&
-              deploy?.latest !== undefined &&
-              deploy.latest.sha === sha &&
-              jobInFlight(deploy.latest),
-          ),
-      ),
-    );
     for (const service of environment.services) {
-      const latest = service.deploy?.latest;
-      if (latest !== undefined) jobs.push(latest);
-      if (latest !== undefined && latest.sha !== null && jobFailed(latest)) {
-        const tag =
-          latest.cause === "release"
-            ? latest.ref
-            : environment.release?.leftOut.some((left) => left.job === latest.id) === true
-              ? environment.release.tag
-              : null;
-        if (
-          tag !== null &&
-          !failed.some(
-            (job) => job.tag === tag && job.service === service.hostname && job.sha === latest.sha,
-          )
-        )
-          failed.push({
-            tag,
-            service: service.hostname,
-            sha: latest.sha,
-            ...(latest.state === "refused" ? { refused: true as const } : {}),
-          });
-      }
       const sha = deployedCommit(service.appVersionName);
       if (sha === undefined || production.has(service.hostname)) continue;
       production.set(service.hostname, sha);
     }
   }
-  return { production, failed, rollouts, jobs };
+  return production;
 }
 
 /**

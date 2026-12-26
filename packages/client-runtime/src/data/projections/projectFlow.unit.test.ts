@@ -245,7 +245,7 @@ it("PJ-ONE-COMMIT-TWICE: Until its releases are read, Production is named by the
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/projectFlowJoin.ts | inFlight: navigation?.inFlight ?? deploy.inFlight, → inFlight: undefined,
+// witness: packages/client-runtime/src/data/projections/projectFlowJoin.ts |       ? offeredInFlight →       ? undefined
 it("PJ51: Production is releasing exactly while HQ publishes the release on its way; an accepted release receipt, read again after HQ's rollout ended, never holds it", () => {
   const intent = {
     kind: "release" as const,
@@ -346,7 +346,7 @@ it("PJ51: Production is releasing exactly while HQ publishes the release on its 
   f.registry.dispose();
 });
 
-// witness: packages/client-runtime/src/data/projections/projectFlowJoin.ts | inFlight: rollout !== undefined && rolloutOpen(rollout.state) ? rollout.tag : undefined, → inFlight: rollout?.tag,
+// witness: packages/client-runtime/src/data/projections/projectFlowJoin.ts |       : releaseList.find((entry) => releaseOpen(entry.standing))?.tag; →       : releaseList[0]?.tag;
 it("PJ-HQ-LIVE: A release HQ says went live is live at once, whatever production's own services are read to run; breaks: a fresh page says v0.1.1 goes live minutes after it went live", () => {
   const f = fixture();
   const atom = f.store.data.project(projectFlow, key);
@@ -377,6 +377,7 @@ it("PJ-HQ-LIVE: A release HQ says went live is live at once, whatever production
               rollbackOf: null,
               effects: [],
               tags: [],
+              standing: { word: "live", at: null, why: null, parts: [] },
             },
           ],
         },
@@ -440,6 +441,7 @@ it("PJ-HQ-LIVE: A release HQ says went live is live at once, whatever production
       },
     ],
   });
+  expect(read().releases[0]?.word).toBe("Live");
   expect(read().release.inFlight).toBeUndefined();
   expect(read().productionRelease?.inFlight).toBeUndefined();
   f.registry.dispose();
@@ -552,6 +554,7 @@ it("PJ-ROLLBACKLESS: No earlier release is offered to roll back to, and the roll
     rollbackOf: null,
     effects: [],
     tags: [],
+    standing: { word: tag === "v1.2.3" ? "live" : "was_live", at: null, why: null, parts: [] },
   });
   const said = (standing: "standing" | "removing" | "absent") => {
     const f = fixture("v1.2.3", undefined, standing);

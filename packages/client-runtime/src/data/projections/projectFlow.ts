@@ -2,7 +2,13 @@
 import { ProjectId } from "@t3tools/contracts";
 import { changePermission, madeByReader } from "@t3tools/shared/zeropsPermissions";
 import { canonicalGroupStopsOf } from "../../zerops/groupDeploys.ts";
-import { flowReleaseOf, appRecipeOf, summarizeEnvironmentServices } from "../../zerops/index.ts";
+import {
+  appRecipeOf,
+  flowReleaseOf,
+  liveRelease,
+  releaseMoment,
+  summarizeEnvironmentServices,
+} from "../../zerops/index.ts";
 import { nameUnderApp } from "../../zerops/groups.ts";
 import { applicationLadder, type ApplicationLadder } from "../../zerops/applicationLadder.ts";
 import { readyGitPreflight } from "../../zerops/release.ts";
@@ -182,7 +188,7 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
             stage: stage.state === "present" ? stage.importYaml : null,
             production: production.state === "present" ? production.importYaml : null,
           });
-    const { environments, unread, rollouts, outside } = read.derived(appEnvironments, key);
+    const { environments, unread, outside } = read.derived(appEnvironments, key);
     const projectIds = [
       ...new Set(
         (environments ?? []).flatMap((environment) =>
@@ -286,7 +292,6 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
         [appId]: withDetailTitles(releases?.releaseOffer, detail.releaseSummary),
       },
       stops: new Map(stops === undefined ? [] : [[appId, stops]]),
-      rolloutNotes: new Map(rollouts === undefined ? [] : [[appId, rollouts]]),
       releases: new Map(detail.releases === undefined ? [] : [[appId, detail.releases]]),
       repos: new Map(detail.repos === undefined ? [] : [[appId, detail.repos]]),
       recipes: new Map(recipe === undefined ? [] : [[appId, recipe]]),
@@ -322,12 +327,8 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
     const productionEnvironment = stops?.environments.find(({ tier }) => tier === "production");
     const rollout = productionEnvironment?.release;
     const requester = rollout?.tag === inFlight ? rollout?.requestedBy : undefined;
-    const releaseFailure = releaseFailureOf({
-      releases: flow.releases,
-      environmentInputs: stops?.environments ?? [],
-      stalled: flow.release.stalled,
-    });
-    const liveRelease = flow.releases.find(({ standing }) => standing === "live");
+    const releaseFailure = releaseFailureOf(flow.releases);
+    const live = liveRelease(flow.releases);
     const productionRelease: ProductionStandingInput | undefined =
       inFlight !== undefined
         ? {
@@ -343,14 +344,15 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
           }
         : releaseFailure !== undefined
           ? failedProductionRelease(releaseFailure)
-          : liveRelease === undefined
+          : live === undefined
             ? undefined
-            : { tag: liveRelease.tag, outcome: { kind: "released", at: liveRelease.taggedAt } };
+            : { tag: live.tag, outcome: { kind: "released", at: releaseMoment(live) } };
     const runMeter =
       inFlight === undefined || productionEnvironment?.target.kind !== "zerops"
         ? null
         : releaseMeter(rolloutStepsOf(rollout, inFlight) ?? RELEASE_STEPS_AHEAD);
-    const runSince = Date.parse(flow.releases.find(({ tag }) => tag === inFlight)?.taggedAt ?? "");
+    const running = flow.releases.find(({ tag }) => tag === inFlight);
+    const runSince = running === undefined ? Number.NaN : Date.parse(releaseMoment(running));
     const canonical: CanonicalProjectFlow = {
       ...flow,
       ...(productionRelease === undefined ? {} : { productionRelease }),

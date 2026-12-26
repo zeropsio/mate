@@ -38,19 +38,21 @@
 
 import type { HqRepoRemote, RepoListEntry } from "@t3tools/shared/hqChanges";
 import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
-import type { Release, ReleaseEffect, ServiceContainers } from "@t3tools/shared/hqRelease";
-import type { ProductionRollout } from "./productionRollout.ts";
+import type {
+  Release,
+  ReleaseEffect,
+  HqReleaseStanding,
+  ReleaseStandingPart,
+  ServiceContainers,
+} from "@t3tools/shared/hqRelease";
 
 import type { HqEnvironmentTarget } from "@t3tools/shared/hqEnvironment";
 import type { HqGitReleasePreflight, HqReleaseTarget } from "@t3tools/shared/hqRelease";
-import type { HqNavigationRollout } from "@t3tools/shared/hqStream";
 import { agoWords } from "@t3tools/shared/timeWords";
 import type { GitDelivery } from "./gitDelivery.ts";
-import { type HqJob, jobInFlight } from "./hq/environments.ts";
-
-import type { ReleaseDeployFailure } from "./groupDeploys.ts";
 import { RELEASE_GATE_WORDS } from "./hq/refusals.ts";
 import type { EnvironmentRow } from "./groupRows.ts";
+import { PLACE_STATE_WORDS } from "./phaseWords.ts";
 import { sameCommit } from "./versionName.ts";
 
 /** The seven characters a person reads a commit by. */
@@ -343,72 +345,78 @@ export function releaseInFlightReason(tag: string): string {
 /** How HQ judged a release, at its birth: approved, or refused (`Release.state`). */
 type ReleaseVerdict = Release["state"];
 
-/** The newest release HQ ended without all of it going live, and HQ's words for why. */
-export interface ReleaseStall {
-  readonly tag: string;
-  /** HQ's word: `refused` where it refused each deploy that did not go live (`productionRolloutOf`). */
-  readonly state: "failed" | "refused";
-  /** When HQ ended its last job of it (`ReleaseRollout.endedAt`); `undefined` where unsaid. */
-  readonly at: string | undefined;
-  /**
-   * HQ's words, each once: its rollout's note, each service it left out ("api: …", never one it
-   * stopped on purpose), each release job it skipped or superseded. None where HQ could not tell —
-   * a job it ended `unresolved` — or said nothing: the deploy's outcome is unknown.
-   */
-  readonly reasons: ReadonlyArray<string>;
+/**
+ * Where a release stands in production, in HQ's word (`Release.standing`). HQ alone decides it: a
+ * word this build does not know, or none, is `not_known`.
+ */
+export type ReleaseStandingWord =
+  | "waiting"
+  | "rolling"
+  | "live"
+  | "was_live"
+  | "failed"
+  | "refused"
+  | "not_known";
+
+const STANDING_WORDS: ReadonlySet<string> = new Set<ReleaseStandingWord>([
+  "waiting",
+  "rolling",
+  "live",
+  "was_live",
+  "failed",
+  "refused",
+  "not_known",
+]);
+
+/** HQ's word on where a release stands, as this build reads it. */
+export function standingWordOf(standing: HqReleaseStanding | undefined): ReleaseStandingWord {
+  const word = standing?.word;
+  return word !== undefined && STANDING_WORDS.has(word)
+    ? (word as ReleaseStandingWord)
+    : "not_known";
 }
+
+/** Whether a release still moves to production. */
+export const releaseOpen = (standing: ReleaseStandingWord): boolean =>
+  standing === "waiting" || standing === "rolling";
+
+/** Whether production ran the release, whatever it runs now. */
+export const releaseWentLive = (standing: ReleaseStandingWord): boolean =>
+  standing === "live" || standing === "was_live";
 
 /**
- * The newest release, once HQ says it failed or was refused in production (`productionRolloutOf`),
- * with HQ's words for why; `undefined` otherwise.
+ * The moment a release is dated by and its clock counts from: when it went live, or when what runs
+ * of it began; when it was made where it did not go live.
  */
-export function releaseStalled(input: {
-  readonly rollout: ProductionRollout | undefined;
-  /** HQ's notes on the application's recent rollouts (`HqNavigationRollout`), by rollout id. */
-  readonly notes: ReadonlyArray<HqNavigationRollout> | undefined;
-  /** Each production service's newest job (`ReleaseDeploys.jobs`). */
-  readonly jobs: ReadonlyArray<HqJob>;
-}): ReleaseStall | undefined {
-  const { rollout } = input;
-  if (rollout === undefined || (rollout.state !== "failed" && rollout.state !== "refused"))
-    return undefined;
-  // Run again on a production sends this release's own entries once more (mate-hq `runAgain`): it goes on.
-  if (input.jobs.some((job) => job.cause === "run_again" && jobInFlight(job))) return undefined;
-  const its = rollout.rollouts;
-  const reasons = new Set<string>();
-  for (const each of its) {
-    const note = input.notes?.find((entry) => entry.id === each.id)?.note?.trim();
-    if (note !== undefined && note.length > 0) reasons.add(note);
-  }
-  const waitedOn = new Set(its.flatMap((each) => each.leftOut.map((left) => left.job)));
-  for (const job of input.jobs) {
-    const reason = job.reason?.trim();
-    const released = (job.cause === "release" && job.ref === rollout.tag) || waitedOn.has(job.id);
-    if (
-      released &&
-      job.service !== null &&
-      (job.state === "skipped" || job.state === "superseded") &&
-      reason !== undefined &&
-      reason.length > 0
-    )
-      reasons.add(`${job.service}: ${reason}`);
-  }
-  for (const left of its.flatMap((each) => each.leftOut))
-    if (left.stopped === undefined && left.job === null)
-      reasons.add(`${left.service}: ${left.reason}`);
-  const at = its
-    .map((each) => each.endedAt)
-    .filter((ended): ended is string => ended !== null)
-    .reduce<string | undefined>(
-      (latest, ended) => (latest === undefined || ended > latest ? ended : latest),
-      undefined,
-    );
-  return { tag: rollout.tag, state: rollout.state, at, reasons: [...reasons] };
-}
+export const releaseMoment = (
+  release: Pick<FlowRelease, "standing" | "standingAt" | "taggedAt">,
+): string =>
+  releaseWentLive(release.standing) || releaseOpen(release.standing)
+    ? (release.standingAt ?? release.taggedAt)
+    : release.taggedAt;
 
-/** The one word beside a release's dot (R5). */
-export function releaseWord(verdict: ReleaseVerdict): string {
-  return verdict === "approved" ? "Approved" : "Refused";
+/** What a release's row says where HQ sent none of what did not go live. */
+export const RELEASE_DIDNT_GO_LIVE = "Didn't go live";
+/** What a release's row says where HQ can't tell how its deploy ended. */
+export const RELEASE_STATUS_UNKNOWN = "Deploy status unknown";
+
+/** The one word of a release's row (R5). */
+function releaseWord(release: Pick<FlowRelease, "standing" | "verdict" | "rollbackOf">): string {
+  switch (release.standing) {
+    case "live":
+      return "Live";
+    case "was_live":
+      return "Was live";
+    case "waiting":
+    case "rolling":
+      return release.rollbackOf === undefined ? PLACE_STATE_WORDS.releasing : "Rolling back";
+    case "failed":
+      return "Deploy failed";
+    case "refused":
+      return release.verdict === "refused" ? "Refused" : RELEASE_DIDNT_GO_LIVE;
+    case "not_known":
+      return RELEASE_STATUS_UNKNOWN;
+  }
 }
 
 /** An effect with why its service runs one container, where its setup says so (`ServiceContainers`). */
@@ -435,6 +443,10 @@ export function flowReleaseOf(release: Release): FlowRelease {
     tag: release.tag,
     verdict: release.state,
     detail: release.reason ?? undefined,
+    standing: standingWordOf(release.standing),
+    ...(release.standing?.at == null ? {} : { standingAt: release.standing.at }),
+    ...(release.standing?.why == null ? {} : { why: release.standing.why }),
+    parts: release.standing?.parts ?? NO_PARTS,
     line: entries.map((entry) => `${entry.service} ${shortCommit(entry.commit)}`).join(" · "),
     entries,
     taggedAt: release.at,
@@ -446,8 +458,21 @@ export function flowReleaseOf(release: Release): FlowRelease {
   };
 }
 
+const NO_PARTS: ReadonlyArray<ReleaseStandingPart> = [];
+
 /** One release of the application, as HQ judged it. */
 export interface FlowRelease {
+  /** Where it stands in production, in HQ's word. */
+  readonly standing: ReleaseStandingWord;
+  /**
+   * When it came to stand there: when it went live, when what still runs of it began, or when it
+   * ended.
+   */
+  readonly standingAt?: string | undefined;
+  /** HQ's reason for a release that did not go live. */
+  readonly why?: string | undefined;
+  /** Where each service it lists, creates or leaves out stands; none where HQ delivered nothing. */
+  readonly parts: ReadonlyArray<ReleaseStandingPart>;
   readonly problems?: Release["problems"] | undefined;
   readonly history?: Release["history"];
   /** What it does to its production besides its deploys (`Release.effects`). */
@@ -471,61 +496,25 @@ export interface FlowRelease {
 }
 
 export interface FlowReleaseRow extends FlowRelease {
-  /**
-   * Where it stands against production: it runs there, or its deploy failed. `undefined` while
-   * neither is known: the row says HQ's verdict.
-   */
-  readonly standing: "live" | "deploy-failed" | undefined;
-  /** The word beside the dot — Live, Deploy failed, else HQ's Approved or Refused. */
+  /** The word beside the dot (`releaseWord`). */
   readonly word: string;
   /** Whether *Roll back to this* is offered. */
   readonly rollBack: boolean;
-  /** Each commit, with its service, whose production deploy failed; on a Deploy failed row only. */
+  /** Each commit, with its service, that did not go live: its part failed or HQ refused it. */
   readonly failedEntries: ReadonlyArray<ReleaseEntry>;
-  /**
-   * Each commit it lists that production runs; on a Deploy failed row only, where it holds the
-   * parts it may have put live (its review names those it redeployed).
-   */
+  /** Where part of it failed: each commit it lists that went live. */
   readonly running?: ReadonlyArray<ReleaseEntry> | undefined;
 }
 
 const NO_ENTRIES: ReadonlyArray<ReleaseEntry> = [];
 
-/** A release as far as telling what runs it needs. */
-type ReleaseListing = Pick<FlowRelease, "tag" | "entries" | "verdict">;
+/** The release production runs, by HQ's word. */
+export const liveRelease = <R extends Pick<FlowRelease, "standing">>(
+  releases: ReadonlyArray<R>,
+): R | undefined => releases.find((release) => release.standing === "live");
 
 /**
- * The release `running` runs: the newest every commit of which it runs, commit to commit
- * (`sameCommit`), or `undefined`. A refused release never deployed, and one that lists nothing
- * names nothing it could run. `running` is `{hostname: sha}`, whole or short (`deployedCommit`).
- *
- * Over production, it is the release that reads Live. The newest, because a roll-back is a new
- * release of an earlier one's entries, and two releases then list the same commits; only the
- * later one is what production was last moved to.
- *
- * Over one stop's services, it is the release the stop is named by. A release lists every
- * service, and one that moved only some of them leaves the others running a commit an earlier tag
- * named first: Fernwood's production ran medusa's commit from v0.1.9 through v0.1.13, and read
- * v0.1.9 because medusa was its first labelled service.
- */
-export function releaseRunBy(
-  releases: ReadonlyArray<ReleaseListing>,
-  running: ReadonlyMap<string, string>,
-): string | undefined {
-  return releases.find((release) => release.verdict !== "refused" && runsAll(release, running))
-    ?.tag;
-}
-
-/** Whether `running` runs every commit the release lists; one that lists nothing names nothing. */
-function runsAll(release: Pick<FlowRelease, "entries">, running: ReadonlyMap<string, string>) {
-  return (
-    release.entries.length > 0 &&
-    release.entries.every((entry) => sameCommit(running.get(entry.service), entry.commit))
-  );
-}
-
-/**
- * The stop's row named by `tag` ({@link releaseRunBy}): its version's name and label, and the
+ * The stop's row named by `tag`, the release that is live there: its version's name and label, and the
  * line that spells them.
  *
  * The version keeps the first labelled service's commit (`sha`, `commit`) — the rule the row was
@@ -542,123 +531,72 @@ export function nameStopByRelease<Row extends EnvironmentRow>(row: Row, tag: str
   };
 }
 
-/**
- * Each commit the release lists, and production does not run, whose production deploy failed as
- * that release's (`ReleaseDeployFailure`: its rollout's job, or one it left a service out for);
- * none where none did. Another release's failure of the same commit is that release's.
- */
-function deployFailed(
-  release: FlowRelease,
-  production: ReadonlyMap<string, string>,
-  failed: ReadonlyArray<ReleaseDeployFailure>,
-): ReadonlyArray<ReleaseEntry> {
-  return release.entries.filter(
-    (entry) =>
-      !sameCommit(production.get(entry.service), entry.commit) &&
-      failed.some(
-        (failure) =>
-          failure.tag === release.tag &&
-          failure.service === entry.service &&
-          (sameCommit(failure.sha, entry.commit) || sameCommit(entry.commit, failure.sha)),
-      ),
-  );
-}
-
 /** A version production ran or runs, as the Board's Live lane offers it to pick. */
 export interface LiveVersion {
   readonly tag: string;
   /** Production runs it now. */
   readonly live: boolean;
-  /** When it was released, in words (`taggedAt`, the one time HQ keeps): its tooltip. */
+  /** When it went live, in words: its tooltip. */
   readonly when: string;
-  /** When it was released (`taggedAt`). */
+  /** When it went live (`releaseMoment`). */
   readonly at: string;
 }
 
 /**
- * The versions the Board's Live lane offers, newest first: the one production runs and every
- * approved release before it, each with when it was released. A release newer
- * than production's is on its way, not live, and one HQ refused or whose deploy failed never
- * ran there: none of them is offered. Where nothing says which one production runs, every approved release is.
+ * The versions the Board's Live lane offers, newest first: the one production runs and every one
+ * it ran before, each with when it went live. A release on its way, and one that never went live,
+ * are not offered.
  */
 export function liveVersions(
-  releases: ReadonlyArray<Pick<FlowReleaseRow, "tag" | "verdict" | "standing" | "taggedAt">>,
+  releases: ReadonlyArray<Pick<FlowReleaseRow, "tag" | "standing" | "standingAt" | "taggedAt">>,
   nowMs: number,
 ): ReadonlyArray<LiveVersion> {
-  const ran = releases.filter(
-    (release) => release.verdict !== "refused" && release.standing !== "deploy-failed",
-  );
-  const live = ran.findIndex((release) => release.standing === "live");
-  return ran.slice(Math.max(0, live)).map((release) => {
-    const runs = release.standing === "live";
-    const ago = agoWords(release.taggedAt, nowMs, { style: "sentence" });
-    const released = ago === undefined ? "released earlier" : `released ${ago}`;
-    return {
-      tag: release.tag,
-      live: runs,
-      when: runs ? `Production runs it, ${released}` : `R${released.slice(1)}`,
-      at: release.taggedAt,
-    };
-  });
+  return releases
+    .filter((release) => releaseWentLive(release.standing))
+    .map((release) => {
+      const runs = release.standing === "live";
+      const at = releaseMoment(release);
+      const ago = agoWords(at, nowMs, { style: "sentence" });
+      const released = ago === undefined ? "released earlier" : `released ${ago}`;
+      return {
+        tag: release.tag,
+        live: runs,
+        when: runs ? `Production runs it, ${released}` : `R${released.slice(1)}`,
+        at,
+      };
+    });
 }
 
 /**
- * A release's row, given its place in the newest-first list and what production runs.
+ * A release's row, given the release that is `live`.
  *
- * `deploys.live` says whether this is the release {@link releaseRunBy} names over production — the caller decides,
- * since only the newest of the releases that match reads Live. The live release offers no roll
- * back: going back to it would be a tag that changes nothing — nor does an older tag listing the
- * same commits, which a roll-back leaves behind (the live one's entries, released again). Nor does
- * the newest, which is what production was last moved to; a release HQ refused was never
- * deployed, so there is nothing to go back to.
+ * A roll back is offered to a release that was live. It is not offered where the live one already
+ * lists all its commits, as after a roll back to it: it would change nothing.
  */
 export function releaseRow(
   release: FlowRelease,
-  index: number,
-  deploys: {
-    /** `{service: sha}` production runs, whole or short (`deployedCommit`). */
-    readonly production: ReadonlyMap<string, string>;
-    /** The production deploys that failed, each as a release's (`ReleaseDeploys.failed`). */
-    readonly failed: ReadonlyArray<ReleaseDeployFailure>;
-    readonly live: boolean;
-  },
+  live: Pick<FlowRelease, "entries"> | undefined,
 ): FlowReleaseRow {
-  const line =
-    release.verdict === "refused" && release.detail !== undefined ? release.detail : release.line;
-  if (deploys.live && release.verdict !== "refused")
-    return {
-      ...release,
-      line,
-      standing: "live",
-      word: "Live",
-      rollBack: false,
-      failedEntries: NO_ENTRIES,
-    };
-  const failedEntries =
-    release.verdict === "refused"
-      ? NO_ENTRIES
-      : deployFailed(release, deploys.production, deploys.failed);
-  if (failedEntries.length > 0) {
-    const running = release.entries.filter(({ service, commit }) =>
-      sameCommit(deploys.production.get(service), commit),
+  const missed = release.standing === "failed" || release.standing === "refused";
+  const partsAt = (...words: ReadonlyArray<string>) =>
+    release.entries.filter(({ service }) =>
+      release.parts.some((part) => part.service === service && words.includes(part.word)),
     );
-    return {
-      ...release,
-      line,
-      standing: "deploy-failed",
-      word: "Deploy failed",
-      rollBack: false,
-      failedEntries,
-      ...(running.length === 0 ? {} : { running }),
-    };
-  }
+  const running = missed ? partsAt("live") : NO_ENTRIES;
   return {
     ...release,
-    failedEntries: NO_ENTRIES,
-    line,
-    standing: undefined,
-    word: releaseWord(release.verdict),
-    rollBack: index > 0 && release.verdict === "approved" && !runsAll(release, deploys.production),
+    line:
+      release.verdict === "refused" && release.detail !== undefined ? release.detail : release.line,
+    word: releaseWord(release),
+    rollBack:
+      release.standing === "was_live" &&
+      !release.entries.every((entry) =>
+        live?.entries.some(
+          ({ service, commit }) => service === entry.service && sameCommit(commit, entry.commit),
+        ),
+      ),
+    failedEntries: missed ? partsAt("failed", "refused") : NO_ENTRIES,
+    ...(running.length === 0 ? {} : { running }),
   };
 }
 

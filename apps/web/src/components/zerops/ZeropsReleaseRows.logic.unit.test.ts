@@ -15,11 +15,11 @@ it("MN271: A production release that carries several changes names their count, 
   const earlier = {
     ...live,
     tag: "v0.1.0",
-    standing: undefined,
+    standing: "was_live",
     history: { ...live.history, changes: [second] },
   } as const;
   expect(releaseTitle(live, [live, earlier])?.text).toBe("2 changes");
   expect(releaseTitle(earlier, [earlier])?.text).toBe(second.title);
-  const failed = { ...live, tag: "v0.1.0", standing: "deploy-failed" } as const;
+  const failed = { ...live, tag: "v0.1.0", standing: "failed" } as const;
   expect(releaseTitle(live, [live, failed])?.text).toBe("Same changes as v0.1.0, released again");
 });

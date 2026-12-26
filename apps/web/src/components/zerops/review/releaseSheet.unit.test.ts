@@ -9,7 +9,7 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
 import type { HqNavigationEnvironment } from "@t3tools/shared/hqStream";
-import type { HqGitReleasePreflight } from "@t3tools/shared/hqRelease";
+import type { HqGitReleasePreflight, ReleaseRollout } from "@t3tools/shared/hqRelease";
 import type { HqJob } from "@t3tools/client-runtime/zerops/hq";
 import { processSteps } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { rolloutStepsOf } from "@t3tools/client-runtime/zerops/work/releaseSteps";
@@ -153,44 +153,40 @@ it("RV45: One release stopped at a service's deploy names that service and HQ's 
       { service: "api", commit: sha },
     ],
     taggedAt: "2026-12-06T16:37:30Z",
-    standing: "deploy-failed",
+    standing: "failed",
+    standingAt: "2026-12-06T16:39:44Z",
+    parts: [
+      { service: "web", word: "live", why: null, job: "job-web" },
+      { service: "api", word: "failed", why: words, job: "job-api" },
+    ],
     word: "",
     rollBack: false,
     failedEntries: [{ service: "api", commit: sha }],
   };
-  const reads = {
-    environmentInputs: [
-      {
-        tier: "production" as const,
-        release: {
-          id: "rollout-1",
-          tag,
-          state: "failed" as const,
-          endedAt: api.endedAt,
-          leftOut: [],
-          failed: [{ service: "api", sha, job: api.id, state: "failed" as const, reason: words }],
-          steps: [
-            { name: "build" as const, state: "done" as const, at: null },
-            { name: "deploy" as const, state: "failed" as const, at: api.endedAt },
-            { name: "check" as const, state: "next" as const, at: null },
-            { name: "live" as const, state: "next" as const, at: null },
-          ],
-          requestedBy: "user-1",
-          jobs: [],
-        },
-      },
+  const rollout: ReleaseRollout = {
+    id: "rollout-1",
+    tag,
+    state: "failed",
+    endedAt: api.endedAt,
+    leftOut: [],
+    failed: [{ service: "api", sha, job: api.id, state: "failed", reason: words }],
+    steps: [
+      { name: "build", state: "done", at: null },
+      { name: "deploy", state: "failed", at: api.endedAt },
+      { name: "check", state: "next", at: null },
+      { name: "live", state: "next", at: null },
     ],
-    stalled: undefined,
+    requestedBy: "user-1",
+    jobs: [],
   };
   const outcome = releaseOutcomeOf({
     tagged: release,
     releasing: true,
-    reads,
     pressing: false,
     tag,
     clockMs: Date.parse("2026-12-06T16:40:00Z"),
   });
-  const steps = rolloutStepsOf(reads.environmentInputs[0]?.release, tag) ?? [];
+  const steps = rolloutStepsOf(rollout, tag) ?? [];
   const why = releaseStopReason({
     creation: undefined,
     deploys: [web, api].map((job) => ({

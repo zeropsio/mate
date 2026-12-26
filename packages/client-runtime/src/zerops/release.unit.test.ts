@@ -1,159 +1,196 @@
+import type { HqReleaseStanding } from "@t3tools/shared/hqRelease";
 import { expect, it } from "vite-plus/test";
 
-import type { ReleaseDeployFailure } from "./groupDeploys.ts";
 import {
   offersMoreThan,
+  releaseMoment,
+  releaseRow,
   rollBackTags,
   rollBackTarget,
+  standingWordOf,
   type FlowRelease,
   type ReleaseEntry,
+  type ReleaseStandingWord,
   liveVersions,
-  releaseRow,
-  releaseRunBy,
 } from "./release.ts";
 
 const API = "1a2b3c4d".repeat(5);
 const WEB = "5e6f7a8b".repeat(5);
 const OLD = "9c9c9c9c".repeat(5);
 
-const release = (tag: string, entries: ReadonlyArray<ReleaseEntry>): FlowRelease => ({
+const release = (
+  tag: string,
+  entries: ReadonlyArray<ReleaseEntry>,
+  over: Partial<FlowRelease> = {},
+): FlowRelease => ({
   effects: [],
   tags: [],
   tag,
   verdict: "approved",
+  standing: "live",
+  parts: [],
   detail: undefined,
   line: "",
   entries,
   taggedAt: "2026-11-01T08:00:00Z",
+  ...over,
 });
 
-// witness: packages/client-runtime/src/zerops/release.ts | release.entries.length > 0 && → release.entries.length >= 0 &&
-it("ZV145: A release row compares full commits, never short ones, names every failed service, and never calls an empty release Live", () => {
-  const full = release("v0.1.1", [
+// witness: packages/client-runtime/src/zerops/release.ts | return word !== undefined && STANDING_WORDS.has(word) → return word !== undefined
+it("ZV-STANDING-WORD: A release stands where HQ's word says, and one HQ says nothing of, or says a word this build does not know, is not known; breaks: a release whose end nobody knows reads Live, or its row reads no word at all", () => {
+  const said = (word: string): HqReleaseStanding => ({ word, at: null, why: null, parts: [] });
+  expect([said("live"), said("was_live"), said("paused"), undefined].map(standingWordOf)).toEqual([
+    "live",
+    "was_live",
+    "not_known",
+    "not_known",
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/release.ts |       return release.verdict === "refused" ? "Refused" : RELEASE_DIDNT_GO_LIVE; →       return "Refused";
+it("ZV-RELEASE-ROW-WORD: A release's row says each of HQ's standings in one word, a roll back on its way as a roll back, and a release HQ refused to make apart from one whose deploys it refused; breaks: an approved release HQ could not deploy reads as one somebody refused", () => {
+  const word = (standing: ReleaseStandingWord, over: Partial<FlowRelease> = {}) =>
+    releaseRow(release("v0.1.1", [], { standing, ...over }), undefined).word;
+  expect([
+    word("waiting"),
+    word("rolling"),
+    word("rolling", { rollbackOf: "v0.1.0" }),
+    word("live"),
+    word("was_live"),
+    word("failed"),
+    word("refused"),
+    word("refused", { verdict: "refused" }),
+    word("not_known"),
+  ]).toEqual([
+    "Releasing",
+    "Releasing",
+    "Rolling back",
+    "Live",
+    "Was live",
+    "Deploy failed",
+    "Didn't go live",
+    "Refused",
+    "Deploy status unknown",
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/release.ts |   const running = missed ? partsAt("live") : NO_ENTRIES; →   const running = missed ? release.entries : NO_ENTRIES;
+it("ZV-ROW-RUNNING: A release whose deploy failed lists the commits that went live and the ones that did not, by HQ's word on each part, and no running ones where none did; breaks: the parts a failed release put live cannot be told from the ones it did not", () => {
+  const entries = [
     { service: "api", commit: API },
     { service: "web", commit: WEB },
-  ]);
-  const empty = release("v0.1.2", []);
-  const running = new Map([
-    ["api", API],
-    ["web", WEB],
-  ]);
-  expect(releaseRunBy([empty, full], running)).toBe("v0.1.1");
-  expect(releaseRunBy([empty], running)).toBeUndefined();
-
-  const short = release("v0.1.3", [
-    { service: "api", commit: API.slice(0, 7) },
-    { service: "web", commit: WEB.slice(0, 7) },
-  ]);
-  expect(releaseRunBy([short], running)).toBeUndefined();
-
-  const failed: ReadonlyArray<ReleaseDeployFailure> = [
-    { tag: "v0.1.1", service: "web", sha: WEB },
-    { tag: "v0.1.1", service: "api", sha: API },
+    { service: "mail", commit: OLD },
   ];
-  const row = releaseRow(full, 0, {
-    production: new Map([
-      ["api", OLD],
-      ["web", OLD],
-    ]),
-    failed,
-    live: false,
-  });
-  expect(row.standing).toBe("deploy-failed");
-  expect(row.failedEntries).toEqual(full.entries);
+  const row = (words: ReadonlyArray<string>) =>
+    releaseRow(
+      release("v0.1.1", entries, {
+        standing: "failed",
+        parts: entries.map(({ service }, index) => ({
+          service,
+          word: words[index]!,
+          why: null,
+          job: null,
+        })),
+      }),
+      undefined,
+    );
+  expect(
+    [row(["live", "live", "failed"]), row(["failed", "refused", "failed"])].map(
+      ({ running, failedEntries }) => [
+        running?.map(({ service }) => service),
+        failedEntries.map(({ service }) => service),
+      ],
+    ),
+  ).toEqual([
+    [["api", "web"], ["mail"]],
+    [undefined, ["api", "web", "mail"]],
+  ]);
 });
 
-// witness: packages/client-runtime/src/zerops/release.ts |       ...(running.length === 0 ? {} : { running }), →       ...(running.length === 0 ? {} : { running: release.entries }),
-it("ZV-ROW-RUNNING: A release whose deploy failed lists the commits it names that production runs, whole commit to short, and none where production runs none of them; breaks: the parts a failed release put live cannot be told from the ones it did not", () => {
-  const MAIL = "7d7d7d7d".repeat(5);
-  const v1 = release("v0.1.1", [
+// witness: packages/client-runtime/src/zerops/release.ts |       release.standing === "was_live" && →       release.standing !== "live" &&
+it("ZV-ROLLBACK-WAS-LIVE: Roll back is offered to a release that was live and lists a commit the live one does not, never to one that failed, runs or is not known, nor to one whose every commit the live one lists; breaks: Roll back is offered to a release that never went live, or to the one a roll back just repeated", () => {
+  const was = [
+    { service: "api", commit: OLD },
+    { service: "web", commit: WEB },
+  ];
+  const live = release("v0.1.2", [
     { service: "api", commit: API },
     { service: "web", commit: WEB },
-    { service: "mail", commit: MAIL },
   ]);
-  const failedOn = (service: string, sha: string): ReleaseDeployFailure => ({
-    tag: "v0.1.1",
-    service,
-    sha,
+  const repeated = release("v0.1.3", was, { rollbackOf: "v0.1.1" });
+  const offered = (standing: ReleaseStandingWord, over = live) =>
+    releaseRow(release("v0.1.1", was, { standing }), over).rollBack;
+  expect({
+    wasLive: offered("was_live"),
+    repeated: offered("was_live", repeated),
+    failed: offered("failed"),
+    refused: offered("refused"),
+    unknown: offered("not_known"),
+    rolling: offered("rolling"),
+  }).toEqual({
+    wasLive: true,
+    repeated: false,
+    failed: false,
+    refused: false,
+    unknown: false,
+    rolling: false,
   });
-  const row = (
-    production: ReadonlyMap<string, string>,
-    failed: ReadonlyArray<ReleaseDeployFailure>,
-  ) => releaseRow(v1, 0, { production, failed, live: false });
-  expect(
-    [
-      row(
-        new Map([
-          ["api", API],
-          ["web", WEB.slice(0, 7)],
-          ["mail", OLD],
-        ]),
-        [failedOn("mail", MAIL)],
-      ),
-      row(
-        new Map([
-          ["api", OLD],
-          ["web", OLD],
-          ["mail", OLD],
-        ]),
-        [failedOn("api", API), failedOn("web", WEB), failedOn("mail", MAIL)],
-      ),
-    ].map(({ standing, running }) => [standing, running?.map(({ service }) => service)]),
-  ).toEqual([
-    ["deploy-failed", ["api", "web"]],
-    ["deploy-failed", undefined],
-  ]);
 });
 
-// witness: packages/client-runtime/src/zerops/release.ts |   return ran.slice(Math.max(0, live)).map((release) => { →   return ran.map((release) => {
-it("ZV534: The Board's Live lane offers the version production runs and every release before it, newest first, production's marked, leaving out a release newer than production's, one HQ refused and one whose deploy failed; where nothing says which runs, every release that ran is offered; breaks: the reader picks a release that never reached production and reads its changes as live", () => {
+// witness: packages/client-runtime/src/zerops/release.ts |     ? (release.standingAt ?? release.taggedAt) →     ? release.taggedAt
+it("ZV-RELEASE-MOMENT: A release is dated by when it went live, one on its way by when what runs of it began, a Run again included, and one that did not go live by when it was made; breaks: an old release reads live since its tag, or a Run again's clock counts from the first try", () => {
+  const taggedAt = "2026-11-01T08:00:00Z";
+  const standingAt = "2026-11-03T09:30:00Z";
+  const moment = (standing: ReleaseStandingWord, at?: string) =>
+    releaseMoment({ standing, standingAt: at, taggedAt });
+  expect([
+    moment("live", standingAt),
+    moment("was_live", standingAt),
+    moment("rolling", standingAt),
+    moment("live"),
+    moment("failed", standingAt),
+  ]).toEqual([standingAt, standingAt, standingAt, taggedAt, taggedAt]);
+});
+
+// witness: packages/client-runtime/src/zerops/release.ts |     .filter((release) => releaseWentLive(release.standing)) →     .filter((release) => release.standing !== "failed")
+it("ZV534: The Board's Live lane offers the version production runs and every one it ran before, newest first, production's marked and each dated by when it went live, leaving out one on its way, refused, failed or not known; breaks: the reader picks a release that never reached production and reads its changes as live", () => {
   const at = "2026-11-01T08:00:00Z";
-  const releases = [
-    { tag: "v0.5.0", verdict: "approved", standing: undefined, taggedAt: at },
-    { tag: "v0.4.3", verdict: "refused", standing: undefined, taggedAt: at },
-    { tag: "v0.4.2", verdict: "approved", standing: "live", taggedAt: at },
-    { tag: "v0.4.1", verdict: "approved", standing: "deploy-failed", taggedAt: at },
-    { tag: "v0.4.0", verdict: "approved", standing: undefined, taggedAt: at },
-    { tag: "v0.3.9", verdict: "approved", standing: undefined, taggedAt: at },
-  ] as const;
-  const offered = (rows: Parameters<typeof liveVersions>[0]) =>
-    liveVersions(rows, Date.parse(at)).map(({ tag, live }) => [tag, live]);
-  expect({
-    known: offered(releases),
-    unknown: offered(
-      releases.map((release) => ({
-        ...release,
-        standing: release.standing === "live" ? undefined : release.standing,
-      })),
-    ),
-  }).toEqual({
-    known: [
-      ["v0.4.2", true],
-      ["v0.4.0", false],
-      ["v0.3.9", false],
-    ],
-    unknown: [
-      ["v0.5.0", false],
-      ["v0.4.2", false],
-      ["v0.4.0", false],
-      ["v0.3.9", false],
-    ],
+  const row = (tag: string, standing: ReleaseStandingWord, standingAt?: string) => ({
+    tag,
+    standing,
+    standingAt,
+    taggedAt: at,
   });
+  const offered = liveVersions(
+    [
+      row("v0.5.0", "rolling"),
+      row("v0.4.3", "refused"),
+      row("v0.4.2", "live", "2026-11-01T08:20:00Z"),
+      row("v0.4.1", "failed"),
+      row("v0.4.0", "was_live"),
+      row("v0.3.9", "not_known"),
+    ],
+    Date.parse(at),
+  ).map(({ tag, live, at: went }) => [tag, live, went]);
+  expect(offered).toEqual([
+    ["v0.4.2", true, "2026-11-01T08:20:00Z"],
+    ["v0.4.0", false, at],
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/release.ts | return releases.slice(live + 1).flatMap((release) => (release.rollBack ? [release.tag] : [])); → return releases.flatMap((release) => (release.rollBack ? [release.tag] : []));
 it("ZV535: Roll back goes to the newest release older than the one production runs that may be rolled back to, and to none while nothing says which runs; breaks: a newer release, or a refused one, is offered as the way back", () => {
-  const row = (tag: string, standing: "live" | "deploy-failed" | undefined, rollBack: boolean) => ({
+  const row = (tag: string, standing: ReleaseStandingWord, rollBack: boolean) => ({
     tag,
     standing,
     rollBack,
   });
   const cases = [
-    [[row("v5", undefined, false), row("v4", "live", false), row("v3", undefined, true)], "v3"],
-    [[row("v5", undefined, true), row("v4", "live", false), row("v3", undefined, true)], "v3"],
-    [[row("v4", "live", false), row("v3", undefined, false), row("v2", undefined, true)], "v2"],
-    [[row("v4", "live", false), row("v3", "deploy-failed", false)], undefined],
-    [[row("v4", undefined, true), row("v3", undefined, true)], undefined],
+    [[row("v5", "rolling", false), row("v4", "live", false), row("v3", "was_live", true)], "v3"],
+    [[row("v5", "was_live", true), row("v4", "live", false), row("v3", "was_live", true)], "v3"],
+    [[row("v4", "live", false), row("v3", "rolling", false), row("v2", "was_live", true)], "v2"],
+    [[row("v4", "live", false), row("v3", "failed", false)], undefined],
+    [[row("v4", "was_live", true), row("v3", "was_live", true)], undefined],
   ] as const;
   for (const [releases, target] of cases)
     expect([releases.map(({ tag }) => tag), rollBackTarget(releases)]).toEqual([
@@ -164,23 +201,23 @@ it("ZV535: Roll back goes to the newest release older than the one production ru
 
 // witness: packages/client-runtime/src/zerops/release.ts |   if (live === -1) return []; →   if (live === -1) return releases.map(({ tag }) => tag);
 it("ZV537: A Roll back may take production to every release older than the one it runs that may be rolled back to, newest first, and to none while nothing says which runs; breaks: the project's page offers Roll back to a release newer than production's, or before anything says which one runs", () => {
-  const row = (tag: string, standing: "live" | "deploy-failed" | undefined, rollBack: boolean) => ({
+  const row = (tag: string, standing: ReleaseStandingWord, rollBack: boolean) => ({
     tag,
     standing,
     rollBack,
   });
   const cases = [
-    [[row("v5", undefined, true), row("v4", "live", false), row("v3", undefined, true)], ["v3"]],
+    [[row("v5", "was_live", true), row("v4", "live", false), row("v3", "was_live", true)], ["v3"]],
     [
       [
         row("v4", "live", false),
-        row("v3", "deploy-failed", false),
-        row("v2", undefined, true),
-        row("v1", undefined, true),
+        row("v3", "failed", false),
+        row("v2", "was_live", true),
+        row("v1", "was_live", true),
       ],
       ["v2", "v1"],
     ],
-    [[row("v4", undefined, true), row("v3", undefined, true)], []],
+    [[row("v4", "was_live", true), row("v3", "was_live", true)], []],
   ] as const;
   for (const [releases, tags] of cases)
     expect([releases.map(({ tag }) => tag), rollBackTags(releases)]).toEqual([

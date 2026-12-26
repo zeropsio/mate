@@ -34,7 +34,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { liveVersions } from "@t3tools/client-runtime/zerops";
+import { flowReleaseOf, liveVersions } from "@t3tools/client-runtime/zerops";
 import { unreadChangesWords } from "@t3tools/client-runtime/zerops/phaseWords";
 import { useNavigate } from "@tanstack/react-router";
 import { changeWorkKey, taskWorkKey, workReference } from "@t3tools/shared/hqWork";
@@ -139,18 +139,7 @@ export function BoardPage({
     () =>
       releases === undefined
         ? undefined
-        : liveVersions(
-            [
-              ...releases,
-              ...history.releases.map((release) => ({
-                tag: release.tag,
-                verdict: release.state,
-                standing: undefined,
-                taggedAt: release.at,
-              })),
-            ],
-            nowMs,
-          ),
+        : liveVersions([...releases, ...history.releases.map(flowReleaseOf)], nowMs),
     [releases, history.releases, nowMs],
   );
   const navigate = useNavigate();

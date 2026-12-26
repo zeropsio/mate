@@ -23,11 +23,10 @@ import {
 } from "../../data/projections/work/__fixtures__/changeSheet.ts";
 import { changeReadoutOfRecord, type ChangeReadout } from "../changeReadout.ts";
 import { parseChangeDiff, type ChangeDiffFile } from "../changeDiff.ts";
-import type { HqJob } from "../hq/index.ts";
 import { mergeLimitWords, NOBODY_RELEASES } from "../hq/refusals.ts";
 import type { FlowPullRequest } from "../projectFlow.ts";
 import { RELEASE_NOTHING_MERGED, type FlowReleaseRow } from "../release.ts";
-import { releaseOutcomeOf, type ReleaseFailureReads } from "../releaseFacts.ts";
+import { releaseOutcomeOf } from "../releaseFacts.ts";
 import { releaseVersionField } from "../releaseVersion.ts";
 import { standingLiterals } from "../standingLiterals.ts";
 import { minutesAgo, NOW } from "./kitClock.ts";
@@ -404,39 +403,16 @@ export const KIT_RELEASE_REFUSALS = {
 export const releaseTagOf = (version: string) =>
   releaseVersionField(version, ["v0.1.56"]).tag ?? "v0.1.57";
 
-const productionReads = (
-  jobs: ReadonlyArray<HqJob>,
-  stalled: ReleaseFailureReads["stalled"] = undefined,
-) => ({
-  environmentInputs: [
-    {
-      tier: "production" as const,
-      services: jobs.map((job) => ({
-        hostname: job.service ?? "",
-        deploy: { latest: job, live: null },
-      })),
-    },
-  ],
-  stalled,
-});
-
-/** The sheet's outcome as the app derives it (`releaseOutcomeOf`), from HQ's rows and jobs. */
-export const releaseOutcome57 = (input: {
-  readonly tagged: FlowReleaseRow;
-  readonly jobs: ReadonlyArray<HqJob>;
-  readonly stalled?: ReleaseFailureReads["stalled"];
-}) => {
-  const reads = productionReads(input.jobs, input.stalled);
-  return releaseOutcomeOf({
-    tagged: input.tagged,
+/** The sheet's outcome as the app derives it (`releaseOutcomeOf`), from HQ's row. */
+export const releaseOutcome57 = (tagged: FlowReleaseRow) =>
+  releaseOutcomeOf({
+    tagged,
     releasing: true,
-    stalled: input.stalled !== undefined,
-    reads,
+    stalled: tagged.standing === "refused" || tagged.standing === "not_known",
     pressing: false,
     tag: "v0.1.57",
     clockMs: NOW,
   });
-};
 
 /** How long ago, as HQ dates it. */
 export const secondsAgo = (seconds: number) =>

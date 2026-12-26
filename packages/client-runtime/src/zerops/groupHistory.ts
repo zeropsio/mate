@@ -24,7 +24,7 @@
 import { COMPARE_COUNT_MAX, type CompareCommit } from "@t3tools/shared/hqChanges";
 import { compareReleaseTags } from "@t3tools/shared/hqRelease";
 
-import { shortCommit, type FlowReleaseRow } from "./release.ts";
+import { releaseWentLive, shortCommit, type FlowReleaseRow } from "./release.ts";
 import { resolveCommit } from "./versionName.ts";
 
 /** One commit on the branch, and what reached it. */
@@ -179,35 +179,28 @@ export function historyEarlier(
  * A commit stays listed by every release made while it is still deployed, so the lowest version
  * that names it is the one that shipped it — the release a person means by "when did this go
  * live". A roll back (HQ's `rollbackOf`) put back what an earlier release shipped: it names the
- * commits it brought back — those the release just before it did not list for their service — and
- * no other (e2e 2026-10-03: after B rolled back to v0.1.0, History named 30f75f9 v0.1.0 alone). A
- * release HQ refused never went live, and names nothing; one whose deploy failed names none of the
- * commits that failed (`failedEntries`). That stays partly a guess: HQ says how only its newest
- * release went, so an older one whose failed commit a later release shipped is read as shipping it.
- * Oldest first.
+ * commits it brought back — those their service did not run just before — and no other (e2e
+ * 2026-10-03: after B rolled back to v0.1.0, History named 30f75f9 v0.1.0 alone). A release that did
+ * not go live names only the commits of its parts that did (`FlowReleaseRow.running`). Oldest first.
  */
 export function releaseTagsByCommit(
   releases: ReadonlyArray<
-    Pick<FlowReleaseRow, "tag" | "entries" | "verdict" | "rollbackOf" | "failedEntries">
+    Pick<FlowReleaseRow, "tag" | "entries" | "standing" | "rollbackOf" | "running">
   >,
 ): ReadonlyMap<string, ReadonlyArray<string>> {
   const byCommit = new Map<string, Array<string>>();
-  const oldestFirst = releases
-    .filter((release) => release.verdict !== "refused")
-    .sort((left, right) => compareReleaseTags(left.tag, right.tag));
-  oldestFirst.forEach((release, index) => {
-    const previous = oldestFirst[index - 1];
-    const back = release.rollbackOf !== undefined;
-    for (const entry of release.entries) {
-      if (release.failedEntries.some(({ service }) => service === entry.service)) continue;
-      const named = byCommit.get(entry.commit);
-      if (named === undefined) {
-        byCommit.set(entry.commit, [release.tag]);
-        continue;
-      }
-      const before = previous?.entries.find(({ service }) => service === entry.service)?.commit;
-      if (back && before !== entry.commit) named.push(release.tag);
+  const ran = new Map<string, string>();
+  for (const release of releases.toSorted((left, right) =>
+    compareReleaseTags(left.tag, right.tag),
+  )) {
+    const shipped = releaseWentLive(release.standing) ? release.entries : (release.running ?? []);
+    for (const { service, commit } of shipped) {
+      const before = ran.get(service);
+      ran.set(service, commit);
+      const named = byCommit.get(commit);
+      if (named === undefined) byCommit.set(commit, [release.tag]);
+      else if (release.rollbackOf !== undefined && before !== commit) named.push(release.tag);
     }
-  });
+  }
   return byCommit;
 }

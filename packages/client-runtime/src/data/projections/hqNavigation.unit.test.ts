@@ -34,7 +34,6 @@ import { hqAppChanges, hqAppMateWork, hqNavigation, hqNavigationAnswered } from 
 import { hqMateIdentities } from "./hqMateIdentity.ts";
 import { menuTree } from "./menuTree.ts";
 import { membersScope } from "../families/organizationMembers.ts";
-import { failedThenRefused } from "../../zerops/__fixtures__/failedThenRefused.ts";
 
 const ORG = "org";
 const NAV: ReadonlyArray<ScopeKey> = [
@@ -225,7 +224,7 @@ const read = readOf(rows);
 const navigation = (state: AccountState) => hqNavigation.derive(readsOfState(state), ORG);
 
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | if (release !== undefined && rolloutFailed(release) && release.requestedBy === viewer) → if (release !== undefined && release.requestedBy === viewer)
-it("PJ198: A production release HQ says failed or refused asks the requester even when it created no delivery jobs, a failed deploy followed by a refused attempt too; breaks: the Board asks about a release still on its way or live", () => {
+it("PJ198: A production release HQ says failed, refused or not known asks its requester even when it created no delivery jobs, and no colleague; breaks: the Board asks about a release still on its way or live", () => {
   const failed = {
     id: "rollout",
     tag: "v1.0.0",
@@ -237,14 +236,20 @@ it("PJ198: A production release HQ says failed or refused asks the requester eve
     steps: [],
     jobs: [],
   } satisfies ReleaseRollout;
+  const stands = (word: string, requestedBy = "user"): ReleaseRollout => ({
+    ...failed,
+    requestedBy,
+    standing: { word, at: null, why: null, parts: [] },
+  });
   const cases: ReadonlyArray<readonly [ReleaseRollout, boolean]> = [
-    [failed, true],
-    [{ ...failed, failed: failedThenRefused.failed }, true],
-    [{ ...failed, state: "refused" }, true],
-    [{ ...failed, requestedBy: "colleague" }, false],
-    [{ ...failed, state: "rolling", endedAt: null }, false],
-    [{ ...failed, state: "planned", endedAt: null }, false],
-    [{ ...failed, state: "live" }, false],
+    [stands("failed"), true],
+    [stands("refused"), true],
+    [stands("not_known"), true],
+    [stands("failed", "colleague"), false],
+    [stands("rolling"), false],
+    [stands("waiting"), false],
+    [stands("live"), false],
+    [failed, false],
   ];
   for (const [release, asksReader] of cases) {
     const app = hqAppDeploysFamily.hq!.decode(
@@ -306,6 +311,7 @@ it("PJ276: A failed release reads failed to everyone who sees the project, whoev
     id: "rollout",
     tag: "v1.0.0",
     state: "failed",
+    standing: { word: "failed", at: null, why: null, parts: [] },
     endedAt: "2026-12-03T08:00:00Z",
     leftOut: [],
     requestedBy: "colleague",

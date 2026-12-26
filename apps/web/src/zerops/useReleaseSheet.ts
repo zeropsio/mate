@@ -60,7 +60,6 @@ import {
   deployAnswerSaid,
   deployLogTarget,
   deployNoteSaid,
-  jobInFlight,
   type HqJob,
 } from "@t3tools/client-runtime/zerops/hq";
 import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
@@ -651,7 +650,6 @@ export function useReleaseSheetData({
     // (`ZeropsProjectFlow.release.inFlight`): HQ's offer, Work's answer included, can lag a
     // release HQ already recorded and rolls out.
     inFlight: flow.release.inFlight,
-    stalled: flow.release.stalled,
     suggestion: chosen.tag ?? suggestion,
     releases: flow.releases,
   });
@@ -675,9 +673,6 @@ export function useReleaseSheetData({
     held,
     press,
     clockMs,
-    reads: { environmentInputs: flow.environmentInputs, stalled: flow.release.stalled },
-    deploying: followed?.jobs.some(jobInFlight) === true,
-    landed: flow.release.landed,
     read: (tag) =>
       releaseFacts({
         tag,
@@ -1516,7 +1511,6 @@ export function useRollbackSheetData({
     held: following === undefined ? undefined : { tag: following },
     press,
     inFlight: onItsWay,
-    stalled: flow.release.stalled,
     suggestion,
     releases: flow.releases,
   });
@@ -1530,11 +1524,9 @@ export function useRollbackSheetData({
     releasing: tracking,
     stalled: tracking && follows.stalled,
     superseded: tracking ? follows.superseded : undefined,
-    reads: { environmentInputs: flow.environmentInputs, stalled: flow.release.stalled },
     pressing: false,
     tag: followed ?? suggestion,
     clockMs,
-    rolling: follows.rolling,
   });
   // What production ran as it was offered, held from the press: once it lands, production runs
   // the roll back's own tag.

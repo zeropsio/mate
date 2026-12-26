@@ -88,9 +88,8 @@ type Listed = Pick<FlowReleaseRow, "tag" | "verdict" | "standing" | "history">;
 const changeKey = (change: { readonly number: number }) => change.number;
 
 /** Whether the release didn't go through: its deploy failed, or HQ refused it. */
-const failed = (release: Listed) =>
-  release.standing !== "live" &&
-  (release.standing === "deploy-failed" || release.verdict !== "approved");
+const failed = ({ standing, verdict }: Listed) =>
+  standing === "failed" || standing === "refused" || verdict !== "approved";
 
 /**
  * Whether a release's failure is over: it didn't go live, and a newer release is live. It is then
@@ -98,7 +97,7 @@ const failed = (release: Listed) =>
  * production's releases, newest first.
  */
 export function releaseFailureIsOver(release: Listed, every: ReadonlyArray<Listed>): boolean {
-  if (!failed(release)) return false;
+  if (!failed(release) && release.standing !== "not_known") return false;
   const at = every.findIndex((each) => each.tag === release.tag);
   const live = every.findIndex((each) => each.standing === "live");
   return at !== -1 && live !== -1 && live < at;

@@ -5,7 +5,7 @@ import { stageCoversRelease } from "@t3tools/client-runtime/data";
  * and a project's changes.
  */
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
-import { formatRunClock, rollBackTarget } from "@t3tools/client-runtime/zerops";
+import { formatRunClock, liveRelease, rollBackTarget } from "@t3tools/client-runtime/zerops";
 import type { PlaceLineRead } from "@t3tools/client-runtime/data/projections/place";
 
 import { useClientSettings } from "~/hooks/useSettings";
@@ -16,7 +16,7 @@ import { SidebarMateAge } from "../SidebarMateAge";
 import type { MateRowSlot } from "../SidebarMateRow.logic";
 import type { PlaceItem } from "~/components/zerops/system/placeItem";
 import type { CardProductionVerbs } from "./CardGroupMenu";
-import { historyOffered, placeLines, releaseProductionRuns } from "./projectCard.logic";
+import { historyOffered, placeLines } from "./projectCard.logic";
 import type { ProjectsFlowGroup } from "./ZeropsProjectsFlow";
 
 export function useOverviewSlots<T extends PlaceItem>(input: {
@@ -59,11 +59,7 @@ export function useOverviewSlots<T extends PlaceItem>(input: {
       rollBack: productionBroken(entry) ? undefined : rollBackTarget(releases),
       history: historyOffered({
         releases: releases.length,
-        runs:
-          releaseProductionRuns(
-            releases,
-            production.kind === "releasing" ? production.tag : undefined,
-          ) !== undefined,
+        runs: liveRelease(releases) !== undefined,
       }),
       runs: production.stop.version !== undefined || production.stop.state === "deployed",
     };
