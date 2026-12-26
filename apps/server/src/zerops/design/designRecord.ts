@@ -549,8 +549,11 @@ export const makeDesignRecords = Effect.fn("makeDesignRecords")(function* (state
   /** Kept before this start: absent, every record of an earlier version or a lost one is unknown. */
   let kept = yield* fs.exists(folder);
   const fileOf = (name: string) => path.join(folder, `${encodeURIComponent(name)}.json`);
-  /** The saved steps of the day, apart: they change only at a save or as one ages out. */
-  const logOf = (name: string) => path.join(folder, `${encodeURIComponent(name)}.log.json`);
+  /**
+   * The saved steps of the day, apart: they change only at a save or as one ages out. An encoded
+   * name holds no "+", so no design's record has this file's name.
+   */
+  const logOf = (name: string) => path.join(folder, `${encodeURIComponent(name)}+log.json`);
   const said = new Map<string, string>();
   /** The log each design's files hold, as the record last written or read had it. */
   const saidLog = new Map<string, ReadonlyArray<Logged>>();
@@ -560,12 +563,42 @@ export const makeDesignRecords = Effect.fn("makeDesignRecords")(function* (state
       yield* fs.writeFileString(`${file}.new`, text);
       yield* fs.rename(`${file}.new`, file);
     });
+  // A version from before 2026-12-27 kept the steps of "shop" where the record of a design named
+  // "shop.log" stands. What reads as steps goes to its own file, joined to any already there (that
+  // version ran again since); what reads as a record stays.
+  const there = kept ? yield* fs.readDirectory(folder) : [];
+  for (const file of there.filter((each) => each.endsWith(".log.json"))) {
+    const from = path.join(folder, file);
+    const to = path.join(folder, file.replace(/\.log\.json$/u, "+log.json"));
+    const logAt = (at: string) =>
+      fs
+        .readFileString(at)
+        .pipe(Effect.flatMap(readLog), Effect.option, Effect.map(Option.getOrNull));
+    yield* Effect.gen(function* () {
+      const log = yield* logAt(from);
+      if (log === null) return;
+      yield* swap(to, yield* Effect.orDie(writeLog(withLogged((yield* logAt(to)) ?? [], log))));
+      yield* fs.remove(from);
+    }).pipe(
+      Effect.ignoreCause({
+        log: "Warn",
+        message: "a design's saved steps stay for the next start",
+      }),
+    );
+  }
   return {
     read: (name: string): Effect.Effect<ReadRecord> =>
       Effect.gen(function* () {
         const text = yield* fs.readFileString(fileOf(name)).pipe(Effect.option);
         if (Option.isNone(text))
-          return kept ? { _tag: "none" as const } : { _tag: "unknown" as const };
+          // Its saved steps without it: it was kept, and lost. Not to be told: lost too.
+          return yield* fs.exists(logOf(name)).pipe(
+            Effect.match({
+              onFailure: () => ({ _tag: "unknown" as const }),
+              onSuccess: (steps) =>
+                kept && !steps ? { _tag: "none" as const } : { _tag: "unknown" as const },
+            }),
+          );
         const record = yield* readRecord(text.value).pipe(Effect.option);
         if (Option.isNone(record)) return { _tag: "unknown" as const };
         said.set(name, text.value);
@@ -605,8 +638,9 @@ export const makeDesignRecords = Effect.fn("makeDesignRecords")(function* (state
       Effect.gen(function* () {
         said.delete(name);
         saidLog.delete(name);
-        yield* fs.remove(fileOf(name), { force: true });
+        // The record last: its steps left alone would read as a design whose record was lost.
         yield* fs.remove(logOf(name), { force: true });
+        yield* fs.remove(fileOf(name), { force: true });
       }),
   };
 });

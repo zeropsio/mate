@@ -412,11 +412,11 @@ describe("a design's record on disk", () => {
         if (read._tag !== "record") return;
         assert.deepStrictEqual(read.record.log, [saved]);
         yield* first.write("shop", read.record);
-        assert.include(yield* fs.readFileString(`${folder}/shop.log.json`), '"s:mira"');
+        assert.include(yield* fs.readFileString(`${folder}/shop+log.json`), '"s:mira"');
         assert.notInclude(yield* fs.readFileString(`${folder}/shop.json`), '"s:mira"');
         // A save's write stopped after the log: Ana's step logged, the rest still holding it unsaved.
         yield* fs.writeFileString(
-          `${folder}/shop.log.json`,
+          `${folder}/shop+log.json`,
           JSON.stringify([saved, { step: unsaved.step, at: 2 }]),
         );
         const again = yield* (yield* makeDesignRecords(state)).read("shop");
@@ -424,6 +424,100 @@ describe("a design's record on disk", () => {
         if (again._tag !== "record") return;
         assert.deepStrictEqual(again.record.log, [saved]);
         assert.deepStrictEqual(again.record.mine, [unsaved]);
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  // witness: apps/server/src/zerops/design/designRecord.ts | `${encodeURIComponent(name)}+log.json` → `${encodeURIComponent(name)}.log.json`
+  it.effect(
+    "DG-RECORDNAMES: Designs named Shop, Shop.log and Shop+log each keep their own unsaved and saved steps over a restart, whichever is written last, and one deleted takes nothing of another; breaks: Ana names a design Shop.log, and the unsaved work in Shop is gone at the Mate's next start",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const state = yield* fs.makeTempDirectoryScoped();
+        const names = ["shop", "shop.log", "shop+log", "shop.log.log", "shop%2Blog"];
+        const recordOf = (at: number) => ({
+          ...EMPTY_RECORD,
+          log: [{ step: style("s:mira", at + 1), at: 1 }],
+          mine: [{ step: style("s:ana", at + 10) }],
+        });
+        for (const order of [names, names.toReversed()]) {
+          const first = yield* makeDesignRecords(state);
+          for (const name of order) yield* first.write(name, recordOf(names.indexOf(name)));
+          const next = yield* makeDesignRecords(state);
+          for (const [at, name] of names.entries())
+            assert.deepStrictEqual(yield* next.read(name), {
+              _tag: "record",
+              record: recordOf(at),
+            });
+          yield* next.remove("shop.log");
+          assert.deepStrictEqual(yield* next.read("shop"), { _tag: "record", record: recordOf(0) });
+        }
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  // witness: apps/server/src/zerops/design/designRecord.ts | for (const file of there.filter((each) => each.endsWith(".log.json"))) → for (const file of [])
+  it.effect(
+    "DG-RECORDMOVED: The saved steps an earlier version kept stay a design's own at the first start and at each after it, with those logged since; breaks: after an update nobody can take back what they saved that day",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const state = yield* fs.makeTempDirectoryScoped();
+        const folder = `${state}/design-records`;
+        yield* fs.makeDirectory(folder, { recursive: true });
+        const earlier = (log: ReadonlyArray<unknown>) =>
+          fs.writeFileString(`${folder}/shop.log.json`, JSON.stringify(log));
+        const logNow = Effect.gen(function* () {
+          const read = yield* (yield* makeDesignRecords(state)).read("shop");
+          return read._tag === "record" ? read.record.log : read._tag;
+        });
+        yield* fs.writeFileString(`${folder}/shop.json`, JSON.stringify(EMPTY_RECORD));
+        yield* earlier([saved]);
+        assert.deepStrictEqual(yield* logNow, [saved]);
+        assert.deepStrictEqual(yield* logNow, [saved]);
+        // The earlier version ran again meanwhile and saved: its steps join those kept.
+        const later = { step: style("s:mira", 7), at: 3 };
+        yield* earlier([saved, later]);
+        assert.deepStrictEqual(yield* logNow, [saved, later]);
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  // witness: apps/server/src/zerops/design/designRecord.ts | kept && !steps → kept
+  it.effect(
+    "DG-RECORDMET: Where an earlier version let two designs' files meet, the one whose record stands keeps its unsaved steps, and the one whose record was written over is told as lost, never as new; breaks: after an update Ana's unsaved work in Shop is dropped because the design Shop.log was drawn in too",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const stateOf = (met: string) =>
+          Effect.gen(function* () {
+            const state = yield* fs.makeTempDirectoryScoped();
+            const folder = `${state}/design-records`;
+            yield* fs.makeDirectory(folder, { recursive: true });
+            const shop = JSON.stringify({ ...EMPTY_RECORD, mine: [unsaved] });
+            yield* fs.writeFileString(`${folder}/shop.json`, shop);
+            yield* fs.writeFileString(`${folder}/shop.log.json`, met);
+            yield* fs.writeFileString(`${folder}/shop.log.log.json`, JSON.stringify([saved]));
+            return yield* makeDesignRecords(state);
+          });
+        // Shop.log was written last: its record stands, Shop's saved steps are gone.
+        const own = JSON.stringify({ ...EMPTY_RECORD, clock: 5 });
+        const recordLast = yield* stateOf(own);
+        const shop = yield* recordLast.read("shop");
+        assert.deepStrictEqual(shop, {
+          _tag: "record",
+          record: { ...EMPTY_RECORD, mine: [unsaved] },
+        });
+        assert.deepStrictEqual(yield* recordLast.read("shop.log"), {
+          _tag: "record",
+          record: { ...EMPTY_RECORD, clock: 5, log: [saved] },
+        });
+        // Shop's saved steps were written last: the record of Shop.log is gone.
+        const logLast = yield* stateOf(JSON.stringify([saved]));
+        assert.deepStrictEqual(yield* logLast.read("shop"), {
+          _tag: "record",
+          record: { ...EMPTY_RECORD, mine: [unsaved], log: [saved] },
+        });
+        assert.deepStrictEqual(yield* logLast.read("shop.log"), { _tag: "unknown" });
+        assert.deepStrictEqual(yield* logLast.read("other"), { _tag: "none" });
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 });
