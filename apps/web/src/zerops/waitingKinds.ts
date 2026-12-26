@@ -3,6 +3,7 @@
  * one table (`KINDS`), which the list, its rows, the menu's line and the count read.
  */
 import { countWords, listWords, oneOrMany } from "@t3tools/shared/listWords";
+import { scheduleDays } from "@t3tools/shared/scheduleWords";
 import { mateStartQuestion } from "@t3tools/client-runtime/zerops";
 import {
   crewNeedAct,
@@ -56,6 +57,14 @@ function repoAskWords({ name, repo }: WaitingMate): string {
   return repo.on === "origin"
     ? `${name} asks where to keep ${repo.name}`
     : `${name} asks to connect ${repo.name} to GitHub`;
+}
+
+/** What a Mate proposes to run, and when: "Wren proposes a schedule: Check the orders, every Monday 09:00". */
+function scheduleAskWords({ name, schedule }: WaitingMate): string {
+  if (schedule === undefined) return `${name} proposes a schedule`;
+  const { rule } = schedule;
+  const when = rule === undefined ? "" : `, ${scheduleDays(rule)} ${rule.at}`;
+  return `${name} proposes a schedule: ${schedule.name}${when}`;
 }
 
 /** Who gave a Mate a task, and what: "Karlos gave Nova a task: Fix the docs header". */
@@ -222,17 +231,19 @@ export const SOON = {
   stuck: 1,
   /** What somebody asks of them by name. */
   asked: 2,
+  /** A key somebody refuses: a chore, before work to check. */
+  keys: 3,
   /** Finished work to check. */
-  finished: 3,
+  finished: 4,
 } as const;
 
 /** All one kind of wait is on the web: whose, where, how soon, its words, its press and its target. */
 interface WaitKind<Item> {
-  /** The Mate it is about; none for a release or a Board's task. */
+  /** The Mate it is about; none for a release, a Board's task or what waits in the organization. */
   projectId?(item: Item): string;
   /** The project it is in, where it names one: a release, a change, a Board's task. */
   groupId?(item: Item): string;
-  /** Where it is, by name: its project, else the Mate it is with. */
+  /** Where it is, by name: its project, else the Mate it is with, else the organization. */
   place(item: Item): string;
   soon(item: Item): number;
   /** It in the leading words of a line: the act, on what. */
@@ -496,6 +507,44 @@ const KINDS: { readonly [K in Kind]: WaitKind<ItemOf<K>> } = {
       stoppedByRefusal(mate)
         ? `See why ${mate.name} stopped in ${where}`
         : `Ask ${mate.name} to fix it in ${where}`,
+  },
+  // A schedule it proposes: the card in its conversation, which starts it.
+  schedule: {
+    ...ofMate,
+    soon: () => SOON.asked,
+    phrase: ({ mate }) => `Review ${crewPossessive(mate.name)} schedule`,
+    row: ({ mate }) => ({ title: scheduleAskWords(mate), word: NEED_WORDS.review }),
+  },
+  "mate-key": {
+    ...ofMate,
+    soon: () => SOON.keys,
+    phrase: ({ mate }) => `Hand over ${mate.name}`,
+    row: ({ mate }) => ({
+      title: `Zerops refused ${crewPossessive(mate.name)} key. Hand it over to connect it again`,
+      word: NEED_WORDS.handOver,
+    }),
+    label: ({ mate }, where) => `Hand over ${mate.name}, in ${where}`,
+  },
+  installation: {
+    place: () => "your organization",
+    soon: () => SOON.asked,
+    phrase: ({ account }) => `Accept ${account ?? "a GitHub account"}`,
+    row: ({ account }) => ({
+      title:
+        account === undefined
+          ? "A GitHub account added Mate and waits for your OK"
+          : `${account} added Mate on GitHub and waits for your OK`,
+      word: NEED_WORDS.accept,
+    }),
+  },
+  "model-key": {
+    place: () => "your organization",
+    soon: () => SOON.keys,
+    phrase: ({ provider }) => `Replace the ${provider} key`,
+    row: ({ provider }) => ({
+      title: `${provider} refused the organization's API key`,
+      word: NEED_WORDS.replaceKey,
+    }),
   },
   "sign-in": {
     ...ofMate,

@@ -6,6 +6,7 @@
 import type { AutomationAction, SettingValue, TaskSourceWrite } from "@t3tools/client-runtime/data";
 import type { AutomatedModel } from "@t3tools/shared/openCodeKeyProviders";
 import { listWords } from "@t3tools/shared/listWords";
+import { scheduleDays } from "@t3tools/shared/scheduleWords";
 import { hqRefusalWords } from "@t3tools/client-runtime/zerops/hq";
 import type {
   HqScheduleRule,
@@ -88,17 +89,10 @@ export function channelLine(view: { readonly channel: string }): string {
   return `Takes tasks from #${view.channel}`;
 }
 
-const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-
 /** "Every Monday at 09:00, Europe/Prague". */
 export function scheduleLine(rule: HqScheduleRule): string {
-  const when =
-    rule.every === "day"
-      ? "Every day"
-      : rule.every === "weekday"
-        ? "Every weekday"
-        : `Every ${DAYS[rule.day ?? 1]}`;
-  return `${when} at ${rule.at}, ${rule.timeZone}`;
+  const days = scheduleDays(rule);
+  return `${days[0]!.toUpperCase()}${days.slice(1)} at ${rule.at}, ${rule.timeZone}`;
 }
 
 /** When a schedule runs next, in the viewer's words for a moment (`moment`); or that it rests. */

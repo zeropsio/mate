@@ -33,6 +33,7 @@ import {
   hqAppReleasesScope,
   hqAppsScope,
   hqAppWaitsScope,
+  hqOrgWaitsScope,
   mateInventoryFamily,
   matePartsScope,
   placementsScope,
@@ -1624,6 +1625,68 @@ it("PJ-REPOASK: Needs you lists a Mate's question about a repository's GitHub fo
     [],
   );
   expect(read().items).toEqual([]);
+});
+
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | if (row.conversation === undefined || row.name === undefined) return null; → if (row.conversation !== undefined) return null;
+it("PJ-MATEOWNWAITS: Needs you lists a schedule a Mate proposes, with its name, when it would run and the conversation it stands in, and a Mate whose key Zerops refuses, both as that Mate's; a rule this build cannot read leaves the schedule without its time; breaks: only a person who opens the conversation knows a schedule waits, or one odd rule takes the rest of the Mate's rows away", () => {
+  const { store, read } = account();
+  const schedule = { kind: "schedule", need: "review", since: at, conversation: "main" };
+  const rule = { every: "week", day: 1, at: "09:00", timeZone: "Europe/Prague" };
+  seedHqNavigation(store, orgId, {
+    person,
+    mates: { [projectId]: { presence } },
+    waits: {
+      [projectId]: [
+        { ...schedule, key: "s-1", name: "Check the orders", rule },
+        { ...schedule, key: "s-2", name: "Report", rule: { every: "moon" } },
+        { kind: "mate-key", key: projectId, need: "hand-over", mate: projectId },
+      ],
+    },
+  });
+  const listed = read();
+  expect(listed.items).toEqual([
+    { kind: "mate-key", projectId, sourceKey: projectId },
+    {
+      kind: "schedule",
+      projectId,
+      sourceKey: "s-1",
+      threadId: "main",
+      name: "Check the orders",
+      rule: { every: "week", day: 1, at: "09:00" },
+      since: at,
+    },
+    { kind: "schedule", projectId, sourceKey: "s-2", threadId: "main", name: "Report", since: at },
+  ]);
+  expect(listed.byMate[projectId]?.count).toBe(3);
+});
+
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | for (const row of own.value.rows ?? []) { → for (const row of []) {
+it("PJ-ORGWAITS: Needs you lists what waits in the organization itself, a GitHub account to accept and a model provider's refused key, a kind this build does not know left out, and drops each once HQ says it no longer; whether the count is whole never waits for it; breaks: an account Mate was added on waits for an Owner who never hears of it, or an HQ from before these rows leaves the number unknown", () => {
+  const { store, read, whole } = account();
+  seedHqNavigation(store, orgId, { person });
+  const known = whole();
+  let said = 100;
+  const own = (rows: ReadonlyArray<HqWait>) =>
+    baseline(store, hqOrgWaitsScope(orgId), [
+      {
+        family: "hqOrgWaits",
+        id: orgId,
+        revision: { ...revision, incarnation: "seed", revision: ++said },
+        value: { rows },
+      },
+    ]);
+  own([
+    { kind: "installation", key: "7", need: "accept", since: at, name: "leaf-labs" },
+    { kind: "model-key", key: "nebius", need: "replace", since: at },
+    { kind: "later", key: "x" },
+  ]);
+  expect(read().items).toEqual([
+    { kind: "installation", sourceKey: "7", account: "leaf-labs", since: at },
+    { kind: "model-key", sourceKey: "nebius", since: at },
+  ]);
+  own([]);
+  expect(read().items).toEqual([]);
+  expect([known, whole()]).toEqual([true, true]);
 });
 
 // witness: packages/shared/src/hqStream.ts | asks: Schema.UndefinedOr(HqMateAsks), → asks: HqMateAsks,

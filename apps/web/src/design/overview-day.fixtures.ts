@@ -15,7 +15,7 @@ import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import type { CrewDigest, MateThreadKind } from "@t3tools/shared/mateLink";
 import type { HqChangeStanding } from "@t3tools/shared/hqChanges";
 import type { HqProblem } from "@t3tools/shared/hqProblems";
-import type { HqNavigationChange, HqWait } from "@t3tools/shared/hqStream";
+import type { HqNavigationChange, HqWait, HqWaitRule } from "@t3tools/shared/hqStream";
 
 import type { EvidenceFixture, FlowEvidence } from "./mount";
 import type { OverviewProps } from "./overview.fixtures";
@@ -190,6 +190,10 @@ interface DayMate {
   readonly asked?: string;
   /** Its computer is stopped. */
   readonly stopped?: true;
+  /** A schedule it proposes in its conversation: its name and when it would run. */
+  readonly schedule?: { readonly name: string; readonly rule: HqWaitRule };
+  /** Zerops refuses its key. */
+  readonly keyRefused?: true;
 }
 
 /** An open change of a day's project. */
@@ -297,6 +301,22 @@ const mateWaits = (mate: DayMate): ReadonlyArray<HqWait> =>
           need: "ready",
           mate: mate.id,
         })),
+        ...(mate.schedule === undefined
+          ? []
+          : [
+              {
+                kind: "schedule",
+                key: `${mate.id}-schedule`,
+                need: "review",
+                since: minutesAgo(40),
+                mate: mate.id,
+                conversation: `${mate.id}-main`,
+                ...mate.schedule,
+              },
+            ]),
+        ...(mate.keyRefused === true
+          ? [{ kind: "mate-key", key: mate.id, need: "hand-over", mate: mate.id }]
+          : []),
       ];
 
 /**
@@ -425,6 +445,7 @@ function matesRow(mates: ReadonlyArray<DayMate>): ReadonlyArray<Commit> {
 export function overviewDay(
   projects: ReadonlyArray<DayProject>,
   search: "" | "?show=mine" = "",
+  orgWaits: ReadonlyArray<HqWait> = [],
 ): EvidenceFixture<OverviewProps> {
   const services = projects.flatMap((project) =>
     project.live === undefined
@@ -669,6 +690,14 @@ export function overviewDay(
     stopServices: live,
     commits: [
       members,
+      projectFixtureBaseline(`hq:${projectFixtureOrg}:hq-org-waits`, [
+        {
+          family: "hqOrgWaits",
+          id: projectFixtureOrg,
+          revision: { kind: "hq", incarnation: "fixture", revision: 1 },
+          value: { rows: orgWaits },
+        },
+      ]),
       ...matesRow(projects.flatMap((project) => project.mates)),
       projectFixtureBaseline(
         `hq:${projectFixtureOrg}:hq-mate-parts`,
@@ -940,6 +969,32 @@ export const OLD_KEY: ReadonlyArray<DayProject> = [
     mates: [
       { id: "hazel", name: "Hazel", face: "amber", colleague: true },
       { id: "wren", name: "Wren", face: "violet" },
+    ],
+  },
+];
+
+/** What waits in the organization itself: a GitHub account to accept, a model provider's refused key. */
+export const ORGANIZATION_WAITS: ReadonlyArray<HqWait> = [
+  { kind: "installation", key: "481516", need: "accept", since: minutesAgo(60), name: "leaf-labs" },
+  { kind: "model-key", key: "nebius", need: "replace", since: minutesAgo(90) },
+];
+
+/** One project whose Mate proposes a schedule and has its key refused, beside a release asked for. */
+export const LEFT_BEHIND: ReadonlyArray<DayProject> = [
+  {
+    id: "tea",
+    name: "Tea",
+    live: "v0.1.9",
+    ready: 1,
+    releaseAsked: [{ number: 41, title: "Gift cards at checkout", by: "studio-kim", minutes: 12 }],
+    mates: [
+      {
+        id: "wren",
+        name: "Wren",
+        face: "sky",
+        schedule: { name: "Check the orders", rule: { every: "week", day: 1, at: "09:00" } },
+        keyRefused: true,
+      },
     ],
   },
 ];

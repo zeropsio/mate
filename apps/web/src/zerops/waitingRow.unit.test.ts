@@ -1,6 +1,7 @@
 import type { NeedsYouItem } from "@t3tools/client-runtime/data";
 import { expect, it } from "vite-plus/test";
 
+import { isOrgWait, needsYouEntries, needsYouList } from "~/zerops/waiting.logic";
 import { needsYouRow, waitingAct } from "~/zerops/waitingKinds";
 import { waitingRowOf, type WaitingRowFacts } from "~/zerops/waitingRow";
 
@@ -205,4 +206,43 @@ it("CDS-OLDKEY: A handed-over Mate's old key names the Mate as its menu row does
     title: "Juno no longer uses its old key, but it still works in Zerops",
     word: "Delete old key",
   });
+});
+
+// witness: apps/web/src/zerops/waitingRow.ts | provider: openCodeKeyProviderOfModel(item.sourceKey)?.name ?? item.sourceKey, → provider: item.sourceKey,
+it("CDS-ORGWAITS: What waits in the organization names the GitHub account to accept and the model provider by its own name, each with its press, and stands on the organization's own card; breaks: an Owner reads an id, or the row stands among a project's", () => {
+  const rows = [
+    waitingRowOf({ kind: "installation", sourceKey: "7", account: "leaf-labs", since }, facts),
+    waitingRowOf({ kind: "installation", sourceKey: "8" }, facts),
+    waitingRowOf({ kind: "model-key", sourceKey: "nebius", since }, facts),
+  ];
+  expect(rows[0]).toMatchObject({ installationId: 7, since });
+  expect(rows.map((row) => needsYouRow(row))).toEqual([
+    { title: "leaf-labs added Mate on GitHub and waits for your OK", word: "Accept" },
+    { title: "A GitHub account added Mate and waits for your OK", word: "Accept" },
+    { title: "Nebius Token Factory refused the organization's API key", word: "Replace" },
+  ]);
+  expect(needsYouEntries(needsYouList(rows)).map(isOrgWait)).toEqual([true, true, true]);
+});
+
+// witness: apps/web/src/zerops/waitingKinds.ts | return `${name} proposes a schedule: ${schedule.name}${when}`; → return `${name} proposes a schedule: ${schedule.name}`;
+it("CDS-MATEOWNWAITS: A proposed schedule says whose it is, its name and when it would run, and a refused key whose it is and what brings the Mate back, each with its press; breaks: the row does not say which Mate, or a schedule whose time is not read says a wrong one", () => {
+  const schedule = {
+    kind: "schedule",
+    projectId: "juno",
+    sourceKey: "s",
+    threadId: "main",
+  } as const;
+  const rule = { every: "week", day: 1, at: "09:00" } as const;
+  const rows = [
+    waitingRowOf({ ...schedule, name: "Check the orders", rule, since }, facts),
+    waitingRowOf({ ...schedule, name: "Check the orders" }, facts),
+    waitingRowOf({ kind: "mate-key", projectId: "juno", sourceKey: "juno" }, facts),
+  ];
+  expect(rows[0]).toMatchObject({ mate: { projectId: "juno", threadId: "main" }, since });
+  expect(rows.map((row) => needsYouRow(row))).toEqual([
+    { title: "Juno proposes a schedule: Check the orders, every Monday 09:00", word: "Review" },
+    { title: "Juno proposes a schedule: Check the orders", word: "Review" },
+    { title: "Zerops refused Juno's key. Hand it over to connect it again", word: "Hand over" },
+  ]);
+  expect(needsYouEntries(needsYouList(rows)).some(isOrgWait)).toBe(false);
 });

@@ -55,6 +55,11 @@ export default {
       label: "A handed-over Mate's old key waits for an Owner to delete it",
       shows: "known",
     },
+    {
+      id: "asks-keys",
+      label: "What waits in the organization; a schedule a Mate proposes, its key refused",
+      shows: "known",
+    },
     { id: "asks-board", label: "Tasks on the Board that wait for you", shows: "known" },
     { id: "asks-stopped", label: "A task put for your stopped Mate", shows: "known" },
     {

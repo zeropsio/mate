@@ -26,7 +26,7 @@ import { OverviewCardsStandIn } from "./OverviewStandIn";
 import { OtherContainers, OtherProjects } from "./ProjectList";
 import { ProjectCards } from "./ProjectCards";
 import type { NeedsYouEntry } from "~/zerops/waiting.logic";
-import type { OpenMateIn } from "./NeedsYouWait";
+import type { HandOverMate, OpenMateIn } from "./NeedsYouWait";
 import type { UngroupedRow } from "./projectsView.logic";
 import { Text } from "~/components/ui/text";
 
@@ -214,8 +214,12 @@ export interface ZeropsProjectsFlowProps<T> {
   readonly cardWaits?: ((entry: ProjectsFlowGroup<T>) => ReadonlyArray<NeedsYouEntry>) | undefined;
   /** What waits on the viewer in no project, each with its press, on cards of its own (`OutsideCard`). */
   readonly waitsOutside?: ReadonlyArray<NeedsYouEntry> | undefined;
+  /** The organization's name, on the card of what waits in it (`isOrgWait`). */
+  readonly organizationName?: string | undefined;
   /** Opens a Mate's conversation by its project, where a card's wait is met there. */
   readonly openWaitMate?: OpenMateIn | undefined;
+  /** Starts a Mate's hand-over by its project, which gives it a new key. */
+  readonly handOverMate?: HandOverMate | undefined;
   /**
    * Opens a place's vault over the page (`usePlaceVaultDrawer`): each place line that has one
    * (`placeVaultOf`) ends in its Vault door. None where the account reads no organization.

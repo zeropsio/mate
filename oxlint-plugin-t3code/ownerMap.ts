@@ -3136,6 +3136,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${WEB}/zerops/waitingRow.ts`,
       `${WEB}/zerops/waitingOpens.ts`,
       `${WEB}/zerops/useSendCard.ts`,
+      `${WEB}/zerops/useInstallationAccept.ts`,
+      "packages/shared/src/scheduleWords.ts",
       `${WEB}/components/zerops/projects/useWaitingAnswer.ts`,
       `${WEB}/components/chat/useStartAnswer.ts`,
     ],
@@ -3152,6 +3154,11 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "needsYouEntries",
       "needsYouIn",
       "signInAsked",
+      // What waits in the organization itself, and its GitHub account accepted from its row.
+      "isOrgWait",
+      "useInstallationAccept",
+      // A proposed schedule's days, said the same in Settings.
+      "scheduleDays",
       "waitingCountWords",
       "projectWaitLabel",
       "fixRequest",

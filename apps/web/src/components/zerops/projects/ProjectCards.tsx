@@ -66,7 +66,7 @@ import { placePageLocation } from "../../settingsNext/settingsNext.logic";
 import { useStagesBeingRemoved } from "../system/useStagesBeingRemoved";
 import { comingMateLine, stopLine } from "./projectsView.logic";
 import { useReleaseOffers } from "~/zerops/useAppWork";
-import { isMateWait, type NeedsYouEntry } from "~/zerops/waiting.logic";
+import { isMateWait, isOrgWait, type NeedsYouEntry } from "~/zerops/waiting.logic";
 import { ComingMateRow } from "../system/MateRow";
 import { PlaceLine } from "../system/PlaceLine";
 import { placeVaultOf, type PlaceVault } from "../vault/placeVault.logic";
@@ -805,15 +805,20 @@ function BrokenPlaceWait({
 }
 
 /**
- * What waits on the viewer in no project, as cards of their own in the row, first: their Chief's
- * asks, then those of a Mate no project holds.
+ * What waits on the viewer in no project, as cards of their own in the row, first: the
+ * organization's own under its name, their Chief's asks, then those of a Mate no project holds.
  */
-function outsideCards(waits: ReadonlyArray<NeedsYouEntry>) {
+function outsideCards(waits: ReadonlyArray<NeedsYouEntry>, organization: string) {
   const ofChief = (wait: NeedsYouEntry) =>
     wait.kind === "one" && isMateWait(wait.item) && wait.item.mate.chief === true;
   return [
-    { name: "Chief", waits: waits.filter(ofChief) },
-    { name: "No project", waits: waits.filter((wait) => !ofChief(wait)) },
+    { key: "organization", name: organization, waits: waits.filter(isOrgWait) },
+    { key: "chief", name: "Chief", waits: waits.filter(ofChief) },
+    {
+      key: "none",
+      name: "No project",
+      waits: waits.filter((wait) => !ofChief(wait) && !isOrgWait(wait)),
+    },
   ].filter((card) => card.waits.length > 0);
 }
 
@@ -822,10 +827,12 @@ function OutsideCard({
   name,
   waits,
   openMate,
+  handOver,
 }: {
   readonly name: string;
   readonly waits: ReadonlyArray<NeedsYouEntry>;
   readonly openMate: OpenMateIn;
+  readonly handOver: CardPage["handOverMate"];
 }) {
   return (
     <article aria-label={name} className={ROW_CARD} role="listitem">
@@ -839,7 +846,7 @@ function OutsideCard({
               project={name}
               waits={waits.map((wait) => ({
                 key: wait.key,
-                row: <NeedsYouWait entry={wait} openMate={openMate} />,
+                row: <NeedsYouWait entry={wait} handOver={handOver} openMate={openMate} />,
               }))}
             />
           </CardBody>
@@ -943,6 +950,7 @@ interface ProjectCardProps<T> {
   readonly entry: ProjectsFlowGroup<T>;
   readonly reading: CardReading;
   readonly openWaitMate: CardPage["openWaitMate"];
+  readonly handOverMate: CardPage["handOverMate"];
   readonly openPlaceVault: CardPage["openPlaceVault"];
   readonly focused: boolean;
   readonly ahead: boolean;
@@ -1002,6 +1010,7 @@ function sameCard<T>(before: ProjectCardProps<T>, after: ProjectCardProps<T>): b
     before.focused === after.focused &&
     before.ahead === after.ahead &&
     (before.openWaitMate === undefined) === (after.openWaitMate === undefined) &&
+    (before.handOverMate === undefined) === (after.handOverMate === undefined) &&
     (before.openPlaceVault === undefined) === (after.openPlaceVault === undefined) &&
     sameDrawn(before.entry, after.entry) &&
     sameDrawn(before.reading, after.reading)
@@ -1014,6 +1023,7 @@ function ProjectCardView<T>({
   entry,
   reading,
   openWaitMate,
+  handOverMate,
   openPlaceVault,
   focused,
   ahead,
@@ -1073,7 +1083,7 @@ function ProjectCardView<T>({
             )
             .map((wait) => ({
               key: wait.key,
-              row: <NeedsYouWait entry={wait} openMate={openMate} />,
+              row: <NeedsYouWait entry={wait} handOver={handOverMate} openMate={openMate} />,
             })),
         ];
   const releaseWait = {
@@ -1318,9 +1328,12 @@ export function ProjectCards<T>({
 }) {
   const shown = groups.some((entry) => entry.group.groupId === focusGroup);
   const openMate = props.openWaitMate;
-  const outside = openMate === undefined ? [] : outsideCards(props.waitsOutside ?? []);
+  const outside =
+    openMate === undefined
+      ? []
+      : outsideCards(props.waitsOutside ?? [], props.organizationName ?? "Organization");
   const orderKey = [
-    ...outside.map((card) => card.name),
+    ...outside.map((card) => card.key),
     ...groups.map((entry) => entry.group.groupId),
   ].join(",");
   const scrolledTo = useRef<string | undefined>(undefined);
@@ -1361,7 +1374,15 @@ export function ProjectCards<T>({
     <CardRow contentsKey={orderKey} onFilled={setHeights}>
       {openMate === undefined
         ? null
-        : outside.map((card) => <OutsideCard key={card.name} openMate={openMate} {...card} />)}
+        : outside.map(({ key, name, waits }) => (
+            <OutsideCard
+              handOver={props.handOverMate}
+              key={key}
+              name={name}
+              openMate={openMate}
+              waits={waits}
+            />
+          ))}
       {groups.map((entry, index) => (
         <ProjectCard
           ahead={index < aheadCount}
@@ -1369,6 +1390,7 @@ export function ProjectCards<T>({
           focused={pulsed === entry.group.groupId}
           key={entry.group.groupId}
           openPlaceVault={props.openPlaceVault}
+          handOverMate={props.handOverMate}
           openWaitMate={props.openWaitMate}
           reading={cardReadingOf(entry, props)}
         />

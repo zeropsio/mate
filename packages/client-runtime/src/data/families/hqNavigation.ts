@@ -16,6 +16,7 @@ import {
   HqNavigationAppDeploys,
   HqNavigationAppReleases,
   HqNavigationAppWaits,
+  HqNavigationOrgWaits,
   HqNavigationAppTasks,
   HqNavigationChange,
   HqNavigationPlace,
@@ -118,6 +119,8 @@ const AppChanges = navigationRecord({
 const AppReleases = navigationRecord(HqNavigationAppReleases.fields);
 /** What waits for the reader in an application (`waits:<appId>`). */
 const AppWaits = navigationRecord(HqNavigationAppWaits.fields);
+/** What waits for the reader in the organization itself (`waits`). */
+const OrgWaits = navigationRecord(HqNavigationOrgWaits.fields);
 /** An application's structure (`structure:<appId>`), each field read on its own as the application's. */
 const Structure = navigationRecord({
   ...HqNavigationStructure.fields,
@@ -194,6 +197,7 @@ export type HqAppChangesValue = Omit<typeof AppChanges.Type, "changes"> & {
 export type HqAppReleasesValue = typeof AppReleases.Type;
 /** What waits for the reader in an application, as its `waits:<appId>` carries it; unsaid by an older HQ. */
 export type HqAppWaitsValue = typeof AppWaits.Type;
+export type HqOrgWaitsValue = typeof OrgWaits.Type;
 /** An application's Board revision and task intake, as its `tasks:<appId>` carries them. */
 export type HqAppBoardValue = typeof AppTasks.Type;
 export type PlacementValue = typeof Project.Type;
@@ -226,6 +230,7 @@ declare module "../model.ts" {
     readonly hqAppChanges: HqAppChangesValue;
     readonly hqAppReleases: HqAppReleasesValue;
     readonly hqAppWaits: HqAppWaitsValue;
+    readonly hqOrgWaits: HqOrgWaitsValue;
     readonly hqAppDeploys: HqAppDeploysValue;
     readonly hqAppBoard: HqAppBoardValue;
     readonly placement: PlacementValue;
@@ -296,6 +301,7 @@ const decodeAppChanges = (raw: unknown): Option.Option<HqAppChangesValue> =>
   });
 const decodeAppReleases = Schema.decodeUnknownOption(AppReleases);
 const decodeAppWaits = Schema.decodeUnknownOption(AppWaits);
+const decodeOrgWaits = Schema.decodeUnknownOption(OrgWaits);
 const decodeStructure = Schema.decodeUnknownOption(Structure);
 const decodeProject = Schema.decodeUnknownOption(Project);
 const decodeInventory = Schema.decodeUnknownOption(Inventory);
@@ -490,6 +496,19 @@ export const hqAppWaitsFamily: FamilySpec<"hqAppWaits"> = {
   },
 };
 
+export const hqOrgWaitsFamily: FamilySpec<"hqOrgWaits"> = {
+  family: "hqOrgWaits",
+  authority: "hq",
+  scope: navigation("hq-org-waits"),
+  hq: {
+    scope: "navigation",
+    // The organization's one record, held under its own id.
+    idOf: (key, { orgId }) => (key === "waits" ? orgId : null),
+    keyOf: () => "waits",
+    decode: (raw) => Option.getOrNull(decodeOrgWaits(raw)),
+  },
+};
+
 export const placementFamily: FamilySpec<"placement"> = {
   family: "placement",
   authority: "hq",
@@ -616,6 +635,7 @@ export const hqStructuresScope = (orgId: string): ScopeKey => scopeOf(hqStructur
 export const hqAppChangesScope = (orgId: string): ScopeKey => scopeOf(hqAppChangesFamily, orgId);
 export const hqAppReleasesScope = (orgId: string): ScopeKey => scopeOf(hqAppReleasesFamily, orgId);
 export const hqAppWaitsScope = (orgId: string): ScopeKey => scopeOf(hqAppWaitsFamily, orgId);
+export const hqOrgWaitsScope = (orgId: string): ScopeKey => scopeOf(hqOrgWaitsFamily, orgId);
 export const hqAppDeploysScope = (orgId: string): ScopeKey => scopeOf(hqAppDeploysFamily, orgId);
 export const hqAppBoardScope = (orgId: string): ScopeKey => scopeOf(hqAppBoardFamily, orgId);
 export const placementsScope = (orgId: string): ScopeKey => scopeOf(placementFamily, orgId);

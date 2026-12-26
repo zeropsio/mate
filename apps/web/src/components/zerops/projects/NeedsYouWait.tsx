@@ -4,14 +4,15 @@
  * another Mate opens under the row to be answered there, and every other press goes where its ask
  * is met (`useGoTo`), a change's to its sheet, where it is read before it is accepted or merged.
  * Somebody's ask for a release or a merge is answered on its row too: Not now beside the press that
- * reads it;
- * and a handed-over Mate's old key is deleted there.
+ * reads it; a handed-over Mate's old key is deleted there, and a GitHub account Mate was added on
+ * accepted.
  */
 import { useNavigate } from "@tanstack/react-router";
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { appLazy } from "~/lib/appChunks";
 import { cn } from "~/lib/utils";
+import { useInstallationAccept } from "~/zerops/useInstallationAccept";
 import { useOldKeyDelete } from "~/zerops/useOldKeyDelete";
 import { useTaskMarkDone, useTaskReply } from "~/zerops/useTaskSession";
 import { useAskMate } from "~/zerops/useAskMate";
@@ -62,6 +63,9 @@ export type OpenMateIn = (
   projectId: string,
   then?: (thread: Parameters<typeof openCrewWait>[0]) => void,
 ) => void;
+
+/** Starts a Mate's hand-over by its project; where none is offered it opens the Mate, which says why. */
+export type HandOverMate = (projectId: string) => void;
 
 /** Opens a Mate's conversation, aimed or with words in its composer (`useAskMate`). */
 type AskMateIn = (
@@ -138,13 +142,15 @@ export function WaitRow({
 export function NeedsYouWait({
   entry,
   openMate,
+  handOver = openMate,
 }: {
   readonly entry: NeedsYouEntry;
   readonly openMate: OpenMateIn;
+  readonly handOver?: HandOverMate | undefined;
 }) {
   const act = needsYouAct(entry);
   const askMate = useAskMate();
-  const go = useGoTo(openMate, askMate);
+  const go = useGoTo(openMate, askMate, handOver);
   const [said, setSaid] = useState<string>();
   const words = needsYouWords(entry, said);
   if (words !== said) setSaid(words);
@@ -163,6 +169,8 @@ export function NeedsYouWait({
     return <MergeAskedWait change={merge} entry={entry} go={go} />;
   if (entry.kind === "one" && entry.item.kind === "old-key")
     return <OldKeyWait entry={entry} oldKey={entry.item.oldKey} />;
+  if (entry.kind === "one" && entry.item.kind === "installation")
+    return <InstallationWait entry={entry} installationId={entry.item.installationId} />;
   return (
     <WaitRow
       face={<CardWaitFace wait={entry} />}
@@ -341,13 +349,51 @@ function OldKeyWait({
   );
 }
 
+/** A GitHub account Mate was added on, accepted in place; a refusal is said under the press. */
+function InstallationWait({
+  entry,
+  installationId,
+}: {
+  readonly entry: Extract<NeedsYouEntry, { readonly kind: "one" }>;
+  readonly installationId: number;
+}) {
+  const { working, words, accept } = useInstallationAccept(installationId);
+  return (
+    <WaitRow
+      face={<CardWaitFace wait={entry} />}
+      text={entry.row.title}
+      verb={
+        <Button
+          aria-busy={working || undefined}
+          aria-label={projectWaitLabel(entry)}
+          disabled={working}
+          onClick={accept}
+          size="sm"
+          variant="secondary"
+        >
+          {working ? "Accepting…" : entry.row.word}
+        </Button>
+      }
+      waitKey={entry.key}
+      whole
+    >
+      {words === null ? null : (
+        <Text className="col-start-2" render={<p />} variant="remark">
+          {words}
+        </Text>
+      )}
+    </WaitRow>
+  );
+}
+
 /**
  * Where an ask is met when its press goes there (`needsYouAct`'s `go`), the one place every press
  * lands: the change's sheet, the release at its version, the Board's task, the
  * crewmate on its Mate's Crew tab, the GitHub connection, a given task taken in place, a failed
- * Mate asked to fix it, else the conversation that asks.
+ * Mate asked to fix it, the organization's key in Settings, a hand-over's dialog, else the
+ * conversation that asks.
  */
-function useGoTo(openMate: OpenMateIn, askMate: AskMateIn) {
+function useGoTo(openMate: OpenMateIn, askMate: AskMateIn, handOver: HandOverMate) {
   const openReview = useOpenReview();
   const navigate = useNavigate();
   const askToFix = useAskMateToFix();
@@ -373,7 +419,12 @@ function useGoTo(openMate: OpenMateIn, askMate: AskMateIn) {
           { from },
         );
       case "old-key":
+      case "installation":
         return;
+      case "model-key":
+        return void navigate({ to: "/settings/automation" });
+      case "mate-key":
+        return handOver(item.mate.projectId);
       case "asked":
       case "held":
         return openReview(
@@ -418,6 +469,7 @@ function useGoTo(openMate: OpenMateIn, askMate: AskMateIn) {
       }
       case "question":
       case "repo":
+      case "schedule":
         return askMate(item.mate.projectId, "", conversationAsking(item.mate));
       case "plan":
       case "sign-in":

@@ -51,6 +51,10 @@
       "types": "./src/hqStream.ts",
       "import": "./src/hqStream.ts"
     },
+    "./scheduleWords": {
+      "types": "./src/scheduleWords.ts",
+      "import": "./src/scheduleWords.ts"
+    },
     "./hqWork": {
       "types": "./src/hqWork.ts",
       "import": "./src/hqWork.ts"

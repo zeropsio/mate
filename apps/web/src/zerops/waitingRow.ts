@@ -14,6 +14,7 @@ import { needsSignIn } from "@t3tools/client-runtime/zerops/signInWords";
 import { askedMateNames } from "@t3tools/client-runtime/zerops/model";
 import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { MATE_SHAPE_OF_TINT } from "@t3tools/shared/brand";
+import { openCodeKeyProviderOfModel } from "@t3tools/shared/openCodeKeyProviders";
 import {
   crewWaitingNeed,
   waitingKindOf,
@@ -64,7 +65,7 @@ export function waitingRowOf(item: NeedsYouItem, facts: WaitingRowFacts): Waitin
   const since =
     item.kind === "work"
       ? item.ask.since
-      : item.kind === "release-asked" || item.kind === "send" || item.kind === "repo"
+      : "since" in item
         ? item.since
         : item.kind === "mate"
           ? facts.mates.get(item.projectId)?.activity?.at
@@ -151,6 +152,30 @@ function rowOf(
         threadId: item.threadId,
         repo: { on: item.on, name: item.repository },
       },
+    };
+  if (item.kind === "schedule")
+    return {
+      key,
+      kind: "schedule",
+      mate: {
+        ...mate("schedule"),
+        threadId: item.threadId,
+        schedule: { name: item.name, rule: item.rule },
+      },
+    };
+  if (item.kind === "mate-key") return { key, kind: "mate-key", mate: mate("mate-key") };
+  if (item.kind === "installation")
+    return {
+      key,
+      kind: "installation",
+      installationId: Number(item.sourceKey),
+      account: item.account,
+    };
+  if (item.kind === "model-key")
+    return {
+      key,
+      kind: "model-key",
+      provider: openCodeKeyProviderOfModel(item.sourceKey)?.name ?? item.sourceKey,
     };
   if (item.kind === "sign-in") {
     const signIn = mate("sign-in");

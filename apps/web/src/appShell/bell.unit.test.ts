@@ -79,6 +79,21 @@ it("SW-BELL-MERGE: An ask to merge says who asks and for which change by its num
   expect(ringOf({ ...asked, number: undefined }).path).toBe("/");
 });
 
+// witness: apps/web/src/appShell/bell.logic.ts | if (kind === "continue") return continueRing(said); →
+it("SW-BELL-CONTINUE: An operation that waits for its person says which one it is and leads to its organization, one of a kind this build does not know included; breaks: a phone says a Mate is waiting, or its press opens another organization.", () => {
+  const ring = ringOf({ kind: "continue", orgId: "org-2", operation: "mate_rename" });
+  expect(ring).toEqual({
+    title: "Renaming a Mate waits for you",
+    body: "Open Mate to continue it",
+    tag: "continue:org-2",
+    path: "/org/org-2",
+  });
+  expect(ringOf({ kind: "continue", orgId: "org-2", operation: "later" })).toEqual({
+    ...ring,
+    title: "Something you started waits for you",
+  });
+});
+
 // witness: apps/web/src/appShell/bell.logic.ts | const named = /^\/org\/([^/]+)(?:\/|$)/u.exec(pathname)?.[1]; → const named = /^\/org\/([^/]+)\//u.exec(pathname)?.[1];
 it("SW-ORGADDRESS: An organization's own address names it with or without its trailing slash, as a conversation's address in it does, and no other address names one; breaks: a link to an organization opens the one the browser had last.", () => {
   expect(organizationInPath("/org/org-2")).toBe("org-2");

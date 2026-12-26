@@ -333,6 +333,10 @@ export const NEED_WORDS = {
   open: "Open",
   /** The key a handed-over Mate had, still valid in Zerops. */
   deleteKey: "Delete old key",
+  /** A Mate whose key Zerops refuses: a hand-over makes it a new one. */
+  handOver: "Hand over",
+  /** The organization's key a model provider refuses. */
+  replaceKey: "Replace",
   /** A Mate's plan, read before it is accepted. */
   seePlan: "See plan",
   add: "Add",

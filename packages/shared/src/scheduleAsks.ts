@@ -14,11 +14,11 @@ export const scheduleAsksIn = (text: string): ReadonlyArray<ScheduleAsk> =>
 
 /** What the Mate is told of a Not now: the schedule it proposed, by its name. */
 export function scheduleAskNotNowWords(ask: Pick<ScheduleAsk, "name">): string {
-  return `${NOT_NOW}${ask.name}”.`;
+  return `${SCHEDULE_NOT_NOW}${ask.name}”.`;
 }
 
 /** How every Not now opens. */
-export const NOT_NOW = "Not now: no schedule for “";
+export const SCHEDULE_NOT_NOW = "Not now: no schedule for “";
 
 /** The proposals of a conversation as read so far. */
 export interface ScheduleAsksRead<Ask> {

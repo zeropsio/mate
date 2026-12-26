@@ -52,7 +52,13 @@ import { Spinner } from "../ui/spinner";
 import { menuMateVisibilities, shownHqProjectPeopleAtom } from "@t3tools/client-runtime/data";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { useViewerWaits } from "~/components/zerops/useSidebarWaiting";
-import { needsYouEntries, needsYouIn, needsYouList, signInAsked } from "~/zerops/waiting.logic";
+import {
+  isOrgWait,
+  needsYouEntries,
+  needsYouIn,
+  needsYouList,
+  signInAsked,
+} from "~/zerops/waiting.logic";
 import { isSignInAgain } from "~/zerops/waitingKinds";
 import { useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
 import { hqPlacementsAtom, hqPlacementStatusAtom } from "~/state/zerops";
@@ -2136,12 +2142,24 @@ export function ZeropsProjectsContent({
           };
         }}
         cardWaits={(entry) => projectAsks.get(entry.group.groupId) ?? NO_ROWS}
+        // What waits in the organization stands on the whole overview too: no other card says it.
         waitsOutside={
-          project === undefined && search.show === "waiting" && projectFlow.groupsRead
-            ? asksElsewhere
-            : NO_ROWS
+          project !== undefined || !projectFlow.groupsRead
+            ? NO_ROWS
+            : search.show === "waiting"
+              ? asksElsewhere
+              : search.show === undefined
+                ? asksElsewhere.filter(isOrgWait)
+                : NO_ROWS
         }
+        organizationName={activeOrganization?.name}
         openWaitMate={openMateById}
+        handOverMate={(projectId) => {
+          const candidate = candidates.find((entry) => entry.project.id === projectId);
+          const open = candidate === undefined ? undefined : mateActions.handOver(candidate);
+          if (open === undefined) openMateById(projectId);
+          else open();
+        }}
         renderReleaseVerb={({ group }) =>
           releaseOffers.has(group.groupId) ? (
             <ZeropsReleaseVerb groupId={group.groupId} label={REVIEW_RELEASE_LABEL} />

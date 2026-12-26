@@ -452,11 +452,13 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   verdict; a change's Work is its detail record's (`hqAppDetail`, or its own metadata read), and a
   surface that draws it holds that record.
 - What waits for the reader is HQ's word alone (`zeropsio/mate-hq:spec/live.md`, What waits): each
-  application's rows (`hqAppWaits`) and each Mate's (`waits` of its parts). The Needs you projection
+  application's rows (`hqAppWaits`), each Mate's (`waits` of its parts) and the organization's own
+  (`hqOrgWaits`, sent to Owners and Admins alone). The Needs you projection
   lists exactly those rows, so the number is the same in every tab. It takes a row's title, Mate and
   people from the ask, the change, the crew's report or the question beside it in Navigation, and
   decides nothing by them. A row of a kind or a need this build does not know is left out.
-  Until HQ has said the rows of every application, the number is not known (`whole`): the menu
+  Until HQ has said the rows of every application, the number is not known (`whole`; it never waits
+  for the organization's own rows, which an HQ from before them does not send): the menu
   draws none, and no screen says that nothing waits. A card may hide its press sooner, while this tab
   hears the Mate's turn; the list and the number wait for HQ.
 - Navigation serves a Mate’s inventory in `inventoryWork` after its first report. The client

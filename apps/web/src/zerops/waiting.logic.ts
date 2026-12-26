@@ -1,6 +1,7 @@
 /** Words and action targets for the web's Needs you rows. */
 import type { NeedsYouItem, NeedsYouPerson } from "@t3tools/client-runtime/data";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
+import type { HqWaitRule } from "@t3tools/shared/hqStream";
 import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
@@ -43,8 +44,9 @@ export interface BoardWait extends TaskAnswer {
  * What waits in a Mate's own conversation: its plan, its question, its stop, its change, its sign-in,
  * its reply to a task the viewer took, which HQ asks them to mark done (`mark-done`), its question to
  * another Mate that goes once a person sends it, its question about a repository's GitHub that only
- * an Owner or Admin may answer (`repo`), or a task
- * somebody put for it on the Board, which HQ asks its owner to take (`take`).
+ * an Owner or Admin may answer (`repo`), a task
+ * somebody put for it on the Board, which HQ asks its owner to take (`take`), a schedule it
+ * proposes, or its key Zerops refuses, which a hand-over makes anew (`mate-key`).
  */
 export type WaitingKind =
   | "plan"
@@ -55,7 +57,9 @@ export type WaitingKind =
   | "replied"
   | "given"
   | "send"
-  | "repo";
+  | "repo"
+  | "schedule"
+  | "mate-key";
 
 /**
  * A task somebody put on the Board for the viewer's own Mate: who put it, and the task the one
@@ -140,6 +144,8 @@ export interface WaitingMate {
   readonly repo?: { readonly on: "origin" | "mirror"; readonly name: string } | undefined;
   /** What its question asks of a repository, where the viewer may not answer it: an Owner or Admin does. */
   readonly held?: WaitingMate["repo"];
+  /** The schedule a `schedule` wait proposes: its name, and when it would run where that is read. */
+  readonly schedule?: { readonly name: string; readonly rule?: HqWaitRule | undefined } | undefined;
   /** The Board's task a `replied` wait is about, which its Mark done marks. */
   readonly boardTask?: { readonly appId: string; readonly taskId: string } | undefined;
 }
@@ -294,6 +300,15 @@ export type WaitingItem = {
   | { readonly kind: "release"; readonly key: string; readonly release: WaitingRelease }
   | { readonly kind: "release-asked"; readonly key: string; readonly asked: WaitingReleaseAsk }
   | { readonly kind: "old-key"; readonly key: string; readonly oldKey: WaitingOldKey }
+  /** A GitHub account Mate was added on, for an Owner or Admin to accept: its installation's id. */
+  | {
+      readonly kind: "installation";
+      readonly key: string;
+      readonly installationId: number;
+      readonly account?: string | undefined;
+    }
+  /** The organization's key a model provider refuses, by the provider's name. */
+  | { readonly kind: "model-key"; readonly key: string; readonly provider: string }
 );
 
 /** What waits in a Mate's own conversation: its plan, question, error, changes or sign-in. */
@@ -302,6 +317,10 @@ export type WaitingMateItem = Extract<WaitingItem, { readonly mate: WaitingMate 
 export function isMateWait(item: WaitingItem): item is WaitingMateItem {
   return "mate" in item;
 }
+
+/** Whether it waits in the organization itself, on a card of the organization's name. */
+export const isOrgWait = (entry: NeedsYouEntry): boolean =>
+  entry.kind === "one" && (entry.item.kind === "installation" || entry.item.kind === "model-key");
 
 /** The Needs you row drawn for an owner's conversation question. */
 export function waitingKindOf(kind: ThreadStatusKind | undefined): "failed" | "plan" | "question" {

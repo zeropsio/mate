@@ -10,7 +10,7 @@ import {
   type MateAttentionSchedule,
 } from "@t3tools/contracts";
 import {
-  NOT_NOW,
+  SCHEDULE_NOT_NOW,
   scheduleAsksIn,
   type ScheduleAsksRead,
   withPersonsWords,
@@ -50,7 +50,7 @@ export const readScheduleAsks = (conversation: ConversationId, held: SchedulePro
       WHERE conversation_id = ${conversation} AND rev > ${held.upTo}
         AND ((kind = 'note' AND state = 'closed' AND json_extract(by_json, '$.kind') = 'mate'
             AND instr(body_json, 'schedule-ask') > 0)
-          OR (kind = 'person' AND instr(body_json, ${NOT_NOW}) > 0))
+          OR (kind = 'person' AND instr(body_json, ${SCHEDULE_NOT_NOW}) > 0))
       ORDER BY opened_seq
     `;
     let read: ScheduleAsksRead<ScheduleProposal> = held;

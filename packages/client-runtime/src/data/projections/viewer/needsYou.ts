@@ -1,7 +1,8 @@
 import { MateAttentionQuestion } from "@t3tools/contracts";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
-import type { HqWait } from "@t3tools/shared/hqStream";
+import { HqWaitRule, type HqWait } from "@t3tools/shared/hqStream";
 import { changeWorkKey, HqWorkAsk, workReference } from "@t3tools/shared/hqWork";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { crewRunStanding } from "../../../zerops/crew/crewRunStanding.ts";
 import type { MateSignInStanding } from "../../../zerops/mateSignIn.ts";
@@ -150,6 +151,32 @@ export type NeedsYouItem = { readonly sourceKey: string } & (
       readonly projectId: string;
       readonly need: Extract<MateSignInStanding, { readonly waitsOnViewer: boolean }>["need"];
     }
+  | {
+      /** A schedule the reader's Mate proposes, in the conversation that shows its card: its key is the card's. */
+      readonly kind: "schedule";
+      readonly projectId: string;
+      readonly threadId: string;
+      readonly name: string;
+      /** When it would run, where this build reads it. */
+      readonly rule?: HqWaitRule;
+      readonly since?: string;
+    }
+  | {
+      /** Zerops refuses the Mate's key: the reader may hand the Mate over, which makes a new one. */
+      readonly kind: "mate-key";
+      readonly projectId: string;
+    }
+  | {
+      /** A GitHub account Mate was added on, which the reader accepts: its key is the installation's id. */
+      readonly kind: "installation";
+      readonly account?: string;
+      readonly since?: string;
+    }
+  | {
+      /** A model provider refuses the organization's key: its key is the provider's id. */
+      readonly kind: "model-key";
+      readonly since?: string;
+    }
 );
 
 /**
@@ -290,6 +317,15 @@ function personOf(
 
 const isQuestion = Schema.is(MateAttentionQuestion.fields.kind);
 const isAsk = Schema.is(HqWorkAsk.fields.kind);
+const decodeRule = Schema.decodeUnknownOption(HqWaitRule);
+
+/** What waits in the organization itself; null for a kind this build does not know. */
+function orgItem({ kind, key, name, since }: HqWait): NeedsYouItem | null {
+  const base = { sourceKey: key, ...(since === undefined ? {} : { since }) };
+  if (kind === "installation")
+    return { ...base, kind, ...(name === undefined ? {} : { account: name }) };
+  return kind === "model-key" ? { ...base, kind } : null;
+}
 
 /**
  * What waits for the reader in one organization: HQ's rows (mate-hq `spec/live.md`, What waits), each
@@ -380,6 +416,21 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
             }
             case "sign-in":
               return signInOf(row);
+            case "schedule": {
+              if (row.conversation === undefined || row.name === undefined) return null;
+              const rule = Option.getOrUndefined(decodeRule(row.rule));
+              return {
+                kind: "schedule",
+                projectId,
+                sourceKey: row.key,
+                threadId: row.conversation,
+                name: row.name,
+                ...(rule === undefined ? {} : { rule }),
+                ...(row.since === undefined ? {} : { since: row.since }),
+              };
+            }
+            case "mate-key":
+              return { kind: "mate-key", projectId, sourceKey: row.key };
             default:
               return null;
           }
@@ -387,6 +438,14 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
         if (item !== null) items.push(item);
       }
     }
+
+    // An HQ from before it says none, so `whole` never waits for it.
+    const own = read.fact("hqOrgWaits", orgId);
+    if (own.kind === "known")
+      for (const row of own.value.rows ?? []) {
+        const item = orgItem(row);
+        if (item !== null) items.push(item);
+      }
 
     const viewer = zeropsViewerId(read, orgId);
     const people = zeropsPeople(read, orgId);

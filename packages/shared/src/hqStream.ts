@@ -1334,13 +1334,33 @@ export const HqWait = Schema.Struct({
   signIn: Schema.optionalKey(Schema.Boolean),
   /** That Mate's project starts first. */
   stopped: Schema.optionalKey(Schema.Boolean),
+  /** What it is called: a proposed schedule's name, the GitHub account Mate was added on. */
+  name: Schema.optionalKey(Schema.String),
+  /** The conversation of that Mate it stands in. */
+  conversation: Schema.optionalKey(Schema.String),
+  /** When a proposed schedule runs (`HqWaitRule`), read on its own: an odd one never drops its row. */
+  rule: Schema.optionalKey(Schema.Unknown),
 });
 export type HqWait = typeof HqWait.Type;
+/** When a proposed schedule runs, as far as its row says it. */
+export const HqWaitRule = Schema.Struct({
+  every: Schema.Literals(["day", "weekday", "week"]),
+  /** For `week`: 0 Sunday … 6 Saturday. */
+  day: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 6 }))),
+  /** `HH:MM`, 24-hour. */
+  at: Schema.String,
+});
+export type HqWaitRule = typeof HqWaitRule.Type;
 /** What waits for the reader in an application (`waits:<appId>`), the sign-ins of its Mates included. */
 export const HqNavigationAppWaits = Schema.Struct({
   id: Schema.String,
   rows: Schema.Array(HqWait),
 });
+/**
+ * What waits in the organization itself (`waits`), sent to its Owners and Admins: a GitHub account
+ * to accept (`installation`), a model provider's refused key (`model-key`).
+ */
+export const HqNavigationOrgWaits = Schema.Struct({ rows: Schema.Array(HqWait) });
 export const HqNavigationProject = Schema.Struct({
   projectId: Schema.String,
   appId: Schema.NullOr(Schema.String),
