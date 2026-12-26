@@ -229,9 +229,7 @@ export function digestCrewPulses(input: {
     const row = digest.attention.find(
       ({ kind, crew: of }) => of === crew && kind !== "ready-to-land",
     );
-    const ready = digest.personLands
-      ? digest.readyTasks.find(({ id }) => crewOfRow(id, crews[0]?.crew) === crew)
-      : undefined;
+    const ready = digest.readyTasks.find(({ id }) => crewOfRow(id, crews[0]?.crew) === crew);
     const asks =
       owner !== null
         ? null

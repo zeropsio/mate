@@ -483,6 +483,16 @@ const CREW = decodeCrew({
       host: null,
       at: "2026-10-02T09:00:00Z",
     },
+    {
+      id: "ready-to-land:task-1",
+      kind: "ready-to-land",
+      handle: "backend",
+      taskId: "task-1",
+      text: null,
+      paths: [],
+      host: null,
+      at: "2026-10-02T09:10:00Z",
+    },
   ],
 });
 
@@ -690,6 +700,13 @@ it("HO5: A crewmate's chat is never listed among the person's chats; the crew di
     ],
     attention: [
       { id: "question:task-2", kind: "question", handle: "backend", title: "task-2", crew: "main" },
+      {
+        id: "ready-to-land:task-1",
+        kind: "ready-to-land",
+        handle: "backend",
+        title: "task-1",
+        crew: "main",
+      },
     ],
     readyTasks: [{ id: "task-1", owner: "backend", title: "task-1" }],
     personLands: true,
@@ -743,6 +760,16 @@ it("HO-CREWNEEDS: A Mate's crew digest carries what waits on the person in every
     board: { tasks: [task("task-1", "theo", "ready"), task("task-2", "theo", "working")] },
     attention: [
       {
+        id: "ready-to-land:task-1",
+        kind: "ready-to-land",
+        handle: "theo",
+        taskId: "task-1",
+        text: null,
+        paths: [],
+        host: null,
+        at: "2026-10-02T09:20:00Z",
+      },
+      {
         id: "stalled:task-2",
         kind: "stalled",
         handle: "theo",
@@ -774,6 +801,8 @@ it("HO-CREWNEEDS: A Mate's crew digest carries what waits on the person in every
   ).toEqual({
     attention: [
       ["question:task-2", "backend"],
+      ["ready-to-land:task-1", "backend"],
+      ["crew2/ready-to-land:task-1", "theo"],
       ["crew2/stalled:task-2", "theo"],
     ],
     ready: [
@@ -781,6 +810,26 @@ it("HO-CREWNEEDS: A Mate's crew digest carries what waits on the person in every
       ["crew2/task-1", "theo"],
     ],
   });
+});
+
+// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts |           .filter((task) => task.state === "ready" && personLandsPiece(of, task.id)) →           .filter((task) => task.state === "ready")
+it("HO-READYWAITS: A crew digest's ready pieces are those its crew's own record asks the person to land, never one its run lands by itself; breaks: Needs you and the bell ask the person to land a piece its run is about to land, once the web reads every crew's pieces without one crew's landing setting", () => {
+  const landsItself = decodeCrew({
+    ...CREW,
+    board: { tasks: [...CREW.board.tasks, task("task-3", "backend", "ready")] },
+  });
+  const digest = decodeOverview(
+    mateOverviewOf({
+      identity: IDENTITY,
+      threads: [],
+      conversations: [],
+      auth: NO_LOGINS,
+      crew: landsItself,
+    }),
+  ).crew;
+  expect(digest.status === "applied" ? digest.readyTasks.map((piece) => piece.id) : null).toEqual([
+    "task-1",
+  ]);
 });
 
 // witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | step.calls.slice(-MATE_LIVE_STEP_BOUNDS.calls) → step.calls.slice(0, MATE_LIVE_STEP_BOUNDS.calls)

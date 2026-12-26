@@ -381,9 +381,14 @@ function conversationsOf(rows: ReadonlyArray<ConversationRow>): OverviewConversa
     .map(linkRowOf);
 }
 
+/** The crew's own record asks the person to land this finished piece (`ready-to-land`). */
+const personLandsPiece = (crew: CrewSnapshot, taskId: string): boolean =>
+  crew.attention.some((row) => row.kind === "ready-to-land" && row.taskId === taskId);
+
 /**
  * Whether the person lands finished work themselves: always without a run on, else as the run's
  * landing option says — the client's `crewPersonLands` (`client-runtime/zerops/crew/phrases.ts`).
+ * Sent on HQ's wire (`CrewDigest.personLands`); the web reads each piece's own answer instead.
  */
 const personLands = (run: CrewSnapshot["run"]): boolean =>
   run === null ||
@@ -548,10 +553,12 @@ function crewOf(
         }),
       )
       .slice(0, MATE_CREW_BOUNDS.attention),
+    // A finished piece waits on the person only where its crew's own record says so: a run that
+    // lands it itself asks nobody, whatever another crew's run does.
     readyTasks: waiting
       .flatMap(({ of, key }) =>
         of.board.tasks
-          .filter((task) => task.state === "ready")
+          .filter((task) => task.state === "ready" && personLandsPiece(of, task.id))
           .map((task) => {
             const title = textOf(task.title, MATE_TITLE_MAX);
             return { id: key(task.id), owner: task.owner, ...(title === null ? {} : { title }) };

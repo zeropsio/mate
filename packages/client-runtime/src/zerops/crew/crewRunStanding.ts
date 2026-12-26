@@ -1696,7 +1696,9 @@ function overviewStanding({ overview, mine, current }: CrewRunOverview) {
   // The Mate sends another crew's crewmate in `others` only where this crew seats no such handle.
   const needsOfSeat = (seat: { readonly id: string }) =>
     handles.has(seat.id) ? needsOf(seat.id) : (otherNeeds.get(seat.id) ?? []);
-  const ready = current && overview.personLands ? overview.readyTasks : [];
+  // Each piece the Mate sends waits on the person by its own crew's record, whichever crew's run
+  // is on and however it lands.
+  const ready = current ? overview.readyTasks : [];
   const fallback = all[0]!;
   // A row's crewmate, in the row's own crew (`crewDigestSeat`); a row of this crew naming none is
   // its lead's, another crew's crewmate the Mate did not send is named by its handle.

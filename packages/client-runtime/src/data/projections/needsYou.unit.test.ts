@@ -358,6 +358,35 @@ it("PJ-CREWATREST: A crew's ask is the bell's while its Mate's word is of now, t
   });
 });
 
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |   const ready = current ? overview.readyTasks : []; →   const ready = current && overview.personLands ? overview.readyTasks : [];
+it("PJ-READYEACH: Needs you lists each finished piece the Mate sends as waiting on the person, whatever the landing of the run of the crew it shows; breaks: a piece another crew's stopped run left, or one its lead did not take, waits on the person while Needs you and the bell say nothing", () => {
+  const { store, read } = account();
+  const mate: MateLiveView = {
+    presence,
+    crew: {
+      status: "applied",
+      personLands: false,
+      crewmates: [
+        {
+          handle: "lead",
+          displayName: "Lead",
+          tint: "slate",
+          lead: true,
+          threadId: main,
+          threadKind: "idle",
+          loginKey: null,
+        },
+      ],
+      attention: [{ id: "ready-to-land:piece", kind: "ready-to-land", handle: "lead" }],
+      readyTasks: [{ id: "piece", owner: "lead" }],
+    },
+  };
+  seedHqNavigation(store, orgId, { person, mates: { [projectId]: mate } });
+  expect(read().items).toEqual([
+    { kind: "crew", projectId, sourceKey: "piece", handle: "lead", name: "Lead", need: "ready" },
+  ]);
+});
+
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | if (mateSignInNeeded(signIn) && signIn.asksViewer === true) → if (mateSignInNeeded(signIn))
 it("PJ208: Needs you lists a Mate sign-in only for the person the sign-in waits on", () => {
   const { store, read } = account();
