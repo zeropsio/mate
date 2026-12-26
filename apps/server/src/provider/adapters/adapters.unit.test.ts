@@ -229,7 +229,7 @@ it("PA4: OpenCode's answer that holds for the workspace is offered as one that a
 });
 
 // witness: apps/server/src/provider/Layers/CodexSessionRuntime.ts | return mcpElicitationPersistenceDecision(said) === decision && said.length <= 80 → return said !== ""
-it("PA5: A choice an app's form offers through Codex keeps the form's words only where they say the scope it grants, else it says that scope; breaks: a grant that always holds is offered in words that say this session", () => {
+it("PA-FORMSCOPE: A choice an app's form offers through Codex keeps the form's words only where they say the scope it grants, else it says that scope; breaks: a grant that always holds is offered in words that say this session", () => {
   const labels = (title: string) =>
     describeMcpElicitation({
       mode: "form",
