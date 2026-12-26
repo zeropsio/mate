@@ -99,6 +99,20 @@ export const git = (at: GitAt, args: ReadonlyArray<string | ShellVariable>): Cre
 export const laneStands = (seat: CrewSeat): string =>
   `[ -e ${shellQuote(`${laneDirectory(seat)}/.git`)} ]`;
 
+/** Which untracked files a status names: the folders they stand in, each one, or none. */
+type Untracked = "normal" | "all" | "no";
+
+/** `git status` of a tree; it says itself which untracked files it names, whatever the repository's own config hides. */
+export const statusOf = (at: GitAt, untracked: Untracked = "normal"): CrewScript =>
+  git(at, ["status", "--porcelain", `--untracked-files=${untracked}`]);
+
+/**
+ * Reads a tree's status into the script's variable `name` and ends the script where git cannot
+ * tell: what a tree holds is never taken from a read that failed.
+ */
+export const readStatus = (name: string, at: GitAt, untracked?: Untracked): string =>
+  `${name}=$(${statusOf(at, untracked)}) || exit 1\n`;
+
 /** Inherited git environment never steers a crew script. */
 const PRELUDE =
   "unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES\n" +

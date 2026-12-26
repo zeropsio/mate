@@ -39,6 +39,7 @@ import {
   fieldsOf,
   git,
   laneStands,
+  readStatus,
   runFields,
   script,
   shellVariable,
@@ -286,7 +287,8 @@ export const make = Effect.gen(function* () {
         `${git("integration", ["diff", "--numstat", range])} | awk '{ i += $1; d += $2 } END { printf "insertions\\t%d\\ndeletions\\t%d\\n", i, d }'\n` +
         `dirty=no\n` +
         `if ${laneStands(seat)}; then\n` +
-        `  if ${git({ lane: seat }, ["rev-parse", "-q", "--verify", "MERGE_HEAD"])} >/dev/null || [ -n "$(${git({ lane: seat }, ["status", "--porcelain"])})" ]; then dirty=yes; fi\n` +
+        readStatus("changes", { lane: seat }) +
+        `  if ${git({ lane: seat }, ["rev-parse", "-q", "--verify", "MERGE_HEAD"])} >/dev/null || [ -n "$changes" ]; then dirty=yes; fi\n` +
         `fi\n` +
         `printf 'dirty\\t%s\\n' "$dirty"\n`,
     ).pipe(
@@ -311,7 +313,8 @@ export const make = Effect.gen(function* () {
     read(
       host,
       "dirtyPaths",
-      `${git("integration", ["status", "--porcelain", "--untracked-files=all"])} | cut -c4- | sed 's/^/path\t/'\n`,
+      readStatus("changes", "integration", "all") +
+        `[ -z "$changes" ] || printf '%s\\n' "$changes" | cut -c4- | sed 's/^/path\t/'\n`,
     ).pipe(Effect.map((out) => fieldsOf(out, "path").filter((path) => !path.startsWith(".crew/"))));
 
   const shipped: CrewReadsService["shipped"] = (host, commits) => {

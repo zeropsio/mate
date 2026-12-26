@@ -31,6 +31,7 @@ import {
   laneStands,
   runFields,
   shellVariable,
+  statusOf,
   type CrewGitError,
   type CrewShellError,
   type CrewShellService,
@@ -151,8 +152,8 @@ export interface LaneEvidence {
   readonly tip: string;
   /** Your tree's HEAD. */
   readonly head: string;
-  /** Any change git would show in the copy, untracked files included. */
-  readonly dirty: boolean;
+  /** Git answered, and shows no change in the copy, untracked files included. */
+  readonly clean: boolean;
   /** An open merge's other side. */
   readonly mergeHead: string | null;
   /** The files an open merge left unmerged. */
@@ -200,7 +201,7 @@ export const readLane = (
       `p=$(${git({ lane: seat }, ["rev-parse", "-q", "--verify", "HEAD^2"])}) && printf 'merged\\t%s\\n' "$p"\n` +
       `printf 'subject\\t%s\\n' "$(${git({ lane: seat }, ["log", "-1", "--format=%s"])})"\n` +
       `printf 'operation\\t%s\\n' "$(${git({ lane: seat }, ["log", "-1", `--format=%(trailers:key=${OPERATION_TRAILER},valueonly,separator=%x20)`])})"\n` +
-      `[ -z "$(${git({ lane: seat }, ["status", "--porcelain"])})" ] || printf 'dirty\\tyes\\n'\n` +
+      `changes=$(${statusOf({ lane: seat })}) && [ -z "$changes" ] && printf 'clean\\tyes\\n'\n` +
       `m=$(${git({ lane: seat }, ["rev-parse", "-q", "--verify", "MERGE_HEAD"])}) && {\n` +
       `  printf 'merge\\t%s\\n' "$m"\n` +
       `  [ -n "$H" ] && ${git("integration", ["merge-base", "--is-ancestor", shellVariable("m"), shellVariable("H")])} && printf 'mergeinhead\\tyes\\n'\n` +
@@ -216,7 +217,7 @@ export const readLane = (
         present: field(out, "present") === "yes",
         tip: field(out, "tip") ?? "",
         head: field(out, "head") ?? "",
-        dirty: field(out, "dirty") === "yes",
+        clean: field(out, "clean") === "yes",
         mergeHead: field(out, "merge") ?? null,
         unmerged: all("unmerged"),
         parent: field(out, "parent") ?? null,

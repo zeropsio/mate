@@ -59,8 +59,10 @@ import {
   fieldsOf,
   git,
   laneStands,
+  readStatus,
   runFields,
   shellVariable,
+  statusOf,
   type CrewShellError,
   type ShellVariable,
 } from "./CrewShell.ts";
@@ -107,7 +109,7 @@ const INTEGRATION_SCRIPT_TIMEOUT = Duration.minutes(2);
  */
 export const SETTLED_SCRIPT =
   `settled=no\n` +
-  `if main_tree=$(${git("integration", ["rev-parse", "-q", "--verify", `refs/remotes/origin/${MAIN_BRANCH}^{tree}`])}) && tracked=$(${git("integration", ["status", "--porcelain", "--untracked-files=no"])}) && [ -z "$tracked" ]; then\n` +
+  `if main_tree=$(${git("integration", ["rev-parse", "-q", "--verify", `refs/remotes/origin/${MAIN_BRANCH}^{tree}`])}) && tracked=$(${statusOf("integration", "no")}) && [ -z "$tracked" ]; then\n` +
   `  if [ "$(${git("integration", ["rev-parse", "HEAD^{tree}"])})" = "$main_tree" ] || ${git("integration", ["merge-base", "--is-ancestor", "HEAD", `refs/remotes/origin/${MAIN_BRANCH}`])}; then settled=yes; fi\n` +
   `fi\n`;
 
@@ -324,16 +326,17 @@ export const make = Effect.gen(function* () {
 
   /**
    * Refuses a frozen, missing, dirty or foreign-tipped lane before any write.
-   * A merge and a landing take the committed tree alone, so `tracked` ignores untracked files.
+   * A merge and a landing take the committed tree alone, so untracked files are left out.
    * The tip must be the recorded one, never one past it (`takeMovedTip`): a landing is the tree its
    * check ran on, and a merge-in that took a moved copy would leave the recorded tip, which its
    * check is asked for, behind the copy.
    */
-  const laneReady = (row: CrewLaneRow, tracked = false): string =>
+  const laneReady = (row: CrewLaneRow): string =>
     `${laneStands(seatOfLane(row))} || { printf 'status\\tlane-missing\\n'; exit 0; }\n` +
     `tip=$(${git({ lane: seatOfLane(row) }, ["rev-parse", "HEAD"])}) || exit 1\n` +
     `[ "$tip" = ${shellQuote(row.recordedTip ?? "")} ] || { printf 'status\\tunknown-tip\\ntip\\t%s\\n' "$tip"; exit 0; }\n` +
-    `[ -z "$(${git({ lane: seatOfLane(row) }, ["status", "--porcelain", ...(tracked ? ["--untracked-files=no"] : [])])})" ] || { printf 'status\\tuncommitted\\n'; exit 0; }\n`;
+    readStatus("changes", { lane: seatOfLane(row) }, "no") +
+    `[ -z "$changes" ] || { printf 'status\\tuncommitted\\n'; exit 0; }\n`;
 
   const notReady = (
     status: string | undefined,
@@ -356,7 +359,7 @@ export const make = Effect.gen(function* () {
       const out = yield* run(
         row.host,
         "mergeIn",
-        laneReady(row, true) +
+        laneReady(row) +
           // The run's base, whatever branch your tree stands on meanwhile.
           `H=$(${git("integration", ["rev-parse", "--verify", `${base === undefined ? "HEAD" : `refs/heads/${base}`}^{commit}`])}) || exit 1\n` +
           `printf 'head\\t%s\\n' "$H"\n` +
@@ -454,7 +457,7 @@ export const make = Effect.gen(function* () {
           head +
           `landed=$(${findLanding(input.assignment, H).trimEnd()}) || exit 1\n` +
           `[ -z "$landed" ] || { printf '%s\\n' "$landed"; exit 0; }\n` +
-          laneReady(row, true) +
+          laneReady(row) +
           (input.checkedTip === undefined
             ? ""
             : `[ "$tip" = ${shellQuote(input.checkedTip)} ] || { printf 'status\\tunchecked\\ntip\\t%s\\n' "$tip"; exit 0; }\n`) +
@@ -654,7 +657,7 @@ export const make = Effect.gen(function* () {
       `T=$(${git("integration", ["rev-parse", "--verify", "HEAD^{commit}"])}) || exit 1\n` +
         `printf 'tree\\t%s\\n' "$T"\n` +
         `${git("integration", ["cat-file", "-e", `${head}^{commit}`])} 2>/dev/null || { printf 'head\\tmissing\\n'; exit 0; }\n` +
-        `out=$(${git("integration", ["status", "--porcelain", "--untracked-files=no"])}) || exit 1\n` +
+        readStatus("out", "integration", "no") +
         `[ -z "$out" ] || printf 'dirty\\tyes\\n'\n` +
         `if ${git("integration", ["merge-base", "--is-ancestor", head, shellVariable("T")])}; then printf 'contains\\tyes\\n'; else status=$?; [ "$status" -eq 1 ] || exit "$status"; fi\n` +
         listed("outside", ["rev-list", "--max-count=1", "HEAD", "--not", head]) +

@@ -39,7 +39,7 @@ import {
 } from "./CrewPacket.ts";
 import type { CrewMemoryOp, CrewThreadMember, CrewToolText } from "./crewSeams.ts";
 import { laneDirectory, type CrewSeat } from "./crewLanes.ts";
-import { CrewShell, field, git, runFields, shellVariable } from "./CrewShell.ts";
+import { CrewShell, field, git, readStatus, runFields, shellVariable } from "./CrewShell.ts";
 import type { CrewMemoryKind, CrewMemoryRow, CrewStoreError } from "./CrewStore.ts";
 
 /** One memory row, without the crew and the crewmate it belongs to. */
@@ -527,7 +527,8 @@ export const makeOver = (records: CrewMemoryRecords) =>
           .join("") +
         `if [ -d ${lane} ]; then\n` +
         `printf 'tip\\t%s\\n' "$(${git(at, ["rev-parse", "HEAD"])})"\n` +
-        eachLine("status", git(at, ["status", "--porcelain"])) +
+        readStatus("changes", at) +
+        `[ -z "$changes" ] || printf '%s\\n' "$changes" | sed 's/^/status\t/'\n` +
         (dispatchCommit === undefined
           ? ""
           : eachLine("diffstat", git(at, ["diff", "--stat", dispatchCommit]))) +

@@ -79,8 +79,10 @@ import {
   fieldsOf,
   git,
   laneStands,
+  readStatus,
   script,
   shellVariable,
+  statusOf,
   type CrewShellError,
   type ShellVariable,
 } from "./CrewShell.ts";
@@ -290,7 +292,7 @@ export type SweepLane = { readonly handle: string } & (
   | {
       readonly _tag: "parked";
       /** `moved`: its tip is not the recorded one; left as it stands for its next start or save. */
-      readonly reason: LaneParkReason | "unreadable-ref" | "moved";
+      readonly reason: LaneParkReason | "unreadable-ref" | "unreadable-status" | "moved";
       readonly paths: ReadonlyArray<string>;
     }
   | { readonly _tag: "frozen" }
@@ -514,6 +516,10 @@ const relativeGitdir = (seat: CrewSeat): string => {
   );
 };
 
+/** Sets `name` to whether a copy's status shows anything, or `unread`: one copy's failed read is its own, not its host's. */
+const sweptStatus = (name: string, status: string): string =>
+  `  ${name}=unread; if changes=$(${status} 2>/dev/null); then ${name}=no; [ -z "$changes" ] || ${name}=yes; fi\n`;
+
 export const make = Effect.gen(function* () {
   const shell = yield* CrewShell;
   const checks = yield* CrewChecks;
@@ -644,7 +650,8 @@ export const make = Effect.gen(function* () {
         row.host,
         "trackedEdits",
         `${laneStands(seatOfLane(row))} || { printf 'edits\\tno\\n'; exit 0; }\n` +
-          `[ -z "$(${laneGit(seatOfLane(row))(["status", "--porcelain", "--untracked-files=no"])})" ] && printf 'edits\\tno\\n' || printf 'edits\\tyes\\n'\n`,
+          readStatus("changes", { lane: seatOfLane(row) }, "no") +
+          `[ -z "$changes" ] && printf 'edits\\tno\\n' || printf 'edits\\tyes\\n'\n`,
       );
       return field(out, "edits") === "yes";
     });
@@ -760,7 +767,7 @@ export const make = Effect.gen(function* () {
           `if [ "$tip" != ${shellQuote(recorded)} ]; then\n${takeMovedTip(lg, recorded)}fi\n` +
           `printf 'head\t%s\ntip\t%s\n' "$H" "$tip"\n` +
           `[ "$tip" != "$H" ] || exit 0\n` +
-          `changes=$(${lg(["status", "--porcelain"])}) || exit 1\n` +
+          readStatus("changes", { lane: seatOfLane(row) }) +
           `[ -z "$changes" ] || printf 'dirty\tyes\n'\n` +
           ownWork(seatOfLane(row), shellVariable("tip"), "H") +
           `[ -z "$own" ] || printf 'own\tyes\n'\n`,
@@ -819,7 +826,7 @@ export const make = Effect.gen(function* () {
             `tip=$(${lg(["rev-parse", "HEAD"])}) || exit 1\n` +
             `printf 'head\t%s\ntip\t%s\n' "$H" "$tip"\n` +
             `[ "$tip" != "$H" ] || exit 0\n` +
-            `changes=$(${lg(["status", "--porcelain"])}) || exit 1\n` +
+            readStatus("changes", { lane: seatOfLane(row) }) +
             `[ -z "$changes" ] || printf 'dirty\tyes\n'\n` +
             `if ${lg(["merge-base", "--is-ancestor", shellVariable("H"), shellVariable("tip")])}; then printf 'contains\tyes\n'; fi\n` +
             `${lg(["rev-list", shellVariable("tip"), "--not", shellVariable("H"), "--remotes=origin"])} | sed 's/^/own\t/'\n`,
@@ -959,8 +966,8 @@ export const make = Effect.gen(function* () {
                 relativeGitdir(seatOfLane(row)) +
                 `  tip=$(${lg(["rev-parse", "-q", "--verify", "HEAD"])} 2>/dev/null) || tip=\n` +
                 `  merging=0; ${lg(["rev-parse", "-q", "--verify", "MERGE_HEAD"])} >/dev/null 2>&1 && merging=1\n` +
-                `  dirty=0; [ -z "$(${lg(["status", "--porcelain"])} 2>/dev/null)" ] || dirty=1\n` +
-                `  tracked=0; [ -z "$(${lg(["status", "--porcelain", "--untracked-files=no"])} 2>/dev/null)" ] || tracked=1\n` +
+                sweptStatus("dirty", statusOf({ lane: seatOfLane(row) })) +
+                sweptStatus("tracked", statusOf({ lane: seatOfLane(row) }, "no")) +
                 `  printf 'lane\\t%s\\t%s\\t%s\\t%s\\t%s\\n' ${handle} "$tip" "$merging" "$dirty" "$tracked"\n` +
                 `  [ "$merging" = 0 ] || ${lg(["diff", "--name-only", "--diff-filter=U"])} | sed 's/^/unmerged\t${row.lane}\t/'\n` +
                 `else\n` +
@@ -975,10 +982,7 @@ export const make = Effect.gen(function* () {
       const read = new Map(
         fieldsOf(out, "lane").map((value) => {
           const [handle = "", tip = "", merging = "", dirty = "", tracked = ""] = value.split("\t");
-          return [
-            handle,
-            { tip, merging: merging === "1", dirty: dirty === "1", tracked: tracked === "1" },
-          ] as const;
+          return [handle, { tip, merging: merging === "1", dirty, tracked }] as const;
         }),
       );
       const unmerged = fieldsOf(out, "unmerged").map((value) => {
@@ -1017,12 +1021,21 @@ export const make = Effect.gen(function* () {
             const paths = unmerged.filter(([lane]) => lane === handle).map(([, path]) => path);
             return { handle, _tag: "merging", paths } satisfies SweepLane;
           }
+          if (state.dirty === "unread" || state.tracked === "unread") {
+            return {
+              handle,
+              _tag: "parked",
+              reason: "unreadable-status",
+              paths: [],
+            } satisfies SweepLane;
+          }
           // A checked copy's untracked files are neither edits after its check nor committed.
           if (checked.has(handle))
-            return state.tracked
+            return state.tracked === "yes"
               ? ({ handle, _tag: "held" } satisfies SweepLane)
               : ({ handle, _tag: "clean", tip: state.tip } satisfies SweepLane);
-          if (!state.dirty) return { handle, _tag: "clean", tip: state.tip } satisfies SweepLane;
+          if (state.dirty === "no")
+            return { handle, _tag: "clean", tip: state.tip } satisfies SweepLane;
           const committed = yield* commitLane(
             row,
             "wip(sweep): lane work left uncommitted at boot",
@@ -1074,7 +1087,11 @@ export const make = Effect.gen(function* () {
         `tip=$(${git("integration", ["rev-parse", "-q", "--verify", branch])}) || tip=\n` +
           (options?.discard === true
             ? ""
-            : `dirty=0; ! ${laneStands(seatOfLane(row))} || [ -z "$(${git({ lane: seatOfLane(row) }, ["status", "--porcelain"])})" ] || dirty=1\n` +
+            : `changes=\n` +
+              `if ${laneStands(seatOfLane(row))}; then\n` +
+              readStatus("changes", { lane: seatOfLane(row) }) +
+              `fi\n` +
+              `dirty=0; [ -z "$changes" ] || dirty=1\n` +
               `unlanded=0; [ -z "$tip" ] || unlanded=$(${git("integration", unlandedCount(seatOfLane(row)))}) || exit 1\n` +
               `if [ "$dirty" = 1 ] || [ "$unlanded" -gt 0 ]; then printf 'status\\tkept\\nunlanded\\t%s\\ndirty\\t%s\\n' "$unlanded" "$dirty"; exit 0; fi\n`) +
           removeCopy(seatOfLane(row)) +

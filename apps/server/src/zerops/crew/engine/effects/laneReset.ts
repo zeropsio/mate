@@ -75,7 +75,7 @@ export const makeLaneReset = Effect.gen(function* () {
       if (lane.frozenSince !== null || lane.recordedTip === null) return Option.none();
       const evidence = yield* readLane(shell, lane.host, laneKey(row, handle));
       const ownReset =
-        evidence.present && evidence.tip !== lane.recordedTip && evidence.inHead && !evidence.dirty;
+        evidence.present && evidence.tip !== lane.recordedTip && evidence.inHead && evidence.clean;
       if (!ownReset) return Option.none();
       const adopted = yield* workspace.adopt(key, {
         operation: row.effectId,
@@ -100,7 +100,7 @@ export const makeLaneReset = Effect.gen(function* () {
       const kept = evidence.refs[ref];
       if (kept !== undefined) {
         // Its ref is written and the copy stands where the attempt began: the discard is done.
-        if (evidence.tip !== (lane.dispatchCommit ?? kept) || evidence.dirty) return Option.none();
+        if (evidence.tip !== (lane.dispatchCommit ?? kept) || !evidence.clean) return Option.none();
         if (lane.recordedTip !== evidence.tip) {
           yield* store.updateLane(lane.crew, lane.lane, (row) => ({
             ...row,
