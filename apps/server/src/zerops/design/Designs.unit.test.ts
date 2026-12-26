@@ -337,6 +337,8 @@ it.effect(
       // after that reads its own design alone.
       const otherRead: Array<boolean> = [];
       for (let screen = 2; screen <= 6; screen++) {
+        // The list rests after each telling (LIST_REST): the rest is over before the next write.
+        yield* TestClock.adjust("1 second");
         reads.length = 0;
         yield* fs.writeFileString(`${root}/design/demo/page-${String(screen)}.html`, SCREEN);
         while ((yield* Queue.take(lists))[0] !== screen);

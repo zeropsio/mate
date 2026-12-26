@@ -158,6 +158,11 @@ const READ_BOUND = Duration.seconds(5);
 /** How long after a first read of the designs that failed they are read again. */
 const LIST_AGAIN = Duration.seconds(1);
 /**
+ * How long the list rests after it was told: what changes meanwhile (a start settles every design,
+ * each its own standing) is told once, with the rest, as it then stands.
+ */
+const LIST_REST = Duration.millis(500);
+/**
  * A design's signed address is good for one to two of these: the same within one, so a page's
  * pictures keep their address, and sent again fresh at its end to every viewer.
  */
@@ -1327,14 +1332,18 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           ...(pages ? { pages: true } : {}),
           ...(project === undefined ? {} : { whole: project.designs.whole() }),
         };
-        if (sameList(next, current)) return;
+        if (sameList(next, current)) return false;
         current = next;
         yield* PubSub.publish(events, next);
+        return true;
       });
 
       yield* refresh;
+      // A change is told at once; what comes while the list rests after it waits for the rest
+      // and is told as one, the last state always.
       yield* Queue.take(changes).pipe(
         Effect.andThen(lock.withPermits(1)(refresh)),
+        Effect.flatMap((told) => (told ? Effect.sleep(LIST_REST) : Effect.void)),
         Effect.forever,
         Effect.forkScoped,
       );
