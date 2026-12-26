@@ -3173,7 +3173,11 @@ export function designOps(input: {
     }
     if (op.op !== "delete" || op.ids.every((id) => id === op.id)) return false;
     // Only where another moved or deleted something before it is my own fold read (once a step).
-    if (theirTakings(step).length === 0) return false;
+    const takings = theirTakings(step);
+    if (takings.length === 0) return false;
+    // A thing it names that another's unsaved step moved: saved before that step, the deletion
+    // would take along what that step's mover took out of it since (seen out by me).
+    if (takings.some(({ id }) => id !== op.id && op.ids.includes(id))) return true;
     const page = ownPage(step);
     return page != null && inside(page, op.id).some((id) => !op.ids.includes(id));
   };

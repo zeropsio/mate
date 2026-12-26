@@ -930,6 +930,51 @@ describe("structure decided by the order", () => {
     expect(now.waiting).toEqual([]);
     expect(names(now.save.get(FILE)!.text)).toEqual(["body", "div", "h2"]);
   });
+  // witness: packages/shared/src/design/ops.ts |     if (takings.some(({ id }) => id !== op.id && op.ids.includes(id))) return true; →     if (takings.some(({ id }) => id === op.id && op.ids.includes(id))) return true;
+  it("DSG-OPS-WAITMOVED: My deletion naming a thing another's unsaved earlier step moved waits for that save, so what their later step took out of it, which I saw out, never goes with my save; breaks: Ana deletes a card Ben had dragged her group into, his heading dragged out of the group is not in her deletion, her save takes it along and it is gone for everybody", () => {
+    const text = page('<div class="k">K</div>', '<div class="g"><h1>One</h1></div>');
+    const start = {
+      text,
+      ids: new Map([
+        [0, "s:ben:1:0"],
+        [1, "s:ana:1:0"],
+        [2, "c:p0:0"],
+      ] as const),
+    };
+    const into = step("ben", 2, {
+      op: "move",
+      id: "s:ana:1:0",
+      parent: "s:ben:1:0",
+      after: null,
+      from: { parent: "body", after: "s:ben:1:0" },
+    });
+    const out = step("ben", 3, {
+      op: "move",
+      id: "c:p0:0",
+      parent: "body",
+      after: null,
+      from: { parent: "s:ana:1:0", after: null },
+    });
+    const gone = step("ana", 4, {
+      op: "delete",
+      id: "s:ben:1:0",
+      was: '<div class="k">K<div class="g"></div></div>',
+      ids: ["s:ben:1:0", "s:ana:1:0"],
+      parent: "body",
+      after: null,
+    });
+    const now = designOps({
+      project: new Map([[FILE, start]]),
+      holds: new Map(),
+      known: [],
+      seat: "ana",
+      mine: [gone],
+      theirs: [into, out],
+    });
+    expect(now.waiting).toEqual([gone]);
+    expect(now.see.get(FILE)!.text).toContain("<h1>One</h1>");
+    expect(now.see.get(FILE)!.text).not.toContain('class="k"');
+  });
   // witness: packages/shared/src/design/ops.ts |     if (!one.live && op.op === "insert" && one.undoneBy !== undefined) →     if (!one.live && op.op === "insert" && one.undoneBy === undefined)
   it("DSG-OPS-BACKKEEPS: A thing another step put into a group its maker took back stands, never deleted by that: where the group stood, or where a colleague moved it since; what the group's own step put in, what is itself taken back or deleted, goes; a group in a group alike; a redo puts it back in once; a colleague's work still inside keeps the group; in every order and on every base; breaks: Ben takes his group back after Ana dragged his card out of it into hers, and the card is gone for everybody", () => {
     const start = project(page('<div class="x">X</div>'));
