@@ -2288,7 +2288,7 @@ function foldPage(
   };
   for (const one of shapes) {
     const { op } = one;
-    if (op.op === "delete" && (dissolving(op) || one.live) && present.get(op.id) !== false) {
+    if (op.op === "delete" && (dissolving(op) || one.live)) {
       const named = new Set(op.ids);
       // What stands in it when it goes goes where it stands, also when the deletion is taken back:
       // it was never seen in it. Standing, its own step's moves have placed what they moved (a
@@ -2298,9 +2298,23 @@ function foldPage(
         one.live ? [] : one.step.ops.flatMap((each) => (each.op === "move" ? [each.id] : [])),
       );
       const at = placeOf.get(op.id);
-      if (at !== undefined && fallen(op.id) === null) {
-        for (const id of moving)
-          if (
+      const stands = at !== undefined && present.get(op.id) !== false && fallen(op.id) === null;
+      // Where the taken thing stood: its own element, or, where an earlier step took that away
+      // (an ungroup), the outermost thing it names around it that still stands.
+      const outOf = (id: Id) => {
+        if (stands) return at;
+        let out: Place | undefined;
+        for (
+          let up = placeOf.get(id)?.parent;
+          up !== undefined && up !== op.id && named.has(up) && fallen(up) === null;
+          up = placeOf.get(up)?.parent
+        )
+          out = placeOf.get(up);
+        return out;
+      };
+      if (stands || one.live) {
+        for (const id of moving) {
+          const to =
             id !== op.id &&
             !own.has(id) &&
             present.get(id) !== false &&
@@ -2309,10 +2323,12 @@ function foldPage(
             (one.live || asOf(id, before(one))?.parent === op.id) &&
             !named.has(id) &&
             named.has(placeOf.get(id)?.parent ?? "")
-          ) {
+              ? outOf(id)
+              : undefined;
+          if (to !== undefined) {
             const out = {
-              parent: at.parent,
-              after: at.after,
+              parent: to.parent,
+              after: to.after,
               stamp: one.stamp,
               said: one,
               seen: before(one),
@@ -2321,8 +2337,9 @@ function foldPage(
             // It stood there from that moment on, as anything an op puts.
             history.set(id, [...(history.get(id) ?? []), out]);
           }
+        }
         // What goes into it later stands there only where it dissolves (named itself alone).
-        if (one.live && dissolving(op))
+        if (stands && one.live && dissolving(op))
           dissolved.set(op.id, { parent: at.parent, after: at.after });
       }
     }

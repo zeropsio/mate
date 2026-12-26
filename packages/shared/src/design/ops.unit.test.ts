@@ -1269,7 +1269,7 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(fileNow(S20, project, [drop, look], { holds: () => false }).file).toBe(null);
   });
 
-  // witness: packages/shared/src/design/ops.ts |     if (op.op === "delete" && (dissolving(op) || one.live) && present.get(op.id) !== false) { →     if (op.op === "delete" && dissolving(op) && present.get(op.id) !== false) {
+  // witness: packages/shared/src/design/ops.ts |     if (op.op === "delete" && (dissolving(op) || one.live)) { →     if (op.op === "delete" && dissolving(op)) {
   it("DSG-OPS-UNNAMEDSTAYS: A deletion takes exactly what it names: a thing moved into what it takes by a step its deleter did not see stands where the taken thing stood, on every base alike, and so the same steps give the same page from any base; breaks: Fern drags her group into Ben's box, Ben deletes the box unaware, and a save made from a page that already lacks the box loses her group for good", () => {
     const start = project(
       page('<div class="box"><p>In</p></div>', '<div class="g"><p>G</p></div>'),
@@ -1311,6 +1311,49 @@ describe("a page put together of ops on its elements' ids", () => {
       }
     });
     expect(wrong).toBe(null);
+  });
+
+  // witness: packages/shared/src/design/ops.ts |       if (stands || one.live) { →       if (stands) {
+  it("DSG-OPS-UNNAMEDUNGROUPED: A deletion whose own element another took away first (an ungroup) still takes exactly what it names: what a step its deleter did not see put into a thing it names stands where that thing stood, on every base alike; breaks: Ana drags her note into the heading of a group and ungroups it, Mira deletes the group unaware, and the note goes with the heading", () => {
+    const start = project(
+      page('<div class="g"><div class="h">Head</div></div>', '<p class="n">Note</p>'),
+    );
+    const [group, head, note] = ["c:p0:0", "c:p0:1", "c:p0:2"];
+    const drag = step("juno.t0", 1, {
+      op: "move",
+      id: note,
+      parent: head,
+      after: null,
+      from: { parent: "body", after: group },
+    });
+    const ungroup = step(
+      "juno.t0",
+      2,
+      { op: "move", id: head, parent: "body", after: group, from: { parent: group, after: null } },
+      {
+        op: "delete",
+        id: group,
+        was: '<div class="g"></div>',
+        ids: [group],
+        parent: "body",
+        after: null,
+      },
+    );
+    const away = step("mira.t1", 2, {
+      op: "delete",
+      id: group,
+      was: '<div class="g"><div class="h">Head</div></div>',
+      ids: [group, head],
+      parent: "body",
+      after: null,
+    });
+    const plain = pageNow(FILE, start, [drag, ungroup, away]);
+    expect(plain.text).toContain('<p class="n">Note</p>');
+    expect(plain.text).not.toContain("Head");
+    // Lost is only Ana's ungroup moving the heading Mira deleted.
+    expect(plain.lost.map((op) => ("id" in op ? op.id : null))).toEqual([head]);
+    for (const base of [pageNow(FILE, start, [drag, ungroup]), pageNow(FILE, start, [away])])
+      expect(pageNow(FILE, base, [drag, ungroup, away]).text).toBe(plain.text);
   });
 
   // witness: packages/shared/src/design/ops.ts |     return lives.has(stepKey(step)) || (first !== undefined && !later(first, step)); →     return log.some((one) => one.step === step && one.at > cut);
@@ -2824,7 +2867,7 @@ describe("structure decided by the order", () => {
       { op: "move", id: b, from: { parent: g, after: a }, parent: "body", after: null },
       { op: "delete", id: g, was: '<div class="g"></div>', ids: [g], parent: "body", after: null },
     );
-  // witness: packages/shared/src/design/ops.ts |         if (one.live && dissolving(op)) →         if (false)
+  // witness: packages/shared/src/design/ops.ts |         if (stands && one.live && dissolving(op)) →         if (false)
   it("DSG-OPS-DISSOLVE-LATER: Ana puts a box into a group that Ben, unseen by her, ungrouped a moment before: her box stands where the group stood, nothing lost; breaks: Ana's box is lost and she is told Ben deleted the group", () => {
     const now = pageNow(FILE, grouped, [
       ungroup(6),
