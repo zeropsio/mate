@@ -404,7 +404,7 @@ it("ED-CALLEDANSWER: An answer said on a call reaches the agent with what speech
   expect(byWord.state.runs[r(2)]?.text).toContain("on a voice call");
 });
 
-// witness: apps/server/src/engine/domain/decide.questions.ts | if (chosen === undefined) → if (chosen === null)
+// witness: apps/server/src/engine/domain/decide.questions.ts | : `Approved: ${chosen.label}`; → : command.summary;
 it("ED-GRANTOFFERED: An approval takes only a grant its agent offered and its record says that grant's scope, whatever the client said; a decline always passes, and an ask that offered no list takes its answer as before; breaks: an old tab grants for this session what holds for the workspace, and the record says so", () => {
   const options = [
     { decision: "accept", label: "Allow once" },

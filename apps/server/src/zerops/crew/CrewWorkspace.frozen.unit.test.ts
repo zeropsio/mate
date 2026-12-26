@@ -91,9 +91,9 @@ it.effect(
         reason: "unreadable-status",
         paths: [],
       };
-      expect((yield* workspace.sweep("appdev", "one")).lanes).toEqual([parked]);
       expect((yield* workspace.sweep("appdev", "one", new Set(["backend"]))).lanes).toEqual([
         parked,
       ]);
+      expect((yield* workspace.sweep("appdev", "one")).lanes).toEqual([parked]);
     }),
 );

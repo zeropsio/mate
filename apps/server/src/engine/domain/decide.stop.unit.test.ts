@@ -113,7 +113,7 @@ it("ED-WITHDRAW: A message taken back while it waits ends unsent and leaves the 
   });
 });
 
-// witness: apps/server/src/engine/domain/decide.send.ts | if (target === undefined) { → if (target !== undefined) {
+// witness: apps/server/src/engine/domain/decide.send.ts | (target === undefined ? b.state.queue : []) → (target !== undefined ? b.state.queue : [])
 it("ED-STOP-WAITING: The person's Stop of the conversation takes back their words waiting behind the turn, so no run of them starts after the Stop", () => {
   const stopped = play([...running, send("also this"), stop(), turnEnded]);
   expect(stopped.state.runs[r(2)]).toMatchObject({ state: "ended", end: { kind: "stopped" } });
@@ -195,7 +195,7 @@ const limitedSignal = (parks: boolean) =>
 const wakesOf = (scene: ReturnType<typeof play>) =>
   Object.values(scene.state.wakes).map(({ kind }) => kind);
 
-// witness: apps/server/src/engine/domain/decide.signals.ts | if (run.stopAsked !== null) { → if (run.stopAsked === undefined) {
+// witness: apps/server/src/engine/domain/decide.signals.ts | endRun(b, run, { kind: "stopped", by: run.stopAsked.by }, "agent"); → endRun(b, run, limitEnd(signal.resetsAt, refusedBy(b, run), signal.window), "agent");
 it("ED-STOP-MEETS-LIMIT: A turn its person asked to stop that a usage limit ends first is stopped, arms no resume and pauses nothing, and a turn the limit parks still closes its session; breaks: work the person stopped starts again by itself when the limit resets", () => {
   for (const [name, limit] of [
     ["turn end", limitedTurn],

@@ -163,7 +163,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/engine/domain/decide.send.ts | run.state !== "ended" && run.stopAsked → run.state !== "ended" && run.state !== "queued" && run.stopAsked
+// witness: apps/server/src/engine/domain/decide.send.ts | if (run.state !== "ended" || heldByLimit → if ((run.state !== "ended" && run.state !== "queued") || heldByLimit
 it.effect("RH15: A task-stop withdraws the taken brief still queued behind a person's turn", () =>
   Effect.gen(function* () {
     const { world, engine, receive, stop, starts } = yield* inMate;
