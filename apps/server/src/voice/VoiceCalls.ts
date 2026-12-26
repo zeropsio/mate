@@ -1,10 +1,10 @@
 /**
- * VoiceCalls — the one call of this Mate: opened at OpenAI on its person's key, held while their
- * page listens, and hung up by the server when the page is gone, the key or the Mate is no longer
- * theirs, a newer call begins, or it lasted as long as a call may.
+ * VoiceCalls — the one call of this Mate: opened at OpenAI on its person's key, and hung up by the
+ * server when its page says that it is over, the key or the Mate is no longer theirs, a newer call
+ * begins, no page ever took it up, or it lasted as long as a call may.
  *
- * The sound goes between the page and OpenAI; the page ends a call by itself over its own channel.
- * What is here is the end the page cannot do, so that a session nobody hears never goes on costing.
+ * The sound goes between the page and OpenAI. A page whose link to this server is gone may still
+ * hold a good call, so its silence here ends nothing: OpenAI closes a session whose line is lost.
  *
  * @module voice/VoiceCalls
  */
@@ -19,7 +19,6 @@ import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
@@ -30,8 +29,8 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import { forLog, OpenAiVoice } from "./OpenAiVoice.ts";
 import { VoiceKeys } from "./VoiceKeys.ts";
 
-/** How long a call goes on with nobody listening to it: a page's link comes back within it. */
-const UNHEARD = Duration.seconds(20);
+/** A page listens as soon as it has the answer: by then it never got it, and nobody is on the line. */
+const TAKEN_UP_WITHIN = Duration.minutes(2);
 /** The longest a call lasts, whatever the page does. */
 const LONGEST = Duration.hours(2);
 /** How long the page of a call the server ended has to tell how it went. */
@@ -46,10 +45,31 @@ interface Call {
   readonly state: SubscriptionRef.SubscriptionRef<VoiceCallState>;
   /** How it went, once its page tells it. */
   readonly trace: Deferred.Deferred<VoiceCallTrace>;
-  listeners: number;
-  /** Counts down while nobody listens. */
-  unheard: Fiber.Fiber<void> | null;
+  /** Its page has listened to it. */
+  takenUp: boolean;
 }
+
+/** A call that is over. */
+interface Ended {
+  readonly why: VoiceCallEnd;
+  readonly subject: string;
+  /** Its line in the log has what its page tells. */
+  told: boolean;
+}
+
+/** What a page tells of its call, as the log takes it: numbers and OpenAI's error. */
+const inLog = ({ error, ...trace }: VoiceCallTrace) => ({
+  ...trace,
+  ...(error === undefined
+    ? {}
+    : {
+        error: {
+          code: forLog(error.code),
+          param: forLog(error.param ?? ""),
+          message: forLog(error.message ?? ""),
+        },
+      }),
+});
 
 export class VoiceCalls extends Context.Service<
   VoiceCalls,
@@ -60,7 +80,7 @@ export class VoiceCalls extends Context.Service<
       key: string,
       ask: Effect.Effect<VoiceCallOpened, VoiceError>,
     ) => Effect.Effect<VoiceCallOpened, VoiceError>;
-    /** Listens to a call: `ended: null`, then why it ended. The last to leave starts its end. */
+    /** Listens to a call: `ended: null`, then why it ended. */
     readonly watch: (subject: string, key: string, callId: string) => Stream.Stream<VoiceCallState>;
     /**
      * `subject`'s page ended its call, or saw it end, and tells how it went. A call this server
@@ -83,7 +103,7 @@ export const make = Effect.gen(function* () {
   const scope = yield* Effect.scope;
   const oneAtATime = yield* Semaphore.make(1);
   let current: Call | null = null;
-  const ended = new Map<string, VoiceCallEnd>();
+  const ended = new Map<string, Ended>();
   /** Ended, and its line in the log still to come. */
   const untold = new Set<Call>();
 
@@ -101,48 +121,38 @@ export const make = Effect.gen(function* () {
   /** Hangs up, and writes the call's one line: numbers and OpenAI's error, never what was said. */
   const close = (call: Call, server: VoiceCallEnd) =>
     Effect.gen(function* () {
-      untold.add(call);
       const hungUp = yield* hangUp(call.key, call.callId);
       const told = yield* Effect.timeoutOption(Deferred.await(call.trace), TELLS_WITHIN);
       untold.delete(call);
-      const { error, ...trace } = Option.getOrElse(told, () => ({ why: null, error: undefined }));
+      const past = ended.get(call.callId);
+      if (past !== undefined && Option.isSome(told)) past.told = true;
       yield* Effect.logInfo("voice: a call ended", {
         callId: call.callId,
         server,
         hungUp,
-        ...trace,
-        ...(error === undefined
-          ? {}
-          : {
-              error: {
-                code: forLog(error.code),
-                param: forLog(error.param ?? ""),
-                message: forLog(error.message ?? ""),
-              },
-            }),
+        ...(Option.isSome(told) ? inLog(told.value) : { why: null }),
       });
     }).pipe(Effect.forkIn(scope), Effect.asVoid);
+
+  const over = (callId: string, subject: string, why: VoiceCallEnd) => {
+    ended.set(callId, { why, subject, told: false });
+    for (const old of ended.keys()) {
+      if (ended.size <= ENDED_KEPT) break;
+      ended.delete(old);
+    }
+  };
 
   const end = (call: Call, why: VoiceCallEnd) =>
     Effect.suspend(() => {
       if (ended.has(call.callId)) return Effect.void;
-      ended.set(call.callId, why);
-      for (const old of ended.keys()) {
-        if (ended.size <= ENDED_KEPT) break;
-        ended.delete(old);
-      }
+      over(call.callId, call.subject, why);
+      untold.add(call);
       if (current === call) current = null;
       return Effect.andThen(SubscriptionRef.set(call.state, { ended: why }), close(call, why));
     });
 
   const after = (wait: Duration.Duration, call: Call, why: VoiceCallEnd) =>
     Effect.forkIn(Effect.andThen(Effect.sleep(wait), end(call, why)), scope);
-
-  /** Counts down to the end while nobody listens. */
-  const leftAlone = (call: Call) =>
-    Effect.map(after(UNHEARD, call, "left"), (fiber) => {
-      call.unheard = fiber;
-    });
 
   const callOf = (subject: string, key: string, callId: string) =>
     Effect.gen(function* () {
@@ -152,8 +162,7 @@ export const make = Effect.gen(function* () {
         key,
         state: yield* SubscriptionRef.make(ON),
         trace: yield* Deferred.make<VoiceCallTrace>(),
-        listeners: 0,
-        unheard: null,
+        takenUp: false,
       };
       return call;
     });
@@ -193,7 +202,12 @@ export const make = Effect.gen(function* () {
             const now = yield* keys.current;
             if (!Option.exists(now.stored, (stored) => stored.key === key))
               yield* end(call, "key-removed");
-            else yield* leftAlone(call);
+            yield* Effect.sleep(TAKEN_UP_WITHIN).pipe(
+              Effect.andThen(
+                Effect.suspend(() => (call.takenUp ? Effect.void : end(call, "left"))),
+              ),
+              Effect.forkIn(scope),
+            );
             return opened;
           }),
         ),
@@ -201,7 +215,18 @@ export const make = Effect.gen(function* () {
     told: (subject, key, callId, trace) =>
       Effect.gen(function* () {
         const held = [current, ...untold].find((each) => each?.callId === callId);
-        if (held == null && (ended.has(callId) || Option.isNone(key))) return;
+        const past = ended.get(callId);
+        if (held == null && past !== undefined) {
+          // Its link was gone when the call ended: what it tells still goes beside the call's line.
+          if (past.subject !== subject || past.told) return;
+          past.told = true;
+          return yield* Effect.logInfo("voice: a call told late", {
+            callId,
+            server: past.why,
+            ...inLog(trace),
+          });
+        }
+        if (held == null && Option.isNone(key)) return;
         const call = held ?? (yield* callOf(subject, Option.getOrThrow(key), callId));
         if (call.subject !== subject) return;
         yield* Deferred.succeed(call.trace, trace);
@@ -210,36 +235,18 @@ export const make = Effect.gen(function* () {
     watch: (subject, key, callId) =>
       Stream.unwrap(
         Effect.gen(function* () {
-          const why = ended.get(callId);
+          const why = ended.get(callId)?.why;
           if (why !== undefined) return Stream.make<[VoiceCallState]>({ ended: why });
           // The Mate's server began anew under a call: its page still holds it, so it is held again.
           if (current !== null && current.callId !== callId) {
-            ended.set(callId, "moved");
+            over(callId, subject, "moved");
             yield* Effect.forkIn(hangUp(key, callId), scope);
             return Stream.make<[VoiceCallState]>({ ended: "moved" });
           }
           const call = current ?? (yield* hold(subject, key, callId));
-          return Stream.unwrap(
-            Effect.as(
-              Effect.acquireRelease(
-                Effect.suspend(() => {
-                  call.listeners += 1;
-                  const waiting = call.unheard;
-                  call.unheard = null;
-                  return waiting === null ? Effect.void : Fiber.interrupt(waiting);
-                }),
-                () =>
-                  Effect.suspend(() => {
-                    call.listeners -= 1;
-                    return call.listeners === 0 && !ended.has(callId)
-                      ? leftAlone(call)
-                      : Effect.void;
-                  }),
-              ),
-              SubscriptionRef.changes(call.state).pipe(
-                Stream.takeUntil((state) => state.ended !== null),
-              ),
-            ),
+          call.takenUp = true;
+          return SubscriptionRef.changes(call.state).pipe(
+            Stream.takeUntil((state) => state.ended !== null),
           );
         }),
       ),

@@ -1,17 +1,20 @@
 /**
  * The PlatformSignals port over a browser tab (DESIGN §6.4): the document's visibility, the
  * window's focus, a return from the back-forward cache or a freeze, the network, and a tick for
- * sleep detection. The tab shares this port across account lifetimes and Mate connections.
+ * sleep detection. The tab shares this port across account lifetimes and Mate connections. A person
+ * on a call is here though the tab is hidden (`attendance.ts`).
  */
 import {
   makePlatformSignals,
   SIGNALS_TICK_MS,
   type PageEvent,
+  type PageSource,
   type PlatformSignals,
 } from "@t3tools/client-runtime/zerops/knowledge";
+import { makeAttendance } from "./attendance";
 import { makeTabVisibility } from "./tabVisibility";
 
-export const browserPlatformSignals: PlatformSignals = makePlatformSignals({
+const tab: PageSource = {
   hidden: () => typeof document !== "undefined" && document.visibilityState === "hidden",
   online: () => typeof navigator === "undefined" || navigator.onLine !== false,
   now: () => ({ wall: Date.now(), mono: performance.now() }),
@@ -50,9 +53,16 @@ export const browserPlatformSignals: PlatformSignals = makePlatformSignals({
       for (const [type, listener] of windowEvents) browser.removeEventListener(type, listener);
     };
   },
-});
+};
 
-const visibility = makeTabVisibility(browserPlatformSignals);
+const attendance = makeAttendance(tab);
+/** Holds the person here while a call is on, though its tab is hidden. */
+export const attend = attendance.attend;
+/** For what reads and connects: hidden only while nobody looks and no call is on. */
+export const browserPlatformSignals: PlatformSignals = makePlatformSignals(attendance.page);
+
+/** For what is seen: the tab itself, call or not. */
+const visibility = makeTabVisibility(makePlatformSignals(tab));
 export const isTabShown = visibility.isShown;
 export const subscribeTabShown = visibility.subscribe;
 export const useTabShown = visibility.useShown;

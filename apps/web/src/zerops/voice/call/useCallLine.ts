@@ -7,11 +7,14 @@ import type { EnvironmentId, VoiceRefusal } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { useLayoutEffect, useMemo, useRef } from "react";
 
+import { environmentCatalog } from "~/connection/catalog";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { voiceEnvironment } from "~/state/voice";
+import { isTabShown } from "~/zerops/browserSignals";
 import { type CallWho, openingOf } from "~/zerops/voice/call/callDoor";
 import type { CallEnding, ConnectCall } from "~/zerops/voice/call/callEngine";
+import { callLink } from "~/zerops/voice/call/callLink";
 import { CallRefused, liveCall } from "~/zerops/voice/call/liveCall";
 import { voiceRefusalOf } from "~/zerops/voice/useMateVoice";
 
@@ -38,35 +41,53 @@ export function useCallLine(environmentId: EnvironmentId, who: CallWho): Connect
   useLayoutEffect(() => {
     whoRef.current = who;
   });
-  return useMemo(
-    () =>
-      liveCall({
-        open: async (offer, conversation) => {
-          const until = Date.now() + READ_WITHIN_MS;
-          while (conversation() === null && Date.now() < until)
-            await new Promise((resolve) => setTimeout(resolve, 50));
-          const work = conversation()?.now();
-          const result = await openCall({
-            environmentId,
-            input: openingOf(offer, whoRef.current, work, Date.now()),
-          });
-          if (result._tag === "Success") return result.value;
-          const cause = squashAtomCommandFailure(result);
-          const refusal = voiceRefusalOf(cause);
-          throw new CallRefused(refusal === undefined ? "unreachable" : ENDINGS[refusal], cause);
-        },
-        watch: (callId, ended) =>
-          appAtomRegistry.subscribe(
-            voiceEnvironment.watchCall(JSON.stringify([environmentId, callId])),
-            (state) => {
-              // Unread or lost says nothing of the call: its own line tells when it drops.
-              if (!AsyncResult.isSuccess(state) || state.value.ended === null) return;
-              ended(state.value.ended === "left" ? "not-restored" : state.value.ended);
-            },
-            { immediate: true },
-          ),
-        ended: (callId, trace) => void callEnded({ environmentId, input: { callId, trace } }),
-      }),
-    [callEnded, environmentId, openCall],
-  );
+  return useMemo(() => {
+    const links = new Map<string, ReturnType<typeof callLink>>();
+    return liveCall({
+      open: async (offer, conversation) => {
+        const until = Date.now() + READ_WITHIN_MS;
+        while (conversation() === null && Date.now() < until)
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        const work = conversation()?.now();
+        const result = await openCall({
+          environmentId,
+          input: openingOf(offer, whoRef.current, work, Date.now()),
+        });
+        if (result._tag === "Success") return result.value;
+        const cause = squashAtomCommandFailure(result);
+        const refusal = voiceRefusalOf(cause);
+        throw new CallRefused(refusal === undefined ? "unreachable" : ENDINGS[refusal], cause);
+      },
+      watch: (callId, ended) => {
+        const link = callLink({ now: () => performance.now(), hidden: () => !isTabShown() });
+        links.set(callId, link);
+        const unlink = appAtomRegistry.subscribe(
+          environmentCatalog.stateAtom(environmentId),
+          (state) => {
+            if (AsyncResult.isSuccess(state)) link.sees(state.value.phase === "connected");
+          },
+          { immediate: true },
+        );
+        const unwatch = appAtomRegistry.subscribe(
+          voiceEnvironment.watchCall(JSON.stringify([environmentId, callId])),
+          (state) => {
+            // Unread or lost says nothing of the call: its own line tells when it drops.
+            if (!AsyncResult.isSuccess(state) || state.value.ended === null) return;
+            ended(state.value.ended === "left" ? "not-restored" : state.value.ended);
+          },
+          { immediate: true },
+        );
+        return () => {
+          unwatch();
+          unlink();
+        };
+      },
+      ended: (callId, trace) => {
+        const link = links.get(callId);
+        links.delete(callId);
+        const told = link === undefined ? trace : { ...trace, link: link.told() };
+        void callEnded({ environmentId, input: { callId, trace: told } });
+      },
+    });
+  }, [callEnded, environmentId, openCall]);
 }

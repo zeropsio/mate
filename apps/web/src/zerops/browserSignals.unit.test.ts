@@ -2,6 +2,7 @@ import { makePlatformSignals, type PageEvent } from "@t3tools/client-runtime/zer
 import { act, createElement } from "react";
 import { create, type ReactTestRenderer } from "react-test-renderer";
 import { expect, it } from "vite-plus/test";
+import { makeAttendance } from "./attendance";
 import { makeTabVisibility } from "./tabVisibility";
 
 function fakeTab() {
@@ -137,4 +138,40 @@ it("CDS-LOOKFRAME: Focus moving into a frame of the page and back is no look, wh
   page({ type: "blur", left: true });
   page({ type: "focus" });
   expect(counted.looks).toBe(1);
+});
+
+// witness: apps/web/src/zerops/attendance.ts | const hidden = () => held === 0 && tab.hidden(); → const hidden = () => tab.hidden();
+it("CDS-ONCALL: A hidden tab with a call on counts as its person being there until the call ends, and the tab itself still says it is hidden; breaks: the Mate hangs up a good call whose link dropped in a hidden tab", ({
+  onTestFinished,
+}) => {
+  let hear: ((event: PageEvent) => void) | undefined;
+  let hidden = false;
+  const tab = {
+    hidden: () => hidden,
+    online: () => true,
+    now: () => ({ wall: 0, mono: 0 }),
+    listen: (onEvent: (event: PageEvent) => void) => {
+      hear = onEvent;
+      return () => {
+        hear = undefined;
+      };
+    },
+  };
+  const { page, attend } = makeAttendance(tab);
+  const signals = makePlatformSignals(page);
+  const said: string[] = [];
+  onTestFinished(signals.listen((signal) => said.push(signal.type)));
+  const hangsUp = attend();
+  const second = attend();
+
+  hidden = true;
+  hear?.({ type: "visibility", hidden: true });
+  expect(signals.hidden()).toBe(false);
+  expect(tab.hidden()).toBe(true);
+  hangsUp();
+  hangsUp();
+  expect(signals.hidden()).toBe(false);
+  second();
+  expect(signals.hidden()).toBe(true);
+  expect(said.filter((type) => type === "looked")).toEqual([]);
 });

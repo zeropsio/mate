@@ -188,6 +188,19 @@ export const VoiceCallTrace = Schema.Struct({
   tokensIn: Count,
   tokensCached: Count,
   tokensOut: Count,
+  /** The page's link to the Mate's server during the call; absent from a page before it was told. */
+  link: Schema.optionalKey(
+    Schema.Struct({
+      losses: Count,
+      /** The tab was hidden as the call ended. */
+      hiddenAtEnd: Schema.Boolean,
+      /** The last loss: how far into the call, whether the tab was hidden, and how long it took. */
+      lostAtMs: Schema.optionalKey(Count),
+      lostHidden: Schema.optionalKey(Schema.Boolean),
+      /** Null while it was still gone. */
+      goneMs: Schema.optionalKey(Took),
+    }),
+  ),
   error: Schema.optionalKey(
     Schema.Struct({
       code: Schema.String.check(Schema.isMaxLength(100)),
@@ -209,7 +222,7 @@ export const VoiceCallEnd = Schema.Literals([
   "key-removed",
   /** It lasted as long as a call may. */
   "longest",
-  /** Nobody listened to it any more. */
+  /** Its page is off it, or never took it up. */
   "left",
 ]);
 export type VoiceCallEnd = typeof VoiceCallEnd.Type;

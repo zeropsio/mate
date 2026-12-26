@@ -7,6 +7,8 @@ import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { create } from "zustand";
 
+import { attend } from "~/zerops/browserSignals";
+
 import {
   type Call,
   type CallAct,
@@ -89,6 +91,8 @@ export function startCall(start: CallStart): void {
   let stand: CallStand = start;
   let seen: WorkNow | null = null;
   let told = NOTHING_TOLD;
+  /** Until its last order has left: the link and the reading of the work go on in a hidden tab. */
+  const wentAway = attend();
 
   const clear = (name: Timer) => {
     clearTimeout(timers.get(name));
@@ -127,14 +131,17 @@ export function startCall(start: CallStart): void {
     const finishing = session;
     useCallStore.setState({ finishing });
     const byPerson = why === "pressed" || why === "said";
-    void engine?.end(why).then((lost) => {
-      const { session: shown, finishing: last } = useCallStore.getState();
-      if (last === finishing) useCallStore.setState({ finishing: null });
-      if (!lost || !byPerson || (shown !== null && !mine(shown))) return;
-      clear("leaves");
-      session = { ...session, call: { ...NEW_CALL, link: "ended", ending: "not-left" } };
-      useCallStore.setState({ session });
-    });
+    void engine
+      ?.end(why)
+      .finally(wentAway)
+      .then((lost) => {
+        const { session: shown, finishing: last } = useCallStore.getState();
+        if (last === finishing) useCallStore.setState({ finishing: null });
+        if (!lost || !byPerson || (shown !== null && !mine(shown))) return;
+        clear("leaves");
+        session = { ...session, call: { ...NEW_CALL, link: "ended", ending: "not-left" } };
+        useCallStore.setState({ session });
+      });
     apply({ kind: "ended", why });
     if (!byPerson) return;
     playCallSound("off");

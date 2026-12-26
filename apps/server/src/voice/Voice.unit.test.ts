@@ -298,9 +298,9 @@ const endOf = (states: Stream.Stream<{ readonly ended: string | null }, VoiceErr
     Effect.map((last) => Option.getOrThrow(last).ended),
   );
 
-// witness: apps/server/src/voice/VoiceCalls.ts | return call.listeners === 0 && !ended.has(callId) → return false
+// witness: apps/server/src/voice/VoiceCalls.ts | (call.takenUp ? Effect.void : end(call, "left")) → end(call, "left")
 it.effect(
-  "VC-LEFT: A call nobody listens to for 20 seconds is hung up once; a page that comes back within them goes on, and one that comes later is told",
+  "VC-LINKLOST: A call whose page lost its link to the Mate goes on and is held again when the page is back; one no page ever took up is hung up; breaks: a good call dies because the page's link was gone",
   () =>
     Effect.gen(function* () {
       const { voice, acts } = yield* setUp(theosKey);
@@ -308,14 +308,16 @@ it.effect(
       const first = yield* Effect.forkChild(endOf(voice.watchCall(THEO, callId)));
       yield* TestClock.adjust("60 seconds");
       yield* Fiber.interrupt(first);
-      yield* TestClock.adjust("15 seconds");
-      const again = yield* Effect.forkChild(endOf(voice.watchCall(THEO, callId)));
-      yield* TestClock.adjust("60 seconds");
+      yield* TestClock.adjust("10 minutes");
       expect(yield* Ref.get(acts)).toEqual([`open ${KEY}`]);
-      yield* Fiber.interrupt(again);
-      yield* TestClock.adjust("21 seconds");
-      expect(yield* Ref.get(acts)).toEqual([`open ${KEY}`, "hang up call-1"]);
-      expect(yield* endOf(voice.watchCall(THEO, callId))).toBe("left");
+      const again = yield* Effect.forkChild(endOf(voice.watchCall(THEO, callId)));
+      yield* TestClock.adjust("1 second");
+      const next = yield* voice.openCall(THEO, calling);
+      yield* TestClock.adjust("1 second");
+      expect(yield* Fiber.join(again)).toBe("moved");
+      yield* TestClock.adjust("2 minutes");
+      expect(yield* Ref.get(acts)).toContain(`hang up ${next.callId}`);
+      expect(yield* endOf(voice.watchCall(THEO, next.callId))).toBe("left");
     }),
 );
 
@@ -394,7 +396,33 @@ it.effect(
   },
 );
 
-// witness: apps/server/src/voice/VoiceCalls.ts | (ended.has(callId) || Option.isNone(key)) → callId !== ""
+// witness: apps/server/src/voice/VoiceCalls.ts | past.subject !== subject || past.told → past.subject !== subject
+it.effect(
+  "VC-LATE: A page whose link was gone when its call ended still tells how it went, once and only its own person; breaks: a dropped call leaves nothing to read",
+  () => {
+    const lines: string[] = [];
+    const log = Logger.make(({ message }) => {
+      lines.push(JSON.stringify(message));
+    });
+    return Effect.gen(function* () {
+      const { voice } = yield* setUp(theosKey);
+      const { callId } = yield* voice.openCall(THEO, calling);
+      yield* TestClock.adjust("3 minutes");
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain('"why":null');
+      const link = { losses: 1, hiddenAtEnd: true, lostAtMs: 9000, lostHidden: true, goneMs: null };
+      yield* voice.callEnded(EVA, callId, { ...TRACE, link });
+      yield* voice.callEnded(THEO, callId, { ...TRACE, link });
+      yield* voice.callEnded(THEO, callId, { ...TRACE, link });
+      expect(lines).toHaveLength(2);
+      expect(lines[1]).toContain('"server":"left"');
+      expect(lines[1]).toContain('"lostHidden":true');
+      expect(lines[1]).not.toContain(KEY);
+    }).pipe(Effect.provide(Logger.layer([log])));
+  },
+);
+
+// witness: apps/server/src/voice/VoiceCalls.ts | if (held == null && Option.isNone(key)) return; → if (held == null) return;
 it.effect(
   "VC-ANEW: A call its page ends at a server that began anew under it is hung up on its person's key, once, and a person without a key hangs nothing up",
   () =>

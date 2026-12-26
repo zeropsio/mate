@@ -22,8 +22,7 @@ export const mateVoiceRead = (reading: MateFeedReading<VoiceState>): VoiceState 
   reading.state === "known" ? reading.value : null;
 
 /**
- * What the Mate says of a call, held for as long as it is on: the server hangs up a call nobody
- * listens to. A Mate that stops under a call (an update, a restart) ends the listening, not the
+ * What the Mate says of a call, held for as long as it is on. A Mate that stops under a call (an update, a restart) ends the listening, not the
  * call: it is listened to again on the next session, and the new server holds it from there.
  */
 export const voiceCallStates = (callId: string) =>

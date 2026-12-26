@@ -228,7 +228,7 @@ export function wakeStep(state: WakeState, event: PageEvent, now: SignalClocks):
 }
 
 /** One page as a platform adapter reports it: its state now, its clocks, and its raw events. */
-interface PageSource {
+export interface PageSource {
   readonly hidden: () => boolean;
   readonly online: () => boolean;
   readonly now: () => SignalClocks;

@@ -20,6 +20,7 @@ import {
   backgroundActivityObserverLayer,
   backgroundActivityReporterLayer,
 } from "../lib/backgroundActivityReporter";
+import { browserPlatformSignals } from "../zerops/browserSignals";
 import { mateDescriptors } from "../zerops/mateDescriptors";
 import { connectionPlatformLayer } from "./platform";
 
@@ -37,8 +38,11 @@ type ConnectionLayerSource =
   | typeof backgroundActivityObserverLayer
   | typeof backgroundActivityReporterLayer;
 
-/** A hidden tab's timers run once a minute, so its sockets wait for the person before judging pongs. */
-const pageHidden = () => typeof document !== "undefined" && document.visibilityState === "hidden";
+/**
+ * A hidden tab's timers run once a minute, so its sockets wait for the person before judging pongs.
+ * Under a call they run on, and a dead socket is found.
+ */
+const pageHidden = browserPlatformSignals.hidden;
 
 const providedClientConnectionLayer = Layer.merge(
   Connection.layerWithOptions({
