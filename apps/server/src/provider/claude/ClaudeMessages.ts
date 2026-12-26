@@ -27,6 +27,7 @@ import {
   agentIdForParentToolUse,
   taskLinkageFor,
 } from "./ClaudeTasks.ts";
+import { rateLimitIsUsageLimit } from "./ClaudeFailures.ts";
 import { normalizeClaudeActiveTokenUsage } from "./ClaudeTokenUsage.ts";
 import type { ClaudeResumeCursor } from "./ClaudeResumeCursor.ts";
 import type { ClaudeRuntimeEmit } from "./ClaudeRuntimeEmit.ts";
@@ -305,8 +306,11 @@ export const makeClaudeMessages = Effect.fn("makeClaudeMessages")(function* (
       // The result stays in Claude's conversation, so no turn opens: the thread
       // is held in one pause until the reset.
       if (
-        message.error === "rate_limit" &&
-        (context.usageLimitBlockedUntilMs ?? 0) > DateTime.toEpochMillis(yield* DateTime.now)
+        rateLimitIsUsageLimit(
+          message.error,
+          context.usageLimitBlockedUntilMs,
+          DateTime.toEpochMillis(yield* DateTime.now),
+        )
       ) {
         context.heldLimitWake = true;
         context.lastAssistantUuid = message.uuid;
@@ -355,7 +359,11 @@ export const makeClaudeMessages = Effect.fn("makeClaudeMessages")(function* (
     if (context.turnState) {
       // Limited retries may only carry an assistant error, without a new window
       // event. Later parent responses replace this evidence if the turn recovers.
-      context.turnState.latestAssistantRateLimited = message.error === "rate_limit";
+      context.turnState.latestAssistantRateLimited = rateLimitIsUsageLimit(
+        message.error,
+        context.usageLimitBlockedUntilMs,
+        DateTime.toEpochMillis(yield* DateTime.now),
+      );
       // The CLI can report authentication failure before ending the turn as a
       // generic API error, so retain that evidence for the result fallback.
       if (message.error === "authentication_failed") {

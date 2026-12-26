@@ -154,6 +154,19 @@ function isRequestTooLargeResult(result: SDKResultMessage): boolean {
 }
 
 /**
+ * Claude's rate-limit error is its plan's usage limit only while the reset Claude gave for a window
+ * it refused is still ahead (`rate_limit_event` with `status: "rejected"`). Any other 429 (an API
+ * key's per-minute throttle, Bedrock, a proxy) passes by itself and is said in Claude's own words.
+ */
+export function rateLimitIsUsageLimit(
+  error: string | undefined,
+  blockedUntilMs: number | undefined,
+  nowMs: number,
+): boolean {
+  return error === "rate_limit" && (blockedUntilMs ?? 0) > nowMs;
+}
+
+/**
  * Whether a result ends a Claude turn other than the sent one open here. The
  * CLI names every send a turn consumed, and marks a turn it started itself (a
  * background task's wake) with an origin. A result that says neither stays

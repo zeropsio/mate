@@ -36,7 +36,7 @@ import { ServerSettingsService } from "../../serverSettings.ts";
 import { makeAntigravityProvider } from "../Layers/AntigravityProvider.ts";
 import { standingAnswer } from "../providerStatusCache.ts";
 import { probeClaudeWorkspaceSnapshot } from "../Layers/ClaudeProvider.ts";
-import { summariseOutcome } from "../claude/ClaudeFailures.ts";
+import { rateLimitIsUsageLimit, summariseOutcome } from "../claude/ClaudeFailures.ts";
 import { compactBoundaryTokenUsageSnapshot } from "../claude/ClaudeTokenUsage.ts";
 import { makeClaudeResumeCursor } from "../claude/ClaudeResumeCursor.ts";
 import type { ClaudeAdapterKit, ClaudeSessionContext } from "../claude/ClaudeSessionState.ts";
@@ -1301,6 +1301,22 @@ it("PA-CLAUDESUMMARISE: A Summarise Claude Code could not do fails its turn in C
   });
   expect(summariseOutcome({ summarised: true, summaryRefusal }, ended)).toBe(ended);
   expect(summariseOutcome({}, ended)).toBe(ended);
+});
+
+// witness: apps/server/src/provider/claude/ClaudeFailures.ts | return error === "rate_limit" && (blockedUntilMs ?? 0) > nowMs; → return error === "rate_limit";
+it("PA-CLAUDETHROTTLE: Claude's rate-limit error is the plan's usage limit only while the reset Claude gave for a window it refused is still ahead; with none given, or one already past, it is a passing refusal; breaks: an API key's per-minute throttle ends the run as a used-up Claude plan and the Mate reads Paused with no reset, though sending again a minute later works", () => {
+  const now = Date.parse("2026-12-26T12:00:00Z");
+  expect({
+    refusedWindowAhead: rateLimitIsUsageLimit("rate_limit", now + 3_600_000, now),
+    noWindowRefused: rateLimitIsUsageLimit("rate_limit", undefined, now),
+    windowPast: rateLimitIsUsageLimit("rate_limit", now - 1, now),
+    otherError: rateLimitIsUsageLimit("server_error", now + 3_600_000, now),
+  }).toEqual({
+    refusedWindowAhead: true,
+    noWindowRefused: false,
+    windowPast: false,
+    otherError: false,
+  });
 });
 
 // witness: apps/server/src/provider/acp/AntigravityAcpSupport.ts | isCompactTurn(input) → isCompactTurn({ input: "" })
