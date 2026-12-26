@@ -40,6 +40,8 @@ import { Conversations } from "../Conversations.ts";
 import { openValueAsks, originMayAnswer, type OpenValueAsk } from "../domain/decide.asks.ts";
 import { isUsageWake } from "../domain/evolve.ts";
 import { usageWakeResumes } from "../domain/decide.queue.ts";
+import { isAutoCompaction } from "../domain/decide.runs.ts";
+import type { RunRecord } from "../domain/state.ts";
 import type { AwaitedAnswer } from "../domain/mateAsks.ts";
 import { ENGINE_MIGRATIONS_TABLE } from "../store/migrations.ts";
 import { taskTitleOf } from "./conversationRow.ts";
@@ -108,7 +110,7 @@ export interface ConversationView {
   /** The runs waiting their turn, the oldest first; never the engine's own compaction. */
   readonly queued: ReadonlyArray<ViewRun>;
   /**
-   * The latest run that ended, never the engine's own compaction: its end is no result anybody
+   * The run that ended last, never the engine's own compaction: its end is no result anybody
    * could see.
    */
   readonly lastEnded: ViewRun | null;
@@ -265,6 +267,10 @@ const runOf = (row: RunRow) =>
 const HOUSEKEEPING =
   "maintenance = 1 AND joins IS NOT NULL AND json_extract(trigger_json, '$.cause') = 'compaction' AND json_extract(trigger_json, '$.kind') = 'wake'";
 
+/** `HOUSEKEEPING`, of a run as the state holds it. */
+const isHousekeeping = (run: RunRecord | undefined): boolean =>
+  run !== undefined && run.maintenance && run.joins !== null && isAutoCompaction(run);
+
 /** The states of a run that works: admitted, not yet ended, not waiting on its person. */
 const WORKING_STATES = ["admitted", "sending", "running"] as const;
 /** The states of a conversation's active run: admitted and not yet ended. */
@@ -360,9 +366,11 @@ export const readConversationView = (conversationId: ConversationId) =>
         AND state != 'ended' AND NOT (${sql.literal(HOUSEKEEPING)})
       ORDER BY ordinal
     `;
+    // Runs brought in from before the engine stand in the rows alone: the newest of those is the last.
+    const endedLast = state.endedRuns.findLast((id) => !isHousekeeping(state.runs[id]));
     const [ended] = yield* sql<RunRow>`
       SELECT * FROM engine_run WHERE conversation_id = ${conversationId} AND state = 'ended'
-        AND NOT (${sql.literal(HOUSEKEEPING)})
+        AND ${endedLast === undefined ? sql`NOT (${sql.literal(HOUSEKEEPING)})` : sql`run_id = ${endedLast}`}
       ORDER BY ordinal DESC LIMIT 1
     `;
     const runs = yield* Effect.forEach(notEnded, runOf);

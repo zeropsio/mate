@@ -143,8 +143,11 @@ const continuable = (state: ConversationState, id: RunId): RunRecord => {
   if (run === undefined || run.state !== "ended" || end == null) {
     throw new Rejected("nothing-to-continue");
   }
+  // A resume queued later may have run first: what came after is what ended after it, or waits.
+  const ended = state.endedRuns.indexOf(run.id);
   const after = Object.values(state.runs).filter(
-    (other) => other.ordinal > run.ordinal && !other.maintenance,
+    (other) =>
+      !other.maintenance && (other.state !== "ended" || state.endedRuns.indexOf(other.id) > ended),
   );
   const continued =
     (end.kind === "cut-by-restart" && end.continuedBy !== null) ||

@@ -44,6 +44,7 @@ import {
 } from "../testing/fixtures.ts";
 import { limitedAnswer } from "../../zerops/admission/admissionVerdict.ts";
 import { conversationRowOf } from "./conversationRow.ts";
+import { headerOf } from "../wire/EngineWire.ts";
 import { readConversationView, readMateTurn } from "./conversationView.ts";
 
 const engine = Conversations.layer().pipe(
@@ -110,6 +111,51 @@ it.effect(
       expect(compacted.state.runs[r(2)]).toMatchObject({ state: "ended", maintenance: true });
       const view = yield* readConversationView(conversation);
       expect(view?.lastEnded).toMatchObject({ id: r(1), endedAt: T0 });
+    }).pipe(Effect.provide(engine)),
+);
+
+// witness: apps/server/src/engine/read/conversationView.ts | state.endedRuns.findLast((id) => → state.endedRuns.find((id) =>
+it.effect(
+  "RS-ENDEDLAST: A conversation's last ended run is the one that ended last, in its row and its header, though a usage limit's resume queued after it ended before it; breaks: a message that failed after the resume reads as done, and nobody is told",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* EngineStore;
+      const step = Effect.fnUntraced(function* (
+        from: Effect.Success<ReturnType<typeof drive>>["state"],
+        commands: ReadonlyArray<Command>,
+        minutes: number,
+      ) {
+        return (yield* drive(store, from, commands, T0 + minutes * 60_000)).state;
+      });
+      const limited = yield* step(
+        initialState(conversation),
+        [
+          send("Fix the belts"),
+          prepared(1),
+          opened(1),
+          sent(1),
+          signal({ kind: "usage-limit", resetsAt: T0 + 60 * 60_000 }),
+          send("Is the stage live?"),
+        ],
+        0,
+      );
+      const resumed = yield* step(
+        limited,
+        [
+          { _tag: "WakeFired", wakeId: wakeId(conversation, "usage-resume", r(1)) },
+          prepared(3),
+          sent(3),
+          ended(3),
+        ],
+        60,
+      );
+      const failed = yield* step(
+        resumed,
+        [prepared(2), sent(2), signal({ kind: "session-exited", reason: "exit 137" })],
+        61,
+      );
+      expect((yield* readConversationView(conversation))?.lastEnded?.id).toBe(r(2));
+      expect(headerOf(failed)).toMatchObject({ latestRunId: r(2), runStatus: "error" });
     }).pipe(Effect.provide(engine)),
 );
 

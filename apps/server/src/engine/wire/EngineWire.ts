@@ -73,7 +73,7 @@ import { ProviderService } from "../../provider/Services/ProviderService.ts";
 import { Conversations } from "../Conversations.ts";
 import type { Command } from "../domain/command.ts";
 import { agentOwes } from "../domain/decide.sessions.ts";
-import { type ConversationState, noticeOf } from "../domain/state.ts";
+import { type ConversationState, lastEndedRun, noticeOf } from "../domain/state.ts";
 import { LiveBus, type LiveFrame } from "../LiveBus.ts";
 import { conversationRowOf } from "../read/conversationRow.ts";
 import { runStatusOf } from "../read/runState.ts";
@@ -323,12 +323,7 @@ const headerJson = Schema.encodeSync(Schema.fromJsonString(ConversationHeader));
 
 export const headerOf = (state: ConversationState): ConversationHeader => {
   const activeRun = state.activeRunId === null ? null : (state.runs[state.activeRunId] ?? null);
-  const lastEnded = Object.values(state.runs)
-    .filter((run) => run.state === "ended")
-    .reduce<typeof activeRun>(
-      (latest, run) => (latest === null || run.ordinal > latest.ordinal ? run : latest),
-      null,
-    );
+  const lastEnded = lastEndedRun(state);
   const by = lastEnded?.principal;
   const notice = by?.kind === "mate" ? noticeOf(state, by.messageId)?.item : undefined;
   return {

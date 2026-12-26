@@ -345,3 +345,27 @@ it("ED-REQUEUE-ABOUT: A message aimed at a Draft that the agent moves behind its
   expect(about(moved, 1)).toEqual([7]);
   expect(about(moved, 2)).toEqual([9]);
 });
+
+// witness: apps/server/src/engine/domain/decide.send.ts | state.endedRuns.indexOf(other.id) > ended → other.ordinal > run.ordinal
+it("ED-CONTINUES-LAST: Try again goes on with the run that broke off last, though a usage resume queued after it ran and ended before it; breaks: the message that failed after the resume is refused its Try again", () => {
+  const broke = [
+    send("fix the belts"),
+    prepared(1),
+    opened(1),
+    sent(1),
+    signal({ kind: "usage-limit", resetsAt: T0 + 60 * MINUTE }),
+    send("is the stage live?"),
+    fired("usage-resume", r(1), T0 + 60 * MINUTE),
+    prepared(3),
+    sent(3),
+    atWork(3),
+    ended(3),
+    prepared(2),
+    sent(2),
+    atWork(2),
+    signal({ kind: "session-exited", reason: "exit 137" }),
+  ];
+  expect(play(broke).state.endedRuns).toEqual([r(1), r(3), r(2)]);
+  const { state } = play([...broke, send("Try again.", { continues: r(2) })]);
+  expect(state.runs[r(4)]).toMatchObject({ joins: r(2) });
+});

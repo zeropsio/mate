@@ -605,8 +605,8 @@ it("RS15: A run a restart cut says what the platform said and that it carries on
   );
 });
 
-// witness: apps/server/src/engine/read/conversationRow.ts | (latest, run) => (latest === null || run.ordinal > latest.ordinal ? run : latest), → (latest, run) => (latest === null || run.ordinal < latest.ordinal ? run : latest),
-it("RS16: The row names the run on and, as its latest run, the one with the highest ordinal and how it ended", () => {
+// witness: apps/server/src/engine/read/conversationRow.ts |   [view.activeRun, ...view.queued] →   [view.activeRun, ...view.queued, view.lastEnded]
+it("RS16: The row names the run on and, as its latest run, the newest one on or waiting, else the one that ended last and how; breaks: a message at work after a usage limit's resume reads as the resume that finished before it", () => {
   const row = conversationRowOf(
     view({ activeRun: run(3), lastEnded: ended(2, { kind: "completed" }) }),
     revision,
@@ -617,6 +617,13 @@ it("RS16: The row names the run on and, as its latest run, the one with the high
     end: null,
     endedAt: null,
     turnState: "running",
+  });
+  const resumedFirst = view({ activeRun: run(2), lastEnded: ended(3, { kind: "completed" }) });
+  expect(conversationRowOf(resumedFirst, revision).latestRun?.id).toBe(runId(c, 2));
+  const rests = view({ lastEnded: ended(2, { kind: "completed" }) });
+  expect(conversationRowOf(rests, revision).latestRun).toMatchObject({
+    id: runId(c, 2),
+    end: { kind: "completed" },
   });
 });
 

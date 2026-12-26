@@ -263,12 +263,12 @@ export const rowStateOf = (view: ConversationView): ConversationRowState => {
 };
 
 const latestOf = (view: ConversationView): ViewRun | null =>
-  [view.activeRun, ...view.queued, view.lastEnded]
+  [view.activeRun, ...view.queued]
     .filter((run): run is ViewRun => run !== null)
     .reduce<ViewRun | null>(
       (latest, run) => (latest === null || run.ordinal > latest.ordinal ? run : latest),
       null,
-    );
+    ) ?? view.lastEnded;
 
 /**
  * The agent's words that answer the latest ask, the person's or another Mate's: none where they
