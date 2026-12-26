@@ -12,6 +12,7 @@ import { processRunning } from "../../zerops/platformStatus.ts";
 import { serviceStatusIn, type BareServiceWord } from "../../zerops/platformStatus.ts";
 import { isZcpService, mateContainerOf } from "../../zerops/containerAddress.ts";
 import { isManagedDataService, isRuntimeService } from "../../zerops/topology.ts";
+import { placementsScope } from "../families/hqNavigation.ts";
 import { historyScope } from "../families/process.ts";
 import { projectVariablesScope, type VariableRow } from "../families/projectVariables.ts";
 import { serviceVariablesScope, type ServiceVariableValue } from "../families/serviceVariables.ts";
@@ -318,6 +319,24 @@ export const vault: Projection<VaultKey, VaultView> = {
     // verdict waits on one until it has.
     const historyRead = read.coverage(historyScope(orgId, projectId)) !== "unknown";
 
+    const placement = read.fact("placement", projectId);
+    // HQ names a service's variable by its hostname, a Shared one by its key alone.
+    const nameAtHq = (scope: VaultScopeRef, key: string) => {
+      if (scope.kind === "shared") return key.toLowerCase();
+      const holder = services.find(({ ref }) => ref.serviceId === scope.serviceId);
+      return `${holder?.ref.hostname ?? ""}:${key}`.toLowerCase();
+    };
+    const leftEmptyOf = (scope: VaultScopeRef, key: string): Pick<VaultValue, "leftEmpty"> => {
+      if (placement.kind !== "known") {
+        // A project HQ does not place has nobody's word; one not read yet may have it.
+        return read.coverage(placementsScope(orgId)) === "complete" ? {} : { leftEmpty: "unread" };
+      }
+      const name = nameAtHq(scope, key);
+      return placement.value.leftEmpty?.some((each) => each.toLowerCase() === name) === true
+        ? { leftEmpty: true }
+        : {};
+    };
+
     const valueOf = (
       scope: VaultScopeRef,
       id: string,
@@ -331,6 +350,7 @@ export const vault: Projection<VaultKey, VaultView> = {
       createdAt: row.created,
       changedAt: row.lastUpdate,
       madeByZerops,
+      ...(!row.sensitive && (row.value ?? "") === "" ? leftEmptyOf(scope, row.key) : {}),
       readers: (readers.get(valueIdOf(scope, row.key)) ?? []).map((reader) => ({
         ...reader,
         state: historyRead

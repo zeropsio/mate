@@ -374,6 +374,12 @@ const givenThere = (
 const foundThere = (record: VaultAskSource["record"], vault: VaultAskState): boolean =>
   record.answer?.there === true && !(vault.kind === "filled" && vault.since);
 
+/** Whether the vault holds what was saved hidden, as the vault says it and not as it was asked for. */
+const hiddenWords = (vault: VaultAskState): string =>
+  (vault.kind === "open" || vault.kind === "filled") && vault.held?.sensitive === true
+    ? " · hidden"
+    : "";
+
 /** The person left it empty for good, which settles the ask: not a "Not now". */
 const leftEmptyState = (
   { ask, mateName }: VaultAskSource,
@@ -511,8 +517,7 @@ export function vaultAskView(source: VaultAskSource): VaultAskView {
   const none = { kind: "none" } as const;
   const by =
     record.answer?.by.kind === "person" ? (source.nameOf(record.answer.by.subject) ?? null) : null;
-  const held = vault.kind === "open" || vault.kind === "filled" ? vault.held : null;
-  const hidden = held?.sensitive === true ? " · hidden" : "";
+  const hidden = hiddenWords(vault);
   const restart = (ask.restart ?? []).map((service) => service.hostname);
   const restarting = restart.length === 0 ? null : listWords(restart);
 
@@ -624,7 +629,7 @@ function environmentAskView(
     const found = foundThere(record, vault);
     // Its chip already names the environment and whom the value reaches.
     const fact = [
-      found ? "Already set · hidden" : "Saved · hidden",
+      `${found ? "Already set" : "Saved"}${hiddenWords(vault)}`,
       unrestarted === undefined ? null : `${unrestarted} didn't restart`,
     ];
     const at = record.answer === null ? null : source.clock(record.answer.at);

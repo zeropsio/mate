@@ -1334,6 +1334,11 @@ export const HqNavigationProject = Schema.Struct({
   mate: Schema.NullOr(HqNavigationMate),
   /** What HQ offers this reader on the project (`set_up_mate`); absent for none. */
   offers: Schema.optionalKey(Schema.Array(Schema.String)),
+  /**
+   * The variables a person said stay empty in the project, by name, never a value:
+   * `<hostname>:<key>`, or the key alone in Shared, in any case; absent for none.
+   */
+  leftEmpty: Schema.optionalKey(Schema.Array(Schema.String)),
   person: HqPersonFacts,
 });
 export type HqNavigationProject = typeof HqNavigationProject.Type;

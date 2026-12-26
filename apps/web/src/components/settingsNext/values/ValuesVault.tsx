@@ -107,6 +107,8 @@ function ValuesReadOnly({ values }: { readonly values: Extract<ValuesPanel, { ki
   );
 }
 
+const EMPTY_WORDS = { unset: "Not set", leftEmpty: "Left empty", empty: "Empty" } as const;
+
 function ValueSummary({
   mateName,
   scope,
@@ -116,6 +118,7 @@ function ValueSummary({
   readonly scope: VaultScope;
   readonly value: VaultValue;
 }) {
+  const show = showOf(value);
   return (
     <span className="flex min-w-0 items-center gap-2">
       {(value.readers.length > 0 || scope.kind === "mate") && (
@@ -125,9 +128,9 @@ function ValueSummary({
           {usedByWords(value, scope, mateName)}
         </Text>
       )}
-      {showOf(value).kind === "unset" ? (
+      {show.kind === "unset" || show.kind === "leftEmpty" || show.kind === "empty" ? (
         <Text className="shrink-0" variant="meta">
-          Not set
+          {EMPTY_WORDS[show.kind]}
         </Text>
       ) : (
         <Text aria-label="Masked" className="shrink-0" variant="meta">

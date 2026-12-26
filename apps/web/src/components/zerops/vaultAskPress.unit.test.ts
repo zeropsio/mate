@@ -189,6 +189,26 @@ it("MN-FOUND-THERE: A card the Mate's server closed because the value is there s
   ]);
 });
 
+// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | && vault.held?.sensitive === true → && vault.held !== undefined
+it("MN-SAVED-READABLE: A value saved readable in stage or production reads as saved, and only one the vault keeps hidden reads as hidden; breaks: the card says a value anyone with access reads is hidden", () => {
+  const words = (sensitive: boolean) => {
+    const { state } = vaultAskView({
+      ...source(PRODUCTION, null, false),
+      vault: { ...written, held: { ...written.held, sensitive } } as VaultAskState,
+      record: {
+        state: "saved",
+        answer: { by: { kind: "person", subject: "ada" }, at: 1 },
+      },
+      nameOf: () => "Ada",
+    });
+    return state.kind === "done" ? state.words : state.kind;
+  };
+  expect([words(false), words(true)]).toEqual([
+    "Saved · Ada, 12:00",
+    "Saved · hidden · Ada, 12:00",
+  ]);
+});
+
 // witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | if (value === "" && held !== null) return null; →
 it("MN-LEFT-EMPTY-WRITE: Leaving a value empty from its card adds the key where the vault has none and writes nothing over a row that is there; breaks: a card that has not heard yet of the secret a colleague just saved erases it", () => {
   const row = { ...written.held, sensitive: false, value: "" };

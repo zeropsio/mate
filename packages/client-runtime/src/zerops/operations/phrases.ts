@@ -606,6 +606,7 @@ export function envChangeWords(
   if (change.action === "request" && change.request !== undefined && tense === "done") {
     const { key, environment, unasked, alreadyAsked } = change.request;
     if (unasked === "alreadySet") return `${key} is in ${environment?.name ?? "the vault"} already`;
+    if (unasked === "leftEmpty") return `${key} stays empty in ${environment?.name ?? "the vault"}`;
     if (unasked === "declined") return `Didn't ask for ${key} again: it was declined`;
     if (alreadyAsked !== undefined) return `${key} is asked for already`;
   }

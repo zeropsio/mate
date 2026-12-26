@@ -103,6 +103,11 @@ export interface VaultValue {
   readonly changedAt: string | null;
   /** Made by Zerops (a managed service's credentials): read only, used as `${host_key}`. */
   readonly madeByZerops: boolean;
+  /**
+   * It stands empty and HQ keeps a person's word that it stays so, the word a release reads
+   * too: nobody is asked for it. `unread`: it stands empty and HQ's word is not read yet.
+   */
+  readonly leftEmpty?: true | "unread";
   /** The services that read it at run, and whether each runs it. */
   readonly readers: ReadonlyArray<VaultReader>;
 }

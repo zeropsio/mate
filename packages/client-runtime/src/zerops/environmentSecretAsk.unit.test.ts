@@ -38,7 +38,7 @@ function callRead(
   return entry.operation;
 }
 
-// witness: packages/client-runtime/src/zerops/operations/phrases.ts | environment?.name ?? "the vault" → "the vault"
+// witness: packages/client-runtime/src/zerops/operations/phrases.ts | is in ${environment?.name ?? "the vault"} already → is in ${"the vault"} already
 it("ZV-ENV-ALREADY: a secret asked for in production that is there reads as there, and names where; breaks: the conversation says a person was asked for a value nobody waits for", () => {
   const input = { environment: "production", scope: "project", key: "MAIL_KEY", secret: true };
   const environment = { kind: "production", projectId: "p-prod", name: "Shop production" };
@@ -49,6 +49,25 @@ it("ZV-ENV-ALREADY: a secret asked for in production that is there reads as ther
       }),
     ),
   ).toBe("MAIL_KEY is in Shop production already");
+});
+
+// witness: packages/client-runtime/src/zerops/model/builders/simple.ts | document?.leftEmpty === true ? "leftEmpty" : "alreadySet" → "alreadySet"
+it("ZV-ENV-LEFT-EMPTY: a value asked for again that a person left empty reads as staying empty, and names where; breaks: the conversation says a value is there that nobody gave", () => {
+  expect(
+    operationLineWords(
+      callRead(
+        "zerops_propose_env",
+        { environment: "production", scope: "project", key: "MAIL_KEY", secret: true },
+        {
+          alreadySet: {
+            key: "MAIL_KEY",
+            environment: { kind: "production", projectId: "p-prod", name: "Shop production" },
+          },
+          leftEmpty: true,
+        },
+      ),
+    ),
+  ).toBe("MAIL_KEY stays empty in Shop production");
 });
 
 // witness: packages/client-runtime/src/zerops/model/builders/simple.ts | SENSITIVE_NAME.test(name) && !SETTING_NAME.test(name) → SENSITIVE_NAME.test(name)

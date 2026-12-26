@@ -276,6 +276,10 @@ export type VaultShow =
   /** Readable, but its name says secret: dots until the row opens. */
   | { readonly kind: "masked"; readonly value: string }
   | { readonly kind: "unset" }
+  /** Empty because a person said it stays so: nobody is asked for it. */
+  | { readonly kind: "leftEmpty" }
+  /** Empty, and whether a person left it so is not read yet: it neither asks nor says why. */
+  | { readonly kind: "empty" }
   | {
       readonly kind: "text";
       /** The value, each `${name}` in it a part of its own. */
@@ -285,7 +289,10 @@ export type VaultShow =
 export function showOf(value: VaultValue): VaultShow {
   if (value.sensitive) return { kind: "secret" };
   const text = value.value ?? "";
-  if (text === "") return { kind: "unset" };
+  if (text === "") {
+    if (value.leftEmpty === "unread") return { kind: "empty" };
+    return { kind: value.leftEmpty === true ? "leftEmpty" : "unset" };
+  }
   if (looksSecret(value.key)) return { kind: "masked", value: text };
   const parts: Array<{ readonly ref: boolean; readonly text: string }> = [];
   let at = 0;
@@ -470,7 +477,7 @@ export function vaultSections(
 // ── what needs the person ───────────────────────────────────────────────────
 
 interface VaultNeeds {
-  /** Values that are empty: an app reads nothing there. */
+  /** Values that are empty and nobody left so: an app reads nothing there. */
   readonly unset: ReadonlyArray<VaultEntry>;
   /** Values whose name says secret, written readable: anyone with access reads them. */
   readonly readable: ReadonlyArray<VaultEntry>;

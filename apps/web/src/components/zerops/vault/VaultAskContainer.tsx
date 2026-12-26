@@ -363,8 +363,8 @@ export function VaultAskHome({
     },
     [mateName, view, write],
   );
-  /** Writes into stage or production, which HQ hears of: why it was refused, or why HQ was not told. */
-  const writeElsewhere = useCallback(
+  /** Writes the value and tells HQ of it: why it was refused, or why HQ was not told. */
+  const writeAndTellHq = useCallback(
     async (
       scope: Parameters<typeof write>[0],
       vaultWrite: Parameters<typeof write>[1] | null,
@@ -394,29 +394,23 @@ export function VaultAskHome({
       press("save", async () => {
         if (viaHq) return restartAtHq(into[0], () => writeIt(...into));
         if (elsewhere === undefined) return (await writeIt(...into))?.words ?? savedAndTold();
-        const { refused, untold } = await writeElsewhere(...into, false);
+        const { refused, untold } = await writeAndTellHq(...into, false);
         return refused ?? (await savedAndTold()) ?? untold;
       }),
-    [elsewhere, press, restartAtHq, savedAndTold, viaHq, writeElsewhere, writeIt],
+    [elsewhere, press, restartAtHq, savedAndTold, viaHq, writeAndTellHq, writeIt],
   );
   // Nothing restarts for it: what runs reads the empty value from its next restart or deploy.
   const onLeaveEmpty = useCallback(
     (scope: Parameters<typeof write>[0], vaultWrite: Parameters<typeof write>[1] | null) =>
       void press("leaveEmpty", async () => {
-        const { refused, untold } =
-          elsewhere !== undefined
-            ? await writeElsewhere(scope, vaultWrite, true)
-            : {
-                refused:
-                  vaultWrite === null ? null : ((await writeIt(scope, vaultWrite))?.words ?? null),
-                untold: null,
-              };
+        // HQ keeps the word in the Mate's own project too: its vault asks for the value no more.
+        const { refused, untold } = await writeAndTellHq(scope, vaultWrite, true);
         if (refused !== null || untold !== null) return refused ?? untold;
         stepTo("tell");
         const missed = await answer("leftEmpty");
         return missed === null ? null : `It's left empty, but ${mateName} wasn't told: ${missed}`;
       }),
-    [answer, elsewhere, mateName, press, stepTo, writeElsewhere, writeIt],
+    [answer, mateName, press, stepTo, writeAndTellHq],
   );
   const onUseGiven = useCallback(() => {
     const scope = askScopeRef(view, ask);

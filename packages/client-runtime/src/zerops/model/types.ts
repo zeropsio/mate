@@ -295,8 +295,11 @@ export interface ZeropsVaultRequest {
   readonly reason?: string;
   /** What it is, in people's words ("Stripe secret key"). */
   readonly label?: string;
-  /** Why nobody was asked: the key is in that vault already, or the person declined it before. */
-  readonly unasked?: "alreadySet" | "declined";
+  /**
+   * Why nobody was asked: the key is in that vault already, a person said it stays empty there, or
+   * the person declined it before.
+   */
+  readonly unasked?: "alreadySet" | "leftEmpty" | "declined";
   /** When zcp first asked for it, where that ask was still open: this call asked nothing new. */
   readonly alreadyAsked?: string;
   /**

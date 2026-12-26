@@ -274,7 +274,8 @@ function readVaultRequest(
 function unaskedOf(
   document: Record<string, unknown> | undefined,
 ): Pick<ZeropsVaultRequest, "unasked" | "alreadyAsked"> {
-  if (readObject(document?.alreadySet) !== undefined) return { unasked: "alreadySet" };
+  if (readObject(document?.alreadySet) !== undefined)
+    return { unasked: document?.leftEmpty === true ? "leftEmpty" : "alreadySet" };
   if (readString(document?.declined) !== undefined) return { unasked: "declined" };
   const alreadyAsked = readString(document?.alreadyAsked);
   return alreadyAsked === undefined ? {} : { alreadyAsked };

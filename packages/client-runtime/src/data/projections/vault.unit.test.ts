@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 
 import { membershipInputs } from "../__fixtures__/membership.ts";
 import { liveZerops, ORG, processValue } from "../__fixtures__/account.ts";
+import { placementsScope } from "../families/hqNavigation.ts";
 import { historyScope } from "../families/process.ts";
 import { projectVariablesFamily, projectVariablesScope } from "../families/projectVariables.ts";
 import { projectsServicesScope } from "../families/service.ts";
@@ -226,6 +227,60 @@ it("PJ-VAULTUNREAD: A project whose shared values are not read leaves the vault 
   const view = viewOf(base, committed(SHARED_SCOPE, []), servicesAnswer);
   expect(view.status).toBe("unread");
   expect(view.complete).toBe(false);
+});
+
+// witness: packages/client-runtime/src/data/projections/vault.ts | `${holder?.ref.hostname ?? ""}:${key}` → key
+it("PJ-VAULTLEFT: An empty value HQ keeps as left empty says so, a service's under its own name and in any case, where one nobody left empty, another service's and one given since do not; breaks: the vault asks for a value a person said stays empty, or no longer asks for one that is missing", () => {
+  const placed: Row = {
+    family: "placement",
+    id: PROJECT,
+    revision: { kind: "hq", version: 1 },
+    value: {
+      projectId: PROJECT,
+      appId: "shop",
+      name: "Shop production",
+      kind: "production",
+      mate: null,
+      person: {},
+      leftEmpty: ["blank_shared", "GIVEN_SINCE", "appdev:BLANK_OWN"],
+    },
+  } as unknown as Row;
+  const view = viewOf(
+    base,
+    committed(placementsScope(ORG), [placed]),
+    answered(SHARED_SCOPE, "projectVariables", [
+      {
+        id: PROJECT,
+        items: [env("BLANK_SHARED", ""), env("GIVEN_SINCE", "1"), env("FORGOTTEN", "")],
+      },
+    ]),
+    answered(SERVICES_SCOPE, "serviceVariable", [
+      ...SERVICE_ROWS,
+      userData("s-app", "BLANK_OWN", ""),
+      userData("s-stage", "BLANK_OWN", ""),
+      userData("s-stage", "BLANK_SHARED", ""),
+    ]),
+  );
+  expect(
+    view.scopes.flatMap(({ id, values }) =>
+      values.filter((value) => value.leftEmpty).map(({ key }) => [id, key]),
+    ),
+  ).toEqual([
+    ["shared", "BLANK_SHARED"],
+    ["s-app", "BLANK_OWN"],
+  ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/vault.ts | === "complete" ? {} : { leftEmpty: "unread" } → === "complete" ? {} : {}
+it("PJ-VAULTLEFTUNREAD: An empty value whose project HQ has not answered for says its word is unread, and one HQ does not place has no word; breaks: the vault asks for a value a person left empty until HQ answers", () => {
+  const blank = answered(SHARED_SCOPE, "projectVariables", [
+    { id: PROJECT, items: [env("BLANK_SHARED", "")] },
+  ]);
+  const word = (view: VaultView) => valueOf(view, "shared", "BLANK_SHARED").leftEmpty;
+  expect(word(viewOf(base, blank, servicesAnswer))).toBe("unread");
+  expect(
+    word(viewOf(base, committed(placementsScope(ORG), []), blank, servicesAnswer)),
+  ).toBeUndefined();
 });
 
 // witness: packages/client-runtime/src/data/projections/services.ts | read.covering(projectsServicesPrefix(orgId), projectId) !== null → false

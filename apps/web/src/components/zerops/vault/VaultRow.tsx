@@ -324,6 +324,10 @@ function VaultShown({ show }: { readonly show: VaultShow }) {
   switch (show.kind) {
     case "unset":
       return <span className="text-muted-foreground/70">Not set</span>;
+    case "leftEmpty":
+      return <span className="text-muted-foreground/70">Left empty</span>;
+    case "empty":
+      return <span className="text-muted-foreground/70">Empty</span>;
     case "secret":
     case "masked":
       return <VaultDots />;
