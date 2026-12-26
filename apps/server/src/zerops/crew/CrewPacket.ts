@@ -14,11 +14,11 @@
  * 2. ground truth read over ssh: tip, status, the last check, resets since
  *    the last packet (900), and the diffstat against the dispatch commit;
  * 3. the task's handoff (2,000);
- * 4. the memory index, with `stale?` marks;
+ * 4. the memory index, latest changed first, with `stale?` marks;
  * 5. unfiled lessons (1,000).
  *
  * Parts 1, 3, 5 and the fixed lines of 2 are cut at their share. Over 8,000,
- * the index is trimmed first, then the diffstat, each by whole lines.
+ * the index is trimmed first, its oldest entries going, then the diffstat, each by whole lines.
  *
  * **The delta** is at most 1,000 characters. The CLI saves injected text in
  * the transcript and runs `SessionStart` on every resume, so a full packet on
@@ -73,8 +73,13 @@ export interface PacketInput {
   readonly task: PacketTask | undefined;
   readonly ground: PacketGround;
   readonly handoff: string | undefined;
+  /** The latest changed first. */
   readonly index: ReadonlyArray<PacketMemoryEntry>;
+  /** How many index entries the crewmate keeps, shown here or not. */
+  readonly indexSize: number;
+  /** The latest first. */
   readonly unfiled: ReadonlyArray<{ readonly id: string; readonly text: string }>;
+  readonly unfiledSize: number;
 }
 
 const clip = (text: string, max: number): string =>
@@ -124,7 +129,11 @@ const diffstatPart = (ground: PacketGround, shown: number): string | undefined =
   );
 };
 
-const indexPart = (index: ReadonlyArray<PacketMemoryEntry>, shown: number): string | undefined => {
+const indexPart = (
+  index: ReadonlyArray<PacketMemoryEntry>,
+  size: number,
+  shown: number,
+): string | undefined => {
   if (index.length === 0) return undefined;
   return lines(
     "## Memory",
@@ -133,7 +142,7 @@ const indexPart = (index: ReadonlyArray<PacketMemoryEntry>, shown: number): stri
       .map(
         (entry) => `- ${entry.id} [${entry.kind}${entry.stale ? ", stale?" : ""}] ${entry.text}`,
       ),
-    shown < index.length ? `… ${index.length - shown} more entries: crew_memory view` : undefined,
+    shown < size ? `… ${size - shown} older entries: crew_memory list` : undefined,
   );
 };
 
@@ -157,6 +166,9 @@ export const crewStatePacket = (input: PacketInput): string => {
             input.unfiled.map((lesson) => `- ${lesson.id} ${lesson.text}`).join("\n"),
             UNFILED_SHARE,
           ),
+          input.unfiled.length < input.unfiledSize
+            ? `… ${input.unfiledSize - input.unfiled.length} older: crew_memory list`
+            : undefined,
         );
   const render = (indexShown: number, diffShown: number): string =>
     [
@@ -164,7 +176,7 @@ export const crewStatePacket = (input: PacketInput): string => {
       task,
       lines("## Your copy now", facts, diffstatPart(input.ground, diffShown)),
       handoff,
-      indexPart(input.index, indexShown),
+      indexPart(input.index, input.indexSize, indexShown),
       unfiled,
     ]
       .filter((part): part is string => part !== undefined)

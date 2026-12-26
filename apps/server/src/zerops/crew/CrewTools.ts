@@ -399,7 +399,7 @@ const memoryInput = (handoff: boolean) =>
   Schema.Struct({
     op: Schema.Literals(["list", "add", "update", "remove"]).annotate({
       description:
-        '"list": your entries. "add": a new entry (kind, topic, text). "update": replace an entry\'s text (id, text). "remove": drop an entry (id).',
+        '"list": your latest entries; with a topic, all on it. "add": a new entry (kind, topic, text). "update": replace an entry\'s text (id, text). "remove": drop an entry (id).',
     }),
     kind: Schema.optionalKey(
       Schema.Literals(MEMORY_KINDS.filter((kind) => handoff || kind !== "handoff")).annotate({

@@ -1,16 +1,20 @@
 import type { CrewMemberKind } from "@t3tools/contracts";
 import { projectDesignsIn } from "@t3tools/shared/design/format";
-import { expect, it } from "vite-plus/test";
+import { expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
 
 import { crewLane } from "./CrewDefinition.ts";
 import {
   applyMemoryOp,
   copyOf,
   crewPacketInput,
+  makeOver,
   recordLessons,
   type CrewMemoryEntry,
 } from "./CrewMemory.ts";
 import type { CrewPromptMember } from "./crewPrompt.ts";
+import type { CrewThreadMember } from "./crewSeams.ts";
+import { CrewShell } from "./CrewShell.ts";
 import {
   crewResumeDelta,
   crewStatePacket,
@@ -60,7 +64,9 @@ const base: PacketInput = {
     { id: "d1", kind: "decision", text: "Cursors are opaque base64 strings.", stale: false },
     { id: "f1", kind: "fact", text: "items.ts owns the query.", stale: true },
   ],
+  indexSize: 2,
   unfiled: [{ id: "u1", text: "The test db resets per file." }],
+  unfiledSize: 1,
 };
 
 // witness: apps/server/src/zerops/crew/CrewPacket.ts | while (packet.length > CREW_PACKET_MAX && indexShown > 0) → while (packet.length > CREW_PACKET_MAX && indexShown > 1)
@@ -150,44 +156,43 @@ it("CM61: A writer's packet reads its own copy on its host, and a writer whose c
 const note = entry({ id: "m3", kind: "note", topic: "api", text: "The API notes." });
 const refused = { change: { kind: "none" }, answer: { isError: true } };
 
-// witness: apps/server/src/zerops/crew/CrewMemory.ts | kept.length < INDEX_ENTRIES_MAX && chars <= INDEX_CHARS_MAX → kept.length <= INDEX_ENTRIES_MAX && chars <= INDEX_CHARS_MAX
-it("CM37: A crewmate's memory index holds at most 30 entries or 2,500 characters: an add or an update past either is refused and changes nothing, and notes do not count against it", () => {
-  const decisions = (count: number, text = "d"): ReadonlyArray<CrewMemoryEntry> =>
-    Array.from({ length: count }, (_, index) => entry({ id: `m${index + 1}`, text }));
-  expect(
-    applyMemoryOp(
-      decisions(30),
-      { op: "add", kind: "open", topic: "x", text: "Is the board sorted?" },
-      CTX,
-    ),
-  ).toMatchObject(refused);
-  expect(
-    applyMemoryOp(
-      decisions(13, "x".repeat(190)),
-      { op: "add", kind: "decision", topic: "x", text: "y".repeat(31) },
-      CTX,
-    ),
-  ).toMatchObject(refused);
-  expect(
-    applyMemoryOp(
-      [...decisions(30), { ...note, id: "m31" }],
-      { op: "add", kind: "note", topic: "deploy", text: "z".repeat(4_000) },
-      CTX,
-    ),
-  ).toMatchObject({ change: { kind: "put" }, answer: { isError: false } });
-  expect(
-    applyMemoryOp(
-      decisions(13, "x".repeat(192)),
-      { op: "update", id: "m1", text: "y".repeat(200) },
-      CTX,
-    ),
-  ).toMatchObject(refused);
+/** Forty decisions of 200 characters, one a minute, the last the newest. */
+const forty = Array.from({ length: 40 }, (_, index) =>
+  entry({
+    id: `m${index + 1}`,
+    topic: `t${index + 1}`,
+    text: `${index + 1}:`.padEnd(200, "x"),
+    updatedAt: `2026-09-20T10:${String(index).padStart(2, "0")}:00.000Z`,
+  }),
+);
+
+// witness: apps/server/src/zerops/crew/CrewMemory.ts | past === -1 ? newestFirst : → past !== -1 ? newestFirst :
+it("CM37: A crewmate's memory takes every entry however many it holds, a list shows the latest changed within 2,500 characters and names the topics of the rest, and a topic reads its entries; breaks: a crewmate told its memory is full writes over what it knew, or never learns of what a list left out", () => {
+  const listed = (topic?: string) =>
+    applyMemoryOp(forty, { op: "list", ...(topic === undefined ? {} : { topic }) }, CTX).answer
+      .text;
+  const updated = applyMemoryOp(forty, { op: "update", id: "m1", text: "Newly true." }, CTX);
+  if (updated.change.kind !== "put") throw new Error("the update was refused");
+  const { entry: first } = updated.change;
+  expect([
+    applyMemoryOp(forty, { op: "add", kind: "open", topic: "x", text: "Sorted?" }, CTX).change.kind,
+    listed().match(/^- m\d+/gm),
+    /28 older entries.*: t1, t2, .*t28$/m.test(listed()),
+    listed("t1").includes(forty[0]!.text),
+    applyMemoryOp([first, ...forty.slice(1)], { op: "list" }, CTX).answer.text.includes(first.text),
+  ]).toEqual([
+    "put",
+    Array.from({ length: 12 }, (_, index) => `- m${40 - index}`),
+    true,
+    true,
+    true,
+  ]);
 });
 
-// witness: apps/server/src/zerops/crew/CrewMemory.ts | notes.length >= NOTES_MAX → notes.length > NOTES_MAX
-it("CM38: A memory entry past its kind's length is refused and changes nothing, and a crewmate keeps at most ten notes, one per topic", () => {
+// witness: apps/server/src/zerops/crew/CrewMemory.ts | text.length <= TEXT_MAX[kind] → text.length <= TEXT_MAX[kind] + 1
+it("CM38: A memory entry past its kind's length is refused and changes nothing, and a topic has one note", () => {
   expect(
-    applyMemoryOp([], { op: "add", kind: "lesson", topic: "x", text: "x".repeat(201) }, CTX),
+    applyMemoryOp([], { op: "add", kind: "lesson", topic: "x", text: "x".repeat(2_001) }, CTX),
   ).toMatchObject(refused);
   expect(
     applyMemoryOp([], { op: "add", kind: "note", topic: "api", text: "x".repeat(4_001) }, CTX),
@@ -196,16 +201,10 @@ it("CM38: A memory entry past its kind's length is refused and changes nothing, 
     applyMemoryOp([], { op: "add", kind: "handoff", topic: "t", text: "x".repeat(2_001) }, CTX),
   ).toMatchObject(refused);
   expect(
-    applyMemoryOp([entry({ id: "m2" })], { op: "update", id: "m2", text: "x".repeat(201) }, CTX),
+    applyMemoryOp([entry({ id: "m2" })], { op: "update", id: "m2", text: "x".repeat(2_001) }, CTX),
   ).toMatchObject(refused);
   expect(
     applyMemoryOp([note], { op: "add", kind: "note", topic: "api", text: "More." }, CTX),
-  ).toMatchObject(refused);
-  const notes = Array.from({ length: 10 }, (_, index) =>
-    entry({ id: `m${index + 1}`, kind: "note", topic: `t${index}` }),
-  );
-  expect(
-    applyMemoryOp(notes, { op: "add", kind: "note", topic: "new", text: "More." }, CTX),
   ).toMatchObject(refused);
 });
 
@@ -260,21 +259,24 @@ it("CM40: A fact keeps its paths and the tree's head it was written at, and an u
   });
 });
 
-// witness: apps/server/src/zerops/crew/CrewMemory.ts | queue.length - UNFILED_MAX → queue.length - UNFILED_MAX + 1
-it("CM41: A report's lessons queue as unfiled entries, at most five, the oldest dropped", () => {
-  const unfiled = (id: string) =>
-    entry({ id, kind: "unfiled", topic: null, text: `lesson ${id}`, fromAssignment: "a-3" });
-  expect(
-    recordLessons(
-      [unfiled("m2"), unfiled("m10"), unfiled("m4"), unfiled("m6"), entry({ id: "m11" })],
-      ["Vite needs --host.", " ", "x".repeat(250)],
-      CTX,
-    ),
-  ).toMatchObject([
-    { kind: "put", entry: { id: "m12", kind: "unfiled", text: "Vite needs --host." } },
-    { kind: "put", entry: { id: "m13", kind: "unfiled", text: `${"x".repeat(199)}…` } },
-    { kind: "delete", id: "m2" },
+// witness: apps/server/src/zerops/crew/CrewMemory.ts | id: nextMemoryId([...entries, ...added]), → id: nextMemoryId(entries),
+it("CM41: Every lesson of a report is kept as an unfiled entry beside those already waiting, and a list shows the latest of them", () => {
+  const unfiled = Array.from({ length: 6 }, (_, index) =>
+    entry({ id: `m${index + 1}`, kind: "unfiled", topic: null, text: "w".repeat(300) }),
+  );
+  const added = recordLessons(
+    unfiled,
+    ["Vite needs --host.", " ", "x".repeat(250), "y".repeat(2_001)],
+    CTX,
+  );
+  expect(added).toMatchObject([
+    { kind: "put", entry: { id: "m7", kind: "unfiled", text: "Vite needs --host." } },
+    { kind: "put", entry: { id: "m8", kind: "unfiled", text: "x".repeat(250) } },
+    { kind: "put", entry: { id: "m9", kind: "unfiled", text: `${"y".repeat(1_999)}…` } },
   ]);
+  expect(
+    applyMemoryOp(unfiled, { op: "list" }, CTX).answer.text.match(/^- m\d+|^… \d+ older/gm),
+  ).toEqual(["- m6", "- m5", "- m4", "… 3 older"]);
 });
 
 // witness: apps/server/src/zerops/crew/CrewMemory.ts | stale: input.stale.has(entry.id), → stale: input.stale.has(entry.text),
@@ -312,13 +314,15 @@ it("CM42: A crewmate's packet carries its memory index with its stale marks, the
     ground,
     handoff: "Routes done.",
     index: [
-      { id: "m1", kind: "decision", text: "Scores are integers.", stale: false },
       { id: "m2", kind: "fact", text: "Scores live in Redis.", stale: true },
+      { id: "m1", kind: "decision", text: "Scores are integers.", stale: false },
     ],
+    indexSize: 2,
     unfiled: [
-      { id: "m8", text: "Older lesson." },
       { id: "m9", text: "Newer lesson." },
+      { id: "m8", text: "Older lesson." },
     ],
+    unfiledSize: 2,
   });
 });
 
@@ -336,13 +340,57 @@ it("CM-HANDOFFOPEN: A crewmate's list of its memory carries the open piece's han
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/CrewMemory.ts | : indexFull(chars - INDEX_CHARS_MAX); → : indexFull(0);
-it("CM-INDEXROOM: A full memory index says how many characters too many the entry is; breaks: a crewmate told only that it is full makes too little room and is refused again", () => {
-  const held = Array.from({ length: 13 }, (_, index) =>
-    entry({ id: `m${index + 1}`, text: "x".repeat(190) }),
-  );
-  expect(
-    applyMemoryOp(held, { op: "add", kind: "decision", topic: "x", text: "y".repeat(130) }, CTX)
-      .answer.text,
-  ).toContain("100 too many");
-});
+// witness: apps/server/src/zerops/crew/CrewMemory.ts | latest(indexOf(entries), INDEX_SHOWN), → indexOf(entries),
+it.effect(
+  "CM-PACKETLATEST: A crewmate with forty facts starts from the latest changed of them, says how many older there are, and checks only those it shows against the code; breaks: a new conversation knows the oldest things and not the last ones, or its start waits on facts nobody reads",
+  () =>
+    Effect.gen(function* () {
+      const scripts: Array<string> = [];
+      const facts = forty.map((fact) => ({
+        ...fact,
+        kind: "fact" as const,
+        paths: ["src/db.ts"],
+        verifiedAt: "abc123",
+        crew: "main",
+        member: "builder",
+      }));
+      const memory = yield* makeOver({
+        entries: () => Effect.succeed(facts),
+        write: () => Effect.void,
+        seq: () => Effect.succeed(7),
+      }).pipe(
+        Effect.provideService(CrewShell, {
+          run: (_host: string, script: string) => {
+            scripts.push(script);
+            return Effect.succeed({ code: 0, stdout: "tip\tabc123\nstale\tm40\n", stderr: "" });
+          },
+        } as unknown as CrewShell["Service"]),
+      );
+      const lane = crewLane(
+        { host: "appdev", mountPath: "/var/www/appdev", remotePath: "/var/www" },
+        { crew: "main", handle: "builder" },
+      );
+      const drawing = projectDesignsIn("/var/www");
+      const packet = yield* memory.packet(
+        {
+          crew: "main",
+          handle: "builder",
+          ...crewmate("writer", {
+            handle: "builder",
+            kind: "writer",
+            lane,
+            runsApp: true,
+            drawing,
+          }),
+        } as unknown as CrewThreadMember,
+        undefined,
+      );
+      const checked = scripts.join("\n");
+      expect([
+        packet.match(/^- m\d+ \[[^\]]*\]/gm)?.slice(0, 2),
+        /28 older entries: crew_memory list/.test(packet),
+        checked.includes("m29"),
+        checked.includes("m28"),
+      ]).toEqual([["- m40 [fact, stale?]", "- m39 [fact]"], true, true, false]);
+    }),
+);

@@ -2,17 +2,17 @@
  * CrewMemory — a crewmate's memory (CONCEPT §3A.2, phase C): what outlasts
  * compaction and a fresh start, and the packet and delta built from it.
  *
- * - **Entries** are stored by the supplied records, one row per id (`m<N>`). The index —
- *   decisions, lessons, facts and open questions of at most 200 characters —
- *   holds 30 entries or 2,500 characters; at the cap `add` asks the crewmate
- *   to merge or remove first. A note is read on demand (10 of 4,000); a
- *   handoff belongs to the open task (one, 2,000) and a new one replaces it;
- *   a fact keeps its paths and the tree's head, and is marked `stale?` once
- *   the tree changes those paths.
+ * - **Entries** are stored by the supplied records, one row per id (`m<N>`), and none is refused for
+ *   how many there are: a model cannot count characters, and one told its memory is full writes over
+ *   what it knew. The index is the decisions, lessons, facts and open questions. A note is read on
+ *   demand; a handoff belongs to the open task and a new one replaces it; a fact keeps its paths and
+ *   the tree's head, and is marked `stale?` once the tree changes those paths.
+ * - **Reading is bounded, writing is not**: the packet and a list without a topic take the latest
+ *   changed index entries within 2,500 characters and say how many more there are. A list with a
+ *   topic reads the rest.
  * - **Every write changes one entry**: an operation yields at most one row
  *   to put or delete, never a regenerated memory (ACE, rulings §3A #8).
- * - **Lessons** from `crew_report` queue as unfiled entries, at most five,
- *   the oldest dropped; the crewmate files them itself.
+ * - **Lessons** from `crew_report` queue as unfiled entries; the crewmate files them itself.
  * - **The packet's memory** is the index with its marks, the open task's
  *   handoff and the unfiled queue (`crewPacketInput`); ground truth comes
  *   from one script over ssh (`groundFromFields`) in the copy `copyOf`
@@ -64,17 +64,16 @@ export interface CrewMemoryOutcome {
 }
 
 const INDEX_KINDS: ReadonlySet<CrewMemoryKind> = new Set(["decision", "lesson", "fact", "open"]);
-const INDEX_ENTRIES_MAX = 30;
-const INDEX_CHARS_MAX = 2_500;
-const NOTES_MAX = 10;
-const UNFILED_MAX = 5;
-/** Per entry: an unfiled lesson is an index entry waiting to be filed. */
+/** How many characters of the index, and of the unfiled lessons, a packet or a list shows. */
+const INDEX_SHOWN = 2_500;
+const UNFILED_SHOWN = 1_000;
+/** Per entry, against a pasted file; an entry is a sentence or two. */
 export const TEXT_MAX: Readonly<Record<CrewMemoryKind, number>> = {
-  decision: 200,
-  lesson: 200,
-  fact: 200,
-  open: 200,
-  unfiled: 200,
+  decision: 2_000,
+  lesson: 2_000,
+  fact: 2_000,
+  open: 2_000,
+  unfiled: 2_000,
   note: 4_000,
   handoff: 2_000,
 };
@@ -91,19 +90,28 @@ const refused = (text: string): CrewMemoryOutcome => ({
   answer: { text, isError: true },
 });
 
-/** A full index, with what it takes to fit the entry: told only that it is full, a crewmate tries again too soon. */
-const indexFull = (over: number): CrewMemoryOutcome =>
-  refused(
-    over > 0
-      ? `Your index is full: it holds ${count(INDEX_CHARS_MAX)} characters and this is ${count(over)} too many. Update an entry this one replaces, or remove or shorten entries by that much first.`
-      : `Your index is full: it holds ${INDEX_ENTRIES_MAX} entries. Update an entry this one replaces, or remove one first.`,
-  );
-
 const unknownEntry = (id: string) =>
   refused(`No entry ${id}: crew_memory list shows your entries.`);
 
 const idNumber = (entry: CrewMemoryEntry): number => Number(entry.id.slice(1)) || 0;
-const byId = (a: CrewMemoryEntry, b: CrewMemoryEntry): number => idNumber(a) - idNumber(b);
+
+/** The latest changed of `entries` first, as many as fit `max` characters and always one. */
+const latest = <Entry extends CrewMemoryEntry>(
+  entries: ReadonlyArray<Entry>,
+  max: number,
+): ReadonlyArray<Entry> => {
+  const newestFirst = entries.toSorted(
+    (a, b) => b.updatedAt.localeCompare(a.updatedAt) || idNumber(b) - idNumber(a),
+  );
+  let chars = 0;
+  const past = newestFirst.findIndex((entry) => (chars += entry.text.length) > max);
+  return past === -1 ? newestFirst : newestFirst.slice(0, Math.max(1, past));
+};
+
+const indexOf = <Entry extends CrewMemoryEntry>(entries: ReadonlyArray<Entry>) =>
+  entries.filter((entry) => INDEX_KINDS.has(entry.kind));
+const unfiledOf = (entries: ReadonlyArray<CrewMemoryEntry>) =>
+  entries.filter((entry) => entry.kind === "unfiled");
 
 /** Past the highest id, not the count: a removal leaves a hole an id must not refill. */
 const nextMemoryId = (entries: ReadonlyArray<CrewMemoryEntry>): string =>
@@ -115,19 +123,6 @@ const tooLong = (kind: CrewMemoryKind, text: string): CrewMemoryOutcome | undefi
     : refused(
         `A${kind === "open" ? "n" : ""} ${kind} holds at most ${count(TEXT_MAX[kind])} characters; this one has ${count(text.length)}.`,
       );
-
-/** The refusal of `text` in place of the entry `replacing`, where the index does not hold it. */
-const indexRefusal = (
-  entries: ReadonlyArray<CrewMemoryEntry>,
-  text: string,
-  replacing?: string,
-): CrewMemoryOutcome | undefined => {
-  const kept = entries.filter((entry) => INDEX_KINDS.has(entry.kind) && entry.id !== replacing);
-  const chars = kept.reduce((sum, entry) => sum + entry.text.length, text.length);
-  return kept.length < INDEX_ENTRIES_MAX && chars <= INDEX_CHARS_MAX
-    ? undefined
-    : indexFull(chars - INDEX_CHARS_MAX);
-};
 
 const add = (
   entries: ReadonlyArray<CrewMemoryEntry>,
@@ -148,12 +143,10 @@ const add = (
   };
   switch (op.kind) {
     case "note": {
-      const notes = entries.filter((candidate) => candidate.kind === "note");
-      const same = notes.find((candidate) => candidate.topic === op.topic);
+      const same = entries.find(
+        (candidate) => candidate.kind === "note" && candidate.topic === op.topic,
+      );
       if (same) return refused(`A note on "${op.topic}" exists as ${same.id}: update it instead.`);
-      if (notes.length >= NOTES_MAX) {
-        return refused(`You have ${NOTES_MAX} notes: merge or remove one first.`);
-      }
       break;
     }
     case "handoff": {
@@ -171,10 +164,6 @@ const add = (
       }
       break;
     }
-    default: {
-      const full = indexRefusal(entries, op.text);
-      if (full) return full;
-    }
   }
   return answered(`Added ${entry.id}.`, { kind: "put", entry });
 };
@@ -184,9 +173,13 @@ const label = (entry: CrewMemoryEntry, withTopic: boolean): string =>
     " · ",
   );
 
+/** The topics of the entries a list leaves out, each once. */
+const topicsOf = (entries: ReadonlyArray<CrewMemoryEntry>): string =>
+  [...new Set(entries.flatMap((entry) => entry.topic ?? []))].join(", ");
+
 /**
- * Without a topic: the index, the notes by topic (a note is read on demand),
- * the open piece's handoff and unfiled lessons. With one: that topic's entries, notes in full.
+ * Without a topic: the latest of the index and of the unfiled lessons, the notes by topic (a note is
+ * read on demand) and the open piece's handoff. With one: that topic's entries, all in full.
  */
 const listed = (
   entries: ReadonlyArray<CrewMemoryEntry>,
@@ -202,18 +195,29 @@ const listed = (
           ...onTopic.map((entry) => `- ${entry.id} [${label(entry, false)}] ${entry.text}`),
         ].join("\n");
   }
-  const index = entries.filter((entry) => INDEX_KINDS.has(entry.kind));
+  const index = indexOf(entries);
+  const shownIndex = latest(index, INDEX_SHOWN);
+  const olderIndex = index.filter((entry) => !shownIndex.includes(entry));
   const notes = entries.filter((entry) => entry.kind === "note");
   // A piece's handoff ends with it: those of earlier pieces would come in full with every list.
   const handoffs = entries.filter(
     (entry) =>
       entry.kind === "handoff" && assignment !== undefined && entry.fromAssignment === assignment,
   );
-  const unfiled = entries.filter((entry) => entry.kind === "unfiled");
+  const unfiled = unfiledOf(entries);
+  const shownUnfiled = latest(unfiled, UNFILED_SHOWN);
   const shown = [
     ...(index.length === 0
       ? []
-      : ["Index:", ...index.map((entry) => `- ${entry.id} [${label(entry, true)}] ${entry.text}`)]),
+      : [
+          "Index, latest changed first:",
+          ...shownIndex.map((entry) => `- ${entry.id} [${label(entry, true)}] ${entry.text}`),
+        ]),
+    ...(olderIndex.length === 0
+      ? []
+      : [
+          `… ${olderIndex.length} older entries, read them with list and a topic: ${topicsOf(olderIndex)}`,
+        ]),
     ...(notes.length === 0
       ? []
       : [
@@ -224,7 +228,10 @@ const listed = (
       ? []
       : [
           "Unfiled lessons, to file with add and then remove:",
-          ...unfiled.map((lesson) => `- ${lesson.id} ${lesson.text}`),
+          ...shownUnfiled.map((lesson) => `- ${lesson.id} ${lesson.text}`),
+          ...(shownUnfiled.length === unfiled.length
+            ? []
+            : [`… ${unfiled.length - shownUnfiled.length} older, listed once these are filed`]),
         ]),
   ];
   return shown.length === 0 ? "Your memory is empty." : shown.join("\n");
@@ -248,10 +255,6 @@ export const applyMemoryOp = (
       if (!current) return unknownEntry(op.id);
       const long = tooLong(current.kind, op.text);
       if (long) return long;
-      const full = INDEX_KINDS.has(current.kind)
-        ? indexRefusal(entries, op.text, current.id)
-        : undefined;
-      if (full) return full;
       return answered(`Updated ${current.id}.`, {
         kind: "put",
         entry: {
@@ -273,7 +276,7 @@ export const applyMemoryOp = (
 
 /**
  * `crew_report`'s lessons, queued as unfiled entries for the crewmate to
- * file; past five, the oldest go. Blank lessons are skipped and long ones cut.
+ * file. Blank lessons are skipped and long ones cut.
  */
 export const recordLessons = (
   entries: ReadonlyArray<CrewMemoryEntry>,
@@ -294,23 +297,13 @@ export const recordLessons = (
       updatedAt: ctx.now,
     });
   }
-  const queue = [...entries.filter((entry) => entry.kind === "unfiled"), ...added].toSorted(byId);
-  const dropped = queue.slice(0, Math.max(0, queue.length - UNFILED_MAX));
-  const droppedIds = new Set(dropped.map((entry) => entry.id));
-  return [
-    ...added
-      .filter((entry) => !droppedIds.has(entry.id))
-      .map((entry): CrewMemoryChange => ({ kind: "put", entry })),
-    ...dropped
-      .filter((entry) => !added.includes(entry))
-      .map((entry): CrewMemoryChange => ({ kind: "delete", id: entry.id })),
-  ];
+  return added.map((entry) => ({ kind: "put", entry }));
 };
 
 /**
- * The state packet's input from the crewmate's memory: the index with its
- * `stale?` marks, the open task's handoff, and the unfiled lessons oldest
- * first. Notes stay out; they are read on demand.
+ * The state packet's input from the crewmate's memory: the latest of the index with its
+ * `stale?` marks, the open task's handoff, and the latest unfiled lessons.
+ * Notes stay out; they are read on demand.
  */
 export const crewPacketInput = (input: {
   readonly seq: number;
@@ -331,19 +324,18 @@ export const crewPacketInput = (input: {
       : input.entries.find(
           (entry) => entry.kind === "handoff" && entry.fromAssignment === input.assignment,
         )?.text,
-  index: input.entries
-    .filter((entry) => INDEX_KINDS.has(entry.kind))
-    .toSorted(byId)
-    .map((entry) => ({
-      id: entry.id,
-      kind: entry.kind,
-      text: entry.text,
-      stale: input.stale.has(entry.id),
-    })),
-  unfiled: input.entries
-    .filter((entry) => entry.kind === "unfiled")
-    .toSorted(byId)
-    .map((entry) => ({ id: entry.id, text: entry.text })),
+  index: latest(indexOf(input.entries), INDEX_SHOWN).map((entry) => ({
+    id: entry.id,
+    kind: entry.kind,
+    text: entry.text,
+    stale: input.stale.has(entry.id),
+  })),
+  indexSize: indexOf(input.entries).length,
+  unfiled: latest(unfiledOf(input.entries), UNFILED_SHOWN).map((entry) => ({
+    id: entry.id,
+    text: entry.text,
+  })),
+  unfiledSize: unfiledOf(input.entries).length,
 });
 
 /** The `key<TAB>value` lines a crew script prints (CrewShell `fields`). */
@@ -567,7 +559,12 @@ export const makeOver = (records: CrewMemoryRecords) =>
     const packet: CrewMemoryService["packet"] = (member, task) =>
       Effect.gen(function* () {
         const entries = yield* store.memory(member.crew, member.handle);
-        const { ground, stale } = yield* groundFor(member, entries, task);
+        // Only the facts the packet shows are checked against the tree: its time is the session's start.
+        const { ground, stale } = yield* groundFor(
+          member,
+          latest(indexOf(entries), INDEX_SHOWN),
+          task,
+        );
         return crewStatePacket(
           crewPacketInput({
             seq: yield* seqOf(member.crew),
