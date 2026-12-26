@@ -336,15 +336,6 @@ export function vaultAskRestartWords(restart: ReadonlyArray<VaultAskRestart>): s
   );
 }
 
-/**
- * Where the conversation draws an ask's card, as its rows name it (`rowCardAnchors`): the call
- * that asked for that key in that vault.
- */
-export function vaultAskAnchor(ask: Pick<VaultAsk, "key" | "scope" | "environment">): string {
-  const vault = ask.scope.kind === "shared" ? "" : ask.scope.hostname;
-  return `vault:${ask.environment?.projectId ?? ""}:${vault}:${ask.key}`;
-}
-
 // ---------------------------------------------------------------------------
 // The card in the conversation
 // ---------------------------------------------------------------------------

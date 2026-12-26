@@ -4,12 +4,7 @@ import {
   type MateWorkLine,
   type ZeropsService,
 } from "@t3tools/client-runtime/zerops";
-import {
-  NOT_READ_VAULT,
-  VAULT_ASK_ACTIVITY_KIND,
-  vaultAtom,
-  type VaultAskActivityPayload,
-} from "@t3tools/client-runtime/data";
+import { NOT_READ_VAULT, VAULT_ASK_ACTIVITY_KIND, vaultAtom } from "@t3tools/client-runtime/data";
 import { isPoolServiceType } from "@t3tools/client-runtime/zerops/topology";
 import type { EnvironmentId, OrchestrationThreadActivity } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
@@ -94,41 +89,20 @@ function readRunResultFacts(input: {
 const UNREAD_VAULT = Atom.make(NOT_READ_VAULT);
 
 /**
- * The thread's asks for values as one string — a line each: its request, key, vault, the stage or
- * production it is in (none for the Mate's own), state and time — so a change elsewhere in the
- * thread draws nothing here, and an ask for production never stands for one of the Mate's own.
+ * The thread's asks for values as one string, so a change elsewhere in the thread draws nothing
+ * here. Each keeps all `engineVaultAskFor` reads: its vault, so an ask for production never stands
+ * for one of the Mate's own, and its answer, so an ask after an answered one is known as new.
  */
-const vaultAskRecordsKey = (detail: { readonly activities?: unknown } | null): string =>
-  ((detail?.activities ?? []) as ReadonlyArray<OrchestrationThreadActivity>)
-    .filter((activity) => activity.kind === VAULT_ASK_ACTIVITY_KIND)
-    .map((activity) => {
-      const ask = activity.payload as VaultAskActivityPayload;
-      const host = ask.scope.kind === "service" ? ask.scope.hostname : "";
-      const elsewhere = ask.environment === undefined ? "" : JSON.stringify(ask.environment);
-      return [ask.requestId, ask.key, host, elsewhere, ask.state, activity.createdAt].join("\t");
-    })
-    .join("\n");
+export const vaultAskRecordsKey = (detail: { readonly activities?: unknown } | null): string =>
+  JSON.stringify(
+    ((detail?.activities ?? []) as ReadonlyArray<OrchestrationThreadActivity>)
+      .filter((activity) => activity.kind === VAULT_ASK_ACTIVITY_KIND)
+      .map(({ kind, createdAt, payload }) => ({ kind, createdAt, payload })),
+  );
 
-/** The records back from their string: what the result rows read of each. */
-const vaultAskRecords = (key: string): ReadonlyArray<OrchestrationThreadActivity> =>
-  key === ""
-    ? []
-    : key.split("\n").map((line) => {
-        const [requestId, askKey, host, elsewhere, state, createdAt] = line.split("\t");
-        return {
-          kind: VAULT_ASK_ACTIVITY_KIND,
-          createdAt,
-          payload: {
-            requestId,
-            key: askKey,
-            scope: host === "" ? { kind: "shared" } : { kind: "service", hostname: host },
-            ...(elsewhere === undefined || elsewhere === ""
-              ? {}
-              : { environment: JSON.parse(elsewhere) as unknown }),
-            state,
-          },
-        } as unknown as OrchestrationThreadActivity;
-      });
+/** The records back from their string, as `engineVaultAskFor` reads them. */
+export const vaultAskRecords = (key: string): ReadonlyArray<OrchestrationThreadActivity> =>
+  JSON.parse(key) as ReadonlyArray<OrchestrationThreadActivity>;
 
 /**
  * Whose conversation the row stands in: its thread's environment's Mate, that Mate's Zerops

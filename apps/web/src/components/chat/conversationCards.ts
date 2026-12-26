@@ -6,11 +6,16 @@
  */
 import type { LegendListRef } from "@legendapp/list/react";
 import type { OrchestrationThreadActivity } from "@t3tools/contracts";
-import { type RefObject, useEffect, useMemo, useState } from "react";
+import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
+import { type RefObject, useCallback, useEffect, useMemo, useState } from "react";
 import { create } from "zustand";
 
 import { watchIntersections } from "../../lib/restingIntersections";
+import { useThreadDetail } from "../../state/entities";
 import { showAskInConversation } from "../ask/askReveal";
+import { rowCardAnchors } from "./conversationCards.logic";
+import type { DrawnWork } from "./drawnWork";
+import { vaultAskRecords, vaultAskRecordsKey } from "./runResultFacts";
 import type { MessagesTimelineRow } from "./timelineRows/row";
 import {
   type CardSide,
@@ -31,13 +36,20 @@ const useDrawn = create<{ readonly byThread: Readonly<Record<string, string>> }>
 
 const NO_CARDS: ReadonlyArray<DrawnCard> = [];
 
-/** The list's side: publishes what its rows draw while it is the one shown. */
+/**
+ * The list's side: publishes what its rows draw while it is the one shown. Answers with the cards
+ * each row draws, a value's by the engine's record of its ask (`rowCardAnchors`), for a reveal.
+ */
 export function usePublishConversationCards(
   threadKey: string,
   rows: ReadonlyArray<MessagesTimelineRow>,
+  drawnWork: DrawnWork | undefined,
   shown: boolean,
-): void {
-  const cards = useMemo(() => JSON.stringify(drawnCards(rows)), [rows]);
+): (row: MessagesTimelineRow) => ReadonlyArray<string> {
+  const thread = useMemo(() => parseScopedThreadKey(threadKey), [threadKey]);
+  const recorded = useThreadDetail(thread, vaultAskRecordsKey);
+  const asks = useMemo(() => vaultAskRecords(recorded), [recorded]);
+  const cards = useMemo(() => JSON.stringify(drawnCards(rows, asks)), [rows, asks]);
   useEffect(() => {
     if (!shown) return;
     useDrawn.setState(({ byThread }) =>
@@ -46,6 +58,7 @@ export function usePublishConversationCards(
         : { byThread: { ...byThread, [threadKey]: cards } },
     );
   }, [cards, shown, threadKey]);
+  return useCallback((row) => rowCardAnchors(row, drawnWork, asks), [asks, drawnWork]);
 }
 
 /** The conversation's drawn cards, top to bottom. */
@@ -86,7 +99,7 @@ export function useWaitingCards(input: {
 export function showWaitingCard(card: PointedCard, threadKey: string): void {
   showAskInConversation({
     askId: card.askId,
-    holds: (row, anchorsOf) => anchorsOf(row).includes(card.anchor),
+    holds: (row, anchorsOf) => anchorsOf(row).includes(card.askId),
     conversation: threadKey,
     known: true,
     attention: true,

@@ -2,9 +2,9 @@
  * Where the conversation draws the cards that wait on the person: each row's cards as anchors, in
  * the rows' order. A Needs you row goes to the row that holds the card.
  */
-import type { CrewRun } from "@t3tools/contracts";
+import type { CrewRun, OrchestrationThreadActivity } from "@t3tools/contracts";
 
-import { vaultAskAnchor, vaultAskOf } from "../zerops/vault/vaultRequest.logic";
+import { engineVaultAskFor, vaultAskOf } from "../zerops/vault/vaultRequest.logic";
 import type { OutcomeModel } from "./conversation.logic";
 import type { DrawnWork } from "./drawnWork";
 import { holdsItem } from "./timelineRows/attached.logic";
@@ -58,18 +58,29 @@ export function crewTaskCardOf(
   };
 }
 
-/** The cards a row draws that may wait on the person, as anchors, in their order inside it. */
-export function rowCardAnchors(row: MessagesTimelineRow, drawn?: DrawnWork): ReadonlyArray<string> {
+/**
+ * The cards a row draws that may wait on the person, as anchors, in their order inside it. A value's
+ * card is its engine record's (`asks`, the conversation's records): a call without one, as one that
+ * repeats an open ask, draws a plain line and no card.
+ */
+export function rowCardAnchors(
+  row: MessagesTimelineRow,
+  drawn?: DrawnWork,
+  asks?: ReadonlyArray<OrchestrationThreadActivity>,
+): ReadonlyArray<string> {
   switch (row.kind) {
     case "card":
       // A run's card: the cards its parts draw.
-      return row.parts.flatMap((part) => rowCardAnchors(part, drawn));
+      return row.parts.flatMap((part) => rowCardAnchors(part, drawn, asks));
     case "vault-request":
     case "operation":
     case "proposal": {
       // A value asked for, or something proposed (a server to add): its card is the ask.
       const value = vaultAskOf(row.operation);
-      if (value !== null) return [vaultAskAnchor(value)];
+      if (value !== null) {
+        const record = engineVaultAskFor(asks, value);
+        return record === null ? [] : [record.requestId];
+      }
       return row.operation.proposal === undefined ? [] : [row.operation.proposal.id];
     }
     case "mirror-request":

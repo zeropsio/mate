@@ -5,7 +5,6 @@ import { chapterTaskKey, type ConversationTask } from "../../zerops/automatedMat
 import { NO_MATE_LIMIT, type MateLimit } from "@t3tools/client-runtime/data";
 import { useDrawnWork } from "./drawnWork";
 import { useChatDraftlessWork } from "./runResultFacts";
-import { rowCardAnchors } from "./conversationCards.logic";
 import { useMateUpNext } from "./useMateUpNext";
 import { useCrewCardsComing, useCrewRunsIn } from "~/zerops/crew/useCrew";
 import {
@@ -894,16 +893,17 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     [earlierLoading, loadEarlier, onLoadEarlier],
   );
   useTaskCardReveal(rows, listPlaced, revealRow, earlierRead);
-  usePublishConversationCards(routeThreadKey, rows, kept?.shown ?? true);
   // Where each card is drawn: a reveal lands on the drawn control.
   const { drawn: cardsDrawn, left: draftsLeft } = useDrawnWork(
     activeThreadEnvironmentId ?? null,
     mateProjectId,
     rows,
   );
-  const anchorsOf = useCallback(
-    (row: MessagesTimelineRow) => rowCardAnchors(row, cardsDrawn),
-    [cardsDrawn],
+  const anchorsOf = usePublishConversationCards(
+    routeThreadKey,
+    rows,
+    cardsDrawn,
+    kept?.shown ?? true,
   );
   useAskReveal(rows, revealRow, earlierRead, {
     shown: kept?.shown ?? true,

@@ -14,7 +14,7 @@ import {
 import type { OrchestrationThreadActivity } from "@t3tools/contracts";
 import { oneOrMany } from "@t3tools/shared/listWords";
 
-import { vaultAskAnchor, vaultAskName, vaultAskTitle } from "../zerops/vault/vaultRequest.logic";
+import { vaultAskName, vaultAskTitle } from "../zerops/vault/vaultRequest.logic";
 import { rowCardAnchors } from "./conversationCards.logic";
 import type { MessagesTimelineRow } from "./timelineRows/row";
 
@@ -26,8 +26,13 @@ export interface DrawnCard {
 }
 
 /** The cards the rows draw, top to bottom: what the pointer orders by and finds a card in. */
-export function drawnCards(rows: ReadonlyArray<MessagesTimelineRow>): ReadonlyArray<DrawnCard> {
-  return rows.flatMap((row) => rowCardAnchors(row).map((anchor) => ({ anchor, row: row.id })));
+export function drawnCards(
+  rows: ReadonlyArray<MessagesTimelineRow>,
+  asks: ReadonlyArray<OrchestrationThreadActivity>,
+): ReadonlyArray<DrawnCard> {
+  return rows.flatMap((row) =>
+    rowCardAnchors(row, undefined, asks).map((anchor) => ({ anchor, row: row.id })),
+  );
 }
 
 /** One card that waits on the reader, as the pointer names it and a press finds it. */
@@ -35,10 +40,8 @@ export interface PointedCard {
   readonly key: string;
   /** The card's own short title. */
   readonly title: string;
-  /** The card as a reveal finds it in its row (`data-ask-id`). */
+  /** The card as its row names it (`rowCardAnchors`) and a reveal finds it there (`data-ask-id`). */
   readonly askId: string;
-  /** The row's card that holds it (`rowCardAnchors`). */
-  readonly anchor: string;
 }
 
 /** A card the pointer lists: where the read turns draw it, `null` in turns not read yet. */
@@ -67,7 +70,6 @@ export function openVaultAsks(
         key: ask.requestId,
         title: vaultAskTitle(vaultAskName(ask)),
         askId: ask.requestId,
-        anchor: vaultAskAnchor(ask),
         at: activity.createdAt,
       },
     ];
@@ -88,13 +90,13 @@ export function waitingPointer(input: {
   });
   const seen = new Set<string>();
   return input.asks
-    .map((ask) => ({ ask, index: at.get(ask.anchor) ?? -1 }))
+    .map((ask) => ({ ask, index: at.get(ask.askId) ?? -1 }))
     .toSorted((a, b) => a.index - b.index || a.ask.at.localeCompare(b.ask.at))
     .flatMap(({ ask }) => {
       if (seen.has(ask.key)) return [];
       seen.add(ask.key);
-      const row = input.drawn[at.get(ask.anchor) ?? -1]?.row ?? null;
-      return [{ key: ask.key, title: ask.title, askId: ask.askId, anchor: ask.anchor, row }];
+      const row = input.drawn[at.get(ask.askId) ?? -1]?.row ?? null;
+      return [{ key: ask.key, title: ask.title, askId: ask.askId, row }];
     });
 }
 

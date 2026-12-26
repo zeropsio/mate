@@ -4,11 +4,19 @@ import {
   VAULT_ASK_ACTIVITY_KIND,
   type VaultAskActivityPayload,
 } from "@t3tools/client-runtime/data";
+import { deriveZeropsThreadModel } from "@t3tools/client-runtime/zerops/model";
 import { EventId, type OrchestrationThreadActivity, TurnId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
-import { vaultAskAnchor, vaultAskTitle } from "../zerops/vault/vaultRequest.logic";
-import { openVaultAsks, pointerStands, pointerWay, waitingPointer } from "./waitingPointer.logic";
+import { vaultAskTitle } from "../zerops/vault/vaultRequest.logic";
+import type { MessagesTimelineRow } from "./timelineRows/row";
+import {
+  drawnCards,
+  openVaultAsks,
+  pointerStands,
+  pointerWay,
+  waitingPointer,
+} from "./waitingPointer.logic";
 
 const asked = (
   kind: string,
@@ -45,8 +53,6 @@ const vaultAsk = (
     createdAt,
   );
 
-const shared = (key: string) => vaultAskAnchor({ key, scope: { kind: "shared" } });
-
 // witness: apps/web/src/components/chat/waitingPointer.logic.ts | const stillOpen = (state: string): boolean => state === "open"; → const stillOpen = (state: string): boolean => state !== "closed";
 it("CS-POINTERLISTS: The pointer lists only the vault values this conversation still waits on, top to bottom as its cards stand, one in turns not read yet first; never a value already saved, nor any other ask; breaks: the pointer leads to a value the person saved, or to a card that asks no value", () => {
   const asks = openVaultAsks([
@@ -68,13 +74,77 @@ it("CS-POINTERLISTS: The pointer lists only the vault values this conversation s
   const cards = waitingPointer({
     asks,
     drawn: [
-      { anchor: shared("STRIPE_KEY"), row: "row-1" },
-      { anchor: shared("SMTP_PASSWORD"), row: "row-2" },
+      { anchor: "request-saved", row: "row-1" },
+      { anchor: "request-late", row: "row-2" },
     ],
   });
   expect(cards.map(({ key, title }) => ({ key, title }))).toEqual([
     { key: "request-unread", title: "Add TEST_PASSWORD" },
     { key: "request-late", title: "Add SMTP_PASSWORD" },
+  ]);
+});
+
+/** The rows of the Mate's calls for one value, a minute apart from 08:00, by what zcp answered. */
+const callRows = (answers: ReadonlyArray<Record<string, unknown>>) =>
+  deriveZeropsThreadModel({
+    activities: answers.map((answer, minute) => ({
+      id: `call-${minute}`,
+      tone: "tool",
+      kind: "tool.completed",
+      summary: "Tool call",
+      turnId: "turn",
+      createdAt: `2026-12-14T08:0${minute}:00.000Z`,
+      payload: {
+        toolCallId: `call-${minute}`,
+        status: "completed",
+        data: {
+          toolName: "zerops_env",
+          input: { action: "request", project: true, key: "TEST_PASSWORD" },
+          zerops: { toolName: "zerops_env", resultText: JSON.stringify(answer) },
+        },
+      },
+    })) as unknown as ReadonlyArray<OrchestrationThreadActivity>,
+    runningTurnId: null,
+  }).entries.flatMap((entry, index) =>
+    entry.kind === "operation"
+      ? [
+          {
+            kind: "vault-request",
+            id: `row-${index}`,
+            createdAt: entry.operation.anchorAt,
+            operation: entry.operation,
+          } as unknown as MessagesTimelineRow,
+        ]
+      : [],
+  );
+
+// witness: apps/web/src/components/chat/conversationCards.logic.ts | return record === null ? [] : [record.requestId]; → return [record?.requestId ?? asks?.[0]?.payload.requestId];
+it("CS-POINTERCARD: The pointer leads to the card with the value's field, never to the plain line of a call that repeats its ask, nor to an earlier card of the same value already answered; breaks: a press on Add a key lands on a line with nowhere to type it", () => {
+  const requested = { key: "TEST_PASSWORD", scope: "shared", sensitive: true };
+  const repeated = { requested, alreadyAsked: "2026-12-14T08:00:00Z" };
+  const first = vaultAsk("first", "TEST_PASSWORD", "open", "2026-12-14T08:00:01.000Z");
+  const leadsTo = (
+    rows: ReadonlyArray<MessagesTimelineRow>,
+    records: ReadonlyArray<OrchestrationThreadActivity>,
+  ) => ({
+    drawn: drawnCards(rows, records),
+    rows: waitingPointer({ asks: openVaultAsks(records), drawn: drawnCards(rows, records) }).map(
+      ({ row }) => row,
+    ),
+  });
+  const rows = callRows([{ requested }, repeated]);
+  expect(rows).toHaveLength(2);
+  // The repeat's row claims no card, so a reveal, which takes the last row that does, passes it.
+  expect(leadsTo(rows, [first])).toEqual({
+    drawn: [{ anchor: "first", row: "row-0" }],
+    rows: ["row-0"],
+  });
+  // The first call is in turns not read yet: they are read back to.
+  expect(leadsTo(rows.slice(1), [first])).toEqual({ drawn: [], rows: [null] });
+  const saved = vaultAsk("first", "TEST_PASSWORD", "saved", "2026-12-14T08:00:01.000Z");
+  const second = vaultAsk("second", "TEST_PASSWORD", "open", "2026-12-14T08:01:01.000Z");
+  expect(leadsTo(callRows([{ requested }, { requested }]), [saved, second]).rows).toEqual([
+    "row-1",
   ]);
 });
 
