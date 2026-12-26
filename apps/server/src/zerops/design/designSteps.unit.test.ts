@@ -1263,6 +1263,55 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.deepStrictEqual(read.held, [group, undo]);
     assert.deepStrictEqual(read.logged.map(({ clock }) => clock).toSorted(), [2, 3]);
   });
+  // witness: packages/shared/src/design/ops.ts |   const mine = input.mine.filter((step) => !held(step)).toSorted((a, b) => a.clock - b.clock); →   const mine = input.mine.toSorted((a, b) => a.clock - b.clock);
+  it("DG-ANSWERLOST: A save HQ took whose answer never came (its Mate killed before its record said so), read back at the next start, holds the Mate's own steps it carries: they are saved, never ready again nor laid twice, even where the Mate still has them as its own; breaks: Dana's card, saved as Juno was killed, is carried again by Juno's next save", () => {
+    const text = page("one");
+    const ids = idsOf(text, K1);
+    const card: OpStep = {
+      seat: "id-juno",
+      clock: 5,
+      file: HOME,
+      ops: [
+        {
+          op: "insert",
+          id: "s:id-juno:5:0",
+          parent: "body",
+          after: [...ids.values()].at(-1)!,
+          html: '<div class="card">two</div>',
+        },
+      ],
+    };
+    const saved = fileNow(HOME, { text, ids }, [card]).file!;
+    const read = takeSave({
+      project: new Map([[HOME, { text, ids }]]),
+      save: {
+        sha: K2,
+        mate: "id-juno",
+        holds: { "id-juno": { [HOME]: 5 } },
+        ids: { [HOME]: [...saved.ids.values()] },
+        changed: new Map([[HOME, saved.text]]),
+        steps: [card],
+      },
+      steps: [card],
+      log: [],
+      clock: 5,
+    });
+    assert.deepStrictEqual(read.held, [card]);
+    const by = { kind: "person" as const, id: "u-dana", name: "Dana" };
+    const put = putTogether({
+      seat: "id-juno",
+      project: read.project,
+      mine: [{ step: card, by }],
+      theirs: [],
+      log: read.logged,
+      now: 1_000,
+      within: 45_000,
+      gone: new Map(),
+    });
+    assert.deepStrictEqual(put.ready, []);
+    assert.strictEqual(put.see.get(HOME)!.text.split(">two<").length - 1, 1);
+    assert.strictEqual(put.save.get(HOME)!.text, saved.text);
+  });
   // witness: apps/server/src/zerops/design/designSteps.ts |       holds: (step) => heldBefore.has(stepFileKey(step)), →       holds: () => false,
   it("DG-CHECKSAVER: A Mate reading another's save of a page made again folds its steps as their saver did, from what the saves before it hold, so the save's steps give its text; breaks: Ana's look on the agent's new page, earlier in the order than Ben's but saved after it, is said not to give its text at Mira, every save of it a warning", () => {
     const P = "plans.html";
