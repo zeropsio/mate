@@ -107,7 +107,7 @@ import type { DesignRoom } from "~/zerops/designs/designRoom";
 import { Player } from "../io/Player";
 import { setPlaying, type Playing } from "../io/playing";
 import { FollowingLabel, HandMarks } from "../versions/HandMarks";
-import { RoomPeopleContext, useRoomPeople } from "../people/RoomMarks";
+import { RoomPeopleContext, useMatesDrawing, useRoomPeople } from "../people/RoomMarks";
 import { NamedMark } from "../versions/NamedMark";
 import { useVersionSteps, useVersionsSelected } from "../versions/KeepVersion";
 import { JoinedShapes } from "../paint/JoinedShapes";
@@ -299,6 +299,11 @@ export function DesignCanvas({
   useEffect(() => {
     store.getState().sync(source);
   }, [source, store]);
+  // The other Mates' hands, as each Mate tells the design's room.
+  const matesDrawing = useMatesDrawing(room);
+  useEffect(() => {
+    store.getState().hearMates(matesDrawing);
+  }, [matesDrawing, store]);
   useEffect(() => {
     onSession?.(store);
   }, [onSession, store]);

@@ -39,6 +39,7 @@ import {
   type HqScopeDelivery,
   HQ_ROOMS_PROTOCOL,
   HQ_ROOM_SEATS_PROTOCOL,
+  type HqRoomMateHands,
   type HqRoomPerson,
   type HqStreamRequest,
 } from "@t3tools/shared/hqStream";
@@ -104,10 +105,18 @@ export interface HqRoomShown {
   readonly join: Effect.Effect<void>;
   /** Members of what the person shows, laid over what was said (null removes one). */
   readonly say: (here: Readonly<Record<string, unknown>>) => Effect.Effect<void>;
-  /** Hears the others (never oneself): who is there now, then each change. */
-  readonly hear: (listener: (people: ReadonlyArray<HqRoomPerson>) => void) => () => void;
+  /**
+   * Hears the others (never oneself): who is there now, then each change; and every Mate drawing
+   * there, with its hands as it said them last.
+   */
+  readonly hear: (listener: HqRoomListener) => () => void;
   readonly leave: () => Effect.Effect<void>;
 }
+
+export type HqRoomListener = (
+  people: ReadonlyArray<HqRoomPerson>,
+  mates: ReadonlyArray<HqRoomMateHands>,
+) => void;
 
 /** How often a shown room tells HQ the tab is still there: HQ forgets a person silent 15 s. */
 const ROOM_STILL_HERE_MS = 4_000;
@@ -613,7 +622,9 @@ export function hqNavigationLink(options: {
       /** Joined on the open socket. */
       joined: boolean;
       readonly people: Map<string, HqRoomPerson>;
-      readonly listeners: Set<(people: ReadonlyArray<HqRoomPerson>) => void>;
+      /** The Mates drawing there, by project: what each said last of its hands, never empty. */
+      readonly mates: Map<string, HqRoomMateHands>;
+      readonly listeners: Set<HqRoomListener>;
     }
   >();
   type ShownRoom = typeof rooms extends Map<string, infer R> ? R : never;
@@ -627,7 +638,8 @@ export function hqNavigationLink(options: {
     seatsServed ? `${userId}\u0000${mate ?? ""}` : userId;
   const tellRoom = (room: ShownRoom) => {
     const people = [...room.people.values()];
-    for (const listener of room.listeners) listener(people);
+    const mates = [...room.mates.values()];
+    for (const listener of room.listeners) listener(people, mates);
   };
   const joinRoom = (segment: HqSegment, room: ShownRoom) =>
     Effect.gen(function* () {
@@ -663,8 +675,9 @@ export function hqNavigationLink(options: {
     seatsServed = false;
     for (const room of rooms.values()) {
       room.joined = false;
-      if (room.people.size === 0) continue;
+      if (room.people.size === 0 && room.mates.size === 0) continue;
       room.people.clear();
+      room.mates.clear();
       tellRoom(room);
     }
   };
@@ -1187,11 +1200,20 @@ export function hqNavigationLink(options: {
             case "room-error": {
               const room = rooms.get(roomKey(message.appId, message.design));
               if (room === undefined) return;
+              // A Mate's hands come whole each time; none left, it draws there no more.
+              const tellMates = (mates: ReadonlyArray<HqRoomMateHands>) => {
+                for (const mate of mates)
+                  if (mate.hands.length === 0) room.mates.delete(mate.mate);
+                  else room.mates.set(mate.mate, mate);
+              };
               if (message.type === "room") {
                 room.people.clear();
                 for (const person of message.people)
                   room.people.set(seatKey(person.userId, person.mate), person);
+                room.mates.clear();
+                tellMates(message.mates ?? []);
               } else if (message.type === "room-moves") {
+                tellMates(message.mates ?? []);
                 for (const move of message.moves) {
                   const key = seatKey(move.userId, move.mate);
                   const was = room.people.get(key);
@@ -1212,6 +1234,7 @@ export function hqNavigationLink(options: {
                 if (message.code === "invalid") return;
                 room.joined = false;
                 room.people.clear();
+                room.mates.clear();
               }
               tellRoom(room);
               return;
@@ -1739,6 +1762,7 @@ export function hqNavigationLink(options: {
         unsent: null,
         joined: false,
         people: new Map(),
+        mates: new Map(),
         listeners: new Set(),
       };
       room.shown += 1;
@@ -1766,7 +1790,7 @@ export function hqNavigationLink(options: {
           }),
         hear: (listener) => {
           room.listeners.add(listener);
-          listener([...room.people.values()]);
+          listener([...room.people.values()], [...room.mates.values()]);
           return () => {
             room.listeners.delete(listener);
           };

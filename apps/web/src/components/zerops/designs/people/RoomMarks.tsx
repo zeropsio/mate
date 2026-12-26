@@ -3,7 +3,8 @@
  * their name, what they selected (a thin outline in their colour) and the text they type in ("Mira
  * is typing here", on the element, before anyone's words are at stake). It says the person's own
  * the same way: the pointer while it moves over a screen, the selection and the text being typed.
- * Never oneself; nothing is kept. A Mate's hands are its own to tell (`theirHands`), never a room's.
+ * Never oneself; nothing is kept. The other Mates' hands come as each Mate tells them to the room
+ * (`useMatesDrawing`), and are drawn as the canvas's own hands are.
  */
 import { runsOf } from "@t3tools/shared/design/edit";
 import type { Box, NodeId, WordRun } from "@t3tools/shared/design/model";
@@ -62,6 +63,9 @@ import {
   type RoomPoint,
   type RoomView,
 } from "~/zerops/designs/designRoom";
+import { formatMateFace } from "@t3tools/shared/mateFaces";
+
+import type { MateHandsHere } from "./matesHands";
 import { SeatFace } from "./SeatFace";
 
 /** The least time between two of the person's own words to the room: about 20 a second. */
@@ -148,6 +152,44 @@ export function useRoomPeople(
     };
   }, [room, seen, store]);
   return room ? people : [];
+}
+
+const NO_MATES_DRAWING: ReadonlyArray<MateHandsHere> = [];
+
+/**
+ * The other Mates drawing in the design, as each tells the room, named and faced as the canvas
+ * knows them; never the canvas's own Mate, whose hands it reads itself, nor one it cannot name.
+ */
+export function useMatesDrawing(room: DesignRoom | undefined): ReadonlyArray<MateHandsHere> {
+  const [mates, setMates] = useState<ReadonlyArray<MateHandsHere>>(NO_MATES_DRAWING);
+  useEffect(() => {
+    if (!room?.hearHands) return;
+    const unhear = room.hearHands((told) => {
+      const own = room.reader().mateId;
+      const here = told.flatMap(({ mate, hands }): ReadonlyArray<MateHandsHere> => {
+        const known = mate === own ? null : room.mateOf(mate);
+        return known === null
+          ? []
+          : [
+              {
+                mate,
+                name: known.name,
+                face:
+                  known.shape === undefined
+                    ? known.tint
+                    : formatMateFace({ tint: known.tint, shape: known.shape }),
+                hands,
+              },
+            ];
+      });
+      setMates(here.length === 0 ? NO_MATES_DRAWING : here);
+    });
+    return () => {
+      unhear();
+      setMates(NO_MATES_DRAWING);
+    };
+  }, [room]);
+  return mates;
 }
 
 export const personHue = (person: RoomPerson) =>

@@ -15,6 +15,11 @@ export default {
       label: "Juno's three helpers draw Home, Rooms and Room, each whole in one write",
     },
     {
+      id: "theirs",
+      group: working,
+      label: "Another Mate's helpers draw here, each hand gone as its helper ends",
+    },
+    {
       id: "back-beside",
       group: working,
       label: "Ben brings back his Menu, deleted by Ana, while a new Menu stands",

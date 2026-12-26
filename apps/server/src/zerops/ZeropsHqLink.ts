@@ -65,7 +65,8 @@ import { ZeropsToldToStop, type StopCause } from "./ZeropsToldToStop.ts";
  * - **Designs:** where the `welcome` offers it (`moves`), which of the project's designs are open
  *   here goes up (`designs-open`) and word of a moved branch (`designs-moved`) comes down; with
  *   `rooms` each write of one does too, both ways (`design-change`, `DesignLink`): never a
- *   delivery, since git is their record.
+ *   delivery, since git is their record; with `hands`, who of the Mate draws in each design goes
+ *   up (`design-hands`) for the design's room.
  * - **Closed:** the Mate is not linked until HQ's welcome on the next link. HQ names why
  *   (`MateLinkClosed`). A refused key (`4401`) or one HQ does not admit
  *   (`4403`, its code the reason) is the Mate's standing until HQ next welcomes a link, and so is
@@ -1272,6 +1273,7 @@ export const makeZeropsHqLink = (
               ? Deferred.succeed(relaysDesigns, {
                   writes: frame.rooms === 1,
                   moves: frame.moves === 1,
+                  hands: frame.rooms === 1 && frame.hands === 1,
                 })
               : Effect.void,
           ),

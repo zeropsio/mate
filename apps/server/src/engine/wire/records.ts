@@ -137,6 +137,9 @@ const requestOfRow = (row: RequestRow) =>
   });
 
 /** A record this build cannot read is left out (and logged), never the whole read. */
+/** Items read from their rows, one that does not decode left out and logged. */
+export const itemsOfRows = (rows: ReadonlyArray<ItemRow>) => readable(rows, itemOfRow);
+
 const readable = <Row, A, E>(rows: ReadonlyArray<Row>, read: (row: Row) => Effect.Effect<A, E>) =>
   Effect.forEach(rows, (row) =>
     read(row).pipe(

@@ -12,10 +12,15 @@
  */
 import type { Item } from "@t3tools/contracts";
 import { MATE_TINT_IDS } from "@t3tools/shared/brand";
-import { formatMateFace } from "@t3tools/shared/mateFaces";
 
+import {
+  callWords,
+  designFoldersNamed,
+  designWriters,
+  handNameIn,
+  runsAtWork,
+} from "../../zerops/designHands.ts";
 import { recordedMateFace } from "../../zerops/mateTints.ts";
-import { subagentName } from "../../zerops/subagentName.ts";
 import { extractChangedFiles } from "../../work-log/activityNormalization.ts";
 import { engineFactId, engineRowsKey } from "../families/mateEngine.ts";
 import type { Projection } from "../store.ts";
@@ -79,186 +84,6 @@ export interface MateDesignHandsKey {
   readonly projectId: string | null;
 }
 
-/**
- * The file of the design a call's path names, or `null` for a path outside it. An absolute path
- * is read against the workspace; a relative one is the workspace's already.
- */
-export function designScreenOf(changed: string, path: string, root: string | null): string | null {
-  let inWorkspace: string;
-  if (changed.startsWith("/")) {
-    const base = root?.replace(/\/+$/u, "") ?? null;
-    if (base === null || !changed.startsWith(`${base}/`)) return null;
-    inWorkspace = changed.slice(base.length + 1);
-  } else inWorkspace = changed.replace(/^\.\//u, "");
-  const folder = `${path.replace(/\/+$/u, "")}/`;
-  if (!inWorkspace.startsWith(folder)) return null;
-  const screen = inWorkspace.slice(folder.length);
-  return screen.length === 0 || screen.split("/").includes("..") ? null : screen;
-}
-
-/**
- * The file of the design a path names in another copy of the code, by the design's own
- * `design/<name>` folder; null when it names none, or names the design's own folder (`designScreenOf`).
- */
-export function designScreenInCopy(changed: string, path: string): string | null {
-  const own = /(?:^|\/)(design\/[^/]+)\/*$/u.exec(path)?.[1];
-  if (own === undefined) return null;
-  const at = changed.lastIndexOf(`/${own}/`);
-  const start = at === -1 ? (changed.startsWith(`${own}/`) ? 0 : -1) : at + 1;
-  if (start === -1) return null;
-  const screen = changed.slice(start + own.length + 1);
-  return screen.length === 0 || screen.split("/").includes("..") ? null : screen;
-}
-
-/** The design's own `design/<name>` folder, as any path to it ends. */
-const designFolderOf = (path: string) => /(?:^|\/)(design\/[^/]+)\/*$/u.exec(path)?.[1] ?? null;
-
-/** A design's folder name as words, for matching what a task says: `night-market` → night market. */
-const folderWords = (folder: string): string =>
-  folder
-    .replace(/^design\//u, "")
-    .replace(/[\s_-]+/gu, " ")
-    .trim()
-    .toLowerCase();
-
-/** Words as a match reads them: lower case, every run of other characters one space. */
-const plainWords = (words: string): string =>
-  ` ${words
-    .toLowerCase()
-    .replace(/[^\p{L}\d]+/gu, " ")
-    .trim()} `;
-
-/** The designs a call names, in the order its paths and screen addresses stand: `design/<name>`. */
-export function designFoldersNamed(words: string): ReadonlyArray<string> {
-  const named: Array<{ at: number; folder: string }> = [];
-  for (const match of words.matchAll(/(?:^|[/\s"'`=])(design\/[\w.-]+)\//gu)) {
-    named.push({ at: match.index, folder: match[1]! });
-  }
-  for (const match of words.matchAll(/[?&]design=([^&\s"'`]+)/gu)) {
-    const folder = designFolderOf(decodeURIComponent(match[1]!));
-    if (folder !== null) named.push({ at: match.index, folder });
-  }
-  return named.toSorted((a, b) => a.at - b.at).map(({ folder }) => folder);
-}
-
-/** What says which design a hand works in, strongest first (`handIsIn`). */
-export interface HandClues {
-  /** The design its own calls named last. */
-  readonly wrote: string | null;
-  /** A subagent's task, in its words ("Draw Night market Home"); null for a turn's own writer. */
-  readonly task: string | null;
-  /** The design its turn's calls named last, whoever of the turn made them. */
-  readonly turnWrote: string | null;
-  /** The design the message its turn answers pointed at (its `Design:` line). */
-  readonly pointed: string | null;
-}
-
-/**
- * Whether a hand works in this design: the one answer every mark of it reads (pointer, plate, the
- * corner's face and its Stop). Its own writes say; before its first, the task it was started for
- * where that names the design, else the design its turn wrote in, else the one its message pointed
- * at. Where none says, it works in no design a canvas shows.
- */
-export function handIsIn(path: string, clues: HandClues): boolean {
-  const folder = designFolderOf(path);
-  if (folder === null) return false;
-  if (clues.wrote !== null) return clues.wrote === folder;
-  if (clues.task !== null && plainWords(clues.task).includes(` ${folderWords(folder)} `))
-    return true;
-  if (clues.turnWrote !== null) return clues.turnWrote === folder;
-  return clues.pointed === folder;
-}
-
-/**
- * A subagent's name on this design's canvas: a task that only says "Draw <design> <page>" is
- * named by its page ("Home"), the design being the canvas's own.
- */
-export function handNameIn(name: string, path: string): string {
-  const folder = designFolderOf(path);
-  if (folder === null) return name;
-  const design = folderWords(folder)
-    .split(" ")
-    .map((word) => word.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"))
-    .join("[\\s_-]+");
-  const page = new RegExp(`^draw\\s+(?:the\\s+)?${design}\\s+(?:page\\s+)?(.+)$`, "iu").exec(
-    name.trim(),
-  )?.[1];
-  return page === undefined ? name : page.charAt(0).toUpperCase() + page.slice(1);
-}
-
-const SCREEN_ADDRESS = "/api/mate/design/screen";
-
-/**
- * The design's files a call's own words name, in the order they stand: paths under the design's
- * folder in its command, its patch or its input (a shell write shows no file), and a look at a
- * screen's address. A path in words is no proof of a write; it says where the writer works, which
- * is what a hand shows. A path whose folders before `design/<name>` are not the design's own (an
- * absolute one elsewhere, a crewmate's copy) names the same design in another copy.
- */
-export function designScreensNamed(
-  words: string,
-  path: string,
-  root: string | null,
-): ReadonlyArray<{ readonly screen: string; readonly look: boolean; readonly own: boolean }> {
-  const folder = designFolderOf(path);
-  if (folder === null) return [];
-  const whole = `${root?.replace(/\/+$/u, "") ?? ""}/${path.replace(/\/+$/u, "")}`;
-  const named: Array<{ at: number; screen: string; look: boolean; own: boolean }> = [];
-  const escaped = folder.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-  const paths = new RegExp(`([^\\s"'\`=]*?)${escaped}/([\\w.-]+(?:/[\\w.-]+)?)`, "gu");
-  for (const match of words.matchAll(paths)) {
-    const screen = match[2]!;
-    if (!/\.(?:html?|css|json)$/iu.test(screen) || screen.split("/").includes("..")) continue;
-    const before = `${match[1]!}${folder}`.replace(/^\.\//u, "");
-    const own = before.startsWith("/") ? before === whole : whole.endsWith(`/${before}`);
-    named.push({ at: match.index, screen, look: false, own });
-  }
-  let at = words.indexOf(SCREEN_ADDRESS);
-  while (at !== -1) {
-    const query = /^\?([^\s"'`]*)/u.exec(words.slice(at + SCREEN_ADDRESS.length))?.[1];
-    if (query !== undefined) {
-      const params = new URLSearchParams(query);
-      const design = params.get("design");
-      const screen = params.get("screen");
-      if (design !== null && screen !== null && designFolderOf(design) === folder) {
-        named.push({ at, screen, look: true, own: true });
-      }
-    }
-    at = words.indexOf(SCREEN_ADDRESS, at + 1);
-  }
-  return named
-    .toSorted((a, b) => a.at - b.at)
-    .map(({ screen, look, own }) => ({ screen, look, own }));
-}
-
-/** Every string a call says of itself: its input line and its record's strings, a level deep. */
-function callWords(item: Extract<Item, { kind: "call" }>): string {
-  const words: string[] = [];
-  if (item.input !== undefined) words.push(item.input);
-  const walk = (value: unknown, depth: number) => {
-    if (typeof value === "string") words.push(value);
-    else if (depth < 3 && typeof value === "object" && value !== null) {
-      for (const inner of Object.values(value)) walk(inner, depth + 1);
-    }
-  };
-  walk(item.shows, 0);
-  return words.join("\n");
-}
-
-/**
- * The runs of a conversation at work now: its running turn, and every run a subagent whose work is
- * open serves (a turn that ended left it at work in the background, the next turn may run beside it).
- */
-function runsAtWork(activeRunId: string | null, all: ReadonlyArray<Item>): ReadonlySet<string> {
-  const runs = new Set<string>();
-  if (activeRunId !== null) runs.add(activeRunId);
-  for (const item of all) {
-    if (item.kind !== "work" || item.workKind !== "helper" || item.runId === null) continue;
-    if (item.status === "running" || item.status === "waiting") runs.add(item.runId);
-  }
-  return runs;
-}
-
 const NO_HANDS: ReadonlyArray<MateDesignHand> = [];
 
 export const mateDesignHands: Projection<MateDesignHandsKey, ReadonlyArray<MateDesignHand>> = {
@@ -280,20 +105,16 @@ export const mateDesignHands: Projection<MateDesignHandsKey, ReadonlyArray<MateD
     for (const rowId of read.index("engineRowsOf", engineRowsKey(environmentId))) {
       const row = read.fact("mateEngineRow", rowId);
       if (row.kind !== "known") continue;
-      // A hand is there while somebody draws: the running turn's Mate, and every subagent whose
-      // work is open, whichever run started it (a turn that ended left it at work in the background,
-      // the next turn may run beside it), each until its work ends.
-      const live = row.value.activeRunId !== null;
-      const all: Array<Item> = [];
+      const items: Array<Item> = [];
       for (const itemId of read.index(
         "engineItemsIn",
         engineFactId(environmentId, row.value.conversationId),
       )) {
         const item = read.fact("mateEngineItem", itemId);
-        if (item.kind === "known") all.push(item.value);
+        if (item.kind === "known") items.push(item.value);
       }
-      const runs = runsAtWork(row.value.activeRunId, all);
-      if (runs.size === 0) continue;
+      const writers = designWriters({ row: row.value, items, path, root });
+      if (writers.length === 0) continue;
       const profile = row.value.agent?.profile;
       const crewmate =
         profile?.kind === "crewmate"
@@ -305,167 +126,44 @@ export const mateDesignHands: Projection<MateDesignHandsKey, ReadonlyArray<MateD
           : (mate?.name ?? "Your Mate");
       const face = crewmate?.tint ?? mateFace;
       const by = profile?.kind === "crewmate" ? "crewmate" : "mate";
-      const items = all.filter((item) => item.runId !== null && runs.has(item.runId));
-      // A subagent is named by what it was started for, and wears a tint the Mate does not.
+      // A subagent wears a tint the Mate does not, by its place among the conversation's.
       const tints = MATE_TINT_IDS.filter((tint) => tint !== face);
-      const subagents = new Map<string, { readonly name: string | null; readonly face: string }>();
-      const subagentOf = (helperId: string, title: string | null = null) => {
-        const known = subagents.get(helperId);
-        if (known !== undefined) return known;
-        const made = {
-          name: title === null ? null : subagentName(title),
-          face: tints[subagents.size % tints.length] ?? face,
-        };
-        subagents.set(helperId, made);
-        return made;
-      };
-      // A subagent that ended is no hand any more, though its turn runs on.
-      const ended = new Set<string>();
-      // Which run each subagent serves, the design each run's message pointed at.
-      const helperRun = new Map<string, string>();
-      const pointed = new Map<string, string>();
-      for (const item of items) {
-        if (item.kind === "work" && item.workKind === "helper" && item.runId !== null)
-          helperRun.set(item.work, item.runId);
-        if (item.kind === "person" && item.runId !== null) {
-          const design = /^Design: (.+)$/mu.exec(item.text)?.[1];
-          const folder = design === undefined ? null : designFolderOf(design.trim());
-          if (folder !== null) pointed.set(item.runId, folder);
-        }
-      }
-      // The ones their agent can stop alone, by the item that says so.
-      const alone = new Map<string, string>();
-      for (const item of items) {
-        if (item.kind !== "work" || item.workKind !== "helper") continue;
-        subagentOf(item.work, item.title);
-        if (item.status !== "running" && item.status !== "waiting") ended.add(item.work);
-        else if (item.stoppable === true) alone.set(item.work, item.id);
-      }
-      // Each writer's last touch of the design: it rests there while its turn runs. The turn's
-      // own writer is there from its start, a running subagent from its own.
-      const last = new Map<
-        string,
-        {
-          item: Extract<Item, { kind: "call" }> | null;
-          screen: string | null;
-          own: boolean;
-          look: boolean;
-        }
-      >(live ? [["", { item: null, screen: null, own: true, look: false }]] : []);
-      for (const item of items) {
-        if (item.kind === "work" && item.workKind === "helper" && !ended.has(item.work)) {
-          last.set(item.work, { item: null, screen: null, own: true, look: false });
-        }
-      }
-      // The design each writer's calls named last, and each run's (whoever of it wrote).
-      const wrote = new Map<string, string>();
-      const runWrote = new Map<string, string>();
-      /** The call each writer runs now, the latest where several do. */
-      const running = new Map<string, string>();
-      for (const item of items.toSorted((a, b) => a.seq - b.seq)) {
-        if (item.kind !== "call") continue;
-        const writer = item.by.kind === "helper" ? item.by.helperId : "";
-        if (item.state === "running" && (writer !== "" || item.runId === row.value.activeRunId))
-          running.set(writer, item.step);
-        const folders = [
-          ...extractChangedFiles({ data: item.shows ?? null }).flatMap(designFoldersNamed),
-          ...designFoldersNamed(callWords(item)),
-        ];
-        const folder = folders.at(-1);
-        if (folder !== undefined && item.runId !== null) {
-          runWrote.set(item.runId, folder);
-          if (writer !== "" || item.runId === row.value.activeRunId) wrote.set(writer, folder);
-        }
-        if (writer !== "" && ended.has(writer)) continue;
-        // The Mate's own writer is the running turn's alone; what it left at work goes on apart.
-        if (writer === "" && item.runId !== row.value.activeRunId) continue;
-        if (!live && !last.has(writer)) continue;
-        for (const changed of extractChangedFiles({ data: item.shows ?? null })) {
-          const own = designScreenOf(changed, path, root);
-          const screen = own ?? designScreenInCopy(changed, path);
-          if (screen !== null) last.set(writer, { item, screen, own: own !== null, look: false });
-        }
-        // A shell write or a patch names its file only in its words; a look, the screen's address.
-        const touched = designScreensNamed(callWords(item), path, root).at(-1);
-        if (touched !== undefined && last.get(writer)?.item !== item) {
-          last.set(writer, { item, ...touched });
-        }
-      }
-      const helping = [...last.keys()].some((writer) => writer !== "");
-      for (const [writer, { item, screen, own, look }] of last) {
-        const helper = writer === "" ? null : subagentOf(writer);
-        const run = writer === "" ? row.value.activeRunId : (helperRun.get(writer) ?? null);
-        const here = handIsIn(path, {
-          wrote: wrote.get(writer) ?? null,
-          task: helper?.name ?? null,
-          turnWrote: run === null ? null : (runWrote.get(run) ?? null),
-          pointed: run === null ? null : (pointed.get(run) ?? null),
-        });
-        if (!here) continue;
+      for (const {
+        writer,
+        helper,
+        step,
+        screen,
+        looking,
+        copy,
+        writing,
+        waiting,
+        alone,
+      } of writers) {
         hands.push({
+          screen,
+          looking,
+          copy,
+          writing,
+          waiting,
+          alone,
           id: `${rowId}\u0000${writer}`,
           name:
             helper === null
               ? name
-              : helper.name === null
+              : helper.words === null
                 ? `${name}'s subagent`
-                : handNameIn(helper.name, path),
-          face: helper === null ? face : helper.face,
-          screen,
-          looking: look,
-          words: helper === null ? null : helper.name,
+                : handNameIn(helper.words, path),
+          face: helper === null ? face : (tints[helper.index % tints.length] ?? face),
+          words: helper === null ? null : helper.words,
           by: helper === null ? by : "subagent",
           of: helper === null ? null : name,
           ...(helper === null ? {} : { ofFace: face }),
-          copy: !own,
-          writing: item !== null && item.state === "running" && !look,
-          ...(running.has(writer) ? { step: running.get(writer)! } : {}),
-          // Its run waits on them after its turn, or a subagent it started works now: the
-          // subagents draw, not it.
-          waiting:
-            helper === null &&
-            ((row.value.state.kind === "working" && row.value.state.waitsOnHelpers) || helping),
+          ...(step === undefined ? {} : { step }),
           conversation: row.value.conversationId,
-          alone: alone.get(writer) ?? null,
         });
       }
     }
     return hands.length === 0 ? NO_HANDS : hands;
-  },
-};
-
-/** A Mate of the organization whose conversation works now, as HQ relays its rows. */
-export interface MateAtWork {
-  /** Its project, as a design's change names its Mate (`DesignBy.id`). */
-  readonly id: string;
-  readonly name: string;
-  /** Its face, as `MateFace` takes it. */
-  readonly face: string;
-}
-
-const NO_MATES: ReadonlyArray<MateAtWork> = [];
-
-/**
- * The organization's Mates at work now: a conversation of theirs works, as the rows HQ relays of
- * each Mate say (to anybody who may see it). What another Mate draws in a design reaches a canvas
- * as its writes; while it is at work, they are its hands there.
- */
-export const matesAtWork: Projection<string, ReadonlyArray<MateAtWork>> = {
-  name: "matesAtWork",
-  keyOf: (orgId) => orgId,
-  equals: sameValue,
-  derive: (read, orgId) => {
-    const mates: Array<MateAtWork> = [];
-    for (const [projectId, mate] of Object.entries(read.derived(hqMateIdentities, orgId))) {
-      const rows = read.derived(hqMateOverview, { orgId, projectId })?.conversations ?? [];
-      if (!rows.some((row) => row.state.kind === "working")) continue;
-      mates.push({
-        id: projectId,
-        name: mate.name,
-        face: formatMateFace({ tint: mate.tint, shape: mate.shape }),
-      });
-    }
-    return mates.length === 0 ? NO_MATES : mates.toSorted((a, b) => a.id.localeCompare(b.id));
   },
 };
 

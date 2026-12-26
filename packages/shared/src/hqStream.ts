@@ -232,6 +232,15 @@ export const HqRoomPerson = Schema.Struct({
   mate: Schema.NullOr(Schema.String),
   here: HqRoomHere,
 });
+/**
+ * A Mate drawing in the design, with its hands as it said them last (`ToldHand`, read with
+ * `readToldHands`); `[]` once none of it draws there.
+ */
+export const HqRoomMateHands = Schema.Struct({
+  mate: Schema.String,
+  hands: Schema.Array(Schema.Unknown),
+});
+export type HqRoomMateHands = typeof HqRoomMateHands.Type;
 /** A seat that left, as a tab joined with seats is told it. */
 const HqRoomSeatGone = Schema.Struct({ userId: Schema.String, mate: Schema.NullOr(Schema.String) });
 export type HqRoomPerson = typeof HqRoomPerson.Type;
@@ -439,6 +448,8 @@ export const HqRoomMessage = Schema.Struct({
   type: Schema.Literal("room"),
   ...HqRoomName,
   people: Schema.Array(HqRoomPerson),
+  /** Every Mate drawing there now; absent from an HQ that tells no Mate's hands. */
+  mates: Schema.optionalKey(Schema.Array(HqRoomMateHands)),
 });
 /** Who moved since the last frame, only their changed members (null: removed), and who left. */
 export const HqRoomMovesMessage = Schema.Struct({
@@ -447,6 +458,8 @@ export const HqRoomMovesMessage = Schema.Struct({
   moves: Schema.Array(HqRoomPerson),
   /** People by user id; to a tab joined with seats, seats. */
   gone: Schema.Array(Schema.Union([Schema.String, HqRoomSeatGone])),
+  /** Each Mate whose hands changed, with all of them now. */
+  mates: Schema.optionalKey(Schema.Array(HqRoomMateHands)),
 });
 export const HqRoomError = Schema.Struct({
   type: Schema.Literal("room-error"),

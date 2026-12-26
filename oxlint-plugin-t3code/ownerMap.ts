@@ -384,7 +384,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "useDesigns",
       "useDesign",
       "useDesignHands",
-      "useMatesAtWork",
       "useStopDesignHand",
       "DesignHandStop",
       "DesignRead",

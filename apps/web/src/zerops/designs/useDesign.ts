@@ -6,14 +6,12 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   mateDesignAtom,
   mateDesignHands,
-  matesAtWork,
   designAppWrites,
   turnDesignFolders,
   mateDesignsAtom,
   mateFeedAtom,
   shownHqMateIdentitiesAtom,
   type MateDesignWriteAnswer,
-  type MateAtWork,
   type TurnDesignFolders,
   type MateDesignHand,
   type MateDesignRead,
@@ -640,7 +638,6 @@ export function useDesign(
 }
 
 const NO_HANDS = Atom.make<ReadonlyArray<MateDesignHand>>([]);
-const NO_MATES = Atom.make<ReadonlyArray<MateAtWork>>([]);
 const NO_APP_WRITES = Atom.make<DesignAppWrites | null>(null);
 const NO_TURN_FOLDERS = Atom.make<TurnDesignFolders>({ wrote: [], named: [] });
 
@@ -720,13 +717,4 @@ export function useDesignHands(
     [environmentId, orgId, path, projectId, root],
   );
   return useProjection(mateDesignHands, key, NO_HANDS);
-}
-
-/**
- * The Mates of the design's Mate's organization at work now (`matesAtWork`): another Mate's hands
- * on its canvas are its writes there while it works.
- */
-export function useMatesAtWork(environmentId: EnvironmentId | null): ReadonlyArray<MateAtWork> {
-  const orgId = useMateOfEnvironment(environmentId)?.orgId ?? null;
-  return useProjection(matesAtWork, orgId, NO_MATES);
 }

@@ -2871,6 +2871,60 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/adapters/hq.ts | if (mate.hands.length === 0) room.mates.delete(mate.mate); → if (mate.hands.length < 0) room.mates.delete(mate.mate);
+it.effect(
+  "AD-ROOM-HANDS: A room's Mates drawing there follow HQ: whole with the room, each Mate's set replaced whole when it moves, gone once HQ says none of it draws (its link ended: a Mate updating under its subagents' work) or the socket ends; breaks: another Mate's subagent stands on the canvas after it ended, or its hands before an update stand beside those after",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      const fixture = hqFixtureWire();
+      const link = hqNavigationLink({ orgId: "v-room-hands", wire: fixture.wire, store });
+      const supervisor = yield* superviseLink({ ...link, store, repairSession: Effect.void });
+      const fiber = yield* Effect.forkChild(supervisor.run);
+      yield* settle;
+      const shown = link.room({ appId: "app-1", design: "checkout", mate: "p-ada" });
+      yield* shown.join;
+      const heard: Array<ReadonlyArray<{ mate: string; hands: ReadonlyArray<unknown> }>> = [];
+      shown.hear((_people, mates) => heard.push(mates));
+      yield* fixture.send({
+        ...scopeReady({ kind: "navigation" }),
+        core: { ...scopeReady({ kind: "navigation" }).core, rooms: 1 },
+      });
+      yield* settle;
+      const moves = (hands: ReadonlyArray<unknown>) =>
+        fixture.send({
+          type: "room-moves",
+          appId: "app-1",
+          design: "checkout",
+          moves: [],
+          gone: [],
+          mates: [{ mate: "p-juno", hands }],
+        });
+      yield* fixture.send({
+        type: "room",
+        appId: "app-1",
+        design: "checkout",
+        people: [],
+        mates: [{ mate: "p-juno", hands: [{ id: "c1:" }, { id: "c1:h1" }] }],
+      });
+      yield* moves([{ id: "c1:" }]);
+      yield* settle;
+      expect(heard.at(-1)).toEqual([{ mate: "p-juno", hands: [{ id: "c1:" }] }]);
+      // Its link ends as it updates: none of it; its next run tells what draws now, alone.
+      yield* moves([]);
+      yield* settle;
+      expect(heard.at(-1)).toEqual([]);
+      yield* moves([{ id: "c1:h2" }]);
+      yield* settle;
+      expect(heard.at(-1)).toEqual([{ mate: "p-juno", hands: [{ id: "c1:h2" }] }]);
+      yield* fixture.endSegment;
+      yield* settle;
+      expect(heard.at(-1)).toEqual([]);
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
 // witness: packages/client-runtime/src/data/adapters/hq.ts | if (!roomsServed && open !== null && message.core.rooms === HQ_ROOMS_PROTOCOL) { → if (!roomsServed && open !== null) {
 it.effect(
   "AD-ROOMS: A shown design's room is joined only once HQ says it serves rooms, with all said before; who is there follows HQ's room and moves member by member; leaving says so; a new socket joins again",

@@ -4,11 +4,11 @@
  */
 import type { DesignAppWrites } from "@t3tools/shared/design/model";
 
-import type { DesignRead, useDesignHands, useMatesAtWork } from "~/zerops/designs/useDesign";
+import type { DesignRead, useDesignHands } from "~/zerops/designs/useDesign";
 
 /**
- * Someone working on a screen now: a Mate, a crewmate, a subagent; another Mate's (`mate`), seen
- * by what it writes here (`theirHands`), which only its own Mate stops.
+ * Someone working on a screen now: a Mate, a crewmate, a subagent; another Mate's (`mate`), as
+ * that Mate tells it to the design's room (`DesignSession.hearMates`), which only its own Mate stops.
  */
 export type DesignHand = ReturnType<typeof useDesignHands>[number] & {
   readonly mate?: string;
@@ -35,8 +35,6 @@ export interface DesignSource extends DesignRead {
   /** False for a person who may only look. */
   readonly mayEdit: boolean;
   readonly hands: ReadonlyArray<DesignHand>;
-  /** The organization's Mates at work now; absent: none known. Its own among them counts not. */
-  readonly matesAtWork?: ReturnType<typeof useMatesAtWork>;
   /**
    * The files of the app the conversation's last turn wrote, once it ended: a linked component's
    * file or the theme's stylesheet among them is read again where it shows. Absent or null: none.

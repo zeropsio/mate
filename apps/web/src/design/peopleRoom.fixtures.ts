@@ -4,7 +4,15 @@
  * member by member and passed to the others at most once a tick, only when someone moved; to each
  * seat every seat but its own; leaving takes it away.
  */
-import type { DesignRoom, RoomHere, RoomMate, RoomSeat } from "~/zerops/designs/designRoom";
+import type { ToldHand } from "@t3tools/shared/design/toldHands";
+
+import type {
+  DesignRoom,
+  RoomHere,
+  RoomMate,
+  RoomMateHands,
+  RoomSeat,
+} from "~/zerops/designs/designRoom";
 
 /** As HQ merges what a person says: member by member, null taking one away. */
 function mergeHere(was: RoomHere, said: RoomHere): RoomHere {
@@ -31,6 +39,8 @@ export interface LoopSeat {
 
 export interface LoopRoom {
   readonly join: (seat: LoopSeat) => DesignRoom & { readonly leave: () => void };
+  /** A Mate tells who of it draws here now, the whole set; none for nobody (its link ended too). */
+  readonly tellHands: (mate: string, hands: ReadonlyArray<ToldHand>) => void;
 }
 
 export function loopRoom(): LoopRoom {
@@ -41,17 +51,25 @@ export function loopRoom(): LoopRoom {
     readonly id: string;
     readonly listener: (seats: ReadonlyArray<RoomSeat>) => void;
   }>();
+  const drawing = new Map<string, RoomMateHands>();
+  const handEars = new Set<(mates: ReadonlyArray<RoomMateHands>) => void>();
   let queued: ReturnType<typeof setTimeout> | null = null;
   const others = (id: string) => [...seats.values()].filter((one) => one.id !== id);
   const tell = () => {
     queued = null;
     for (const ear of ears) ear.listener(others(ear.id));
+    for (const ear of handEars) ear([...drawing.values()]);
   };
   const moved = () => {
     queued ??= setTimeout(tell, TICK_MS);
   };
   const mateOf = (mateId: string) => mates.get(mateId) ?? null;
   return {
+    tellHands: (mate, hands) => {
+      if (hands.length === 0) drawing.delete(mate);
+      else drawing.set(mate, { mate, hands });
+      moved();
+    },
     join: (seat) => {
       const id = `${seat.personId}\u0000${seat.mate?.id ?? ""}`;
       if (seat.mate) mates.set(seat.mate.id, seat.mate);
@@ -90,9 +108,19 @@ export function loopRoom(): LoopRoom {
             mine.delete(ear);
           };
         },
+        hearHands: (listener) => {
+          handEars.add(listener);
+          mine.add(listener);
+          listener([...drawing.values()]);
+          return () => {
+            handEars.delete(listener);
+            mine.delete(listener);
+          };
+        },
         leave: () => {
           left = true;
           for (const ear of [...ears]) if (mine.has(ear)) ears.delete(ear);
+          for (const ear of handEars) if (mine.has(ear)) handEars.delete(ear);
           seats.delete(id);
           moved();
         },

@@ -6,7 +6,8 @@ import { emptyAccount, type AccountState } from "../model.ts";
 import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
 import { recordedMateFace } from "../../zerops/mateTints.ts";
-import { designScreenInCopy, designScreenOf, mateDesignHands } from "./mateDesignHands.ts";
+import { designScreenInCopy, designScreenOf } from "../../zerops/designHands.ts";
+import { mateDesignHands } from "./mateDesignHands.ts";
 
 const ENV = "env-ada";
 const revision = { kind: "mate-conversation", environmentId: ENV, epoch: 1, seq: 1 } as const;
@@ -84,7 +85,7 @@ const callOf = (
   };
 };
 
-// witness: packages/client-runtime/src/data/projections/mateDesignHands.ts | for (const item of items.toSorted((a, b) => a.seq - b.seq)) { → for (const item of items.toSorted((a, b) => b.seq - a.seq)) {
+// witness: packages/client-runtime/src/zerops/designHands.ts | for (const item of items.toSorted((a, b) => a.seq - b.seq)) { → for (const item of items.toSorted((a, b) => b.seq - a.seq)) {
 it("PJ-DESIGNHANDS: A running turn that wrote the design is one hand resting on the screen it wrote last, writing only while that call runs, a crewmate's under its own name; a write outside the design moves no hand", () => {
   const state = held([
     rowOf("mine", "mine/r/1"),
@@ -106,7 +107,7 @@ it("PJ-DESIGNHANDS: A running turn that wrote the design is one hand resting on 
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateDesignHands.ts | copy: !own, → copy: false,
+// witness: packages/client-runtime/src/zerops/designHands.ts | copy: !own, → copy: false,
 it("PJ-DESIGNCOPY: A call writing the same design in another copy of the code shows as a hand on that screen, marked as in another copy; another design's file shows none", () => {
   const state = held([
     rowOf("crew", "crew/r/1", {
@@ -128,7 +129,7 @@ it("PJ-DESIGNCOPY: A call writing the same design in another copy of the code sh
   expect(designScreenInCopy("design/checkout/home.html", key.path)).toBe("home.html");
 });
 
-// witness: packages/client-runtime/src/data/projections/mateDesignHands.ts | : handNameIn(helper.name, path), → : name,
+// witness: packages/client-runtime/src/data/projections/mateDesignHands.ts | : handNameIn(helper.words, path), → : name,
 it("PJ-DESIGNSUBAGENT: A subagent's open call shows as a hand of its own on the screen it writes, named by what it was started for, in a tint other than its Mate's", () => {
   const state = held([
     rowOf("mine", "mine/r/1"),
@@ -147,7 +148,7 @@ it("PJ-DESIGNSUBAGENT: A subagent's open call shows as a hand of its own on the 
   expect(new Set([mate, ...hands.map((hand) => hand.face)]).size).toBe(3);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateDesignHands.ts | writing: item !== null && item.state === "running" && !look, → writing: item !== null && item.state === "running",
+// witness: packages/client-runtime/src/zerops/designHands.ts | writing: item !== null && item.state === "running" && !look, → writing: item !== null && item.state === "running",
 it("PJ-DESIGNSHELL: A shell command naming a screen's file puts its writer's hand there, writing while it runs; a look at a screen's address puts it there looking, not writing; a running turn that named no screen yet is its Mate's hand with no screen where its message pointed at the design", () => {
   const command = (runId: string, ordinal: number, words: string, helperId?: string): Row =>
     itemRow(
@@ -185,7 +186,7 @@ it("PJ-DESIGNSHELL: A shell command naming a screen's file puts its writer's han
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateDesignHands.ts | if (item.status === "running" || item.status === "waiting") runs.add(item.runId); → if (false) runs.add(item.runId);
+// witness: packages/client-runtime/src/zerops/designHands.ts | if (item.status === "running" || item.status === "waiting") runs.add(item.runId); → if (false) runs.add(item.runId);
 it("PJ-DESIGNBACKGROUND: A subagent whose work is open keeps its hand whichever run started it: after its turn ended, and beside the next turn the person started meanwhile; on the screen it writes, stoppable alone where its work says so; none for a subagent that ended, nor for a Mate whose turn is over; breaks: Claude's subagents fill the pages with no hand, plate or stop on the canvas", () => {
   const raku = workItem("mine/r/1", 1, { work: "w-raku", title: "Raku", stoppable: true });
   const ended: Row = {
@@ -233,7 +234,7 @@ it("PJ-DESIGNBACKGROUND: A subagent whose work is open keeps its hand whichever 
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateDesignHands.ts | else if (item.stoppable === true) alone.set(item.work, item.id); → else alone.set(item.work, item.id);
+// witness: packages/client-runtime/src/zerops/designHands.ts | else if (item.stoppable === true) alone.set(item.work, item.id); → else alone.set(item.work, item.id);
 it("PJ-DESIGNALONE: A subagent's hand can be stopped alone only where its work says its agent can, by that work, and its Mate's own hand never; breaks: a press on one subagent is sent to an agent that would stop everything", () => {
   const farms = workItem("mine/r/1", 1, { work: "w-2", title: "Farms", stoppable: true });
   const state = held([
@@ -250,7 +251,7 @@ it("PJ-DESIGNALONE: A subagent's hand can be stopped alone only where its work s
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateDesignHands.ts | if (!here) continue; → if (here === undefined) continue;
+// witness: packages/client-runtime/src/zerops/designHands.ts | if (!here) continue; → if (here === undefined) continue;
 it("PJ-DESIGNWHERE: A hand stands only on the design it works in: by its own writes; before its first, the design its task names, else the one its turn wrote in, else the one its message pointed at; where none says, on no design; a task that only says Draw <design> <page> is named by its page; breaks: three subagents drawing Night market wait on Kiln days", () => {
   const kiln = { ...key, path: "app/design/kiln-days" };
   const night = { ...key, path: "app/design/night-market" };
@@ -291,7 +292,7 @@ it("PJ-DESIGNWHERE: A hand stands only on the design it works in: by its own wri
   expect(names(night)).toEqual([]);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateDesignHands.ts | ((row.value.state.kind === "working" && row.value.state.waitsOnHelpers) || helping), → (row.value.state.kind === "working" && row.value.state.waitsOnHelpers),
+// witness: packages/client-runtime/src/zerops/designHands.ts | helper === null && ((row.state.kind === "working" && row.state.waitsOnHelpers) || helping), → helper === null && row.state.kind === "working" && row.state.waitsOnHelpers,
 it("PJ-DESIGNWAITS: A turn's own hand waits while a subagent it started works, though its run is not waiting on background work, and works again once its subagents ended; breaks: the Mate's pointer stands idle beside its three helpers' pointers while they draw", () => {
   const waits = (rows: ReadonlyArray<Row>) =>
     mateDesignHands
@@ -313,7 +314,7 @@ it("PJ-DESIGNWAITS: A turn's own hand waits while a subagent it started works, t
   ).toEqual([false]);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateDesignHands.ts | running.set(writer, item.step); → running.set("", item.step);
+// witness: packages/client-runtime/src/zerops/designHands.ts | running.set(writer, item.step); → running.set("", item.step);
 it("PJ-DESIGNSTEP: A subagent's hand says the kind of the call it runs now, wherever that call reads or writes, and nothing once it ends; breaks: a helper that reads the guide before its first write stands with a plate that says nothing, or says the Mate's own step", () => {
   const steps = (rows: ReadonlyArray<Row>) =>
     mateDesignHands

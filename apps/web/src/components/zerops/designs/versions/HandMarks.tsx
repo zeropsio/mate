@@ -389,8 +389,9 @@ const doingWidth = new Map<string, number>();
 const DOING_HELD_MS = 1500;
 
 /**
- * What a hand says it does: the conversation's own turn's as its working card says it; a subagent
- * by the call it runs now, thinking while none runs; another Mate's nothing.
+ * What a hand says it does: the conversation's own turn's as its working card says it; a subagent,
+ * and any hand of another Mate's, by the call it runs now as that Mate tells it, a subagent
+ * thinking while none runs.
  */
 function useHandDoing(hand: DesignHand): string | null {
   const own = useDesignSession((s) =>
@@ -398,7 +399,8 @@ function useHandDoing(hand: DesignHand): string | null {
       ? s.doing.words
       : null,
   );
-  if (hand.by !== "subagent" || hand.mate !== undefined) return own;
+  if (hand.mate !== undefined && hand.step !== undefined) return stepDoingWords(hand.step);
+  if (hand.by !== "subagent") return own;
   return hand.step === undefined ? "thinking" : stepDoingWords(hand.step);
 }
 

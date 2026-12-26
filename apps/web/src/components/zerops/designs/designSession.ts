@@ -100,7 +100,7 @@ import type {
 import { joinedPathNow } from "./paint/joinedLoader";
 import { madeMeanwhileLine, names, notTakenBackLine } from "./people/clashLines";
 import { ownWork, type WorkTaken } from "./people/ownWork";
-import { theirHandId, theirHands, theirWrites, type TheirWrite } from "./people/theirHands";
+import { matesHands, type MateHandsHere } from "./people/matesHands";
 import { pageNamedBy, whoWrote } from "./people/whoWrote";
 import type { DesignEdit, DesignHand, DesignLibrary, DesignSource } from "./source";
 import type { Piece } from "./stage/closePiece";
@@ -714,6 +714,11 @@ export interface DesignSessionActions {
   /** The host hands the session each new value of its source. */
   readonly sync: (source: DesignSource) => void;
   /**
+   * The other Mates drawing in the design, as each tells the design's room (`matesHands`): their
+   * hands stand beside the Mate's own, the whole set each time.
+   */
+  readonly hearMates: (mates: ReadonlyArray<MateHandsHere>) => void;
+  /**
    * The canvas goes: its seat's mark is let go, so the next canvas of the person's sends what it
    * left unsent; a step it makes after (its canvas back) takes a new mark.
    */
@@ -1078,7 +1083,6 @@ const PREVIEW_LIVE_WIDTH = 64;
 const PREVIEW_LIVE_EACH = 1;
 const NO_PLACED_HANDS: ReadonlyArray<PlacedHand> = [];
 const NO_WAITING_HANDS: ReadonlyArray<DesignHand> = [];
-const NO_MATES: NonNullable<DesignSource["matesAtWork"]> = [];
 /** A view watching a turn draw glides out to a new page in the pointer's own unhurried ease. */
 const WATCH_GLIDE_MS = 600;
 /** The room a watching view keeps at its edges, in the stage's pixels; more at the bottom. */
@@ -1277,6 +1281,8 @@ export function createDesignSession(
   } = {},
 ): DesignSessionStore {
   let latest = source;
+  /** The other Mates drawing here, as the room told them last. */
+  let matesTold: ReadonlyArray<MateHandsHere> = [];
   /** The files as the source last said, and as our own writes answered. */
   let confirmed = new Map<string, DesignText>();
   /** The person's steps the Mate has not taken yet, in the order they were made. */
@@ -1446,8 +1452,6 @@ export function createDesignSession(
   } | null = null;
   /** Pages a hand wrote while they had no frame, by the text they stood at (`drawnFrom`). */
   const unseen = new Map<string, string>();
-  /** The pages other Mates wrote here while they work (`theirWrites`): their hands stand there. */
-  let theirWrote: ReadonlyArray<TheirWrite> = [];
   /**
    * The screens the turns under way have drawn, in the order they first did: the view that
    * follows holds them (`openingView`). Forgotten once no hand is left.
@@ -1497,16 +1501,19 @@ export function createDesignSession(
     placed: ReadonlyArray<PlacedHand>,
     doing: DesignSessionState["doing"],
   ): ReadonlyArray<DesignHand> => {
-    // A Mate's own pointer comes in with its turn's first word (its plate says what it does), or
-    // with its first subagent; never a pointer that says nothing, nor one waiting for its
-    // subagents: they are at work, each on its page or here.
+    // A Mate's own pointer comes in with its turn's first word (its plate says what it does; for
+    // another Mate, the call it runs), or with its first subagent; never a pointer that says
+    // nothing, nor one waiting for its subagents: they are at work, each on its page or here.
     const subagents = hands.some((hand) => hand.by === "subagent");
     const waiting = hands.filter(
       (hand) =>
         !placed.some((one) => one.id === hand.id) &&
         !hand.copy &&
         !hand.waiting &&
-        (hand.by === "subagent" || subagents || hand.conversation === doing?.conversation),
+        (hand.by === "subagent" ||
+          subagents ||
+          hand.conversation === doing?.conversation ||
+          (hand.mate !== undefined && hand.step !== undefined)),
     );
     return waiting.length === 0 ? NO_WAITING_HANDS : waiting;
   };
@@ -2995,6 +3002,10 @@ export function createDesignSession(
         mark = null;
         clearTimeout(againTimer);
       },
+      hearMates: (mates) => {
+        matesTold = mates;
+        get().sync(latest);
+      },
       sync: (next) => {
         // The project's save drawn while its Mate was away gives way to the Mate's own files: what
         // the Mate holds that was never saved comes in as they stand, nobody's change.
@@ -3012,8 +3023,14 @@ export function createDesignSession(
           });
         }
         const changes: DesignChange["files"][number][] = [];
-        /** Pages another Mate's writes reached here with: its hands stand on them while it works. */
-        const theirs: Array<TheirWrite> = [];
+        // Other Mates' hands, as each tells them: its write here is walked by its hand on that page.
+        const theirs = matesHands({
+          told: matesTold,
+          path: next.path,
+          onCanvas: (screen) => next.files.has(screen),
+          was: get().hands.filter((hand) => hand.mate !== undefined),
+          worn: next.hands.map((hand) => hand.face),
+        });
         const byFile = new Map<string, string | null>();
         const whoFile = new Map<string, NonNullable<DesignText["who"]>>();
         /** Files the Mate's own agent wrote: on disk, by no hand and nobody's save. */
@@ -3054,13 +3071,19 @@ export function createDesignSession(
             first || text === undefined || text.by !== undefined
               ? null
               : whoWrote(next.hands, file);
-          // Another Mate's agent's write: its hand on the page walks it, while that Mate works.
+          // Another Mate's agent's write: its hand there walks it, as that Mate tells its hands.
           const mate =
             first || text?.by !== "project"
               ? undefined
               : saved.find((one) => one.kind === "mate")?.id;
-          if (mate !== undefined) theirs.push({ mate, screen: file });
-          if (mate !== undefined) lastWriter.set(file, theirHandId(mate, file));
+          const theirWriter =
+            mate === undefined
+              ? null
+              : whoWrote(
+                  theirs.filter((hand) => hand.mate === mate && hand.screen === file),
+                  file,
+                );
+          if (theirWriter !== null) lastWriter.set(file, theirWriter.id);
           else if (!writer) lastWriter.delete(file);
           else {
             lastWriter.set(file, writer.id);
@@ -3119,22 +3142,8 @@ export function createDesignSession(
         if (next.order !== undefined && next.order !== null)
           clockSeen = Math.max(clockSeen, next.order.clock);
         const { files } = fold();
-        theirWrote = theirWrites({
-          was: theirWrote,
-          heard: theirs.filter(({ screen }) => onAPage(screen)),
-          atWork: next.matesAtWork ?? NO_MATES,
-          own: next.order?.seat ?? null,
-          onCanvas: (screen) => next.files.has(screen),
-        });
-        const others = theirHands({
-          writes: theirWrote,
-          atWork: next.matesAtWork ?? NO_MATES,
-          nameOf: (screen) => screenNameIn(next.files, screen),
-          was: get().hands.filter((hand) => hand.mate !== undefined),
-          worn: next.hands.map((hand) => hand.face),
-        });
         const placed = placeHands(
-          others.length === 0 ? next.hands : [...next.hands, ...others],
+          theirs.length === 0 ? next.hands : [...next.hands, ...theirs],
           get().screens,
           [...files.keys()].filter(onAPage),
         );
@@ -3145,7 +3154,11 @@ export function createDesignSession(
           pagesOffered: next.bringPage !== undefined,
           fontsFound: next.findFonts !== undefined,
           hands: placed,
-          waitingHands: notYetDrawing(next.hands, placed, next.doing ?? null),
+          waitingHands: notYetDrawing(
+            theirs.length === 0 ? next.hands : [...next.hands, ...theirs],
+            placed,
+            next.doing ?? null,
+          ),
           doing: next.doing ?? null,
           // As the turn begins, what the person was on is what they asked about.
           askedScreen:
@@ -3705,7 +3718,7 @@ export function createDesignSession(
         // Never under a hand at work: the view follows once the words or the drag are let go.
         // Before the canvas is shown its opening aims it (`openView`).
         if (!state.shown || state.drag !== null || state.editingText !== null) return;
-        // Every Mate's hands are here, another's too (`theirHands`): one's end waits for the rest.
+        // Every Mate's hands are here, another's too (`matesHands`): one's end waits for the rest.
         const drawing = state.hands.length > 0 && turnScreens.length > 0;
         const cause = viewCause({ opened, newRoom, drawing, made: turnMade !== null });
         if (cause === null) return;

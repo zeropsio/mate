@@ -20,7 +20,16 @@ import type { HqRoomPerson } from "@t3tools/shared/hqStream";
 import { useAccountDataOptional, useAccountOrgId, useProjection } from "../accountData";
 import { useEnvironmentProjectRef } from "../useZeropsFeeds";
 import { useRecordedMateFaces } from "../mateFaces";
-import { readHere, type DesignRoom, type RoomMate, type RoomSeat } from "./designRoom";
+import { readToldHands } from "@t3tools/shared/design/toldHands";
+import type { HqRoomMateHands } from "@t3tools/shared/hqStream";
+
+import {
+  readHere,
+  type DesignRoom,
+  type RoomMate,
+  type RoomMateHands,
+  type RoomSeat,
+} from "./designRoom";
 
 const NO_FACES = Atom.make<DesignRoomFaces>({ viewer: undefined, people: new Map() });
 
@@ -58,8 +67,18 @@ export function useDesignRoom(input: {
     let stopHearing: (() => void) | null = null;
     let said: Record<string, unknown> = {};
     let heard: ReadonlyArray<RoomSeat> = [];
+    let heardHands: ReadonlyArray<RoomMateHands> = [];
     const ears = new Set<(seats: ReadonlyArray<RoomSeat>) => void>();
-    const tell = (people: ReadonlyArray<HqRoomPerson>) => {
+    const handEars = new Set<(mates: ReadonlyArray<RoomMateHands>) => void>();
+    const tell = (people: ReadonlyArray<HqRoomPerson>, mates: ReadonlyArray<HqRoomMateHands>) => {
+      const hands = mates.flatMap((one) => {
+        const told = readToldHands(one.hands);
+        return told.length === 0 ? [] : [{ mate: one.mate, hands: told }];
+      });
+      if (JSON.stringify(hands) !== JSON.stringify(heardHands)) {
+        heardHands = hands;
+        for (const ear of handEars) ear(heardHands);
+      }
       const known = facesNow.current;
       heard = people.map((person) => {
         const face = known?.people.get(person.userId);
@@ -113,7 +132,16 @@ export function useDesignRoom(input: {
         else listener(heard);
         return () => {
           ears.delete(listener);
-          if (ears.size === 0) leave();
+          if (ears.size === 0 && handEars.size === 0) leave();
+        };
+      },
+      hearHands: (listener) => {
+        handEars.add(listener);
+        if (shown === null) enter();
+        else listener(heardHands);
+        return () => {
+          handEars.delete(listener);
+          if (ears.size === 0 && handEars.size === 0) leave();
         };
       },
     };

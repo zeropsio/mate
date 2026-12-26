@@ -711,6 +711,8 @@ const OpeningFields = {
   rooms: Schema.optionalKey(Schema.Number),
   /** `1` where HQ says that a design's branch moved to a Mate that names its open designs. */
   moves: Schema.optionalKey(Schema.Number),
+  /** `1` where HQ tells a Mate's hands to its design rooms: without it the Mate sends none. */
+  hands: Schema.optionalKey(Schema.Number),
 };
 
 /**
@@ -749,6 +751,16 @@ export type DesignsOpenUp = typeof DesignsOpenUp.Type;
 /** One write of a design's files, for the project's other Mates that have it open. */
 const DesignChangeUp = Schema.Struct(DesignChange);
 export type DesignChangeUp = typeof DesignChangeUp.Type;
+/**
+ * Who of the Mate draws in a design now, the whole set each time, `[]` for none: the design's room
+ * shows them (`ToldHand`, `@t3tools/shared/design/toldHands`; HQ reads none of their members).
+ */
+const DesignHandsUp = Schema.Struct({
+  type: Schema.Literal("design-hands"),
+  design: Schema.String,
+  hands: Schema.Array(Schema.Unknown),
+});
+export type DesignHandsUp = typeof DesignHandsUp.Type;
 /** Another Mate's write: its project and run as HQ holds them. Lost, late or doubled, git sets it right. */
 const DesignChangeDown = Schema.Struct({
   ...DesignChange,
@@ -1029,6 +1041,7 @@ export const KeyLinkUp = Schema.Union([
   ...LinkCommandResultUp.members,
   DesignsOpenUp,
   DesignChangeUp,
+  DesignHandsUp,
   Schema.Struct({ type: Schema.Literal("key-refused") }),
   /** The Mate durably recorded the message: HQ keeps the first, and stops sending it. */
   Schema.Struct({ type: Schema.Literal("message-taken"), id: Schema.String }),

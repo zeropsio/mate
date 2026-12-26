@@ -17,14 +17,16 @@ import {
   type HqMoveOffers,
   type HqOpened,
   type HqRoomAsk,
+  type HqRoomListener,
   type HqWire,
 } from "./adapters/hq.ts";
-import type { HqRoomPerson } from "@t3tools/shared/hqStream";
+import type { HqRoomMateHands, HqRoomPerson } from "@t3tools/shared/hqStream";
 
 /** A design's room as a screen shows it: what its person says there, and who else is there. */
 export interface DesignRoomShown {
   readonly say: (here: Readonly<Record<string, unknown>>) => void;
-  readonly hear: (listener: (people: ReadonlyArray<HqRoomPerson>) => void) => () => void;
+  /** Who else is there, and every Mate drawing there with its hands. */
+  readonly hear: (listener: HqRoomListener) => () => void;
   readonly leave: () => void;
 }
 import { zeropsNavigationLink, type ZeropsWire } from "./adapters/zerops.ts";
@@ -387,28 +389,37 @@ export function observeAccount(options: {
     readonly ask: HqRoomAsk;
     /** What the person said there, merged: said whole to a new link. */
     said: Record<string, unknown>;
-    readonly listeners: Set<(people: ReadonlyArray<HqRoomPerson>) => void>;
+    readonly listeners: Set<HqRoomListener>;
     /** Who is there, as HQ last said. */
     people: ReadonlyArray<HqRoomPerson>;
+    mates: ReadonlyArray<HqRoomMateHands>;
     in: { readonly shown: DesignRoomShown; readonly stopHearing: () => void } | null;
   }
   const roomHolds = new Set<RoomHold>();
-  const tellRoomHold = (hold: RoomHold, people: ReadonlyArray<HqRoomPerson>) => {
+  const tellRoomHold = (
+    hold: RoomHold,
+    people: ReadonlyArray<HqRoomPerson>,
+    mates: ReadonlyArray<HqRoomMateHands>,
+  ) => {
     hold.people = people;
-    for (const listener of hold.listeners) listener(people);
+    hold.mates = mates;
+    for (const listener of hold.listeners) listener(people, mates);
   };
   const enterRoom = (hold: RoomHold) => {
     if (hq === null) return;
     const shown = hq.room(hold.ask);
     if (Object.keys(hold.said).length > 0) shown.say(hold.said);
-    hold.in = { shown, stopHearing: shown.hear((people) => tellRoomHold(hold, people)) };
+    hold.in = {
+      shown,
+      stopHearing: shown.hear((people, mates) => tellRoomHold(hold, people, mates)),
+    };
   };
   const leaveRoom = (hold: RoomHold) => {
     if (hold.in === null) return;
     hold.in.stopHearing();
     hold.in.shown.leave();
     hold.in = null;
-    tellRoomHold(hold, []);
+    tellRoomHold(hold, [], []);
   };
   /** The screens' HQ holds move to `link`. */
   const attachHq = (link: RunningHq | null) => {
@@ -531,7 +542,14 @@ export function observeAccount(options: {
     seen: (projectId, resultIds) => hq?.seen(projectId, resultIds),
     opened: (open) => hq?.opened(open),
     room: (ask) => {
-      const hold: RoomHold = { ask, said: {}, listeners: new Set(), people: [], in: null };
+      const hold: RoomHold = {
+        ask,
+        said: {},
+        listeners: new Set(),
+        people: [],
+        mates: [],
+        in: null,
+      };
       roomHolds.add(hold);
       enterRoom(hold);
       return {
@@ -546,7 +564,7 @@ export function observeAccount(options: {
         },
         hear: (listener) => {
           hold.listeners.add(listener);
-          listener(hold.people);
+          listener(hold.people, hold.mates);
           return () => {
             hold.listeners.delete(listener);
           };

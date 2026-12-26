@@ -23,6 +23,7 @@ import type {
   ConversationAgent,
   ConversationId,
   EngineEvent,
+  Item,
   ItemId,
   Principal,
   RunEnd,
@@ -222,6 +223,11 @@ export interface MateEngineService {
   ) => Effect.Effect<ConversationView | undefined, ViewUnreadable>;
   /** The conversation whose record moved, each time it does: its view may have changed. */
   readonly changes: Stream.Stream<ConversationId>;
+  /**
+   * The items a conversation's writers in a design are read from (`engine/read/drawingItems.ts`):
+   * those of its runs at work; none when they cannot be read now.
+   */
+  readonly drawingItems?: (id: ConversationId) => Effect.Effect<ReadonlyArray<Item>>;
   /** A committed writer change, or the settle of a turn or a helper. */
   readonly inventoryChanges?: Stream.Stream<"writers" | "settled">;
   /** The conversation whose run ended, each time one does, a crewmate's included. */

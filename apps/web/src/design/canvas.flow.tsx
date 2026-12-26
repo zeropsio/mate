@@ -42,6 +42,7 @@ export default defineFlow(states, {
     bars: canvasScene("bars"),
     "back-beside": canvasScene("back-beside"),
     helpers: canvasScene("helpers"),
+    theirs: canvasScene("theirs"),
     played: { ...canvasScene("rows"), playing: PLAYED_HOME },
     "played-phone": { ...canvasScene("rows"), playing: PLAYED_HOME_PHONE },
   },

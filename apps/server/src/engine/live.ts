@@ -27,6 +27,7 @@ import {
   ConversationAgent,
   type ThreadId,
   ConversationId,
+  type Item,
   Principal,
   RunEnd,
   RunId,
@@ -79,6 +80,7 @@ import { readRecordTexts, type RecordText } from "./read/recordTexts.ts";
 import { conversationCodeFolder } from "@t3tools/client-runtime/zerops/gitTab";
 import { readAskedIn } from "./read/askedIn.ts";
 import { readLastDrawn } from "./read/lastDrawn.ts";
+import { drawingItems } from "./read/drawingItems.ts";
 import { readSendCards } from "./read/sendCards.ts";
 
 const ENGINE = { kind: "engine" } as const;
@@ -801,6 +803,16 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
             ),
           ),
       changes: Stream.fromPubSub(signals.commits),
+      drawingItems: (id) =>
+        drawingItems(id).pipe(
+          Effect.provideService(SqlClient.SqlClient, sql),
+          Effect.catchCause((cause) =>
+            Effect.logWarning(
+              "Mate engine: a conversation's drawing could not be read",
+              cause,
+            ).pipe(Effect.as<ReadonlyArray<Item>>([])),
+          ),
+        ),
       inventoryChanges: conversations.inventoryChanges,
       turnChanges: conversations.turnChanges,
       runEnds: conversations.runEnds,

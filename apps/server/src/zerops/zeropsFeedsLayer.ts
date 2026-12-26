@@ -21,7 +21,7 @@ import { ServerConfig } from "../config.ts";
 import * as ZeropsThreadLifecycle from "../persistence/ZeropsThreadLifecycle.ts";
 import { layer as providerInstancesLayer } from "../spi/providerInstances.ts";
 import * as ProcessRunner from "../processRunner.ts";
-import { conversationOfThread, MateEngine } from "../engine/MateEngine.ts";
+import { conversationOfThread, conversationRowOf, MateEngine } from "../engine/MateEngine.ts";
 import { engineLayer, installRequeueVerb, prefoldEngine } from "../engine/layer.ts";
 import { VcsStatusBroadcaster } from "../vcs/VcsStatusBroadcaster.ts";
 import { CrewEngine } from "./crew/CrewEngine.ts";
@@ -42,7 +42,8 @@ import * as ZeropsCliModule from "./ZeropsCli.ts";
 import * as ZeropsDataConsoleModule from "./ZeropsDataConsole.ts";
 import * as ZeropsFrameCheckModule from "./ZeropsFrameCheck.ts";
 import { layer as agentDrawsLayer } from "./design/agentDraws.ts";
-import { layer as designLinkLayer } from "./design/designLink.ts";
+import { DesignLink, layer as designLinkLayer } from "./design/designLink.ts";
+import { tellDesignHands } from "./design/designHandsTold.ts";
 import * as DesignsModule from "./design/Designs.ts";
 import * as ZeropsMatePeersModule from "./ZeropsMatePeers.ts";
 import * as ZeropsGitRemoteProbeModule from "./ZeropsGitRemoteProbe.ts";
@@ -379,6 +380,43 @@ const ZeropsLifecycleLive = Layer.unwrap(
 
 const RequeueVerbLive = Layer.effectDiscard(installRequeueVerb).pipe(Layer.provide(MateEngineLive));
 
+/**
+ * Who of the Mate draws in each design, told to the design's rooms while the link to HQ tells
+ * hands: the link's own `DesignLink` instance (memoized by reference).
+ */
+const DesignHandsLive = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const engine = yield* MateEngine;
+    const link = yield* DesignLink;
+    const config = yield* ServerConfig;
+    const drawingItems = engine.drawingItems;
+    if (drawingItems === undefined) return;
+    const drawing = (id: ConversationId) =>
+      Effect.gen(function* () {
+        const view = yield* Effect.option(engine.conversation(id));
+        if (view._tag === "None" || view.value === undefined) return undefined;
+        const items = yield* drawingItems(id);
+        if (items.length === 0) return undefined;
+        const profile = view.value.agent?.profile;
+        return {
+          row: conversationRowOf(view.value, { environmentId: "", epoch: 0 }),
+          items,
+          crewmate: profile?.kind === "crewmate" ? profile.name : null,
+        };
+      });
+    const conversations = Effect.map(engine.conversations, ({ views }) =>
+      views.map((view) => view.conversationId),
+    );
+    yield* Effect.forkScoped(
+      tellDesignHands({
+        engine: { changes: engine.changes, conversations, drawing },
+        link,
+        root: config.cwd,
+      }),
+    );
+  }),
+).pipe(Layer.provide(MateEngineLive), Layer.provide(designLinkLayer));
+
 const liveLayer = Layer.mergeAll(
   ZeropsLifecycleLive,
   RequeueVerbLive,
@@ -439,6 +477,7 @@ const liveLayer = Layer.mergeAll(
     Layer.provideMerge(ZeropsSetupLive),
   ),
   ZeropsHqLinkLive,
+  DesignHandsLive,
   // The same instance the link reads (memoized by reference), for the Mate's own clients.
   ZeropsMateAttentionLive,
   // A browser call's live frames go to the record's item the engine says the call made.

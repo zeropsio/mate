@@ -24,6 +24,8 @@ import {
 import { SessionInspector } from "~/components/zerops/designs/inspector/SessionInspector";
 import { DesignSign } from "~/components/zerops/designs/panel/DesignSign";
 import { Button } from "~/components/ui/button";
+import type { ToldHand } from "@t3tools/shared/design/toldHands";
+
 import { loopRoom } from "./peopleRoom.fixtures";
 import type { DesignHand, DesignSource } from "~/components/zerops/designs/source";
 
@@ -670,7 +672,8 @@ export type CanvasSceneKind =
   | "close"
   | "bars"
   | "back-beside"
-  | "helpers";
+  | "helpers"
+  | "theirs";
 
 /**
  * Three pages a Mate laid out as outlines side by side, each then drawn whole in one write by a
@@ -895,7 +898,8 @@ function initialFiles(kind: CanvasSceneKind): Record<string, string> {
         "menu.html": BENS_MENU,
         "cart.html": CART,
       };
-    case "helpers": {
+    case "helpers":
+    case "theirs": {
       // The theme and the parts stand; the pages are the three outlines alone.
       const kept = Object.entries(DESIGN_FILES).filter(
         ([file]) => !file.endsWith(".html") || file.startsWith("parts/"),
@@ -1040,6 +1044,14 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
         ? SYSTEM_APP_FILES
         : APP_FILES;
   let session: DesignSessionStore | null = null;
+  // `theirs`: Ben looks at Mira; Ana's Mate, Juno, draws with its helpers and tells its hands.
+  const theirs = kind === "theirs" ? loopRoom() : null;
+  theirs?.join({
+    personId: "ana",
+    called: "Ana",
+    picture: null,
+    mate: { id: "p-juno", name: "Juno", tint: "coral" },
+  });
   // Files put into the design (a dropped picture or font) are kept and served, as a Mate's are.
   const assets = memoryAssets(() => session?.getState().sync(sourceNow()));
   const sourceNow = (): DesignSource => ({
@@ -1086,6 +1098,83 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
       session?.getState().sync(sourceNow());
     },
   );
+  /**
+   * Juno, another Mate, tells its hands to the room: three helpers start reading, each draws its
+   * page; Home's ends while the others go on, Rooms' moves on to Home, then all end but Juno,
+   * who ends last. Its writes come as another Mate's do (`by: project`).
+   */
+  const theirsPlay = () => {
+    if (theirs === null) return;
+    const helper = (
+      page: (typeof HELPER_PAGES)[number],
+      over: Partial<ToldHand> = {},
+    ): ToldHand => ({
+      id: `c1:${page.title.toLowerCase()}`,
+      screen: null,
+      looking: false,
+      writing: false,
+      waiting: false,
+      copy: false,
+      task: `Draw Lumi ${page.title} page`,
+      helper: true,
+      crewmate: null,
+      ...over,
+    });
+    const own: ToldHand = {
+      ...helper(HELPER_PAGES[0]),
+      id: "c1:",
+      task: null,
+      helper: false,
+      waiting: true,
+    };
+    const [home, rooms, room] = HELPER_PAGES;
+    const wrote = (page: (typeof HELPER_PAGES)[number]) => {
+      files = new Map(files).set(page.file, {
+        ...agentWrote(page.file, page.whole),
+        by: "project",
+        who: [{ kind: "mate", id: "p-juno", name: "Juno" }],
+      });
+      session?.getState().sync(sourceNow());
+    };
+    const at = (ms: number, act: () => void) => setTimeout(act, ms);
+    at(HELPERS_START_MS, () =>
+      theirs.tellHands("p-juno", [
+        own,
+        helper(home, { step: "read" }),
+        helper(rooms, { step: "read" }),
+        helper(room, { step: "read" }),
+      ]),
+    );
+    at(HELPER_WRITES_MS[0] - 600, () =>
+      theirs.tellHands("p-juno", [
+        own,
+        helper(home, { screen: home.file, writing: true, step: "edit" }),
+        helper(rooms),
+        helper(room),
+      ]),
+    );
+    at(HELPER_WRITES_MS[0], () => wrote(home));
+    at(HELPER_WRITES_MS[1] - 600, () =>
+      theirs.tellHands("p-juno", [
+        own,
+        helper(rooms, { screen: rooms.file, writing: true, step: "edit" }),
+        helper(room),
+      ]),
+    );
+    at(HELPER_WRITES_MS[1], () => wrote(rooms));
+    at(HELPER_WRITES_MS[2] - 600, () =>
+      theirs.tellHands("p-juno", [
+        own,
+        helper(rooms, { screen: home.file, step: "read" }),
+        helper(room, { screen: room.file, writing: true, step: "edit" }),
+      ]),
+    );
+    at(HELPER_WRITES_MS[2], () => wrote(room));
+    at(HELPER_WRITES_MS[2] + HELPERS_END_MS / 2, () =>
+      theirs.tellHands("p-juno", [{ ...own, waiting: false, step: "read" }]),
+    );
+    at(HELPER_WRITES_MS[2] + HELPERS_END_MS, () => theirs.tellHands("p-juno", []));
+  };
   const draw = () => {
     const screen = kind === "many" ? "account-1.html" : AGENT.screen;
     hands = [{ ...AGENT, screen }];
@@ -1347,6 +1436,16 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
     // Ask stands in the bar as it does beside a conversation.
     mate: "Juno",
     ...(kind === "bars" ? barsChrome() : {}),
+    ...(theirs === null
+      ? {}
+      : {
+          room: theirs.join({
+            personId: "ben",
+            called: "Ben",
+            picture: null,
+            mate: { id: "p-mira", name: "Mira", tint: "sky" },
+          }),
+        }),
     // Who reads the notes: their own say You.
     ...(kind === "notes" || kind === "notes-drawing" ? { person: "Kit", personId: "kit" } : {}),
     // What a press puts in the composer, said on the canvas: the words and what the chip carries.
@@ -1387,6 +1486,14 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
       if (kind === "bars") bars();
       if (kind === "back-beside") backBeside(store);
       if (kind === "helpers") helpers(store);
+      if (kind === "theirs") {
+        theirsPlay();
+        const stands = store.subscribe((state) => {
+          if (!state.shown || !state.screens.every((screen) => state.heights.has(screen))) return;
+          stands();
+          state.setView({ zoom: 0.22, x: state.insetLeft + 48, y: 140 });
+        });
+      }
     },
   };
 }

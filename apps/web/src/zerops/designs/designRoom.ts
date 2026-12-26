@@ -1,12 +1,13 @@
 /**
  * Everyone who has a design open, as the canvas meets them: the people, each through their own
- * Mate, joined by HQ (their Mates' hands are each Mate's own to tell: `theirHands`). One interface, `DesignRoom`, in the
+ * Mate, joined by HQ, and the Mates drawing there, each as it tells its own hands. One interface, `DesignRoom`, in the
  * canvas's words; what answers it (HQ's structure socket, `useDesignRoom`; the test page's loop) is
  * chosen where the canvas is mounted. Nothing in it is stored or is a record: a room is who is here now, and after a
  * gap the next word sets it right. Files never travel here: each person's own Mate takes the
  * others' changes and the design's stream brings them.
  */
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
+import type { ToldHand } from "@t3tools/shared/design/toldHands";
 import type { DesignBy } from "@t3tools/contracts";
 import type { NodeId } from "@t3tools/shared/design/model";
 
@@ -187,11 +188,22 @@ export function drawnNames(
   });
 }
 
+/** A Mate drawing in the design, by its project, with its hands as it told them last. */
+export interface RoomMateHands {
+  readonly mate: string;
+  readonly hands: ReadonlyArray<ToldHand>;
+}
+
 export interface DesignRoom {
   /** Says what of mine changed; the room sends at most about 20 a second and only what changed. */
   readonly say: (here: RoomHere) => void;
   /** Hears the other seats (never one's own): the whole room at once, then each change. */
   readonly hear: (listener: (seats: ReadonlyArray<RoomSeat>) => void) => () => void;
+  /**
+   * Hears the Mates drawing there, each with its hands, its own Mate's too: all of them at once,
+   * then each time one's change. Absent where the room tells no Mate's hands.
+   */
+  readonly hearHands?: (listener: (mates: ReadonlyArray<RoomMateHands>) => void) => () => void;
   /** Whose canvas it is, by person and Mate: their own seat counts as the others are named. */
   readonly reader: () => { readonly personId: string | null; readonly mateId: string | null };
   /** A Mate's name and face by its project, null where it is not known. */
