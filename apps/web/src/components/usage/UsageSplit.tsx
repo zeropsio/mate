@@ -82,14 +82,14 @@ const shareWords = (share: number | null) => (share === null ? undefined : forma
 
 const turns = (count: number) => `${formatCount(count)} ${oneOrMany(count, "turn", "turns")}`;
 
-/** A row's words where they are several facts: those it has, a dot between. */
+/** A row's words where they are several facts: those it has, a dot between, each on one line. */
 const facts = (...parts: ReadonlyArray<ReactNode>): ReactNode => {
   const said = parts.filter((part) => part !== undefined && part !== null && part !== "");
   return said.length === 0
     ? undefined
     : said.reduce((before, part) => (
         <>
-          {before} · {part}
+          {before}&nbsp;· <span className="whitespace-nowrap">{part}</span>
         </>
       ));
 };
@@ -136,9 +136,8 @@ function ShareLine({
           {badge}
         </span>
         {line === undefined ? null : (
-          <Text truncate variant="remark">
-            {line}
-          </Text>
+          // The facts take the lines they need: a figure is never cut.
+          <Text variant="remark">{line}</Text>
         )}
       </span>
       <span className="flex min-w-0 flex-1 max-sm:hidden">
