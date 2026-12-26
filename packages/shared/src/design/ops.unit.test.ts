@@ -3847,7 +3847,7 @@ describe("two people typing in one line", () => {
   const ben = typed("mira", 2, "Our menu for today BBBx");
   const words = (text: string) => /<p>([^<]*)<\/p>/u.exec(text)?.[1];
 
-  // witness: packages/shared/src/design/ops.ts | for (const each of typings) if (each.live) cur = lay(each, cur); → for (const each of typings) if (each.live) cur = each.op.to;
+  // witness: packages/shared/src/design/ops.ts |   whole ? op.to : layWords(unsaid(op.from, new Set(keptIn(on))), op.to, on, null, rootOf).runs; →   op.to;
   it("DSG-OPS-WORDSTOGETHER: Ana and Ben type at the end of one line at the same time: both their words stand, the earlier in the order first, from the project before them and from one that holds either's words; Ana's undo takes out only her own words; breaks: Ben's words gone for everybody once both leave, and he is told nothing", () => {
     const after = (steps: ReadonlyArray<OpStep>) => {
       const now = pageNow(FILE, base, steps);
@@ -4041,7 +4041,7 @@ it("DSG-OPS-CHILDWORDS: The words of a bold word in a line are its own value: An
   ).toBe("bold");
 });
 
-// witness: packages/shared/src/design/ops.ts |       ? [{ op: { ...op, from: own(op.from), to: own(op.to) }, live, whole: false }] →       ? [{ op, live, whole: false }]
+// witness: packages/shared/src/design/ops.ts |             op: { ...op, from: own(op.from), to: own(op.to) }, →             op,
 it("DSG-OPS-LINEOWNWORDS: A line decides only its loose words and where its elements stand: Ana and Ben type in a line and in its bold word, Ben drags the bold word out, Ana types the line again from her page with the bold word changed and moved before the italic, and no word the bold word once held stands loose in the line; breaks: the bold word's old words stand glued after the italic (“<i>world</i>more”), which nobody typed there", () => {
   const start = project(page("<div>Hello <i>world</i> and <b>more</b> words</div>"));
   const line = (text: string) =>
