@@ -56,7 +56,7 @@ import { useZeropsRegistry } from "~/zerops/useZeropsRegistry";
 import { writeTrouble } from "~/zerops/zeropsWrite";
 
 import { AccessOperationRow } from "../../settings/AccessOperationRow";
-import { NO_ACCOUNT_LINE } from "../../settings/teamSettings.logic";
+import { ACCESS_CHANGES_REFUSED } from "../../settings/teamSettings.logic";
 
 import {
   draftChanged,
@@ -284,15 +284,15 @@ export function useAccessChanges() {
   const [troubles, setTroubles] = useState<Readonly<Record<string, string>>>({});
 
   const start = useCallback(
-    (key: string, changes: ReadonlyArray<HqAccessChange> | null) => {
+    (key: string, changes: ReturnType<typeof hqProjectsChanges>) => {
       if (operations === null || orgId === null) return;
       const isCurrent = captureAccountLifetime();
       const said = (trouble: string | null) =>
         setTroubles(({ [key]: _was, ...rest }) =>
           trouble === null ? rest : { ...rest, [key]: trouble },
         );
-      if (changes === null) {
-        said(NO_ACCOUNT_LINE);
+      if (typeof changes === "string") {
+        said(ACCESS_CHANGES_REFUSED[changes]);
         return;
       }
       if (changes.length === 0) return;
@@ -430,7 +430,8 @@ function useAddPeople(
   projects: AccessProjects,
   owners: Readonly<Record<string, string | null | undefined>>,
   members: MembersRead["members"],
-  start: (key: string, changes: ReadonlyArray<HqAccessChange> | null) => void,
+  grants: Parameters<typeof accessChanges>[0]["grants"],
+  start: (key: string, changes: ReturnType<typeof hqProjectsChanges>) => void,
 ) {
   return useCallback(
     (picks: ReadonlyArray<AccessPick>) => {
@@ -446,11 +447,12 @@ function useAddPeople(
               : [],
           ),
           choice: level,
+          grants,
         }),
       );
       start(ADD_TROUBLE, hqProjectsChanges(changes, members));
     },
-    [members, owners, projects, start],
+    [grants, members, owners, projects, start],
   );
 }
 
@@ -479,14 +481,15 @@ function useProjectAccess(projects: AccessProjects) {
             projectIds,
             owned: change.owned,
             choice: choice === "withdraw" ? "remove" : choice,
+            grants: base.grants,
           }),
           members,
         ),
       );
     },
-    [members, projectIds, start],
+    [base.grants, members, projectIds, start],
   );
-  const add = useAddPeople(projects, base.owners, members, start);
+  const add = useAddPeople(projects, base.owners, members, base.grants, start);
   const people = useMemo(
     () => (view.kind === "people" ? changedPeople(view.people, view.candidates) : NO_PEOPLE),
     [view],

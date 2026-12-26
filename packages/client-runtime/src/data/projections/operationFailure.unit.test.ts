@@ -67,6 +67,7 @@ it("PJ128: A stopped operation reads by who stopped it: Zerops' refusal as Zerop
     "invalid_recipe",
     "deploy_token_refused",
     "not_member",
+    "changed_meanwhile",
     "not_invited",
     "invitation_moved",
     "names_required",

@@ -20,7 +20,7 @@ import {
   type ProjectAccessRole,
 } from "./projectAccess.ts";
 import { isTokenMember, mateMemberName } from "./mateAccess.ts";
-import { viewerOffers } from "./teamRoles.ts";
+import { membershipOf, viewerOffers } from "./teamRoles.ts";
 import {
   asOrgRole,
   effectiveRole,
@@ -685,34 +685,49 @@ export function accessChanges(input: {
   readonly projectIds: ReadonlyArray<string>;
   readonly owned: ReadonlyArray<string>;
   readonly choice: GivenLevel | "remove";
+  /** Each project's own grants as shown. */
+  readonly grants: Readonly<Record<string, Pick<PlaceGrantsRead, "grants"> | undefined>>;
 }): ReadonlyArray<ProjectAccessChange> {
+  const was = (projectId: string) => {
+    const read = input.grants[projectId]?.grants;
+    if (read === undefined) return undefined;
+    return read.find(({ clientUserId }) => clientUserId === input.clientUserId)?.roleCode ?? null;
+  };
   const roleCode = input.choice === "remove" ? null : GIVEN_ROLE[input.choice];
   return input.projectIds.flatMap((projectId) =>
     input.owned.includes(projectId)
       ? []
-      : [{ clientUserId: input.clientUserId, projectId, roleCode }],
+      : [{ clientUserId: input.clientUserId, projectId, roleCode, was: was(projectId) }],
   );
 }
 
+/** Why a press on people's grants changes nobody. */
+export type AccessChangesRefusal =
+  /** Zerops names no account of one of them. */
+  | "no-account"
+  /** Someone's grant on one of the projects is not read yet, so what is changed is not known. */
+  | "unread";
+
 /**
  * Each person's grants in `changes` as one change of theirs HQ runs (`projects`), named by their
- * Zerops account as HQ names people; `null` where one of them has none Zerops names, so the press
- * changes nobody rather than some.
+ * Zerops account as HQ names people, over the grants and the role shown; or why the press changes
+ * nobody rather than some.
  */
 export function hqProjectsChanges(
   changes: ReadonlyArray<ProjectAccessChange>,
   members: ReadonlyArray<ZeropsOrganizationMember>,
-): ReadonlyArray<HqAccessChange> | null {
+): ReadonlyArray<HqAccessChange> | AccessChangesRefusal {
   const started: Array<HqAccessChange> = [];
   for (const [clientUserId, theirs] of Map.groupBy(changes, (change) => change.clientUserId)) {
     const member = members.find(({ id }) => id === clientUserId);
     const userId = member?.user?.id ?? member?.userId;
-    if (userId === undefined) return null;
-    started.push({
-      kind: "projects",
-      userId,
-      set: theirs.map(({ projectId, roleCode }) => ({ projectId, roleCode })),
-    });
+    if (member === undefined || userId === undefined) return "no-account";
+    const set: Array<Extract<HqAccessChange, { kind: "projects" }>["set"][number]> = [];
+    for (const { projectId, roleCode, was } of theirs) {
+      if (was === undefined) return "unread";
+      set.push({ projectId, roleCode, from: { roleCode: was } });
+    }
+    started.push({ kind: "projects", userId, set, from: membershipOf(member) });
   }
   return started;
 }

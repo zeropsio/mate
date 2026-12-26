@@ -353,14 +353,45 @@ const GIVEN: Readonly<Record<GivenLevel, ProjectAccessRole>> = {
   none: "NO_ACCESS",
 };
 
-/** The draft with one project's level set — or, `remove`, their own level there dropped. */
+/** One project's level as the person changed it here; `null`: no level of their own there. */
+interface AccessEdit {
+  /** What it was when they changed it. */
+  readonly from: string | null;
+  readonly to: ProjectAccessRole | null;
+}
+
+/**
+ * What the person changed and hasn't saved, by project id. A project they left alone is never in
+ * it, so saving never writes a level somebody else gave or took meanwhile.
+ */
+export type AccessEdits = Readonly<Record<string, AccessEdit>>;
+
+export const NO_EDITS: AccessEdits = {};
+
+/** The levels as the page draws them: what was read, with what the person changed over it. */
+export function withEdits(read: AccessDraft, edits: AccessEdits): AccessDraft {
+  const shown: Record<string, string> = { ...read };
+  for (const [projectId, { to }] of Object.entries(edits)) {
+    if (to === null) delete shown[projectId];
+    else shown[projectId] = to;
+  }
+  return shown;
+}
+
+/**
+ * The edits with one project's level set — or, `remove`, their own level there dropped. A project
+ * changed again keeps what it was at first; set back to that, it is no longer changed.
+ */
 export function withChoice(
-  draft: AccessDraft,
+  edits: AccessEdits,
+  read: AccessDraft,
   projectId: string,
   choice: GivenLevel | "remove",
-): AccessDraft {
-  const { [projectId]: _was, ...rest } = draft;
-  return choice === "remove" ? rest : { ...rest, [projectId]: GIVEN[choice] };
+): AccessEdits {
+  const { [projectId]: earlier, ...rest } = edits;
+  const from = earlier === undefined ? (read[projectId] ?? null) : earlier.from;
+  const to = choice === "remove" ? null : GIVEN[choice];
+  return to === from ? rest : { ...rest, [projectId]: { from, to } };
 }
 
 /**
@@ -379,31 +410,32 @@ export function pickerLevels(memberRole: string | undefined): ReadonlyArray<Give
   ];
 }
 
-/** The picker's choices added to the draft: every project given a level, *Unset* ones left out. */
+/** The picker's choices added to the edits: every project given a level, *Unset* ones left out. */
 export function withPicks(
-  draft: AccessDraft,
+  edits: AccessEdits,
+  read: AccessDraft,
   picks: Readonly<Record<string, GivenLevel | undefined>>,
-): AccessDraft {
+): AccessEdits {
   return Object.entries(picks).reduce(
-    (next, [projectId, level]) => (level === undefined ? next : withChoice(next, projectId, level)),
-    draft,
+    (next, [projectId, level]) =>
+      level === undefined ? next : withChoice(next, read, projectId, level),
+    edits,
   );
 }
 
 /**
- * What saving writes: each project whose level differs from the one saved — a level, or `null`
- * where their own level there goes. A project they own is never written.
+ * What saving writes: each project the person changed, its level now — `null` where their own level
+ * there goes — and what it was when they changed it. Nothing where it already is so, nor on a
+ * project the member owns.
  */
-export function draftChanges(
-  saved: AccessDraft,
-  draft: AccessDraft,
-): ReadonlyArray<{ readonly projectId: string; readonly roleCode: ProjectAccessRole | null }> {
-  const ids = [...new Set([...Object.keys(saved), ...Object.keys(draft)])];
-  return ids.flatMap((projectId) => {
-    const was = saved[projectId];
-    const now = draft[projectId];
-    if (was === now || asOrgRole(was) === "OWNER" || asOrgRole(now) === "OWNER") return [];
-    return [{ projectId, roleCode: now === undefined ? null : (now as ProjectAccessRole) }];
+export function editedAccess(
+  read: AccessDraft,
+  edits: AccessEdits,
+): Extract<HqAccessChange, { readonly kind: "projects" }>["set"] {
+  return Object.entries(edits).flatMap(([projectId, { from, to }]) => {
+    const now = read[projectId];
+    if ((now ?? null) === to || asOrgRole(now) === "OWNER") return [];
+    return [{ projectId, roleCode: to, from: { roleCode: from } }];
   });
 }
 

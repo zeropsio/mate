@@ -61,12 +61,14 @@ import {
   impactLine,
   notLiveLine,
   notLiveTarget,
+  overtakenLine,
   refusalWords,
   vaultName,
   vaultRowKey,
 } from "./vault.logic";
 import { VaultAddCard, VaultReview, VaultTextEditor } from "./VaultEditors";
 import {
+  looksSecret,
   serviceWords,
   vaultGroups,
   vaultNeeds,
@@ -84,7 +86,15 @@ import {
   type VaultRowActivity,
 } from "./VaultRow";
 import { reviewAfter } from "./vaultReview.logic";
-import { diffVaultText, pasteIntoText, vaultToText, type VaultText } from "./vaultText.logic";
+import {
+  diffVaultText,
+  openVaultText,
+  pasteIntoText,
+  reviewedWrites,
+  vaultToText,
+  type VaultText,
+  type VaultTextEdit,
+} from "./vaultText.logic";
 
 export type VaultWriteOutcome =
   | { readonly ok: true }
@@ -172,18 +182,25 @@ function startMode(
 ): Mode {
   if (start === undefined) return { kind: "list" };
   if (start.kind === "add") return { kind: "add" };
-  if (start.kind === "text") return { kind: "text", scopeId: start.scopeId, text: start.text };
-  if (start.kind === "review") {
-    const scope = scopes.find((candidate) => candidate.id === start.scopeId);
-    return scope === undefined ? { kind: "list" } : reviewMode(scope, start.text);
-  }
-  return { kind: "list" };
+  if (start.kind !== "text" && start.kind !== "review") return { kind: "list" };
+  const scope = scopes.find((candidate) => candidate.id === start.scopeId);
+  if (scope === undefined) return { kind: "list" };
+  const edit = openVaultText(scope, start.text);
+  return start.kind === "text" ? textMode(scope, edit) : reviewMode(scope, edit);
 }
 
+/** A part edited as text. */
+const textMode = (scope: VaultScope, { opened, text }: VaultTextEdit): Mode => ({
+  kind: "text",
+  scopeId: scope.id,
+  opened,
+  text,
+});
+
 /** A part's text in review: the writes it makes. */
-function reviewMode(scope: VaultScope, text: VaultText): Mode {
-  const { writes } = diffVaultText(scope, text);
-  return { kind: "review", scopeId: scope.id, text, writes, unsaved: new Set() };
+function reviewMode(scope: VaultScope, { opened, text }: VaultTextEdit): Mode {
+  const { writes } = diffVaultText(scope, { opened, text });
+  return { kind: "review", scopeId: scope.id, opened, text, writes, unsaved: new Set() };
 }
 
 const SETTLE_MS = 1400;
@@ -193,15 +210,15 @@ const FLASH_MS = 1500;
 type Mode =
   | { readonly kind: "list" }
   | { readonly kind: "add" }
-  | { readonly kind: "text"; readonly scopeId: string; readonly text: VaultText }
-  | {
+  | ({ readonly kind: "text"; readonly scopeId: string } & VaultTextEdit)
+  | ({
       readonly kind: "review";
       readonly scopeId: string;
-      readonly text: VaultText;
+      /** As last applied, or as the review was opened; the ones shown are read off the vault now. */
       readonly writes: ReadonlyArray<VaultWrite>;
       /** The keys the last apply tried and did not save. */
       readonly unsaved: ReadonlySet<string>;
-    };
+    } & VaultTextEdit);
 
 interface Local {
   /** Writes this panel sent and has not heard back about, by row key. */
@@ -547,7 +564,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
             onClick={() => {
               setOpenRow(null);
               setQuery("");
-              setMode({ kind: "text", scopeId: scope.id, text: vaultToText(scope) });
+              setMode(textMode(scope, openVaultText(scope)));
             }}
           >
             <TextIcon />
@@ -680,14 +697,27 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
           <VaultTextEditor
             onCancel={() => setMode({ kind: "list" })}
             onChange={(text) => setMode({ ...mode, text })}
-            onReview={() => setMode(reviewMode(editScope, mode.text))}
+            onReview={() => setMode(reviewMode(editScope, mode))}
+            opened={mode.opened}
             scope={editScope}
             text={mode.text}
           />
         </PanelGroup>
       );
     }
-    if (mode.kind === "review" && editScope !== undefined) {
+    // What somebody changed since is read off the vault now, but not while this very edit lands.
+    const review =
+      mode.kind !== "review" || editScope === undefined
+        ? undefined
+        : applying
+          ? { writes: mode.writes, overtaken: undefined }
+          : reviewedWrites(editScope, mode);
+    if (
+      mode.kind === "review" &&
+      editScope !== undefined &&
+      review !== undefined &&
+      review.writes.length > 0
+    ) {
       return (
         <PanelGroup count={vaultName(editScope, mateName)} title="Review changes">
           <VaultReview
@@ -695,6 +725,8 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
             impactOf={(change) => props.impactOf(editScope.ref, change)}
             mateName={mateName}
             onApply={(writes) => {
+              const applied = { ...mode, writes: review.writes };
+              setMode(applied);
               setApplying(true);
               // One restart per service for the whole edit, read before any of it is written.
               const plan = props.restartsOf?.(editScope.ref, writes);
@@ -715,7 +747,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
                 const done = new Set(written);
                 const tried = writes.map((change) => change.key);
                 // What Zerops did not take stays, with the value typed for it and why.
-                setMode(reviewAfter(mode, tried, done) ?? { kind: "list" });
+                setMode(reviewAfter(applied, tried, done) ?? { kind: "list" });
                 if (saved.length === 0 && removed.length === 0) {
                   const [only] = unsure;
                   if (only === undefined) return null;
@@ -740,11 +772,17 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
                     writeAll,
                   ));
             }}
-            onBack={() => setMode({ kind: "text", scopeId: mode.scopeId, text: mode.text })}
+            onBack={() => setMode(textMode(editScope, mode))}
+            overtakenLineOf={(write) => {
+              const how = review.overtaken?.get(write.key);
+              if (how === undefined) return undefined;
+              const now = editScope.values.find((value) => value.key === write.key);
+              return overtakenLine(write, how, now?.value ?? null, looksSecret(write.key));
+            }}
             reasonOf={(key) =>
               mode.unsaved.has(key) ? local.refused.get(vaultRowKey(editScope.id, key)) : undefined
             }
-            writes={mode.writes}
+            writes={review.writes}
           />
         </PanelGroup>
       );
@@ -799,11 +837,9 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
             mateName={mateName}
             onCancel={() => setMode({ kind: "list" })}
             onPasteEnv={(scope, pasted) =>
-              setMode({
-                kind: "text",
-                scopeId: scope.id,
-                text: pasteIntoText(vaultToText(scope), pasted),
-              })
+              setMode(
+                textMode(scope, openVaultText(scope, pasteIntoText(vaultToText(scope), pasted))),
+              )
             }
             refusal={[...local.refused.values()][0] ?? null}
             scopes={writable}

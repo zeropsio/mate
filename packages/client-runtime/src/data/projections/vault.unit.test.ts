@@ -411,7 +411,7 @@ it("PJ-HOLDERSRESTART: A save to a Shared value one app's deploy config referenc
     vaultRestarts(view, [
       {
         scope: { kind: "shared" },
-        write: { kind: "update", id, key: "OLD_FLAG", value: "2", sensitive: false },
+        write: { kind: "update", id, key: "OLD_FLAG", value: "2", sensitive: false, from: null },
       },
     ]),
   ).toEqual({
@@ -537,9 +537,12 @@ it("PJ82: A write to a Mate's own vault is done once saved: it is never said to 
       key: "TEST_ACCOUNTS",
       value: "y",
       sensitive: true,
+      from: null,
     }),
   ).toEqual(done);
-  expect(vaultImpact(view, scope, { kind: "remove", id, key: "TEST_ACCOUNTS" })).toEqual(done);
+  expect(
+    vaultImpact(view, scope, { kind: "remove", id, key: "TEST_ACCOUNTS", from: null }),
+  ).toEqual(done);
 });
 
 // witness: packages/client-runtime/src/data/projections/vault.ts | isMateOwned(key) || (mates && isContainerOwned(key)); → isMateOwned(key) || (!mates && isContainerOwned(key));

@@ -729,13 +729,20 @@ interface HqAccessMembership {
  * One person's access change as its start asks it (`mate-hq spec/protocol.md` S13a), which HQ runs
  * as an operation of kind `access`: the person by Zerops user id (an invitation by its address, a
  * read-access grant by its request) and the variant's own fields. A grant's `roleCode: null`
- * takes the project's role away.
+ * takes the project's role away. A person's grants and their role say `from`, what their maker was
+ * shown (a project's `null`: no grant of their own): where it no longer holds, HQ writes nothing
+ * and stops the change `changed_meanwhile`.
  */
 export type HqAccessChange =
   | {
       readonly kind: "projects";
       readonly userId: string;
-      readonly set: ReadonlyArray<{ readonly projectId: string; readonly roleCode: string | null }>;
+      readonly set: ReadonlyArray<{
+        readonly projectId: string;
+        readonly roleCode: string | null;
+        readonly from: { readonly roleCode: string | null };
+      }>;
+      readonly from: HqAccessMembership;
     }
   | {
       readonly kind: "app";
@@ -743,7 +750,12 @@ export type HqAccessChange =
       readonly appId: string;
       readonly level: "work" | "look" | "withdraw";
     }
-  | { readonly kind: "role"; readonly userId: string; readonly membership: HqAccessMembership }
+  | {
+      readonly kind: "role";
+      readonly userId: string;
+      readonly membership: HqAccessMembership;
+      readonly from: HqAccessMembership;
+    }
   | { readonly kind: "remove"; readonly userId: string }
   | {
       readonly kind: "resend";

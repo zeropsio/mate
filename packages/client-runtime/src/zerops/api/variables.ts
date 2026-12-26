@@ -74,6 +74,28 @@ export async function removeServiceVariable(
 }
 
 /**
+ * When a variable was last written, read now: `null` where Zerops names no time, `undefined` where
+ * it is gone. `GET /project/{id}/env` for a Shared one, else its service's `user-data`.
+ */
+export async function variableWrittenAt(
+  door: ZeropsDoor,
+  of: { readonly projectId: string } | { readonly serviceId: string },
+  id: string,
+): Promise<string | null | undefined> {
+  const answer = await door<{ readonly items?: unknown; readonly list?: unknown }>(
+    "projectId" in of
+      ? `/project/${of.projectId}/env`
+      : `/service-stack/${of.serviceId}/user-data?limit=1000`,
+    { signal: null },
+    { clearSessionOnUnauthorized: false, operationKind: "read" },
+  );
+  const rows = "projectId" in of ? answer?.items : answer?.list;
+  if (!Array.isArray(rows)) throw new Error("Zerops answered no variables.");
+  const row = rows.find((each) => each?.id === id);
+  return row === undefined ? undefined : (row.lastUpdate ?? row.created ?? null);
+}
+
+/**
  * `GET /project-env/{id}/reveal` — a sensitive Shared value, decrypted. Zerops reveals only in
  * sudo mode: a Zerops session is in it only after the person confirms it in HQ
  * (`403 notInSudoMode` otherwise), and a member who may not read secrets is refused.

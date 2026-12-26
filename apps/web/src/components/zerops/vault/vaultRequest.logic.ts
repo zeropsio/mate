@@ -10,6 +10,7 @@ import {
   VAULT_ASK_ACTIVITY_KIND,
   isMateOwned,
   isVaultHidden,
+  writtenAt,
   type VaultAskActivityPayload,
   type VaultScope,
   type VaultScopeRef,
@@ -160,7 +161,14 @@ export function vaultAskWrite(
   if (value === "" && held !== null) return null;
   return held === null
     ? { kind: "add", key: ask.key, value, sensitive: secret }
-    : { kind: "update", id: held.id, key: ask.key, value, sensitive: held.sensitive || secret };
+    : {
+        kind: "update",
+        id: held.id,
+        key: ask.key,
+        value,
+        sensitive: held.sensitive || secret,
+        from: writtenAt(held),
+      };
 }
 
 /**

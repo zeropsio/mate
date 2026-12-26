@@ -69,10 +69,29 @@ export function hiddenUnderneath(row: {
  * The saved value now, beside what was typed; one whose name says secret is not spelled out, and
  * a hidden one (`null`) has nothing to spell.
  */
-export function changedUnderneathLine(saved: string | null, masked: boolean): string {
+export function changedUnderneathLine(
+  saved: string | null,
+  masked: boolean,
+  then = "Save replaces that",
+): string {
   const now = saved === "" ? " and is empty now" : masked || saved === null ? "" : ` to “${saved}”`;
-  return `It was changed${now} while you were editing. Save replaces that.`;
+  return `It was changed${now} while you were editing. ${then}.`;
 }
+
+/** The same in a review, whose Apply is the press that goes over it. */
+export const overtakenLine = (
+  write: VaultWrite,
+  how: "changed" | "removed",
+  now: string | null,
+  masked: boolean,
+): string =>
+  how === "removed"
+    ? "It was removed while you were editing. Apply adds it again."
+    : changedUnderneathLine(
+        now,
+        masked,
+        write.kind === "remove" ? "Apply removes it" : "Apply replaces that",
+      );
 
 /** Who a sentence is about: the shared vault, or the service by its hostname. */
 function scopeName(scope: Pick<VaultScope, "hostname">): string {

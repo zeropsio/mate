@@ -2,6 +2,8 @@ import { expect, it } from "vite-plus/test";
 import type { ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
 
 import {
+  accessPlanReading,
+  accessProposalPlan,
   approvalFailureWords,
   proposalAskState,
   proposalAskWhere,
@@ -73,6 +75,32 @@ it("MN558: Access set on several of an application's projects at once is the app
   expect(proposalAskWhere(access(["Shop Front - production"]), "production", null)?.scope).toBe(
     "production",
   );
+});
+
+// witness: apps/web/src/components/zerops/proposal/proposal.logic.ts | if (projectIds.some((id) => input.grants[id]?.status !== "ready")) → if (false)
+it("MN-ACCESSOVER: Approve on an access change waits until what each project gives now is read, and sends the level the card showed for each person; breaks: an approval writes over access nobody read, giving back what an owner took away", () => {
+  const plan = (grants: Parameters<typeof accessProposalPlan>[0]["grants"]) =>
+    accessProposalPlan({
+      proposal: access(["Shop - stage"]) as Extract<ZeropsProposal, { kind: "access.set" }>,
+      members: {
+        known: true,
+        list: [{ id: "cu-1", user: { id: "u1", fullName: "Dana" }, roleCode: "BASIC_USER" }],
+      },
+      owners: { "p-0": null },
+      projects: new Map([["p-0", "Shop - stage"]]),
+      grants,
+    });
+  const waits = plan({});
+  expect(waits.kind).toBe("held");
+  const reads = { members: false, projects: false, owners: false };
+  expect(accessPlanReading(waits, { ...reads, grants: true })).toBe(true);
+  expect(plan({ "p-0": { grants: undefined, status: "failed" } }).kind).toBe("held");
+  expect(
+    plan({ "p-0": { grants: [{ clientUserId: "cu-1", roleCode: "READ_ONLY" }], status: "ready" } }),
+  ).toMatchObject({
+    kind: "ready",
+    changes: [{ clientUserId: "cu-1", projectId: "p-0", roleCode: "ADMIN", was: "READ_ONLY" }],
+  });
 });
 
 // witness: apps/web/src/components/zerops/proposal/proposal.logic.ts |   if (stage === "unseen") return "Approved."; →   if (stage === "unseen") return "How it ended was not seen here.";

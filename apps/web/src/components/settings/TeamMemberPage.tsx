@@ -28,12 +28,14 @@ import { MemberProjectAccess } from "./MemberProjectAccess";
 import { SettingsGroup, SettingsPageContainer, SettingsRow } from "./settingsLayout";
 import { TeamRoleEditor } from "./TeamRoleEditor";
 import {
-  draftChanges,
   draftOf,
+  editedAccess,
   membershipChanged,
+  NO_EDITS,
   pickerLevels,
   projectChips,
   withChoice,
+  withEdits,
   withPicks,
   type AccessDraft,
   type AccessProject,
@@ -58,7 +60,7 @@ import { failureWords } from "@t3tools/shared/failureWords";
 /** What the page asks HQ to start; each rejects with what to tell the person. */
 interface TeamMemberActions {
   readonly updateMembership: (membership: OrgMembership) => Promise<void>;
-  readonly saveAccess: (changes: ReturnType<typeof draftChanges>) => Promise<void>;
+  readonly saveAccess: (changes: ReturnType<typeof editedAccess>) => Promise<void>;
   readonly remove: () => Promise<void>;
   /** Continue and Delete on the person's access change. */
   readonly continueChange: (id: string) => Promise<void>;
@@ -134,7 +136,7 @@ function TeamMemberView({
 
   const [membership, setMembership] = useState(person.membership);
   const role = usePress();
-  const [draft, setDraft] = useState<AccessDraft | null>(null);
+  const [edits, setEdits] = useState(NO_EDITS);
   // What was saved, held on screen until their grants are read again: a page never paints a
   // list it takes back. `before` is the read the save started from.
   const [held, setHeld] = useState<{
@@ -142,10 +144,10 @@ function TeamMemberView({
     readonly before: AccessDraft | null;
   } | null>(null);
   const saved = grants ?? {};
-  const shownDraft =
-    draft ?? (held !== null && (grants === held.before || grants === null) ? held.draft : saved);
+  const base = held !== null && (grants === held.before || grants === null) ? held.draft : saved;
+  const shownDraft = withEdits(base, edits);
   const access = usePress();
-  const changes = draftChanges(saved, shownDraft);
+  const changes = editedAccess(base, edits);
   const [askingSelf, setAskingSelf] = useState(false);
   const removal = usePress();
   const [askingRemove, setAskingRemove] = useState(false);
@@ -154,7 +156,7 @@ function TeamMemberView({
     projectAccess === undefined
       ? projectChips({
           draft: shownDraft,
-          saved,
+          saved: base,
           projects,
           memberRole,
           viewerRole,
@@ -173,7 +175,7 @@ function TeamMemberView({
       () => actions?.saveAccess(changes) ?? Promise.resolve(),
       () => {
         setHeld({ draft: sent, before });
-        setDraft(null);
+        setEdits(NO_EDITS);
       },
     );
   };
@@ -262,8 +264,10 @@ function TeamMemberView({
             editable={accessEditable}
             initialPickerOpen={initialPickerOpen}
             levels={pickerLevels(memberRole)}
-            onAdd={(picks) => setDraft(withPicks(shownDraft, picks))}
-            onChoose={(projectId, choice) => setDraft(withChoice(shownDraft, projectId, choice))}
+            onAdd={(picks) => setEdits((now) => withPicks(now, base, picks))}
+            onChoose={(projectId, choice) =>
+              setEdits((now) => withChoice(now, base, projectId, choice))
+            }
           />
         )}
         {projectAccess === undefined && grants !== null && chips.length === 0 && !accessEditable ? (
@@ -461,8 +465,14 @@ function TeamMember({
     !team.writable || clientId === null
       ? undefined
       : {
-          updateMembership: (membership) => start({ kind: "role", membership }),
-          saveAccess: (changes) => start({ kind: "projects", set: changes }),
+          updateMembership: (membership) =>
+            person == null
+              ? Promise.reject(new Error(NO_ACCOUNT_LINE))
+              : start({ kind: "role", membership, from: person.membership }),
+          saveAccess: (changes) =>
+            person == null
+              ? Promise.reject(new Error(NO_ACCOUNT_LINE))
+              : start({ kind: "projects", set: changes, from: person.membership }),
           remove: () => start({ kind: "remove" }),
           continueChange: continueAccessChange,
           deleteChange: deleteAccessChange,

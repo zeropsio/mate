@@ -4,10 +4,17 @@ import type { ZeropsOrganizationMember } from "@t3tools/client-runtime/zerops";
 import { makeHqApi } from "@t3tools/client-runtime/zerops/hq";
 
 import { addedMateBirth, mateSetUpBirth } from "../../zerops/mateBirths.logic.ts";
+import {
+  editedAccess,
+  NO_EDITS,
+  withChoice,
+  withEdits,
+  withPicks,
+} from "../settings/teamMember.logic.ts";
 import { teamMemberChange } from "../settings/teamSettings.logic.ts";
 import { newProjectIntent, type NewProjectAsk } from "../../zerops/newProjectBirth.ts";
 import { chiefOverviewWay, chiefPageView } from "./chief/chiefTop.logic.ts";
-import { hqProjectsChanges } from "@t3tools/client-runtime/zerops/projectPeople";
+import { accessChanges, hqProjectsChanges } from "@t3tools/client-runtime/zerops/projectPeople";
 
 // witness: apps/web/src/zerops/mateBirths.logic.ts | role: input.kind === "mate" ? "dev" : "stage", → role: "dev",
 it("MN64: A stage added with its own Mate is created in the card's application and placed as a stage, and an added Mate as a Mate; breaks: Add stage makes a second dev Mate", () => {
@@ -149,28 +156,65 @@ it("MN57: A Chief's Overview opens in its conversation's panel, and on the Overv
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/projectPeople.ts | set: theirs.map(({ projectId, roleCode }) => ({ projectId, roleCode })), → set: changes.map(({ projectId, roleCode }) => ({ projectId, roleCode })),
-it("MN58: An access press starts one change per person, each holding only that person's grants, a dropped grant included; breaks: one person's press changes another's access", () => {
+// witness: packages/client-runtime/src/zerops/projectPeople.ts | from: { roleCode: was } }); → from: { roleCode } });
+it("MN58: An access press starts one change per person, each holding only that person's grants, a dropped grant included, with the grant and the role it was pressed over, and nothing while a grant is not read yet; breaks: one person's press changes another's access, or gives back what somebody took away meanwhile", () => {
   const members: ReadonlyArray<ZeropsOrganizationMember> = [
-    { id: "cu-ada", user: { id: "ada" } },
-    { id: "cu-ben", user: { id: "ben" } },
+    { id: "cu-ada", user: { id: "ada" }, roleCode: "NO_ACCESS", canCreateProjects: true },
+    { id: "cu-ben", user: { id: "ben" }, roleCode: "BASIC_USER" },
   ];
+  const grants = {
+    p1: { grants: [{ clientUserId: "cu-ben", roleCode: "ADMIN" }] },
+    p2: { grants: [{ clientUserId: "cu-ben", roleCode: "READ_ONLY" }] },
+  };
+  const press = (clientUserId: string, projectId: string, choice: "read" | "remove") =>
+    accessChanges({ clientUserId, projectIds: [projectId], owned: [], choice, grants });
+  const from = { canCreateProjects: false, canViewFinances: false, canEditFinances: false };
   expect(
     hqProjectsChanges(
-      [
-        { clientUserId: "cu-ada", projectId: "p1", roleCode: "READ_ONLY" },
-        { clientUserId: "cu-ben", projectId: "p2", roleCode: null },
-      ],
+      [...press("cu-ada", "p1", "read"), ...press("cu-ben", "p2", "remove")],
       members,
     ),
   ).toEqual([
-    { kind: "projects", userId: "ada", set: [{ projectId: "p1", roleCode: "READ_ONLY" }] },
-    { kind: "projects", userId: "ben", set: [{ projectId: "p2", roleCode: null }] },
+    {
+      kind: "projects",
+      userId: "ada",
+      set: [{ projectId: "p1", roleCode: "READ_ONLY", from: { roleCode: null } }],
+      from: { ...from, roleCode: "NO_ACCESS", canCreateProjects: true },
+    },
+    {
+      kind: "projects",
+      userId: "ben",
+      set: [{ projectId: "p2", roleCode: null, from: { roleCode: "READ_ONLY" } }],
+      from: { ...from, roleCode: "BASIC_USER" },
+    },
   ]);
+  expect(hqProjectsChanges(press("cu-ben", "p3", "read"), members)).toBe("unread");
+});
+
+// witness: apps/web/src/components/settings/teamMember.logic.ts | return Object.entries(edits).flatMap(([projectId, { from, to }]) => { → return Object.entries(edits).flatMap(([projectId, { to }]) => { const from = read[projectId] ?? null;
+it("MN-ACCESSEDITS: Saving a person's project access sends only the projects changed on the page, each with the level it had when it was changed, whatever was read since; breaks: a save gives back access another owner has just taken away", () => {
+  const opened = { p1: "ADMIN", p2: "READ_ONLY", p3: "ADMIN" };
+  const edits = withPicks(withChoice(NO_EDITS, opened, "p2", "full"), opened, { p4: "read" });
+  // Meanwhile another owner took p1 and p2 away and gave p5.
+  const now = { p3: "ADMIN", p5: "READ_ONLY" };
+  expect(withEdits(now, edits)).toEqual({ ...now, p2: "ADMIN", p4: "READ_ONLY" });
+  expect(editedAccess(now, edits)).toEqual([
+    { projectId: "p2", roleCode: "ADMIN", from: { roleCode: "READ_ONLY" } },
+    { projectId: "p4", roleCode: "READ_ONLY", from: { roleCode: null } },
+  ]);
+  // A second choice keeps the first's; back at what it was, or somebody else's same choice, is no change.
+  expect(withChoice(edits, now, "p2", "read")).toEqual({ p4: { from: null, to: "READ_ONLY" } });
+  expect(editedAccess({ ...now, p2: "ADMIN", p4: "OWNER" }, edits)).toEqual([]);
 });
 
 // witness: apps/web/src/components/settings/teamSettings.logic.ts | const userId = person.userId; → const userId = person.key;
 it("MN60: A role, grant or removal pressed on a person's Team page is one change naming them by their Zerops account, and none is sent for a person Zerops names no account of; breaks: HQ is asked to change a membership id it names nobody by", () => {
+  const from = {
+    roleCode: "ADMIN",
+    canCreateProjects: true,
+    canViewFinances: false,
+    canEditFinances: false,
+  };
   const guest = {
     roleCode: "GUEST",
     canCreateProjects: false,
@@ -178,11 +222,11 @@ it("MN60: A role, grant or removal pressed on a person's Team page is one change
     canEditFinances: false,
   };
   expect([
-    teamMemberChange({ key: "cu-1", userId: "u1" }, { kind: "role", membership: guest }),
+    teamMemberChange({ key: "cu-1", userId: "u1" }, { kind: "role", membership: guest, from }),
     teamMemberChange({ key: "cu-1", userId: "u1" }, { kind: "remove" }),
-    teamMemberChange({ key: "cu-2", userId: undefined }, { kind: "role", membership: guest }),
+    teamMemberChange({ key: "cu-2", userId: undefined }, { kind: "role", membership: guest, from }),
   ]).toEqual([
-    { kind: "role", userId: "u1", membership: guest },
+    { kind: "role", userId: "u1", membership: guest, from },
     { kind: "remove", userId: "u1" },
     null,
   ]);

@@ -20,6 +20,7 @@ import {
   removeProjectVariable,
   addServiceVariable,
   updateServiceVariable,
+  variableWrittenAt,
   removeServiceVariable,
 } from "../../../zerops/api/variables.ts";
 import {
@@ -42,6 +43,7 @@ import { historyScope } from "../../families/process.ts";
 import { effectProcessOf } from "../../projections/lostAnswer.ts";
 import type { StreamFault } from "../../streamMachine.ts";
 import type { OperationExecutor } from "../coordinator.ts";
+import { vaultDetail } from "../vaultWrite.ts";
 import { mateRestartOwner } from "./mateRestart.ts";
 import { startProjectExecutor } from "./projectWrites.ts";
 import { deleteServiceExecutor, enableSubdomainAccessExecutor } from "./serviceWrites.ts";
@@ -216,6 +218,10 @@ export function makeZeropsExecutor(input: {
         addServiceVariable: (id, write) => addServiceVariable(source.door, id, write, check),
         updateServiceVariable: (id, write) => updateServiceVariable(source.door, id, write, check),
         removeServiceVariable: (id) => removeServiceVariable(source.door, id, check),
+        variableWrittenAt: (of, id) => variableWrittenAt(source.door, of, id),
+        vaultOvertaken: () => {
+          if (intent.kind === "vault-write") input.revalidate(intent.orgId, vaultDetail(intent));
+        },
         createPublicHttpRouting: (id, routing) =>
           createPublicHttpRouting(source.door, id, routing, undefined, check),
         updatePublicHttpRouting: (id, routing) =>

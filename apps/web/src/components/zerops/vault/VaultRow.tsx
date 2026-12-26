@@ -13,7 +13,7 @@ import type {
   VaultView,
   VaultWrite,
 } from "@t3tools/client-runtime/data";
-import { isUnderway, vaultRemoval, type Underway } from "@t3tools/client-runtime/data";
+import { isUnderway, vaultRemoval, writtenAt, type Underway } from "@t3tools/client-runtime/data";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import {
   CheckIcon,
@@ -359,7 +359,7 @@ function RowBody(props: VaultRowProps) {
   const [draft, setDraft] = useState(saved);
   const [from, setFrom] = useState(saved);
   const [sent, setSent] = useState<string | null>(null);
-  const [writtenAt, setWrittenAt] = useState(value.changedAt);
+  const [shownAt, setShownAt] = useState(value.changedAt);
   const [reveal, setReveal] = useState(false);
   /** A secret as Zerops decrypted it for this person, held only while the row is open. */
   const [revealed, setRevealed] = useState<string | null>(null);
@@ -368,7 +368,7 @@ function RowBody(props: VaultRowProps) {
   const hiddenTyped = draft !== "" && draft !== revealed && draft !== from;
   const underneath = value.sensitive
     ? hiddenUnderneath({
-        from: writtenAt,
+        from: shownAt,
         changedAt: value.changedAt,
         typed: hiddenTyped,
         sent: own !== null,
@@ -377,7 +377,7 @@ function RowBody(props: VaultRowProps) {
   if (underneath === "follow") {
     if (value.sensitive ? !hiddenTyped : draft === from) setDraft(saved);
     setFrom(saved);
-    setWrittenAt(value.changedAt);
+    setShownAt(value.changedAt);
     // What was shown is the value before.
     setRevealed(null);
   }
@@ -435,6 +435,7 @@ function RowBody(props: VaultRowProps) {
       key: value.key,
       value: draft,
       sensitive: value.sensitive || (unset && looksSecret(value.key)),
+      from: writtenAt(value),
     });
   };
   // A removed value is gone from Zerops too, so every press asks first; an empty one loses nothing.
@@ -450,7 +451,7 @@ function RowBody(props: VaultRowProps) {
       },
     );
     if (ask !== null && !(await askConfirm(ask))) return;
-    props.onWrite({ kind: "remove", id: value.id, key: value.key });
+    props.onWrite({ kind: "remove", id: value.id, key: value.key, from: writtenAt(value) });
   };
 
   return (
@@ -617,6 +618,7 @@ function RowBody(props: VaultRowProps) {
                     key: value.key,
                     value: value.value ?? "",
                     sensitive: true,
+                    from: writtenAt(value),
                   });
                 }}
                 size="sm"

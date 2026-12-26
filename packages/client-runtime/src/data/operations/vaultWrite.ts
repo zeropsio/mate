@@ -161,7 +161,7 @@ function readable(read: ProjectionReads, intent: Intent): boolean {
 }
 
 /** The vault the write goes to, as its operation holds it: its project's Shared or app values. */
-const vaultDetail = ({ projectId, scope }: Intent) =>
+export const vaultDetail = ({ projectId, scope }: Intent) =>
   scope.kind === "shared"
     ? { family: "projectVariables" as const, ownerId: projectId }
     : { family: "serviceVariable" as const, ownerId: projectId };

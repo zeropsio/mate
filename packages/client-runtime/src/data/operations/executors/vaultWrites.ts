@@ -8,6 +8,7 @@
 import * as Effect from "effect/Effect";
 
 import type { ZeropsVariableWrite } from "../../../zerops/api/variables.ts";
+import { ZeropsWriteNotSent } from "../../../zerops/errors.ts";
 import type { StreamFault } from "../../streamMachine.ts";
 import type { UncertainAcceptance } from "../coordinator.ts";
 import type { IntentOf } from "../kind.ts";
@@ -24,6 +25,42 @@ export interface VaultPlatform {
   readonly addServiceVariable: (serviceId: string, write: ZeropsVariableWrite) => Answer;
   readonly updateServiceVariable: (id: string, write: ZeropsVariableWrite) => Answer;
   readonly removeServiceVariable: (id: string) => Answer;
+  /** When a variable was last written, read now (`variableWrittenAt`). */
+  readonly variableWrittenAt: (
+    of: { readonly projectId: string } | { readonly serviceId: string },
+    id: string,
+  ) => Promise<string | null | undefined>;
+  /** The vault this write goes to changed unseen: what shows it reads it again. */
+  readonly vaultOvertaken: () => void;
+}
+
+/**
+ * Refuses, before anything is sent, a write over a value somebody wrote or removed since the
+ * person saw it. Zerops takes no condition with a write, so it is read right before: one written
+ * between this read and Zerops taking ours, some seconds at most, is still replaced.
+ */
+async function stillAsShown(platform: VaultPlatform, intent: IntentOf<"vault-write">) {
+  const { scope, write, projectId } = intent;
+  if (write.kind === "add") return;
+  let now: string | null | undefined;
+  try {
+    now = await platform.variableWrittenAt(
+      scope.kind === "shared" ? { projectId } : { serviceId: scope.serviceId },
+      write.id,
+    );
+  } catch {
+    throw new ZeropsWriteNotSent({
+      message: `Couldn't read ${write.key} before changing it, so nothing was saved. Try again.`,
+    });
+  }
+  if (now === write.from) return;
+  platform.vaultOvertaken();
+  throw new ZeropsWriteNotSent({
+    message:
+      now === undefined
+        ? `Somebody removed ${write.key} meanwhile, so nothing was saved.`
+        : `Somebody changed ${write.key} meanwhile, so nothing was saved. Check it and change it again.`,
+  });
 }
 
 /** The send a vault write is. */
@@ -84,7 +121,10 @@ function withoutValue(
 
 export function vaultWriteExecutor(platform: VaultPlatform) {
   return (requestId: string, intent: IntentOf<"vault-write">) =>
-    verb(sendOf(platform, intent)).pipe(
+    verb(async () => {
+      await stillAsShown(platform, intent);
+      return sendOf(platform, intent)();
+    }).pipe(
       Effect.mapError((fault) => withoutValue(fault, intent)),
       Effect.map(({ processId }) =>
         processReceipt(

@@ -6,7 +6,12 @@
  * one press.
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
-import { isUnderway, type Underway, type VaultWrite } from "@t3tools/client-runtime/data";
+import {
+  isUnderway,
+  writtenAt,
+  type Underway,
+  type VaultWrite,
+} from "@t3tools/client-runtime/data";
 import { EyeOffIcon, KeyRoundIcon, RotateCwIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -51,6 +56,7 @@ export function VaultLines(props: VaultLinesProps) {
         key: entry.value.key,
         value: entry.value.value ?? "",
         sensitive: true,
+        from: writtenAt(entry.value),
       });
     }
     setHiding(false);

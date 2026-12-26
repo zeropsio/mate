@@ -94,7 +94,7 @@ it("CDS-VALUE-LEFT-EMPTY: A value the person leaves empty stands on the sheet as
   expect(valuesAdded([given, left])).toEqual(["SMTP_KEY"]);
 });
 
-// witness: apps/web/src/zerops/releaseSheet.logic.ts | if (value === "" && held !== undefined) return → if (value !== value && held !== undefined) return
+// witness: apps/web/src/zerops/releaseSheet.logic.ts | if (value === "") return { kind: "stands", given: false }; → if (value !== value) return { kind: "stands", given: false };
 it("CDS-EMPTYOVER: A value left empty is written only where the place lacks it; over a row that is there, empty or given, nothing is written; breaks: a sheet that has not heard yet of the secret a colleague just saved erases it, and nobody can read it back", () => {
   const over = (row: object | undefined) => {
     const write = valueWriteOf(
@@ -117,7 +117,7 @@ it("CDS-EMPTYOVER: A value left empty is written only where the place lacks it; 
   ]).toEqual(["add", false, true, true]);
 });
 
-// witness: apps/web/src/zerops/releaseSheet.logic.ts | if (value === "" && readsShared && → if (value !== value && readsShared &&
+// witness: apps/web/src/zerops/releaseSheet.logic.ts | (readsShared && holdsValue( → (value !== value && holdsValue(
 it("CDS-EMPTYHIDES: A value left empty for an app is not written into its own vault where Shared holds a value the app reads, and is where Shared's is empty or only another app reads it by the app's name; breaks: an empty variable of the app's own hides the secret a colleague just saved in Shared", () => {
   const left = (inShared: object, readers: ReadonlyArray<string>) =>
     valueWriteOf(
@@ -141,7 +141,7 @@ it("CDS-EMPTYHIDES: A value left empty for an app is not written into its own va
 it("CDS-VALUEOVER: A value a place holds empty is written over in its own vault, whatever the key's case, and one it lacks is added; breaks: Zerops refuses the value as a key that is there already, and the release waits on it for good", () => {
   const scope = (id: string, key: string) => ({
     id,
-    values: [{ id: `${id}-row`, key, sensitive: false }],
+    values: [{ id: `${id}-row`, key, sensitive: false, createdAt: "t0", changedAt: null }],
   });
   const view = {
     scopes: [scope("shared", "OTHER"), scope("api", "Smtp_Key")],
@@ -153,6 +153,7 @@ it("CDS-VALUEOVER: A value a place holds empty is written over in its own vault,
     key: "Smtp_Key",
     value: "v",
     sensitive: true,
+    from: "t0",
   });
   expect(valueWriteOf(view, { ...gap, scope: "shared" }, "v", true)).toEqual({
     kind: "add",
@@ -160,4 +161,34 @@ it("CDS-VALUEOVER: A value a place holds empty is written over in its own vault,
     value: "v",
     sensitive: true,
   });
+});
+
+// witness: apps/web/src/zerops/releaseSheet.logic.ts | if (holdsValue(held ?? null) || → if (
+it("CDS-VALUEFILLED: A typed value never goes over one somebody gave the place meanwhile, in that vault or in the Shared one its app reads; breaks: a release's sheet replaces a colleague's value with its own", () => {
+  const view = (scope: string) =>
+    ({
+      scopes: ["shared", "api"].map((id) => ({
+        id,
+        values:
+          id === scope
+            ? [
+                {
+                  id: "r",
+                  key: "K",
+                  sensitive: true,
+                  value: null,
+                  createdAt: "t1",
+                  changedAt: null,
+                },
+              ]
+            : [],
+      })),
+    }) as unknown as VaultView;
+  const gap = { id: "x", key: "K", scope: "api", holder: "api", readers: ["api"] };
+  const written = (scope: string) => valueWriteOf(view(scope), gap, "mine", true);
+  expect([written("api"), written("shared")]).toEqual([
+    { kind: "stands", given: true },
+    { kind: "stands", given: true },
+  ]);
+  expect(written("elsewhere").kind).toBe("add");
 });

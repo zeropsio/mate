@@ -38,7 +38,7 @@ import {
   type SettingLine,
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import { effectsWithReasons, flowVerbLabel, gitTagPushes } from "@t3tools/client-runtime/zerops";
-import type { VaultView, VaultWrite } from "@t3tools/client-runtime/data";
+import { writtenAt, type VaultView, type VaultWrite } from "@t3tools/client-runtime/data";
 import type { ValueGap } from "@t3tools/client-runtime/zerops/stageLacks";
 import type { HqGitReleasePreflight } from "@t3tools/shared/hqRelease";
 import type { WayOut } from "@t3tools/client-runtime/zerops/flow";
@@ -535,10 +535,10 @@ export function valueStepsOf(
 
 /**
  * The one write that fills a gap: over the empty variable its vault holds under that key, else an
- * add. HQ names a key held empty as lacking, and Zerops refuses to add a key twice. One left empty
- * is only ever added: over a row that is there (`stands`) nothing is written, for this read of it
- * may be older than the value somebody gave it, nor into an app's own vault where Shared holds a
- * value, which an empty one of the app's own would hide from it.
+ * add. HQ names a key held empty as lacking, and Zerops refuses to add a key twice. Nothing is
+ * written (`stands`) where somebody gave it a value meanwhile (`given`), in that vault or in
+ * Shared, which one of the app's own would hide from it. One left empty is only ever added: this
+ * read of a row that is there may be older than the value somebody gave it.
  */
 export function valueWriteOf(
   view: VaultView,
@@ -553,15 +553,25 @@ export function valueWriteOf(
       .find(({ id }) => id === scope)
       ?.values.find(({ key }) => key.toUpperCase() === gap.key.toUpperCase());
   const held = rowIn(gap.scope);
-  if (value === "" && held !== undefined) return { kind: "stands", given: holdsValue(held) };
   // Read by the app itself, not only by another through its name.
   const readsShared = gap.holder !== null && gap.readers.includes(gap.holder);
-  if (value === "" && readsShared && holdsValue(rowIn("shared") ?? null))
+  if (holdsValue(held ?? null) || (readsShared && holdsValue(rowIn("shared") ?? null)))
     return { kind: "stands", given: true };
-  return held === undefined
-    ? { kind: "add", key: gap.key, value, sensitive }
-    : { kind: "update", id: held.id, key: held.key, value, sensitive: held.sensitive || sensitive };
+  if (held === undefined) return { kind: "add", key: gap.key, value, sensitive };
+  if (value === "") return { kind: "stands", given: false };
+  return {
+    kind: "update",
+    id: held.id,
+    key: held.key,
+    value,
+    sensitive: held.sensitive || sensitive,
+    from: writtenAt(held),
+  };
 }
+
+/** Why a typed value was not written: the place has one by now (`valueWriteOf`). */
+export const givenMeanwhile = (key: string) =>
+  `Somebody gave ${key} a value meanwhile, so yours was not saved`;
 
 /** The values the release still waits on: lacking, or written and not taken yet. */
 export const valuesLacking = (steps: ReadonlyArray<ReleaseValueStep>) =>

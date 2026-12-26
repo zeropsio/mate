@@ -236,6 +236,10 @@ const HQ_STOPPED = new Map<string, string>([
   ],
   ["not_member", "They are no longer in the organization."],
   [
+    "changed_meanwhile",
+    "Somebody changed their access meanwhile, so nothing was saved. Check it and change it again.",
+  ],
+  [
     "grant_lost",
     "Zerops still didn't show the read access after it was given several times. The request stays open, so an Owner or Admin can grant it again.",
   ],

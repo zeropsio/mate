@@ -37,8 +37,10 @@ const account = () =>
 function operationsOf(
   store: AccountStore,
   answer: () => Promise<{ processId: string | undefined }>,
+  standing: () => Promise<string | null | undefined> = async () => null,
 ) {
   const calls: Array<readonly [string, ...unknown[]]> = [];
+  const again: Array<unknown> = [];
   const record =
     (name: string) =>
     (...args: unknown[]) => {
@@ -52,8 +54,10 @@ function operationsOf(
     addServiceVariable: record("addServiceVariable"),
     updateServiceVariable: record("updateServiceVariable"),
     removeServiceVariable: record("removeServiceVariable"),
+    variableWrittenAt: standing,
+    vaultOvertaken: () => void again.push("read again"),
   };
-  return { operations: zeropsOperations(store, vaultWriteExecutor(platform)), calls };
+  return { operations: zeropsOperations(store, vaultWriteExecutor(platform)), calls, again };
 }
 
 // witness: packages/client-runtime/src/data/operations/executors/vaultWrites.ts | platform.updateServiceVariable(write.id, body) → platform.updateProjectVariable(write.id, body)
@@ -71,11 +75,12 @@ it.effect("OP23: Each secret write goes to its own vault with its sensitivity al
           key: "LOG_LEVEL",
           value: "warn",
           sensitive: false,
+          from: null,
         }),
         ["updateProjectVariable", "e1", { key: "LOG_LEVEL", content: "warn", sensitive: false }],
       ],
       [
-        intent(SHARED, { kind: "remove", id: "e1", key: "LOG_LEVEL" }),
+        intent(SHARED, { kind: "remove", id: "e1", key: "LOG_LEVEL", from: null }),
         ["removeProjectVariable", "e1"],
       ],
       [
@@ -83,10 +88,20 @@ it.effect("OP23: Each secret write goes to its own vault with its sensitivity al
         ["addServiceVariable", "s1", { key: "LOG_LEVEL", content: "debug", sensitive: false }],
       ],
       [
-        intent(APP, { kind: "update", id: "u1", key: "TOKEN", value: "t", sensitive: true }),
+        intent(APP, {
+          kind: "update",
+          id: "u1",
+          key: "TOKEN",
+          value: "t",
+          sensitive: true,
+          from: null,
+        }),
         ["updateServiceVariable", "u1", { key: "TOKEN", content: "t", sensitive: true }],
       ],
-      [intent(APP, { kind: "remove", id: "u1", key: "TOKEN" }), ["removeServiceVariable", "u1"]],
+      [
+        intent(APP, { kind: "remove", id: "u1", key: "TOKEN", from: null }),
+        ["removeServiceVariable", "u1"],
+      ],
     ] as const) {
       const { operations, calls } = operationsOf(account(), async () => ({ processId: "proc" }));
       yield* operations.submit(write);
@@ -108,7 +123,7 @@ it.effect(
               processId: "proc",
             }));
             yield* operations.submit(
-              intent(scope, { kind, id: "u1", key: "TOKEN", value, sensitive: true }),
+              intent(scope, { kind, id: "u1", key: "TOKEN", value, sensitive: true, from: null }),
             );
             written.push((calls[0]?.[2] as { sensitive: boolean }).sensitive);
           }
@@ -139,6 +154,66 @@ it.effect("OP24: A refusal that echoes a secret's value says none of it", () =>
       code: "contentInvalid",
     });
   }),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/vaultWrites.ts | if (now === write.from) return; → return;
+it.effect(
+  "OP-VAULTOVER: A change or removal of a value somebody changed or removed since it was shown is not sent and says so, one that can't be read first is not sent either, and an unmoved one is; breaks: a save undoes what another person just saved",
+  () =>
+    Effect.gen(function* () {
+      const SHOWN = "2026-12-24T10:00:00Z";
+      const said = async (
+        kind: "update" | "remove",
+        standing: () => Promise<string | null | undefined>,
+      ) => {
+        const store = account();
+        const { operations, calls, again } = operationsOf(
+          store,
+          async () => ({ processId: "proc" }),
+          standing,
+        );
+        const held = { id: "e1", key: "STRIPE_KEY", from: SHOWN };
+        await Effect.runPromise(
+          operations.submit(
+            intent(
+              SHARED,
+              kind === "remove"
+                ? { kind, ...held }
+                : { kind, ...held, value: SECRET, sensitive: true },
+            ),
+          ),
+        );
+        const progress = progressOf(store);
+        return [
+          calls.length,
+          again.length,
+          progress !== undefined && "reason" in progress ? progress.reason : undefined,
+        ];
+      };
+      const table = yield* Effect.promise(async () => {
+        const rows = [];
+        for (const kind of ["update", "remove"] as const)
+          rows.push(
+            await said(kind, async () => SHOWN),
+            await said(kind, async () => "2026-12-24T10:00:05Z"),
+            await said(kind, async () => undefined),
+            await said(kind, () => Promise.reject(new Error(SECRET))),
+          );
+        return rows;
+      });
+      const changed =
+        "Somebody changed STRIPE_KEY meanwhile, so nothing was saved. Check it and change it again.";
+      const removed = "Somebody removed STRIPE_KEY meanwhile, so nothing was saved.";
+      const unread =
+        "Couldn't read STRIPE_KEY before changing it, so nothing was saved. Try again.";
+      const told = [
+        [1, 0, undefined],
+        [0, 1, changed],
+        [0, 1, removed],
+        [0, 0, unread],
+      ];
+      expect(table).toEqual([...told, ...told]);
+    }),
 );
 
 /** A demanded scope answered once with these rows, committed whole. */

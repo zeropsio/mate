@@ -199,8 +199,21 @@ export type VaultWrite =
       readonly key: string;
       readonly value: string;
       readonly sensitive: boolean;
+      readonly from: string | null;
     }
-  | { readonly kind: "remove"; readonly id: string; readonly key: string };
+  | {
+      readonly kind: "remove";
+      readonly id: string;
+      readonly key: string;
+      readonly from: string | null;
+    };
+
+/**
+ * When Zerops last wrote a value: what an update or a removal of it says it was made over
+ * (`from`), so one that somebody wrote again meanwhile is left as it is.
+ */
+export const writtenAt = (value: Pick<VaultValue, "createdAt" | "changedAt">): string | null =>
+  value.changedAt ?? value.createdAt;
 
 /** What a write means for the services that read the value, read off the view at once. */
 export interface VaultImpact {

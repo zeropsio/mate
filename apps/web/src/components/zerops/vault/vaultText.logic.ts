@@ -1,10 +1,15 @@
 /**
  * A scope's values as `.env` text, and back: two sections, plain and sensitive; a sensitive value
- * is written masked, meaning "keep what is stored". The text the person edits becomes the writes
- * that make the scope say it — an added line adds, a changed one updates, a deleted one removes —
+ * is written masked, meaning "keep what is stored". What the person changed in the text since they
+ * opened it becomes writes — an added line adds, a changed one updates, a deleted one removes —
  * each line marked by what it does, and every line that cannot be applied named with why.
  */
-import type { VaultScope, VaultValue, VaultWrite } from "@t3tools/client-runtime/data";
+import {
+  writtenAt,
+  type VaultScope,
+  type VaultValue,
+  type VaultWrite,
+} from "@t3tools/client-runtime/data";
 
 import { VAULT_MASK } from "./vaultReview.logic";
 import { KEY_FORMAT_WORDS, keyProblem, sensitiveWordIn, VAULT_KEY_PATTERN } from "./vault.logic";
@@ -32,6 +37,8 @@ interface VaultTextDiff {
   readonly problems: ReadonlyArray<VaultTextProblem>;
   /** One mark per line of each section. */
   readonly marks: Readonly<Record<VaultTextSection, ReadonlyArray<VaultTextMark>>>;
+  /** The keys written here that somebody changed or removed since the text was opened. */
+  readonly overtaken: ReadonlyMap<string, "changed" | "removed">;
 }
 
 const needsQuotes = (value: string) =>
@@ -86,11 +93,50 @@ function parseLine(text: string): ParsedLine {
   return { kind: "pair", key, value: unquote(match[2] ?? "") };
 }
 
-/** The writes that make the scope say what the text says, or why a line cannot. */
-export function diffVaultText(scope: VaultScope, text: VaultText): VaultTextDiff {
+/** A value as the person's edit last knew it. */
+interface KnownValue {
+  readonly key: string;
+  readonly sensitive: boolean;
+  /** `null` for a hidden one. */
+  readonly value: string | null;
+  /** When Zerops had written it; absent for one this edit wrote itself. */
+  readonly writtenAt?: string | null;
+}
+
+/** A vault edited as text: what it held as the person opened it, and the text now. */
+export interface VaultTextEdit {
+  readonly opened: ReadonlyArray<KnownValue>;
+  readonly text: VaultText;
+}
+
+/** An edit of a vault as it stands, started from its own text or from `text`. */
+export const openVaultText = (scope: VaultScope, text = vaultToText(scope)): VaultTextEdit => ({
+  opened: scope.values.map((value) => ({
+    key: value.key,
+    sensitive: value.sensitive,
+    value: value.value,
+    writtenAt: writtenAt(value),
+  })),
+  text,
+});
+
+const changedSince = (known: KnownValue, now: VaultValue) =>
+  known.writtenAt === undefined
+    ? !now.sensitive && now.value !== known.value
+    : writtenAt(now) !== known.writtenAt;
+
+/**
+ * The writes that make the scope say what the person changed in the text, or why a line cannot.
+ * A line is theirs only where it differs from the vault as they opened it: what somebody added,
+ * changed or removed meanwhile and they did not touch is never written.
+ */
+export function diffVaultText(scope: VaultScope, { opened, text }: VaultTextEdit): VaultTextDiff {
   const held = new Map<string, VaultValue>(scope.values.map((value) => [value.key, value]));
+  const known = new Map(opened.map((value) => [value.key, value]));
   const adds: VaultWrite[] = [];
   const updates: VaultWrite[] = [];
+  const removes: VaultWrite[] = [];
+  const overtaken = new Map<string, "changed" | "removed">();
   const problems: VaultTextProblem[] = [];
   const marks: Record<VaultTextSection, VaultTextMark[]> = { plain: [], sensitive: [] };
   const seen = new Set<string>();
@@ -117,39 +163,65 @@ export function diffVaultText(scope: VaultScope, text: VaultText): VaultTextDiff
       if (seen.has(key.toUpperCase())) return refuse(key, `${key} is on two lines`);
       seen.add(key.toUpperCase());
 
-      const current = held.get(key);
-      if (current === undefined) {
+      const add = (content: string) => {
         const problem = keyProblem(key, scope);
         if (problem !== null) return refuse(key, problem);
-        if (value === VAULT_MASK) return refuse(key, `Type a value for ${key}`);
-        adds.push({ kind: "add", key, value, sensitive });
-        return mark("+");
-      }
-      const update = (next: string) => {
-        updates.push({ kind: "update", id: current.id, key, value: next, sensitive });
-        mark("~");
+        if (content === VAULT_MASK) return refuse(key, `Type a value for ${key}`);
+        adds.push({ kind: "add", key, value: content, sensitive });
+        mark("+");
       };
-      if (current.sensitive && !sensitive) {
-        if (value === VAULT_MASK) return refuse(key, `Type ${key}'s value to make it plain`);
-        return update(value);
+      const was = known.get(key);
+      if (was === undefined) return add(value);
+
+      const moved = was.sensitive !== sensitive;
+      if (was.sensitive) {
+        if (value === VAULT_MASK) {
+          return moved ? refuse(key, `Type ${key}'s value to make it plain`) : undefined;
+        }
+      } else if (value === was.value && (!moved || value === "")) return;
+      // Only hidden, its value as it was: the value stored now is the one that is hidden.
+      const hides = moved && sensitive && (value === VAULT_MASK || value === was.value);
+
+      const now = held.get(key);
+      if (now === undefined) {
+        overtaken.set(key, "removed");
+        return add(hides ? (was.value ?? "") : value);
       }
-      if (!current.sensitive && sensitive) {
-        if (value === "" && current.value === "") return;
-        return update(value === VAULT_MASK ? (current.value ?? "") : value);
-      }
-      if (current.sensitive) {
-        if (value !== VAULT_MASK) update(value);
-        return;
-      }
-      if (value !== current.value) update(value);
+      if (hides && now.sensitive) return;
+      const next = hides ? (now.value ?? "") : value;
+      // What somebody hid meanwhile stays hidden under a new value.
+      const hidden = sensitive || (!moved && now.sensitive);
+      if (!hidden && !now.sensitive && now.value === next) return;
+      if (!hides && changedSince(was, now)) overtaken.set(key, "changed");
+      const from = writtenAt(now);
+      updates.push({ kind: "update", id: now.id, key, value: next, sensitive: hidden, from });
+      mark("~");
     });
   }
 
-  const removes: VaultWrite[] = scope.values
-    .filter((value) => !named.has(value.key))
-    .map((value) => ({ kind: "remove", id: value.id, key: value.key }));
+  for (const was of opened) {
+    const now = held.get(was.key);
+    if (named.has(was.key) || now === undefined) continue;
+    if (changedSince(was, now)) overtaken.set(was.key, "changed");
+    removes.push({ kind: "remove", id: now.id, key: was.key, from: writtenAt(now) });
+  }
 
-  return { writes: [...adds, ...updates, ...removes], problems, marks };
+  return { writes: [...adds, ...updates, ...removes], problems, marks, overtaken };
+}
+
+/**
+ * What a review still writes, against the vault as it stands. An added key that is there by now
+ * stays in it: Zerops refuses it, or its own unanswered add had landed.
+ */
+export function reviewedWrites(
+  scope: VaultScope,
+  review: VaultTextEdit & { readonly writes: ReadonlyArray<VaultWrite> },
+): Pick<VaultTextDiff, "writes" | "overtaken"> {
+  const { writes, problems, overtaken } = diffVaultText(scope, review);
+  const there = review.writes.filter(
+    (write) => write.kind === "add" && problems.some(({ key }) => key === write.key),
+  );
+  return { writes: [...there, ...writes], overtaken };
 }
 
 /** The `KEY=value` lines of a pasted `.env` (two lines or more), or null for anything else. */

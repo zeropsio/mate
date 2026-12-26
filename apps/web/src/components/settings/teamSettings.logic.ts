@@ -28,7 +28,10 @@ import { asOrgRole, ZEROPS_ACTIVE_MEMBER_STATUS } from "@t3tools/shared/zeropsRo
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 
 import { memberPicture } from "@t3tools/client-runtime/zerops/memberPicture";
-import { UNREADABLE } from "@t3tools/client-runtime/zerops/projectPeople";
+import {
+  UNREADABLE,
+  type AccessChangesRefusal,
+} from "@t3tools/client-runtime/zerops/projectPeople";
 
 /** Where a person's grant leads: a Mate project, or a Zerops project outside any. */
 export interface TeamPlace {
@@ -345,6 +348,12 @@ export function arrivingRow(input: {
 
 /** Why a person can't be changed from here: HQ names whom it changes by their Zerops account. */
 export const NO_ACCOUNT_LINE = "Zerops doesn't name this person's account.";
+
+/** Why a press on people's grants changed nobody, as the person reads it. */
+export const ACCESS_CHANGES_REFUSED: Readonly<Record<AccessChangesRefusal, string>> = {
+  "no-account": NO_ACCOUNT_LINE,
+  unread: "Their access here is still being read. Try again in a moment.",
+};
 
 /** A press on one person's Team page: their role, their projects' grants, or their removal. */
 export type TeamMemberPress =

@@ -13,6 +13,7 @@ import type {
 import {
   isMateOwned,
   isVaultHidden,
+  writtenAt,
   type ProjectGrantsRead,
   type VaultScopeRef,
   type VaultView,
@@ -158,6 +159,7 @@ export function envProposalWrite(
             key: params.key,
             value: params.value,
             sensitive: params.secret,
+            from: writtenAt(held),
           },
   };
 }
@@ -485,6 +487,7 @@ type AccessProposalPlan =
 const ACCESS_READS_MEMBERS = "Reading your organization's members…";
 const ACCESS_READS_PROJECTS = "Reading your organization's projects…";
 const ACCESS_READS_OWNERS = "Reading who owns these Mates…";
+const ACCESS_READS_GRANTS = "Reading who reaches these projects…";
 
 /**
  * Held for a read that is under way now: its lines come with the answer, and its card grows by
@@ -493,13 +496,19 @@ const ACCESS_READS_OWNERS = "Reading who owns these Mates…";
 export function accessPlanReading(
   plan: AccessProposalPlan | null,
   /** Which of its reads is under way. */
-  underWay: { readonly members: boolean; readonly projects: boolean; readonly owners: boolean },
+  underWay: {
+    readonly members: boolean;
+    readonly projects: boolean;
+    readonly owners: boolean;
+    readonly grants: boolean;
+  },
 ): boolean {
   if (plan?.kind !== "held") return false;
   return (
     (plan.words === ACCESS_READS_MEMBERS && underWay.members) ||
     (plan.words === ACCESS_READS_PROJECTS && underWay.projects) ||
-    (plan.words === ACCESS_READS_OWNERS && underWay.owners)
+    (plan.words === ACCESS_READS_OWNERS && underWay.owners) ||
+    (plan.words === ACCESS_READS_GRANTS && underWay.grants)
   );
 }
 
@@ -566,8 +575,9 @@ const isGuest = (member: AccessMember) =>
  * An access proposal against the organization: each person the Chief named found by their address
  * or name among its people, and their level written on every project the proposal names that the
  * organization holds — never the Headquarters project, never a Mate they own (as an application's
- * People write it), and a Guest at Read at most. Approve waits while the members, the projects or
- * whose each Mate is are read, and for a name that finds nobody or several.
+ * People write it), and a Guest at Read at most. Approve waits while the members, the projects,
+ * whose each Mate is or what each project gives now are read — HQ writes only over what the card
+ * showed — and for a name that finds nobody or several.
  */
 export function accessProposalPlan(input: {
   readonly proposal: AccessProposal;
@@ -597,6 +607,13 @@ export function accessProposalPlan(input: {
     return { kind: "held", words: "None of these projects can be given from here." };
   if (projectIds.some((id) => input.owners[id] === undefined))
     return { kind: "held", words: ACCESS_READS_OWNERS };
+  if (projectIds.some((id) => input.grants[id]?.status !== "ready"))
+    return {
+      kind: "held",
+      words: projectIds.some((id) => input.grants[id]?.status === "failed")
+        ? "Couldn't read who reaches these projects now."
+        : ACCESS_READS_GRANTS,
+    };
   const changes: Array<ProjectAccessChange> = [];
   const lines: Array<string> = [];
   for (const { person, level } of input.proposal.params.people) {
@@ -616,7 +633,15 @@ export function accessProposalPlan(input: {
     const owned = projectIds.filter((id) => userId !== undefined && input.owners[id] === userId);
     const capped = level === "full" && isGuest(member);
     const given = capped ? "read" : level;
-    changes.push(...accessChanges({ clientUserId: member.id, projectIds, owned, choice: given }));
+    changes.push(
+      ...accessChanges({
+        clientUserId: member.id,
+        projectIds,
+        owned,
+        choice: given,
+        grants: input.grants,
+      }),
+    );
     const who = member.user?.fullName?.trim() || person;
     for (const projectId of projectIds) {
       const project = inventory.get(projectId) ?? projectId;
@@ -624,19 +649,15 @@ export function accessProposalPlan(input: {
         lines.push(`${who} · ${project} stays as it is: their own Mate`);
         continue;
       }
-      const read = input.grants[projectId];
-      const today =
-        read?.status === "ready"
-          ? reach(
-              read.grants?.find((grant) => grant.clientUserId === member.id)?.roleCode ??
-                member.roleCode,
-            )
-          : undefined;
+      const today = reach(
+        input.grants[projectId]?.grants?.find((grant) => grant.clientUserId === member.id)
+          ?.roleCode ?? member.roleCode,
+      );
       const after = given === "remove" ? reach(member.roleCode) : LEVEL_REACH[given];
       lines.push(
         [
           `${who} · ${LEVEL_SAYS[given]} on ${project}`,
-          ...(today === undefined ? [] : [changeWord(today, after)]),
+          changeWord(today, after),
           ...(capped ? ["a guest only reads"] : []),
         ].join(" · "),
       );

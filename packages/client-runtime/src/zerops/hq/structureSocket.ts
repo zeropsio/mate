@@ -29,9 +29,11 @@ import type { AddressNames } from "./addressNames.ts";
  * lets it follow main by the Mate's own After merge (`PUT /api/mates/{projectId}/follow`);
  * generation 13 reads a Mate's `state`, `waitsOnViewer` and `unseen` from navigation's
  * `mate:<projectId>` alone; generation 14 names on a creation only whose access was changed by hand
- * (`access: {changes}`), and connects or creates a GitHub repository by `POST …/connects` alone.
+ * (`access: {changes}`), and connects or creates a GitHub repository by `POST …/connects` alone;
+ * generation 15 says on an access change what it changes from (`from`), and finds a service HQ
+ * stopped by its id.
  */
-const HQ_WIRE_GENERATION = 14;
+const HQ_WIRE_GENERATION = 15;
 
 /** The scope of the organization's navigation, as an address names it. */
 export const NAVIGATION_SCOPE = JSON.stringify({ kind: "navigation" });

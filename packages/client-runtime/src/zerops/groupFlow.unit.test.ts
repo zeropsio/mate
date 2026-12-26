@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import { type Deployment, stopView } from "./flow/deployment.ts";
-import { stopVerdict } from "./flow/stopDetail.ts";
+import { stopTierStops, stopVerdict } from "./flow/stopDetail.ts";
 import { type GroupFlowInput, groupFlow } from "./groupFlow.ts";
 import type { Shown } from "./knowledge/known.ts";
 
@@ -125,4 +125,27 @@ it("ZV-STAGE-LACKS: A Stage that waits for a value carries it on its stop, excep
   // It ran before, so it is not one still being made.
   const previous = { kind: "running", version, activatedAt: null } as const;
   expect(stage(known({ kind: "deploying", version, previous }))).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | entry.service.serviceId === serviceId → entry.hostname === service
+it("ZV-TIERSTOP-ID: Delete is offered on the very service HQ stopped, and on none that took its name since; breaks: a person deletes a running service created under the stopped one's name", () => {
+  type Listed = Parameters<typeof stopTierStops>[0]["platform"];
+  const project = (serviceId: string) =>
+    ({
+      state: "known" as const,
+      value: [
+        {
+          service: { projectId: "p1", serviceId },
+          hostname: "worker",
+          deployment: known({ kind: "none" }),
+        },
+      ],
+      asOf: { ordinal: 1, atMs: 0 },
+      coverage: "complete" as const,
+      freshness: { kind: "live" as const },
+    }) as unknown as Listed;
+  const tierStops = [{ service: "worker", serviceId: "s-old", rollbackTo: null }];
+  const offered = (serviceId: string) =>
+    stopTierStops({ tierStops, platform: project(serviceId) }).map((stop) => stop.serviceId);
+  expect([offered("s-old"), offered("s-new")]).toEqual([["s-old"], []]);
 });

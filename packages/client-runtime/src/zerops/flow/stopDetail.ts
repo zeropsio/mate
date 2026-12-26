@@ -626,8 +626,9 @@ export const TIER_STOP_WORDS = {
 } as const;
 
 /**
- * Each service HQ stopped that the project still has, by hostname; none while its services are
- * not read, for a service already gone has nothing to delete.
+ * Each service HQ stopped that the project still has, by its id: another made since under the same
+ * name is not the one HQ stopped. None while its services are not read, for a service already gone
+ * has nothing to delete.
  */
 export function stopTierStops(input: {
   readonly tierStops: ReadonlyArray<TierStop> | undefined;
@@ -635,13 +636,12 @@ export function stopTierStops(input: {
 }): ReadonlyArray<StopTierStop> {
   const { tierStops, platform } = input;
   if (tierStops === undefined || platform.state !== "known") return [];
-  return tierStops.flatMap(({ service, rollbackTo }) => {
-    const listed = platform.value.find((entry) => entry.hostname === service);
-    if (listed === undefined) return [];
+  return tierStops.flatMap(({ service, serviceId, rollbackTo }) => {
+    if (!platform.value.some((entry) => entry.service.serviceId === serviceId)) return [];
     return [
       {
         hostname: service,
-        serviceId: listed.service.serviceId,
+        serviceId,
         why: rollbackTo === null ? TIER_STOP_WORDS.dropped : TIER_STOP_WORDS.rolledBack(rollbackTo),
         deletable: rollbackTo === null,
       },

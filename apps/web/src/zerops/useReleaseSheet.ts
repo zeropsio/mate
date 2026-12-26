@@ -142,6 +142,7 @@ import {
   type ReleaseSheetServicePlan,
   type StageTrouble,
   valueStepsOf,
+  givenMeanwhile,
   valueWriteOf,
   type ValueWriteHeld,
   rollbackEffectsSaid,
@@ -897,8 +898,12 @@ export function useReleaseSheetData({
       );
     };
     const vaultWrite = valueWriteOf(vault, gap, value, hidden);
-    // It has a value by now: added.
-    if (vaultWrite.kind === "stands" && vaultWrite.given) return held({ kind: "saved" });
+    // It has a value by now: added, unless the person typed another.
+    if (vaultWrite.kind === "stands" && vaultWrite.given) {
+      if (value === "") return held({ kind: "saved" });
+      plan.vaultChanged();
+      return held({ kind: "failed", words: givenMeanwhile(gap.key) });
+    }
     const write = async (): Promise<VaultSaved> => {
       if (vaultWrite.kind === "stands") return "written";
       plan.vaultChanged();

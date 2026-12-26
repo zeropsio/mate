@@ -38,6 +38,7 @@ import {
   diffVaultText,
   envPasteLines,
   type VaultText,
+  type VaultTextEdit,
   type VaultTextSection,
 } from "./vaultText.logic";
 import { HIDDEN_READERS } from "~/zerops/vaultWords";
@@ -247,9 +248,8 @@ function lineStarts(lines: ReadonlyArray<string>) {
   });
 }
 
-interface VaultTextEditorProps {
+interface VaultTextEditorProps extends VaultTextEdit {
   readonly scope: VaultScope;
-  readonly text: VaultText;
   readonly onChange: (text: VaultText) => void;
   readonly onCancel: () => void;
   readonly onReview: () => void;
@@ -257,7 +257,7 @@ interface VaultTextEditorProps {
 
 /** The scope as `.env` text: plain and sensitive, each line marked by what it would do. */
 export function VaultTextEditor(props: VaultTextEditorProps) {
-  const diff = diffVaultText(props.scope, props.text);
+  const diff = diffVaultText(props.scope, props);
   const changes = diff.writes.length;
   const section = (which: VaultTextSection, label: string) => {
     const lines = props.text[which] === "" ? [""] : props.text[which].split("\n");
@@ -336,6 +336,8 @@ interface VaultReviewProps {
   readonly applying: boolean;
   /** Why the last apply did not save a value; none for one not tried. */
   readonly reasonOf: (key: string) => string | undefined;
+  /** That somebody changed or removed the value since the text was opened. */
+  readonly overtakenLineOf: (write: VaultWrite) => string | undefined;
   readonly onApply: (writes: ReadonlyArray<VaultWrite>) => void;
   readonly onBack: () => void;
 }
@@ -369,13 +371,14 @@ export function VaultReview(props: VaultReviewProps) {
   const lines = props.writes.map((write) => ({
     write,
     line: reviewLine(write, props.impactOf(write), props.mateName),
+    overtaken: props.overtakenLineOf(write),
   }));
   const applied = lines.filter(({ write, line }) => !line.guarded || forced.has(write.key));
   return (
     <Card data-vault-review variant="flat">
       <div className="grid grid-cols-[minmax(0,1fr)] px-4 pt-1 pb-3">
         <List>
-          {lines.map(({ write, line }) => (
+          {lines.map(({ write, line, overtaken }) => (
             <div
               // A line held back until it is forced stands on the warning's ground, out to the
               // card's text edge; the others are parted by the list's rule.
@@ -409,6 +412,17 @@ export function VaultReview(props: VaultReviewProps) {
                     ? `${line.consequence} · removing anyway`
                     : line.consequence}
                 </Text>
+                {overtaken === undefined ? null : (
+                  <Text
+                    className="text-warning-foreground"
+                    data-vault-underneath=""
+                    render={<div />}
+                    role="status"
+                    variant="remark"
+                  >
+                    {overtaken}
+                  </Text>
+                )}
                 <ReviewReason reason={props.reasonOf(write.key)} />
                 {line.guarded && !forced.has(write.key) ? (
                   <div className="mt-2 flex gap-1.5">

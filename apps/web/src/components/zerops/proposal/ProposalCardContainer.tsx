@@ -66,7 +66,7 @@ import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useClientSettings } from "~/hooks/useSettings";
 import { formatDayAwareTimestamp } from "~/timestampFormat";
 import { useOpenAddresses } from "~/components/zerops/addresses/openAddresses";
-import { NO_ACCOUNT_LINE } from "../../settings/teamSettings.logic";
+import { ACCESS_CHANGES_REFUSED } from "../../settings/teamSettings.logic";
 import { hqProjectsChanges } from "@t3tools/client-runtime/zerops/projectPeople";
 import { useVaultWriter } from "../vault/VaultPanelContainer";
 import { restartingWords } from "../vault/readerRestarts";
@@ -389,6 +389,7 @@ function Proposal({
       members: members.status === "loading",
       projects: roster.read === "reading" && scopeAnswers(roster),
       owners: !placements.complete && scopeAnswers(placements),
+      grants: Object.values(grants).some(({ status }) => status === "loading"),
     });
   useTimelineRowSettling(accessReading);
   const openMate = useOpenMate();
@@ -501,7 +502,7 @@ function Proposal({
       case "access.set": {
         if (accessPlan?.kind !== "ready") return { refused: "Nobody to give access to." };
         const changes = hqProjectsChanges(accessPlan.changes, members.members);
-        if (changes === null) return { refused: NO_ACCOUNT_LINE };
+        if (typeof changes === "string") return { refused: ACCESS_CHANGES_REFUSED[changes] };
         const started = changes.map((change) => ({ id: randomUUID(), change }));
         // The approval's operation is one of its changes': HQ runs one per person.
         return { id: started[0]!.id, effect: { kind: "access.set", changes: started } };

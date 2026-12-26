@@ -35,6 +35,8 @@ export interface ProjectAccessChange {
   readonly clientUserId: string;
   readonly projectId: string;
   readonly roleCode: ProjectAccessRole | "OWNER" | null;
+  /** Their own grant there as the presser was shown it: `null` none, `undefined` not read yet. */
+  readonly was: string | null | undefined;
 }
 
 /**

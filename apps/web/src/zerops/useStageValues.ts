@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 
 import { useAccountOrgId, useProjection } from "./accountData";
 import {
+  givenMeanwhile,
   valueStepsOf,
   valueWriteOf,
   type ReleaseValueStep,
@@ -69,6 +70,8 @@ export function useStageValues(projectId: string, lacks: StageLacks): StageValue
         ? [{ serviceId: ref.serviceId, hostname }]
         : [],
     );
+    if (write.kind === "stands" && value !== "")
+      return held({ kind: "failed", words: givenMeanwhile(gap.key) });
     held({ kind: "saving" });
     setUnrestarted(undefined);
     // It has a value by now: added, and HQ hears so.

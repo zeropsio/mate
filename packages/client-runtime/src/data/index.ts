@@ -246,6 +246,7 @@ export type {
   VaultView,
   VaultWrite,
 } from "./projections/vaultModel.ts";
+export { writtenAt } from "./projections/vaultModel.ts";
 export { isMateOwned, isVaultHidden } from "./projections/vault.ts";
 export { hidesValue } from "./operations/vaultWrite.ts";
 export {
