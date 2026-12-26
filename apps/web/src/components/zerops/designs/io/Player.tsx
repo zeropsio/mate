@@ -125,7 +125,7 @@ function usePlayedPage() {
   // Here already: Play opens from a canvas whose pages loaded it.
   const tailwind = useDesignTailwind();
   return useCallback(
-    (screen: string, memory: PlayMemory) => {
+    (screen: string, memory: PlayMemory, scroll?: number) => {
       const text = files.get(screen)?.text;
       if (text === undefined || tailwind === null) return null;
       const tree = store.getState().tree(screen);
@@ -140,7 +140,7 @@ function usePlayedPage() {
         tailwind,
         marked: false,
         showTheme: theme,
-        script: playScript(memory),
+        script: playScript(memory, scroll),
       });
     },
     [files, store, tailwind, theme],
@@ -153,6 +153,8 @@ interface Layer {
   /** How it comes in, and whether by going back. */
   readonly motion: PlayMotion;
   readonly back: boolean;
+  /** How far its page stands scrolled: as it was left, when the play went back to it. */
+  readonly scroll: number;
   /** Its page has drawn, hidden until the one before it has moved to it. */
   readonly ready: boolean;
   /** It is the screen seen. */
@@ -226,8 +228,12 @@ function PlayerView({
     playing.kind === "play" ? playedScreen(playing.state) : (playing.slides[playing.index] ?? null);
   const step =
     playing.kind === "play"
-      ? { motion: playing.state.motion, back: playing.state.back }
-      : { motion: "slide" as PlayMotion, back: false };
+      ? {
+          motion: playing.state.motion,
+          back: playing.state.back,
+          scroll: playing.state.back ? (playing.state.path.at(-1)?.scroll ?? 0) : 0,
+        }
+      : { motion: "slide" as PlayMotion, back: false, scroll: 0 };
   const over = playing.kind === "play" ? playing.state.over : [];
   const memory: PlayMemory = playing.kind === "play" ? playing.state.memory : NOTHING_REMEMBERED;
   // A screen opened over the others that closes stays drawn while it leaves.
@@ -261,6 +267,7 @@ function PlayerView({
           screen: base,
           motion: step.motion,
           back: step.back,
+          scroll: step.scroll,
           ready: false,
           shown: kept.length === 0,
         },
@@ -303,7 +310,14 @@ function PlayerView({
       return;
     }
     from.postMessage(
-      toPlayed({ kind: "move", page, motion: moving.motion, back: moving.back, memory }),
+      toPlayed({
+        kind: "move",
+        page,
+        motion: moving.motion,
+        back: moving.back,
+        memory,
+        scroll: moving.scroll,
+      }),
       "*",
     );
     const bound = setTimeout(() => settle(moving.id), MOVED_WAIT_MS);
@@ -391,7 +405,13 @@ function PlayerView({
                 screen: onPlayedDevice(from, press.screen, screens, sessionPages(store.getState())),
               }
             : press;
-        const next = playStep({ ...playing.state, memory: message.memory }, onDevice);
+        // The page pressed on is left as far as it stands scrolled: going back finds it there.
+        const here = playing.state;
+        const left =
+          id >= 0
+            ? [...here.path.slice(0, -1), { ...here.path.at(-1)!, scroll: message.scroll }]
+            : here.path;
+        const next = playStep({ ...here, path: left, memory: message.memory }, onDevice);
         // A screen opened by an element of the screen beneath stands by it where it asks to; one
         // opened on hover stands while the pointer stays on it, or stays till a press beside it.
         const opened = onDevice.kind === "open" && id >= 0 ? next.over.at(-1) : undefined;
@@ -510,7 +530,7 @@ function PlayerView({
     room.width === 0
       ? null
       : layers.map((layer) => {
-          const page = pageOf(layer.screen, memory);
+          const page = pageOf(layer.screen, memory, layer.scroll);
           return page === null ? null : (
             <PlayedLayer
               height={shownHeight}

@@ -187,6 +187,8 @@ export function pressEdits(
 export interface PlayedScreen {
   readonly screen: string;
   readonly motion: PlayMotion;
+  /** How far its page stood scrolled when the play went on from it: going back finds it there. */
+  readonly scroll?: number;
 }
 
 /** A screen open over the others: where it stands, whether a press outside closes it. */

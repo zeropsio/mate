@@ -43,6 +43,8 @@ export type FromPlayed =
       /** The press that happens: its own, or its otherwise when its condition does not hold. */
       readonly attributes: Readonly<Record<string, string>>;
       readonly memory: PlayMemory;
+      /** How far the page stands scrolled: a step back to it finds it there. */
+      readonly scroll: number;
       /** Where the pressed element stands in the page, what a screen opened by it stands by. */
       readonly box: {
         readonly x: number;
@@ -74,6 +76,8 @@ export type ToPlayed =
       readonly motion: PlayMotion;
       readonly back: boolean;
       readonly memory: PlayMemory;
+      /** How far the next page stands scrolled once it came: as it was left, going back. */
+      readonly scroll: number;
     }
   | { readonly kind: "memory"; readonly memory: PlayMemory }
   /** It is the screen seen: its delays count from now (`starts.ts`). */
@@ -89,6 +93,8 @@ function playRuntime(
   presses: string,
   conditions: ConditionsRuntime,
   starts: StartsRuntime,
+  /** How far the page stands scrolled once drawn: as it was left, when the play came back to it. */
+  scroll: number,
 ) {
   const post = (message: unknown) => parent.postMessage({ protocol, message }, "*");
 
@@ -96,7 +102,13 @@ function playRuntime(
   motionStyle.textContent = motionCss;
   document.head.append(motionStyle);
   const moving = (where: ParentNode) => [...where.querySelectorAll(`[${moveAttribute}]`)];
-  const move = (asked: { page: string; motion: string; back: boolean; memory: PlayMemory }) => {
+  const move = (asked: {
+    page: string;
+    motion: string;
+    back: boolean;
+    memory: PlayMemory;
+    scroll: number;
+  }) => {
     // Left: none of its delays presses any more.
     starts.end();
     const moved = () => post({ kind: "moved" });
@@ -150,6 +162,7 @@ function playRuntime(
         Promise.allSettled([...document.images].map((image) => image.decode())),
         new Promise((done) => setTimeout(done, 200)),
       ]);
+      if (asked.scroll > 0) scrollTo(0, asked.scroll);
     });
     void transition.finished.finally(moved);
   };
@@ -162,7 +175,15 @@ function playRuntime(
     if (data.message?.kind === "shown") starts.begin();
     if (data.message?.kind === "key") starts.key(String((data.message as { key?: unknown }).key));
     if (data.message?.kind !== "move") return;
-    move(data.message as { page: string; motion: string; back: boolean; memory: PlayMemory });
+    move(
+      data.message as {
+        page: string;
+        motion: string;
+        back: boolean;
+        memory: PlayMemory;
+        scroll: number;
+      },
+    );
   });
   const NAMES = [
     "href",
@@ -253,6 +274,7 @@ function playRuntime(
         tag: target.localName,
         attributes: starts.played(taken),
         memory,
+        scroll: scrollY,
         box: { x: box.x, y: box.y, width: box.width, height: box.height },
       });
     },
@@ -266,6 +288,7 @@ function playRuntime(
       tag: "div",
       attributes: { "data-close": "" },
       memory: conditions.remember(null),
+      scroll: scrollY,
       box: { x: 0, y: 0, width: 0, height: 0 },
     }),
   );
@@ -379,7 +402,10 @@ function playRuntime(
       };
       if (clear(document.documentElement) && clear(document.body))
         document.documentElement.style.backgroundColor = "#ffffff";
-      void document.fonts.ready.then(() => post({ kind: "ready" }));
+      void document.fonts.ready.then(() => {
+        if (scroll > 0) scrollTo(0, scroll);
+        post({ kind: "ready" });
+      });
       return;
     }
     setTimeout(tell, 30);
@@ -395,11 +421,14 @@ const PLAY_RUNTIME = `${CONDITIONS_RUNTIME}\n(${playRuntime.toString()})(${[
   PRESS_SELECTOR,
 ]
   .map((value) => JSON.stringify(value))
-  .join(", ")}, designConditions, designStarts);`;
+  .join(", ")}, designConditions, designStarts, `;
 
-/** The runtime as a page's script, the page coming in with what the play remembers. */
-export const playScript = (memory: PlayMemory) =>
-  `${PLAY_RUNTIME}\n${WHOLE_PAGE_RUNTIME}\ndesignConditions.arrive(${JSON.stringify(memory)});`;
+/**
+ * The runtime as a page's script, the page coming in with what the play remembers, scrolled as far
+ * as `scroll` once drawn.
+ */
+export const playScript = (memory: PlayMemory, scroll = 0) =>
+  `${PLAY_RUNTIME}${String(scroll)});\n${WHOLE_PAGE_RUNTIME}\ndesignConditions.arrive(${JSON.stringify(memory)});`;
 
 /** The player's ask of a played screen, as the screen hears it. */
 export const toPlayed = (message: ToPlayed) => ({ protocol: PLAY_PROTOCOL, message });
@@ -427,6 +456,7 @@ export function readPlayed(data: unknown): FromPlayed | null {
       tag: record.tag,
       attributes,
       memory,
+      scroll: typeof record.scroll === "number" ? record.scroll : 0,
       box: { x: at("x"), y: at("y"), width: at("width"), height: at("height") },
     };
   }
