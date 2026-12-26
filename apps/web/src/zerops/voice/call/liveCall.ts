@@ -186,6 +186,8 @@ export const liveCall =
     let lettingGo: Promise<unknown> = Promise.resolve();
     /** Since when no line stands. */
     let goneSince: number | null = null;
+    /** Since when nobody hears anyone: some seconds before the line is given up. */
+    let silentSince: number | null = null;
     /** When the call was called back. */
     let calledBack: ReadonlyArray<number> = [];
 
@@ -221,7 +223,8 @@ export const liveCall =
           if (event.kind === "connected") {
             clearTimeout(made.starts);
             made.on = true;
-            if (goneSince !== null) made.backMs = Math.max(0, Date.now() - goneSince);
+            if (silentSince !== null) made.backMs = Math.max(0, Date.now() - silentSince);
+            silentSince = null;
             goneSince = null;
           }
           on(event);
@@ -262,6 +265,7 @@ export const liveCall =
         if (!isNow()) return;
         switch (peer.connectionState) {
           case "disconnected":
+            silentSince ??= Date.now();
             on({ kind: "dropped" });
             clearTimeout(made.returns);
             made.returns = setTimeout(() => drops(made), RETURNS_MS);
@@ -270,6 +274,7 @@ export const liveCall =
             if (made.returns === undefined) return;
             clearTimeout(made.returns);
             made.returns = undefined;
+            silentSince = null;
             if (made.on) on({ kind: "connected" });
             return;
           case "failed":
@@ -341,6 +346,7 @@ export const liveCall =
 
     const callsBack = async (from: Session) => {
       goneSince ??= Date.now();
+      silentSince ??= goneSince;
       const until = goneSince + CALLS_BACK_MS;
       calledBack = calledBack.filter((at) => Date.now() - at < OFTEN_MS);
       const tooOften = calledBack.length >= CALLS_BACK_MOST;
