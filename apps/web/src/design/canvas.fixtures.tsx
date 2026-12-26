@@ -1166,7 +1166,7 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
     const asked = new URLSearchParams(globalThis.location?.search ?? "");
     // Looked at from afar as the page's address asks (`zoom`, in per cent), all three in a row.
     const stands = store.subscribe((state) => {
-      if (!state.screens.every((screen) => state.heights.has(screen))) return;
+      if (!state.shown || !state.screens.every((screen) => state.heights.has(screen))) return;
       stands();
       const zoom = Number(asked.get("zoom") ?? "22") / 100;
       state.setView({ zoom, x: state.insetLeft + 48, y: 140 });

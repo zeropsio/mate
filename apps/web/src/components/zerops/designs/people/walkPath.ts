@@ -20,6 +20,9 @@ export interface WalkPoint {
   readonly pulse: boolean;
 }
 
+/** The longest the hand takes from one place to the next: a longer wait is a rest, then the move. */
+const LEG_MS = 280;
+
 /** The closest two waypoints of a thinned path may stand in time. */
 const POINT_GAP_MS = 110;
 
@@ -54,6 +57,10 @@ export function walkPath(steps: ReadonlyArray<WalkStep>, place: Box): WalkPoint[
       continue;
     }
     const tip = tipOn(step.box);
+    // Where the frame pauses (a section ends), the hand rests on what it drew last, then goes.
+    const last = points.at(-1);
+    if (last && step.at - last.t > LEG_MS)
+      points.push({ ...last, t: step.at - LEG_MS, even: false, pulse: false });
     points.push({ t: step.at, ...at(tip.x, tip.y), even: false, pulse: step.kind === "colour" });
   }
   return thin(points);

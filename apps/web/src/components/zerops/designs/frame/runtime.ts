@@ -989,13 +989,23 @@ function frameRuntime(
   const WALK_FIRST_MS = 420;
   /** One step's time: an element drawn in, a line typed takes a few. */
   const WALK_STEP_MS = 210;
-  /** The longest a walk takes, a whole section's: what a person watches without waiting. */
-  const WALK_SPAN_MAX_MS = 4600;
+  /**
+   * The longest a walk takes: a whole page written at once is drawn part by part, section after
+   * section, as a person would draw it, in what a person watches without waiting.
+   */
+  const WALK_SPAN_MAX_MS = 9000;
+  /** The most places a walk visits: a page's blocks, their parts and theirs, the first first. */
+  const WALK_STOPS_MAX = 40;
+  /** How deep in a new block the walk goes for its parts. */
+  const WALK_DEPTH = 4;
+  /** The hand's pause where one section of a page ends and the next begins, and all of them. */
+  const WALK_SECTION_PAUSE_MS = 450;
+  const WALK_PAUSES_MAX_MS = 2400;
   /** The shortest a walk is squeezed to when saves come fast. */
   const WALK_MIN_MS = 700;
   /** Of the time since the last save, how much the next walk may take: it ends before the next. */
   const WALK_CADENCE_SHARE = 0.85;
-  const WALK_MS = WALK_FIRST_MS + WALK_SPAN_MAX_MS;
+  const WALK_MS = WALK_FIRST_MS + WALK_SPAN_MAX_MS + WALK_PAUSES_MAX_MS;
   const WALK_STEPS_MAX = 120;
   /** When the last marked save came, and how long its walk may take. */
   let lastMarkedAt = 0;
@@ -1093,7 +1103,7 @@ function frameRuntime(
     }
     // A new block of a few parts is drawn part by part, as a hand would: the pointer visits its
     // children in order, the block itself comes with the first.
-    for (let depth = 0; depth < 2; depth += 1) {
+    for (let depth = 0; depth < WALK_DEPTH; depth += 1) {
       for (let index = 0; index < plans.length; index += 1) {
         const plan = plans[index]!;
         if (plan.kind !== "add" || plan.quiet || !plan.element) continue;
@@ -1102,7 +1112,8 @@ function frameRuntime(
           return box && box.width > 0 && box.height > 0 ? [{ child, box }] : [];
         });
         const stops = plans.filter((one) => !one.quiet).length;
-        if (parts.length < 2 || parts.length > 6 || stops + parts.length - 1 > 12) continue;
+        if (parts.length < 2 || parts.length > 6 || stops + parts.length - 1 > WALK_STOPS_MAX)
+          continue;
         plan.quiet = true;
         plans.splice(
           index + 1,
@@ -1207,18 +1218,53 @@ function frameRuntime(
     }
     const kept = plans.slice(0, WALK_STEPS_MAX);
     const weights = kept.reduce((sum, plan) => sum + (plan.quiet ? 0 : plan.weight), 0);
-    // A step's time each, up to a section's, and squeezed to the saves' beat.
+    // A step's time each, up to a page's, and squeezed to the saves' beat.
     const span = Math.min(weights * WALK_STEP_MS, WALK_SPAN_MAX_MS, paceBudget - WALK_FIRST_MS);
     const first = Math.min(WALK_FIRST_MS, paceBudget / 3);
     const unit = weights === 0 ? 0 : Math.max(0, span) / weights;
+    // The page's sections the walk goes through: where one ends the hand pauses, as the saves'
+    // beat leaves time for it.
+    const sections = kept.map((plan) => sectionOf(plan.element));
+    let turns = 0;
+    let was: Element | null = null;
+    for (const one of sections) {
+      if (one === null) continue;
+      if (was !== null && one !== was) turns += 1;
+      was = one;
+    }
+    const pause =
+      turns === 0
+        ? 0
+        : Math.min(
+            WALK_SECTION_PAUSE_MS,
+            WALK_PAUSES_MAX_MS / turns,
+            Math.max(0, paceBudget - first - span) / turns,
+          );
     let at = first;
-    for (const plan of kept) {
+    let section: Element | null = null;
+    for (const [index, plan] of kept.entries()) {
+      const own = sections[index] ?? null;
+      if (own !== null && section !== null && own !== section) at += pause;
+      if (own !== null) section = own;
       plan.at = Math.round(at);
       if (plan.quiet) continue;
       plan.span = Math.round(plan.weight * unit);
       at += plan.weight * unit;
     }
     return kept;
+  };
+
+  /**
+   * The section of the page an element is drawn in: its block under the body, or under the page's
+   * one main part; null for none.
+   */
+  const sectionOf = (element: Element | null): Element | null => {
+    let top = element;
+    while (top?.parentElement && top.parentElement !== document.body) top = top.parentElement;
+    if (!top || top === element || top.tagName !== "MAIN") return top ?? null;
+    let inMain: Element | null = element;
+    while (inMain?.parentElement && inMain.parentElement !== top) inMain = inMain.parentElement;
+    return inMain;
   };
 
   /** The walk as the canvas reads it (`WalkStep`); a still one has no times. */
