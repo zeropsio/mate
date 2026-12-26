@@ -1,7 +1,7 @@
 /**
  * crewMateVerbs — which press a Mate's verb on its own crew is, and whom it acts for.
  *
- * A Mate tells its crew's lead, stops its crew's run or finishes it only when the person asks it
+ * A Mate tells its crew's lead, stops its crew's run, finishes it or changes its crewmates only when the person asks it
  * to in conversation; starting a run stays the person's press on the crew-run card. So a verb acts
  * for the person whose own message runs the calling turn, as that person's press: the same
  * command, judged at the same door and decided the same way as their press on the crew's card. A
@@ -40,6 +40,7 @@ import {
 } from "@t3tools/contracts";
 
 import type { TurnPrincipal } from "../ZeropsTurnAdmission.ts";
+import { crewRefusedLines } from "./crewCards.ts";
 import type { CrewMateVerb } from "./crewSeams.ts";
 
 export type CrewMatePress =
@@ -52,7 +53,13 @@ export type CrewMatePress =
     }
   | { readonly kind: "refused"; readonly text: string }
   /** The crew's plan, read: no press. */
-  | { readonly kind: "read" };
+  | { readonly kind: "read" }
+  /** A change of the crew's crewmates (`crewMateChange`), as the person's Apply. */
+  | {
+      readonly kind: "change";
+      readonly change: Extract<CrewMateVerb, { readonly verb: "change" }>;
+      readonly as: Extract<TurnPrincipal, { readonly kind: "session" }>;
+    };
 
 const NOBODY_ASKED =
   "Only the person's own message in this conversation can ask this of the crew, and this turn " +
@@ -109,6 +116,8 @@ export const crewMatePress = (
   }
   if (asker === null || asker.kind !== "session") return { kind: "refused", text: NOBODY_ASKED };
   switch (verb.verb) {
+    case "change":
+      return { kind: "change", change: verb, as: asker };
     case "tell":
       return {
         kind: "press",
@@ -289,13 +298,27 @@ const clip = (words: string): string => {
   return line.length > LONGEST_STUCK ? `${line.slice(0, LONGEST_STUCK - 1)}…` : line;
 };
 
+/** What only the engine's record holds: each crewmate's check, and the run's refused calls. */
+export interface CrewEngineRead {
+  readonly checks: Readonly<Record<string, string | null>>;
+  readonly refused: ReadonlyArray<{
+    readonly who: string;
+    readonly tool: string;
+    readonly said: string;
+  }>;
+}
+const NOTHING_MORE: CrewEngineRead = { checks: {}, refused: [] };
+
 /**
  * The crew as the Mate reads it: whether it moves, its run, each piece in order with its state, its
  * builder and the pieces it still waits for, what each crewmate runs on, and what waits on the
  * person, a usage limit with its plan. Every fact comes from the
  * crew's snapshot (`crewSnapshotOf`), the projection the crew's card and the Crew tab draw.
  */
-export const crewPlanWords = (crew: CrewSnapshot): string => {
+export const crewPlanWords = (
+  crew: CrewSnapshot,
+  engine: CrewEngineRead = NOTHING_MORE,
+): string => {
   if (crew.crew === null) return "This Mate has no crew.";
   const named = (handle: string | null) =>
     handle === null
@@ -338,7 +361,7 @@ export const crewPlanWords = (crew: CrewSnapshot): string => {
   });
   const crewmates = crew.crewmates.map(
     (mate) =>
-      `- ${mate.displayName} (@${mate.handle}, ${mate.kind}): ${agentOf(mate.login)}, ${mate.model ?? "its default model"}${mate.effort === null ? "" : `, effort ${mate.effort}`}`,
+      `- ${mate.displayName} (@${mate.handle}, ${mate.kind}): ${agentOf(mate.login)}, ${mate.model ?? "its default model"}${mate.effort === null ? "" : `, effort ${mate.effort}`}${engine.checks[mate.handle] ? `, checked with: ${engine.checks[mate.handle]}` : ""}`,
   );
   // A start held on the Mate is the Mate's own to clear (`crew_start_again`), never the person's.
   const held = crew.starting?.held ?? [];
@@ -359,6 +382,9 @@ export const crewPlanWords = (crew: CrewSnapshot): string => {
     ...crewmates,
     "Waiting on the person:",
     ...(needs.length === 0 ? ["- nothing"] : needs),
+    ...(engine.refused.length === 0
+      ? []
+      : ["Calls refused in this run:", ...crewRefusedLines(engine.refused)]),
   ].join("\n");
 };
 

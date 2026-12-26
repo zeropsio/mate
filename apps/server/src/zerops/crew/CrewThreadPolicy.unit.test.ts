@@ -107,6 +107,7 @@ const makeHost = (calls: Ref.Ref<ReadonlyArray<HostCall>>) => {
         Effect.as(`seed for ${member.handle}`),
       ),
     postCompact: (member, summary) => record(["postCompact", member.handle, summary]),
+    refused: (member, call) => record(["refused", member.handle, call]),
   });
 };
 
@@ -262,13 +263,39 @@ it.effect(
           ["sessionStart", "backend", "startup"],
           ["postCompact", "backend", "Built the scores route."],
         ];
-        expect(yield* Ref.get(calls)).toEqual(received);
+        const heard = Effect.map(Ref.get(calls), (all) =>
+          all.filter(([method]) => method !== "refused"),
+        );
+        expect(yield* heard).toEqual(received);
         yield* Ref.set(members, new Map([[CREW_THREAD, { ...claimed, live: false }]]));
         expect((yield* profile.decideTool(verify)).kind).toBe("deny");
         expect((yield* report.run({ status: "done", summary: "Done." })).isError).toBe(true);
         expect(yield* extension!.onSessionStart({ ...start, source: "resume" })).toBeUndefined();
         yield* extension!.onPostCompact({ summary: "Later." });
-        expect(yield* Ref.get(calls)).toEqual(received);
+        expect(yield* heard).toEqual(received);
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/crew/CrewThreadPolicy.ts | return decision.kind === "allow" || decision.rewrite === true → return decision.kind === "allow"
+it.effect(
+  "CM-REFUSEDTOLD: A call the gate refuses a crewmate is told to the crew by its tool and why, never with its input, and one it only asks to write another way is not; breaks: nobody learns what the crew was refused, or a secret in a command reaches the report",
+  () =>
+    withPolicy(new Map([[CREW_THREAD, backend]]), ({ calls }) =>
+      Effect.gen(function* () {
+        const { profile } = (yield* setupFor(CREW_THREAD))!;
+        yield* profile.decideTool({ toolName: "Read", input: {}, toolUseId: "t1" });
+        yield* profile.decideTool({
+          toolName: "mcp__zerops__zerops_deploy",
+          input: { targetService: "appdev", token: "s3cret" },
+          toolUseId: "t2",
+        });
+        const told = yield* Ref.get(calls);
+        expect([told.map(([method, handle]) => [method, handle]), told[0]?.[2]]).toMatchObject([
+          [["refused", "backend"]],
+          { tool: "zerops_deploy" },
+        ]);
+        expect(JSON.stringify(told)).not.toContain("s3cret");
       }),
     ),
 );
@@ -389,6 +416,7 @@ it.effect(
           "crew_read_plan",
           "crew_answer",
           "crew_start_again",
+          "crew_change",
         ]);
         expect(yield* policy.toolsFor({ threadId: CREW_THREAD, instanceId: INSTANCE })).toEqual([]);
         const [tell, stop, finish] = personTools;

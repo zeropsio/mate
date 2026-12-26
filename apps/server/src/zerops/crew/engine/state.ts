@@ -559,7 +559,27 @@ export interface RunRecord {
    * Its report carries them to the person and the Mate. Absent for a run its lead never finished.
    */
   readonly summary?: string;
+  /** Its crewmates' calls the gate refused, each once, at most `REFUSALS_KEPT`. */
+  readonly refusals?: ReadonlyArray<CrewRefusal>;
 }
+
+/** A call the gate refused: its tool and the reason, never its input, which can hold a secret. */
+export interface CrewRefusal {
+  readonly handle: string;
+  readonly tool: string;
+  readonly said: string;
+}
+
+/** A report and the Mate's read stay readable however often a crewmate tries. */
+export const REFUSALS_KEPT = 20;
+
+/** A run's refusals as its report and the Mate read them, by the crewmates' names. */
+export const refusalsOf = (state: CrewState, run: Pick<RunRecord, "refusals"> | null) =>
+  (run?.refusals ?? []).map(({ handle, tool, said }) => ({
+    who: state.members[handle]?.displayName ?? `@${handle}`,
+    tool,
+    said,
+  }));
 
 /** A run whose builders' trees are being brought to its Draft: it starts once each is there. */
 export interface StartingRun {

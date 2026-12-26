@@ -398,6 +398,8 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
       }).pipe(Effect.catch((failure) => Effect.succeed(error(failure.message)))),
     sessionStart,
     postCompact: () => Effect.void,
+    refused: (member, call) =>
+      Effect.asVoid(tool(member, { tool: "refused", name: call.tool, said: call.said })),
   };
 
   /**

@@ -202,12 +202,18 @@ export class CrewToolHost extends Context.Service<
       event: CrewSessionStart,
     ) => Effect.Effect<string | undefined>;
     readonly postCompact: (member: CrewThreadMember, summary: string) => Effect.Effect<void>;
+    /** A call the gate refused: the run's report and the Mate's read of the crew name it. */
+    readonly refused: (
+      member: CrewThreadMember,
+      call: { readonly tool: string; readonly said: string },
+    ) => Effect.Effect<void>;
   }
 >()("t3/zerops/crew/crewSeams/CrewToolHost") {}
 
 /**
  * A verb of the Mate's on its own crew (`crewMateTools`): the person's words for the lead or a fact
- * of the Mate's `own`, Stop or Finish, reading the crew's plan, or its own answer to what a crewmate asked of it.
+ * of the Mate's `own`, Stop or Finish, reading the crew's plan, a change of its crewmates, or its own answer to what a
+ * crewmate asked of it.
  */
 export type CrewMateVerb = (
   | { readonly verb: "tell"; readonly words: string; readonly own?: true }
@@ -216,6 +222,15 @@ export type CrewMateVerb = (
   | { readonly verb: "finish" }
   | { readonly verb: "startAgain" }
   | { readonly verb: "read" }
+  | {
+      readonly verb: "change";
+      readonly crewmate: string;
+      readonly check?: string;
+      readonly job?: string;
+      /** The crewmate a new one is set up as. */
+      readonly like?: string;
+      readonly remove?: true;
+    }
 ) & {
   /** The crew it is for, by its name; absent, `crewOfVerb` says which is meant. */
   readonly crew?: string;

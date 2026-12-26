@@ -18,6 +18,7 @@ import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -121,6 +122,7 @@ import { CrewIntegration } from "../CrewIntegration.ts";
 import { makeOver, type CrewMemoryRecords } from "../CrewMemory.ts";
 import { CrewReads } from "../CrewReads.ts";
 import { crewCardTool, type CrewStartReads } from "../crewCard.ts";
+import { changedCrew, type CrewMateChange } from "../crewMateChange.ts";
 import { crewMatePress, crewOpenRunLines, crewPlanWords } from "../crewMateVerbs.ts";
 import {
   CrewMateHost,
@@ -170,6 +172,8 @@ import {
   isOpenTask,
   mateAsksOf,
   membersInOrder,
+  refusalsOf,
+  runOn,
   seatOf,
   diffSourceOf,
   type CrewState,
@@ -1682,6 +1686,56 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         };
 
         /*
+         * A change the person asked their Mate for: the crew's files, then Apply, under one hold of
+         * the home. A refused Apply puts the files back, so nothing waits for a later Apply.
+         */
+        const changeCrew = (
+          change: CrewMateChange,
+          principal: TurnPrincipal,
+        ): Effect.Effect<CrewToolText> =>
+          // A job of the Mate's own: a turn stopped between the files and Apply leaves no half.
+          Semaphore.withPermits(
+            homeWrites,
+            1,
+          )(
+            Effect.gen(function* () {
+              const parsed = yield* home.load(crewId);
+              if (parsed.definition === undefined || parsed.issues.length > 0)
+                return yield* refusalOf(parsed.issues);
+              const files = yield* home.read(crewId);
+              const changed = changedCrew(parsed.definition, files, change);
+              if (changed.kind === "refused") return { text: changed.text, isError: true };
+              if (changed.kind === "remove") {
+                yield* runCommand(
+                  { _tag: "removeCrewmate", handle: changed.handle, discardUnlanded: false },
+                  principal,
+                );
+                return { text: changed.done, isError: false };
+              }
+              const next = renderCrewHome(changed.definition);
+              const issues = parseCrewHome(crewId, next).issues;
+              if (issues.length > 0) return yield* refusalOf(issues);
+              const reached = filesDoorLogins(yield* state, parsed.definition, changed.definition);
+              const refusal = yield* admitAt(reached, principal);
+              if (refusal !== null) return yield* refuse("not-allowed", refusal);
+              yield* home.write(crewId, next);
+              yield* runCommand({ _tag: "apply" }, principal).pipe(
+                Effect.tapError(() =>
+                  home.write(crewId, files).pipe(Effect.andThen(home.prune), Effect.ignore),
+                ),
+              );
+              yield* listCrews;
+              return { text: changed.done, isError: false };
+            }),
+          ).pipe(
+            Effect.forkIn(scope),
+            Effect.flatMap(Fiber.join),
+            Effect.catch((error) =>
+              Effect.succeed({ text: `The crew refused it: ${error.message}.`, isError: true }),
+            ),
+          );
+
+        /*
          * The Mate's verbs on its crew: the press of the person whose own message runs the calling
          * thread's turn, through the same command as their press on the crew's card.
          */
@@ -1700,8 +1754,15 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             );
             if (decided.kind === "refused") return { text: decided.text, isError: true };
             if (decided.kind === "read") {
-              return { text: crewPlanWords(yield* Ref.get(latest)), isError: false };
+              const read = {
+                checks: Object.fromEntries(
+                  membersInOrder(current).map((member) => [member.handle, member.check ?? null]),
+                ),
+                refused: refusalsOf(current, runOn(current) ?? null),
+              };
+              return { text: crewPlanWords(yield* Ref.get(latest), read), isError: false };
             }
+            if (decided.kind === "change") return yield* changeCrew(decided.change, decided.as);
             return yield* command(decided.press, decided.as).pipe(
               Effect.match({
                 onFailure: (error) => ({
@@ -2099,6 +2160,8 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         frontOfMember(member)?.toolHost.sessionStart(member, event) ?? Effect.succeed(undefined),
       postCompact: (member, summary) =>
         frontOfMember(member)?.toolHost.postCompact(member, summary) ?? Effect.void,
+      refused: (member, call) =>
+        frontOfMember(member)?.toolHost.refused(member, call) ?? Effect.void,
     };
 
     /** The Mate's applied crews, as its verbs and its card tell them apart. */

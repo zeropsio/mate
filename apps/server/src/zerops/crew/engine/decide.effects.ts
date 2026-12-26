@@ -31,6 +31,7 @@ import {
   type StartingRun,
   type TaskRecord,
   hostFrozen,
+  questionKey,
 } from "./state.ts";
 import {
   INDEX_LOCK,
@@ -761,6 +762,7 @@ const failedForGood = (b: Builder, effectId: EffectId, pending: PendingEffect): 
     const words = { ...delivery, text: delivery.text };
     return steerRefused(b, member, words, asked.command.attachments ?? []);
   }
+  if (questionUndelivered(b, effectId, pending)) return;
   if (pending.kind === "crew.copy.acquire" && member !== undefined) {
     // No words of its own: its row says its copy isn't set up, and Rebuild copy asks again.
     return goalOnceBegun(b, copyAcquired(b, member, { _tag: "failed", detail: "" }));
@@ -805,6 +807,41 @@ const failedForGood = (b: Builder, effectId: EffectId, pending: PendingEffect): 
         : { text: FAILED_WORDS[pending.kind] ?? "What the crew was doing for it didn't finish." }),
     },
   });
+};
+
+/**
+ * A question whose Mate's conversation never took it (one archived or gone) waits for no Mate: a
+ * piece's goes the lead's and then the person's way, the lead's own is the person's.
+ */
+const questionUndelivered = (b: Builder, effectId: EffectId, pending: PendingEffect): boolean => {
+  const asked = pending.payload;
+  if (asked.kind !== "crew.deliver" || asked.handle !== null || asked.command._tag !== "Send")
+    return false;
+  const card = asked.command.card;
+  if (card?.kind !== "question") return false;
+  if (card.taskId !== null) {
+    const task = b.state.tasks[card.taskId];
+    if (task?.state !== "blocked" || task.report?.needs !== "mate") return false;
+    const { needs: _mate, ...report } = task.report;
+    b.emit({ _tag: "DeliveryClosed", effectId });
+    b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { report } });
+    // The lead had it already and sent it to the Mate: the person is the one left to ask.
+    const key = questionKey(task);
+    if (b.state.lead.woken[key] !== undefined)
+      b.emit({
+        _tag: "LeadUpdated",
+        set: { escalated: { ...b.state.lead.escalated, [key]: true } },
+      });
+    return true;
+  }
+  const lead = card.links.find((link) => link.kind === "crewmate")?.handle;
+  if (lead === undefined || b.state.members[lead]?.kind !== "lead") return false;
+  b.emit({ _tag: "DeliveryClosed", effectId });
+  b.emit({
+    _tag: "LeadUpdated",
+    set: { questions: { ...b.state.lead.questions, [lead]: { text: card.why, at: b.now } } },
+  });
+  return true;
 };
 
 type StepFacts = Pick<OperationFacts, "kind" | "stage" | "confirmedStage">;

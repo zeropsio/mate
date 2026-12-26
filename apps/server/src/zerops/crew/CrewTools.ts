@@ -19,7 +19,8 @@
  *
  * The Mate's own verbs on its crew (`crewMateTools`) are served the same way
  * to a person's thread, from the Mate's first crew on: tell the lead the person's words, stop the
- * run, finish it, read the crew's plan, answer a crewmate that asked the Mate. Each
+ * run, finish it, read the crew's plan, answer a crewmate that asked the Mate, change its
+ * crewmates. Each
  * hands its verb to `CrewMateHost` with the thread that called it. Their descriptions are the one
  * place that says how a Mate steers its crew; how it proposes one is `crew_card`'s (`crewCard.ts`).
  *
@@ -98,7 +99,8 @@ type CrewMateToolName =
   | "crew_finish_run"
   | "crew_read_plan"
   | "crew_answer"
-  | "crew_start_again";
+  | "crew_start_again"
+  | "crew_change";
 
 const refusal = (
   tool: CrewToolName | CrewMateToolName,
@@ -691,6 +693,51 @@ const startAgain: CrewMateToolDefinition<typeof CrewNamedInput.Type> = {
   verb: (input) => ({ verb: "startAgain", ...crewNamed(input) }),
 };
 
+const ChangeInput = Schema.Struct({
+  ...CREW_NAMED,
+  crewmate: TrimmedNonEmptyString.annotate({
+    description:
+      "The crewmate to change or remove, by its name; with like, the new crewmate's name.",
+  }),
+  check: Schema.optionalKey(
+    TrimmedNonEmptyString.annotate({
+      description:
+        "The command that checks a builder's work, whole: it replaces the one crew_read_plan shows.",
+    }),
+  ),
+  job: Schema.optionalKey(
+    TrimmedNonEmptyString.annotate({
+      description:
+        "What the crewmate does in the crew, whole: its first line is the one its row says. It replaces its job.",
+    }),
+  ),
+  like: Schema.optionalKey(
+    TrimmedNonEmptyString.annotate({
+      description:
+        "Adds a new crewmate set up as this one: its agent, place, setup and check. Give the new one's job.",
+    }),
+  ),
+  remove: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description: "true takes the crewmate out. It is refused while its copy holds work.",
+    }),
+  ),
+});
+const change: CrewMateToolDefinition<typeof ChangeInput.Type> = {
+  name: "crew_change",
+  description: `Change a crewmate of your crew, also while its run is on: a builder's check, a crewmate's job, one more crewmate, or one fewer. The run goes on. ${ONLY_WHEN_ASKED} Which agent a crewmate runs on is the person's to change on the crew's card.`,
+  input: ChangeInput,
+  verb: (input) => ({
+    verb: "change",
+    crewmate: input.crewmate,
+    ...(input.check === undefined ? {} : { check: input.check }),
+    ...(input.job === undefined ? {} : { job: input.job }),
+    ...(input.like === undefined ? {} : { like: input.like }),
+    ...(input.remove === true ? { remove: true as const } : {}),
+    ...crewNamed(input),
+  }),
+};
+
 /** A Mate's tool bound to its host and the thread that calls it. */
 type CrewMateToolBinding = (host: CrewMateHost["Service"], threadId: ThreadId) => ThreadTool;
 
@@ -718,6 +765,7 @@ const MATE_TOOLS: ReadonlyArray<CrewMateToolBinding> = [
   prepareMate(readPlan),
   prepareMate(answer),
   prepareMate(startAgain),
+  prepareMate(change),
 ];
 
 /** The Mate's own verbs on its crew, for a person's thread. */

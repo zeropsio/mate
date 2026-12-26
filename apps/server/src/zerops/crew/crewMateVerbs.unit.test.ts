@@ -22,7 +22,7 @@ const person: TurnPrincipal = {
 const ada = ZeropsUserId.make("u-ada");
 
 // witness: apps/server/src/zerops/crew/crewMateVerbs.ts | if (asker === null || asker.kind !== "session") return { kind: "refused", text: NOBODY_ASKED }; → if (asker === null || asker.kind === "task") return { kind: "refused", text: NOBODY_ASKED };
-it("CM68: A Mate stops or finishes its crew only for the person whose own message runs the calling turn: a turn of the crew's report, another Mate's message, a task or a stand-up, or no turn at all, presses neither", () => {
+it("CM68: A Mate stops, finishes or changes its crew only for the person whose own message runs the calling turn: a turn of the crew's report, another Mate's message, a task or a stand-up, or no turn at all, does none of them", () => {
   const others: ReadonlyArray<TurnPrincipal | null> = [
     { kind: "crew", startedBy: ada },
     { kind: "mate", messageId: "m-1", ownerUserId: ada },
@@ -31,7 +31,11 @@ it("CM68: A Mate stops or finishes its crew only for the person whose own messag
     null,
   ];
   for (const asker of others) {
-    for (const verb of [{ verb: "stop" } as const, { verb: "finish" } as const]) {
+    for (const verb of [
+      { verb: "stop" },
+      { verb: "finish" },
+      { verb: "change", crewmate: "Ada", check: "npm test" },
+    ] as const) {
       expect(crewMatePress(verb, asker, "run-1", []).kind, `${asker?.kind} ${verb.verb}`).toBe(
         "refused",
       );
@@ -178,6 +182,31 @@ it("CM76: The Mate reads its crew's plan from the snapshot the crew's card draws
     "- Piece 1 “Endpoint”: Backend, working",
     "- Piece 2 “Page”: Frontend, queued, waits for piece 1",
   ]);
+});
+
+// witness: apps/server/src/zerops/crew/crewMateVerbs.ts | : ["Calls refused in this run:", ...crewRefusedLines(engine.refused)]), → : []),
+it("CM-PLANCHECK: The Mate reads each builder's check and the calls refused in the run beside the plan; breaks: the Mate cannot say why a piece stopped, or changes a check it never saw", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  const words = crewPlanWords(
+    crewSnapshotOf(w.state, {
+      crews: [],
+      nowMs: w.now,
+      epoch: 1,
+      logins: {},
+      devHosts: {},
+      memory: {},
+      context: {},
+    }),
+    {
+      checks: { lead: null, backend: "npm test" },
+      refused: [{ who: "Backend", tool: "zerops_deploy", said: "A deploy is not yours." }],
+    },
+  );
+  expect([
+    words.includes("checked with: npm test"),
+    words.includes("Backend, zerops_deploy: A deploy is not yours."),
+  ]).toEqual([true, true]);
 });
 
 // witness: apps/server/src/zerops/crew/crewMateVerbs.ts |           crewRun === null →           crewRun !== null

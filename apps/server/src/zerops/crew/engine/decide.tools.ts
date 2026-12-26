@@ -32,6 +32,8 @@ import {
   ofRunOn,
   reviewKey,
   runningRun,
+  runOn,
+  REFUSALS_KEPT,
   takingLanded,
   tasksInOrder,
   type CrewState,
@@ -184,6 +186,18 @@ export const tool = (b: Builder, handle: string, call: CrewToolCall): void => {
     case "memory":
       b.emit({ _tag: "MemoryChanged", handle, op: call.op });
       return replyText(b, "Noted.");
+    case "refused": {
+      const run = runOn(b.state);
+      const kept = run?.refusals ?? [];
+      const known = kept.some(
+        (each) => each.handle === handle && each.tool === call.name && each.said === call.said,
+      );
+      if (run !== undefined && !known && kept.length < REFUSALS_KEPT) {
+        const refusals = [...kept, { handle, tool: call.name, said: call.said }];
+        b.emit({ _tag: "RunUpdated", set: { refusals } });
+      }
+      return replyText(b, "Noted.");
+    }
   }
 };
 

@@ -182,6 +182,33 @@ const briefBlock = (brief: string): string =>
 const leadWords = (summary: string): string =>
   `\n\nIts lead's words as it finished the run:\n${summary}`;
 
+/** What a reader found: its verdict on a piece and its report, or the report of a piece of its own. */
+export interface CrewFoundReview {
+  readonly number: number;
+  readonly title: string;
+  readonly reader: string;
+  readonly verdict: "accept" | "reject" | null;
+  readonly found: string;
+  /** The piece changed after this verdict. */
+  readonly earlier: boolean;
+}
+
+/** What the readers found, whole: what a reader could not see is in it too. */
+const reviewWords = (reviews: ReadonlyArray<CrewFoundReview>): string =>
+  reviews.length === 0
+    ? ""
+    : `\n\nWhat its readers found; tell the person what is still open:\n${reviews
+        .map(
+          (each) =>
+            `- ${each.reader} ${each.verdict === null ? "reported on" : each.verdict === "accept" ? "accepted" : "sent back"} piece ${each.number} “${each.title}”${each.earlier ? ", before it last changed" : ""}: ${each.found}`,
+        )
+        .join("\n")}`;
+
+/** The calls of its crewmates the crew refused, by the tool and the reason, never the call itself. */
+export const crewRefusedLines = (
+  refusals: ReadonlyArray<{ readonly who: string; readonly tool: string; readonly said: string }>,
+): ReadonlyArray<string> => refusals.map(({ who, tool, said }) => `- ${who}, ${tool}: ${said}`);
+
 /**
  * A run the person stopped is theirs to take up again: the Mate offers no restart and no pick-up of
  * its task, which the person stopped on purpose.
@@ -221,6 +248,9 @@ export const crewRunReport = (
      * own.
      */
     readonly pools?: Readonly<Record<string, string>> | undefined;
+    readonly reviews?: ReadonlyArray<CrewFoundReview> | undefined;
+    /** `crewRefusedLines`'s. */
+    readonly refused?: Parameters<typeof crewRefusedLines>[0] | undefined;
   },
 ): { readonly text: string; readonly card: CrewCard } => {
   const { end, landed } = run;
@@ -247,7 +277,13 @@ export const crewRunReport = (
       : [`Did not land: ${quoted(holding.map((entry) => entry.task))}.`]),
     workDescription(end, run.ended, run.shippedTo, pools, run.summary !== undefined),
   ].join(" ");
-  const said = run.summary === undefined ? "" : leadWords(run.summary);
+  const refused = crewRefusedLines(run.refused ?? []);
+  const said =
+    (run.summary === undefined ? "" : leadWords(run.summary)) +
+    reviewWords(run.reviews ?? []) +
+    (refused.length === 0
+      ? ""
+      : `\n\nCalls of its crewmates that were refused; tell the person of one the work still lacks:\n${refused.join("\n")}`);
   // A Draft the run worked in holds the crew's work already: its own sentence says what is next.
   const ownTrees =
     end.kind === "draft" ? end.drafts.filter(({ number }) => number === undefined) : [];

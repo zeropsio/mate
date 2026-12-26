@@ -60,6 +60,8 @@ export interface ReviewedWork {
   readonly number: number;
   readonly title: string;
   readonly owner: string;
+  /** That writer's copy, in its service's directory; `null` for a crewmate with none. */
+  readonly copy: { readonly host: string; readonly directory: string } | null;
   /** Its version this turn asks about, and the one this reader judged before; `null` for none. */
   readonly version: number;
   readonly judged: number | null;
@@ -81,6 +83,11 @@ const reviewLines = (work: ReviewedWork): ReadonlyArray<string> => [
   `You review piece ${work.number} “${work.title}”, @${work.owner}'s work, at version ${work.version}: read its ` +
     `changes with crew_diff (handle ${work.owner}), then give your verdict on piece ${work.number} with ` +
     "crew_review, naming the version crew_diff showed.",
+  ...(work.copy === null
+    ? []
+    : [
+        `Its files are in ${work.copy.directory}/ in ${work.copy.host}'s directory: read, search and list them there.`,
+      ]),
   ...(work.judged === null || work.judged === work.version
     ? []
     : [

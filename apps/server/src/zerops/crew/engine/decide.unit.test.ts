@@ -18,6 +18,7 @@ import { sqliteWithEngineTables } from "../../../engine/testing/fixtures.ts";
 import * as ProcessRunner from "../../../processRunner.ts";
 import * as ZeropsCli from "../../ZeropsCli.ts";
 import { CrewIntegration, make as makeCrewIntegration } from "../CrewIntegration.ts";
+import { changedCrew } from "../crewMateChange.ts";
 import {
   decideDraft,
   handBackRefusalWords,
@@ -7701,4 +7702,121 @@ it("CD-PLANTITLE: A run started on the lead's plan alone is called by that plan,
     report.includes("Space shooter"),
     titled(),
   ]).toEqual(["Clock", "Space shooter", "Clock and 1 more", true, false, "Space shooter"]);
+});
+
+const isQuestion = (payload: Extract<CrewEffectPayload, { kind: "crew.deliver" }>) =>
+  payload.command._tag === "Send" && payload.command.card?.kind === "question";
+
+const attentionOf = (w: CrewWorld) =>
+  crewSnapshotOf(w.state, { ...VIEW, nowMs: w.now }).attention.map((row) => row.kind);
+
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | if (questionUndelivered(b, effectId, pending)) return; → if (false) return;
+it("CD-QUESTIONLOST: A builder's question its Mate's conversation never took goes to the lead, and one the lead sends to the Mate again in vain is the person's; breaks: the piece waits for a Mate that never heard it", () => {
+  const w = new CrewWorld();
+  asksMateFor(w, "mate");
+  w.run("lead");
+  w.end("lead");
+  failDelivery(w, isQuestion);
+  w.advance(LEAD_WAKE_SPACING_MS);
+  for (const wake of w.armed("lead-wake")) w.fire("lead-wake", wake.key);
+  const lead = leadTurnWords(w).some((words) => words.includes("DATABASE_URL"));
+  w.run("lead");
+  w.tool("lead", {
+    tool: "report",
+    input: {
+      status: "blocked",
+      summary: "The Mate can set it.",
+      question: "Give Backend's copy a DATABASE_URL.",
+      needs: "mate",
+    },
+  });
+  w.end("lead");
+  const again = w.effects.some(
+    ({ payload }) => payload.kind === "crew.deliver" && isQuestion(payload),
+  );
+  failDelivery(w, isQuestion);
+  expect([lead, again, attentionOf(w)]).toEqual([true, true, ["question"]]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.tools.ts | if (run !== undefined && !known && kept.length < REFUSALS_KEPT) { → if (run !== undefined && kept.length < REFUSALS_KEPT) {
+it("CD-REFUSEDTOLD: A crewmate's refused calls reach the run's report, the same one once however often it is tried; breaks: a piece lacks what the crew refused to do and nobody reads why", () => {
+  const w = new CrewWorld();
+  asksMateFor(w, undefined);
+  const refused = {
+    tool: "refused",
+    name: "zerops_deploy",
+    said: "A deploy is not yours.",
+  } as const;
+  w.tool("backend", refused);
+  w.tool("backend", refused);
+  w.press({ _tag: "stop", runId: w.state.run!.id }, OTHER);
+  const report = reportToMate(w);
+  expect(report.split("zerops_deploy: A deploy is not yours.").length - 1).toBe(1);
+});
+
+/** The run's report as the Mate's conversation gets it. */
+const reportToMate = (w: CrewWorld): string =>
+  w.effects.flatMap(({ payload }) =>
+    payload.kind === "crew.deliver" &&
+    payload.conversationId === "mate-thread" &&
+    payload.command._tag === "Send" &&
+    payload.command.card?.runEnd !== undefined
+      ? [payload.command.text ?? ""]
+      : [],
+  )[0] ?? "";
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | reviews: reviewsFound(b.state, run), → reviews: [],
+it("CD-FOUNDTOLD: The run's report says what each reader found, its verdict's words and its report's; breaks: a fault the reviewer saw in the app is in no report, and the person ships it", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend"), reader("reviewer")));
+  w.press({ _tag: "start", ...LEAD_LANDS, from: { conversationId: "mate-thread" } }, OTHER);
+  w.quiet();
+  newTask(w, "backend", "First");
+  w.start("backend");
+  finish(w, "backend");
+  reviewPlanned(w, "#1");
+  w.run("reviewer");
+  w.tool("reviewer", { tool: "review", input: { task: 1, verdict: "accept", note: "It adds." } });
+  w.tool("reviewer", {
+    tool: "report",
+    input: { status: "done", summary: "The menu closes behind the button." },
+  });
+  w.end("reviewer");
+  w.press({ _tag: "stop", runId: w.state.run!.id }, OTHER);
+  const report = reportToMate(w);
+  expect([
+    report.includes("It adds."),
+    report.includes("The menu closes behind the button."),
+  ]).toEqual([true, true]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.turns.ts | directory: laneDirectory(seatOf(b.state, reviewed.owner.handle)), → directory: "",
+it("CD-REVIEWCOPY: A reviewer's first turn names the directory of its builder's copy; breaks: the reviewer spends its turn looking for the files it judges", () => {
+  const w = underReview();
+  expect(turnWords(w, "reviewer").at(-1)).toContain(".crew/main-backend/ in appdev's directory");
+});
+
+// witness: apps/server/src/zerops/crew/crewMateChange.ts | each.handle !== member.handle → each.handle !== ""
+it("CD-CHECKCHANGED: A builder's check changed while its run is on is the one its piece is checked with next, and the run goes on; breaks: the crew has to be ended and started again to mend a wrong check", () => {
+  const w = new CrewWorld();
+  const crew = home(lead(), writer("backend"));
+  w.apply(crew);
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.quiet();
+  newTask(w, "backend", "First");
+  w.start("backend");
+  const changed = changedCrew(crew, [], {
+    verb: "change",
+    crewmate: "backend",
+    check: "npm run test:unit",
+  });
+  if (changed.kind === "definition") w.apply(changed.definition);
+  w.tool("backend", { tool: "report", input: { status: "done", summary: "Done." } });
+  w.end("backend");
+  w.checkpoint("backend");
+  w.merge("backend");
+  expect([w.state.run?.state, w.pending("crew.check", "backend")?.payload]).toMatchObject([
+    "running",
+    { command: "npm run test:unit" },
+  ]);
 });

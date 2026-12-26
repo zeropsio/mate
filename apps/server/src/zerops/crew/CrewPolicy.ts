@@ -74,7 +74,12 @@ export const CREW_PAYLOAD_TIMEOUT_SECONDS = 600;
 /** The SPI's `ToolDecision` shape (`spi/threadToolPolicy.ts`). */
 export type GateDecision =
   | { readonly kind: "allow"; readonly updatedInput?: Record<string, unknown> }
-  | { readonly kind: "deny"; readonly reason: string };
+  | {
+      readonly kind: "deny";
+      readonly reason: string;
+      /** The call may run once written the way `reason` gives: nothing was closed to the crewmate. */
+      readonly rewrite?: true;
+    };
 
 export interface GateToolCall {
   readonly toolName: string;
@@ -158,7 +163,7 @@ const ALWAYS_ALLOWED = new Set([
   "TaskList",
   "TaskGet",
 ]);
-const ZEROPS_TOOL_PREFIX = "mcp__zerops__";
+export const ZEROPS_TOOL_PREFIX = "mcp__zerops__";
 const CREW_TOOL_PREFIX = "mcp__crew__";
 
 /**
@@ -236,6 +241,7 @@ export const crewUnlistedTools = (kind: CrewMemberKind): ReadonlyArray<string> =
 
 const allow: GateDecision = { kind: "allow" };
 const deny = (reason: string): GateDecision => ({ kind: "deny", reason });
+const askRewrite = (reason: string): GateDecision => ({ kind: "deny", reason, rewrite: true });
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -317,7 +323,7 @@ const decideRead = (
   sessionId: string | undefined,
 ): GateDecision => {
   const paths = resolvePaths(ctx, raw);
-  if (!paths) return deny("Give the file's absolute path.");
+  if (!paths) return askRewrite("Give the file's absolute path.");
   if (ownSavedOutput(paths.lexical, sessionId) && ownSavedOutput(paths.real, sessionId)) {
     return allow;
   }
@@ -335,7 +341,7 @@ const decideSearch = (
   sessionId: string | undefined,
 ): GateDecision =>
   resolvePaths(ctx, raw) === undefined
-    ? deny("Give a path to search in, inside a service's directory.")
+    ? askRewrite("Give a path to search in, inside a service's directory.")
     : decideRead(ctx, raw, sessionId);
 
 /**
@@ -382,7 +388,7 @@ const decideWrite = (ctx: LiveGateContext, raw: unknown): GateDecision => {
     return deny("A read-only crewmate never changes files.");
   }
   const paths = resolvePaths(ctx, raw);
-  if (!paths) return deny("Give the file's absolute path.");
+  if (!paths) return askRewrite("Give the file's absolute path.");
   // A design is the project's and in nobody's copy: every agent of the Mate draws in the one folder
   // the server saves, so a builder's screen goes there too.
   const { designs } = projectDesignsIn(ctx.codeRoot);
@@ -1058,13 +1064,13 @@ const decideCommand = (ctx: LiveGateContext, args: Record<string, unknown>): Gat
   const command = typeof args.command === "string" ? args.command : "";
   const claimCommand = claimTurnCommand(ctx, lane);
   const addressed = addressedPayload(command, lane);
-  if (addressed === "refused") return deny(form);
+  if (addressed === "refused") return askRewrite(form);
   const laneForm =
     addressed?.rest === undefined ? undefined : lanePayload(ctx, lane, command, addressed.rest);
   const onHost =
     laneForm ??
     withoutZcpRun(addressed === undefined ? onTheHost(command, lane) : addressed.payload, lane);
-  if (onHost === "refused") return deny(form);
+  if (onHost === "refused") return askRewrite(form);
   const payload = onHost.replace(
     new RegExp(`^\\s*cd\\s+${escapeRegExp(lane.remoteRoot)}/?\\s*(?:&&|;)\\s*`, "u"),
     "",
@@ -1075,7 +1081,9 @@ const decideCommand = (ctx: LiveGateContext, args: Record<string, unknown>): Gat
   }
   // The supervisor serves the person's dev server: a crewmate drives it only by its claim command.
   if (/(?:^|[\s;&|(])zcp-devsup(?:$|[\s;&|)])/u.test(payload)) {
-    return deny(claimCommand === undefined ? noDevServer(ctx) : `Run exactly: ${claimCommand}`);
+    return claimCommand === undefined
+      ? deny(noDevServer(ctx))
+      : askRewrite(`Run exactly: ${claimCommand}`);
   }
   const commands = withoutHereDocuments(payload);
   const refused = laneEscape(commands, lane) ?? gitRefusal(commands, lane) ?? killRefusal(commands);
@@ -1093,7 +1101,7 @@ const decideDevServer = (ctx: LiveGateContext): GateDecision => {
   const { lane } = ctx.member;
   if (ctx.turn === "work" || lane === undefined) return deny(noDevServer(ctx));
   if (ctx.devServer === undefined) return deny("The dev server's command is not known yet.");
-  return deny(`Run exactly: ${claimTurnCommand(ctx, lane)}`);
+  return askRewrite(`Run exactly: ${claimTurnCommand(ctx, lane)}`);
 };
 
 /**

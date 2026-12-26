@@ -29,6 +29,7 @@ import {
   crewMateCopyBehind,
   crewRunReport,
   crewStartHeldAsk,
+  type CrewFoundReview,
 } from "../crewCards.ts";
 import { laneDirectory } from "../crewLanes.ts";
 import {
@@ -96,6 +97,9 @@ import {
   reviewerElsewhere,
   reviewKey,
   reviewUnderWay,
+  reviewedWorkOf,
+  refusalsOf,
+  verdictOn,
   runElapsedMs,
   runningRun,
   stopKey,
@@ -2563,6 +2567,26 @@ const leasedHosts = (
     }),
   );
 
+/** What each of the run's readers found: its verdict and its report, on the piece they are about. */
+const reviewsFound = (state: CrewState, run: RunRecord): ReadonlyArray<CrewFoundReview> =>
+  tasksInOrder(state).flatMap((task) => {
+    if (task.runId !== run.id || state.members[task.owner]?.kind !== "reader") return [];
+    const on = reviewedWorkOf(state, task)?.task;
+    const found = [task.verdict?.note, task.report?.summary].map((words) => words?.trim() ?? "");
+    if (task.verdict === undefined && found.every((words) => words === "")) return [];
+    return [
+      {
+        number: (on ?? task).number,
+        title: (on ?? task).title,
+        reader: state.members[task.owner]?.displayName ?? `@${task.owner}`,
+        verdict: task.verdict?.verdict ?? null,
+        found: found.filter((words) => words !== "").join(" "),
+        earlier:
+          on !== undefined && task.verdict !== undefined && verdictOn(task, on) === undefined,
+      },
+    ];
+  });
+
 const reportRun = (
   b: Builder,
   run: RunRecord,
@@ -2590,6 +2614,8 @@ const reportRun = (
     // Only a finish speaks for the run: a stop's report says what the person stopped.
     ...(ended === "finished" && run.summary !== undefined ? { summary: run.summary } : {}),
     ...(end.kind === "draft" ? { pools: leasedHosts(b.state, end.drafts) } : {}),
+    reviews: reviewsFound(b.state, run),
+    refused: refusalsOf(b.state, run),
     ended,
     end,
     landed,

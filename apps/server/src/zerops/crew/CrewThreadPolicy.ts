@@ -43,6 +43,7 @@ import {
   crewUnlistedTools,
   decideCrewTool,
   type GateContext,
+  ZEROPS_TOOL_PREFIX,
 } from "./CrewPolicy.ts";
 import { crewSessionContext } from "./crewPrompt.ts";
 import {
@@ -54,6 +55,10 @@ import {
 import { CREW_RETIRED, crewMateTools, crewThreadTools } from "./CrewTools.ts";
 
 const DENY_ALL = { kind: "deny-all" } as const;
+
+/** What was refused; the sentences after it tell the crewmate its way on. */
+const firstSentence = (reason: string): string =>
+  (reason.split(/(?<=[.:?!])\s/u, 1)[0] ?? reason).replace(/:$/u, ".");
 
 /** A writer's lane form, for a driver that cannot rewrite its commands. */
 const exactCalls = (gate: GateContext): Pick<ThreadToolProfile, "exactCallsContext"> => {
@@ -87,9 +92,19 @@ export const installCrewThreadPolicy = Effect.gen(function* () {
     ...exactCalls(member.gate),
     ...(member.projectRoot === undefined ? {} : { projectRoot: member.projectRoot }),
     decideTool: (call) =>
-      Effect.map(liveMember(threadId), (current) =>
-        decideCrewTool(Option.isSome(current) ? current.value.gate : DENY_ALL, call),
-      ),
+      Effect.flatMap(liveMember(threadId), (current) => {
+        if (Option.isNone(current)) return Effect.succeed(decideCrewTool(DENY_ALL, call));
+        const decision = decideCrewTool(current.value.gate, call);
+        return decision.kind === "allow" || decision.rewrite === true
+          ? Effect.succeed(decision)
+          : Effect.as(
+              host.refused(current.value, {
+                tool: call.toolName.replace(ZEROPS_TOOL_PREFIX, ""),
+                said: firstSentence(decision.reason),
+              }),
+              decision,
+            );
+      }),
     tools: crewThreadTools(
       { kind: member.kind, memory: member.prompt.memory },
       host,

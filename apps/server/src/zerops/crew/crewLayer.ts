@@ -96,6 +96,7 @@ const crewLayerInert = Layer.succeedContext(
       memory: () => notYet("crew_memory"),
       sessionStart: () => Effect.succeed(undefined),
       postCompact: () => Effect.void,
+      refused: () => Effect.void,
     }),
   ),
 );

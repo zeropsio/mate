@@ -100,6 +100,8 @@ export type CrewToolCall =
   | { readonly tool: "finish"; readonly summary: string }
   | { readonly tool: "show-on-dev"; readonly reason: string | null }
   | { readonly tool: "take-landed" }
+  /** A call of the crewmate's the gate refused (`CrewRefusal`). */
+  | { readonly tool: "refused"; readonly name: string; readonly said: string }
   | { readonly tool: "memory"; readonly op: unknown };
 
 /** A host's branch and immutable head checked against that host's landing receipts. */

@@ -99,16 +99,34 @@ export const crewFromTemplate = (input: CrewTemplateInput): CrewDefinition =>
 /** The job past its first line: what a lead or a builder is told, as the starting crew's. */
 const jobRest = (job: string): string => job.slice(job.indexOf("\n") + 1);
 
+/** A handle's longest (`CREW_HANDLE_PATTERN`). */
 const HANDLE_MAX = 20;
 
-/** A handle from a name: its letters and digits, dashed, lower case — `crewmate` when none is left. */
-const handleOf = (name: string): string =>
+const slugOf = (name: string, max: number): string =>
   name
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/gu, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/gu, "-")
-    .replace(/^-+/u, "")
-    .slice(0, HANDLE_MAX)
-    .replace(/-+$/u, "") || "crewmate";
+    .replace(/^-+|-+$/gu, "")
+    .slice(0, max)
+    .replace(/-+$/u, "");
+
+/**
+ * A new crewmate's handle — its branch, its folder, the engine's name for it
+ * — made from the name the person gave it, never shown and never asked for:
+ * its name as a slug, then `-2`, `-3` past the ones `taken`. It stays as it
+ * is once the crewmate stands, whatever its name becomes.
+ */
+export function crewHandleFor(name: string, taken: ReadonlySet<string>): string {
+  const base = slugOf(name, HANDLE_MAX) || "crewmate";
+  if (!taken.has(base)) return base;
+  for (let count = 2; ; count += 1) {
+    const suffix = `-${count}`;
+    const handle = `${slugOf(base, HANDLE_MAX - suffix.length) || "crewmate"}${suffix}`;
+    if (!taken.has(handle)) return handle;
+  }
+}
 
 /** One crewmate of a crew the Mate set up in its conversation. */
 export interface CrewAskSeat {
@@ -144,12 +162,7 @@ export interface CrewFromAskInput extends Omit<CrewTemplateInput, "template"> {
 export const crewFromAsk = ({ ask, ...input }: CrewFromAskInput): CrewDefinition => {
   const taken = new Set<string>();
   const unique = (name: string): string => {
-    const base = handleOf(name);
-    let handle = base;
-    for (let n = 2; taken.has(handle); n++) {
-      const suffix = `-${n}`;
-      handle = `${base.slice(0, HANDLE_MAX - suffix.length).replace(/-+$/u, "")}${suffix}`;
-    }
+    const handle = crewHandleFor(name, taken);
     taken.add(handle);
     return handle;
   };

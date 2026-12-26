@@ -23,6 +23,7 @@ import type {
   ServerProvider,
 } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
+import { crewHandleFor } from "@t3tools/shared/crewTemplates";
 import {
   CREW_HOME_FILE,
   crewJobFile,
@@ -35,7 +36,6 @@ import { useState, type ReactNode } from "react";
 
 import { buildThreadRouteParams } from "../../../threadRoutes";
 import {
-  crewHandleFor,
   crewmateDraftOf,
   crewmateSpecOf,
   emptyCrewmateDraft,

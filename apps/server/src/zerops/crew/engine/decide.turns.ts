@@ -12,6 +12,7 @@ import type {
 } from "@t3tools/contracts";
 import { stintReasonWords } from "../crewCards.ts";
 import { BUILT_STATES, CHECKED_STATES } from "../crewMachines.ts";
+import { laneDirectory } from "../crewLanes.ts";
 import { rotationDecision, type RotationMoment, type RotationReason } from "../rotationDecision.ts";
 import { carriedCard, landedCard, landedWords, taskCard, type SentCard } from "./cards.ts";
 import { type DeliverCommand, taskAssignment } from "./command.ts";
@@ -25,6 +26,7 @@ import {
   usesPort,
   openTaskOf,
   reviewedWorkOf,
+  seatOf,
   tasksInOrder,
   turnOf,
   runOn,
@@ -486,6 +488,13 @@ export const startTask = (
           number: reviewed.task.number,
           title: reviewed.task.title,
           owner: reviewed.owner.handle,
+          copy:
+            reviewed.owner.kind !== "writer" || reviewed.owner.host === null
+              ? null
+              : {
+                  host: reviewed.owner.host,
+                  directory: laneDirectory(seatOf(b.state, reviewed.owner.handle)),
+                },
           version: reviewed.task.version?.number ?? 1,
           judged: started.verdict?.version ?? null,
           opens: opensApp(reviewed.owner),
