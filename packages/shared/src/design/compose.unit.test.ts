@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { composeScreen } from "./compose.ts";
+import { composeScreen, rulesBelowClasses } from "./compose.ts";
 import { detachInstance, partTextOf } from "./parts.ts";
 
 const parts = new Map([
@@ -239,4 +239,16 @@ it("DSG-SETS: An instance's x-set changes the component's element of its name in
   ).replace(/\s+/g, " ");
   expect(detached).toContain('<h3 data-name="Title">Ferns</h3>');
   expect(detached).not.toContain("x-set");
+});
+
+// witness: packages/shared/src/design/compose.ts | /^(?:(?:html|:root)\b[^{]*|(?:\[data-[^\]]+\])+(?:\s*,\s*(?:\[data-[^\]]+\])+)*\s*)\{/u; → /^(?:html|:root)\b[^{]*\{/u;
+it("DSG-DARK-ROOT: A theme's block for its dark theme that says more than variables (color-scheme: dark) stands where the page's root takes it, as the theme's element rules stand in the scope below the root; breaks: a page shown dark, on the canvas or in the Mate's own look at it, keeps the light colours", () => {
+  const css = rulesBelowClasses(
+    `@theme {\n  --color-paper: white;\n}\n[data-theme="dark"] {\n  color-scheme: dark;\n  --color-paper: black;\n}\nh1 {\n  letter-spacing: -0.02em;\n}\n`,
+  );
+  const scope = css.indexOf("@scope");
+  expect([css.indexOf('[data-theme="dark"]') < scope, css.indexOf("h1 {") > scope]).toEqual([
+    true,
+    true,
+  ]);
 });

@@ -672,6 +672,9 @@ export const BROUGHT_ATTRIBUTE = "data-brought";
 /** Top-level statements a theme keeps as they are: Tailwind's own, and what CSS keeps unlayered. */
 const KEPT_STATEMENT =
   /^@(theme|import|custom-variant|variant|utility|plugin|source|config|font-face|keyframes|property|charset|namespace)\b/u;
+/** A rule the page's root may answer: `html`, `:root`, or an axis's value alone (`[data-theme="dark"]`). */
+const ROOT_RULE =
+  /^(?:(?:html|:root)\b[^{]*|(?:\[data-[^\]]+\])+(?:\s*,\s*(?:\[data-[^\]]+\])+)*\s*)\{/u;
 /** A block of variables only (`[data-theme="dark"] { --color-ink: … }`): no element's look. */
 const VARIABLES_ONLY = /^[^{]*\{\s*(?:--[\w-]+\s*:[^;{}]*;?\s*)*\}$/u;
 
@@ -711,8 +714,10 @@ export function rulesBelowClasses(css: string): string {
       if (!statement) continue;
       if (KEPT_STATEMENT.test(statement) || VARIABLES_ONLY.test(statement)) kept.push(statement);
       // A rule for the page's root stands outside the scope, whose bare selectors match only
-      // below its root; the root holds brought content, which says its own inherited look.
-      else if (/^(?:html|:root)\b[^{]*\{/u.test(statement)) roots.push(statement);
+      // below its root; the root holds brought content, which says its own inherited look. So
+      // does a theme's block for a value of an axis (`[data-theme="dark"] { color-scheme: dark; … }`):
+      // the page is shown in a theme by its root's own attribute.
+      else if (ROOT_RULE.test(statement)) roots.push(statement);
       else rules.push(statement.replace(/^@layer\s+base\s*\{([\s\S]*)\}$/u, "$1"));
     }
   }
