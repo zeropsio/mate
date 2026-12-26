@@ -317,7 +317,7 @@ type WorkMoment =
       /** HQ offers the reader Drop on it: the one press left where there is nothing to merge. */
       readonly mayDrop?: true | undefined;
       /** Whom the reader may ask to merge it, and who is asked (`mergeAskOf`). */
-      readonly mergeAsk?: ProcessMergeAsk | undefined;
+      readonly mergeAsking?: ProcessMergeAsk | undefined;
     }
   /**
    * A setup change, open: never a Draft, so no Accept and no Preview check. HQ merges it by itself,
@@ -341,7 +341,7 @@ type WorkMoment =
       /** HQ offers the reader Drop on it: the review step offers it beside Merge. */
       readonly mayDrop?: true | undefined;
       /** Whom the reader may ask to merge it, and who is asked (`mergeAskOf`). */
-      readonly mergeAsk?: ProcessMergeAsk | undefined;
+      readonly mergeAsking?: ProcessMergeAsk | undefined;
       /** What Merge does here, where HQ's delivery says more than the plain words. */
       readonly mergeSays?: string | undefined;
       /** Its merge is under way before main holds it: Merge runs in place. */
@@ -781,6 +781,11 @@ export type ProcessStepView =
       readonly since?: number | undefined;
       /** The address it reached, drawn as the place to open and copy, in the step's words' place. */
       readonly site?: { readonly host: string; readonly url: string } | undefined;
+      /**
+       * Somebody else's step whose merge the reader may ask for: a sheet stands the card's presses
+       * under it (`ProcessLine`'s `yours`), as under the reader's own step.
+       */
+      readonly asks?: true | undefined;
       readonly presses: ReadonlyArray<ProcessPress>;
     }
   | {
@@ -870,6 +875,10 @@ export const whoIsReader = (who: ProcessWho, reader: ProcessReader): boolean =>
   who.kind === "person" && who.person.id === reader.person.id;
 const place = (name: string): ProcessActor => ({ kind: "place", name });
 const GITHUB: ProcessActor = { kind: "github", name: PROCESS_STEP.github };
+
+/** The step a sheet stands the card's presses at: the reader's own, or the merge they may ask for. */
+export const holdsCardPresses = (item: ProcessStepView): boolean =>
+  item.kind === "person" || (item.kind === "step" && item.asks === true);
 
 type StepOf<Kind extends ProcessStepView["kind"]> = Extract<ProcessStepView, { kind: Kind }>;
 
@@ -1564,15 +1573,19 @@ function mergedRemark(repos: ReadonlyArray<ProcessRepoMerge>): string | undefine
     .join(" · ");
 }
 
+/** What a work says of its Merge, for the step that offers it or waits for whose it is. */
+interface MergerWork {
+  readonly merger: ProcessWho;
+  readonly mate: ProcessMate;
+  readonly mayMerge?: true | undefined;
+  readonly mergeSays?: string | undefined;
+  readonly nothingToMerge?: true | undefined;
+  readonly mayDrop?: true | undefined;
+  readonly mergeAsking?: ProcessMergeAsk | undefined;
+}
+
 function mergerStep(
-  work: {
-    readonly merger: ProcessWho;
-    readonly mate: ProcessMate;
-    readonly mayMerge?: true | undefined;
-    readonly mergeSays?: string | undefined;
-    readonly nothingToMerge?: true | undefined;
-    readonly mayDrop?: true | undefined;
-  },
+  work: MergerWork,
   reader: ProcessReader,
   order: { readonly remark?: string } = {},
 ): ProcessStepView {
@@ -1582,11 +1595,14 @@ function mergerStep(
       remark: PROCESS_STEP.nothingToMerge,
       ...(work.mayDrop === true ? { presses: [dropPress("quiet")] } : {}),
     });
-  if (work.merger.kind === "role") return step("merge", "waiting", merge.label, order);
-  return whoseStep("merge", merge.label, work.merger, work.mate, reader, {
+  const asks = work.mergeAsking === undefined ? {} : { asks: true as const };
+  if (work.merger.kind === "role")
+    return step("merge", "waiting", merge.label, { ...order, ...asks });
+  const whose = whoseStep("merge", merge.label, work.merger, work.mate, reader, {
     ...order,
     presses: mergePresses(work),
   });
+  return whose.kind === "step" ? { ...whose, ...asks } : whose;
 }
 
 /**

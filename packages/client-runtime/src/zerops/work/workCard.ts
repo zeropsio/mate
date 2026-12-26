@@ -647,7 +647,7 @@ export interface WorkChangeFacts {
   /** HQ offers the reader Merge on it, pinned to the version read (`may`). */
   readonly mayMerge?: boolean | undefined;
   /** Whom the reader may ask to merge it, and who is asked (`mergeAskOf`). */
-  readonly mergeAsk?: ProcessMergeAsk | undefined;
+  readonly mergeAsking?: ProcessMergeAsk | undefined;
   /** Its Mate is pushing to its Draft now, as HQ's step says (D1, D10). */
   readonly changing?: boolean | undefined;
   /** It is changing only as far as its Mate's work waits on it (`ProcessMateWait`). */
@@ -788,7 +788,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
       ...(change.mayMerge === true ? { mayMerge: true } : {}),
       ...(change.mayDrop === true ? { mayDrop: true } : {}),
       ...(change.mergeSays === undefined ? {} : { mergeSays: change.mergeSays }),
-      ...(change.mergeAsk === undefined ? {} : { mergeAsk: change.mergeAsk }),
+      ...(change.mergeAsking === undefined ? {} : { mergeAsking: change.mergeAsking }),
       // A merge under way is what holds it now; a hold returns if the merge does not go through.
       ...(merging ? { merging: true } : change.hold === undefined ? {} : { hold: change.hold }),
     };
@@ -868,7 +868,9 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
         mergeSays: change.mergeSays,
         ...(change.repoMerges === undefined ? {} : { repoMerges: change.repoMerges }),
         ...(change.mayMerge === true && !crewAtIt ? { mayMerge: true } : {}),
-        ...(change.mergeAsk === undefined || crewAtIt ? {} : { mergeAsk: change.mergeAsk }),
+        ...(change.mergeAsking === undefined || crewAtIt
+          ? {}
+          : { mergeAsking: change.mergeAsking }),
         // A merge under way is what holds it now; a hold returns if the merge does not go through.
         // One main already holds whole has nothing left to hold: another check of it leads nowhere.
         ...(merging

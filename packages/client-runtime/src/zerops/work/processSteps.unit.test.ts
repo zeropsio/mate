@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import {
+  holdsCardPresses,
   processSteps,
   type CrewSetupProcess,
   type ProcessMate,
@@ -12,6 +13,7 @@ import {
 } from "./processSteps.ts";
 import { sheetSendsBack } from "./changeCard.ts";
 import { sheetFootPresses } from "./actPresses.ts";
+import type { ProcessMergeAsk } from "./mergeAsk.ts";
 import { PROCESS_STEP_WORDS } from "../phaseWords.ts";
 
 const dana: ProcessPerson = { id: "dana", name: "Dana" };
@@ -275,6 +277,37 @@ it('WSA172: A checked change\'s Merge step names who merges only where HQ names 
   };
   expect(mergeActor(checked({ kind: "role", words: "a merger" }))).toBeNull();
   expect(mergeActor(checked({ kind: "person", person: dana }))).toBe("Dana");
+});
+
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts | return whose.kind === "step" ? { ...whose, ...asks } : whose; → return whose;
+it("WSA-MERGEASK: The Merge somebody else makes holds the card's presses in its sheet wherever the reader may ask for it, whether HQ names one merger or a role, and then no Send back stands under the steps; breaks: a Board row says Ask for a merge…, and the sheet it opens offers nobody to ask", () => {
+  const jana: ProcessPerson = { id: "jana", name: "Jana" };
+  const choice = { ...jana, picture: null, last: false, declined: false };
+  const checked = (
+    merger: Extract<WorkProcess, { at: "checked" }>["merger"],
+    mergeAsking?: ProcessMergeAsk,
+  ): WorkProcess => ({
+    process: "work",
+    mate: lark,
+    owner: dana,
+    step: { state: "checked", word: "", tone: "quiet", waits: false },
+    at: "checked",
+    accepted: { by: dana, at: minutesAgo(30) },
+    checkParts: 1,
+    maySendBack: true,
+    merger,
+    mergeAsking,
+  });
+  const sheet = (work: WorkProcess) => {
+    const merge = processSteps(work, reader(dana), { sheet: true }).steps.at(-1)!;
+    return [holdsCardPresses(merge), sheetSendsBack(work, reader(dana))];
+  };
+  const one = { kind: "person", person: jana } as const;
+  const role = { kind: "role", words: "a merger" } as const;
+  expect(sheet(checked(one, { choices: [choice], asked: [] }))).toEqual([true, false]);
+  expect(sheet(checked(role, { choices: [choice], asked: [] }))).toEqual([true, false]);
+  expect(sheet(checked(one, { choices: [], asked: [jana], mine: true }))).toEqual([true, false]);
+  expect(sheet(checked(one))).toEqual([false, true]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts |   const waitsFor = waitingOn(shown[current], reader); →   const waitsFor = waitingOn(shown[shown.length - 1], reader);

@@ -37,6 +37,7 @@ import {
   type ProcessReader,
 } from "../../../zerops/work/processSteps.ts";
 import { sheetSendsBack } from "../../../zerops/work/changeCard.ts";
+import { mergeAskPressesOf } from "../../../zerops/work/changeReviewOffers.ts";
 import { sheetFootPresses } from "../../../zerops/work/actPresses.ts";
 import {
   changeWorkPeople,
@@ -229,7 +230,10 @@ export function changeSheetOf(
     {
       step,
       people,
-      presses: writes.flatMap(({ press }) => (press === "drop" && !nothingLeft ? [] : [press])),
+      presses: [
+        ...writes.flatMap(({ press }) => (press === "drop" && !nothingLeft ? [] : [press])),
+        ...mergeAskPressesOf(look),
+      ],
     },
     {
       mateName,

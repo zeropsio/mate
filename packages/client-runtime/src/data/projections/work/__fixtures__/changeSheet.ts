@@ -822,7 +822,7 @@ export function changeSheetKit(state: ChangeSheetKitState, host: ChangeSheetKitH
       ...(id === "B-asked-merger"
         ? {
             mergeCandidates: ["u-ada", "u-unread-merger"],
-            asked: { userId: "u-ada", at: minutesAgo(5) },
+            mergeAsks: [{ userId: "u-ada", by: "u-dana", at: minutesAgo(5) }],
           }
         : {}),
       ...(merged ? { state: "merged" as const, mergedAt: minutesAgo(2) } : {}),
