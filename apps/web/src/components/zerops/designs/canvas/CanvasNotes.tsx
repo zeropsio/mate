@@ -500,6 +500,9 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
       className="group/note absolute top-0 left-0 w-fit transition-opacity duration-150 ease-out-strong hover:z-10 data-open:z-10 data-settled:opacity-60 data-settled:hover:opacity-100 motion-reduce:transition-none"
       data-canvas-chrome="design"
       data-open={open ? "" : undefined}
+      // The mark alone only says something; the open card beside it is there to be pressed,
+      // whatever tool is in hand (`sayingLayers`).
+      data-says="note"
       // Done and folded, it recedes: still there to be opened again, no longer asking to be read.
       data-settled={note.done && !open ? "" : undefined}
       onKeyDown={open ? escape : undefined}

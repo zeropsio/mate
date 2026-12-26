@@ -1,9 +1,9 @@
 /**
  * What the canvas lays over its pages only to say something: a Mate's plate at its hand (who
- * works there, what it does, its Stop) and a note's mark. They stand on the page a person works
- * at, sometimes for seconds, so whether they take a press is decided here, in one place, for all
- * of them: the canvas marks which let presses through (`data-through-<layer>`), each layer says
- * what it is (`data-says`).
+ * works there, what it does, its Stop) and a note's mark (never its open card, whose words and
+ * presses are the person's). They stand on the page a person works at, sometimes for seconds, so
+ * whether they take a press is decided here, in one place, for all of them: the canvas marks
+ * which let presses through (`data-through-<layer>`), each layer says what it is (`data-says`).
  */
 import type { CanvasTool } from "../designSession";
 

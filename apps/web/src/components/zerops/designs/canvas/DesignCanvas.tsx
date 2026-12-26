@@ -1156,7 +1156,6 @@ function CanvasStage({
           <NamedMark />
           <div
             className="pointer-events-none absolute inset-0 overflow-hidden *:pointer-events-auto"
-            data-says="note"
             style={arrives(shown)}
           >
             <hand.Notes assets={assets} mate={mate} onAsk={onAsk} room={room} />
