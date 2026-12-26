@@ -4,6 +4,8 @@
 export interface Held {
   /** Whom it asks and what. */
   readonly asked: string;
+  /** The whole question: two of one path differ only here. */
+  readonly said: string;
   /** The page's rest it was asked before: the machine alone orders what comes within one. */
   readonly rest: number;
 }
@@ -27,6 +29,8 @@ export function nextAnswered<One extends Held>(
   const late = ({ asked }: Held) => orders[order].findIndex((one) => one.test(asked));
   return held.toSorted(
     (one, other) =>
-      late(one) - late(other) || one.rest - other.rest || (one.asked < other.asked ? -1 : 1),
+      late(one) - late(other) ||
+      one.rest - other.rest ||
+      (`${one.asked} ${one.said}` < `${other.asked} ${other.said}` ? -1 : 1),
   )[0];
 }

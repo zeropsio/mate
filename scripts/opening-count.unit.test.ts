@@ -86,32 +86,35 @@ it("GA-OPENINGS-COPIES: Ten times as large an organisation answers with every co
   ]);
 });
 
-// witness: scripts/opening-count/order.ts | || one.rest - other.rest || → ||
+// witness: scripts/opening-count/order.ts | one.rest - other.rest || → 0 ||
 it("GA-OPENINGS-ORDER: Answers go out in the order of the questions, however the machine brings them, HQ's menu late in one order and Zerops last in the other; breaks: one commit is red in CI and green on a laptop", () => {
   const held = [
-    { asked: "hq scope navigation", rest: 0 },
-    { asked: "zerops GET /user", rest: 0 },
-    { asked: "zerops POST /project/search", rest: 1 },
-    { asked: "hq GET /apps", rest: 2 },
+    { asked: "hq scope navigation", said: "", rest: 0 },
+    { asked: "zerops GET /user", said: "", rest: 0 },
+    { asked: "zerops POST /project/search", said: "", rest: 1 },
+    { asked: "hq GET /apps", said: "by day", rest: 2 },
+    { asked: "hq GET /apps", said: "by month", rest: 2 },
   ];
   const answered = (brought: typeof held, order: Order) => {
     const left = new Set(brought);
     return held.map(() => {
       const next = nextAnswered([...left], order)!;
       left.delete(next);
-      return next.asked;
+      return `${next.asked} ${next.said}`.trim();
     });
   };
   for (const brought of [held, held.toReversed()]) {
     expect(answered(brought, "HQ's menu late")).toEqual([
       "zerops GET /user",
-      "hq GET /apps",
+      "hq GET /apps by day",
+      "hq GET /apps by month",
       "hq scope navigation",
       "zerops POST /project/search",
     ]);
     expect(answered(brought, "Zerops last")).toEqual([
       "hq scope navigation",
-      "hq GET /apps",
+      "hq GET /apps by day",
+      "hq GET /apps by month",
       "zerops GET /user",
       "zerops POST /project/search",
     ]);

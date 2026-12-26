@@ -792,9 +792,12 @@ function typecheckPackages(paths: ReadonlyArray<string>, packages: ReadonlyArray
 
 /** Whether the paths can change what an opening of the web asks or draws, or how that is counted. */
 const changesOpenings = (paths: ReadonlyArray<string>, packages: ReadonlyArray<GatePackage>) =>
-  paths.some((path) => path.startsWith("scripts/opening")) ||
+  paths.some(
+    (path) => !testFile(path) && (path.startsWith("scripts/opening") || path === kitRenderScript),
+  ) ||
+  // A stylesheet, the page's own HTML and a dependency's version change an opening as a source does.
   typecheckPackages(
-    paths.filter((path) => sourceFile.test(path) && !testFile(path)),
+    paths.filter((path) => !testFile(path)),
     packages,
   ).some((pkg) => pkg.name === "@t3tools/web");
 
@@ -843,7 +846,8 @@ const signalledStopGraceMs = 1_000;
  *   while its tests run;
  * - the `related …` stages run Vitest in the same packages,
  *   and Vitest writes each package's results cache (`node_modules/.vite/vitest`).
- * The first phase reads the tree and writes only its own temporary directory, so it runs at once.
+ * The first phase runs at once: it reads the tree and writes only its own temporary directory, the
+ * count of the openings the web's ignored build output too.
  */
 const t1UnitsName = "t1 units";
 const exclusiveStage = (name: string) =>
@@ -1545,7 +1549,8 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
         "Default: the ship's gate, the cheap checks scoped to the diff that catch what CI would otherwise\n" +
         "turn red for everyone: sentences, touched files, owner map, guard ledgers, the\n" +
         "tree's static checks, typecheck of the touched packages and the replay of new or changed\n" +
-        "witnesses. T1, the builds, the lockfile policy, the runtime cycles and the data-path ledger\n" +
+        "witnesses, and the count of the openings when the web changed. T1, the other builds, the\n" +
+        "lockfile policy, the runtime cycles and the data-path ledger\n" +
         "run only in CI on main (--stage).\n" +
         "--tests adds changed-test witness replay and related units.\n" +
         "--item is a whole's part checking its items: sentences, touched files, owner map, typecheck of the\n" +
@@ -1661,7 +1666,7 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
     );
   else
     console.log(
-      "T1, the builds, the lockfile policy, runtime cycles and data paths run in CI, not here.",
+      "T1, the builds but the openings count's, the lockfile policy, runtime cycles and data paths run in CI, not here.",
     );
   if (args.includes("--list")) {
     console.log(`Diff from ${base}: ${paths.length} files`);

@@ -73,7 +73,7 @@ it("GA66: A ship's gate runs the cheap checks scoped to its diff and leaves T1, 
 });
 
 // witness: scripts/gate-changed.ts | return changesOpenings(c.paths, c.packages) → return false
-it("GA-OPENINGS-SHIP: A ship counts the openings when its diff changes a source of the web or of what the web is made of, or the count itself, and never for a test or another application; breaks: a page that asks more is known only once main is red", () => {
+it("GA-OPENINGS-SHIP: A ship counts the openings when its diff changes the web or what the web is made of, or the count itself, and never for a test or another application; breaks: a page that asks more is known only once main is red", () => {
   const { root } = stageFixture();
   try {
     for (const [directory, manifest] of [
@@ -95,13 +95,23 @@ it("GA-OPENINGS-SHIP: A ship counts the openings when its diff changes a source 
         tests: false,
       }).steps.some((stage) => stage.name === "openings count");
     expect(
-      ["apps/web/src/page.tsx", "packages/data/src/read.ts", "scripts/opening-count.ts"].map(
-        counts,
-      ),
-    ).toEqual([true, true, true]);
+      [
+        "apps/web/src/page.tsx",
+        "packages/data/src/read.ts",
+        "scripts/opening-count.ts",
+        "apps/web/index.html",
+        "apps/web/src/index.css",
+        "pnpm-lock.yaml",
+      ].map(counts),
+    ).toEqual([true, true, true, true, true, true]);
     expect(
-      ["packages/data/src/read.unit.test.ts", "apps/app/src/view.ts", "docs/a.md"].map(counts),
-    ).toEqual([false, false, false]);
+      [
+        "packages/data/src/read.unit.test.ts",
+        "scripts/opening-count.unit.test.ts",
+        "apps/app/src/view.ts",
+        "docs/a.md",
+      ].map(counts),
+    ).toEqual([false, false, false, false]);
   } finally {
     NodeFS.rmSync(root, { recursive: true, force: true });
   }

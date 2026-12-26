@@ -12,7 +12,7 @@
  *
  * `--build` builds the web first, with the variables it is given.
  * `--write` renews the ledger, whose growth `check-openings-ledger.ts` refuses without a decision.
- * `OPENING_SHOT=<path>` keeps a picture of each organisation size, for one opening at a time.
+ * `OPENING_SHOT=<path>` keeps a picture of each organisation size and order, for one opening at a time.
  */
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
@@ -103,6 +103,8 @@ const openings: Readonly<Record<string, Opening>> = {
  */
 const inPage = `
 if (window === window.top) {
+  // A Mac is drawn its own keys and settings, so every machine counts as one.
+  Object.defineProperty(navigator, "platform", { get: () => "MacIntel" });
   const RealDate = Date;
   const recordedAt = ${Date.parse(recording.$provenance.recordedAt)};
   const loaded = performance.now();
@@ -118,7 +120,6 @@ if (window === window.top) {
   };
   const wait = (run, ms, every) => {
     const id = ++timerId;
-    if (typeof run !== "function") throw new TypeError("a timer without a function");
     if (ms > 0 || every) timers.set(id, { at: now + Math.max(1, Number(ms) || 0), every, run });
     else runSoon(id, run);
     return id;
@@ -131,6 +132,11 @@ if (window === window.top) {
   };
   globalThis.requestAnimationFrame = (draw) => wait(() => draw(performance.now()), 16);
   globalThis.cancelAnimationFrame = globalThis.clearTimeout;
+  AbortSignal.timeout = (ms) => {
+    const ended = new AbortController();
+    setTimeout(() => ended.abort(new DOMException("signal timed out", "TimeoutError")), ms);
+    return ended.signal;
+  };
   globalThis.openingClock = {
     /** Resolves once the page has run what waited and drawn it. */
     rested: async () => {
@@ -272,11 +278,11 @@ async function open(
   let told: Array<Record<string, unknown>> = [];
   const problems = new Set<string>();
   let held: Array<Held & { readonly answer: () => void }> = [];
-  const turnOf = async (to: Question["to"], what: string) => {
+  const turnOf = async (to: Question["to"], what: string, said: unknown) => {
     const asked = `${to} ${what}`;
     onTheWay -= 1;
     await new Promise<void>((answer) => {
-      held.push({ asked, rest: rests, answer });
+      held.push({ asked, said: JSON.stringify(said) ?? "", rest: rests, answer });
     });
     onTheWay += 1;
   };
@@ -320,7 +326,7 @@ async function open(
   const answerScopes = async (index: number, scopes: readonly { readonly kind: string }[]) => {
     for (const scope of scopes) ask("hq", `scope ${scope.kind}`);
     for (const scope of scopes) {
-      await turnOf("hq", `scope ${scope.kind}`);
+      await turnOf("hq", `scope ${scope.kind}`, scope);
       const frames = stand.scope(scope, organisation);
       if (frames === null) problems.add(`HQ's scope ${JSON.stringify(scope)} was never recorded`);
       for (const one of frames ?? []) await hear(index, "message", one);
@@ -361,7 +367,7 @@ async function open(
     if (to === "mate" && frame?._tag === "Ping") return hear(index, "message", { _tag: "Pong" });
     if (to === "mate" && frame?._tag === "Request") {
       ask("mate", frame.tag);
-      await turnOf("mate", frame.tag);
+      await turnOf("mate", frame.tag, frame.payload);
       const replies = stand.call(frame.tag);
       if (replies === null) problems.add(`a Mate's ${frame.tag} was never recorded`);
       for (const reply of replies ?? [])
@@ -417,7 +423,7 @@ async function open(
     const said = stand.http(question, organisation);
     met.add(paused.networkId);
     loading.delete(paused.networkId);
-    await turnOf(to, `${request.method} ${url.pathname}`);
+    await turnOf(to, `${request.method} ${url.pathname}`, question);
     if (session === page) loading.add(paused.networkId);
     if (said === null) problems.add(`${to} was never recorded for ${JSON.stringify(question)}`);
     return answer(said?.status ?? 404, "application/json", JSON.stringify(said?.body ?? {}));
@@ -540,7 +546,7 @@ async function open(
       const shot = await send<{ data: string }>("Page.captureScreenshot", {});
       if (shot)
         NodeFS.writeFileSync(
-          `${process.env["OPENING_SHOT"]}-${size}.png`,
+          `${process.env["OPENING_SHOT"]}-${size}-${Object.keys(orders).indexOf(order) + 1}.png`,
           Buffer.from(shot.data, "base64"),
         );
     }

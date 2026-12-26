@@ -15,7 +15,7 @@ How mate reaches users. Each step names the file that owns its detail.
   Before it takes the landing lock, it fetches, rebases onto `origin/main`, writes the gate's
   autofix, checks that the fetched mate-hq `main` contains `.mate-hq-ref` and runs
   `scripts/gate-changed.ts`, the cheap checks scoped to the diff (T1, the builds and the lockfile policy
-  run in CI on `main`): every refusal those steps give (`conflict`,
+  run in CI on `main`; a diff that changes the web builds it here to count its openings): every refusal those steps give (`conflict`,
   `pin`, `env`, `gate`) comes without the lock. Then it queues for a lock shared by
   every worktree. Holding it, it fetches again: when `origin/main` has not moved it pushes the
   tree it gated; otherwise it rebases that tree onto the new `main`, checks the pin and
