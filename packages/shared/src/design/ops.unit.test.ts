@@ -1092,10 +1092,10 @@ describe("a page put together of ops on its elements' ids", () => {
         for (const step of put.ready)
           for (const op of step.ops)
             for (const on of [...restsOn(op), ...placers(step, op)])
-              expect(
-                open.has(key(on)) && !carried.has(key(on)) && key(on) !== key(step),
-                `play ${String(play)}: ${key(step)} rests on ${key(on)}: ${JSON.stringify({ cut: [...cut], steps })}`,
-              ).toBe(false);
+              if (open.has(key(on)) && !carried.has(key(on)) && key(on) !== key(step))
+                expect(
+                  `play ${String(play)}: ${key(step)} rests on ${key(on)}: ${JSON.stringify({ cut: [...cut], steps })}`,
+                ).toBe("nothing it does not carry");
         checked++;
       }
     });
