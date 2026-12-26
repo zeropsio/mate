@@ -8,6 +8,7 @@ import * as FileSystem from "effect/FileSystem";
 import {
   announcedWrite,
   EMPTY_RECORD,
+  firstSight,
   folderFiles,
   makeDesignRecords,
   prunedLog,
@@ -227,6 +228,27 @@ describe("a design's record beside its folder", () => {
       ],
     });
     assert.deepStrictEqual(files.get("about.html"), { _tag: "same" });
+  });
+  // witness: apps/server/src/zerops/design/designRecord.ts |   folder: Object.fromEntries(Object.entries(record.project).filter(([file]) => there(file))), →   folder: Object.fromEntries(Object.entries(record.project)),
+  it("DG-FIRSTSIGHT: A Mate new to a design whose folder holds nothing yet finds no file of it written there, and one it holds otherwise than the project is its own write; breaks: a new Mate takes every page of every design as deleted by its agent, tells whoever has one open that each file clashed, and counts a step nobody made", () => {
+    const record = {
+      ...EMPTY_RECORD,
+      brought: "c1",
+      project: {
+        "home.html": { id: "h1", ids: ["c:c1:0"] },
+        "theme.css": { id: "t1", ids: [] },
+      },
+    };
+    const empty = new Map<string, string>();
+    const written = (folder: ReadonlyMap<string, string>) =>
+      [
+        ...folderFiles(
+          firstSight(record, (file) => folder.has(file)),
+          folder,
+        ),
+      ].flatMap(([file, found]) => (found._tag === "written" ? [file] : []));
+    assert.deepStrictEqual(written(empty), []);
+    assert.deepStrictEqual(written(new Map([["home.html", "h2"]])), ["home.html"]);
   });
   // witness: apps/server/src/zerops/design/designRecord.ts | return until === Infinity || readings.some(during) → return true
   it("DG-AGENTREADS: What an agent's write may be made on is what one of its conversation's readings of the turn held: the page as each call that named the file began and ended, a later reading beside an earlier one and never instead of it, the first and the newest seven of a file kept, or any version since a call still running began; the versions they name stay through any number of changes; breaks: the agent copies Home, reads it again, writes it from the first copy, and what Ana deleted between comes back", () => {
