@@ -4266,6 +4266,61 @@ it("DSG-OPS-LOOSECROSS: Words beside a box's child that become its own words whe
   }
 });
 
+// witness: packages/shared/src/design/ops.ts |       isLoose(one.part) ? placeName(one.holder, one.prior) : one.part; →       one.part;
+it("DSG-OPS-LOOSEBYPLACE: Loose words beside a box's boxes are the words standing there, never any words of their text: two alike words in one box changed by two people both stand; a box an agent's older page puts back keeps its words while another agent's ungroup moves the old box's words out; breaks: one person's change goes, or the box put back is empty (agents 50500518)", () => {
+  const words = (text: string) =>
+    text
+      .replace(/<[^>]*>/gu, " ")
+      .split(/\s+/u)
+      .filter(Boolean);
+  const twin = project(page('<div class="x">Hi<div class="a">A</div>Hi</div>'));
+  const yo = fileOps(FILE, twin, page('<div class="x">Yo<div class="a">A</div>Hi</div>'), {
+    seat: "juno",
+    clock: 1,
+  });
+  const ho = fileOps(FILE, twin, page('<div class="x">Hi<div class="a">A</div>Ho</div>'), {
+    seat: "mira",
+    clock: 2,
+  });
+  for (const [a, b] of [
+    [1, 2],
+    [2, 1],
+  ] as const)
+    expect(
+      words(
+        pageNow(
+          FILE,
+          twin,
+          [step("juno", a, ...yo), step("mira", b, ...ho)].toSorted((x, y) => x.clock - y.clock),
+        ).text,
+      ),
+    ).toEqual(["Guestbook", "Yo", "A", "Ho"]);
+  const box = project(page('<div class="k">k1<div class="h">h2</div></div>'));
+  const remade = fileOps(
+    FILE,
+    box,
+    page('<section class="k">k1<div class="h">h2</div></section>'),
+    {
+      seat: "juno",
+      clock: 1,
+    },
+  );
+  const ungroup = fileOps(FILE, box, page('k1<div class="h">h2</div>'), { seat: "mira", clock: 2 });
+  for (const [a, b] of [
+    [1, 2],
+    [2, 1],
+  ] as const) {
+    const text = pageNow(
+      FILE,
+      box,
+      [step("juno", a, ...remade), step("mira", b, ...ungroup)].toSorted(
+        (x, y) => x.clock - y.clock,
+      ),
+    ).text;
+    expect(/<section class="k">k1/u.test(text)).toBe(true);
+  }
+});
+
 // witness: packages/shared/src/design/ops.ts |     wentWith || →     false ||
 it("DSG-OPS-LOOSETWIN: Words a write takes out of a box it deletes never come out of another box that holds the same words: an agent ungroups a card holding its copy, and the copy keeps its words; breaks: the copy's words are gone and nobody is told (all 61000122)", () => {
   const card = (words: string) => `<div class="b">${words}<div class="k">Box</div></div>`;
