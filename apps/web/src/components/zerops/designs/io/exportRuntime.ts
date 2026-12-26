@@ -850,23 +850,27 @@ function exportRuntime(
     if (!match) return null;
     const parts = match[1]!.split(/,(?![^(]*\))/u).map((part) => part.trim());
     let angle = 180;
+    // Its direction, and the colour space it mixes in after it (`to bottom right in oklab`).
     const first = parts[0]!;
-    if (/^-?[\d.]+deg$/u.test(first)) {
+    if (/^-?[\d.]+deg(\s|$)/u.test(first)) {
       angle = Number.parseFloat(first);
       parts.shift();
     } else if (first.startsWith("to ")) {
-      const sides = new Set(first.slice(3));
+      const sides = new Set(first.slice(3).split(/\s+/u));
+      // Towards a corner the line stands square to the diagonal between the other two, as CSS
+      // draws it: 45° only in a square box.
+      const corner = (Math.atan2(h, w) * 180) / Math.PI;
       angle = sides.has("top")
         ? sides.has("left")
-          ? 315
+          ? 360 - corner
           : sides.has("right")
-            ? 45
+            ? corner
             : 0
         : sides.has("bottom")
           ? sides.has("left")
-            ? 225
+            ? 180 + corner
             : sides.has("right")
-              ? 135
+              ? 180 - corner
               : 180
           : sides.has("left")
             ? 270
