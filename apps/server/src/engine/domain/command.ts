@@ -51,13 +51,7 @@ import type {
   RunDraft,
 } from "@t3tools/contracts";
 
-export type FailureClass =
-  | "provider"
-  | "transport"
-  | "permission"
-  | "validation"
-  | "stalled"
-  | "unknown";
+export type FailureClass = "provider" | "transport" | "permission" | "validation" | "unknown";
 
 /** One per turn. The engine maps it to a run end; the bridge never decides that. */
 export type TurnOutcome =

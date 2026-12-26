@@ -413,7 +413,7 @@ export function makeTranslator(options: TranslatorOptions): Translator {
     }
     return {
       kind: "failed",
-      class: failureClass(options.driver, said?.class, words),
+      class: failureClass(said?.class),
       words,
       ...(terminalReason === undefined ? {} : { reason: terminalReason }),
     };
@@ -1312,11 +1312,7 @@ function completedReason(
   return stopReason ?? terminalReason;
 }
 
-function failureClass(
-  driver: BridgeDriver,
-  said: RuntimeErrorClass | undefined,
-  words: string,
-): FailureClass {
+function failureClass(said: RuntimeErrorClass | undefined): FailureClass {
   switch (said) {
     case "provider_error":
       return "provider";
@@ -1327,10 +1323,7 @@ function failureClass(
     case "validation_error":
       return "validation";
     default:
-      // Grok's own watchdog ends a silent turn in these words (GrokAdapter's settleStalledTurn).
-      return driver === "grok" && words.includes("stalled without content or tool progress")
-        ? "stalled"
-        : "unknown";
+      return "unknown";
   }
 }
 
