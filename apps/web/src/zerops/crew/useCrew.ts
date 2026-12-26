@@ -388,7 +388,11 @@ export function useCrewTaskHold(
   const hold = useMemo(
     () =>
       crewTaskCardHold(
-        reads.map(({ crewId, crew }) => ({ crewId, snapshot: crew.snapshot })),
+        reads.map(({ crewId, crew }) => ({
+          crewId,
+          snapshot: crew.snapshot,
+          ...(crew.status === null ? { unread: true as const } : {}),
+        })),
         key,
         report,
         proposedAgain,

@@ -358,3 +358,24 @@ it("CA-UPNEXTHOLD: A task's card whose start waits up next is held by the crew i
     crewTaskCardHold([{ crewId: "docs", snapshot: waiting }], "other", null, false).kind,
   ]).toEqual([{ kind: "upNext", crewId: "docs", behind: "Catalogue crew" }, "offer"]);
 });
+
+// witness: packages/client-runtime/src/zerops/crew/crews.ts |   if (crews.some((crew) => crew.unread === true)) return { kind: "unread" }; →   if (crews.every((crew) => crew.unread === true)) return { kind: "unread" };
+it("CA-HOLDUNREAD: A task's card no crew read so far holds offers nothing while another crew of its Mate is still unread, and is held by the one that holds it as soon as that crew is read; breaks: each open of a Mate of several crews flashes a taken card as Start with its crew, and a press then starts the task twice", () => {
+  const docs = { crewId: "docs", snapshot: crewSnapshotFixture({ crewId: "docs", run: null }) };
+  const catalogue = {
+    crewId: "catalogue",
+    snapshot: crewSnapshotFixture({
+      crewId: "catalogue",
+      run: { ...crewSnapshotFixture().run!, ask: "card", state: "running" },
+    }),
+  };
+  expect([
+    crewTaskCardHold(
+      [docs, { crewId: "catalogue", snapshot: null, unread: true }],
+      "card",
+      null,
+      false,
+    ),
+    crewTaskCardHold([docs, catalogue], "card", null, false),
+  ]).toEqual([{ kind: "unread" }, { kind: "taken", crewId: "catalogue" }]);
+});

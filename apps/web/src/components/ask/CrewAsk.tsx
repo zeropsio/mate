@@ -168,7 +168,8 @@ function CrewAskCard({
     seats: runsOn.map((seat) => ({ kind: seat.crewmate.kind, login: seat.runsOn.login?.id })),
   });
   const unheld = hold.kind === "offer" || hold.kind === "proposedAgain" || taken.removed;
-  const crewId = unheld ? offered.feed : (hold.crewId ?? offered.feed);
+  // While a crew of the Mate is unread the card offers nothing: it reads the crew it would offer.
+  const crewId = unheld || hold.kind === "unread" ? offered.feed : (hold.crewId ?? offered.feed);
   // The crew it proposes is new and nothing of it is on the Mate: the feed read is another
   // crew's, for the Mate's dev services alone, and the card reads no crew.
   const fresh = unheld && offered.fresh;

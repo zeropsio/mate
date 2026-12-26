@@ -243,6 +243,8 @@ export interface CrewRunChoice {
     CrewSnapshot,
     "status" | "crew" | "run" | "starting" | "upNext" | "missedTurn"
   > | null;
+  /** Its feed has not answered yet: nothing is known of what it holds. */
+  readonly unread?: true;
 }
 
 /** The crew a crew-run card is for (`crewRunCrewOf`). */
@@ -291,14 +293,20 @@ export type CrewTaskCardHold =
    * proposed it again there (the person asked it to change something), so this one offers nothing.
    */
   | { readonly kind: "proposedAgain" }
+  /**
+   * No crew read so far holds the card, and a crew of the Mate is still to be read: it may hold
+   * it, so the card offers nothing yet.
+   */
+  | { readonly kind: "unread" }
   /** No crew and no report names the card: it is an offer, by its fence's own rules. */
   | { readonly kind: "offer" };
 
 /**
  * What holds a task's card: a start up next that names it, else a start that names it, else a run
  * that names it and is not the run its report already ended (a new run on what was left follows
- * the card again), else its end report, else a later card for its crew (`proposedAgain`), else a
- * turn it missed, else the crew it created, else nothing. A crew with a task cannot be removed, so
+ * the card again), else its end report, else a later card for its crew (`proposedAgain`), else
+ * nothing yet while a crew of the Mate is unread (`unread`), else a turn it missed, else the crew
+ * it created, else nothing. A crew with a task cannot be removed, so
  * a card taken with no report always still has its crew.
  */
 export function crewTaskCardHold(
@@ -318,6 +326,7 @@ export function crewTaskCardHold(
     return { kind: "taken", crewId: runs.crewId };
   if (report !== null) return { kind: "ended", crewId: report.crew ?? runs?.crewId ?? null };
   if (proposedAgain) return { kind: "proposedAgain" };
+  if (crews.some((crew) => crew.unread === true)) return { kind: "unread" };
   const missed = crews.find(({ snapshot }) => snapshot?.missedTurn?.ask === key);
   if (missed !== undefined) return { kind: "missed", crewId: missed.crewId };
   const made = crews.find(
