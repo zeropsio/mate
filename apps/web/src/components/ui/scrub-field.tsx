@@ -42,7 +42,8 @@ export interface ScrubFieldProps {
   readonly disabled?: boolean;
   /** A value while the label is dragged; null when the drag ends, after `onCommit` when it set one. */
   readonly onPreview?: (value: string | null) => void;
-  readonly onCommit: (value: string) => void;
+  /** A value set; `held` when an arrow key held down set it, again after its first press. */
+  readonly onCommit: (value: string, held: boolean) => void;
   /** A small press at the field's end (a variable to pick), shown while the pointer or the caret is in the field. */
   readonly end?: ReactNode;
   /** What always stands at the field's end, after the value: how a size is kept (Fill, Hug). */
@@ -126,7 +127,7 @@ export function ScrubField({
     setDraft(null);
     setRefused(false);
     held.current = typed.held;
-    if (typed.edit !== null) onCommit(typed.edit);
+    if (typed.edit !== null) onCommit(typed.edit, false);
     return true;
   };
 
@@ -159,7 +160,7 @@ export function ScrubField({
     }
     if (set && pull.last !== null && pull.last !== pull.from) {
       held.current = heldByScrub(value, pull.from, pull.last);
-      onCommit(pull.last);
+      onCommit(pull.last, false);
     }
     if (pull.last !== null) onPreview?.(null);
   };
@@ -265,7 +266,7 @@ export function ScrubField({
             held.current = press.held;
             if (press.edit !== null) {
               stepping.current = true;
-              onCommit(press.edit);
+              onCommit(press.edit, event.repeat);
             }
           }
         }}

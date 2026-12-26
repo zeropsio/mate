@@ -139,9 +139,9 @@ export function TypeSection({
   // What the person sets here is the type the next new text starts in.
   const hands: InspectorHands = {
     ...given,
-    edit: (edit) => {
+    edit: (edit, run) => {
       if (session !== null) keepTextLook(session, given.elements[0], edit);
-      given.edit(edit);
+      given.edit(edit, run);
     },
   };
   const { elements, mayEdit } = hands;

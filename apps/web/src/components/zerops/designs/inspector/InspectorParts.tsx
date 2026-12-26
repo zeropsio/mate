@@ -64,8 +64,11 @@ export interface InspectorHands {
   /** The design's themes by name (`dark`); the base one is not listed. */
   readonly themes: ReadonlyArray<string>;
   readonly mayEdit: boolean;
-  /** One edit, or several as one change (one undo). */
-  readonly edit: (edit: ScreenEdit | ReadonlyArray<ScreenEdit>) => void;
+  /**
+   * One edit, or several as one change (one undo). `run` names the act it is one of (a key held
+   * in a field): edits of one run are one change, another run's never join it.
+   */
+  readonly edit: (edit: ScreenEdit | ReadonlyArray<ScreenEdit>, run?: string) => void;
   /** Edits of the screen and other files' changes (the theme's) as one change. */
   readonly change: (edits: ReadonlyArray<ScreenEdit>, files: ReadonlyArray<FileChange>) => void;
   readonly preview: (edit: ScreenEdit | null) => void;
@@ -740,6 +743,9 @@ export function useClearOfChosen(
   return { opened, place };
 }
 
+/** The presses of every number field, counted: each names its run (`InspectorHands.edit`). */
+let fieldRuns = 0;
+
 /** A number of the selection, Mixed where it differs, scrubbed with a preview, or a variable. */
 export function NumberProp({
   hands,
@@ -763,6 +769,8 @@ export function NumberProp({
 }: NumberPropProps) {
   const { elements } = hands;
   const looks = use(InspectorLooksOnly);
+  // A value set is a change of its own, but a held arrow's values are one: each press is a run.
+  const run = useRef(0);
   const set = write ?? ((value: string) => styleEdit(elements, { [property]: value }));
   const tokens = variables === undefined ? [] : tokensFor(hands.tokens, variables, property);
   const variable = ownVariableOf(hands, property);
@@ -806,7 +814,10 @@ export function NumberProp({
       after={after}
       label={label}
       name={name}
-      onCommit={(value) => hands.edit(set(value))}
+      onCommit={(value, held) => {
+        if (!held) run.current = ++fieldRuns;
+        hands.edit(set(value), `field:${String(run.current)}`);
+      }}
       onPreview={(value) => hands.preview(value === null ? null : set(value))}
       quiet={rest !== undefined && shown === rest}
       unit={unit}

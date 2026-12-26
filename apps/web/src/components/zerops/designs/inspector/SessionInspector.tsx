@@ -104,14 +104,14 @@ export function SessionInspector() {
 
   // The newest value pulled in a field: a part's preview answered late for an older one is dropped.
   const previewsAsked = useRef(0);
-  const edit = (one: ScreenEdit | ReadonlyArray<ScreenEdit>) => {
+  const edit = (one: ScreenEdit | ReadonlyArray<ScreenEdit>, run?: string) => {
     if (screen === null) return;
     const edits: ReadonlyArray<ScreenEdit> = Array.isArray(one) ? one : [one as ScreenEdit];
     // A joined shape's part takes a value as its own numbers, and its shape the box its outline
     // covers then: one change, written once the shape's box on the page is known.
     if (tree !== null && touchesParts(tree, edits)) {
       void partValueEdits(store, screen, edits).then((placed) => {
-        if (placed !== null) store.getState().edit(screen, placed);
+        if (placed !== null) store.getState().edit(screen, placed, run);
       });
       return;
     }
@@ -122,6 +122,7 @@ export function SessionInspector() {
         shownVariant === null || tree === null || text === undefined
           ? edits
           : editsForVariant(edits, tree, text, shownVariant),
+        run,
       );
     // A screen's or a component's own property (its name, a prop) leaves the screen selected.
     if (selected === null) store.getState().select({ kind: "screens", screens: [screen] });
