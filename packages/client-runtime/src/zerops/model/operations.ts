@@ -157,7 +157,7 @@ function determineKind(call: ZeropsCall): ZeropsOperationKind {
   if (call.toolName === "zerops_mount") {
     return readInputString(call.input, "action") === "status" ? "error" : "mount";
   }
-  if (call.toolName === "zerops_workflow" && isBootstrapSessionCall(call.input)) {
+  if (call.toolName === "zerops_workflow" && isBootstrapSessionCall(call.input, call.resultText)) {
     return "bootstrap";
   }
   if (isEnvironmentSecretAsk(call.toolName, call.input)) {
@@ -449,7 +449,7 @@ function foldBootstrap(call: ZeropsCall, state: BootstrapFoldState): void {
   const sessionId = decoded.card?.kind === "plan" ? decoded.card.sessionId : undefined;
   const member: BootstrapMember = { call, decoded };
 
-  if (isBootstrapStartWithRoute(call.input)) {
+  if (isBootstrapStartWithRoute(call.input, call.resultText)) {
     if (sessionId !== undefined) {
       const existing = state.groups.find((g) => g.sessionIds.has(sessionId));
       if (existing !== undefined) {
@@ -660,7 +660,7 @@ export function reduceZeropsOperations(
 
     if (visibility === "hidden" || visibility === "pending-unclassifiable") {
       if (
-        isBootstrapRouteMenuStart(call.input) ||
+        isBootstrapRouteMenuStart(call.input, call.resultText) ||
         isBootstrapGuideAnswer(call.input, call.resultText)
       ) {
         const intent = readInputString(call.input, "intent");

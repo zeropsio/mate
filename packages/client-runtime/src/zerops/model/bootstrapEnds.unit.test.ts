@@ -206,6 +206,56 @@ it('ZM-SETUPGUIDE: A start zcp answers with its guide alone began nothing: it is
   ]).toEqual([[], [], ["Setting up the project: planned"], ["Setting up the project: began"]]);
 });
 
+// witness: packages/client-runtime/src/zerops/model/classify.ts |   return carriesPlan(input?.plan) || answersKind(resultText, "session-active") →   return false
+it("ZM-SETUPNOROUTE: A start that names no route but carries its plan is the setup it began: its card runs, ends and fails as one that names its route does, and one with neither, or whose answer is zcp's guide or menu, stays no card; breaks: an agent leaves out a word zcp does not need, and the person's app is built with nothing in the conversation", () => {
+  const start = (
+    more: Record<string, unknown>,
+    answer: object,
+    status: ZeropsCall["status"] = "completed",
+  ) => {
+    const read = reduceZeropsOperations(
+      [
+        call(
+          "start",
+          "zerops_workflow",
+          { action: "start", workflow: "bootstrap", intent: "A mug shop", ...more },
+          answer,
+          0,
+          status,
+        ),
+      ],
+      { projectId: undefined, builds: () => "unobservable", runningTurnId: "turn-1" },
+    );
+    return read.operations.map(({ kind, phase, kicker, steps }) => ({
+      kind,
+      phase,
+      kicker,
+      steps: steps.map((step) => step.label),
+    }));
+  };
+  const plan = [{ runtime: { devHostname: "boardpool", type: "nodejs@22" } }];
+  const refused = { code: "INVALID_PARAMETER", error: "The plan names no stage." };
+  for (const [answer, status, phase] of [
+    [setup(1, { handedBack: true, processes: [] }), "inProgress", "running"],
+    [setup(1, { handedBack: true, processes: [] }), "completed", "running"],
+    [ended, "completed", "done"],
+    [refused, "failed", "failed"],
+  ] as const) {
+    const cards = start({ plan }, answer, status);
+    expect(cards).toMatchObject([{ kind: "bootstrap", phase }]);
+    expect(cards).toEqual(start({ plan, route: "classic" }, answer, status));
+  }
+  // The wire leaves a long plan out of the input: the answer says the setup began.
+  expect(start({}, ended)).toEqual(start({ route: "classic" }, ended));
+  const guide = { kind: "start-guide", message: "Nothing has started." };
+  const menu = { kind: "route-menu", message: "Choose a route.", routeOptions: [] };
+  expect([start({}, guide), start({ plan: [] }, guide), start({ plan }, menu)]).toEqual([
+    [],
+    [],
+    [],
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/operations/phrases.ts |     if (operation.phase === "running") return `Setting up ${subject}`; →     if (false) return subject;
 it("ZM-SETUPWORDS: A setup's line says what it does, never the person's own wish again, and one begun anew says so; breaks: the wish just sent stands again under itself as a step of the platform's, or a setup begun anew reads as the project reset", () => {
   const words = (...calls: ReadonlyArray<ZeropsCall>) =>

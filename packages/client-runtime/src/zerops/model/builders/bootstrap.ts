@@ -7,6 +7,7 @@
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { callCardSource, readRecord, readRecordArray, readString } from "../../cards/decode.ts";
 import type { ZeropsCardPayload } from "../../cards/payloads.ts";
+import { bootstrapStartRoute } from "../classify.ts";
 import { operationClosing, operationVoice, sentenceCase } from "../../operations/phrases.ts";
 import type {
   ZeropsCall,
@@ -278,7 +279,7 @@ export function buildBootstrapFields(
   const latestMember = members[members.length - 1]!;
   const plan = latestPlan(members);
 
-  const route = readInputString(founder.call.input, "route");
+  const route = bootstrapStartRoute(founder.call.input, founder.call.resultText);
   const targetsDocument = bootstrapPlanTargetsDocument(members);
   const targets =
     targetsDocument !== undefined ? readPlanKickerHostnames(targetsDocument, route) : [];

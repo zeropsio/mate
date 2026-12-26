@@ -43,32 +43,71 @@ const readString = (value: unknown): string | undefined =>
 const isEmptyInput = (input: Record<string, unknown> | undefined): boolean =>
   input === undefined || Object.keys(input).length === 0;
 
-/** `action=start workflow=bootstrap` with a route already chosen — the bootstrap session's founder. */
-export function isBootstrapStartWithRoute(input: Record<string, unknown> | undefined): boolean {
-  const action = readString(input?.action);
-  const workflow = readString(input?.workflow);
+/** Whether zcp's answer to a bootstrap call says it is of `kind`, its first field. */
+const answersKind = (resultText: string | undefined, ...kinds: ReadonlyArray<string>): boolean => {
+  const kind = /^\s*\{\s*"kind"\s*:\s*"([a-z-]+)"/u.exec(resultText ?? "")?.[1];
+  return kind !== undefined && kinds.includes(kind);
+};
+
+const carriesPlan = (plan: unknown): boolean =>
+  Array.isArray(plan) ? plan.length > 0 : plan !== undefined && plan !== null && plan !== "";
+
+/**
+ * The route a bootstrap start takes: the one it names, else `classic` once it carries its plan,
+ * as zcp starts it (`startsMatePlan`), or once its answer says it began: the wire leaves a long
+ * plan out of the input. None for a start with neither.
+ */
+export function bootstrapStartRoute(
+  input: Record<string, unknown> | undefined,
+  resultText: string | undefined,
+): string | undefined {
   const route = readString(input?.route);
-  return action === "start" && workflow === "bootstrap" && route !== undefined;
+  if (route !== undefined) return route;
+  return carriesPlan(input?.plan) || answersKind(resultText, "session-active")
+    ? "classic"
+    : undefined;
 }
 
-/** `action=start workflow=bootstrap` with no route yet — the route-menu reply, hidden from the timeline. */
-export function isBootstrapRouteMenuStart(input: Record<string, unknown> | undefined): boolean {
+/** `action=start workflow=bootstrap` that takes a route — the bootstrap session's founder. */
+export function isBootstrapStartWithRoute(
+  input: Record<string, unknown> | undefined,
+  resultText: string | undefined,
+): boolean {
   const action = readString(input?.action);
   const workflow = readString(input?.workflow);
-  const route = readString(input?.route);
-  return action === "start" && workflow === "bootstrap" && route === undefined;
+  return (
+    action === "start" &&
+    workflow === "bootstrap" &&
+    bootstrapStartRoute(input, resultText) !== undefined
+  );
+}
+
+/** `action=start workflow=bootstrap` with no route and no plan — answered by a menu or a guide, hidden from the timeline. */
+export function isBootstrapRouteMenuStart(
+  input: Record<string, unknown> | undefined,
+  resultText: string | undefined,
+): boolean {
+  const action = readString(input?.action);
+  const workflow = readString(input?.workflow);
+  return (
+    action === "start" &&
+    workflow === "bootstrap" &&
+    bootstrapStartRoute(input, resultText) === undefined
+  );
 }
 
 /**
  * A start with a route that began nothing: zcp answered with its guide to the call that carries
- * the plan (`start-guide`, "Nothing has started"). The agent's reading, as the route menu is.
+ * the plan (`start-guide`, "Nothing has started"), or with its menu of routes. The agent's reading.
  */
 export function isBootstrapGuideAnswer(
   input: Record<string, unknown> | undefined,
   resultText: string | undefined,
 ): boolean {
-  if (!isBootstrapStartWithRoute(input) || resultText === undefined) return false;
-  return /^\s*\{\s*"kind"\s*:\s*"start-guide"/u.test(resultText);
+  return (
+    isBootstrapStartWithRoute(input, resultText) &&
+    answersKind(resultText, "start-guide", "route-menu")
+  );
 }
 
 /**
@@ -82,11 +121,14 @@ export function isBootstrapGuideAnswer(
  * menu prompt, and on failure (no session ever established) it is its own
  * `error` operation, never a bootstrap one.
  */
-export function isBootstrapSessionCall(input: Record<string, unknown> | undefined): boolean {
-  if (isBootstrapRouteMenuStart(input)) {
+export function isBootstrapSessionCall(
+  input: Record<string, unknown> | undefined,
+  resultText: string | undefined,
+): boolean {
+  if (isBootstrapRouteMenuStart(input, resultText)) {
     return false;
   }
-  if (isBootstrapStartWithRoute(input)) {
+  if (isBootstrapStartWithRoute(input, resultText)) {
     return true;
   }
   const action = readString(input?.action);
@@ -109,9 +151,9 @@ function classifyZeropsWorkflow(
   // whether anything began.
   if (
     status === "inProgress" &&
-    isBootstrapStartWithRoute(input) &&
-    readString(input?.route) === "classic" &&
-    input?.plan === undefined
+    isBootstrapStartWithRoute(input, resultText) &&
+    bootstrapStartRoute(input, resultText) === "classic" &&
+    !carriesPlan(input?.plan)
   ) {
     return "pending-unclassifiable";
   }
@@ -119,10 +161,10 @@ function classifyZeropsWorkflow(
   if (action !== undefined && HIDDEN_WORKFLOW_ACTIONS.has(action)) {
     return "hidden";
   }
-  if (isBootstrapRouteMenuStart(input)) {
+  if (isBootstrapRouteMenuStart(input, resultText)) {
     return "hidden";
   }
-  return isBootstrapSessionCall(input) ? "card" : "generic";
+  return isBootstrapSessionCall(input, resultText) ? "card" : "generic";
 }
 
 /** Called only when the call did not fail — the caller returns "card" on failure first. */
