@@ -556,6 +556,27 @@ describe("a design's record on disk", () => {
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
+  // witness: apps/server/src/zerops/design/designRecord.ts | if (saidLog.get(name) !== record.log && (saidLog.has(name) || record.log.length > 0)) { → if (saidLog.get(name) !== record.log) {
+  it.effect(
+    "DG-RECORDFIRST: A design's first record stopped before it was written leaves the design new to this Mate, never lost; breaks: a Mate stops in the first write of a design's record, and at its next start what an agent drew in that design's folder is set aside as work whose owner nobody knows",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const state = yield* fs.makeTempDirectoryScoped();
+        const folder = `${state}/design-records`;
+        yield* fs.makeDirectory(folder, { recursive: true });
+        // The record's own file cannot be put down: the write stops there.
+        yield* fs.makeDirectory(`${folder}/shop.json.new`);
+        const records = yield* makeDesignRecords(state);
+        const stopped = yield* Effect.exit(records.write("shop", EMPTY_RECORD));
+        assert.isTrue(stopped._tag === "Failure");
+        yield* fs.remove(`${folder}/shop.json.new`);
+        assert.deepStrictEqual(yield* (yield* makeDesignRecords(state)).read("shop"), {
+          _tag: "none",
+        });
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
   // witness: apps/server/src/zerops/design/designRecord.ts | kept && !steps → kept
   it.effect(
     "DG-RECORDMET: Where an earlier version let two designs' files meet, the one whose record stands keeps its unsaved steps, and the one whose record was written over is told as lost, never as new; breaks: after an update Ana's unsaved work in Shop is dropped because the design Shop.log was drawn in too",
