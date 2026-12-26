@@ -116,6 +116,21 @@ it("AK-PLACES: A placement card offers zcp's places in zcp's order, a Draft of i
   expect(kinds("Q-one")).toBeUndefined();
 });
 
+// witness: packages/client-runtime/src/zerops/startPlaces.ts | wish === "change" ? "alone" : "merges" → wish === "change" ? "merges" : "merges"
+it("AK-PLACE-ACCEPT: A place in a Draft says how far that Draft's standing Accept goes as HQ says it now, one that leaves the merge to a person apart from one that merges by itself, and none once it ended or before HQ is read; breaks: a card says a change merges by itself when its Accept merges nothing", () => {
+  const accept = (key: keyof typeof startAskFixtures, read = true) => {
+    const { ask, changes } = startAskFixtures[key];
+    const row = startAskRows(ask, read ? changes : undefined).places?.rows[0];
+    return row?.kind === "into" ? row.accept : row?.kind;
+  };
+  expect({
+    merges: accept("P-set-to-merge"),
+    alone: accept("P-accept-alone"),
+    ended: accept("P-accept-ended"),
+    unread: accept("P-set-to-merge", false),
+  }).toEqual({ merges: "merges", alone: "alone", ended: undefined, unread: undefined });
+});
+
 // witness: packages/client-runtime/src/zerops/startPlaces.ts | if (current !== undefined && (now === undefined || !isActiveChange(now.state))) { → if (current !== undefined && now === undefined) {
 it("AK-PLACE-GONE: A placement on a Draft that merged or closed since zcp asked is no choice, and the card says it left; before HQ is read the places stand as zcp named them; breaks: a person adds new work to a Draft that already merged", () => {
   const { ask, changes } = startAskFixtures["P-merged"];

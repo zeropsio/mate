@@ -397,21 +397,28 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
-// witness: apps/server/src/zerops/admission/conflictNotice.ts |     if (standing.kind === "not-merged" && standing.reason === "conflict") return "run"; →     if (standing.kind === "not-merged" && standing.reason === "never") return "run";
-it("TA-CLASHMERGE: A conflict notice for an Accepted version whose Merge stopped on a clash with main (not-merged, reason conflict) runs, as one standing in conflict does, while a Merge stopped for another reason settles it; breaks: a clash HQ tells of a failed Merge is settled and nothing repairs it", () => {
+// witness: apps/server/src/zerops/admission/conflictNotice.ts | if (judged === undefined || judged === "unknown" || judged === "conflict") return "wait"; → return "run";
+it("TA-CLASHMERGE: A conflict notice for an Accepted version whose Merge a clash once stopped (not-merged, reason conflict) is settled once HQ has judged that repository without a clash, and waits while it has not; breaks: a Mate starts repairing a clash that is gone, or one still there is settled and nothing repairs it", () => {
   const { id, about } = notice;
-  const at = (standing: { readonly kind: "not-merged"; readonly reason: string }) => ({
+  const at = (reason: string, mergeability?: "clean" | "unknown") => ({
     appId: about.appId,
     number: about.number,
     acceptedVersion: { number: about.conflict.version },
-    standing: { draft: null, change: { ...standing, notice: "taken" as const } },
+    ...(mergeability === undefined
+      ? {}
+      : { repos: [{ repo: about.repo, head: about.head, mergeability }] }),
+    standing: { draft: null, change: { kind: "not-merged" as const, reason } },
   });
-  expect(
-    conflictNoticeDelivery(id, about, at({ kind: "not-merged", reason: "conflict" }), undefined),
-  ).toBe("run");
-  expect(
-    conflictNoticeDelivery(id, about, at({ kind: "not-merged", reason: "refused" }), undefined),
-  ).not.toBe("run");
+  const delivered = (reason: string, mergeability?: "clean" | "unknown") => {
+    const verdict = conflictNoticeDelivery(id, about, at(reason, mergeability), undefined);
+    return typeof verdict === "string" ? verdict : verdict.settled;
+  };
+  expect({
+    clean: delivered("conflict", "clean"),
+    notJudged: delivered("conflict", "unknown"),
+    unsaid: delivered("conflict"),
+    another: delivered("refused", "unknown"),
+  }).toEqual({ clean: "obsolete", notJudged: "wait", unsaid: "wait", another: "obsolete" });
 });
 
 // witness: apps/server/src/zerops/admission/conflictNotice.ts |       standing.kind === "rebuilding" || →       false ||

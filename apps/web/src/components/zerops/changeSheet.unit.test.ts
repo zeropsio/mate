@@ -54,7 +54,7 @@ it("MN520: Every HQ standing that once had its own phrase stands in one work cel
     sendingDiverged: ["C7", "Changed on GitHub"],
     conflictAuthor: ["C8", "Clashes with the merged code"],
     conflictWith: ["C8", "Clashes with #12"],
-    notMergedConflict: ["C8", "Clashes with the merged code"],
+    notMergedConflict: ["C9", "Didn’t merge"],
     rebuildFailedAuthor: ["C10", "Doesn’t build on today’s merged code"],
     baseDropped: ["C6c", "Base was dropped"],
     baseFirst: ["C6c", "Waits for another work"],

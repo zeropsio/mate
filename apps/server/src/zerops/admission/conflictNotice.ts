@@ -18,7 +18,10 @@ import { requestWithMateKey, ZeropsMateKey } from "../ZeropsMateKey.ts";
 type OpenChange = Pick<HqChange, "appId" | "number" | "standing"> & {
   readonly previewBuild?: Pick<NonNullable<HqChange["previewBuild"]>, "id" | "state">;
   readonly acceptedVersion?: Pick<NonNullable<HqChange["acceptedVersion"]>, "number">;
-  readonly repos?: ReadonlyArray<Pick<HqChange["repos"][number], "repo" | "head">>;
+  readonly repos?: ReadonlyArray<
+    Pick<HqChange["repos"][number], "repo" | "head"> &
+      Partial<Pick<HqChange["repos"][number], "mergeability">>
+  >;
   readonly next?: HqChange["next"];
 };
 type ChangeOutcome = Pick<LinkedMate, "appId"> & {
@@ -29,9 +32,11 @@ type ChangeOutcome = Pick<LinkedMate, "appId"> & {
 
 /**
  * Only the currently open, still conflicting Accepted version can start this notice's run: its
- * standing a clash with main, or a Merge that stopped on one (`not-merged`, reason `conflict`); while
- * HQ cannot say of that version (merging, sending or rebuilding it, waiting for GitHub to judge it,
- * GitHub disconnected; all ranked above conflict) the notice waits.
+ * standing a clash with main. A Merge that stopped on one (`not-merged`, reason `conflict`) says
+ * only that it did: HQ names a clash of now itself, so once it has judged the notice's repository at
+ * main's head the notice is over, and until then it waits. So it does while HQ cannot say of that
+ * version (merging, sending or rebuilding it, waiting for GitHub to judge it, GitHub disconnected;
+ * all ranked above conflict).
  * A Draft's own notice (`version` 0) starts its run while the Draft side still reads that it clashes
  * with main and the change stands at the notice's head in its repository. The branch read admits
  * work. The link can name how a change that left the branch ended.
@@ -63,7 +68,10 @@ export function conflictNoticeDelivery(
     )
       return "wait";
     if (standing.kind === "conflict") return "run";
-    if (standing.kind === "not-merged" && standing.reason === "conflict") return "run";
+    if (standing.kind === "not-merged" && standing.reason === "conflict") {
+      const judged = own.repos?.find((entry) => entry.repo === about.repo)?.mergeability;
+      if (judged === undefined || judged === "unknown" || judged === "conflict") return "wait";
+    }
   }
   return { id, kind: "notice", about, settled: settlementOf(about, standing, linked) };
 }

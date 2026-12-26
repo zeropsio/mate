@@ -1093,7 +1093,8 @@ export const StartAskValue = Schema.Struct({
   reason: Schema.optionalKey(Schema.Literals(["same-files", "nothing-in-common"])),
   /**
    * Why zcp asks where the work goes (zcp spec-mate, placement): it needs an open Draft's code, it
-   * touches an open Draft's files, or it would grow a Draft set to merge. Absent from a zcp
+   * touches an open Draft's files, or it would end a Draft's standing Accept
+   * (`set-to-merge`, whatever that Accept merges). Absent from a zcp
    * without the `place` capability, which offers only `candidates`.
    */
   why: Schema.optionalKey(Schema.Literals(["needs", "same-files", "set-to-merge"])),

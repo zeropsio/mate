@@ -983,8 +983,8 @@ it('WSA210: A change touching several repositories names, while it merges, the r
   }).toEqual({
     merging: "Merging web… You can close this.",
     one: "Merging. You can close this.",
-    refused: "web didn’t merge. It conflicts with the merged code. api is already merged.",
-    refusedOne: "It conflicts with the merged code.",
+    refused: "web didn’t merge. It conflicted with the merged code. api is already merged.",
+    refusedOne: "It conflicted with the merged code.",
   });
 });
 
@@ -1027,9 +1027,9 @@ it('WSA-MERGE-UNTRIED: A Merge across three repositories refused in the second n
     unknown: refused(["merged", "refused", "unknown"]),
   }).toEqual({
     notTried:
-      "web didn’t merge. It conflicts with the merged code. api is already merged. admin wasn’t tried; the next Merge takes it.",
+      "web didn’t merge. It conflicted with the merged code. api is already merged. admin wasn’t tried; the next Merge takes it.",
     unknown:
-      "web didn’t merge. It conflicts with the merged code. api is already merged. Whether admin merged isn’t known yet.",
+      "web didn’t merge. It conflicted with the merged code. api is already merged. Whether admin merged isn’t known yet.",
   });
 });
 

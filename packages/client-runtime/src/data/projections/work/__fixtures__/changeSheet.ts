@@ -353,7 +353,7 @@ export const CHANGE_SHEET_KIT: ReadonlyArray<ChangeSheetKitState> = [
   {
     id: "B-not-merged-notice",
     answer: {
-      ...B.conflictWaiting,
+      ...B.notMergedConflict,
       standing: {
         draft: null,
         change: { kind: "not-merged", reason: "conflict", notice: "waiting" },

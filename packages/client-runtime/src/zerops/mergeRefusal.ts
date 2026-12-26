@@ -15,7 +15,7 @@ const reasonWords: Readonly<Record<string, (changes: string, many: boolean) => s
   // Recorded on an attempt, it is a race: other work reached `main` between its claim and its merge.
   main_moved: () => "Other work merged while it was merging.",
   build_not_passed: () => "Its Preview build has not passed.",
-  conflict: () => "It conflicts with the merged code.",
+  conflict: () => "It conflicted with the merged code.",
   empty: () => "It adds nothing to the merged code.",
   already_merged: () => "It is merged already.",
   unrelated: () => "It shares no history with the merged code.",

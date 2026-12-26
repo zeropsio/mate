@@ -14,7 +14,7 @@ import { isActiveChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
 export type StartPlaceChange = Pick<HqNavigationChange, "number" | "state" | "acceptedVersion"> &
-  Partial<Pick<HqNavigationChange, "title" | "startPlace">>;
+  Partial<Pick<HqNavigationChange, "title" | "startPlace" | "acceptWish">>;
 
 /** A Draft a place stood on that merged or closed since zcp asked. */
 export interface StartPlaceGone {
@@ -23,13 +23,20 @@ export interface StartPlaceGone {
 }
 
 /**
- * A place zcp admits for the new work, as it stands now. `into` adds it to Draft `number`; `on` is
+ * A place zcp admits for the new work, as it stands now. `into` adds it to Draft `number`, whose
+ * standing Accept (`accept`, absent for none) that work ends: `alone` leaves the merge to a person,
+ * `merges` merges by itself once its build passes. `on` is
  * a Draft of its own on that change's Accepted version, `waiting` while HQ says new work cannot
  * stand on it until a person Accepts its current revision; `main` starts from main, `without` the
  * Draft it will not show.
  */
 export type StartPlaceRow =
-  | { readonly kind: "into"; readonly number: number; readonly answer: StartAnswer }
+  | {
+      readonly kind: "into";
+      readonly number: number;
+      readonly answer: StartAnswer;
+      readonly accept?: "alone" | "merges";
+    }
   | { readonly kind: "on"; readonly number: number; readonly answer: StartAnswer }
   | { readonly kind: "waiting"; readonly number: number }
   | {
@@ -66,7 +73,13 @@ export function startPlaceRows(
       continue;
     }
     if (place.place === "into") {
-      rows.push({ kind: "into", number: place.change, answer: `into:${place.change}` });
+      const wish = now?.acceptWish;
+      rows.push({
+        kind: "into",
+        number: place.change,
+        answer: `into:${place.change}`,
+        ...(wish === undefined ? {} : { accept: wish === "change" ? "alone" : "merges" }),
+      });
       continue;
     }
     if (now?.startPlace === "multi_repository") continue;

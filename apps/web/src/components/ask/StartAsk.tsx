@@ -131,7 +131,11 @@ function placeSituation({ rows, gone, why }: Places): string {
         ...new Set(rows.flatMap((row) => (row.kind === "main" ? [] : [`#${row.number}`]))),
       ])}.`;
     case "set-to-merge":
-      return `${draft} is set to merge.`;
+      return about.kind !== "into" || about.accept === undefined
+        ? `${draft} is open.`
+        : about.accept === "alone"
+          ? `${draft} is accepted. Its merge waits for a person.`
+          : `${draft} is accepted and merges once its build passes.`;
     default:
       return `${draft} is open.`;
   }
@@ -148,8 +152,10 @@ function placeWords(
       return {
         title: `Add to #${row.number}`,
         line:
-          why === "set-to-merge"
-            ? "Add to it and accept again · it merges only after your Accept"
+          why === "set-to-merge" && row.accept !== undefined
+            ? row.accept === "alone"
+              ? "Adding ends its Accept · you accept them together"
+              : "Add to it and accept again · it merges only after your Accept"
             : "One Draft · you review and accept them together",
       };
     case "waiting":

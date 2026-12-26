@@ -54,7 +54,7 @@ export default {
     { id: "B-conflict", label: "Clashes with the merged code" },
     { id: "B-conflict-waiting", label: "Conflict notice waiting" },
     { id: "B-conflict-told", label: "Mate was told about the conflict" },
-    { id: "B-not-merged-notice", label: "Automatic merge ended with a conflict notice waiting" },
+    { id: "B-not-merged-notice", label: "A clash stopped the automatic merge, main clean since" },
     { id: "B-not-merged-github", label: "GitHub refused the merge, in GitHub's words" },
     { id: "B-not-merged-token", label: "GitHub gave no token for the merge" },
     { id: "B-not-merged-dropped", label: "Held work was dropped: keep it or take it out" },

@@ -39,7 +39,7 @@ const unnamed = {
 } as const satisfies StartAskValue;
 
 type Current = Pick<HqNavigationChange, "number" | "state" | "acceptedVersion"> &
-  Partial<Pick<HqNavigationChange, "title" | "startPlace">>;
+  Partial<Pick<HqNavigationChange, "title" | "startPlace" | "acceptWish">>;
 const current = (candidate: typeof layout): Current => ({
   number: candidate.number,
   state: "open",
@@ -102,7 +102,9 @@ export const startAskFixtures = {
   "P-accept-first": { ask: needsFirst, changes: [firstOpen] },
   "P-several-repositories": { ask: needsFirst, changes: [severalRepositories] },
   "P-accepted-since": { ask: needsFirst, changes: [nowAccepted] },
-  "P-set-to-merge": { ask: setToMerge, changes: [current(layout)] },
+  "P-set-to-merge": { ask: setToMerge, changes: [{ ...current(layout), acceptWish: "merge" }] },
+  "P-accept-alone": { ask: setToMerge, changes: [{ ...current(layout), acceptWish: "change" }] },
+  "P-accept-ended": { ask: setToMerge, changes: [current(layout)] },
   "P-same-files": { ask: sameFiles, changes: [current(layout)] },
   "P-merged": { ask: setToMerge, changes: [merged] },
   "Q-one": { ask: one, changes: [current(layout)] },

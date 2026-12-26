@@ -1031,9 +1031,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
   }
 
   function checked(): WorkStepDecision {
-    const notMergedBecauseOfConflict =
-      change?.kind === "not-merged" && change.reason === "conflict";
-    if (change?.kind === "conflict" || notMergedBecauseOfConflict) return clash();
+    if (change?.kind === "conflict") return clash();
     // GitHub does not hold the accepted head: it refused the push (its own words, Check again once
     // the person fixed it there), or the head shares no history with the repository it follows.
     const unpublished = publicationRefusalOf(repos);

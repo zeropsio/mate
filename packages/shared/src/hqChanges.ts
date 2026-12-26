@@ -1078,6 +1078,12 @@ export const HqChangeLifecycleFields = {
   without: Schema.optionalKey(Schema.Array(ChangeNumber)),
   revision: Schema.optionalKey(HqRevision),
   ready: Schema.optionalKey(Schema.Boolean),
+  /**
+   * How far a person's Accept that still stands goes, its build open or the Accept kept for a
+   * repair: `change` leaves the merge to a person, any other (`merge`, `live`) merges by itself
+   * once the build passes. Absent while none stands.
+   */
+  acceptWish: Schema.optionalKey(Schema.String),
   previewBuild: Schema.optionalKey(HqPreviewBuild),
   merge: Schema.optionalKey(HqMergeAttempt),
   mergeRefusal: Schema.optionalKey(HqMergeRefusal),
