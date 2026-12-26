@@ -135,7 +135,9 @@ export const makeDesignHistory = (git: DesignGit, texts: DesignTexts) => {
               ),
         );
       }
-      const began = sittings.findLast(({ beside }) => !beside);
+      // The design's first save, where the line read reaches it: one read only so far back holds more.
+      const first = sittings.findLast(({ beside }) => !beside);
+      const began = line.length < HISTORY_SAVES ? first : undefined;
       const history: DesignHistory = {
         sittings: sittings.map((sitting) => {
           const { changes, beside, ...told } = sitting;
