@@ -1664,7 +1664,8 @@ export function useCanvasHands(
           const unpick =
             shift && wasSelected.includes(node) ? { screen: at.file, node } : undefined;
           // A second plain press on the one thing selected goes one level in when it ends without
-          // a drag; with several selected a press keeps them, as before.
+          // a drag; with several selected a press keeps them for its drag, and ended without one
+          // it chooses the one pressed, as in Figma.
           const inward =
             mode === "outer" &&
             !shift &&
@@ -1674,7 +1675,9 @@ export function useCanvasHands(
               ? // Into a use: its element under the pointer.
                 (composite ??
                 pickNode({ chain: offered, selection: current, screen: at.file, tree, mode: "in" }))
-              : null;
+              : !shift && wasSelected.length > 1 && wasSelected.includes(node)
+                ? node
+                : null;
           // ⇧ on another page's element chooses it with what is chosen here.
           if (shift && current.kind === "nodes" && current.screen !== at.file) {
             s().select(toggledAcrossPages(current, at.file, node));
