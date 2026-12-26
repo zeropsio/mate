@@ -174,9 +174,9 @@ export const makeGitStatusLocal = (git: GitProcess & GitRemotes & GitStatusBase)
 
     let refName: string | null = null;
     let upstreamRef: string | null = null;
-    let aheadCount = 0;
+    let aheadCount: number | undefined = 0;
     let behindCount = 0;
-    let aheadOfDefaultCount = 0;
+    let aheadOfDefaultCount: number | undefined = 0;
     let hasWorkingTreeChanges = false;
     const changedFilesWithoutNumstat = new Set<string>();
 
@@ -211,7 +211,9 @@ export const makeGitStatusLocal = (git: GitProcess & GitRemotes & GitStatusBase)
 
     const fallbackAheadCount =
       !upstreamRef && refName
-        ? yield* computeAheadCountAgainstBase(cwd, refName).pipe(Effect.orElseSucceed(() => 0))
+        ? yield* computeAheadCountAgainstBase(cwd, refName).pipe(
+            Effect.orElseSucceed(() => undefined),
+          )
         : null;
 
     if (fallbackAheadCount !== null) {
@@ -224,7 +226,9 @@ export const makeGitStatusLocal = (git: GitProcess & GitRemotes & GitStatusBase)
       aheadOfDefaultCount =
         fallbackAheadCount !== null
           ? fallbackAheadCount
-          : yield* computeAheadCountAgainstBase(cwd, refName).pipe(Effect.orElseSucceed(() => 0));
+          : yield* computeAheadCountAgainstBase(cwd, refName).pipe(
+              Effect.orElseSucceed(() => undefined),
+            );
     }
 
     const fileStatMap = new Map<string, { insertions: number; deletions: number }>();

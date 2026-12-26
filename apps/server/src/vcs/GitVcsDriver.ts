@@ -58,9 +58,11 @@ export interface GitStatusDetails {
   hasWorkingTreeChanges: boolean;
   workingTree: VcsStatusResult["workingTree"];
   hasUpstream: boolean;
-  aheadCount: number;
+  /** `undefined` where git could not count (`revListCounts`). */
+  aheadCount: number | undefined;
   behindCount: number;
-  aheadOfDefaultCount: number;
+  /** `undefined` where git could not count (`revListCounts`). */
+  aheadOfDefaultCount: number | undefined;
 }
 
 export interface GitRemoteStatusDetails {
@@ -70,9 +72,11 @@ export interface GitRemoteStatusDetails {
   branch: string | null;
   upstreamRef: string | null;
   hasUpstream: boolean;
-  aheadCount: number;
+  /** `undefined` where git could not count (`revListCounts`). */
+  aheadCount: number | undefined;
   behindCount: number;
-  aheadOfDefaultCount: number;
+  /** `undefined` where git could not count (`revListCounts`). */
+  aheadOfDefaultCount: number | undefined;
 }
 
 export interface ExecuteGitProgress {

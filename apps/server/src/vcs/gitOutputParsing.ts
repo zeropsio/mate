@@ -13,6 +13,20 @@ export function parseBranchAb(value: string): { ahead: number; behind: number } 
   };
 }
 
+/**
+ * The counts `git rev-list --count` printed, in its order; `undefined` where git did not count: it
+ * exited non-zero or printed something else. Never 0 for unknown: a branch read as 0 ahead is
+ * "everything is merged".
+ */
+export function revListCounts(result: {
+  readonly exitCode: number;
+  readonly stdout: string;
+}): ReadonlyArray<number> | undefined {
+  if (result.exitCode !== 0) return undefined;
+  const words = result.stdout.trim().split(/\s+/u);
+  return words.every((word) => /^\d+$/u.test(word)) ? words.map(Number) : undefined;
+}
+
 // -z preserves tabs/newlines in paths and gives renames two separate path fields.
 export function parseReviewNumstat(stdout: string): ReviewDiffFileStat[] {
   const fields = stdout.split("\0");

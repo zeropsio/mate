@@ -121,9 +121,11 @@ export const make = Effect.gen(function* () {
     if (details === null || !details.isRepo) return null;
     return {
       hasUpstream: details.hasUpstream,
-      aheadCount: details.aheadCount,
+      ...(details.aheadCount === undefined ? {} : { aheadCount: details.aheadCount }),
       behindCount: details.behindCount,
-      aheadOfDefaultCount: details.aheadOfDefaultCount,
+      ...(details.aheadOfDefaultCount === undefined
+        ? {}
+        : { aheadOfDefaultCount: details.aheadOfDefaultCount }),
       pr: null,
     } satisfies VcsStatusRemoteResult;
   });

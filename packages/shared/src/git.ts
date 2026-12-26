@@ -111,11 +111,10 @@ export function detectSourceControlProviderFromGitRemoteUrl(
   return detectSourceControlProviderFromRemoteUrl(remoteUrl);
 }
 
+/** No remote read: no upstream known, and no count of what is ahead, which is unknown, never 0. */
 const EMPTY_GIT_STATUS_REMOTE: VcsStatusRemoteResult = {
   hasUpstream: false,
-  aheadCount: 0,
   behindCount: 0,
-  aheadOfDefaultCount: 0,
   pr: null,
 };
 
@@ -132,7 +131,7 @@ export function mergeGitStatusParts(
 function toRemoteStatusPart(status: VcsStatusResult): VcsStatusRemoteResult {
   return {
     hasUpstream: status.hasUpstream,
-    aheadCount: status.aheadCount,
+    ...(status.aheadCount === undefined ? {} : { aheadCount: status.aheadCount }),
     behindCount: status.behindCount,
     ...(status.aheadOfDefaultCount === undefined
       ? {}

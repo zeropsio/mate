@@ -7,7 +7,7 @@ import {
   isNonRepositoryGitStderr,
   isUnbornHeadStderr,
 } from "./gitFailure.ts";
-import { parseUpstreamRefByFirstSeparator } from "./gitOutputParsing.ts";
+import { parseUpstreamRefByFirstSeparator, revListCounts } from "./gitOutputParsing.ts";
 import { NON_REPOSITORY_REMOTE_STATUS_DETAILS, isDefaultBranchName } from "./gitDriverLimits.ts";
 import type { GitProcess } from "./gitProcess.ts";
 import type { GitRemotes } from "./gitRemotes.ts";
@@ -87,7 +87,7 @@ export const makeGitStatus = (git: GitProcess & GitRemotes) => {
     if (currentUpstreamRef?.startsWith("/")) {
       upstreamRef = (yield* resolveCurrentUpstream(cwd, currentUpstreamRef))?.upstreamRef ?? null;
     }
-    let aheadCount = 0;
+    let aheadCount: number | undefined;
     let behindCount = 0;
 
     if (upstreamRef) {
@@ -97,16 +97,12 @@ export const makeGitStatus = (git: GitProcess & GitRemotes) => {
         ["rev-list", "--left-right", "--count", `HEAD...${upstreamRef}`],
         { allowNonZeroExit: true },
       );
-      if (divergence.exitCode === 0) {
-        const [aheadRaw, behindRaw] = divergence.stdout.trim().split(/\s+/);
-        const parsedAhead = Number.parseInt(aheadRaw ?? "0", 10);
-        const parsedBehind = Number.parseInt(behindRaw ?? "0", 10);
-        aheadCount = Number.isFinite(parsedAhead) ? Math.max(0, parsedAhead) : 0;
-        behindCount = Number.isFinite(parsedBehind) ? Math.max(0, parsedBehind) : 0;
-      }
+      const counts = revListCounts(divergence);
+      aheadCount = counts?.[0];
+      behindCount = counts?.[1] ?? 0;
     } else if (branch) {
       aheadCount = yield* computeAheadCountAgainstBase(cwd, branch).pipe(
-        Effect.orElseSucceed(() => 0),
+        Effect.orElseSucceed(() => undefined),
       );
     }
 
@@ -120,7 +116,9 @@ export const makeGitStatus = (git: GitProcess & GitRemotes) => {
       branch && !isDefaultBranch && includeAheadOfDefault
         ? upstreamRef === null
           ? aheadCount
-          : yield* computeAheadCountAgainstBase(cwd, branch).pipe(Effect.orElseSucceed(() => 0))
+          : yield* computeAheadCountAgainstBase(cwd, branch).pipe(
+              Effect.orElseSucceed(() => undefined),
+            )
         : 0;
 
     return {

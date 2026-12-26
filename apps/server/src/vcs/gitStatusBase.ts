@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import type { GitProcess } from "./gitProcess.ts";
 import type { GitRemotes } from "./gitRemotes.ts";
 import { DEFAULT_BASE_BRANCH_CANDIDATES } from "./gitDriverLimits.ts";
+import { revListCounts } from "./gitOutputParsing.ts";
 
 /** The base a branch without an upstream is counted against, and how far ahead of it the branch is. */
 export const makeGitStatusBase = (git: GitProcess & GitRemotes) => {
@@ -69,23 +70,16 @@ export const makeGitStatusBase = (git: GitProcess & GitRemotes) => {
     cwd: string,
     refName: string,
   ) {
+    // Unknown, never 0, where no base is found or git does not count (`revListCounts`).
     const baseRef = yield* resolveBaseBranchForNoUpstream(cwd, refName);
-    if (!baseRef) {
-      return 0;
-    }
-
+    if (!baseRef) return undefined;
     const result = yield* executeGit(
       "GitVcsDriver.computeAheadCountAgainstBase",
       cwd,
       ["rev-list", "--count", `${baseRef}..HEAD`],
       { allowNonZeroExit: true },
     );
-    if (result.exitCode !== 0) {
-      return 0;
-    }
-
-    const parsed = Number.parseInt(result.stdout.trim(), 10);
-    return Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
+    return revListCounts(result)?.[0];
   });
   return { resolveBaseBranchForNoUpstream, computeAheadCountAgainstBase };
 };

@@ -80,8 +80,10 @@ const VcsStatusLocalShape = {
 
 const VcsStatusRemoteShape = {
   hasUpstream: Schema.Boolean,
-  aheadCount: NonNegativeInt,
+  /** Commits not on the upstream, else on the base branch; absent where git could not count. */
+  aheadCount: Schema.optional(NonNegativeInt),
   behindCount: NonNegativeInt,
+  /** Commits not on the default branch; absent where git could not count. */
   aheadOfDefaultCount: Schema.optional(NonNegativeInt),
   /**
    * Servers send null since the pull-request lookup went. Both directions still carry the key
