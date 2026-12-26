@@ -142,6 +142,8 @@ function readBranch(value: unknown): string | undefined {
 }
 
 interface ChangeHandovers {
+  /** The last of them: the Draft is open. */
+  latest: ZeropsCall;
   /** The last of them HQ took, if any. */
   taken: ZeropsCall | undefined;
   /** The Draft the handovers name. */
@@ -177,11 +179,13 @@ export function draftHandoversByTurn(calls: ReadonlyArray<ZeropsCall>): DraftHan
     turns.set(call.turnId, changes);
     const key = JSON.stringify([change.appId, change.number]);
     const handed = changes.get(key) ?? {
+      latest: call,
       taken: undefined,
       change,
       services: new Set<string>(),
       branches: new Set<string>(),
     };
+    handed.latest = call;
     if (takenDraftOfCall({ ...call, completed: true }) !== null) handed.taken = call;
     changes.set(key, handed);
     // A describe reply names the change but omits the branch it was asked to describe.
@@ -219,13 +223,13 @@ function changesOfService(
 }
 
 /**
- * The Draft a refusal is about, by its service or branch, with its turn's last handover HQ took.
+ * The Draft a refusal is about, by its service or branch, with its turn's last handover and the last HQ took.
  * Without a selector, only a turn with one change names it.
  */
 export function handoverForRefusal(
   call: ZeropsCall,
   handovers: DraftHandovers,
-): Pick<ChangeHandovers, "taken" | "change"> | undefined {
+): Pick<ChangeHandovers, "latest" | "taken" | "change"> | undefined {
   const changes = call.turnId === null ? undefined : handovers.turns.get(call.turnId);
   if (changes === undefined) return undefined;
   const service = readString(call.input.service)?.trim();

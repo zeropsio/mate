@@ -287,9 +287,13 @@ it("ZV246: A later handover settles a draft refusal in the same turn when its se
   ];
   expect(notices(project([first, second]))).toEqual(outstanding);
   expect(notices(project([first, second, { ...opened, resultText: "{}" }]))).toEqual(outstanding);
-  // Opened, but HQ took no handover: the Draft is still being worked on.
+  // Opened, but HQ took no handover: that settles an open which failed, never a handover.
   const leftWorking = completed("open-change", { branch, description: { described: true } });
-  expect(notices(project([first, second, leftWorking]))).toEqual(outstanding);
+  expect(notices(project([first, second, leftWorking]))).toEqual([]);
+  expect(notices(project([unnamed, leftWorking]))).toEqual([["op:unnamed", reason]]);
+  const openedOnly = { ...first, resultText: JSON.stringify({ ...address, error: reason }) };
+  expect(notices(project([openedOnly, leftWorking]))).toEqual([["op:a", reason]]);
+  expect(notices(project([openedOnly, leftWorking, described]))).toEqual([]);
   expect(notices(project([unnamed, retried]))).toEqual([]);
   expect(notices(project([unnamed, otherRepository, retried]))).toEqual([["op:unnamed", reason]]);
   expect(notices(project([retried, { ...unnamed, startedAt: later.startedAt }]))).toEqual([

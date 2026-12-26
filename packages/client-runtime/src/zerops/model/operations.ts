@@ -170,16 +170,22 @@ function determineKind(call: ZeropsCall): ZeropsOperationKind {
 }
 
 /**
- * A failed hand-over of a Draft that a later hand-over of the same Draft in its turn took: the act
+ * A failed hand-over of a Draft that a later hand-over of the same Draft in its turn settled: the act
  * reads as its outcome once, that hand-over, so the failed attempt is no row and no notice.
  */
 function handoverTakenLater(
   { kind, call }: StandaloneCall,
   handovers: ReturnType<typeof draftHandoversByTurn>,
 ): boolean {
-  if (kind !== "error" || refusedChangeOfCall(call) === undefined) return false;
-  const taken = handoverForRefusal(call, handovers)?.taken;
-  return taken !== undefined && compareAnchors(anchorOf(call), anchorOf(taken)) < 0;
+  const refused = kind === "error" ? refusedChangeOfCall(call) : undefined;
+  if (refused === undefined) return false;
+  const handed = handoverForRefusal(call, handovers);
+  // An open that failed before there was a Draft names none: the Draft open since is its outcome.
+  const settledBy =
+    call.input.action === "open-change" && refused?.work === undefined
+      ? handed?.latest
+      : handed?.taken;
+  return settledBy !== undefined && compareAnchors(anchorOf(call), anchorOf(settledBy)) < 0;
 }
 
 /** A failed handover nothing later in its turn took needs its notice. */
