@@ -252,13 +252,16 @@ const serverChangesSince = (
   )
     .split("\0")
     .filter((path) => path !== "");
-  const gone = new Set(
-    git(repo, "diff", "--name-only", "--no-renames", "--diff-filter=D", "-z", from, to).split("\0"),
+  // A manifest that only one side has is a change; there is no pair to compare.
+  const unpaired = new Set(
+    git(repo, "diff", "--name-only", "--no-renames", "--diff-filter=AD", "-z", from, to).split(
+      "\0",
+    ),
   );
   return changed.filter(
     (path) =>
       !path.endsWith("/package.json") ||
-      gone.has(path) ||
+      unpaired.has(path) ||
       !sameManifest(git(repo, "show", `${from}:${path}`), git(repo, "show", `${to}:${path}`)),
   );
 };
@@ -454,15 +457,24 @@ async function main(args: ReadonlySet<string>): Promise<void> {
       const inputs = JSON.parse(
         releaseAsset(repo, lastTag, SERVER_INPUTS),
       ) as ReadonlyArray<string>;
-      const changed = [lastTag, ...unpublished]
-        .map((tag) => ({
-          tag,
-          paths: serverChangesSince(repo, inputs, sourceOf(repo, tag), source),
-        }))
-        .find(({ paths }) => paths.length > 0);
-      if (changed === undefined) {
-        const cut =
-          unpublished.length > 0 ? `; same inputs, not published: ${unpublished.join(", ")}` : "";
+      // A cut that the commit does not contain is newer than it, and delivers it.
+      const within = (commit: string) => (tag: string) => isAncestor(sourceOf(repo, tag), commit);
+      const changesTo = (commit: string) => {
+        for (const tag of [lastTag, ...unpublished.filter(within(commit))]) {
+          const from = sourceOf(repo, tag);
+          const paths = serverChangesSince(repo, inputs, from, commit);
+          if (paths.length > 0) return { tag, paths };
+        }
+        return undefined;
+      };
+      const changed = changesTo(source);
+      // Main's newest commit may have restored what is published, and its own release then cuts
+      // nothing: a later cut of this source would bring the withdrawn change to every Mate.
+      const restored =
+        changed !== undefined && source !== mainHead && changesTo(mainHead) === undefined;
+      if (changed === undefined || restored) {
+        const same = unpublished.filter(within(restored ? mainHead : source));
+        const cut = same.length > 0 ? `; same inputs, not published: ${same.join(", ")}` : "";
         console.log(
           `nothing to release: no server artifact input changed since ${lastTag} (source ${lastSource})${cut}`,
         );

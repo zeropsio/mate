@@ -161,6 +161,7 @@ How mate reaches users. Each step names the file that owns its detail.
   A newer tag counts while its release builds and after it failed, because a rerun can still publish it.
   If no input differs from any of them, it cuts no release: it prints `nothing to release: no server
   artifact input changed since <published tag>` and exits 0. Version-only edits never count.
+  The same holds for a source whose change `main`'s newest commit has already taken back.
   `--from-sha <sha> --would-release` prints `release` if the source needs a tag or already has
   one, and `no-release` if no server artifact input changed. It cuts, tags and pushes nothing.
   A `v*` tag on origin at the source or its version bump prevents tagging that source again.
