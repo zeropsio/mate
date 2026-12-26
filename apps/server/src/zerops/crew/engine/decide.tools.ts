@@ -81,7 +81,7 @@ export const tool = (b: Builder, handle: string, call: CrewToolCall): void => {
       if (task === undefined)
         return replyError(b, `There is no piece ${call.input.task} in the crew's plan.`);
       if (member.kind !== "lead") return readerVerdict(b, member, task, call.input);
-      if (task.state !== "review") return notInReview(b, task);
+      if (task.state !== "review") return notInReview(b, member, task);
       reviewTask(b, task, call.input.verdict, call.input.note, member.handle);
       if (call.input.verdict === "reject") {
         return replyText(b, `Piece ${task.number} goes back to @${task.owner} with your note.`);
@@ -223,12 +223,50 @@ const takeLanded = (b: Builder, member: MemberRecord): void => {
     return replyError(b, `${piece} is stopped: nothing comes into your copy until it goes on.`);
   }
   const asked = step(b, open, { type: "take-landed" }, { takeLanded: open.counters.attempt });
-  if (asked === undefined) return replyError(b, `${piece} is ${open.state}.`);
+  if (asked === undefined) return replyError(b, reportedAlready(open));
   replyText(b, TAKES_LANDED);
 };
 
-const notInReview = (b: Builder, task: TaskRecord): void =>
-  replyError(b, `Piece ${task.number} is not in review (${task.state}).`);
+/** Where a piece that is not in review stands, as whose move it is. */
+const whoseMove = (task: TaskRecord): string => {
+  switch (task.state) {
+    case "proposed":
+      return "waits for the person to start it";
+    case "queued":
+      return "is not started yet";
+    case "working":
+    case "rework":
+      return `is with @${task.owner}, who works on it`;
+    case "blocked":
+      return `waits for the answer to @${task.owner}'s question`;
+    case "merging":
+    case "checking":
+      return "is in its merge and check";
+    case "review":
+      return "is in review";
+    case "ready":
+    case "landing":
+    case "waiting-on-you":
+      return "is reviewed and on its way into the code";
+    case "parked":
+      return "is stopped";
+    case "landed":
+    case "answered":
+    case "reviewed":
+    case "discarded":
+      return "is finished";
+  }
+};
+
+/** The lead is woken for a review; a reader has only its own piece to finish. */
+const notInReview = (b: Builder, member: MemberRecord, task: TaskRecord): void =>
+  replyError(
+    b,
+    `Piece ${task.number} ${whoseMove(task)}, so it takes no verdict now. ` +
+      (member.kind === "lead"
+        ? "When one is due, a message asks you for it."
+        : "Say what you found with crew_report."),
+  );
 
 /**
  * A reader's `crew_review` decides nothing: its verdict is kept on its own task, which the lead
@@ -248,7 +286,7 @@ const readerVerdict = (
   if (given.id !== task.id) {
     return replyError(b, `You review only piece ${given.number}, the piece you were given.`);
   }
-  if (task.state !== "review") return notInReview(b, task);
+  if (task.state !== "review") return notInReview(b, member, task);
   b.emit({
     _tag: "TaskUpdated",
     taskId: own.id,
@@ -264,10 +302,22 @@ const readerVerdict = (
 };
 
 /** The refusal of a report the piece's state takes none of: reported already, its crewmate stops there. */
-const reportedAlready = (task: TaskRecord): string =>
-  task.state === "merging" || task.state === "checking"
-    ? `Piece ${task.number} is reported already and in its ${task.state === "merging" ? "merge" : "check"}. Stop here; what it finds arrives as a message.`
-    : `Piece ${task.number} is ${task.state}.`;
+const reportedAlready = (task: TaskRecord): string => {
+  const piece = `Piece ${task.number}`;
+  switch (task.state) {
+    case "merging":
+    case "checking":
+      return `${piece} is reported already and in its ${task.state === "merging" ? "merge" : "check"}. Stop here; what it finds arrives as a message.`;
+    case "rework":
+      return `${piece} came back to you: what to change arrives as a message once this turn ends. Stop here.`;
+    case "landing":
+      return `${piece} is landing: nothing is left for you to do on it. Stop here.`;
+    case "parked":
+      return `${piece} is stopped until someone starts it again, which arrives as a message. Stop here.`;
+    default:
+      return `${piece} is not started: its start arrives as a message. Stop here.`;
+  }
+};
 
 /** `crew_report`: done starts the merge-in at the turn's end; blocked asks the lead or the person. */
 const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void => {

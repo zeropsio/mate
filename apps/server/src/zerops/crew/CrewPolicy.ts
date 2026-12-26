@@ -179,6 +179,7 @@ const CREW_UNLISTED_TOOLS: ReadonlyArray<string> = [
     "EnterWorktree",
     "ExitWorktree",
     "ListAgents",
+    "Monitor",
     "PushNotification",
     "RemoteTrigger",
     "ReportFindings",
@@ -224,7 +225,7 @@ const CREW_UNLISTED_TOOLS: ReadonlyArray<string> = [
 ];
 
 /** Claude Code's tools that write files or run commands: the gate refuses them to all but writers. */
-const WRITERS_TOOLS: ReadonlyArray<string> = ["Bash", "Edit", "Monitor", "NotebookEdit", "Write"];
+const WRITERS_TOOLS: ReadonlyArray<string> = ["Bash", "Edit", "NotebookEdit", "Write"];
 
 /**
  * What a live crewmate's model is not sent. Claude Code offers Grep and Glob only to a session
@@ -548,7 +549,7 @@ const gitRefusal = (payload: string, lane: CrewLane): string | undefined => {
     if (subcommand.startsWith("-"))
       return `git ${subcommand} changes how git runs, which is the engine's.`;
     if (!gitReads(subcommand, tokens.slice(index + 1))) {
-      return `This git ${subcommand} writes, and git is the engine's: it commits your files at the end of every turn, so move and delete them with mv and rm. Read with status, log, diff, show, branch -a or remote -v.`;
+      return `This git ${subcommand} writes, and git is the engine's: it commits your files at the end of every turn, so move and delete them with mv and rm, and put one back as it was with git show HEAD:./<file> > <file>. Read with status, log, diff, show, branch -a or remote -v.`;
     }
   }
   return undefined;

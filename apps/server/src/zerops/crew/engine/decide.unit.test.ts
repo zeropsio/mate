@@ -7222,3 +7222,24 @@ it("CD-PLANNEDRUN: A run started with no words of its own carries out what the l
     [w.task(1).runId, w.task(2).runId],
   ]).toEqual([["queued", "queued", 0], 0, ["in-copy", "unfinished"], [run.id, run.id]]);
 });
+
+// witness: apps/server/src/zerops/crew/engine/decide.tools.ts | is with @${task.owner}, who works on it → is ${task.state}
+it("CD-WHOSEMOVE: A verdict on a piece that is not in review is answered with who has the piece and what comes next, and a builder whose piece came back mid-turn hears that its changes arrive as a message; breaks: both read one inner word, such as rework, and call the same tool again", () => {
+  const w = underReview();
+  w.press({ _tag: "message", handle: "backend", text: "Why this name?", attachments: [] });
+  w.run("backend");
+  w.tool("lead", { tool: "review", input: { task: 1, verdict: "reject", note: "Fix it." } });
+  w.tool("backend", { tool: "report", input: { status: "done", summary: "Done." } });
+  const builder = w.reply();
+  w.tool("lead", { tool: "review", input: { task: 1, verdict: "reject", note: "Fix it." } });
+  const lead = w.reply();
+  w.tool("reviewer", { tool: "review", input: { task: 1, verdict: "accept", note: "Fine." } });
+  const reviewer = w.reply();
+  expect([
+    lead?.isError,
+    lead?.text.includes("is with @backend, who works on it"),
+    lead?.text.includes("a message asks you for it"),
+    reviewer?.text.includes("crew_report"),
+    builder?.text.includes("arrives as a message once this turn ends"),
+  ]).toEqual([true, true, true, true, true]);
+});

@@ -788,3 +788,25 @@ it("CM-MATECAN: What is closed to a crewmate (a hidden folder, a path outside th
     decision(writer, "Write", { file_path: "/var/www/appdev/.crew/from-mate/shot.png" }).kind,
   ]).toEqual(["allow", "allow", "allow", "allow", "allow", "deny"]);
 });
+
+// witness: apps/server/src/zerops/crew/CrewPolicy.ts | with git show HEAD:./<file> > <file>. → with git checkout.
+it("CM-PUTBACK: A builder refused a checkout, a restore or a stash is told the command that puts a file back, and that command runs in its copy; breaks: a builder that wants a file as it was tries one refused git command after another", () => {
+  const told = ["git checkout -- src/a.ts", "git restore src/a.ts", "git stash"].map((command) => {
+    const answer = decision(writer, "Bash", { command });
+    return answer.kind === "deny" && answer.reason.includes("git show HEAD:./<file> > <file>");
+  });
+  expect([
+    told,
+    decision(writer, "Bash", { command: "git show HEAD:./src/a.ts > src/a.ts" }).kind,
+  ]).toEqual([[true, true, true], "allow"]);
+});
+
+// witness: apps/server/src/zerops/crew/CrewPolicy.ts | "Monitor", → "Watch",
+it("CM-NOMONITOR: No crewmate is sent Monitor, which the gate refuses a builder too; breaks: a builder starts a watch, is refused and starts it again", () => {
+  expect([
+    decision(writer, "Monitor", { command: "tail -f app.log" }).kind,
+    ...(["writer", "reader", "lead"] as const).map((kind) =>
+      crewUnlistedTools(kind).includes("Monitor"),
+    ),
+  ]).toEqual(["deny", true, true, true]);
+});
