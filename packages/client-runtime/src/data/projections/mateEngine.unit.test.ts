@@ -14,6 +14,7 @@ import { readsOfState } from "../store.ts";
 import {
   callItem,
   engineHeader,
+  engineRequest,
   engineRow,
   engineRun,
   noteItem,
@@ -117,6 +118,38 @@ function held(
 
 const thread = (state: AccountState, at: EngineConversationKey = key) =>
   Option.getOrNull(engineThread.derive(readsOfState(state), at).data);
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | const LEFT_EMPTY = "Left empty in "; → const LEFT_EMPTY = "Empty in ";
+it("PJ-VAULT-LEFT-EMPTY: An asked value the person left empty reads so on its card, and one merely put off does not; breaks: the card says Not now over a value that was settled", () => {
+  const answerOf = (summary: string) =>
+    thread(
+      held({
+        runs: [engineRun("thread-ada", 1)],
+        requests: [
+          engineRequest(
+            run1,
+            1,
+            {
+              kind: "vault",
+              key: "OPTIONAL_X",
+              scope: { kind: "shared" },
+              sensitive: true,
+              reason: "The mailer reads it.",
+            },
+            {
+              state: "declined",
+              answer: { by: { kind: "person", subject: "user-ada" }, at: 9, summary },
+            } as Partial<Request>,
+          ),
+        ],
+      }),
+    )?.activities.find(({ id }) => id === `${run1}/q/1#vault`)?.payload;
+  expect(answerOf("Left empty in Shared/OPTIONAL_X")).toMatchObject({
+    state: "declined",
+    answer: { empty: true },
+  });
+  expect(answerOf("Declined")).not.toMatchObject({ answer: { empty: true } });
+});
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | ...(delivery.state === "queued" && item.runId !== null && queued(item.runId) → ...(delivery.state === "queued" && item.runId !== null && !queued(item.runId)
 it("PJ71: A message no agent has taken yet can be withdrawn; one the agent took cannot", () => {

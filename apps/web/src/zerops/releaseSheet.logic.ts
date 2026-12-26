@@ -492,7 +492,8 @@ export function releaseNoteSaid(input: {
 export type ReleaseValueWrite =
   | { readonly kind: "none" }
   | { readonly kind: "saving" }
-  | { readonly kind: "saved" }
+  /** `empty`: the person said it stays empty. */
+  | { readonly kind: "saved"; readonly empty?: true }
   | { readonly kind: "failed"; readonly words: string };
 
 /** A value the release reads that production's vault lacks, as its step stands. */
@@ -598,6 +599,8 @@ export function releasePressState(input: {
 export const RELEASE_VALUE_WORDS = {
   field: "Paste a value",
   generate: "Generate",
+  /** In Save's place while nothing is typed: the app works without it, and it is asked no more. */
+  leaveEmpty: "Leave empty",
   hidden: `Hidden · ${HIDDEN_READERS}`,
   plain: "Not hidden · your Mate reads it too",
   /** Under the field while it is not hidden: who reads what the press saves. */
@@ -630,7 +633,12 @@ export function valueRowWords(
       ? name
       : `${name}, ${listWords(others)} ${oneOrMany(others.length, "reads", "read")} it too`;
   if (step.write.kind === "saved")
-    return { vault, tip: `In ${place}.`, said: "Added", save: "Save" };
+    return {
+      vault,
+      tip: `In ${place}.`,
+      said: step.write.empty === true ? "Left empty" : "Added",
+      save: "Save",
+    };
   const reads = `${listWords(step.readers)} ${oneOrMany(step.readers.length, "reads", "read")} it`;
   const tip = `${reads}. Saved in ${place}.`;
   return step.write.kind === "failed"
@@ -640,7 +648,7 @@ export function valueRowWords(
 
 /** The keys the release's press added to production's vault first: its first step says them. */
 export const valuesAdded = (steps: ReadonlyArray<ReleaseValueStep>): ReadonlyArray<string> =>
-  steps.flatMap((step) => (step.write.kind === "saved" ? [step.key] : []));
+  steps.flatMap(({ key, write }) => (write.kind === "saved" && write.empty !== true ? [key] : []));
 
 /** The services a release deploys to: HQ's plan, else the services it moves. */
 export function releasePlanned(

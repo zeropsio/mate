@@ -27,7 +27,8 @@ import type {
 import { Rejected, type StepBuilder } from "./decide.step.ts";
 
 /** How a value asked of the person ended: put in the vault, or not given. */
-export type VaultOutcome = "saved" | "declined";
+/** `leftEmpty`: declined for good; the person had the value written empty, and the code works without it. */
+export type VaultOutcome = "saved" | "declined" | "leftEmpty";
 /**
  * Where the person keeps an origin's code: `connected`, on GitHub — HQ mounts it through the
  * organization's GitHub app; `declined`, in Mate — GitHub is not connected, only followed.
@@ -58,6 +59,9 @@ type BoardOutcome =
 type BoardPlanOutcome =
   | { readonly kind: "put"; readonly taskIds: ReadonlyArray<string> }
   | { readonly kind: "declined" };
+
+/** The record of a value left empty begins so, which its card reads (`mateEngine.ts`). */
+const LEFT_EMPTY = "Left empty in ";
 
 /** An answer that says only how it ended (`{ outcome }`), as one of `outcomes`; anything more is none. */
 const cardOutcome = <Outcome extends string>(
@@ -295,7 +299,10 @@ const HOSTNAME_MAX = 64;
 const RESTART_REASON_MAX = 280;
 
 /** How a stage or production secret ended: saved (with what restarted and what did not). */
-type SecretOutcome = ({ readonly kind: "saved" } & SavedRestarts) | { readonly kind: "declined" };
+type SecretOutcome =
+  | ({ readonly kind: "saved" } & SavedRestarts)
+  | { readonly kind: "declined" }
+  | { readonly kind: "leftEmpty" };
 
 /** What the person's card restarted after a save, and the service it did not, with why. */
 interface SavedRestarts {
@@ -314,6 +321,19 @@ type NotRestartedService = { readonly hostname: string; readonly reason: string 
 const restartWords = ({ restarted, notRestarted, stopped }: SavedRestarts): string =>
   `${restarted === undefined || restarted.length === 0 ? "" : `; the save restarted ${restarted.join(", ")}, which run it — do not restart ${restarted.length === 1 ? "it" : "them"} again`}${stopped === undefined || stopped.length === 0 ? "" : `; ${stopped.join(", ")} ${stopped.length === 1 ? "is" : "are"} stopped and read it when started`}${notRestarted === undefined ? "" : `; ${notRestarted.hostname} didn't restart: ${notRestarted.reason}`}`;
 
+/** After "Secret request for KEY: ": the person decided the code runs without a value there. */
+const leftEmptyWords = (place: string): string =>
+  `left empty in ${place} on purpose. The variable stands there with no value, which what runs reads from its next restart or deploy: make the code work without one, and do not ask for it again`;
+
+/** Whether an answer declines for good, the value written empty (`{ outcome: "declined", empty: true }`). */
+const leavesEmpty = (answer: unknown): boolean =>
+  typeof answer === "object" &&
+  answer !== null &&
+  "outcome" in answer &&
+  answer.outcome === "declined" &&
+  "empty" in answer &&
+  answer.empty === true;
+
 /**
  * The agent's line on a secret it asked for in stage or production: where it went, what restarted
  * and what did not, or that it was not given. Never a value.
@@ -324,7 +344,9 @@ const secretAnswerWords = (
 ): string =>
   outcome.kind === "declined"
     ? `Secret request for ${ask.key} in ${ask.environment.name}: declined.`
-    : `Secret request for ${ask.key}: saved to ${secretPlace(ask)}${restartWords(outcome)}.`;
+    : outcome.kind === "leftEmpty"
+      ? `Secret request for ${ask.key}: ${leftEmptyWords(secretPlace(ask))}.`
+      : `Secret request for ${ask.key}: saved to ${secretPlace(ask)}${restartWords(outcome)}.`;
 
 /** The longest list of restarted services the agent's line carries. */
 const RESTARTED_MAX = 32;
@@ -358,7 +380,7 @@ const secretOutcome = (
 ): SecretOutcome | null => {
   if (typeof answer !== "object" || answer === null || Array.isArray(answer)) return null;
   const { outcome, projectId, restarted, notRestarted } = answer as Record<string, unknown>;
-  if (outcome === "declined") return { kind: "declined" };
+  if (outcome === "declined") return { kind: leavesEmpty(answer) ? "leftEmpty" : "declined" };
   if (outcome !== "saved" || projectId !== ask.environment.projectId) return null;
   const restarts = savedRestarts(restarted, notRestarted);
   return restarts === null ? null : { kind: "saved", ...restarts };
@@ -384,6 +406,7 @@ const vaultOutcome = (
 ): ({ readonly outcome: VaultOutcome } & SavedRestarts) | null => {
   const plain = cardOutcome<VaultOutcome>(answer, ["saved", "declined"]);
   if (plain !== null) return { outcome: plain };
+  if (leavesEmpty(answer)) return { outcome: "leftEmpty" };
   if (typeof answer !== "object" || answer === null || Array.isArray(answer)) return null;
   const { outcome, restarted, notRestarted, ...rest } = answer as Record<string, unknown>;
   if (outcome !== "saved" || Object.keys(rest).length > 0) return null;
@@ -400,7 +423,7 @@ export const vaultAnswerWords = (
   outcome: VaultOutcome,
   restarts: SavedRestarts = {},
 ): string =>
-  `Secret request for ${ask.key}: ${outcome === "saved" ? `saved to ${vaultPlace(ask)}${restartWords(restarts)}` : "declined"}.`;
+  `Secret request for ${ask.key}: ${outcome === "saved" ? `saved to ${vaultPlace(ask)}${restartWords(restarts)}` : outcome === "leftEmpty" ? leftEmptyWords(vaultPlace(ask)) : "declined"}.`;
 
 /**
  * The agent's line on an asked value zcp reads as there: where, and when what runs reads it. Who set
@@ -684,14 +707,16 @@ export const answerVault = (
   const { notRestarted } = restarts;
   // zcp keeps what a Draft still waits on: it hears a decline from here, and the agent wakes only
   // once zcp's answer is in (`valueDeclinedSettled`).
-  const declined = outcome === "declined";
+  const declined = outcome !== "saved";
   const held = answerOnCard(b, request, {
     ...(declined ? { held: true as const } : {}),
     declined,
     summary:
       outcome === "saved"
         ? `Saved to ${vaultPlace(request.vault)}${notRestarted === undefined ? "" : `; ${notRestarted.hostname} didn't restart`}`
-        : "Declined",
+        : outcome === "leftEmpty"
+          ? `${LEFT_EMPTY}${vaultPlace(request.vault)}`
+          : "Declined",
     tell: { wake: VAULT_ANSWER_WAKE, text: vaultAnswerWords(request.vault, outcome, restarts) },
   });
   if (!declined) return;
@@ -741,11 +766,13 @@ export const answerSecret = (
     );
   }
   answerOnCard(b, request, {
-    declined: outcome.kind === "declined",
+    declined: outcome.kind !== "saved",
     summary:
       outcome.kind === "declined"
         ? "Declined"
-        : `Saved to ${secretPlace(request.secret)}${outcome.notRestarted === undefined ? "" : `; ${outcome.notRestarted.hostname} didn't restart`}`,
+        : outcome.kind === "leftEmpty"
+          ? `${LEFT_EMPTY}${secretPlace(request.secret)}`
+          : `Saved to ${secretPlace(request.secret)}${outcome.notRestarted === undefined ? "" : `; ${outcome.notRestarted.hostname} didn't restart`}`,
     tell: { wake: VAULT_ANSWER_WAKE, text: secretAnswerWords(request.secret, outcome) },
   });
 };

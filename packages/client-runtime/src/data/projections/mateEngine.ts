@@ -962,12 +962,14 @@ export interface VaultAskActivityPayload {
   readonly state: "open" | "saved" | "declined" | "closed";
   /**
    * Who answered and when; `there`, closed because zcp read the value as there, by no answer;
+   * `empty`, declined and written empty for good;
    * `notRestarted`, a saved secret's service that did not restart.
    */
   readonly answer: {
     readonly by: Principal;
     readonly at: number;
     readonly there?: true;
+    readonly empty?: true;
     readonly notRestarted?: string;
   } | null;
 }
@@ -982,6 +984,8 @@ const VAULT_ASK_STATES: Readonly<Record<string, VaultAskActivityPayload["state"]
 const NOT_RESTARTED = /; (.+) didn't restart$/u;
 /** The engine's record of an ask closed because its value was there (`valueHeldTold`). */
 const FOUND_THERE = "Already in ";
+/** The engine's record of an ask whose value the person left empty (`LEFT_EMPTY`). */
+const LEFT_EMPTY = "Left empty in ";
 
 function vaultAskActivity(
   request: Request,
@@ -1012,6 +1016,9 @@ function vaultAskActivity(
             at: request.answer.at,
             ...(request.answer.summary?.startsWith(FOUND_THERE) === true
               ? { there: true as const }
+              : {}),
+            ...(request.answer.summary?.startsWith(LEFT_EMPTY) === true
+              ? { empty: true as const }
               : {}),
             ...(notRestarted === undefined ? {} : { notRestarted }),
           },

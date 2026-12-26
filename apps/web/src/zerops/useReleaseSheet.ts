@@ -18,6 +18,7 @@ import {
   type OperationProgress,
   type StageStandings,
   UNREVIEWED_CANDIDATE,
+  type VaultScopeRef,
 } from "@t3tools/client-runtime/data";
 import {
   carriedMoved,
@@ -109,6 +110,7 @@ import { useAppWork } from "~/zerops/useAppWork";
 import { useDeployKeyRenewal } from "~/zerops/useEnvironmentOperation";
 import { useNowMs, useSecondsNowMs } from "~/zerops/useNowMs";
 import { useProjectVault } from "~/zerops/useProjectVault";
+import { NO_VAULT_RESTARTS, restartReadersAtHq, untoldWords } from "~/zerops/vaultRestartsAtHq";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { useProjectName, useProjectOffers, useProjectRelease } from "~/zerops/projectDoor";
 import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
@@ -184,7 +186,7 @@ type ReviewReleaseRow = ReleaseSheetChangeRow & {
 type ReleaseValueWrite =
   | { readonly kind: "none" }
   | { readonly kind: "saving" }
-  | { readonly kind: "saved" }
+  | { readonly kind: "saved"; readonly empty?: true }
   | { readonly kind: "failed"; readonly words: string };
 
 type ReleaseValueStep = {
@@ -884,23 +886,46 @@ export function useReleaseSheetData({
     const held = (write: ReleaseValueWrite) =>
       setValueWrites((before) => new Map(before).set(id, { gap, write }));
     held({ kind: "saving" });
-    try {
-      const orgOf = orgId;
-      const { requestId, progress } = await operations.submit({
+    const project = { orgId, projectId: productionProjectId };
+    const scope: VaultScopeRef =
+      gap.scope === "shared" ? { kind: "shared" } : { kind: "service", serviceId: gap.scope };
+    const run = async (intent: Parameters<typeof operations.submit>[0] & { orgId: string }) => {
+      const { requestId, progress } = await operations.submit(intent);
+      return (
+        vaultOutcome(progress) ??
+        vaultOutcome(await operations.untilEnd(requestId, intent.orgId)) ?? { ok: true as const }
+      );
+    };
+    const write = async () => {
+      const ended = await run({
         kind: "vault-write",
-        orgId: orgOf,
-        projectId: productionProjectId,
-        scope:
-          gap.scope === "shared" ? { kind: "shared" } : { kind: "service", serviceId: gap.scope },
+        ...project,
+        scope,
         write: valueWriteOf(vault, gap, value, hidden),
       });
-      const ended = vaultOutcome(progress) ??
-        vaultOutcome(await operations.untilEnd(requestId, orgOf)) ?? { ok: true };
-      held(
-        ended.ok
-          ? { kind: "saved" }
-          : { kind: "failed", words: ended.message ?? "Zerops did not take it" },
+      if (!ended.ok) held({ kind: "failed", words: ended.message ?? "Zerops did not take it" });
+      return ended;
+    };
+    try {
+      if (value !== "") {
+        if ((await write()).ok) held({ kind: "saved" });
+        return;
+      }
+      // HQ hears that it stays empty, so neither this release nor a later one asks for it.
+      const told = await restartReadersAtHq(
+        run,
+        operations,
+        project,
+        NO_VAULT_RESTARTS,
+        { scope, keys: [gap.key], leftEmpty: true },
+        async () => {
+          const ended = await write();
+          return ended.ok ? "written" : ended.unsure === true ? "unsure" : "refused";
+        },
+        () => undefined,
       );
+      if (told?.untold != null) held({ kind: "failed", words: untoldWords(told.untold) });
+      else if (told !== null) held({ kind: "saved", empty: true });
     } catch (cause) {
       held({
         kind: "failed",

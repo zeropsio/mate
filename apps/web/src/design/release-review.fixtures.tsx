@@ -1352,6 +1352,16 @@ const RELEASE_SHEETS = [
     },
   },
   {
+    id: "release-value-left-empty",
+    props: {
+      over: {
+        ...APP_ALONE,
+        servicePlan: DEPLOY_PLAN,
+        values: lackingValue({ kind: "saved", empty: true }),
+      },
+    },
+  },
+  {
     id: "release-values-two",
     props: {
       over: {

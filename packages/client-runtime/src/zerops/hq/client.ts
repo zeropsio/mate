@@ -606,6 +606,8 @@ export interface HqVaultRestartsStart {
   readonly keys: ReadonlyArray<string>;
   /** The values stood in the vault before this start: HQ waits for no write. */
   readonly written?: true;
+  /** The person leaves each of `keys` empty: HQ asks for none of them again while it stands so. */
+  readonly leftEmpty?: true;
   /** The Mate told `vault-restarted` at the end, and the ask it answers. */
   readonly tell?: { readonly mateProjectId: string; readonly ask: string };
 }

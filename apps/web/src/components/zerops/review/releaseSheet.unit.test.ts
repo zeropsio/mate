@@ -388,7 +388,7 @@ it("RV-REVIEW-AGAIN: A release press HQ refused because what goes out moved sinc
   });
 });
 
-// witness: apps/web/src/zerops/releaseSheet.logic.ts |   steps.flatMap((step) => (step.write.kind === "saved" ? [step.key] : [])); →   steps.flatMap((step) => (step.write.kind !== "saved" ? [step.key] : []));
+// witness: apps/web/src/zerops/releaseSheet.logic.ts | write.kind === "saved" && write.empty !== true ? [key] : [] → write.kind !== "saved" ? [key] : []
 it("RV-VALUES-ADDED: A release under way says under its first step the values that were added to production's vault for it, by key, and never one whose write failed; breaks: what a person added before the press vanishes once the release runs, or a value production still lacks is said as added", () => {
   const value = (key: string, write: { kind: "saved" } | { kind: "failed"; words: string }) => ({
     id: key,

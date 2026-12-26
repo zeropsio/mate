@@ -39,6 +39,7 @@ import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
 import {
+  NO_VAULT_RESTARTS,
   restartAskAtHq,
   untoldWords,
   type VaultNotSaved,
@@ -63,7 +64,6 @@ import { failureWords } from "@t3tools/shared/failureWords";
 
 const UNREAD = Atom.make(NOT_READ_VAULT);
 const UNDECIDED = Atom.make<boolean | undefined>(undefined);
-const NOTHING_RESTARTS = { restart: [], notRunning: [], deploying: [] };
 
 /**
  * The answer's word on readers a reload left unrestarted, within the contract: the first by its
@@ -241,13 +241,17 @@ export function VaultAskHome({
    * stage or production names the project it went to, which the engine checks against the ask.
    */
   const answer = useCallback(
-    async (outcome: "saved" | "declined", notRestarted?: NotRestarted): Promise<string | null> => {
+    async (
+      outcome: "saved" | "declined" | "leftEmpty",
+      notRestarted?: NotRestarted,
+    ): Promise<string | null> => {
       const result = await answerVaultAsk({
         environmentId,
         input: {
           threadId: threadRef.threadId,
           requestId,
-          outcome,
+          outcome: outcome === "leftEmpty" ? "declined" : outcome,
+          ...(outcome === "leftEmpty" ? { empty: true as const } : {}),
           ...(elsewhere === undefined || outcome !== "saved"
             ? {}
             : { projectId: elsewhere.projectId }),
@@ -273,7 +277,10 @@ export function VaultAskHome({
       pressed: VaultAskPress["pressed"],
       run: () => Promise<string | null>,
     ): Promise<boolean> => {
-      setPending({ pressed, step: pressed === "save" ? "write" : "tell" });
+      setPending({
+        pressed,
+        step: pressed === "save" || pressed === "leaveEmpty" ? "write" : "tell",
+      });
       setRefusal(null);
       const refused = await run();
       if (refused === null) return true;
@@ -339,44 +346,71 @@ export function VaultAskHome({
     const refused = await answer("saved");
     return refused === null ? null : `It's saved, but ${mateName} wasn't told: ${refused}`;
   }, [answer, elsewhere, mateName, restartReaders, stepTo]);
-  const onSave = useCallback(
-    (scope: Parameters<typeof write>[0], vaultWrite: Parameters<typeof write>[1]) => {
-      const writeIt = async (): Promise<VaultNotSaved | null> => {
-        const { outcome } = await write(scope, vaultWrite);
-        if (outcome.ok) return null;
-        // The vault it went to words its own refusal, as the Vault's rows do.
-        const part = view.scopes.find(
-          (each) => each.id === (scope.kind === "shared" ? "shared" : scope.serviceId),
-        );
-        return {
-          words:
-            part === undefined
-              ? (outcome.message ?? "Zerops did not take it.")
-              : refusalWords(outcome.code, part, vaultWrite.key, outcome.message, mateName),
-          unsure: outcome.unsure === true,
-        };
+  const writeIt = useCallback(
+    async (...[scope, vaultWrite]: Parameters<typeof write>): Promise<VaultNotSaved | null> => {
+      const { outcome } = await write(scope, vaultWrite);
+      if (outcome.ok) return null;
+      // The vault it went to words its own refusal, as the Vault's rows do.
+      const part = view.scopes.find(
+        (each) => each.id === (scope.kind === "shared" ? "shared" : scope.serviceId),
+      );
+      return {
+        words:
+          part === undefined
+            ? (outcome.message ?? "Zerops did not take it.")
+            : refusalWords(outcome.code, part, vaultWrite.key, outcome.message, mateName),
+        unsure: outcome.unsure === true,
       };
-      return press("save", async () => {
-        if (viaHq) return restartAtHq(scope, writeIt);
-        if (elsewhere === undefined) return (await writeIt())?.words ?? savedAndTold();
-        let refused: string | null = null;
-        const ended = await tellHq(
-          NOTHING_RESTARTS,
-          { scope, keys: [ask.key] },
-          async () => {
-            const notSaved = await writeIt();
-            refused = notSaved?.words ?? null;
-            if (notSaved === null) return "written";
-            return notSaved.unsure ? "unsure" : "refused";
-          },
-          () => undefined,
-        );
-        if (refused !== null) return refused;
-        const untold = ended?.untold ?? null;
-        return (await savedAndTold()) ?? (untold === null ? null : untoldWords(untold));
-      });
     },
-    [ask.key, elsewhere, mateName, press, restartAtHq, savedAndTold, tellHq, view, viaHq, write],
+    [mateName, view, write],
+  );
+  /** Writes into stage or production, which HQ hears of: why it was refused, or why HQ was not told. */
+  const writeElsewhere = useCallback(
+    async (
+      [scope, vaultWrite]: Parameters<typeof write>,
+      leftEmpty: boolean,
+    ): Promise<{ readonly refused: string | null; readonly untold: string | null }> => {
+      let refused: string | null = null;
+      const ended = await tellHq(
+        NO_VAULT_RESTARTS,
+        { scope, keys: [ask.key], leftEmpty },
+        async () => {
+          const notSaved = await writeIt(scope, vaultWrite);
+          refused = notSaved?.words ?? null;
+          if (notSaved === null) return "written";
+          return notSaved.unsure ? "unsure" : "refused";
+        },
+        () => undefined,
+      );
+      const untold = ended?.untold ?? null;
+      return { refused, untold: untold === null ? null : untoldWords(untold) };
+    },
+    [ask.key, tellHq, writeIt],
+  );
+  const onSave = useCallback(
+    (...into: Parameters<typeof write>) =>
+      press("save", async () => {
+        if (viaHq) return restartAtHq(into[0], () => writeIt(...into));
+        if (elsewhere === undefined) return (await writeIt(...into))?.words ?? savedAndTold();
+        const { refused, untold } = await writeElsewhere(into, false);
+        return refused ?? (await savedAndTold()) ?? untold;
+      }),
+    [elsewhere, press, restartAtHq, savedAndTold, viaHq, writeElsewhere, writeIt],
+  );
+  // Nothing restarts for it: what runs reads the empty value from its next restart or deploy.
+  const onLeaveEmpty = useCallback(
+    (...into: Parameters<typeof write>) =>
+      void press("leaveEmpty", async () => {
+        const { refused, untold } =
+          elsewhere === undefined
+            ? { refused: (await writeIt(...into))?.words ?? null, untold: null }
+            : await writeElsewhere(into, true);
+        if (refused !== null || untold !== null) return refused ?? untold;
+        stepTo("tell");
+        const missed = await answer("leftEmpty");
+        return missed === null ? null : `It's left empty, but ${mateName} wasn't told: ${missed}`;
+      }),
+    [answer, elsewhere, mateName, press, stepTo, writeElsewhere, writeIt],
   );
   const onUseGiven = useCallback(() => {
     const scope = askScopeRef(view, ask);
@@ -404,6 +438,7 @@ export function VaultAskHome({
       mateName={mateName}
       onFinishUnrestarted={unrestarted === null ? undefined : finishUnrestarted}
       onNotNow={onNotNow}
+      onLeaveEmpty={onLeaveEmpty}
       onSave={onSave}
       onUseGiven={onUseGiven}
       vault={vault}

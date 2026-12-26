@@ -318,6 +318,11 @@ it("CT4: A secret's answer on the wire says only how it ended, and a value sent 
     kind: "secret",
     outcome: "declined",
   });
+  expect(decoded(decode({ kind: "secret", outcome: "declined", empty: true }))).toEqual({
+    kind: "secret",
+    outcome: "declined",
+    empty: true,
+  });
 });
 
 // witness: packages/contracts/src/git.ts | Schema.isPattern(/^[^-]/) → Schema.isPattern(/^[^-]*/)

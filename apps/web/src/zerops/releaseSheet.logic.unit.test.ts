@@ -5,6 +5,7 @@ import {
   releasePlanFailure,
   releasePressState,
   valueRowWords,
+  valuesAdded,
   valueStepsOf,
   valueWriteOf,
 } from "./releaseSheet.logic.ts";
@@ -77,6 +78,20 @@ it("CDS-VALUESTEPS: The values a place lacks stand by key; one saved here stays 
     ["SMTP_KEY", "none"],
   ]);
   expect(valueRowWords(steps[0]!, "Stage").tip).toBe("web reads it. Saved in Stage's vault.");
+});
+
+// witness: apps/web/src/zerops/releaseSheet.logic.ts | write.kind === "saved" && write.empty !== true → write.kind === "saved"
+it("CDS-VALUE-LEFT-EMPTY: A value the person leaves empty stands on the sheet as Left empty and the release's first step does not name it among those it added; breaks: the sheet says a value was added that nobody gave", () => {
+  const step = (key: string, empty: boolean) => ({
+    id: key,
+    key,
+    holder: null,
+    readers: ["web"],
+    write: { kind: "saved" as const, ...(empty ? { empty: true as const } : {}) },
+  });
+  const [given, left] = [step("SMTP_KEY", false), step("OPTIONAL_X", true)];
+  expect([valueRowWords(given).said, valueRowWords(left).said]).toEqual(["Added", "Left empty"]);
+  expect(valuesAdded([given, left])).toEqual(["SMTP_KEY"]);
 });
 
 // witness: apps/web/src/zerops/releaseSheet.logic.ts | .find(({ id }) => id === gap.scope) → .find(() => true)

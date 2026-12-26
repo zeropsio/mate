@@ -19,6 +19,7 @@ import { Button } from "../../ui/button";
 import { makeSecret } from "./secretGenerate";
 import { generateVaultValue } from "./vault.logic";
 import {
+  LEAVE_EMPTY,
   type VaultAsk,
   type VaultAskState,
   type VaultAskView,
@@ -39,6 +40,8 @@ interface VaultAskProps {
   readonly onSave: (scope: VaultScopeRef, write: VaultWrite) => Promise<boolean>;
   /** The value given in the Vault since it was asked is the answer. */
   readonly onUseGiven: () => void;
+  /** Writes it empty for good, as the person: neither the Mate nor a release asks for it again. */
+  readonly onLeaveEmpty: (scope: VaultScopeRef, write: VaultWrite) => void;
   readonly onNotNow: () => void;
   /**
    * Saved in stage or production but a service did not restart: finish without it, the Mate told
@@ -74,6 +77,18 @@ export function VaultAsk(props: VaultAskProps) {
     );
     if (await props.onSave(open.ref, write)) setValue("");
   };
+  // Held while a value is typed, so the row never moves under the pointer.
+  const leaveEmpty =
+    field?.ready !== true || open === null || made !== null || !view.mayLeaveEmpty ? null : (
+      <Button
+        disabled={working || value !== ""}
+        onClick={() => props.onLeaveEmpty(open.ref, vaultAskWrite(ask, open.held, "", false))}
+        size="md"
+        variant="ghost"
+      >
+        {LEAVE_EMPTY}
+      </Button>
+    );
   const press = () => (view.main?.does === "useGiven" ? props.onUseGiven() : void save());
   const canPress =
     view.main?.does === "useGiven" || (field?.ready === true && (made !== null || value !== ""));
@@ -145,6 +160,7 @@ export function VaultAsk(props: VaultAskProps) {
                 <Button disabled={!canPress} onClick={press} size="md" variant="secondary">
                   Try again
                 </Button>
+                {leaveEmpty}
                 {props.onFinishUnrestarted === undefined ? null : (
                   <Button onClick={props.onFinishUnrestarted} size="md" variant="ghost">
                     Finish without restart
@@ -153,6 +169,7 @@ export function VaultAsk(props: VaultAskProps) {
               </>
             )
           }
+          also={leaveEmpty}
           destructive={isProduction(view.where)}
           main={
             view.main === null

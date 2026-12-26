@@ -37,6 +37,8 @@ type Project = { readonly orgId: string; readonly projectId: string };
 export interface VaultSave {
   readonly scope: VaultScopeRef;
   readonly keys: ReadonlyArray<string>;
+  /** The person leaves them empty: HQ asks for none of them again. */
+  readonly leftEmpty?: boolean;
 }
 
 /**
@@ -81,6 +83,9 @@ type Intent =
 export type VaultRestartsRun = (
   intent: Intent,
 ) => Promise<{ readonly ok: boolean; readonly message?: string | null }>;
+
+/** A save that restarts nothing. */
+export const NO_VAULT_RESTARTS: VaultRestarts = { restart: [], notRunning: [], deploying: [] };
 
 const NO_RESTARTS = Atom.make<HqOperation | undefined>(undefined);
 
@@ -219,6 +224,7 @@ export async function restartReadersAtHq(
         writes: writesOf(save.scope),
         keys,
         ...(written ? { written } : {}),
+        ...(save.leftEmpty === true ? { leftEmpty: true } : {}),
       },
     });
   const mark = (kind: "mark-restarts-written" | "mark-restarts-unwritten", id: string) =>

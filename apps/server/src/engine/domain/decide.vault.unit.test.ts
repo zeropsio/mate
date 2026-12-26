@@ -160,6 +160,29 @@ it("ED26: A value the person declined closes its ask declined, keeping who and w
   });
 });
 
+// witness: apps/server/src/engine/domain/decide.asks.ts | if (leavesEmpty(answer)) return { outcome: "leftEmpty" }; → if (leavesEmpty(answer)) return { outcome: "declined" };
+it("ED-VALUELEFTEMPTY: A value the person leaves empty closes its ask declined, recorded as left empty where it stands, tells zcp as any decline, and tells the agent it is empty on purpose, in the Mate's own project and in a stage alike; breaks: the agent asks again for a value the person said the app works without, or takes it for refused", () => {
+  const empty = answer({ outcome: "declined", empty: true });
+  const own = play([...afterTurn, empty, toldZcp({ outcome: "told", declined: true }), fire]);
+  const stage = play([...running, asked(stageSecret), turnEnded(1), empty, fire]);
+  const ended = ({ log }: ReturnType<typeof play>) => [
+    of(log, "RequestAnswered").map(({ summary }) => summary),
+    of(log, "RequestClosed").map(({ state }) => state),
+    of(log, "RunQueued")
+      .at(-1)
+      ?.text?.startsWith("Secret request for STRIPE_SECRET_KEY: left empty in "),
+  ];
+  expect(ended(own)).toEqual([["Left empty in Shared/STRIPE_SECRET_KEY"], ["declined"], true]);
+  expect(ended(stage)).toEqual([
+    ["Left empty in Stage · api/STRIPE_SECRET_KEY"],
+    ["declined"],
+    true,
+  ]);
+  const answered = play([...afterTurn, empty]).last;
+  if (answered._tag === "Reject") throw new Error("the answer was refused");
+  expect(answered.step.effects.map(({ kind }) => kind)).toContain("value.declined");
+});
+
 // witness: apps/server/src/engine/domain/decide.asks.ts | leave the variable as it is and say so to the person.` → remove it with zerops_env action="delete".`
 it("ED-VALUEDECLINED: a declined value is told to zcp with its key, its vault and when its card opened, and the agent is woken only once zcp's answer is in, saying so when zcp did not take it; a stage's or a saved value tells zcp nothing; breaks: a Draft waits on a value the person declined, or the agent deletes a living value it was told to forget", () => {
   const declined = play([...running, asked(apiOwn), turnEnded(1), answer({ outcome: "declined" })]);

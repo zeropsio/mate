@@ -495,6 +495,10 @@ numbered steps of these. Every ask is the same card, in two densities, both comp
   The one exception is the start card ("Where should … start?"): its second press closes it for
   good and tells its Mate nothing, often long after its run ended, so "Not now" would promise an
   ask that never comes back. It says "Not needed", in its menu and on its closed line.
+- **A value the app works without**: where a person would type a value, "Leave empty" stands beside
+  it until they start typing (the card, the release sheet, Stage's lacking values). It is an answer,
+  not a refusal: the row then reads "Left empty", the Mate hears it, and HQ keeps the word, so no
+  later release or merge asks again.
 - **Placement**: the card stands in the conversation where it was asked and is answered there.
   The same card answers it under its Needs you row on the Overview, without its frame and its
   title: the row says what it asks.

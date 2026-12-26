@@ -1335,6 +1335,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
                     : answer.kind === "secret"
                       ? {
                           outcome: answer.outcome,
+                          ...(answer.empty === undefined ? {} : { empty: answer.empty }),
                           ...(answer.projectId === undefined
                             ? {}
                             : { projectId: answer.projectId }),

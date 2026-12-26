@@ -1,6 +1,11 @@
 import { expect, it } from "vite-plus/test";
 
-import { restartAskAtHq, restartReadersAtHq, type VaultSaved } from "./vaultRestartsAtHq";
+import {
+  NO_VAULT_RESTARTS,
+  restartAskAtHq,
+  restartReadersAtHq,
+  type VaultSaved,
+} from "./vaultRestartsAtHq";
 import { readWhetherItStands } from "./vaultRun";
 
 const web = { serviceId: "s1", hostname: "web", name: "Web" };
@@ -129,6 +134,32 @@ it("CDS-VAULTRESEND: A save HQ did not take at its start is sent again under the
     failed: null,
     untold: "No answer.",
   });
+});
+
+// witness: apps/web/src/zerops/vaultRestartsAtHq.ts | ...(save.leftEmpty === true ? { leftEmpty: true } : {}), →
+it("CDS-VAULT-LEFTEMPTY: A value left empty is told to HQ as left so with the start of its write, and a value given is not; breaks: the next release asks for the value again", async () => {
+  const startOf = async (leftEmpty: boolean) => {
+    const starts: unknown[] = [];
+    await restartReadersAtHq(
+      async (intent) => {
+        if (intent.kind === "start-vault-restarts")
+          starts.push([intent.start.keys, intent.start.serviceIds, intent.start.leftEmpty]);
+        return { ok: true };
+      },
+      {
+        restartsListed: async () => new Set<string>(),
+        untilServiceRestarts: async () => ({ restarted: [], failed: null, running: false }),
+      },
+      { orgId: "o", projectId: "p" },
+      NO_VAULT_RESTARTS,
+      { scope: shared, keys: ["OPTIONAL_X"], leftEmpty },
+      async () => "written",
+      () => {},
+    );
+    return starts;
+  };
+  expect(await startOf(true)).toEqual([[["OPTIONAL_X"], [], true]]);
+  expect(await startOf(false)).toEqual([[["OPTIONAL_X"], [], undefined]]);
 });
 
 // witness: apps/web/src/zerops/vaultRestartsAtHq.ts | if (!refused.unsure) void run( → void run(

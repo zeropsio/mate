@@ -592,6 +592,8 @@ export const EngineAnswer = forwardCompatibleUnion({
     Schema.Struct({
       kind: Schema.Literal("secret"),
       outcome: Schema.Literals(["saved", "declined"]),
+      /** Declined for good: the person wrote it empty, and the code is to work without it. */
+      empty: Schema.optionalKey(Schema.Literal(true)),
       /**
        * A `secret` request (stage or production): the project the value was written to, which
        * must be the one asked for — an answer without it, or naming another, settles nothing.

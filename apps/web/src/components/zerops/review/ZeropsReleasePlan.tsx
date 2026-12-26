@@ -31,7 +31,7 @@ export interface ReleaseStepLog {
 /** The values the release reads that production's vault lacks, each added before the press. */
 export interface ReleasePlanValues {
   readonly steps: ReadonlyArray<ReleaseValueStep>;
-  /** Writes one into production's vault, hidden or not; none where it is not the person's to write now. */
+  /** Writes one into production's vault, hidden or not, an empty one as left so for good; none where it is not the person's to write now. */
   readonly onSave: ((id: string, value: string, hidden: boolean) => void) | undefined;
   /** The Stage that lacks them, by its name; production where absent. A Stage's start hidden. */
   readonly stage?: string | undefined;
@@ -169,15 +169,16 @@ function ValueRow({
             <DicesIcon aria-hidden="true" />
             {RELEASE_VALUE_WORDS.generate}
           </Button>
+          {/* One place for its press: nothing typed, it is left empty; typed, it is saved. */}
           <Button
-            className="@max-sm:col-span-2 @max-sm:justify-self-end"
-            disabled={draft === "" || saving}
-            onClick={save}
+            className="min-w-24 @max-sm:col-span-2 @max-sm:justify-self-end"
+            disabled={saving}
+            onClick={draft === "" ? () => onSave(step.id, "", false) : save}
             size="sm"
-            variant="secondary"
+            variant={draft === "" ? "ghost" : "secondary"}
           >
             {saving ? <Spinner size="xs" /> : null}
-            {words.save}
+            {draft === "" && !saving ? RELEASE_VALUE_WORDS.leaveEmpty : words.save}
           </Button>
         </div>
       )}

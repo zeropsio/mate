@@ -401,6 +401,8 @@ export interface VaultAskAnswerInput {
   readonly threadId: string;
   readonly requestId: string;
   readonly outcome: "saved" | "declined";
+  /** Declined, the value written empty for good; an older Mate reads a plain decline. */
+  readonly empty?: true;
   /**
    * A secret for stage or production: the project it was written to, which the engine checks is
    * the one it asked for, and a service that did not restart afterwards.
@@ -424,6 +426,7 @@ export const engineAnswerVaultAsk =
       answer: {
         kind: "secret",
         outcome: input.outcome,
+        ...(input.empty === true ? { empty: true as const } : {}),
         ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
         ...(input.restarted === undefined || input.restarted.length === 0
           ? {}

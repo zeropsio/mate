@@ -346,11 +346,11 @@ export function vaultAskRestartWords(restart: ReadonlyArray<VaultAskRestart>): s
 /**
  * A press on the card that is still under way in this tab: what was pressed — Save (the value typed
  * or made on the card), the value given in the Vault since it was asked (Use that one, Restart …),
- * Not now — and the step it is on: the vault write, the services that read the value restarting,
+ * Leave empty, Not now — and the step it is on: the vault write, the services that read the value restarting,
  * the Mate being told.
  */
 export interface VaultAskPress {
-  readonly pressed: "save" | "useGiven" | "notNow";
+  readonly pressed: "save" | "useGiven" | "leaveEmpty" | "notNow";
   readonly step: "write" | "restart" | "tell";
 }
 
@@ -372,6 +372,18 @@ const givenThere = (
 const foundThere = (record: VaultAskSource["record"], vault: VaultAskState): boolean =>
   record.answer?.there === true && !(vault.kind === "filled" && vault.since);
 
+/** The person left it empty for good, which settles the ask: not a "Not now". */
+const leftEmptyState = (
+  { ask, mateName }: VaultAskSource,
+  place: string,
+  by: string | null,
+  at: string | null,
+): AskState => ({
+  kind: "done",
+  words: answeredWords(LEFT_EMPTY, by, at),
+  told: `${mateName} hears: ${ask.key} stays empty in ${place}`,
+});
+
 /** The working line of a press under way, in the words of where the value goes. */
 function pressWorking(
   pending: VaultAskPress,
@@ -382,7 +394,9 @@ function pressWorking(
   if (pending.pressed === "notNow") return { kind: "working", words: NOT_NOW, pressed: "notNow" };
   const words =
     pending.step === "write"
-      ? saving
+      ? pending.pressed === "leaveEmpty"
+        ? "Leaving it empty…"
+        : saving
       : pending.step === "restart"
         ? `Restarting ${restarting ?? "it"}…`
         : `Telling ${mateName}…`;
@@ -430,6 +444,8 @@ export interface VaultAskView {
     | { readonly kind: "none" };
   /** The main press, which a failure's Try again repeats; `null` offers Not now alone. */
   readonly main: { readonly label: string; readonly does: "save" | "useGiven" } | null;
+  /** The value may be left empty for good; never in the Mate's own vault, whose value it asked to use itself. */
+  readonly mayLeaveEmpty: boolean;
   readonly warning: string | null;
   /**
    * The quiet line while it waits for a value: that it goes to the vault and not the chat, and for
@@ -448,6 +464,10 @@ export interface VaultAskView {
     readonly recipe: SecretRecipe;
   } | null;
 }
+
+/** Declined for good: the code works without it. */
+export const LEAVE_EMPTY = "Leave empty";
+const LEFT_EMPTY = "Left empty";
 
 const SAVE = { label: "Save to vault", does: "save" } as const;
 const USE_GIVEN = { label: "Use that one", does: "useGiven" } as const;
@@ -480,6 +500,7 @@ export function vaultAskView(source: VaultAskSource): VaultAskView {
       ? `${mateOnlyWords(mateName)} · goes to the vault, not the chat`
       : "Goes to the vault, not the chat",
     elsewhere: false,
+    mayLeaveEmpty: !matesOwn,
     made: null,
   } as const;
   // Answered, it names the value and no longer orders it.
@@ -515,7 +536,10 @@ export function vaultAskView(source: VaultAskSource): VaultAskView {
     const at = record.answer === null ? null : source.clock(record.answer.at);
     return {
       ...answered,
-      state: { kind: "notNow", words: notNowWords(by, at) },
+      state:
+        record.answer?.empty === true
+          ? leftEmptyState(source, vaultName, by, at)
+          : { kind: "notNow", words: notNowWords(by, at) },
       body: none,
       main: null,
     };
@@ -583,6 +607,7 @@ function environmentAskView(
     warning: vaultAskWarning(ask, mateName),
     note: `Goes to ${environment.name}, not the chat`,
     elsewhere: true,
+    mayLeaveEmpty: true,
     made: null,
   } as const;
   // Answered, it names the value and no longer orders it.
@@ -615,7 +640,10 @@ function environmentAskView(
     const at = record.answer === null ? null : source.clock(record.answer.at);
     return {
       ...answered,
-      state: { kind: "notNow", words: notNowWords(by, at) },
+      state:
+        record.answer?.empty === true
+          ? leftEmptyState(source, environment.name, by, at)
+          : { kind: "notNow", words: notNowWords(by, at) },
       body: none,
       main: null,
     };

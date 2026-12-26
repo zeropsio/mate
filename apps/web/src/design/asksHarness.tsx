@@ -244,6 +244,7 @@ const PROVIDE_STATES = [
   ["working", "Working"],
   ["done", "Done"],
   ["notNow", "Not now"],
+  ["leftEmpty", "Left empty"],
   ["failed", "Failed"],
   ["given", "Given in the Vault"],
   ["reserved", "A name the Mate keeps"],
@@ -278,7 +279,9 @@ function provideSource(state: ProvideState): VaultAskSource {
         ? { state: "saved", answer: ADA }
         : state === "notNow"
           ? { state: "declined", answer: ADA }
-          : { state: "open", answer: null },
+          : state === "leftEmpty"
+            ? { state: "declined", answer: { ...ADA, empty: true } }
+            : { state: "open", answer: null },
     vault: vaultAskState(VAULT_FIXTURE, ask),
     matesOwn: false,
     pending: state === "working" ? SAVING : null,
@@ -301,6 +304,7 @@ function Provide() {
         askId="provide"
         key={state}
         mateName={MATE}
+        onLeaveEmpty={NOTHING}
         onNotNow={NOTHING}
         onSave={async () => true}
         onUseGiven={NOTHING}
@@ -427,6 +431,7 @@ function ProvideOwn() {
           askId="provide-own"
           key={state}
           mateName={OWN_MATE}
+          onLeaveEmpty={NOTHING}
           onNotNow={NOTHING}
           onSave={async () => true}
           onUseGiven={NOTHING}
@@ -446,6 +451,7 @@ const ELSEWHERE_STATES = [
   ["restarting", "Restarting"],
   ["done", "Done"],
   ["notNow", "Not now"],
+  ["leftEmpty", "Left empty"],
   ["failed", "Restart failed"],
   ["readOnly", "Not yours to give"],
   ["there", "Set elsewhere, before the ask"],
@@ -496,7 +502,9 @@ function elsewhereSource(
           ? { state: "saved", answer: { ...ADA, by: { kind: "engine" }, there: true } }
           : state === "notNow"
             ? { state: "declined", answer: ADA }
-            : { state: "open", answer: null },
+            : state === "leftEmpty"
+              ? { state: "declined", answer: { ...ADA, empty: true } }
+              : { state: "open", answer: null },
     // The restart that failed came after the save: the value is in Production already.
     vault:
       state === "failed"
@@ -542,6 +550,7 @@ function ProvideElsewhere() {
         key={state}
         mateName={MATE}
         onFinishUnrestarted={state === "failed" ? NOTHING : undefined}
+        onLeaveEmpty={NOTHING}
         onNotNow={NOTHING}
         onSave={async () => true}
         onUseGiven={NOTHING}
@@ -583,6 +592,7 @@ function ProvideGenerated() {
         askId="provide-generated"
         key={state}
         mateName={MATE}
+        onLeaveEmpty={NOTHING}
         onNotNow={NOTHING}
         onSave={async () => true}
         onUseGiven={NOTHING}
@@ -667,6 +677,7 @@ function PlayedPress({ which }: { readonly which: PlayAsk }) {
       ask={ask}
       askId={`played-${which}`}
       mateName={mateName}
+      onLeaveEmpty={NOTHING}
       onNotNow={NOTHING}
       onSave={onSave}
       onUseGiven={NOTHING}
