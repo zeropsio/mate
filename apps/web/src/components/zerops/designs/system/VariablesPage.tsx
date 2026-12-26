@@ -890,15 +890,19 @@ const VALUE_COLUMN = "flex min-w-0 flex-1 basis-0 items-center";
 const VALUE_LEAST = 72;
 /** What a contrast figure beside a value takes: its own button and the gap before it. */
 const MARK_LEAST = 30;
+/** The least the name's column is: `NAME_COLUMN`'s floor, 5.25rem. */
+const NAME_LEAST = 84;
+/** What the card has around its rows: their padding and its own edge. */
+const ROWS_AROUND = 26;
 /**
- * How wide the column must be for its themes' values to be read whole: two fit the width it has
- * from the start; from three on, or with a contrast figure beside a value, it opens wider, by a
- * value's least width for each.
+ * How wide the column must be for its themes' values to be read whole: a value's least width for
+ * each theme (a contrast figure beside it adds its own), beside the name's column at its floor or
+ * its share. The card is as wide as the person dragged it, or this where that is less.
  */
-const variablesWidth = (themes: number, marked: boolean): number =>
-  themes < 3 && !marked
-    ? 0
-    : 24 + Math.ceil(((VALUE_LEAST + (marked ? MARK_LEAST : 0) + 4) * themes) / 0.68);
+const variablesWidth = (themes: number, marked: boolean): number => {
+  const values = (VALUE_LEAST + (marked ? MARK_LEAST : 0) + 4) * themes;
+  return ROWS_AROUND + Math.ceil(Math.max(values / 0.68, NAME_LEAST + values));
+};
 
 /** A colour as its cell says it: six characters, or the variable it points at. */
 const colourWords = (value: string): string => {
