@@ -6,7 +6,13 @@ import { accountMemory } from "~/zerops/accountMemory";
 import { useMateRestarting } from "~/zerops/useMateMoments";
 import { useAtomValue } from "@effect/atom-react";
 import { type MateDesigns, mateDesignsAtom } from "@t3tools/client-runtime/data";
-import { designListView, type DesignListView } from "@t3tools/client-runtime/zerops/designList";
+import {
+  designListView,
+  designStillComing,
+  standingDesignList,
+  type DesignListView,
+  type StandingDesignList,
+} from "@t3tools/client-runtime/zerops/designList";
 import type {
   DesignCarried,
   DesignHistory,
@@ -58,41 +64,22 @@ import { designMadeHere } from "./designMadeHere";
 import { designMentions, type DesignMention, type MentionedDesign } from "./designMentions";
 
 /**
- * The Mate's designs; while it is away before it listed them once, the project's as HQ holds them,
- * to open and look at (`home` null: nothing starts there). Its own list takes over once it answers.
+ * The Mate's designs; until it holds every design of the project, the project's as HQ holds them
+ * stand with them (`standingDesignList`): while it is away or has not listed them, those alone, to
+ * open and look at (`home` null: nothing starts there).
  */
 export function useDesignList(environmentId: EnvironmentId): StandingDesignList {
   const read = useDesigns(environmentId);
   const named = useDrawnBy(environmentId);
   const own = useMemo(() => designListView(read, named), [named, read]);
   const mate = useMateAwayRead(environmentId);
-  const held = useHeldWhile(environmentId, own.state !== "known");
-  const wanted = own.state !== "known" && mate.readable && (mate.away || held.holds);
+  const wanted = mate.readable && !(own.state === "known" && own.whole);
   const saved = useSavedList(mate.appId, wanted);
-  if (wanted && saved.state === "known") held.hold();
-  return useMemo((): StandingDesignList => {
-    if (!wanted) return own;
-    if (saved.state !== "known")
-      return { ...own, saved: saved.state === "reading" ? "reading" : "none" };
-    return {
-      state: "known",
-      designs: saved.designs,
-      elsewhere: [],
-      home: null,
-      guide: "",
-      pages: false,
-      saved: "read",
-    };
-  }, [own, saved, wanted]);
+  return useMemo(
+    () => standingDesignList(own, wanted ? saved : null, named),
+    [named, own, saved, wanted],
+  );
 }
-
-/**
- * The list as the panel shows it. `saved` while its Mate is away before it listed them: the
- * project's are being read through HQ, are the list (`read`), or could not be (`none`).
- */
-export type StandingDesignList = DesignListView & {
-  readonly saved?: "reading" | "read" | "none";
-};
 
 /**
  * What HQ's save showed stands until the Mate's own read takes over: once shown for `key`, held
@@ -259,7 +246,8 @@ export function useDesignSource(
 
 /**
  * A design as the panel draws it: the Mate's own read; while the Mate is away before that read
- * came, the project's last save of it (`saved`), which stands until the Mate's read takes over.
+ * came, or has not brought the design in yet, the project's last save of it (`saved`), which stands
+ * until the Mate's read takes over.
  * `saved`: how far that is, null while the Mate's own read is the one drawn.
  */
 function useStandingDesign(
@@ -271,8 +259,13 @@ function useStandingDesign(
 ): { readonly read: DesignRead; readonly saved: NonNullable<DesignSource["saved"]> | null } {
   const read = useDesign(environmentId, path, thread, codeFolder);
   const held = useHeldWhile(`${environmentId}\n${path ?? ""}`, read.state === "reading");
+  // A design the Mate has not brought in yet is brought in first; what HQ holds of it shows meanwhile.
+  const bringing = designStillComing(useDesigns(environmentId), path);
   const wanted =
-    path !== null && read.state === "reading" && mate.readable && (mate.away || held.holds);
+    path !== null &&
+    read.state === "reading" &&
+    mate.readable &&
+    (mate.away || held.holds || bringing);
   const fromHq = useSavedDesign(mate.appId, path, wanted);
   if (wanted && fromHq.state === "known") held.hold();
   return useMemo(() => {

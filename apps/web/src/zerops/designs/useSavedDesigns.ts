@@ -1,19 +1,22 @@
 /**
- * The project's designs as HQ holds them, for a Mate that is away: each design's own branch of the
- * setup repository (`design/<name>`, its folder `design/<name>`), else main's folder of that name
- * once its branch went in with a merge. Read through HQ's Git browser, as the review reads a
- * design at a commit, only while a view shows them and the person may open this Mate's designs.
- * The Mate's own read takes over the moment it answers.
+ * The project's designs as HQ holds them, while the Mate's own list is not whole: each design's own
+ * branch of the setup repository (`design/<name>`, its folder `design/<name>`), else main's folder
+ * of that name once its branch went in with a merge. The list is HQ's one `designs` read; a design
+ * is read through HQ's Git browser as the review reads one at a commit. Read only while a view shows
+ * them and the person may open this Mate's designs.
  */
 import type { DesignSummary } from "@t3tools/contracts";
 import {
   DESIGNS_FOLDER,
   MANIFEST_FILE,
   PROJECT_HOME,
+  designFileKind,
   folderInWords,
   readManifest,
 } from "@t3tools/shared/design/format";
 import type { DesignText } from "@t3tools/shared/design/model";
+import type { SavedDesignList } from "@t3tools/client-runtime/zerops/designList";
+import type { GitDesign } from "@t3tools/shared/hqGitBrowse/designs";
 import type { GitTree } from "@t3tools/shared/hqGitBrowse/tree";
 import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import { useEffect, useMemo, useState } from "react";
@@ -37,7 +40,7 @@ export const savedDesignPath = (name: string): string => `${PROJECT_DESIGNS}${na
 /** One design the project holds: the commit it is read at, and when that was made. */
 interface SavedPlace {
   readonly sha: string;
-  /** ISO time of its own branch's last save; null where only main holds it. */
+  /** ISO time of its last save that drew; null where none did or only main holds it. */
   readonly at: string | null;
 }
 
@@ -71,164 +74,65 @@ const extensionOf = (file: string): string => {
   return dot <= 0 ? "" : base.slice(dot + 1).toLowerCase();
 };
 
-const BRANCHES = `${DESIGNS_FOLDER}/`;
+/** The project's designs as HQ holds them, in one read while `wanted`. */
+type SavedRead =
+  | { readonly state: "reading" }
+  | { readonly state: "known"; readonly designs: ReadonlyArray<GitDesign> }
+  | { readonly state: "failed"; readonly words: string };
 
-/**
- * Where the project holds its designs: each one's own branch, then main's folders for those whose
- * branch is gone, each design once. Read while `wanted`.
- */
-export function useSavedPlaces(appId: string | null, wanted: boolean): SavedPlaces {
-  const asks = wanted && appId !== null;
-  const refs = useGitBrowseReads(
-    asks
-      ? [
-          {
-            appId,
-            repo: RECIPE_REPO,
-            read: "refs" as const,
-            params: { kind: "branch" as const, q: BRANCHES, limit: 100 },
-          },
-          // Main comes first of whatever a filter finds: one row is it, where it stands.
-          {
-            appId,
-            repo: RECIPE_REPO,
-            read: "refs" as const,
-            params: { kind: "branch" as const, q: "main", limit: 1 },
-          },
-        ]
-      : [],
-    true,
-  );
-  const [branches, mainRefs] = refs.views;
-  const main =
-    mainRefs?.state === "known"
-      ? (mainRefs.answer.items.find((item) => item.name === "main") ?? null)
-      : undefined;
-  const mainTree = useGitBrowseReads(
-    asks && main != null
-      ? [
-          {
-            appId,
-            repo: RECIPE_REPO,
-            read: "tree" as const,
-            params: { sha: main.sha, path: "design" },
-          },
-        ]
+function useSavedRead(appId: string | null, wanted: boolean): SavedRead {
+  const view = useGitBrowseReads(
+    wanted && appId !== null
+      ? [{ appId, repo: RECIPE_REPO, read: "designs" as const, params: {} }]
       : [],
     true,
   ).views[0];
-  return useMemo((): SavedPlaces => {
-    if (!asks) return { state: "reading" };
-    if (branches?.state === "failed" || branches?.state === "refused")
-      return { state: "failed", words: branches.words };
-    if (mainRefs?.state === "failed" || mainRefs?.state === "refused")
-      return { state: "failed", words: mainRefs.words };
-    if (branches?.state !== "known" || main === undefined) return { state: "reading" };
-    // A project without a design folder on main yet, or no main at all, holds none there.
-    const onMain =
-      main === null || mainTree?.state === "refused"
-        ? []
-        : mainTree?.state === "known"
-          ? mainTree.answer.entries.filter((entry) => entry.type === "folder")
-          : null;
-    if (onMain === null) {
-      if (mainTree?.state === "failed") return { state: "failed", words: mainTree.words };
-      return { state: "reading" };
-    }
-    const places = new Map<string, SavedPlace>();
-    for (const item of branches.answer.items) {
-      if (!item.name.startsWith(BRANCHES)) continue;
-      const name = item.name.slice(BRANCHES.length);
-      if (name === "" || name.includes("/")) continue;
-      places.set(name, { sha: item.sha, at: item.committedAt ?? null });
-    }
-    for (const folder of onMain)
-      if (main !== null && !places.has(folder.name))
-        places.set(folder.name, { sha: main.sha, at: null });
-    return { state: "known", places };
-  }, [asks, branches, main, mainRefs, mainTree]);
+  return useMemo((): SavedRead => {
+    if (view === undefined || view.state === "unread") return { state: "reading" };
+    if (view.state === "known") return { state: "known", designs: view.answer.designs };
+    if (view.state === "withheld") return { state: "reading" };
+    return { state: "failed", words: view.words };
+  }, [view]);
 }
 
-/** The project's designs as the way in lists them, by what each one's design.json says. */
-export type SavedList =
-  | { readonly state: "reading" }
-  | { readonly state: "known"; readonly designs: ReadonlyArray<DesignSummary> }
-  | { readonly state: "failed"; readonly words: string };
+/** Where the project holds its designs: each one's own branch, else main, each design once. */
+export function useSavedPlaces(appId: string | null, wanted: boolean): SavedPlaces {
+  const read = useSavedRead(appId, wanted);
+  return useMemo((): SavedPlaces => {
+    if (read.state !== "known") return read;
+    return {
+      state: "known",
+      places: new Map(read.designs.map(({ name, sha, at }) => [name, { sha, at }])),
+    };
+  }, [read]);
+}
 
-export function useSavedList(appId: string | null, wanted: boolean): SavedList {
-  const places = useSavedPlaces(appId, wanted);
-  const listed = useMemo(
-    () =>
-      places.state === "known"
-        ? [...places.places].toSorted(([, one], [, two]) =>
-            (two.at ?? "").localeCompare(one.at ?? ""),
-          )
-        : [],
-    [places],
-  );
-  const tops = useGitBrowseReads(
-    appId === null
-      ? []
-      : listed.map(([name, place]) => ({
-          appId,
-          repo: RECIPE_REPO,
-          read: "tree" as const,
-          params: { sha: place.sha, path: `${DESIGNS_FOLDER}/${name}` },
-        })),
-    true,
-  ).views;
-  // A design from before its folder named itself has no manifest, and none is asked for.
-  const manifested = useMemo(
-    () =>
-      listed.filter((_, index) => {
-        const top = tops[index];
-        return (
-          top?.state === "known" &&
-          top.answer.entries.some((entry) => entry.type === "file" && entry.name === MANIFEST_FILE)
-        );
-      }),
-    [listed, tops],
-  );
-  const manifests = useGitBrowseReads(
-    appId === null
-      ? []
-      : manifested.map(([name, place]) => ({
-          appId,
-          repo: RECIPE_REPO,
-          read: "blob" as const,
-          params: { sha: place.sha, path: `${DESIGNS_FOLDER}/${name}/${MANIFEST_FILE}` },
-        })),
-    true,
-  ).views;
-  return useMemo((): SavedList => {
-    if (places.state !== "known") return places;
-    const designs: DesignSummary[] = [];
-    for (const [index, one] of listed.entries()) {
-      const [name, place] = one;
-      const top = tops[index];
-      if (top === undefined || top.state === "unread") return { state: "reading" };
-      const at = manifested.indexOf(one);
-      const manifest = at < 0 ? null : manifests[at];
-      if (manifest === undefined || manifest?.state === "unread") return { state: "reading" };
-      const read = readManifest(manifest?.state === "known" ? manifest.answer.content : null);
-      const screens =
-        top.state === "known"
-          ? top.answer.entries.filter(
-              (entry) => entry.type === "file" && entry.name.endsWith(".html"),
-            ).length
-          : 0;
-      designs.push({
-        path: savedDesignPath(name),
-        name: read.name ?? folderInWords(name),
-        screens,
-        changedAt: place.at,
-        saved: { _tag: "saved", at: place.at, by: [] },
-        ...(read.isLibrary ? { isLibrary: true as const } : {}),
-        ...(read.isStyle ? { isStyle: true as const } : {}),
-      });
-    }
-    return { state: "known", designs };
-  }, [listed, manifested, manifests, places, tops]);
+/**
+ * A design as the way in lists it, from what HQ holds of it: as the Mate reads its folder, a folder
+ * with neither a screen nor a design.json is none.
+ */
+export const savedSummaryOf = (design: GitDesign): DesignSummary | null => {
+  const screens = design.files.filter((file) => designFileKind(file) === "screen").length;
+  if (screens === 0 && !design.files.includes(MANIFEST_FILE)) return null;
+  const read = readManifest(design.manifest);
+  return {
+    path: savedDesignPath(design.name),
+    name: read.name ?? folderInWords(design.name),
+    screens,
+    changedAt: design.at,
+    saved: { _tag: "saved", at: design.at, by: design.by },
+    ...(read.isLibrary ? { isLibrary: true as const } : {}),
+    ...(read.isStyle ? { isStyle: true as const } : {}),
+  };
+};
+
+/** The project's designs as the way in lists them, all at once. */
+export function useSavedList(appId: string | null, wanted: boolean): SavedDesignList {
+  const read = useSavedRead(appId, wanted);
+  return useMemo((): SavedDesignList => {
+    if (read.state !== "known") return read;
+    return { state: "known", designs: read.designs.flatMap((one) => savedSummaryOf(one) ?? []) };
+  }, [read]);
 }
 
 /** One design as the project holds it; `none` where it holds no such design. */

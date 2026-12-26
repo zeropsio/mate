@@ -14,6 +14,7 @@ const listing = (paths: ReadonlyArray<string>): DesignListView => ({
   home: "designs",
   guide: "",
   pages: false,
+  whole: true,
 });
 
 // witness: apps/web/src/components/zerops/designs/panel/designReveal.ts | if (asked === null || asked.to === undefined) return asked; → return asked;

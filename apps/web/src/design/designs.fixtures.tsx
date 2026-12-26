@@ -797,6 +797,7 @@ const KNOWN: DesignListView = {
   home: "app-designs",
   guide: GUIDE,
   pages: true,
+  whole: true,
 };
 const NONE: DesignListView = {
   state: "known",
@@ -805,6 +806,7 @@ const NONE: DesignListView = {
   home: "app-designs",
   guide: GUIDE,
   pages: true,
+  whole: true,
 };
 
 /**
@@ -851,7 +853,13 @@ const readLate = (store: DesignSessionStore) => {
 };
 
 /** The list as HQ holds it while Juno is away: nothing starts there. */
-const SAVED_LIST: DesignListView = { ...KNOWN, home: null, guide: "", pages: false };
+const SAVED_LIST: DesignListView = {
+  ...KNOWN,
+  home: null,
+  guide: "",
+  pages: false,
+  whole: false,
+};
 
 const STOPPED = { words: "Juno is stopped", press: "Start" } as const;
 

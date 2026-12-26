@@ -13,6 +13,7 @@ import { archiveRead } from "./archive.ts";
 import { blobRead } from "./blob.ts";
 import { commitFileRead, commitRead } from "./commit.ts";
 import { compareFileRead, compareRead } from "./compare.ts";
+import { designsRead } from "./designs.ts";
 import { grepRead } from "./grep.ts";
 import { homeRead } from "./home.ts";
 import { logRead } from "./log.ts";
@@ -38,6 +39,7 @@ export const GIT_BROWSE_READS = {
   blame: blameRead,
   archive: archiveRead,
   storage: storageRead,
+  designs: designsRead,
 } as const;
 
 export type GitBrowseRead = keyof typeof GIT_BROWSE_READS;

@@ -20,6 +20,8 @@ export type DesignListView =
       readonly guide: string;
       /** The Mate's own browser can bring a page of the web in. */
       readonly pages: boolean;
+      /** Every design the project holds is listed: false while the Mate still brings them in. */
+      readonly whole: boolean;
     }
   | { readonly state: "failed"; readonly message: string };
 
@@ -38,7 +40,7 @@ export function designListView(
   named: (by: ReadonlyArray<DesignBy>) => ReadonlyArray<DesignBy> = (by) => by,
 ): DesignListView {
   if (read.state === "known") {
-    const { home, guide, pages } = read.value;
+    const { home, guide, pages, whole } = read.value;
     const designs = read.value.designs.map((design) =>
       design.saved?._tag === "saved"
         ? { ...design, saved: { ...design.saved, by: named(design.saved.by) } }
@@ -51,11 +53,80 @@ export function designListView(
       home: home ?? null,
       guide,
       pages: pages === true,
+      whole: whole !== false,
     };
   }
   if (read.state === "failed") return { state: "failed", message: failureMessage(read.failure) };
   return READING;
 }
+
+/** Whether the Mate still brings the project's designs in and has not brought this one in yet. */
+export const designStillComing = (read: Known<DesignList>, path: string | null): boolean =>
+  read.state === "known" &&
+  read.value.whole === false &&
+  !read.value.designs.some((design) => design.path === path);
+
+/** The project's designs as HQ holds them, read beside the Mate's own (`hqGitBrowse/designs`). */
+export type SavedDesignList =
+  | { readonly state: "reading" }
+  | { readonly state: "known"; readonly designs: ReadonlyArray<DesignSummary> }
+  | { readonly state: "failed"; readonly words: string };
+
+/**
+ * The list as the panel shows it. `saved` while the Mate has not listed its designs: the project's
+ * are being read through HQ, are the list (`read`), or could not be (`none`).
+ */
+export type StandingDesignList = DesignListView & {
+  readonly saved?: "reading" | "read" | "none";
+};
+
+/**
+ * The designs the panel lists: the Mate's own once it holds every design of the project; until then
+ * the project's as HQ holds them (`hq`, null where not read) stand with it, whole from the start,
+ * each design once by its path and the Mate's own where both hold it. While HQ is read beside a Mate
+ * still bringing designs in, the list is still being read: it never grows one by one. `named`: who
+ * drew, by the names the app goes by.
+ */
+export function standingDesignList(
+  own: DesignListView,
+  hq: SavedDesignList | null,
+  named: (by: ReadonlyArray<DesignBy>) => ReadonlyArray<DesignBy>,
+): StandingDesignList {
+  if (hq === null || (own.state === "known" && own.whole)) return own;
+  if (own.state === "known") {
+    if (hq.state === "reading") return { state: "reading" };
+    if (hq.state === "failed") return own;
+    const here = new Set(own.designs.map((design) => design.path));
+    return {
+      ...own,
+      designs: [
+        ...own.designs,
+        ...hq.designs.flatMap((design) =>
+          here.has(design.path) ? [] : [withNames(design, named)],
+        ),
+      ],
+    };
+  }
+  if (hq.state !== "known") return { ...own, saved: hq.state === "reading" ? "reading" : "none" };
+  return {
+    state: "known",
+    designs: hq.designs.map((design) => withNames(design, named)),
+    elsewhere: [],
+    home: null,
+    guide: "",
+    pages: false,
+    whole: false,
+    saved: "read",
+  };
+}
+
+const withNames = (
+  design: DesignSummary,
+  named: (by: ReadonlyArray<DesignBy>) => ReadonlyArray<DesignBy>,
+): DesignSummary =>
+  design.saved?._tag === "saved"
+    ? { ...design, saved: { ...design.saved, by: named(design.saved.by) } }
+    : design;
 
 /** A design being moved into the project: from its place, and, once done, where it went. */
 export interface DesignMove {
