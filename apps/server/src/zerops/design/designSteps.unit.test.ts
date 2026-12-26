@@ -1461,17 +1461,17 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.deepStrictEqual(read.logged.map(({ clock }) => clock).toSorted(), [2, 3]);
   });
   // witness: packages/shared/src/design/ops.ts |   const mine = input.mine.filter((step) => !held(step)).toSorted((a, b) => a.clock - b.clock); →   const mine = input.mine.toSorted((a, b) => a.clock - b.clock);
-  it("DG-ANSWERLOST: A save HQ took whose answer never came (its Mate killed before its record said so), read back at the next start, holds the Mate's own steps it carries: they are saved, never ready again nor laid twice, even where the Mate still has them as its own; breaks: Dana's card, saved as Juno was killed, is carried again by Juno's next save", () => {
+  it("DG-ANSWERLOST: A save HQ took whose answer never came (its Mate killed before its record said so), read back at the next start, holds the Mate's own steps it carries: they are saved, never ready again nor laid twice, even where the Mate still has them as its own; breaks: Dana's card, saved as Nora was killed, is carried again by Nora's next save", () => {
     const text = page("one");
     const ids = idsOf(text, K1);
     const card: OpStep = {
-      seat: "id-juno",
+      seat: "id-nora",
       clock: 5,
       file: HOME,
       ops: [
         {
           op: "insert",
-          id: "s:id-juno:5:0",
+          id: "s:id-nora:5:0",
           parent: "body",
           after: [...ids.values()].at(-1)!,
           html: '<div class="card">two</div>',
@@ -1483,8 +1483,8 @@ describe("a design's steps and saves, as ops on element ids", () => {
       project: new Map([[HOME, { text, ids }]]),
       save: {
         sha: K2,
-        mate: "id-juno",
-        holds: { "id-juno": { [HOME]: 5 } },
+        mate: "id-nora",
+        holds: { "id-nora": { [HOME]: 5 } },
         ids: { [HOME]: [...saved.ids.values()] },
         changed: new Map([[HOME, saved.text]]),
         steps: [card],
@@ -1496,7 +1496,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.deepStrictEqual(read.held, [card]);
     const by = { kind: "person" as const, id: "u-dana", name: "Dana" };
     const put = putTogether({
-      seat: "id-juno",
+      seat: "id-nora",
       project: read.project,
       mine: [{ step: card, by }],
       theirs: [],
@@ -2688,7 +2688,7 @@ it("DG-NAMEDAPARTON: A page named apart takes along every step taken on it here,
     `<!doctype html>\n<html>\n<head><title>${title}</title></head>\n<body>\n</body>\n</html>\n`;
   const FILE = "rect4.html";
   const theirs = {
-    seat: "id-Juno.n",
+    seat: "id-Nora.n",
     clock: 41,
     file: FILE,
     ops: [{ op: "make" as const, file: FILE, text: page("Ana's") }],

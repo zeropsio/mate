@@ -3136,7 +3136,7 @@ describe("structure decided by the order", () => {
   });
 
   // witness: packages/shared/src/design/ops.ts |         !outdone.has(stepKey(one)), →         true,
-  it("DSG-OPS-WORKONFIRSTMAKE: Work on a page waits for another's unsaved make only where the page stands by that make in the fold: a make that loses to an earlier one of its name is nothing to wait for, while work on a page that stands by another's unsaved make still waits; breaks: Kai makes rect4 first, Juno makes rect4 too and names hers apart unheard, and Kai's shapes on his own page wait 45 s for Juno's make to be let go", () => {
+  it("DSG-OPS-WORKONFIRSTMAKE: Work on a page waits for another's unsaved make only where the page stands by that make in the fold: a make that loses to an earlier one of its name is nothing to wait for, while work on a page that stands by another's unsaved make still waits; breaks: Kai makes rect4 first, Nora makes rect4 too and names hers apart unheard, and Kai's shapes on his own page wait 45 s for Nora's make to be let go", () => {
     const file = "rect4.html";
     const make = (seat: string, clock: number, title: string): OpStep => ({
       seat,
@@ -3159,14 +3159,14 @@ describe("structure decided by the order", () => {
       ],
     });
     const kai = make("kai.n", 1, "Kai");
-    const juno = make("juno.n", 24, "Juno");
+    const nora = make("nora.n", 24, "Nora");
     const onMine = designOps({
       project: new Map(),
       holds: new Map(),
       known: [],
       seat: "kai",
       mine: [kai, shape("kai.n", 28)],
-      theirs: [juno],
+      theirs: [nora],
     });
     expect(onMine.waiting).toEqual([]);
     const onTheirs = designOps({
@@ -3175,7 +3175,7 @@ describe("structure decided by the order", () => {
       known: [],
       seat: "kai",
       mine: [shape("kai.n", 28)],
-      theirs: [juno],
+      theirs: [nora],
     });
     expect(onTheirs.waiting).toEqual([shape("kai.n", 28)]);
   });

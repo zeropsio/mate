@@ -27,7 +27,7 @@ describe("the core's mends, against the orders that break them", () => {
       after: null,
       from: { parent: "body", after: null },
     });
-    const gone = step("juno.t0", 3, {
+    const gone = step("nora.t0", 3, {
       op: "delete",
       id: h3,
       was: '<div class="h3">Three</div>',
@@ -45,15 +45,15 @@ describe("the core's mends, against the orders that break them", () => {
         from: { parent: h4, after: null },
       }),
     ]) {
-      const atOpal = designOps({
+      const atNora = designOps({
         project: new Map([[FILE, start]]),
         holds: new Map(),
         known: [],
-        seat: "juno",
+        seat: "nora",
         mine: [gone],
         theirs: [drag, back],
       });
-      const waits = atOpal.waiting.length > 0;
+      const waits = atNora.waiting.length > 0;
       expect({ waits, jadeSaves: needsMadeBy(gone, [drag, back]) }).toEqual({
         waits,
         jadeSaves: waits,
@@ -66,8 +66,8 @@ describe("the core's mends, against the orders that break them", () => {
     const ana = '<title>Ana</title>\n<body>\n  <div class="k13">K13</div>\n</body>\n';
     const agent = '<title>Agent</title>\n<body>\n  <div class="a">Agent</div>\n</body>\n';
     const steps: ReadonlyArray<OpStep> = [
-      { seat: "juno.t0", clock: 1, file, ops: [{ op: "make", file, text: ana }] },
-      { seat: "juno.t0", clock: 2, file, ops: [{ op: "undo", of: { seat: "juno.t0", clock: 1 } }] },
+      { seat: "nora.t0", clock: 1, file, ops: [{ op: "make", file, text: ana }] },
+      { seat: "nora.t0", clock: 2, file, ops: [{ op: "undo", of: { seat: "nora.t0", clock: 1 } }] },
       {
         seat: "jade.t1",
         clock: 3,
@@ -77,7 +77,7 @@ describe("the core's mends, against the orders that break them", () => {
             op: "insert",
             id: "s:jade.t1:3:0",
             parent: "body",
-            after: "s:juno.t0:1:0",
+            after: "s:nora.t0:1:0",
             html: '<div class="ben">Ben</div>',
           },
         ],

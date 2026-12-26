@@ -311,7 +311,7 @@ describe("a design's record beside its folder", () => {
     );
   });
   // witness: apps/server/src/zerops/design/designRecord.ts |   for (const [was, to] of renamed) moved[was] = [...(moved[was] ?? []), { to, told: at }]; →   for (const [was, to] of renamed) moved[was] = [...(moved[was] ?? []), { to, told: reads.at }];
-  it("DG-WRITTENON: An agent's whole write of a page name belongs to the page it read there: one read before its Mate named that page apart (another's page took the name) is the page where it went; one never read, or read after the renaming, is the page the name has now; breaks: Kai's agent reads its new page, the page goes to ord-2 as Juno's takes the name, the agent writes the page whole under the old name and Juno's page is replaced at HQ", () => {
+  it("DG-WRITTENON: An agent's whole write of a page name belongs to the page it read there: one read before its Mate named that page apart (another's page took the name) is the page where it went; one never read, or read after the renaming, is the page the name has now; breaks: Kai's agent reads its new page, the page goes to ord-2 as Nora's takes the name, the agent writes the page whole under the old name and Nora's page is replaced at HQ", () => {
     const page = (id: string) => ({ id, ids: [`c:1:${id}`] });
     const ORD = { files: ["ord.html"], any: false };
     let reads = readsAfter({
@@ -321,13 +321,13 @@ describe("a design's record beside its folder", () => {
       opening: [],
       open: [],
     });
-    // Kai's agent reads its page; the page is named apart to ord-2 as Juno's takes the name.
+    // Kai's agent reads its page; the page is named apart to ord-2 as Nora's takes the name.
     const read = readFrom(reads, "c1", reads.at, ORD, []);
     const apart = (before: ReturnType<typeof readsOf>) =>
       readsAfter({
         reads: before,
         before: { "ord.html": page("kai") },
-        after: { "ord.html": page("juno"), "ord-2.html": page("kai") },
+        after: { "ord.html": page("nora"), "ord-2.html": page("kai") },
         opening: [],
         open: [],
         renamed: new Map([["ord.html", "ord-2.html"]]),
@@ -336,7 +336,7 @@ describe("a design's record beside its folder", () => {
     assert.strictEqual(writtenOn(reads, "ord.html"), "ord-2.html");
     // Never read: the page the name has now.
     assert.strictEqual(writtenOn(apart(readsOf(EMPTY_RECORD)), "ord.html"), "ord.html");
-    // Read again after the renaming: Juno's page is what it read under that name.
+    // Read again after the renaming: Nora's page is what it read under that name.
     assert.strictEqual(writtenOn(readFrom(reads, "c1", reads.at, ORD, []), "ord.html"), "ord.html");
   });
   // witness: apps/server/src/zerops/design/designRecord.ts |       .toSorted((a, b) => from[a]! - from[b]!) →       .toSorted((a, b) => from[b]! - from[a]!)
