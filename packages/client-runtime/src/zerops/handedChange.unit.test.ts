@@ -568,20 +568,23 @@ it("ZV-SETUPNODRAFT: A Draft's refusal that names no Draft, in a turn whose only
   expect(works).toEqual([undefined]);
 });
 
-// witness: packages/client-runtime/src/zerops/model/handedChange.ts | const TAKEN_DRAFT_LABELS = ["draft ready", "draft checking"] as const; → const TAKEN_DRAFT_LABELS = ["draft ready"] as const;
-it("ZV-DRAFTTAKEN: a description HQ answers as ready or under its stage check is a Draft it took, and one it leaves with the Mate is not; breaks: Draft needs attention stands under the card of a Draft whose second try went through, for as long as its stage is checked", () => {
-  const taken = (label: string) =>
+// witness: packages/client-runtime/src/zerops/model/handedChange.ts |     call.input?.action === "open-change" ? readRecord(answer.description) : answer; →     answer;
+it("ZV-DRAFTTAKEN: a Draft HQ took is told by HQ's acknowledgement in zcp's answer, whatever the answer's words say, on a describe-change and on the description an open-change carries, and one left with the Mate has none; breaks: Draft needs attention stands under the card of a Draft whose second try went through", () => {
+  const handover = { heads: { shop: "3f1c2d4e" }, at: "2026-12-26T12:00:00Z" };
+  const taken = (input: Record<string, unknown>, more: Record<string, unknown>) =>
     takenDraftOfCall({
       toolName: "zerops_workflow",
-      input: { action: "describe-change", handover: true },
+      input,
       completed: true,
-      resultText: JSON.stringify({ ...JSON.parse(answer(7)), described: true, labels: [label] }),
+      resultText: JSON.stringify({ ...JSON.parse(answer(7)), ...more }),
     });
-  expect(
-    ["draft ready", "draft checking (building)", "draft working", "draft failed (describe)"].map(
-      taken,
-    ),
-  ).toEqual([true, true, false, false]);
+  const labels = ["draft: ready, waiting until the person accepts it"];
+  const describe = { action: "describe-change", handover: true };
+  expect(taken(describe, { described: true, labels, handover })).toBe(true);
+  expect(taken({ ...describe, handover: "true" }, { described: true, handover })).toBe(true);
+  expect(taken({ action: "open-change" }, { description: { labels, handover } })).toBe(true);
+  expect(taken(describe, { described: true, labels })).toBe(false);
+  expect(taken({ action: "open-change" }, { description: { described: true } })).toBe(false);
 });
 
 // witness: packages/shared/src/changeHandover.ts | return input?.service === RECIPE_REPO || input?.repository === RECIPE_REPO; → return false;

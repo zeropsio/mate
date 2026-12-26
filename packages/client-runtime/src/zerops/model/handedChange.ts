@@ -64,14 +64,8 @@ export function handedChangeOfCall(
 }
 
 /**
- * HQ's standings of a Draft it took from a hand-over: ready for the person, or under the stage check
- * HQ runs before that (its outcome is the Draft's card's to say).
- */
-const TAKEN_DRAFT_LABELS = ["draft ready", "draft checking"] as const;
-
-/**
- * Only a Draft HQ took retires an earlier refusal. Opening a Draft can leave it working. The
- * answer's labels say it: which change it names is not needed to know that HQ took a Draft.
+ * Only a Draft HQ took retires an earlier refusal. zcp's `handover` is HQ's acknowledgement of this
+ * call's handover, with the time HQ took it. A Draft left working has none.
  */
 export function takenDraftOfCall(call: ChangeCall & { readonly completed: boolean }): boolean {
   if (!call.completed || !isDraftHandoverCall(call.toolName, call.input)) return false;
@@ -79,9 +73,7 @@ export function takenDraftOfCall(call: ChangeCall & { readonly completed: boolea
   if (answer === null) return false;
   const description =
     call.input?.action === "open-change" ? readRecord(answer.description) : answer;
-  return readStringArray(description?.labels).some((label) =>
-    TAKEN_DRAFT_LABELS.some((taken) => label === taken || label.startsWith(`${taken} (`)),
-  );
+  return readString(readRecord(description?.handover)?.at) !== undefined;
 }
 
 /**

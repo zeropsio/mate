@@ -115,7 +115,8 @@ it("MN379: A later ready draft or the end of the named work retires its repair l
         described: true,
         pullRequest: 8,
         pullRequestUrl: "https://hq.example.test/changes/design-shop/8",
-        labels: [`draft ${state}`],
+        labels: [`draft: ${state}`],
+        ...(state === "ready" ? { handover: { heads: { shop: "3f1c2d4e" }, at: createdAt } } : {}),
       }),
     },
   });
@@ -251,7 +252,7 @@ it("MN553: A refused Draft call is told only once its run stops working: nothing
         described: true,
         pullRequest: 8,
         pullRequestUrl: "https://hq.example.test/changes/design-shop/8",
-        labels: ["draft ready"],
+        handover: { heads: { shop: "3f1c2d4e" }, at },
       }),
     },
   };
@@ -300,7 +301,7 @@ it('MN-READYTURN: A Draft refusal is settled for good once a Draft became ready 
         described: true,
         pullRequest: 3,
         pullRequestUrl: "https://hq.example.test/changes/design-shop/shop/3",
-        labels: ["draft ready"],
+        handover: { heads: { shop: "3f1c2d4e" }, at: before },
       }),
     },
   });

@@ -13,11 +13,12 @@ const ZCP_CHANGE_TOOL = "zerops_workflow";
 
 /**
  * Whether the action hands the person a Draft: open-change always, describe-change only as the
- * agent's explicit handover (`handover: true`); without it describe-change is a working note on a
+ * agent's explicit handover (`handover: true`, or the text zcp takes for it); without it describe-change is a working note on a
  * Draft still being worked on, which hands nothing over. close-change names one it ends.
  */
 const isDraftAction = (action: string, input: Readonly<Record<string, unknown>> | undefined) =>
-  action === "open-change" || (action === "describe-change" && input?.handover === true);
+  action === "open-change" ||
+  (action === "describe-change" && (input?.handover === true || input?.handover === "true"));
 
 /**
  * Its action that proposes a part, a scale or the front door to the setup repository, or opens the
@@ -75,7 +76,7 @@ export function isSetupHandoverCall(
 
 /**
  * Whether the call hands a Draft over (open-change, describe-change with `handover`): whose failure
- * is a Draft's refusal, and whose labels say whether HQ took the Draft. A setup proposal zcp
+ * is a Draft's refusal, and whose answer carries HQ's acknowledgement once it took the Draft. A setup proposal zcp
  * refused, and a hand-over aimed at the setup repository, are no Draft's.
  */
 export function isDraftHandoverCall(
