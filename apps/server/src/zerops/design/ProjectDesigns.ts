@@ -1810,7 +1810,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         ...lostNotes(builtOn, handOf, nameOf, tookBack, mate, true),
       ];
       // Said and kept as said in one go: a stop (an update's restart) waits for both, so a start
-      // after it says nothing twice, however slow the disk.
+      // after it says nothing twice, however slow the disk. Said first on purpose: a process
+      // killed between the two (a crash, no finalizer) says that note once more after its start,
+      // where kept first it would never say it at all.
       yield* Effect.uninterruptible(
         Effect.gen(function* () {
           if (clashes.length > 0) yield* PubSub.publish(clashed, { name, clashes, asides: [] });
