@@ -3203,16 +3203,36 @@ export function designOps(input: {
   };
   const ownBefore = new Map<string, IdText | null>();
   /** The moves and deletions of another's unsaved steps earlier than mine in that file. */
+  // What an op takes out of a holder: a move from where it was, a deletion from its parent; an
+  // undo, what the ops it takes back put in (a move or a put-in taken back leaves the holder it
+  // went into), outside its `keep`; an undo of an undo, the ops made again.
+  const takingsOf = (
+    op: Op,
+    seen: ReadonlySet<string> = new Set(),
+    back = false,
+  ): ReadonlyArray<{ readonly id: Id; readonly from: Id }> => {
+    if (op.op === "undo") {
+      const key = stepKey(op.of);
+      if (seen.has(key)) return [];
+      const keep = new Set(op.keep ?? []);
+      return (all.get(key)?.ops ?? []).flatMap((one, at) =>
+        keep.has(at) ? [] : takingsOf(one, new Set([...seen, key]), !back),
+      );
+    }
+    if (back)
+      return op.op === "move" || op.op === "insert" || op.op === "restore"
+        ? [{ id: op.id, from: op.parent }]
+        : [];
+    return op.op === "move"
+      ? [{ id: op.id, from: op.from.parent }]
+      : op.op === "delete"
+        ? [{ id: op.id, from: op.parent }]
+        : [];
+  };
   const theirTakings = (step: OpStep) =>
     theirs.flatMap((their) =>
       their.file === step.file && unsaved.has(stepKey(their)) && later(step, their)
-        ? their.ops.flatMap((one) =>
-            one.op === "move"
-              ? [{ id: one.id, from: one.from.parent }]
-              : one.op === "delete"
-                ? [{ id: one.id, from: one.parent }]
-                : [],
-          )
+        ? their.ops.flatMap((one) => takingsOf(one))
         : [],
     );
   const unseenInside = (step: OpStep, op: Op) => {

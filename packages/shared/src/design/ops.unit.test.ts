@@ -671,6 +671,85 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(checked).toBeGreaterThan(1000);
   });
 
+  // witness: packages/shared/src/design/ops.ts |         keep.has(at) ? [] : takingsOf(one, new Set([...seen, key]), !back), →         [],
+  it("DSG-OPS-UNDOTAKES: My deletion of a thing that another's earlier unsaved undo takes something out of waits for that save: a drag into it taken back, a group's moves taken back with the group kept; saved after, the thing taken out stands; breaks: Ana drags h2 into h4 and takes it back, Ben deletes h3 around h4 before her undo is saved, and h2 is gone for everybody", () => {
+    const start = project(
+      page("<h1>One</h1>", "<h2>Two</h2>", '<div class="h3"><div class="h4">Four</div></div>'),
+    );
+    const [h2, h3, h4] = ["c:p0:1", "c:p0:2", "c:p0:3"];
+    const box = "s:juno.t0:1:0";
+    const holds = (clock: number) => new Map([["juno.t0", new Map([[FILE, clock]])]]);
+    // Ana's drag into h4 and its undo; Ben deletes h3 with h4, as he saw it after her undo.
+    const drag = step("juno.t0", 1, {
+      op: "move",
+      id: h2,
+      parent: h4,
+      after: null,
+      from: { parent: "body", after: "c:p0:0" },
+    });
+    const dragBack = step("juno.t0", 2, { op: "undo", of: { seat: "juno.t0", clock: 1 } });
+    const h3Away = step("mira.t1", 3, {
+      op: "delete",
+      id: h3,
+      was: '<div class="h3"><div class="h4">Four</div></div>',
+      ids: [h3, h4],
+      parent: "body",
+      after: "c:p0:1",
+    });
+    // Ana groups h2; Ben moves h4 into her group; she takes the group back keeping the box; Ben
+    // deletes the box with h4, as he saw it after her undo.
+    const group = step(
+      "juno.t0",
+      1,
+      { op: "insert", id: box, parent: "body", after: null, html: '<div class="g"></div>' },
+      { op: "move", id: h2, parent: box, after: null, from: { parent: "body", after: "c:p0:0" } },
+    );
+    const h4In = step("mira.t1", 2, {
+      op: "move",
+      id: h4,
+      parent: box,
+      after: h2,
+      from: { parent: h3, after: null },
+    });
+    const ungroup = step("juno.t0", 3, {
+      op: "undo",
+      of: { seat: "juno.t0", clock: 1 },
+      keep: [0],
+    });
+    const boxAway = step("mira.t1", 4, {
+      op: "delete",
+      id: box,
+      was: '<div class="g"><div class="h4">Four</div></div>',
+      ids: [box, h4],
+      parent: "body",
+      after: null,
+    });
+    for (const [made, undo, mine] of [
+      [drag, dragBack, [h3Away]],
+      [group, ungroup, [h4In, boxAway]],
+    ] as const) {
+      const before = designOps({
+        project: new Map([[FILE, fileNow(FILE, start, [made]).file!]]),
+        holds: holds(1),
+        known: [made],
+        seat: "mira",
+        mine,
+        theirs: [undo],
+      });
+      expect(before.ready).not.toContain(mine.at(-1));
+      const after = designOps({
+        project: new Map([[FILE, fileNow(FILE, start, [made, undo]).file!]]),
+        holds: holds(undo.clock),
+        known: [made, undo],
+        seat: "mira",
+        mine,
+        theirs: [],
+      });
+      expect(after.ready).toContain(mine.at(-1));
+      expect(after.save.get(FILE)?.text).toContain("<h2>Two</h2>");
+    }
+  });
+
   // witness: packages/shared/src/design/ops.ts |       restsOnUnsaved(step); →       false;
   it("DSG-OPS-SAVEHOLDS: Whatever steps three Mates took and whatever cut of them the saves hold, what a Mate's save carries never rests on a step it knows unsaved and does not carry: no op of it changes, moves or puts something into a thing such a step made, takes a thing out of one, or takes such a step back; breaks: Ana moves her box inside Ben's group and takes that back, Ben takes his group back, and her save names a group no save holds", () => {
     const key = (one: { readonly seat: string; readonly clock: number }) =>
