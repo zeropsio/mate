@@ -10,6 +10,7 @@ import {
   type MateSignInStanding,
 } from "../../../zerops/mateSignIn.ts";
 import { inMatesHands } from "../../../zerops/work/changeNow.ts";
+import { askInMatesHands } from "../../../zerops/work/changeWork.ts";
 import { changeHoldRepo, MATE_WAKING_ASKS } from "../../../zerops/work/workStep.ts";
 import { appWorkRecordId, hqAppWorkScope } from "../../families/hqAppWork.ts";
 import { hqMatesScope } from "../../families/hqMate.ts";
@@ -31,7 +32,7 @@ import { matesAttention } from "../mateAttention.ts";
 import { mateSignIn } from "../mate/mateSignIn.ts";
 import { matesStopped } from "../mate/index.ts";
 import { zeropsPeople, zeropsViewerId, type ZeropsPerson } from "../zeropsPeople.ts";
-import { draftMark } from "../work/index.ts";
+import { draftMark, draftReading } from "../work/index.ts";
 
 type CrewWait = {
   readonly kind: "crew";
@@ -403,6 +404,14 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
           change === null ? undefined : read.derived(draftMark, { orgId, appId, number: change });
         // A change in its Mate's hands asks nobody yet: its card offers no press until that stops.
         if (mark !== undefined && inMatesHands(mark.now)) continue;
+        // With no detail of its application held it has no mark: its Mate's turns still tell.
+        const unmarked =
+          change === null || mark !== undefined
+            ? undefined
+            : read
+                .derived(draftReading, { orgId, appId, number: change })
+                ?.changes.find(({ number }) => number === change);
+        if (unmarked !== undefined && askInMatesHands(ask.kind, unmarked, unmarked)) continue;
         const told =
           change === null ? undefined : listed?.changes?.find((each) => each.number === change);
         const { title: rowTitle, ...found } = workOf(appId, sourceKey, told);

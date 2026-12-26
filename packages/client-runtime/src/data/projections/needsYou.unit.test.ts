@@ -604,7 +604,7 @@ it("PJ233: Needs you lists a waiting change that is not its Mate's current Work 
  * Wren's Drafts #3 and #4, each asking the reader for its Accept, and its main conversation's row,
  * which `turn` sets; none of its records held.
  */
-function wrenAsks() {
+function wrenAsks({ detail = true } = {}) {
   const { store, read } = account();
   const environmentId = EnvironmentId.make("wren-environment");
   const seed = (conversations?: MateLiveView["conversations"]) =>
@@ -635,12 +635,21 @@ function wrenAsks() {
     });
   seed();
   const ask = { kind: "accept", since: at } as const;
-  const draft = (number: number) => ({
-    ...navigationStandingLiteral(number, `Draft ${String(number)}`, standingLiterals.ready),
-    repos: [{ repo: "api", hasHead: true }],
-    mateProjectId: projectId,
-    updatedAt: at,
-  });
+  const draft = (number: number) => {
+    // Navigation's record of a change carries no Work verdict: only the application's detail does.
+    const { work, ...listed } = navigationStandingLiteral(
+      number,
+      `Draft ${String(number)}`,
+      standingLiterals.ready,
+    );
+    return {
+      ...listed,
+      ...(detail ? { work } : {}),
+      repos: [{ repo: "api", hasHead: true }],
+      mateProjectId: projectId,
+      updatedAt: at,
+    };
+  };
   const changes: HqAppChangesValue["changes"] = [draft(3), draft(4)];
   const scopes = [hqAppChangesScope(orgId)].map((scope) => ({
     scope,
@@ -845,7 +854,7 @@ it("PJ-ATWORKRELAY: Where no surface holds its Mate's conversations (the Board, 
 });
 
 // witness: packages/client-runtime/src/data/projections/work/atWork.ts | read.phase(engineRowsScope(environmentId)) === "live" → read.phase(engineRowsScope(environmentId)) !== "idle"
-it("PJ-ATWORKLETGO: Once a Mate's own link is cut or no page holds it, HQ's relay says whether its Mate is at work, over the rows the link left behind; while HQ relays none of its conversations those rows stand; breaks: after a visit to a Mate at work, Needs you leaves its Drafts out for as long as the tab stays open, though the turn ended", () => {
+it("PJ-ATWORKLETGO: Once a Mate's own link is cut or no page holds it, HQ's relay says whether its Mate is at work, over the rows the link left behind; while HQ relays none of its conversations those rows stand; breaks: after a visit to a Mate at work, Needs you leaves its Drafts out until the tab next reads that Mate, though the turn ended", () => {
   const { turn, link, relay, waiting } = wrenAsks();
   const working = { kind: "working", since: 0, waitsOnHelpers: false, about: [d(3)] } as const;
   link("live");
@@ -883,6 +892,21 @@ it("PJ-ATWORKCOPY: While a conversation's runs go on, each Draft whose copy HQ's
   copies([4], 2);
   expect(waiting(), "the copy moved to #4 mid-turn").toEqual(["c:3"]);
   expect(atWork()).toEqual([{ known: [], held: [4] }]);
+});
+
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | if (unmarked !== undefined && askInMatesHands(ask.kind, unmarked, unmarked)) continue; → if (false) continue;
+it("PJ-ATWORKBARE: On a page that holds no detail of the application, a Draft its Mate works on, or whose copy's conversation goes on, asks the reader nothing either, and asks again once the turn stops; breaks: a tab on the overview counts a Draft its Mate is at work on, while the project's own page and HQ count one fewer", () => {
+  const { turn, copies, waiting, marks } = wrenAsks({ detail: false });
+  const free = { kind: "working", since: 0, waitsOnHelpers: false } as const;
+  expect(waiting(), "nothing at work").toEqual(["c:3", "c:4"]);
+  expect(marks()[0]?.now, "no steps without the detail").toBeUndefined();
+  turn({ ...free, about: [d(3)] }, 1);
+  expect(waiting(), "about #3").toEqual(["c:4"]);
+  copies([4], 1);
+  turn(free, 2);
+  expect(waiting(), "its copy bound to #4").toEqual(["c:3"]);
+  turn({ kind: "idle" }, 3);
+  expect(waiting(), "the turn stopped").toEqual(["c:3", "c:4"]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts | atWork(at.mate, does === "fixing" ? "is fixing it" : "is working") → atWork(at.mate, does === "fixing" ? "is fixing it" : "is changing it")

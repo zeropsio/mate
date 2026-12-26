@@ -7,6 +7,7 @@
  */
 import type { HqChange, HqChangePress, HqMergeRoute } from "@t3tools/shared/hqChanges";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
+import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 
 import { changeUsesGithub, type PressContext } from "../applicationLadder.ts";
 import { baseNote } from "../baseNote.ts";
@@ -151,6 +152,26 @@ export function changeBeingChanged(input: {
     (input.cell === "D9" && !input.readyDraft) ||
     (input.hold?.failed === true && input.revising)
   );
+}
+
+const ACCEPTS: ReadonlySet<HqWorkAsk["kind"]> = new Set(["accept", "accept-merge", "review"]);
+const REPAIRS: ReadonlySet<HqWorkAsk["kind"]> = new Set(["fix", "retry", "rebuild"]);
+
+/**
+ * Whether its Mate has a change in hand while HQ asks somebody about it, where only navigation's
+ * record of it is held: that record carries no Work verdict, so the change has no steps to read
+ * (`changeWorkProcess`). HQ's own rule (`waits`): a crew at work on it, a turn known to be about
+ * it, or its copy's conversation going on, which leaves a press that frees the change to the reader.
+ */
+export function askInMatesHands(
+  ask: HqWorkAsk["kind"],
+  change: Parameters<typeof isRecipeChange>[0],
+  local: Pick<ChangeWorkLocal, "atWork" | "crew">,
+): boolean {
+  if (isRecipeChange(change)) return false;
+  if (local.crew !== undefined) return true;
+  if (local.atWork === undefined || local.atWork === null) return false;
+  return ACCEPTS.has(ask) || (local.atWork !== "waits" && REPAIRS.has(ask));
 }
 
 /**
