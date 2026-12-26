@@ -127,10 +127,14 @@ export function fewestChanges(
     "id" in op &&
     !own(String(op.id));
   const inserts = (op: Op) => op.op === "insert";
+  // An element's look changed is one change, however many classes it puts in and takes out: a box
+  // moved (its old place's class out, the new one's in) costs no more than a box put in.
+  const changes = (ops: ReadonlyArray<Op>) =>
+    new Set(ops.map((op, at) => (op.op === "class" ? `class\n${op.id}` : at))).size;
   const better = ({ ops }: Base, than: Base | null) =>
     than === null ||
-    ops.length < than.ops.length ||
-    (ops.length === than.ops.length &&
+    changes(ops) < changes(than.ops) ||
+    (changes(ops) === changes(than.ops) &&
       (count(ops, others) < count(than.ops, others) ||
         (count(ops, others) === count(than.ops, others) &&
           count(ops, inserts) < count(than.ops, inserts))));

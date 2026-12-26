@@ -1525,7 +1525,39 @@ describe("a design's steps and saves, as ops on element ids", () => {
       ).map((one) => [one.after, one.by?.seat]);
     assert.deepStrictEqual(told("mira"), [["both", "mira"]]);
   });
-  // witness: apps/server/src/zerops/design/designSteps.ts |     ops.length < than.ops.length || →     ops.length <= than.ops.length ||
+  // witness: apps/server/src/zerops/design/designSteps.ts |     (changes(ops) === changes(than.ops) && →     (ops.length === than.ops.length &&
+  it("DG-AGENTMOVE: An agent's write that moves its box on the page as it stands is said as that move, never as a new box of the same look, though a version its open call may have read before a person copied the box explains it with one put in; breaks: Ana duplicates the agent's box, the agent's command moves it, a third box stands and her take-back leaves the agent's copy", () => {
+    const box = (left: number) =>
+      `  <div data-k="k37" class="absolute left-[${left}px] top-[57px] w-[160px] h-[60px]">k37</div>\n`;
+    const pageOf = (...boxes: ReadonlyArray<string>) =>
+      `<!doctype html>\n<html>\n<body>\n${boxes.join("")}</body>\n</html>\n`;
+    // Before Ana's copy: the agent's box; as it stands: the box and her copy after it.
+    const before = { text: pageOf(box(795)), ids: new Map([[0, "s:juno:27:0"]]) };
+    const now = {
+      text: pageOf(box(795), box(795)),
+      ids: new Map([
+        [0, "s:juno:27:0"],
+        [1, "s:juno.t1:33:0"],
+      ]),
+    };
+    const { ops } = fewestChanges(
+      HOME,
+      [before, now],
+      pageOf(box(622), box(795)),
+      { seat: "juno", clock: 40 },
+      undefined,
+      (id) => id.startsWith("s:juno:27:"),
+      { page: true, has: (id) => [...now.ids.values()].includes(id) },
+    );
+    assert.deepStrictEqual(
+      ops.map((op) => [op.op, "id" in op ? op.id : null]),
+      [
+        ["class", "s:juno:27:0"],
+        ["class", "s:juno:27:0"],
+      ],
+    );
+  });
+  // witness: apps/server/src/zerops/design/designSteps.ts |     changes(ops) < changes(than.ops) || →     changes(ops) <= changes(than.ops) ||
   it("DG-AGENTBASE: An agent's whole-page write is read against the version, of those its reading may have seen, that explains it with the fewest changes, the earliest of equals, so a box a person drew meanwhile stays, one a person deleted meanwhile stays gone, and a card the agent adds that looks like hers stands beside it; breaks: the agent's old copy deletes what was drawn during its command, brings back what was deleted, or writes its words into her box", () => {
     const versionOf = (
       before: { text: string; ids: ReadonlyMap<number, string> },
