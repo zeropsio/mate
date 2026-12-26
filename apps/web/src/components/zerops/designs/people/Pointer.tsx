@@ -16,7 +16,7 @@ import {
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 
-import type { PlatePlace } from "./placePlates";
+import { plateSizeNow, type PlatePlace } from "./placePlates";
 import { chase, walkTargetAt, type Motion, type WalkPoint } from "./walkPath";
 
 /** How long a glide to a new place takes. */
@@ -88,7 +88,8 @@ export function Pointer({
   const shiftX = Math.round(spot?.shift.x ?? 0);
   const shiftY = Math.round(spot?.shift.y ?? 0);
   // Its size is said once per change, never measured per move: the plates are placed from it. A
-  // chip easing to new words says the size it ends at, once, never each frame it eases.
+  // chip easing to new words says, once at the easing's start, the size it grows to (narrowing,
+  // nothing), and once at its end the size it ends at; never each frame it eases.
   useEffect(() => {
     const element = chip.current;
     if (!element || typeof ResizeObserver === "undefined") return;
@@ -99,16 +100,26 @@ export function Pointer({
         .filter(
           (one) => one.playState === "running" && one.effect?.getTiming().iterations !== Infinity,
         );
+      if (running.length > 0 && easing) return;
+      const easings = running.flatMap((one) => {
+        const part = one.effect instanceof KeyframeEffect ? one.effect.target : null;
+        const to = one.effect instanceof KeyframeEffect ? one.effect.getKeyframes().at(-1) : null;
+        return part instanceof HTMLElement && typeof to?.width === "string"
+          ? [{ now: part.offsetWidth, to: Number.parseFloat(to.width) }]
+          : [];
+      });
       if (running.length > 0) {
-        if (easing) return;
         easing = true;
         void Promise.allSettled(running.map((one) => one.finished)).then(() => {
           easing = false;
           say();
         });
-        return;
       }
-      sized.current?.({ width: element.offsetWidth, height: element.offsetHeight });
+      const size = plateSizeNow(
+        { width: element.offsetWidth, height: element.offsetHeight },
+        easings,
+      );
+      if (size !== null) sized.current?.(size);
     };
     const observer = new ResizeObserver(say);
     observer.observe(element);

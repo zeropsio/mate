@@ -176,3 +176,19 @@ export function placePlates(
   }
   return out;
 }
+
+/**
+ * The size a plate is placed by while parts of it ease to a new width (`now` the width a part has,
+ * `to` the one it eases to): growing, the size it grows to, from the easing's start, so it never
+ * lies on a neighbour while it grows; only narrowing, null: it keeps the place of its old, wider
+ * size until the easing ends.
+ */
+export function plateSizeNow(
+  size: { readonly width: number; readonly height: number },
+  easings: ReadonlyArray<{ readonly now: number; readonly to: number }>,
+): { readonly width: number; readonly height: number } | null {
+  if (easings.length === 0) return size;
+  const growth = easings.reduce((sum, one) => sum + Math.max(0, one.to - one.now), 0);
+  if (growth > 0) return { width: size.width + growth, height: size.height };
+  return null;
+}

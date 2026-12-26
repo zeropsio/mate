@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { placePlates, type PlateIn, type PlateSpot } from "./placePlates";
+import { placePlates, plateSizeNow, type PlateIn, type PlateSpot } from "./placePlates";
 
 type Box = PlateSpot["box"];
 
@@ -90,4 +90,14 @@ it("PPL-LANEKEPT: A hand walking past a standing one, two pixels back and forth 
     lying: 0,
     standing: 0,
   });
+});
+
+// witness: apps/web/src/components/zerops/designs/people/placePlates.ts | if (growth > 0) return { width: size.width + growth, height: size.height }; → if (growth > 0) return null;
+it("PPL-PLATEGROWS: A plate easing wider is placed at the width it grows to from the easing's start, one easing narrower at its old width until the end; breaks: a growing plate lying on its neighbour while it eases", () => {
+  const size = { width: 120, height: 26 };
+  expect({
+    grows: plateSizeNow(size, [{ now: 40, to: 96 }]),
+    shrinks: plateSizeNow(size, [{ now: 96, to: 40 }]),
+    still: plateSizeNow(size, []),
+  }).toEqual({ grows: { width: 176, height: 26 }, shrinks: null, still: size });
 });
