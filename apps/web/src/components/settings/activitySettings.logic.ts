@@ -108,6 +108,8 @@ const OUTCOMES: Readonly<Record<HqActivityEntry["outcome"], string | null>> = {
   refused: "Refused",
   failed: "Failed",
   unknown: "No result: it may have run",
+  cancelled: "Cancelled",
+  needs_review: "Waits for a review",
 };
 
 /** What a people's act says until it ends: it runs, or its end never reached HQ. */
@@ -137,7 +139,7 @@ const PEOPLE_ACTS: Readonly<
   Record<string, (entry: HqActivityEntry, names: ActivityNames) => PeopleAct>
 > = {
   mate_created: (entry, names) => ({ what: `added ${mateSaid(entry, names)}` }),
-  mate_renamed: (entry) => ({ what: "renamed a Mate", line: entry.subjectLabel }),
+  mate_renamed: (entry) => ({ what: "renamed a Mate", line: changeSaid(entry) }),
   mate_stopped: (entry, names) => ({ what: `stopped ${mateSaid(entry, names)}` }),
   mate_started: (entry, names) => ({ what: `started ${mateSaid(entry, names)}` }),
   mate_restarted: (entry, names) => ({ what: `restarted ${mateSaid(entry, names)}` }),
@@ -151,12 +153,16 @@ const PEOPLE_ACTS: Readonly<
   mate_claimed: (entry, names) => ({ what: `became ${mateSaid(entry, names)}'s owner` }),
   mate_deleted: (entry, names) => ({ what: `deleted ${mateSaid(entry, names)}` }),
   application_created: (entry) => ({ what: `created ${projectSaid(entry)}` }),
-  application_renamed: (entry) => ({ what: "renamed a project", line: entry.subjectLabel }),
+  application_renamed: (entry) => ({ what: "renamed a project", line: changeSaid(entry) }),
   application_parts_deleted: (entry) => ({ what: `deleted parts of ${projectSaid(entry)}` }),
   application_deleted: (entry) => ({ what: `deleted ${projectSaid(entry)}` }),
   project_moved: (entry, names) => ({
-    what: `moved ${(entry.subjectId === null ? undefined : names.mate(entry.subjectId)) ?? "a Mate"}`,
-    line: entry.subjectLabel,
+    what: `moved ${
+      (entry.subjectId === null ? undefined : names.mate(entry.subjectId)) ??
+      entry.subjectLabel ??
+      "a project"
+    }`,
+    line: movedSaid(entry),
   }),
   environment_created: (entry) => ({ what: `added ${placeSaid(entry)}` }),
   environment_removed: (entry) => ({ what: `removed ${placeSaid(entry)}` }),
@@ -194,6 +200,16 @@ const PEOPLE_ACTS: Readonly<
     what: `approved ${(entry.subjectLabel !== null && APPROVED[entry.subjectLabel]) || "a proposal"}`,
   }),
 };
+
+/** What a rename or a switch changed, from and to; the thing's own name where HQ keeps no such pair. */
+const changeSaid = ({ was, now, subjectLabel }: HqActivityEntry): string | null =>
+  was && now ? `${was} → ${now}` : subjectLabel;
+
+/** The projects a move went between; `null` where HQ names neither. */
+function movedSaid({ was, now }: HqActivityEntry): string | null {
+  if (was && now) return `${was} → ${now}`;
+  return now ? `into ${now}` : was ? `out of ${was}` : null;
+}
 
 /** The Mate an act was done to: its name now, or its name then where it is gone. */
 function mateSaid(entry: HqActivityEntry, names: ActivityNames): string {
@@ -312,7 +328,7 @@ function activityWhat(entry: HqActivityEntry, names: ActivityNames): string {
       return `held a diagnostic session on ${mate}`;
     }
     // HQ follows GitHub's default branch: its switch moves what Mate calls main, told once here
-    // (`zeropsio/mate-hq:spec/git.md`), its branches as "old → new".
+    // (`zeropsio/mate-hq:spec/git.md`), with both branches.
     case "main_branch_switched":
       return "switched the default branch Mate's main follows";
     default:
@@ -334,7 +350,7 @@ function activitySubject(entry: HqActivityEntry, names: ActivityNames): Activity
     case "mate_command_run":
       return null;
     case "main_branch_switched": {
-      const text = [entry.repo ?? "", entry.subjectLabel ?? ""].filter(Boolean).join(": ");
+      const text = [entry.repo, changeSaid(entry)].filter(Boolean).join(": ");
       return text.length > 0 ? { kind: "named", name: text } : null;
     }
     case "diagnostic_session":

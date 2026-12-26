@@ -1,4 +1,5 @@
-import type { HqActivityEntry } from "@t3tools/shared/hqActivity";
+import { HqActivityEntry } from "@t3tools/shared/hqActivity";
+import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
 import { activityFeed, activityReferenceLabel, type ActivityNames } from "./activitySettings.logic";
@@ -53,11 +54,6 @@ it("TI-ACTIVITY-ACTS: What people do with Mates, projects and each other reads a
   expect(said({ action: "mate_deleted", subjectId: "mate-gone", subjectLabel: "Pip" })[0]).toBe(
     "Nina deleted Pip",
   );
-  expect(said({ action: "mate_renamed", ...lark, subjectLabel: "Lena → Lark" })).toEqual([
-    "Nina renamed a Mate",
-    "Lena → Lark",
-    null,
-  ]);
   expect(said({ action: "access_changed", aboutUserId: "ben", subjectLabel: "Shop" })).toEqual([
     "Nina changed Ben's access",
     "Shop",
@@ -67,4 +63,95 @@ it("TI-ACTIVITY-ACTS: What people do with Mates, projects and each other reads a
   expect(said({ action: "proposal_approved", subjectLabel: "service.stop" })[0]).toBe(
     "Nina approved stopping a service",
   );
+});
+
+// witness: apps/web/src/components/settings/activitySettings.logic.ts | now ? `into ${now}` : → now ? now :
+it("TI-ACTIVITY-CHANGED: A rename, a move and a switched default branch say what it was and what it is from HQ's two names, and an entry without them shows its label as it stands; breaks: a name is read out of a cut label, or a project that is no Mate reads as one", () => {
+  const lark = { subjectId: "mate-lark", subjectLabel: "Lark" };
+  expect(said({ action: "mate_renamed", ...lark, was: "Lena", now: "Lark" }).slice(0, 2)).toEqual([
+    "Nina renamed a Mate",
+    "Lena → Lark",
+  ]);
+  const shop = { action: "application_renamed", subjectLabel: "Shop" };
+  expect(said({ ...shop, was: "Store", now: "Shop" })[1]).toBe("Store → Shop");
+  expect(said(shop)[1]).toBe("Shop");
+  const api = { action: "project_moved", subjectId: "p-api", subjectLabel: "Api" };
+  expect(said({ ...api, was: "Shop", now: "Tea" }).slice(0, 2)).toEqual([
+    "Nina moved Api",
+    "Shop → Tea",
+  ]);
+  expect(said({ ...api, was: null, now: "Tea" })[1]).toBe("into Tea");
+  expect(said({ ...api, was: "Shop", now: null })[1]).toBe("out of Shop");
+  expect(said(api)[1]).toBeNull();
+  const github = {
+    action: "main_branch_switched",
+    actor: { kind: "github" },
+    repo: "shop",
+  } as const;
+  expect(said({ ...github, was: "main", now: "trunk" })[1]).toBe("shop: main → trunk");
+  expect(said({ ...github, subjectLabel: "main → trunk" })[1]).toBe("shop: main → trunk");
+});
+
+// witness: apps/web/src/components/settings/activitySettings.logic.ts | needs_review: "Waits for a review", → needs_review: null,
+it("TI-ACTIVITY-SAID: Every act HQ records of a person has a sentence of its own, and every end but a done one its words; breaks: the record reads a stored code, or a release that waits for a review reads as done", () => {
+  const acts: Readonly<Record<string, string>> = {
+    mate_created: "added Lark",
+    mate_renamed: "renamed a Mate",
+    mate_stopped: "stopped Lark",
+    mate_started: "started Lark",
+    mate_restarted: "restarted Lark",
+    mate_container_deleted: "deleted Lark's computer",
+    mate_handed_over: "handed Lark over to Ben",
+    mate_claimed: "became Lark's owner",
+    mate_deleted: "deleted Lark",
+    application_created: "created the project Lark",
+    application_renamed: "renamed a project",
+    application_parts_deleted: "deleted parts of the project Lark",
+    application_deleted: "deleted the project Lark",
+    project_moved: "moved Lark",
+    environment_created: "added Lark",
+    environment_removed: "removed Lark",
+    put_live: "put Lark live",
+    deploy_key_set: "set the deploy key of Lark",
+    services_restarted: "restarted the services of Lark",
+    repository_connected: "connected a repository",
+    repository_followed: "followed a repository",
+    person_invited: "invited Ben",
+    person_removed: "removed Ben",
+    access_changed: "changed Ben's access",
+    proposal_approved: "approved a proposal",
+  };
+  for (const [action, words] of Object.entries(acts))
+    expect(
+      said({ action, subjectId: "mate-lark", subjectLabel: "Lark", aboutUserId: "ben" })[0],
+    ).toBe(`Nina ${words}`);
+  const put = { action: "put_live", subjectLabel: "Shop" };
+  const ends = ["ok", "failed", "refused", "unknown", "cancelled", "needs_review"] as const;
+  expect(ends.map((outcome) => said({ ...put, outcome })[2])).toEqual([
+    null,
+    "Failed",
+    "Refused",
+    "No result yet",
+    "Cancelled",
+    "Waits for a review",
+  ]);
+});
+
+// witness: packages/shared/src/hqActivity.ts | was: Schema.optionalKey(Schema.NullOr(Schema.String)), → was: Schema.NullOr(Schema.String),
+it("TI-ACTIVITY-OLDER-HQ: An entry of an HQ that sends no person about and no pair of names reads, and so does one of an access token; breaks: Activity stays empty while the web is ahead of HQ", () => {
+  const entry = {
+    id: "1",
+    at: "2026-12-26T13:14:00Z",
+    action: "mate_stopped",
+    outcome: "ok",
+    actor: { kind: "token" },
+    appId: null,
+    repo: null,
+    number: null,
+    subjectId: null,
+    subjectLabel: null,
+    sha: null,
+    endedAt: null,
+  };
+  expect(Schema.decodeUnknownSync(HqActivityEntry)(entry)).toEqual(entry);
 });

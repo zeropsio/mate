@@ -32,8 +32,11 @@ export const HqActivityEntry = Schema.Struct({
   id: Schema.String,
   at: Schema.String,
   action: Schema.String,
-  /** `unknown`: it may have taken effect, and its result never arrived. */
-  outcome: Schema.Literals(["ok", "failed", "refused", "unknown"]),
+  /**
+   * `unknown`: it may have taken effect, and its result never arrived. `cancelled`: taken back before
+   * it took effect. `needs_review`: it waits for a person's review.
+   */
+  outcome: Schema.Literals(["ok", "failed", "refused", "unknown", "cancelled", "needs_review"]),
   actor: HqActivityActor,
   appId: Schema.NullOr(Schema.String),
   repo: Schema.NullOr(Schema.String),
@@ -47,6 +50,12 @@ export const HqActivityEntry = Schema.Struct({
   endedAt: Schema.NullOr(Schema.String),
   /** The person it was done to: who a Mate was handed to, invited or removed. An older HQ omits it. */
   aboutUserId: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  /**
+   * What a rename, a move or a switched default branch changed, from and to: a move's applications,
+   * `null` for none. `null` for any other entry and one from before HQ kept them; an older HQ omits both.
+   */
+  was: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  now: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 export type HqActivityEntry = typeof HqActivityEntry.Type;
 

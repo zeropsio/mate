@@ -278,7 +278,8 @@ const crewDay = [
     { kind: "github" },
     {
       repo: "plant-shop",
-      subjectLabel: "main → trunk",
+      was: "main",
+      now: "trunk",
     },
   ),
   act(
@@ -309,9 +310,21 @@ const peopleDay = [
   act("invited", 200, "person_invited", nina, { subjectLabel: "Plant Shop" }),
   act("wren-renamed", 1500, "mate_renamed", iva, {
     subjectId: "mate-wren",
-    subjectLabel: "Willow → Wren",
+    subjectLabel: "Wren",
+    was: "Willow",
+    now: "Wren",
   }),
-  act("shop-live", 1540, "put_live", ben, { subjectLabel: "Plant Shop" }),
+  act("api-moved", 1520, "project_moved", ben, {
+    subjectId: "plain-api",
+    subjectLabel: "Label Printer",
+    was: "Ferry Times",
+    now: "Plant Shop",
+  }),
+  act("shop-live", 1540, "put_live", ben, {
+    subjectLabel: "Plant Shop",
+    outcome: "needs_review",
+  }),
+  act("tea-cancelled", 1570, "mate_created", iva, { subjectLabel: "Tea", outcome: "cancelled" }),
   act("dax-deleted", 1600, "mate_deleted", nina, { subjectId: "mate-dax", subjectLabel: "Dax" }),
   act("project-deleted", 1660, "application_deleted", nina, { subjectLabel: "Ferry Times" }),
 ];
