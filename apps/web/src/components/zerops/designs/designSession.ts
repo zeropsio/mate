@@ -108,10 +108,11 @@ import {
   linesFrom,
   followAcross,
   keptBuiltOn,
-  runOn,
+  joinedStep,
   setsValuesOnly,
   stampKey,
   stepsToFold,
+  type PendingStep,
   type StepStamp,
 } from "./ownSteps";
 
@@ -1027,20 +1028,6 @@ export type DesignSession = DesignSessionState & DesignSessionActions;
 export type DesignSessionStore = StoreApi<DesignSession>;
 
 // ── Pending writes ─────────────────────────────────────────────────────────────────────────────
-
-/** A step of the person's the Mate has not taken yet: shown over what it shows, and sent. */
-interface PendingStep {
-  readonly step: OpStep;
-  /** The undo entry it made: a write that fails takes it back too. */
-  readonly change?: number;
-  /** The run or typing it is one of: the next edit of it joins it while it is not sent. */
-  readonly run?: string;
-  /**
-   * The Mate's page it was made on: the run joins it only while nothing else was heard of that
-   * page since, so a press after another's change is a step after theirs.
-   */
-  readonly on?: DesignText | undefined;
-}
 
 const NOTHING_TOLD: ReadonlyMap<string, DesignText> = new Map();
 
@@ -3977,21 +3964,21 @@ export function createDesignSession(
         const goesOn = history === false ? undefined : goesOnWith(act, run !== undefined);
         // The next edit of a run joins its step while that is not sent: one step, one value. Only
         // within one act: a step in two of them would be taken back whole with either.
-        const last = pending.at(-1);
         const only = made.length === 1 ? made[0]! : undefined;
         const joined =
-          joining !== undefined &&
-          only !== undefined &&
-          last !== undefined &&
-          last.run === joining &&
-          (history === false || (goesOn !== undefined && last.change === goesOn.id)) &&
-          last.step.file === only.file &&
-          last.on === confirmed.get(only.file) &&
-          !everSent.has(stampKey(last.step))
-            ? runOn(last.step.ops, only.ops)
-            : null;
-        const steps: ReadonlyArray<OpStep> =
-          joined === null ? made : [{ ...last!.step, ops: joined }];
+          joining === undefined || only === undefined
+            ? null
+            : joinedStep(
+                pending.at(-1),
+                {
+                  step: only,
+                  run: joining,
+                  on: confirmed.get(only.file),
+                  act: history === false ? "none" : (goesOn?.id ?? "new"),
+                },
+                everSent,
+              );
+        const steps: ReadonlyArray<OpStep> = joined === null ? made : [joined];
         const id =
           history === false
             ? undefined

@@ -3,6 +3,7 @@
  * shown here is put together from, and the page that makes, by the same fold every Mate makes
  * (`fileNow`), so the canvas and the Mate cannot differ. Pure.
  */
+import type { DesignText } from "@t3tools/shared/design/model";
 import type { NodeId, ScreenTree } from "@t3tools/shared/design/model";
 import { elementOrder, followNodes, readScreen } from "@t3tools/shared/design/tree";
 import { fileNow, type IdText, type Op, type OpStep, valueKeyOf } from "@t3tools/shared/design/ops";
@@ -167,6 +168,20 @@ export const setsValuesOnly = (ops: ReadonlyArray<Op>): boolean =>
       op.op === "entry",
   );
 
+/** A step of the person's the Mate has not taken yet: shown over what it shows, and sent. */
+export interface PendingStep {
+  readonly step: OpStep;
+  /** The undo entry it made: a write that fails takes it back too. */
+  readonly change?: number;
+  /** The run or typing it is one of: the next edit of it joins it while it is not sent. */
+  readonly run?: string;
+  /**
+   * The Mate's page it was made on: the run joins it only while nothing else was heard of that
+   * page since, so a press after another's change is a step after theirs.
+   */
+  readonly on?: DesignText | undefined;
+}
+
 /**
  * One run of the same act on the same things (an arrow held, a value scrubbed, words typed) as
  * one step while it is not sent: the later op on a value takes the place of the earlier, which
@@ -212,6 +227,31 @@ export function runOn(
   });
   const replaced = new Set(keys);
   return [...earlier.filter((op) => !replaced.has(keyOf(op)!)), ...merged];
+}
+
+/**
+ * The waiting step with the next edit of its run in it, one value; null where the edit is a step of
+ * its own. `act`: the act on the undo stack the edit goes on with, "new" where it begins one (a step
+ * in two acts would be taken back whole with either), "none" where it is no act of anybody's.
+ */
+export function joinedStep(
+  waiting: PendingStep | undefined,
+  edit: Required<Pick<PendingStep, "step" | "run">> &
+    Pick<PendingStep, "on"> & { readonly act: number | "new" | "none" },
+  sent: { readonly has: (stamp: string) => boolean },
+): OpStep | null {
+  if (waiting === undefined) return null;
+  // Others may stand on it or after it by now: the next edit is later than theirs.
+  const passed = waiting.on !== edit.on || sent.has(stampKey(waiting.step));
+  if (
+    passed ||
+    waiting.run !== edit.run ||
+    (edit.act !== "none" && waiting.change !== edit.act) ||
+    waiting.step.file !== edit.step.file
+  )
+    return null;
+  const ops = runOn(waiting.step.ops, edit.step.ops);
+  return ops === null ? null : { ...waiting.step, ops };
 }
 
 /**

@@ -1,17 +1,24 @@
-import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, expect, it } from "vite-plus/test";
 
 import { designMates, type DesignMate } from "@t3tools/client-runtime/data/fixtures";
 import { applyEdit } from "@t3tools/shared/design/edit";
 import type { DesignText } from "@t3tools/shared/design/model";
 import { editOps } from "@t3tools/shared/design/editOps";
-import { fileNow, idsOf, meaningOf, undoOf, type Op } from "@t3tools/shared/design/ops";
+import {
+  fileNow,
+  idsOf,
+  meaningOf,
+  undoOf,
+  type Op,
+  type OpStep,
+} from "@t3tools/shared/design/ops";
 import { elementOrder, readScreen } from "@t3tools/shared/design/tree";
 
 import { closeAccountLifetime, openAccountLifetime } from "~/zerops/accountLifetime";
 import { accountUnsentSteps } from "~/zerops/designs/unsentSteps";
 
 import { createDesignSession, type DesignSessionStore } from "../designSession";
-import { followAcross, foldFile, runOn, stampKey, stepsToFold } from "../ownSteps";
+import { followAcross, foldFile, joinedStep, runOn, stampKey, stepsToFold } from "../ownSteps";
 import type { DesignSource } from "../source";
 
 const HOME = "home.html";
@@ -196,7 +203,7 @@ it("PPL-RELOAD: Ana puts a box in and recolours the heading while her link is lo
   });
 });
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts | !everSent.has(stampKey(last.step)) → true
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts | sent.has(stampKey(waiting.step)) → false
 it("PPL-LOSTREPLY: Ana types Two and her Mate takes it, its answer lost on the way; she types on to Three before the link is back, and her Mate and her canvas both end on Three, one ⌘Z taking the whole typing back; breaks: the Mate knows the step it took, so what she typed on is gone from the canvas and from the Mate", async () => {
   const juno = designMates({ [HOME]: PAGE }, ["juno"], {
     later: (then) => void Promise.resolve().then(then),
@@ -779,53 +786,35 @@ it("PPL-LOOKRUN: Presses that set each thing its own value (line up, spread, res
   }
 });
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts | (history === false || (goesOn !== undefined && last.change === goesOn.id)) && → true &&
-it("PPL-RUNENDS: While the Mate is away, a box set to 90 and a second later to 150 is two acts: the first undo leaves 90 on the canvas and at the Mate; within a second, or by one held key however long, it is one; breaks: one undo throws the box back to 40, past the place the person had left it at", async () => {
-  const at = (left: number) =>
-    `<title>Home</title>\n<body class="relative">\n  <div class="absolute left-[${String(left)}px] top-6 size-10"></div>\n</body>\n`;
-  const lefts = new Map([
-    ["left-[40px]", "40px"],
-    ["left-22.5", "90px"],
-    ["left-37.5", "150px"],
-  ]);
-  const leftOf = (text: string) => lefts.get(/left-[^" ]+/u.exec(text)?.[0] ?? "");
-  for (const { apart, run, back } of [
-    { apart: 999, run: undefined, back: "40px" },
-    { apart: 1000, run: undefined, back: "90px" },
-    { apart: 2000, run: "nudge:box", back: "40px" },
-  ]) {
-    const juno = designMates({ [HOME]: at(40) }, ["juno"], {
-      later: (then) => void Promise.resolve().then(then),
-      lateMs: () => 1,
-      twice: () => false,
-    }).get("juno")!;
-    const ana = canvas(juno, true);
-    const clock = vi.spyOn(Date, "now");
-    try {
-      for (const [left, now] of [
-        ["90px", 5000],
-        ["150px", 5000 + apart],
-      ] as const) {
-        clock.mockReturnValue(now);
-        const box = [...readScreen(textOf(ana.store)).nodes.values()].find(
-          (node) => node.tag === "div",
-        )!.id;
-        ana.store.getState().changeDesign({
-          screen: { file: HOME, edits: [{ kind: "style", nodes: [box], set: { left } }] },
-          ...(run === undefined ? {} : { run }),
-        });
-      }
-    } finally {
-      clock.mockRestore();
-    }
-    expect(leftOf(textOf(ana.store))).toBe("150px");
-    ana.store.getState().undoChange();
-    expect(leftOf(textOf(ana.store)), String(apart)).toBe(back);
-    ana.link(false);
-    await alike(ana.store, juno);
-    await answered(ana.store);
-    expect(leftOf(juno.files().get(HOME)!.text), String(apart)).toBe(back);
-  }
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts | (edit.act !== "none" && waiting.change !== edit.act) || →
+it("PPL-RUNENDS: While the Mate is away, a box moved to 90 and on to 150 waits as one step only within one act; where the second move began an act of its own it is a step of its own, as it is after a sent one or once another's work on the page was heard; breaks: one undo throws the box back to 40, past the place the person had left it at", () => {
+  const move = (clock: number, from: string, to: string): OpStep => ({
+    seat: "ana",
+    clock,
+    file: HOME,
+    ops: [
+      {
+        op: "style",
+        id: "b",
+        prop: "left",
+        to,
+        from,
+        add: [`left-[${to}]`],
+        drop: [`left-[${from}]`],
+      },
+    ],
+  });
+  const waiting = { step: move(1, "40px", "90px"), change: 1, run: "look:b" };
+  const next = { step: move(2, "90px", "150px"), run: "look:b", on: undefined };
+  const one = { ...move(1, "40px", "150px") };
+  const nothing = new Set<string>();
+  expect(joinedStep(waiting, { ...next, act: 1 }, nothing)).toEqual(one);
+  expect(joinedStep(waiting, { ...next, act: "none" }, nothing)).toEqual(one);
+  expect(joinedStep(waiting, { ...next, act: "new" }, nothing)).toBeNull();
+  expect(joinedStep(waiting, { ...next, act: 2 }, nothing)).toBeNull();
+  expect(joinedStep(waiting, { ...next, act: 1 }, new Set(["ana:1"]))).toBeNull();
+  const heard: DesignText = { file: HOME, text: "", revision: "2" };
+  expect(joinedStep(waiting, { ...next, act: 1, on: heard }, nothing)).toBeNull();
 });
 
 // witness: apps/web/src/components/zerops/designs/ownSteps.ts | ? valueKeyOf(op) : null; → ? `${op.id}|${"prop" in op ? op.prop : "words"}` : null;

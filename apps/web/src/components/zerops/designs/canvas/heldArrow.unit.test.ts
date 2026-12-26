@@ -159,7 +159,7 @@ it("CNV-HELDARROW: Ana holds → twelve times on a box at 59 px while her Mate's
   expect(textOf(ana)).toContain("Hello there");
 });
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts |           last.on === confirmed.get(only.file) && →           last.on !== null &&
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts |     passed || →     false ||
 it("CNV-HELDARROWORDER: Ana holds → on a box while her Mate takes nothing yet, Ben moves the box after seeing her agent's writes, and her next press, after his move reached her, stands at every Mate once hers takes it; breaks: the press joins her step from before his move, his move stands over it at every Mate and her box jumps back to where he put it", async () => {
   let held = true;
   const time = clock();

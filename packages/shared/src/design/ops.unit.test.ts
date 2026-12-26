@@ -3302,7 +3302,7 @@ describe("structure decided by the order", () => {
   });
 });
 
-// witness: packages/shared/src/design/ops.ts | if (op.add.length === 0 && op.drop.length === 0) return null; → void op;
+// witness: packages/shared/src/design/ops.ts | if (saysNothing(op)) return null; → void op;
 it("DSG-OPS-LOOKSAYSNOTHING: A look op that writes nothing and takes nothing away leaves the standing look, however it reached the fold (an old record, a carried step), also when taken back and brought back; breaks: the box at left-43 loses its place for everybody", () => {
   const base = project(page(`<div class="absolute left-[43px]">A</div>`));
   const [box] = [...base.ids.values()];
