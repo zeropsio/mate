@@ -730,7 +730,7 @@ interface ComposerDraftStoreState {
    */
   saveComposerSend: (threadRef: ComposerThreadTarget, send: ComposerSend) => void;
   /** A saved message goes again under another id: its words stand saved under that one. */
-  renameComposerSend: (threadRef: ScopedThreadRef, from: MessageId, to: MessageId) => void;
+  renameComposerSend: (threadRef: ComposerThreadTarget, from: MessageId, to: MessageId) => void;
   settleComposerSend: (
     threadRef: ScopedThreadRef,
     messageId: MessageId,

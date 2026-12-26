@@ -804,8 +804,8 @@ function ConversationView(props: ChatViewProps) {
     const draft = store.getComposerDraft(composerDraftTarget);
     return draft ? composerDraftHasUserContent({ ...draft, prompt: "" }) : false;
   });
-  const composerHasContent = useComposerDraftStore((store) =>
-    composerDraftHasUserContent(store.getComposerDraft(composerDraftTarget)),
+  const composerHasPrompt = useComposerDraftStore(
+    (store) => (store.getComposerDraft(composerDraftTarget)?.prompt.trim() ?? "") !== "",
   );
   const setComposerDraftPrompt = useComposerDraftStore((store) => store.setPrompt);
   // The store's own reader, for a step that reads it once (zustand's getState is stable).
@@ -2227,9 +2227,10 @@ function ConversationView(props: ChatViewProps) {
     NOT_COMPACTING,
   );
   // The engine answers a send before admission does: a message sent from here that admission
-  // then refused goes back into the composer once nothing else is there. A message taken back from here (Take it back, or the
-  // Stop that takes back the words still waiting) goes back after whatever is there, oldest first,
-  // into its conversation's draft with what it carried (`putWordsBack`).
+  // then refused goes back into the composer once nothing else is there. A message taken back from
+  // here (Take it back, or the Stop that takes back the words still waiting) goes back after
+  // whatever is there, oldest first, into its conversation's draft with what it carried
+  // (`putWordsBack`).
   // Read again once a send is marked: its refusal can be here before its answer is.
   const [newestTaken, setNewestTaken] = useState<string | null>(null);
   // Messages a Stop left unread that the person sends again: their words, once back, are sent.
@@ -2241,7 +2242,8 @@ function ConversationView(props: ChatViewProps) {
   // Before paint: the bubble that leaves and the words that arrive in the composer are one frame.
   useLayoutEffect(() => {
     if (activeThreadRef === null || conversationKey === null) return;
-    const composerHeld = composerHasContent || promptRef.current.length > 0;
+    const composerHeld =
+      composerHasPrompt || composerHasNonPromptContent || promptRef.current.length > 0;
     const here = wordsBackHere({
       composerHolds: composerHeld,
       back: wordsBack,
@@ -2270,7 +2272,8 @@ function ConversationView(props: ChatViewProps) {
   }, [
     activeThreadRef,
     composerDraftTarget,
-    composerHasContent,
+    composerHasNonPromptContent,
+    composerHasPrompt,
     composerRef,
     conversationKey,
     newestRecovered,

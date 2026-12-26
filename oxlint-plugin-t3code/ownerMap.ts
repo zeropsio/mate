@@ -3091,6 +3091,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: ["retryFailedAttachmentUploads", "uploadsSendRetries"],
     derive: [],
   },
+  {
+    // What a person wrote and its Mate did not take: which messages this browser sent or took back,
+    // and what became of one sent just before a reload. The conversation reads these answers.
+    concept: "a message whose words come back",
+    owner: [`${WEB}/composerWordsBack.ts`, `${WEB}/components/chat/savedSendRecovery.ts`],
+    answer: ["putWordsBack", "sentIn", "takenBackIn", "useSavedSendRecovery"],
+    derive: [],
+  },
 ];
 
 export const WIRE_TYPES = OWNER_MAP.flatMap((row) => row.wireTypes ?? []);

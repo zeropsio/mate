@@ -104,6 +104,8 @@ const ALLOWED_MODULES: ReadonlySet<string> = new Set([
   // What each conversation's agent was told its production and stage answer on, as digests: what
   // this browser said, never the addresses a source answered.
   "apps/web/src/zerops/addressTurnMemory.ts",
+  // Which messages this browser sent or took back, by id: what the person did here, never their words.
+  "apps/web/src/composerWordsBack.ts",
   // The names an inviter typed for invitations not joined yet, and whether a welcome was said.
   "apps/web/src/zerops/invitationMemory.ts",
   // Which Mates' conversations this browser opened last, by id: what the person did here.
