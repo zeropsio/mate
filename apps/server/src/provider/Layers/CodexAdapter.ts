@@ -60,6 +60,7 @@ import {
 import type { CodexAdapterShape } from "../Services/CodexAdapter.ts";
 import { isCompactTurn } from "../compactCommand.ts";
 import { codexCollabWords } from "./codexCollabWords.ts";
+import { codexFailureWords } from "./codexFailureWords.ts";
 import { makeCodexCompactedSize } from "./codexCompaction.ts";
 import { resolveAttachmentPath } from "../../attachmentStore.ts";
 import { ServerConfig } from "../../config.ts";
@@ -104,12 +105,6 @@ const isCodexSessionRuntimeThreadIdMissingError = Schema.is(
 const isCodexResumeCursorSchema = Schema.is(CodexResumeCursorSchema);
 
 const PROVIDER = ProviderDriverKind.make("codex");
-/**
- * Codex's `serverOverloaded` failure, for the person: its own words ("Selected model is at
- * capacity. Please try a different model.") left a person asking "What?" (2026-10-28).
- */
-const CODEX_AT_CAPACITY =
-  "Codex is at capacity right now. Try again in a minute: send a message to pick up where it left off.";
 
 export interface CodexAdapterLiveOptions {
   readonly instanceId?: ProviderInstanceId;
@@ -1261,10 +1256,7 @@ function mapToRuntimeEvents(
     if (!payload) {
       return [];
     }
-    const errorMessage =
-      payload.turn.error?.codexErrorInfo === "serverOverloaded"
-        ? CODEX_AT_CAPACITY
-        : trimText(payload.turn.error?.message);
+    const errorMessage = trimText(codexFailureWords(payload.turn.error, false));
     return [
       {
         ...runtimeEventBase(event, canonicalThreadId),
@@ -1779,11 +1771,9 @@ function mapToRuntimeEvents(
 
   if (event.method === "error") {
     const payload = readPayload(EffectCodexSchema.V2ErrorNotification, event.payload);
-    const message =
-      payload?.error.codexErrorInfo === "serverOverloaded"
-        ? CODEX_AT_CAPACITY
-        : (payload?.error.message ?? event.message ?? "Provider runtime error");
     const willRetry = payload?.willRetry === true;
+    const message =
+      codexFailureWords(payload?.error, willRetry) ?? event.message ?? "Provider runtime error";
     return [
       {
         type: willRetry ? "runtime.warning" : "runtime.error",

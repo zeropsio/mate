@@ -249,8 +249,9 @@ export const threadToolsFor = (
 const UNHEARD_PER_THREAD = 10;
 
 /**
- * A gate's refusal a driver could not tell its agent: ACP agents and Codex answer a permission
- * ask with an option or a decision only, so the agent learns that a call was refused, never why.
+ * A gate's refusal a driver could not tell its agent: an ACP agent takes an option as the answer to
+ * a permission ask and Codex a decision, so where Codex's hook did not tell it either
+ * (`codexGateHook`), the agent learns that a call was refused, never why.
  * The words wait here, per thread, until the engine sends that thread's conversation its next
  * prompt, which carries them once.
  */

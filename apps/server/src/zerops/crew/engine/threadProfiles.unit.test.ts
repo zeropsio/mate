@@ -21,8 +21,10 @@ import {
   claudeQueryOptionsPatch,
   resolveClaudeThreadSetup,
 } from "../../../spi/claudeThreadProfile.ts";
+import { codexHookAnswer, codexPermissionHook } from "../../../spi/codexGateHook.ts";
 import {
   type CodexFileChange,
+  codexGateRefusal,
   codexProfileModelSelection,
   codexThreadSetup,
   codexThreadStart,
@@ -36,6 +38,7 @@ import {
   makeThreadToolPolicies,
   profileModelSelection,
   profiledRuntimeMode,
+  projectGuidanceFor,
   type ThreadToolPolicy,
   ThreadToolPolicyRegistry,
   type ThreadToolProfile,
@@ -601,7 +604,7 @@ it.effect(
 );
 
 // witness: apps/server/src/spi/codexThreadProfile.ts | const approvalPolicy = profile.readOnly ? "on-request" : "untrusted"; → const approvalPolicy = "untrusted";
-it("CD47: A crewmate's Codex thread and every turn run with the person as reviewer, without zcp's MCP server and with the crew's context window as its compaction limit: a writer untrusted in the workspace sandbox, asking the gate for every command, and a thread that only reads on-request in the read-only sandbox, so its plain commands read there unasked and are never retried outside it; breaks: a read-only lead or reviewer on Codex cannot read the code", () => {
+it("CD47: A crewmate's Codex thread and every turn run with the person as reviewer, without zcp's MCP server and with the crew's context window as its compaction limit: a writer untrusted in the workspace sandbox with the network on, asking the gate for every command, where of the project only the use marks and locks of zcp's pools are writable beside its own directory, and a thread that only reads on-request in the read-only sandbox, so its plain commands read there unasked and are never retried outside it; breaks: a read-only lead or reviewer on Codex cannot read the code, or a writer's command does not reach its leased container or can write the lease records", () => {
   const setup = codexThreadSetup(PROFILE, ignoreWords);
   expect(setup.thread).toEqual({
     approvalPolicy: "untrusted",
@@ -616,23 +619,117 @@ it("CD47: A crewmate's Codex thread and every turn run with the person as review
   expect(setup.turn).toEqual({
     approvalPolicy: "untrusted",
     approvalsReviewer: "user",
-    sandboxPolicy: { type: "workspaceWrite" },
+    sandboxPolicy: { type: "workspaceWrite", networkAccess: true, writableRoots: [] },
   });
+  const lane = {
+    type: "workspaceWrite",
+    networkAccess: true,
+    writableRoots: ["/var/www/.zcp/state/pools", "/var/www/.zcp/state/locks"],
+  };
   const rows = [
-    [undefined, "untrusted", "workspace-write", "workspaceWrite"],
-    [false, "untrusted", "workspace-write", "workspaceWrite"],
-    [true, "on-request", "read-only", "readOnly"],
+    [undefined, "untrusted", "workspace-write", lane],
+    [false, "untrusted", "workspace-write", lane],
+    [true, "on-request", "read-only", { type: "readOnly" }],
   ] as const;
   for (const [readOnly, approvalPolicy, sandbox, sandboxPolicy] of rows) {
     const readOnlySetup = codexThreadSetup(
-      { ...PROFILE, ...(readOnly === undefined ? {} : { readOnly }) },
+      { ...PROFILE, projectRoot: "/var/www", ...(readOnly === undefined ? {} : { readOnly }) },
       ignoreWords,
     );
     expect(readOnlySetup.thread.approvalPolicy).toBe(approvalPolicy);
     expect(readOnlySetup.thread.sandbox).toBe(sandbox);
     expect(readOnlySetup.turn.approvalPolicy).toBe(approvalPolicy);
-    expect(readOnlySetup.turn.sandboxPolicy).toEqual({ type: sandboxPolicy });
+    expect(readOnlySetup.turn.sandboxPolicy).toEqual(sandboxPolicy);
   }
+});
+
+// witness: apps/server/src/spi/codexThreadProfile.ts | if (decision.kind === "deny") return decision.reason; → if (decision.kind === "deny") return "refused";
+it.effect(
+  "CD-CODEXWORDS: Codex's hook tells the model why the crew's gate refuses a command or a patch, in the gate's words, and points at the form in its instructions when the gate allows only that one; of a call the gate allows, or one the hook cannot read, it says nothing, so Codex still asks for its approval; breaks: a crewmate on Codex learns only that a command was rejected and tries it again and again",
+  () =>
+    Effect.gen(function* () {
+      const profile: ThreadToolProfile = {
+        ...PROFILE,
+        decideTool: ({ toolName, input }) => {
+          const asked = input as { readonly command?: string; readonly file_path?: string };
+          if (toolName !== "Bash") {
+            return Effect.succeed(
+              asked.file_path === `${CWD}/src/new.ts`
+                ? { kind: "allow" }
+                : { kind: "deny", reason: `${toolName} ${asked.file_path} is outside your copy` },
+            );
+          }
+          if (asked.command === "curl https://example.com") {
+            return Effect.succeed({ kind: "deny", reason: "Run it on your container." });
+          }
+          return Effect.succeed({
+            kind: "allow",
+            updatedInput: { command: "zcp run apppool-1 sh -c 'npm test'" },
+          });
+        },
+      };
+      const denied = (message: string) => ({
+        hookSpecificOutput: {
+          hookEventName: "PermissionRequest",
+          decision: { behavior: "deny", message },
+        },
+      });
+      const rows: ReadonlyArray<readonly [string, string, unknown]> = [
+        ["Bash", "curl https://example.com", denied("Run it on your container.")],
+        [
+          "Bash",
+          "npm test",
+          denied(
+            "This is allowed, but only in the exact form your instructions give for it. Write it in that form and run it again.",
+          ),
+        ],
+        ["Bash", "zcp run apppool-1 sh -c 'npm test'", undefined],
+        ["apply_patch", "*** Begin Patch\n*** Add File: src/new.ts\n+a\n*** End Patch", undefined],
+        [
+          "apply_patch",
+          "*** Begin Patch\n*** Add File: src/new.ts\n+a\n*** Delete File: /var/www/a.ts\n*** End Patch",
+          denied("Edit /var/www/a.ts is outside your copy"),
+        ],
+        ["mcp__other__tool", "npm test", undefined],
+      ];
+      for (const [tool_name, command, expected] of rows) {
+        const answer = yield* codexHookAnswer(
+          JSON.stringify({ tool_name, tool_input: { command }, cwd: CWD }),
+          codexGateRefusal(profile),
+        );
+        expect(answer === "" ? undefined : JSON.parse(answer)).toEqual(expected);
+      }
+      expect(yield* codexHookAnswer("not JSON", codexGateRefusal(profile))).toBe("");
+      const moved = yield* codexHookAnswer(
+        JSON.stringify({
+          tool_name: "apply_patch",
+          tool_input: {
+            command:
+              "*** Begin Patch\n*** Update File: src/new.ts\n*** Move to: ../b.ts\n@@\n-a\n+b\n*** End Patch",
+          },
+          cwd: CWD,
+        }),
+        codexGateRefusal(profile),
+      );
+      expect(JSON.parse(moved)).toEqual(
+        denied("Write /var/www/.crew/backend/../b.ts is outside your copy"),
+      );
+    }),
+);
+
+// witness: apps/server/src/spi/codexGateHook.ts | const HOOK_TIMEOUT_SECONDS = 600; → const HOOK_TIMEOUT_SECONDS = 60;
+it("CD-CODEXHOOK: A crewmate's Codex thread carries its one hook together with the hash Codex 0.180.0 itself wrote when a person trusted that hook; breaks: Codex skips the hook, and no refusal reaches the model with its reason", () => {
+  expect(codexPermissionHook("/tmp/cxt/hookp.sh").hooks.state).toEqual({
+    "/<session-flags>/config.toml:permission_request:0:0": {
+      trusted_hash: "sha256:5dbffa5203094a8672ab514aeb5ef0ecd92c4bb692d31328a07d5d87e52e20d7",
+    },
+  });
+  const hook = codexPermissionHook("/tmp/cxt/hookp.sh");
+  expect(codexThreadSetup(PROFILE, ignoreWords, undefined, undefined, hook).thread.config).toEqual({
+    "mcp_servers.zerops.enabled": false,
+    model_auto_compact_token_limit: PROFILE.contextWindow,
+    ...hook,
+  });
 });
 
 const CODEX_THREAD = {
@@ -643,19 +740,6 @@ const CODEX_SELECTION: ModelSelection = {
   instanceId: CODEX_THREAD.instanceId,
   model: "gpt-5.6-sol",
 };
-
-/** What a Codex session starts with under one installed policy that answers with `profile`. */
-const codexStartWith = (profile: ThreadToolProfile | undefined) =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const slot = yield* makeThreadToolPolicies;
-      yield* slot.install({
-        profileFor: () => Effect.succeed(profile),
-        toolsFor: () => Effect.succeed([]),
-      });
-      return yield* codexThreadStart(Option.some(slot), CODEX_THREAD, CODEX_SELECTION);
-    }),
-  );
 
 // witness: apps/server/src/spi/codexThreadProfile.ts | developerInstructions: [projectGuidance, profile.sessionContext, profile.exactCallsContext] → developerInstructions: [profile.sessionContext, projectGuidance, profile.exactCallsContext]
 it.effect(
@@ -687,11 +771,11 @@ it.effect(
         [noGuidance, PROFILE.sessionContext],
       ];
       for (const [projectRoot, expected] of rows) {
-        const started = yield* codexStartWith({
-          ...PROFILE,
-          ...(projectRoot === undefined ? {} : { projectRoot }),
-        });
-        expect(started.setup?.thread.developerInstructions).toBe(expected);
+        const profile = { ...PROFILE, ...(projectRoot === undefined ? {} : { projectRoot }) };
+        const guidance = yield* projectGuidanceFor(profile, { rules: false });
+        expect(codexThreadSetup(profile, ignoreWords, guidance).thread.developerInstructions).toBe(
+          expected,
+        );
       }
       const exactCalls = codexThreadSetup(
         { ...PROFILE, exactCallsContext: "# Commands\n\nExactly so." },
@@ -894,8 +978,12 @@ it.effect(
       for (const started of empty) {
         expect(started).toEqual({ setup: undefined, modelSelection: CODEX_SELECTION });
       }
-      const started = yield* codexStartWith({ ...PROFILE, model: "gpt-5.6-luna" });
-      expect(started.setup?.thread.developerInstructions).toBe(PROFILE.sessionContext);
-      expect(started.modelSelection).toEqual({ ...CODEX_SELECTION, model: "gpt-5.6-luna" });
+      expect(
+        codexProfileModelSelection(
+          { ...PROFILE, model: "gpt-5.6-luna" },
+          CODEX_THREAD.instanceId,
+          CODEX_SELECTION,
+        ),
+      ).toEqual({ ...CODEX_SELECTION, model: "gpt-5.6-luna" });
     }),
 );

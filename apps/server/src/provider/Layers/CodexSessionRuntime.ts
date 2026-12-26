@@ -43,6 +43,7 @@ import { codexSessionAppServerArgs } from "./codexLaunchArgs.ts";
 import { makeCodexCompaction } from "./codexCompaction.ts";
 import { makeCodexMcpLogins } from "./codexMcpLogins.ts";
 import { codexStoppedMail } from "./codexStoppedMail.ts";
+import { codexModelEffort } from "./codexTurnEffort.ts";
 import { expandHomePath } from "../../pathExpansion.ts";
 import type { CodexFileChange, CodexThreadSetup } from "../../spi/codexThreadProfile.ts";
 import {
@@ -637,7 +638,6 @@ function buildCodexTurnInstructions(input: {
   readonly person: boolean;
 }): Pick<CodexTurnStartParamsWithCollaborationMode, "collaborationMode" | "additionalContext"> {
   const model = normalizeCodexModelSlug(input.model) ?? DEFAULT_MODEL;
-  const reasoningEffort = input.effort ?? "medium";
   return {
     // The engine names only a mode other than the default; a turn without one keeps Codex's own.
     ...(input.interactionMode === undefined
@@ -647,14 +647,14 @@ function buildCodexTurnInstructions(input: {
             mode: input.interactionMode,
             settings: {
               model,
-              reasoning_effort: reasoningEffort,
+              ...(input.effort ? { reasoning_effort: input.effort } : {}),
               developer_instructions: buildCodexDeveloperInstructions(input.interactionMode),
             },
           },
         }),
     // Every turn carries Mate's context: default-mode turns arrive without a mode.
     additionalContext: buildCodexAdditionalContext(
-      { model, modelName: input.modelName, reasoningEffort },
+      { model, modelName: input.modelName, reasoningEffort: input.effort },
       { persona: input.persona, person: input.person },
     ),
   };
@@ -2847,7 +2847,9 @@ export const makeCodexSessionRuntime = (
             input.model ?? (yield* Ref.get(sessionRef)).model,
           );
           const models = options.models ? yield* options.models : [];
-          const modelName = models.find((model) => model.slug === normalizedModel)?.name;
+          const catalogModel = models.find((model) => model.slug === normalizedModel);
+          const modelName = catalogModel?.name;
+          const effort = input.effort ?? codexModelEffort(catalogModel);
           const persona = options.persona ? yield* options.persona : undefined;
           const params = yield* buildTurnStartParams({
             threadId: providerThreadId,
@@ -2858,7 +2860,7 @@ export const makeCodexSessionRuntime = (
             ...(normalizedModel ? { model: normalizedModel } : {}),
             ...(modelName ? { modelName } : {}),
             ...(input.serviceTier ? { serviceTier: input.serviceTier } : {}),
-            ...(input.effort ? { effort: input.effort } : {}),
+            ...(effort ? { effort } : {}),
             ...(input.interactionMode ? { interactionMode: input.interactionMode } : {}),
             ...(persona !== undefined ? { persona } : {}),
             ...(options.threadSetup ? { overrides: options.threadSetup.turn } : {}),

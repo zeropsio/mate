@@ -46,6 +46,8 @@ import * as CodexClient from "effect-codex-app-server/client";
 
 import { makeCodexWithdrawnReplies } from "../Layers/CodexAdapter.ts";
 import { codexCollabWords } from "../Layers/codexCollabWords.ts";
+import { codexFailureWords } from "../Layers/codexFailureWords.ts";
+import { codexModelEffort } from "../Layers/codexTurnEffort.ts";
 import { codexStoppedMail } from "../Layers/codexStoppedMail.ts";
 import codexMultiAgentWire from "../testFixtures/codexMultiAgentWire.json" with { type: "json" };
 import { openCodeExecutionFailure, openCodeSummariseFailure } from "../Layers/OpenCodeAdapter.ts";
@@ -1327,3 +1329,40 @@ it.effect(
       );
     }),
 );
+
+// witness: apps/server/src/provider/Layers/codexFailureWords.ts | return willRetry → return !willRetry
+it("PA-CODEXCAPACITY: While Codex retries at capacity by itself, the conversation says so and asks for nothing, and only the failure that ends the turn asks for a message; any other failure keeps Codex's words; breaks: a person is told to send a message while the turn still runs", () => {
+  const overloaded = {
+    message: "Selected model is at capacity. Please try a different model.",
+    codexErrorInfo: "serverOverloaded" as const,
+  };
+  expect(codexFailureWords(overloaded, true)).toBe(
+    "Codex is at capacity right now. It keeps trying by itself; you don't have to do anything.",
+  );
+  expect(codexFailureWords(overloaded, false)).toBe(
+    "Codex is at capacity right now. Try again in a minute: send a message to pick up where it left off.",
+  );
+  expect(codexFailureWords({ message: "Reconnecting... 2/5" }, true)).toBe("Reconnecting... 2/5");
+});
+
+// witness: apps/server/src/provider/Layers/codexTurnEffort.ts | ({ id }) => id === "reasoningEffort", → ({ id }) => id === "effort",
+it("PA-CODEXEFFORT: A Codex turn whose effort nobody picked runs with the one the picker shows for its model, and with none named where the catalog has none; breaks: the picker shows Medium while Codex works at another effort", () => {
+  const capabilities = (currentValue?: string) => ({
+    optionDescriptors: [
+      {
+        id: "reasoningEffort",
+        label: "Reasoning",
+        type: "select" as const,
+        options: [
+          { id: "low", label: "Low" },
+          { id: "medium", label: "Medium", isDefault: true },
+        ],
+        ...(currentValue === undefined ? {} : { currentValue }),
+      },
+    ],
+  });
+  expect(codexModelEffort({ capabilities: capabilities("low") })).toBe("low");
+  expect(codexModelEffort({ capabilities: capabilities() })).toBe("medium");
+  expect(codexModelEffort({ capabilities: null })).toBe(undefined);
+  expect(codexModelEffort(undefined)).toBe(undefined);
+});

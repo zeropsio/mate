@@ -3,9 +3,10 @@
  *
  * The third of the files the ported zone may import from `spi/`; like the
  * other two it imports nothing from `provider/**`. From a thread's profile
- * it builds what the Codex driver runs that thread with. Codex has no hook,
- * so the gate is Codex's own approval request: every command and file change
- * it asks about is answered by the profile's `decideTool`. A read-only thread
+ * it builds what the Codex driver runs that thread with. The gate is Codex's
+ * own approval request: every command and file change it asks about is
+ * answered by the profile's `decideTool`, whose refusal the model hears
+ * through the thread's hook (`codexGateHook`). A read-only thread
  * runs in Codex's read-only sandbox and asks only for what that sandbox would
  * not hold, so its plain commands read without asking and can write nothing
  * (`codexThreadSetup`). zcp's MCP server stays off, as
@@ -23,6 +24,14 @@ import type * as Scope from "effect/Scope";
 import type * as EffectCodexSchema from "effect-codex-app-server/schema";
 
 import { DECIDE_TOOL_TIMEOUT } from "./claudeThreadProfile.ts";
+import {
+  type CodexHookConfig,
+  type CodexPermissionAsk,
+  codexGateHookCommand,
+  codexHookAnswer,
+  codexPermissionHook,
+} from "./codexGateHook.ts";
+import { serveLoopbackLines } from "./loopbackLines.ts";
 import { THREAD_TOOLS_SERVER } from "./mcpToolTitle.ts";
 import {
   type InstallSlot,
@@ -45,6 +54,9 @@ export type CodexFileChange = EffectCodexSchema.V2ItemStartedNotification__FileU
 
 /** zcp's MCP server, as `zcp init` registers it in Codex's `config.toml`. */
 const ZCP_MCP_SERVER = "zerops";
+
+/** What `zcp run` on a leased container writes: the pool's use mark and its lock. */
+const ZCP_RUN_STATE = [".zcp/state/pools", ".zcp/state/locks"];
 
 export interface CodexThreadSetup {
   /** Laid over `thread/start` and `thread/resume`. */
@@ -84,38 +96,56 @@ const sameInput = (input: Record<string, unknown>, updated: Record<string, unkno
   );
 };
 
+interface GatedCall {
+  readonly toolName: string;
+  readonly input: Record<string, unknown>;
+  readonly toolUseId: string;
+}
+
 /**
- * One call through the gate. A failing or silent gate denies, and so does an
- * allow that rewrites the call: Codex's answer carries a decision only, so
- * it would run what it asked, not what the gate allowed, and a decline's
- * words go to `unheard`, for the thread's next prompt.
+ * The words for a call the gate allows in another form. They name no command:
+ * Codex escapes a refusal twice, so the model would read back other quoting.
  */
-const gate = (
+const OTHER_FORM =
+  "This is allowed, but only in the exact form your instructions give for it. Write it in that form and run it again.";
+
+/**
+ * Why the gate refuses a call, or undefined when it may run as it is. A
+ * failing or silent gate refuses, and so does an allow that rewrites the
+ * call: Codex would run what it asked, not what the gate allowed.
+ */
+const refusalOf = (
   profile: ThreadToolProfile,
-  unheard: (words: string) => Effect.Effect<void>,
-  call: {
-    readonly toolName: string;
-    readonly input: Record<string, unknown>;
-    readonly toolUseId: string;
-  },
-): Effect.Effect<CodexGateDecision> =>
+  call: GatedCall,
+): Effect.Effect<string | undefined> =>
   profile.decideTool(call).pipe(
     Effect.catchCause(() => Effect.succeed(deny("The tool gate failed."))),
     Effect.timeoutOrElse({
       duration: DECIDE_TOOL_TIMEOUT,
       orElse: () => Effect.succeed(deny("The tool gate gave no decision in time.")),
     }),
-    Effect.flatMap((decision) => {
-      if (decision.kind === "deny") {
-        return Effect.as(unheard(`${call.toolName}: ${decision.reason}`), "decline" as const);
-      }
-      return decision.updatedInput === undefined || sameInput(call.input, decision.updatedInput)
-        ? Effect.succeed("accept" as const)
-        : Effect.as(
-            unheard(`${call.toolName}: run the call exactly as the crew's instructions give it.`),
-            "decline" as const,
-          );
+    Effect.map((decision) => {
+      if (decision.kind === "deny") return decision.reason;
+      const { updatedInput } = decision;
+      if (updatedInput === undefined || sameInput(call.input, updatedInput)) return undefined;
+      return OTHER_FORM;
     }),
+  );
+
+/**
+ * The gate's answer to an approval request. The hook asked it first and told
+ * the model a refusal, so one that is still refused here went untold: its
+ * words go to `unheard`, for the thread's next prompt.
+ */
+const gate = (
+  profile: ThreadToolProfile,
+  unheard: (words: string) => Effect.Effect<void>,
+  call: GatedCall,
+): Effect.Effect<CodexGateDecision> =>
+  Effect.flatMap(refusalOf(profile, call), (refusal) =>
+    refusal === undefined
+      ? Effect.succeed("accept" as const)
+      : Effect.as(unheard(`${call.toolName}: ${refusal}`), "decline" as const),
   );
 
 /**
@@ -191,7 +221,7 @@ const absoluteIn = (cwd: string, path: string): string =>
  * an `Edit`, and a move also a `Write` of its target.
  */
 const fileChangeCalls = (
-  change: CodexFileChange,
+  change: Pick<CodexFileChange, "path" | "kind">,
   cwd: string,
 ): ReadonlyArray<{ readonly toolName: string; readonly path: string }> => {
   const path = absoluteIn(cwd, change.path);
@@ -202,6 +232,50 @@ const fileChangeCalls = (
     ...(target ? [{ toolName: "Write", path: absoluteIn(cwd, target) }] : []),
   ];
 };
+
+/** The files a patch names, from its `*** <verb> File:` and `*** Move to:` lines. */
+const patchChanges = (patch: string): ReadonlyArray<Pick<CodexFileChange, "path" | "kind">> => {
+  const changes: Array<Pick<CodexFileChange, "path" | "kind">> = [];
+  for (const line of patch.split("\n")) {
+    const [, verb, path] =
+      /^\*\*\* (Add File|Update File|Delete File|Move to): (.+)$/u.exec(line.trim()) ?? [];
+    if (verb === undefined || path === undefined) continue;
+    if (verb === "Add File") changes.push({ path, kind: { type: "add" } });
+    else if (verb === "Delete File") changes.push({ path, kind: { type: "delete" } });
+    else if (verb === "Update File") changes.push({ path, kind: { type: "update" } });
+    else {
+      const moved = changes.pop();
+      if (moved !== undefined) {
+        changes.push({ path: moved.path, kind: { type: "update", move_path: path } });
+      }
+    }
+  }
+  return changes;
+};
+
+/**
+ * What the thread's hook tells the model: the gate's first refusal of what is
+ * asked, as the approval request would judge it.
+ */
+export const codexGateRefusal =
+  (profile: ThreadToolProfile) =>
+  ({ tool, command, cwd }: CodexPermissionAsk): Effect.Effect<string | undefined> => {
+    const calls =
+      tool === "Bash"
+        ? [{ toolName: "Bash", input: { command } }]
+        : tool === "apply_patch"
+          ? patchChanges(command)
+              .flatMap((change) => fileChangeCalls(change, cwd))
+              .map(({ toolName, path }) => ({ toolName, input: { file_path: path } }))
+          : [];
+    return Effect.gen(function* () {
+      for (const call of calls) {
+        const refusal = yield* refusalOf(profile, { ...call, toolUseId: "permission-request" });
+        if (refusal !== undefined) return refusal;
+      }
+      return undefined;
+    });
+  };
 
 /** Every call must be accepted; the first decline ends the walk. */
 const acceptAll = (
@@ -262,22 +336,30 @@ const unaskedMcpServer = (
  * context as the thread's developer instructions, after the project's
  * guidance when Codex would not read it itself.
  *
+ * A writer runs `untrusted`: Codex asks before every command and file change,
+ * a sub-agent's too, and an accepted command runs in the workspace sandbox and
+ * is never retried outside it. A crew writer's one command is `zcp run` on its
+ * lease's host, so the sandbox has the network, and may write the two folders
+ * of zcp's state that call writes (`ZCP_RUN_STATE`). The rest of zcp's state,
+ * the lease records too, stays read-only to it. What may use the network is
+ * the gate's to say, since nothing runs unasked. Measured on a Mate's
+ * container (codex-cli 0.180.0): `cat`, `git diff` and `rg` asked too.
+ *
  * A thread that only reads runs in Codex's read-only sandbox, where a command
- * reads anything and writes nothing, with network off. Under `untrusted`
- * every command asks, and once the gate accepts one Codex retries it outside
- * the sandbox when the sandbox refuses it, without asking again, so the gate
- * alone would decide what may write. Under `on-request` a plain command runs
- * in the sandbox unasked and is never retried outside it; Codex asks only for
- * a command that wants out of the sandbox, a file change or a dangerous
- * command, and the gate refuses those to a thread that only reads. Measured
- * on a Mate's container (codex-cli 0.172.0): reads, `git log` included, ran
- * in the read-only sandbox and a write failed on a read-only file system.
+ * reads anything and writes nothing, with network off. Under `on-request` a
+ * plain command runs there unasked and is never retried outside it; Codex
+ * asks only for a command that wants out of the sandbox, a file change or a
+ * dangerous command, and the gate refuses those to a thread that only reads.
+ * Measured on a Mate's container (codex-cli 0.172.0): reads, `git log`
+ * included, ran in the read-only sandbox and a write failed on a read-only
+ * file system.
  */
 export function codexThreadSetup(
   profile: ThreadToolProfile,
   unheard: (words: string) => Effect.Effect<void>,
   projectGuidance?: string,
   tools?: ThreadToolsStdioServer,
+  hook?: CodexHookConfig,
 ): CodexThreadSetup {
   const approvalPolicy = profile.readOnly ? "on-request" : "untrusted";
   return {
@@ -291,13 +373,23 @@ export function codexThreadSetup(
       config: {
         [`mcp_servers.${ZCP_MCP_SERVER}.enabled`]: false,
         ...(tools === undefined ? {} : unaskedMcpServer(tools)),
+        ...hook,
         model_auto_compact_token_limit: profile.contextWindow,
       },
     },
     turn: {
       approvalPolicy,
       approvalsReviewer: "user",
-      sandboxPolicy: { type: profile.readOnly ? "readOnly" : "workspaceWrite" },
+      sandboxPolicy: profile.readOnly
+        ? { type: "readOnly" }
+        : {
+            type: "workspaceWrite",
+            networkAccess: true,
+            writableRoots:
+              profile.projectRoot === undefined
+                ? []
+                : ZCP_RUN_STATE.map((folder) => `${profile.projectRoot}/${folder}`),
+          },
     },
     decideCommand: ({ itemId, command }) =>
       command
@@ -352,6 +444,13 @@ export const codexThreadStart = (
     const served = profile?.tools ?? (yield* threadToolsFor(policies, thread));
     const tools =
       served.length === 0 ? undefined : yield* serveThreadTools(THREAD_TOOLS_SERVER, served);
+    const hook =
+      profile &&
+      codexPermissionHook(
+        codexGateHookCommand(
+          yield* serveLoopbackLines((line) => codexHookAnswer(line, codexGateRefusal(profile))),
+        ),
+      );
     return {
       setup:
         profile && Option.isSome(policies)
@@ -360,6 +459,7 @@ export const codexThreadStart = (
               (words) => policies.value.unheard.note(thread.threadId, words),
               guidance,
               tools,
+              hook,
             )
           : undefined,
       tools:

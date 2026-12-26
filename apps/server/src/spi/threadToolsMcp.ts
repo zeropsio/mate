@@ -7,21 +7,17 @@
  * TCP port for the life of the caller's scope, newline-delimited JSON-RPC
  * (MCP's stdio framing), and hands back a stdio server entry whose command is
  * a few lines of this same runtime that pipe the agent's stdin and stdout to
- * that port. The first line the pipe sends is a per-server token, so another
- * local process that finds the port reaches nothing.
+ * that port (`loopbackLines`).
  *
  * One of the inbound SPI files (`spi.md` §1a): it imports nothing from
  * `provider/**`.
  *
  * @module threadToolsMcp
  */
-import * as NodeNet from "node:net";
-import { randomBytes } from "@noble/hashes/utils";
-
 import * as Effect from "effect/Effect";
-import * as Hex from "effect/encoding/Hex";
 import type * as Scope from "effect/Scope";
 
+import { serveLoopbackLines } from "./loopbackLines.ts";
 import type { ThreadTool } from "./threadToolPolicy.ts";
 
 /** An MCP server an agent starts over stdio, as ACP's `session/new` takes it. */
@@ -137,66 +133,17 @@ export const serveThreadTools = (
   tools: ReadonlyArray<ThreadTool>,
 ): Effect.Effect<ThreadToolsStdioServer, never, Scope.Scope> =>
   Effect.gen(function* () {
-    const services = yield* Effect.context<never>();
-    const token = Hex.encode(randomBytes(24));
-    const sockets = new Set<NodeNet.Socket>();
-    const server = NodeNet.createServer((socket) => {
-      sockets.add(socket);
-      socket.on("close", () => sockets.delete(socket));
-      socket.on("error", () => socket.destroy());
-      socket.setEncoding("utf8");
-      let buffered = "";
-      let admitted = false;
-      // Answers go out in the order their requests came in.
-      let queue: Promise<void> = Promise.resolve();
-      socket.on("data", (chunk: string) => {
-        buffered += chunk;
-        let newline = buffered.indexOf("\n");
-        while (newline >= 0) {
-          const line = buffered.slice(0, newline).trim();
-          buffered = buffered.slice(newline + 1);
-          newline = buffered.indexOf("\n");
-          if (!admitted) {
-            if (line !== token) {
-              socket.destroy();
-              return;
-            }
-            admitted = true;
-            continue;
-          }
-          if (line.length === 0) continue;
-          let message: unknown;
-          try {
-            message = JSON.parse(line);
-          } catch {
-            socket.write(`${JSON.stringify(failure(null, -32700, "Parse error"))}\n`);
-            continue;
-          }
-          queue = queue.then(() =>
-            Effect.runPromiseWith(services)(answerMcpMessage(name, tools, message)).then(
-              (answer) => {
-                if (answer !== undefined && !socket.destroyed) {
-                  socket.write(`${JSON.stringify(answer)}\n`);
-                }
-              },
-            ),
-          );
-        }
-      });
+    const { port, token } = yield* serveLoopbackLines((line) => {
+      let message: unknown;
+      try {
+        message = JSON.parse(line);
+      } catch {
+        return Effect.succeed(JSON.stringify(failure(null, -32700, "Parse error")));
+      }
+      return Effect.map(answerMcpMessage(name, tools, message), (answer) =>
+        answer === undefined ? undefined : JSON.stringify(answer),
+      );
     });
-    const port = yield* Effect.acquireRelease(
-      Effect.callback<number>((resume) => {
-        server.listen(0, "127.0.0.1", () => {
-          const address = server.address();
-          resume(Effect.succeed(typeof address === "object" && address ? address.port : 0));
-        });
-      }),
-      () =>
-        Effect.sync(() => {
-          for (const socket of sockets) socket.destroy();
-          server.close();
-        }),
-    );
     return {
       name,
       command: process.execPath,
