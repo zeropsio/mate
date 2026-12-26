@@ -18,7 +18,7 @@ import { Button } from "../ui/button";
 import { Popover, PopoverClose, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { useSidebar } from "../ui/sidebar";
 import { AccountPanel } from "./AccountPanel";
-import { OrganizationSwitch } from "./OrganizationSwitch";
+import { OrganizationListProvider, OrganizationSwitch } from "./OrganizationSwitch";
 import {
   type CapsuleChief,
   type CapsulePerson,
@@ -37,7 +37,11 @@ const AccountPanelContext = createContext<{
 export function SidebarAccountMenuProvider({ children }: { readonly children: ReactNode }) {
   const [open, setOpen] = useState<AccountPanelControl | null>(null);
   const value = useMemo(() => ({ open, setOpen }), [open]);
-  return <AccountPanelContext value={value}>{children}</AccountPanelContext>;
+  return (
+    <AccountPanelContext value={value}>
+      <OrganizationListProvider>{children}</OrganizationListProvider>
+    </AccountPanelContext>
+  );
 }
 
 /** The capsule and its panel, whatever the panel holds. */

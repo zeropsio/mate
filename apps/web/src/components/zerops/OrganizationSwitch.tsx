@@ -4,7 +4,15 @@
  */
 import type { ZeropsOrganization } from "@t3tools/client-runtime/zerops";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
-import { type KeyboardEvent, useState } from "react";
+import {
+  createContext,
+  type KeyboardEvent,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 
 import { cn, isMacPlatform } from "~/lib/utils";
 import { useOrganizationsOpened } from "~/zerops/organizationsOpened";
@@ -32,16 +40,35 @@ import {
   useSwitchOrganization,
 } from "./useOrganizationSwitch";
 
+type OrganizationListOpen = readonly [
+  openIn: string | null,
+  setOpenIn: (openIn: string | null) => void,
+];
+const OrganizationListContext = createContext<OrganizationListOpen | null>(null);
+
+/** The menu's tree is replaced while it loads, but must keep the list the person opened. */
+export function OrganizationListProvider({ children }: { readonly children: ReactNode }) {
+  const [openIn, setOpenIn] = useState<string | null>(null);
+  const value = useMemo<OrganizationListOpen>(() => [openIn, setOpenIn], [openIn]);
+  return <OrganizationListContext value={value}>{children}</OrganizationListContext>;
+}
+
 export function OrganizationSwitch({ upright = false }: { readonly upright?: boolean }) {
   const { organizations, current } = useOrganizations();
-  // The list closes once another organization is shown, whichever way it was picked.
-  const [openIn, setOpenIn] = useState<string | null>(null);
+  const shared = useContext(OrganizationListContext);
+  const own = useState<string | null>(null);
+  const [openIn, setOpenIn] = shared ?? own;
+  const shown = current?.membershipId;
+  // Coming back to an organization does not open the list again.
+  useEffect(() => {
+    if (openIn !== null && shown !== undefined && !openIn.endsWith(` ${shown}`)) setOpenIn(null);
+  }, [openIn, setOpenIn, shown]);
   if (current === null || organizations.length < 2) return null;
+  // The list closes once another organization is shown, whichever way it was picked. The open menu
+  // and the closed one both stand drawn, and only the pressed one opens.
+  const here = `${upright ? "rail" : "menu"} ${current.membershipId}`;
   return (
-    <Popover
-      onOpenChange={(open) => setOpenIn(open ? current.membershipId : null)}
-      open={openIn === current.membershipId}
-    >
+    <Popover onOpenChange={(open) => setOpenIn(open ? here : null)} open={openIn === here}>
       <Tooltip>
         <TooltipTrigger
           render={
