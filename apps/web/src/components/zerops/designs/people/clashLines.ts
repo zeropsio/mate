@@ -258,8 +258,8 @@ interface Overruled extends Omit<BringBackOffer, "id" | "change"> {
 }
 
 /**
- * What one saved change could keep of one side only, file by file: `mine` to a person whose own
- * word does not stand, `news` to anybody else.
+ * What one saved change did to the person's own work, file by file: `mine`, offers where her own
+ * word does not stand; `news`, the notes of the rest that happened to it.
  */
 export function clashWords(
   clashes: ReadonlyArray<DesignClash>,
@@ -363,13 +363,13 @@ export function clashWords(
   for (const file of new Set(placed.map(fileOf))) {
     const here = placed.filter((clash) => fileOf(clash) === file);
     const { who: saved, lost: overruled } = here[0]!;
-    // Never named to themself: one whose own word stands is not overruled, and the rest is news.
-    if (saved.some(self)) continue;
-    const [stand, lost] = [saved, overruled.filter((one) => !self(one))];
+    // Told only to the one overruled: whose own word stands is not, and somebody else's clash is
+    // no news to anybody else (History holds it).
+    if (saved.some(self) || !overruled.some(self)) continue;
     const what = thingsWords(here, nameOf);
     // Nobody is named for what stands when it is the merged design's own (after "Bring it in").
-    const merged = stand.length === 0;
-    const who = merged ? "The merged design" : names(stand);
+    const merged = saved.length === 0;
+    const who = merged ? "The merged design" : names(saved);
     const aside = asides.find((one) => one.file === file);
     // A line both wrote says both words: which of ten headings, and what each made of it.
     const both =
@@ -378,24 +378,19 @@ export function clashWords(
       here.every((clash) => clash.of === "words" || clash.of === "all")
         ? bothWords(aside)
         : null;
-    if (overruled.some(self))
-      mine.push({
-        file,
-        who,
-        ...(here.every((clash) => clash.kind === "kept")
-          ? removalWords(who, here, nameOf(file))
-          : {
-              what,
-              line:
-                both === null
-                  ? `${who} changed ${what} as you did, and ${merged ? "it" : "theirs"} stands.`
-                  : `${who} wrote “${short(both.theirs)}” · you wrote “${short(both.mine)}”`,
-            }),
-      });
-    else
-      news.push(
-        `${who} and ${names(lost)} both changed ${what}. ${who}'s stands, the other is in History.`,
-      );
+    mine.push({
+      file,
+      who,
+      ...(here.every((clash) => clash.kind === "kept")
+        ? removalWords(who, here, nameOf(file))
+        : {
+            what,
+            line:
+              both === null
+                ? `${who} changed ${what} as you did, and ${merged ? "it" : "theirs"} stands.`
+                : `${who} wrote “${short(both.theirs)}” · you wrote “${short(both.mine)}”`,
+          }),
+    });
   }
   return { mine, news };
 }

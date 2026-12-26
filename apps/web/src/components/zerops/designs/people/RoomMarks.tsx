@@ -1255,7 +1255,7 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
           waiting.delete(file);
         }
         const { mine, news } = clashWords(rest, state.screenName, state.personId, asides, mates);
-        // Whoever is overruled is offered their own back; to anybody else it is news.
+        // Whoever is overruled is offered their own back; without what brings it back, it is said.
         for (const { file, ...words } of mine) {
           const change = asides.find((aside) => aside.file === file);
           if (change) state.offerBack({ ...words, change });
