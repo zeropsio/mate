@@ -12,7 +12,7 @@
 import { DesignBy, DesignOp } from "@t3tools/contracts";
 import { designFileKind } from "@t3tools/shared/design/format";
 import { type Id, type IdText, keptAfter, type OpStep } from "@t3tools/shared/design/ops";
-import { AFTER_MS, stepFileKey } from "./designSteps.ts";
+import { AFTER_MS, drawnOn, stepFileKey } from "./designSteps.ts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
@@ -105,6 +105,17 @@ const Reads = Schema.Struct({
   at: Schema.Number,
   from: Schema.Record(Schema.String, Schema.Number),
   files: Schema.Record(Schema.String, Schema.Array(Version)),
+  /**
+   * Pages named apart while somebody may have read them, by the name they had: where each went and
+   * the version it went at (`drawnOn`). A whole write of the old name from a reading that ended
+   * before belongs to the page where it went.
+   */
+  moved: Schema.optionalKey(
+    Schema.Record(
+      Schema.String,
+      Schema.Array(Schema.Struct({ to: Schema.String, told: Schema.Number })),
+    ),
+  ),
 });
 export type Reads = typeof Reads.Type;
 
@@ -292,7 +303,24 @@ const allReadings = (reads: Reads, file: string, open: ReadonlyArray<number>) =>
 
 /** Each file's versions from the earliest of the readings and `open` (the open calls' starts) on. */
 const sinceStart = (all: Reads, open: ReadonlyArray<number>): Reads => {
-  const reads = { ...all, from: fewestReadings(all.from) };
+  const from = fewestReadings(all.from);
+  // A renaming only a reading begun before it can need.
+  const starts = [
+    ...Object.entries(from).map(([key, end]) => Number(key.split("\n")[2] ?? end)),
+    ...open,
+  ];
+  const moved = Object.fromEntries(
+    Object.entries(all.moved ?? {}).flatMap(([was, list]) => {
+      const kept = list.filter(({ told }) => starts.some((start) => start < told));
+      return kept.length === 0 ? [] : [[was, kept] as const];
+    }),
+  );
+  const reads: Reads = {
+    at: all.at,
+    from,
+    files: all.files,
+    ...(Object.keys(moved).length === 0 ? {} : { moved }),
+  };
   if (Object.keys(reads.from).length === 0 && open.length === 0) return { ...reads, files: {} };
   const files: Record<string, ReadonlyArray<typeof Version.Type>> = {};
   for (const [file, versions] of Object.entries(reads.files)) {
@@ -335,12 +363,14 @@ export const readsAfter = (input: {
   readonly open: ReadonlyArray<number>;
   /** The record's step counter before and after. */
   readonly clocks?: readonly [number, number];
+  /** Pages named apart by this change: by the name each had, the name it went to. */
+  readonly renamed?: ReadonlyMap<string, string>;
 }): Reads => {
-  const { reads, before, after } = input;
+  const { reads, before, after, renamed = new Map<string, string>() } = input;
   const changed = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
     (file) => (before[file]?.id ?? null) !== (after[file]?.id ?? null),
   );
-  if (changed.length === 0) return reads;
+  if (changed.length === 0 && renamed.size === 0) return reads;
   const from = { ...reads.from };
   for (const conversation of input.opening) from[conversation] ??= reads.at;
   const at = reads.at + 1;
@@ -358,7 +388,11 @@ export const readsAfter = (input: {
     versions.push(version(after[file], at, input.clocks?.[1]));
     files[file] = versions;
   }
-  return sinceStart({ at, from, files }, input.open);
+  const moved: Record<string, ReadonlyArray<{ to: string; told: number }>> = {
+    ...reads.moved,
+  };
+  for (const [was, to] of renamed) moved[was] = [...(moved[was] ?? []), { to, told: at }];
+  return sinceStart({ at, from, files, moved }, input.open);
 };
 
 /** What a call named of one design: the files by their paths in it, and whether it named the design but no file of it. */
@@ -405,6 +439,17 @@ export const readsFor = (
     Object.entries(reads.from).filter(([key]) => writers.has(key.split("\n")[0]!)),
   );
   return readingsOf({ ...reads, from }, file).length > 0 ? { ...reads, from } : reads;
+};
+
+/**
+ * The page an agent's whole write of `file` belongs to: where the page it read went when it was
+ * named apart after its latest reading of `file` ended (`drawnOn`); never read, or read after the
+ * renaming: the page the name has now.
+ */
+export const writtenOn = (reads: Reads, file: string): string => {
+  const ends = readingsOf(reads, file).map(({ end }) => end);
+  const until = ends.length === 0 ? undefined : Math.max(...ends);
+  return drawnOn(file, until, new Map(Object.entries(reads.moved ?? {}))).at(-1)!;
 };
 
 /**
@@ -527,6 +572,19 @@ export const announcedWrite = <E, R, E2, R2>(
     }),
   );
 
+/**
+ * A design seen here first (no record; the project holds it), its record brought to the project:
+ * each file the folder has (`there`) is taken to hold the project's text, so what differs is this
+ * Mate's own work. A file it lacks was never put down here: its absence is no removal.
+ */
+export const firstSight = (
+  record: DesignRecord,
+  there: (file: string) => boolean,
+): DesignRecord => ({
+  ...record,
+  folder: Object.fromEntries(Object.entries(record.project).filter(([file]) => there(file))),
+});
+
 /** Each file the folder or the record names, by what it is to the record. */
 export const folderFiles = (
   record: DesignRecord,
@@ -620,7 +678,8 @@ export const makeDesignRecords = Effect.fn("makeDesignRecords")(function* (state
         const log = own.value.filter(({ step }) => !unsaved.has(stepFileKey(step)));
         // A record of one file: its log is written apart at its next write, before the rest drops it.
         if (Option.isSome(logText)) saidLog.set(name, log);
-        return { _tag: "record" as const, record: { ...record.value, log } };
+        // An earlier version's store of what folds took away, read through: written again empty.
+        return { _tag: "record" as const, record: { ...record.value, log, gone: {} } };
       }),
     /**
      * Written as two files, each swapped in and only when it changed: the log first, then the
@@ -628,7 +687,8 @@ export const makeDesignRecords = Effect.fn("makeDesignRecords")(function* (state
      */
     write: (name: string, record: DesignRecord) =>
       Effect.gen(function* () {
-        if (saidLog.get(name) !== record.log) {
+        // A first record with nothing saved puts down no log: alone it would read as a lost record.
+        if (saidLog.get(name) !== record.log && (saidLog.has(name) || record.log.length > 0)) {
           yield* swap(logOf(name), yield* Effect.orDie(writeLog(record.log)));
           saidLog.set(name, record.log);
         }
