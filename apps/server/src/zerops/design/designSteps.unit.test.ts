@@ -1167,6 +1167,30 @@ describe("a design's steps and saves, as ops on element ids", () => {
       [1, 0, 1, 0],
     );
   });
+  // witness: apps/server/src/zerops/design/designSteps.ts |   if (was !== undefined) note(one, was, "both"); →   if (was !== undefined && one.mine.step.clock > was.mine.step.clock) note(one, was, "both");
+  it("DG-SAMECLOCK: A change of the same counter as hers, later in the order by its seat, is a change after hers, as the fold has it: Mira's agent writes Home's words at the counter of Ana's third typing, its words stand, and she is told; breaks: Ana's last typing goes under the agent's words and she is told nothing", () => {
+    const h1 = "c:1:0";
+    const typed = (clock: number, from: string, to: string) =>
+      heardStep("juno.g", clock, [{ op: "text" as const, id: h1, to, from }], anaAt);
+    const agent = (seat: string) => ({
+      step: {
+        seat,
+        clock: 3,
+        file: HOME,
+        ops: [{ op: "text" as const, id: h1, to: "aw1 words", from: "t0xx" }],
+      },
+      at: 0,
+    });
+    const told = (seat: string) =>
+      changedAfter(
+        new Map(),
+        [typed(1, "h1", "t0x"), typed(2, "t0x", "t0xx"), typed(3, "t0xx", "t0xxx"), agent(seat)],
+        "juno",
+        new Set(),
+        0,
+      ).map((one) => [one.after, one.by?.seat]);
+    assert.deepStrictEqual(told("mira"), [["both", "mira"]]);
+  });
   // witness: apps/server/src/zerops/design/designSteps.ts |     ops.length < than.ops.length || →     ops.length <= than.ops.length ||
   it("DG-AGENTBASE: An agent's whole-page write is read against the version, of those its reading may have seen, that explains it with the fewest changes, the earliest of equals, so a box a person drew meanwhile stays, one a person deleted meanwhile stays gone, and a card the agent adds that looks like hers stands beside it; breaks: the agent's old copy deletes what was drawn during its command, brings back what was deleted, or writes its words into her box", () => {
     const versionOf = (

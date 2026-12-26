@@ -58,7 +58,7 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(tops(pageNow(FILE, start, [again, ana, undo, redo]).text)).toEqual([200]);
   });
 
-  // witness: packages/shared/src/design/ops.ts | const later = (a: Stamp, b: Stamp) => a.clock > b.clock || (a.clock === b.clock && a.seat > b.seat); → const later = (a: Stamp, b: Stamp) => a.clock > b.clock || (a.clock === b.clock && a.seat < b.seat);
+  // witness: packages/shared/src/design/ops.ts |   a.clock > b.clock || (a.clock === b.clock && a.seat > b.seat); →   a.clock > b.clock || (a.clock === b.clock && a.seat < b.seat);
   it("DSG-OPS-PERVALUE: The order decides each value by its own op, equal counters by the seat, whatever the file already holds; breaks: a later colour gives way because the other's save also holds a later size", () => {
     const ana = move("juno", 2, "top: 469px", "top: 200px");
     const ben = move("mira", 2, "top: 300px", "top: 200px");

@@ -18,6 +18,7 @@ import {
   type IdMap,
   idsOf,
   insertedIds,
+  later,
   type IdText,
   madeIds,
   madeOn,
@@ -531,11 +532,15 @@ export const untoldLost = (lost: ReadonlyArray<LostHere>, told: Set<string>): Ar
     return true;
   });
 
-/** Two ops in the order: by clock, seat and place in the step. */
+/** Two steps in the order, the fold's (`later`): by clock, then seat. */
+const stepOrder = (
+  one: { readonly seat: string; readonly clock: number },
+  other: { readonly seat: string; readonly clock: number },
+) => (later(one, other) ? 1 : later(other, one) ? -1 : 0);
+
+/** Two ops in the order: by their steps, then their places in a step. */
 const inOrder = (one: Heard, other: Heard) =>
-  one.mine.step.clock - other.mine.step.clock ||
-  one.mine.step.seat.localeCompare(other.mine.step.seat) ||
-  one.place - other.place;
+  stepOrder(one.mine.step, other.mine.step) || one.place - other.place;
 
 const stepKey = (step: { readonly seat: string; readonly clock: number }) =>
   `${step.seat}:${String(step.clock)}`;
@@ -563,13 +568,10 @@ const putInOrder = (into: Array<Heard>, one: Heard) => {
 /**
  * Her op `was` on a thing, and `doer`, another's op that changed it later in the order
  * (`both`) or the deletion that took it, before or after hers (`gone`): whether she is told.
+ * Later in the order is the replay's own (`inOrder`), the fold's: a step of the same counter as
+ * hers saw nothing of hers either, and where it comes after hers its value stands over hers.
  */
-const tells = (
-  doer: Heard,
-  was: Heard,
-  after: "both" | "gone",
-  { mate, now }: Hearing,
-): boolean => {
+const tells = (doer: Heard, was: Heard, { mate, now }: Hearing): boolean => {
   const { by: who, at } = doer.came;
   const { step } = doer.mine;
   const hers = was.mine.by;
@@ -590,9 +592,7 @@ const tells = (
     (who?.kind === "person"
       ? who.id === hers.id
       : agent === null || agent === mate || agent === hers.mate) ||
-    at - was.came.at > AFTER_MS ||
-    // A value set at the same clock is no change after hers.
-    (after === "both" && step.clock <= was.mine.step.clock)
+    at - was.came.at > AFTER_MS
   );
 };
 
@@ -606,7 +606,7 @@ interface Hearing {
 const play = (thing: Thing, one: Heard, hearing: Hearing) => {
   const note = (doer: Heard, was: Heard, after: "both" | "gone") => {
     const hers = was.mine.by;
-    if (!tells(doer, was, after, hearing) || hers?.kind !== "person") return;
+    if (!tells(doer, was, hearing) || hers?.kind !== "person") return;
     // Told of this thing; of what one deletion took, of each of hers outermost (`changedAfter`).
     const told = thing.id;
     const own = "id" in was.op && was.op.id === told;
@@ -731,9 +731,7 @@ export const changedAfter = (
     for (const id of step.things) into.add(id);
     for (const named of step.names) touchedBy(file, named, into);
   };
-  const order = (one: CameStep, other: CameStep) =>
-    one.step.clock - other.step.clock || one.step.seat.localeCompare(other.step.seat);
-  for (const one of came.toSorted(order)) {
+  for (const one of came.toSorted((a, b) => stepOrder(a.step, b.step))) {
     const { step } = one;
     const file: FileHeard = last.get(step.file) ?? {
       things: new Map(),

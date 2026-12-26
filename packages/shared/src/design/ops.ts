@@ -1592,7 +1592,9 @@ interface Stamp {
   readonly seat: string;
 }
 const NEVER: Stamp = { clock: -Infinity, seat: "" };
-const later = (a: Stamp, b: Stamp) => a.clock > b.clock || (a.clock === b.clock && a.seat > b.seat);
+/** Whether step `a` comes after `b` in the order: by counter, then by seat. The one order every fold and note keeps. */
+export const later = (a: Stamp, b: Stamp): boolean =>
+  a.clock > b.clock || (a.clock === b.clock && a.seat > b.seat);
 
 /**
  * Which ops are taken back: an op is, exactly when an undo that is itself not taken back names its
