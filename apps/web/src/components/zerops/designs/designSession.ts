@@ -1076,9 +1076,11 @@ export const SCREENS_GLIDE_MS = 260;
 const REFIT_GLIDE_MS = 250;
 /** How soon edits the Mate could not take are sent again while it reads as live. */
 const SEND_AGAIN_MS = 4000;
-/** Pages a dragged value of a variable makes live, at most, and how wide one stands at least. */
+/** Pages a dragged value of a variable makes live, at most. */
 const PREVIEW_LIVE_MOST = 8;
-const PREVIEW_LIVE_WIDTH = 64;
+/** A page seen too small to go live: by its longer side, as a phone's page is narrow and tall. */
+const speck = (box: { readonly width: number; readonly height: number }, zoom: number) =>
+  Math.max(box.width, box.height) * zoom < 64;
 /** How many of them come live with one move of the drag. */
 const PREVIEW_LIVE_EACH = 1;
 const NO_PLACED_HANDS: ReadonlyArray<PlacedHand> = [];
@@ -4076,7 +4078,7 @@ export function createDesignSession(
           const body = tokenBody(screen);
           if (body === null) continue;
           const box = screenBox(state, screen);
-          if (box === null || box.width * state.view.zoom < PREVIEW_LIVE_WIDTH) continue;
+          if (box === null || speck(box, state.view.zoom)) continue;
           // How much of it the stage shows: the most seen first.
           const { view, viewport } = state;
           const left = Math.max(0, view.x + box.x * view.zoom);
@@ -4112,10 +4114,7 @@ export function createDesignSession(
         // pages of a dragged variable do (`previewToken`): a picture cannot follow it.
         const state = get();
         const box = screenBox(state, screen);
-        const live =
-          edit === null || box === null || box.width * state.view.zoom < PREVIEW_LIVE_WIDTH
-            ? []
-            : [screen];
+        const live = edit === null || box === null || speck(box, state.view.zoom) ? [] : [screen];
         if (
           live.length !== state.previewing.length ||
           live.some((one) => one !== state.previewing[0])

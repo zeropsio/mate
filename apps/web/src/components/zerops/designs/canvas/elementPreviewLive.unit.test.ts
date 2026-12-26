@@ -10,7 +10,10 @@ const source: DesignSource = {
   state: "live",
   files: new Map(
     [
-      { file: "design.json", text: "{}" },
+      {
+        file: "design.json",
+        text: JSON.stringify({ screens: { "home.html": { x: 0, y: 0, width: 390 } } }),
+      },
       { file: "home.html", text: HOME },
     ].map((file) => [file.file, { ...file, revision: "r0" }]),
   ),
@@ -23,7 +26,7 @@ const source: DesignSource = {
 };
 
 // witness: apps/web/src/components/zerops/designs/designSession.ts | edit === null || box === null || → true ||
-it("CNV-ELEMENT-LIVE: A page far out, shown as its picture, comes live while a value of one of its elements is dragged (its fill, its text colour) and goes back to its picture when the drag lets go; breaks: the page standing still at 16 % while its headline's colour is dragged", () => {
+it("CNV-ELEMENT-LIVE: A page far out, shown as its picture, comes live while a value of one of its elements is dragged (its fill, its text colour) and goes back to its picture when the drag lets go; breaks: a phone's page, narrow and tall, standing still at 16 % while its headline's colour is dragged", () => {
   const store = createDesignSession(source);
   store.getState().sync(source);
   store.getState().setView({ zoom: 0.16, x: 0, y: 0 });
