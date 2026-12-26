@@ -52,8 +52,10 @@ export const deploy = (b: Builder, host: string, phase: "started" | "returned"):
   if (writers.length === 0) return;
   if (phase === "started") {
     if (record?.frozenSince != null) {
+      // The offer to say that an earlier deploy ended says nothing of this one.
+      const offerGoes = withdrawOffer(b, host, "a new deploy started");
       // A read or a recovery under way may not have seen this call: the host is read again after it.
-      if (reading(b, host) || recovering(b, host)) readDeploy(b, host);
+      if (offerGoes || reading(b, host) || recovering(b, host)) readDeploy(b, host);
       return;
     }
     b.emit({ _tag: "HostUpdated", host, set: { frozenSince: b.now } });
@@ -88,6 +90,17 @@ export const deploy = (b: Builder, host: string, phase: "started" | "returned"):
     return;
   }
   if (record?.frozenSince != null) readDeploy(b, host);
+};
+
+/** Takes back the offer to say that an unreadable deploy ended, and the wait for it. */
+const withdrawOffer = (b: Builder, host: string, reason: string): boolean => {
+  if (b.state.hosts[host]?.unknownSince == null) return false;
+  b.cancel("thaw-offer", host, reason);
+  b.emit({ _tag: "HostUpdated", host, set: { unknownSince: null } });
+  if (b.state.attention.some((row) => row.id === `deploy-unreadable:${host}`)) {
+    b.emit({ _tag: "AttentionCleared", id: `deploy-unreadable:${host}` });
+  }
+  return true;
 };
 
 /** Why a turn a redeploy stopped goes on once its copy is back. */

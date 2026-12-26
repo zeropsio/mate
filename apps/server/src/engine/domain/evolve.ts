@@ -16,6 +16,7 @@ import {
   type SessionId,
   type TurnHandle,
   taskIdFrom,
+  WORK_ALIVE,
 } from "@t3tools/contracts";
 
 import type { Envelope, EventDraft } from "./command.ts";
@@ -27,6 +28,7 @@ import { takeBriefed, takeReleased } from "./takeTable.ts";
 import {
   KEPT_ENDED_RUNS,
   contentDigest,
+  helperStillCalls,
   lastSaidOf,
   messageAbout,
   runAbout,
@@ -161,6 +163,14 @@ const goneOnWith = (state: ConversationState, ended: RunId): ReadonlySet<RunId> 
     }
   return found;
 };
+
+/** The runs whose helpers are still at work: a helper and its calls close with their own events. */
+const helpersAtWork = (state: ConversationState): ReadonlyArray<string | null> =>
+  Object.values(state.items).flatMap((item) =>
+    (item.body.kind === "work" && WORK_ALIVE.has(item.body.status)) || helperStillCalls(state, item)
+      ? [item.runId]
+      : [],
+  );
 
 export const evolve = (previous: ConversationState, event: EngineEvent): ConversationState => {
   const state: ConversationState = { ...previous, headSeq: event.seq };
@@ -378,7 +388,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         awaitsMessage: false,
       }));
       const all = [...state.endedRuns.filter((id) => id !== event.runId), event.runId];
-      const needed = goneOnWith(ended, event.runId);
+      const needed = new Set([...goneOnWith(ended, event.runId), ...helpersAtWork(ended)]);
       const dropped = new Set(all.slice(0, -KEPT_ENDED_RUNS).filter((id) => !needed.has(id)));
       const pruned = new Set<string | null>([...dropped].filter((id) => id !== state.latestRunId));
       const prune = pruned.size > 0;

@@ -3,7 +3,7 @@ import { itemId, type KnownEngineEvent, type TurnHandle } from "@t3tools/contrac
 import type { Command, ProviderSignal } from "./command.ts";
 import { WATCHDOG_SILENCE_MS } from "./decide.runs.ts";
 import { AGENT_TURN_DUE_MS } from "./decide.sessions.ts";
-import type { ConversationState } from "./state.ts";
+import { KEPT_ENDED_RUNS, type ConversationState } from "./state.ts";
 import { engineStateBlockers } from "../updateIdle.ts";
 import {
   admittedAgain,
@@ -156,6 +156,27 @@ it("ED-HELPERCALL: A helper's call still running when its turn ends stays open u
     closing(work("completed")),
     closing(restarted),
   ]).toEqual([[], [`${r(1)}:done`], [`${r(1)}:unreturned`], [`${r(1)}:unreturned`]]);
+});
+
+// witness: apps/server/src/engine/domain/evolve.ts | ...helpersAtWork(ended)] → ...[]]
+it("ED-HELPERCALLKEPT: A helper's call still running stays open however many runs end after its own; breaks: a long deploy of a helper reads as over after sixteen more runs, and a crew starts writing in the container it replaces", () => {
+  const later = Array.from({ length: KEPT_ENDED_RUNS + 1 }, (_, index) => {
+    const run = index + 2;
+    return [send(`step ${run}`), prepared(run), sentTurn(run), ended(run)];
+  }).flat();
+  const { log, state } = play([
+    ...proofRunning,
+    work("running"),
+    helperCalls("item-opened", "running"),
+    turnEnded,
+    ...later,
+    helperCalls("item-closed", "done"),
+  ]);
+  expect([ends(log).length, state.runs[r(1)]?.state, callsClosed(log)]).toEqual([
+    KEPT_ENDED_RUNS + 2,
+    "ended",
+    [`${r(1)}:done`],
+  ]);
 });
 
 // witness: apps/server/src/engine/domain/decide.signals.ts | (run.state === "ended" && !helperStillCalls(b.state, { by, body: signal.body })) → run.state === "ended"

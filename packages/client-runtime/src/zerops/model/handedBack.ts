@@ -78,7 +78,8 @@ const callKey = (processIds: ReadonlyArray<string>) => [...processIds].sort().jo
  * A wait's results by the call each belongs to. zcp gives one per call it handed back whose
  * processes this wait all saw end, in the order of the waited processes, and names in `pending`
  * those of a call still at its last steps. A result that is no document stays in the count; where
- * the thread's calls and the results do not come to the same number, none is taken.
+ * the thread's calls and the results do not come to the same number, none is taken. A process no call
+ * here started may own any of them, so then none is taken either.
  */
 function ownResults(
   document: Record<string, unknown>,
@@ -96,6 +97,7 @@ function ownResults(
     }),
   );
   if (answered.size !== answers.length) return [];
+  if (waited.some((id) => !handed.some((ids) => ids.includes(id)))) return [];
   return [...answered].flatMap((key, index) => {
     const [result] = readRecordArray([answers[index]]);
     return result === undefined ? [] : [[key, result] as const];

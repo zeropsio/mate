@@ -65,7 +65,7 @@ export const makeRecover = Effect.gen(function* () {
             ),
           );
           if (lost.length > 0) {
-            yield* workspace.unfreeze(payload.host);
+            yield* workspace.unfreeze(payload.host, crewIdOfOwner(row.conversationId));
             return done({ _tag: "landings-lost", landings: lost } satisfies RecoverValue);
           }
           const specs = payload.specs.map((spec) => ({

@@ -31,12 +31,12 @@ import {
   type KeptClose,
   type OpenItem,
   type RunRecord,
+  helperStillCalls,
 } from "./state.ts";
 import { ENGINE, Rejected, type StepBuilder, isLive } from "./decide.step.ts";
 import {
   BY_THE_PERSON,
   closeHelperCalls,
-  helperStillCalls,
   LOST_HOW,
   noteLostWork,
   personStopped,

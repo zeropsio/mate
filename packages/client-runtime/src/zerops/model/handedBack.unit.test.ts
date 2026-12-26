@@ -455,6 +455,26 @@ it("ZM-HANDEDRESULTS: Each call of a wait takes its own result, by the order zcp
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/model/handedBack.ts | if (waited.some((id) => !handed.some((ids) => ids.includes(id)))) return []; → if (waited.length < 0) return [];
+it("ZM-HANDEDSTRANGER: A wait's one result is not taken by a cancelled deploy when the wait also saw a process of a call that is not loaded; breaks: the cancelled deploy reads Deployed with the other one's version", () => {
+  const deploy = handed(
+    "zerops_deploy",
+    { targetService: "api" },
+    process("api", "stack.build", "av-api"),
+  );
+  const wait = {
+    ...waited("CANCELED"),
+    resultText: JSON.stringify({
+      processes: [
+        { processId: "p-api", actionName: "stack.build", status: "CANCELED" },
+        { processId: "p-earlier", actionName: "stack.build", status: "FINISHED" },
+      ],
+      results: [{ targetService: "web", status: "DEPLOYED" }],
+    }),
+  };
+  expect(line([deploy], { wait })).toMatchObject([["failed", expect.any(String)]]);
+});
+
 // witness: packages/client-runtime/src/zerops/model/handedBack.ts | document.processes === undefined ? [document] : → document.processes === undefined ? [] :
 it("ZM-HANDEDSTATUS: A call zcp answered early ends as a look at its one process answered too; breaks: the Mate saw the deploy fail and its card stays Unconfirmed", () => {
   const deploy = handed(

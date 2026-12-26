@@ -353,9 +353,15 @@ export interface CrewWorkspaceService {
     Extract<PlaceDraftAnswer, { readonly kind: "holds-work" }> | undefined,
     CrewWorkspaceError
   >;
-  /** A self-deploy started on `host`: no lane writes, setup or resets there. */
-  readonly freeze: (host: string) => Effect.Effect<ReadonlyArray<LaneKey>, CrewWorkspaceError>;
-  readonly unfreeze: (host: string) => Effect.Effect<void, CrewWorkspaceError>;
+  /**
+   * A self-deploy started on `host`: no lane of `crew` writes, sets up or resets there. Each crew
+   * reads the deploy itself and thaws only its own lanes.
+   */
+  readonly freeze: (
+    host: string,
+    crew: string,
+  ) => Effect.Effect<ReadonlyArray<LaneKey>, CrewWorkspaceError>;
+  readonly unfreeze: (host: string, crew: string) => Effect.Effect<void, CrewWorkspaceError>;
   /**
    * After a self-deploy, a container replacement, or whenever a lane directory
    * is missing: prune, verify every branch and recorded landing, then re-add
@@ -852,20 +858,21 @@ export const make = Effect.gen(function* () {
       return undefined;
     });
 
-  const setFrozen = (host: string, frozenSince: string | null) =>
+  const setFrozen = (host: string, crew: string, frozenSince: string | null) =>
     Effect.gen(function* () {
-      const lanes = yield* store.lanesOnHost(host);
+      const standing = yield* store.lanesOnHost(host);
+      const lanes = standing.filter((row) => row.crew === crew);
       yield* Effect.forEach(lanes, (row) =>
         store.updateLane(row.crew, row.lane, (lane) => ({ ...lane, frozenSince })),
       );
       return lanes.map((row): LaneKey => ({ crew: row.crew, handle: row.lane }));
     });
 
-  const freeze: CrewWorkspaceService["freeze"] = (host) =>
-    DateTime.now.pipe(Effect.flatMap((now) => setFrozen(host, DateTime.formatIso(now))));
+  const freeze: CrewWorkspaceService["freeze"] = (host, crew) =>
+    DateTime.now.pipe(Effect.flatMap((now) => setFrozen(host, crew, DateTime.formatIso(now))));
 
-  const unfreeze: CrewWorkspaceService["unfreeze"] = (host) =>
-    setFrozen(host, null).pipe(Effect.asVoid);
+  const unfreeze: CrewWorkspaceService["unfreeze"] = (host, crew) =>
+    setFrozen(host, crew, null).pipe(Effect.asVoid);
 
   const recover: CrewWorkspaceService["recover"] = (host, crew, specs) =>
     Effect.gen(function* () {
@@ -901,7 +908,7 @@ export const make = Effect.gen(function* () {
         .map((lane) => ({ handle: lane.handle, since: lane.since }));
       if (branches.length > 0 || wip.length > 0) {
         // The loss is named; the copies left stay missing, and nothing keeps the host frozen.
-        yield* setFrozen(host, null);
+        yield* setFrozen(host, crew, null);
         return { _tag: "lost", branches, wip } satisfies RecoverOutcome;
       }
       const readded = present.filter((lane) => !lane.dir).map((lane) => lane.handle);
@@ -931,7 +938,7 @@ export const make = Effect.gen(function* () {
           });
         }
       }
-      yield* setFrozen(host, null);
+      yield* setFrozen(host, crew, null);
       return { _tag: "recovered", readded, setups } satisfies RecoverOutcome;
     });
 

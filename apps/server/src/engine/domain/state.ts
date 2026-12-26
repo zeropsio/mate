@@ -37,7 +37,7 @@ import type {
   TurnHandle,
   WakeId,
 } from "@t3tools/contracts";
-import { isCardAsk, sameRunDraft } from "@t3tools/contracts";
+import { isCardAsk, sameRunDraft, WORK_ALIVE } from "@t3tools/contracts";
 
 import type { AwaitedAnswer } from "./mateAsks.ts";
 import type { Take } from "./takeTable.ts";
@@ -722,3 +722,19 @@ export const runOfTurn = (state: ConversationState, turn: string): RunRecord | u
   const id = state.turns[turn];
   return id === undefined ? undefined : state.runs[id];
 };
+
+/**
+ * A call still running of a helper still at work: it runs on past the end of the turn that started
+ * its helper, and closes as it returns or with its helper (`closeHelperCalls`).
+ */
+export const helperStillCalls = (
+  state: ConversationState,
+  { by, body }: { readonly by: ItemActor; readonly body: ItemBody },
+): boolean =>
+  by.kind === "helper" &&
+  body.kind === "call" &&
+  body.state === "running" &&
+  Object.values(state.items).some(
+    (item) =>
+      item.key === by.helperId && item.body.kind === "work" && WORK_ALIVE.has(item.body.status),
+  );

@@ -553,7 +553,7 @@ it("CD-HANDEDBACK: A deploy call that returned while its deploy still runs keeps
   expect([running, recovers()]).toEqual([[false, true], true]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.host.ts | if (reading(b, host) || recovering(b, host)) readDeploy(b, host); → if (reading(b, host)) readDeploy(b, host);
+// witness: apps/server/src/zerops/crew/engine/decide.host.ts | if (offerGoes || reading(b, host) || recovering(b, host)) readDeploy(b, host); → if (offerGoes || reading(b, host)) readDeploy(b, host);
 it("CD-NEXTDEPLOY: A deploy call that starts while the last one's end is read, or while its copies come back, keeps the host frozen until its own deploy ends; breaks: the copies thaw under the second deploy, and what a crewmate writes in them is lost", () => {
   const frozen = (w: CrewWorld) => w.state.hosts.appdev?.frozenSince != null;
   const during = (moment: "read" | "recovery") => {
@@ -597,6 +597,27 @@ it("CD-MISSINGFROZEN: A copy found gone while its host is being redeployed comes
   w.observe("mate-thread", [deployRow(2, "ItemClosed", "done")] as never);
   w.settle("crew.deploy.poll", "appdev", { phase: "ended" });
   expect([during, recovers()]).toEqual([false, true]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.host.ts | if (b.state.hosts[host]?.unknownSince == null) return false; → return false;
+it("CD-OLDOFFER: An offer to say that an unreadable deploy ended goes when a new deploy starts, and a press of it does nothing; breaks: the answer about the old deploy starts a writer on a host the new one is replacing", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend")));
+  w.observe("mate-thread", [deployRow(1, "ItemOpened", "running")] as never);
+  w.observe("mate-thread", [deployRow(2, "ItemClosed", "done")] as never);
+  w.settle("crew.deploy.poll", "appdev", { phase: "unreadable" });
+  w.advance(30 * 60_000);
+  w.fire("thaw-offer", "appdev");
+  const offered = () => w.state.attention.some((row) => row.id === "deploy-unreadable:appdev");
+  const before = offered();
+  w.observe("mate-thread", [deployRow(3, "ItemOpened", "running")] as never);
+  expect([before, offered(), w.pending("crew.deploy.poll", "appdev") !== undefined]).toEqual([
+    true,
+    false,
+    true,
+  ]);
+  expect(w.press({ _tag: "thawHost", host: "appdev" })._tag).toBe("Reject");
+  expect(w.pending("crew.recover", "appdev")).toBeUndefined();
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.host.ts | if (recovering(b, host)) readDeploy(b, host); → if (recovering(b, host)) return;

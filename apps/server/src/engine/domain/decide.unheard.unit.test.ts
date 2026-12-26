@@ -478,7 +478,7 @@ it("ED-UNHEARD-RESUME-CUT: A limit's resume of an unread message that a restart 
   );
 });
 
-// witness: apps/server/src/engine/domain/evolve.ts | const needed = goneOnWith(ended, event.runId); → const needed = new Set<RunId>();
+// witness: apps/server/src/engine/domain/evolve.ts | new Set([...goneOnWith(ended, event.runId), ...helpersAtWork(ended)]) → new Set(helpersAtWork(ended))
 it("ED-UNHEARD-LONGLIMIT: A message unread as a usage limit came goes in its own words and files however many probes the limit refuses first, and is dropped with the other old runs once it was answered; breaks: a limit that lasts most of a day loses the message, and the agent hears only to carry on", () => {
   const probes = KEPT_ENDED_RUNS + 2;
   const refused = Array.from({ length: probes }, (_, index) => [
