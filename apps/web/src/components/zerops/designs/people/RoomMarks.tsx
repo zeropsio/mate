@@ -33,7 +33,6 @@ import { personMark } from "~/components/zerops/primitives/person.logic";
 import { BarGiveWay, FACES_FOLDED } from "../canvas/barGiveWay";
 import { toWorld, worldBox, worldPoint } from "../canvas/geometry";
 import {
-  asideStands,
   screenBox,
   useDesignSession,
   useDesignSessionStore,
@@ -1018,7 +1017,19 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
     }
   }, [people]);
   useEffect(() => {
-    const own = new Map<string, { text: string; words: OwnWords }>();
+    /**
+     * The person's words per file, with the elements of the page they were typed into, and whether
+     * that page was seen taken away since.
+     */
+    const own = new Map<
+      string,
+      {
+        text: string;
+        words: OwnWords;
+        ids: ReadonlyArray<string> | undefined;
+        gone?: true;
+      }
+    >();
     // A words clash the server tells for a file is the one line for it: this check's own line
     // waits a moment (the clash comes just before or after the files) and stands down for it.
     const clashedAt = new Map<string, number>();
@@ -1181,9 +1192,7 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
             : { mate: me.mate === undefined ? null : (room?.mateOf(me.mate)?.name ?? null) };
         if (performance.now() - (clashedAt.get(file) ?? -Infinity) < CLASH_WINDOW_MS) continue;
         // A press only where it still brings back what the sentence names, the page lacking it.
-        const text = store.getState().files.get(file)?.text;
-        const stands =
-          backable && (text === undefined ? change.theirs === "" : asideStands(change, text));
+        const stands = backable && store.getState().bringsBackNow(change);
         // What another set otherwise or deleted of theirs is the Mate's to tell; the canvas keeps
         // what brings it back. It tells alone only a page taken away whole and a thing they
         // deleted brought back.
@@ -1223,11 +1232,25 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
       for (const [file, text] of state.ownTexts) {
         if (before.ownTexts.get(file) === text) continue;
         const prior = before.files.get(file)?.text ?? null;
-        own.set(file, { text, words: wordsAfterOwn(own.get(file), prior, text) });
+        own.set(file, {
+          text,
+          words: wordsAfterOwn(own.get(file), prior, text),
+          ids: state.files.get(file)?.ids,
+        });
       }
       for (const [file, mine] of own) {
         const now = state.files.get(file)?.text;
-        if (now === undefined || now === mine.text || now === state.ownTexts.get(file)) continue;
+        if (now === undefined) {
+          if (mine.gone === undefined) own.set(file, { ...mine, gone: true });
+          continue;
+        }
+        if (now === mine.text || now === state.ownTexts.get(file)) continue;
+        // Their page taken away, and another made under its name since: what went with their page
+        // is its deletion's to tell (Bring it back), never a second line.
+        if (mine.gone && mine.ids !== undefined && !state.sameMakeNow(file, mine.ids)) {
+          own.delete(file);
+          continue;
+        }
         const { taken, kept } = wordsTakenOver(
           readScreen(mine.text),
           mine.words,
@@ -1235,7 +1258,7 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
           state.screenName(file),
         );
         if (kept.size === 0) own.delete(file);
-        else own.set(file, { text: now, words: kept });
+        else own.set(file, { text: now, words: kept, ids: state.files.get(file)?.ids });
         // An earlier state brought back is said as that, once for the whole design.
         if (state.files.get(file)?.back !== undefined) continue;
         if (offered.some((one) => one.file === file)) continue;

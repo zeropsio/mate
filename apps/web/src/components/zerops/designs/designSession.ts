@@ -754,6 +754,13 @@ export interface DesignSessionActions {
   readonly offerBack: (offer: Omit<BringBackOffer, "id">) => void;
   /** Brings it back as a change of the person's own, one undo step, or lets it go. */
   readonly answerOffer: (id: number, back: boolean) => void;
+  /**
+   * Whether a press would still bring back what `change` holds of the person's: the page lacks it,
+   * or the page itself is still gone (none, or another make under its name).
+   */
+  readonly bringsBackNow: (change: BringBackOffer["change"]) => boolean;
+  /** Whether the page standing as `file` is the make whose elements `ids` named (`sameMake`). */
+  readonly sameMakeNow: (file: string, ids: ReadonlyArray<string>) => boolean;
   readonly setHeight: (screen: string, height: number) => void;
   /** What several frames measured at once, laid out once: pictures of many pages come together. */
   readonly setHeights: (measured: ReadonlyMap<string, number>) => void;
@@ -1343,8 +1350,9 @@ export function createDesignSession(
   const lastWriter = new Map<string, string>();
   /**
    * The elements of each page's make as shown here (`pageMade`), and of the make that stood before
-   * it where it went or a new make took its name (`pageWent`): a page that stands again is the same page
-   * only where its elements are that make's (`samePage`), whatever its words.
+   * it where it went or a new make took its name (`pageWent`): a page that stands again is the
+   * page an offer was taken from only where its elements are that make's (`sameMake`), whatever
+   * its words.
    */
   const pageMade = new Map<string, Set<string>>();
   const pageWent = new Map<string, ReadonlySet<string>>();
@@ -1363,12 +1371,51 @@ export function createDesignSession(
       pageMade.set(file, new Set(now));
     }
   };
-  /** The page standing as `file` is the make it was before it went; unknown: it is not. */
-  const samePage = (file: string, now: ReadonlyArray<string> | undefined) => {
-    const before = pageWent.get(file) ?? pageMade.get(file);
-    return (
-      before !== undefined && now !== undefined && elementsOf(now).some((id) => before.has(id))
-    );
+  /** Whether a page whose elements are `ids` is of the make `made`; unknown: it is not. */
+  const sameMake = (
+    made: ReadonlySet<string> | undefined,
+    ids: ReadonlyArray<string> | undefined,
+  ) => made !== undefined && ids !== undefined && elementsOf(ids).some((id) => made.has(id));
+  /** The make of the page each offer standing was taken from, by its id (`madeOf`). */
+  const offerMade = new Map<number, ReadonlySet<string> | undefined>();
+  /**
+   * The make of the page an offer was taken from: as it was when the offer came, the one that went
+   * from under its name, else the one standing.
+   */
+  const madeOf = (offer: Pick<BringBackOffer, "change"> & { readonly id?: number }) =>
+    offer.id !== undefined && offerMade.has(offer.id)
+      ? offerMade.get(offer.id)
+      : (pageWent.get(offer.change.file) ?? pageMade.get(offer.change.file));
+  /**
+   * Whether everything an offer tells was deleted stands on the page again, by the ids the page as
+   * the canvas shows it names its elements by; the page itself, where it names nothing but the
+   * page: that page's make under its name, another make being the page still gone.
+   */
+  const standsAgain = (
+    offer: Pick<BringBackOffer, "change" | "deleted"> & { readonly id?: number },
+    files: ReadonlyMap<string, DesignText>,
+  ): boolean => {
+    const { change, deleted } = offer;
+    const file = files.get(change.file);
+    if (deleted === undefined || file === undefined) return false;
+    if (deleted.length === 0 && change.theirs === "") return sameMake(madeOf(offer), file.ids);
+    return deleted.every((id) => file.ids?.includes(id) === true);
+  };
+  /**
+   * Whether an offer's press still brings back what it names: the page as it stands lacks it, or
+   * the page itself is still gone (none, or another make under its name). Asked when the offer
+   * comes and whenever the page changes while it stands.
+   */
+  const bringsBack = (
+    offer: Pick<BringBackOffer, "change"> & { readonly id?: number },
+    files: ReadonlyMap<string, DesignText>,
+  ): boolean => {
+    const { change } = offer;
+    const file = files.get(change.file);
+    if (file === undefined) return change.theirs === "";
+    const made = madeOf(offer);
+    if (change.theirs === "" && !sameMake(made, file.ids)) return true;
+    return asideStands(change, file.text);
   };
   /** Pages a hand wrote while they had no frame, by the text they stood at (`drawnFrom`). */
   const unseen = new Map<string, string>();
@@ -3246,8 +3293,11 @@ export function createDesignSession(
         if (standsAgain(offer, get().files) || !bringsBack(offer, get().files)) return;
         // One line per file: the newest holds all the person's recent work in it (`ownWork`).
         const others = get().offers.filter(({ change }) => change.file !== offer.change.file);
-        set({ offers: [...others, { ...offer, id: ++givenId }], notice: null });
+        offerMade.set(++givenId, madeOf(offer));
+        set({ offers: [...others, { ...offer, id: givenId }], notice: null });
       },
+      bringsBackNow: (change) => bringsBack({ change }, get().files),
+      sameMakeNow: (file, ids) => sameMake(new Set(elementsOf(ids)), get().files.get(file)?.ids),
       answerOffer: (id, back) => {
         const offer = get().offers.find((one) => one.id === id);
         if (offer === undefined) return;
@@ -3259,7 +3309,11 @@ export function createDesignSession(
         const text = get().files.get(file)?.text ?? null;
         // A page taken away whose name another make holds now comes back whole beside it, under a
         // free name, the new page as it is: one step, so one Undo takes it away again.
-        if (theirs === "" && text !== null && !samePage(file, get().files.get(file)?.ids)) {
+        if (
+          theirs === "" &&
+          text !== null &&
+          !sameMake(madeOf(offer), get().files.get(file)?.ids)
+        ) {
           const back = freeName(file, new Set([...get().files.keys(), ...everNamed]));
           const width = get().places.get(file)?.width ?? 0;
           get().changeDesign({
@@ -4226,34 +4280,8 @@ const assetsKey = (assets: DesignSource["assets"]) =>
 const awayWithFile = () =>
   new Error("Not added: pictures, videos and fonts go in only while the Mate can be reached.");
 
-/**
- * Whether everything an offer tells was deleted stands on the page again, by the ids the page as
- * the canvas shows it names its elements by; the page itself, where it names nothing but the page.
- */
-export function standsAgain(
-  { change, deleted }: Pick<BringBackOffer, "change" | "deleted">,
-  files: ReadonlyMap<string, DesignText>,
-): boolean {
-  const file = files.get(change.file);
-  if (deleted === undefined || file === undefined) return false;
-  return deleted.every((id) => file.ids?.includes(id) === true);
-}
-
 /** Whether what was overruled is still so where the file reads `now`: neither back nor changed again. */
-/**
- * Whether an offer's press still brings back what it names: the page as it stands lacks it (a
- * page gone, where it was nothing on their side). Asked when the offer comes and whenever the
- * page changes while it stands.
- */
-const bringsBack = (
-  { change }: Pick<BringBackOffer, "change">,
-  files: ReadonlyMap<string, DesignText>,
-): boolean => {
-  const now = files.get(change.file)?.text;
-  return now === undefined ? change.theirs === "" : asideStands(change, now);
-};
-
-export function asideStands({ file, theirs, mine }: FileAside, now: string): boolean {
+function asideStands({ file, theirs, mine }: FileAside, now: string): boolean {
   const again = joinFile(file, theirs, mine, now);
   return (
     again !== null && again.met.length === 0 && joinFile(file, theirs, now, mine)?.text !== now

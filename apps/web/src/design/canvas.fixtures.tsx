@@ -1032,6 +1032,7 @@ function barsChrome(): Partial<DesignCanvasProps> {
 export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
   let files: ReadonlyMap<string, DesignText> = memoryFiles(initialFiles(kind));
   let hands: ReadonlyArray<DesignHand> = [];
+  let removedBy: NonNullable<DesignSource["removedBy"]> = new Map();
   const appCode =
     kind === "system-apart"
       ? SYSTEM_APP_MOVED_FILES
@@ -1073,6 +1074,7 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
     appFiles: async (query) => Object.keys(appCode).filter((file) => file.includes(query)),
     appFile: async (file) => appCode[file] ?? null,
     hands,
+    removedBy,
   });
   /** A page the scripted agent wrote, named as its Mate names it: what it finds again keeps its id. */
   const agentWrote = (file: string, text: string) =>
@@ -1233,17 +1235,37 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
    * back (`answerOffer`).
    */
   const backBeside = (store: DesignSessionStore) => {
-    setTimeout(() => {
+    const asked = new URLSearchParams(globalThis.location?.search ?? "");
+    // `new=before`: the agent's page comes after the canvas offered Ben's back; `new=after`
+    // (the rest): before the offer; `gone=0`: in the same moment as the deletion, never seen gone.
+    const late = asked.get("new") === "before";
+    const agents = () => {
       // A new make: none of its elements are those of Ben's page.
       files = new Map(files).set("menu.html", textOf("menu.html", AGENTS_MENU));
       session?.getState().sync(sourceNow());
-      store.getState().offerBack({
-        who: "Ana",
-        what: "Menu",
-        line: "Ana deleted Menu, which you had changed.",
-        change: { file: "menu.html", theirs: "", mine: BENS_MENU },
+    };
+    // Ben changes his heading by hand.
+    setTimeout(() => {
+      store.getState().changeDesign({
+        files: [
+          {
+            file: "menu.html",
+            apply: (text) => text?.replace("Ben's menu for spring.", "Ben's menu, by hand."),
+            refused: "",
+          },
+        ],
       });
-    }, 1500);
+    }, 1200);
+    // Ana deletes the page from her canvas: the Mate says her hand took it.
+    setTimeout(() => {
+      const left = new Map(files);
+      left.delete("menu.html");
+      files = left;
+      removedBy = new Map([["menu.html", { who: [{ kind: "person", id: "ana", name: "Ana" }] }]]);
+      if (asked.get("gone") === "0") agents();
+      else session?.getState().sync(sourceNow());
+    }, 2600);
+    if (asked.get("gone") !== "0") setTimeout(agents, late ? 7000 : 3000);
   };
   const select = (store: DesignSessionStore) => {
     const unsubscribe = store.subscribe((state) => {
