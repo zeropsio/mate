@@ -588,6 +588,9 @@ function buildBootstrapOperation(
   const fields = buildBootstrapFields(members, phase, group.joinedImports, group.intent);
   const plan = bootstrapLatestPlanCard(group.members);
   const stood = bootstrapStoodStages(group.members);
+  const made = group.joinedImports.flatMap(({ decoded }) =>
+    readImport(decoded).steps.flatMap((step) => (step.state === "done" ? [step.id] : [])),
+  );
   const latest = group.members[group.members.length - 1]!;
   const firstReturn = group.members.find((member) => member.call.settledAt !== undefined)?.call
     .settledAt;
@@ -621,6 +624,7 @@ function buildBootstrapOperation(
     ...(fields.target !== undefined ? { target: fields.target } : {}),
     hasResult: fields.hasResult,
     ...(stood === undefined ? {} : { stood }),
+    ...(made.length === 0 ? {} : { made }),
     session: {
       sessionIds: [...group.sessionIds],
       ...(group.intent !== undefined ? { intent: group.intent } : {}),

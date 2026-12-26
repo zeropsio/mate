@@ -154,6 +154,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // Whether later setups and imports made every service a failed one was to make: only then does
+    // the conversation stop saying it failed.
+    concept: "a failed setup made good",
+    owner: [`${RUNTIME}/model/madeServices.ts`],
+    answer: ["madeLater", "servicesNamed"],
+    derive: [],
+  },
+  {
     // A conversation shown before its Mate has answered: named by what HQ has read of it.
     concept: "a conversation ahead of its Mate",
     owner: [`${WEB}/zerops/aheadConversation.ts`],

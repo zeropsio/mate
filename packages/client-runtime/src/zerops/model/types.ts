@@ -442,6 +442,8 @@ export interface ZeropsOperation {
    * (`ZeropsStoodStage`); absent where it says it of none (its parts ride on a Draft, an older zcp).
    */
   readonly stood?: ReadonlyArray<ZeropsStoodStage>;
+  /** `bootstrap` only: the services its imports made, however the setup itself ended. */
+  readonly made?: ReadonlyArray<string>;
   readonly target?: { readonly hostname: string };
   /** `deploy` only: a `zerops_deploy_batch` — one step per target, no single service to observe or name. */
   readonly batch?: true;

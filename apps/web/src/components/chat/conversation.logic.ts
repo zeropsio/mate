@@ -40,6 +40,8 @@ import {
   handedChangeOfCall,
   isGitPushOnly,
   isReadOperationKind,
+  madeLater,
+  servicesNamed,
   standupStepRole,
   type LeftDraft,
   type ZeropsOperation,
@@ -1246,19 +1248,20 @@ export function unrecoveredFailures(
 ): ReadonlyArray<ZeropsOperation> {
   return operations.filter((operation, index) => {
     if (operation.phase !== "failed") return false;
+    const after = operations.slice(index + 1);
+    if (operation.kind === "import" || operation.kind === "bootstrap")
+      return !madeLater(operation, after);
     const target = operationTargetKey(operation);
-    return !operations
-      .slice(index + 1)
-      .some(
-        (later) =>
-          later.phase === "done" &&
-          operationTargetKey(later) === target &&
-          (operation.kind !== "devServer" ||
-            devServerTargetKey(later) === devServerTargetKey(operation)) &&
-          (later.kind === operation.kind ||
-            (operation.kind === "verify" && later.kind === "deploy") ||
-            (operation.kind === "deploy" && later.kind === "verify")),
-      );
+    return !after.some(
+      (later) =>
+        later.phase === "done" &&
+        operationTargetKey(later) === target &&
+        (operation.kind !== "devServer" ||
+          devServerTargetKey(later) === devServerTargetKey(operation)) &&
+        (later.kind === operation.kind ||
+          (operation.kind === "verify" && later.kind === "deploy") ||
+          (operation.kind === "deploy" && later.kind === "verify")),
+    );
   });
 }
 
@@ -2278,11 +2281,6 @@ const NOTHING_LATER: OutcomeLater = {
   files: [],
   answered: false,
 };
-
-/** The names an import created or a removal took away: "db, cache" is two. */
-function servicesNamed(subject: string): string[] {
-  return subject.split(/,\s*/u).filter((name) => name.length > 0 && name !== "the services");
-}
 
 /** The services a settled operation takes over: deployed, started, stopped, created or removed. */
 function takenServices(operation: ZeropsOperation): string[] {

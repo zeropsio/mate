@@ -276,3 +276,31 @@ it("ZM-SETUPWORDS: A setup's line says what it does, never the person's own wish
     ["Started setting up the project over", "Setting up the project"],
   ]);
 });
+
+// witness: packages/client-runtime/src/zerops/model/operations.ts |     ...(made.length === 0 ? {} : { made }), →     ...{},
+it("ZM-SETUPMADE: A setup names the services its imports made, also when it was given up before its end; breaks: an import that failed before the setup keeps saying so over the service the setup made", () => {
+  const process = (service: string, more: object) => ({
+    service,
+    processId: `p-${service}`,
+    status: "FINISHED",
+    ...more,
+  });
+  const made = call(
+    "import",
+    "zerops_import",
+    { content: "services:\n  - hostname: cache\n  - hostname: db\n" },
+    {
+      projectId: "p",
+      processes: [process("cache", {}), process("db", { failReason: "No room." })],
+    },
+    2,
+  );
+  const reset = { action: "reset", workflow: "bootstrap" };
+  const operations = reduceZeropsOperations(
+    [early, made, call("reset", "zerops_workflow", reset, { cleared: {} }, 3)],
+    { projectId: undefined, builds: () => "unobservable", runningTurnId: null },
+  ).operations;
+  expect(operations.map(({ kind, phase, made }) => [kind, phase, made])).toEqual([
+    ["bootstrap", "reset", ["cache"]],
+  ]);
+});

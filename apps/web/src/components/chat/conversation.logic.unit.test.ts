@@ -9,12 +9,13 @@ import {
   personItem,
 } from "@t3tools/client-runtime/data/fixtures";
 import { USAGE_LIMIT_RESUME_PROMPT } from "@t3tools/shared/userAsk";
+import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
 import type { ItemFrom, RunEnd, TurnId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import { deriveTimelineEntries, deriveWorkLogEntries } from "../../session-logic";
 import { deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
-import { messageReceipt } from "./conversation.logic";
+import { messageReceipt, unrecoveredFailures } from "./conversation.logic";
 import { threadErrorNotice } from "./threadErrorNotice.logic";
 
 const key = { environmentId: "env-ada", conversationId: "thread-ada" };
@@ -368,4 +369,73 @@ it("CS-FAILEDONCE: A failure its run already says is said once, however its word
     "failed",
     "notice",
   ]);
+});
+
+/** A setup or an import by the services it names; `failed` are the ones an import could not make. */
+const creation = (
+  kind: "bootstrap" | "import",
+  phase: ZeropsOperation["phase"],
+  hostnames: ReadonlyArray<string>,
+  more: { readonly failed?: ReadonlyArray<string>; readonly made?: ReadonlyArray<string> } = {},
+): ZeropsOperation => ({
+  key: `${kind}:${phase}:${hostnames.join()}`,
+  kind,
+  phase,
+  anchorAt: "2026-12-26T10:00:00.000Z",
+  anchorActivityId: "call",
+  turnId: "run",
+  subject: hostnames.join(", ") || (kind === "import" ? "the services" : "the project"),
+  kicker: "",
+  voice: "",
+  voiceSource: "mate",
+  statusWord: "",
+  steps:
+    kind === "bootstrap"
+      ? []
+      : hostnames.map((id) => ({
+          id,
+          label: id,
+          state: phase === "failed" && (more.failed ?? hostnames).includes(id) ? "failed" : "done",
+          stateLabel: "",
+        })),
+  links: [],
+  callIds: ["call"],
+  hasResult: true,
+  ...(hostnames[0] === undefined ? {} : { target: { hostname: hostnames[0] } }),
+  ...(more.made === undefined ? {} : { made: more.made }),
+});
+
+// witness: packages/client-runtime/src/zerops/model/madeServices.ts |   return wanted.every((hostname) => made.has(hostname)); →   return made.size > 0;
+it("CS-MADELATER: A setup or an import that failed stops standing once later ones made every service it was to make, in any order and in one go or several, and stands while one of them is missing; breaks: the card says Setup failed over an app that was set up after all, or hides the service nobody made", () => {
+  const app = creation("bootstrap", "failed", ["apppool", "db"]);
+  const cache = creation("import", "failed", ["cache"]);
+  const pair = creation("import", "failed", ["db", "cache"], { failed: ["cache"] });
+  const stands = (failed: ZeropsOperation, ...later: ReadonlyArray<ZeropsOperation>) =>
+    unrecoveredFailures([failed, ...later]).includes(failed);
+  expect({
+    otherOrder: stands(app, creation("bootstrap", "done", ["db", "apppool"])),
+    inTwo: stands(
+      app,
+      creation("bootstrap", "done", ["db"]),
+      creation("bootstrap", "done", ["apppool"]),
+    ),
+    namedNone: stands(
+      creation("bootstrap", "failed", []),
+      creation("bootstrap", "done", ["apppool"]),
+    ),
+    restOfAnImport: stands(pair, creation("import", "done", ["cache"])),
+    withinASetupGivenUp: stands(cache, creation("bootstrap", "reset", [], { made: ["cache"] })),
+  }).toEqual({
+    otherOrder: false,
+    inTwo: false,
+    namedNone: false,
+    restOfAnImport: false,
+    withinASetupGivenUp: false,
+  });
+  expect({
+    anotherService: stands(app, creation("bootstrap", "done", ["mailpool"])),
+    onlyPart: stands(app, creation("bootstrap", "done", ["apppool"])),
+    notFinished: stands(app, creation("bootstrap", "uncertain", ["apppool", "db"])),
+    madeNotSetUp: stands(app, creation("import", "done", ["apppool", "db"])),
+  }).toEqual({ anotherService: true, onlyPart: true, notFinished: true, madeNotSetUp: true });
 });
