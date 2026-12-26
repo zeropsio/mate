@@ -4321,7 +4321,7 @@ it("DSG-OPS-LOOSEBYPLACE: Loose words beside a box's boxes are the words standin
   }
 });
 
-// witness: packages/shared/src/design/ops.ts |     wentWith || →     false ||
+// witness: packages/shared/src/design/ops.ts |     return ((before === null || index >= 0) && takeOut(el, 2 * (index + 1))) || takeOut(el); →     return ((before === null || index >= 0) && takeOut(el, 2 * (index + 1))) || [...doc.byId.values()].some((one) => takeOut(one));
 it("DSG-OPS-LOOSETWIN: Words a write takes out of a box it deletes never come out of another box that holds the same words: an agent ungroups a card holding its copy, and the copy keeps its words; breaks: the copy's words are gone and nobody is told (all 61000122)", () => {
   const card = (words: string) => `<div class="b">${words}<div class="k">Box</div></div>`;
   const start = project(page(`<div class="a">Hi Ben${card("Hi Ben")}</div>`));
@@ -4772,7 +4772,7 @@ it("DSG-OPS-WHOLEBYTES: A save reads every saved look of a thing the project's p
   }
 });
 
-// witness: packages/shared/src/design/ops.ts |         el.kids.some((kid) => typeof kid !== "string") && →         true &&
+// witness: packages/shared/src/design/ops.ts |     return ((before === null || index >= 0) && takeOut(el, 2 * (index + 1))) || takeOut(el); →     return ((before === null || index >= 0) && takeOut(el, 2 * (index + 1))) || [...doc.byId.values()].some((one) => takeOut(one));
 it("DSG-OPS-LOOSEWHERESTOOD: Words an agent's write takes out from beside a box's things are taken out where they stood, never out of an element whose own words share their text: Ben duplicates the heading and drags the copy into it, Mira's agent ungroups the heading, and the copy keeps its words, in every order of the steps and every cut of the saves; breaks: the copy is empty, its words lost (agents 40110343)", () => {
   const start = project(
     page('<div class="a">h1</div>', '<div class="b">h2 w2</div>', '<div class="c">h3</div>'),
