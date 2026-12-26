@@ -39,8 +39,8 @@ import {
 } from "../../spi/claudeThreadProfile.ts";
 import { type ThreadToolProfile, ThreadToolPolicyRegistry } from "../../spi/threadToolPolicy.ts";
 import {
-  CREW_UNLISTED_TOOLS,
   crewExactCommandRule,
+  crewUnlistedTools,
   decideCrewTool,
   type GateContext,
 } from "./CrewPolicy.ts";
@@ -95,7 +95,7 @@ export const installCrewThreadPolicy = Effect.gen(function* () {
       host,
       liveMember(threadId),
     ),
-    unlistedTools: CREW_UNLISTED_TOOLS,
+    unlistedTools: crewUnlistedTools(member.kind),
   });
 
   const denyAllProfile = (member: CrewThreadMember): ThreadToolProfile => ({

@@ -14,7 +14,7 @@ import {
 } from "../../spi/claudeThreadProfile.ts";
 import { ThreadToolPolicyRegistry } from "../../spi/threadToolPolicy.ts";
 import { crewLane } from "./CrewDefinition.ts";
-import { CREW_UNLISTED_TOOLS, decideCrewTool, type LiveGateContext } from "./CrewPolicy.ts";
+import { crewUnlistedTools, decideCrewTool, type LiveGateContext } from "./CrewPolicy.ts";
 import {
   CrewMateHost,
   CrewThreadDirectory,
@@ -437,6 +437,23 @@ it.effect(
           (setup) => claudeQueryOptionsPatch(setup!, Effect.runPromise, "startup").disallowedTools,
         ),
       );
-      expect(yield* disallowed).toEqual([...CREW_UNLISTED_TOOLS]);
+      expect(yield* disallowed).toEqual([...crewUnlistedTools("writer")]);
+    }),
+);
+
+// witness: apps/server/src/zerops/crew/CrewThreadPolicy.ts | unlistedTools: crewUnlistedTools(member.kind), → unlistedTools: crewUnlistedTools("writer"),
+it.effect(
+  "CM-READERSEARCH: A reader's Claude session starts without Bash, so Claude Code offers it Grep and Glob, and a writer's keeps Bash; breaks: a reviewer has no search at all",
+  () =>
+    Effect.gen(function* () {
+      const withoutBash = (kind: CrewThreadMember["kind"]) =>
+        withPolicy(new Map([[CREW_THREAD, { ...backend, kind }]]), () =>
+          Effect.map(setupFor(CREW_THREAD), (setup) =>
+            claudeQueryOptionsPatch(setup!, Effect.runPromise, "startup").disallowedTools?.includes(
+              "Bash",
+            ),
+          ),
+        );
+      expect([yield* withoutBash("reader"), yield* withoutBash("writer")]).toEqual([true, false]);
     }),
 );

@@ -3,8 +3,8 @@ import { expect, it } from "vite-plus/test";
 import { shellQuote } from "../ZeropsWorkspaceAccess.ts";
 import { crewLane } from "./CrewDefinition.ts";
 import {
-  CREW_UNLISTED_TOOLS,
   crewExactCommandRule,
+  crewUnlistedTools,
   decideCrewTool,
   type LiveGateContext,
 } from "./CrewPolicy.ts";
@@ -61,7 +61,7 @@ const decision = (ctx: LiveGateContext, toolName: string, input: Record<string, 
   decideCrewTool(ctx, { toolName, input });
 
 // witness: apps/server/src/zerops/crew/CrewPolicy.ts | if (hasGitSegment(path)) return → if (path.endsWith("/.git")) return
-it("CM43: A crewmate reads and searches only inside the services' trees and the crewmates' copies: the crew home, zcp's state, the rest of the agents' homes, /proc and Git's internals are refused, through a symlink or .. too, and a search with no path is refused", () => {
+it("CM43: A crewmate reads and searches only inside the services' trees and the crewmates' copies: the crew home, zcp's state, the rest of the agents' homes, /proc and Git's internals are refused, through a symlink or .. too, and a search with no path or with an absolute pattern outside them is refused", () => {
   expect(decision(reader, "Read", { file_path: "/var/www/appdev/src/app.ts" }).kind).toBe("allow");
   expect(
     decision(reader, "Read", { file_path: "/var/www/appdev/.crew/main-backend/src/app.ts" }).kind,
@@ -120,6 +120,17 @@ it("CM43: A crewmate reads and searches only inside the services' trees and the 
   expect(decision(reader, "Glob", { pattern: "**/*.ts", path: "/var/www/appdev/src" }).kind).toBe(
     "allow",
   );
+  const globs = (pattern: string) =>
+    decision(reader, "Glob", { pattern, path: "/var/www/appdev/src" }).kind;
+  expect([
+    globs("/var/www/appdev/.crew/main-backend/**/*.ts"),
+    globs("/etc/hosts*"),
+    globs("//home/zerops/.claude/**"),
+    globs("/var/www/.mate/*"),
+    globs("/var/www/app*/**"),
+    globs("/var/www/appdev/../.zcp/**"),
+    globs("/var/www/appdev/.crew/main-backend/crewfiles/*"),
+  ]).toEqual(["allow", "deny", "deny", "deny", "deny", "deny", "deny"]);
 });
 
 // witness: apps/server/src/zerops/crew/CrewPolicy.ts | !isWithin(paths.lexical, lane.mountDir) || !isWithin(paths.real, lane.mountDir) → !isWithin(paths.lexical, lane.mountDir)
@@ -331,6 +342,33 @@ it("CM70: A writer's command reads anywhere but changes only its copy or /tmp: a
     run("sh <<'EOF'\nrm -rf /var/www/src\nEOF"),
     run("cat .git/config"),
   ]).toEqual(["deny", "deny", "deny", "deny", "deny", "deny", "deny", "deny", "deny"]);
+});
+
+// witness: apps/server/src/zerops/crew/CrewPolicy.ts | const named = payload.replace(LEAVES_GIT_OUT, " "); → const named = payload;
+it("CM-LEAVESGITOUT: A writer's search that leaves Git's folder out runs, and a command that names the folder for anything else is refused, on the same line too; breaks: an ordinary grep with --exclude-dir=.git is refused and its line's results are lost", () => {
+  const refused = (payloads: ReadonlyArray<string>) =>
+    payloads.filter((command) => decision(writer, "Bash", { command }).kind === "deny");
+  expect(
+    refused([
+      "grep -rn x . --exclude-dir=node_modules --exclude-dir=.git | head",
+      "grep -rn x --exclude-dir='.git' --exclude-dir .git .",
+      "tar cf /tmp/a.tar --exclude=./.git .",
+      "find . -type f -not -path './.git/*' | head",
+      "find . ! -path '*/.git/*' -name '*.ts'",
+      "find . -name .git -prune -o -type f -print",
+    ]),
+  ).toEqual([]);
+  const reaches = [
+    "grep -rn x . --exclude-dir=.git; cat .git/config",
+    "cat --exclude-dir=.git/config",
+    "GIT_DIR=.git ls",
+    "cp a --target-directory=.git",
+    "find . -name .git -exec rm -rf {} +",
+    "find . -name .git -prune -exec rm -rf {} +",
+    "find . -path './.git/*' -delete",
+    "rm -rf ./.git",
+  ];
+  expect(refused(reaches)).toEqual(reaches);
 });
 
 // witness: apps/server/src/zerops/crew/CrewPolicy.ts | if (GIT_READ_ONLY.has(subcommand)) return true; → if (GIT_READ_ONLY.has(subcommand) || subcommand === "fetch") return true;
@@ -652,7 +690,7 @@ it("CM-LEADNODESCRIBE: No crewmate, the lead included, describes the run's Draft
 });
 
 // witness: apps/server/src/zerops/crew/CrewPolicy.ts | "deploy", → "verify",
-it("CM-UNLISTED: The tools a crew request leaves out are ones the gate refuses every crewmate whatever the call, under the claim, on a pool container of its own or reviewing an app, and the tools a crewmate works with stay listed; breaks: a crewmate is never shown a tool its work needs, such as verify or the browser", () => {
+it("CM-UNLISTED: The tools a crew request leaves out are ones the gate refuses every crewmate whatever the call, under the claim, on a pool container of its own or reviewing an app, and the tools a crewmate works with stay listed, while a reader and the lead are not sent the writers' tools either; breaks: a crewmate is never shown a tool its work needs, such as verify, the browser or a reader's search", () => {
   const onPool: LiveGateContext = {
     ...writer,
     member: { ...writer.member, container: "node-id-7.runtime.webpool.zerops" },
@@ -668,9 +706,9 @@ it("CM-UNLISTED: The tools a crew request leaves out are ones the gate refuses e
     action: "status",
     file_path: "/var/www/appdev/.crew/main-backend/a.ts",
   };
-  const allowedSomewhere = CREW_UNLISTED_TOOLS.filter((toolName) =>
-    [writer, holding, onPool, reader, reviewing, lead].some(
-      (ctx) => decision(ctx, toolName, anyCall).kind === "allow",
+  const allowedSomewhere = [writer, holding, onPool, reader, reviewing, lead].flatMap((ctx) =>
+    crewUnlistedTools(ctx.member.kind).filter(
+      (toolName) => decision(ctx, toolName, anyCall).kind === "allow",
     ),
   );
   expect(allowedSomewhere).toEqual([]);
@@ -693,7 +731,14 @@ it("CM-UNLISTED: The tools a crew request leaves out are ones the gate refuses e
     "mcp__zerops__zerops_workflow",
     "mcp__zerops__zerops_dev_server",
   ];
-  expect(worksWith.filter((toolName) => CREW_UNLISTED_TOOLS.includes(toolName))).toEqual([]);
+  const leftOut = (kind: "writer" | "reader" | "lead") =>
+    worksWith.filter((toolName) => crewUnlistedTools(kind).includes(toolName));
+  // Claude Code offers Grep and Glob only to a session without Bash.
+  expect([leftOut("writer"), leftOut("reader"), leftOut("lead")]).toEqual([
+    [],
+    ["Write", "Edit", "Bash"],
+    ["Write", "Edit", "Bash"],
+  ]);
 });
 
 // witness: apps/server/src/zerops/crew/CrewPolicy.ts | name === "NODE_OPTIONS" ? → name === "NODE_OPTION" ?

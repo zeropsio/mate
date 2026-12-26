@@ -169,7 +169,7 @@ const CREW_TOOL_PREFIX = "mcp__crew__";
  * dev server stays listed: its refusal names the exact command of a claim turn. A zcp tool
  * added later stays listed and refused.
  */
-export const CREW_UNLISTED_TOOLS: ReadonlyArray<string> = [
+const CREW_UNLISTED_TOOLS: ReadonlyArray<string> = [
   ...[
     "Agent",
     "AskUserQuestion",
@@ -222,6 +222,16 @@ export const CREW_UNLISTED_TOOLS: ReadonlyArray<string> = [
     "workspace_manifest",
   ].map((tool) => `${ZEROPS_TOOL_PREFIX}zerops_${tool}`),
 ];
+
+/** Claude Code's tools that write files or run commands: the gate refuses them to all but writers. */
+const WRITERS_TOOLS: ReadonlyArray<string> = ["Bash", "Edit", "Monitor", "NotebookEdit", "Write"];
+
+/**
+ * What a live crewmate's model is not sent. Claude Code offers Grep and Glob only to a session
+ * without Bash, so a reader has a search only while Bash is among its unlisted tools.
+ */
+export const crewUnlistedTools = (kind: CrewMemberKind): ReadonlyArray<string> =>
+  kind === "writer" ? CREW_UNLISTED_TOOLS : [...CREW_UNLISTED_TOOLS, ...WRITERS_TOOLS];
 
 const allow: GateDecision = { kind: "allow" };
 const deny = (reason: string): GateDecision => ({ kind: "deny", reason });
@@ -318,6 +328,22 @@ const decideSearch = (
   resolvePaths(ctx, raw) === undefined
     ? deny("Give a path to search in, inside a service's directory.")
     : decideRead(ctx, raw, sessionId);
+
+/**
+ * Claude Code's Glob takes an absolute pattern's own folder as the root and ignores `path`, so that
+ * folder, the part before the first wildcard, is judged as a root too.
+ */
+const decideGlob = (
+  ctx: LiveGateContext,
+  args: Record<string, unknown>,
+  sessionId: string | undefined,
+): GateDecision => {
+  const root = decideSearch(ctx, args.path, sessionId);
+  const { pattern } = args;
+  if (root.kind === "deny" || typeof pattern !== "string" || !pattern.startsWith("/")) return root;
+  const literal = /^[^*?[{\\]*/u.exec(pattern)![0];
+  return decideRead(ctx, literal.slice(0, literal.lastIndexOf("/") + 1), sessionId);
+};
 
 const globPattern = (glob: string): RegExp => {
   let source = "";
@@ -707,6 +733,26 @@ const namedPaths = (word: string): ReadonlyArray<string> =>
     .filter((piece) => piece.startsWith("/") || /(?:^|\/)\.\.(?:\/|$)/u.test(piece));
 
 /**
+ * The words by which a search leaves `.git` out: `--exclude-dir=.git`, `! -path './.git/*'`,
+ * `-name .git -prune -o`. They name Git's folder and touch nothing in it.
+ */
+const LEAVES_GIT_OUT = (() => {
+  const git = String.raw`(["']?)(?:\*/|\./)?\.git(?:/\*{0,2})?`;
+  const test = String.raw`-(?:name|path|wholename)\s+`;
+  const end = `(?=$|[${PATH_END}])`;
+  return new RegExp(
+    [
+      String.raw`--exclude(?:-dir)?(?:=|\s+)${git}\1${end}`,
+      String.raw`(?:\\?!|-not)\s+${test}${git}\2${end}`,
+      String.raw`${test}${git}\3\s+-prune\s+-o${end}`,
+    ]
+      .map((form) => String.raw`(?<=^|[\s'"(])${form}`)
+      .join("|"),
+    "gu",
+  );
+})();
+
+/**
  * Why a payload reaches outside the crewmate's copy, if it does. A command starts in the copy and a
  * `cd` moves it, within the copy or `/tmp` only. A path that resolves into the service's tree outside
  * the copy is named only to read it: by a reading program, never as a `>` target; elsewhere (`/tmp`,
@@ -739,7 +785,8 @@ const laneEscape = (payload: string, lane: CrewLane): string | undefined => {
       }
     }
   }
-  if (new RegExp(`(?:^|[${PATH_END}=:/])\\.git(?=/|$|[${PATH_END}])`, "u").test(payload)) {
+  const named = payload.replace(LEAVES_GIT_OUT, " ");
+  if (new RegExp(`(?:^|[${PATH_END}=:/])\\.git(?=/|$|[${PATH_END}])`, "u").test(named)) {
     return "git's internals are the engine's.";
   }
   return undefined;
@@ -1196,6 +1243,7 @@ export const decideCrewTool = (ctx: GateContext, call: GateToolCall): GateDecisi
     case "Read":
       return decideRead(ctx, args.file_path, call.sessionId);
     case "Glob":
+      return decideGlob(ctx, args, call.sessionId);
     case "Grep":
       return decideSearch(ctx, args.path, call.sessionId);
     case "Write":
