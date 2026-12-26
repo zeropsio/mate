@@ -1000,7 +1000,8 @@ function CanvasStage({
                 </div>
               ) : null}
               {mayEdit ? (
-                <Text className="flex items-center gap-1.5" variant="note">
+                // One line of words that wraps as words do, the key among them.
+                <Text variant="note">
                   or press <Kbd>F</Kbd> and draw a frame yourself
                 </Text>
               ) : null}
