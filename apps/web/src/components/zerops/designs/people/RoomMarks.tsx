@@ -1080,7 +1080,10 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
   const store = useDesignSessionStore();
   // Who was last at each screen (pointing, selecting, typing): a change comes after they let go.
   const lastAt = useRef(new Map<string, string>());
+  // Who sits at two Mates of the design now: named with the Mate, as every surface names a seat.
+  const seated = useRef(people);
   useEffect(() => {
+    seated.current = people;
     for (const person of people) {
       for (const screen of [person.here.typing?.s, person.here.sel?.s, person.here.p?.s]) {
         if (screen !== undefined) lastAt.current.set(screen, person.name);
@@ -1120,6 +1123,21 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
     const mates = {
       own: room?.reader().mateId ?? null,
       nameOf: (id: string) => room?.mateOf(id)?.name ?? null,
+    };
+    /** A hand as every surface names its seat (`seatNames`): "Ana · Mira" where she sits at two. */
+    const seatOf = <
+      B extends {
+        readonly kind: string;
+        readonly id: string;
+        readonly name: string;
+        readonly mate?: string | undefined;
+      },
+    >(
+      one: B,
+    ): B => {
+      const mate = one.kind === "person" && one.mate !== undefined ? mates.nameOf(one.mate) : null;
+      const two = seated.current.some((seat) => seat.personId === one.id && seat.mate !== null);
+      return mate === null || !two ? one : { ...one, name: `${one.name} · ${mate}` };
     };
     /**
      * What is heard of the files' happenings within a moment, the Mate's and the canvas's, per
@@ -1219,7 +1237,11 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
         state.clashes.seq !== before.clashes?.seq
       ) {
         const { asides } = state.clashes;
-        const list = ofSeat(state.clashes.list, state.personId, mates.own);
+        const list = ofSeat(state.clashes.list, state.personId, mates.own).map((clash) => ({
+          ...clash,
+          who: clash.who.map(seatOf),
+          lost: clash.lost.map(seatOf),
+        }));
         // What of the person's went with another's deletion waits a moment for the canvas's own
         // line of it, which can bring it back (`fileSaid`); the rest is said as it comes.
         const { went, rest } = wentApart(list, state.personId);
@@ -1255,7 +1277,8 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
       const offered = state.taken === before.taken ? [] : state.taken;
       for (const { who, met, deleted, broughtBack, backable, ...change } of offered) {
         const { file } = change;
-        const by = who.length > 0 ? names(who) : (lastAt.current.get(file) ?? "Someone");
+        const by =
+          who.length > 0 ? names(who.map(seatOf)) : (lastAt.current.get(file) ?? "Someone");
         // The person themself through another Mate is "you", with that Mate's name.
         const me = who.find((one) => one.kind === "person" && one.id === state.personId);
         const self =
@@ -1334,7 +1357,7 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
         // An earlier state brought back is said as that, once for the whole design.
         if (state.files.get(file)?.back !== undefined) continue;
         if (offered.some((one) => one.file === file)) continue;
-        const who = changedBy(state, file) ?? lastAt.current.get(file) ?? null;
+        const who = changedBy(state, file, seatOf) ?? lastAt.current.get(file) ?? null;
         const line = wordsTakenLine(who, taken);
         if (line) later(file, () => store.getState().say(line));
       }

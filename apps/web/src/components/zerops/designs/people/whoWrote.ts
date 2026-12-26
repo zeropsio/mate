@@ -7,6 +7,7 @@
  */
 import type { DesignSession } from "../designSession";
 import type { DesignHand } from "../source";
+import type { DesignText } from "@t3tools/shared/design/model";
 import { names } from "./clashLines";
 
 /**
@@ -42,13 +43,17 @@ export function pageNamedBy(
   return named.length === 1 ? named[0]! : null;
 }
 
-/** Who made a screen's last change that no person made here, by name; null where nothing says. */
+/**
+ * Who made a screen's last change that no person made here, by name (`seat`: as a surface names
+ * a hand's seat); null where nothing says.
+ */
 export function changedBy(
   state: Pick<DesignSession, "files" | "hands" | "writerOf">,
   screen: string,
+  seat: <B extends NonNullable<DesignText["who"]>[number]>(one: B) => B = (one) => one,
 ): string | null {
   const file = state.files.get(screen);
-  if (file?.who !== undefined && file.who.length > 0) return names(file.who);
+  if (file?.who !== undefined && file.who.length > 0) return names(file.who.map(seat));
   if (file?.by !== undefined) return null;
   const writer = state.writerOf(screen);
   return state.hands.find((hand) => hand.id === writer)?.name ?? null;
