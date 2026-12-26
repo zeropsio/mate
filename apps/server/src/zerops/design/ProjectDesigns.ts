@@ -106,6 +106,7 @@ import {
 } from "./designSave.ts";
 import { nextInPass, nextPass, withWrite, type Writing } from "./designPace.ts";
 import {
+  announcedWrite,
   type DesignRecord,
   EMPTY_RECORD,
   folderFile,
@@ -1617,47 +1618,44 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       };
       // The others' steps past their while go on purpose (`dropped`).
       const letGo = new Set(put.dropped.map(({ step }) => stepFileKey(step)));
-      yield* keepRecord(name, next, undefined, undefined, letGo);
-      // What is no longer this Mate's own unsaved work is not told as such; a step on a page that
-      // moved is told where it stands now.
-      const telling = (untold.get(name) ?? []).flatMap((step) =>
-        next.mine.flatMap(({ step: one }) =>
-          one.seat === step.seat &&
-          one.clock === step.clock &&
-          (one.file === step.file || moved.get(one.file)?.was === step.file)
-            ? [one]
-            : [],
-        ),
-      );
-      if (telling.length === 0) untold.delete(name);
-      else untold.set(name, telling);
-      const edits = yield* editsTo(
-        folderOf(name),
-        new Map([...ours].filter(([file]) => !strangers.has(file))),
-        new Map([...see].filter(([file]) => !strangers.has(file))),
-      );
-      // What nobody took is taken by the next pass, which the folder's watch may not tell again.
-      if (strangers.size > 0) {
-        touchedNames.add(name);
-        owe({ wrote: yield* Clock.currentTimeMillis });
-      }
-      const wrote = edits !== null && (edits.length === 0 || (yield* write(edits, see, moved)));
-      if (wrote) fromDisk.delete(name);
-      if (!wrote) {
-        // Not written: the folder holds what it held.
-        const folderNow = { ...shown };
-        for (const [file, held] of Object.entries(before))
-          if (held.id === null) delete folderNow[file];
-          else folderNow[file] = held;
-        yield* keepRecord(
-          name,
-          { ...next, folder: folderNow, before: {} },
-          undefined,
-          undefined,
-          letGo,
+      const announced = Effect.gen(function* () {
+        yield* keepRecord(name, next, undefined, undefined, letGo);
+        // What is no longer this Mate's own unsaved work is not told as such; a step on a page that
+        // moved is told where it stands now.
+        const telling = (untold.get(name) ?? []).flatMap((step) =>
+          next.mine.flatMap(({ step: one }) =>
+            one.seat === step.seat &&
+            one.clock === step.clock &&
+            (one.file === step.file || moved.get(one.file)?.was === step.file)
+              ? [one]
+              : [],
+          ),
         );
-        return null;
-      }
+        if (telling.length === 0) untold.delete(name);
+        else untold.set(name, telling);
+        const edits = yield* editsTo(
+          folderOf(name),
+          new Map([...ours].filter(([file]) => !strangers.has(file))),
+          new Map([...see].filter(([file]) => !strangers.has(file))),
+        );
+        // What nobody took is taken by the next pass, which the folder's watch may not tell again.
+        if (strangers.size > 0) {
+          touchedNames.add(name);
+          owe({ wrote: yield* Clock.currentTimeMillis });
+        }
+        return edits !== null && (edits.length === 0 || (yield* write(edits, see, moved)));
+      });
+      // Not written: the folder holds what it held.
+      const folderNow = { ...shown };
+      for (const [file, held] of Object.entries(before))
+        if (held.id === null) delete folderNow[file];
+        else folderNow[file] = held;
+      const wrote = yield* announcedWrite(
+        announced,
+        keepRecord(name, { ...next, folder: folderNow, before: {} }, undefined, undefined, letGo),
+      );
+      if (!wrote) return null;
+      fromDisk.delete(name);
       return { put, record: next, see, moved };
     });
 

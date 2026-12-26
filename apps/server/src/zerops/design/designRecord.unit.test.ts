@@ -1,9 +1,12 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 
 import {
+  announcedWrite,
   EMPTY_RECORD,
   folderFiles,
   makeDesignRecords,
@@ -22,6 +25,48 @@ import {
 const HOME = { files: ["home.html"], any: false };
 
 describe("a design's record beside its folder", () => {
+  // witness: apps/server/src/zerops/design/designRecord.ts |       yield* takeBack; →       yield* Effect.void;
+  it.effect(
+    "DG-WRITEWHOLE: Ana's connection drops while her Mate puts her typed words down: the write its record announced still lands, and one that fails is taken back, so record and folder say the same; breaks: the record says the folder holds her words, the folder holds the page before them, and the next look takes that page for the agent's newer write and deletes her words",
+    () =>
+      Effect.gen(function* () {
+        const at = { record: "One", folder: "One" };
+        const put = (write: Effect.Effect<boolean, string>) => {
+          at.record = "One Two";
+          return Effect.andThen(
+            write,
+            Effect.sync(() => {
+              at.folder = "One Two";
+              return true;
+            }),
+          );
+        };
+        const takeBack = Effect.sync(() => void (at.record = at.folder));
+        const begun = yield* Deferred.make<void>();
+        const disk = yield* Deferred.make<boolean>();
+        const write = yield* announcedWrite(
+          Effect.suspend(() =>
+            put(Effect.andThen(Deferred.succeed(begun, undefined), Deferred.await(disk))),
+          ),
+          takeBack,
+        ).pipe(Effect.forkChild);
+        yield* Deferred.await(begun);
+        const dropped = yield* Fiber.interrupt(write).pipe(Effect.forkChild);
+        yield* Effect.yieldNow;
+        yield* Deferred.succeed(disk, true);
+        yield* Fiber.join(dropped);
+        assert.deepStrictEqual(at, { record: "One Two", folder: "One Two" });
+
+        at.record = at.folder = "One";
+        const refused = yield* announcedWrite(
+          Effect.suspend(() => put(Effect.fail("disk full"))),
+          takeBack,
+        ).pipe(Effect.flip);
+        assert.strictEqual(refused, "disk full");
+        assert.deepStrictEqual(at, { record: "One", folder: "One" });
+      }),
+  );
+
   // witness: apps/server/src/zerops/design/designRecord.ts |     kept.has(stepFileKey(step)) || live.has(stamp(step)) || letGo.has(stepFileKey(step)); →     true;
   it("DG-STEPSSTAY: No write of a design's record drops a step its Mate holds unsaved: one leaves this Mate's own or the others' live steps only into the log, under another file, or let go on purpose (the others' past their while); one that would vanish otherwise stays where it was and is named; breaks: Ben's card goes at HQ and at both Mates because a write from a record of before left his group's insert out of everything", () => {
     const step = (seat: string, clock: number, file = "home.html") => ({

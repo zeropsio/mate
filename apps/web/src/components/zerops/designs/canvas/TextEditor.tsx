@@ -331,6 +331,7 @@ function Field({ editing }: { readonly editing: EditingText }) {
   const pause = useRef<ReturnType<typeof setTimeout>>(undefined);
   // A save waiting for the answer to the last one, or for the page's change to be in the field.
   const saveAfter = useRef(false);
+  const saving = useRef(false);
 
   /** The page's words under the field changed: taken into it, the caret where it stood. */
   const takeIn = () => {
@@ -398,7 +399,10 @@ function Field({ editing }: { readonly editing: EditingText }) {
       return;
     }
     saveAfter.current = false;
-    if (!keepWords(store, editing, was, element, false)) return;
+    saving.current = true;
+    const kept = keepWords(store, editing, was, element, false);
+    saving.current = false;
+    if (!kept) return;
     const session = store.getState();
     const text = session.files.get(screen)?.text;
     const typing = session.editingText;
@@ -559,7 +563,8 @@ function Field({ editing }: { readonly editing: EditingText }) {
       writing = state.writing;
       if (state.files !== files) {
         files = state.files;
-        keeping.current.takeIn();
+        // The field's own save is the page's change here: nobody else's to take in.
+        if (!saving.current) keeping.current.takeIn();
       }
       if (answered && saveAfter.current) keeping.current.saveSoFar();
     });

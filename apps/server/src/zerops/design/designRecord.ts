@@ -13,6 +13,7 @@ import { DesignBy, DesignOp } from "@t3tools/contracts";
 import { type Id, keptAfter } from "@t3tools/shared/design/ops";
 import { AFTER_MS, stepFileKey } from "./designSteps.ts";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -479,6 +480,24 @@ export const folderFile = (record: DesignRecord, file: string, now: string | nul
   if (before !== undefined && now === before.id) return { _tag: "unwritten", held: expected };
   return { _tag: "written", on: before === undefined ? [expected] : [expected, before] };
 };
+
+/**
+ * A write the record announces, whole once begun: it lands, or the record takes it back
+ * (`takeBack`). Cut between the two, the folder's old text would read as somebody's newer write
+ * and take the person's steps out again.
+ */
+export const announcedWrite = <E, R, E2, R2>(
+  announced: Effect.Effect<boolean, E, R>,
+  takeBack: Effect.Effect<void, E2, R2>,
+): Effect.Effect<boolean, E | E2, R | R2> =>
+  Effect.uninterruptible(
+    Effect.gen(function* () {
+      const end = yield* Effect.exit(announced);
+      if (Exit.isSuccess(end) && end.value) return true;
+      yield* takeBack;
+      return yield* end;
+    }),
+  );
 
 /** Each file the folder or the record names, by what it is to the record. */
 export const folderFiles = (
