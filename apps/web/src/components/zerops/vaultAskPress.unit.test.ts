@@ -12,7 +12,6 @@ import {
   vaultAskResult,
   vaultAskState,
   vaultAskView,
-  vaultAskEmptyWrite,
   vaultAskWrite,
 } from "./vault/vaultRequest.logic";
 
@@ -190,12 +189,13 @@ it("MN-FOUND-THERE: A card the Mate's server closed because the value is there s
   ]);
 });
 
-// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | held === null ? { kind: "add", key: ask.key, value: "", sensitive: false } : null → { kind: "add", key: ask.key, value: "", sensitive: false }
+// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | if (value === "" && held !== null) return null; →
 it("MN-LEFT-EMPTY-WRITE: Leaving a value empty from its card adds the key where the vault has none and writes nothing over a row that is there; breaks: a card that has not heard yet of the secret a colleague just saved erases it", () => {
   const row = { ...written.held, sensitive: false, value: "" };
-  expect([vaultAskEmptyWrite(PRODUCTION, null)?.kind, vaultAskEmptyWrite(PRODUCTION, row)]).toEqual(
-    ["add", null],
-  );
+  expect([
+    vaultAskWrite(PRODUCTION, null, "", false)?.kind,
+    vaultAskWrite(PRODUCTION, row, "", false),
+  ]).toEqual(["add", null]);
 });
 
 // witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | !(vault.kind === "open" && holdsValue(vault.held)) → true

@@ -147,28 +147,20 @@ export function vaultAskState(view: VaultView, ask: VaultAsk): VaultAskState {
  * The one write a put makes: an add, or an update of the value the vault holds under that key —
  * `sensitive` always sent (Zerops turns a value plain when an update leaves it out). Secret is
  * the person's word on the card (the agent's flag only pre-selects it), and a held secret stays
- * secret whatever is chosen.
+ * secret whatever is chosen. One left empty is only ever added: over a row that is there it is
+ * null, for this read of it may be older than the value somebody gave it.
  */
 export function vaultAskWrite(
   ask: VaultAsk,
   held: VaultValue | null,
   value: string,
   secret: boolean,
-): Extract<VaultWrite, { kind: "add" | "update" }> {
+): Extract<VaultWrite, { kind: "add" | "update" }> | null {
+  if (value === "" && held !== null) return null;
   return held === null
     ? { kind: "add", key: ask.key, value, sensitive: secret }
     : { kind: "update", id: held.id, key: ask.key, value, sensitive: held.sensitive || secret };
 }
-
-/**
- * What leaves an asked value empty: an add where the vault has no such key, and nothing over a row
- * that is there. It is empty already, or given since it was read, and Zerops refuses a second add.
- */
-export const vaultAskEmptyWrite = (
-  ask: VaultAsk,
-  held: VaultValue | null,
-): Extract<VaultWrite, { kind: "add" }> | null =>
-  held === null ? { kind: "add", key: ask.key, value: "", sensitive: false } : null;
 
 /**
  * A name a Zerops credential goes by: a Zerops token or password (`ZEROPS_TOKEN`,

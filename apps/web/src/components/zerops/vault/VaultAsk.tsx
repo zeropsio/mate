@@ -23,7 +23,6 @@ import {
   type VaultAsk,
   type VaultAskState,
   type VaultAskView,
-  vaultAskEmptyWrite,
   vaultAskName,
   vaultAskWrite,
 } from "./vaultRequest.logic";
@@ -42,7 +41,10 @@ interface VaultAskProps {
   /** The value given in the Vault since it was asked is the answer. */
   readonly onUseGiven: () => void;
   /** Keeps it empty for good, written where the vault has no such key: nothing asks for it again. */
-  readonly onLeaveEmpty: (scope: VaultScopeRef, write: VaultWrite | null) => void;
+  readonly onLeaveEmpty: (
+    scope: VaultScopeRef,
+    write: Parameters<VaultAskProps["onSave"]>[1] | null,
+  ) => void;
   readonly onNotNow: () => void;
   /**
    * Saved in stage or production but a service did not restart: finish without it, the Mate told
@@ -76,14 +78,14 @@ export function VaultAsk(props: VaultAskProps) {
       given,
       view.elsewhere || hiddenAlready || keepHidden,
     );
-    if (await props.onSave(open.ref, write)) setValue("");
+    if (write !== null && (await props.onSave(open.ref, write))) setValue("");
   };
   // Held while a value is typed, so the row never moves under the pointer.
   const leaveEmpty =
     field?.ready !== true || open === null || made !== null || !view.mayLeaveEmpty ? null : (
       <Button
         disabled={working || value !== ""}
-        onClick={() => props.onLeaveEmpty(open.ref, vaultAskEmptyWrite(ask, open.held))}
+        onClick={() => props.onLeaveEmpty(open.ref, vaultAskWrite(ask, open.held, "", false))}
         size="md"
         variant="ghost"
       >
