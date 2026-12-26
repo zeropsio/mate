@@ -176,3 +176,17 @@ it("PPL-AFTERWORDS: What of mine Ben set otherwise after my change is said once,
     ["Ben changed the look of “Card” on Home and the look of “Hero” on Home after you did."],
   ]);
 });
+
+// witness: apps/web/src/components/zerops/designs/people/clashLines.ts |       if (me !== undefined && me.mate === mates.own) continue; →       if (me !== undefined && me.mate === mates.own) break;
+it("PPL-HANDSAPART: Deletions told of one file in one moment are said by whose hand each was: Ben's of my words in k12 as his, mine at Hearth as mine there, mine at this Mate not at all, whichever comes first; breaks: Ben deletes k12 as I type in it, my other tab deletes a box in the same moment, and I am never told k12 went", () => {
+  const mineHere = clash("gone", "Text block", [{ ...ANA, mate: "juno" }]);
+  const mineThere = clash("gone", "h4", [ANA_AT_HEARTH]);
+  const bens = clash("gone", "k12");
+  expect([told(mineHere, bens, mineThere), told(bens, mineHere)]).toEqual([
+    [
+      "Ben deleted “k12”, which you changed.",
+      "You deleted “h4” with Hearth, which you had changed here.",
+    ],
+    ["Ben deleted “k12”, which you changed."],
+  ]);
+});

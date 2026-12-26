@@ -316,28 +316,36 @@ export function clashWords(
     (clash) => (clash.kind === "gone" || clash.kind === "undone") && clash.lost.some(self),
   );
   for (const file of new Set(away.map((clash) => clash.file))) {
-    const here = away.filter((clash) => clash.file === file);
-    const kinds = new Set(here.map((clash) => clash.kind));
-    const did = kinds.size > 1 ? "removed" : kinds.has("gone") ? "deleted" : "took back";
-    // Each thing by its name, as far as a sentence holds names; past that, how many.
-    const labels = [...new Set(thingsOf(here).map(({ label }) => named(label, nameOf(file))))];
-    const things = thingsOf(here).length;
-    const thing = things > NAMED ? countWords(things, "thing") : listWords(labels);
-    const by = here.flatMap((clash) => clash.who);
-    const me = by.find(self);
-    if (me === undefined) {
-      news.push(
-        `${names(by)} ${did} ${thing}${things > NAMED ? " you changed." : ", which you changed."}`,
-      );
-      continue;
-    }
+    // Said by whose hand it was: anybody else's in one line, hers by the Mate she did it at.
     // Herself at this Mate (another tab) is this same person: her own taking away is no loss,
-    // and nothing is said. At a Mate not known by name, elsewhere: never as if it were here.
-    if (me.mate === mates.own) continue;
-    const other = me.mate === undefined ? null : mates.nameOf(me.mate);
-    news.push(
-      `You ${did} ${thing}${other === null ? " elsewhere" : ` with ${other}`}, which you had changed here.`,
-    );
+    // and nothing is said of it, whatever else the file's note says.
+    const hands = new Map<string | null, DesignClash[]>();
+    for (const clash of away) {
+      if (clash.file !== file) continue;
+      const me = clash.who.find(self);
+      if (me !== undefined && me.mate === mates.own) continue;
+      const hand = me === undefined ? null : (me.mate ?? "");
+      hands.set(hand, [...(hands.get(hand) ?? []), clash]);
+    }
+    for (const [hand, here] of hands) {
+      const kinds = new Set(here.map((clash) => clash.kind));
+      const did = kinds.size > 1 ? "removed" : kinds.has("gone") ? "deleted" : "took back";
+      // Each thing by its name, as far as a sentence holds names; past that, how many.
+      const labels = [...new Set(thingsOf(here).map(({ label }) => named(label, nameOf(file))))];
+      const things = thingsOf(here).length;
+      const thing = things > NAMED ? countWords(things, "thing") : listWords(labels);
+      if (hand === null) {
+        news.push(
+          `${names(here.flatMap((clash) => clash.who))} ${did} ${thing}${things > NAMED ? " you changed." : ", which you changed."}`,
+        );
+        continue;
+      }
+      // At a Mate not known by name, elsewhere: never as if it were here.
+      const other = hand === "" ? null : mates.nameOf(hand);
+      news.push(
+        `You ${did} ${thing}${other === null ? " elsewhere" : ` with ${other}`}, which you had changed here.`,
+      );
+    }
   }
   // What another person set otherwise after the person's own step on it: told to that person.
   const after = clashes.filter(
