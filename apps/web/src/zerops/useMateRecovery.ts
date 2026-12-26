@@ -1,5 +1,9 @@
 import { mateRecovery, type MateRecovery } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
+import { useMemo } from "react";
+
+import { useClientSettings } from "../hooks/useSettings";
+import { spokenPastTimestamp } from "../timestampFormat";
 import { useAccountOrgId, useDetailDemand, useProjection } from "./ZeropsAccountData";
 
 const NONE = Atom.make<MateRecovery>({
@@ -28,5 +32,11 @@ export function useMateRecovery(
   // Its disk and its restart are said from what the page holds (the Mate's health, HQ's link, the
   // running work); only a failure HQ's link does not outrank reads the history that names its cause.
   useDetailDemand("process", "history", recovery.lifecycle?.state === "failed" ? projectId : null);
-  return recovery;
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  return useMemo(() => {
+    const { stoppedBy } = recovery;
+    if (stoppedBy === undefined) return recovery;
+    const when = spokenPastTimestamp(stoppedBy.at, timestampFormat);
+    return { ...recovery, stoppedBy: { ...stoppedBy, when } };
+  }, [recovery, timestampFormat]);
 }

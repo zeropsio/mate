@@ -114,7 +114,6 @@ import type { MateRecovery, RecoveryNotice } from "@t3tools/client-runtime/data"
 import { mateUnreachableWords } from "./lastKnownMate.logic";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { mateNoticeDecision } from "@t3tools/client-runtime/data";
-import { spokenPastTimestamp } from "../timestampFormat";
 import { restartLine, RESTART_LINES } from "./restartLine";
 
 import {
@@ -213,10 +212,7 @@ export function mateNoticeVoice(
 ): WebMateVoice {
   const { reachability } = input;
   const name = input.mateName.trim() || "The Mate";
-  const decision = mateNoticeDecision({
-    ...input,
-    spokenAt: (at) => spokenPastTimestamp(at, input.timestampFormat ?? "locale", input.nowMs),
-  });
+  const decision = mateNoticeDecision(input);
   const { surface } = decision;
   // A banner stands under the conversation, which already shows what the Mate last did and said.
   const lastKnown = surface === "banner" ? undefined : input.lastKnown;

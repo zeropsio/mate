@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
+import { spokenPastTimestamp } from "../timestampFormat";
 import { mateNoticeVoice } from "./mateNoticeVoice";
 
 // witness: apps/web/src/zerops/mateNoticeVoice.ts | const lastKnown = surface === "banner" ? undefined : input.lastKnown; → const lastKnown = input.lastKnown;
@@ -26,7 +27,7 @@ it("CDS-CONVERSATION-NOTICE: A stopped Mate's notice over its conversation says 
   expect(said(true)).not.toContain("Last known");
 });
 
-// witness: apps/web/src/zerops/mateNoticeVoice.ts | spokenAt: (at) => spokenPastTimestamp(at, input.timestampFormat ?? "locale", input.nowMs), →
+// witness: apps/web/src/timestampFormat.ts | day === "" || day === "yesterday" ? day : `on ${day}` → day
 it("CDS-STOPPED-BY: A stopped Mate's notice names who stopped it and when, today by the clock alone and earlier by its day, and says only that it is stopped where nobody is named; breaks: the owner reads that their Mate is stopped and never who did it", () => {
   const nowMs = new Date(2026, 11, 26, 16, 0).getTime();
   const headline = (by: string | undefined, at = new Date(2026, 11, 26, 14, 14)) => {
@@ -37,11 +38,17 @@ it("CDS-STOPPED-BY: A stopped Mate's notice names who stopped it and when, today
         status: "STOPPED",
         process: undefined,
         stop: "stopped",
-        stoppedBy: by === undefined ? undefined : { by, at: at.toISOString() },
+        stoppedBy:
+          by === undefined
+            ? undefined
+            : {
+                by,
+                at: at.toISOString(),
+                when: spokenPastTimestamp(at.toISOString(), "12-hour", nowMs),
+              },
       },
       conversationShown: true,
       mateName: "Ana",
-      timestampFormat: "12-hour",
       nowMs,
       operates: true,
     });

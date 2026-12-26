@@ -25,8 +25,11 @@ export interface MateRecovery {
   readonly lifecycle?: RestartRecovery | undefined;
   /** Where its computer stands in a stop and a start (`mateStopStanding`); absent while it runs. */
   readonly stop?: MateStopStanding | undefined;
-  /** Who stopped it, for its owner while `stop` is `stopped` (`mateStoppedBy`). */
-  readonly stoppedBy?: MateStoppedBy | undefined;
+  /**
+   * Who stopped it, for its owner while `stop` is `stopped` (`mateStoppedBy`). `when` is its moment in a
+   * sentence on the reader's clock ("at 2:14 PM"), which the web adds.
+   */
+  readonly stoppedBy?: (MateStoppedBy & { readonly when?: string }) | undefined;
 }
 export const mateRecovery: Projection<
   ProjectKey & { readonly serviceId: string | undefined },

@@ -234,7 +234,7 @@ const recoveryFixtures: ReadonlyArray<readonly [string, MateRecovery]> = [
       status: "STOPPED",
       process: undefined,
       stop: "stopped",
-      stoppedBy: { by: "Nina", at: "1969-12-31T14:14:00Z" },
+      stoppedBy: { by: "Nina", at: "1969-12-31T14:14:00Z", when: "at 2:14 PM" },
     },
   ],
   [

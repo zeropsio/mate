@@ -561,15 +561,8 @@ export interface RecoveryNotice {
   readonly recovering?: "start" | "restart";
 }
 
-/**
- * Only owner evidence distinguishes access, deletion, deliberate stop and startup failure.
- * `spokenAt` says a past moment in the reader's clock ("at 2:14 PM").
- */
-export function recoveryNotice(
-  read: MateRecovery,
-  mateName: string,
-  spokenAt?: (at: string) => string,
-): RecoveryNotice | null {
+/** Only owner evidence distinguishes access, deletion, deliberate stop and startup failure. */
+export function recoveryNotice(read: MateRecovery, mateName: string): RecoveryNotice | null {
   const { standing, lifecycle, stoppedBy } = read;
   const name = mateName.trim() || "The Mate";
   const recovering =
@@ -628,7 +621,7 @@ export function recoveryNotice(
     return say(
       stoppedBy === undefined
         ? `${mateStoppedWords(name)}.`
-        : `${mateStoppedByWords(name, stoppedBy.by, spokenAt?.(stoppedBy.at))}.`,
+        : `${mateStoppedByWords(name, stoppedBy.by, stoppedBy.when)}.`,
       "Start it to pick up where it left off.",
       ["start"],
       "default",
@@ -738,8 +731,6 @@ export function mateNoticeDecision(input: {
    * while their access is unread.
    */
   readonly operates?: boolean | undefined;
-  /** Says a past moment in the reader's clock (`recoveryNotice`). */
-  readonly spokenAt?: ((at: string) => string) | undefined;
 }) {
   const { reachability } = input;
   const surface = input.conversationShown ? ("banner" as const) : ("stage" as const);
@@ -753,7 +744,7 @@ export function mateNoticeDecision(input: {
   const containerRecovery =
     namedRefusal || input.recovery === undefined
       ? null
-      : recoveryNotice(input.recovery, input.mateName, input.spokenAt);
+      : recoveryNotice(input.recovery, input.mateName);
   // A stopped Mate is said stopped to whoever reaches it, as its row says it: who may not operate
   // it hears that alone and goes to the projects, its Start being an operator's.
   const stoppedOnly =
