@@ -722,6 +722,21 @@ const withoutRivals = (list: string, token: string, property: string | null): st
     .join(" ");
 };
 
+/**
+ * A class list with `name` put in the place of the first class `kept` leaves out of `list` (one it
+ * replaces), with none at the end; there already, it keeps its place and the others go.
+ */
+const inPlaceOf = (list: string, kept: string, name: string): string => {
+  const all = list.split(/\s+/u).filter((one) => one !== "");
+  const stay = new Set(kept.split(/\s+/u));
+  const out = all.filter((one) => one === name || stay.has(one));
+  if (all.includes(name)) return out.join(" ");
+  const first = all.findIndex((one) => !stay.has(one));
+  const at = first < 0 ? out.length : all.slice(0, first).filter((one) => stay.has(one)).length;
+  out.splice(at, 0, name);
+  return out.join(" ");
+};
+
 const classesWith = (list: string, name: string, there: boolean): string | null => {
   const all = list.split(/\s+/u).filter((one) => one !== "");
   // There already: it keeps its place, so writing a class again moves no byte.
@@ -2741,7 +2756,13 @@ function foldPage(
     if (declaration !== null) return attributeValue(el, token) !== null;
     return (el.attributes.get("class") ?? "").split(/\s+/u).includes(token);
   };
-  /** Takes `away` off the element and puts `put` on it, a declaration with its value. */
+  /**
+   * Takes `away` off the element and puts `put` on it, a declaration with its value. What it puts
+   * takes the place of the first class it takes away (its own, or another's of the property it
+   * sets: `withoutRivals`), with none at the end; one it puts that stands already keeps its place.
+   * So a value changed, or set back, never moves another class, and every page a fold starts from
+   * writes the same bytes.
+   */
   const writeTokens = (
     el: El,
     away: ReadonlyArray<string>,
@@ -2750,26 +2771,35 @@ function foldPage(
     /** The property they set: another's class of it the page holds goes too (`withoutRivals`). */
     property: string,
   ) => {
-    let classes = el.attributes.get("class") ?? "";
+    const list = (el.attributes.get("class") ?? "").split(/\s+/u).filter((one) => one !== "");
     const patch = new Map<string, string | null>();
     let style = el.attributes.get("style") ?? "";
     let styled = false;
+    const putting = put.filter((token) => declared(token) === null);
+    const rivalless = new Set(
+      putting
+        .reduce((rest, token) => withoutRivals(rest, token, property), list.join(" "))
+        .split(/\s+/u),
+    );
+    const goes = (token: string) =>
+      !putting.includes(token) && (away.includes(token) || !rivalless.has(token));
+    const first = list.findIndex(goes);
+    const stay = list.filter((token) => !goes(token));
+    const at =
+      first < 0 ? stay.length : list.slice(0, first).filter((token) => !goes(token)).length;
+    const fresh = putting.filter((token) => !list.includes(token));
+    const classes = [...stay.slice(0, at), ...fresh, ...stay.slice(at)].join(" ");
     for (const token of away) {
       const declaration = declared(token);
-      if (declaration === null) classes = classesWith(classes, token, false) ?? "";
-      else {
-        style = editDeclarations(style, { [declaration]: null });
-        styled = true;
-      }
+      if (declaration === null || put.includes(token)) continue;
+      style = editDeclarations(style, { [declaration]: null });
+      styled = true;
     }
     for (const token of put) {
       const declaration = declared(token);
-      if (declaration === null)
-        classes = classesWith(withoutRivals(classes, token, property), token, true) ?? "";
-      else {
-        style = editDeclarations(style, { [declaration]: value });
-        styled = true;
-      }
+      if (declaration === null) continue;
+      style = editDeclarations(style, { [declaration]: value });
+      styled = true;
     }
     if (classes !== (el.attributes.get("class") ?? ""))
       patch.set("class", classes === "" ? null : classes);
@@ -2832,6 +2862,22 @@ function foldPage(
         return true;
     }
   };
+  /** Whether an element holds what stood before an op: writing it back changes no value. */
+  const holdsFrom = (el: El, op: Op): boolean => {
+    switch (op.op) {
+      case "style":
+        return (
+          op.drop.every((token) => hasToken(el, token)) &&
+          op.add.every((token) => op.drop.includes(token) || !hasToken(el, token))
+        );
+      case "class":
+        return (el.attributes.get("class") ?? "").split(/\s+/u).includes(op.name) === op.from;
+      case "attr":
+        return attributeValue(el, op.name) === op.from;
+      default:
+        return false;
+    }
+  };
   const refused = new Set<Placed>();
   for (const { key, one, back, all, putIn: putting, placing } of deciding) {
     const { op } = one;
@@ -2889,8 +2935,10 @@ function foldPage(
       const el = elOf(doc, op.id);
       if (el === undefined) continue;
       // Every op on it taken back: back to what stood before only where the page still holds one
-      // of them; else it holds what somebody else set, which stays.
-      if (back && !all.some((one) => holdsTo(el, one.op))) continue;
+      // of them, or what stood before them; else it holds what somebody else set, which stays.
+      // Back, in the steps' own order: what an op took away is put back where an undo puts it, on
+      // whatever page the fold starts from (one that never saw it go as much as one that did).
+      if (back && !all.some((one) => holdsTo(el, one.op)) && !holdsFrom(el, all[0]!.op)) continue;
       switch (op.op) {
         case "style": {
           // What any op on this key wrote goes, but not what a later op on another key wrote.
@@ -2914,25 +2962,28 @@ function foldPage(
           }
           break;
         }
-        case "class":
+        case "class": {
+          // Put back, it goes where an undo puts it: taken out first.
+          const list = el.attributes.get("class") ?? "";
+          const now = back ? (classesWith(list, op.name, false) ?? "") : list;
           done = writeAttributes(
             el,
             new Map([
               [
                 "class",
-                classesWith(
-                  // A class put in takes the place of another of its kind the page holds.
-                  (back ? op.from : op.to)
-                    ? withoutRivals(el.attributes.get("class") ?? "", op.name, null)
-                    : (el.attributes.get("class") ?? ""),
-                  op.name,
-                  back ? op.from : op.to,
-                ),
+                // A class put in takes the place of another of its kind the page holds.
+                (back ? op.from : op.to)
+                  ? inPlaceOf(now, withoutRivals(now, op.name, null), op.name)
+                  : classesWith(now, op.name, false),
               ],
             ]),
           );
           break;
+        }
         case "attr":
+          // Taken away by one of its ops and put back: it goes where an undo puts it.
+          if (back && all.some(({ op: each }) => each.op === "attr" && each.to === null))
+            writeAttributes(el, attributePatch(el, op.name, null));
           done = writeAttributes(el, attributePatch(el, op.name, back ? op.from : op.to));
           break;
         case "text":

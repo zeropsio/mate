@@ -2854,7 +2854,7 @@ describe("structure decided by the order", () => {
       ]);
     });
 
-    // witness: packages/shared/src/design/ops.ts |         style = editDeclarations(style, { [declaration]: value }); →         void value;
+    // witness: packages/shared/src/design/ops.ts |       style = editDeclarations(style, { [declaration]: value }); →       void value;
     it("DSG-OPS-LOOK-INLINE: In a page without Tailwind a move is written into its style, and taken back out of it; breaks: a page of plain CSS gets a class nothing styles", () => {
       const base = project(page('<div style="position: absolute; left: 40px">Card</div>'));
       const [id] = [...base.ids.values()];
@@ -3423,6 +3423,71 @@ describe("structure decided by the order", () => {
     });
     expect(now.see.get(FILE)?.text).toBe(held);
     expect(now.save.get(FILE)?.text).toBe(held);
+  });
+
+  // witness: packages/shared/src/design/ops.ts |       if (back && !all.some((one) => holdsTo(el, one.op)) && !holdsFrom(el, all[0]!.op)) continue; →       if (back && !all.some((one) => holdsTo(el, one.op))) continue;
+  it("DSG-OPS-BACKPLACE: A look, a class or an attribute taken back by an undo stands where the undo puts it back, the same bytes on a page that never saw it go and on one that did, so the canvas, folding from the page as last told, and the Mate, folding from its older start, write one text; breaks: after Ana's undo of a size the canvas holds text-ink text-6xl, the Mate text-6xl text-ink, and her canvas takes the Mate's page for somebody else's change", () => {
+    const base = project(page('<h1 title="Hi" class="text-6xl text-ink">Hello</h1>'));
+    const [h1] = [...base.ids.values()];
+    const undo = step("juno.ana", 2, { op: "undo", of: { seat: "juno.ana", clock: 1 } });
+    for (const ops of [
+      fileOps(FILE, base, base.text.replace("text-6xl text-ink", "text-ink text-[72px]"), {
+        seat: "juno.ana",
+        clock: 1,
+      }),
+      [
+        {
+          op: "style" as const,
+          id: h1!,
+          prop: "font-size",
+          to: "72px",
+          from: "60px",
+          add: ["text-[72px]"],
+          drop: ["text-6xl"],
+        },
+      ],
+      [{ op: "attr" as const, id: h1!, name: "title", to: null, from: "Hi" }],
+    ]) {
+      const size = step("juno.ana", 1, ...ops);
+      const told = pageNow(FILE, base, [size]);
+      const mate = pageNow(FILE, base, [size, undo]).text;
+      expect(pageNow(FILE, told, [size, undo]).text).toBe(mate);
+      expect(meaningOf(mate)).toBe(meaningOf(base.text));
+    }
+  });
+
+  // witness: packages/shared/src/design/ops.ts |     const classes = [...stay.slice(0, at), ...fresh, ...stay.slice(at)].join(" "); →     const classes = [...stay, ...fresh].join(" ");
+  it("DSG-OPS-INPLACE: A look or a class changed takes the place of the class it replaces, so two people's changes of one box give the same bytes whichever of their saves came first; breaks: Juno's colour is saved before Mira's earlier nudge, and the page folded from that save holds the box's classes in another order than every Mate folding from before it", () => {
+    const base = project(page('<div class="absolute left-[10px] top-[10px] bg-[#123123]">A</div>'));
+    const [box] = [...base.ids.values()];
+    const nudge = step("mira.t1", 1, {
+      op: "style",
+      id: box!,
+      prop: "left",
+      to: "13px",
+      from: "10px",
+      add: ["left-[13px]"],
+      drop: ["left-[10px]"],
+    });
+    const fill = step("juno.t3", 2, {
+      op: "style",
+      id: box!,
+      prop: "background-color",
+      to: "#ffd3d2",
+      from: "#123123",
+      add: ["bg-[#ffd3d2]"],
+      drop: ["bg-[#123123]"],
+    });
+    const plain = pageNow(FILE, base, [nudge, fill]).text;
+    expect(plain).toContain('class="absolute left-[13px] top-[10px] bg-[#ffd3d2]"');
+    expect(pageNow(FILE, pageNow(FILE, base, [fill]), [nudge, fill]).text).toBe(plain);
+    // An agent's write of the box from outside, said class by class, after the nudge.
+    const nudged = pageNow(FILE, base, [nudge]);
+    const written = nudged.text.replace("left-[13px]", "left-10");
+    const agent = step("juno", 3, ...fileOps(FILE, nudged, written, { seat: "juno", clock: 3 }));
+    const after = pageNow(FILE, base, [nudge, agent]).text;
+    expect(after).toBe(written);
+    expect(pageNow(FILE, { text: written, ids: nudged.ids }, [nudge, agent]).text).toBe(after);
   });
 
   // witness: packages/shared/src/design/ops.ts | if (there && all.includes(name)) return all.join(" "); → void all;
@@ -4259,7 +4324,7 @@ it("DSG-OPS-WORDSKEEPTHINGS: Words never take an element out of their line: Ana 
   for (const one of ["<b>bold</b>", "<i>world</i>", "<a>link</a>"]) expect(text).toContain(one);
 });
 
-// witness: packages/shared/src/design/ops.ts |         classes = classesWith(withoutRivals(classes, token, property), token, true) ?? ""; →         classes = classesWith(classes, token, true) ?? "";
+// witness: packages/shared/src/design/ops.ts |         .reduce((rest, token) => withoutRivals(rest, token, property), list.join(" ")) →         .reduce((rest) => rest, list.join(" "))
 it("DSG-OPS-ONEVALUE: Ana and Ben move one box at once: Ana's canvas shows her move over her Mate's page, which already holds Ben's, with one value a side, as every Mate has it; breaks: the box holds both moves' classes (“top-16 top-75”) and the style sheet's order decides where it stands", () => {
   const start = project(page('<div class="absolute left-[40px] top-[200px]">Box</div>'));
   const box = "c:p0:0";
@@ -4376,7 +4441,7 @@ it("DSG-OPS-DISSOLVELOSTMOVE: Ana ungroups a header into a box that Ben takes ba
   }
 });
 
-// witness: packages/shared/src/design/ops.ts |                     ? withoutRivals(el.attributes.get("class") ?? "", op.name, null) →                     ? (el.attributes.get("class") ?? "")
+// witness: packages/shared/src/design/ops.ts |                   ? inPlaceOf(now, withoutRivals(now, op.name, null), op.name) →                   ? inPlaceOf(now, now, op.name)
 it("DSG-OPS-ONEVALUECLASS: Ana lines a box up while her agent writes the whole page from a copy where the box stood elsewhere: the agent's later left stands alone, as one value a side; breaks: the box holds both lefts (“left-36.5 left-[214px]”) and an undo later brings back the one she never saw (one-d 236)", () => {
   const start = project(page('<div class="absolute left-[626px] top-[264px]">Box</div>'));
   const box = "c:p0:0";
