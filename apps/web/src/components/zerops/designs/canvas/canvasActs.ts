@@ -326,6 +326,23 @@ export function goOut(store: DesignSessionStore) {
   const selection = session.selection;
   if (selection.kind === "nodes") {
     const tree = session.tree(selection.screen);
+    // Inside a use of a component: its element's parent there, and from its outermost the use.
+    const inner = splitInner(selection.nodes[0]!);
+    if (inner) {
+      const tag = tree?.nodes.get(inner.instance)?.tag;
+      const name = tag === undefined ? null : partNameOf(tag);
+      const partText = name === null ? undefined : session.files.get(partFileOf(name))?.text;
+      const part = partText === undefined ? null : readScreen(partText);
+      const up = part?.nodes.get(inner.inner)?.parent;
+      const outermost =
+        !part || !up || up === part.body || part.nodes.get(up)?.parent === part.body;
+      session.select({
+        kind: "nodes",
+        screen: selection.screen,
+        nodes: [outermost ? inner.instance : `${inner.instance}/${up}`],
+      });
+      return;
+    }
     const parent = tree?.nodes.get(selection.nodes[0]!)?.parent ?? null;
     if (!tree || !parent || parent === tree.body) {
       session.select({ kind: "screens", screens: [selection.screen] });
