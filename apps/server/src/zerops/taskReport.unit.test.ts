@@ -32,7 +32,7 @@ const view = (patch: Partial<ConversationView>): ConversationView =>
   }) as ConversationView;
 
 // witness: apps/server/src/zerops/ZeropsTasks.ts | view.usageResumes?.includes(ended.id) === true → view.pausedUntil !== null
-it("ZT-LIMITSTOP: A task a usage limit holds is at work until its person stops it, then it was stopped, also while other words wait the limit out; breaks: the task reads as working, or as failed on the limit, after its person stopped it", () => {
+it("RH-LIMITSTOP: A task a usage limit holds is at work until its person stops it, then it was stopped, also while other words wait the limit out; breaks: the task reads as working, or as failed on the limit, after its person stopped it", () => {
   expect(taskReportOf("task-1", view({ usageResumes: [limited.id] }))).toMatchObject({
     state: "working",
   });
