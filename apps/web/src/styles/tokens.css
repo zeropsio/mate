@@ -481,6 +481,8 @@
   /* What the grain adds to a ground on average: a flat cover over a grained ground (`scroll-cover`)
      mixes 1.85 % of it in, or its edge stands out by three shades. */
   --surface-grain-mean: rgb(198 199 194);
+  /* The menu's ground as it looks under its grain, for what covers it with a flat colour. */
+  --sidebar-grained: color-mix(in srgb, var(--surface-grain-mean) 1.85%, var(--sidebar));
   /* @pierre/diffs surfaces render inside shadow roots and consult these hooks; custom properties
      inherit across the shadow boundary, so every code surface takes the appearance's fonts. */
   --diffs-font-family: var(--font-mono);

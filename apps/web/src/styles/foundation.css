@@ -1167,7 +1167,7 @@ html[data-mobile-composer-route-transition]::view-transition-old(t3-mobile-draft
   --cover-length: var(--scroll-fade-length, 6rem);
   /* Whole a little before its own length is scrolled: a row hardly gone never stands bright. */
   --cover-comes: calc(var(--cover-length) * 0.6);
-  --cover-ground: color-mix(in srgb, var(--surface-grain-mean) 1.85%, var(--sidebar));
+  --cover-ground: var(--sidebar-grained);
   position: absolute;
   inset: 0;
   overflow: hidden;

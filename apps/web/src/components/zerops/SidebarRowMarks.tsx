@@ -73,7 +73,7 @@ function ReleasePress({
 }) {
   const openNextRelease = useOpenNextRelease(groupId);
   return (
-    <span className="pointer-events-none absolute end-2.5 bottom-1.5 z-2 flex rounded-full bg-(--menu-ground,var(--color-sidebar)) opacity-0 has-focus-visible:pointer-events-auto has-focus-visible:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:bg-transparent pointer-coarse:opacity-100 pointer-coarse:@max-[15rem]/menu:end-[calc(10px+var(--menu-verbs-n,0)*2.25rem)]">
+    <span className="pointer-events-none absolute end-2.5 bottom-1.5 z-2 flex rounded-full bg-(--menu-ground,var(--color-sidebar)) opacity-0 has-focus-visible:pointer-events-auto has-focus-visible:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:bg-transparent pointer-coarse:opacity-100 pointer-coarse:@max-[15rem]/menu:top-8 pointer-coarse:@max-[15rem]/menu:bottom-auto pointer-coarse:@max-[15rem]/menu:end-[calc(10px+var(--menu-verbs-n,0)*2.25rem)]">
       <Button
         aria-label={`Release: ${releaseTagTip(release)}`}
         className="relative flex h-6 items-center pointer-coarse:h-7 pointer-coarse:min-w-11 pointer-coarse:justify-end pointer-coarse:after:absolute pointer-coarse:after:-inset-x-2.5 pointer-coarse:after:top-0 pointer-coarse:after:-bottom-2"

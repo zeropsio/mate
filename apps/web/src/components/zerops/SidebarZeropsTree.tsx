@@ -3082,7 +3082,6 @@ function MateRowView<T extends RosterCandidate>({
                   // Armed, its confirm in red words where the ■ stood.
                   <Button
                     aria-label={armed ? `Confirm stop ${name}` : `Stop ${name}`}
-                    className="pointer-coarse:min-w-11"
                     data-armed={armed ? "" : undefined}
                     data-zerops-surface="sidebar-mate-stop"
                     onClick={() => {

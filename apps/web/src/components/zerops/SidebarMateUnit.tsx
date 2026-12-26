@@ -50,4 +50,4 @@ export function MateUnit({
  * click.
  */
 const UNIT =
-  "group/mate flex flex-col rounded-card transition-colors [--menu-ground:var(--color-sidebar)] hover:[--menu-ground:var(--color-sidebar-row-hover)] has-data-popup-open:[--menu-ground:var(--color-sidebar-row-hover)] has-[[aria-current=true]]:bg-transparent! has-[[aria-current=true]]:[--menu-ground:var(--color-sidebar-row-active)] data-band-arriving:bg-sidebar-row-active! data-band-arriving:transition-none! data-band-arriving:[--menu-ground:var(--color-sidebar-row-active)] [&_[data-zerops-row]_[data-slot=row-line]]:pointer-events-none";
+  "group/mate flex flex-col rounded-card transition-colors [--menu-ground:var(--sidebar-grained)] hover:[--menu-ground:var(--color-sidebar-row-hover)] has-data-popup-open:[--menu-ground:var(--color-sidebar-row-hover)] has-[[aria-current=true]]:bg-transparent! has-[[aria-current=true]]:[--menu-ground:var(--color-sidebar-row-active)] data-band-arriving:bg-sidebar-row-active! data-band-arriving:transition-none! data-band-arriving:[--menu-ground:var(--color-sidebar-row-active)] [&_[data-zerops-row]_[data-slot=row-line]]:pointer-events-none";
