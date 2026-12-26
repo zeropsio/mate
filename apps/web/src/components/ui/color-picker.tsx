@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 
 import { cn } from "~/lib/utils";
 import {
@@ -144,6 +144,7 @@ export function ColorPicker({ value, onValueChange, onValueCommit, swatches }: C
 
   const text = formatColor(hsvaToRgb(hsva), format);
   const [typed, setTyped] = useState<string | null>(null);
+  const field = useRef<HTMLInputElement>(null);
   // What was typed could not be read as a colour: it stands, ringed, until it is put right.
   const [unread, setUnread] = useState(false);
 
@@ -208,7 +209,28 @@ export function ColorPicker({ value, onValueChange, onValueCommit, swatches }: C
   const clampUnit = (n: number) => Math.min(1, Math.max(0, n));
 
   return (
-    <div className="flex w-60 flex-col gap-3 pointer-coarse:gap-5" data-slot="color-picker">
+    <div
+      className="flex w-60 flex-col gap-3 pointer-coarse:gap-5"
+      data-slot="color-picker"
+      // A colour typed with the keys on the area or a strip (as the picker opens) goes into the
+      // value: the first letter of a hex starts it there.
+      onKeyDown={(event) => {
+        const target = event.target as HTMLElement;
+        if (
+          target === field.current ||
+          target.closest("input, textarea, select, button, [role=combobox]") !== null ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.altKey ||
+          !/^[\da-f#]$/iu.test(event.key)
+        )
+          return;
+        event.preventDefault();
+        field.current?.focus();
+        setTyped(event.key);
+        setUnread(false);
+      }}
+    >
       <div
         aria-label="Saturation and brightness"
         aria-valuetext={text}
@@ -279,6 +301,7 @@ export function ColorPicker({ value, onValueChange, onValueCommit, swatches }: C
           <input
             aria-invalid={unread || undefined}
             aria-label="Colour"
+            ref={field}
             className="h-full w-full min-w-0 bg-transparent px-2 font-mono text-2xs outline-none"
             onBlur={() => keepTyped()}
             onChange={(event) => {
