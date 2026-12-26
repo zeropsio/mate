@@ -55,7 +55,12 @@ import { OWN_SAVING_MS, ownSaving, type OwnSaving } from "./ownSaving";
 import { DesignDrawers } from "./DesignDrawers";
 import { heldSession, holdSession } from "../canvas/heldSessions";
 import { DesignInTime } from "./DesignInTime";
-import { DesignPanelView, type DesignStart, type DesignWayIn } from "./DesignPanelView";
+import {
+  DesignPanelView,
+  type DesignCardShown,
+  type DesignStart,
+  type DesignWayIn,
+} from "./DesignPanelView";
 import { CardPicture, type DesignCardRead } from "./CardPicture";
 import { DesignSign } from "./DesignSign";
 import { useRoomKeys } from "./useRoomKeys";
@@ -1022,6 +1027,7 @@ export function DesignPanel(props: DesignPanelProps) {
             list={savingOwn && path !== null ? savingIn(inOrder, path) : inOrder}
             away={away}
             listSaved={read.saved}
+            waiting={uses && read.saved === "read" && away == null}
             mate={mate}
             now={now}
             drawers={(design) => <DesignDrawers by={drawersOf(design)} />}
@@ -1047,7 +1053,9 @@ export function DesignPanel(props: DesignPanelProps) {
             onWayIn={showWayIn}
             open={source}
             onItsWay={onItsWay}
-            picture={(at) => <LiveDesignPicture environmentId={environmentId} path={at} />}
+            picture={(at, card) => (
+              <LiveDesignPicture card={card} environmentId={environmentId} path={at} />
+            )}
             wayIn={wayIn}
             newName={starting?.name ?? ""}
             onNewName={nameNew}
@@ -1064,9 +1072,12 @@ export function DesignPanel(props: DesignPanelProps) {
 function LiveDesignPicture(props: {
   readonly environmentId: DesignPanelProps["threadRef"]["environmentId"];
   readonly path: string;
+  readonly card: DesignCardShown;
 }) {
   return (
     <CardPicture
+      onPages={props.card.onPages}
+      screens={props.card.screens}
       read={(onRead) => (
         <CardReading environmentId={props.environmentId} onRead={onRead} path={props.path} />
       )}

@@ -382,6 +382,12 @@ export interface DesignsScene {
   /** The project's design system stands: its card opens it, and a new design stands on it. */
   readonly systemStands?: true;
   /**
+   * A Mate new to the project opens its designs: the project's list from HQ stands at once while
+   * its own is to come (`loading`: no card read yet; `coming`: the first card's pages in), or its
+   * own list stands whole (`all`).
+   */
+  readonly first?: "loading" | "coming" | "all";
+  /**
    * Juno is away before it read the designs: what its link says, its press, and how far the
    * project's save is read through HQ. `back`: Juno answers four seconds after the design stands,
    * with a change it held unsaved (the Bag's title).
@@ -448,6 +454,7 @@ function CheckoutCanvas({
 /** The menu's room, the conversation, and the Design tab beside it, at the owner's size. */
 export function DesignsSceneView(scene: DesignsScene) {
   const away = scene.away ?? null;
+  const waits = scene.first === "loading" || scene.first === "coming";
   const awayOpen = scene.away === undefined ? null : awaySource(scene.away.saved, false);
   const standsOn = scene.visitor
     ? VISITED_CHECKOUT
@@ -527,7 +534,8 @@ export function DesignsSceneView(scene: DesignsScene) {
             <DesignPanelView
               mateSettings={null}
               looks={LOOKS}
-              onAct={() => undefined}
+              onAct={waits ? undefined : () => undefined}
+              waiting={waits}
               canvas={
                 open === null ? null : scene.systemOpen ? (
                   <DesignInTime
@@ -572,7 +580,7 @@ export function DesignsSceneView(scene: DesignsScene) {
               onOpen={ignore}
               // A start is the Mate writing the design's first files, which no fixture does: it stays
               // on its way, as a person sees it until the design's tab opens.
-              onStart={() => new Promise<string | null>(() => undefined)}
+              onStart={waits ? undefined : () => new Promise<string | null>(() => undefined)}
               fromApp
               system={
                 scene.system ?? { kind: "found", file: SYSTEM_APP_THEME_FILE, css: SYSTEM_APP_CSS }
@@ -585,8 +593,17 @@ export function DesignsSceneView(scene: DesignsScene) {
               onNewName={ignore}
               open={open}
               onItsWay={scene.onItsWay}
-              picture={(path) => (
-                <CardPicture read={(onRead) => <FixtureReading onRead={onRead} path={path} />} />
+              picture={(path, card) => (
+                <CardPicture
+                  onPages={card.onPages}
+                  read={(onRead) =>
+                    scene.first === "loading" ||
+                    (scene.first === "coming" && path !== DESIGNS[0]?.path) ? null : (
+                      <FixtureReading onRead={onRead} path={path} />
+                    )
+                  }
+                  screens={card.screens}
+                />
               )}
               wayIn={scene.wayIn}
             />
@@ -989,6 +1006,9 @@ export const designsScenes = {
   "away-reading": scene({ ...base, open: CHECKOUT_PATH, away: { ...STOPPED, saved: "reading" } }),
   "away-unsaved": scene({ ...base, open: CHECKOUT_PATH, away: { ...STOPPED, saved: "none" } }),
   "away-list": scene({ ...base, list: SAVED_LIST, away: { ...STOPPED, saved: "read" } }),
+  "first-loading": scene({ ...base, list: SAVED_LIST, first: "loading" }),
+  "first-coming": scene({ ...base, list: SAVED_LIST, first: "coming" }),
+  "first-all": scene({ ...base, first: "all" }),
   "away-list-none": scene({
     ...base,
     list: { state: "reading" },

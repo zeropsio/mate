@@ -81,6 +81,12 @@ export type DesignWayIn = "list" | "start";
 
 type ListedDesign = Extract<DesignListView, { readonly state: "known" }>["designs"][number];
 
+/** What a design's card in the list is given: the screens the list says it has, and a way to say its pages. */
+export interface DesignCardShown {
+  readonly screens: number;
+  readonly onPages: (pages: number) => void;
+}
+
 export interface DesignPanelViewProps {
   readonly mate: string;
   /** The way to the Mate's settings, where it is updated; null where none leads there. */
@@ -129,8 +135,11 @@ export interface DesignPanelViewProps {
   readonly onMove?: ((path: string) => Promise<string | null>) | undefined;
   /** The faces of whoever drew a design last. */
   readonly drawers: (design: ListedDesign) => ReactNode;
-  /** A design's first screens, small, for its card in the list. */
-  readonly picture: (path: string) => ReactNode;
+  /**
+   * A design's first pages, small, for its card in the list: `screens` sheets wait until it is
+   * read, and it tells its card how many pages it has (`onPages`).
+   */
+  readonly picture: (path: string, card: DesignCardShown) => ReactNode;
   /** The project's saved looks, first on the wall a new design starts from. */
   readonly looks: ReadonlyArray<ProjectLook>;
   /** Its Mate is away: what its link says, and the press that brings it back (`mateAwayLine`). */
@@ -140,6 +149,11 @@ export interface DesignPanelViewProps {
    * (`read`), or could not be (`none`).
    */
   readonly listSaved?: "reading" | "read" | "none" | undefined;
+  /**
+   * The Mate's own list is still to come while the project's stands: New design and each design's
+   * acts stand in their places, waiting in their presses, so nothing moves when they can be pressed.
+   */
+  readonly waiting?: boolean | undefined;
   readonly now: number;
 }
 
@@ -463,21 +477,26 @@ function WayIn(
         </Text>
         {props.listSaved === "read" && away !== null ? (
           <AwayLine away={away} />
-        ) : starts ? (
+        ) : starts || props.waiting === true ? (
           <Group>
             <Button
-              disabled={starting}
+              aria-busy={!starts || undefined}
+              disabled={starting || !starts}
               onClick={() => props.onWayIn("start")}
               size="sm"
               variant="primary"
             >
-              {starting ? <Spinner aria-hidden="true" /> : <PlusIcon aria-hidden="true" />}
+              {starting || !starts ? (
+                <Spinner aria-hidden="true" />
+              ) : (
+                <PlusIcon aria-hidden="true" />
+              )}
               New design
             </Button>
             <GroupSeparator />
             <Menu>
               <MenuTrigger
-                disabled={starting}
+                disabled={starting || !starts}
                 render={<Button aria-label="More ways to start" size="icon-sm" variant="primary" />}
               >
                 <ChevronDownIcon aria-hidden="true" />
@@ -511,7 +530,8 @@ function WayIn(
                   props.onAct === undefined ? undefined : (act) => props.onAct?.(design.path, act)
                 }
                 onOpen={() => props.onOpen(design.path)}
-                picture={props.picture(design.path)}
+                picture={props.picture}
+                waiting={props.waiting === true}
               />
             ))}
           </List>
@@ -533,7 +553,7 @@ function WayIn(
                     : () => props.onMove?.(design.path) ?? Promise.resolve(null)
                 }
                 onOpen={() => props.onOpen(design.path)}
-                picture={props.picture(design.path)}
+                picture={props.picture}
               />
             ))}
           </List>
@@ -680,13 +700,14 @@ function StartCard(props: {
 /** A design only this Mate has: it opens as any, and one press makes it the project's. */
 function ElsewhereRow(props: {
   readonly design: ListedDesign;
-  readonly picture: ReactNode;
+  readonly picture: DesignPanelViewProps["picture"];
   readonly onOpen: () => void;
   readonly onMove: (() => Promise<string | null>) | undefined;
 }) {
   const { design } = props;
   const [moving, setMoving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [pages, setPages] = useState<number | null>(null);
   const moves = props.onMove;
   const move = () => {
     if (moves === undefined) return;
@@ -701,7 +722,7 @@ function ElsewhereRow(props: {
     <div className="flex min-w-0 flex-col">
       {/* The same row as a design of the project's, with the one press that brings it there. */}
       <Row
-        badges={<Text variant="meta">{countWords(design.screens, "page")}</Text>}
+        badges={<Text variant="meta">{pages === null ? null : countWords(pages, "page")}</Text>}
         control={
           moves === undefined ? undefined : (
             <Button
@@ -718,7 +739,11 @@ function ElsewhereRow(props: {
         }
         onPress={props.onOpen}
         pressable
-        reading={<span className="mt-2 mb-2 block h-28 min-w-0">{props.picture}</span>}
+        reading={
+          <span className="mt-2 mb-2 block h-28 min-w-0">
+            {props.picture(design.path, { screens: design.screens, onPages: setPages })}
+          </span>
+        }
         title={design.name}
       />
       {failure === null ? null : <Failure cause={failure} />}
@@ -754,8 +779,10 @@ function DesignRow(props: {
   readonly mate: string;
   /** Who drew it last. */
   readonly drawers: ReactNode;
-  readonly picture: ReactNode;
+  readonly picture: DesignPanelViewProps["picture"];
   readonly now: number;
+  /** Its Mate's own list is still to come: its acts stand, waiting in their press. */
+  readonly waiting: boolean;
   /** The list's first: its sheets stand taller. */
   readonly first: boolean;
   readonly onOpen: () => void;
@@ -764,17 +791,23 @@ function DesignRow(props: {
   const { design } = props;
   // Where it stands, in its word alone (`designStanding`): a colleague sees which is merged.
   const standing = designStanding(design, props.mate, false);
+  // Its pages once its card read them: a count of its files would count shapes lying loose.
+  const [pages, setPages] = useState<number | null>(null);
+  const said = [
+    ...(pages === null ? [] : [countWords(pages, "page")]),
+    ...(standing === null || !standing.listed ? [] : [standing.word]),
+  ].join(" · ");
   return (
     <Row
-      badges={
-        <Text variant="meta">
-          {standing === null || !standing.listed
-            ? countWords(design.screens, "page")
-            : `${countWords(design.screens, "page")} · ${standing.word}`}
-        </Text>
-      }
+      badges={<Text variant="meta">{said}</Text>}
       control={
-        props.onAct === undefined ? undefined : (
+        props.onAct === undefined ? (
+          props.waiting ? (
+            <Button aria-label={`More for ${design.name}`} disabled size="icon-sm" variant="ghost">
+              <EllipsisIcon />
+            </Button>
+          ) : undefined
+        ) : (
           <Menu>
             <MenuTrigger
               render={
@@ -803,7 +836,7 @@ function DesignRow(props: {
       pressable
       reading={
         <span className={`mt-2 mb-2 block min-w-0 ${props.first ? "h-40" : "h-28"}`}>
-          {props.picture}
+          {props.picture(design.path, { screens: design.screens, onPages: setPages })}
         </span>
       }
       title={design.name}

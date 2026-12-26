@@ -1,6 +1,7 @@
 const wayIn = "The way in";
 const open = "A design open";
 const away = "Its Mate away";
+const first = "A new Mate";
 
 export default {
   title: "Designs",
@@ -65,5 +66,17 @@ export default {
     { id: "away-unsaved", group: away, label: "Juno stopped, a design the project never saved" },
     { id: "away-list", group: away, label: "The list while Juno is stopped: the project's, Start" },
     { id: "away-list-none", group: away, label: "The list unread while Juno is stopped" },
+    {
+      id: "first-loading",
+      group: first,
+      label:
+        "A new Mate opens its designs: the project's list at once, its pages and presses waiting",
+    },
+    {
+      id: "first-coming",
+      group: first,
+      label: "The first design's pages come in their places, the rest still waiting",
+    },
+    { id: "first-all", group: first, label: "The Mate's own list: every page and press there" },
   ],
 } as const;
