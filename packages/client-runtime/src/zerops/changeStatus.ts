@@ -102,7 +102,7 @@ export interface ChangePlacement {
   readonly environments?:
     | ReadonlyArray<
         Pick<HqDeliveryEnvironment, "id" | "tier" | "jobs"> &
-          Partial<Pick<HqDeliveryEnvironment, "release">>
+          Partial<Pick<HqDeliveryEnvironment, "release" | "stage">>
       >
     | undefined;
   readonly stageScope?: Parameters<typeof changeOnStage>[2];

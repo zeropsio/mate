@@ -16,6 +16,10 @@ export default {
       label: "Checked, api merged on GitHub outside Mate: Merge names web, the one left",
     },
     {
+      id: "page-drop-half",
+      label: "Drop's question on a change merged in one of its two repositories",
+    },
+    {
       id: "page-merged-landed-outside",
       label: "Merged, api on GitHub and web in Mate: Merged says who merged each",
     },

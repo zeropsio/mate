@@ -43,7 +43,11 @@ import {
   previewCheckSteps,
   type WorkNextRelease,
 } from "../../../zerops/work/workCard.ts";
-import { workDropConfirmation, type ChangeWrite } from "../../../zerops/work/workDrop.ts";
+import {
+  workDropConfirmation,
+  type ChangeWrite,
+  type DropStage,
+} from "../../../zerops/work/workDrop.ts";
 import { workLine } from "../../../zerops/work/workLadder.ts";
 import { changeWorkStep } from "../../../zerops/work/workStep.ts";
 import { changeWorkTitle } from "../../../zerops/work/workTitle.ts";
@@ -335,7 +339,7 @@ export function changeSheetOf(
         title: look.title,
         mateName,
         deletesBranch: sources.dropDeletesBranch,
-        stage: (sources.delivery?.ladder?.mainStages.length ?? 0) > 0,
+        stage: dropStageOf(sources.delivery),
       }),
     /** Acts on a press under its path: opens the change it names, or asks its Mate to repair it. */
     actOnBase: (
@@ -352,6 +356,18 @@ export function changeSheetOf(
         ...to,
       }),
   };
+}
+
+/** The Stages a merge feeds, as Drop's question names them. */
+function dropStageOf(delivery: ChangeReviewDelivery | undefined): DropStage {
+  const fed = delivery?.ladder?.mainStages ?? [];
+  if (fed.length === 0) return "none";
+  const byHand = fed.every(
+    ({ id }) =>
+      delivery?.environments?.find((environment) => environment.id === id)?.stage?.follow
+        .afterMerge === "manual",
+  );
+  return byHand ? "by-hand" : "follows";
 }
 
 /**

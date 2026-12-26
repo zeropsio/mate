@@ -96,7 +96,13 @@ function Change({
   onClose = noop,
   landed = NONE_LANDED,
   next,
+  delivery,
+  confirmsDrop,
 }: {
+  /** The Stages a merge feeds. */
+  readonly delivery?: NonNullable<ChangeReviewViewProps["sources"]>["delivery"];
+  /** Opened on Drop's question. */
+  readonly confirmsDrop?: true;
   readonly over?: Partial<FlowPullRequest>;
   /** The releases that landed in Production, with what each took live and took out. */
   readonly landed?: ReadonlyArray<LandedRelease>;
@@ -120,6 +126,7 @@ function Change({
     <ChangeReviewView
       back={back}
       comments={conversation}
+      confirmsDrop={confirmsDrop}
       commits={change.commits}
       detail={detail}
       diffs={{ diffOf: change.diffOf }}
@@ -128,7 +135,7 @@ function Change({
         mate: { id: KIT_CHANGE.mateProjectId, name: "Nova", tint: "slate" },
         people: MEMBERS,
         pictures: {},
-        delivery: undefined,
+        delivery,
         nextRelease: next,
         releasesLanded: landed,
         atWork: null,
@@ -445,6 +452,21 @@ export const changeReviewFixtures = {
           work: { key: "c:2", title: "Change #2", state: "checked", stands: null },
           repos: [landed("api", true), { ...landed("web", false), mergedSha: null }],
         }}
+        frame="page"
+        readout={REVIEW_READ_3}
+      />
+    ),
+  },
+  "page-drop-half": {
+    page: true,
+    sheet: (
+      <Change
+        by={{
+          work: { key: "c:2", title: KIT_CHANGE.title, state: "checked", stands: null },
+          repos: [landed("api", false), { ...landed("web", false), mergedSha: null }],
+        }}
+        confirmsDrop
+        delivery={{ ladder: { mainStages: [{ id: "stage" }] } }}
         frame="page"
         readout={REVIEW_READ_3}
       />

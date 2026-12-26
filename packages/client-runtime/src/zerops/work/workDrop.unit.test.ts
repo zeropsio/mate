@@ -26,7 +26,7 @@ const branchLine = (deletesBranch: boolean) =>
     title: KIT_CHANGE.title,
     mateName: "Nova",
     deletesBranch,
-    stage: true,
+    stage: "follows",
   }).consequences.find((line) => line.includes("pull request"));
 
 // witness: packages/client-runtime/src/zerops/work/workDrop.ts | ${deletesBranch ? "is deleted" : "stays"} → is deleted
@@ -69,10 +69,10 @@ it("WSA-DROP-LANDED: After the Merge landed one repository and was refused in th
     title: KIT_CHANGE.title,
     mateName: "Nova",
     deletesBranch: false,
-    stage: true,
+    stage: "follows",
   });
   expect(drop.consequences[0]).toMatch(
-    /^What merged into acme\/api stays merged; the rest never reaches the merged code, Stage or Production\./,
+    /^What merged into acme\/api stays merged and now goes to Stage; the rest never reaches the merged code, Stage or Production\./,
   );
   expect(workAftermath(partly, true, KIT_CHANGE.title, reader, false)).toMatchObject({
     line: "Dropped. What merged into acme/api stays merged; Nova keeps the rest.",
@@ -102,14 +102,14 @@ it("WSA-DROP-LANDED: After the Merge landed one repository and was refused in th
       title: "",
       mateName: "Nova",
       deletesBranch: false,
-      stage: true,
+      stage: "follows",
     }).consequences[0],
   ).toMatch(/^Nothing of it reaches the merged code/);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workDrop.ts | const reaches = stage ? "the merged code, Stage or Production" : "the merged code or Production"; → const reaches = "the merged code, Stage or Production";
+// witness: packages/client-runtime/src/zerops/work/workDrop.ts | stage === "none" ? → stage !== "none" ?
 it("WSA-DROP-STAGE: Drop's question names Stage among the places the change never reaches only where the application has a Stage; breaks: a person whose application has no Stage is told the dropped work never reaches one", () => {
-  const namesStage = (stage: boolean) =>
+  const namesStage = (stage: "follows" | "none") =>
     /\bStage\b/u.test(
       workDropConfirmation({
         action: DROP,
@@ -120,8 +120,34 @@ it("WSA-DROP-STAGE: Drop's question names Stage among the places the change neve
         stage,
       }).consequences.join(" "),
     );
-  expect({ withStage: namesStage(true), withoutStage: namesStage(false) }).toEqual({
+  expect({ withStage: namesStage("follows"), withoutStage: namesStage("none") }).toEqual({
     withStage: true,
     withoutStage: false,
   });
+});
+
+// witness: packages/client-runtime/src/zerops/work/workDrop.ts | stage === "follows" && stageWaitsForRest(change) → stage !== "none"
+it("WSA-DROP-GOES: Drop's question says the merged part now goes to Stage only where a Stage takes merges by itself and a Merge in Mate landed that part; breaks: a person drops the rest and Stage changes unannounced, or they wait for a Stage that nothing moves", () => {
+  const [first] = KIT_CHANGE.repos;
+  const said = (stage: "none" | "follows" | "by-hand", landedOutside: boolean) =>
+    workDropConfirmation({
+      action: DROP,
+      change: {
+        ...KIT_CHANGE,
+        repos: [
+          { ...first!, repo: "acme/api", mergedSha: "a".repeat(40), landedOutside },
+          { ...first!, repo: "acme/web", mergedSha: null },
+        ],
+      },
+      title: KIT_CHANGE.title,
+      mateName: "Nova",
+      deletesBranch: false,
+      stage,
+    }).consequences[0]?.includes("now goes to Stage");
+  expect({
+    follows: said("follows", false),
+    byHand: said("by-hand", false),
+    none: said("none", false),
+    onGithub: said("follows", true),
+  }).toEqual({ follows: true, byHand: false, none: false, onGithub: false });
 });
