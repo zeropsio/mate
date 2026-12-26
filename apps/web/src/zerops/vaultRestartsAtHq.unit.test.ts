@@ -1,11 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import {
-  NO_VAULT_RESTARTS,
-  restartAskAtHq,
-  restartReadersAtHq,
-  type VaultSaved,
-} from "./vaultRestartsAtHq";
+import { restartAskAtHq, restartReadersAtHq, type VaultSaved } from "./vaultRestartsAtHq";
 import { readWhetherItStands } from "./vaultRun";
 
 const web = { serviceId: "s1", hostname: "web", name: "Web" };
@@ -151,7 +146,7 @@ it("CDS-VAULT-LEFTEMPTY: A value left empty is told to HQ as left so with the st
         untilServiceRestarts: async () => ({ restarted: [], failed: null, running: false }),
       },
       { orgId: "o", projectId: "p" },
-      NO_VAULT_RESTARTS,
+      null,
       { scope: shared, keys: ["OPTIONAL_X"], leftEmpty },
       async () => "written",
       () => {},

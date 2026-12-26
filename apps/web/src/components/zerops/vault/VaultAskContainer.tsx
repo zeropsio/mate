@@ -39,7 +39,6 @@ import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
 import {
-  NO_VAULT_RESTARTS,
   restartAskAtHq,
   untoldWords,
   type VaultNotSaved,
@@ -372,7 +371,7 @@ export function VaultAskHome({
     ): Promise<{ readonly refused: string | null; readonly untold: string | null }> => {
       let refused: string | null = null;
       const ended = await tellHq(
-        NO_VAULT_RESTARTS,
+        null,
         { scope, keys: [ask.key], leftEmpty },
         async () => {
           const notSaved = await writeIt(scope, vaultWrite);

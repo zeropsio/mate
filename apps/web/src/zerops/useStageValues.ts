@@ -12,12 +12,7 @@ import {
   type ValueWriteHeld,
 } from "./releaseSheet.logic";
 import { useProjectVault } from "./useProjectVault";
-import {
-  NO_VAULT_RESTARTS,
-  untoldWords,
-  useRestartReadersAtHq,
-  type VaultRestartsEnded,
-} from "./vaultRestartsAtHq";
+import { untoldWords, useRestartReadersAtHq, type VaultRestartsEnded } from "./vaultRestartsAtHq";
 import { useSignedInVaultRun } from "./vaultRun";
 
 const UNDECIDED = Atom.make<boolean | undefined>(undefined);
@@ -76,7 +71,7 @@ export function useStageValues(projectId: string, lacks: StageLacks): StageValue
     const ended = await restartAtHq(
       // Held empty before, nothing its readers run with changes.
       leftEmpty && write.kind === "update"
-        ? NO_VAULT_RESTARTS
+        ? null
         : vaultRestarts(view, [{ scope, write }], readers),
       { scope, keys: [gap.key], leftEmpty },
       async () => {

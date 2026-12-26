@@ -84,9 +84,6 @@ export type VaultRestartsRun = (
   intent: Intent,
 ) => Promise<{ readonly ok: boolean; readonly message?: string | null }>;
 
-/** A save that restarts nothing. */
-export const NO_VAULT_RESTARTS: VaultRestarts = { restart: [], notRunning: [], deploying: [] };
-
 const NO_RESTARTS = Atom.make<HqOperation | undefined>(undefined);
 
 /** Where a save writes, as HQ looks for its write at Zerops. */
@@ -174,7 +171,7 @@ export async function restartAskAtHq(
 }
 
 /**
- * A save with HQ restarting `plan`'s readers: starts them in parts HQ takes (run
+ * A save with HQ restarting `plan`'s readers, none where null: starts them in parts HQ takes (run
  * one after another at HQ), writes through `writeAll`, marks them written, or unwritten where
  * Zerops refused it all, or neither where an answer was lost, and waits on each part's end in the
  * project's Zerops history, `onPart` hearing the ones each restarted. `null` where Zerops refused
@@ -187,28 +184,29 @@ export async function restartReadersAtHq(
   run: VaultRestartsRun,
   operations: Pick<AccountOperations, "restartsListed" | "untilServiceRestarts">,
   project: Project | undefined,
-  plan: VaultRestarts,
+  plan: VaultRestarts | null,
   save: VaultSave,
   writeAll: () => Promise<VaultSaved>,
   onPart: (restarted: ReadonlyArray<Service>) => void,
 ): Promise<VaultRestartsEnded | null> {
+  const restart = plan?.restart ?? [];
   if (project === undefined) {
     if ((await writeAll()) !== "written") return null;
     const reason = "this environment's project is not known yet";
-    return plan.restart.length === 0
+    return restart.length === 0
       ? { restarted: [], failed: null, untold: reason }
       : {
           restarted: [],
-          failed: { hostname: plan.restart[0]?.hostname ?? "", reason, left: plan.restart },
+          failed: { hostname: restart[0]?.hostname ?? "", reason, left: restart },
           untold: null,
         };
   }
   const { orgId, projectId } = project;
   // Asked before anything starts, read before the first end is: the save itself never waits on it.
   const listed =
-    plan.restart.length > 0 ? operations.restartsListed(orgId, projectId) : new Set<string>();
+    restart.length > 0 ? operations.restartsListed(orgId, projectId) : new Set<string>();
   const [named = [], ...unnamed] = inParts([...new Set(save.keys)], SERVICE_RESTARTS_MAX_KEYS);
-  const restarts = inParts(plan.restart, SERVICE_RESTARTS_MAX_SERVICES);
+  const restarts = inParts(restart, SERVICE_RESTARTS_MAX_SERVICES);
   const parts = [
     ...(restarts.length > 0 ? restarts : [[]]).map((services) => ({ services, keys: named })),
     ...unnamed.map((keys) => ({ services: [], keys })),
@@ -289,7 +287,7 @@ export function useRestartReadersAtHq(run: VaultRestartsRun, project: Project | 
   const operations = useAccountOperations();
   return useCallback(
     (
-      plan: VaultRestarts,
+      plan: VaultRestarts | null,
       save: VaultSave,
       writeAll: () => Promise<VaultSaved>,
       onPart: (restarted: ReadonlyArray<Service>) => void,

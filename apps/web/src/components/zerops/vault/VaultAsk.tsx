@@ -41,7 +41,7 @@ interface VaultAskProps {
   /** The value given in the Vault since it was asked is the answer. */
   readonly onUseGiven: () => void;
   /** Writes it empty for good, as the person: neither the Mate nor a release asks for it again. */
-  readonly onLeaveEmpty: (scope: VaultScopeRef, write: VaultWrite) => void;
+  readonly onLeaveEmpty: (...into: Parameters<VaultAskProps["onSave"]>) => void;
   readonly onNotNow: () => void;
   /**
    * Saved in stage or production but a service did not restart: finish without it, the Mate told
@@ -64,17 +64,14 @@ export function VaultAsk(props: VaultAskProps) {
   const watching = use(ConversationWatchContext);
   const field = !watching && view.body.kind === "field" ? view.body : null;
 
+  const writeOf = (given: string, hidden: boolean) =>
+    vaultAskWrite(ask, open?.held ?? null, given, hidden);
   const save = async () => {
     if (open === null || working) return;
     // Made here, written, and gone: never in the field, never shown.
     const given = made === null ? value : makeSecret(made.recipe);
     if (given === "") return;
-    const write = vaultAskWrite(
-      ask,
-      open.held,
-      given,
-      view.elsewhere || hiddenAlready || keepHidden,
-    );
+    const write = writeOf(given, view.elsewhere || hiddenAlready || keepHidden);
     if (await props.onSave(open.ref, write)) setValue("");
   };
   // Held while a value is typed, so the row never moves under the pointer.
@@ -82,7 +79,7 @@ export function VaultAsk(props: VaultAskProps) {
     field?.ready !== true || open === null || made !== null || !view.mayLeaveEmpty ? null : (
       <Button
         disabled={working || value !== ""}
-        onClick={() => props.onLeaveEmpty(open.ref, vaultAskWrite(ask, open.held, "", false))}
+        onClick={() => props.onLeaveEmpty(open.ref, writeOf("", false))}
         size="md"
         variant="ghost"
       >

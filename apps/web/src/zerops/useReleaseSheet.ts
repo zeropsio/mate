@@ -110,7 +110,7 @@ import { useAppWork } from "~/zerops/useAppWork";
 import { useDeployKeyRenewal } from "~/zerops/useEnvironmentOperation";
 import { useNowMs, useSecondsNowMs } from "~/zerops/useNowMs";
 import { useProjectVault } from "~/zerops/useProjectVault";
-import { NO_VAULT_RESTARTS, restartReadersAtHq, untoldWords } from "~/zerops/vaultRestartsAtHq";
+import { restartReadersAtHq, untoldWords } from "~/zerops/vaultRestartsAtHq";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { useProjectName, useProjectOffers, useProjectRelease } from "~/zerops/projectDoor";
 import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
@@ -916,7 +916,7 @@ export function useReleaseSheetData({
         run,
         operations,
         project,
-        NO_VAULT_RESTARTS,
+        null,
         { scope, keys: [gap.key], leftEmpty: true },
         async () => {
           const ended = await write();
