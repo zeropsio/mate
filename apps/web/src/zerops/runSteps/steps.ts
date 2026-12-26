@@ -336,13 +336,14 @@ export function trackCommands(entries: ReadonlyArray<WorkLogEntry>): TrackedComm
   for (const task of entries) {
     if (!isTask(task)) continue;
     const words = (task.toolTitle ?? task.label).trim();
-    if (task.taskId !== undefined && words.length > 0) jobTitles.set(task.taskId, words);
+    const jobId = task.nativeTaskId ?? task.taskId;
+    if (jobId !== undefined && words.length > 0) jobTitles.set(jobId, words);
     const command =
       task.taskToolUseId !== undefined
         ? byCallId.get(task.taskToolUseId)
-        : task.taskId === undefined
+        : jobId === undefined
           ? undefined
-          : byJobId.get(task.taskId);
+          : byJobId.get(jobId);
     if (command === undefined) continue;
     trackers.add(task.id);
     const description = (task.toolTitle ?? task.label).trim();

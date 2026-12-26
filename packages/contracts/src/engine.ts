@@ -933,6 +933,12 @@ const itemBodyFields = {
     title: Schema.NullOr(Schema.String),
     /** The call that started it: the command sent to the background, the helper's launch. */
     call: Schema.optionalKey(ItemId),
+    /**
+     * Its agent's own id for it: the id a command's output names as it goes to the background
+     * (Claude Code's `running in background with ID: …`), so a client finds the command it is
+     * the job of where no call is linked. Absent: its agent named none, or its Mate is older.
+     */
+    native: Schema.optionalKey(Schema.String),
     /** What it said as it ended, in a line: `Background command "…" failed with exit code 3`. */
     report: Schema.optionalKey(Schema.String),
     /**

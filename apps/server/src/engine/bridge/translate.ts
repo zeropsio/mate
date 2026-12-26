@@ -561,6 +561,7 @@ export function makeTranslator(options: TranslatorOptions): Translator {
       ...(work.title === undefined ? {} : { title: work.title }),
       ...(work.helper === undefined ? {} : { helper: work.helper }),
       ...(work.call === undefined ? {} : { call: work.call }),
+      ...(work.native === undefined ? {} : { native: work.native }),
       ...(work.report === undefined ? {} : { report: work.report }),
     });
   };

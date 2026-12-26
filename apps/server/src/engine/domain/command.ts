@@ -225,6 +225,8 @@ export type ProviderSignal =
       readonly helper?: string;
       /** The key of the call that started it. */
       readonly call?: string;
+      /** Its agent's own id for it, as its task events name it. */
+      readonly native?: string;
       /** What it said as it ended, in a line. */
       readonly report?: string;
       /**

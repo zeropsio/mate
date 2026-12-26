@@ -480,6 +480,7 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
           ...(signal.title === undefined ? {} : { title: signal.title }),
           ...(signal.helper === undefined ? {} : { helper: signal.helper }),
           ...(signal.call === undefined ? {} : { call: signal.call }),
+          ...(signal.native === undefined ? {} : { native: signal.native }),
           ...(signal.report === undefined ? {} : { report: signal.report }),
           ...(between ? { betweenTurns: true as const } : {}),
         });

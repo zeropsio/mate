@@ -206,6 +206,29 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/engine/domain/decide.signals.ts |         ...(signal.native === undefined ? {} : { native: signal.native }), →         ...{},
+it.effect(
+  "EW-WORK-NATIVE: A background job its agent names by an id of its own is sent with that id, though no call of it is linked, so a client finds the command whose output named the job; breaks: an engine Mate's job that ended reads as running on its command's line",
+  () =>
+    Effect.gen(function* () {
+      const { world, opens } = yield* inWorld;
+      yield* world.tell({ _tag: "Send", text: "Run the tests in the background." });
+      yield* world.agent((provider, thread) =>
+        Effect.gen(function* () {
+          yield* provider.emit("task.started", thread, {
+            payload: { taskId: "bj1", taskType: "local_bash", description: "Run the tests" },
+          });
+          yield* provider.say(thread, "Running.");
+          yield* provider.finish(thread);
+        }),
+      );
+      const items = (yield* opens).items as ReadonlyArray<Record<string, unknown>>;
+      expect(items.filter((item) => item["kind"] === "work").map((item) => item["native"])).toEqual(
+        ["bj1"],
+      );
+    }),
+);
+
 // witness: apps/server/src/engine/wire/EngineWire.ts | run.wantsCards && !whole(run) → run.wantsCards
 it.effect(
   "EW-CARD-WHOLE: An opening that sends every item of a finished run, its background job and the call that started it among them, sends no card results of it beside them; breaks: the job and its call go twice, and an older run's results no longer fit and are read after",

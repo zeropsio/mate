@@ -510,6 +510,7 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
         status: byPerson ? "stopped" : signal.status,
         title: signal.title ?? null,
         ...(call === undefined ? {} : { call }),
+        ...(signal.native === undefined ? {} : { native: signal.native }),
         ...(signal.report === undefined ? {} : { report: signal.report }),
         ...(stoppable ? { stoppable } : {}),
         ...(signal.status === "idle" ? { endedAt: restedAt ?? b.now } : {}),

@@ -99,7 +99,7 @@ const sent = (id: string, at: string): WorkLogEntry => ({
   sentToBackground: `b-${id}`,
 });
 
-// witness: apps/web/src/zerops/runSteps/steps.ts |           : byJobId.get(task.taskId); →           : commands.find((each) => each.sentToBackground !== undefined && each.callInput?.description?.trim() === words);
+// witness: apps/web/src/zerops/runSteps/steps.ts |           : byJobId.get(jobId); →           : commands.find((each) => each.sentToBackground !== undefined && each.callInput?.description?.trim() === words);
 it("CS-JOB-BY-ID: A background job's end goes to the command whose own output named that job, never to another of the same words or one that ended near it, where the job names no call; breaks: of two jobs both called Run the tests the first reads done while it still runs, and the one that ended reads running on", () => {
   const first = sent("first", "2026-12-26T10:00:00.000Z");
   const second = sent("second", "2026-12-26T10:00:20.000Z");
@@ -120,4 +120,77 @@ it("CS-JOB-BY-ID: A background job's end goes to the command whose own output na
   expect([backgroundJobOf(first, tracked)?.state, backgroundJobOf(second, tracked)?.state]).toEqual(
     ["running", "done"],
   );
+});
+
+/** A command and its job's end, as a conversation's activities say them, by its job's id. */
+const jobActivities = (input: {
+  readonly notice: string;
+  readonly task: Record<string, unknown>;
+}) =>
+  deriveWorkLogEntries([
+    {
+      id: EventId.make("command"),
+      tone: "tool",
+      kind: "tool.completed",
+      summary: "Command run",
+      turnId: null,
+      payload: {
+        itemType: "command_execution",
+        status: "completed",
+        data: {
+          toolName: "Bash",
+          input: { command: "pnpm test", description: "Run the tests" },
+          rawOutput: { content: input.notice },
+        },
+      },
+      createdAt: "2026-12-26T10:00:00.000Z",
+    },
+    {
+      id: EventId.make("job-ended"),
+      tone: "info",
+      kind: "task.completed",
+      summary: "Run the tests",
+      turnId: null,
+      payload: {
+        taskType: "local_bash",
+        title: "Run the tests",
+        status: "completed",
+        detail: 'Background command "Run the tests" completed (exit code 0)',
+        ...input.task,
+      },
+      createdAt: "2026-12-26T10:05:00.000Z",
+    },
+  ]);
+
+const jobState = (entries: ReadonlyArray<WorkLogEntry>) => {
+  const tracked = trackCommands(entries);
+  return entries.flatMap((entry) => {
+    const job = entry.sentToBackground === undefined ? null : backgroundJobOf(entry, tracked);
+    return job === null ? [] : [job.state];
+  });
+};
+
+// witness: apps/web/src/session-logic.ts |   /(?:running in (?:the )?background with ID:|moved to the background \(ID:)\s*([\w-]+)/iu; →   /(?:running in (?:the )?background with ID:)\s*([\w-]+)/iu;
+it("CS-JOB-TIMED-OUT: A command Claude Code moved to the background once it outran its time limit is a job by the id its output names, and its end is that job's; breaks: its job is never found, and the command reads as one that ended with no job", () => {
+  expect(
+    jobState(
+      jobActivities({
+        notice:
+          "Command did not complete within its 180s timeout and was moved to the background (ID: bf7k68pr9).",
+        task: { taskId: "bf7k68pr9" },
+      }),
+    ),
+  ).toEqual(["done"]);
+});
+
+// witness: apps/web/src/zerops/runSteps/steps.ts |     const jobId = task.nativeTaskId ?? task.taskId; →     const jobId = task.taskId;
+it("CS-JOB-NATIVE: An engine Mate's job whose call the engine could not link ends on the command whose output named it, by the agent's own id the engine sends beside its own key; breaks: its command reads running on after the job ended", () => {
+  expect(
+    jobState(
+      jobActivities({
+        notice: "Command running in background with ID: b2x8k1q0z",
+        task: { taskId: "s1.w3", nativeTaskId: "b2x8k1q0z" },
+      }),
+    ),
+  ).toEqual(["done"]);
 });

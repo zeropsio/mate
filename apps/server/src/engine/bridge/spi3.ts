@@ -273,6 +273,8 @@ export type SignalBody =
       readonly helper?: WorkKey;
       /** The call that started it. */
       readonly call?: ItemKey;
+      /** Its agent's own id for it, as its task events name it. */
+      readonly native?: string;
       /** What it said as it ended, in a line. */
       readonly report?: string;
     }

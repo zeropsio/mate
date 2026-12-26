@@ -247,7 +247,8 @@ export interface WorkLogEntry {
   taskToolUseId?: string;
   /**
    * A command's: the id of the job it sent to the background, as its own
-   * output says ("Command running in background with ID: …") — known before
+   * output says ("Command running in background with ID: …", or "moved to
+   * the background (ID: …)" for one that outran its time limit) — known before
    * the task that tracks it reaches the log, which is only once it ends.
    */
   sentToBackground?: string;
@@ -271,6 +272,11 @@ export interface WorkLogEntry {
   crewSeam?: CrewSeam;
   /** Grouping key for subagent lifecycle rows (one row per agent). */
   taskId?: string;
+  /**
+   * The agent's own id of a task where `taskId` is the engine's key for it: the job id its command's
+   * output named as it went to the background. Absent where `taskId` is the agent's own (V1).
+   */
+  nativeTaskId?: string;
   /** Agent role (subagent_type) for labeled timeline rows. */
   agentRole?: string;
   /** The helpers started by this call, in the record at its first activity. */
@@ -1277,6 +1283,8 @@ function toDerivedWorkLogEntry(activity: OrchestrationThreadActivity): DerivedWo
   if (isTaskActivity && typeof payload?.taskId === "string" && payload.taskId.length > 0) {
     entry.taskId = payload.taskId;
   }
+  const nativeTaskId = isTaskActivity ? asTrimmedString(payload?.nativeTaskId) : null;
+  if (nativeTaskId !== null) entry.nativeTaskId = nativeTaskId;
   if (activity.kind === "task.completed" && payload?.status === "lost") entry.taskLost = true;
   if (isTaskActivity && typeof payload?.role === "string" && payload.role.length > 0) {
     entry.agentRole = payload.role;
@@ -1474,8 +1482,13 @@ function shouldCollapseToolLifecycleEntries(
   );
 }
 
-/** Claude Code's word that a command went to the background, and the job's id. */
-const BACKGROUND_NOTICE = /running in (?:the )?background with ID:\s*([\w-]+)/iu;
+/**
+ * Claude Code's word that a command went to the background, and the job's id: sent there
+ * (`running in background with ID: …`), or moved there once it outran its time limit
+ * (`moved to the background (ID: …)`).
+ */
+const BACKGROUND_NOTICE =
+  /(?:running in (?:the )?background with ID:|moved to the background \(ID:)\s*([\w-]+)/iu;
 
 function mergeDerivedWorkLogEntries(
   previous: DerivedWorkLogEntry,

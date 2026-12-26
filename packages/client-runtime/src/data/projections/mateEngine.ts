@@ -663,6 +663,7 @@ function workActivities(
     ...(taskType === undefined ? {} : { taskType }),
     ...(item.title === null ? {} : { title: item.title }),
     ...(item.call === undefined ? {} : { toolUseId: item.call }),
+    ...(item.native === undefined ? {} : { nativeTaskId: item.native }),
   };
   const card = cardOf(item.runId);
   const summary = item.title ?? "Background task";
