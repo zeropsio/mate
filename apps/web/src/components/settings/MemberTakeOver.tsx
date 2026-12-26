@@ -67,7 +67,7 @@ function TakeOverRow({
     replacing !== undefined
       ? replacingWords[replacing]
       : !item.inUse
-        ? "Nothing uses it any more: it is only deleted."
+        ? "Mate no longer uses it: it is only deleted."
         : item.kind === "deploy-token"
           ? "Replaced by one you mint; the environment deploys with yours."
           : owner !== null
@@ -145,7 +145,7 @@ export function MemberTakeOverView({
         <>
           {list.list.items.length === 0 ? (
             <SettingsLines>
-              <EmptyState size="row">Nothing of theirs is in use.</EmptyState>
+              <EmptyState size="row">Nothing of theirs is in use by Mate.</EmptyState>
             </SettingsLines>
           ) : (
             <SettingsLines>
