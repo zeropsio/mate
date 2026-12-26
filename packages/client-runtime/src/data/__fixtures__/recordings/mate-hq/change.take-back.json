@@ -14,7 +14,7 @@
       "The author Rebuilds version 1 on the moved main, asks the eligible colleague to merge, and takes back the ask. The colleague Merges and the author reads the settled change.",
       "The recorder removes the recovery request, ends both sessions and writes the complete set in the public form."
     ],
-    "recordedAt": "2026-12-19T14:12:51Z"
+    "recordedAt": "2026-12-26T23:28:09Z"
   },
   "value": {
     "asked": null,
@@ -24,21 +24,22 @@
           "kind": "app-detail",
           "appId": "v1"
         },
-        "cursor": "68952"
+        "cursor": "170785"
       },
       {
         "scope": {
           "kind": "app-work",
           "appId": "v1"
         },
-        "cursor": "68952"
+        "cursor": "170785"
       },
       {
         "scope": {
           "kind": "navigation"
         },
-        "cursor": "68952"
+        "cursor": "170785"
       }
-    ]
+    ],
+    "mergeAsks": []
   }
 }

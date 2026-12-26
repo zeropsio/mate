@@ -14,7 +14,7 @@
       "The author Rebuilds version 1 on the moved main, asks the eligible colleague to merge, and takes back the ask. The colleague Merges and the author reads the settled change.",
       "The recorder removes the recovery request, ends both sessions and writes the complete set in the public form."
     ],
-    "recordedAt": "2026-12-19T14:12:51Z"
+    "recordedAt": "2026-12-26T23:28:09Z"
   },
   "value": {
     "change": {
@@ -72,9 +72,9 @@
         "repos": [
           {
             "repo": "v2",
-            "head": "0a70e4d550c5a6348454f920d6c8e33861a0310a",
-            "main": "6c4d51fd5a5b29f3d44bc33c3ca353f5d79d6b32",
-            "builtTree": "c82d2b0255762048ade21bd607c76d6769381449",
+            "head": "77d3856c84e303bccbbde386182c22b5213093cf",
+            "main": "2104d8779d9ae3e78b34aa10b4575e2d14b31802",
+            "builtTree": "a83f13177901a5b4b31dbb728f7335785dc6e804",
             "headRef": "v12",
             "builtRef": "v13"
           }
@@ -82,30 +82,25 @@
         "title": "v6",
         "acceptedAt": "v14",
         "acceptedBy": "v7",
-        "text": "c0555c27af6acb3c61679cc717f0bbba73f8ae52046750a9b6ad250dbb5427d6",
+        "text": "3b114372e9be76e92030689965434c1c6c4f6d0345f3fdf8467a2b4b7bcd711f",
         "body": "v16",
+        "try": [],
         "buildId": "v17",
         "latestBuildId": "v17",
         "snapshot": {
           "services": [],
           "vaultDigest": "v3"
-        },
-        "head": "0a70e4d550c5a6348454f920d6c8e33861a0310a",
-        "main": "6c4d51fd5a5b29f3d44bc33c3ca353f5d79d6b32",
-        "builtTree": "c82d2b0255762048ade21bd607c76d6769381449",
-        "headRef": "v12",
-        "builtRef": "v13"
+        }
       },
       "versions": [
         {
           "number": 1,
           "heads": {
-            "v2": "0a70e4d550c5a6348454f920d6c8e33861a0310a"
+            "v2": "77d3856c84e303bccbbde386182c22b5213093cf"
           },
           "title": "v6",
           "acceptedAt": "v14",
-          "acceptedBy": "v7",
-          "head": "0a70e4d550c5a6348454f920d6c8e33861a0310a"
+          "acceptedBy": "v7"
         }
       ],
       "previewBuild": {
@@ -114,8 +109,8 @@
         "repos": [
           {
             "repo": "v2",
-            "head": "0a70e4d550c5a6348454f920d6c8e33861a0310a",
-            "main": "6c4d51fd5a5b29f3d44bc33c3ca353f5d79d6b32"
+            "head": "77d3856c84e303bccbbde386182c22b5213093cf",
+            "main": "2104d8779d9ae3e78b34aa10b4575e2d14b31802"
           }
         ],
         "origin": "accept",
@@ -135,17 +130,14 @@
             "setup": "v3",
             "role": "changed",
             "service": "v3",
-            "commit": "0a70e4d550c5a6348454f920d6c8e33861a0310a",
-            "main": "6c4d51fd5a5b29f3d44bc33c3ca353f5d79d6b32",
+            "commit": "77d3856c84e303bccbbde386182c22b5213093cf",
+            "main": "2104d8779d9ae3e78b34aa10b4575e2d14b31802",
             "address": "v1",
             "outcome": "ok",
             "appVersionId": "v17"
           }
         ],
-        "at": "v18",
-        "repo": "v2",
-        "head": "0a70e4d550c5a6348454f920d6c8e33861a0310a",
-        "main": "6c4d51fd5a5b29f3d44bc33c3ca353f5d79d6b32"
+        "at": "v18"
       },
       "appId": "v19",
       "number": 1,
@@ -166,7 +158,7 @@
       "repos": [
         {
           "repo": "v2",
-          "head": "0a70e4d550c5a6348454f920d6c8e33861a0310a",
+          "head": "77d3856c84e303bccbbde386182c22b5213093cf",
           "mergedSha": null,
           "landedHead": null,
           "mergeability": "clean",
@@ -175,19 +167,10 @@
             "via": "hq"
           }
         }
-      ],
-      "repo": "v2",
-      "head": "0a70e4d550c5a6348454f920d6c8e33861a0310a",
-      "mergedSha": null,
-      "landedHead": null,
-      "mergeability": "clean",
-      "behind": false,
-      "mergeRoute": {
-        "via": "hq"
-      }
+      ]
     },
     "review": {
-      "mergeBase": "6c4d51fd5a5b29f3d44bc33c3ca353f5d79d6b32",
+      "mergeBase": "2104d8779d9ae3e78b34aa10b4575e2d14b31802",
       "files": [
         {
           "path": "v22",
@@ -201,7 +184,7 @@
       "conflictPaths": [],
       "commits": [
         {
-          "sha": "0a70e4d550c5a6348454f920d6c8e33861a0310a",
+          "sha": "77d3856c84e303bccbbde386182c22b5213093cf",
           "subject": "v6",
           "authorName": "v23",
           "at": "v24"

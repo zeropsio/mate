@@ -14,7 +14,7 @@
       "The author Rebuilds version 1 on the moved main, asks the eligible colleague to merge, and takes back the ask. The colleague Merges and the author reads the settled change.",
       "The recorder removes the recovery request, ends both sessions and writes the complete set in the public form."
     ],
-    "recordedAt": "2026-12-19T14:12:51Z"
+    "recordedAt": "2026-12-26T23:28:09Z"
   },
   "value": {
     "change": {
@@ -60,9 +60,9 @@
         "repos": [
           {
             "repo": "v5",
-            "head": "0a70e4d550c5a6348454f920d6c8e33861a0310a",
-            "main": "6c4d51fd5a5b29f3d44bc33c3ca353f5d79d6b32",
-            "builtTree": "c82d2b0255762048ade21bd607c76d6769381449",
+            "head": "77d3856c84e303bccbbde386182c22b5213093cf",
+            "main": "2104d8779d9ae3e78b34aa10b4575e2d14b31802",
+            "builtTree": "a83f13177901a5b4b31dbb728f7335785dc6e804",
             "headRef": "v9",
             "builtRef": "v10"
           }
@@ -70,30 +70,25 @@
         "title": "v2",
         "acceptedAt": "v11",
         "acceptedBy": "v4",
-        "text": "c0555c27af6acb3c61679cc717f0bbba73f8ae52046750a9b6ad250dbb5427d6",
+        "text": "3b114372e9be76e92030689965434c1c6c4f6d0345f3fdf8467a2b4b7bcd711f",
         "body": "v13",
+        "try": [],
         "buildId": "v14",
         "latestBuildId": "v15",
         "snapshot": {
           "services": [],
           "vaultDigest": "v16"
-        },
-        "head": "0a70e4d550c5a6348454f920d6c8e33861a0310a",
-        "main": "6c4d51fd5a5b29f3d44bc33c3ca353f5d79d6b32",
-        "builtTree": "c82d2b0255762048ade21bd607c76d6769381449",
-        "headRef": "v9",
-        "builtRef": "v10"
+        }
       },
       "versions": [
         {
           "number": 1,
           "heads": {
-            "v5": "0a70e4d550c5a6348454f920d6c8e33861a0310a"
+            "v5": "77d3856c84e303bccbbde386182c22b5213093cf"
           },
           "title": "v2",
           "acceptedAt": "v11",
-          "acceptedBy": "v4",
-          "head": "0a70e4d550c5a6348454f920d6c8e33861a0310a"
+          "acceptedBy": "v4"
         }
       ],
       "previewBuild": {
@@ -102,8 +97,8 @@
         "repos": [
           {
             "repo": "v5",
-            "head": "0a70e4d550c5a6348454f920d6c8e33861a0310a",
-            "main": "4d502f2131fc3b72865f2c559cb885a441be82e5"
+            "head": "77d3856c84e303bccbbde386182c22b5213093cf",
+            "main": "4a2ba99c6b0cf196ee2a9e218808953192036d15"
           }
         ],
         "origin": "rebuild",
@@ -123,17 +118,14 @@
             "setup": "v16",
             "role": "changed",
             "service": "v16",
-            "commit": "0a70e4d550c5a6348454f920d6c8e33861a0310a",
-            "main": "4d502f2131fc3b72865f2c559cb885a441be82e5",
+            "commit": "77d3856c84e303bccbbde386182c22b5213093cf",
+            "main": "4a2ba99c6b0cf196ee2a9e218808953192036d15",
             "address": "v18",
             "outcome": "ok",
             "appVersionId": "v15"
           }
         ],
-        "at": "v19",
-        "repo": "v5",
-        "head": "0a70e4d550c5a6348454f920d6c8e33861a0310a",
-        "main": "4d502f2131fc3b72865f2c559cb885a441be82e5"
+        "at": "v19"
       },
       "appId": "v20",
       "number": 1,
@@ -157,35 +149,25 @@
             "repo": "v5",
             "via": "hq",
             "state": "merged",
-            "mergedSha": "3b31c04479226d03d21b6a089a82962aacd39976"
+            "mergedSha": "5a91f42b7af4ed8ef3daac9472e6209a74543f86"
           }
-        ],
-        "via": "hq",
-        "mergedSha": "3b31c04479226d03d21b6a089a82962aacd39976"
+        ]
       },
       "repos": [
         {
           "repo": "v5",
-          "head": "0a70e4d550c5a6348454f920d6c8e33861a0310a",
-          "mergedSha": "3b31c04479226d03d21b6a089a82962aacd39976",
-          "landedHead": "0a70e4d550c5a6348454f920d6c8e33861a0310a",
+          "head": "77d3856c84e303bccbbde386182c22b5213093cf",
+          "mergedSha": "5a91f42b7af4ed8ef3daac9472e6209a74543f86",
+          "landedHead": "77d3856c84e303bccbbde386182c22b5213093cf",
           "mergeability": "already_merged",
           "behind": false,
           "firstCodeMerge": false,
           "landedOutside": false
         }
-      ],
-      "repo": "v5",
-      "head": "0a70e4d550c5a6348454f920d6c8e33861a0310a",
-      "mergedSha": "3b31c04479226d03d21b6a089a82962aacd39976",
-      "landedHead": "0a70e4d550c5a6348454f920d6c8e33861a0310a",
-      "mergeability": "already_merged",
-      "behind": false,
-      "firstCodeMerge": false,
-      "landedOutside": false
+      ]
     },
     "review": {
-      "mergeBase": "6c4d51fd5a5b29f3d44bc33c3ca353f5d79d6b32",
+      "mergeBase": "2104d8779d9ae3e78b34aa10b4575e2d14b31802",
       "files": [
         {
           "path": "v26",
@@ -199,7 +181,7 @@
       "conflictPaths": [],
       "commits": [
         {
-          "sha": "0a70e4d550c5a6348454f920d6c8e33861a0310a",
+          "sha": "77d3856c84e303bccbbde386182c22b5213093cf",
           "subject": "v2",
           "authorName": "v27",
           "at": "v28"

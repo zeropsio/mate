@@ -602,6 +602,8 @@ const AUTOMATION_WORDS = {
   day: "Choose the day of the week it runs on.",
   time_zone: "That time zone isn't known. Use one like Europe/Prague.",
   schedule_not_found: "That schedule is gone already.",
+  // Muting an organization.
+  muted: "Say whether the organization is muted or not.",
   // The limits on each task.
   minutes: "Minutes are a whole number from 1 to 1,440.",
   cost: "Cost is an amount above $0 and at most $10,000, or empty for none.",

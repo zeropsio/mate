@@ -63,6 +63,13 @@ const changeAnswer =
     expect(decoded, name).toStrictEqual(expected(answer));
   };
 
+/** The receipt without `asked`, the one ask older pages read, which this page does not. */
+const withoutAsked = (answer: unknown) => {
+  assert(typeof answer === "object" && answer !== null);
+  const { asked: _asked, ...read } = answer as Record<string, unknown>;
+  return read;
+};
+
 const acceptRoute = "POST /api/apps/:appId/changes/:n/accept";
 const press = { requestId: "change-press" };
 const versionPress = { ...press, ...VERSION_PIN };
@@ -116,16 +123,24 @@ it(
 // witness: packages/shared/src/hqChanges.ts | MergeAsksReceipt = Schema.Struct({ mergeAsks: Schema.Array(HqMergeAsk) }); → MergeAsksReceipt = Schema.Struct({ mergeAsks: Schema.Array(Schema.Struct({ userId: Schema.String })) });
 it(
   "AD114: The recorded merge ask receipt decodes in full and keeps whom the reader asked and when",
-  changeAnswer("POST /api/apps/:appId/changes/:n/merge-ask", 200, "change.merge-ask", (api) =>
-    api.askVersionMerge(CHANGE_LINK, { ...press, ...MERGE_RECIPIENT }),
+  changeAnswer(
+    "POST /api/apps/:appId/changes/:n/merge-ask",
+    200,
+    "change.merge-ask",
+    (api) => api.askVersionMerge(CHANGE_LINK, { ...press, ...MERGE_RECIPIENT }),
+    withoutAsked,
   ),
 );
 
 // witness: packages/shared/src/hqChanges.ts | MergeAsksReceipt = Schema.Struct({ mergeAsks: Schema.Array(HqMergeAsk) }); → MergeAsksReceipt = Schema.Struct({ mergeAsks: Schema.Array(HqMergeAsk).check(Schema.isMinLength(1)) });
 it(
   "AD115: The recorded Take back receipt decodes in full and explicitly clears the merge ask",
-  changeAnswer("DELETE /api/apps/:appId/changes/:n/merge-ask", 200, "change.take-back", (api) =>
-    api.takeBackVersionMergeAsk(CHANGE_LINK, versionPress),
+  changeAnswer(
+    "DELETE /api/apps/:appId/changes/:n/merge-ask",
+    200,
+    "change.take-back",
+    (api) => api.takeBackVersionMergeAsk(CHANGE_LINK, versionPress),
+    withoutAsked,
   ),
 );
 
