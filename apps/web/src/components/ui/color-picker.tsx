@@ -55,7 +55,7 @@ export function ColorSwatch({
       <span className="absolute inset-0 opacity-25" style={CHECKS} />
       <span className="absolute inset-0" style={{ background: value }} />
       {/* Over the colour, so white shows on white. */}
-      <span className="absolute inset-0 rounded-mark inset-ring inset-ring-foreground/16" />
+      <span className="absolute inset-0 rounded-mark inset-ring inset-ring-foreground/48" />
     </span>
   );
 }
