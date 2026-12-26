@@ -736,6 +736,115 @@ describe("structure decided by the order", () => {
     expect(now.waiting).toEqual([]);
     expect(names(now.save.get(FILE)!.text)).toEqual(["body", "div", "h2"]);
   });
+  // witness: packages/shared/src/design/ops.ts |     if (!one.live && op.op === "insert" && one.undoneBy !== undefined) →     if (!one.live && op.op === "insert" && one.undoneBy === undefined)
+  it("DSG-OPS-BACKKEEPS: A thing another step put into a group its maker took back stands, never deleted by that: where the group stood, or where a colleague moved it since; what the group's own step put in, what is itself taken back or deleted, goes; a group in a group alike; a redo puts it back in once; a colleague's work still inside keeps the group; in every order and on every base; breaks: Ben takes his group back after Ana dragged his card out of it into hers, and the card is gone for everybody", () => {
+    const start = project(page('<div class="x">X</div>'));
+    const X = "c:p0:0";
+    const put = (seat: string, clock: number, parent: string, mark: string, html?: string) =>
+      step(seat, clock, {
+        op: "insert",
+        id: `s:${seat}:${String(clock)}:0`,
+        parent,
+        after: parent === "body" ? X : null,
+        html: html ?? `<div class="${mark}">${mark.toUpperCase()}</div>`,
+      });
+    const back = (seat: string, clock: number, of: number) =>
+      step(seat, clock, { op: "undo", of: { seat, clock: of } });
+    const G = "s:ben:1:0";
+    const T = "s:ben:2:0";
+    const group = put("ben", 1, "body", "g");
+    const card = put("ben", 2, G, "t");
+    // Every order of the later steps (their counters from 3 on), from the page alone and from the
+    // page the steps without the undos give (a save that holds them, one that does not).
+    const each = (
+      fixed: ReadonlyArray<OpStep>,
+      later: ReadonlyArray<(clock: number) => OpStep>,
+      want: string,
+    ) => {
+      const orders = (left: ReadonlyArray<number>): ReadonlyArray<ReadonlyArray<number>> =>
+        left.length === 0
+          ? [[]]
+          : left.flatMap((one) =>
+              orders(left.filter((x) => x !== one)).map((rest) => [one, ...rest]),
+            );
+      for (const order of orders(later.map((_, at) => at))) {
+        const all = [...fixed, ...order.map((at, n) => later[at]!(3 + n))];
+        const saved = fileNow(
+          FILE,
+          start,
+          all.filter((one) => one.ops[0]?.op !== "undo"),
+        ).file!;
+        for (const base of [start, saved])
+          expect(fileNow(FILE, base, all).file?.text.replace(/\s+/gu, "")).toContain(want);
+      }
+    };
+    const look = (clock: number) =>
+      step("ana", clock, { op: "attr", id: T, name: "data-x", to: "1", from: null });
+    const move = (clock: number) =>
+      step("ana", clock, {
+        op: "move",
+        id: T,
+        parent: X,
+        after: null,
+        from: { parent: G, after: null },
+      });
+    // Moved out by a colleague: in her box, the group gone.
+    each(
+      [group, card],
+      [look, move, (c) => back("ben", c, 1)],
+      '<divclass="x">X<divclass="t"data-x="1">T</div></div></body>',
+    );
+    // Left in it: where the group stood.
+    each(
+      [group, card],
+      [(c) => back("ben", c, 1)],
+      '<divclass="x">X</div><divclass="t">T</div></body>',
+    );
+    // Its own step's child goes with it; so does what is itself taken back, or deleted.
+    each(
+      [put("ben", 1, "body", "g", '<div class="g"><div class="c">C</div></div>')],
+      [(c) => back("ben", c, 1)],
+      '<body><divclass="x">X</div></body>',
+    );
+    each(
+      [group, card],
+      [(c) => back("ben", c, 1), (c) => back("ben", c, 2)],
+      '<body><divclass="x">X</div></body>',
+    );
+    each(
+      [group, card],
+      [
+        (c) =>
+          step("ana", c, {
+            op: "delete",
+            id: T,
+            was: '<div class="t">T</div>',
+            ids: [T],
+            parent: G,
+            after: null,
+          }),
+        (c) => back("ben", c, 1),
+      ],
+      '<body><divclass="x">X</div></body>',
+    );
+    // A group in a group, both taken back.
+    const inner = [group, put("ben", 2, G, "g2")];
+    each(
+      [...inner, put("ben", 3, "s:ben:2:0", "t")],
+      [(c) => back("ben", c + 1, 1), (c) => back("ben", c + 1, 2)],
+      '<body><divclass="x">X</div><divclass="t">T</div></body>',
+    );
+    // A redo puts it back in, once; taking the redo back takes it out again.
+    const undone = [group, card, back("ben", 4, 1), back("ben", 5, 4)];
+    each(undone, [], '<divclass="g">G<divclass="t">T</div></div></body>');
+    each([...undone, back("ben", 6, 5)], [], '<divclass="x">X</div><divclass="t">T</div></body>');
+    // A colleague's thing still inside keeps the group (and Ben's card in it).
+    each(
+      [group, card],
+      [(c) => put("ana", c, G, "h"), (c) => back("ben", c, 1)],
+      '<divclass="g">G<divclass="h">H</div><divclass="t">T</div></div>',
+    );
+  });
 
   // witness: packages/shared/src/design/ops.ts |       if (op.op !== "insert" && cancelled(step, at)) return; →       if (op.op !== "insert" && cancelled(step, at) && false) return;
   it("DSG-OPS-GROUPBACK: A group its maker takes back is not kept by a colleague's change on what it gathered: that stays theirs and comes out of it, and the save holds the same page as the fold; breaks: Ana's colour on a heading Ben grouped keeps his ungrouped box on one Mate and not on the other, and every save after says its steps do not give its text", () => {

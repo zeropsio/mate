@@ -2190,6 +2190,10 @@ function foldPage(
         if (one.live) dissolved.set(op.id, { parent: at.parent, after: at.after });
       }
     }
+    // A thing taken back by its maker (an undo of its insert) takes away exactly what its step
+    // put in (SAVES-OPS §3, R3): what another step puts into it stands where it stood.
+    if (!one.live && op.op === "insert" && one.undoneBy !== undefined)
+      dissolved.set(op.id, { parent: op.parent, after: op.after });
     if (!one.live) continue;
     if (op.op === "insert" || op.op === "restore") {
       if (fallen(op.id) === null) continue;
