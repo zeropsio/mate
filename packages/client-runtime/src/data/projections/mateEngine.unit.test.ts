@@ -470,6 +470,70 @@ it("PJ-SENT-AGAIN: A message whose session ended before the agent read it stands
   ).toEqual([{ queued: true, movedByAgent: undefined }]);
 });
 
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | (item.kind === "person" ? item.first?.seq : undefined) ?? item.seq → item.seq
+it("PJ-SENT-AGAIN-PLACE: A message that goes again after a restart stands where it was first sent, before one sent since, and both go back to the composer in that order; breaks: the restart turns the conversation around", () => {
+  const run2 = "thread-ada/r/2";
+  const run3 = "thread-ada/r/3";
+  const waits = { state: "queued", end: null, startedAt: null, endedAt: null } as const;
+  const sentAt = 1_760_000_000_000;
+  const cut = engineRun("thread-ada", 1, {
+    endedAt: sentAt + 9,
+    end: { kind: "cut-by-restart", continuation: null } as never,
+  });
+  const items = (delivery: "queued" | "refused") => [
+    personItem(run1, 1, "Fix the footer", { at: sentAt }),
+    personItem(run1, 2, "Also the logo", {
+      at: sentAt + 1,
+      delivery: { state: "unknown", at: sentAt + 9 },
+      movedTo: `${run3}/i/1` as never,
+    }),
+    personItem(run2, 1, "Now the header", {
+      seq: 3,
+      at: sentAt + 2,
+      delivery: { state: delivery, at: null },
+    }),
+    personItem(run3, 1, "Also the logo", {
+      seq: 4,
+      at: sentAt + 9,
+      first: { seq: 2, at: sentAt + 1 },
+      delivery: { state: delivery, at: null },
+    }),
+  ];
+  const state = held({
+    runs: [
+      cut,
+      engineRun("thread-ada", 2, { ...waits, queuedAt: sentAt + 2 }),
+      engineRun("thread-ada", 3, { ...waits, queuedAt: sentAt + 9 }),
+    ],
+    items: items("queued"),
+  });
+  expect(
+    thread(state)?.messages.map(({ text, createdAt }) => [text, Date.parse(createdAt) - sentAt]),
+  ).toEqual([
+    ["Fix the footer", 0],
+    ["Also the logo", 1],
+    ["Now the header", 2],
+  ]);
+  const refused = {
+    state: "ended",
+    startedAt: null,
+    end: {
+      kind: "failed",
+      reason: "Claude's sign-in has expired.",
+      next: null,
+      admission: { loginId: "claude-code", reason: "expired-login" },
+    },
+  } as const;
+  const back = held({
+    runs: [cut, engineRun("thread-ada", 2, refused), engineRun("thread-ada", 3, refused)],
+    items: items("refused"),
+  });
+  expect(engineWordsBack.derive(readsOfState(back), key).map(({ text }) => text)).toEqual([
+    "Also the logo",
+    "Now the header",
+  ]);
+});
+
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | ...(item.delivery.takenAt === undefined ? {} : { takenAt: iso(item.delivery.takenAt) }), → ...{},
 it("PJ-STEER-TAKEN: A message steered into a running turn carries the time its agent's model took it, once the engine recorded one, and a message the agent moved behind the turn says it moved; one not yet taken carries no time; breaks: the card says Read with no time, or never says Read", () => {
   const T = engineRun("thread-ada", 1).startedAt ?? 0;

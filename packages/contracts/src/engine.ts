@@ -869,6 +869,11 @@ const itemBodyFields = {
      */
     movedTo: Schema.optionalKey(ItemId),
     /**
+     * Where its words were first sent, on the copy that goes again after its session ended before
+     * the agent took it: the conversation shows and orders it there.
+     */
+    first: Schema.optionalKey(Schema.Struct({ seq: Schema.Int, at: Millis })),
+    /**
      * Left unread by a Stop, then taken back by the person (`TakeBack`): its words went back to
      * their composer, to change or send again. Drawn nowhere: it never reached the agent.
      */

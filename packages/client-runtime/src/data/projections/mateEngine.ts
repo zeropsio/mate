@@ -325,13 +325,17 @@ const withdrawnRun = (run: RunRecord): boolean =>
  * (null), and the conversation draws it under the working turn as the task next.
  */
 export function personStoryAt(
-  item: Pick<Extract<Item, { kind: "person" }>, "at" | "delivery" | "from">,
+  item: Pick<Extract<Item, { kind: "person" }>, "at" | "delivery" | "first" | "from">,
 ): number | null {
-  if (!isBrief(item.from)) return item.at;
+  if (!isBrief(item.from)) return item.first?.at ?? item.at;
   if (item.delivery.state === "queued") return null;
   const taken = item.delivery.at;
   return taken === null || taken < item.at ? item.at : taken;
 }
+
+/** An item's place in the conversation: a message sent again keeps its first one (`first`). */
+const placeOf = (item: Item): number =>
+  (item.kind === "person" ? item.first?.seq : undefined) ?? item.seq;
 
 function messageOf(
   item: Item,
@@ -1691,7 +1695,7 @@ function engineThreadOf(
     header,
   );
   const items = valuesOf(read, "mateEngineItem", "engineItemsIn", conversationKey).sort(
-    (left, right) => left.seq - right.seq,
+    (left, right) => placeOf(left) - placeOf(right),
   );
   const requests = valuesOf(read, "mateEngineRequest", "engineRequestsIn", conversationKey).sort(
     (left, right) => left.seq - right.seq,
@@ -1743,7 +1747,7 @@ function engineThreadOf(
   );
   // Messages that stand at one place (folded into one turn, or waiting under the head of the run
   // at work) keep the order they were sent in: each a millisecond after the one sent before it.
-  // Items come in their order (`seq`).
+  // Items come in their order (`placeOf`).
   const sentBefore = new Map<number, number>();
   const placedInOrder = (item: Extract<Item, { kind: "person" }>): MessagePlace | null => {
     const place = messagePlace(item);
@@ -2169,7 +2173,7 @@ export function wordsBackOf(
     valuesOf(read, "mateEngineRun", "engineRunsIn", id).map((run) => [run.id as string, run]),
   );
   const back = valuesOf(read, "mateEngineItem", "engineItemsIn", id)
-    .sort((left, right) => left.seq - right.seq)
+    .sort((left, right) => placeOf(left) - placeOf(right))
     .flatMap((item): EngineWordsBack[] => {
       if (item.kind !== "person" || item.runId === null) return [];
       // A Board send keeps its mark: the composer puts `/board` back where it still applies.

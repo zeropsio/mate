@@ -223,6 +223,33 @@ it.effect(
     }).pipe(Effect.provide(engine)),
 );
 
+// witness: apps/server/src/engine/read/conversationView.ts | rows.toSorted((left, right) => right.place - left.place) → rows
+it.effect(
+  "RS-ASK-AGAIN: A message that goes again after a restart is asked where it was first sent: the conversation's latest ask stays the message sent after it; breaks: the menu row names an older message than the last one written",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* EngineStore;
+      const working = yield* drive(
+        store,
+        initialState(conversation),
+        [
+          send("Fix the footer"),
+          prepared(1),
+          openedOwnTurns,
+          sent(1),
+          { _tag: "Steer", runId: r(1), text: "And the docs" },
+        ],
+        T0,
+      );
+      const since = yield* drive(store, working.state, [send("Now the header")], T0 + 1_000);
+      const recovered: Command = { _tag: "Recovered", bootId: "boot-2" as never, cutEffects: [] };
+      const cut = yield* drive(store, since.state, [recovered], T0 + 2_000);
+      expect(cut.state.runs[r(3)]?.personBody).toMatchObject({ text: "And the docs" });
+      const view = yield* readConversationView(conversation);
+      expect(view?.latestAsk).toMatchObject({ text: "Now the header", at: T0 + 1_000 });
+    }).pipe(Effect.provide(engine)),
+);
+
 /** The running turn asks the person to approve a command: the run waits on their answer. */
 const approvalAsked = signal({
   kind: "request-opened",

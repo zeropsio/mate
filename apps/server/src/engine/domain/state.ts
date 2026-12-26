@@ -317,6 +317,9 @@ export interface OpenItem {
   readonly key: string | null;
   readonly by: ItemActor;
   readonly body: ItemBody;
+  /** The event that opened it, and when. */
+  readonly seq: number;
+  readonly at: number;
 }
 
 /** An item the driver closed, kept by its key so a signal delivered again changes nothing. */

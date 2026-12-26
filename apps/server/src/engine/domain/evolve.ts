@@ -580,6 +580,8 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
             key: event.key,
             by: event.by,
             body: event.body,
+            seq: event.seq,
+            at: event.at,
           },
         },
       };

@@ -406,8 +406,16 @@ export const readConversationView = (conversationId: ConversationId) =>
       },
       limit = 1,
     ) =>
-      sql<{ readonly body_json: string; readonly at: number; readonly run_id: string | null }>`
-        SELECT body_json, at, run_id FROM engine_item
+      sql<{
+        readonly body_json: string;
+        readonly at: number;
+        readonly run_id: string | null;
+        /** Its place in the conversation: a message sent again keeps its first one (`first`). */
+        readonly place: number;
+      }>`
+        SELECT body_json, run_id, coalesce(json_extract(body_json, '$.first.at'), at) AS at,
+          coalesce(json_extract(body_json, '$.first.seq'), opened_seq) AS place
+        FROM engine_item
         WHERE conversation_id = ${conversationId} AND kind = ${where.kind}
           ${where.open === undefined ? sql`` : sql`AND state = ${where.open ? "open" : "closed"}`}
           ${where.by === undefined ? sql`` : sql`AND json_extract(by_json, '$.kind') = ${where.by}`}
@@ -443,7 +451,7 @@ export const readConversationView = (conversationId: ConversationId) =>
           { kind: "person", opening: true, fromPerson: true, kept: true, ...where },
           ASK_WINDOW,
         );
-        for (const row of rows) {
+        for (const row of rows.toSorted((left, right) => right.place - left.place)) {
           const said = yield* textOf(row);
           if (said !== null && userAskOf(said) !== null) return said;
         }

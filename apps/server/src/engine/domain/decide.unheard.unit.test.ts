@@ -528,7 +528,7 @@ it("ED-UNREAD-BOARD: A message sent to be put on the Board says so again in the 
   );
 });
 
-// witness: apps/server/src/engine/domain/decide.queue.ts |   queueAsSent(b, sentAt); →   void sentAt;
+// witness: apps/server/src/engine/domain/decide.queue.ts |   queueAsSent(b, moved); →   void moved;
 it("ED-UNREAD-PLACE: Messages sent into a turn whose session ends before the agent took them are answered in the order all were sent: after one that waited already, before one sent since; breaks: a colleague's later instruction runs first and the earlier one then undoes it", () => {
   const at = (minutes: number, command: Command, by: Principal = ana): Step => ({
     command,
@@ -550,4 +550,23 @@ it("ED-UNREAD-PLACE: Messages sent into a turn whose session ends before the age
   expect(
     [state.activeRunId!, ...state.queue].map((id) => state.runs[id]?.personBody?.text),
   ).toEqual(["first in line", "and the docs", "and the tests", "last in line"]);
+});
+
+// witness: apps/server/src/engine/domain/decide.queue.ts | b.run(id).personBody?.first?.seq ?? b.run(id).sinceSeq → b.run(id).queuedAt
+it("ED-UNREAD-FIRST: A message sent again after its session ended stays its sender's one message: under the id they sent it by, naming where it was first sent, and before one sent since in the same millisecond; breaks: the later instruction runs first, and the sender's own page takes the earlier one for a new message", () => {
+  const { state, log } = play([
+    ...claude,
+    { command: steer, by: ana },
+    steered,
+    { command: send("last in line"), by: bo },
+    recovered,
+  ]);
+  const first = log.find((event) => event._tag === "ItemOpened" && event.itemId === into);
+  if (first?._tag !== "ItemOpened" || first.body.kind !== "person") throw new Error("not sent");
+  const waiting = [state.activeRunId!, ...state.queue].map((id) => state.runs[id]?.personBody);
+  expect(waiting.map((body) => body?.text)).toEqual(["and the docs", "last in line"]);
+  expect(waiting[0]).toMatchObject({
+    sendId: first.body.sendId,
+    first: { seq: first.seq, at: first.at },
+  });
 });

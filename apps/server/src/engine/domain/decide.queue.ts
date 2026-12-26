@@ -100,6 +100,8 @@ export const queueSteered = (
     readonly sendId: CommandId;
     readonly joins?: RunId | null;
     readonly interactionMode?: ProviderInteractionMode;
+    /** Its place in the conversation, where the copy keeps it (`first`). */
+    readonly first?: { readonly seq: number; readonly at: number };
   },
 ): ItemId => {
   const queued = deriveItemId(deriveRunId(b.state.conversationId, b.state.nextRunOrdinal), 1);
@@ -134,6 +136,7 @@ export const queueSteered = (
       sendId: as.sendId,
       // Where it came from goes with it: the Draft it was aimed at is the moved message's, not the turn's.
       from: item.body.from,
+      ...(as.first === undefined ? {} : { first: as.first }),
       delivery: { state: "queued", at: null },
     },
   });
@@ -391,18 +394,17 @@ export const queueUnheard = (
   const how = ENDED_HOW[reason];
   if (how === null) return;
   const { result } = b;
-  const sentAt = new Map<RunId, number>();
+  const moved = new Set<RunId>();
   for (const item of unheard) {
     const { body } = item;
-    sentAt.set(
-      deriveRunId(b.state.conversationId, b.state.nextRunOrdinal),
-      body.delivery.at ?? b.now,
-    );
+    moved.add(deriveRunId(b.state.conversationId, b.state.nextRunOrdinal));
     const run = b.run(item.runId);
     const work = workOf(b.state, run);
     const queued = queueSteered(b, item, {
       text: told.sentAgainWith(told.againWith(body.text, body.from), how, work),
-      sendId: CommandId.make(`${item.id}/again`),
+      // The same message: its sender knows it by this id.
+      sendId: body.sendId,
+      first: { seq: item.seq, at: item.at },
       // Joined to a crashed run, it also says what that run's agent never had (`wordsOf`).
       joins: work === "here" ? run.id : null,
       // The turn's own mode: a word on a plan never starts the work.
@@ -415,17 +417,18 @@ export const queueUnheard = (
       body: { ...body, delivery: { state: "unknown", at: b.now }, movedTo: queued },
     });
   }
-  queueAsSent(b, sentAt);
+  queueAsSent(b, moved);
   // The step's caller asked for none of these runs.
   b.result = result;
 };
 
-/** Puts queued runs before the first waiting run queued after their message was sent (`sentAt`). */
-const queueAsSent = (b: StepBuilder, sentAt: ReadonlyMap<RunId, number>): void => {
+/** Puts the `moved` runs before the first waiting run whose message was sent after theirs. */
+const queueAsSent = (b: StepBuilder, moved: ReadonlySet<RunId>): void => {
   const { queue } = b.state;
-  const order = queue.filter((id) => !sentAt.has(id));
-  for (const [run, at] of sentAt) {
-    const next = order.findIndex((id) => (sentAt.get(id) ?? b.run(id).queuedAt) > at);
+  const sentSeq = (id: RunId) => b.run(id).personBody?.first?.seq ?? b.run(id).sinceSeq;
+  const order = queue.filter((id) => !moved.has(id));
+  for (const run of moved) {
+    const next = order.findIndex((id) => sentSeq(id) > sentSeq(run));
     order.splice(next === -1 ? order.length : next, 0, run);
   }
   // Requeuing puts a run at the head, so the runs up to the last one out of place go in reverse.
