@@ -11,11 +11,19 @@ because a Mate's container cannot build it.
   starts the keeper (`host/keeper.ts`, in `~/.zerops-mate/computer/keeper`), and that keeps a program running for each
   project. Every project brings its own copy of both as it updates, and the newest stays: `build.sh` stamps the app
   with its time, `KEEPER_VERSION` in `host/service.ts` numbers the keeper. A newer keeper waits for the next sign-in;
-  a newer app restarts at once, and with it whatever every Mate runs on that Mac.
+  a newer app restarts with it whatever every Mate runs on that Mac, so it waits until none runs anything there.
 - **Build the tools** (`connector/build-tools.sh` writes `tools.tgz`) when one of them or `AGENT_DEVICE_VERSION`
   changes. They lie beside the app and run under its permission, so a new build asks nobody. One of them, `own`, does the
   opposite: it starts what the Mate runs (`computer run`) without that permission, so only `computer device` sees
   the screen and other apps.
+- **A connected computer is its person's.** The Mate's record of it names the owner who connected it. The pass that ends
+  the personal sign-ins of an owner who left (`ZeropsOffboarding.ts`) forgets their computers too, on both sides; a
+  computer that is away is let go when it comes back.
+- **The person sees and presses one thing.** The tab shows a window only while it is on the screen and the Mate works
+  with its app, and a press goes into that window or nowhere (`host/window.ts`, `host/apps.ts`).
+- **On Windows** the Run key holds one value per project, `io.zerops.mate.computer.<project>`. It opens the
+  `Zerops Mate Connector.lnk` in the project's folder, so the Startup list shows that name; a connection from before
+  gets it when its program updates.
 - **What the missing certificate costs.** An app downloaded in a browser is refused by Gatekeeper; the line the
   person pastes in a terminal is not. Login Items calls the item one of an unidentified developer. Any program of
   the same person can start the app, and so use its permission, because what the app starts lies outside it.

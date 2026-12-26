@@ -8,6 +8,7 @@ import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 
 import { make as makeVoiceKeys, type StoredVoiceKey } from "../voice/VoiceKeys.ts";
+import type { ComputerRecord } from "./computer/record.ts";
 import { make } from "./ZeropsOffboarding.ts";
 import { make as makeProjectSigners } from "./ZeropsProjectSigners.ts";
 import type { SignOutTarget } from "./ZeropsSignOut.ts";
@@ -274,5 +275,103 @@ it.effect(
       yield* Ref.set(unread, false);
       yield* service.checkNow;
       expect(Option.isNone(yield* Ref.get(kept))).toBe(true);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsOffboarding.ts | (previous ?? owner) : person); → owner : person);
+it.effect(
+  "RH-COMPUTER: A connected computer leaves with its person: when the Mate is handed over or loses its owner, and when HQ says they left; a word that names the same owner again keeps it, and so does a Mate that never heard of one",
+  () =>
+    Effect.gen(function* () {
+      const about = {
+        name: "Studio",
+        system: "mac",
+        version: "27.0",
+        confined: true,
+        apps: "on",
+        missing: [],
+      } as const;
+      const owner = yield* Ref.make<typeof EVA | null | undefined>(undefined);
+      const heard = yield* Ref.make<Record<string, "left" | "no_access">>({});
+      const kept = yield* Ref.make<ReadonlyArray<ComputerRecord>>([]);
+      const stuck = yield* Ref.make<"name" | "leave" | undefined>(undefined);
+      const unless = (step: "name" | "leave", done: Effect.Effect<void>) =>
+        Effect.flatMap(Ref.get(stuck), (at) =>
+          at === step ? Effect.die("the disk is full") : done,
+        );
+      const people = Effect.map(Ref.get(kept), (all) =>
+        all.map(({ id, person }) => [id, person] as const),
+      );
+      const connected = (id: string, person?: string | null) =>
+        Ref.update(kept, (all) => [
+          ...all,
+          { id, computer: about, ...(person === undefined ? {} : { person }) },
+        ]);
+      const service = yield* make({
+        signers: Effect.succeed({}),
+        owner: Ref.get(owner),
+        signIns: yield* memorySignInStore(),
+        logins: Effect.succeed([]),
+        signOut: () => Effect.succeed(true),
+        takeHeard: Ref.getAndSet(heard, {}),
+        computers: {
+          kept: Ref.get(kept),
+          keepAs: ({ id }, person) =>
+            unless(
+              "name",
+              Ref.update(kept, (all) =>
+                all.map((one) => (one.id === id ? { ...one, person } : one)),
+              ),
+            ),
+          leave: (id) =>
+            unless(
+              "leave",
+              Ref.update(kept, (all) => all.filter((one) => one.id !== id)),
+            ),
+        },
+      });
+      const after = (next: typeof EVA | null | undefined) =>
+        Effect.gen(function* () {
+          yield* Ref.set(owner, next);
+          yield* service.checkNow;
+          return yield* people;
+        });
+
+      yield* connected("before");
+      yield* connected("nobody", null);
+      expect(yield* after(undefined)).toEqual([
+        ["before", undefined],
+        ["nobody", null],
+      ]);
+      // The first owner this Mate ever has: one from before it knew is theirs, and stays while HQ
+      // names them again; one connected while it was nobody's is not.
+      expect(yield* after(EVA)).toEqual([["before", EVA]]);
+      expect(yield* after(EVA)).toEqual([["before", EVA]]);
+      // Handed over, also one whose record names nobody yet. One that could not leave at once leaves
+      // at the next pass, and is never the next owner's.
+      yield* connected("unnamed");
+      yield* connected("jans", JAN);
+      yield* Ref.set(stuck, "name");
+      expect(yield* after(JAN)).toEqual([
+        ["unnamed", undefined],
+        ["jans", JAN],
+      ]);
+      yield* connected("before", EVA);
+      yield* Ref.set(stuck, "leave");
+      expect(yield* after(JAN)).toEqual([
+        ["unnamed", EVA],
+        ["jans", JAN],
+        ["before", EVA],
+      ]);
+      yield* Ref.set(stuck, undefined);
+      expect(yield* after(JAN)).toEqual([["jans", JAN]]);
+      // Without an owner, for anyone the project opens for.
+      expect(yield* after(null)).toEqual([]);
+      yield* connected("meanwhile", null);
+      expect(yield* after(null)).toEqual([["meanwhile", null]]);
+      expect(yield* after(EVA)).toEqual([]);
+      yield* connected("evas", EVA);
+      yield* Ref.set(heard, { [EVA]: "left" } as Record<string, "left">);
+      expect(yield* after(EVA)).toEqual([]);
     }),
 );

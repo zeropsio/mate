@@ -60,7 +60,7 @@ it("MN-HOLDS: Before a computer is connected the page says what its system does 
 
 const busy = "Another Zerops Mate is using apps on this Mac right now.";
 
-// witness: apps/web/src/components/zerops/computer.logic.ts | if (refused !== undefined) return tell({ words: refused, typed: true }); → if (refused !== undefined) kept = "";
+// witness: apps/web/src/components/zerops/computer.logic.ts | if (drop === true) kept = ""; → if (refused !== undefined) kept = "";
 it("MN-WINDOWINPUT: What the computer kept back, or never reached it, waits in the window and goes in before what the person types or clicks next; breaks: words typed while another Mate uses the Mac are gone without a word, or land where a later click put them", async () => {
   let answer: ComputerActed = { took: true, refused: busy };
   const reached: ComputerPress[] = [];
@@ -88,6 +88,14 @@ it("MN-WINDOWINPUT: What the computer kept back, or never reached it, waits in t
     { kind: "click", x: 4, y: 5 },
   ]);
   expect(said.at(-1)).toBeUndefined();
+  // Another window stands there now: what was typed for the one before never goes into it.
+  answer = { took: true, refused: "The window has just changed.", drop: true };
+  input.type("for the first");
+  await input.flush(act);
+  expect(said.at(-1)).toEqual({ words: "The window has just changed.", typed: false });
+  answer = { took: true };
+  await input.click(act, 6, 7);
+  expect(reached.slice(2)).toEqual([{ kind: "click", x: 6, y: 7 }]);
 });
 
 // witness: apps/web/src/components/zerops/computer.logic.ts | const words = typed; → const words = "";

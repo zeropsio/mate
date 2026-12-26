@@ -9,7 +9,8 @@
  * - `{"type":"tick"}`: nothing changed since the last frame.
  *
  * The streamer (`connector/window-stream.swift`) follows the window as it changes. Without it, or when it stops,
- * one capture at a time is taken, silently: `screencapture -x -o -l <window>` raises nothing.
+ * or while it would show a window behind another one of the app, one capture at a time is taken,
+ * silently: `screencapture -x -o -l <window>` raises nothing.
  *
  * @module computer/host/window
  */
@@ -25,8 +26,10 @@ const CAPTURE_EVERY_MS = 400;
 const RESOLVE_EVERY_MS = 2_000;
 const STEP_TIMEOUT_MS = 12_000;
 
-interface HostWindow {
+export interface HostWindow {
   readonly number: number;
+  /** Its place in the list the streamer reads, which macOS does not sort by what is in front. */
+  readonly listed?: number;
   readonly layer: number;
   readonly onscreen: boolean;
   readonly alpha?: number;
@@ -58,15 +61,21 @@ const WINDOWS_JXA = [
   "  }",
   "  if (!app) return JSON.stringify({ running: false, windows: [] });",
   "  var pid = app.processIdentifier;",
+  "  var id = app.bundleIdentifier.isNil() ? '' : ObjC.unwrap(app.bundleIdentifier);",
+  "  var first = id === '' ? null : $.NSRunningApplication.runningApplicationsWithBundleIdentifier(id).objectAtIndex(0);",
+  "  var bundle = first && first.processIdentifier === pid ? id : undefined;",
   "  var info = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionAll, $.kCGNullWindowID))) || [];",
   "  var windows = [];",
-  "  for (var j = 0; j < info.length; j++) {",
-  "    var w = info[j];",
+  "  var front = (ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly, $.kCGNullWindowID))) || []).map(function (w) { return w.kCGWindowNumber; });",
+  "  var depth = function (w) { var at = front.indexOf(w.kCGWindowNumber); return at < 0 ? front.length : at; };",
+  "  var sorted = info.map(function (w, at) { return { w: w, at: at }; }).sort(function (a, b) { return depth(a.w) - depth(b.w) || a.at - b.at; });",
+  "  for (var j = 0; j < sorted.length; j++) {",
+  "    var w = sorted[j].w;",
   "    if (w.kCGWindowOwnerPID !== pid || !w.kCGWindowBounds) continue;",
-  "    windows.push({ number: w.kCGWindowNumber, layer: w.kCGWindowLayer, onscreen: !!w.kCGWindowIsOnscreen, alpha: w.kCGWindowAlpha === undefined ? 1 : w.kCGWindowAlpha,",
+  "    windows.push({ number: w.kCGWindowNumber, listed: sorted[j].at, layer: w.kCGWindowLayer, onscreen: !!w.kCGWindowIsOnscreen, alpha: w.kCGWindowAlpha === undefined ? 1 : w.kCGWindowAlpha,",
   "      bounds: { x: w.kCGWindowBounds.X, y: w.kCGWindowBounds.Y, width: w.kCGWindowBounds.Width, height: w.kCGWindowBounds.Height } });",
   "  }",
-  "  return JSON.stringify({ running: true, windows: windows });",
+  "  return JSON.stringify({ running: true, bundle: bundle, windows: windows });",
   "}",
 ].join("\n");
 
@@ -84,6 +93,10 @@ export const pickWindow = (windows: ReadonlyArray<HostWindow>): HostWindow | und
   );
   return usable.find((window) => window.onscreen) ?? usable[0];
 };
+
+/** The one the streamer shows by the same rule: with two windows open it may not be the one in front. */
+export const streamedWindow = (windows: ReadonlyArray<HostWindow>): HostWindow | undefined =>
+  pickWindow([...windows].sort((one, other) => (one.listed ?? 0) - (other.listed ?? 0)));
 
 /** A JPEG's pixel size from its own header; undefined for anything else. */
 export const jpegSize = (
@@ -115,19 +128,65 @@ const step = (file: string, args: ReadonlyArray<string>) =>
   });
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-const windowOf = async (app: string): Promise<HostWindow | "no-app" | "no-window"> => {
+/** The app as it runs now; `bundle` only where that id names this very copy of it. */
+export const appNow = async (
+  app: string,
+): Promise<{
+  readonly running: boolean;
+  readonly bundle?: string;
+  readonly windows: ReadonlyArray<HostWindow>;
+}> => {
   const said = await step("/usr/bin/osascript", ["-l", "JavaScript", "-e", WINDOWS_JXA, app]);
-  if (said === undefined) return "no-app";
-  const found = JSON.parse(said) as {
-    readonly running: boolean;
-    readonly windows: ReadonlyArray<HostWindow>;
-  };
-  return found.running ? (pickWindow(found.windows) ?? "no-window") : "no-app";
+  return said === undefined ? { running: false, windows: [] } : JSON.parse(said);
 };
 
-/** Through the streamer until the asker leaves or it stops; how long it lasted says whether it worked. */
-const throughStreamer = (streamer: string, app: string, to: NodeStream.Writable) =>
-  new Promise<void>((resolve) => {
+/**
+ * What there is to show: a closed window may linger off screen, and so does one minimised.
+ * `streamed`: the streamer shows this very one.
+ */
+const windowOf = async (
+  app: string,
+  offScreenToo: boolean,
+): Promise<(HostWindow & { readonly streamed: boolean }) | "no-app" | "no-window"> => {
+  const found = await appNow(app);
+  if (!found.running) return "no-app";
+  const window = pickWindow(
+    offScreenToo ? found.windows : found.windows.filter((one) => one.onscreen),
+  );
+  return window === undefined
+    ? "no-window"
+    : { ...window, streamed: streamedWindow(found.windows)?.number === window.number };
+};
+
+/** Whole messages out of what the streamer writes, so stopping it never leaves half of one. */
+const wholeMessages = () => {
+  let rest = Buffer.alloc(0);
+  return (chunk: Buffer): Buffer => {
+    rest = Buffer.concat([rest, chunk]);
+    let whole = 0;
+    while (true) {
+      const line = rest.indexOf(0x0a, whole);
+      if (line < 0) break;
+      const { size = 0 } = JSON.parse(rest.toString("utf8", whole, line)) as { size?: number };
+      if (rest.length < line + 1 + size) break;
+      whole = line + 1 + size;
+    }
+    const messages = rest.subarray(0, whole);
+    rest = rest.subarray(whole);
+    return messages;
+  };
+};
+
+/** Through the streamer until the asker leaves, the window does or another is in front ("hidden"), or it stops. */
+const throughStreamer = (
+  streamer: string,
+  app: string,
+  offScreenToo: boolean,
+  started: number,
+  to: NodeStream.Writable,
+  seen: (window: number) => void,
+) =>
+  new Promise<"hidden" | "stopped">((resolve) => {
     const child = NodeChildProcess.spawn(
       streamer,
       [app, String(STREAMER_FPS), String(LONGEST_SIDE)],
@@ -135,16 +194,52 @@ const throughStreamer = (streamer: string, app: string, to: NodeStream.Writable)
         stdio: ["ignore", "pipe", "ignore"],
       },
     );
-    child.on("error", () => resolve());
-    child.on("close", () => resolve());
-    child.stdout.pipe(to, { end: false });
-    to.on("close", () => child.kill());
+    const wholeOf = wholeMessages();
+    let hidden = false;
+    const leave = () => child.kill();
+    const goOn = () => child.stdout.resume();
+    let before: number | undefined;
+    const look = setInterval(() => {
+      if (offScreenToo) return;
+      void windowOf(app, false).then((window) => {
+        if (typeof window !== "string" && window.streamed) {
+          // The streamer turns to another window a moment after it comes to the front: by the next look.
+          if (window.number === before) seen(window.number);
+          before = window.number;
+          return;
+        }
+        hidden = true;
+        leave();
+      });
+    }, RESOLVE_EVERY_MS);
+    const end = () => {
+      clearInterval(look);
+      to.off("close", leave);
+      to.off("drain", goOn);
+      resolve(hidden ? "hidden" : "stopped");
+    };
+    child.on("error", end);
+    child.on("close", end);
+    child.stdout.on("data", (chunk: Buffer) => {
+      const messages = wholeOf(chunk);
+      if (before === undefined && messages.length > 0) seen((before = started));
+      if (!hidden && messages.length > 0 && !to.write(messages)) child.stdout.pause();
+    });
+    to.on("close", leave);
+    to.on("drain", goOn);
   });
 
+/**
+ * The app's window for as long as the asker stays: for the tab only while it is on screen, as only
+ * there a person can press into it; the Mate's own look takes one `offScreenToo`. `seen` hears which
+ * window the picture is of.
+ */
 export const streamWindow = async (
   app: string,
   streamer: string | undefined,
+  offScreenToo: boolean,
   to: NodeStream.Writable,
+  seen: (window: number) => void = () => {},
 ): Promise<void> => {
   let open = true;
   to.on("close", () => {
@@ -155,26 +250,36 @@ export const streamWindow = async (
     to.write(`${JSON.stringify(bytes === undefined ? head : { ...head, size: bytes.length })}\n`);
     if (bytes !== undefined) to.write(bytes);
   };
-  if (streamer !== undefined) await throughStreamer(streamer, app, to);
   const file = NodePath.join(
     NodeOS.tmpdir(),
     `zerops-mate-window-${process.pid}-${Date.now()}.jpg`,
   );
-  let window: HostWindow | "no-app" | "no-window" = "no-app";
+  let window: Awaited<ReturnType<typeof windowOf>> = "no-app";
   let resolvedAt = 0;
   let failures = 0;
   let said = "";
-  let last: Buffer | undefined;
+  let last: { readonly bytes: Buffer; readonly window: string } | undefined;
+  let live = streamer;
   while (open) {
     if (Date.now() - resolvedAt >= RESOLVE_EVERY_MS) {
-      window = await windowOf(app);
+      window = await windowOf(app, offScreenToo);
       resolvedAt = Date.now();
+      // The asker left meanwhile: nothing starts for them.
+      if (!open) return;
     }
     if (typeof window === "string") {
       last = undefined;
       say(said === window ? { type: "tick" } : { type: "state", status: window });
       said = window;
       await sleep(RESOLVE_EVERY_MS / 2);
+      continue;
+    }
+    if (live !== undefined && window.streamed) {
+      said = "";
+      last = undefined;
+      if ((await throughStreamer(live, app, offScreenToo, window.number, to, seen)) === "stopped")
+        live = undefined;
+      resolvedAt = 0;
       continue;
     }
     const taken = await step("/usr/sbin/screencapture", [
@@ -199,9 +304,12 @@ export const streamWindow = async (
     } else {
       failures = 0;
       said = "";
-      if (last?.equals(bytes) === true) say({ type: "tick" });
+      const taken = { bytes, window: JSON.stringify([window.number, window.bounds]) };
+      // Moved, the same picture is pressed at another place.
+      if (last?.window === taken.window && last.bytes.equals(bytes)) say({ type: "tick" });
       else say({ type: "frame", mimeType: "image/jpeg", ...size, bounds: window.bounds }, bytes);
-      last = bytes;
+      seen(window.number);
+      last = taken;
     }
     await sleep(CAPTURE_EVERY_MS);
   }

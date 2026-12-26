@@ -142,4 +142,4 @@ export const COMPUTER_HELP = `computer - work on the person's own computers: a M
                              --while-in-use as the first word goes ahead with their say-so.
   computer screenshot [to]   A picture of the open app's window; silent, any time.
 
-  computer forget            End the connection, here and there.`;
+  computer forget            End the connection and remove the Zerops Mate Connector from there.`;

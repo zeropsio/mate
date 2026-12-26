@@ -77,13 +77,30 @@ export const writeComputerRecord = (paths: ComputerPaths, record: ComputerRecord
   NodeFS.renameSync(`${file}.new`, file);
 };
 
-/** Serves the link until it ends; resolves with how to exit. */
+/** Whom HQ last named this Mate's owner, from what the Mate keeps of it: `null` for nobody. */
+export const ownerKept = (stateDir: string): string | null | undefined => {
+  try {
+    const kept = JSON.parse(NodeFS.readFileSync(`${stateDir}/link-values.json`, "utf8")) as {
+      readonly owner?: { readonly userId?: string | null };
+    };
+    return kept.owner?.userId;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Serves the link until it ends; resolves with how to exit. A claimed computer is `owner`'s, as HQ
+ * named them when it came; one that comes back is still its person's. Once somebody else is named, it leaves.
+ */
 export const attach = async (
   hello: Hello,
   paths: ComputerPaths,
+  owner: () => string | null | undefined,
   input: NodeStream.Readable,
   output: NodeStream.Writable,
 ): Promise<number> => {
+  const claimedFor = hello.claim ? owner() : undefined;
   const link = await socketOf(input, output);
   const session = NodeHttp2.connect("http://computer", {
     createConnection: () => link,
@@ -110,9 +127,37 @@ export const attach = async (
   NodeFS.chmodSync(socket, 0o600);
   const mine = NodeFS.statSync(socket).ino;
   // After the socket is there: whoever waits for this computer wakes at the record and finds the link.
-  writeComputerRecord(paths, { id: hello.id, computer });
+  const before = readComputerRecord(paths.record(hello.id));
+  const leave = () => {
+    session.destroy();
+    NodeFS.rmSync(socket, { force: true });
+    return ATTACH_FORGOTTEN;
+  };
+  // Forgotten while its link came up: it stays forgotten.
+  if (!hello.claim && before === undefined) return leave();
+  const person = hello.claim
+    ? claimedFor
+    : before === "unreadable" || before === undefined
+      ? undefined
+      : before.person;
+  writeComputerRecord(paths, {
+    id: hello.id,
+    computer,
+    ...(person === undefined ? {} : { person }),
+  });
+  // Read after the record is there: a hand-over from now on finds it, one before shows here.
+  const owns = owner();
+  if (person !== undefined && owns !== undefined && owns !== person) {
+    NodeFS.rmSync(paths.record(hello.id), { force: true });
+    return leave();
+  }
 
   const ping = setInterval(() => {
+    // It was forgotten while it did not answer; it leaves now that it does.
+    if (readComputerRecord(paths.record(hello.id)) === undefined) {
+      askJson(session, "POST", "/forget").catch(() => {});
+      return;
+    }
     const silent = setTimeout(() => session.destroy(), PING_ANSWER_MS);
     if (session.destroyed) return;
     session.ping((error) => {

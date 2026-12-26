@@ -7,6 +7,10 @@ import { listWords } from "./listWords.ts";
 /** Since macOS 27.3 the person adds an app here by hand, and chooses the apps it may use. */
 export const ADDED_BY_HAND = "System & App Protection Override";
 
+/** What a Mac's lists call the connector: its app, or `node` where macOS could not start the app. */
+export const listedName = (listedAs: string | undefined): string =>
+  listedAs ?? "node (the Zerops Mate Connector)";
+
 /** What the person does in System Settings, for the lists in `missing` that miss the app `name`. */
 export function allowWords(name: string, missing: ReadonlyArray<string>): string {
   const named = (lists: ReadonlyArray<string>) => listWords(lists.map((list) => `"${list}"`));

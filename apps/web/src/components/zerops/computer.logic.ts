@@ -38,6 +38,8 @@ export interface ComputerActed {
   readonly took: boolean;
   /** The computer's own sentence. */
   readonly refused?: string;
+  /** What was typed is not to be sent again: its window is gone, or it may have gone in. */
+  readonly drop?: true;
 }
 
 /** What the Mate takes in one piece of text (`ZeropsComputerAct`). */
@@ -53,7 +55,7 @@ export interface WindowRefusal {
 /**
  * What the person types and clicks in an app's window, sent in the order they made it. Words that
  * did not go in stay here, with what is typed after them behind them, and go again with the next
- * press; a click goes only once the words before it are in, so they never land elsewhere. `tell`
+ * press, unless the computer says to `drop` them; a click goes only once the words before it are in, so they never land elsewhere. `tell`
  * hears each refusal, and nothing once a press went in.
  */
 export function makeWindowInput(tell: (refusal: WindowRefusal | undefined) => void) {
@@ -66,8 +68,9 @@ export function makeWindowInput(tell: (refusal: WindowRefusal | undefined) => vo
     kept += words;
     while (kept !== "") {
       const text = kept.slice(0, TEXT_MAX);
-      const { took, refused } = await act({ kind: "text", text });
-      if (refused !== undefined) return tell({ words: refused, typed: true });
+      const { took, refused, drop } = await act({ kind: "text", text });
+      if (drop === true) kept = "";
+      if (refused !== undefined) return tell({ words: refused, typed: kept !== "" });
       // A press the Mate did not take says so itself; what the row says of the words stands.
       if (!took) return;
       kept = kept.slice(text.length);
