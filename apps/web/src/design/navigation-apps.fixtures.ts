@@ -1,5 +1,4 @@
 import { navigationEnvironmentsOf } from "@t3tools/client-runtime/zerops/__fixtures__/navigationDeploys";
-import { changeWorkKey } from "@t3tools/shared/hqWork";
 import type { HqWait } from "@t3tools/shared/hqStream";
 
 import type { FlowEvidence } from "./mount";
@@ -94,9 +93,7 @@ export function appWaits({
       ...Object.entries(asks ?? {}).map(([key, { kind, since, mate }]) => {
         // One press reconnects every change its repository holds.
         const held =
-          kind === "reconnect"
-            ? changes?.find(({ number }) => changeWorkKey(number) === key)
-            : undefined;
+          kind === "reconnect" ? changes?.find(({ number }) => `c:${number}` === key) : undefined;
         return {
           kind: "work",
           key,
