@@ -1222,6 +1222,50 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(fileNow(S20, project, [drop, look], { holds: () => false }).file).toBe(null);
   });
 
+  // witness: packages/shared/src/design/ops.ts |     if (op.op === "delete" && (dissolving(op) || one.live) && present.get(op.id) !== false) { →     if (op.op === "delete" && dissolving(op) && present.get(op.id) !== false) {
+  it("DSG-OPS-UNNAMEDSTAYS: A deletion takes exactly what it names: a thing moved into what it takes by a step its deleter did not see stands where the taken thing stood, on every base alike, and so the same steps give the same page from any base; breaks: Fern drags her group into Ben's box, Ben deletes the box unaware, and a save made from a page that already lacks the box loses her group for good", () => {
+    const start = project(
+      page('<div class="box"><p>In</p></div>', '<div class="g"><p>G</p></div>'),
+    );
+    const [box, inside, group] = ["c:p0:0", "c:p0:1", "c:p0:2"];
+    const drag = step("hull.t2", 5, {
+      op: "move",
+      id: group,
+      parent: box,
+      after: inside,
+      from: { parent: "body", after: box },
+    });
+    const away = step("mira.t1", 6, {
+      op: "delete",
+      id: box,
+      was: '<div class="box"><p>In</p></div>',
+      ids: [box, inside],
+      parent: "body",
+      after: null,
+    });
+    const plain = pageNow(FILE, start, [drag, away]);
+    expect(plain.text).toContain('<div class="g"><p>G</p></div>');
+    expect(plain.text).not.toContain("In");
+    expect(plain.lost).toEqual([]);
+    for (const base of [start, pageNow(FILE, start, [away]), pageNow(FILE, start, [drag])])
+      expect(pageNow(FILE, base, [drag, away]).text).toBe(plain.text);
+    // The same on the random sets: the fold from what the saves hold equals the plain fold.
+    let wrong: string | null = null;
+    const base = project(page('<div class="k">A</div>', '<div class="k">B</div>'));
+    threeMates(1500, ({ play, steps, known, saved }) => {
+      if (wrong !== null) return;
+      const held = new Set(known);
+      for (const file of new Set(steps.map((one) => one.file))) {
+        const now = fileNow(file, saved.get(file) ?? null, steps, {
+          holds: (one) => held.has(one),
+        });
+        const all = fileNow(file, file === FILE ? base : null, steps);
+        if (now.file?.text !== all.file?.text) wrong = `play ${String(play)} ${file}`;
+      }
+    });
+    expect(wrong).toBe(null);
+  });
+
   // witness: packages/shared/src/design/ops.ts |     return lives.has(stepKey(step)) || (first !== undefined && !later(first, step)); →     return log.some((one) => one.step === step && one.at > cut);
   it("DSG-OPS-PRUNEDSUFFIX: Whatever steps three Mates took, whatever the saves hold and whenever the log is pruned by age, the fold from the project with the saved steps the log keeps loses nothing that stands in the plain fold of every step: no page, no thing, no words or value set within the day; one thing too many, or an older place an undo goes back to, is allowed; breaks: Ben's drop of a page, saved after the agent's later make of it, stays in a log the make left, and the next fold takes the page away", () => {
     // Each element's own tag and words, by id: its text without what its children hold.
@@ -2735,7 +2779,7 @@ describe("structure decided by the order", () => {
       { op: "move", id: b, from: { parent: g, after: a }, parent: "body", after: null },
       { op: "delete", id: g, was: '<div class="g"></div>', ids: [g], parent: "body", after: null },
     );
-  // witness: packages/shared/src/design/ops.ts | if (one.live) dissolved.set(op.id, { parent: at.parent, after: at.after }); → if (false) dissolved.set(op.id, { parent: at.parent, after: at.after });
+  // witness: packages/shared/src/design/ops.ts |         if (one.live && dissolving(op)) →         if (false)
   it("DSG-OPS-DISSOLVE-LATER: Ana puts a box into a group that Ben, unseen by her, ungrouped a moment before: her box stands where the group stood, nothing lost; breaks: Ana's box is lost and she is told Ben deleted the group", () => {
     const now = pageNow(FILE, grouped, [
       ungroup(6),

@@ -578,7 +578,7 @@ it("DSG-OPS-BREAKSAREWORDS: A typed line break is words, written anew with them:
   ).toEqual([]);
 });
 
-// witness: packages/shared/src/design/ops.ts |         if (!moving.has(id) && kid.tag !== "br") unseenKids.add(id); →         if (!moving.has(id)) unseenKids.add(id);
+// witness: packages/shared/src/design/ops.ts |           if (!moving.has(id) && !named.has(id) && kid.tag !== "br") unseenKids.add(id); →           if (!moving.has(id) && !named.has(id)) unseenKids.add(id);
 it("DSG-OPS-BREAKGOESWITH: A line break goes with its words when their element is deleted: Ana types the heading with a break, types it plain, deletes it, and no save keeps a break standing alone; breaks: on the save that holds the break, a `<br>` stands where the heading was", () => {
   expect(
     course(LINE, [

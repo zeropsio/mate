@@ -2030,15 +2030,20 @@ function foldPage(
   // starts from are placed by the fold.
   const dissolving = (op: Op) => op.op === "delete" && op.ids.every((id) => id === op.id);
   const unseenKids = new Set<Id>();
+  // Any deletion takes exactly what it names (SAVES-OPS §3, the lead 12-26): what else stands in
+  // what it takes, unseen by its deleter, goes where the taken thing stood.
   for (const { op } of shapes) {
-    if (!dissolving(op)) continue;
-    const holder = elOf(doc, op.id);
-    if (holder !== undefined)
-      for (const kid of elementsIn(holder)) {
-        const id = idOfKid(doc, kid);
-        // A line break is words: it goes with the words (another's typing took it there).
-        if (!moving.has(id) && kid.tag !== "br") unseenKids.add(id);
-      }
+    if (op.op !== "delete") continue;
+    const named = new Set(op.ids);
+    for (const holderId of op.ids) {
+      const holder = elOf(doc, holderId);
+      if (holder !== undefined)
+        for (const kid of elementsIn(holder)) {
+          const id = idOfKid(doc, kid);
+          // A line break is words: it goes with the words (another's typing took it there).
+          if (!moving.has(id) && !named.has(id) && kid.tag !== "br") unseenKids.add(id);
+        }
+    }
   }
   for (const id of unseenKids) moving.add(id);
   // Where elements stand that no op here places: inside pieces ops put, else the base's.
@@ -2287,7 +2292,8 @@ function foldPage(
   };
   for (const one of shapes) {
     const { op } = one;
-    if (op.op === "delete" && dissolving(op) && present.get(op.id) !== false) {
+    if (op.op === "delete" && (dissolving(op) || one.live) && present.get(op.id) !== false) {
+      const named = new Set(op.ids);
       // What stands in it when it goes goes where it stands, also when the deletion is taken back:
       // it was never seen in it. Standing, its own step's moves have placed what they moved (a
       // move lost into a holder gone left the thing in it: that goes out with the rest); taken
@@ -2305,7 +2311,8 @@ function foldPage(
             // A dissolve taken back moves out only what stood in it when it was made (in the
             // order): what an older step taken back brings back into it goes back into it.
             (one.live || asOf(id, before(one))?.parent === op.id) &&
-            placeOf.get(id)?.parent === op.id
+            !named.has(id) &&
+            named.has(placeOf.get(id)?.parent ?? "")
           ) {
             const out = {
               parent: at.parent,
@@ -2318,7 +2325,9 @@ function foldPage(
             // It stood there from that moment on, as anything an op puts.
             history.set(id, [...(history.get(id) ?? []), out]);
           }
-        if (one.live) dissolved.set(op.id, { parent: at.parent, after: at.after });
+        // What goes into it later stands there only where it dissolves (named itself alone).
+        if (one.live && dissolving(op))
+          dissolved.set(op.id, { parent: at.parent, after: at.after });
       }
     }
     // A thing taken back by its maker (an undo of its insert) takes away exactly what its step
