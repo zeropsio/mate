@@ -20,6 +20,10 @@ export function workRevisionInProgress(standing: HqChange["standing"] | undefine
 /** Asking for the merge: the card draws it with its people, a Needs you row its Not now; no list of presses does. */
 const MERGE_ASK_PRESSES: ReadonlySet<HqChangePress> = new Set(["ask", "take-back", "decline-ask"]);
 
+/** HQ's presses on asking for its merge, for the card's own people (`mergeAskOf`). */
+export const mergeAskPressesOf = (look: ChangeReviewLook): ReadonlyArray<HqChangePress> =>
+  (look.row?.presses ?? []).filter((press) => MERGE_ASK_PRESSES.has(press));
+
 /** The pinned writes that Review and Work offer, in HQ's order and in the reader's words. */
 export function changeReviewWriteOffers(
   change: HqChange,

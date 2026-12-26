@@ -34,6 +34,7 @@ import { FIRST_PRESS, releaserLine, type MergedGateState } from "./mergedGate.ts
 import {
   draftAcceptor,
   holdPresses,
+  holdsCardPresses,
   type ProcessAct,
   type ProcessMate,
   type ProcessNamedDraft,
@@ -145,7 +146,7 @@ export interface ChangeCardModel {
     | { readonly held: string }
     | undefined;
   /** Whom the reader may ask to merge it, and who is asked: its presses beside the held Merge. */
-  readonly mergeAsk?: ProcessMergeAsk | undefined;
+  readonly mergeAsking?: ProcessMergeAsk | undefined;
   /** Its Mate can be asked to change it: the reader's next message says what. */
   readonly reply: boolean;
   /** HQ offers the reader Stop on its open build: a row of its ···. */
@@ -407,7 +408,7 @@ export function changeCard(
     ...(press === undefined ? {} : { press }),
     ...(now.is === "merge-ask"
       ? {
-          mergeAsk: { ...now.ask, choices: mergeAskOrder(now.ask.choices, facts.lastMerger) },
+          mergeAsking: { ...now.ask, choices: mergeAskOrder(now.ask.choices, facts.lastMerger) },
         }
       : {}),
     reply: asksToChange(now, work, reader, row.press),
@@ -701,17 +702,14 @@ export function pathStopOf(stop: WorkStop): PathStop {
  * Whether its sheet stands HQ's Send back under its steps for the reader: only where the work offers
  * it, no crew's run works in it (its owner tells the crew), and the sheet does not draw its card's
  * ask to change it, which sends it back with their words. The sheet draws the card's presses only
- * on the reader's own step: while a check runs, or while somebody else is to merge, Send back is
- * its one way back. Neither stands while its Mate repairs its clash (`repairsClash`).
+ * on a step that holds them (`holdsCardPresses`): while a check runs, or while somebody the reader
+ * may not ask is to merge, Send back is its one way back. Neither stands while its Mate repairs its clash (`repairsClash`).
  */
 export function sheetSendsBack(process: WorkProcess, reader: ProcessReader): boolean {
   if (process.maySendBack !== true || process.crew?.run !== undefined) return false;
   const { now, reply } = changeCard(process, reader);
   if (repairsClash(now)) return false;
-  return !(
-    reply &&
-    processSteps(process, reader, { sheet: true }).steps.some(({ kind }) => kind === "person")
-  );
+  return !(reply && processSteps(process, reader, { sheet: true }).steps.some(holdsCardPresses));
 }
 
 const stopOf = (work: WorkProcess): PathStop =>

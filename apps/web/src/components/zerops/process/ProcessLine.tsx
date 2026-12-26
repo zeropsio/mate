@@ -153,7 +153,8 @@ export interface ProcessLineProps {
   readonly onPress?: ((press: ProcessPress) => void) | undefined;
   /**
    * The reader's presses, the card's own (`ChangeCardExpanded`): they stand on the reader's step
-   * in place of the step's, so the sheet offers what the card does; `null`, none.
+   * in place of the step's, or under the merge they may ask for (`asks`), so the sheet offers what
+   * the card does; `null`, none.
    */
   readonly yours: ReactNode | null;
   /** A write of the surface's is on its way: its acts wait, drawn disabled. */
@@ -605,6 +606,9 @@ function LineStep({
           )}
           {acts === undefined ? null : (
             <span className={cn(LINE_UNDER, "flex flex-wrap items-center gap-2")}>{acts}</span>
+          )}
+          {item.asks !== true || yours === null ? null : (
+            <div className={cn(LINE_UNDER, "flex flex-wrap items-center gap-2")}>{yours}</div>
           )}
           {under === undefined || acts !== undefined ? null : (
             <span className={LINE_UNDER}>{under}</span>

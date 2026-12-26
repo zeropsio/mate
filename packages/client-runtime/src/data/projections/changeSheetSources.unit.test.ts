@@ -2,6 +2,7 @@ import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
 
+import { holdsCardPresses } from "../../zerops/work/processSteps.ts";
 import { mountRoster } from "../../zerops/testing/accountRoster.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { readsOfState } from "../store.ts";
@@ -84,4 +85,34 @@ it("PJ-SHEETNOTHING: A checked change main already holds whole ends its sheet's 
   };
   expect(offers("B-nothing-left")).toEqual({ steps: ["what-changed", "drop"], foot: [] });
   expect(offers("B-main-moved").steps).toContain("update-preview");
+});
+
+// witness: packages/client-runtime/src/data/projections/work/changeSheet.ts |         ...mergeAskPressesOf(look), →
+it("PJ-SHEETASK: A change's sheet offers whom HQ lets the reader ask for its merge, and names who is asked, under the Merge step as its card does; breaks: a Board row says Ask for a merge… and opens a sheet that offers nobody", () => {
+  const asks = (id: string) => {
+    const { detail, sources } = changeSheetKit(CHANGE_SHEET_KIT.find((state) => state.id === id)!);
+    const { process, steps } = changeSheetOf(detail, sources, {
+      selectedVersion: undefined,
+      viewerId: "u-dana",
+      now: Date.parse("2026-12-25T00:00:00Z"),
+      clock: () => "12:00",
+      watching: undefined,
+      asksMate: true,
+      asksChange: true,
+      canViewBase: false,
+      writeRefused: false,
+      moved: false,
+      merging: false,
+      builtMs: undefined,
+    });
+    const ask =
+      process?.process === "work" && process.at === "checked" ? process.mergeAsking : null;
+    return {
+      choices: ask?.choices.map(({ id }) => id),
+      asked: ask?.asked.map(({ id }) => id),
+      holds: steps.filter(holdsCardPresses).length,
+    };
+  };
+  expect(asks("B-mergeable-other")).toEqual({ choices: ["u-ada", "u-sam"], asked: [], holds: 1 });
+  expect(asks("B-asked-merger")).toEqual({ choices: [], asked: ["u-ada"], holds: 1 });
 });

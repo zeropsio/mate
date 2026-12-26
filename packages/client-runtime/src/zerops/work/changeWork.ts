@@ -236,7 +236,7 @@ export function changeWorkProcess(
   },
   local: ChangeWorkLocal = {},
 ): ChangeWorkMoment {
-  const mergeAsk = mergeAskOf(change, presses, reader);
+  const mergeAsking = mergeAskOf(change, presses, reader);
   const asked = workHold(step, change.work?.ask, {
     mateName: reader.mateName,
     who: people.holder,
@@ -343,7 +343,7 @@ export function changeWorkProcess(
     ...(copyStanding(change).clashes === true ? { clashes: clashTurn(change) } : {}),
     mayStop: presses.includes("stop"),
     mayMerge: presses.includes("merge"),
-    ...(mergeAsk === undefined ? {} : { mergeAsk }),
+    ...(mergeAsking === undefined ? {} : { mergeAsking }),
     changing,
     mateWait,
     ...(includes === undefined ? {} : { includes: includes.numbers.map(named) }),

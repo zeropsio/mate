@@ -287,7 +287,7 @@ function stepNow(work: Open, reader: ProcessReader, trouble: ChangeTrouble | und
         ? undefined
         : { is: "waits-for", draft: { number: work.setupWith } };
     if (work.mayMerge === true || setupDrop(work)) return { is: "yours", trouble, note };
-    if (work.mergeAsk !== undefined) return { is: "merge-ask", ask: work.mergeAsk, trouble };
+    if (work.mergeAsking !== undefined) return { is: "merge-ask", ask: work.mergeAsking, trouble };
     return work.by === "merger" || work.by === "review"
       ? waitsFor(work.merger, work, trouble)
       : { is: "said", ...saidBy(work), trouble };
@@ -299,8 +299,8 @@ function stepNow(work: Open, reader: ProcessReader, trouble: ChangeTrouble | und
       : { is: "said", words: PROCESS_STEP.nothingToMerge, trouble };
   const merger = work.at === "checked" ? work.merger : ({ kind: "mate" } as const);
   if (whoIsReader(merger, reader)) return { is: "yours", trouble };
-  return work.at === "checked" && work.mergeAsk !== undefined
-    ? { is: "merge-ask", ask: work.mergeAsk, trouble }
+  return work.at === "checked" && work.mergeAsking !== undefined
+    ? { is: "merge-ask", ask: work.mergeAsking, trouble }
     : waitsFor(merger, work, trouble);
 }
 

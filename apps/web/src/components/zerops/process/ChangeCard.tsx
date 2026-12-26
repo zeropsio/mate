@@ -261,9 +261,11 @@ const mergeAskPresses = (
 
 /** The folded row's ask, while nobody is asked: beside no press of the reader's, it is the row's one. */
 const rowAskOf = (model: ChangeCardModel): DrawnPress | undefined =>
-  model.mergeAsk === undefined || model.mergeAsk.asked.length > 0 || rowPressOf(model) !== undefined
+  model.mergeAsking === undefined ||
+  model.mergeAsking.asked.length > 0 ||
+  rowPressOf(model) !== undefined
     ? undefined
-    : mergeAskPresses(model.mergeAsk, false).find(({ act }) => act === "ask-merge");
+    : mergeAskPresses(model.mergeAsking, false).find(({ act }) => act === "ask-merge");
 
 /** The list of whom to ask for its merge: opened by its press, or with its sheet (`opened`). */
 interface MergeAskList {
@@ -343,7 +345,7 @@ const seatPresses = (
 ): ReadonlyArray<DrawnPress> => [
   ...drawnPresses(model),
   ...(model.reply ? [askPress(mate, model.stop, number)] : []),
-  ...mergeAskPresses(model.mergeAsk, listed),
+  ...mergeAskPresses(model.mergeAsking, listed),
 ];
 
 /** The word of the press that runs in its seat (Accepting…, Merging…). */
@@ -487,7 +489,7 @@ export function ChangeCard({ process, reader, facts, ...props }: ChangeCardProps
   }
   const arrival = useMemo(() => ({ arriving, onArrived: () => setArriving(false) }), [arriving]);
   // Held here, over both forms: the folded row's press unfolds the card with the list open.
-  const list = useMergeAskList(model.mergeAsk, props.onPress);
+  const list = useMergeAskList(model.mergeAsking, props.onPress);
   if (props.minimised && props.crew !== undefined && props.crew.ended !== null)
     return (
       <EndedCrewTask
@@ -1425,7 +1427,7 @@ function OpenCard({
             )}
             {leads ? null : (
               <MergeAskPeople
-                ask={model.mergeAsk}
+                ask={model.mergeAsking}
                 list={list}
                 pressing={pressing}
                 standingOf={standingOf}
@@ -2134,7 +2136,7 @@ export function ChangeCardExpanded({
   const links = drawnLinks(model);
   // The press hovered or focused: the arrow and the band say where it takes the card.
   const [hovered, setHovered] = useState<CardPress | undefined>(undefined);
-  const list = useMergeAskList(model.mergeAsk, onPress, asksMerge);
+  const list = useMergeAskList(model.mergeAsking, onPress, asksMerge);
   const listed = list.order !== null;
   const mate = (process.part?.builder ?? process.mate).name;
   const offered = seatPresses(model, mate, number, listed);
@@ -2153,7 +2155,7 @@ export function ChangeCardExpanded({
           />
         )}
         <MergeAskPeople
-          ask={model.mergeAsk}
+          ask={model.mergeAsking}
           list={list}
           pressing={pressing}
           standingOf={standingOf}

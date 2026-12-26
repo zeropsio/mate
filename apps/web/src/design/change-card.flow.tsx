@@ -112,12 +112,12 @@ const jana = { id: "jana", name: "Jana" } as const;
 /** Whom Dana, who may not merge, may ask for the merge: Jana merged here last. */
 const mayAsk = (...names: ReadonlyArray<"Jana Dvorak" | "Kim Park" | "Ada Lind">) =>
   names.map((name) => ({ id: name, name, picture: null, last: false, declined: false }));
-const waitsToAsk = (mergeAsk: ProcessMergeAsk): WorkProcess => ({
+const waitsToAsk = (mergeAsking: ProcessMergeAsk): WorkProcess => ({
   ...(checked as Extract<WorkProcess, { readonly at: "checked" }>),
   step: hqStep("checked", "accepted by Dana Novak", { cell: "C4b" }),
   merger: { kind: "role", words: "a merger" },
   mayMerge: undefined,
-  mergeAsk,
+  mergeAsking,
 });
 /**
  * The card's links to a copy of the change: a tile per part, its changed parts, then those that

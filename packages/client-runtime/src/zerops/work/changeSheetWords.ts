@@ -345,7 +345,7 @@ export function changeSheetVerdict(
       ? "draft"
       : (look.row?.workKind ?? (look.draft ? "draft" : "change"));
   const readerWords = changeStandingWords(change, look.row, reader);
-  const { authorSubject, accept, acceptor, acceptedVersion, newerWork } = readerWords;
+  const { accept, acceptor, acceptedVersion, newerWork } = readerWords;
   // The body says the rest in the sheet's own sentences.
   const title = standingTitle(step, readerWords.draftLabel);
   const titleOf = (number: number) => relatedChange?.(number)?.title;
