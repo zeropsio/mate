@@ -1247,6 +1247,8 @@ export const ZeropsComputerWindowBounds = Schema.Struct({
   y: Schema.Number,
   width: Schema.Number,
   height: Schema.Number,
+  /** The window's own number there: another one may stand in the very same place. */
+  window: Schema.optionalKey(Schema.Number),
 });
 export type ZeropsComputerWindowBounds = typeof ZeropsComputerWindowBounds.Type;
 

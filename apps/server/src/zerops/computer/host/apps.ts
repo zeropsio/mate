@@ -165,8 +165,9 @@ export const isFront = (said: string, app: string): boolean => {
 };
 
 /**
- * Why a press aimed at a picture is not made now; nothing when that window still stands there. `shown`
- * is the one the picture was last of: another of the same app may stand in its very place.
+ * Why a press aimed at a picture is not made now; nothing when that window still stands there. Another
+ * of the same app may stand in its very place, so it is also the one the press names, which a page or
+ * a Mate from before leaves out, and `shown`, the one last confirmed in the picture.
  */
 export const pressRefused = (
   press: Pick<Press, "app" | "bounds">,
@@ -182,7 +183,8 @@ export const pressRefused = (
   const placed = [x - seen.x, y - seen.y, width - seen.width, height - seen.height].every(
     (by) => Math.abs(by) <= 1,
   );
-  const same = placed && (shown === undefined || window.number === shown);
+  const same =
+    placed && [seen.window, shown].every((one) => one === undefined || one === window.number);
   return same ? undefined : "The window has just changed, so nothing was pressed. Try again.";
 };
 

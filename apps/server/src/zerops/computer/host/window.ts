@@ -4,7 +4,8 @@
  * stays, each a JSON line, then `size` bytes when it announces them.
  *
  * - `{"type":"frame","size","mimeType","width","height","bounds"}` then the image: `width` and
- *   `height` are its pixels, `bounds` the window's rect on screen in points (what a click presses);
+ *   `height` are its pixels, `bounds` the window's rect on screen in points (what a click presses)
+ *   and, as `window`, its number;
  * - `{"type":"state","status":"no-app"|"no-window"|"no-capture"}`;
  * - `{"type":"tick"}`: nothing changed since the last frame.
  *
@@ -167,27 +168,51 @@ const windowOf = async (
     : { ...window, streamed: streamedWindow(found.windows)?.number === window.number };
 };
 
-/** Whole messages out of what the streamer writes, so stopping it never leaves half of one. */
-const wholeMessages = (heard: (head: { readonly bounds?: HostWindow["bounds"] }) => void) => {
+interface StreamerHead {
+  readonly type?: string;
+  readonly size?: number;
+  readonly bounds?: HostWindow["bounds"];
+}
+
+/**
+ * Whole messages out of what the streamer writes, so stopping it never leaves half of one. It does not
+ * say which window it shows, so its frames name the one last `seen` in it: when that was another, the
+ * last frame goes out again under the right number, since a still window sends no next one.
+ */
+export const makeNamedFrames = (heard: (head: StreamerHead) => void) => {
   let rest = Buffer.alloc(0);
-  return (chunk: Buffer): Buffer => {
-    rest = Buffer.concat([rest, chunk]);
-    let whole = 0;
-    while (true) {
-      const line = rest.indexOf(0x0a, whole);
-      if (line < 0) break;
-      const head = JSON.parse(rest.toString("utf8", whole, line)) as {
-        size?: number;
-        bounds?: HostWindow["bounds"];
-      };
-      const { size = 0 } = head;
-      if (rest.length < line + 1 + size) break;
-      heard(head);
-      whole = line + 1 + size;
-    }
-    const messages = rest.subarray(0, whole);
-    rest = rest.subarray(whole);
-    return messages;
+  let window: number | undefined;
+  let last: { readonly head: StreamerHead; readonly bytes: Buffer } | undefined;
+  const named = ({ head, bytes }: NonNullable<typeof last>): Buffer => {
+    const { bounds } = head;
+    const said = bounds === undefined ? head : { ...head, bounds: { ...bounds, window } };
+    return Buffer.concat([Buffer.from(`${JSON.stringify(said)}\n`), bytes]);
+  };
+  return {
+    push: (chunk: Buffer): Buffer => {
+      rest = Buffer.concat([rest, chunk]);
+      const messages: Buffer[] = [];
+      while (true) {
+        const line = rest.indexOf(0x0a);
+        if (line < 0) break;
+        const head = JSON.parse(rest.toString("utf8", 0, line)) as StreamerHead;
+        const end = line + 1 + (head.size ?? 0);
+        if (rest.length < end) break;
+        heard(head);
+        const message = { head, bytes: rest.subarray(line + 1, end) };
+        // Of a window that closed nothing is sent again.
+        if (head.type !== "tick") last = head.bounds === undefined ? undefined : message;
+        messages.push(named(message));
+        rest = rest.subarray(end);
+      }
+      return Buffer.concat(messages);
+    },
+    /** The picture is of this window: the last frame again when it went out under another number. */
+    seen: (number: number): Buffer | undefined => {
+      if (window === number) return undefined;
+      window = number;
+      return last === undefined ? undefined : named(last);
+    },
   };
 };
 
@@ -226,17 +251,22 @@ const throughStreamer = (
         }
         const same = window.number === before;
         before = window.number;
-        if (same) seen(window.number);
+        if (same) isOf(window.number);
         lookIn(same ? RESOLVE_EVERY_MS : STREAMER_TURNS_MS);
       });
     lookIn(RESOLVE_EVERY_MS);
     let place: string | undefined;
-    const wholeOf = wholeMessages(({ bounds }) => {
+    const frames = makeNamedFrames(({ bounds }) => {
       if (bounds === undefined || JSON.stringify(bounds) === place) return;
       // Another place may be another window: a dialog, or the one behind a closed one.
       if (place !== undefined) lookIn(0);
       place = JSON.stringify(bounds);
     });
+    const isOf = (window: number) => {
+      const again = frames.seen(window);
+      seen(window);
+      if (again !== undefined && !ended && !hidden) to.write(again);
+    };
     const end = () => {
       ended = true;
       clearTimeout(next);
@@ -247,8 +277,8 @@ const throughStreamer = (
     child.on("error", end);
     child.on("close", end);
     child.stdout.on("data", (chunk: Buffer) => {
-      const messages = wholeOf(chunk);
-      if (before === undefined && messages.length > 0) seen((before = started));
+      if (before === undefined) isOf((before = started));
+      const messages = frames.push(chunk);
       if (!hidden && messages.length > 0 && !to.write(messages)) child.stdout.pause();
     });
     to.on("close", leave);
@@ -336,7 +366,10 @@ export const streamWindow = async (
       const taken = { bytes, window: JSON.stringify([window.number, window.bounds]) };
       // Moved, the same picture is pressed at another place.
       if (last?.window === taken.window && last.bytes.equals(bytes)) say({ type: "tick" });
-      else say({ type: "frame", mimeType: "image/jpeg", ...size, bounds: window.bounds }, bytes);
+      else {
+        const bounds = { ...window.bounds, window: window.number };
+        say({ type: "frame", mimeType: "image/jpeg", ...size, bounds }, bytes);
+      }
       seen(window.number);
       last = taken;
     }

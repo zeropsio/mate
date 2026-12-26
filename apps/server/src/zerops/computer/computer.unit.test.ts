@@ -16,7 +16,7 @@ import { labelOf, makeRuns } from "./host/runs.ts";
 import { makeScreen } from "./host/screen.ts";
 import { isFront, listOf, personWorking, pressRefused, withheldIn, workOver } from "./host/apps.ts";
 import { keepAnswer, readSettings, writeSettings } from "./host/settings.ts";
-import { pickWindow, streamedWindow } from "./host/window.ts";
+import { makeNamedFrames, pickWindow, streamedWindow } from "./host/window.ts";
 import {
   ATTACH_ELSEWHERE,
   ATTACH_FORGOTTEN,
@@ -524,6 +524,30 @@ it("YC-PRESSEDON: Words typed for one window name that window however late they 
   expect(pressOf({ kind: "text", text: "a" }, seen)).toEqual({ app: "Notes", bounds, text: "a" });
 });
 
+// witness: apps/server/src/zerops/computer/host/window.ts | return last === undefined ? undefined : named(last); → return undefined;
+it("YC-NAMED: Each picture names the window it is of, a still one too once another took its place; breaks: words typed on one document go into another that stands in the same spot, or a still window never takes a word", () => {
+  const frame = (picture: string) =>
+    Buffer.from(
+      `${JSON.stringify({ type: "frame", size: picture.length, bounds: { x: 1 } })}\n${picture}`,
+    );
+  const read = (sent: Buffer | undefined) => {
+    const [head = "", picture] = (sent ?? "{}").toString().split("\n");
+    return [(JSON.parse(head) as { bounds?: object }).bounds, picture];
+  };
+  const frames = makeNamedFrames(() => {});
+  frames.seen(7);
+  const first = frame("letter");
+  expect(frames.push(first.subarray(0, 45)).length).toBe(0);
+  expect(read(frames.push(first.subarray(45)))).toEqual([{ x: 1, window: 7 }, "letter"]);
+  expect(frames.seen(7)).toBeUndefined();
+  // Another in its place, not looked at yet: named as the old one, so a press on it is refused.
+  expect(read(frames.push(frame("budget")))).toEqual([{ x: 1, window: 7 }, "budget"]);
+  expect(read(frames.seen(8))).toEqual([{ x: 1, window: 8 }, "budget"]);
+  // Closed: its picture never comes back as the next one's.
+  frames.push(Buffer.from('{"type":"state","status":"no-window"}\n'));
+  expect(frames.seen(9)).toBeUndefined();
+});
+
 // witness: apps/server/src/zerops/computer/host/apps.ts | if (app !== press.app || window === undefined) { → if (window === undefined) {
 it("YC-PRESS: A press goes into the window its picture showed or nowhere; breaks: a click on the picture of a closed window presses whatever stands there now", () => {
   const bounds = { x: 10, y: 20, width: 400, height: 300 };
@@ -537,6 +561,12 @@ it("YC-PRESS: A press goes into the window its picture showed or nowhere; breaks
   expect(pressRefused(press, "Mail", moved, 7)?.includes("changed")).toBe(true);
   // Another window of the app in the very same place.
   expect(pressRefused(press, "Mail", { ...window, number: 8 }, 7)?.includes("changed")).toBe(true);
+  // The picture is of the other one by the time words typed on the first arrive.
+  const typed = { app: "Mail", bounds: { ...bounds, window: 7 } };
+  expect(pressRefused(typed, "Mail", { ...window, number: 8 }, 8)?.includes("changed")).toBe(true);
+  expect(pressRefused(typed, "Mail", window, 7)).toBeUndefined();
+  // The first is back, but the other was pictured between: its picture may have gone out under 7.
+  expect(pressRefused(typed, "Mail", window, 8)?.includes("changed")).toBe(true);
   // The streamer's list is not sorted by what is in front, so it may show the window behind.
   const listed = { layer: 0, onscreen: true, bounds };
   const both = [

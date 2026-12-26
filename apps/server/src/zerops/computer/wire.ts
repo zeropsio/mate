@@ -147,6 +147,8 @@ export interface Press {
     readonly y: number;
     readonly width: number;
     readonly height: number;
+    /** Its number; left out by a page or a Mate from before pictures named it. */
+    readonly window?: number;
   };
   readonly at?: { readonly x: number; readonly y: number };
   readonly text?: string;

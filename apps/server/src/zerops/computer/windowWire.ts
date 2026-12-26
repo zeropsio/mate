@@ -12,6 +12,7 @@ const Bounds = Schema.Struct({
   y: Schema.Number,
   width: Schema.Number,
   height: Schema.Number,
+  window: Schema.optionalKey(Schema.Number),
 });
 
 const Header = Schema.Union([

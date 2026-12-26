@@ -13,7 +13,9 @@ because a Mate's container cannot build it.
   with its time, `KEEPER_VERSION` in `host/service.ts` numbers the keeper. A newer keeper waits for the next sign-in;
   a newer app restarts with it whatever every Mate runs on that Mac, so it waits until none runs anything there.
 - **Build the tools** (`connector/build-tools.sh` writes `tools.tgz`) when one of them or `AGENT_DEVICE_VERSION`
-  changes. They lie beside the app and run under its permission, so a new build asks nobody. One of them, `own`, does the
+  changes. They lie beside the app and run under its permission, so a new build should ask nobody. The next one makes the picture
+  program (`connector/window-stream.swift`) say its window's number with each picture; its first step is a try on a test
+  Mac of whether what a person allowed outlives such an update, because nobody has seen that. One of them, `own`, does the
   opposite: it starts what the Mate runs (`computer run`) without that permission, so only `computer device` sees
   the screen and other apps.
 - **A connected computer is its person's.** The Mate's record of it names the owner who connected it. The pass that ends
@@ -28,7 +30,8 @@ because a Mate's container cannot build it.
   edit that keeps a file's size and its second is not noticed.
 - **What a finished run said stays** in the program's `runs` for its next start, the newest 30.
 - **The person sees and presses one thing.** The tab shows a window only while it is open, on this desktop or another, and the Mate works
-  with its app, and a press goes into that window or nowhere (`host/window.ts`, `host/apps.ts`).
+  with its app, and a press goes into that window or nowhere (`host/window.ts`, `host/apps.ts`). Of two windows of one app in the very
+  same spot, a picture may name the other one for a moment after they change.
 - **On Windows** the Run key holds one value per project, `io.zerops.mate.computer.<project>`. It opens the
   `Zerops Mate Connector.lnk` in the project's folder, so the Startup list shows that name; a connection from before
   gets it when its program updates.
