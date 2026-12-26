@@ -32,6 +32,7 @@ import {
   type TaskRecord,
   hostFrozen,
   questionKey,
+  wokenFor,
 } from "./state.ts";
 import {
   INDEX_LOCK,
@@ -827,7 +828,7 @@ const questionUndelivered = (b: Builder, effectId: EffectId, pending: PendingEff
     b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { report } });
     // The lead had it already and sent it to the Mate: the person is the one left to ask.
     const key = questionKey(task);
-    if (b.state.lead.woken[key] !== undefined)
+    if (wokenFor(b.state, key))
       b.emit({
         _tag: "LeadUpdated",
         set: { escalated: { ...b.state.lead.escalated, [key]: true } },

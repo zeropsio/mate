@@ -104,6 +104,13 @@ by the crew itself, and an Accept pressed on the one before never takes it in. L
 merges into a piece is not its builder's work and keeps the version, so other landings send no
 accepted piece round again. A builder with no check has versions all the same.
 
+The crew wakes its lead, one turn at a time, for what is its to do. A finished piece, a question, a
+stopped piece, word a crewmate sends it and all planned work landed each wake a free lead at once,
+because each comes once, from somebody's work. A wake that can repeat with nothing done between
+waits two minutes from the last one: a turn that was cut or gave no verdict, and a run that stands
+with nothing planned or nothing moving. Thirty wakes in a row with no piece done and no word of a
+person's end them.
+
 The crew owns the record of what its lead landed. Its end receipt names one Draft per integration
 host once each branch head contains the piece's landings on that host. A run in no Draft lands on
 a dev service's checked-out main, which nothing may push; before it reports, the crew pushes that

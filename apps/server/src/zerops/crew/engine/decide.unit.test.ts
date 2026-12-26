@@ -1070,7 +1070,7 @@ it("CD-NEXTQUESTION: A crewmate's next question on its piece, another than its l
   expect([persons, w.turns("lead").length]).toEqual([6, 5]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/state.ts | state.lead.woken[questionKey(task)] !== undefined && → state.lead.woken[questionKey(task)] === undefined &&
+// witness: apps/server/src/zerops/crew/engine/state.ts | wokenFor(state, questionKey(task)) && → !wokenFor(state, questionKey(task)) &&
 it("CD134: A crewmate that asks the same again after the lead answered it waits on the person: its question is on Needs you at once, the lead is not woken for it again, and the crewmate gets no turn until the person answers; breaks: a builder told to wait asks the lead again every two minutes", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), reader("reviewer")));
@@ -1167,7 +1167,8 @@ it("CD152: The person's answer to a crewmate's question during a run reaches the
   w.end("lead");
   goOn(w, "lead");
   const words = leadTurnWords(w).map((text) => text.includes("Give your verdict now."));
-  expect(words).toEqual([false, true, false]);
+  // The run's start and the reviewer's question had a turn of the lead's each before the answer.
+  expect(words).toEqual([false, false, true, false]);
 });
 
 /** A builder of a run its card's conversation started, blocked on what its copy lacks. */
@@ -5452,6 +5453,90 @@ it("CD-ACCEPTEDATWORK: A builder still at work on a piece its lead accepts hears
   expect([heard, held, w.task(1).state]).toEqual([1, true, "landing"]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (fresh === undefined && last !== null && → if (last !== null &&
+it("CD-LEADATONCE: Two pieces finished at the same moment go to their free lead at once, one turn after the other and each once, and all planned work landed goes to it at once too; breaks: a small run stands for two minutes before each review and before its finish", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend"), writer("web")));
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.quiet();
+  w.run("lead");
+  newTask(w, "backend", "Button");
+  newTask(w, "web", "Menu");
+  w.end("lead");
+  w.start("backend");
+  w.start("web");
+  const from = w.now;
+  finish(w, "backend");
+  finish(w, "web");
+  const woken = () => w.turns("lead").slice(1);
+  const accept = (piece: number, builder: string) => {
+    w.run("lead");
+    w.tool("lead", { tool: "review", input: { task: piece, verdict: "accept", note: "" } });
+    w.end("lead");
+    w.settle("crew.land", builder, LANDED);
+  };
+  expect(woken()).toEqual(["review"]);
+  accept(1, "backend");
+  expect(woken()).toEqual(["review", "review"]);
+  accept(2, "web");
+  expect([woken().length, w.state.lead.serving?.kind]).toEqual([3, "finish"]);
+  expect(w.now - from).toBeLessThan(LEAD_WAKE_SPACING_MS);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | [wake.key]: "again" } } }); → [wake.key]: undefined! } } });
+it("CD-LEADCUTWAITS: A review whose turn of the lead's was cut goes to it again two minutes after the last wake, once, a restart between them included, while another finished piece goes at once; breaks: a lead whose turns fail is woken again the moment each fails, or never hears of the piece again", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend"), writer("web")));
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.quiet();
+  w.run("lead");
+  newTask(w, "backend", "Button");
+  newTask(w, "web", "Menu");
+  w.end("lead");
+  w.start("backend");
+  w.start("web");
+  finish(w, "backend");
+  w.run("lead");
+  w.end("lead", CUT);
+  const reviews = () => w.turns("lead").length - 1;
+  const cut = reviews();
+  restarted(w);
+  const afterRestart = reviews();
+  finish(w, "web");
+  const other = reviews();
+  w.run("lead");
+  w.tool("lead", { tool: "review", input: { task: 2, verdict: "accept", note: "" } });
+  w.end("lead");
+  const held = reviews();
+  w.advance(LEAD_WAKE_SPACING_MS);
+  for (const wake of w.armed("lead-wake")) w.fire("lead-wake", wake.key);
+  const again = reviews();
+  restarted(w);
+  expect([cut, afterRestart, other, held, again, reviews()]).toEqual([1, 1, 2, 2, 3, 3]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (run.leadWakes >= LEAD_WAKES_MAX) return; → if (false) return;
+it("CD-LEADTHIRTY: A lead woken at once for each new thing is woken thirty times in a row at most while no piece is done; breaks: a crewmate that keeps telling its lead something runs both without end", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.quiet();
+  w.run("lead");
+  newTask(w, "backend", "Button");
+  w.end("lead");
+  w.start("backend");
+  for (let told = 0; told < 40; told += 1) {
+    w.tool("backend", {
+      tool: "report",
+      input: { status: "progress", summary: `Step ${told}.`, tellLead: true },
+    });
+    if (w.turns("lead").length <= told + 1) break;
+    w.run("lead");
+    w.end("lead");
+  }
+  expect([w.turns("lead").length, w.state.run?.leadWakes]).toEqual([30, 30]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (wake.kind === "review") return askVerdictAgain(b, wake); → if (wake.kind === "review") return;
 it("CD-NOVERDICT: A lead whose turn on a finished piece ended with no verdict is asked for it once more, and the person only after the second such turn; breaks: a piece the lead held back on purpose asks the person to do the lead's review", () => {
   const w = new CrewWorld();
@@ -7731,7 +7816,7 @@ const isQuestion = (payload: Extract<CrewEffectPayload, { kind: "crew.deliver" }
 const attentionOf = (w: CrewWorld) =>
   crewSnapshotOf(w.state, { ...VIEW, nowMs: w.now }).attention.map((row) => row.kind);
 
-// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | if (b.state.lead.woken[key] !== undefined) → if (false)
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | if (wokenFor(b.state, key)) → if (false)
 it("CD-QUESTIONLOST: A builder's question its Mate's conversation never took goes to the lead, and one the lead sends to the Mate again in vain is the person's; breaks: the piece waits for a Mate that never heard it", () => {
   const w = new CrewWorld();
   asksMateFor(w, "mate");

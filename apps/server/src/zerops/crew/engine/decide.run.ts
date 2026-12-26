@@ -86,6 +86,7 @@ import {
   membersInOrder,
   openTaskOf,
   questionKey,
+  wokenFor,
   runLands,
   runOn,
   earlyReviewKey,
@@ -143,10 +144,11 @@ import { copiesForRun, copyFailed, setUpCopyAgain } from "./decide.copies.ts";
 
 /**
  * The lead's wakes with no piece done and no word of a person's between them: more is a lead going
- * round in circles, never a long run. And the least time between two of the engine's own.
+ * round in circles, never a long run.
  */
 const LEAD_WAKES_MAX = 30;
 
+/** The least time from the lead's last wake to one that brings it nothing new (`bringsNew`). */
 export const LEAD_WAKE_SPACING_MS = 2 * 60_000;
 
 /**
@@ -176,7 +178,7 @@ const allLanded = (
   };
 };
 
-/** The timer that spaces the engine's own wakes of the lead (`LEAD_WAKE_SPACING_MS`). */
+/** The timer of a lead's wake that waits for its spacing (`LEAD_WAKE_SPACING_MS`). */
 const LEAD_WAKE = "lead-wake";
 
 /** The wake of the next piece at work for long (`followLongPieces`). */
@@ -265,11 +267,7 @@ export const leftStanding = (
   if (run === undefined || moment === undefined) return undefined;
   // Nobody plans a run without a lead: its pieces come from the person.
   if (lead === undefined && moment.kind === "plan") return undefined;
-  if (
-    lead !== undefined &&
-    state.lead.woken[moment.key] === undefined &&
-    run.leadWakes < LEAD_WAKES_MAX
-  ) {
+  if (lead !== undefined && !wokenFor(state, moment.key) && run.leadWakes < LEAD_WAKES_MAX) {
     return undefined;
   }
   return { kind: moment.kind, lead, at: lead?.lastEnd?.at ?? run.startedAt };
@@ -290,7 +288,7 @@ export const leftUnfinished = (
   const done = allLanded(state);
   if (lead === undefined || run === undefined || done === undefined) return undefined;
   if (!isFree(state, lead.handle)) return undefined;
-  if (state.lead.woken[done.key] === undefined && run.leadWakes < LEAD_WAKES_MAX) {
+  if (!wokenFor(state, done.key) && run.leadWakes < LEAD_WAKES_MAX) {
     return undefined;
   }
   return { lead, at: lead.lastEnd?.at ?? run.startedAt, run };
@@ -324,9 +322,7 @@ const withLead = (state: CrewState, key: string): boolean => {
   if (lead === undefined || run == null) return false;
   if (state.lead.serving?.key === key) return true;
   return (
-    state.lead.woken[key] === undefined &&
-    run.leadWakes < LEAD_WAKES_MAX &&
-    loginHold(state, lead.login) === null
+    !wokenFor(state, key) && run.leadWakes < LEAD_WAKES_MAX && loginHold(state, lead.login) === null
   );
 };
 
@@ -338,39 +334,44 @@ export const stopWithLead = (state: CrewState, task: TaskRecord): boolean =>
 export const reviewWithLead = (state: CrewState, task: TaskRecord): boolean =>
   task.state === "review" && ofRunOn(state, task) && withLead(state, reviewKey(task));
 
-const nextWake = (
-  state: CrewState,
-  waitsOnPerson: boolean,
-  now: number,
-): { wake: LeadWake; card: SentCard } | undefined => {
+interface DueWake {
+  readonly wake: LeadWake;
+  readonly card: SentCard;
+}
+
+/** What the lead is to be woken for, in the order it takes it. */
+function* dueWakes(state: CrewState, waitsOnPerson: boolean, now: number): Generator<DueWake> {
   for (const task of tasksInOrder(state)) {
-    if (leadTakesStop(state, task) && state.lead.woken[stopKey(task)] === undefined) {
-      return {
+    if (leadTakesStop(state, task) && !wokenFor(state, stopKey(task))) {
+      yield {
         wake: { key: stopKey(task), kind: "stopped", taskId: task.id },
         card: stoppedCard(task),
       };
+      continue;
     }
     if (
       task.state === "review" &&
-      state.lead.woken[reviewKey(task)] === undefined &&
+      !wokenFor(state, reviewKey(task)) &&
       !reviewUnderWay(state, task) &&
       // A lead that wrote to the builder instead of a verdict hears of it again once that turn ends.
-      (state.lead.woken[noVerdictKey(task)] === undefined || !isWorking(state, task.owner))
+      (!wokenFor(state, noVerdictKey(task)) || !isWorking(state, task.owner))
     ) {
-      return {
+      yield {
         wake: { key: reviewKey(task), kind: "review", taskId: task.id },
         card: reviewCard(state, task),
       };
+      continue;
     }
     if (
       task.state === "review" &&
-      state.lead.woken[earlyReviewKey(task)] === undefined &&
+      !wokenFor(state, earlyReviewKey(task)) &&
       reviewerElsewhere(state, task) !== undefined
     ) {
-      return {
+      yield {
         wake: { key: earlyReviewKey(task), kind: "review", taskId: task.id },
         card: reviewCard(state, task),
       };
+      continue;
     }
     const question = task.report?.question;
     const key = questionKey(task);
@@ -380,20 +381,21 @@ const nextWake = (
       question != null &&
       // Asked of the Mate: neither the lead nor the person answers it.
       task.report?.needs !== "mate" &&
-      state.lead.woken[key] === undefined &&
+      !wokenFor(state, key) &&
       state.lead.escalated[key] === undefined
     ) {
-      return {
+      yield {
         wake: { key, kind: "question", taskId: task.id },
         card: questionCard(task, question),
       };
+      continue;
     }
   }
   for (const task of tasksInOrder(state)) {
     if (task.tells === undefined || task.tells.unheard.length === 0 || !ofRunOn(state, task)) {
       continue;
     }
-    return {
+    yield {
       wake: { key: `told:${task.id}:${task.tells.count}`, kind: "told", taskId: task.id },
       card: toldCard(task, task.tells.unheard),
     };
@@ -402,37 +404,47 @@ const nextWake = (
     const long = longPiece(state, task, now);
     if (long === undefined || long.spans === 0) continue;
     const key = longPieceKey(task, long.spans);
-    if (state.lead.woken[key] !== undefined) continue;
-    return {
+    if (wokenFor(state, key)) continue;
+    yield {
       wake: { key, kind: "long", taskId: task.id },
       card: longPieceCard(task, (long.spans * LONG_PIECE_MS) / 3_600_000),
     };
   }
   const done = allLanded(state);
   if (done !== undefined) {
-    if (state.lead.woken[done.key] !== undefined) return undefined;
-    return {
+    if (wokenFor(state, done.key)) return;
+    yield {
       wake: { key: done.key, kind: "finish", taskId: null },
       card: finishCard(done.landed, {
         used: fullestUsage(state)?.percent ?? null,
         stop: runningRun(state)?.options.stopAtUsagePercent ?? null,
       }),
     };
+    return;
   }
   const idle = waitsOnPerson ? undefined : standing(state);
-  if (idle === undefined || state.lead.woken[idle.key] !== undefined) return undefined;
-  return {
+  if (idle === undefined || wokenFor(state, idle.key)) return;
+  yield {
     wake: { key: idle.key, kind: idle.kind, taskId: null },
     card: idle.kind === "plan" ? nothingPlannedCard() : standsStillCard(state, idle.open),
   };
-};
+}
+
+/**
+ * A wake that somebody's work caused and the lead has not been woken for: each comes once, so
+ * waiting guards nothing. A key it was already woken for, and a run that stands (`standing`), can
+ * repeat with nothing done between.
+ */
+const bringsNew = (state: CrewState, { wake }: DueWake): boolean =>
+  wake.kind !== "plan" && wake.kind !== "still" && state.lead.woken[wake.key] === undefined;
 
 /**
  * Wakes a free lead for the next review, question or stopped piece, or once per moment its run's
  * planned work all landed (`allLanded`), or once per moment it stands with nothing planned or
  * with pieces nothing moves while nothing waits on the person (`standing`), in a running run, at
- * most 30 times in a row (`countLeadWakesAfresh`); the engine's own wakes stand two minutes apart (a person's Start or Resume wakes
- * it at once).
+ * most 30 times in a row (`countLeadWakesAfresh`). What is new to the lead goes at once and
+ * first (`bringsNew`); any other wake waits until `LEAD_WAKE_SPACING_MS` after the last one. A
+ * person's Start or Resume wakes it at once.
  */
 export const wakeLead = (b: Builder, waitsOnPerson: boolean): void => {
   const lead = leadOf(b.state);
@@ -441,10 +453,12 @@ export const wakeLead = (b: Builder, waitsOnPerson: boolean): void => {
   if (run.leadWakes >= LEAD_WAKES_MAX) return;
   // Its login holds it: no wake goes into that limit, nor replaces a turn it holds.
   if (loginHold(b.state, lead.login) !== null) return;
-  const next = nextWake(b.state, waitsOnPerson, b.now);
+  const due = [...dueWakes(b.state, waitsOnPerson, b.now)];
+  const fresh = due.find((wake) => bringsNew(b.state, wake));
+  const next = fresh ?? due[0];
   if (next === undefined) return;
   const last = b.state.lead.lastWakeAt;
-  if (last !== null && b.now < last + LEAD_WAKE_SPACING_MS) {
+  if (fresh === undefined && last !== null && b.now < last + LEAD_WAKE_SPACING_MS) {
     b.arm(LEAD_WAKE, run.id, last + LEAD_WAKE_SPACING_MS, crewAs(run.startedBy));
     return;
   }
@@ -493,7 +507,7 @@ const leadWakesToRenew = (state: CrewState): ReadonlyArray<string> => {
     standing(state)?.key,
   ].flatMap((key) =>
     key !== undefined &&
-    state.lead.woken[key] !== undefined &&
+    wokenFor(state, key) &&
     state.lead.escalated[key] === undefined &&
     key !== serving
       ? [key]
@@ -505,7 +519,7 @@ export const renewLeadWakes = (b: Builder): void => {
   const renew = leadWakesToRenew(b.state);
   if (renew.length === 0) return;
   const woken = { ...b.state.lead.woken };
-  for (const key of renew) delete woken[key];
+  for (const key of renew) woken[key] = "again";
   b.emit({ _tag: "LeadUpdated", set: { woken } });
 };
 
@@ -513,9 +527,11 @@ export const renewLeadWakes = (b: Builder): void => {
 const askVerdictAgain = (b: Builder, wake: LeadWake): void => {
   const task = wake.taskId === null ? undefined : b.state.tasks[wake.taskId];
   if (task?.state !== "review" || reviewKey(task) !== wake.key) return;
-  if (b.state.lead.woken[noVerdictKey(task)] !== undefined) return;
-  const { [wake.key]: _ended, ...woken } = b.state.lead.woken;
-  b.emit({ _tag: "LeadUpdated", set: { woken: { ...woken, [noVerdictKey(task)]: true } } });
+  if (wokenFor(b.state, noVerdictKey(task))) return;
+  b.emit({
+    _tag: "LeadUpdated",
+    set: { woken: { ...b.state.lead.woken, [wake.key]: "again", [noVerdictKey(task)]: true } },
+  });
 };
 
 /** The lead's turn ended: a question it was woken for gets the lead's reply as its answer. */
@@ -529,8 +545,7 @@ export const settleLead = (
   if (wake === null) return;
   b.emit({ _tag: "LeadUpdated", set: { serving: null } });
   if (!completed) {
-    const { [wake.key]: _cut, ...woken } = b.state.lead.woken;
-    b.emit({ _tag: "LeadUpdated", set: { woken } });
+    b.emit({ _tag: "LeadUpdated", set: { woken: { ...b.state.lead.woken, [wake.key]: "again" } } });
     return;
   }
   if (wake.kind === "review") return askVerdictAgain(b, wake);

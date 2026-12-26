@@ -643,8 +643,11 @@ export type LeadWake =
 export interface LeadRecord {
   /** The engine's last wake of the lead; a person's Start or Resume clears it. */
   readonly lastWakeAt: number | null;
-  /** Reviews, questions, stops and moments of all work landed the lead was woken for. */
-  readonly woken: Readonly<Record<string, true>>;
+  /**
+   * Reviews, questions, stops and moments of its run the lead was woken for (`wokenFor`); `"again"`
+   * once that turn was cut or gave no verdict, so it is to be woken for it once more.
+   */
+  readonly woken: Readonly<Record<string, true | "again">>;
   /** The wake the lead's running (or next) turn serves. */
   readonly serving: LeadWake | null;
   /** Questions the lead passed on to the person. */
@@ -1596,6 +1599,9 @@ export const isAtWork = (state: Pick<CrewState, "run" | "starting">): boolean =>
 export const crewOfConversation = (conversationId: string): string | undefined =>
   conversationId.startsWith("crew-") ? conversationId.split("-")[1] : undefined;
 
+/** The lead was woken for `key` and is not to be woken for it again. */
+export const wokenFor = (state: CrewState, key: string): boolean => state.lead.woken[key] === true;
+
 /** A question's key, once per asking. */
 export const questionKey = (task: Pick<TaskRecord, "id" | "askedAt">): string =>
   `question:${task.id}:${task.askedAt ?? 0}`;
@@ -1618,11 +1624,12 @@ const askedWords = (question: string): string =>
  */
 export const leadHadItsSay = (state: CrewState, task: TaskRecord, question: string): boolean =>
   task.report?.status === "blocked" &&
-  state.lead.woken[questionKey(task)] !== undefined &&
+  wokenFor(state, questionKey(task)) &&
   state.lead.escalated[questionKey(task)] === undefined &&
   (askedWords(task.report.question ?? "") === askedWords(question) ||
-    Object.keys(state.lead.woken).filter((key) => key.startsWith(`question:${task.id}:`)).length >=
-      LEAD_QUESTIONS_MAX);
+    Object.keys(state.lead.woken).filter(
+      (key) => key.startsWith(`question:${task.id}:`) && wokenFor(state, key),
+    ).length >= LEAD_QUESTIONS_MAX);
 
 /** The pieces that wait for the Mate: their question went to it (`askMate`). */
 export const mateAsksOf = (
