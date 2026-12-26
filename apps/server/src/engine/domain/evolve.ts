@@ -708,6 +708,9 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
                 ? { dismissible: true, questions: askedQuestions(event.ask.questions) }
                 : { asked: event.ask.questions }
               : {}),
+            ...(event.ask.kind === "approval" && event.ask.options !== undefined
+              ? { options: event.ask.options }
+              : {}),
             ...(event.ask.kind === "vault"
               ? {
                   vault: {

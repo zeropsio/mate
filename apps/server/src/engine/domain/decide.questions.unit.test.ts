@@ -403,3 +403,40 @@ it("ED-CALLEDANSWER: An answer said on a call reaches the agent with what speech
   expect(byWord.events.find((e) => e._tag === "ItemOpened")).toMatchObject({ body: { text } });
   expect(byWord.state.runs[r(2)]?.text).toContain("on a voice call");
 });
+
+// witness: apps/server/src/engine/domain/decide.questions.ts | if (chosen === undefined) → if (chosen === null)
+it("ED-GRANTOFFERED: An approval takes only a grant its agent offered and its record says that grant's scope, whatever the client said; a decline always passes, and an ask that offered no list takes its answer as before; breaks: an old tab grants for this session what holds for the workspace, and the record says so", () => {
+  const options = [
+    { decision: "accept", label: "Allow once" },
+    { decision: "acceptAlways", label: "Allow for workspace" },
+    { decision: "decline", label: "Deny" },
+  ] as const;
+  const answered = (decision: string, offered = true) => {
+    const { decision: verdict, events } = play([
+      ...running,
+      signal({
+        kind: "request-opened",
+        key: "q1",
+        ask: {
+          kind: "approval",
+          requestKind: "command",
+          detail: "git push",
+          ...(offered ? { options } : {}),
+        },
+      }),
+      {
+        _tag: "Answer",
+        requestId: requestId(r(1), 1),
+        answer: { kind: "approval", decision },
+        summary: "Approved for this session",
+      },
+    ]);
+    const kept = events.find((e) => e._tag === "RequestAnswered");
+    return verdict._tag === "Reject" ? verdict.rejection.reason : kept?.summary;
+  };
+  expect(answered("acceptForSession")).toBe("not-answerable");
+  expect(answered("accept")).toBe("Approved");
+  expect(answered("acceptAlways")).toBe("Approved: Allow for workspace");
+  expect(answered("decline")).toBe("Declined");
+  expect(answered("acceptForSession", false)).toBe("Approved for this session");
+});

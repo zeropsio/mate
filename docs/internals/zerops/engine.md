@@ -13,7 +13,11 @@ login live in the [primer](primer.md); runtime vocabulary lives in the [glossary
 - A **run** is one unit of work, with a trigger, a principal and an evidence-backed outcome.
   A continuation can join an earlier run. Unresponsiveness is a mark, not an outcome.
 - An **item** is a typed entry in the conversation record.
-- A **request** is an approval, question or other answer owed by a person.
+- A **request** is an approval, question or other answer owed by a person. An approval keeps the
+  answers its agent offers: `acceptForSession` ends with the session, a wider grant is
+  `acceptAlways`, and the engine takes no grant that was not offered. An approval without them is
+  drawn as one whose standing grant has no known end. _Held by:_ PA4, PU-ASKSCOPE, ED-GRANTOFFERED,
+  PJ-ASKSCOPE
 - An **effect** is recorded work outside the pure engine: a send, interruption, session change,
   admission or crew step.
 - A **wake** is scheduled work with an owner and an admission guard.

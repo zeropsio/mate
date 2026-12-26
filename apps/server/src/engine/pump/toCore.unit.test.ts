@@ -355,3 +355,32 @@ it("PU-OCCAUGHTUP: OpenCode's word at a turn's end that no finished job's result
   ]);
   expect(signals.map((signal) => signal.type)).toContain("agent.caught-up");
 });
+
+// witness: apps/server/src/engine/pump/toCore.ts | ...(ask.options === undefined || ask.options.length === 0 ? {} : { options: ask.options }), → ...{},
+it("PU-ASKSCOPE: An approval's record keeps the answers its agent offers with what each one reaches, and none where the agent named none; breaks: a person reads this session where the agent allows the whole workspace", () => {
+  const session = SessionId.make("s1");
+  const asked = (options?: ReadonlyArray<object>) =>
+    makeToCore().step(
+      {
+        session,
+        seq: 1,
+        type: "request.opened",
+        request: "q1",
+        ask: {
+          kind: "approval",
+          requestType: "command_execution_approval",
+          detail: "git push",
+          ...(options === undefined ? {} : { options }),
+        },
+      } as never,
+      0,
+    ).signals[0];
+  const wide = {
+    decision: "acceptAlways",
+    label: "Allow for workspace",
+    warning: "Applies to other sessions.",
+  };
+  expect(asked([wide])).toMatchObject({ ask: { kind: "approval", options: [wide] } });
+  expect(asked()).not.toHaveProperty("ask.options");
+  expect(asked([])).not.toHaveProperty("ask.options");
+});

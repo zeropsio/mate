@@ -40,6 +40,7 @@ import { ServerConfig } from "../../config.ts";
 import { makePersonaReader } from "../../personaInstructions.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
 import { isCompactTurn } from "../compactCommand.ts";
+import { SESSION_APPROVAL_OPTIONS } from "../sessionApprovalOptions.ts";
 import { buildRuntimeInstructions } from "../RuntimeInstructions.ts";
 import {
   ProviderAdapterProcessError,
@@ -969,6 +970,7 @@ export function makeGrokAdapter(grokSettings: GrokSettings, options?: GrokAdapte
                       turnId,
                       requestId: runtimeRequestId,
                       permissionRequest,
+                      approvalOptions: SESSION_APPROVAL_OPTIONS,
                       detail:
                         permissionRequest.detail ??
                         encodeJsonStringForDiagnostics(params)?.slice(0, 2000) ??

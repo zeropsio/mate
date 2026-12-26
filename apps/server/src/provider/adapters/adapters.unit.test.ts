@@ -54,10 +54,15 @@ import { openCodeExecutionFailure, openCodeSummariseFailure } from "../Layers/Op
 import { antigravityTurnPrompt } from "../acp/AntigravityAcpSupport.ts";
 import { makeCodexCompactedSize, makeCodexCompaction } from "../Layers/codexCompaction.ts";
 import { makeCodexMcpLogins, type CodexMcpLoginStart } from "../Layers/codexMcpLogins.ts";
-import { codexProcessEnd, routeCodexChildNotification } from "../Layers/CodexSessionRuntime.ts";
+import {
+  codexProcessEnd,
+  describeMcpElicitation,
+  routeCodexChildNotification,
+} from "../Layers/CodexSessionRuntime.ts";
 import { makeManagedServerProvider } from "../makeManagedServerProvider.ts";
 import {
   buildOpenCodePermissionRules,
+  OPENCODE_APPROVAL_OPTIONS,
   OpenCodeRuntimeError,
   openCodeToolEnd,
   toOpenCodePermissionReply,
@@ -203,17 +208,39 @@ it("PA-CLAUDELOCAL: A session keeps the workspace's local settings but their all
   expect(localSettingsWithoutAllow("[1]")).toEqual({});
 });
 
-// witness: apps/server/src/provider/opencodeRuntime.ts | return "once"; → return "always";
-it("PA4: A person's approval reaches OpenCode as once for accept, always for this thread and for always, and reject for decline and for cancel", () => {
+// witness: apps/server/src/provider/opencodeRuntime.ts | decision: "acceptAlways", → decision: "acceptForSession",
+it("PA4: OpenCode's answer that holds for the workspace is offered as one that always holds, with what it reaches, and only that one reaches OpenCode as always; an answer for the session reaches it as once; breaks: a person allows for this session what OpenCode then runs in every other conversation of the workspace", () => {
+  const wide = OPENCODE_APPROVAL_OPTIONS.filter(
+    ({ decision }) => toOpenCodePermissionReply(decision) === "always",
+  );
+  expect(wide).toMatchObject([
+    { decision: "acceptAlways", label: expect.stringContaining("workspace") },
+  ]);
+  expect(wide[0]?.warning).toContain("other OpenCode sessions");
   for (const [decision, reply] of [
     ["accept", "once"],
-    ["acceptForSession", "always"],
+    ["acceptForSession", "once"],
     ["acceptAlways", "always"],
     ["decline", "reject"],
     ["cancel", "reject"],
   ] as const) {
     expect(toOpenCodePermissionReply(decision), decision).toBe(reply);
   }
+});
+
+// witness: apps/server/src/provider/Layers/CodexSessionRuntime.ts | return mcpElicitationPersistenceDecision(said) === decision && said.length <= 80 → return said !== ""
+it("PA4B: A choice an app's form offers through Codex keeps the form's words only where they say the scope it grants, else it says that scope; breaks: a grant that always holds is offered in words that say this session", () => {
+  const labels = (title: string) =>
+    describeMcpElicitation({
+      mode: "form",
+      message: "Allow it?",
+      serverName: "browser",
+      threadId: "t1",
+      requestedSchema: { type: "object", properties: { persist: { type: "boolean", title } } },
+    } as never).options.find(({ decision }) => decision === "acceptAlways")?.label;
+  expect(labels("Always allow this site")).toBe("Always allow this site");
+  expect(labels("Remember for this session")).toBe("Always allow");
+  expect(labels("Remember")).toBe("Always allow");
 });
 
 // witness: apps/server/src/provider/opencodeRuntime.ts | if (compareSemverVersions(version, MINIMUM_OPENCODE_VERSION) < 0) { → if (compareSemverVersions(version, MINIMUM_OPENCODE_VERSION) <= 0) {

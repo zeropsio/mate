@@ -611,7 +611,12 @@ const closedState = (how: RequestCloseHow): Exclude<RequestState, "open"> => {
 
 const engineAsk = (ask: SpiRequestAsk): RequestAsk =>
   ask.kind === "approval"
-    ? { kind: "approval", requestKind: ask.requestType, detail: ask.detail ?? "" }
+    ? {
+        kind: "approval",
+        requestKind: ask.requestType,
+        detail: ask.detail ?? "",
+        ...(ask.options === undefined || ask.options.length === 0 ? {} : { options: ask.options }),
+      }
     : { kind: "question", questions: [...ask.questions], dismissible: ask.dismissible === true };
 
 const CALL_STATES: Record<ItemStatus, string> = {

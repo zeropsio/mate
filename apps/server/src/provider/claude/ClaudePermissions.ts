@@ -32,6 +32,7 @@ import {
 import { helperOfCall } from "./ClaudeTasks.ts";
 import type { ClaudeRuntimeEmit } from "./ClaudeRuntimeEmit.ts";
 import { ZCP_READ_ONLY_TOOLS } from "../../zcpReadOnlyTools.ts";
+import { SESSION_APPROVAL_OPTIONS } from "../sessionApprovalOptions.ts";
 
 /**
  * The settings a session reads as sources: the person's own and the project's.
@@ -360,6 +361,7 @@ export const makeClaudeSessionPermissions = (
       payload: {
         requestType,
         detail,
+        options: SESSION_APPROVAL_OPTIONS,
         ...(agentId ? { agentId } : {}),
         ...(parentToolUseId ? { parentToolUseId } : {}),
         args: {

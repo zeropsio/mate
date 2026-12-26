@@ -1260,6 +1260,7 @@ function requestActivities(
             // The engine keeps the driver's own word for it ("exec_command_approval").
             requestKind: requestKindFromRequestType(ask.requestKind) ?? ask.requestKind,
             detail: ask.detail,
+            ...(ask.options === undefined ? {} : { options: ask.options }),
           },
           card,
           request.at,

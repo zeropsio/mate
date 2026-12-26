@@ -63,13 +63,23 @@ const DEFAULT_APPROVAL_CHOICES: ReadonlyArray<MateChoice> = [
   { label: "Deny", value: "decline", primary: false },
 ];
 
+/**
+ * Yes, no, and a standing grant that says what it reaches, the yes first. One that says nothing is
+ * weighed in the conversation, and so is Cancel where a no is offered.
+ */
 function approvalChoices(approval: PendingApproval): ReadonlyArray<MateChoice> {
-  const offered = approval.options ?? [];
+  const options = approval.options ?? [];
+  const refuses = options.some(({ decision }) => decision === "decline") ? "decline" : "cancel";
+  const offered = options.filter(
+    ({ decision, warning }) =>
+      decision === "accept" || decision === refuses || warning !== undefined,
+  );
   if (offered.length === 0) return DEFAULT_APPROVAL_CHOICES;
-  return offered.map((option, index) => ({
+  const accepts = offered.filter(({ decision }) => decision === "accept");
+  return [...accepts, ...offered.filter(({ decision }) => decision !== "accept")].map((option) => ({
     label: option.label,
     value: option.decision satisfies ProviderApprovalDecision,
-    primary: index === 0 && option.decision !== "decline" && option.decision !== "cancel",
+    primary: option.decision === "accept",
     ...(option.warning === undefined ? {} : { warning: option.warning }),
   }));
 }

@@ -33,6 +33,7 @@ import {
   RuntimeMode,
   ThreadLease,
   UserInputAttachments,
+  ProviderApprovalOption,
 } from "./orchestration.ts";
 import { ThreadTokenUsageSnapshot, ToolPresentation } from "./providerRuntime.ts";
 import { callFields } from "./engineCall.ts";
@@ -1167,6 +1168,8 @@ export const RequestAsk = forwardCompatibleUnion({
       kind: Schema.Literal("approval"),
       requestKind: Schema.String,
       detail: Schema.String,
+      /** The answers its agent offers, each with what it reaches; absent, how far a standing one reaches is not known. */
+      options: Schema.optionalKey(Schema.Array(ProviderApprovalOption)),
     }),
     Schema.Struct({
       kind: Schema.Literal("question"),

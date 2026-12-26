@@ -15,6 +15,7 @@ import type {
   ItemId,
   PersonAttachment,
   Principal,
+  ProviderApprovalOption,
   ProviderInteractionMode,
   ProviderOptionSelection,
   RequestAsk,
@@ -372,6 +373,8 @@ export interface OpenRequest {
   readonly answers: number;
   /** What it asks; absent in a snapshot taken before it was kept. */
   readonly kind?: RequestAsk["kind"];
+  /** An approval's answers as its agent offered them: no other grant is taken. */
+  readonly options?: ReadonlyArray<ProviderApprovalOption>;
   /** A question its agent does not wait on (asked by message): it may close unanswered. */
   readonly dismissible?: boolean;
   /** Asked by a helper: it outlives its run while the session that asked lives. */

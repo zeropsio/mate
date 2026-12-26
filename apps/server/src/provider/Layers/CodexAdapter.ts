@@ -59,6 +59,7 @@ import {
 } from "../Errors.ts";
 import type { CodexAdapterShape } from "../Services/CodexAdapter.ts";
 import { isCompactTurn } from "../compactCommand.ts";
+import { SESSION_APPROVAL_OPTIONS } from "../sessionApprovalOptions.ts";
 import { codexCollabWords } from "./codexCollabWords.ts";
 import { codexFailureWords } from "./codexFailureWords.ts";
 import { makeCodexCompactedSize } from "./codexCompaction.ts";
@@ -1067,7 +1068,9 @@ function mapToRuntimeEvents(
                 appName: elicitationApproval.appName,
                 options: elicitationApproval.options,
               }
-            : {}),
+            : event.method.endsWith("/requestApproval")
+              ? { options: SESSION_APPROVAL_OPTIONS }
+              : {}),
           ...(event.payload !== undefined ? { args: event.payload } : {}),
         },
       },

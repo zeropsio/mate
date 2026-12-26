@@ -17,6 +17,7 @@ import {
 import type {
   ChatAttachment,
   ProviderApprovalDecision,
+  ProviderApprovalOption,
   RuntimeMode,
   UserInputQuestion,
 } from "@t3tools/contracts";
@@ -517,13 +518,24 @@ export function openCodePlanPaths(agent: Pick<AgentInfo, "permissions"> | undefi
   );
 }
 
+/** What OpenCode offers a person on an ask; its "always" holds for the whole workspace. */
+export const OPENCODE_APPROVAL_OPTIONS: ReadonlyArray<ProviderApprovalOption> = [
+  { decision: "accept", label: "Allow once" },
+  {
+    decision: "acceptAlways",
+    label: "Allow for workspace",
+    warning: "Applies to matching requests in other OpenCode sessions in this workspace.",
+  },
+  { decision: "decline", label: "Deny" },
+];
+
 export function toOpenCodePermissionReply(
   decision: ProviderApprovalDecision,
 ): "once" | "always" | "reject" {
   switch (decision) {
     case "accept":
-      return "once";
     case "acceptForSession":
+      return "once";
     case "acceptAlways":
       return "always";
     case "decline":

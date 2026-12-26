@@ -361,7 +361,9 @@ export const engineSetArchived =
 
 const DECISION_WORDS: Readonly<Record<string, string>> = {
   accept: "Approved",
-  acceptForSession: "Approved for this session",
+  // How far a standing grant reaches is the Mate's to say, where its agent told it.
+  acceptForSession: "Always allowed",
+  acceptAlways: "Always allowed",
   decline: "Declined",
   cancel: "Cancelled",
 };

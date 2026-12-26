@@ -114,6 +114,7 @@ import {
   toOpenCodeFiles,
   toOpenCodeFormAnswer,
   toOpenCodePermissionReply,
+  OPENCODE_APPROVAL_OPTIONS,
   type OpenCodeServerConnection,
 } from "../opencodeRuntime.ts";
 import { buildRuntimeInstructions } from "../RuntimeInstructions.ts";
@@ -416,7 +417,7 @@ function mapPermissionDecision(reply: "once" | "always" | "reject"): string {
     case "once":
       return "accept";
     case "always":
-      return "acceptForSession";
+      return "acceptAlways";
     case "reject":
     default:
       return "decline";
@@ -1108,15 +1109,7 @@ export function makeOpenCodeAdapter(
               ? resources.join("\n")
               : [ask.action.replaceAll("_", " "), ...resources].join("\n"),
           ...(ask.metadata === undefined ? {} : { args: ask.metadata }),
-          options: [
-            { decision: "accept", label: "Allow once" },
-            {
-              decision: "acceptForSession",
-              label: "Allow for workspace",
-              warning: "Applies to matching requests in other OpenCode sessions in this workspace.",
-            },
-            { decision: "decline", label: "Deny" },
-          ],
+          options: OPENCODE_APPROVAL_OPTIONS,
         },
       });
     });

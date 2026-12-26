@@ -23,10 +23,11 @@ interface ComposerPendingApprovalActionsProps {
 /** One decision on the ask, as the row sends it. */
 type Decision = Parameters<ComposerPendingApprovalActionsProps["onRespondToApproval"]>[1];
 
+/** An ask that names no answers: how far its standing grant reaches is not known, so it claims no end. */
 const DEFAULT_APPROVAL_OPTIONS = [
   { decision: "cancel", label: "Cancel" },
   { decision: "decline", label: NOT_NOW },
-  { decision: "acceptForSession", label: "Always allow this session" },
+  { decision: "acceptForSession", label: "Always allow" },
   { decision: "accept", label: "Approve" },
 ] satisfies ReadonlyArray<ProviderApprovalOption>;
 

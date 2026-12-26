@@ -41,6 +41,7 @@ export const answer = (b: StepBuilder, command: Extract<Command, { _tag: "Answer
   if (request.kind === "board" || request.kind === "board-plan")
     return answerBoard(b, request, command);
   if (request.dismissible === true) return answerByMessage(b, request, command);
+  const summary = answerSaid(request, command);
   // A helper's ask may outlive the run the state keeps: the session it asked in takes the answer.
   const run = b.state.runs[request.runId];
   const sessionId =
@@ -59,12 +60,36 @@ export const answer = (b: StepBuilder, command: Extract<Command, { _tag: "Answer
     runId: request.runId,
     requestId: request.id,
     by: b.envelope.principal,
-    summary: command.summary,
+    summary,
     effectId: effect,
     ...(request.kind === "question" ? questionAnswer(command.answer) : {}),
   });
   b.result = { ...b.result, requestId: request.id, runId: request.runId };
   resumeIfAnswered(b, request.runId);
+};
+
+/**
+ * What the record says of an answer. An approval whose agent offered its answers says the scope of
+ * the one given, and takes no grant the agent did not offer.
+ */
+const answerSaid = (
+  request: OpenRequest,
+  command: Extract<Command, { _tag: "Answer" }>,
+): string => {
+  if (request.options === undefined) return command.summary;
+  const { decision } = (command.answer ?? {}) as { readonly decision?: unknown };
+  if (decision === "decline") return "Declined";
+  if (decision === "cancel") return "Cancelled";
+  const chosen = request.options.find((option) => option.decision === decision);
+  if (chosen === undefined)
+    throw new Rejected(
+      "not-answerable",
+      "The agent does not offer that answer. Reload the page to see the ones it offers.",
+    );
+  if (chosen.decision === "accept") return "Approved";
+  return chosen.decision === "acceptForSession"
+    ? "Approved for this session"
+    : `Approved: ${chosen.label}`;
 };
 
 /**

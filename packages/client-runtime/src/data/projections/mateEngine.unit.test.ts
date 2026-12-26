@@ -32,6 +32,7 @@ import {
   personStoryAt,
 } from "./mateEngine.ts";
 import { engineWordsBack } from "./mate/index.ts";
+import { derivePendingRequests } from "../../pendingRequests.ts";
 import { engineCardPagingOfRecords } from "../__fixtures__/engineThread.ts";
 const ENV = "env-ada";
 const key: EngineConversationKey = { environmentId: ENV, conversationId: "thread-ada" };
@@ -1445,4 +1446,31 @@ it("PJ-DREWOVER: A card several runs drew says of each design file what became o
     file("old.html"),
     file("pay.html", "removed"),
   ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | ...(ask.options === undefined ? {} : { options: ask.options }), → ...{},
+it("PJ-ASKSCOPE: What an agent's approval offers reaches the person's screen word for word with its caution, and an ask that named no answers offers none; breaks: Allow for workspace is drawn as Always allow this session", () => {
+  const options = [
+    { decision: "accept", label: "Allow once" },
+    { decision: "acceptAlways", label: "Allow for workspace", warning: "Reaches other sessions." },
+  ] as const;
+  const offered = (extra: object) =>
+    derivePendingRequests(
+      thread(
+        held({
+          runs: [engineRun("thread-ada", 1)],
+          requests: [
+            engineRequest(run1, 1, {
+              kind: "approval",
+              requestKind: "exec_command_approval",
+              detail: "git push",
+              ...extra,
+            }),
+          ],
+        }),
+      )?.activities ?? [],
+    ).approvals[0];
+  expect(offered({ options })?.options).toEqual(options);
+  expect(offered({})).toMatchObject({ requestKind: "command" });
+  expect(offered({})?.options).toBeUndefined();
 });

@@ -421,6 +421,14 @@ export function describeMcpElicitation(
     persistenceOptions.set("acceptAlways", "");
   }
 
+  /** The form's own words for a choice, where they say the scope it grants. */
+  const labelOf = (decision: McpElicitationPersistenceDecision, canonical: string) => {
+    const said = persistenceOptions.get(decision)?.trim() ?? "";
+    return mcpElicitationPersistenceDecision(said) === decision && said.length <= 80
+      ? said
+      : canonical;
+  };
+
   const form = mcpElicitationFormFields(payload);
   for (const [key, field] of Object.entries(form?.properties ?? {})) {
     for (const option of mcpElicitationFieldOptions(field)) {
@@ -442,7 +450,7 @@ export function describeMcpElicitation(
         ? [
             {
               decision: "acceptForSession" as const,
-              label: persistenceOptions.get("acceptForSession") || "Always allow this session",
+              label: labelOf("acceptForSession", "Always allow this session"),
             },
           ]
         : []),
@@ -451,7 +459,7 @@ export function describeMcpElicitation(
         ? [
             {
               decision: "acceptAlways" as const,
-              label: persistenceOptions.get("acceptAlways") || "Always allow",
+              label: labelOf("acceptAlways", "Always allow"),
             },
           ]
         : []),

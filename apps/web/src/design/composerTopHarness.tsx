@@ -46,7 +46,7 @@ const QUESTION = {
 const OPENCODE_OPTIONS = [
   { decision: "accept", label: "Allow once" },
   {
-    decision: "acceptForSession",
+    decision: "acceptAlways",
     label: "Allow for workspace",
     warning: "Applies to matching requests in other OpenCode sessions in this workspace.",
   },
