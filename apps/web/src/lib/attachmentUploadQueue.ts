@@ -10,7 +10,11 @@ import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
 
 import type { ComposerImageAttachment } from "../composerDraftStore";
-import { composerUploadExpired, type ComposerFileAttachment } from "./composerFiles";
+import {
+  composerUploadExpired,
+  withFinishedUpload,
+  type ComposerFileAttachment,
+} from "./composerFiles";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentCatalog } from "../connection/catalog";
 import { attachmentEnvironment } from "../state/attachments";
@@ -623,6 +627,19 @@ export async function awaitAttachmentUploads(imageIds: ReadonlyArray<string>): P
  * order they sit, then its images, each with its kept original right after it
  * (that is how an original is known, so no file may follow an image).
  */
+/** Each file with its finished upload, which is all of it a reload has. */
+export function withFinishedUploads(
+  environmentId: EnvironmentId,
+  files: ReadonlyArray<ComposerFileAttachment>,
+): ComposerFileAttachment[] {
+  return files.map((file) => {
+    const upload = readAttachmentUpload(file.id);
+    return upload?.status === "ready" && upload.environmentId === environmentId
+      ? withFinishedUpload(file, upload, Date.now())
+      : file;
+  });
+}
+
 export function getUploadedAttachments(input: {
   readonly environmentId: EnvironmentId;
   readonly images: ReadonlyArray<ComposerImageAttachment>;

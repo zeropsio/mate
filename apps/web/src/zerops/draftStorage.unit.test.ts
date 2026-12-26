@@ -205,3 +205,21 @@ it("CDS-SENDINGTAB: A message another tab is sending stays stored while this tab
     },
   );
 });
+
+// witness: apps/web/src/composerDraftStore.ts | ...(send.about === undefined ? {} : { about: send.about }), →
+it("CDS-SENDINGAIM: A message on its way is stored with the Draft it goes about and read back with it; breaks: refused after a reload, it goes again about no Draft", async () => {
+  const sent = thread("sent-about");
+  const about = { kind: "change", appId: "app-1", number: 7 };
+  const onItsWay = JSON.stringify({
+    prompt: "",
+    attachments: [],
+    pendingSends: [{ messageId: "m1", about, prompt: "Fix the worker", attachments: [] }],
+  });
+  await withStoredDrafts(version, [[sent, onItsWay]], async (stored) => {
+    const state = useComposerDraftStore.getState();
+    expect(state.getComposerDraft(sent)?.pendingSends?.map((send) => send.about)).toEqual([about]);
+    state.setPrompt(sent, "Newer words");
+    await closeAccountLifetime();
+    expect(JSON.parse(stored(sent) ?? "null").pendingSends[0].about).toEqual(about);
+  });
+});

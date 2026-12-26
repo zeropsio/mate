@@ -5,6 +5,7 @@
  */
 import { useEffect, useRef } from "react";
 
+import { letGoOfTakenRefusals } from "../refusedSends";
 import { useMateImage } from "../assets/MateImages";
 import {
   landWordsBack,
@@ -20,6 +21,7 @@ import {
  */
 export function WordsBackReads() {
   const reads = useWordsBackReadStore((state) => state.reads);
+  useEffect(letGoOfTakenRefusals, []);
   return reads.map((read) => <WordsBackLanding key={read.id} read={read} />);
 }
 

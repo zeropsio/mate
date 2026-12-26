@@ -19,6 +19,7 @@ import { create } from "zustand";
 
 import { fnv1a32 } from "../lib/diffPresentation";
 import { readToldAddressKeys, rememberToldAddressKeys } from "./addressTurnMemory";
+import type { Untell } from "./turnNotesBack";
 import { usePlaceAddresses } from "./usePlaceAddresses";
 import { useZeropsServedPlaces } from "./useZeropsChangeLandedEvents";
 
@@ -44,12 +45,11 @@ function toldIn(threadKey: string): ConversationTold {
   );
 }
 
+const toldOf = (urls: ReadonlyArray<string>): Told => ({ keys: urls.map(keyOf), urls });
+
 /** The conversation was told, or first saw, that these places answer on these addresses. */
-function remember(threadKey: string, places: Readonly<Record<string, ReadonlyArray<string>>>) {
-  const told = toldIn(threadKey);
-  const next: Record<string, Told> = { ...told };
-  for (const [projectId, urls] of Object.entries(places))
-    next[projectId] = { keys: urls.map(keyOf), urls };
+function remember(threadKey: string, places: ConversationTold) {
+  const next = { ...toldIn(threadKey), ...places };
   useToldStore.setState((state) => ({ ...state, [threadKey]: next }));
   const keys = Object.fromEntries(
     Object.entries(next).map(([projectId, entry]) => [projectId, entry.keys]),
@@ -57,11 +57,37 @@ function remember(threadKey: string, places: Readonly<Record<string, ReadonlyArr
   rememberToldAddressKeys(threadKey, keys);
 }
 
+/** What a conversation was last told of a place, as its addresses' digests. */
+export const toldAddressKeys = (threadKey: string, projectId: string) =>
+  toldIn(threadKey)[projectId]?.keys;
+
+/** A message told a conversation these addresses. Returns what untells them. */
+export function tellAddresses(
+  threadKey: string,
+  places: Readonly<Record<string, ReadonlyArray<string>>>,
+): () => void {
+  const before = toldIn(threadKey);
+  const told = Object.fromEntries(
+    Object.entries(places).map(([projectId, urls]) => [projectId, toldOf(urls)]),
+  );
+  remember(threadKey, told);
+  return () => {
+    const now = toldIn(threadKey);
+    // Told of again since: what it knows of that place is that later message's.
+    const back = Object.entries(before).filter(
+      ([projectId]) =>
+        told[projectId] !== undefined &&
+        now[projectId]?.keys.join() === told[projectId].keys.join(),
+    );
+    remember(threadKey, Object.fromEntries(back));
+  };
+}
+
 interface AddressTurnNotes {
   /** What the next message tells. */
   readonly lines: ReadonlyArray<string>;
-  /** A message carried these. */
-  readonly told: (lines: ReadonlyArray<string>) => void;
+  /** A message carried these: they are told, until what it returns untells them. */
+  readonly told: (lines: ReadonlyArray<string>) => Untell;
 }
 
 const NO_LINES: ReadonlyArray<string> = [];
@@ -106,7 +132,7 @@ export function useAddressTurnNotes(
     if (unseen.length > 0)
       remember(
         threadKey,
-        Object.fromEntries(unseen.map(({ place, urls }) => [place.projectId, urls])),
+        Object.fromEntries(unseen.map(({ place, urls }) => [place.projectId, toldOf(urls)])),
       );
   }, [served, threadKey]);
   const notes = useMemo(() => {
@@ -136,13 +162,13 @@ export function useAddressTurnNotes(
   );
   const told = useCallback(
     (sent: ReadonlyArray<string>) => {
-      if (threadKey === null) return;
+      if (threadKey === null) return undefined;
       const carried = notes.filter((note) => sent.includes(note.line));
-      if (carried.length > 0)
-        remember(
-          threadKey,
-          Object.fromEntries(carried.map(({ place, urls }) => [place.projectId, urls])),
-        );
+      if (carried.length === 0) return undefined;
+      return tellAddresses(
+        threadKey,
+        Object.fromEntries(carried.map(({ place, urls }) => [place.projectId, urls])),
+      );
     },
     [notes, threadKey],
   );

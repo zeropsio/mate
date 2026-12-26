@@ -3102,19 +3102,37 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
-    // A message's uploads: each picture's and file's state, what a failure says, and which failures
-    // Send tries again before it goes. The composer and the send read these answers.
+    // A message's uploads: each picture's and file's state, what a failure says, which failures Send
+    // tries again before it goes, and its files by the uploads that finished. The composer and the
+    // send read these answers.
     concept: "attachment upload",
     owner: [`${WEB}/lib/attachmentUploadQueue.ts`, `${WEB}/lib/attachmentUploadState.ts`],
-    answer: ["retryFailedAttachmentUploads", "uploadsSendRetries"],
+    answer: ["retryFailedAttachmentUploads", "uploadsSendRetries", "withFinishedUploads"],
     derive: [],
   },
   {
     // What a person wrote and its Mate did not take: which messages this browser sent or took back,
-    // and what became of one sent just before a reload. The conversation reads these answers.
+    // and what became of one sent just before a reload. One its Mate refused beside other words
+    // stands held on its own, with all it carried. The conversation reads these answers.
     concept: "a message whose words come back",
-    owner: [`${WEB}/composerWordsBack.ts`, `${WEB}/components/chat/savedSendRecovery.ts`],
-    answer: ["putWordsBack", "sentIn", "takenBackIn", "useSavedSendRecovery"],
+    owner: [
+      `${WEB}/composerWordsBack.ts`,
+      `${WEB}/components/chat/savedSendRecovery.ts`,
+      `${WEB}/refusedSends.ts`,
+    ],
+    answer: [
+      "putWordsBack",
+      "sentIn",
+      "takenBackIn",
+      "useSavedSendRecovery",
+      "aimBack",
+      "heldReading",
+      "holdRefused",
+      "isRefused",
+      "giveBackRefused",
+      "takeRefused",
+      "letGoOfTakenRefusals",
+    ],
     derive: [],
   },
 ];

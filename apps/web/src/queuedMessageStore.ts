@@ -2,6 +2,7 @@ import type { MessageAbout } from "@t3tools/contracts";
 import { engineAgainId } from "@t3tools/shared/engineItems";
 import { create } from "zustand";
 import type { VaultChange } from "@t3tools/client-runtime/data";
+import type { EngineWordsBack } from "@t3tools/client-runtime/data/projections/mate";
 
 import type { LocalDispatchSnapshot } from "./components/ChatView.logic";
 import type { ComposerSubmissionIntent } from "./composer-logic";
@@ -75,6 +76,11 @@ export interface QueuedComposerMessage {
    * whatever ids it goes with.
    */
   continues?: string;
+  /**
+   * The message its Mate refused, as the Mate still has it (`refusedSends`): until a Retry saves
+   * its words here, they come back from there.
+   */
+  refused?: EngineWordsBack;
   createdAt: string;
 }
 
@@ -121,11 +127,23 @@ interface QueuedMessageStoreState {
     /** The ids it goes under, where whoever releases it follows it by them. */
     sendIds?: QueuedComposerMessage["sendIds"],
   ) => QueuedComposerMessage | null;
-  /** Removes and returns every queued message for the thread, oldest first. */
+  /** A picture or file of a held message was read again: it stands in its place in the words. */
+  fill: (
+    threadKey: string,
+    id: string,
+    read: Partial<Pick<QueuedComposerMessage, "prompt" | "images" | "files">>,
+  ) => void;
+  /**
+   * Stop: removes and returns the thread's queued messages, oldest first. One its Mate refused
+   * was never under way: it stays, held.
+   */
   drain: (threadKey: string) => QueuedComposerMessage[];
 }
 
 const EMPTY_QUEUE: QueuedComposerMessage[] = [];
+
+/** What the bubble of a message its Mate refused says. */
+export const NOT_SENT = "Not sent";
 
 /**
  * In-memory only: a queued message is a live intent, not a draft worth
@@ -133,13 +151,27 @@ const EMPTY_QUEUE: QueuedComposerMessage[] = [];
  * account does.
  */
 export const useQueuedMessageStore = create<QueuedMessageStoreState>()((set, get) => {
-  /** Puts a message at the head of its thread's queue: nothing behind it overtakes. */
+  /**
+   * Puts a message at the head of its thread's queue: nothing behind it overtakes. One its Mate
+   * refused stands after those refused before it.
+   */
   const putAtFront = (threadKey: string, message: QueuedComposerMessage) => {
     set((state) => {
       const rest = (state.queuesByThreadKey[threadKey] ?? EMPTY_QUEUE).filter(
         (entry) => entry.id !== message.id,
       );
-      return { queuesByThreadKey: { ...state.queuesByThreadKey, [threadKey]: [message, ...rest] } };
+      const place =
+        message.refused === undefined
+          ? 0
+          : rest.findLastIndex(
+              (entry) => entry.refused !== undefined && entry.createdAt <= message.createdAt,
+            ) + 1;
+      return {
+        queuesByThreadKey: {
+          ...state.queuesByThreadKey,
+          [threadKey]: rest.toSpliced(place, 0, message),
+        },
+      };
     });
   };
   return {
@@ -233,6 +265,16 @@ export const useQueuedMessageStore = create<QueuedMessageStoreState>()((set, get
       }));
       return released;
     },
+    fill: (threadKey, id, read) => {
+      set((state) => ({
+        queuesByThreadKey: {
+          ...state.queuesByThreadKey,
+          [threadKey]: (state.queuesByThreadKey[threadKey] ?? EMPTY_QUEUE).map((message) =>
+            message.id === id ? { ...message, ...read } : message,
+          ),
+        },
+      }));
+    },
     drain: (threadKey) => {
       const queue = get().queuesByThreadKey[threadKey];
       const bumped = (state: QueuedMessageStoreState) => ({
@@ -245,12 +287,17 @@ export const useQueuedMessageStore = create<QueuedMessageStoreState>()((set, get
         set((state) => ({ drainGenerationByThreadKey: bumped(state) }));
         return EMPTY_QUEUE;
       }
+      const staying = queue
+        .filter(({ refused }) => refused !== undefined)
+        .map((message) => ({ ...message, holdUntilUserAction: true, heldReason: NOT_SENT }));
       set((state) => {
-        const queuesByThreadKey = { ...state.queuesByThreadKey };
-        delete queuesByThreadKey[threadKey];
-        return { queuesByThreadKey, drainGenerationByThreadKey: bumped(state) };
+        const { [threadKey]: _drained, ...others } = state.queuesByThreadKey;
+        return {
+          queuesByThreadKey: staying.length === 0 ? others : { ...others, [threadKey]: staying },
+          drainGenerationByThreadKey: bumped(state),
+        };
       });
-      return queue;
+      return queue.filter(({ refused }) => refused === undefined);
     },
   };
 });
@@ -317,6 +364,7 @@ interface QueuedBubbleState {
 }
 
 const WAITS_FOR_ANSWER = "Waits for your answer above";
+const READS_ATTACHMENTS = "Its attachments are still loading";
 
 /**
  * A queued bubble's words. A send refused says why, in its place, and ↑ retries it; a message
@@ -331,8 +379,10 @@ export function queuedBubbleState(input: {
   readonly heldAhead: boolean;
   /** A question or an approval waits on the person: the queue waits with it. */
   readonly blockedByAnswer: boolean;
+  /** Its pictures or files are still being read back: it goes with them, so its ↑ waits. */
+  readonly reading?: boolean;
 }): QueuedBubbleState {
-  const { message, isNext, heldAhead, blockedByAnswer } = input;
+  const { message, isNext, heldAhead, blockedByAnswer, reading = false } = input;
   const reason = message.holdUntilUserAction ? message.heldReason : undefined;
   const blocked = isNext && blockedByAnswer;
   const line =
@@ -349,9 +399,15 @@ export function queuedBubbleState(input: {
     line,
     clockLabel: isNext ? "Goes to the Mate as soon as it can" : "Sends after the messages above it",
     send: {
-      label: blocked ? WAITS_FOR_ANSWER : reason !== undefined ? "Retry" : "Send now",
+      label: blocked
+        ? WAITS_FOR_ANSWER
+        : reading
+          ? READS_ATTACHMENTS
+          : reason !== undefined
+            ? "Retry"
+            : "Send now",
       retry: reason !== undefined,
-      disabled: blocked,
+      disabled: blocked || reading,
     },
   };
 }

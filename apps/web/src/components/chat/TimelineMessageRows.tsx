@@ -12,7 +12,9 @@ import {
 } from "../../session-logic";
 import { type ChatImageAttachment, type ChatMessage, isImageAttachment } from "../../types";
 import ChatMarkdown, { MarkdownPictureSizesContext, MESSAGE_HEADING_LEVEL } from "../ChatMarkdown";
+import { heldReading, useWordsBackReadStore } from "../../composerWordsBack";
 import { queuedBubbleState } from "../../queuedMessageStore";
+import { composerSendableWords } from "../ChatView.logic";
 import { ArrowUpIcon, ClockIcon, RotateCcwIcon, XIcon, SquareKanbanIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import { buildExpandedImagePreview } from "./ExpandedImagePreview";
@@ -78,14 +80,16 @@ export function QueuedMessageTimelineRow({
   const ctx = use(TimelineRowCtx);
   const watching = use(ConversationWatchContext);
   const { queuedMessage } = row;
-  const attachmentCount = queuedMessage.images.length;
+  const attachmentCount = queuedMessage.images.length + (queuedMessage.files?.length ?? 0);
   const contextCount = queuedMessage.terminalContexts.length + queuedMessage.reviewComments.length;
-  const text = queuedMessage.prompt.trim();
+  const text = composerSendableWords(queuedMessage.prompt);
+  const reading = useWordsBackReadStore(({ reads }) => heldReading(reads, queuedMessage.id));
   const state = queuedBubbleState({
     message: queuedMessage,
     isNext: row.isNext,
     heldAhead: row.heldAhead,
     blockedByAnswer: ctx.queueBlockedByAnswer === true,
+    reading,
   });
   return (
     <div className="flex flex-col items-end" data-queued-message-id={queuedMessage.id}>

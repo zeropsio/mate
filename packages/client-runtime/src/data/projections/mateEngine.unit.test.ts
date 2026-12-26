@@ -246,8 +246,33 @@ it("PJ72: A message whose admission was refused before anything ran goes back to
   });
   expect(thread(state)?.messages.map((message) => message.text)).toEqual([]);
   expect(engineWordsBack.derive(readsOfState(state), key)).toEqual([
-    { messageId: `send-${run1}-1`, text: "Start work", withdrawn: false, attachments: [] },
+    {
+      messageId: `send-${run1}-1`,
+      text: "Start work",
+      withdrawn: false,
+      attachments: [],
+      run: run1,
+    },
   ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | ...(item.from.kind === "aimed" && item.from.call === true → ...(item.from.kind === "aimed" && item.from.call === undefined
+it("PJ-WORDSBACK-CALL: A call's message its Mate refused goes back as the call's; breaks: asked for again on the call, it goes as a second message beside the first", () => {
+  const state = held({
+    runs: [
+      engineRun("thread-ada", 1, {
+        startedAt: null,
+        end: { kind: "failed", reason: "Claude's sign-in has expired.", next: null },
+      }),
+    ],
+    items: [
+      personItem(run1, 1, "Start work", {
+        delivery: { state: "refused", at: null },
+        from: { kind: "aimed", call: true },
+      }),
+    ],
+  });
+  expect(engineWordsBack.derive(readsOfState(state), key)[0]?.fromCall).toBe(true);
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (item.cut?.part === "text") return []; → if (item.cut?.part === "text") void 0;

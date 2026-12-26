@@ -298,7 +298,10 @@ it("CS-CALLASPRESS: An order of a call, through the box or past unfinished words
     expect(queued.savedSend).toBe(pastIds.messageId);
     // Saved, and in nobody's way: the box's own Send is free.
     expect(saved).toEqual([
-      { ...savedSendOf(messageOf(route), pastIds.messageId, []), phase: "failed" },
+      {
+        ...savedSendOf(messageOf(route), pastIds.messageId, [], queued.about),
+        phase: "failed",
+      },
     ]);
   }
   // The store is one for every test file: nothing of this one stays in it.

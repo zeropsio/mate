@@ -66,8 +66,10 @@ import {
   awaitAttachmentUploads,
   getUploadedAttachments,
   releaseAttachmentUploads,
+  retryFailedAttachmentUploads,
   startAttachmentUpload,
   startFileUpload,
+  withFinishedUploads,
 } from "../../lib/attachmentUploadQueue";
 import { composerAttachmentCount, optimisticFileAttachments } from "../../lib/composerFiles";
 import { optimisticPictureAttachments } from "../../lib/composerPictures";
@@ -119,7 +121,8 @@ import {
 } from "./conversationSend.logic";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { noticeDoor } from "~/lib/notices";
-import { useWordsBackReading } from "../../composerWordsBack";
+import { aimBack, useWordsBackReading } from "../../composerWordsBack";
+import { giveBackRefused, isRefused, takeRefused } from "../../refusedSends";
 
 /**
  * A turn was accepted; it waits in the conversation and goes again by itself, its asker told then;
@@ -218,6 +221,7 @@ interface ConversationSendInput {
   onTurnContextTold: (
     notes: ReadonlyArray<string>,
     vaultChanges: TurnContext["vaultChanges"],
+    messageId: string,
   ) => void;
   onTurnAccepted: (messageId: MessageId) => void;
   isShowingThisConversation: () => boolean;
@@ -274,6 +278,7 @@ export function useConversationSend(input: ConversationSendInput) {
     getComposerAimSent,
     clearComposerAim,
     renameComposerSend,
+    saveComposerSend,
     settleComposerSend,
   } = useComposerDraftStore.getState();
   // The command holds its Mate until it answers, even when the person opens another conversation.
@@ -369,13 +374,29 @@ export function useConversationSend(input: ConversationSendInput) {
   const tellItStays = (ids: ComposerSendIds | undefined, why: string) => {
     if (ids !== undefined) tellSendOutcome(ids.messageId, { kind: "waits", why });
   };
+  // The next send can precede the composer's effect that reads the restored draft.
+  const showWordsBack = (prompt: string) => {
+    promptRef.current = prompt;
+    composerRef.current?.resetCursorState({
+      cursor: collapseExpandedComposerCursor(prompt, prompt.length),
+      prompt,
+      detectTrigger: true,
+    });
+  };
   // Stop and Cancel put queued content back without dropping any attachments.
-  const restoreQueuedMessagesToComposer = (messages: ReadonlyArray<QueuedComposerMessage>) => {
+  const restoreQueuedMessagesToComposer = (held: ReadonlyArray<QueuedComposerMessage>) => {
+    const refused = held.filter(isRefused);
+    if (refused.length > 0) {
+      const prompt = giveBackRefused(routeThreadRef, composerDraftTarget, refused);
+      if (isShowingThisConversation()) showWordsBack(prompt);
+    }
+    const messages = held.filter((message) => !isRefused(message));
     if (messages.length === 0) return;
     // A queued request back in the composer never went: its asker hears so.
     for (const message of messages) {
       tellItStays(message.sendIds, "It was stopped before it went.");
       settleSavedSend(message.savedSend, "accepted");
+      aimBack(composerDraftTarget, message.about);
     }
     // The draft holds at most the per-turn cap of attachments. The pictures'
     // overflow goes back into the queue so nothing is lost, its places out of
@@ -437,15 +458,9 @@ export function useConversationSend(input: ConversationSendInput) {
       ...messages.flatMap((message) => message.reviewComments),
     ]);
     if (isVisible) {
-      // The next send can precede the composer's effect that reads the restored draft.
-      promptRef.current = nextPrompt;
       composerImagesRef.current = [...heldImages, ...restoredImages];
       composerTerminalContextsRef.current = restoredTerminalContexts;
-      composerRef.current?.resetCursorState({
-        cursor: collapseExpandedComposerCursor(nextPrompt, nextPrompt.length),
-        prompt: nextPrompt,
-        detectTrigger: true,
-      });
+      showWordsBack(nextPrompt);
     }
   };
 
@@ -753,6 +768,13 @@ export function useConversationSend(input: ConversationSendInput) {
         }
       };
       if (composerImagesSnapshot.length > 0 || composerFilesSnapshot.length > 0) {
+        // The composer retries a failed upload at its press; a held message's ↑ is that press.
+        if (queuedMessage)
+          retryFailedAttachmentUploads({
+            environmentId,
+            images: composerImagesSnapshot,
+            files: composerFilesSnapshot,
+          });
         for (const image of composerImagesSnapshot) {
           startAttachmentUpload({ environmentId, image });
         }
@@ -842,7 +864,7 @@ export function useConversationSend(input: ConversationSendInput) {
 
       // Finish the same per-file reads the editor started before its image effect unmounts.
       const savedPictures =
-        !queuedMessage && composerImagesSnapshot.length > 0
+        (!queuedMessage || isRefused(queuedMessage)) && composerImagesSnapshot.length > 0
           ? await persistableImageAttachments(
               composerImagesSnapshot,
               useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)
@@ -856,6 +878,20 @@ export function useConversationSend(input: ConversationSendInput) {
       if (dockStarted !== undefined) await dockStarted;
       const messageIdForSend = attemptIds?.messageId ?? newMessageId();
       const messageCreatedAt = new Date().toISOString();
+      if (queuedMessage && isRefused(queuedMessage)) {
+        const { refused, ...own } = queuedMessage;
+        if (!takeRefused(routeThreadRef, refused)) {
+          return declined("It was sent again or put back in another tab.");
+        }
+        // From here its words stand saved under the id they go by, as every send's do, its files by
+        // the uploads that just finished: a reload has nothing else of them.
+        const files = withFinishedUploads(environmentId, composerFilesSnapshot);
+        saveComposerSend(
+          routeThreadRef,
+          savedSendOf({ ...route.message, files }, messageIdForSend, savedPictures, own.about),
+        );
+        queuedMessage = { ...own, files, savedSend: messageIdForSend };
+      }
       const savedAs = queuedMessage?.savedSend;
       if (queuedMessage && savedAs !== undefined && savedAs !== messageIdForSend) {
         renameComposerSend(routeThreadRef, savedAs, messageIdForSend);
@@ -867,7 +903,7 @@ export function useConversationSend(input: ConversationSendInput) {
         }
         clearComposerDraftContent(
           composerDraftTarget,
-          savedSendOf(route.message, messageIdForSend, savedPictures),
+          savedSendOf(route.message, messageIdForSend, savedPictures, attemptIds?.about),
         );
         clearVisibleComposerAfterSend();
       }
@@ -1090,10 +1126,12 @@ export function useConversationSend(input: ConversationSendInput) {
       if (backgroundThreadRef) {
         beginBackgroundDraftSubmissionByRef(backgroundThreadRef);
       }
-      // A call's message begins in the queue, so nobody has read what it is told with yet.
+      // A call's message begins in the queue, and what one refused or held after a reload told is
+      // untold again (`turnNotesBack`): each is told what there is to tell as it goes.
       const sendContext =
         queuedMessage === undefined ||
-        (queuedMessage.fromCall === true && queuedMessage.agentNotes === undefined)
+        (queuedMessage.agentNotes === undefined &&
+          (queuedMessage.fromCall === true || queuedMessage.savedSend !== undefined))
           ? turnContextFor(outgoingMessageText)
           : null;
       // A Put on board's note leads: it is what the turn is for.
@@ -1181,7 +1219,7 @@ export function useConversationSend(input: ConversationSendInput) {
       if (aimed !== undefined || landed) clearComposerAim(routeThreadRef);
       // Out: what the aim's maker does now (Ask to change it sends the change back with these words).
       landedSent?.();
-      input.onTurnContextTold(turnAgentNotes, toldVault);
+      input.onTurnContextTold(contextNotes, toldVault, messageIdForSend);
       // The turn is under way and will spend quota, so that thread's limits
       // snapshot is stale. Uploads may have outlasted a navigation, so only
       // the sending thread's panel clears.

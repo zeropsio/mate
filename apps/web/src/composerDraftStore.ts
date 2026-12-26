@@ -11,7 +11,7 @@ import {
   DEFAULT_MODEL_BY_PROVIDER,
   defaultInstanceIdForDriver,
   type EnvironmentId,
-  type MessageAbout,
+  MessageAbout,
   MessageId,
   ModelSelection,
   ProjectId,
@@ -292,6 +292,7 @@ const persistedContentFields = {
 };
 const PersistedPendingSend = Schema.Struct({
   messageId: MessageId,
+  about: Schema.optionalKey(MessageAbout),
   ...persistedContentFields,
 });
 const isPersistedPendingSend = Schema.is(PersistedPendingSend);
@@ -369,6 +370,8 @@ type ComposerContent = {
 
 interface ComposerSend {
   messageId: MessageId;
+  /** The Draft it goes about (`aimComposer`): unsent, it comes back aimed there. */
+  about?: NonNullable<ComposerSendIds["about"]>;
   content: ComposerContent;
 }
 
@@ -458,7 +461,7 @@ export interface ComposerSendIds {
    * What a page wrote it about (a review's fix: the change, `MessageAbout`): its Mate's row says
    * it works on it while its run is on.
    */
-  readonly about?: MessageAbout;
+  readonly about?: NonNullable<typeof PersistedPendingSend.Type.about>;
   /**
    * The run that broke off which a press sends this to go on with (Try again, Continue after a
    * restart): its Mate's run joins that one, so it works on what that one worked on.
@@ -1786,8 +1789,9 @@ export function partializeComposerDraftStoreState(
       ...persistedComposerContent(draft),
       ...(draft.pendingSends?.length
         ? {
-            pendingSends: draft.pendingSends.map(({ messageId, content }) => ({
+            pendingSends: draft.pendingSends.map(({ messageId, about, content }) => ({
               messageId,
+              ...(about === undefined ? {} : { about }),
               ...persistedComposerContent(content),
             })),
           }
@@ -2060,6 +2064,7 @@ function toHydratedThreadDraft(
       ? {
           pendingSends: persistedDraft.pendingSends.map((send) => ({
             messageId: send.messageId,
+            ...(send.about === undefined ? {} : { about: send.about }),
             content: hydrateComposerContent(send),
             phase: "recovering",
           })),

@@ -26,6 +26,7 @@ import {
   fileChipName,
   insertInlineFilePlaceholder,
   removeInlineFilePlaceholder,
+  withFinishedUpload,
 } from "~/lib/composerFiles";
 import { randomUUID } from "~/lib/utils";
 import type { ComposerPromptEditorHandle } from "../ComposerPromptEditor";
@@ -229,20 +230,8 @@ export function useComposerFiles(input: ComposerFilesInput): ComposerFiles {
     for (const file of input.files) {
       const upload = input.uploadsByImageId[file.id];
       if (upload?.status !== "ready") continue;
-      if (
-        file.uploaded?.attachmentId === upload.attachmentId &&
-        file.uploaded.environmentId === upload.environmentId
-      ) {
-        continue;
-      }
-      updateFile(input.draftTarget, {
-        ...file,
-        uploaded: {
-          environmentId: upload.environmentId,
-          attachmentId: upload.attachmentId,
-          uploadedAt: Date.now(),
-        },
-      });
+      const kept = withFinishedUpload(file, upload, Date.now());
+      if (kept !== file) updateFile(input.draftTarget, kept);
     }
   }, [input.draftTarget, input.files, input.uploadsByImageId, updateFile]);
 

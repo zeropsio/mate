@@ -129,3 +129,17 @@ it("CS-RELOAD-TWOTABS: A message two tabs hold goes under one id from either, an
   expect(page.waiting().map(({ prompt }) => prompt)).toEqual(["beside"]);
   expect(page.saved()).toEqual(["beside"]);
 });
+
+// witness: apps/web/src/components/chat/savedSendRecovery.ts | aimBack(threadRef, only.send.about); → void aimBack;
+it("CS-RELOAD-AIM: A saved message its Mate did not take keeps the Draft it went about, back in the composer and held beside another; breaks: it goes again about no Draft, or about the newer words' one", () => {
+  const about = { kind: "change" as const, appId: "app-1", number: 7 };
+  const drafts = useComposerDraftStore.getState();
+  const alone = reloaded("aim-alone", "", ["Fix the worker"]);
+  settleRecoveredSends(alone.thread, [{ send: { ...alone.sends[0]!, about }, end: "refused" }]);
+  expect(drafts.getComposerAim(alone.thread)).toEqual(about);
+
+  const beside = reloaded("aim-beside", "Newer words", ["Fix the worker"]);
+  settleRecoveredSends(beside.thread, [{ send: { ...beside.sends[0]!, about }, end: "refused" }]);
+  expect(beside.waiting().map((entry) => entry.about)).toEqual([about]);
+  expect(drafts.getComposerAim(beside.thread)).toBeUndefined();
+});

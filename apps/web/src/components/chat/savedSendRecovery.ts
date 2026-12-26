@@ -19,7 +19,7 @@ import {
   useComposerDraftStore,
   type ComposerThreadDraftState,
 } from "../../composerDraftStore";
-import { sentIn } from "../../composerWordsBack";
+import { aimBack, sentIn } from "../../composerWordsBack";
 import {
   queuedMessageId,
   useQueuedMessageStore,
@@ -48,10 +48,11 @@ export function settleRecoveredSends(
     !composerDraftHasUserContent(drafts.getComposerDraft(threadRef))
   ) {
     drafts.settleComposerSend(threadRef, only.send.messageId, "restore");
+    aimBack(threadRef, only.send.about);
     return;
   }
   for (const { send } of back.toReversed()) {
-    const { messageId, content } = send;
+    const { messageId, about, content } = send;
     drafts.settleComposerSend(threadRef, messageId, "failed");
     useQueuedMessageStore.getState().holdAtFront(
       scopedThreadKey(threadRef),
@@ -63,6 +64,7 @@ export function settleRecoveredSends(
         files: content.files,
         terminalContexts: content.terminalContexts,
         reviewComments: content.reviewComments,
+        ...(about === undefined ? {} : { about }),
         submissionIntent: "foreground",
         createdAt: new Date().toISOString(),
       },

@@ -167,12 +167,23 @@ export function storedValue<Value, Encoded>(
     };
   };
 
+  /** What another tab wrote: the value before it and after. This tab's own writes are not told. */
+  const watchTabs = (onWrite: (before: Value, after: Value) => void) => {
+    if (typeof window === "undefined") return () => undefined;
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== null && event.key === accountStorageKey(key))
+        onWrite(decodeValue(event.oldValue), decodeValue(event.newValue));
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  };
+
   function useStoredValue(): [Value, (value: SetStateAction<Value>) => void] {
     const raw = useSyncExternalStore(subscribe, snapshot, () => null);
     return [useMemo(() => decodeValue(raw), [decodeValue, raw]), update];
   }
 
-  return { read, write, useValue: useStoredValue };
+  return { read, write, useValue: useStoredValue, watchTabs };
 }
 
 /** Values also read before an account opens keep their browser-wide text format. */

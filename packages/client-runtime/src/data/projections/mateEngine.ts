@@ -2189,6 +2189,9 @@ export function wordsBackOf(
         text: item.text,
         withdrawn,
         ...(board ? { forBoard: true as const } : {}),
+        ...(item.from.kind === "aimed" && item.from.call === true
+          ? { fromCall: true as const }
+          : {}),
         attachments: item.attachments,
         ...(item.from.kind === "aimed" && item.from.about?.kind === "change"
           ? { about: item.from.about }
@@ -2203,7 +2206,8 @@ export function wordsBackOf(
       if (run === undefined) return [];
       const withdrawn = withdrawnRun(run);
       const refused = run.state === "ended" && run.startedAt === null && run.end?.kind === "failed";
-      return withdrawn || refused ? [entry(withdrawn)] : [];
+      if (withdrawn) return [entry(true)];
+      return refused ? [{ ...entry(false), run: run.id }] : [];
     });
   return back.length === 0 ? NO_WORDS_BACK : back;
 }

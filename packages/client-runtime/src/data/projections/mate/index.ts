@@ -1102,6 +1102,10 @@ export interface EngineWordsBack {
   readonly attachments: ReadonlyArray<PersonAttachment>;
   /** Sent to be put on the Board (`/board`): back alone in an empty draft, it goes so again. */
   readonly forBoard?: true;
+  /** The Mate wrote and sent it for the person on a voice call: it goes so again. */
+  readonly fromCall?: true;
+  /** The run admission refused with it, whose own Try again it stands in for. */
+  readonly run?: string;
 }
 
 /**

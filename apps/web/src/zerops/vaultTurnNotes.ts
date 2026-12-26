@@ -23,6 +23,7 @@ import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { useThreadDetail } from "../state/entities";
 import { useDetailDemand } from "./ZeropsAccountData";
+import type { Untell } from "./turnNotesBack";
 import { useZeropsEnvironmentProject } from "./useZeropsEnvironmentProject";
 import {
   heldWrites,
@@ -58,9 +59,19 @@ export function recordVaultWrite(projectId: string, change: VaultChange): void {
   }));
 }
 
-/** Changes no longer to tell in a conversation: sent with a message. */
-function hide(threadKey: string, projectId: string, changes: ReadonlyArray<VaultChange>): void {
+/** The person's writes to a project's vault not yet told. */
+export const vaultWritesOf = (projectId: string): ReadonlyArray<VaultChange> =>
+  useVaultTurnStore.getState().own[projectId] ?? NO_CHANGES;
+
+/** Changes no longer to tell in a conversation: sent with a message. Returns what untells them. */
+export function hideVaultChanges(
+  threadKey: string,
+  projectId: string,
+  changes: ReadonlyArray<VaultChange>,
+): () => void {
   const values = new Set(changes.map(vaultValueIdOf));
+  const ids = new Set(changes.map(vaultChangeIdOf));
+  const written = vaultWritesOf(projectId).filter((held) => values.has(vaultValueIdOf(held)));
   useVaultTurnStore.setState((state) => ({
     own: {
       ...state.own,
@@ -70,9 +81,21 @@ function hide(threadKey: string, projectId: string, changes: ReadonlyArray<Vault
     },
     hidden: {
       ...state.hidden,
-      [threadKey]: [...(state.hidden[threadKey] ?? NO_IDS), ...changes.map(vaultChangeIdOf)],
+      [threadKey]: [...(state.hidden[threadKey] ?? NO_IDS), ...ids],
     },
   }));
+  return () =>
+    useVaultTurnStore.setState((state) => ({
+      // A write made since is newer than the one it told: one per value, as ever.
+      own: {
+        ...state.own,
+        [projectId]: (state.own[projectId] ?? NO_CHANGES).reduce(heldWrites, written),
+      },
+      hidden: {
+        ...state.hidden,
+        [threadKey]: (state.hidden[threadKey] ?? NO_IDS).filter((id) => !ids.has(id)),
+      },
+    }));
 }
 
 interface VaultTurnNotes {
@@ -80,8 +103,8 @@ interface VaultTurnNotes {
   readonly changes: ReadonlyArray<VaultChange>;
   /** The note that rides with it, or `null` with nothing to tell. */
   readonly note: string | null;
-  /** A message carried these: they are told. */
-  readonly told: (changes: ReadonlyArray<VaultChange>) => void;
+  /** A message carried these: they are told, until what it returns untells them. */
+  readonly told: (changes: ReadonlyArray<VaultChange>) => Untell;
 }
 
 /**
@@ -141,10 +164,10 @@ export function useVaultTurnNotes(
   useDetailDemand("process", "history", vaultNoteHistoryOf(projectId, changes));
   const note = useMemo(() => vaultNote(changes), [changes]);
   const told = useCallback(
-    (sent: ReadonlyArray<VaultChange>) => {
-      if (threadKey !== null && projectId !== null && sent.length > 0)
-        hide(threadKey, projectId, sent);
-    },
+    (sent: ReadonlyArray<VaultChange>) =>
+      threadKey !== null && projectId !== null && sent.length > 0
+        ? hideVaultChanges(threadKey, projectId, sent)
+        : undefined,
     [projectId, threadKey],
   );
   return { changes, note, told };

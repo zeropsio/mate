@@ -110,7 +110,15 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { isElectron } from "../env";
 import { useDiffPanelStore } from "../diffPanelStore";
 import { collapseExpandedComposerCursor } from "../composer-logic";
-import { putWordsBack, sentIn, takenBackIn } from "../composerWordsBack";
+import {
+  aimBack,
+  heldReading,
+  putWordsBack,
+  sentIn,
+  takenBackIn,
+  useWordsBackReadStore,
+} from "../composerWordsBack";
+import { holdRefused } from "../refusedSends";
 import { useSavedSendRecovery } from "./chat/savedSendRecovery";
 import {
   createMessageAttachmentPreviewProjector,
@@ -247,6 +255,7 @@ import {
   useZeropsReleaseEnded,
 } from "../zerops/useZeropsChangeLandedEvents";
 import { useVaultTurnNotes } from "../zerops/vaultTurnNotes";
+import { notesCameBack, notesWent } from "../zerops/turnNotesBack";
 import { useAddressTurnNotes } from "../zerops/addressTurnNotes";
 import {
   conversationCodeFolder,
@@ -728,10 +737,6 @@ function ConversationView(props: ChatViewProps) {
     (store) => store.getComposerDraft(composerDraftTarget)?.pendingSends,
   );
   const pendingSend = savedSends?.findLast((send) => send.phase !== "failed");
-  const pendingSendNotice =
-    pendingSend?.phase === "recovering"
-      ? "Your draft is saved. Waiting for the conversation history to confirm whether your message arrived."
-      : null;
   const threadShell = useShownThreadShell(routeKind === "server" ? routeThreadRef : null);
   const serverThread = useThread(routeThreadRef, { waitForShell: draftThread !== null });
   const newestRecovered = useSavedSendRecovery(routeThreadRef, savedSends, serverThread?.messages);
@@ -2191,6 +2196,10 @@ function ConversationView(props: ChatViewProps) {
     admissionMate.kind === "mate" ? admissionMate.mate : undefined,
   );
   const pageMateName = admissionMate.kind === "mate" ? admissionMate.mate.name : undefined;
+  const pendingSendNotice =
+    pendingSend?.phase === "recovering"
+      ? `Checking whether ${pageMateName ?? "the Mate"} got your last message. If not, you get it back here.`
+      : null;
   const admissionReach = useProjection(
     readerReach,
     admissionSignersOrgId === null || admissionProject === null
@@ -2228,7 +2237,8 @@ function ConversationView(props: ChatViewProps) {
     NOT_COMPACTING,
   );
   // The engine answers a send before admission does: a message sent from here that admission
-  // then refused goes back into the composer once nothing else is there. A message taken back from
+  // then refused goes back into the composer, or stands held beside the other words there
+  // (`holdRefused`). A message taken back from
   // here (Take it back, or the Stop that takes back the words still waiting) goes back after
   // whatever is there, oldest first, into its conversation's draft with what it carried
   // (`putWordsBack`).
@@ -2251,7 +2261,14 @@ function ConversationView(props: ChatViewProps) {
       takenBackHere: takenBackIn(conversationKey),
       sentHere: sentIn(conversationKey),
     });
-    if (here === null) return;
+    const holdRest = () => {
+      const refused = holdRefused(activeThreadRef, wordsBack);
+      notesCameBack(refused.map(({ messageId }) => messageId));
+    };
+    if (here === null) {
+      if (composerHeld) holdRest();
+      return;
+    }
     // The send it began is over: its message is gone, so nothing will acknowledge it.
     if (here.withdrawn) resetLocalDispatch();
     const prompt = putWordsBack({
@@ -2265,6 +2282,9 @@ function ConversationView(props: ChatViewProps) {
       prompt,
       detectTrigger: true,
     });
+    if (!here.withdrawn) aimBack(composerDraftTarget, here.items.at(-1)?.about);
+    notesCameBack(here.items.map(({ messageId }) => messageId));
+    holdRest();
     // Send again: the composer sends them as its own (it waits while their pictures are read);
     // with other words already there it leaves them all for the person to send.
     const again = here.items.filter((item) => sendAgainRef.current.delete(item.messageId));
@@ -4833,10 +4853,8 @@ function ConversationView(props: ChatViewProps) {
       updateThreadMetadata,
       persistThreadSettingsForNextTurn,
       turnContextFor,
-      onTurnContextTold: (notes, vaultChanges) => {
-        vaultTurn.told(vaultChanges);
-        addressTurn.told(notes);
-      },
+      onTurnContextTold: (notes, vaultChanges, messageId) =>
+        notesWent(messageId, [vaultTurn.told(vaultChanges), addressTurn.told(notes)]),
       onTurnAccepted: (messageId) => {
         if (!engineConversation || conversationKey === null) return;
         sentIn(conversationKey).add(messageId);
@@ -4968,6 +4986,8 @@ function ConversationView(props: ChatViewProps) {
         blockedByRequest(message.fromCall === true)
       )
         return;
+      // It goes with its pictures and files: the bubble says they are still being read back.
+      if (heldReading(useWordsBackReadStore.getState().reads, id)) return;
       // Retry on a held send: its hold goes first, so a gate that turns it back
       // leaves it for the drain rather than held again with nothing to say.
       const released =
@@ -6215,7 +6235,16 @@ function ConversationView(props: ChatViewProps) {
                         asker:
                           admissionOwner?.isViewer === true ? undefined : mateAsker(admissionOwner),
                         onTryAgain:
-                          watching || isWorking || isSendBusy || !admission.canSend
+                          // The latest run, refused with a message held here: its Retry sends its words.
+                          watching ||
+                          isWorking ||
+                          isSendBusy ||
+                          !admission.canSend ||
+                          queuedMessages.some(
+                            ({ refused }) =>
+                              refused?.run !== undefined &&
+                              refused.run === activeLatestTurn?.turnId,
+                          )
                             ? null
                             : handed.tryAgain,
                         onAimMessage: watching || !admission.canSend ? null : handed.aimMessage,

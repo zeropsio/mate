@@ -4,6 +4,7 @@ import {
   hydrateComposerFiles,
   normalizePersistedComposerFile,
   persistedComposerFiles,
+  withFinishedUpload,
   type ComposerFileAttachment,
 } from "./composerFiles.ts";
 
@@ -55,4 +56,14 @@ it("WL3: A draft kept for a reload keeps only uploaded files, never their bytes,
   const [hydrated] = hydrateComposerFiles([timeless]);
   expect(hydrated?.file).toBeNull();
   expect(composerUploadExpired(hydrated!.uploaded!, now)).toBe(true);
+});
+
+// witness: apps/web/src/lib/composerFiles.ts | : { ...file, uploaded: { environmentId, attachmentId, uploadedAt: nowMs } }; → : file;
+it("WL-SENTFILE: A file sent the moment its upload finished is read back after a reload; breaks: a refused message sent again and reloaded comes back without its file", () => {
+  const upload = { environmentId: "env-rye", attachmentId: "att-prices" };
+  const sent = withFinishedUpload(notUploaded, upload, now);
+  expect(hydrateComposerFiles(persistedComposerFiles([sent]))).toEqual([
+    { ...notUploaded, file: null, uploaded: { ...upload, uploadedAt: now } },
+  ]);
+  expect(withFinishedUpload(sent, upload, now + 1)).toBe(sent);
 });

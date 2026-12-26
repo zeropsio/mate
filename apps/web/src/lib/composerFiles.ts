@@ -52,6 +52,19 @@ export interface ComposerFileAttachment {
   readonly uploaded: ComposerFileUpload | null;
 }
 
+/** The file with the upload it finished, itself where it has it already. */
+export function withFinishedUpload(
+  file: ComposerFileAttachment,
+  upload: Pick<ComposerFileUpload, "environmentId" | "attachmentId">,
+  nowMs: number,
+): ComposerFileAttachment {
+  const { environmentId, attachmentId } = upload;
+  return file.uploaded?.attachmentId === attachmentId &&
+    file.uploaded.environmentId === environmentId
+    ? file
+    : { ...file, uploaded: { environmentId, attachmentId, uploadedAt: nowMs } };
+}
+
 /** A file as a draft keeps it for a reload: what it is and where its upload went, never its bytes. */
 interface PersistedComposerFileAttachment {
   readonly id: string;

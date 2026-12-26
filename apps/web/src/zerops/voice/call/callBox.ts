@@ -44,14 +44,15 @@ export function callBoxOf(
       terminalContexts: [],
       reviewComments: [],
     };
-    drafts().saveComposerSend(target, {
-      messageId,
-      content: { ...content, persistedAttachments: [], nonPersistedImageIds: [] },
-    });
     const about =
       threadId === undefined
         ? undefined
         : drafts().getComposerAim(scopeThreadRef(environmentId, threadId));
+    drafts().saveComposerSend(target, {
+      messageId,
+      content: { ...content, persistedAttachments: [], nonPersistedImageIds: [] },
+      ...(about === undefined ? {} : { about }),
+    });
     return {
       ...content,
       submissionIntent: "foreground",
