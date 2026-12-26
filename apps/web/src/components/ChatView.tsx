@@ -110,7 +110,7 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { isElectron } from "../env";
 import { useDiffPanelStore } from "../diffPanelStore";
 import { collapseExpandedComposerCursor } from "../composer-logic";
-import { putWordsBack, takenBackIn } from "../composerWordsBack";
+import { putWordsBack, sentIn, takenBackIn } from "../composerWordsBack";
 import {
   createMessageAttachmentPreviewProjector,
   derivePhase,
@@ -846,6 +846,9 @@ function ConversationView(props: ChatViewProps) {
     const draft = store.getComposerDraft(composerDraftTarget);
     return draft ? composerDraftHasUserContent({ ...draft, prompt: "" }) : false;
   });
+  const composerHasContent = useComposerDraftStore((store) =>
+    composerDraftHasUserContent(store.getComposerDraft(composerDraftTarget)),
+  );
   const setComposerDraftPrompt = useComposerDraftStore((store) => store.setPrompt);
   // The store's own reader, for a step that reads it once (zustand's getState is stable).
   const composerDrafts = useComposerDraftStore.getState;
@@ -2266,11 +2269,11 @@ function ConversationView(props: ChatViewProps) {
     NOT_COMPACTING,
   );
   // The engine answers a send before admission does: a message sent from here that admission
-  // then refused goes back into the composer, as a refused send always did, unless the person has
-  // started writing something else there. A message taken back from here (Take it back, or the
+  // then refused goes back into the composer once nothing else is there. A message taken back from here (Take it back, or the
   // Stop that takes back the words still waiting) goes back after whatever is there, oldest first,
   // into its conversation's draft with what it carried (`putWordsBack`).
-  const sentHereRef = useRef(new Set<string>());
+  // Read again once a send is marked: its refusal can be here before its answer is.
+  const [newestTaken, setNewestTaken] = useState<string | null>(null);
   // Messages a Stop left unread that the person sends again: their words, once back, are sent.
   const sendAgainRef = useRef(new Set<string>());
   const conversationKey =
@@ -2280,12 +2283,12 @@ function ConversationView(props: ChatViewProps) {
   // Before paint: the bubble that leaves and the words that arrive in the composer are one frame.
   useLayoutEffect(() => {
     if (activeThreadRef === null || conversationKey === null) return;
-    const composerHeld = promptRef.current.length > 0;
+    const composerHeld = composerHasContent || promptRef.current.length > 0;
     const here = wordsBackHere({
       composerHolds: composerHeld,
       back: wordsBack,
       takenBackHere: takenBackIn(conversationKey),
-      sentHere: sentHereRef.current,
+      sentHere: sentIn(conversationKey),
     });
     if (here === null) return;
     // The send it began is over: its message is gone, so nothing will acknowledge it.
@@ -2309,8 +2312,10 @@ function ConversationView(props: ChatViewProps) {
   }, [
     activeThreadRef,
     composerDraftTarget,
+    composerHasContent,
     composerRef,
     conversationKey,
+    newestTaken,
     wordsBack,
     resetLocalDispatch,
   ]);
@@ -4869,7 +4874,9 @@ function ConversationView(props: ChatViewProps) {
         addressTurn.told(notes);
       },
       onTurnAccepted: (messageId) => {
-        if (engineConversation) sentHereRef.current.add(messageId);
+        if (!engineConversation || conversationKey === null) return;
+        sentIn(conversationKey).add(messageId);
+        setNewestTaken(messageId);
       },
       isShowingThisConversation,
       scrollToEnd,

@@ -11,7 +11,7 @@
  *
  * @module composerWordsBack
  */
-import type { EnvironmentId } from "@t3tools/contracts";
+import { ForwardCompatibleRecord, type EnvironmentId } from "@t3tools/contracts";
 import type { MateImageRead } from "@t3tools/client-runtime/data";
 import type { EngineWordsBack } from "@t3tools/client-runtime/data/projections/mate";
 import {
@@ -22,6 +22,7 @@ import {
   pictureLabel,
   splitPictureText,
 } from "@t3tools/shared/composerPictures";
+import * as Schema from "effect/Schema";
 import { create } from "zustand";
 
 import {
@@ -36,6 +37,7 @@ import {
   INLINE_PICTURE_PLACEHOLDER,
   type ComposerPicture,
 } from "./lib/composerPictures";
+import { storedValue, withNewest } from "./lib/storedState";
 import { randomUUID } from "./lib/utils";
 import { onAccountLifetimeClose } from "./zerops/accountLifetime";
 
@@ -203,24 +205,54 @@ export function useWordsBackReading(target: ComposerThreadTarget | null): boolea
   return useWordsBackReadStore((state) => wordsBackReading(state.reads, target));
 }
 
-const takenBack = new Map<string, Set<string>>();
-
-/**
- * The messages this tab took back in a conversation (`environmentId:threadId`), each taken once
- * when the engine says it went back (`wordsBackHere`): it outlives the view that pressed.
- */
-export function takenBackIn(conversationKey: string): Set<string> {
-  const held = takenBack.get(conversationKey);
-  if (held !== undefined) return held;
-  const fresh = new Set<string>();
-  takenBack.set(conversationKey, fresh);
-  return fresh;
+/** The messages of a conversation whose words come back to this tab: ids alone, each taken once. */
+export interface MessageMarks {
+  readonly add: (messageId: string) => void;
+  readonly delete: (messageId: string) => boolean;
 }
 
-onAccountLifetimeClose(() => {
-  takenBack.clear();
-  useWordsBackReadStore.setState({ reads: [] });
-});
+const CONVERSATIONS_KEPT = 60;
+const MARKS_KEPT = 40;
+
+/**
+ * A mark per message of a conversation (`environmentId:threadId`), kept with the account: it
+ * outlives the view that made it and a reload. Of two tabs that hold one, the first takes it.
+ */
+function messageMarks(storageKey: string): (conversationKey: string) => MessageMarks {
+  const stored = storedValue(storageKey, ForwardCompatibleRecord(Schema.Array(Schema.String)), {});
+  // Whether the browser kept the mark too: one it had no room for is this tab's alone.
+  const held = new Map<string, Map<string, boolean>>();
+  onAccountLifetimeClose(() => held.clear());
+  return (conversationKey) => {
+    const read = () => stored.read()[conversationKey] ?? [];
+    const keep = (ids: ReadonlyArray<string>) =>
+      stored.write(withNewest(stored.read(), conversationKey, ids, CONVERSATIONS_KEPT));
+    const marks = held.get(conversationKey) ?? new Map(read().map((id) => [id, true]));
+    held.set(conversationKey, marks);
+    return {
+      add(id) {
+        keep([...read().filter((other) => other !== id), id].slice(-MARKS_KEPT));
+        marks.set(id, read().includes(id));
+      },
+      delete(id) {
+        const kept = marks.get(id);
+        if (!marks.delete(id)) return false;
+        const ids = read();
+        if (!ids.includes(id)) return kept === false;
+        keep(ids.filter((other) => other !== id));
+        return true;
+      },
+    };
+  };
+}
+
+/** The messages taken back here (Take it back, or the Stop that takes back the words waiting). */
+export const takenBackIn = messageMarks("mate:taken-back:v1");
+
+/** The messages sent from here that their Mate took: one admission refuses after that comes back. */
+export const sentIn = messageMarks("mate:sent-here:v1");
+
+onAccountLifetimeClose(() => useWordsBackReadStore.setState({ reads: [] }));
 
 /**
  * Writes messages going back into `target`'s draft, after what it holds, and starts reading what

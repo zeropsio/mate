@@ -5,6 +5,7 @@ import type { SentAsk } from "@t3tools/client-runtime/data";
 import type { EngineWordsBack } from "@t3tools/client-runtime/data/projections/mate";
 import { isSlashCommand } from "@t3tools/shared/userAsk";
 import { accountMemory } from "../zerops/accountMemory";
+import type { MessageMarks } from "../composerWordsBack";
 import { continueTooLate, sendUnanswered } from "../zerops/sendRefusal";
 import {
   ANTIGRAVITY_DEFAULT_MODEL,
@@ -1296,34 +1297,30 @@ export function turnSendAsk(input: {
 
 /**
  * The messages whose words go back to this composer (`engineWordsBack`, oldest first): each
- * one taken back from here, and a send admission refused only while the composer holds nothing.
- * The sets say which messages are this composer's; each is taken once. `aim`: the Draft the
+ * one taken back from here, and the sends admission refused, together, only while the composer holds
+ * nothing. The marks say which messages are this composer's; each is taken once, and a refused send
+ * that finds the composer in use keeps its mark until it is empty. `aim`: the Draft the
  * newest taken-back message was aimed at, null when it was aimed at none, absent when none was
  * taken back. Null: nothing goes back here.
  */
 export function wordsBackHere(input: {
   readonly composerHolds: boolean;
   readonly back: ReadonlyArray<EngineWordsBack>;
-  readonly takenBackHere: Set<string>;
-  readonly sentHere: Set<string>;
+  readonly takenBackHere: MessageMarks;
+  readonly sentHere: MessageMarks;
 }): {
   readonly items: ReadonlyArray<EngineWordsBack>;
   readonly withdrawn: boolean;
   readonly aim?: EngineWordsBack["about"] | null;
 } | null {
-  let holds = input.composerHolds;
-  let withdrawn = false;
-  let aim: EngineWordsBack["about"] | null | undefined;
-  const items: EngineWordsBack[] = [];
-  for (const back of input.back) {
-    if (back.withdrawn) {
-      if (!input.takenBackHere.delete(back.messageId)) continue;
-      withdrawn = true;
-      aim = back.about ?? null;
-    } else if (!input.sentHere.delete(back.messageId) || holds) continue;
-    items.push(back);
-    holds = true;
-  }
-  if (items.length === 0) return null;
-  return { items, withdrawn, ...(aim === undefined ? {} : { aim }) };
+  const withdrawn = input.back.filter(
+    (back) => back.withdrawn && input.takenBackHere.delete(back.messageId),
+  );
+  const newest = withdrawn.at(-1);
+  if (newest !== undefined) return { items: withdrawn, withdrawn: true, aim: newest.about ?? null };
+  if (input.composerHolds) return null;
+  const refused = input.back.filter(
+    (back) => !back.withdrawn && input.sentHere.delete(back.messageId),
+  );
+  return refused.length === 0 ? null : { items: refused, withdrawn: false };
 }

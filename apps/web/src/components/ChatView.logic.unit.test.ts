@@ -63,7 +63,7 @@ it("RPB-NO-ANSWER: A send whose answer never came goes again by itself, then sta
   expect(queuedSendOutcome(cut, 99)).toMatchObject({ action: "hold", unanswered: true });
 });
 
-// witness: apps/web/src/components/ChatView.logic.ts |       aim = back.about ?? null; →       if (back.about !== undefined) aim = back.about;
+// witness: apps/web/src/components/ChatView.logic.ts | aim: newest.about ?? null }; → ...(newest.about === undefined ? {} : { aim: newest.about }) };
 it("RPB-STOP-ORDER: Two messages a Stop took back return to the composer oldest first, after what the person typed, aimed where the newest one was aimed, at no Draft when it was aimed at none; a refused send goes back only into an empty composer; breaks: a Stop over a message aimed at Draft #7 and a newer one aimed at none leaves the composer aimed at #7", () => {
   const about = { kind: "change" as const, appId: "app-1", number: 7 };
   const plain = { messageId: "m1", text: "Fix the footer", withdrawn: true, attachments: [] };
@@ -111,6 +111,35 @@ it("RPB-STOP-ORDER: Two messages a Stop took back return to the composer oldest 
   expect(refusedHere?.withdrawn).toBe(false);
   expect(refusedHere?.aim).toBeUndefined();
   expect(wordsOf(refusedHere?.items ?? [])).toBe("Start work");
+});
+
+// witness: apps/web/src/components/ChatView.logic.ts |   if (input.composerHolds) return null; →   if (input.composerHolds) input.sentHere.delete(input.back[0]?.messageId ?? "");
+it("RPB-REFUSED-BATCH: Two messages admission refused together both come back, oldest first, into an empty composer, and while the composer holds other words they wait and come back once it is empty; breaks: the second message, or both, are gone from the conversation and from the composer", () => {
+  const back = ["Fix the footer", "Also the header"].map((text, index) => ({
+    messageId: `m${index + 1}`,
+    text,
+    withdrawn: false,
+    attachments: [],
+  }));
+  const sentHere = new Set(["m1", "m2"]);
+  const here = (composerHolds: boolean) =>
+    wordsBackHere({ composerHolds, back, takenBackHere: new Set(), sentHere });
+  expect(here(true)).toBeNull();
+  const both = here(false);
+  expect(wordsOf(both?.items ?? [])).toBe("Fix the footer\n\nAlso the header");
+  expect(both?.aim).toBeUndefined();
+  expect(here(false)).toBeNull();
+  // A Stop's words fill the composer: the refused ones wait behind them.
+  const stopped = { messageId: "m3", text: "Stop this", withdrawn: true, attachments: [] };
+  const waiting = new Set(["m1"]);
+  const mixed = wordsBackHere({
+    composerHolds: false,
+    back: [...back, stopped],
+    takenBackHere: new Set(["m3"]),
+    sentHere: waiting,
+  });
+  expect(wordsOf(mixed?.items ?? [])).toBe("Stop this");
+  expect(waiting.has("m1")).toBe(true);
 });
 
 /** A focused button, drawn with a keyboard focus ring or without one. */

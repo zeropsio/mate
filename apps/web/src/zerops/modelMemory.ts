@@ -17,7 +17,7 @@ import type { UnifiedSettings } from "@t3tools/contracts/settings";
 import * as Schema from "effect/Schema";
 import { useEffect, useMemo } from "react";
 
-import { storedValue } from "../lib/storedState";
+import { storedValue, withNewest } from "../lib/storedState";
 import { applyProviderInstanceSettings, deriveProviderInstanceEntries } from "../providerInstances";
 
 const MATES_KEPT = 12;
@@ -33,17 +33,6 @@ const conversations = storedValue(
   ForwardCompatibleRecord(ModelSelection),
   {},
 );
-
-/** `held` with `value` as its newest entry, the oldest beyond `kept` dropped. */
-function withNewest<Value>(
-  held: Readonly<Record<string, Value>>,
-  key: string,
-  value: Value,
-  kept: number,
-): Readonly<Record<string, Value>> {
-  const { [key]: _replaced, ...others } = held;
-  return Object.fromEntries([...Object.entries(others).slice(1 - kept), [key, value]]);
-}
 
 /** The agents that can run now, by their models alone. */
 export function agentsToRemember(

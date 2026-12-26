@@ -186,3 +186,14 @@ storedValue.browserText = function <Value, Fallback extends NoInfer<Value> | nul
   );
   return { read };
 };
+
+/** `held` with `value` as its newest entry, the oldest beyond `kept` dropped. */
+export function withNewest<Value>(
+  held: Readonly<Record<string, Value>>,
+  key: string,
+  value: Value,
+  kept: number,
+): Readonly<Record<string, Value>> {
+  const { [key]: _replaced, ...others } = held;
+  return Object.fromEntries([...Object.entries(others).slice(1 - kept), [key, value]]);
+}

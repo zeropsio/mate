@@ -6,6 +6,7 @@ import { afterEach, expect, it } from "vite-plus/test";
 import {
   landWordsBack,
   putWordsBack,
+  sentIn,
   takenBackIn,
   useWordsBackReadStore,
   draftWordsBack,
@@ -17,6 +18,12 @@ import { useComposerDraftStore } from "./composerDraftStore";
 import { wordsBackHere } from "./components/ChatView.logic";
 import { INLINE_FILE_PLACEHOLDER } from "./lib/composerFiles";
 import { INLINE_PICTURE_PLACEHOLDER, materializePicturePrompt } from "./lib/composerPictures";
+import { createMemoryStorage } from "./lib/storage";
+import {
+  accountStorageKeyOf,
+  closeAccountLifetime,
+  openAccountLifetime,
+} from "./zerops/accountLifetime";
 
 const environmentId = EnvironmentId.make("mate");
 let threads = 0;
@@ -232,4 +239,31 @@ it("RP-WORDS-KEPT: A send asked for from elsewhere joins words the person had ty
   expect(drafts.takeSendRequest(target)).toBeNull();
   expect(drafts.requestSend(target, "Half a thought\n\nFix the footer")).toBe(true);
   expect(drafts.takeSendRequest(target)).not.toBeNull();
+});
+
+// witness: apps/web/src/composerWordsBack.ts |     const marks = held.get(conversationKey) ?? new Map(read().map((id) => [id, true])); →     const marks = held.get(conversationKey) ?? new Map<string, boolean>();
+it("RP-WORDS-RELOAD: The messages sent from here are still known after a reload, by id alone, each taken once, by one tab where two hold it; breaks: a message the Mate refuses after a reload is nowhere", async () => {
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const localStorage = createMemoryStorage();
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: Object.assign(new EventTarget(), { localStorage, CustomEvent }),
+  });
+  try {
+    openAccountLifetime("words-back");
+    sentIn("mate:c1").add("m1");
+    sentIn("mate:c1").add("m2");
+    await closeAccountLifetime();
+    openAccountLifetime("words-back");
+    expect(sentIn("mate:c1").delete("m1")).toBe(true);
+    expect(sentIn("mate:c1").delete("m1")).toBe(false);
+    expect(sentIn("mate:c2").delete("m2")).toBe(false);
+    // Another tab of the account took it.
+    localStorage.setItem(accountStorageKeyOf("words-back", "mate:sent-here:v1"), "{}");
+    expect(sentIn("mate:c1").delete("m2")).toBe(false);
+  } finally {
+    await closeAccountLifetime();
+    if (originalWindow) Object.defineProperty(globalThis, "window", originalWindow);
+    else Reflect.deleteProperty(globalThis, "window");
+  }
 });
