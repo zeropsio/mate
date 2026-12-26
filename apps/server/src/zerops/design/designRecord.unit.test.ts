@@ -13,12 +13,38 @@ import {
   readsAfter,
   readsOf,
   readVersions,
+  toldNow,
   writesAnew,
 } from "./designRecord.ts";
 
 const HOME = { files: ["home.html"], any: false };
 
 describe("a design's record beside its folder", () => {
+  // witness: apps/server/src/zerops/design/designRecord.ts |     if (now - at <= AFTER_MS || waiting.has(key.split("\n").slice(0, 3).join("\n"))) kept[key] = at; →     if (now - at <= AFTER_MS) kept[key] = at;
+  it("DG-TOLDKEPT: What a Mate told of a design is kept with when it was first told, for its while, and longer while the op it names waits unsaved here; what nothing holds any more goes; breaks: Ana's box that stays unsaved for half an hour is found lost by every fold, and after a restart she is told again that Ben deleted it", () => {
+    const step = { seat: "juno.a", clock: 4, file: "home.html", ops: [] };
+    const waiting = `juno.a\n4\nhome.html\n0`;
+    const told = new Set([
+      waiting,
+      "mira.b\n2\nhome.html\n0\nboth",
+      "home.html\nc:1:2\nu-ana\nmira.b:3\ngone",
+    ]);
+    const at = 1_000;
+    assert.deepStrictEqual(
+      [
+        toldNow(told, {}, [], at),
+        toldNow(told, toldNow(told, {}, [], at), [{ step }], at + 30 * 60_000),
+      ],
+      [
+        {
+          [waiting]: at,
+          "mira.b\n2\nhome.html\n0\nboth": at,
+          "home.html\nc:1:2\nu-ana\nmira.b:3\ngone": at,
+        },
+        { [waiting]: at },
+      ],
+    );
+  });
   // witness: apps/server/src/zerops/design/designRecord.ts | unchanged || → false ||
   it("DG-WRITESANEW: An agent's write of a page somebody took away is the page made anew when its call began after it went (nothing changed here since it began, the file did not change since, or the page stood nowhere at its start), and a change of what it saw when its call began while the page stood; breaks: the agent asked to make Home again after Ana deleted it writes it, and its page is taken away with her deletion, gone for everybody", () => {
     const reads = {

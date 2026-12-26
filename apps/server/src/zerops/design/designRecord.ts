@@ -11,7 +11,7 @@
  */
 import { DesignBy, DesignOp } from "@t3tools/contracts";
 import type { Id } from "@t3tools/shared/design/ops";
-import { stepFileKey } from "./designSteps.ts";
+import { AFTER_MS, stepFileKey } from "./designSteps.ts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -120,6 +120,11 @@ export const DesignRecord = Schema.Struct({
   clock: Schema.Number,
   /** Absent in a record from before it: nobody's reading known. */
   reads: Schema.optionalKey(Reads),
+  /**
+   * What this Mate told of the design's losses (`lossKey` and the like), and when: kept while
+   * its while lasts (`AFTER_MS`) or its op waits unsaved here. Absent: nothing told yet.
+   */
+  told: Schema.optionalKey(Schema.Record(Schema.String, Schema.Number)),
 });
 export type DesignRecord = typeof DesignRecord.Type;
 
@@ -143,6 +148,26 @@ export const EMPTY_RECORD: DesignRecord = {
   log: [],
   gone: {},
   clock: 0,
+};
+
+/**
+ * What was told, as the record keeps it: each key of `told` with when it was first told
+ * (`before`, else `now`), while its while lasts or the op it names waits unsaved in `mine` (every
+ * fold finds a lost op again until a save holds it).
+ */
+export const toldNow = (
+  told: ReadonlySet<string>,
+  before: Readonly<Record<string, number>>,
+  mine: ReadonlyArray<Mine>,
+  now: number,
+): Record<string, number> => {
+  const waiting = new Set(mine.map(({ step }) => stepFileKey(step)));
+  const kept: Record<string, number> = {};
+  for (const key of told) {
+    const at = before[key] ?? now;
+    if (now - at <= AFTER_MS || waiting.has(key.split("\n").slice(0, 3).join("\n"))) kept[key] = at;
+  }
+  return kept;
 };
 
 /** The record with the saved steps older than a day left out. */

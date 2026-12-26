@@ -369,6 +369,9 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.deepStrictEqual(told(lost), ["unplaced", [], [ana], true]);
     assert.deepStrictEqual(told(lost, true), ["since", [], [ana], true]);
   });
+  /** This Mate's time as the latest of the steps came: nothing heard is older than its while. */
+  const latest = (steps: ReadonlyArray<{ readonly at: number }>) =>
+    Math.max(0, ...steps.map(({ at }) => at));
   // witness: apps/server/src/zerops/design/designSteps.ts |       ? who.id === hers.id →       ? false
   it("DG-CHANGEDAFTER: What of Ana's another person changes or deletes after her, saved or not, is told to her once a thing, by the step that did it; never her own from another tab or Mate, her own Mate's agent's, a thing she only copied from; another Mate's agent is told by that Mate, what her own undo took back, what is older than its while, or what stood before a start; breaks: Ana's saved box deleted by Ben is told to nobody, or Ana is told Ben changed what her other tab did", () => {
     const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
@@ -390,7 +393,10 @@ describe("a design's steps and saves, as ops on element ids", () => {
     });
     const hers = came("juno.a", 1, [left("10px")], ana);
     const told = (...steps: ReadonlyArray<ReturnType<typeof came>>) =>
-      changedAfter(new Map(), [hers, ...steps], "juno").map((one) => [one.after, one.by?.seat]);
+      changedAfter(new Map(), [hers, ...steps], "juno", new Set(), latest(steps)).map((one) => [
+        one.after,
+        one.by?.seat,
+      ]);
     const gone = { op: "delete" as const, id: box, was: "", ids: [], parent: "body", after: null };
     assert.deepStrictEqual(
       [
@@ -407,11 +413,11 @@ describe("a design's steps and saves, as ops on element ids", () => {
         // Ben's deletion made on less than he had seen of hers, coming after it.
         (() => {
           const last = new Map();
-          changedAfter(last, [hers], "juno");
-          return changedAfter(last, [came("mira.b", 0, [gone], ben)], "juno").map((one) => [
-            one.after,
-            one.by?.seat,
-          ]);
+          const toldHere = new Set<string>();
+          changedAfter(last, [hers], "juno", toldHere, 0);
+          return changedAfter(last, [came("mira.b", 0, [gone], ben)], "juno", toldHere, 0).map(
+            (one) => [one.after, one.by?.seat],
+          );
         })(),
         // She only copied the box: Ben deletes the original.
         changedAfter(
@@ -434,6 +440,8 @@ describe("a design's steps and saves, as ops on element ids", () => {
             came("mira.b", 2, [gone], ben),
           ],
           "juno",
+          new Set(),
+          0,
         ).length,
         // Her later look taken back by her own undo: her first stands hers, and Ben's after it is told.
         told(
@@ -452,11 +460,13 @@ describe("a design's steps and saves, as ops on element ids", () => {
           came("juno.a", 2, [{ op: "undo" as const, of: { seat: "juno.a", clock: 1 } }], ana),
           came("mira.b", 3, [left("90px")], ben),
         ),
-        // What stood before a start is put in order only.
+        // What was taken in longer than its while ago is put in order only, also after a start.
         changedAfter(
           new Map(),
-          [hers, { ...came("mira.b", 2, [left("90px")], ben), known: true as const }],
+          [hers, came("mira.b", 2, [left("90px")], ben, 60_000)],
           "juno",
+          new Set(),
+          11 * 60_000 + 60_001,
         ).length,
       ],
       [
@@ -479,8 +489,11 @@ describe("a design's steps and saves, as ops on element ids", () => {
   /** Ben at Mira and Ana at Juno, each step heard alone, in the order given. */
   const heardAlone = (steps: ReadonlyArray<CameStep>, mate: string) => {
     const last = new Map();
+    const toldHere = new Set<string>();
     return steps.map((one) =>
-      changedAfter(last, [one], mate).map((told) => [told.after, told.by?.seat] as const),
+      changedAfter(last, [one], mate, toldHere, one.at).map(
+        (told) => [told.after, told.by?.seat] as const,
+      ),
     );
   };
   const benAt = { kind: "person" as const, id: "u-ben", name: "Ben", mate: "mira" };
@@ -502,7 +515,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
   });
   const undoOf = (seat: string, clock: number) => ({ op: "undo" as const, of: { seat, clock } });
   const words = (id: string, to: string) => ({ op: "text" as const, id, to, from: "" });
-  // witness: apps/server/src/zerops/design/designSteps.ts |     if (!takenBack(file, stepKey(one.mine.step), one.place)) play(thing, one, mate); →     if (one.does === "gone" || !takenBack(file, stepKey(one.mine.step), one.place)) play(thing, one, mate);
+  // witness: apps/server/src/zerops/design/designSteps.ts |     if (!takenBack(file, stepKey(one.mine.step), one.place)) play(thing, one, hearing); →     if (one.does === "gone" || !takenBack(file, stepKey(one.mine.step), one.place)) play(thing, one, hearing);
   it("DG-DELETEUNDONE: A deletion its maker took back leaves what stood before it: Ben's pasted heading, deleted with others and taken back at once, is still his, so Ana's deletion of it 22 s later is told to him; breaks: the undone deletion erases that Ben made it and nobody is told", () => {
     const heading = "s:mira.b:1:0";
     assert.deepStrictEqual(
@@ -523,13 +536,17 @@ describe("a design's steps and saves, as ops on element ids", () => {
       [[], [], [], [["gone", "juno.a"]]],
     );
   });
-  // witness: apps/server/src/zerops/design/designSteps.ts |         `${stepFileKey(was.mine.step)}\n${String(was.place)}\n${after}`, →         `${stepFileKey(was.mine.step)}\n${String(was.place)}`,
+  // witness: apps/server/src/zerops/design/designSteps.ts |         lossKey(was.mine.step, was.place, after === "both"), →         lossKey(was.mine.step, was.place, false),
   it("DG-LATEUNDO: An undo heard after a deletion it comes before in the order counts before it: Ben's words, set back by Ana's other tab and taken back, then her deletion of the box, tell Ben of the deletion when the undo comes late, after he was told of the setback; breaks: the late undo finds nothing, or the setback told keeps the deletion untold", () => {
     const box = "c:1:2";
     const ana2 = { ...anaAt };
     const last = new Map();
+    const toldHere = new Set<string>();
     const told = (steps: ReadonlyArray<CameStep>) =>
-      changedAfter(last, steps, "mira").map((one) => [one.after, one.by?.seat]);
+      changedAfter(last, steps, "mira", toldHere, latest(steps)).map((one) => [
+        one.after,
+        one.by?.seat,
+      ]);
     assert.deepStrictEqual(
       [
         told([
@@ -568,8 +585,9 @@ describe("a design's steps and saves, as ops on element ids", () => {
     ];
     const told = (order: ReadonlyArray<CameStep>) => {
       const last = new Map();
+      const toldHere = new Set<string>();
       const all = order
-        .flatMap((one) => changedAfter(last, [one], "juno"))
+        .flatMap((one) => changedAfter(last, [one], "juno", toldHere, 0))
         .map(
           (one) =>
             `${"id" in one.op ? one.op.id : ""} to ${one.mine.by?.id} ${one.after} by ${one.by?.seat}:${one.by?.clock}`,

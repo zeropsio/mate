@@ -126,6 +126,7 @@ import {
   readsOf,
   readVersions,
   type Theirs,
+  toldNow,
   withLogged,
   writesAnew,
 } from "./designRecord.ts";
@@ -136,6 +137,7 @@ import {
   putTogether,
   type CameStep,
   changedAfter,
+  lossKey,
   type LastSteps,
   type LostHere,
   lostName,
@@ -409,7 +411,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       (call) => call.at.get(name) ?? reads.at,
     );
   /** The record as it stands now, on disk before anything is written of what it says. */
-  const keepRecord = (name: string, record: DesignRecord, readsNow?: Reads) =>
+  const keepRecord = (
+    name: string,
+    record: DesignRecord,
+    readsNow?: Reads,
+    /** What is told now (`tellLost`'s alone): every other write keeps what was. */
+    saidNow?: DesignRecord["told"],
+  ) =>
     Effect.gen(function* () {
       // What agents may have read is the record's own: every change of the folder passes here.
       const last = recorded.get(name) ?? record;
@@ -424,10 +432,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       });
       if (reads.at !== was.at)
         for (const call of calls.values()) if (!call.at.has(name)) call.at.set(name, was.at);
-      const kept = prunedLog(
+      const withReads =
         readsNow === undefined && last.reads === undefined && reads === was
           ? record
-          : { ...record, reads },
+          : { ...record, reads };
+      // What was told is the record's own too: only `tellLost` changes it.
+      const told = saidNow ?? last.told;
+      const kept = prunedLog(
+        told === undefined || told === withReads.told ? withReads : { ...withReads, told },
         yield* Clock.currentTimeMillis,
       );
       recorded.set(name, kept);
@@ -1643,21 +1655,24 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       });
     });
 
-  /** By design, the lost ops already told: by step and the op's place in it. */
-  const toldLost = new Map<string, Set<string>>();
   /** By design, the last step on each thing, and what of the record was put in order already. */
   const lastSteps = new Map<
     string,
     { readonly last: LastSteps; readonly live: Set<string>; logged: string | null }
   >();
-  /** When this Mate started: what its log holds from before is put in order and told nothing. */
-  const runSince = yield* Clock.currentTimeMillis;
   /**
    * What of a person's another changed or deleted after her (`changedAfter`), of the steps new
    * since the last look: the log's steps after the one it last ended on, and the live ones not
-   * seen yet.
+   * seen yet. After a start what was told before it is in the record (`told`), and what came
+   * longer than its while before tells nobody (`changedAfter`).
    */
-  const cameAfter = (name: string, record: DesignRecord, now: number, mate: string) => {
+  const cameAfter = (
+    name: string,
+    record: DesignRecord,
+    now: number,
+    mate: string,
+    told: Set<string>,
+  ) => {
     const seen = lastSteps.get(name) ?? {
       last: new Map(),
       live: new Set<string>(),
@@ -1676,7 +1691,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         step: one.step,
         ...(one.by === undefined ? {} : { by: one.by }),
         at: one.at,
-        ...(one.at < runSince ? { known: true as const } : {}),
       });
     }
     const end = record.log.at(-1);
@@ -1691,9 +1705,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         at: "at" in one ? one.at : now,
       });
     }
-    return changedAfter(seen.last, came, mate);
+    return changedAfter(seen.last, came, mate, told, now);
   };
-  /** What of this Mate's steps found no place is told to whoever made it, once. */
+  /**
+   * What of this Mate's steps found no place is told to whoever made it, once, and what of a
+   * person's another changed or deleted after her. What was told is kept in the record (`told`,
+   * `lossKey` and the like) once it is said, so a start says nothing twice; asked under the
+   * folder's lock.
+   */
   const tellLost = (
     name: string,
     record: DesignRecord,
@@ -1711,12 +1730,27 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const steps = [...record.log, ...record.mine, ...record.theirs, ...put.dropped].map(
         ({ step }) => step,
       );
-      const all = [
-        ...put.lost,
-        ...cameAfter(name, record, yield* Clock.currentTimeMillis, mate.id),
+      const at = yield* Clock.currentTimeMillis;
+      const kept = yield* recordOf(name);
+      const toldBefore = kept.told ?? {};
+      const told = new Set(Object.keys(toldBefore));
+      // An undo told at its take as not taken back is not told again when a fold finds it so.
+      for (const { mine } of builtOn)
+        mine.step.ops.forEach((op, place) => {
+          if (op.op === "undo") told.add(lossKey(mine.step, place, false));
+        });
+      // Each lost op is told once: the step keeps it until a save holds it, and every fold sees it.
+      const fresh = [
+        ...put.lost.filter(({ mine, op }) => {
+          const key = lossKey(mine.step, mine.step.ops.indexOf(op), false);
+          if (told.has(key)) return false;
+          told.add(key);
+          return true;
+        }),
+        ...cameAfter(name, record, at, mate.id, told),
       ];
       const names = new Map<LostHere, ThingName | null>();
-      for (const one of [...all, ...builtOn]) {
+      for (const one of [...fresh, ...builtOn]) {
         const now = yield* idTextOf(one.mine.step.file, record.folder[one.mine.step.file]);
         names.set(one, lostName(one, steps, now));
       }
@@ -1727,27 +1761,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const took = steps.find((step) => step.seat === by.seat && step.clock === by.clock);
         return took !== undefined && took.ops.some((op) => op.op === "undo");
       };
-      // Each lost op is told once: the step keeps it until a save holds it, and every fold sees it.
-      const told = toldLost.get(name) ?? new Set<string>();
-      toldLost.set(name, told);
-      const keyOf = (mine: Mine, at: number) => `${stepFileKey(mine.step)}\n${String(at)}`;
-      // An undo told at its take as not taken back is not told again when a fold finds it so.
-      for (const { mine } of builtOn)
-        mine.step.ops.forEach((op, at) => {
-          if (op.op === "undo") told.add(keyOf(mine, at));
-        });
-      // A change told is one loss, a deletion of it later another: told once each, however found.
-      const fresh = all.filter(({ mine, op, after }) => {
-        const key = `${keyOf(mine, mine.step.ops.indexOf(op))}${after === "both" ? "\nboth" : ""}`;
-        if (told.has(key)) return false;
-        told.add(key);
-        return true;
-      });
       const clashes = [
         ...lostNotes(fresh, handOf, nameOf, tookBack, mate),
         ...lostNotes(builtOn, handOf, nameOf, tookBack, mate, true),
       ];
       if (clashes.length > 0) yield* PubSub.publish(clashed, { name, clashes, asides: [] });
+      // Kept once said, so a start after it says nothing twice (one before it may say it again).
+      if (told.size === Object.keys(toldBefore).length) return;
+      yield* keepRecord(name, kept, undefined, toldNow(told, toldBefore, kept.mine, at));
     });
 
   /**
@@ -1980,7 +2001,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       }
       const { put, ours, drawnHere, record: kept } = settled;
       if (put.save.size > 0) deletions.delete(name);
-      yield* tellLost(name, kept, put);
+      yield* disk.lockOf(folder).withPermits(1)(tellLost(name, kept, put));
       const committed = new Map<string, string>();
       for (const [file, it] of put.save) committed.set(file, (yield* idOf(file, it.text))!);
       if (committed.size === 0 && theirs.size === 0)

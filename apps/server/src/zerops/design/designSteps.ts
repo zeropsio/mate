@@ -394,8 +394,6 @@ export interface CameStep {
   readonly step: OpStep;
   readonly by?: DesignBy;
   readonly at: number;
-  /** Taken before this Mate started: put in order only, told nothing. */
-  readonly known?: true;
 }
 
 /** A design's steps as this Mate heard them, by file: what `changedAfter` keeps between two looks. */
@@ -424,14 +422,12 @@ interface Thing {
   gone: Heard | null;
   /**
    * By person, the newest of what she is to be told of it, and what makes it one loss: her op
-   * (`stepFileKey`, place), and the step that changed or deleted it, to her. Either told is told.
+   * (`lossKey`), and the step that changed or deleted it, to her. Either told is told.
    */
   readonly notes: Map<
     string,
     { readonly lost: LostHere; readonly once: readonly [string, string] }
   >;
-  /** What of it was told already (each `once`). */
-  readonly told: Set<string>;
   /** The latest arrival among its ops. */
   newest: number;
 }
@@ -482,6 +478,16 @@ const aspectOf = (op: Op): string | null => {
   }
 };
 
+/**
+ * A loss of one op as it is told once: its step (`stepFileKey`), its place in it, and whether it is
+ * a change of it after hers (`both`); a deletion of it, or no place for it, is the same loss.
+ */
+export const lossKey = (
+  step: { readonly seat: string; readonly clock: number; readonly file: string },
+  place: number,
+  both: boolean,
+): string => `${stepFileKey(step)}\n${String(place)}${both ? "\nboth" : ""}`;
+
 /** Two ops in the order: by clock, seat and place in the step. */
 const inOrder = (one: Heard, other: Heard) =>
   one.mine.step.clock - other.mine.step.clock ||
@@ -515,8 +521,13 @@ const putInOrder = (into: Array<Heard>, one: Heard) => {
  * Her op `was` on a thing, and `doer`, another's op that changed it later in the order
  * (`both`) or the deletion that took it, before or after hers (`gone`): whether she is told.
  */
-const tells = (doer: Heard, was: Heard, after: "both" | "gone", mate: string): boolean => {
-  const { by: who, at, known } = doer.came;
+const tells = (
+  doer: Heard,
+  was: Heard,
+  after: "both" | "gone",
+  { mate, now }: Hearing,
+): boolean => {
+  const { by: who, at } = doer.came;
   const { step } = doer.mine;
   const hers = was.mine.by;
   // Another Mate's agent (a step of its own seat) is nobody she talks to: never her own, unless
@@ -530,7 +541,8 @@ const tells = (doer: Heard, was: Heard, after: "both" | "gone", mate: string): b
         ? who.id
         : null;
   return !(
-    known === true ||
+    // Taken in here longer than its while ago: put in order only, also after a start.
+    now - at > AFTER_MS ||
     hers?.kind !== "person" ||
     (who?.kind === "person"
       ? who.id === hers.id
@@ -541,11 +553,17 @@ const tells = (doer: Heard, was: Heard, after: "both" | "gone", mate: string): b
   );
 };
 
+/** Who hears the steps and when: this Mate's id (its own agent is silent) and its time now. */
+interface Hearing {
+  readonly mate: string;
+  readonly now: number;
+}
+
 /** One op played on what stood on its thing: what it sets stands, and whom it tells. */
-const play = (thing: Thing, one: Heard, mate: string) => {
+const play = (thing: Thing, one: Heard, hearing: Hearing) => {
   const note = (doer: Heard, was: Heard, after: "both" | "gone") => {
     const hers = was.mine.by;
-    if (!tells(doer, was, after, mate) || hers?.kind !== "person") return;
+    if (!tells(doer, was, after, hearing) || hers?.kind !== "person") return;
     thing.notes.set(hers.id, {
       lost: {
         mine: was.mine,
@@ -554,8 +572,14 @@ const play = (thing: Thing, one: Heard, mate: string) => {
         after,
       },
       once: [
-        `${stepFileKey(was.mine.step)}\n${String(was.place)}\n${after}`,
-        `${hers.id}\n${stepKey(doer.mine.step)}\n${after}`,
+        lossKey(was.mine.step, was.place, after === "both"),
+        [
+          was.mine.step.file,
+          "id" in was.op ? was.op.id : "",
+          hers.id,
+          stepKey(doer.mine.step),
+          after,
+        ].join("\n"),
       ],
     });
   };
@@ -589,14 +613,14 @@ const play = (thing: Thing, one: Heard, mate: string) => {
 };
 
 /** A thing played again from its first op heard: what is taken back plays no part. */
-const replay = (file: FileHeard, thing: Thing, mate: string) => {
+const replay = (file: FileHeard, thing: Thing, hearing: Hearing) => {
   thing.last.clear();
   thing.gone = null;
   thing.notes.clear();
   const all =
     file.drops.length === 0 ? thing.heard : [...thing.heard, ...file.drops].toSorted(inOrder);
   for (const one of all)
-    if (!takenBack(file, stepKey(one.mine.step), one.place)) play(thing, one, mate);
+    if (!takenBack(file, stepKey(one.mine.step), one.place)) play(thing, one, hearing);
 };
 
 /**
@@ -610,15 +634,21 @@ const replay = (file: FileHeard, thing: Thing, mate: string) => {
  * takes something back plays its things again from the start. Never her own steps from another
  * tab or Mate, never this Mate's own agent's (who asked it is not known here), never what she only
  * copied from (no step of hers is on it), never what her own undo took back (her redo gives it
- * back), never what is older than its while (`AFTER_MS`); a page taken away whole is the
- * canvas's to tell; a step taken before this Mate started (`known`) is put in order only.
+ * back), never what is older than its while (`AFTER_MS`): a step taken in here longer than that
+ * before `now` is put in order only, so a start says nothing of what came long before it, and
+ * what was said since is in `told`; a page taken away whole is the canvas's to tell.
  */
 export const changedAfter = (
   last: LastSteps,
   came: ReadonlyArray<CameStep>,
   /** This Mate's id: its own agent's steps are silent, the person who asked is not known here. */
   mate: string,
+  /** What of the design was told already (`lossKey` and the like): what is told now joins it. */
+  told: Set<string>,
+  /** This Mate's time now: a step taken in longer than its while before it tells nothing. */
+  now: number,
 ): ReadonlyArray<LostHere> => {
+  const hearing: Hearing = { mate, now };
   /** By file, the things to play again and the things whose notes may be new. */
   const again = new Map<FileHeard, Set<string> | "all">();
   const seen = new Map<FileHeard, Set<string>>();
@@ -637,12 +667,10 @@ export const changedAfter = (
     for (const id of step.things) into.add(id);
     for (const named of step.names) touchedBy(file, named, into);
   };
-  let now = -Infinity;
   const order = (one: CameStep, other: CameStep) =>
     one.step.clock - other.step.clock || one.step.seat.localeCompare(other.step.seat);
   for (const one of came.toSorted(order)) {
     const { step } = one;
-    now = Math.max(now, one.at);
     const file: FileHeard = last.get(step.file) ?? {
       things: new Map(),
       drops: [],
@@ -704,7 +732,6 @@ export const changedAfter = (
           last: new Map(),
           gone: null,
           notes: new Map(),
-          told: new Set(),
           newest: one.at,
         };
         file.things.set(id, thing);
@@ -720,7 +747,7 @@ export const changedAfter = (
           !(again.get(file) as Set<string> | undefined)?.has(id)
         ) {
           thing.heard.push(heard);
-          if (!takenBack(file, key, place)) play(thing, heard, mate);
+          if (!takenBack(file, key, place)) play(thing, heard, hearing);
         } else {
           putInOrder(thing.heard, heard);
           playAgain(file, id);
@@ -733,19 +760,19 @@ export const changedAfter = (
     for (const id of things) {
       const thing = file.things.get(id);
       if (thing === undefined) continue;
-      replay(file, thing, mate);
+      replay(file, thing, hearing);
       seen.get(file)?.add(id);
     }
   }
-  const told: Array<LostHere> = [];
+  const fresh: Array<LostHere> = [];
   for (const [file, ids] of seen)
     for (const id of ids) {
       const thing = file.things.get(id);
       if (thing === undefined) continue;
       for (const { lost, once } of thing.notes.values()) {
-        if (once.some((key) => thing.told.has(key))) continue;
-        for (const key of once) thing.told.add(key);
-        told.push(lost);
+        if (once.some((key) => told.has(key))) continue;
+        for (const key of once) told.add(key);
+        fresh.push(lost);
       }
     }
   // What is older than its while tells nobody any more: its thing is let go, a minute at a time.
@@ -760,7 +787,7 @@ export const changedAfter = (
         file.undos.delete(key);
     while (file.drops.length > 0 && now - file.drops[0]!.came.at > AFTER_MS) file.drops.shift();
   }
-  return told;
+  return fresh;
 };
 
 /** What a thing is called, as Layers says it, and its tag. */
