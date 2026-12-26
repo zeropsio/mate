@@ -447,6 +447,17 @@ export type DesignSnapshot = typeof DesignSnapshot.Type;
 /** A commit's name, as the history names a state of the design. */
 const DesignStateId = Schema.String.check(Schema.isPattern(/^[0-9a-f]{40}$/u));
 
+/**
+ * Whose hand took a file away, as a change says it: as `by` and `who` say it of a file it writes;
+ * absent `by`: found gone on disk, so this Mate's own agent.
+ */
+export const DesignRemoval = Schema.Struct({
+  file: DesignFileName,
+  by: Schema.optionalKey(DesignHandOrigin),
+  who: Schema.optionalKey(Schema.Array(DesignBy)),
+});
+export type DesignRemoval = typeof DesignRemoval.Type;
+
 /** First the whole design, then only what changed. */
 export const DesignEvent = Schema.Union([
   DesignSnapshot,
@@ -454,6 +465,8 @@ export const DesignEvent = Schema.Union([
     files: Schema.Array(DesignShownFile),
     assets: Schema.Array(DesignAsset),
     removed: Schema.Array(DesignFileName),
+    /** Beside `removed`, the hand of each removal the Mate knows of. Absent from an older Mate. */
+    removedBy: Schema.optionalKey(Schema.Array(DesignRemoval)),
     /** What this change could keep of one person only: told once, as it happens. */
     clashes: Schema.optionalKey(Schema.Array(DesignClash)),
     /** Beside `clashes`, to bring back what did not stand. Absent from an older Mate. */
