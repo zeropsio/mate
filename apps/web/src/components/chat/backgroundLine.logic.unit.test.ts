@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
-import type { BackgroundJob } from "~/zerops/runSteps/steps";
+import { backgroundJobOf, trackCommands, type BackgroundJob } from "~/zerops/runSteps/steps";
+import type { WorkLogEntry } from "../../session-logic";
 import { EventId } from "@t3tools/contracts";
 import { deriveWorkLogEntries } from "../../session-logic";
 import {
@@ -81,4 +82,42 @@ it("CS-JOBS-STAND-AWAY: While the Mate is out of reach a job that ran when it wa
     { still: undefined, time: { took: "2m" } },
   ]);
   expect(jobListOf(jobs).rows[0]?.time).toEqual({ since: "2026-12-09T10:00:00.000Z" });
+});
+
+const sent = (id: string, at: string): WorkLogEntry => ({
+  id,
+  createdAt: at,
+  startedAt: at,
+  updatedAt: at,
+  label: "Command run",
+  tone: "tool",
+  itemType: "command_execution",
+  toolCallId: `call-${id}`,
+  command: "pnpm test",
+  callInput: { description: "Run the tests" },
+  toolLifecycleStatus: "completed",
+  sentToBackground: `b-${id}`,
+});
+
+// witness: apps/web/src/zerops/runSteps/steps.ts |           : byJobId.get(task.taskId); →           : commands.find((each) => each.sentToBackground !== undefined && each.callInput?.description?.trim() === words);
+it("CS-JOB-BY-ID: A background job's end goes to the command whose own output named that job, never to another of the same words or one that ended near it, where the job names no call; breaks: of two jobs both called Run the tests the first reads done while it still runs, and the one that ended reads running on", () => {
+  const first = sent("first", "2026-12-26T10:00:00.000Z");
+  const second = sent("second", "2026-12-26T10:00:20.000Z");
+  const ended: WorkLogEntry = {
+    id: "second-ended",
+    createdAt: "2026-12-26T10:03:00.000Z",
+    updatedAt: "2026-12-26T10:03:00.000Z",
+    label: "Run the tests",
+    toolTitle: "Run the tests",
+    tone: "info",
+    sourceActivityKind: "task.completed",
+    toolLifecycleStatus: "completed",
+    taskId: "b-second",
+    taskType: "local_bash",
+    detail: 'Background command "Run the tests" completed (exit code 0)',
+  };
+  const tracked = trackCommands([first, second, ended]);
+  expect([backgroundJobOf(first, tracked)?.state, backgroundJobOf(second, tracked)?.state]).toEqual(
+    ["running", "done"],
+  );
 });

@@ -280,9 +280,8 @@ function isCommand(entry: WorkLogEntry): boolean {
 }
 
 const endOf = (entry: WorkLogEntry) => Date.parse(entry.updatedAt ?? entry.createdAt);
-const startOf = (entry: WorkLogEntry) => Date.parse(entry.startedAt ?? entry.createdAt);
 
-/** A task and a command that ended together, or the task ended while the command ran. */
+/** A task that ended with the command it tracks: the command itself, no job of it. */
 const TRACK_TOLERANCE_MS = 3_000;
 
 const folded = (text: string) => text.replace(/\s+/g, " ").trim();
@@ -299,8 +298,11 @@ function namesItself(command: WorkLogEntry, description: string): boolean {
 }
 
 /**
- * Which tasks track which commands: by the call the task names, else — for a
- * task that names none — the command it ended with.
+ * Which tasks track which commands: by the call the task names, else by its
+ * job's id, the one the command's own output gave when it went to the
+ * background (Claude Code's notice names the task it starts). A task that
+ * names neither tracks no command: a command it ended near, or one whose
+ * words it shares, may be another job's.
  */
 export function trackCommands(entries: ReadonlyArray<WorkLogEntry>): TrackedCommands {
   const commands = entries.filter(isCommand);
@@ -326,29 +328,21 @@ export function trackCommands(entries: ReadonlyArray<WorkLogEntry>): TrackedComm
         : [[call.spilledTo, words] as const];
     }),
   );
-  const endedNear = commandsEndingNear(commands);
-  // A command sent to the background, by the words its call gave it: a task that names no call but
-  // says those words is that command's job (an engine Mate's job names no call; by timing alone
-  // its end was the failed `ls` that ended just before the job began, and the job read running on).
-  const sentByWords = new Map<string, WorkLogEntry>();
-  for (const command of commands) {
-    const words = command.callInput?.description?.trim();
-    if (command.sentToBackground !== undefined && words && !sentByWords.has(words))
-      sentByWords.set(words, command);
-  }
+  const byJobId = new Map(
+    commands.flatMap((command) =>
+      command.sentToBackground === undefined ? [] : [[command.sentToBackground, command] as const],
+    ),
+  );
   for (const task of entries) {
     if (!isTask(task)) continue;
     const words = (task.toolTitle ?? task.label).trim();
     if (task.taskId !== undefined && words.length > 0) jobTitles.set(task.taskId, words);
-    const named = sentByWords.get(words);
     const command =
       task.taskToolUseId !== undefined
         ? byCallId.get(task.taskToolUseId)
-        : task.taskType === undefined || task.taskType === "local_bash"
-          ? named !== undefined && !byCommand.has(named.id)
-            ? named
-            : endedNear(Date.parse(task.createdAt), (candidate) => !byCommand.has(candidate.id))
-          : undefined;
+        : task.taskId === undefined
+          ? undefined
+          : byJobId.get(task.taskId);
     if (command === undefined) continue;
     trackers.add(task.id);
     const description = (task.toolTitle ?? task.label).trim();
@@ -360,45 +354,6 @@ export function trackCommands(entries: ReadonlyArray<WorkLogEntry>): TrackedComm
     );
   }
   return { byCommand, trackers, jobTitles, spillTitles };
-}
-
-/**
- * The first command, in the log's order, that started by `atMs` and ended
- * within `TRACK_TOLERANCE_MS` of it, of those `free` lets through. Read
- * against the commands' ends in order, so a conversation of many tasks and
- * many commands is not every task against every command.
- */
-function commandsEndingNear(
-  commands: ReadonlyArray<WorkLogEntry>,
-): (atMs: number, free: (command: WorkLogEntry) => boolean) => WorkLogEntry | undefined {
-  const starts = commands.map(startOf);
-  const ends = commands.map(endOf);
-  const byEnd = commands
-    .map((_, index) => index)
-    .filter((index) => Number.isFinite(ends[index]!))
-    .toSorted((left, right) => ends[left]! - ends[right]!);
-  return (atMs, free) => {
-    if (!Number.isFinite(atMs)) return undefined;
-    let low = 0;
-    let high = byEnd.length;
-    while (low < high) {
-      const middle = (low + high) >> 1;
-      if (ends[byEnd[middle]!]! < atMs - TRACK_TOLERANCE_MS) low = middle + 1;
-      else high = middle;
-    }
-    let first: number | undefined;
-    for (let at = low; at < byEnd.length; at += 1) {
-      const index = byEnd[at]!;
-      if (ends[index]! > atMs + TRACK_TOLERANCE_MS) break;
-      if (
-        (first === undefined || index < first) &&
-        starts[index]! <= atMs &&
-        free(commands[index]!)
-      )
-        first = index;
-    }
-    return first === undefined ? undefined : commands[first];
-  };
 }
 
 /** The words a call whose output was saved to a file goes by: its own, else its command. */
