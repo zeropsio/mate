@@ -1100,52 +1100,78 @@ it("PPL-UNDOUNSEEN: Ben draws into a box while Ana's deletion of it reaches his 
   free();
 });
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts | const node = lost === undefined ? undefined : thingOf(lost.op, shownNow, treeOf); → const node = undefined as { readonly label: string } | undefined;
-it("PPL-REFUSEDNAMED: Ben, with another box chosen, draws a box; Ana deletes it; his ⌘Z is refused and names the box he drew, never the one he had chosen before; breaks: the note names k166 for his k214", async () => {
+// witness: packages/shared/src/design/ops.ts |     if (op.op === "insert" && !standing.has(op.id)) { →     if (op.op === "insert" && !standing.has(op.id) && false) {
+it("PPL-REFUSEDNAMED: Ben, with another box chosen, draws a box and titles it; Ana deletes it: his ⌘Z is refused, said of the box gone, never of the one he had chosen; had he only drawn it, his ⌘Z takes it, says nothing, and the next ⌘Z takes back his step before; breaks: Ben's ⌘Z of a drawing Ana deleted tells him it was not taken back, or does nothing and swallows his next ⌘Z", async () => {
   const BOXES = `<title>Home</title>\n<body class="relative">\n  <div data-name="k166" class="absolute left-6 top-6 size-10"></div>\n</body>\n`;
-  const mates = designMates({ [HOME]: BOXES }, ["juno", "mira"], {
-    later: (then) => void Promise.resolve().then(then),
-    lateMs: () => 1,
-    twice: () => false,
-  });
-  const mira = mates.get("mira")!;
-  const ben = canvas(mira).store;
-  const ana = canvas(mates.get("juno")!).store;
-  const named = (store: DesignSessionStore, name: string) =>
-    [...readScreen(textOf(store)).nodes.values()].find(
-      (one) => one.attributes.get("data-name") === name,
-    )?.id;
-  ben.getState().select({ kind: "nodes", screen: HOME, nodes: [named(ben, "k166")!] });
-  ben.getState().changeDesign({
-    screen: {
-      file: HOME,
-      edits: [
-        {
-          kind: "insert",
-          parent: readScreen(textOf(ben)).body,
-          index: 1,
-          html: `<div data-name="k214" class="absolute left-40 top-6 size-10"></div>`,
-        },
-      ],
-    },
-  });
-  await new Promise<void>((done) => {
-    const look = () => !ben.getState().writing && done();
-    ben.subscribe(look);
-    look();
-  });
-  await new Promise<void>((done) => {
-    const look = () => named(ana, "k214") !== undefined && done();
-    ana.subscribe(look);
-    look();
-  });
-  ana.getState().changeDesign({
-    screen: { file: HOME, edits: [{ kind: "remove", nodes: [named(ana, "k214")!] }] },
-  });
-  await until(mira, (text) => !text.includes(`data-name="k214"`));
-  ben.getState().undoChange();
-  expect(ben.getState().notice?.text).toContain("k214");
-  expect(ben.getState().notice?.text).not.toContain("k166");
+  const play = async (last: "title" | "draw") => {
+    const mates = designMates({ [HOME]: BOXES }, ["juno", "mira"], {
+      later: (then) => void Promise.resolve().then(then),
+      lateMs: () => 1,
+      twice: () => false,
+    });
+    const mira = mates.get("mira")!;
+    const ben = canvas(mira).store;
+    const ana = canvas(mates.get("juno")!).store;
+    const named = (store: DesignSessionStore, name: string) =>
+      [...readScreen(textOf(store)).nodes.values()].find(
+        (one) => one.attributes.get("data-name") === name,
+      )?.id;
+    const written = () =>
+      new Promise<void>((done) => {
+        const look = () => !ben.getState().writing && done();
+        ben.subscribe(look);
+        look();
+      });
+    const titled = (name: string) =>
+      ben.getState().edit(HOME, {
+        kind: "attribute",
+        nodes: [named(ben, name)!],
+        name: "title",
+        value: "Ben's",
+      });
+    ben.getState().select({ kind: "nodes", screen: HOME, nodes: [named(ben, "k166")!] });
+    if (last === "draw") {
+      titled("k166");
+      await written();
+    }
+    ben.getState().changeDesign({
+      screen: {
+        file: HOME,
+        edits: [
+          {
+            kind: "insert",
+            parent: readScreen(textOf(ben)).body,
+            index: 1,
+            html: `<div data-name="k214" class="absolute left-40 top-6 size-10"></div>`,
+          },
+        ],
+      },
+    });
+    await written();
+    if (last === "title") {
+      titled("k214");
+      await written();
+    }
+    await new Promise<void>((done) => {
+      const look = () => named(ana, "k214") !== undefined && done();
+      ana.subscribe(look);
+      look();
+    });
+    ana.getState().changeDesign({
+      screen: { file: HOME, edits: [{ kind: "remove", nodes: [named(ana, "k214")!] }] },
+    });
+    await until(mira, (text) => !text.includes(`data-name="k214"`));
+    ben.getState().undoChange();
+    const first = ben.getState().notice?.text ?? null;
+    await written();
+    ben.getState().undoChange();
+    await written();
+    return { first, title: textOf(ben).includes(`title="Ben's"`) };
+  };
+  const refused = await play("title");
+  expect(refused.first).toContain("no longer there");
+  expect(refused.first).not.toContain("k166");
+  expect(await play("draw")).toEqual({ first: null, title: false });
 });
 
 // witness: apps/web/src/components/zerops/designs/designSession.ts |       const all = pending.map(({ step }) => madeAgain.get(stampKey(step)) ?? step); →       const all = pending.map(({ step }) => step);
