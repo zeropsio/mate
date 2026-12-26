@@ -60,6 +60,7 @@ import {
   startedByApp,
   type Service,
   uninstall,
+  whenItStops,
   writePid,
 } from "./service.ts";
 import { streamWindow } from "./window.ts";
@@ -87,7 +88,7 @@ const SYSTEM: ZeropsComputerSystem =
       : "linux";
 const MADE_EVERY_MS = 4_000;
 const IN_USE_EVERY_MS = 3_000;
-/** How often a new build of the app looks whether what it waits for has ended. */
+/** How often a new build of the app, or a new PATH, looks whether what it waits for has ended. */
 const WAITING_EVERY_MS = 60_000;
 /** An answer is on its way for a moment after its stream closed: the program ends after it. */
 const LAST_WORD_MS = 300;
@@ -198,6 +199,11 @@ const run = async (root: string): Promise<void> => {
   let settings = readSettings(root);
   // Ends here when it moved: the one the keeper started goes on.
   if (joinKeeper(serviceOf(root, settings.project))) NodeProcess.exit(LEFT_FOR_GOOD);
+  /** Keeps what changed; a line pasted meanwhile may have changed the rest. */
+  const change = (next: Partial<Settings>) => {
+    settings = { ...settings, ...next };
+    writeSettings(root, { ...readSettings(root), ...next });
+  };
   const listedAs = startedByApp(root) ? APP_NAME : undefined;
   writePid(root, "run");
   nameStarter(serviceOf(root, settings.project));
@@ -287,10 +293,7 @@ const run = async (root: string): Promise<void> => {
           version: about.version,
           allowed: settings.apps,
           screen: screenOf(settings.project),
-          keep: (allowed) => {
-            settings = { ...settings, apps: allowed };
-            writeSettings(root, settings);
-          },
+          keep: (allowed) => change({ apps: allowed }),
           changed,
         })
       : undefined;
@@ -329,13 +332,17 @@ const run = async (root: string): Promise<void> => {
     });
   }, IN_USE_EVERY_MS).unref();
 
-  setInterval(() => bringWaiting(serviceOf(root, settings.project)), WAITING_EVERY_MS).unref();
-
   const leave = (code: number) => {
     runs.stopAll();
     apps?.stop();
     NodeProcess.exit(code);
   };
+  setInterval(() => {
+    bringWaiting(serviceOf(root, settings.project));
+    // A line pasted while something ran here left a new PATH: started again, the program has it.
+    const works = runs.running().length > 0 || apps?.state().app !== undefined;
+    if (!works && readSettings(root).path !== settings.path) leave(0);
+  }, WAITING_EVERY_MS).unref();
   const forget = () => {
     runs.stopAll();
     apps?.stop();
@@ -486,10 +493,7 @@ const run = async (root: string): Promise<void> => {
     cwd: NodePath.dirname(root),
     through: settings.through,
     said: (link, words) => {
-      if (link === "connected" && settings.claim) {
-        settings = { ...settings, claim: false };
-        writeSettings(root, settings);
-      }
+      if (link === "connected" && settings.claim) change({ claim: false });
       if (link === linked) return;
       linked = link;
       NodeFS.writeFileSync(linkFile(root), JSON.stringify({ state: link, words, held }));
@@ -555,6 +559,7 @@ const linkOf = (root: string): { state: string; held: boolean } | undefined =>
 /**
  * Puts the settings in place, starts the program and waits until the Mate has this computer. One that
  * runs something already is left at it: starting it again would end that, and it finds the Mate itself.
+ * It takes a new PATH once that ends.
  */
 const setup = async (word: string): Promise<void> => {
   const given = JSON.parse(Buffer.from(word, "base64url").toString("utf8")) as Pick<
@@ -570,8 +575,11 @@ const setup = async (word: string): Promise<void> => {
     anyRuns(NodePath.join(root, "runs")) &&
     // Another computer has its place at the Mate: only a new start claims it back.
     linkOf(root)?.state !== "elsewhere";
+  const path = NodeProcess.env["PATH"] ?? NodeProcess.env["Path"] ?? "";
   let kept = true;
-  if (!working) {
+  if (working) {
+    if (before.path !== path) writeSettings(root, { ...before, path });
+  } else {
     NodeFS.mkdirSync(workspace, { recursive: true });
     writeSettings(root, {
       apps: false,
@@ -580,7 +588,7 @@ const setup = async (word: string): Promise<void> => {
       id: before?.id ?? NodeCrypto.randomBytes(12).toString("hex"),
       claim: true,
       workspace,
-      path: NodeProcess.env["PATH"] ?? NodeProcess.env["Path"] ?? "",
+      path,
     });
     NodeFS.rmSync(linkFile(root), { force: true });
     kept = install(serviceOf(root, given.project));
@@ -598,10 +606,10 @@ const setup = async (word: string): Promise<void> => {
     if (!kept || SYSTEM !== "windows") {
       console.log("After a restart, connect this computer again from Your computers in Mate.");
     }
-    if (working && before.path !== (NodeProcess.env["PATH"] ?? NodeProcess.env["Path"] ?? "")) {
-      console.log(
-        "Your Mate runs something here, so your new PATH is not used yet. Paste the line again when it ends.",
-      );
+    const stops = whenItStops(serviceOf(root, given.project));
+    if (stops !== undefined) console.log(stops);
+    if (working && before.path !== path) {
+      console.log("Your Mate runs something here now. Your new PATH is used once that ends.");
     }
     console.log("You can close this window and go back to Mate.");
     return;

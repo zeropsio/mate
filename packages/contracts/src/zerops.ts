@@ -1271,6 +1271,10 @@ export const ZeropsComputerEvent = Schema.Union([
 export type ZeropsComputerEvent = typeof ZeropsComputerEvent.Type;
 
 const ComputerImagePixel = Schema.Number.check(Schema.isGreaterThanOrEqualTo(0));
+/** The app and its window's place in the picture a press was made on: it goes there or nowhere. */
+const ComputerPressedOn = Schema.optionalKey(
+  Schema.Struct({ app: Schema.String, bounds: ZeropsComputerWindowBounds }),
+);
 
 /**
  * What the person presses in the tab, on one computer. `click` and `text` go to the open app,
@@ -1278,10 +1282,16 @@ const ComputerImagePixel = Schema.Number.check(Schema.isGreaterThanOrEqualTo(0))
  * back), `forget` ends the connection from both sides.
  */
 export const ZeropsComputerAct = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal("click"), x: ComputerImagePixel, y: ComputerImagePixel }),
+  Schema.Struct({
+    kind: Schema.Literal("click"),
+    x: ComputerImagePixel,
+    y: ComputerImagePixel,
+    on: ComputerPressedOn,
+  }),
   Schema.Struct({
     kind: Schema.Literal("text"),
     text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2000)),
+    on: ComputerPressedOn,
   }),
   Schema.Struct({ kind: Schema.Literal("stop"), run: Schema.String }),
   Schema.Struct({

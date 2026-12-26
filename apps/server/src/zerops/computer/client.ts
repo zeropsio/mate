@@ -104,12 +104,19 @@ export const askJson = async <A>(
 /** A computer that does not answer by then leaves when it next reaches the Mate. */
 const FORGET_WAIT_MS = 10_000;
 
+/** It is no longer this Mate's: said first, so that no moment has its record gone and no word why. */
+export const endComputer = (paths: ComputerPaths, id: string) => {
+  NodeFS.mkdirSync(paths.dir, { recursive: true, mode: 0o700 });
+  NodeFS.writeFileSync(paths.ended(id), "", { mode: 0o600 });
+  NodeFS.rmSync(paths.record(id), { force: true });
+};
+
 /**
- * Ends a computer's connection from both sides: its record goes first, so whatever comes after finds
+ * Ends a computer's connection from both sides: on this one first, so whatever comes after finds
  * it no longer this Mate's; one that is here removes its connector now. Says whether it was here.
  */
 export const forgetComputer = async (paths: ComputerPaths, id: string): Promise<boolean> => {
-  NodeFS.rmSync(paths.record(id), { force: true });
+  endComputer(paths, id);
   const session = await openLink(paths.socket(id));
   if (session === undefined) return false;
   const late = setTimeout(() => session.destroy(), FORGET_WAIT_MS);

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off
 /**
  * The Mate's folder on this computer: copies of its directories, files brought back, and what its
  * work made there. It runs as a process of its own under the same hold as the runs (`confine`), so
@@ -7,18 +7,29 @@
  *
  * @module computer/host/files
  */
+import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeHttp2 from "node:http2";
 import * as NodePath from "node:path";
 import * as NodeProcess from "node:process";
 import * as NodeStreamPromises from "node:stream/promises";
 
-import { type FileHead, headLine, type HostMade, readFiles, socketOf, WINDOW } from "../wire.ts";
+import {
+  type FileHead,
+  FilesCut,
+  headLine,
+  type HostMade,
+  readFiles,
+  socketOf,
+  WINDOW,
+} from "../wire.ts";
 
 const fs = NodeFS.promises;
 
 /** Where a copy's list of files is kept: what the Mate sent, so only that is ever deleted here. */
 const LISTS = ".zerops-copies";
+/** Where a copy moves what was changed or made here in its way: nobody's work goes with a copy. */
+const CHANGED_HERE = "Changed here";
 const SKIPPED = new Set(["node_modules", ".git"]);
 const MADE_KINDS: Readonly<Record<string, HostMade["kind"]>> = {
   png: "picture",
@@ -103,65 +114,142 @@ const readList = async (file: string): Promise<ReadonlyArray<FileHead>> => {
   }
 };
 
-const plan = async (folder: string, name: string, sent: ReadonlyArray<FileHead>) => {
+/** The place of one copy, and of the list of what the last one brought there. */
+const copyOf = (folder: string, name: string) => {
   const root = inside(folder, name);
   if (root === undefined || root === folder) throw new Error("Not a folder of the Mate's.");
-  await fs.mkdir(root, { recursive: true });
-  const listFile = NodePath.join(folder, LISTS, `${name}.json`);
-  const now = new Set(sent.map((file) => file.to));
-  // Only what an earlier copy brought is deleted: what was built or made here stays.
-  for (const old of await readList(listFile)) {
-    const path = now.has(old.to) ? undefined : inside(root, old.to);
-    if (path !== undefined) await fs.rm(path, { force: true }).catch(() => {});
-  }
-  await fs.mkdir(NodePath.dirname(listFile), { recursive: true });
-  await fs.writeFile(listFile, JSON.stringify(sent));
-  const here = new Map<string, { size: number; at: number; link?: string }>();
-  await Promise.all(
-    sent.map(async ({ to }) => {
-      const path = inside(root, to);
-      const stat = path === undefined ? undefined : await fs.lstat(path).catch(absent);
-      if (path === undefined || stat === undefined || stat.isDirectory()) return;
-      here.set(to, {
+  return { root, list: NodePath.join(folder, LISTS, `${name}.json`) };
+};
+
+/** What stands at a path now, as a list would say it. */
+const standing = async (path: string) => {
+  const stat = await fs.lstat(path).catch(absent);
+  return stat === undefined
+    ? undefined
+    : {
+        file: stat.ino,
+        folder: stat.isDirectory(),
         size: stat.size,
         at: stat.mtimeMs,
         ...(stat.isSymbolicLink() ? { link: await fs.readlink(path) } : {}),
-      });
+      };
+};
+
+/** Which files of a copy the Mate still has to send; nothing changes here. */
+export const plan = async (folder: string, name: string, sent: ReadonlyArray<FileHead>) => {
+  const { root, list } = copyOf(folder, name);
+  const now = new Set(sent.map((file) => file.to));
+  const look = async (to: string) => {
+    const path = inside(root, to);
+    return path === undefined ? undefined : standing(path);
+  };
+  const goes = new Set<number>();
+  for (const old of await readList(list)) {
+    const mine = now.has(old.to) ? undefined : await look(old.to);
+    if (mine !== undefined) goes.add(mine.file);
+  }
+  const here = new Map<string, NonNullable<Awaited<ReturnType<typeof standing>>>>();
+  await Promise.all(
+    sent.map(async ({ to }) => {
+      const mine = await look(to);
+      // A Mac takes a.txt for A.txt: renamed so, the one here is the one that goes.
+      if (mine !== undefined && !mine.folder && !goes.has(mine.file)) here.set(to, mine);
     }),
   );
   return wanted(sent, (to) => here.get(to));
 };
 
-const receive = async (folder: string, name: string, source: AsyncIterable<Uint8Array>) => {
-  const root = inside(folder, name);
-  if (root === undefined || root === folder) throw new Error("Not a folder of the Mate's.");
-  let count = 0;
-  await readFiles(source, async (head) => {
-    const path = inside(root, head.to);
-    if (path === undefined || path === root) throw new Error(`Not a path in the copy: ${head.to}`);
-    await fs.mkdir(NodePath.dirname(path), { recursive: true });
-    count += 1;
-    if (head.link !== undefined) {
-      await fs.rm(path, { force: true, recursive: true });
+/** What came of a copy: the files changed or made here that stood in its way, and where they are now. */
+export interface Received {
+  readonly kept: ReadonlyArray<string>;
+  readonly in: string;
+}
+
+/** Takes a copy whole: until its last line came, all of it waits beside, and one that is cut changes nothing. */
+export const receive = async (
+  folder: string,
+  name: string,
+  source: AsyncIterable<Uint8Array>,
+): Promise<Received> => {
+  const { root, list } = copyOf(folder, name);
+  const staging = NodePath.join(
+    folder,
+    LISTS,
+    `${name}.${NodeCrypto.randomBytes(4).toString("hex")}`,
+  );
+  const came = new Map<string, { path: string; staged: string; head: FileHead }>();
+  await fs.mkdir(staging, { recursive: true });
+  try {
+    const { all } = await readFiles(source, async (head) => {
+      const path = inside(root, head.to);
+      if (path === undefined || path === root)
+        throw new Error(`Not a path in the copy: ${head.to}`);
+      const staged = NodePath.join(staging, String(came.size));
+      came.set(head.to, { path, staged, head });
+      if (head.link !== undefined) return { write: async () => {}, end: async () => {} };
+      const file = await fs.open(staged, "w", head.mode & 0o777);
+      return {
+        write: async (bytes) => {
+          await file.write(bytes);
+        },
+        end: async () => {
+          await file.close();
+          await fs.utimes(staged, head.at / 1000, head.at / 1000);
+          await fs.chmod(staged, head.mode & 0o777).catch(() => {});
+        },
+      };
+    });
+    if (all === undefined)
+      throw new FilesCut("The Mate did not say what the copy has. Copy again.");
+    const brought = new Map((await readList(list)).map((file) => [file.to, file]));
+    const sent = new Map(all.map((file) => [file.to, came.get(file.to)?.head ?? file]));
+    const when = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000);
+    const aside = `${CHANGED_HERE}/${name} ${when.toISOString().slice(0, 19).replace("T", " ").replaceAll(":", "-")}`;
+    const kept: string[] = [];
+    /** Moves away what stands at `path` unless the last copy brought it as it is. */
+    const keepOwn = async (path: string, to: string) => {
+      const mine = await standing(path);
+      const was = brought.get(to);
+      if (mine === undefined) return;
+      if (
+        mine.folder
+          ? await fs.rmdir(path).then(
+              () => true,
+              () => false,
+            )
+          : was !== undefined && wanted([was], () => mine).length === 0
+      )
+        return;
+      const away = NodePath.join(folder, aside, to);
+      await fs.mkdir(NodePath.dirname(away), { recursive: true });
+      await fs.rename(path, away);
+      kept.push(to);
+    };
+    await fs.mkdir(root, { recursive: true });
+    // Only what an earlier copy brought goes: what was built or made here stays.
+    for (const to of brought.keys()) {
+      const path = sent.has(to) ? undefined : inside(root, to);
+      if (path === undefined) continue;
+      await keepOwn(path, to);
+      await fs.rm(path, { force: true }).catch(() => {});
+    }
+    for (const [to, { path, staged, head }] of came) {
+      await keepOwn(path, to);
+      await fs.mkdir(NodePath.dirname(path), { recursive: true });
+      if (head.link === undefined) {
+        await fs.rename(staged, path);
+        continue;
+      }
+      await fs.rm(path, { force: true });
       // Windows lets only an administrator make one: the file it names is there by itself.
       await fs.symlink(head.link, path).catch(() => {});
-      return { write: async () => {}, end: async () => {} };
     }
-    const part = `${path}.zerops-part`;
-    const file = await fs.open(part, "w", head.mode & 0o777);
-    return {
-      write: async (bytes) => {
-        await file.write(bytes);
-      },
-      end: async () => {
-        await file.close();
-        await fs.utimes(part, head.at / 1000, head.at / 1000);
-        await fs.chmod(part, head.mode & 0o777).catch(() => {});
-        await fs.rename(part, path);
-      },
-    };
-  });
-  return count;
+    await fs.writeFile(`${list}.new`, JSON.stringify([...sent.values()]));
+    await fs.rename(`${list}.new`, list);
+    return { kept, in: aside };
+  } finally {
+    await fs.rm(staging, { recursive: true, force: true });
+  }
 };
 
 /** The tree under `path` as heads, in the order it is walked; a file alone is itself. */
@@ -219,7 +307,8 @@ const send = async (folder: string, path: string, to: NodeHttp2.ServerHttp2Strea
 const made = async (folder: string): Promise<ReadonlyArray<HostMade>> => {
   const copied = new Map<string, FileHead>();
   for (const list of (await fs.readdir(NodePath.join(folder, LISTS)).catch(absent)) ?? []) {
-    const name = list.replace(/\.json$/, "");
+    if (!list.endsWith(".json")) continue;
+    const name = list.slice(0, -".json".length);
     for (const file of await readList(NodePath.join(folder, LISTS, list))) {
       copied.set(`${name}/${file.to}`, file);
     }
@@ -232,7 +321,7 @@ const made = async (folder: string): Promise<ReadonlyArray<HostMade>> => {
       const path = NodePath.join(dir, entry.name);
       const name = to === "" ? entry.name : `${to}/${entry.name}`;
       if (entry.isDirectory()) {
-        if (!entry.name.endsWith(".app")) await look(path, name);
+        if (!entry.name.endsWith(".app") && name !== CHANGED_HERE) await look(path, name);
         continue;
       }
       const kind = MADE_KINDS[NodePath.extname(entry.name).slice(1).toLowerCase()];
@@ -256,6 +345,11 @@ const readJson = async (source: AsyncIterable<Uint8Array>): Promise<unknown> => 
 
 /** Serves the folder on its own stdin and stdout, until the program that started it is gone. */
 export const serveFiles = async (folder: string): Promise<void> => {
+  // What a copy left that ended with the program.
+  const lists = NodePath.join(folder, LISTS);
+  for (const name of (await fs.readdir(lists).catch(absent)) ?? []) {
+    if (!name.endsWith(".json")) await fs.rm(NodePath.join(lists, name), { recursive: true });
+  }
   const server = NodeHttp2.createServer({ settings: { initialWindowSize: WINDOW } });
   const answer = (to: NodeHttp2.ServerHttp2Stream, value: unknown) => {
     to.respond({ ":status": 200 });

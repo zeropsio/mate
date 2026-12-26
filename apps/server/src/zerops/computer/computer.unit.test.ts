@@ -1,12 +1,17 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
-import { admit } from "./attach.ts";
+import { admit, arrived } from "./attach.ts";
 import { confine } from "./host/confine.ts";
-import { newestMade, wanted } from "./host/files.ts";
-import { labelOf } from "./host/runs.ts";
+import { newestMade, plan, receive, wanted } from "./host/files.ts";
+import { labelOf, makeRuns } from "./host/runs.ts";
 import { makeScreen } from "./host/screen.ts";
 import { isFront, listOf, personWorking, pressRefused, withheldIn, workOver } from "./host/apps.ts";
 import { pickWindow, streamedWindow } from "./host/window.ts";
@@ -18,6 +23,7 @@ import {
   FilesCut,
   hasEnd,
   headLine,
+  makeSilence,
   makePieceReader,
   OUT,
   piece,
@@ -32,7 +38,7 @@ import {
   reported,
 } from "./record.ts";
 import type { WindowMessage } from "./windowWire.ts";
-import { computersState, make, screenPoint } from "../ZeropsComputers.ts";
+import { computersState, make, pressOf, screenPoint } from "../ZeropsComputers.ts";
 
 const computer: ComputerRecord["computer"] = {
   name: "Studio",
@@ -45,20 +51,121 @@ const computer: ComputerRecord["computer"] = {
 const kept: ComputerRecord = { id: "0123456789abcdef", computer };
 const hello = { project: "P1", id: kept.id, claim: false };
 
-// witness: apps/server/src/zerops/computer/attach.ts | if (kept === "unreadable") return ATTACH_ELSEWHERE; → if (kept === "unreadable") return ATTACH_FORGOTTEN;
-it("YC-ADMIT: A computer leaves for good only when its own Mate no longer has it; breaks: a VPN on another project, or a record that cannot be read just now, makes the person's computer remove itself", () => {
+/** An empty folder of a test's own, removed after it. */
+const withFolder = async (body: (folder: string) => Promise<void>) => {
+  const folder = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "computer-"));
+  try {
+    await body(folder);
+  } finally {
+    NodeFS.rmSync(folder, { recursive: true, force: true });
+  }
+};
+
+// witness: apps/server/src/zerops/computer/attach.ts | if (kept === undefined && ended) return ATTACH_FORGOTTEN; → if (kept === undefined) return ATTACH_FORGOTTEN;
+it("YC-ADMIT: A computer leaves for good only when its own Mate says its connection was ended; breaks: a VPN on another project, a Mate in a new container, or a record that cannot be read just now makes the person's computer remove itself", () => {
   const cases = [
     [hello, "P1", kept, 0],
     [{ ...hello, claim: true }, "P1", undefined, 0],
     [hello, "P2", kept, ATTACH_ELSEWHERE],
     [{ ...hello, claim: true }, "P2", undefined, ATTACH_ELSEWHERE],
     [hello, "P1", "unreadable", ATTACH_ELSEWHERE],
-    [hello, "P1", undefined, ATTACH_FORGOTTEN],
+    [hello, "P1", undefined, ATTACH_ELSEWHERE],
   ] as const;
   for (const [asks, project, record, answer] of cases) {
-    expect(admit(asks, project, record)).toBe(answer);
+    expect(admit(asks, project, record, false)).toBe(answer);
   }
+  expect(admit(hello, "P1", undefined, true)).toBe(ATTACH_FORGOTTEN);
+  expect(admit({ ...hello, claim: true }, "P1", undefined, true)).toBe(0);
 });
+
+// witness: apps/server/src/zerops/computer/attach.ts | before === undefined || before === "unreadable" ? undefined → before === undefined || before === "unreadable" ? { id: hello.id, computer }
+it("YC-ARRIVED: A computer that comes back stays its person's, and a record that cannot be read just now is left as it is; breaks: one failed read makes a computer nobody's, and it stays after its person left", () => {
+  const evas = { ...kept, person: "eva" };
+  const updated = { ...computer, version: "Ubuntu 26.04" };
+  expect(arrived(hello, updated, evas, "jan")).toEqual({ ...evas, computer: updated });
+  expect(arrived(hello, updated, kept, "jan")).toEqual({ ...kept, computer: updated });
+  expect(arrived(hello, updated, "unreadable", "jan")).toBeUndefined();
+  const claim = { ...hello, claim: true };
+  expect(arrived(claim, updated, "unreadable", "jan")).toEqual({
+    id: kept.id,
+    computer: updated,
+    person: "jan",
+  });
+});
+
+// witness: apps/server/src/zerops/computer/wire.ts | silent = bytes === had ? silent + 1 : 0; → silent += 1;
+it("YC-SLOWLINE: A link is given up only when no byte came since the last two questions; breaks: a film on its way over a slow line cuts its own link and starts again for ever", () => {
+  const silent = makeSilence();
+  expect([1, 2, 3, 4, 4, 5, 5, 5].map(silent)).toEqual([...Array(7).fill(false), true]);
+});
+
+// witness: apps/server/src/zerops/computer/host/runs.ts | if (!id.includes(".") && endedIn(file)) { → if (id === "") {
+it("YC-RUNKEPT: What a finished run said is there after the program starts again, and what was cut off is not; breaks: a render ends while the Mate updates and its result is gone", () =>
+  withFolder(async (dir) => {
+    const said = Buffer.concat([
+      piece(OUT, Buffer.from("42\n")),
+      piece(END, Buffer.from('{"code":0}')),
+    ]);
+    NodeFS.writeFileSync(NodePath.join(dir, "ended"), said);
+    NodeFS.writeFileSync(NodePath.join(dir, "cut"), piece(OUT, Buffer.from("4")));
+    const runs = makeRuns({
+      system: "linux",
+      dir,
+      env: {},
+      held: (command) => command,
+      changed: () => {},
+    });
+    expect(NodeFS.readdirSync(dir)).toEqual(["ended"]);
+    expect(runs.running()).toEqual([]);
+    expect(runs.has("ended")).toBe(true);
+    expect(runs.has("cut")).toBe(false);
+  }));
+
+// witness: apps/server/src/zerops/computer/host/files.ts | kept.push(to); → kept.length = 0;
+it("YC-COPYKEEPS: A copy that is cut changes nothing on the computer, and a whole one moves what the person changed there aside; breaks: a person's edits are gone after the Mate's next copy", () =>
+  withFolder(async (folder) => {
+    const head = (to: string, text: string, at = 5_000): FileHead => ({
+      to,
+      size: text.length,
+      at,
+      mode: 0o644,
+    });
+    const copy = async (files: Readonly<Record<string, string>>, at: number, whole = true) => {
+      const all = Object.entries(files).map(([to, text]) => head(to, text, at));
+      const wants = new Set(await plan(folder, "app", all));
+      return receive(
+        folder,
+        "app",
+        (async function* () {
+          for (const file of all) {
+            if (!wants.has(file.to)) continue;
+            yield headLine(file);
+            yield Buffer.from(files[file.to] ?? "");
+          }
+          if (whole) yield headLine({ last: true, all });
+        })(),
+      );
+    };
+    const here = () =>
+      Object.fromEntries(
+        NodeFS.readdirSync(NodePath.join(folder, "app"))
+          .toSorted()
+          .map((name) => [name, NodeFS.readFileSync(NodePath.join(folder, "app", name), "utf8")]),
+      );
+    const first = { "a.txt": "one", "b.txt": "two", "gone.txt": "three" };
+    expect((await copy(first, 5_000)).kept).toEqual([]);
+    const cut = await copy({ "a.txt": "newer" }, 9_000, false).then(
+      () => "whole",
+      (error: unknown) => error instanceof FilesCut,
+    );
+    expect([cut, here()]).toEqual([true, first]);
+    NodeFS.writeFileSync(NodePath.join(folder, "app", "a.txt"), "the person's");
+    NodeFS.writeFileSync(NodePath.join(folder, "app", "built.txt"), "made here");
+    const { kept: own, in: aside } = await copy({ "a.txt": "newer", "b.txt": "two" }, 9_000);
+    expect(own).toEqual(["a.txt"]);
+    expect(NodeFS.readFileSync(NodePath.join(folder, aside, "a.txt"), "utf8")).toBe("the person's");
+    expect(here()).toEqual({ "a.txt": "newer", "b.txt": "two", "built.txt": "made here" });
+  }));
 
 // witness: apps/server/src/zerops/computer/wire.ts | read += size; → read += size - PIECE_HEADER;
 it("YC-RESUME: A run's output read on after a dropped connection starts right after the last whole piece; breaks: a line of a long render is printed twice, or lost, when the VPN drops", () => {
@@ -107,6 +214,16 @@ it("YC-CUT: Files that stop coming before their last line are not taken for all 
   expect(cut).toBe(true);
   await read(headLine(head), Buffer.from("x"), headLine({ last: true }));
   expect(got).toEqual(["a.txt", "a.txt"]);
+  // The answer goes on the same stream: left before its end, it would close under it.
+  let over = false;
+  await readFiles(
+    (async function* () {
+      yield headLine({ last: true });
+      over = true;
+    })(),
+    () => Promise.reject(new Error("no file was sent")),
+  );
+  expect(over).toBe(true);
 });
 
 // witness: apps/server/src/zerops/computer/host/files.ts | mine.size !== file.size || → mine.size < 0 ||
@@ -293,6 +410,29 @@ it("YC-SCREEN: One Mate at a time uses a computer's screen, and keeps it while i
   // Its program ended in the middle: the screen is free at once.
   screen.gone("B");
   expect(screen.take("A")).toBe(true);
+});
+
+// witness: apps/server/src/zerops/ZeropsComputers.ts | const on = act.on ?? (seen && { → const on = (seen && {
+it("YC-PRESSEDON: Words typed for one window name that window however late they come; breaks: another window is there by then and gets them, or the last word typed before the tab closed is lost", () => {
+  const bounds = { x: 0, y: 0, width: 10, height: 10 };
+  const on = { app: "Mail", bounds: { ...bounds, x: 40 } };
+  const frame = {
+    type: "frame" as const,
+    computer: kept.id,
+    mimeType: "image/jpeg",
+    data: "",
+    width: 10,
+    height: 10,
+    bounds,
+  };
+  const seen = { app: "Notes", frame };
+  expect(pressOf({ kind: "text", text: "a", on }, seen)).toEqual({ ...on, text: "a" });
+  expect(pressOf({ kind: "click", x: 5, y: 5, on }, seen)).toEqual({ ...on, at: { x: 45, y: 5 } });
+  // The tab closed right after, and its picture with it.
+  expect(pressOf({ kind: "text", text: "a", on }, undefined)).toEqual({ ...on, text: "a" });
+  expect(pressOf({ kind: "click", x: 5, y: 5, on }, undefined)).toBeUndefined();
+  // A page from before presses named their window.
+  expect(pressOf({ kind: "text", text: "a" }, seen)).toEqual({ app: "Notes", bounds, text: "a" });
 });
 
 // witness: apps/server/src/zerops/computer/host/apps.ts | if (app !== press.app || window === undefined) { → if (window === undefined) {

@@ -366,13 +366,37 @@ export const install = (service: Service): boolean => {
     run("systemctl", ["--user", "daemon-reload"]) &&
     run("systemctl", ["--user", "enable", "--now", unitName(service)])
   ) {
-    // Runs while nobody is signed in too; a system that refuses it still runs it at sign-in.
+    // Runs while nobody is signed in too; a system that refuses it still runs it at sign-in (`whenItStops`).
     run("loginctl", ["enable-linger"]);
     return true;
   }
   NodeFS.rmSync(unitFile(service), { force: true });
   supervise(service);
   return false;
+};
+
+const LOGIN_ITEM_JXA = `ObjC.import("ServiceManagement");
+function run(argv) { return $.SMAppService.statusForLegacyURL($.NSURL.fileURLWithPath(argv[0])).toString(); }`;
+/** `SMAppServiceStatusRequiresApproval`: the person turned it off. */
+const TURNED_OFF = "2";
+
+/** What the system does not do for the program, although it runs now; nothing when it does all. */
+export const whenItStops = (service: Service): string | undefined => {
+  if (service.system === "mac" && NodeFS.existsSync(agentPath(APP_ID))) {
+    const said = NodeChildProcess.spawnSync(
+      "/usr/bin/osascript",
+      ["-l", "JavaScript", "-e", LOGIN_ITEM_JXA, agentPath(APP_ID)],
+      { encoding: "utf8", timeout: 5_000 },
+    );
+    return said.stdout?.trim() === TURNED_OFF
+      ? `It is turned off in System Settings > General > Login Items, so macOS does not start it when you sign in. Turn on ${APP_NAME} there.`
+      : undefined;
+  }
+  return service.system === "linux" &&
+    NodeFS.existsSync(unitFile(service)) &&
+    !NodeFS.existsSync(`/var/lib/systemd/linger/${NodeOS.userInfo().username}`)
+    ? "It stops when you sign out of this computer, with what your Mate runs here, and starts when you sign in."
+    : undefined;
 };
 
 /**

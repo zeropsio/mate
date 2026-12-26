@@ -2,7 +2,8 @@
 /**
  * What the Mate has running on this computer. A run belongs to the computer, not to the connection
  * it was asked on: its output goes to a file here, and whoever asked reads it from where they were,
- * so a dropped VPN or a sleeping laptop costs nothing but the wait.
+ * so a dropped VPN or a sleeping laptop costs nothing but the wait. One that ended is read back by the
+ * program's next start, so a new release costs no result either.
  *
  * @module computer/host/runs
  */
@@ -28,7 +29,8 @@ interface Run {
   readonly label: string;
   readonly startedAt: number;
   readonly file: string;
-  readonly child: NodeChildProcess.ChildProcess;
+  /** None for one that ended before this program started. */
+  readonly child?: NodeChildProcess.ChildProcess;
   size: number;
   ended: boolean;
   stopped: boolean;
@@ -94,6 +96,27 @@ exit $LASTEXITCODE
   };
 };
 
+const READ_BYTES = 64 * 1024;
+
+/** Whether the run whose output this file has ended. */
+const endedIn = (path: string): boolean => {
+  const file = NodeFS.openSync(path, "r");
+  const block = Buffer.alloc(READ_BYTES);
+  let from = 0;
+  let had = 0;
+  try {
+    return hasEnd((at, length) => {
+      if (at < from || at + length > from + had) {
+        from = at;
+        had = NodeFS.readSync(file, block, 0, READ_BYTES, at);
+      }
+      return block.subarray(at - from, Math.min(at - from + length, had));
+    });
+  } finally {
+    NodeFS.closeSync(file);
+  }
+};
+
 /**
  * Whether a program that keeps its runs in `dir` has one that has not ended, read from outside it.
  * What cannot be read just now, as a file that is being removed, counts as one.
@@ -104,27 +127,42 @@ export const anyRuns = (dir: string): boolean => {
       NodeFS.existsSync(dir) &&
       NodeFS.readdirSync(dir)
         .filter((name) => !name.includes("."))
-        .some((name) => {
-          const file = NodeFS.openSync(NodePath.join(dir, name), "r");
-          try {
-            return !hasEnd((at, length) => {
-              const bytes = Buffer.alloc(length);
-              return bytes.subarray(0, NodeFS.readSync(file, bytes, 0, length, at));
-            });
-          } finally {
-            NodeFS.closeSync(file);
-          }
-        })
+        .some((name) => !endedIn(NodePath.join(dir, name)))
     );
   } catch {
     return true;
   }
 };
 
+/** The runs that ended before this program started, the oldest first; what it cut off goes. */
+const endedBefore = (dir: string): ReadonlyArray<Run> =>
+  NodeFS.readdirSync(dir)
+    .flatMap((id): ReadonlyArray<Run> => {
+      const file = NodePath.join(dir, id);
+      try {
+        if (!id.includes(".") && endedIn(file)) {
+          const { size, mtimeMs } = NodeFS.statSync(file);
+          const run = {
+            id,
+            file,
+            size,
+            startedAt: mtimeMs,
+            label: "",
+            waiting: new Set<() => void>(),
+          };
+          return [{ ...run, ended: true, stopped: false }];
+        }
+      } catch {
+        // Not to be read: no result of anybody's.
+      }
+      NodeFS.rmSync(file, { recursive: true, force: true });
+      return [];
+    })
+    .sort((a, b) => a.startedAt - b.startedAt);
+
 export const makeRuns = (options: RunsOptions) => {
-  const runs = new Map<string, Run>();
-  NodeFS.rmSync(options.dir, { recursive: true, force: true });
   NodeFS.mkdirSync(options.dir, { recursive: true });
+  const runs = new Map(endedBefore(options.dir).map((run) => [run.id, run]));
 
   const prune = () => {
     const ended = [...runs.values()].filter((run) => run.ended);
@@ -199,7 +237,7 @@ export const makeRuns = (options: RunsOptions) => {
   };
 
   const kill = (run: Run, signal: NodeJS.Signals) => {
-    const pid = run.child.pid;
+    const pid = run.child?.pid;
     if (pid === undefined) return;
     if (options.system === "windows") {
       NodeChildProcess.spawn("taskkill", ["/T", "/F", "/PID", String(pid)], {
@@ -274,7 +312,7 @@ export const makeRuns = (options: RunsOptions) => {
     stop,
     follow,
     has: (id: string) => runs.has(id),
-    input: (id: string) => runs.get(id)?.child.stdin ?? undefined,
+    input: (id: string) => runs.get(id)?.child?.stdin ?? undefined,
     running: (): ReadonlyArray<ZeropsComputerRun> =>
       [...runs.values()]
         .filter((run) => !run.ended)

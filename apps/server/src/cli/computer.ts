@@ -24,6 +24,7 @@ import {
   readComputerRecord,
   readComputerRecords,
   ownerKept,
+  wasEnded,
 } from "../zerops/computer/attach.ts";
 import {
   ask,
@@ -33,9 +34,11 @@ import {
   forgetComputer,
   openCurrentLink,
   openLink,
+  readAll,
   readProgram,
   type Session,
 } from "../zerops/computer/client.ts";
+import type { Received } from "../zerops/computer/host/files.ts";
 import { COMPUTER_HELP, parseComputerCall } from "../zerops/computer/command.ts";
 import {
   chooseComputer,
@@ -276,30 +279,38 @@ const copy = async (target: Target): Promise<number> => {
     await askJson<ReadonlyArray<string>>(session, "POST", `/copy/plan?${path}`, files),
   );
   let bytes = 0;
-  if (wanted.size > 0) {
-    const source = async function* () {
-      for (const head of files) {
-        if (!wanted.has(head.to)) continue;
-        // Read whole or not at all: a file that changes under the copy is sent as it is now.
-        const body =
-          head.link === undefined
-            ? NodeFS.readFileSync(NodePath.join(cwd, head.to))
-            : Buffer.alloc(0);
-        bytes += body.length;
-        yield headLine({ ...head, size: body.length });
-        if (body.length > 0) yield body;
-      }
-      yield headLine({ last: true });
-    };
-    const answered = await ask(session, "PUT", `/copy/files?${path}`, (stream) => {
-      void NodeStreamPromises.pipeline(source, stream).catch(() => {});
-    });
-    answered.resume();
-  }
+  const source = async function* () {
+    for (const head of files) {
+      if (!wanted.has(head.to)) continue;
+      // Read whole or not at all: a file that changes under the copy is sent as it is now.
+      const body =
+        head.link === undefined
+          ? NodeFS.readFileSync(NodePath.join(cwd, head.to))
+          : Buffer.alloc(0);
+      bytes += body.length;
+      yield headLine({ ...head, size: body.length });
+      if (body.length > 0) yield body;
+    }
+    yield headLine({ last: true, all: files });
+  };
+  const answered = await ask(session, "PUT", `/copy/files?${path}`, (stream) => {
+    void NodeStreamPromises.pipeline(source, stream).catch(() => {});
+  });
+  // A connector from before this, busy with a run, answers with a number.
+  const { kept = [], in: aside } = JSON.parse(
+    (await readAll(answered)).toString("utf8"),
+  ) as Partial<Received>;
   session.close();
   console.log(
     `Copied ${name} to the computer: ${wanted.size} of ${files.length} files changed, ${(bytes / 1e6).toFixed(1)} MB.`,
   );
+  if (kept.length > 0) {
+    const names = kept.slice(0, 20).join(", ");
+    const more = kept.length > 20 ? ` and ${kept.length - 20} more` : "";
+    console.log(
+      `Changed or made on the computer since the last copy, so the computer's own was moved to "${aside}" in the Mate's folder there: ${names}${more}`,
+    );
+  }
   return 0;
 };
 
@@ -325,6 +336,8 @@ const get = async (target: Target, from: string, to: string | undefined): Promis
     NodeFS.statSync(place, { throwIfNoEntry: false })?.isDirectory() === true;
   const root = NodePath.basename(from.replace(/\/+$/, ""));
   let count = 0;
+  // Beside its place until it came whole: one that is cut leaves what was there.
+  let part: string | undefined;
   await readFiles(asked as AsyncIterable<Uint8Array>, async (head) => {
     const rest = head.to === root ? "" : head.to.slice(root.length + 1);
     const base = into ? NodePath.join(place, root) : place;
@@ -338,17 +351,27 @@ const get = async (target: Target, from: string, to: string | undefined): Promis
       console.error(`[${head.to} is a link there and was left.]`);
       return { write: async () => {}, end: async () => {} };
     }
-    const file = await NodeFS.promises.open(path, "w");
+    const before = NodeFS.statSync(path, { throwIfNoEntry: false });
+    // Through a link that stands there, as a plain write goes.
+    const whole = before === undefined ? path : NodeFS.realpathSync(path);
+    const beside = (part = `${whole}.zerops-part`);
+    const file = await NodeFS.promises.open(beside, "w");
     return {
       write: async (bytes) => {
         await file.write(bytes);
       },
       end: async () => {
         await file.close();
-        NodeFS.utimesSync(path, head.at / 1000, head.at / 1000);
+        NodeFS.utimesSync(beside, head.at / 1000, head.at / 1000);
+        if (before !== undefined) NodeFS.chmodSync(beside, before.mode);
+        NodeFS.renameSync(beside, whole);
+        part = undefined;
         if (count <= 20) console.log(path);
       },
     };
+  }).catch((error: unknown) => {
+    if (part !== undefined) NodeFS.rmSync(part, { force: true });
+    throw error;
   });
   if (count > 20) console.log(`and ${count - 20} more`);
   session.close();
@@ -463,7 +486,12 @@ const runComputer = async (args: ReadonlyArray<string>, baseDir: string): Promis
     case "attach": {
       const hello = decodeHello(command.hello);
       if (hello === undefined) throw new ComputerFailure("Not a computer's word.", 64);
-      const refused = admit(hello, projectId(), readComputerRecord(paths.record(hello.id)));
+      const refused = admit(
+        hello,
+        projectId(),
+        readComputerRecord(paths.record(hello.id)),
+        wasEnded(paths, hello.id),
+      );
       return refused === 0
         ? attach(
             hello,

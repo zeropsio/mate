@@ -10,6 +10,7 @@
  */
 import * as NodeChildProcess from "node:child_process";
 import type * as NodeHttp2 from "node:http2";
+import type * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
 import * as NodeProcess from "node:process";
 
@@ -20,14 +21,13 @@ import {
   type Hello,
   SESSION_WINDOW,
   socketOf,
+  watchLink,
 } from "../wire.ts";
 
 const NOWHERE = NodeProcess.platform === "win32" ? "NUL" : "/dev/null";
 const FIRST_RETRY_MS = 1_000;
 const LAST_RETRY_MS = 60_000;
 const NETWORK_LOOK_MS = 3_000;
-const PING_EVERY_MS = 20_000;
-const PING_ANSWER_MS = 15_000;
 
 export type LinkState = "connected" | "unreachable" | "elsewhere" | "forgotten";
 
@@ -112,11 +112,11 @@ const linkOnce = (options: LinkOptions) =>
       });
       let words = "";
       let held = false;
-      let ping: NodeJS.Timeout | undefined;
+      let unwatch = () => {};
       child.stderr.on("data", (bytes: Buffer) => {
         words = (words + bytes.toString("utf8")).slice(-1_000);
       });
-      const onSession = (session: NodeHttp2.ServerHttp2Session) => {
+      const onSession = (link: NodeNet.Socket) => (session: NodeHttp2.ServerHttp2Session) => {
         session.on("error", () => {});
         // Without it a copy arrives 64 KB a round trip, however fast the network is.
         session.setLocalWindowSize(SESSION_WINDOW);
@@ -125,22 +125,20 @@ const linkOnce = (options: LinkOptions) =>
           held = true;
           options.said("connected", "");
         });
-        ping = setInterval(() => {
-          const silent = setTimeout(() => child.kill(), PING_ANSWER_MS);
-          session.ping((error) => {
-            clearTimeout(silent);
-            if (error !== null) child.kill();
-          });
-        }, PING_EVERY_MS);
+        unwatch = watchLink(session, link, () => child.kill());
       };
-      options.server.once("session", onSession);
+      let waits = (_session: NodeHttp2.ServerHttp2Session) => {};
       void socketOf(child.stdout, child.stdin).then(
-        (link) => options.server.emit("connection", link),
+        (link) => {
+          waits = onSession(link);
+          options.server.once("session", waits);
+          options.server.emit("connection", link);
+        },
         () => child.kill(),
       );
       const end = (code: number | null) => {
-        clearInterval(ping);
-        options.server.off("session", onSession);
+        unwatch();
+        options.server.off("session", waits);
         resolve({ state: endedAs(code), held, words: words.trim() });
       };
       child.on("error", (error) => {

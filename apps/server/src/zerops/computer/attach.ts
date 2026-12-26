@@ -10,7 +10,7 @@ import * as NodeFS from "node:fs";
 import * as NodeHttp2 from "node:http2";
 import type * as NodeStream from "node:stream";
 
-import { askJson } from "./client.ts";
+import { askJson, endComputer } from "./client.ts";
 import {
   type ComputerPaths,
   type ComputerRecord,
@@ -27,11 +27,11 @@ import {
   type HostState,
   SESSION_WINDOW,
   socketOf,
+  watchLink,
   WINDOW,
 } from "./wire.ts";
 
-const PING_EVERY_MS = 20_000;
-const PING_ANSWER_MS = 15_000;
+const ENDED_LOOK_MS = 20_000;
 
 export const readComputerRecord = (file: string): KeptComputer => {
   try {
@@ -61,15 +61,24 @@ export const readComputerRecords = (paths: ComputerPaths): KeptComputers => {
 
 /**
  * Whether this computer is let in, by what is kept under its id: 0, or how `attach` ends. Another
- * project's Mate never judges it, and a record that cannot be read is no reason to send it away for
- * good.
+ * project's Mate never judges it, and one whose record is gone or cannot be read leaves for good only
+ * when its connection was `ended`: a Mate in a new container has lost its records, not its computers.
  */
-export const admit = (hello: Hello, project: string, kept: KeptComputer): number => {
+export const admit = (
+  hello: Hello,
+  project: string,
+  kept: KeptComputer,
+  ended: boolean,
+): number => {
   if (hello.project !== project) return ATTACH_ELSEWHERE;
   if (hello.claim) return 0;
-  if (kept === "unreadable") return ATTACH_ELSEWHERE;
-  return kept === undefined ? ATTACH_FORGOTTEN : 0;
+  if (kept === undefined && ended) return ATTACH_FORGOTTEN;
+  return kept === undefined || kept === "unreadable" ? ATTACH_ELSEWHERE : 0;
 };
+
+/** Whether this computer's connection was ended here, which is kept beside the records. */
+export const wasEnded = (paths: ComputerPaths, id: string): boolean =>
+  NodeFS.existsSync(paths.ended(id));
 
 export const writeComputerRecord = (paths: ComputerPaths, record: ComputerRecord) => {
   const file = paths.record(record.id);
@@ -87,6 +96,22 @@ export const ownerKept = (stateDir: string): string | null | undefined => {
   } catch {
     return undefined;
   }
+};
+
+/**
+ * What to keep of a computer that is here now: claimed, it is `owner`'s; come back, still its person's.
+ * Nothing to write over a file that cannot be read just now: it may name its person.
+ */
+export const arrived = (
+  hello: Hello,
+  computer: ComputerRecord["computer"],
+  before: KeptComputer,
+  owner: string | null | undefined,
+): ComputerRecord | undefined => {
+  if (hello.claim) {
+    return { id: hello.id, computer, ...(owner === undefined ? {} : { person: owner }) };
+  }
+  return before === undefined || before === "unreadable" ? undefined : { ...before, computer };
 };
 
 /**
@@ -131,42 +156,35 @@ export const attach = async (
   const leave = () => {
     session.destroy();
     NodeFS.rmSync(socket, { force: true });
-    return ATTACH_FORGOTTEN;
+    return wasEnded(paths, hello.id) ? ATTACH_FORGOTTEN : ATTACH_ELSEWHERE;
   };
   // Forgotten while its link came up: it stays forgotten.
   if (!hello.claim && before === undefined) return leave();
-  const person = hello.claim
-    ? claimedFor
-    : before === "unreadable" || before === undefined
-      ? undefined
-      : before.person;
-  writeComputerRecord(paths, {
-    id: hello.id,
-    computer,
-    ...(person === undefined ? {} : { person }),
-  });
+  // Before the record is there: from then on an end is a new one.
+  if (hello.claim) NodeFS.rmSync(paths.ended(hello.id), { force: true });
+  const record = arrived(hello, computer, before, claimedFor);
+  if (record !== undefined) writeComputerRecord(paths, record);
+  const person = record?.person;
   // Read after the record is there: a hand-over from now on finds it, one before shows here.
   const owns = owner();
   if (person !== undefined && owns !== undefined && owns !== person) {
+    endComputer(paths, hello.id);
+    return leave();
+  }
+  // Ended while the record was written: it is not back.
+  if (!hello.claim && wasEnded(paths, hello.id)) {
     NodeFS.rmSync(paths.record(hello.id), { force: true });
     return leave();
   }
 
-  const ping = setInterval(() => {
+  const unwatch = watchLink(session, link, () => session.destroy());
+  const look = setInterval(() => {
     // It was forgotten while it did not answer; it leaves now that it does.
-    if (readComputerRecord(paths.record(hello.id)) === undefined) {
-      askJson(session, "POST", "/forget").catch(() => {});
-      return;
-    }
-    const silent = setTimeout(() => session.destroy(), PING_ANSWER_MS);
-    if (session.destroyed) return;
-    session.ping((error) => {
-      clearTimeout(silent);
-      if (error !== null) session.destroy();
-    });
-  }, PING_EVERY_MS);
+    if (wasEnded(paths, hello.id)) askJson(session, "POST", "/forget").catch(() => {});
+  }, ENDED_LOOK_MS);
   await ended;
-  clearInterval(ping);
+  unwatch();
+  clearInterval(look);
   if (NodeFS.existsSync(socket) && NodeFS.statSync(socket).ino === mine) {
     NodeFS.rmSync(socket, { force: true });
   }

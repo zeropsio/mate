@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// @effect-diagnostics nodeBuiltinImport:off globalTimers:off
 /**
  * What the Mate and the program on the person's computer say to each other.
  *
@@ -8,8 +8,8 @@
  * each other up, and each is cancelled by itself. `attach` hands the same service to everything else
  * in the container on a socket (`<id>.sock`), stream by stream (`forward`).
  *
- * Both ends are always one release: at every attach the Mate sends its own copy of the program when
- * the computer runs another (`PUT /program`), so only that route and `GET /state` outlive a release.
+ * Both ends are one release but while something runs there: the Mate sends its own copy of the program
+ * when the computer runs another (`PUT /program`), and one that is busy keeps its own until it is not.
  *
  * @module computer/wire
  */
@@ -174,6 +174,8 @@ export interface FileHead {
 interface FilesEnd {
   readonly last: true;
   readonly error?: string | undefined;
+  /** Of a copy: every file it has, also the ones not sent, so what it no longer has can go. */
+  readonly all?: ReadonlyArray<FileHead> | undefined;
 }
 
 export const headLine = (head: FileHead | FilesEnd): Buffer =>
@@ -182,18 +184,20 @@ export const headLine = (head: FileHead | FilesEnd): Buffer =>
 /** Files that did not all arrive, with why. */
 export class FilesCut extends Error {}
 
-/** Reads the files; `onFile` answers where a file's bytes go. Throws unless their last line came. */
+/** Reads the files to their last line; `onFile` answers where a file's bytes go. Throws when it never came. */
 export const readFiles = async (
   source: AsyncIterable<Uint8Array>,
   onFile: (head: FileHead) => Promise<{
     readonly write: (bytes: Buffer) => Promise<void>;
     readonly end: () => Promise<void>;
   }>,
-): Promise<void> => {
+): Promise<FilesEnd> => {
   let buffer: Buffer = Buffer.alloc(0);
   let open: Awaited<ReturnType<typeof onFile>> | undefined;
   let left = 0;
+  let last: FilesEnd | undefined;
   for await (const chunk of source) {
+    if (last !== undefined) continue;
     buffer = buffer.length === 0 ? Buffer.from(chunk) : Buffer.concat([buffer, chunk]);
     while (true) {
       if (open !== undefined) {
@@ -211,13 +215,46 @@ export const readFiles = async (
       buffer = buffer.subarray(end + 1);
       if ("last" in head) {
         if (head.error !== undefined) throw new FilesCut(head.error);
-        return;
+        // Read to its end: left here, the stream would close under the answer.
+        last = head;
+        break;
       }
       open = await onFile(head);
       left = head.size;
     }
   }
+  if (last !== undefined) return last;
   throw new FilesCut("The files did not all arrive: the connection was cut.");
+};
+
+const ASK_EVERY_MS = 15_000;
+
+/**
+ * Whether the other end is gone, asked at each question with every byte that came so far: when none
+ * came since the last two. Over a slow line the answer stands behind a file still on its way.
+ */
+export const makeSilence = (): ((bytes: number) => boolean) => {
+  let had = -1;
+  let silent = 0;
+  return (bytes) => {
+    silent = bytes === had ? silent + 1 : 0;
+    had = bytes;
+    return silent >= 2;
+  };
+};
+
+/** Asks the other end again and again whether it is there, and says when it is gone (`dead`). */
+export const watchLink = (
+  session: Pick<NodeHttp2.Http2Session, "destroyed" | "ping">,
+  link: Pick<NodeNet.Socket, "bytesRead">,
+  dead: () => void,
+): (() => void) => {
+  const silent = makeSilence();
+  const timer = setInterval(() => {
+    if (silent(link.bytesRead)) dead();
+    else if (!session.destroyed) session.ping(() => {});
+  }, ASK_EVERY_MS);
+  return () => clearInterval(timer);
 };
 
 /** A window big enough that a slow round trip does not hold a copy back. */

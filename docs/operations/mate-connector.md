@@ -18,8 +18,15 @@ because a Mate's container cannot build it.
   the screen and other apps.
 - **A connected computer is its person's.** The Mate's record of it names the owner who connected it. The pass that ends
   the personal sign-ins of an owner who left (`ZeropsOffboarding.ts`) forgets their computers too, on both sides; a
-  computer that is away is let go when it comes back.
-- **The person sees and presses one thing.** The tab shows a window only while it is on the screen and the Mate works
+  computer that is away is let go when it comes back. A record that names nobody is not judged: that computer stays
+  until the person ends its connection.
+- **An end is said, never guessed.** Forgetting a computer leaves `computers/<id>.ended` beside the records, and only
+  that has it remove itself. A Mate in a new container has no records and no such file: its computers wait, and the
+  person pastes the line again.
+- **A copy never costs a person their work.** Files wait in `.zerops-copies` until all came. What was changed or made on
+  the computer in their way is moved to `Changed here/<folder> <time>` in the Mate's folder, and the Mate is told.
+- **What a finished run said stays** in the program's `runs` for its next start, the newest 30.
+- **The person sees and presses one thing.** The tab shows a window only while it is open, on this desktop or another, and the Mate works
   with its app, and a press goes into that window or nowhere (`host/window.ts`, `host/apps.ts`).
 - **On Windows** the Run key holds one value per project, `io.zerops.mate.computer.<project>`. It opens the
   `Zerops Mate Connector.lnk` in the project's folder, so the Startup list shows that name; a connection from before

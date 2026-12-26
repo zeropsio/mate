@@ -52,28 +52,46 @@ export interface WindowRefusal {
   readonly typed: boolean;
 }
 
+type Bounds = NonNullable<ComputerView["frame"]>["bounds"];
+
+/** Words typed while the window stood at one place, which they go to and to no other. */
+interface Typed {
+  readonly text: string;
+  readonly bounds: Bounds;
+}
+
+const withTyped = (before: ReadonlyArray<Typed>, more: Typed): ReadonlyArray<Typed> => {
+  const last = before.at(-1);
+  return last !== undefined && JSON.stringify(last.bounds) === JSON.stringify(more.bounds)
+    ? [...before.slice(0, -1), { ...last, text: last.text + more.text }]
+    : [...before, more];
+};
+
 /**
- * What the person types and clicks in an app's window, sent in the order they made it. Words that
- * did not go in stay here, with what is typed after them behind them, and go again with the next
- * press, unless the computer says to `drop` them; a click goes only once the words before it are in, so they never land elsewhere. `tell`
- * hears each refusal, and nothing once a press went in.
+ * What the person types and clicks in an app's window, sent in the order they made it, each with
+ * where the window stood in the picture they made it on. Words that did not go in stay here, with
+ * what is typed after them behind them, and go again with the next press, unless the computer says to
+ * `drop` them; a click goes only once the words before it are in, so they never land elsewhere.
+ * `tell` hears each refusal, and nothing once a press went in.
  */
-export function makeWindowInput(tell: (refusal: WindowRefusal | undefined) => void) {
+export function makeWindowInput(app: string, tell: (refusal: WindowRefusal | undefined) => void) {
   type Act = (act: ComputerPress) => Promise<ComputerActed>;
   type Click = Extract<ComputerPress, { kind: "click" }>;
-  let typed = "";
-  let kept = "";
+  let typed: ReadonlyArray<Typed> = [];
+  let kept: ReadonlyArray<Typed> = [];
   let last: Promise<void> = Promise.resolve();
-  const send = async (act: Act, words: string, click?: Click) => {
-    kept += words;
-    while (kept !== "") {
-      const text = kept.slice(0, TEXT_MAX);
-      const { took, refused, drop } = await act({ kind: "text", text });
-      if (drop === true) kept = "";
-      if (refused !== undefined) return tell({ words: refused, typed: kept !== "" });
+  const send = async (act: Act, words: ReadonlyArray<Typed>, click?: Click) => {
+    kept = words.reduce(withTyped, kept);
+    for (let first = kept[0]; first !== undefined; first = kept[0]) {
+      const { bounds } = first;
+      const text = first.text.slice(0, TEXT_MAX);
+      const rest = first.text.slice(TEXT_MAX);
+      const { took, refused, drop } = await act({ kind: "text", text, on: { app, bounds } });
+      if (drop === true) kept = kept.slice(1);
+      if (refused !== undefined) return tell({ words: refused, typed: kept.length > 0 });
       // A press the Mate did not take says so itself; what the row says of the words stands.
       if (!took) return;
-      kept = kept.slice(text.length);
+      kept = [...(rest === "" ? [] : [{ text: rest, bounds }]), ...kept.slice(1)];
     }
     if (click === undefined) return tell(undefined);
     const { took, refused } = await act(click);
@@ -83,17 +101,18 @@ export function makeWindowInput(tell: (refusal: WindowRefusal | undefined) => vo
   const next = (act: Act, click?: Click) => {
     // Taken now: what is typed after this press goes after it.
     const words = typed;
-    typed = "";
+    typed = [];
     const run = () => send(act, words, click);
     last = last.then(run, run);
     return last;
   };
   return {
-    type: (text: string) => {
-      typed += text;
+    type: (text: string, bounds: Bounds) => {
+      typed = withTyped(typed, { text, bounds });
     },
     flush: (act: Act) => next(act),
-    click: (act: Act, x: number, y: number) => next(act, { kind: "click", x, y }),
+    click: (act: Act, x: number, y: number, bounds: Bounds) =>
+      next(act, { kind: "click", x, y, on: { app, bounds } }),
   };
 }
 

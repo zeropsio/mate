@@ -301,10 +301,14 @@ function AppStage({
   onClick,
 }: {
   readonly one: ComputerView;
-  readonly onType: (text: string) => void;
+  readonly onType: (text: string, bounds: NonNullable<ComputerView["frame"]>["bounds"]) => void;
   /** The person paused: what they typed goes to the app. */
   readonly onPause: () => void;
-  readonly onClick: (x: number, y: number) => void;
+  readonly onClick: (
+    x: number,
+    y: number,
+    bounds: NonNullable<ComputerView["frame"]>["bounds"],
+  ) => void;
 }) {
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const { frame } = one;
@@ -334,7 +338,7 @@ function AppStage({
               onKey={(kind, key) => {
                 const text = typedText(key);
                 if (kind !== "down" || text === undefined) return;
-                onType(text);
+                onType(text, frame.bounds);
                 clearTimeout(typingTimerRef.current);
                 // Fires even once the panel closed, so what was typed last still reaches the app.
                 typingTimerRef.current = setTimeout(onPause, TYPING_PAUSE_MS);
@@ -342,7 +346,7 @@ function AppStage({
               onPointer={(kind, point) => {
                 if (kind !== "press") return;
                 clearTimeout(typingTimerRef.current);
-                onClick(Math.round(point.x), Math.round(point.y));
+                onClick(Math.round(point.x), Math.round(point.y), frame.bounds);
               }}
             />
           </div>
@@ -364,7 +368,7 @@ function OpenApp({
 }) {
   const [refusal, setRefusal] = useState<WindowRefusal | undefined>(undefined);
   const [sending, setSending] = useState(false);
-  const [input] = useState(() => makeWindowInput(setRefusal));
+  const [input] = useState(() => makeWindowInput(one.app ?? "", setRefusal));
   const again = () => {
     setSending(true);
     void input.flush(onAct).finally(() => setSending(false));
@@ -373,7 +377,7 @@ function OpenApp({
     <>
       <AppRow mateName={mateName} onAgain={again} one={one} refusal={refusal} sending={sending} />
       <AppStage
-        onClick={(x, y) => void input.click(onAct, x, y)}
+        onClick={(x, y, bounds) => void input.click(onAct, x, y, bounds)}
         onPause={() => void input.flush(onAct)}
         onType={input.type}
         one={one}

@@ -361,6 +361,21 @@ export const screenPoint = (
   y: Math.round(bounds.y + (pixel.y * bounds.height) / (height || bounds.height || 1)),
 });
 
+/**
+ * What the computer is told of a click or words: for the window as it stood in the picture they were
+ * made on, which may be older than the last one here. A page from before that says none.
+ */
+export const pressOf = (
+  act: Extract<ZeropsComputerAct, { readonly kind: "click" | "text" }>,
+  seen: { readonly app: string; readonly frame: ZeropsComputerFrame } | undefined,
+): Press | undefined => {
+  const on = act.on ?? (seen && { app: seen.app, bounds: seen.frame.bounds });
+  if (on === undefined) return undefined;
+  // Sent as the tab closes, so the Mate may have let its picture go already.
+  if (act.kind === "text") return { ...on, text: act.text };
+  return seen && { ...on, at: screenPoint({ ...seen.frame, bounds: on.bounds }, act) };
+};
+
 /** A connector from before presses went by their picture; it updates itself while nothing runs. */
 const OLD_CONNECTOR_WORDS =
   "The connector on this computer updates once what runs there has ended, so nothing was pressed.";
@@ -516,17 +531,12 @@ export const layer = Layer.effect(
               case "click":
               case "text": {
                 // No picture, no press: what stands there now is not what the person pressed on.
-                if (seen === undefined) {
+                const press = pressOf(act, seen);
+                if (press === undefined) {
                   return Effect.succeed({
                     refused: "No window is shown here now, so nothing was pressed.",
                   });
                 }
-                const { app, frame } = seen;
-                const press: Press = {
-                  app,
-                  bounds: frame.bounds,
-                  ...(act.kind === "click" ? { at: screenPoint(frame, act) } : { text: act.text }),
-                };
                 return once(id, (session) =>
                   askJson<Pressed>(session, "POST", "/press", press).catch(
                     async (error: unknown): Promise<Pressed> => {

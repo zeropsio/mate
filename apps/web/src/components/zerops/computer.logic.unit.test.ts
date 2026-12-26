@@ -58,9 +58,12 @@ it("MN-HOLDS: Before a computer is connected the page says what its system does 
   expect(systemHoldsFolder("linux")).toBe("where-it-can");
 });
 
+const bounds = { x: 0, y: 0, width: 10, height: 10 };
+const on = { app: "Mail", bounds };
+
 const busy = "Another Zerops Mate is using apps on this Mac right now.";
 
-// witness: apps/web/src/components/zerops/computer.logic.ts | if (drop === true) kept = ""; → if (refused !== undefined) kept = "";
+// witness: apps/web/src/components/zerops/computer.logic.ts | if (drop === true) kept = kept.slice(1); → if (refused !== undefined) kept = [];
 it("MN-WINDOWINPUT: What the computer kept back, or never reached it, waits in the window and goes in before what the person types or clicks next; breaks: words typed while another Mate uses the Mac are gone without a word, or land where a later click put them", async () => {
   let answer: ComputerActed = { took: true, refused: busy };
   const reached: ComputerPress[] = [];
@@ -69,11 +72,11 @@ it("MN-WINDOWINPUT: What the computer kept back, or never reached it, waits in t
     return answer;
   };
   const said: Array<WindowRefusal | undefined> = [];
-  const input = makeWindowInput((refusal) => said.push(refusal));
-  input.type("hel");
+  const input = makeWindowInput("Mail", (refusal) => said.push(refusal));
+  input.type("hel", bounds);
   await input.flush(act);
-  input.type("lo");
-  await input.click(act, 4, 5);
+  input.type("lo", bounds);
+  await input.click(act, 4, 5, bounds);
   answer = { took: false };
   await input.flush(act);
   expect(said).toEqual([
@@ -82,23 +85,29 @@ it("MN-WINDOWINPUT: What the computer kept back, or never reached it, waits in t
   ]);
   expect(reached).toEqual([]);
   answer = { took: true };
-  await input.click(act, 4, 5);
+  await input.click(act, 4, 5, bounds);
   expect(reached).toEqual([
-    { kind: "text", text: "hello" },
-    { kind: "click", x: 4, y: 5 },
+    { kind: "text", text: "hello", on },
+    { kind: "click", x: 4, y: 5, on },
   ]);
   expect(said.at(-1)).toBeUndefined();
-  // Another window stands there now: what was typed for the one before never goes into it.
+  // Another window stands there now: what was typed for the one before never goes into it, and
+  // what was typed for the one there now waits for it.
   answer = { took: true, refused: "The window has just changed.", drop: true };
-  input.type("for the first");
+  const other = { ...bounds, x: 50 };
+  input.type("for the first", bounds);
+  input.type("for the other", other);
   await input.flush(act);
-  expect(said.at(-1)).toEqual({ words: "The window has just changed.", typed: false });
+  expect(said.at(-1)).toEqual({ words: "The window has just changed.", typed: true });
   answer = { took: true };
-  await input.click(act, 6, 7);
-  expect(reached.slice(2)).toEqual([{ kind: "click", x: 6, y: 7 }]);
+  await input.click(act, 6, 7, other);
+  expect(reached.slice(2)).toEqual([
+    { kind: "text", text: "for the other", on: { app: "Mail", bounds: other } },
+    { kind: "click", x: 6, y: 7, on: { app: "Mail", bounds: other } },
+  ]);
 });
 
-// witness: apps/web/src/components/zerops/computer.logic.ts | const words = typed; → const words = "";
+// witness: apps/web/src/components/zerops/computer.logic.ts | const words = typed; → const words: typeof typed = [];
 it("MN-WINDOWORDER: What is typed after a click goes in after it, also while the words before it are still on their way; breaks: a word typed for the field just clicked lands in the one before it", async () => {
   const reached: string[] = [];
   let answerFirst = () => {};
@@ -108,11 +117,11 @@ it("MN-WINDOWORDER: What is typed after a click goes in after it, also while the
     if (reached.length === 1) await held;
     return { took: true };
   };
-  const input = makeWindowInput(() => {});
-  input.type("first");
+  const input = makeWindowInput("Mail", () => {});
+  input.type("first", bounds);
   void input.flush(act);
-  void input.click(act, 4, 5);
-  input.type("second");
+  void input.click(act, 4, 5, bounds);
+  input.type("second", bounds);
   const over = input.flush(act);
   answerFirst();
   await over;
