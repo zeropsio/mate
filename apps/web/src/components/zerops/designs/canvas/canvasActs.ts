@@ -923,17 +923,31 @@ function layoutRemoved(
 /**
  * ⌘G and ⌥⌘G: the selected things in one group, or one frame. Things placed freely keep their
  * places in it and it is the box around them (`wrapEdits`); a frame around things in the flow
- * keeps how they lie.
+ * keeps how they lie. In a row or a column either lays them out as their parent did, its gap
+ * too: nothing in it or after it moves.
  */
 async function wrapSelection(store: DesignSessionStore, as: "group" | "frame") {
   const nodes = picked(store.getState());
   if (!nodes) return;
   const looks = await looksOf(store, nodes.screen, nodes.nodes);
   const free = looks.length > 0 && looks.every(isFree);
+  const line = free ? undefined : looks[0]?.parentLayout;
+  const parent =
+    line === "row" || line === "column"
+      ? store.getState().tree(nodes.screen)?.nodes.get(nodes.nodes[0]!)?.parent
+      : undefined;
+  const [laidBy] = parent ? await looksOf(store, nodes.screen, [parent]) : [];
+  const gap = laidBy?.style[line === "row" ? "column-gap" : "row-gap"] ?? "";
   const style: Record<string, string> =
-    as === "group" || free
-      ? {}
-      : { display: "flex", "flex-direction": lieOf(looks.map((look) => look.box)).direction };
+    laidBy && (line === "row" || line === "column")
+      ? {
+          display: "flex",
+          "flex-direction": line,
+          ...(Number.parseFloat(gap) > 0 ? { gap } : {}),
+        }
+      : as === "group" || free
+        ? {}
+        : { display: "flex", "flex-direction": lieOf(looks.map((look) => look.box)).direction };
   store.getState().edit(nodes.screen, wrapEdits(looks, nodes.nodes, style));
 }
 
