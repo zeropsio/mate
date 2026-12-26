@@ -18,6 +18,9 @@
  * Node's heap follows the RAM the service may grow to, by zcp's measure (`ZeropsCli.nodeHeap`), the
  * one a builder's own commands run with, unless the project sets the heap itself; a command whose heap still ran out is its own outcome, which names both.
  *
+ * A check that passes but leaves tracked files changed, by it or its setup, fails and names them: the
+ * tree it judged is not the one its copy now holds, which would never land. The files stay, for its builder to keep or undo.
+ *
  * @module CrewChecks
  */
 import * as Context from "effect/Context";
@@ -156,6 +159,19 @@ export class CrewChecks extends Context.Service<CrewChecks, CrewChecksService>()
   "t3/zerops/crew/CrewChecks",
 ) {}
 
+/** How many of the files a check rewrote its outcome names. */
+const REWROTE_NAMED = 10;
+
+/** What a passing check that rewrote tracked files ends with: its piece's rows show this one line. */
+const rewroteWords = (files: ReadonlyArray<string>): string => {
+  const named = files.slice(0, REWROTE_NAMED).join(", ");
+  const rest = files.length - REWROTE_NAMED;
+  return (
+    `The check passed, but files Git tracks changed while it ran: ${named}${rest > 0 ? ` and ${rest} more` : ""}. ` +
+    "They are in your copy now: keep what it wrote, which is committed when you report done, or change the command so it writes none."
+  );
+};
+
 /**
  * A check judges the committed tree, the one that lands: the copy's untracked
  * (not ignored) files are set aside while it runs and put back after, so none
@@ -171,8 +187,10 @@ const SET_ASIDE_UNTRACKED =
   `    while IFS= read -r f; do rm -f -- "$f"; done < "$aside/list"\n` +
   `  fi\n` +
   `fi\n`;
+/** Leaves in `$rewrote` the tracked files that no longer hold the commit's content, one a line. */
 const PUT_BACK_UNTRACKED =
   `if [ -n "$aside" ]; then\n` +
+  `  rewrote=$(git -c core.quotePath=false diff --name-only HEAD)\n` +
   `  [ ! -f "$aside/files.tar" ] || tar -xf "$aside/files.tar"\n` +
   `  rm -rf "$aside"\n` +
   `fi\n`;
@@ -191,6 +209,7 @@ export const make = Effect.gen(function* () {
           laneEnvironment(input.crewPort, input.env) +
           heapEnvironment(heap) +
           (input.kind === "check" ? SET_ASIDE_UNTRACKED : "") +
+          `rewrote=\n` +
           `log=$(mktemp) || exit 1\n` +
           `oom_kills() { sed -n 's/^oom_kill //p' /sys/fs/cgroup/memory.events 2>/dev/null; }\n` +
           `oom=$(oom_kills)\n` +
@@ -201,7 +220,9 @@ export const make = Effect.gen(function* () {
           `oom=$(($(oom_kills) - \${oom:-0}))\n` +
           (input.kind === "check" ? PUT_BACK_UNTRACKED : "") +
           `full=0; grep -qE ${shellQuote(HEAP_FULL)} "$log" && full=1\n` +
-          `printf '%s %s %s %s %s %s\\n' ${EXIT_MARKER} "$code" "$elapsed" "$full" "$heap" "$oom"\n` +
+          `lines=0; [ -z "$rewrote" ] || lines=$(printf '%s\\n' "$rewrote" | wc -l)\n` +
+          `printf '%s %s %s %s %s %s %s\\n' ${EXIT_MARKER} "$code" "$elapsed" "$full" "$heap" "$oom" $lines\n` +
+          `[ -z "$rewrote" ] || printf '%s\\n' "$rewrote"\n` +
           `tail -c ${CHECK_TAIL_BYTES} "$log"\n` +
           `rm -f "$log"\n`,
       );
@@ -213,21 +234,30 @@ export const make = Effect.gen(function* () {
       }
       const newline = result.stdout.indexOf("\n");
       const header = result.stdout.slice(0, newline === -1 ? undefined : newline);
-      const tail = newline === -1 ? "" : result.stdout.slice(newline + 1);
-      const [code = Number.NaN, elapsed = 0, full = 0, heapSet = 0, oomKills = 0] =
+      const [code = Number.NaN, elapsed = 0, full = 0, heapSet = 0, oomKills = 0, rewrote = 0] =
         header.startsWith(`${EXIT_MARKER} `)
           ? header
               .slice(EXIT_MARKER.length + 1)
               .split(" ")
               .map(Number)
           : [];
-      return classifyExit(
+      const printed = newline === -1 ? [] : result.stdout.slice(newline + 1).split("\n");
+      const files = printed.slice(0, rewrote);
+      const tail = printed.slice(rewrote).join("\n");
+      const outcome = classifyExit(
         Number.isFinite(code) ? code : result.code,
         tail,
         Number.isFinite(elapsed) ? elapsed : 0,
         seconds,
         { ...(full === 1 ? { heapFull: { heap: heapSet === 1 ? heap : null } } : {}), oomKills },
       );
+      return outcome._tag === "passed" && files.length > 0
+        ? ({
+            _tag: "failed",
+            code: 0,
+            tail: [tail.trimEnd(), rewroteWords(files)].filter((part) => part !== "").join("\n"),
+          } satisfies CheckOutcome)
+        : outcome;
     });
 
   return CrewChecks.of({ run });

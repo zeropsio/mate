@@ -92,3 +92,31 @@ it.effect(
       ]);
     }),
 );
+
+// witness: apps/server/src/zerops/crew/CrewChecks.ts | outcome._tag === "passed" && files.length > 0 → outcome._tag === "passed" && files.length > 1
+it.effect(
+  "CM-CHECKREWROTE: A check that passes but rewrites a file Git tracks fails and names the file, one that writes none passes, and one that fails keeps its own output; breaks: a check that formats the code passes, its piece never lands, and nobody is told which file changed",
+  () =>
+    Effect.gen(function* () {
+      const measure = '{"maxRamGb":2,"heapMb":1536}';
+      const said = (exit: number, rewrote: ReadonlyArray<string>) =>
+        checked(
+          measure,
+          [`crew-check-exit ${exit} 4 0 1 0 ${rewrote.length}`, ...rewrote, "built", ""].join("\n"),
+        ).pipe(Effect.map(({ outcome }) => outcome));
+      const wrote = yield* said(0, ["src/routes.gen.ts"]);
+      expect([
+        wrote._tag,
+        "tail" in wrote && wrote.tail.startsWith("built\n"),
+        "tail" in wrote && wrote.tail.includes("src/routes.gen.ts"),
+        yield* said(0, []),
+        yield* said(2, ["src/routes.gen.ts"]),
+      ]).toEqual([
+        "failed",
+        true,
+        true,
+        { _tag: "passed", tail: "built\n" },
+        { _tag: "failed", code: 2, tail: "built\n" },
+      ]);
+    }),
+);
