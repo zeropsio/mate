@@ -1,8 +1,8 @@
 /**
  * crewDeployState — whether a self-deploy onto a crew host may still run, read
- * from the project's processes on the platform (`ZeropsRestartRead`). A
- * restart cuts off the turn that watched the deploy; the host's copies stay
- * frozen until the platform says its deploy ended.
+ * from the project's processes on the platform (`ZeropsRestartRead`). A deploy
+ * call may return, or a restart cut it off, while its deploy runs; the host's
+ * copies stay frozen until the platform says that the deploy ended.
  *
  * The platform's process list reaches crew through its own port,
  * {@link CrewPlatformProcesses}, which the wiring provides (`zeropsFeedsLayer`): a read, and

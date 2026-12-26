@@ -5,6 +5,7 @@
  * @module crew/engine/decide.observed
  */
 import type { EffectId, KnownEngineEvent, RunId } from "@t3tools/contracts";
+import { shownCallInput } from "@t3tools/shared/changeHandover";
 import { firstLineWords } from "@t3tools/shared/messagePreview";
 import { brokeOffReason } from "@t3tools/shared/threadStatus";
 import { AGENT_STOPPED_ITSELF } from "../../../engine/MateEngine.ts";
@@ -92,7 +93,7 @@ export const observed = (
 
 /**
  * The Mate's own conversation: a landing into its checkout waits while it runs a turn, and a
- * deploy onto a dev service freezes that host's copies until it ends.
+ * deploy onto a dev service freezes that host's copies until Zerops says that it ended.
  */
 const mateReading = (event: KnownEngineEvent): MateReading | undefined => {
   switch (event._tag) {
@@ -114,11 +115,15 @@ const mateReading = (event: KnownEngineEvent): MateReading | undefined => {
       if (migrated !== undefined) {
         return (b) => {
           deploy(b, migrated, "started");
-          deploy(b, migrated, "ended");
+          deploy(b, migrated, "returned");
         };
       }
-      const phase = deployPhaseOf(event);
-      return phase === undefined ? undefined : (b) => deploy(b, phase.host, phase.phase);
+      const call = deployCallOf(event);
+      return call === undefined
+        ? undefined
+        : (b) => {
+            for (const host of call.hosts) deploy(b, host, call.phase);
+          };
     }
   }
 };
@@ -230,50 +235,55 @@ const toolNameOf = (name: string): string => name.replace(/^mcp__[^_]+__/, "");
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** The service a `zerops_deploy` call deploys onto, as its row shows its input. */
-const deployTarget = (shows: unknown, input: string | undefined): string | undefined => {
-  if (isRecord(shows)) {
-    const direct = shows.targetService;
-    if (typeof direct === "string") return direct;
-    const nested = isRecord(shows.input) ? shows.input.targetService : undefined;
-    if (typeof nested === "string") return nested;
-  }
-  const match = input?.match(/targetService["':=\s]+([A-Za-z0-9-]+)/);
-  return match?.[1];
+/**
+ * The services a `zerops_deploy` or `zerops_deploy_batch` call deploys onto. Its input line names
+ * them when its row no longer shows its input.
+ */
+const deployTargets = (shows: unknown, line: string | undefined): ReadonlyArray<string> => {
+  const input = shownCallInput(shows);
+  const targets = Array.isArray(input?.targets) ? input.targets : [input];
+  const named = targets.flatMap((target) =>
+    isRecord(target) && typeof target.targetService === "string" ? [target.targetService] : [],
+  );
+  const hosts =
+    named.length > 0
+      ? named
+      : [...(line ?? "").matchAll(/targetService["':=\s]+([A-Za-z0-9-]+)/g)].map(
+          ([, host]) => host!,
+        );
+  return [...new Set(hosts)];
 };
 
 /** The dev service a `zerops_dev_server` call names, as its row shows its input. */
-const devServerHost = (shows: unknown, input: string | undefined): string | undefined => {
-  if (isRecord(shows)) {
-    const direct = shows.hostname;
-    if (typeof direct === "string") return direct;
-    const nested = isRecord(shows.input) ? shows.input.hostname : undefined;
-    if (typeof nested === "string") return nested;
-  }
-  return input?.match(/hostname["':=\s]+([A-Za-z0-9-]+)/)?.[1];
+const devServerHost = (shows: unknown, line: string | undefined): string | undefined => {
+  const named = shownCallInput(shows)?.hostname;
+  if (typeof named === "string") return named;
+  return line?.match(/hostname["':=\s]+([A-Za-z0-9-]+)/)?.[1];
 };
 
 /**
- * A `zerops_deploy` call's start or end in the Mate's conversation: its row opened or updated
- * running starts it (the crew freezes a host once), its row closed ends it. A closed row updated
- * again (a late detail) says nothing new of the deploy.
+ * A deploy call in the Mate's conversation. A row opened or updated as running starts the deploy; a
+ * closed row says that the call returned or was cut off, which is not the deploy's end: its process
+ * may still run.
  */
-const deployPhaseOf = (
+const deployCallOf = (
   event: KnownEngineEvent,
-): { readonly host: string; readonly phase: "started" | "ended" } | undefined => {
+):
+  | { readonly hosts: ReadonlyArray<string>; readonly phase: "started" | "returned" }
+  | undefined => {
   if (event._tag !== "ItemOpened" && event._tag !== "ItemUpdated" && event._tag !== "ItemClosed") {
     return undefined;
   }
   const body = event.body;
-  if (body.kind !== "call" || toolNameOf(body.tool.name) !== "zerops_deploy") return undefined;
-  const host = deployTarget(body.shows, body.input);
-  if (host === undefined) return undefined;
-  // A call a restart cut off (`unreturned`, `stopped`) says nothing of the deploy: it may still run.
-  if (body.state === "unreturned" || body.state === "stopped") return undefined;
+  if (body.kind !== "call") return undefined;
+  const tool = toolNameOf(body.tool.name);
+  if (tool !== "zerops_deploy" && tool !== "zerops_deploy_batch") return undefined;
+  const hosts = deployTargets(body.shows, body.input);
+  if (hosts.length === 0) return undefined;
   if (body.state === "running") {
-    return event._tag === "ItemClosed" ? undefined : { host, phase: "started" };
+    return event._tag === "ItemClosed" ? undefined : { hosts, phase: "started" };
   }
-  return event._tag === "ItemClosed" ? { host, phase: "ended" } : undefined;
+  return event._tag === "ItemClosed" ? { hosts, phase: "returned" } : undefined;
 };
 
 /**

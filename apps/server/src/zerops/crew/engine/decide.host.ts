@@ -39,7 +39,11 @@ import { mergeIn } from "./decide.land.ts";
 import { renewLeadWakes } from "./decide.run.ts";
 import { advanceMember } from "./decide.advance.ts";
 
-export const deploy = (b: Builder, host: string, phase: "started" | "ended"): void => {
+/**
+ * A deploy call onto a dev host. Its start freezes the host's copies. Its return makes the crew read
+ * the service's processes, whose end alone recovers the copies.
+ */
+export const deploy = (b: Builder, host: string, phase: "started" | "returned"): void => {
   const record = b.state.hosts[host];
   const writers = membersInOrder(b.state).filter((member) => member.host === host);
   if (writers.length === 0) return;
@@ -75,14 +79,14 @@ export const deploy = (b: Builder, host: string, phase: "started" | "ended"): vo
     return;
   }
   if (record?.frozenSince == null) return;
-  recover(b, host);
+  if (!recovering(b, host)) readDeploy(b, host);
 };
 
 /** Why a turn a redeploy stopped goes on once its copy is back. */
 const redeployWords = (host: string): string =>
   `A redeploy of ${host} stopped your last turn; it goes on now that your copy is back.`;
 
-/** The words a host frozen after a restart stands in while its redeploy runs or cannot be read. */
+/** The words a frozen host stands in while its redeploy runs or cannot be read. */
 export const frozenWords = (host: string, phase: "running" | "unreadable"): string =>
   phase === "running"
     ? `${host} is still redeploying; its crew copies stay frozen until the deploy ends.`
@@ -91,7 +95,7 @@ export const frozenWords = (host: string, phase: "running" | "unreadable"): stri
 export const timingOf = (state: CrewState): CrewTiming => state.timing ?? DEFAULT_CREW_TIMING;
 
 /**
- * A frozen host's redeploy is read: at boot, and again at each process Zerops pushes. A read
+ * A frozen host's redeploy is read: when its call returns, at boot, and at each process Zerops pushes. A read
  * under way may hold an answer from before the push, so one more queues behind it in the host's
  * lane; a third would read what the second does.
  */

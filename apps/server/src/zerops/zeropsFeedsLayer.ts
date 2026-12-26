@@ -146,8 +146,8 @@ const ZeropsTurnAdmissionLive = ZeropsTurnAdmissionModule.layer.pipe(
  * link below reads the very engine the merge runs.
  */
 /**
- * Crew's port to the platform's process list: whether a deploy a restart cut off still runs, read
- * when the Mate's socket pushes a process of the project or (re)connects.
+ * Crew's port to the platform's process list: whether a deploy still runs after its call
+ * returned or was cut off, read then and when the Mate's socket pushes a process or (re)connects.
  */
 const CrewPlatformProcessesLive = Layer.effect(
   CrewPlatformProcesses,

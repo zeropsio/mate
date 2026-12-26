@@ -466,7 +466,7 @@ it("CD6: A range that starts past the crew's cursor + 1 is refused, so no event 
 /** A row of a zcp tool call in the Mate's own conversation. */
 const mateCall = (
   seq: number,
-  tag: "ItemOpened" | "ItemClosed",
+  tag: "ItemOpened" | "ItemUpdated" | "ItemClosed",
   item: number,
   body: Readonly<Record<string, unknown>>,
 ) => ({
@@ -485,7 +485,7 @@ const deployRow = (seq: number, tag: "ItemOpened" | "ItemClosed", state: string)
   mateCall(seq, tag, 1, {
     tool: { name: "mcp__zerops__zerops_deploy", server: "zerops" },
     state,
-    shows: { targetService: "appdev" },
+    shows: { input: { targetService: "appdev" } },
   });
 
 const devServerRow = (seq: number, result: Readonly<Record<string, unknown>>) =>
@@ -496,16 +496,85 @@ const devServerRow = (seq: number, result: Readonly<Record<string, unknown>>) =>
     result: { toolName: "zerops_dev_server", resultText: JSON.stringify(result) },
   });
 
-// witness: apps/server/src/zerops/crew/engine/decide.observed.ts | if (body.state === "unreturned" || body.state === "stopped") return undefined; → if (body.state === "stopped") return undefined;
-it("CD37: A zerops_deploy call a restart cut off is no end of the deploy, so its host stays frozen", () => {
+// witness: apps/server/src/zerops/crew/engine/decide.observed.ts | return event._tag === "ItemClosed" ? { hosts, phase: "returned" } : undefined; → return body.state === "done" ? { hosts, phase: "returned" } : undefined;
+it("CD37: A deploy call that a person or a restart cut off keeps its host frozen while Zerops is asked whether the deploy runs, and the copies come back once it does not; breaks: the crew waits for a process that nobody starts", () => {
+  const cutOff = (state: string) => {
+    const w = new CrewWorld();
+    w.apply(home(writer("backend")));
+    w.observe("mate-thread", [deployRow(1, "ItemOpened", "running")] as never);
+    w.observe("mate-thread", [deployRow(2, "ItemClosed", state)] as never);
+    const recovers = () => w.pending("crew.recover", "appdev") !== undefined;
+    expect([w.pending("crew.deploy.poll", "appdev") !== undefined, recovers()]).toEqual([
+      true,
+      false,
+    ]);
+    w.settle("crew.deploy.poll", "appdev", { phase: "ended" });
+    return recovers();
+  };
+  expect([cutOff("stopped"), cutOff("unreturned")]).toEqual([true, true]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.host.ts | if (!recovering(b, host)) readDeploy(b, host); → recover(b, host);
+it("CD-HANDEDBACK: A deploy call that returned while its deploy still runs keeps the crew's copies frozen until Zerops says the process ended; breaks: the crew writes into copies the running deploy then replaces, and that work is lost", () => {
   const w = new CrewWorld();
   w.apply(home(writer("backend")));
-  w.observe("mate-thread", [deployRow(1, "ItemOpened", "running")] as never);
-  w.observe("mate-thread", [deployRow(2, "ItemClosed", "unreturned")] as never);
-  expect([w.state.hosts.appdev?.frozenSince != null, w.pending("crew.recover", "appdev")]).toEqual([
-    true,
-    undefined,
-  ]);
+  const deployCall = {
+    tool: { name: "zerops_deploy", server: "zerops" },
+    input: 'mcp__zerops__zerops_deploy: {"targetService":"appdev","follow":false}',
+    shows: {
+      toolName: "mcp__zerops__zerops_deploy",
+      input: { targetService: "appdev", follow: false },
+    },
+  };
+  w.observe("mate-thread", [
+    mateCall(1, "ItemUpdated", 1, { ...deployCall, state: "running" }),
+    mateCall(2, "ItemClosed", 1, {
+      ...deployCall,
+      state: "done",
+      result: {
+        toolName: "zerops_deploy",
+        resultText: JSON.stringify({
+          handedBack: true,
+          processes: [
+            { processId: "p1", actionName: "stack.build", status: "RUNNING", service: "appdev" },
+          ],
+          message: "Started, not ended. zcp follows it on and does what the change needs after it.",
+        }),
+      },
+    }),
+  ] as never);
+  const recovers = () => w.pending("crew.recover", "appdev") !== undefined;
+  expect(recovers()).toBe(false);
+  w.settle("crew.deploy.poll", "appdev", { phase: "running" });
+  const running = [recovers(), w.state.hosts.appdev?.frozenSince != null];
+  w.tell({ _tag: "ProcessesMoved" });
+  w.settle("crew.deploy.poll", "appdev", { phase: "ended" });
+  expect([running, recovers()]).toEqual([[false, true], true]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.observed.ts | const targets = Array.isArray(input?.targets) ? input.targets : [input]; → const targets = [input];
+it("CD-DEPLOYHOSTS: A deploy freezes each dev service it names, in a batch's targets and in a Codex call's arguments too; breaks: the crew keeps writing on a service that a batch or a Codex Mate redeploys, and that work is lost", () => {
+  const frozenBy = (name: string, shows: Readonly<Record<string, unknown>>) => {
+    const w = new CrewWorld();
+    w.apply(home(writer("backend")));
+    w.observe("mate-thread", [
+      mateCall(1, "ItemOpened", 1, {
+        tool: { name, server: "zerops" },
+        state: "running",
+        shows,
+      }),
+    ] as never);
+    return w.pending("crew.host.freeze", "appdev") !== undefined;
+  };
+  expect([
+    frozenBy("mcp__zerops__zerops_deploy_batch", {
+      input: { targets: [{ targetService: "apidev" }, { targetService: "appdev" }] },
+    }),
+    frozenBy("zerops_deploy", {
+      item: { type: "mcpToolCall", arguments: { targetService: "appdev", setup: "dev" } },
+    }),
+    frozenBy("zerops_deploy", { input: { targetService: "apidev" } }),
+  ]).toEqual([true, true, false]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/evolve.ts | return `host:${event.host}`; → return `host:${event._tag}`;
@@ -517,6 +586,7 @@ it("CD132: A noted error about a redeploying host stands while its copies are fr
   w.settle("crew.deploy.poll", "appdev", { phase: "running" });
   const frozen = w.state.lastError?.about;
   w.observe("mate-thread", [deployRow(2, "ItemClosed", "done")] as never);
+  w.settle("crew.deploy.poll", "appdev", { phase: "ended" });
   w.settle("crew.recover", "appdev", { lost: [] });
   expect([frozen, w.state.hosts.appdev?.frozenSince, w.state.lastError]).toEqual([
     "host:appdev",
@@ -533,10 +603,9 @@ it("CD38: A dev server start that moved the dev service onto the supervisor is a
     devServerRow(1, { running: true, migratedToSupervisor: true }),
     devServerRow(2, { running: true }),
   ] as never);
-  expect([
-    w.pending("crew.host.freeze", "appdev") !== undefined,
-    w.pending("crew.recover", "appdev") !== undefined,
-  ]).toEqual([true, true]);
+  expect(w.pending("crew.host.freeze", "appdev") !== undefined).toBe(true);
+  w.settle("crew.deploy.poll", "appdev", { phase: "ended" });
+  expect(w.pending("crew.recover", "appdev") !== undefined).toBe(true);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.advance.ts | task.nudgedAttempt === task.counters.attempt → task.nudgedAttempt === task.counters.attempt - 1
@@ -5346,6 +5415,7 @@ it("CD-STOPENDS: A person's Stop ends every carry-on its crew was owed, a redepl
   w.end("backend", { kind: "stopped", by: PERSON });
   w.checkpoint("backend");
   w.observe("mate-thread", [deployRow(2, "ItemClosed", "done")] as never);
+  w.settle("crew.deploy.poll", "appdev", { phase: "ended" });
   w.settle("crew.recover", "appdev", { lost: [] });
   w.settle("crew.sweep", "backend", { swept: false, copy: { _tag: "held" } });
   expect(w.turns("backend")).toEqual(["task"]);

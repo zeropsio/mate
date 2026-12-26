@@ -656,13 +656,12 @@ export interface HostRecord {
   readonly crewPorts: ReadonlyArray<{ readonly port: number; readonly routed: boolean | null }>;
   readonly served: CrewServed;
   readonly integration: { readonly branch: string | null; readonly head: string } | null;
-  /** Since when its redeploy could not be read, as the reads after a restart found it. */
+  /** Since when its redeploy could not be read. */
   readonly unknownSince?: number | null;
 }
 
 /**
- * How long a host frozen by a redeploy a restart cut off stays unreadable before the person is
- * offered a thaw.
+ * How long a frozen host's redeploy stays unreadable before the person is offered a thaw.
  */
 export interface CrewTiming {
   readonly thawOfferMs: number;

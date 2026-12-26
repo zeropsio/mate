@@ -303,7 +303,8 @@ const readCodexToolCall = (payload: ItemLifecyclePayload): ToolCallReadResult =>
     ...(server !== undefined ? { server } : {}),
     ...(item.arguments !== undefined ? { arguments: item.arguments } : {}),
   };
-  if (item.result === undefined) {
+  // Codex sends `result: null` while the call runs.
+  if (item.result === undefined || item.result === null) {
     return { kind: "toolCall", call: base };
   }
   if (!isRecord(item.result)) {

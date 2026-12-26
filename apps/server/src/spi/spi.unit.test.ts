@@ -261,6 +261,45 @@ it("SP10: A declined ACP call carries the refusal's words its agent was told as 
   });
 });
 
+// witness: apps/server/src/spi/toolCall.ts | if (item.result === undefined || item.result === null) { → if (item.result === undefined) {
+it("SP-CODEXRUNS: A Codex tool call that still runs is read by its tool, server and arguments; breaks: a Codex Mate's running deploy is no deploy to the crew, which keeps writing on the service it replaces", () => {
+  const read = readToolCall({
+    eventId: "evt-codex",
+    provider: "codex",
+    threadId: "thread-1",
+    createdAt: "2026-12-26T00:00:00Z",
+    type: "item.started",
+    itemId: "item-1",
+    payload: {
+      itemType: "mcp_tool_call",
+      status: "inProgress",
+      title: "zerops · zerops_deploy",
+      data: {
+        item: {
+          type: "mcpToolCall",
+          id: "call-1",
+          server: "zerops",
+          tool: "zerops_deploy",
+          status: "inProgress",
+          arguments: { targetService: "appdev" },
+          result: null,
+          error: null,
+          durationMs: null,
+        },
+      },
+    },
+  } as unknown as SpiEvent);
+  expect(read).toEqual({
+    kind: "toolCall",
+    call: {
+      name: "zerops_deploy",
+      rawName: "zerops_deploy",
+      server: "zerops",
+      arguments: { targetService: "appdev" },
+    },
+  });
+});
+
 // witness: apps/server/src/spi/toolCall.ts | const named = whole === undefined ? rawInput.arguments : (rawInput.Arguments ?? {}); → const named = rawInput.arguments;
 it("SP11: An MCP call Antigravity names whole in its input is that server's tool, and its input is the tool's arguments alone; breaks: a Zerops call reaches the client wrapped in its server and tool names, so a Draft the Mate opens is never recognized and gets no card", () => {
   // Antigravity's `call_mcp_tool` for zcp's open-change, as the adapter publishes it.
