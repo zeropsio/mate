@@ -23,6 +23,8 @@ import {
   lostName,
   lostNotes,
   nameIn,
+  drawnOn,
+  bookOf,
   namedApart,
   onTheirPages,
   putTogether,
@@ -128,7 +130,6 @@ describe("a design's steps and saves, as ops on element ids", () => {
         log: [],
         now,
         within: 45_000,
-        gone: new Map(),
       });
     assert.deepStrictEqual(
       at(30_000).ready.map(({ step }) => step.clock),
@@ -159,6 +160,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
     ];
     const message = saveMessage({
       design: "Shop",
+      name: "shop",
       screens: ["Home"],
       record: { by: [], files: [HOME], mate: "juno", ids: { [HOME]: ids } },
     });
@@ -199,7 +201,12 @@ describe("a design's steps and saves, as ops on element ids", () => {
     );
     assert.deepStrictEqual(Object.keys(ids), [HOME, "cart.html"]);
     const said = readSave(
-      saveMessage({ design: "Shop", screens: [], record: { by: [], files: ["cart.html"], ids } }),
+      saveMessage({
+        design: "Shop",
+        name: "shop",
+        screens: [],
+        record: { by: [], files: ["cart.html"], ids },
+      }),
     );
     const read = takeSave({
       project,
@@ -221,6 +228,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
   it("DG-IDSLINE: The last save that names a page's ids is found by that page's own line, never by a line of another page whose name ends alike; breaks: a design with a long history opened at a new Mate calls an old page's elements by other names, and a colleague's change there is lost on the way", () => {
     const lines = saveMessage({
       design: "Shop",
+      name: "shop",
       screens: [],
       record: { by: [], files: [], ids: { "my home.html": ["c:1:0"], homexhtml: ["c:1:1"] } },
     }).split("\n");
@@ -343,6 +351,71 @@ describe("a design's steps and saves, as ops on element ids", () => {
       new Set(["page-2.html"]),
     );
     assert.strictEqual(again.renamed.size, 0);
+  });
+  // witness: apps/server/src/zerops/design/designSteps.ts |           ? earlier(step, make) →           ? false
+  it("DG-NAMEAPARTUNDO: What was done here before a make of the name named apart, an undo or a drawing, stays on the old name, whatever make of it stands; breaks: Ana makes c23 (saved) and takes it back, Juno's agent writes c23 anew, the page goes to c23-2, and her undo goes with it, so her page never goes and the agent's waits", () => {
+    const file = "c23.html";
+    const ana = page("Ana");
+    const made = {
+      seat: "juno.ana",
+      clock: 1,
+      file,
+      ops: [{ op: "make" as const, file, text: ana }],
+    };
+    const project = new Map([[file, { text: ana, ids: madeIds(ana, made) }]]);
+    const draw = {
+      step: {
+        seat: "juno.ana",
+        clock: 2,
+        file,
+        ops: [
+          {
+            op: "insert" as const,
+            id: "s:juno.ana:2:0",
+            parent: "body",
+            after: null,
+            html: '<div class="card">k</div>',
+          },
+        ],
+      },
+    };
+    const back = {
+      step: {
+        seat: "juno.ana",
+        clock: 3,
+        file,
+        ops: [{ op: "undo" as const, of: { seat: "juno.ana", clock: 1 } }],
+      },
+    };
+    const agent = {
+      step: {
+        seat: "juno",
+        clock: 4,
+        file,
+        ops: [{ op: "make" as const, file, text: page("Agent") }],
+      },
+    };
+    const apart = namedApart(project, [draw, back, agent], new Set([file]), [], [made]);
+    assert.deepStrictEqual(apart.renamed, new Map([[file, "c23-2.html"]]));
+    assert.deepStrictEqual(
+      apart.mine.map(({ step }) => step.file),
+      [file, file, "c23-2.html"],
+    );
+  });
+  // witness: apps/server/src/zerops/design/designSteps.ts |     if (step.clock >= (left.get(step.seat) ?? Infinity)) continue; →     if (false) continue;
+  it("DG-BOOKCARRIES: A save's book claims no step of a seat it does not carry, in any file: Mira's undo, moved to her page named apart and not saved yet, is under every counter the save names for her; breaks: Mira's save says it holds her steps in s4.html up to 13, her undo 8 heard there is dropped by every other Mate, and no save ever carries it", () => {
+    const at = (clock: number, file: string) => ({
+      step: {
+        seat: "mira.t1",
+        clock,
+        file,
+        ops: [{ op: "undo" as const, of: { seat: "mira.t1", clock: 1 } }],
+      },
+    });
+    const ready = [at(9, "s4.html"), at(13, "s4.html"), at(5, "s4.html")];
+    const book = bookOf(ready, [...ready, at(8, "s4-2.html")]);
+    assert.deepStrictEqual(book, { "mira.t1": { "s4.html": 5 } });
+    assert.deepStrictEqual(bookOf(ready, ready), { "mira.t1": { "s4.html": 13 } });
   });
   // witness: apps/server/src/zerops/design/designSteps.ts |     const anew = [...log, ...theirs].some( →     const anew = log.some(
   it("DG-HEARDNAME: A page made here after another's drop of its name heard here, not saved yet, keeps the name, as after a saved one; breaks: Mira's agent writes booking-phone.html again two seconds after Ana deleted it, and Mira saves it as booking-phone-2.html, the page gone from its name and its row", () => {
@@ -581,7 +654,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
   const latest = (steps: ReadonlyArray<{ readonly at: number }>) =>
     Math.max(0, ...steps.map(({ at }) => at));
   // witness: apps/server/src/zerops/design/designSteps.ts |       ? who.id === hers.id →       ? false
-  it("DG-CHANGEDAFTER: What of Ana's another person changes or deletes after her, saved or not, is told to her once a thing, by the step that did it; never her own from another tab or Mate, her own Mate's agent's, a thing she only copied from; another Mate's agent is told by that Mate, what her own undo took back, what is older than its while, or what stood before a start; breaks: Ana's saved box deleted by Ben is told to nobody, or Ana is told Ben changed what her other tab did", () => {
+  it("DG-CHANGEDAFTER: What of Ana's another person changes or deletes after her, saved or not, is told to her once a thing, by the step that did it; never her own from another tab, nor her own change at another Mate, her own Mate's agent's, a thing she only copied from; another Mate's agent is told by that Mate, what her own undo took back, what is older than its while, or what stood before a start; breaks: Ana's saved box deleted by Ben is told to nobody, or Ana is told Ben changed what her other tab did", () => {
     const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
     const ben = { kind: "person" as const, id: "u-ben", name: "Ben", mate: "mira" };
     const box = "c:1:2";
@@ -692,6 +765,130 @@ describe("a design's steps and saves, as ops on element ids", () => {
         [],
         0,
       ],
+    );
+  });
+  // witness: apps/server/src/zerops/design/designSteps.ts |       ? who.id === hers.id && (after === "both" || who.mate === hers.mate) →       ? who.id === hers.id
+  it("DG-OWNSEATGONE: Ana's deletion through another Mate of what she made or changed at this one is told to her here, as by anybody else, whether her step there was saved or not; her own change there of it is not; breaks: Ana pastes a card with Juno, deletes it in her tab with Mira, and her Juno tab is never told the card went", () => {
+    const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
+    const box = "c:1:2";
+    const pasted = {
+      step: {
+        seat: "juno.a",
+        clock: 1,
+        file: HOME,
+        ops: [{ op: "insert" as const, id: box, html: "<div></div>", parent: "body", after: null }],
+      },
+      by: ana,
+      at: 0,
+    };
+    const atMira = (ops: OpStep["ops"]) => ({
+      step: { seat: "mira.c", clock: 2, file: HOME, ops },
+      by: { ...ana, mate: "mira" },
+      at: 0,
+    });
+    const told = (ops: OpStep["ops"]) =>
+      changedAfter(new Map(), [pasted, atMira(ops)], "juno", new Set(), 0).map((one) => [
+        one.after,
+        one.by?.seat,
+      ]);
+    assert.deepStrictEqual(
+      [
+        told([{ op: "delete", id: box, was: "", ids: [], parent: "body", after: null }]),
+        told([
+          {
+            op: "style",
+            id: box,
+            prop: "left",
+            to: "9px",
+            from: null,
+            add: ["left-[9px]"],
+            drop: [],
+          },
+        ]),
+      ],
+      [[["gone", "mira.c"]], []],
+    );
+  });
+  // witness: apps/server/src/zerops/design/designSteps.ts |         return Number.isFinite(made.clock) && !heard(made); →         return false;
+  it("DG-UNPLACEDUNHEARD: Ana's drag into a box Ben drew at another Mate, not saved, finds no place at her Mate started anew before Ben's steps are heard again, and she is not told so; once his step is heard and it still finds none she is told, once; a drag into what nobody made is told at once; breaks: Ana reads her drag could not be put in place, and a moment later it stands", () => {
+    const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
+    const into = (parent: string) => {
+      const step = {
+        seat: "juno.a",
+        clock: 9,
+        file: HOME,
+        ops: [
+          {
+            op: "move" as const,
+            id: "c:1:3",
+            parent,
+            after: null,
+            from: { parent: "body", after: null },
+          },
+        ],
+      };
+      return { mine: { step, by: ana }, op: step.ops[0]! };
+    };
+    const told = new Set<string>();
+    const bens = into("s:mira.b:4:0");
+    assert.deepStrictEqual(
+      [
+        untoldLost([bens], told, () => false).length,
+        untoldLost([bens], told, (stamp) => stamp.seat === "mira.b").length,
+        untoldLost([bens], told, () => true).length,
+        untoldLost([into("c:1:7")], new Set(), () => false).length,
+      ],
+      [0, 1, 0, 1],
+    );
+  });
+  // witness: apps/server/src/zerops/design/designSteps.ts |     thing.notes.set(seat, { →     thing.notes.set(hers.id, {
+  it("DG-SEATNOTES: Ben's deletion of a box Ana made at Juno and moved at Mira is a loss at each of her Mates, each with her step there, so each Mate's canvas tells its own; breaks: her move at Mira takes the place of her making at Juno, Juno's canvas drops it as her other seat's, and she is never told there", () => {
+    const ana = { kind: "person" as const, id: "u-ana", name: "Ana" };
+    const ben = { kind: "person" as const, id: "u-ben", name: "Ben" };
+    const box = "s:juno.a:1:0";
+    const step = (seat: string, clock: number, ops: OpStep["ops"], by: DesignBy) => ({
+      step: { seat, clock, file: HOME, ops },
+      by,
+      at: 0,
+    });
+    const steps = [
+      step(
+        "juno.a",
+        1,
+        [{ op: "insert", id: box, html: "<div></div>", parent: "body", after: null }],
+        { ...ana, mate: "juno" },
+      ),
+      step(
+        "mira.c",
+        2,
+        [
+          {
+            op: "style",
+            id: box,
+            prop: "left",
+            to: "9px",
+            from: null,
+            add: ["left-[9px]"],
+            drop: [],
+          },
+        ],
+        { ...ana, mate: "mira" },
+      ),
+      step(
+        "hull.b",
+        3,
+        [{ op: "delete", id: box, was: "", ids: [], parent: "body", after: null }],
+        {
+          ...ben,
+          mate: "hull",
+        },
+      ),
+    ];
+    assert.deepStrictEqual(
+      changedAfter(new Map(), steps, "juno", new Set(), 0)
+        .map((one) => one.mine.step.seat)
+        .toSorted(),
+      ["juno.a", "mira.c"],
     );
   });
   // witness: apps/server/src/zerops/design/designSteps.ts | if (op.op === "class" && !op.to) → if (op.op === "class" && op.to && !op.to)
@@ -938,7 +1135,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
     for (const order of orders([0, 1, 2, 3]))
       assert.deepStrictEqual(told(order.map((at) => steps[at]!)), want);
   });
-  // witness: apps/server/src/zerops/design/designSteps.ts |         thingLossKey(was.mine.step.file, thing.id, hers.id, doer.mine.step, after), →         thingLossKey(was.mine.step.file, String(doer.place), hers.id, doer.mine.step, after),
+  // witness: apps/server/src/zerops/design/designSteps.ts |         thingLossKey(was.mine.step.file, thing.id, seat, doer.mine.step, after), →         thingLossKey(was.mine.step.file, String(doer.place), seat, doer.mine.step, after),
   it("DG-GONEMANY: One deletion that takes several things of Ana's is one note naming each of them, the outermost only: Ben groups her copy of the heading with k24, whose look she set, and deletes the group, and she is told of both, never of what is inside her card besides the card; breaks: she is told of k24 and never of her copy", () => {
     const copy = "s:juno.a:1:0";
     const k24 = "c:1:5";
@@ -1306,14 +1503,13 @@ describe("a design's steps and saves, as ops on element ids", () => {
       log: read.logged,
       now: 1_000,
       within: 45_000,
-      gone: new Map(),
     });
     assert.deepStrictEqual(put.ready, []);
     assert.strictEqual(put.see.get(HOME)!.text.split(">two<").length - 1, 1);
     assert.strictEqual(put.save.get(HOME)!.text, saved.text);
   });
   // witness: apps/server/src/zerops/design/designSteps.ts |       holds: (step) => heldBefore.has(stepFileKey(step)), →       holds: () => false,
-  it("DG-CHECKSAVER: A Mate reading another's save of a page made again folds its steps as their saver did, from what the saves before it hold, so the save's steps give its text; breaks: Ana's look on the agent's new page, earlier in the order than Ben's but saved after it, is said not to give its text at Mira, every save of it a warning", () => {
+  it("DG-CHECKSAVER: A Mate whose log is cut to its day reads another's save of a page made again from the page its saves hold, so the save's steps give its text; breaks: a day after the agent wrote a page anew, every save of a look on it is said not to give its text, a warning each time", () => {
     const P = "plans.html";
     const old = page("p1");
     const drop: OpStep = {
@@ -1336,7 +1532,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
       file: P,
       ops: [{ op: "style", id: k1, prop, to, from: null, add: [add], drop: [drop] }],
     });
-    // Ana's colour comes before Ben's move in the order (equal counters, by seat); Ben's is saved first.
+    // Ben's move is older than the day: the logs keep the page's drop and make whole, not his move.
     const ana = look("juno.ana", "background-color", "#1b745a", "bg-[#7fffff]", "bg-[#1b745a]");
     const ben = look("mira.ben", "left", "131px", "left-[300px]", "left-[131px]");
     const atMira = fileNow(P, null, [make, ben]).file!;
@@ -1345,7 +1541,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
       project: new Map([[P, atMira]]),
       mine: [{ step: ana }],
       theirs: [],
-      log: [drop, make, ben],
+      log: [drop, make],
       now: 0,
       within: 45_000,
     }).save.get(P)!;
@@ -1360,7 +1556,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
         steps: [ana],
       },
       steps: [],
-      log: [drop, make, ben],
+      log: [drop, make],
       clock: 3,
     });
     assert.deepStrictEqual(read.unlike ?? [], []);
@@ -1612,10 +1808,10 @@ describe("a design's steps and saves, as ops on element ids", () => {
     );
     assert.deepStrictEqual(
       [
-        untoldLost([lostTo(hers(9, block))], told).length,
-        untoldLost([lostTo(hers(10, block)), lostTo(hers(9, block))], told).length,
-        untoldLost([lostTo(hers(11, h1))], told).length,
-        untoldLost([lostTo(hers(9, block)), lostTo(hers(10, block))], heard).length,
+        untoldLost([lostTo(hers(9, block))], told, () => true).length,
+        untoldLost([lostTo(hers(10, block)), lostTo(hers(9, block))], told, () => true).length,
+        untoldLost([lostTo(hers(11, h1))], told, () => true).length,
+        untoldLost([lostTo(hers(9, block)), lostTo(hers(10, block))], heard, () => true).length,
       ],
       [1, 0, 1, 0],
     );
@@ -1643,6 +1839,32 @@ describe("a design's steps and saves, as ops on element ids", () => {
         0,
       ).map((one) => [one.after, one.by?.seat]);
     assert.deepStrictEqual(told("mira"), [["both", "mira"]]);
+  });
+  // witness: apps/server/src/zerops/design/designSteps.ts |         !changed(place), →         changed(place),
+  it("DG-KEPTCHANGED: Where an agent's whole write keeps fewer of several things alike than it read, the one a person changed since that read is kept and one nobody changed goes; where nobody changed any, one of them goes; breaks: Ana colours the second of two alike cards after the agent read the page, the agent writes one card, and her card is the one deleted", () => {
+    const pageOf = (...cards: ReadonlyArray<string>) =>
+      `<!doctype html>\n<html>\n<body>\n${cards.map((card) => `  <div class="${card}">A</div>\n`).join("")}</body>\n</html>\n`;
+    const read = { text: pageOf("card", "card"), ids: idsOf(pageOf("card", "card"), "c0") };
+    const gone = (now: IdText) =>
+      fewestChanges(
+        HOME,
+        [read],
+        pageOf("card"),
+        { seat: "juno", clock: 9 },
+        undefined,
+        undefined,
+        {
+          page: true,
+          has: (id) => [...now.ids.values()].includes(id),
+          text: now,
+        },
+      ).ops.flatMap((op) => (op.op === "delete" ? [op.id] : []));
+    // Ana coloured the second since: the first goes.
+    assert.deepStrictEqual(gone({ text: pageOf("card", "card bg-red-500"), ids: read.ids }), [
+      "c:c0:0",
+    ]);
+    // Nobody changed either: one goes.
+    assert.strictEqual(gone(read).length, 1);
   });
   // witness: apps/server/src/zerops/design/designSteps.ts |     (changes(ops) === changes(than.ops) && →     (ops.length === than.ops.length &&
   it("DG-AGENTMOVE: An agent's write that moves its box on the page as it stands is said as that move, never as a new box of the same look, though a version its open call may have read before a person copied the box explains it with one put in; breaks: Ana duplicates the agent's box, the agent's command moves it, a third box stands and her take-back leaves the agent's copy", () => {
@@ -2435,4 +2657,74 @@ it("DG-STALEPLACE: A helper's whole write that puts a box elsewhere than where a
     steps.map(({ step }) => step),
   ).file!;
   assert.deepStrictEqual(ask(seen, words, steps, pageOf(tailwind(40), "Vases")), []);
+});
+
+// witness: apps/server/src/zerops/design/designSteps.ts | const next = moved.get(path.at(-1)!)?.find((one) => one.told > told); → const next = moved.get(path.at(-1)!)?.find((one) => one.told > told && false);
+it("DG-DRAWNON: A canvas's steps belong to the page they were drawn on: sent on a name whose page was named apart in a later state of the Mate than the canvas had it in, they go where that page went, through every renaming since; drawn on that name after the canvas was told, they stay with the page that holds it now; breaks: a box drawn on a new page lands on the page of another person that took its name", () => {
+  // Kai's own rect4.html went to rect4-2.html as the Mate's state 40 told it; later, rect4-2.html to rect4-3.html at 52.
+  const moved = new Map([
+    ["rect4.html", [{ to: "rect4-2.html", told: 40 }]],
+    ["rect4-2.html", [{ to: "rect4-3.html", told: 52 }]],
+  ]);
+  // Drawn before the canvas was told (its first box on the empty page too: nothing in it names the page).
+  assert.deepStrictEqual(drawnOn("rect4.html", 37, moved), [
+    "rect4.html",
+    "rect4-2.html",
+    "rect4-3.html",
+  ]);
+  // Told of the first renaming, not of the second.
+  assert.deepStrictEqual(drawnOn("rect4.html", 45, moved), ["rect4.html"]);
+  assert.deepStrictEqual(drawnOn("rect4-2.html", 45, moved), ["rect4-2.html", "rect4-3.html"]);
+  // Drawn on the new name, or on the other person's page of the old name, once told: where it is.
+  assert.deepStrictEqual(drawnOn("rect4-3.html", 53, moved), ["rect4-3.html"]);
+  assert.deepStrictEqual(drawnOn("rect4.html", 40, moved), ["rect4.html"]);
+  // An older web says nothing: by the name.
+  assert.deepStrictEqual(drawnOn("rect4.html", undefined, moved), ["rect4.html"]);
+});
+
+// witness: apps/server/src/zerops/design/designSteps.ts | taken === undefined → true
+it("DG-NAMEDAPARTON: A page named apart takes along every step taken on it here, whatever the order says of another's make of that name this Mate had not heard of then; breaks: Kai's first boxes on his new page land on Ana's page of the same name once his page is named apart", () => {
+  const page = (title: string) =>
+    `<!doctype html>\n<html>\n<head><title>${title}</title></head>\n<body>\n</body>\n</html>\n`;
+  const FILE = "rect4.html";
+  const theirs = {
+    seat: "id-Juno.n",
+    clock: 41,
+    file: FILE,
+    ops: [{ op: "make" as const, file: FILE, text: page("Ana's") }],
+  };
+  const project = new Map([
+    [FILE, { text: page("Ana's"), ids: idsOf(page("Ana's"), "1".repeat(40)) }],
+  ]);
+  const seat = "id-Kai.n";
+  const make = {
+    step: {
+      seat,
+      clock: 41,
+      file: FILE,
+      ops: [{ op: "make" as const, file: FILE, text: page("Kai's") }],
+    },
+  };
+  const box = (clock: number) => ({
+    step: {
+      seat,
+      clock,
+      file: FILE,
+      ops: [
+        {
+          op: "insert" as const,
+          id: `s:${seat}:${clock}:0`,
+          parent: "body",
+          after: null,
+          html: `<div>K${clock}</div>`,
+        },
+      ],
+    },
+    on: { seat, clock: 41 },
+  });
+  const apart = namedApart(project, [make, box(42), box(43)], new Set([FILE]), [], [theirs]);
+  assert.deepStrictEqual(
+    apart.mine.map(({ step }) => step.file),
+    ["rect4-2.html", "rect4-2.html", "rect4-2.html"],
+  );
 });

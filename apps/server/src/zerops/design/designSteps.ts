@@ -645,7 +645,12 @@ const putInOrder = (into: Array<Heard>, one: Heard) => {
  * Later in the order is the replay's own (`inOrder`), the fold's: a step of the same counter as
  * hers saw nothing of hers either, and where it comes after hers its value stands over hers.
  */
-const tells = (doer: Heard, was: Heard, { mate, now }: Hearing): boolean => {
+const tells = (
+  doer: Heard,
+  was: Heard,
+  after: "both" | "gone",
+  { mate, now }: Hearing,
+): boolean => {
   const { by: who, at } = doer.came;
   const { step } = doer.mine;
   const hers = was.mine.by;
@@ -663,8 +668,10 @@ const tells = (doer: Heard, was: Heard, { mate, now }: Hearing): boolean => {
     // Taken in here longer than its while ago: put in order only, also after a start.
     now - at > AFTER_MS ||
     hers?.kind !== "person" ||
+    // Her own other tab is her own seat; her deletion at another Mate takes what that seat holds
+    // and is told there (her change there is not).
     (who?.kind === "person"
-      ? who.id === hers.id
+      ? who.id === hers.id && (after === "both" || who.mate === hers.mate)
       : agent === null || agent === mate || agent === hers.mate) ||
     at - was.came.at > AFTER_MS
   );
@@ -680,7 +687,7 @@ interface Hearing {
 const play = (thing: Thing, one: Heard, hearing: Hearing) => {
   const note = (doer: Heard, was: Heard, after: "both" | "gone") => {
     const hers = was.mine.by;
-    if (!tells(doer, was, hearing) || hers?.kind !== "person") return;
+    if (!tells(doer, was, after, hearing) || hers?.kind !== "person") return;
     // Told of this thing; of what one deletion took, of each of hers outermost (`changedAfter`).
     const told = thing.id;
     const own = "id" in was.op && was.op.id === told;
@@ -774,7 +781,7 @@ const replay = (file: FileHeard, thing: Thing, hearing: Hearing) => {
  * step on it, tells her once, the newest of it. Only the things the new steps touch are played:
  * one that comes later than all on its thing is played on what stood, one that comes earlier or
  * takes something back plays its things again from the start. Never her own steps from another
- * tab or Mate, never this Mate's own agent's (who asked it is not known here), never what she only
+ * tab, nor her own change at another Mate (her deletion there is told), never this Mate's own agent's (who asked it is not known here), never what she only
  * copied from (no step of hers is on it), never what her own undo took back (her redo gives it
  * back), never what is older than its while (`AFTER_MS`): a step taken in here longer than that
  * before `now` is put in order only, so a start says nothing of what came long before it, and
