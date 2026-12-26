@@ -821,13 +821,189 @@ const unsaid = (runs: ReadonlyArray<WordRun>, said: ReadonlySet<Id>): ReadonlyAr
     ),
   );
 
+/** One typing of a line: its words as laid, and what it is known by (`Laid`). */
+interface Typing {
+  readonly op: Extract<Op, { op: "runs" }>;
+  readonly live: boolean;
+  readonly whole: boolean;
+  /** Its op's own lists (a typing's), or its two strings (words set whole). */
+  readonly from: object | string;
+  readonly to: object | string;
+}
+
+/**
+ * One typing as a line's laying kept it (`laidLine`). The words after a typing depend on all of
+ * this and nothing else: the words the laying starts from (the first typing's `from`); per typing
+ * up to it its words (`from`, `to`: its op's own lists, which nobody changes once made, so the same
+ * list is the same words; the two strings of words set whole), whether it set them whole, whether it
+ * stands; and the answer `rootOf` gave each word a laying asked. That table is read of every typing
+ * of the line, later ones too, so each answer is kept and asked again, never assumed.
+ */
+interface Laid {
+  readonly from: WeakRef<object> | string;
+  readonly to: WeakRef<object> | string;
+  readonly whole: boolean;
+  readonly live: boolean;
+  /** What this typing wrote into `rootOf`'s table (on the table the typings before it left). */
+  readonly sets: ReadonlyArray<readonly [string, string]>;
+  readonly asked: ReadonlyArray<readonly [string, string]>;
+  /** The words after it: every `LAID_EVERY`-th typing's and the last's. */
+  readonly after?: ReadonlyArray<WordRun>;
+}
+
+/** Lines laid lately, the latest last: nothing in them is keyed by an id, a place, a clock or a file. */
+const LAID: Array<{ entries: ReadonlyArray<Laid>; bytes: number }> = [];
+const LAID_BYTES_AT_MOST = 8 * 1024 * 1024;
+const LAID_EVERY = 16;
+
+const runsBytes = (runs: ReadonlyArray<WordRun>): number =>
+  runs.reduce(
+    (sum, run) =>
+      sum +
+      16 +
+      (typeof run === "string"
+        ? run.length * 2
+        : "break" in run
+          ? 0
+          : run.node.length * 2 + runsBytes(run.runs)),
+    0,
+  );
+const laidBytes = (one: Laid): number =>
+  96 +
+  [...one.sets, ...one.asked].reduce((sum, [a, b]) => sum + (a.length + b.length) * 2 + 32, 0) +
+  [one.from, one.to].reduce((sum, key) => sum + (typeof key === "string" ? key.length * 2 : 0), 0) +
+  (one.after === undefined ? 0 : runsBytes(one.after));
+
+const keyOfLaid = (key: object | string): WeakRef<object> | string =>
+  typeof key === "string" ? key : new WeakRef(key);
+const isKey = (kept: WeakRef<object> | string, key: object | string) =>
+  typeof kept === "string" ? kept === key : kept.deref() === key;
+const agrees = (one: Laid, typing: Typing) =>
+  one.whole === typing.whole &&
+  one.live === typing.live &&
+  isKey(one.from, typing.from) &&
+  isKey(one.to, typing.to);
+
+/** What reading a typing writes into `rootOf`'s table: a word typed over one word, or typed on. */
+function rootsBy(
+  typing: Typing,
+  table: Map<string, string>,
+): ReadonlyArray<readonly [string, string]> {
+  const [from, to] = [wordsIn(typing.op.from), wordsIn(typing.op.to)];
+  const [had, has] = [new Set(from), new Set(to)];
+  const went = from.filter((word) => !has.has(word));
+  if (went.length !== 1) return [];
+  const root = table.get(went[0]!) ?? went[0]!;
+  const sets: Array<readonly [string, string]> = [];
+  for (const word of to)
+    if (!had.has(word)) {
+      table.set(word, root);
+      sets.push([word, root]);
+    }
+  return sets;
+}
+
+/**
+ * A typing's words leave out what they do not name (a thing a typing before never said): an
+ * element its `from` names and the line laid so far does not is said by this typing alone. Words
+ * set whole stand as set.
+ */
+const layTyping = (
+  { op, whole }: Pick<Typing, "op" | "whole">,
+  on: ReadonlyArray<WordRun>,
+  rootOf: (word: string) => string,
+): ReadonlyArray<WordRun> =>
+  whole ? op.to : layWords(unsaid(op.from, new Set(keptIn(on))), op.to, on, null, rootOf).runs;
+
+/**
+ * A line's standing typings laid in the order from the first one's `from` (`wordsBy`), with the
+ * `rootOf` it was laid by. `keep`: from what a fold of this line laid before (`Laid`), walking it
+ * while every input agrees and laying from the first that does not; a miss lays from the first
+ * typing. Else every typing is laid now and nothing is kept.
+ */
+function laidLine(
+  typings: ReadonlyArray<Typing>,
+  keep: boolean,
+): { readonly words: ReadonlyArray<WordRun>; readonly rootOf: (word: string) => string } {
+  if (!keep) {
+    let table: Map<string, string> | null = null;
+    const rootOf = (word: string) => {
+      if (table === null) {
+        table = new Map();
+        for (const typing of typings) rootsBy(typing, table);
+      }
+      return table.get(word) ?? word;
+    };
+    let words = typings[0]!.op.from;
+    for (const typing of typings) if (typing.live) words = layTyping(typing, words, rootOf);
+    return { words, rootOf };
+  }
+  // The kept line whose typings agree longest with these.
+  let chain: (typeof LAID)[number] | undefined;
+  let agreed = 0;
+  for (const one of LAID) {
+    let at = 0;
+    while (at < typings.length && at < one.entries.length && agrees(one.entries[at]!, typings[at]!))
+      at += 1;
+    if (at > agreed) [chain, agreed] = [one, at];
+  }
+  const kept = chain?.entries ?? [];
+  const table = new Map<string, string>();
+  const sets = typings.map((typing, at) => {
+    if (at >= agreed) return rootsBy(typing, table);
+    for (const [word, root] of kept[at]!.sets) table.set(word, root);
+    return kept[at]!.sets;
+  });
+  const rootOf = (word: string) => table.get(word) ?? word;
+  // Laid again from the last words kept at or before the first typing whose laying asked otherwise.
+  let from = kept
+    .slice(0, agreed)
+    .findIndex((one) => one.asked.some(([word, root]) => rootOf(word) !== root));
+  if (from < 0) from = agreed;
+  while (from > 0 && kept[from - 1]!.after === undefined) from -= 1;
+  let words = from === 0 ? typings[0]!.op.from : kept[from - 1]!.after!;
+  const entries = kept.slice(0, from);
+  for (const [at, typing] of typings.entries()) {
+    if (at < from) continue;
+    const asked: Array<readonly [string, string]> = [];
+    if (typing.live)
+      words = layTyping(typing, words, (word) => {
+        const root = rootOf(word);
+        asked.push([word, root]);
+        return root;
+      });
+    const last = at === typings.length - 1;
+    entries.push({
+      from: keyOfLaid(typing.from),
+      to: keyOfLaid(typing.to),
+      whole: typing.whole,
+      live: typing.live,
+      sets: sets[at]!,
+      asked,
+      ...((at + 1) % LAID_EVERY === 0 || last ? { after: words } : {}),
+    });
+  }
+  // The last typing's words are kept too, so the next fold of one more lays only that one.
+  const end = entries.length - 1;
+  if (end >= 0 && entries[end]!.after === undefined)
+    entries[end] = { ...entries[end]!, after: words };
+  const line = { entries, bytes: entries.reduce((sum, one) => sum + laidBytes(one), 0) };
+  // Laid on a line kept with most of it: that line, now; else a line of its own.
+  const at = chain === undefined || agreed * 2 < kept.length ? -1 : LAID.indexOf(chain);
+  if (at >= 0) LAID.splice(at, 1);
+  if (line.bytes <= LAID_BYTES_AT_MOST) LAID.push(line);
+  let bytes = LAID.reduce((sum, one) => sum + one.bytes, 0);
+  while (bytes > LAID_BYTES_AT_MOST) bytes -= LAID.shift()!.bytes;
+  return { words, rootOf };
+}
+
 /**
  * A line's words by every typing of it, each laid as the change it is on the words as they stand
  * then, in the order (`layWords`): what each typed stands, what another typed meanwhile stays, a
  * typing taken back takes out only its own words. The page the fold starts from is read only for
  * words no typing says (written from outside): they are laid in too. A whole-words `text` op
  * among them sets the words whole, and a later typing is laid on them; null where the latest is
- * one: it stands, as any value.
+ * one: it stands, as any value. Laid from what an earlier fold of the line laid (`laidLine`).
  */
 function wordsBy(
   all: ReadonlyArray<{ readonly op: Op; readonly live: boolean }>,
@@ -835,15 +1011,25 @@ function wordsBy(
 ): ReadonlyArray<WordRun> | null {
   // A line's own words are its loose words and where its elements stand: each element among them is
   // one thing here, whole, its words its own key's (`nested`), never counted among the line's.
-  const typings = all.flatMap(({ op, live }) =>
+  const typings = all.flatMap(({ op, live }): Array<Typing> =>
     op.op === "runs"
-      ? [{ op: { ...op, from: own(op.from), to: own(op.to) }, live, whole: false }]
+      ? [
+          {
+            op: { ...op, from: own(op.from), to: own(op.to) },
+            live,
+            whole: false,
+            from: op.from,
+            to: op.to,
+          },
+        ]
       : op.op === "text"
         ? [
             {
               op: { op: "runs" as const, id: op.id, from: [op.from], to: [op.to] },
               live,
               whole: true,
+              from: op.from,
+              to: op.to,
             },
           ]
         : [],
@@ -851,32 +1037,16 @@ function wordsBy(
   if (typings.length === 0 || typings.length < all.length) return null;
   if (typings.findLast(({ live }) => live)?.whole === true) return null;
   const said = page === null ? null : own(page);
-  // A word typed over one word, or typed on, is a change of that word, through every change of it.
-  const roots = new Map<string, string>();
-  for (const { op } of typings) {
-    const [from, to] = [wordsIn(op.from), wordsIn(op.to)];
-    const out = from.filter((word) => !to.includes(word));
-    if (out.length === 1)
-      for (const word of to)
-        if (!from.includes(word)) roots.set(word, roots.get(out[0]!) ?? out[0]!);
-  }
-  const rootOf = (word: string) => roots.get(word) ?? word;
-  // A typing's words leave out what they do not name (a thing a typing before never said): an
-  // element its `from` names and the line laid so far does not is said by this typing alone.
-  // Words set whole stand as set.
-  const lay = (
-    { op, whole }: { readonly op: Extract<Op, { op: "runs" }>; readonly whole: boolean },
-    on: ReadonlyArray<WordRun>,
-  ) => {
-    if (whole) return op.to;
-    const said = new Set(keptIn(on));
-    return layWords(unsaid(op.from, said), op.to, on, null, rootOf).runs;
-  };
-  let cur = typings[0]!.op.from;
-  for (const each of typings) if (each.live) cur = lay(each, cur);
-  // Every word the page's line says was said by a typing: nothing came from outside.
-  const told = new Set(typings.flatMap(({ op }) => [...wordsIn(op.from), ...wordsIn(op.to)]));
-  if (said === null || wordsIn(said).every((word) => told.has(word))) return cur;
+  const { words: cur, rootOf } = laidLine(typings, true);
+  const lay = (typing: Typing, on: ReadonlyArray<WordRun>) => layTyping(typing, on, rootOf);
+  // Every word the page's line says was said by a typing: nothing came from outside. The newest
+  // typings say most of them, so they are asked first.
+  if (said === null) return cur;
+  const untold = new Set(wordsIn(said));
+  for (let at = typings.length - 1; at >= 0 && untold.size > 0; at -= 1)
+    for (const runs of [typings[at]!.op.to, typings[at]!.op.from])
+      for (const word of wordsIn(runs)) untold.delete(word);
+  if (untold.size === 0) return cur;
   // What the page holds of the typings (taken back since or not), laid in the order: where that
   // reads otherwise than the page, the rest came from outside and is laid on as a change.
   let was = typings[0]!.op.from;

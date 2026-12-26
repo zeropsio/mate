@@ -231,6 +231,18 @@ function akin(a: string, b: string): boolean {
   return row[q.length]! * 5 >= Math.max(p.length, q.length) * 3;
 }
 
+/** Whether two lines are the same runs: the same words, breaks and elements, in the same places. */
+function sameRuns(a: ReadonlyArray<WordRun>, b: ReadonlyArray<WordRun>): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  return a.every((one, at) => {
+    const other = b[at]!;
+    if (typeof one === "string" || typeof other === "string") return one === other;
+    if ("break" in one || "break" in other) return "break" in one && "break" in other;
+    return one.node === other.node && one.kept === other.kept && sameRuns(one.runs, other.runs);
+  });
+}
+
 export interface LaidWords {
   readonly runs: ReadonlyArray<WordRun>;
   /** Where a caret that stood in `mine` stands now, in letters (UTF-16, a break one); null: none given. */
@@ -256,11 +268,15 @@ export function layWords(
    */
   rootOf?: (word: string) => string,
 ): LaidWords {
+  // Only one side changed: that side, as it is. Runs alike are keys alike, so asked first, without
+  // reading the line.
+  if (caret === null && sameRuns(before, theirs)) return { runs: mine, caret: null, met: false };
+  if (caret === null && sameRuns(before, mine)) return { runs: theirs, caret: null, met: false };
   const a = lineOf(before);
   const m = lineOf(mine);
   const t = lineOf(theirs);
-  const same = (p: Line, q: Line) => p.keys.join("\0") === q.keys.join("\0");
-  // Only one side changed: that side, as it is.
+  const same = (p: Line, q: Line) =>
+    p.keys.length === q.keys.length && p.keys.every((key, at) => key === q.keys[at]);
   if (caret === null && same(a, t)) return { runs: mine, caret: null, met: false };
   if (caret === null && same(a, m)) return { runs: theirs, caret: null, met: false };
   const mineHunks = onEdges(a.keys, m.keys, hunksOf(a.keys, m.keys));
