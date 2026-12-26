@@ -26,6 +26,7 @@ import {
   type Op,
   type OpStep,
   parentsIn,
+  standingOf,
   undoOf,
 } from "@t3tools/shared/design/ops";
 
@@ -463,10 +464,11 @@ interface FileHeard {
   readonly things: Map<string, Thing>;
   /** The page's drops, in the order. */
   readonly drops: Array<Heard>;
-  /** By step (`seat:clock`): when it came, the things its ops touch, the steps its undos name. */
+  /** By step (`seat:clock`): the step, when it came, the things its ops touch, the steps its undos name. */
   readonly steps: Map<
     string,
     {
+      readonly step: OpStep;
       readonly at: number;
       readonly things: Set<string>;
       readonly names: Set<string>;
@@ -480,7 +482,21 @@ interface FileHeard {
   >;
   /** The arrival at which the old was last let go. */
   swept: number;
+  /** The fold's answer for the steps heard, until another is heard. */
+  standing: ((step: OpStep, place: number) => boolean) | null;
+  /** The same of its steps with an undo alone: enough for an op that brings nothing (`brings`). */
+  undone: ((step: OpStep, place: number) => boolean) | null;
+  /** The steps an undo names that bring something (`brings`): another's work may keep them. */
+  readonly watched: Set<string>;
+  /** By op (`seat:clock`, place) of those: whether it stood when last asked. */
+  readonly held: Map<string, boolean>;
 }
+
+/**
+ * An op another's later work can keep standing though an undo names it: a make or an insert
+ * (`heldOf`), or a page's drop a later make took over.
+ */
+const brings = (op: Op) => op.op === "make" || op.op === "insert" || op.op === "drop";
 
 /** What of an element an op sets: a property, its words, its place, its making; null for none. */
 const aspectOf = (op: Op): string | null => {
@@ -555,16 +571,19 @@ const stepKey = (step: { readonly seat: string; readonly clock: number }) =>
   `${step.seat}:${String(step.clock)}`;
 
 /**
- * Whether the op at `place` of the step `key` is taken back: an undo that is not taken back
- * itself names the step and does not keep the op. Wherever that undo stands in the order, as the
- * fold has it.
+ * Whether the op at `place` of `step` is taken back, as the fold has it (`standingOf`): an op no
+ * undo names stands; else the fold answers, worked out once for the steps heard: of them all for
+ * an op another's work may keep (`brings`), of those with an undo for any other.
  */
-const takenBack = (file: FileHeard, key: string, place: number): boolean => {
-  const undos = file.undos.get(key);
-  return (
-    undos !== undefined &&
-    undos.some((undo) => !undo.keep.has(place) && !takenBack(file, undo.by, undo.place))
-  );
+const takenBack = (file: FileHeard, step: OpStep, place: number): boolean => {
+  if (!file.undos.has(stepKey(step))) return false;
+  const all = () => [...file.steps.values()].map((one) => one.step);
+  if (brings(step.ops[place]!)) {
+    file.standing ??= standingOf(all());
+    return !file.standing(step, place);
+  }
+  file.undone ??= standingOf(all().filter((one) => one.ops.some((op) => op.op === "undo")));
+  return !file.undone(step, place);
 };
 
 /** Puts `one` in the order of `into`, from the end, where what comes late mostly belongs. */
@@ -692,8 +711,7 @@ const replay = (file: FileHeard, thing: Thing, hearing: Hearing) => {
   thing.notes.clear();
   const all =
     file.drops.length === 0 ? thing.heard : [...thing.heard, ...file.drops].toSorted(inOrder);
-  for (const one of all)
-    if (!takenBack(file, stepKey(one.mine.step), one.place)) play(thing, one, hearing);
+  for (const one of all) if (!takenBack(file, one.mine.step, one.place)) play(thing, one, hearing);
 };
 
 /**
@@ -748,17 +766,25 @@ export const changedAfter = (
       steps: new Map(),
       undos: new Map(),
       swept: one.at,
+      standing: null,
+      undone: null,
+      watched: new Set(),
+      held: new Map(),
     };
     last.set(step.file, file);
     const key = stepKey(step);
     if (file.steps.has(key)) continue;
     const ofStep = {
+      step,
       at: one.at,
       things: new Set<string>(),
       names: new Set<string>(),
       drops: false,
     };
     file.steps.set(key, ofStep);
+    file.standing = null;
+    if (step.ops.some((op) => op.op === "undo")) file.undone = null;
+    if (file.undos.has(key) && step.ops.some(brings)) file.watched.add(key);
     const mine: Mine = { step, ...(one.by === undefined ? {} : { by: one.by }) };
     const touched = seen.get(file) ?? new Set<string>();
     seen.set(file, touched);
@@ -769,6 +795,7 @@ export const changedAfter = (
         const undos = file.undos.get(named) ?? [];
         file.undos.set(named, undos);
         undos.push({ by: key, place, keep: new Set(op.keep ?? []) });
+        if (file.steps.get(named)?.step.ops.some(brings)) file.watched.add(named);
         const things = new Set<string>();
         touchedBy(file, named, things);
         for (const id of things) {
@@ -825,7 +852,7 @@ export const changedAfter = (
           !(again.get(file) as Set<string> | undefined)?.has(id)
         ) {
           thing.heard.push(heard);
-          if (!takenBack(file, key, place)) play(thing, heard, hearing);
+          if (!takenBack(file, step, place)) play(thing, heard, hearing);
         } else {
           putInOrder(thing.heard, heard);
           playAgain(file, id);
@@ -833,6 +860,27 @@ export const changedAfter = (
       }
     });
   }
+  // An op an undo names that brought something in or took the page, whose standing the new steps
+  // changed (another's work now holds it, or no longer): all it touches is played again.
+  for (const [file, touched] of seen)
+    for (const key of file.watched) {
+      const named = file.steps.get(key);
+      if (named === undefined) continue;
+      named.step.ops.forEach((op, place) => {
+        if (!brings(op)) return;
+        const stands = !takenBack(file, named.step, place);
+        const at = `${key}\n${String(place)}`;
+        const stood = file.held.get(at);
+        file.held.set(at, stands);
+        if (stood === undefined || stood === stands) return;
+        const things = new Set<string>();
+        touchedBy(file, key, things);
+        for (const id of things) {
+          playAgain(file, id);
+          touched.add(id);
+        }
+      });
+    }
   for (const [file, ids] of again) {
     const things = ids === "all" ? [...file.things.keys()] : ids;
     for (const id of things) {
@@ -863,6 +911,11 @@ export const changedAfter = (
     for (const [id, thing] of file.things)
       if (now - thing.newest > AFTER_MS) file.things.delete(id);
     for (const [key, step] of file.steps) if (now - step.at > AFTER_MS) file.steps.delete(key);
+    file.standing = null;
+    file.undone = null;
+    for (const key of file.watched) if (!file.steps.has(key)) file.watched.delete(key);
+    for (const at of file.held.keys())
+      if (!file.steps.has(at.slice(0, at.indexOf("\n")))) file.held.delete(at);
     for (const [key, undos] of file.undos)
       if (!file.steps.has(key) && undos.every(({ by }) => !file.steps.has(by)))
         file.undos.delete(key);

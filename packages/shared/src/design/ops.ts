@@ -1653,6 +1653,17 @@ function cancelledOf(steps: ReadonlyArray<OpStep>): {
 }
 
 /**
+ * The fold's answer for each op of a file's steps: whether it stands. An op an undo that stands
+ * names and does not keep is taken back, unless it made something another's later work holds
+ * (`heldOf`), or it is a page's drop a later make took over. Every reader of whether an op stands
+ * (the fold, who is told) asks this, never works it out again.
+ */
+export function standingOf(steps: ReadonlyArray<OpStep>): (step: Stamp, at: number) => boolean {
+  const { cancelled } = cancelledOf(steps);
+  return (step, at) => !cancelled(step, at);
+}
+
+/**
  * The make of its page a step was done on, of `makes` (work belongs to the make it was done on,
  * SAVES-OPS §3): the latest whose things it works on, else the latest before it in the order (a
  * step on the page itself); none, the page from before them all. It works on what it changes,

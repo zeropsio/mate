@@ -525,7 +525,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
   });
   const undoOf = (seat: string, clock: number) => ({ op: "undo" as const, of: { seat, clock } });
   const words = (id: string, to: string) => ({ op: "text" as const, id, to, from: "" });
-  // witness: apps/server/src/zerops/design/designSteps.ts |     if (!takenBack(file, stepKey(one.mine.step), one.place)) play(thing, one, hearing); →     if (one.does === "gone" || !takenBack(file, stepKey(one.mine.step), one.place)) play(thing, one, hearing);
+  // witness: apps/server/src/zerops/design/designSteps.ts | for (const one of all) if (!takenBack(file, one.mine.step, one.place)) play(thing, one, hearing); → for (const one of all) if (one.does === "gone" || !takenBack(file, one.mine.step, one.place)) play(thing, one, hearing);
   it("DG-DELETEUNDONE: A deletion its maker took back leaves what stood before it: Ben's pasted heading, deleted with others and taken back at once, is still his, so Ana's deletion of it 22 s later is told to him; breaks: the undone deletion erases that Ben made it and nobody is told", () => {
     const heading = "s:mira.b:1:0";
     assert.deepStrictEqual(
@@ -659,6 +659,44 @@ describe("a design's steps and saves, as ops on element ids", () => {
         [["gone", "mira.b", heading]],
       ],
     );
+  });
+
+  // witness: apps/server/src/zerops/design/designSteps.ts |   if (!file.undos.has(stepKey(step))) return false; →   if (!file.undos.has(stepKey(step))) return false; return true;
+  it("DG-MAKEHELDTOLD: An undo the fold does not let stand takes nothing back here either: Ana copies a page, Ben works on it, Ana takes her copy back, which does not stand by his work, and Ben's deletion of two of its things is told to her, in every order the steps come in, as without her undo; breaks: her page stands without the two and she is never told (pages 90106075)", () => {
+    const text =
+      '<!doctype html>\n<title>C2</title>\n<body>\n  <div class="a">k2_0</div>\n  <div class="b">k2_1</div>\n  <div class="c">k2_2</div>\n</body>\n';
+    const steps = [
+      heardStep("juno.a", 1, [{ op: "make", file: HOME, text }], anaAt),
+      heardStep(
+        "mira.b",
+        2,
+        [{ op: "attr", id: "s:juno.a:1:1", name: "data-b", to: "1", from: null }],
+        benAt,
+      ),
+      heardStep("juno.a", 3, [undoOf("juno.a", 1)], anaAt),
+      heardStep("mira.b", 4, [deleted("s:juno.a:1:2"), deleted("s:juno.a:1:0")], benAt),
+    ];
+    const told = (came: ReadonlyArray<CameStep>) => {
+      const last = new Map();
+      const said = new Set<string>();
+      return came
+        .flatMap((one) => changedAfter(last, [one], "juno", said, 0))
+        .map((one) => [one.after, one.by?.seat, one.id ?? ("id" in one.op ? one.op.id : "")])
+        .toSorted((a, b) => String(a[2]).localeCompare(String(b[2])));
+    };
+    const want = [
+      ["gone", "mira.b", "s:juno.a:1:0"],
+      ["gone", "mira.b", "s:juno.a:1:2"],
+    ];
+    assert.deepStrictEqual(told(steps.filter((_, at) => at !== 2)), want);
+    const orders = (rest: ReadonlyArray<number>): ReadonlyArray<ReadonlyArray<number>> =>
+      rest.length === 0
+        ? [[]]
+        : rest.flatMap((one) =>
+            orders(rest.filter((other) => other !== one)).map((tail) => [one, ...tail]),
+          );
+    for (const order of orders([0, 1, 2, 3]))
+      assert.deepStrictEqual(told(order.map((at) => steps[at]!)), want);
   });
   // witness: apps/server/src/zerops/design/designSteps.ts |         thingLossKey(was.mine.step.file, thing.id, hers.id, doer.mine.step, after), →         thingLossKey(was.mine.step.file, String(doer.place), hers.id, doer.mine.step, after),
   it("DG-GONEMANY: One deletion that takes several things of Ana's is one note naming each of them, the outermost only: Ben groups her copy of the heading with k24, whose look she set, and deletes the group, and she is told of both, never of what is inside her card besides the card; breaks: she is told of k24 and never of her copy", () => {
