@@ -1951,6 +1951,15 @@ export function createDesignSession(
       return { places: laid.screens, livePlaces: laid.live, rows: versionRows(screens, manifest) };
     };
 
+    /** A value shown on a page's frame while it is dragged, never written; null takes it away. */
+    const showOn = (screen: string, edit: ScreenEdit | null) => {
+      const port = frames.get(screen);
+      if (!port) return;
+      if (!edit) port.post({ kind: "preview", nodes: [], set: {} });
+      else if (edit.kind === "style")
+        port.post({ kind: "preview", nodes: edit.nodes, set: edit.set });
+    };
+
     /**
      * The places as the heights now stand: rows (and versions) under a screen that grew move
      * down, gliding.
@@ -4002,7 +4011,7 @@ export function createDesignSession(
       previewToken: (name, theme, value) => {
         const state = get();
         if (value === null) {
-          for (const screen of tokenShown) state.preview(screen, null);
+          for (const screen of tokenShown) showOn(screen, null);
           tokenShown = new Set();
           tokenNow = null;
           if (state.previewing.length > 0) set({ previewing: [] });
@@ -4026,7 +4035,7 @@ export function createDesignSession(
           if (right > left && bottom > top)
             inSight.push({ screen, area: (right - left) * (bottom - top) });
           tokenShown.add(screen);
-          state.preview(screen, { kind: "style", nodes: [body], set: { [name]: value } });
+          showOn(screen, { kind: "style", nodes: [body], set: { [name]: value } });
         }
         // A page in sight large enough to tell a colour on, shown as its picture, goes live while
         // the value is dragged, the largest first, so many: a picture cannot follow it, and a frame
@@ -4047,11 +4056,20 @@ export function createDesignSession(
           set({ previewing: seen });
       },
       preview: (screen, edit) => {
-        const port = frames.get(screen);
-        if (!port) return;
-        if (!edit) port.post({ kind: "preview", nodes: [], set: {} });
-        else if (edit.kind === "style")
-          port.post({ kind: "preview", nodes: edit.nodes, set: edit.set });
+        showOn(screen, edit);
+        // A page shown as its picture comes live while a value of its element is dragged, as the
+        // pages of a dragged variable do (`previewToken`): a picture cannot follow it.
+        const state = get();
+        const box = screenBox(state, screen);
+        const live =
+          edit === null || box === null || box.width * state.view.zoom < PREVIEW_LIVE_WIDTH
+            ? []
+            : [screen];
+        if (
+          live.length !== state.previewing.length ||
+          live.some((one) => one !== state.previewing[0])
+        )
+          set({ previewing: live });
       },
       placeScreens: (moves, options) => {
         const state = get();
