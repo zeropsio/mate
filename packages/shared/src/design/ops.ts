@@ -2866,9 +2866,13 @@ function foldPage(
   const holdsFrom = (el: El, op: Op): boolean => {
     switch (op.op) {
       case "style":
+        // An inline value is held only where it is the value (as `holdsTo` asks).
         return (
-          op.drop.every((token) => hasToken(el, token)) &&
-          op.add.every((token) => op.drop.includes(token) || !hasToken(el, token))
+          op.drop.every((token) =>
+            declared(token) === null
+              ? hasToken(el, token)
+              : attributeValue(el, token) === (op.from?.trim() ?? null),
+          ) && op.add.every((token) => op.drop.includes(token) || !hasToken(el, token))
         );
       case "class":
         return (el.attributes.get("class") ?? "").split(/\s+/u).includes(op.name) === op.from;
