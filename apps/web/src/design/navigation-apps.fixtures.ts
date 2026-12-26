@@ -1,5 +1,4 @@
 import { navigationEnvironmentsOf } from "@t3tools/client-runtime/zerops/__fixtures__/navigationDeploys";
-import { changeHoldRepo } from "@t3tools/client-runtime/zerops/work/workStep";
 import { changeWorkKey } from "@t3tools/shared/hqWork";
 import type { HqWait } from "@t3tools/shared/hqStream";
 
@@ -104,7 +103,7 @@ export function appWaits({
           need: kind,
           since,
           ...(mate === undefined ? {} : { mate }),
-          ...(held === undefined ? {} : { repo: changeHoldRepo(held) }),
+          ...(held === undefined ? {} : { repo: held.repos[0]?.repo }),
         };
       }),
       ...Object.entries(releaseAsks ?? {}).map(([key, { since }]) => ({

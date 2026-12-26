@@ -7,7 +7,6 @@
  */
 import type { HqChange, HqChangePress, HqMergeRoute } from "@t3tools/shared/hqChanges";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
-import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 
 import { changeUsesGithub, type PressContext } from "../applicationLadder.ts";
 import { baseNote } from "../baseNote.ts";
