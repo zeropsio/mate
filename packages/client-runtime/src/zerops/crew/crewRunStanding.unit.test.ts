@@ -731,6 +731,23 @@ it("CA-USEDUP: A crewmate whose agent's plan is used up is what a running run wa
   ]).toEqual(["held", lead.handle, "usage-limit:lead", "asks"]);
 });
 
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | if (hold !== undefined && !working.has(handle)) → if (hold !== undefined)
+it("CA-WORKSATLIMIT: A crewmate whose turn runs is drawn at work though its plan's last refusal still stands, and one at rest on that plan is held; breaks: the bar shows a crew at rest while its lead works for the reader", () => {
+  const usedUp = need("usage-limit", {
+    handle: lead.handle,
+    limit: { login: "codex", resetsAt: null, handles: [lead.handle, builder.handle] },
+  });
+  const standing = crewRunStanding(
+    detail(crew([task(1, "working")], [usedUp]), { working: new Set([lead.handle]) }),
+    run(),
+  );
+  expect(
+    [lead, builder].map(
+      ({ handle }) => standing.roster.find((face) => face.handle === handle)?.state,
+    ),
+  ).toEqual(["working", "asks"]);
+});
+
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |   const offMain = inDraft ? null : (snapshot?.landing?.refusal ?? null); →   const offMain = snapshot?.landing?.refusal ?? null;
 it("CA-STARTHELD: A start in no Draft is held, before any press, on the crew's own word that a builder's dev service is off main, the verdict its start press and the Crew tab read; a start that names a Draft is not, and a crew that says nothing holds none; breaks: a card offers a Start the crew will refuse, or holds a start in a Draft on a verdict that is not about it", () => {
   const offMain = crewSnapshotFixture({

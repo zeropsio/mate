@@ -90,6 +90,41 @@ it("CA-ONELINE: A Mate with several crews has one line: the crew that needs its 
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/crew/crewPieceTime.ts | return runs && !stands ? { since } : null; → return runs ? { since } : null;
+it("CA-HELDCLOCK: A piece whose builder a used-up plan holds counts no time, while one whose crewmate works on that plan does; breaks: a crew that stands at its limit reads as at work for days", () => {
+  const fixture = crewSnapshotFixture();
+  const base = fixture.board.tasks[0]!;
+  const begun = { state: "working" as const, begunAt: "2026-09-27T09:00:00.000Z" };
+  const read = crewPulsePieces({
+    snapshot: {
+      ...fixture,
+      run: { ...fixture.run!, state: "running" },
+      pulse: pulse("works", { who: ["backend"] }),
+      attention: [
+        {
+          id: "usage-limit:codex",
+          kind: "usage-limit",
+          handle: "backend",
+          taskId: null,
+          text: null,
+          paths: [],
+          host: null,
+          at: "2026-09-27T09:00:00.000Z",
+          limit: { login: "codex", resetsAt: null, handles: ["backend", "frontend"] },
+        },
+      ],
+      board: {
+        tasks: [
+          { ...base, ...begun, id: "t1", owner: "backend" },
+          { ...base, ...begun, id: "t2", owner: "frontend" },
+        ],
+      },
+    },
+    mateName: "Lark",
+  });
+  expect(read?.map((piece) => piece.time)).toEqual([{ since: begun.begunAt }, null]);
+});
+
 // witness: packages/client-runtime/src/zerops/crew/crewPulse.ts |       const moves = who.has(task.owner); →       const moves = UNDER_WAY.has(task.state);
 it("CA-PIECEROWS: The crews card lists a crew's pieces under way, a review among them, each moving only while its crewmate has a turn running, one that does not saying why as its builder's card does, and counts those still to start; built and finished pieces are no rows; breaks: the card says three builders work while one turn runs, or lists done work as under way", () => {
   const fixture = crewSnapshotFixture();

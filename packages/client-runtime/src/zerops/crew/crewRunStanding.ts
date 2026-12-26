@@ -1289,7 +1289,8 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     });
     if (row.copy.broken !== null) return at("broke", row.copy.broken);
     const hold = holds.find(({ handles }) => handles.includes(handle));
-    if (hold !== undefined) return at(acts ? "asks" : "idle", hold.words);
+    // Whoever works all the same shows that their plan gives again, whatever its last refusal said.
+    if (hold !== undefined && !working.has(handle)) return at(acts ? "asks" : "idle", hold.words);
     if (stuck !== undefined) return at("broke", `${crewTaskName(stuck.task.title)} is stuck`);
     if (referred === handle)
       return phase === "late"

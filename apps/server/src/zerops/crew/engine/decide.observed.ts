@@ -40,7 +40,7 @@ import {
   rotateSession,
 } from "./decide.turns.ts";
 import { answersMessage, mergeIn, unattended } from "./decide.land.ts";
-import { continueLimited, interruptCrew, settleLead, pauseRun } from "./decide.run.ts";
+import { continueLimited, interruptCrew, planGave, settleLead, pauseRun } from "./decide.run.ts";
 import { deploy } from "./decide.host.ts";
 import { readClaim } from "./decide.claims.ts";
 
@@ -592,6 +592,8 @@ const runEnded = (
   }
   if (ending.kind === "usage-limit") {
     heldByLimit(b, member, ending.resetsAt, delivery, purpose, taskId);
+  } else if (ending.kind === "completed" && active !== null) {
+    planGave(b, member.login, active.since);
   } else if (
     ending.kind === "cut" &&
     member.kind === "lead" &&

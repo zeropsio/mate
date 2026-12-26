@@ -688,6 +688,36 @@ export const usageRenewed = (b: Builder, login: string): void => {
 };
 
 /**
+ * A turn on `login`, begun at `since`, ran to its end: the plan gives again, whatever it said when it
+ * refused. The turns it refused before go again, their rows gone.
+ */
+export const planGave = (b: Builder, login: string, since: number): void => {
+  for (const row of b.state.attention) {
+    if (row.limit?.login !== login || row.at >= since) continue;
+    b.emit({ _tag: "AttentionCleared", id: row.id });
+    if (row.handle !== null) continueLimited(b, row.handle, row.taskId, row.limit);
+  }
+};
+
+/**
+ * A run that starts or resumes tries a plan again that refused a turn and is not known to renew
+ * later: with no renewal said its row would hold the crew for good, and one that still refuses says
+ * so anew. A piece goes on with the run's others, and a lead with what the run tells it; a person's
+ * own words to a crewmate go again.
+ */
+const tryPlansAgain = (b: Builder): void => {
+  for (const row of b.state.attention) {
+    const limit = row.limit;
+    if (limit === undefined || (limit.resetsAt !== null && limit.resetsAt > b.now)) continue;
+    b.emit({ _tag: "AttentionCleared", id: row.id });
+    const member = row.handle === null ? undefined : b.state.members[row.handle];
+    if (member !== undefined && member.kind !== "lead" && row.taskId === null) {
+      continueLimited(b, member.handle, null, limit);
+    }
+  }
+};
+
+/**
  * The turn a usage limit refused, sent again as it went: its open task goes on, or the lead's or a
  * crewmate's own turn goes again. A turn not the crew's to repeat leaves the crewmate free, and the
  * crew advances it as any free crewmate.
@@ -743,8 +773,12 @@ export const followClock = (b: Builder): void => {
   }
 };
 
-/** What a run takes up when it starts or resumes: tasks stopped mid-way, and the lead's wakes. */
+/**
+ * What a run takes up when it starts or resumes: the plans that refused a turn, tasks stopped
+ * mid-way, and the lead's wakes.
+ */
 const takeUpWaiting = (b: Builder): void => {
+  tryPlansAgain(b);
   for (const member of membersInOrder(b.state)) {
     const open = openTaskOf(b.state, member.handle);
     if (open?.state !== "working" || isWorking(b.state, member.handle) || member.carryOn !== null) {

@@ -345,7 +345,7 @@ const UNDER_WAY: ReadonlySet<CrewTask["state"]> = new Set(["working", "rework", 
  * builders are at that a person asked them for themselves; `null` for none.
  */
 export function crewPulsePieces(input: {
-  readonly snapshot: Pick<CrewSnapshot, "pulse" | "board" | "run" | "crewmates">;
+  readonly snapshot: Pick<CrewSnapshot, "pulse" | "board" | "run" | "crewmates" | "attention">;
   readonly mateName: string;
 }): ReadonlyArray<CrewPulsePiece> | null {
   const { snapshot, mateName } = input;
@@ -393,7 +393,10 @@ export function crewPulsePieces(input: {
               : moment === null
                 ? null
                 : CREW_PROCESS_WORDS.pieceNextTurn,
-        time: crewPieceTime(task, snapshot.run?.state === "running"),
+        time: crewPieceTime(task, snapshot.run?.state === "running", {
+          attention: snapshot.attention,
+          works: moves,
+        }),
       };
     });
 }

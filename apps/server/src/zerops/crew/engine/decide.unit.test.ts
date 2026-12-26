@@ -7211,6 +7211,50 @@ it("CD-USEDUPLIFTED: A crewmate's turn held at the plan's usage limit goes again
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (limit === undefined || (limit.resetsAt !== null && limit.resetsAt > b.now)) continue; → if (limit === undefined || limit.resetsAt === null || limit.resetsAt > b.now) continue;
+it("CD-PLANTRIED: A run started after a plan refused a turn without saying when it renews tries that plan again, its row gone and its builders at work, while a plan known to renew later holds until then; breaks: a crew the person starts again runs its lead alone for hours, every builder held by a limit that ended long ago", () => {
+  const again = (resetsAt: number | null) => {
+    const w = new CrewWorld();
+    w.apply(home(lead(), writer("backend")));
+    newTask(w, "backend", "Credits");
+    w.start("backend");
+    w.end("backend", { ...USED_UP, resetsAt });
+    w.checkpoint("backend");
+    w.press({ _tag: "start", ...OPTIONS, goal: "Go on" }, OTHER);
+    w.quiet();
+    return [crewNeedsYou(w.state, 0).map((row) => row.kind), w.turns("backend").length];
+  };
+  expect([again(null), again(USED_UP.resetsAt)]).toEqual([
+    [[], 2],
+    [["usage-limit"], 1],
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.observed.ts | planGave(b, member.login, active.since); → void 0;
+it("CD-PLANGAVE: A turn that runs to its end on a plan that refused one before it shows that the plan gives again: the refused turn goes again and its row is gone, while a turn begun before the refusal shows nothing; breaks: one crewmate works on a plan the crew still calls used up, and the others never start", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  newTask(w, "backend", "Credits");
+  w.start("backend");
+  const ask = () => w.press({ _tag: "message", handle: "lead", text: "Go on.", attachments: [] });
+  ask();
+  w.run("lead");
+  w.advance(1_000);
+  w.end("backend", USED_UP);
+  w.checkpoint("backend");
+  w.advance(1_000);
+  w.end("lead");
+  const before = crewNeedsYou(w.state, 0).map((row) => row.kind);
+  ask();
+  w.run("lead");
+  w.end("lead");
+  expect([before, crewNeedsYou(w.state, 0), w.turns("backend").length]).toEqual([
+    ["usage-limit"],
+    [],
+    2,
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (loginHold(b.state, lead.login) !== null) return; → if (loginHold(b.state, lead.handle) !== null) return;
 it("CD-USEDUPWAKE: A lead whose plan refused its turn is woken for nothing, a builder's piece to review included, until the person continues its work; breaks: the review wake meets the same limit and takes the place of the turn the lead's row holds", () => {
   const w = new CrewWorld();

@@ -1,5 +1,5 @@
 /** How long a piece of a crew's plan has taken, as every list of its pieces says it. */
-import type { CrewTask } from "@t3tools/contracts";
+import type { CrewAttention, CrewTask } from "@t3tools/contracts";
 
 /** Under way since then, or in after so long. */
 export type CrewPieceTime = { readonly since: string } | { readonly tookMs: number };
@@ -7,18 +7,29 @@ export type CrewPieceTime = { readonly since: string } | { readonly tookMs: numb
 /** Off the plan, or in: no attempt of it runs on. */
 const OVER: ReadonlySet<CrewTask["state"]> = new Set(["landed", "reviewed", "discarded"]);
 
+type Waiting = Pick<CrewAttention, "handle" | "limit">;
+
+/** A used-up plan, or the run's stop on it, holds them: their piece stands as a paused run's does. */
+const heldByPlan = (attention: ReadonlyArray<Waiting>, handle: string): boolean =>
+  attention.some(
+    (row) => row.limit !== undefined && (row.limit.handles ?? [row.handle]).includes(handle),
+  );
+
 /**
  * From its first attempt's start, a send-back's new one included, until it went into the Mate's
  * code; a review, until its verdict. `null` for one nobody began, one that left the plan, one not in
- * while its run stands still (`runs`), and one whose Mate says no start.
+ * while its run stands still or its plan holds its crewmate (`runs`), and one whose Mate says no start.
  */
 export function crewPieceTime(
-  task: Pick<CrewTask, "state" | "begunAt" | "startedAt" | "landedAt" | "verdict">,
+  task: Pick<CrewTask, "owner" | "state" | "begunAt" | "startedAt" | "landedAt" | "verdict">,
   runs: boolean,
+  /** What of the crew waits, and whether its crewmate works all the same. */
+  crew: { readonly attention: ReadonlyArray<Waiting>; readonly works: boolean } | null = null,
 ): CrewPieceTime | null {
   const since = task.begunAt ?? task.startedAt;
   if (since === undefined) return null;
-  if (!OVER.has(task.state)) return runs ? { since } : null;
+  const stands = crew !== null && !crew.works && heldByPlan(crew.attention, task.owner);
+  if (!OVER.has(task.state)) return runs && !stands ? { since } : null;
   const end =
     task.state === "landed"
       ? task.landedAt

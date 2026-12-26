@@ -1075,7 +1075,10 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
           done: piece.lane === "code" || (piece.lane === "off" && piece.task.state !== "discarded"),
           built: piece.lane === "review",
           dropped: piece.lane === "off" && piece.task.state === "discarded",
-          time: crewPieceTime(piece.task, !stopped && crew?.run?.state === "running"),
+          time: crewPieceTime(piece.task, !stopped && crew?.run?.state === "running", {
+            attention: crew?.attention ?? [],
+            works: drawn.kind === "builds",
+          }),
         };
       });
   }
