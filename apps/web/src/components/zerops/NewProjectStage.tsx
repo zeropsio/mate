@@ -180,7 +180,9 @@ export function NewProjectStage({ input, noMate, opensAt, onClose }: NewProjectS
           <div className="relative flex w-full flex-col items-center gap-10 pt-9">
             <NewProjectHeading>
               Hi, I'm {called}, your AI developer.
-              <span className="mt-1 block text-muted-foreground/70">What do you want to do?</span>
+              <span className="mt-1 block text-muted-foreground/70">
+                Tell me what you want, and I'll build and run it.
+              </span>
             </NewProjectHeading>
             <div className="flex w-full flex-col items-center gap-4 text-center">
               <Button
@@ -191,13 +193,17 @@ export function NewProjectStage({ input, noMate, opensAt, onClose }: NewProjectS
               >
                 Start a project
               </Button>
+              <Text render={<p />} variant="description">
+                Mate is free. You pay Zerops for what your project uses, and {called} needs your own
+                AI account: Claude, ChatGPT, Google or Cursor.
+              </Text>
               <div className="empty:hidden">{noMate}</div>
             </div>
           </div>
         ) : (
           <div className="relative flex w-full flex-col gap-4 pt-10">
             <NewProjectNameInput form={form} inputRef={nameField} />
-            <CreateProjectButton className="w-full" form={form} label="Start a project" size="lg" />
+            <CreateProjectButton className="w-full" form={form} label="Create project" size="lg" />
             {/* What is wrong or what it waits on, the name's own too, in one place under Start;
                 saying nothing, it gives the gap back. */}
             <NewProjectLine className="text-center empty:-mt-4" form={form} />

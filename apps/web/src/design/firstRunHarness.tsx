@@ -45,6 +45,10 @@ import { CreditForecastLine } from "~/components/zerops/ZeropsCreditForecast";
 import { FirstRunView } from "~/components/zerops/projects/FirstRun";
 import { SidebarFirstRunHint } from "~/components/zerops/SidebarFirstRunHint";
 import { FreeTierCard } from "~/components/zerops/SidebarFreeTier";
+import { MateFace } from "~/components/zerops/primitives";
+import { Row } from "~/components/ui/row";
+import { Text } from "~/components/ui/text";
+import type { ZeropsMateFace } from "@t3tools/client-runtime/zerops";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import type { AppRouter } from "~/router";
 import { ASK_TO_CREATE_PROJECTS } from "@t3tools/client-runtime/zerops/hq";
@@ -97,8 +101,15 @@ function birthTransition(update: () => void): void {
   });
 }
 
-/** The menu as the app draws it at a first run (`Sidebar`). */
-const menu = (
+interface Landed {
+  readonly birthId: string;
+  readonly project: string;
+  readonly botName: string;
+  readonly face: ZeropsMateFace;
+}
+
+/** The menu as the app draws it at a first run (`Sidebar`), and with the project once it is made. */
+const menuOf = (landed: Landed | null) => (
   <Sidebar aria-label="Mates" role="navigation">
     <SidebarChromeHeader
       actions={<SidebarJumpButton onJump={() => {}} shortcut="⌘K" />}
@@ -116,12 +127,28 @@ const menu = (
       isElectron={false}
     />
     <SidebarGroup className="shrink-0" variant="list">
-      <SidebarProjectsRow at="all" waiting={0} />
+      <SidebarProjectsRow at={landed === null ? "all" : null} waiting={0} />
     </SidebarGroup>
     <SidebarContent className="min-h-full">
-      <SidebarFirstRunHint />
+      {landed === null ? (
+        <SidebarFirstRunHint />
+      ) : (
+        <SidebarGroup className="shrink-0" variant="list">
+          <Row
+            aria-current="page"
+            className="flex items-center gap-3 px-3 py-2.5"
+            columns
+            ground="menu"
+          >
+            <MateFace shape={landed.face.shape} size={36} state="idle" tint={landed.face.tint} />
+            <Text variant="heading">
+              {landed.project} · {landed.botName}
+            </Text>
+          </Row>
+        </SidebarGroup>
+      )}
     </SidebarContent>
-    {PAID ? null : (
+    {PAID || landed !== null || USED === 0 ? null : (
       <SidebarGroup className="shrink-0" variant="list">
         <FreeTierCard
           tier={{ projects: USED, limit: 2 }}
@@ -143,7 +170,7 @@ const menu = (
 function Harness() {
   const [locationId, setLocationId] = useState("prg1");
   const [creating, setCreating] = useState(false);
-  const [landed, setLanded] = useState<string | null>(null);
+  const [landed, setLanded] = useState<Landed | null>(null);
   useEffect(() => {
     (window as unknown as { __firstRunHarness: unknown }).__firstRunHarness = {
       create: () => {
@@ -172,10 +199,13 @@ function Harness() {
         className="flex h-screen"
         style={{ "--sidebar-width": "368px" } as CSSProperties}
       >
-        {menu}
+        {menuOf(landed)}
         {landed !== null ? (
-          <main className="h-screen min-w-0 flex-1 overflow-y-auto" data-slot="sidebar-inset">
-            <HarnessPressPage birthId={landed} />
+          <main
+            className="relative h-screen min-w-0 flex-1 overflow-y-auto"
+            data-slot="sidebar-inset"
+          >
+            <HarnessPressPage birthId={landed.birthId} />
           </main>
         ) : CREATES ? (
           <FirstRunView
@@ -201,14 +231,17 @@ function Harness() {
               onCreate: (choice) => {
                 setCreating(true);
                 birthTransition(() =>
-                  setLanded(
-                    beginHarnessPress({
+                  setLanded({
+                    birthId: beginHarnessPress({
                       flow: "new-project",
                       project: choice.name,
                       botName: choice.botName,
                       face: choice.face,
                     }),
-                  ),
+                    project: choice.name,
+                    botName: choice.botName,
+                    face: choice.face,
+                  }),
                 );
               },
               onLocation: setLocationId,

@@ -289,8 +289,11 @@ const UNNAMED: DrawnMate = {
 
 /** Every step of a Mate coming up, in the order it takes them, and its words over the bar. */
 const COMING_STEPS = [
-  ["creating", (name: string) => `Creating ${name}'s project…`],
-  ["setting-up", (name: string) => `Setting up ${name}'s project…`],
+  ["creating", (name: string, project?: string) => `Creating ${project ?? `${name}'s project`}…`],
+  [
+    "setting-up",
+    (name: string, project?: string) => `Setting up ${project ?? `${name}'s project`}…`,
+  ],
   ["preparing", (name: string) => `Preparing ${name}'s tools & services…`],
   ["late", (name: string) => `Still preparing ${name}'s tools & services…`],
   ["starting", (name: string) => `Starting ${name}'s computer…`],
@@ -477,6 +480,7 @@ export function MateEmptyStateView({
         kind === "coming" && coming !== null && coming.headline === undefined ? (
           <ComingProgress
             name={mate.name}
+            project={mate.project}
             since={coming.since}
             slot={coming.below}
             step={coming.step ?? "preparing"}
@@ -517,11 +521,13 @@ const STAND_UP_PACE_MS = 30_000;
 /** A Mate coming up: what is done now, for how long, and that nobody has to wait here for it. */
 function ComingProgress({
   name,
+  project,
   since,
   step,
   slot,
 }: {
   readonly name: string;
+  readonly project: string | undefined;
   readonly since: number | undefined;
   readonly step: ComingStep;
   readonly slot: ReactNode;
@@ -529,12 +535,12 @@ function ComingProgress({
   return (
     <SetupProgress
       at={COMING_STEPS.findIndex(([id]) => id === step)}
-      caption="You can leave this page. The setup will continue in the background."
+      caption={`You can leave this page. ${project ?? "Your project"} will wait for you under Projects & Mates.`}
       label={`Preparing ${name}`}
       paceMs={COMING_PACE_MS}
       since={since}
       slot={slot}
-      steps={COMING_STEPS.map(([, words]) => words(name))}
+      steps={COMING_STEPS.map(([, words]) => words(name, project))}
     />
   );
 }

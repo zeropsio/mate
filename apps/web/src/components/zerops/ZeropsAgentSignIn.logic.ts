@@ -258,28 +258,30 @@ export function abbreviatedCode(code: string): string {
 
 /** The words of an open card's steps, the Mate's name in them where it has one. */
 export function agentSignInWords(agentId: ZeropsAgentId, mateName: string | null) {
-  const { site, brand, name } = AGENT_SIGN_IN_CARDS[agentId];
+  const { brand, flow, name, tile } = AGENT_SIGN_IN_CARDS[agentId];
   const it = mateName ?? "It";
   const them = mateName ?? "the sign-in";
-  // What it signs in with: Claude and ChatGPT are subscriptions, the rest accounts.
-  const account = `${brand} ${agentId === "claude-code" || agentId === "codex" ? "subscription" : "account"}`;
   return {
-    // The open card's title. Grok Build signs in to itself; Cursor's page is only where it happens.
-    connect: agentId === "grok" ? `Sign in to ${name}` : `Connect your ${account}`,
-    // The account is named only where the site's name does not already say it (OpenAI, xAI).
+    connect:
+      tile === brand
+        ? `Connect your ${brand} account`
+        : `Connect ${tile} with your ${brand} account`,
     open:
       agentId === "claude-code"
-        ? `Open Claude and approve ${them}.`
-        : site === brand
-          ? `Open ${site} and sign in.`
-          : `Open ${site} and sign in with your ${brand} account.`,
-    openPress: "Open authorization page",
+        ? "Open Claude, sign in and approve access."
+        : `Open ${brand} and sign in.`,
+    openPress: `Open ${brand}`,
     // While the login on the Mate's computer has not printed the page's address yet.
     preparing:
       mateName === null
-        ? `Starting ${agentId === "grok" ? name : site}'s sign-in…`
-        : `Starting ${agentId === "grok" ? name : site}'s sign-in on ${mateName}'s computer…`,
-    opened: `${site} is open in a new tab.`,
+        ? `Starting ${brand}'s sign-in…`
+        : `Starting ${brand}'s sign-in on ${mateName}'s computer…`,
+    opened:
+      flow !== "paste"
+        ? `In the new tab, sign in to ${brand}.`
+        : agentId === "claude-code"
+          ? "In the new tab, sign in to Claude and approve access, then come back here."
+          : `In the new tab, sign in to ${brand}, then come back here.`,
     // Antigravity's code shows on the page Google sends the person to once they agree.
     paste:
       agentId === "claude-code"
@@ -289,9 +291,14 @@ export function agentSignInWords(agentId: ZeropsAgentId, mateName: string | null
     pasteHint: `${it} signs in as soon as you paste it.`,
     checking: "Checking the code…",
     terminal: "Paste the code into the terminal below.",
-    type: `Type this code on ${site}'s page.`,
+    type: `Type this code on ${brand}'s page.`,
     typeHint: `${it} signs in by itself once you do.`,
-    approve: `Approve ${them} on ${site}'s page.`,
+    // ChatGPT takes a device code only once its person allowed it there.
+    typeHelp:
+      agentId === "codex"
+        ? "If ChatGPT refuses the code, turn on device code login in its security settings."
+        : null,
+    approve: `Approve ${them} on ${brand}'s page.`,
     approveHint: `${it} signs in by itself once you do.`,
     tryAgain: "Try again",
     signedIn: `Signed in with ${name}.`,

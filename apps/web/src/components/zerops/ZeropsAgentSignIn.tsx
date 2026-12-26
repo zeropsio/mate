@@ -266,14 +266,11 @@ export function AgentSignInView(props: AgentSignInViewProps) {
     ...(props.openCode === undefined ? [] : [OPENCODE]),
   ];
   const opened = keysOpen && props.openCode !== undefined ? OPENCODE : open;
-  // Back to the tiles; a dialog opened on one agent has none.
-  const onBack = fixed ? undefined : fold;
   function renderOpen(option: OfferedAgent) {
     if (option === OPENCODE)
       return (
         <div className={OPEN_CLASS} data-agent-id={OPENCODE}>
           <div className={OPEN_HEAD_CLASS} data-swap-lines>
-            <BackToTiles onBack={onBack} />
             <LogoTile data-agent-logo={OPENCODE} data-swap-logo size="lg">
               <OpenCodeIcon />
             </LogoTile>
@@ -292,7 +289,6 @@ export function AgentSignInView(props: AgentSignInViewProps) {
       <OpenCard
         {...props}
         agent={openAgent}
-        onBack={onBack}
         opening={opening}
         replace={
           !waiting
@@ -324,6 +320,7 @@ export function AgentSignInView(props: AgentSignInViewProps) {
         disabled={props.available === false}
         logo={<OpenCodeIcon aria-hidden="true" />}
         name="OpenCode"
+        needs="Your API key"
         onChoose={() => setKeysOpen(true)}
         option={option}
       />
@@ -331,7 +328,8 @@ export function AgentSignInView(props: AgentSignInViewProps) {
       <AgentTile
         disabled={props.available === false}
         logo={<ZeropsAgentLogo agentId={option} />}
-        name={AGENT_SIGN_IN_CARDS[option].name}
+        name={AGENT_SIGN_IN_CARDS[option].tile}
+        needs={AGENT_SIGN_IN_CARDS[option].needs}
         onChoose={() => choose(option)}
         option={option}
       />
@@ -362,7 +360,10 @@ export function AgentSignInView(props: AgentSignInViewProps) {
               ))}
             </ul>
           ) : (
-            <div className="mx-auto w-full max-w-136">{renderOpen(opened)}</div>
+            <div className="mx-auto flex w-full max-w-136 flex-col items-start gap-2">
+              <BackToTiles onBack={fold} />
+              <div className="w-full">{renderOpen(opened)}</div>
+            </div>
           )}
         </TilesOrSteps>
       )}
@@ -382,12 +383,14 @@ const TILE_CLASS = `${CARD_GROUND_CLASS} flex w-26 flex-col items-center px-1 pt
 function AgentTile({
   option,
   name,
+  needs,
   logo,
   disabled,
   onChoose,
 }: {
   readonly option: string;
   readonly name: string;
+  readonly needs: string;
   readonly logo: ReactNode;
   readonly disabled: boolean;
   readonly onChoose: () => void;
@@ -403,6 +406,9 @@ function AgentTile({
         </span>
         <Text className="mt-3" variant="heading">
           {name}
+        </Text>
+        <Text className="mt-0.5" variant="meta">
+          {needs}
         </Text>
       </span>
     </Button>
@@ -499,18 +505,11 @@ function AgentLogoTile({ agentId }: { agentId: ZeropsAgentId }) {
   );
 }
 
-function BackToTiles({ onBack }: { readonly onBack: (() => void) | undefined }) {
-  return onBack === undefined ? null : (
-    <Button
-      aria-label="All coding agents"
-      className="-me-1.5"
-      data-sign-in-back
-      onClick={onBack}
-      size="icon-sm"
-      type="button"
-      variant="ghost-muted"
-    >
+function BackToTiles({ onBack }: { readonly onBack: () => void }) {
+  return (
+    <Button data-sign-in-back onClick={onBack} size="sm" type="button" variant="ghost-muted">
       <ArrowLeftIcon aria-hidden="true" />
+      Choose another AI
     </Button>
   );
 }
@@ -526,7 +525,6 @@ function OpenCard({
   replace,
   replacing,
   onAddLogin,
-  onBack,
   onReplace,
   onDismiss,
   onRetry,
@@ -535,8 +533,6 @@ function OpenCard({
   watching: watchingFirst = false,
 }: AgentSignInViewProps & {
   readonly agent: SignInAgent;
-  /** Back to the tiles; absent where it is the only one. */
-  readonly onBack: (() => void) | undefined;
   readonly opening: SignInOpening | null;
   /** What signing in replaces, while the login waits for the person's press; null once it does not. */
   readonly replace: string | null;
@@ -643,7 +639,6 @@ function OpenCard({
       }
     >
       <div className={OPEN_HEAD_CLASS} data-swap-lines>
-        <BackToTiles onBack={onBack} />
         <AgentLogoTile agentId={agentId} />
         <span className={OPEN_TITLE_CLASS}>{title ?? words.connect}</span>
       </div>
@@ -1047,6 +1042,7 @@ function TypeCodeStep({
         {waiting ? <Spinner aria-hidden="true" size="sm" tone="muted" /> : null}
         {words.typeHint}
       </span>
+      {words.typeHelp === null ? null : <span className={STEP_HINT_CLASS}>{words.typeHelp}</span>}
     </div>
   );
 }

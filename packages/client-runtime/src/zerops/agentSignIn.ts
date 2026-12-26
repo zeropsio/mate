@@ -85,24 +85,32 @@ export const AGENT_SIGN_IN_CARDS = {
     name: "Claude Code",
     site: "Claude",
     brand: "Claude",
+    tile: "Claude",
+    needs: "Paid plan",
     flow: "paste",
   },
   codex: {
     name: "Codex",
     site: "OpenAI",
     brand: "ChatGPT",
+    tile: "ChatGPT",
+    needs: "Free or paid",
     flow: "type",
   },
   antigravity: {
     name: "Antigravity",
     site: "Google",
     brand: "Google",
+    tile: "Google",
+    needs: "Free or paid",
     flow: "paste",
   },
   grok: {
     name: "Grok Build",
     site: "Cursor",
     brand: "Cursor",
+    tile: "Grok",
+    needs: "Cursor account",
     flow: "approve",
   },
 } as const satisfies Record<
@@ -112,6 +120,10 @@ export const AGENT_SIGN_IN_CARDS = {
     readonly site: string;
     /** The subscription it signs in with, as its person knows it. */
     readonly brand: string;
+    /** Its tile's name: what the person knows it by. */
+    readonly tile: string;
+    /** Under the tile's name: what they need to have. */
+    readonly needs: string;
     readonly flow: AgentSignInFlow;
   }
 >;

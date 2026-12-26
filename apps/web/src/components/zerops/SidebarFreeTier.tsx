@@ -36,7 +36,8 @@ export function SidebarFreeTier() {
   const organizationId = activeOrganization?.id ?? null;
   const tier = useAtomValue(organizationId === null ? NO_TIER : freeTierAtom(organizationId));
   const { addCredit } = useCreditOffers();
-  if (tier === null || organizationId === null) return null;
+  // Before the first project there is nothing used to say.
+  if (tier === null || organizationId === null || tier.projects === 0) return null;
   return (
     // On the menu list's own edges, so it lines up with the place above it.
     <SidebarGroup className="shrink-0" variant="list">

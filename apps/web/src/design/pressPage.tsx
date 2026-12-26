@@ -263,7 +263,7 @@ function HarnessSignIn({
   );
   return (
     <AgentSignInView
-      agents={(["claude-code", "codex", "grok", "antigravity"] as const).map((agentId) => ({
+      agents={(["claude-code", "codex", "antigravity", "grok"] as const).map((agentId) => ({
         agentId: ZeropsAgentId.make(agentId),
         login: logins[agentId],
       }))}
@@ -272,6 +272,10 @@ function HarnessSignIn({
       onCancel={onCancel}
       onStart={onStart}
       onSubmitCode={onSubmitCode}
+      // The product's OpenCodeProviderKeys reads a Mate's server; the harness has none.
+      openCode={
+        <p className="text-body text-muted-foreground">OpenCode's free models and API keys.</p>
+      }
       terminal={(agentId) => <pre className="h-full overflow-auto p-3">{TERMINAL[agentId]}</pre>}
     />
   );
@@ -400,7 +404,7 @@ export function ComposerStandIn() {
       data-chat-composer-main-surface="true"
     >
       <p className="px-5 pt-4 pb-2 text-muted-foreground text-prose">
-        Describe what you want to build or change…
+        For example: a booking page for my salon
       </p>
       <div className="flex items-center gap-2 pt-1.5 pe-3 pb-3 ps-3.5">
         {/* The model's picker as it reads at rest (`ProviderModelPicker`). */}

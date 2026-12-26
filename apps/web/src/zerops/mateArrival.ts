@@ -138,7 +138,7 @@ export function arrivalHeadlineClauses(mate: Named, kind: ArrivalKind): Readonly
       return mateComingHeadlineClauses(mate, kind);
     case "sign-in":
     case "sign-in-plain":
-      return ["Workspace is ready!"];
+      return [`Choose an AI for ${keptWhole(mate.name)}`];
     case "sign-in-colleague":
       return ["Connect your AI provider"];
     case "sign-in-watching":
@@ -198,7 +198,9 @@ export function arrivalSentence(
       return context.why ?? "";
     case "sign-in":
     case "sign-in-plain":
-      return `Your AI subscription powers ${name}. Connect it to start building.`;
+      return mate.project === undefined
+        ? "Use an account you already have."
+        : `${name} will build ${mate.project} with it. Use an account you already have.`;
     case "sign-in-colleague":
       return context.addedBy === undefined
         ? `Nobody has signed ${name} in yet. Sign it in with your own account and it's yours.`
