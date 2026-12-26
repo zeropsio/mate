@@ -47,11 +47,11 @@ it("CSR-TAKEN: A message its Mate took before the reload is done with, and the n
   expect(sentIn("env-ada:taken").delete("Fix the worker")).toBe(true);
 });
 
-// witness: apps/web/src/components/chat/savedSendRecovery.ts | for (const { send, end } of back.toReversed()) { → for (const { send, end } of back) {
-it("CSR-APART: Messages that never reached their Mate before the reload stand each on its own in their order, beside a newer draft, stay saved, and go under their own ids unless refused; breaks: they were joined into the newer draft", () => {
+// witness: apps/web/src/components/chat/savedSendRecovery.ts | for (const { send } of back.toReversed()) { → for (const { send } of back) {
+it("CSR-APART: Messages their Mate did not take before the reload stand each on its own in their order, beside a newer draft, stay saved, and go again under ids of their own; breaks: they were joined into the newer draft", () => {
   const page = reloaded("apart", "Newer words", ["Fix the worker", "And the footer"]);
   settleRecoveredSends(page.thread, [
-    { send: page.sends[0]!, end: "never" },
+    { send: page.sends[0]!, end: "refused" },
     { send: page.sends[1]!, end: "refused" },
   ]);
 
@@ -67,7 +67,7 @@ it("CSR-APART: Messages that never reached their Mate before the reload stand ea
   ).toEqual([
     {
       prompt: "Fix the worker",
-      under: "Fix the worker",
+      under: undefined,
       savedSend: "Fix the worker",
       holdUntilUserAction: true,
     },
@@ -81,9 +81,9 @@ it("CSR-APART: Messages that never reached their Mate before the reload stand ea
 });
 
 // witness: apps/web/src/components/chat/savedSendRecovery.ts | back.length === 1 && → back.length === 0 &&
-it("CSR-ALONE: The one message that never reached its Mate goes back into an empty composer; breaks: it waited beside an empty composer", () => {
+it("CSR-ALONE: The one message its Mate did not take goes back into an empty composer; breaks: it waited beside an empty composer", () => {
   const page = reloaded("alone", "", ["Fix the worker"]);
-  settleRecoveredSends(page.thread, [{ send: page.sends[0]!, end: "never" }]);
+  settleRecoveredSends(page.thread, [{ send: page.sends[0]!, end: "refused" }]);
 
   expect(page.composer()).toBe("Fix the worker");
   expect(page.saved()).toEqual([]);

@@ -57,7 +57,7 @@ import {
   type EngineAcceptance,
   type EngineOperationTarget,
 } from "../mateEngine.ts";
-import { engineResendId, engineSteerMissed } from "@t3tools/shared/engineItems";
+import { engineResendId } from "@t3tools/shared/engineItems";
 import { failureWords } from "@t3tools/shared/failureWords";
 
 const isPersonLocale = Schema.is(PersonLocale);
@@ -191,8 +191,8 @@ export interface EngineCallWire {
   ) => Effect.Effect<EngineReceiptResult, EngineCallError>;
 }
 
-/** What became of a message sent before: `never` arrived, was `refused`, or `taken`. */
-export type SentMessageEnd = "taken" | "refused" | "never";
+/** What became of a message sent before. */
+export type SentMessageEnd = "taken" | "refused";
 
 export type EngineCommand = Parameters<EngineCallWire["call"]>[1];
 
@@ -555,34 +555,39 @@ export function makeMateEngineOperations(options: {
       );
     });
 
-  /** The stored answer to one send, or none; it fails where the Mate cannot say. */
-  const storedAnswer = (target: EngineOperationTarget, commandId: string) =>
-    wire.receipt(target.environmentId, target.conversationId, commandId).pipe(
-      Effect.timeout(ENGINE_RECEIPT_WITHIN),
-      Effect.mapError(
-        (error) => new EngineOperationFailed({ outcome: "unresolved", message: messageOf(error) }),
-      ),
-      Effect.flatMap((receipt) => {
-        if (receipt._tag === "None") return Effect.succeed(null);
-        if (receipt._tag === "Found") return Effect.succeed(receipt.result as CommandResult);
-        return Effect.fail(
-          new EngineOperationFailed({ outcome: "unresolved", message: receipt.unserved.message }),
-        );
-      }),
-    );
+  /**
+   * What the Mate answered a message, once and for good: this withdraw of no run goes under the
+   * message's own id, so one still on its way finds that id answered and is never taken.
+   */
+  const lastAnswer = (target: EngineOperationTarget, commandId: string) =>
+    wire
+      .call(target.environmentId, {
+        kind: "stop",
+        conversationId: target.conversationId,
+        commandId,
+        runId: commandId,
+        withdraw: true,
+      })
+      .pipe(
+        Effect.timeout(ENGINE_RECEIPT_WITHIN),
+        Effect.mapError(messageOf),
+        Effect.flatMap((answer) =>
+          answer._tag === "Unserved"
+            ? Effect.fail(answer.unserved.message)
+            : Effect.succeed(answer),
+        ),
+        Effect.mapError((message) => new EngineOperationFailed({ outcome: "unresolved", message })),
+      );
 
   return {
-    /** What became of a message whose page went before its answer came; asking changes nothing. */
+    /** What became of a message whose page went before its answer came; one not taken by now never is. */
     messageEnd: (
       target: EngineOperationTarget & { readonly messageId: string },
     ): Effect.Effect<SentMessageEnd, EngineOperationFailed> =>
       Effect.gen(function* () {
-        const first = yield* storedAnswer(target, target.messageId);
-        if (first === null) return "never";
-        if (first._tag === "Accepted") return "taken";
-        if (!engineSteerMissed(first.rejection.reason)) return "refused";
-        const resent = yield* storedAnswer(target, engineResendId(target.messageId));
-        return resent?._tag === "Accepted" ? "taken" : "refused";
+        for (const id of [target.messageId, engineResendId(target.messageId)])
+          if ((yield* lastAnswer(target, id))._tag === "Accepted") return "taken";
+        return "refused";
       }),
     send: (
       target: EngineOperationTarget & {

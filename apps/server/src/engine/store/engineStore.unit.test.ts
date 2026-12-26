@@ -273,6 +273,24 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
+// witness: apps/server/src/engine/store/EngineStore.ts | if (reserved.length === 0) { → if (reserved.length < 0) {
+it.effect(
+  "ES3-CLOSED: A withdraw of no run under a message's id closes that id: the message coming after it is refused and writes nothing; breaks: a message still on its way when its person sent its words again reached the agent twice",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* makeEngineStore();
+      const closing = envelope({ _tag: "Withdraw", runId: r(9) }, { id: "client-7" });
+      const late = envelope(send("once"), { id: "client-7" });
+      const closed = yield* drive(store, initialState(conversation), [closing]);
+      const before = yield* counts;
+      const arrived = yield* drive(store, closed.state, [late]);
+      expect({ result: arrived.last?.result, rows: yield* counts }).toEqual({
+        result: { _tag: "Rejected", rejection: { reason: "unknown-run" } },
+        rows: before,
+      });
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
 // witness: apps/server/src/engine/store/EngineStore.ts | seq: head + index + 1, → seq: head + index + 2,
 it.effect(
   "ES4: A conversation's events are numbered without a gap, each conversation on its own, and a rejected command takes no number; breaks: a reader waiting for the missing number stalls the conversation",

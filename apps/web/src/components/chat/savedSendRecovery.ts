@@ -20,7 +20,6 @@ import {
   type ComposerThreadDraftState,
 } from "../../composerDraftStore";
 import { sentIn } from "../../composerWordsBack";
-import { newCommandId } from "../../lib/utils";
 import { useQueuedMessageStore } from "../../queuedMessageStore";
 
 type SavedSend = NonNullable<ComposerThreadDraftState["pendingSends"]>[number];
@@ -46,7 +45,7 @@ export function settleRecoveredSends(
     drafts.settleComposerSend(threadRef, only.send.messageId, "restore");
     return;
   }
-  for (const { send, end } of back.toReversed()) {
+  for (const { send } of back.toReversed()) {
     const { messageId, content } = send;
     drafts.settleComposerSend(threadRef, messageId, "failed");
     useQueuedMessageStore.getState().holdAtFront(
@@ -63,14 +62,12 @@ export function settleRecoveredSends(
         createdAt: new Date().toISOString(),
       },
       undefined,
-      // Under its own ids the Mate takes it once; a refusal is remembered by them, so it goes anew.
-      end === "never" ? { commandId: newCommandId(), messageId } : undefined,
     );
   }
 }
 
 /**
- * Asks the Mate about the conversation's messages sent before this page, until it can say.
+ * Asks the Mate what became of the conversation's messages sent before this page, until it can say.
  * Returns the newest one it took.
  */
 export function useSavedSendRecovery(
