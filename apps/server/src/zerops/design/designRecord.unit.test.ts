@@ -7,6 +7,7 @@ import {
   EMPTY_RECORD,
   folderFiles,
   makeDesignRecords,
+  prunedLog,
   readEnded,
   readFrom,
   readSeen,
@@ -100,6 +101,30 @@ describe("a design's record beside its folder", () => {
     assert.isFalse(writesAnew(reads, "home.html", true, [1]));
     assert.isTrue(writesAnew(none, "home.html", true, [1]));
     assert.isFalse(writesAnew(reads, "home.html", false, [undefined]));
+  });
+
+  // witness: apps/server/src/zerops/design/designRecord.ts |             [...record.mine, ...record.theirs].map(({ step }) => step), →             [],
+  it("DG-PRUNEDOPEN: A day later the log lets go only a beginning of each file's steps in the order, never one an unsaved step of this Mate's or another's comes after; breaks: Ana's unsaved undo of her move, a day old, goes back past Ben's saved move of the same heading", () => {
+    const day = 24 * 60 * 60_000;
+    const step = (seat: string, clock: number) => ({
+      seat,
+      clock,
+      file: "home.html",
+      ops: [{ op: "attr" as const, id: "c:1:0", name: "data-x", to: String(clock), from: null }],
+    });
+    const record = {
+      ...EMPTY_RECORD,
+      log: [
+        { step: step("mira", 1), at: 0 },
+        { step: step("mira", 3), at: 0 },
+      ],
+      mine: [{ step: step("juno.ana", 2) }],
+    };
+    assert.deepStrictEqual(
+      prunedLog(record, 2 * day).log.map(({ step }) => step.clock),
+      [3],
+    );
+    assert.deepStrictEqual(prunedLog({ ...record, mine: [] }, 2 * day).log, []);
   });
 
   // witness: apps/server/src/zerops/design/designRecord.ts | if (before !== undefined && now === before.id) return { _tag: "unwritten", held: expected }; → if (before !== undefined && now === expected.id) return { _tag: "unwritten", held: expected };

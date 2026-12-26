@@ -10,7 +10,7 @@
  * a write somebody made on it since.
  */
 import { DesignBy, DesignOp } from "@t3tools/contracts";
-import type { Id } from "@t3tools/shared/design/ops";
+import { type Id, keptAfter } from "@t3tools/shared/design/ops";
 import { AFTER_MS, stepFileKey } from "./designSteps.ts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -205,11 +205,24 @@ export const stepsKept = (
   };
 };
 
-/** The record with the saved steps older than a day left out. */
+/**
+ * The record with the saved steps older than a day left out, per file a beginning of its story in
+ * the order, never a hole (`keptAfter`): a step taken in late but early in the order holds that
+ * file's later ones at most a day more, a step not saved yet until it is saved.
+ */
 export const prunedLog = (record: DesignRecord, now: number): DesignRecord =>
   record.log.every(({ at }) => at + LOG_KEPT_MS > now)
     ? record
-    : { ...record, log: record.log.filter(({ at }) => at + LOG_KEPT_MS > now) };
+    : {
+        ...record,
+        log: [
+          ...keptAfter(
+            record.log,
+            now - LOG_KEPT_MS,
+            [...record.mine, ...record.theirs].map(({ step }) => step),
+          ),
+        ],
+      };
 
 const NO_READS: Reads = { at: 0, from: {}, files: {} };
 

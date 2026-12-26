@@ -1685,6 +1685,61 @@ export function madeOn(step: OpStep, makes: ReadonlyArray<OpStep>): OpStep | und
 }
 
 /**
+ * Of saved steps, each with when it was taken in, those kept once what was taken in at or before
+ * `cut` may go: per file a suffix in the order, never a hole in it. A step goes only where every
+ * step of its file taken in after `cut`, every step not saved yet (`open`), and every step an
+ * undo among those names, is later in the order; one taken in late but early in the order holds the
+ * file's later steps until it goes itself, an unsaved one until it is saved. Its makes and drops,
+ * and the undos naming them, always stay.
+ */
+export function keptAfter<T extends { readonly step: OpStep; readonly at: number }>(
+  log: ReadonlyArray<T>,
+  cut: number,
+  open: ReadonlyArray<OpStep> = [],
+): ReadonlyArray<T> {
+  const from = new Map<string, Stamp>();
+  const keep = (step: OpStep) => {
+    const was = from.get(step.file);
+    if (was === undefined || later(was, step)) from.set(step.file, step);
+  };
+  for (const { step, at } of log) if (at > cut) keep(step);
+  for (const step of open) keep(step);
+  // What an undo kept names stays too (an undo of an undo, what that names), until nothing moves.
+  for (let moved = true; moved;) {
+    moved = false;
+    for (const step of [...open, ...log.map((one) => one.step)]) {
+      const first = from.get(step.file);
+      if (first === undefined || later(first, step)) continue;
+      for (const op of step.ops)
+        if (op.op === "undo" && later(first, op.of)) {
+          from.set(step.file, op.of);
+          moved = true;
+        }
+    }
+  }
+  // A file's makes and drops stay whole, with the undos that name them: how each reads (made, lost
+  // to a page standing, taken away) hangs on those before it, which the project's page cannot say.
+  const lives = new Set<string>();
+  for (const { step } of log)
+    if (step.ops.some((op) => op.op === "make" || op.op === "drop")) lives.add(stepKey(step));
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const { step } of log)
+      if (
+        !lives.has(stepKey(step)) &&
+        step.ops.some((op) => op.op === "undo" && lives.has(stepKey(op.of)))
+      ) {
+        lives.add(stepKey(step));
+        grew = true;
+      }
+  }
+  return log.filter(({ step }) => {
+    const first = from.get(step.file);
+    return lives.has(stepKey(step)) || (first !== undefined && !later(first, step));
+  });
+}
+
+/**
  * A thing or page taken back by its maker stands while anybody's work made after it stands in it
  * (SAVES-OPS §3): a step of another seat later than the making, or one of the maker's own seat
  * later than the undo (he worked on, told it stays); his own steps before the undo are what he
@@ -3699,9 +3754,16 @@ export function fileNow(
   const drops: Array<Placed> = [];
   const lost: Array<LostOp> = [];
   // A page taken back while somebody's later work stands in it stands (`heldOf`).
+  // A saved drop with no make known after it, while the project holds the page: a make after it
+  // was saved and is no longer known here (a log pruned with a hole, before suffixes were kept).
+  const unknownMakeAfter = (drop: Placed) =>
+    project !== null &&
+    options.holds?.(drop.step) === true &&
+    !lives.some((one) => one.op.op === "make" && beforeIn(drop, one));
   for (const one of lives) {
     if (!one.live) continue;
     if (one.op.op === "drop") {
+      if (unknownMakeAfter(one)) continue;
       if (standing !== null) {
         [standing, dropped] = [null, one];
         drops.push(one);

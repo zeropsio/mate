@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
+import { elementOrder, readScreen } from "./tree.ts";
+
 import {
   applyOps,
   designOps,
@@ -7,6 +9,7 @@ import {
   fileNow,
   fileOps,
   idsOf,
+  keptAfter,
   knownFor,
   madeIds,
   pageNow,
@@ -1187,6 +1190,128 @@ describe("a page put together of ops on its elements' ids", () => {
       expect(now.file?.text).toContain("k36");
       expect(now.file?.text).not.toContain("k11");
     }
+  });
+
+  // witness: packages/shared/src/design/ops.ts |       if (unknownMakeAfter(one)) continue; →       if (false) continue;
+  it("DSG-OPS-PRUNEDHOLE: A saved drop of a page with no make known after it, while the project holds the page, takes nothing away: a make after it was saved and is no longer known (a log pruned with a hole); breaks: a day later Ben's old drop of the page is all its log still knows, and Ana's next look takes the whole page away", () => {
+    const S20 = "s20.html";
+    const on = (seat: string, clock: number, op: Op): OpStep => ({
+      seat,
+      clock,
+      file: S20,
+      ops: [op],
+    });
+    const drop = on("mira.t1", 4, {
+      op: "drop",
+      file: S20,
+      was: page("<p>Old</p>"),
+      ids: ["s:juno.t2:1:0"],
+    });
+    const agentPage = page("<p>Again</p>");
+    const project = { text: agentPage, ids: madeIds(agentPage, { seat: "juno", clock: 7 }) };
+    const look = on("juno.t0", 9, {
+      op: "attr",
+      id: "s:juno:7:0",
+      name: "data-a",
+      to: "1",
+      from: null,
+    });
+    const now = fileNow(S20, project, [drop, look], { holds: (one) => one === drop });
+    expect(now.file?.text).toContain('<p data-a="1">Again</p>');
+    // Not saved, the drop stands: the page goes.
+    expect(fileNow(S20, project, [drop, look], { holds: () => false }).file).toBe(null);
+  });
+
+  // witness: packages/shared/src/design/ops.ts |     return lives.has(stepKey(step)) || (first !== undefined && !later(first, step)); →     return log.some((one) => one.step === step && one.at > cut);
+  it("DSG-OPS-PRUNEDSUFFIX: Whatever steps three Mates took, whatever the saves hold and whenever the log is pruned by age, the fold from the project with the saved steps the log keeps loses nothing that stands in the plain fold of every step: no page, no thing, no words or value set within the day; one thing too many, or an older place an undo goes back to, is allowed; breaks: Ben's drop of a page, saved after the agent's later make of it, stays in a log the make left, and the next fold takes the page away", () => {
+    // Each element's own tag and words, by id: its text without what its children hold.
+    const own = (folded: IdText | null | undefined): ReadonlyMap<string, string> => {
+      const out = new Map<string, string>();
+      if (folded === null || folded === undefined) return out;
+      const tree = readScreen(folded.text);
+      const order = elementOrder(tree);
+      const range = (n: number) => tree.nodes.get(order[n]!)!.range;
+      order.forEach((node, n) => {
+        const id = folded.ids.get(n);
+        if (id === undefined) return;
+        const [from, to] = range(n);
+        let text = folded.text.slice(from, to);
+        order.forEach((other, m) => {
+          if (tree.nodes.get(other)!.parent !== node) return;
+          const [a, b] = range(m);
+          text = text.replace(folded.text.slice(a, b), "");
+        });
+        out.set(id, text.replace(/\s+/gu, " "));
+      });
+      return out;
+    };
+    let checked = 0;
+    let allowed = 0;
+    let wrong: string | null = null;
+    const start = project(page('<div class="k">A</div>', '<div class="k">B</div>'));
+    threeMates(1500, ({ play, steps, known, unsaved, saved, rand }) => {
+      if (wrong !== null || known.length === 0) return;
+      // Each saved step taken in when its seat's save of that file came: per seat and file in order.
+      const turns = new Map<string, number>();
+      const log = known.map((step) => {
+        const key = `${step.seat}\n${step.file}`;
+        const at = Math.max(turns.get(key) ?? 0, rand(known.length)) + 1;
+        turns.set(key, at);
+        return { step, at };
+      });
+      const cut = rand(known.length + 2) - 1;
+      const kept = keptAfter(log, cut, unsaved).map(({ step }) => step);
+      const held = new Set(known);
+      // What was set within the day or is not saved yet, and what an undo touches.
+      const fresh = [...log.filter(({ at }) => at > cut).map(({ step }) => step), ...unsaved];
+      const undone = new Set(
+        steps.flatMap((one) =>
+          one.ops.some((op) => op.op === "undo")
+            ? steps
+                .filter((x) =>
+                  one.ops.some(
+                    (op) => op.op === "undo" && op.of.seat === x.seat && op.of.clock === x.clock,
+                  ),
+                )
+                .flatMap((x) =>
+                  x.ops.flatMap((op) => ("id" in op && typeof op.id === "string" ? [op.id] : [])),
+                )
+            : [],
+        ),
+      );
+      for (const file of new Set(steps.map((one) => one.file))) {
+        const now = fileNow(file, saved.get(file) ?? null, [...kept, ...unsaved], {
+          holds: (one) => held.has(one),
+        }).file;
+        const plain = fileNow(file, file === FILE ? start : null, steps).file;
+        if (plain === null) continue;
+        if (now === null) {
+          wrong = `play ${String(play)}: ${file} gone`;
+          return;
+        }
+        const [a, b] = [own(now), own(plain)];
+        if (a.size > b.size) allowed++;
+        for (const [id, text] of b) {
+          if (!a.has(id)) {
+            wrong = `play ${String(play)}: ${id} missing in ${file}`;
+            return;
+          }
+          const setNow = fresh.some(
+            (one) => one.file === file && one.ops.some((op) => "id" in op && op.id === id),
+          );
+          if (!setNow || a.get(id) === text) continue;
+          if (undone.has(id)) allowed++;
+          else {
+            wrong = `play ${String(play)}: ${id} in ${file} reads otherwise`;
+            return;
+          }
+        }
+      }
+      checked++;
+    });
+    expect(wrong).toBe(null);
+    expect(checked).toBeGreaterThan(1000);
+    expect(allowed).toBeLessThan(checked);
   });
 
   // witness: packages/shared/src/design/ops.ts |     latest(of.filter((one) => named.has(stepKey(one)))) ?? →     undefined ??
