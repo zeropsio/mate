@@ -10,6 +10,7 @@ const names: ActivityNames = {
   picture: () => null,
   mateLook: () => undefined,
   project: () => undefined,
+  application: (id) => ({ "app-shop": "Shop" })[id],
   listedByHq: null,
 };
 
@@ -120,6 +121,29 @@ it("TI-ACTIVITY-SAID: Every act HQ records of a person has a sentence of its own
     person_removed: "removed Ben",
     access_changed: "changed Ben's access",
     proposal_approved: "approved a proposal",
+    released: "released Lark",
+    deploy_repeated: "ran the deploy of a service again in Lark",
+    service_added: "added a service to Lark",
+    stage_updated: "updated Lark",
+    merge_limited: "chose who may merge in the project Lark",
+    merge_limit_lifted: "removed the limit on who may merge in the project Lark",
+    ai_key_set: "saved an AI provider's key",
+    ai_key_removed: "removed an AI provider's key",
+    github_connected: "connected a GitHub App",
+    github_suspended: "suspended a GitHub App",
+    github_resumed: "resumed a GitHub App",
+    github_removed: "removed a GitHub App",
+    slack_connected: "connected Slack",
+    slack_disconnected: "disconnected Slack",
+    slack_channel_set: "chose a Slack channel",
+    slack_channel_removed: "removed a Slack channel",
+    discord_connected: "connected Discord",
+    discord_disconnected: "disconnected Discord",
+    discord_channel_set: "chose a Discord channel",
+    discord_channel_removed: "removed a Discord channel",
+    automatic_updates_on: "turned automatic updates on",
+    automatic_updates_off: "turned automatic updates off",
+    main_rewound: "moved main back",
   };
   for (const [action, words] of Object.entries(acts))
     expect(
@@ -135,6 +159,43 @@ it("TI-ACTIVITY-SAID: Every act HQ records of a person has a sentence of its own
     "Cancelled",
     "Waits for a review",
   ]);
+});
+
+// witness: apps/web/src/components/settings/activitySettings.logic.ts | what: entry.now → what: entry.was
+it("TI-ACTIVITY-SENT: A release, a return, a repeated deploy, a chat channel and an access say in which project, what was sent and as what it was given; breaks: a return to an older version reads as a new release", () => {
+  const shop = { appId: "app-shop" };
+  const release = { action: "released", ...shop, subjectLabel: "v1.4" };
+  expect(said(release)).toEqual(["Nina released v1.4", "Shop", null]);
+  expect(said({ ...release, now: "v1.2" })[0]).toBe("Nina rolled back to v1.2 as v1.4");
+  expect(said({ ...release, appId: "app-gone" })[1]).toBeNull();
+  const again = { action: "deploy_repeated", ...shop, subjectLabel: "Production" };
+  expect(said({ ...again, now: "api" })[0]).toBe("Nina ran the deploy of api again in Production");
+  expect(said({ ...again, repo: "acme/shop" })[0]).toBe(
+    "Nina ran the deploy of acme/shop again in Production",
+  );
+  const channel = { action: "slack_channel_set", ...shop, subjectLabel: "#feedback" };
+  expect(said(channel)[1]).toBe("Shop: #feedback");
+  expect(said({ ...channel, was: "none", now: "all" })[1]).toBe(
+    "Shop: #feedback · Hold every task for approval",
+  );
+  expect(said({ action: "ai_key_set", subjectLabel: "nebius" })[1]).toBe("Nebius Token Factory");
+  const access = { action: "access_changed", aboutUserId: "ben" };
+  expect(said({ ...access, subjectLabel: "Shop", now: "READ_ONLY" })[1]).toBe("Shop: Read only");
+  expect(said({ ...access, now: "ADMIN" })[1]).toBe("Admin");
+});
+
+// witness: apps/web/src/components/settings/activitySettings.logic.ts | if (pages.some(({ read }) => read.state === "withheld")) → if (pages[0]?.read.state === "withheld")
+it("TI-ACTIVITY-ROLE-GONE: Once HQ refuses one page to a person, none of the pages read before it is shown; breaks: a person who is no admin any more goes on reading the organization's record", () => {
+  const known = { state: "known", stale: false, page: { entries: [], next: "older" } } as const;
+  expect(
+    activityFeed(
+      [
+        { before: null, read: known },
+        { before: "older", read: { state: "withheld" } },
+      ],
+      names,
+    ),
+  ).toEqual({ days: [], stale: false, tail: { kind: "withheld" } });
 });
 
 // witness: packages/shared/src/hqActivity.ts | was: Schema.optionalKey(Schema.NullOr(Schema.String)), → was: Schema.NullOr(Schema.String),

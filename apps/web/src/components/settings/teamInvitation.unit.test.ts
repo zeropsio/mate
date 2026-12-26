@@ -244,6 +244,7 @@ it("TI-MAIN-SWITCH: GitHub's switch of a repository's default branch is told onc
         mate: () => undefined,
         mateLook: () => undefined,
         project: () => undefined,
+        application: () => undefined,
         listedByHq: null,
       },
     ),

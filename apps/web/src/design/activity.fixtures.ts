@@ -41,6 +41,7 @@ export const sharedNameActivity = {
     mate: () => undefined,
     mateLook: () => undefined,
     project: () => undefined,
+    application: () => undefined,
     listedByHq: null,
   },
   onOlder: () => {},
@@ -199,6 +200,7 @@ const crewNames = {
     return mate === undefined ? undefined : { tint: mate.tint, shape: mate.shape };
   },
   project: () => undefined,
+  application: (id) => ({ "app-shop": "Plant Shop" })[id],
   listedByHq: null,
 } satisfies ComponentProps<typeof ActivityPagesView>["names"];
 
@@ -301,13 +303,37 @@ const onPip = { subjectId: "mate-pip", subjectLabel: "Pip" };
 
 /** What people do with Mates and projects, one of it by an access token and one still without an end. */
 const peopleDay = [
+  act("shop-released", 1, "released", nina, { appId: "app-shop", subjectLabel: "v1.4" }),
+  act("shop-again", 2, "deploy_repeated", ben, {
+    appId: "app-shop",
+    subjectLabel: "Production",
+    now: "api",
+  }),
   act("lark-restarted", 3, "mate_restarted", nina, { ...onLark, outcome: "unknown" }),
   act("lark-stopped", 41, "mate_stopped", ben, onLark),
   act("pip-stopped", 66, "mate_stopped", { kind: "token" }, onPip),
   act("pip-handed", 95, "mate_handed_over", nina, { ...onPip, aboutUserId: "iva" }),
   act("moss-added", 130, "mate_created", iva, { subjectId: "mate-moss", subjectLabel: "Moss" }),
   act("stage-added", 170, "environment_created", ben, { subjectLabel: "Plant Shop Stage" }),
-  act("invited", 200, "person_invited", nina, { subjectLabel: "Plant Shop" }),
+  act("invited", 200, "person_invited", nina, {
+    subjectLabel: "Plant Shop",
+    now: "BASIC_USER",
+  }),
+  act("shop-returned", 215, "released", ben, {
+    appId: "app-shop",
+    subjectLabel: "v1.3",
+    now: "v1.1",
+  }),
+  act("shop-mergers", 230, "merge_limited", nina, { subjectLabel: "Plant Shop" }),
+  act("slack-channel", 240, "slack_channel_set", nina, {
+    appId: "app-shop",
+    subjectLabel: "feedback",
+    was: "none",
+    now: "outside",
+  }),
+  act("key-saved", 250, "ai_key_set", nina, { subjectLabel: "nebius" }),
+  act("github-app", 260, "github_connected", nina, { subjectLabel: "plant-shop-mates" }),
+  act("updates-off", 270, "automatic_updates_off", nina),
   act("wren-renamed", 1500, "mate_renamed", iva, {
     subjectId: "mate-wren",
     subjectLabel: "Wren",

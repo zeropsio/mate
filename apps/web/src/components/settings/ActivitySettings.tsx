@@ -21,7 +21,7 @@ import { useMemo, useState } from "react";
 import { useRecordedMateFaces } from "~/zerops/mateFaces";
 import { hqPlacementsAtom, hqPlacementStatusAtom } from "~/state/zerops";
 import { useAccountOrgId, useDetailDemand, useProjection } from "~/zerops/accountData";
-import { useActivityPages } from "~/zerops/useActivity";
+import { useActivityPages, useActivityWithheld, useApplicationName } from "~/zerops/useActivity";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 
 import { GitHubIcon } from "../Icons";
@@ -77,6 +77,7 @@ function useActivityNames(): ActivityNames {
   );
   const projects = useAtomValue(shownProjectsAtom, (roster) => roster.projects);
   const mates = useRecordedMateFaces();
+  const application = useApplicationName();
   const placements = useAtomValue(hqPlacementsAtom);
   const placementsCurrent = useAtomValue(
     hqPlacementStatusAtom,
@@ -94,9 +95,10 @@ function useActivityNames(): ActivityNames {
         return mate === undefined ? undefined : { tint: mate.tint, shape: mate.shape };
       },
       project: (id) => named.get(id),
+      application,
       listedByHq: placementsCurrent && placements !== null ? (id) => placements.has(id) : null,
     };
-  }, [members, projects, mates, placements, placementsCurrent]);
+  }, [members, projects, mates, application, placements, placementsCurrent]);
 }
 
 /** Who did it, at a row's size: a person, a Mate's face, or the mark of a hand that is no one's. */
@@ -132,21 +134,27 @@ function Face({ face }: { readonly face: ActivityFace }) {
   }
 }
 
-/** Who did what: the doer in the ink of names, the act quieter; what nobody did stands apart. */
-function Said({ of }: { readonly of: Pick<ActivityLine, "face" | "who" | "what"> }) {
+/**
+ * Who did what: the doer in the ink of names, the act quieter; what nobody did stands apart. Then how
+ * it ended, where not as asked: in the sentence, which wraps, since a row drops a badge of its own that
+ * does not fit and on a phone the act would read as done.
+ */
+function Said({ of }: { readonly of: Pick<ActivityLine, "face" | "who" | "what" | "outcome"> }) {
   return (
     <span>
       {of.who}{" "}
       <span className="font-normal text-muted-foreground">
         {of.face.kind === "automatic" ? `· ${of.what}` : of.what}
       </span>
+      {of.outcome === null ? null : (
+        <>
+          {" "}
+          <Badge tone="warning">{of.outcome}</Badge>
+        </>
+      )}
     </span>
   );
 }
-
-/** How it ended, where not as asked. */
-const outcomeBadge = (outcome: string | null) =>
-  outcome === null ? undefined : <Badge tone="warning">{outcome}</Badge>;
 
 function At({ at }: { readonly at: string }) {
   const clock = useHourClock();
@@ -162,7 +170,6 @@ function EntryRow({ line }: { readonly line: ActivityLine }) {
   return (
     <div className="px-2.5 py-1" data-activity-entry={line.key}>
       <Row
-        badges={outcomeBadge(line.outcome)}
         // As wide as an entry's chevron, so every time stands in one column.
         control={<span aria-hidden="true" className="size-4" />}
         lead={<Face face={line.face} />}
@@ -181,7 +188,6 @@ function ManyRow({ many }: { readonly many: ActivityMany }) {
     <Collapsible data-activity-entry={many.key}>
       <div className="px-2.5 py-1">
         <Row
-          badges={outcomeBadge(many.outcome)}
           control={
             <ChevronRightIcon
               aria-hidden="true"
@@ -234,7 +240,7 @@ export function ActivityPagesView({
         <Card>
           <Loading height={480} label="The organization's activity" shape="area" />
         </Card>
-      ) : tail.kind === "withheld" && nothing ? (
+      ) : tail.kind === "withheld" ? (
         <Card>
           <EmptyState>Only the organization's owners and admins see its activity.</EmptyState>
         </Card>
@@ -289,13 +295,18 @@ export function ActivityPagesView({
   );
 }
 
+/** What a person whose role reads no activity is shown, also when it goes while the page is open. */
+const WITHHELD: ReadonlyArray<ActivityPage> = [{ before: null, read: { state: "withheld" } }];
+const NO_PAGES: ReadonlyArray<null> = [];
+
 function ActivityFeed() {
   const names = useActivityNames();
+  const withheld = useActivityWithheld();
   const [cursors, setCursors] = useState<ReadonlyArray<string | null>>([null]);
-  const { pages, again } = useActivityPages(cursors);
+  const { pages, again } = useActivityPages(withheld ? NO_PAGES : cursors);
   return (
     <ActivityPagesView
-      pages={pages}
+      pages={withheld ? WITHHELD : pages}
       names={names}
       onOlder={(next) => setCursors((shown) => [...shown, next])}
       again={again}

@@ -3,14 +3,32 @@
  * Each page stays demanded while the screen shows it.
  */
 import { activityPage, type ActivityPageRead } from "@t3tools/client-runtime/data";
+import { mayReadBilling } from "@t3tools/client-runtime/zerops/billingAccess";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 
+import { hqNavigationAtom } from "~/state/zerops";
 import { useSettingsReadHost } from "./accountSettingsReads";
+import { useZeropsSessionOptional } from "./sessionContext";
 import { useAccountOrgId, useAccountStoreForAdapters } from "./ZeropsAccountData";
 
 const UNREAD: ActivityPageRead = { state: "unread" };
+
+/**
+ * Whether the person's role reads no activity: an owner and an admin alone do. The role is the one
+ * Zerops last said, so it turns while the page is open; one not said yet withholds nothing.
+ */
+export function useActivityWithheld(): boolean {
+  const role = useZeropsSessionOptional()?.activeOrganization?.roleCode;
+  return role !== undefined && !mayReadBilling(role);
+}
+
+/** The name of a project of the organization by its id, as its navigation says it. */
+export function useApplicationName(): (id: string) => string | undefined {
+  const apps = useAtomValue(hqNavigationAtom, ({ structure }) => structure?.apps);
+  return useCallback((id) => apps?.find((app) => app.id === id)?.name, [apps]);
+}
 
 /** The pages requested by this view, newest first, read while it draws them. */
 export function useActivityPages(cursors: ReadonlyArray<string | null>) {

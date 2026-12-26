@@ -584,6 +584,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // A role that reads no activity is told so while the page is open, and an act in a project names
+    // it as the menu does.
+    concept: "whether the person reads the organization's activity, and its projects' names",
+    owner: [`${WEB}/zerops/useActivity.ts`],
+    answer: ["useActivityWithheld", "useApplicationName"],
+    derive: [],
+  },
+  {
     // Settings › Coding agents lists the person's Mates: whose sign-in waits on them, the rest of
     // theirs and any the app is connected to, each on the agent HQ records and the page it signs in
     // on. The page renders this answer and reads no environment, sign-in or menu itself.

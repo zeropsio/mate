@@ -6,6 +6,10 @@ import type { ActivityPageRead } from "@t3tools/client-runtime/data";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { HqActivityActor, HqActivityEntry } from "@t3tools/shared/hqActivity";
 import { listWords } from "@t3tools/shared/listWords";
+import { OPENCODE_KEY_PROVIDERS } from "@t3tools/shared/openCodeKeyProviders";
+
+import { APPROVAL_CHOICES } from "./taskApproval";
+import { ROLE_CODE_WORDS } from "./teamSettings.logic";
 
 export interface ActivityNames {
   /** A person's name by their Zerops user id. */
@@ -20,6 +24,8 @@ export interface ActivityNames {
   ) => { readonly tint: MateTintId; readonly shape: MateShapeId } | undefined;
   /** A project's Zerops name by its id. */
   readonly project: (projectId: string) => string | undefined;
+  /** An application's name by its id in HQ. */
+  readonly application: (appId: string) => string | undefined;
   /** Membership in HQ's current, complete placement answer, when it has one. */
   readonly listedByHq: ((projectId: string) => boolean) | null;
 }
@@ -135,6 +141,14 @@ const APPROVED: Readonly<Record<string, string>> = {
   "chief.message": "a message to the Chief",
 };
 
+/** The role or the level an access gives, by what HQ records of it. */
+const GIVEN: Readonly<Record<string, string>> = {
+  ...ROLE_CODE_WORDS,
+  work: "Can work on it",
+  look: ROLE_CODE_WORDS.READ_ONLY,
+  withdraw: ROLE_CODE_WORDS.NO_ACCESS,
+};
+
 const PEOPLE_ACTS: Readonly<
   Record<string, (entry: HqActivityEntry, names: ActivityNames) => PeopleAct>
 > = {
@@ -183,7 +197,7 @@ const PEOPLE_ACTS: Readonly<
   }),
   person_invited: (entry, names) => ({
     what: `invited ${aboutSaid(entry, names) ?? "a person"}`,
-    line: entry.subjectLabel,
+    line: givenSaid(entry),
   }),
   person_removed: (entry, names) => ({
     what: `removed ${aboutSaid(entry, names) ?? "a person"}`,
@@ -193,13 +207,82 @@ const PEOPLE_ACTS: Readonly<
     const whose = aboutSaid(entry, names);
     return {
       what: whose === null ? "changed a person's access" : `changed ${whose}'s access`,
-      line: entry.subjectLabel,
+      line: givenSaid(entry),
     };
   },
   proposal_approved: (entry) => ({
     what: `approved ${(entry.subjectLabel !== null && APPROVED[entry.subjectLabel]) || "a proposal"}`,
   }),
+  released: (entry, names) => ({
+    what: entry.now
+      ? `rolled back to ${entry.now}${entry.subjectLabel === null ? "" : ` as ${entry.subjectLabel}`}`
+      : `released ${entry.subjectLabel ?? "a version"}`,
+    line: applicationSaid(entry, names),
+  }),
+  deploy_repeated: (entry, names) => ({
+    what: `ran the deploy of ${entry.now ?? entry.repo ?? "a service"} again in ${placeSaid(entry)}`,
+    line: applicationSaid(entry, names),
+  }),
+  service_added: (entry, names) => ({
+    what: `added ${entry.now ?? "a service"} to ${placeSaid(entry)}`,
+    line: applicationSaid(entry, names),
+  }),
+  stage_updated: (entry, names) => ({
+    what: `updated ${placeSaid(entry)}`,
+    line: applicationSaid(entry, names),
+  }),
+  merge_limited: (entry) => ({ what: `chose who may merge in ${projectSaid(entry)}` }),
+  merge_limit_lifted: (entry) => ({
+    what: `removed the limit on who may merge in ${projectSaid(entry)}`,
+  }),
+  ai_key_set: (entry) => ({ what: "saved an AI provider's key", line: providerSaid(entry) }),
+  ai_key_removed: (entry) => ({ what: "removed an AI provider's key", line: providerSaid(entry) }),
+  github_connected: (entry) => ({ what: "connected a GitHub App", line: entry.subjectLabel }),
+  github_suspended: (entry) => ({ what: "suspended a GitHub App", line: entry.subjectLabel }),
+  github_resumed: (entry) => ({ what: "resumed a GitHub App", line: entry.subjectLabel }),
+  github_removed: (entry) => ({ what: "removed a GitHub App", line: entry.subjectLabel }),
+  slack_connected: (entry) => ({ what: "connected Slack", line: entry.subjectLabel }),
+  slack_disconnected: (entry) => ({ what: "disconnected Slack", line: entry.subjectLabel }),
+  slack_channel_set: (entry, names) => ({
+    what: "chose a Slack channel",
+    line: channelSaid(entry, names),
+  }),
+  slack_channel_removed: (entry, names) => ({
+    what: "removed a Slack channel",
+    line: channelSaid(entry, names),
+  }),
+  discord_connected: () => ({ what: "connected Discord" }),
+  discord_disconnected: () => ({ what: "disconnected Discord" }),
+  discord_channel_set: (entry, names) => ({
+    what: "chose a Discord channel",
+    line: channelSaid(entry, names),
+  }),
+  discord_channel_removed: (entry, names) => ({
+    what: "removed a Discord channel",
+    line: channelSaid(entry, names),
+  }),
+  automatic_updates_on: () => ({ what: "turned automatic updates on" }),
+  automatic_updates_off: () => ({ what: "turned automatic updates off" }),
 };
+
+/** The project an act was done in; `null` where HQ names none, or it is gone. */
+const applicationSaid = ({ appId }: HqActivityEntry, names: ActivityNames): string | null =>
+  (appId === null ? undefined : names.application(appId)) ?? null;
+
+/** What an access was given to, and as what. */
+const givenSaid = ({ subjectLabel, now }: HqActivityEntry): string | null =>
+  [subjectLabel, now ? GIVEN[now] : undefined].filter(Boolean).join(": ") || null;
+
+const providerSaid = ({ subjectLabel }: HqActivityEntry): string | null =>
+  OPENCODE_KEY_PROVIDERS.find(({ id }) => id === subjectLabel)?.name ?? subjectLabel;
+
+/** A project's chat channel, and whose tasks from it wait for approval where that changed. */
+function channelSaid(entry: HqActivityEntry, names: ActivityNames): string | null {
+  const channel = entry.subjectLabel === null ? null : `#${entry.subjectLabel.replace(/^#/, "")}`;
+  const where = [applicationSaid(entry, names), channel].filter(Boolean).join(": ");
+  const approval = APPROVAL_CHOICES.find(({ value }) => value === entry.now)?.label;
+  return [where, approval].filter(Boolean).join(" · ") || null;
+}
 
 /** What a rename or a switch changed, from and to; the thing's own name where HQ keeps no such pair. */
 const changeSaid = ({ was, now, subjectLabel }: HqActivityEntry): string | null =>
@@ -331,6 +414,8 @@ function activityWhat(entry: HqActivityEntry, names: ActivityNames): string {
     // (`zeropsio/mate-hq:spec/git.md`), with both branches.
     case "main_branch_switched":
       return "switched the default branch Mate's main follows";
+    case "main_rewound":
+      return "moved main back";
     default:
       return entry.action.replaceAll("_", " ");
   }
@@ -349,6 +434,7 @@ function activitySubject(entry: HqActivityEntry, names: ActivityNames): Activity
     }
     case "mate_command_run":
       return null;
+    case "main_rewound":
     case "main_branch_switched": {
       const text = [entry.repo, changeSaid(entry)].filter(Boolean).join(": ");
       return text.length > 0 ? { kind: "named", name: text } : null;
@@ -522,6 +608,9 @@ export function activityFeed(
   pages: ReadonlyArray<ActivityPage>,
   names: ActivityNames,
 ): ActivityDays {
+  // One page refused is the role gone: what the earlier pages said is no longer theirs to read.
+  if (pages.some(({ read }) => read.state === "withheld"))
+    return { days: [], stale: false, tail: { kind: "withheld" } };
   const entries = activityEntries(pages);
   const items: ActivityItem[] = [];
   for (let at = 0; at < entries.length;) {
@@ -578,11 +667,9 @@ export function activityFeed(
       ? next === null
         ? { kind: "end" }
         : { kind: "older", next }
-      : open.read.state === "withheld"
-        ? { kind: "withheld" }
-        : open.read.state === "failed"
-          ? { kind: "failed", words: open.read.words, before: open.before, first: index === 0 }
-          : { kind: "reading", first: index === 0 };
+      : open.read.state === "failed"
+        ? { kind: "failed", words: open.read.words, before: open.before, first: index === 0 }
+        : { kind: "reading", first: index === 0 };
   return {
     days,
     stale: shown.some(({ stale }) => stale),
