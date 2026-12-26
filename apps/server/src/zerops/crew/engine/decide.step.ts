@@ -46,7 +46,7 @@ export const NEVER_RESUMED = "its agent could not resume its conversation, twice
 
 /** The board's words for the machine's own reasons to park; the crew's are words already. */
 const PARK_WORDS: Readonly<Record<string, string>> = {
-  "failed-rounds": "three times in a row it hit conflicts or its check failed",
+  "failed-rounds": "three times in a row it left conflicts unsolved or its check failed",
   remerges: "the code it goes into kept changing while it landed",
   rotations: ROTATED_TOO_OFTEN,
   infrastructure: "its turn broke off twice",

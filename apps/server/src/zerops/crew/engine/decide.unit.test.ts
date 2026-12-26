@@ -7099,6 +7099,35 @@ it("CD-TAKELANDED: A builder that asks for the code landed meanwhile gets it mer
   ]).toEqual(["working", undefined, "working", ["task", "continue"]]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | if (saved._tag === "rework" && task.state === "merging" && task.leaving !== true) { → if (false) {
+it("CD-CONFLICTLEFT: A piece asked to merge with conflict markers still in its copy goes back to its builder with those files and merges nothing, as one failed round, while conflicts it solved count for none; breaks: a long piece stops because others landed three times while it was built, or a conflict nobody solves goes round for good", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.quiet();
+  newTask(w, "backend", "Orders controller");
+  w.start("backend");
+  const conflicts = (path: string) =>
+    w.settle("crew.mergeIn", "backend", { _tag: "conflict", head: "h".repeat(40), paths: [path] });
+  for (const path of ["map.png", "place.json", "hints.ts"]) {
+    takesLanded(w);
+    conflicts(path);
+    w.run("backend");
+  }
+  const solved = [w.task(1).state, w.task(1).counters.failedRounds];
+  w.tool("backend", { tool: "report", input: { status: "done", summary: "Done." } });
+  w.end("backend");
+  w.settle("crew.checkpoint", "backend", { _tag: "rework", paths: ["hints.ts"] });
+  const told = JSON.stringify([w.pending("crew.deliver", "backend")]);
+  expect([
+    solved,
+    w.task(1).counters.failedRounds,
+    w.turns("backend").at(-1),
+    told.includes("hints.ts"),
+    w.pending("crew.mergeIn"),
+  ]).toEqual([["working", 0], 1, "resolve", true, undefined]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.effects.ts | takeLanded: null, → takeLanded: task.takeLanded ?? null,
 it("CD-TAKECONFLICT: A builder's ask for landed code that meets conflicts leaves its piece open with the conflicts to resolve, and Land now on it then merges and checks it as any piece; breaks: Land now sends the piece back to its builder instead, and it never reaches the person", () => {
   const w = new CrewWorld();

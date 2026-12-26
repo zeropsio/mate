@@ -70,9 +70,15 @@ it("CM3: A conversation that outgrows its context carries its task on twice in o
   ).toEqual(moved("parked", c({ rotations: 2 }), "rotations"));
 });
 
-// witness: apps/server/src/zerops/crew/crewMachines.ts | from === "review" ? rework(counters.failedRounds) : illegal → from === "review" ? failedRound() : illegal
-it("CM4: A merge conflict, a failed check and a rejected review each send a task back as one counted rework, and only the conflict and the check count as a failed round; breaks: a piece its reviewer keeps improving stops as one that goes round in circles", () => {
-  expect(taskTransition({ state: "merging", counters: c() }, { type: "merge-conflict" })).toEqual(
+// witness: apps/server/src/zerops/crew/crewMachines.ts | from === "merging" ? rework(counters.failedRounds) : illegal → from === "merging" ? failedRound() : illegal
+it("CM4: A new merge conflict, a conflict left unsolved, a failed check and a rejected review each send a task back as one counted rework, and only the unsolved conflict and the check count as a failed round; breaks: a piece that solved every conflict others' landings gave it, or that its reviewer keeps improving, stops as one that goes round in circles", () => {
+  expect(
+    taskTransition(
+      { state: "merging", counters: c({ reworks: 2, failedRounds: 1 }) },
+      { type: "merge-conflict" },
+    ),
+  ).toEqual(moved("rework", c({ reworks: 3, failedRounds: 1 })));
+  expect(taskTransition({ state: "merging", counters: c() }, { type: "conflict-left" })).toEqual(
     moved("rework", c({ reworks: 1, failedRounds: 1 })),
   );
   expect(taskTransition({ state: "checking", counters: c() }, { type: "check-failed" })).toEqual(

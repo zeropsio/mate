@@ -520,6 +520,7 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
                   : `its work could not be saved because of ${GUARD_WORDS[commit.reason]}: ${commit.paths.join(", ")}`,
             } as const);
           case "rework":
+            return Effect.succeed({ _tag: "rework", paths: commit.paths });
           case "frozen":
           case "lane-missing":
             return Effect.succeed({ _tag: commit._tag });

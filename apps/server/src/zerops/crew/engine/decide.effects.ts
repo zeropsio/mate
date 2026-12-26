@@ -19,6 +19,7 @@ import {
   type CrewEffectValues,
   type CrewInput,
 } from "./command.ts";
+import type { TaskPatch } from "./events.ts";
 import {
   isAtWork,
   openTaskOf,
@@ -101,6 +102,12 @@ const endedOutOfHeap = (
   heap === null
     ? "Ran out of memory: Node's heap reached the limit set for it."
     : `Ran out of memory: Node's heap reached its limit of ${heap.limitMb} MB, set from the service's RAM maximum of ${heap.serviceGb} GB.`;
+
+/** What a piece sent back over its merge waits on: the conflicts open in its copy. */
+const conflictMet = (paths: ReadonlyArray<string>): TaskPatch => ({
+  wait: { on: "conflict", reason: "conflicts with what landed", paths },
+  takeLanded: null,
+});
 
 /**
  * A stopped check's output: what it printed (bounded where the check cut it), then how it ended,
@@ -309,6 +316,13 @@ export const settled = (
         park(b, b.task(task.id), saved.detail);
         return;
       }
+      // The merge it asks for is still the one its conflicts left open: nothing new to merge.
+      if (saved._tag === "rework" && task.state === "merging" && task.leaving !== true) {
+        if (task.checkpointing)
+          b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { checkpointing: false } });
+        step(b, b.task(task.id), { type: "conflict-left" }, conflictMet(saved.paths));
+        return;
+      }
       if ("tip" in saved && saved.tip !== undefined) {
         const now = committedAt(b, task, saved.tip);
         // Changed after its report, by a turn that was no work on it: its check ran on another
@@ -385,15 +399,7 @@ export const settled = (
           return;
         }
         case "conflict":
-          step(
-            b,
-            task,
-            { type: "merge-conflict" },
-            {
-              wait: { on: "conflict", reason: "conflicts with what landed", paths: merged.paths },
-              takeLanded: null,
-            },
-          );
+          step(b, task, { type: "merge-conflict" }, conflictMet(merged.paths));
           return;
         case "unrelated":
           step(b, task, { type: "merge-empty-base" });

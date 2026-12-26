@@ -145,8 +145,9 @@ export interface TaskCounters {
   /** Times it was sent back to its builder, whatever sent it. */
   readonly reworks: number;
   /**
-   * Rounds in a row that ended in a conflict or a failed check, none passing its check since: only
-   * these can go round with nobody judging. A review that sends it back is someone's decision.
+   * Rounds in a row that left a conflict unsolved or failed the check, none passing its check since:
+   * only these can go round with nobody judging. A review that sends it back is someone's decision,
+   * and a merge that conflicts anew is met by what others landed: the conflict before it was solved.
    */
   readonly failedRounds: number;
   /** Re-merges of the current landing because H moved. */
@@ -208,6 +209,8 @@ export type TaskEvent =
   /** A piece with no version on it, or changed since its check began: it merges and checks again. */
   | { readonly type: "read-afresh" }
   | { readonly type: "merge-conflict" }
+  /** Asked to merge with the markers of the conflict it was sent back for still in its copy. */
+  | { readonly type: "conflict-left" }
   | { readonly type: "merge-empty-base" }
   | { readonly type: "check-passed"; readonly reviewed: boolean }
   | { readonly type: "check-failed" }
@@ -535,6 +538,8 @@ export const taskTransition = (task: CrewTask, event: TaskEvent): TaskStep => {
     case "read-afresh":
       return from === "checking" || BUILT_STATES.has(from) ? to("merging") : illegal;
     case "merge-conflict":
+      return from === "merging" ? rework(counters.failedRounds) : illegal;
+    case "conflict-left":
       return from === "merging" ? failedRound() : illegal;
     case "merge-empty-base":
       return from === "merging" ? park("empty-merge-base") : illegal;

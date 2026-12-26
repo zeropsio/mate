@@ -667,8 +667,9 @@ export interface CrewEffectValues {
         readonly tip?: string;
         readonly stats?: LaneStatsValue;
       }
-    /** `rework`: an open merge still carries conflict markers; nothing was committed. */
-    | { readonly _tag: "lane-missing" | "frozen" | "rework" }
+    | { readonly _tag: "lane-missing" | "frozen" }
+    /** An open merge still carries conflict markers in `paths`; nothing was committed. */
+    | { readonly _tag: "rework"; readonly paths: ReadonlyArray<string> }
     | { readonly _tag: "edited-after-check"; readonly stats?: LaneStatsValue }
     /**
      * A guard stopped the WIP commit, or a ref moved outside the engine: the task stops, its
