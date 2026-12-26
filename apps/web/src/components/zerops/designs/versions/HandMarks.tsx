@@ -870,8 +870,9 @@ function WaitingPointer({
 }
 
 /**
- * Whom the view follows, said by a thin frame round the stage in their colour and their name at its
- * top: a Mate's hand in its tint, a person in theirs. Escape, or a pan or zoom of one's own, ends it.
+ * Whom the view follows, said by a thin frame round the stage in their colour (their name stands on
+ * the top edge, `FollowingLabel`): a Mate's hand in its tint, a person in theirs. Escape, or a pan
+ * or zoom of one's own, ends it.
  */
 function FollowFrame({
   people,
@@ -918,21 +919,42 @@ function FollowFrame({
               outlineOffset: -1,
             }
       }
-    >
-      {/* Between the corner bars where they leave room; under them in a narrow canvas. */}
-      <div className="absolute top-3 left-1/2 -translate-x-1/2 @max-4xl:top-16">
-        <Toolbar aria-label={`Following ${name}`}>
-          <span className="flex items-center gap-1.5 px-1.5 whitespace-nowrap">
-            {person ? (
-              <SeatFace person={person} size={16} />
-            ) : (
-              <MateFace shape={face?.shape} size={16} state="working" tint={face?.tint ?? "sky"} />
-            )}
-            <Text variant="meta">Following {name} · Esc</Text>
-          </span>
-        </Toolbar>
-      </div>
-    </div>
+    />
+  );
+}
+
+/**
+ * Whom the view follows, said once, with their face, among what stands on the canvas's top edge
+ * (`barGiveWay`'s notice: between the corner bars where it has room, else under them); a press of
+ * it stops following, as Escape does.
+ */
+export function FollowingLabel() {
+  const store = useDesignSessionStore();
+  const following = useDesignSession((s) => s.following);
+  const hand = useDesignSession((s) => s.hands.find((one) => one.id === s.following) ?? null);
+  const people = use(RoomPeopleContext);
+  if (following === null) return null;
+  const personId = followedPerson(following);
+  const person = personId === null ? null : (people.find((one) => one.id === personId) ?? null);
+  if (hand === null && person === null) return null;
+  const name = hand ? handWho(hand) : person!.name;
+  const face = hand ? readMateFace(hand.face) : null;
+  return (
+    <Toolbar aria-label={`Following ${name}`}>
+      <Button
+        aria-label={`Stop following ${name}`}
+        onClick={() => store.getState().follow(null)}
+        size="2xs"
+        variant="ghost"
+      >
+        {person ? (
+          <SeatFace person={person} size={16} />
+        ) : (
+          <MateFace shape={face?.shape} size={16} state="working" tint={face?.tint ?? "sky"} />
+        )}
+        <Text variant="meta">Following {name} · Esc</Text>
+      </Button>
+    </Toolbar>
   );
 }
 

@@ -99,7 +99,7 @@ import { zoomStill } from "./zoomStill";
 import type { DesignRoom } from "~/zerops/designs/designRoom";
 import { Player } from "../io/Player";
 import { setPlaying, type Playing } from "../io/playing";
-import { HandMarks } from "../versions/HandMarks";
+import { FollowingLabel, HandMarks } from "../versions/HandMarks";
 import { RoomPeopleContext, useRoomPeople } from "../people/RoomMarks";
 import { NamedMark } from "../versions/NamedMark";
 import { useVersionSteps, useVersionsSelected } from "../versions/KeepVersion";
@@ -1163,12 +1163,13 @@ function CanvasStage({
             </Toolbar>
           ) : null}
         </div>
-        {/* The notice of new pages out of view: between the bars where it has room, else under them
+        {/* The notice of new pages out of view, and whom the view follows: between the bars where
+          they have room, else under them
           (`useBarsGiveWay`); unseen until it is placed, then it fades in there and glides to each
           new place. */}
         <div
           className={cn(
-            "absolute top-0 left-0 w-max duration-200 ease-out empty:hidden motion-reduce:transition-none",
+            "absolute top-0 left-0 flex w-max items-center gap-2 duration-200 ease-out empty:hidden motion-reduce:transition-none",
             noticeSpot?.glides === true ? "transition-[transform,opacity]" : "transition-opacity",
           )}
           ref={setNoticeSlot}
@@ -1178,6 +1179,7 @@ function CanvasStage({
           }}
         >
           {open && !past && !handed ? <hand.NewPages /> : null}
+          {open && !past ? <FollowingLabel /> : null}
         </div>
         {open && !handed ? <hand.LayersFloat folded={!listShown} /> : null}
         {!past && open ? <StandingLine /> : null}
@@ -1658,12 +1660,11 @@ function FirstSheet({
 }
 
 /**
- * What stands true of the whole design right now: following someone, a library gone. That its Mate
+ * What stands true of the whole design right now: a library gone (whom the view follows is said on
+ * the top edge, `FollowingLabel`). That its Mate
  * is away is said by the design's sign in the bar, where its saving is said.
  */
 function StandingLine() {
-  const following = useDesignSession((s) => s.hands.find((h) => h.id === s.following) ?? null);
-  const follow = useDesignSession((s) => s.follow);
   const libraryGone = useDesignSession((s) => libraryStanding(s).kind === "gone");
   // Edits waiting for the Mate are kept in the browser; only where it could not keep them does
   // leaving the page ask first, as the browser does.
@@ -1675,23 +1676,13 @@ function StandingLine() {
     window.addEventListener("beforeunload", ask);
     return () => window.removeEventListener("beforeunload", ask);
   }, [held, unkept]);
-  if (!following && !libraryGone) return null;
+  if (!libraryGone) return null;
   return (
     <div
       className="absolute top-3 left-1/2 flex -translate-x-1/2 items-center gap-2"
       data-canvas-chrome
     >
       <LibraryGone />
-      {following ? (
-        <Toolbar aria-label="Following" size="stage">
-          <span className="ps-2 pe-1 text-caption whitespace-nowrap text-foreground">
-            Following {following.name}
-          </span>
-          <Button onClick={() => follow(null)} size="sm" variant="ghost-muted">
-            Stop
-          </Button>
-        </Toolbar>
-      ) : null}
     </div>
   );
 }
