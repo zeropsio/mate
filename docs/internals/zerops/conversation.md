@@ -336,6 +336,15 @@ where a test sentence names that row, and updates the row in the same commit.
   press was swallowed and the message never left. The Mate's project arrives apart from its messages,
   and the press waits for it too: pressed between the two it answered "Choose a project first." and
   never went. _Held by:_ CP-PRESS-WAITS, CS-PROJECT-READING
+- A Mate that is stopped, starting or updating is written to at once: its conversation, or the first
+  one of a Mate nobody has written to, stands with its composer under the Mate's notice, and models
+  are picked from the list last read. A Send pressed there is kept with its draft and its ids for ten
+  minutes, through a reload, a closed tab and another page, and goes once from wherever the person
+  is; a notice says it went. Later, or where the Mate's conversation was begun elsewhere meanwhile,
+  the words stay in the composer unsent. A file waits for the link before it uploads. A command, a
+  chip or an aim goes only from its open conversation. _Why:_ A sleeping Mate gave nothing to write
+  in for the 10 to 17 s it takes to wake, and leaving the page forgot the press. _Held by:_ CDS-PRESS-KEPT,
+  CDS-FIRST-ELSEWHERE, MN-FIRST-WORDS, MN-PRESS-AWAY, MN-PRESS-ALONE
 - Words sent from the jump box outlive their tab: closed before the Mate took them, the next open of
   Mate, or a tab open beside it, sends them within a minute of their press and later leaves them in
   that Mate's composer with a notice. Words already on their way are never sent again: the

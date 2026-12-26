@@ -142,6 +142,7 @@ function doorEvidence(
     held:
       !fromBirth && registry.get(environmentThreadHeldAtom(thread.environmentId, thread.threadId)),
     ahead: fromBirth || hqMain === undefined ? null : thread,
+    firstWords: null,
     emptyConversation: false,
     named: zeropsMateAt(registry.get(zeropsMatesAtom), thread.environmentId).kind === "mate",
     authSettled: false,

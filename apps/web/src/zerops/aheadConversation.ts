@@ -12,7 +12,6 @@ import {
   DEFAULT_PROVIDER_INTERACTION_MODE,
   DEFAULT_RUNTIME_MODE,
   defaultInstanceIdForDriver,
-  ProjectId,
   ProviderDriverKind,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
@@ -20,6 +19,7 @@ import { Atom } from "effect/reactivity";
 import { useEffect } from "react";
 
 import { rememberedConversationModel } from "./modelMemory";
+import { PROJECT_AHEAD } from "./projectAhead";
 import { useThreadShell } from "../state/entities";
 import { hqMatesAtom } from "../state/zerops";
 
@@ -51,7 +51,7 @@ export const aheadShell = Atom.family((key: string) =>
     return {
       environmentId,
       id: main.id,
-      projectId: ProjectId.make("ahead"),
+      projectId: PROJECT_AHEAD,
       title: main.title,
       // As this browser last saw it, else read from the Mate: until then the picker holds its place
       // without a name.

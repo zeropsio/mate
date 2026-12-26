@@ -14,7 +14,7 @@ import { composerUploadExpired, type ComposerFileAttachment } from "./composerFi
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentCatalog } from "../connection/catalog";
 import { attachmentEnvironment } from "../state/attachments";
-import { readPreparedConnection } from "../state/session";
+import { holdPreparedConnection, readPreparedConnection } from "../state/session";
 import {
   uploadsSendRetries,
   type AttachmentUploadState,
@@ -295,10 +295,13 @@ function connectionPhase(environmentId: EnvironmentId): string | null {
   return Option.isSome(state) ? state.value.phase : null;
 }
 
-/** The Mate's socket is wanted and on its way back (down, reconnecting, waiting to retry). */
+/**
+ * The Mate's socket is not up and may still come: down, on its way, or not asked for while the Mate
+ * sleeps. Only one that was refused ("blocked") takes nothing.
+ */
 function awaitsConnection(environmentId: EnvironmentId): boolean {
   const phase = connectionPhase(environmentId);
-  return phase === "offline" || phase === "connecting" || phase === "backoff";
+  return phase !== "connected" && phase !== "blocked";
 }
 
 function pumpUploads(): void {
@@ -415,7 +418,9 @@ function startUpload(environmentId: EnvironmentId, item: UploadItem): void {
   jobsByImageId.set(item.key, job);
   const isConnected = () => connectionPhase(job.environmentId) === "connected";
   let wasConnected = isConnected();
-  job.stopWatchingConnection = appAtomRegistry.subscribe(
+  // Its address is read when the bytes go, whether or not a page of this Mate reads it too.
+  const releaseAddress = holdPreparedConnection(job.environmentId);
+  const stopWatchingPhase = appAtomRegistry.subscribe(
     environmentCatalog.stateAtom(job.environmentId),
     () => {
       const connected = isConnected();
@@ -438,6 +443,10 @@ function startUpload(environmentId: EnvironmentId, item: UploadItem): void {
       });
     },
   );
+  job.stopWatchingConnection = () => {
+    releaseAddress();
+    stopWatchingPhase();
+  };
   queue.push(job);
   setUploadState(item.key, {
     status: "uploading",

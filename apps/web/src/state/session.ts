@@ -44,6 +44,11 @@ export function usePreparedConnection(environmentId: EnvironmentId | null) {
   );
 }
 
+/** Keeps a Mate's address read for a reader outside React, until the returned release. */
+export function holdPreparedConnection(environmentId: EnvironmentId): () => void {
+  return appAtomRegistry.mount(environmentSession.preparedConnectionValueAtom(environmentId));
+}
+
 export function readPreparedConnection(environmentId: EnvironmentId) {
   return Option.getOrNull(
     appAtomRegistry.get(environmentSession.preparedConnectionValueAtom(environmentId)),

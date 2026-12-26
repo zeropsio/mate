@@ -396,6 +396,7 @@ function OpeningStage({
         <OpeningWaitStage
           name={name}
           nothingAsked={nothingAsked}
+          mate={mate}
           projectId={mate?.projectId}
           refusal={refusal}
         />
@@ -420,11 +421,13 @@ function OpeningStage({
 }
 
 function OpeningWaitStage({
+  mate,
   name,
   nothingAsked,
   projectId,
   refusal,
 }: {
+  readonly mate: OpeningProps["mate"];
   readonly name: string | undefined;
   readonly nothingAsked: boolean | undefined;
   readonly projectId: string | undefined;
@@ -440,7 +443,13 @@ function OpeningWaitStage({
     };
   }, [waits]);
   return (
-    <ConversationWait name={name} nothingAsked={nothingAsked} refusal={refusal} waited={waited} />
+    <ConversationWait
+      mate={mate}
+      name={name}
+      nothingAsked={nothingAsked}
+      refusal={refusal}
+      waited={waited}
+    />
   );
 }
 

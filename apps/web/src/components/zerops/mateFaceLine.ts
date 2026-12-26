@@ -30,6 +30,7 @@ import { mateFaceCues } from "~/zerops/mateFace.logic";
 import { hqPlacementKnownAtom } from "~/zerops/platformProjects";
 import { usePendingSentAsk } from "~/zerops/sentAsk";
 import { useAutomatedKey } from "~/zerops/useAutomationSettings";
+import { mateEnvironmentOf } from "~/zerops/useZeropsMates";
 import { useMateAwaySaid, useMateFaceWatch } from "~/zerops/useMateMoments";
 import { mateHasNoContainer } from "@t3tools/client-runtime/zerops/candidates";
 import { useMateRow } from "~/zerops/useMateRow";
@@ -216,13 +217,16 @@ export function useMateFaceLine<T extends CandidateRow>({
   const notYours = row.mine === false;
   // What the person is about to send it, waiting in its composer, read from this browser whether
   // or not its socket is open (`mateRowDraft`).
+  // One asleep has no environment in its listing: the directory still names it.
+  const directoryEnvironment = useAtomValue(mateEnvironmentOf(candidate.project.id));
+  const environmentId = candidate.environmentId ?? directoryEnvironment;
   const draftOf = useMemo<MateDraftOf>(
     () => ({
-      environmentId: candidate.environmentId,
+      environmentId,
       threadId: activity?.threadId,
       threadKey: activity?.threadKey,
     }),
-    [activity?.threadId, activity?.threadKey, candidate.environmentId],
+    [activity?.threadId, activity?.threadKey, environmentId],
   );
   // The row is drawn again when a draft starts or ends; its words, a key at a time, are its draft
   // line's own to read (`MateDraftWords`). A surface that says the words reads them here.

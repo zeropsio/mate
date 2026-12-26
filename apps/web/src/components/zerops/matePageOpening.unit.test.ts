@@ -38,6 +38,7 @@ const linked: Evidence = {
   listed: true,
   thread: null,
   ahead: null,
+  firstWords: null,
   detailReady: false,
   held: false,
   emptyConversation: false,
@@ -227,4 +228,16 @@ it("MN-DRAFT-ADDRESS: A new Mate's first conversation, a draft only this browser
   const existing = read(start(), { thread, detailReady: true });
   if (existing.kind !== "ready") throw new Error("not ready");
   expect(readyConversationPlace(existing.conversation)).toEqual({ kind: "its-address", thread });
+});
+
+// witness: apps/web/src/zerops/matePageOpening.ts | if (firstWords !== null && input.route !== "blocked" && state.kind !== "failed") { → if (firstWords !== null && input.route === "linked") {
+it("MN-FIRST-WORDS: A Mate nobody has written to gives its composer before its link is made, one draft kept through the wait and the link; breaks: a person who opens a sleeping Mate has nothing to write in until it is up", () => {
+  const asleep = { route: "link", listed: false, firstWords: project } as const;
+  const starting = read(initialMatePageOpening, asleep);
+  expect(starting).toEqual({ kind: "starting-first-conversation", project, draft: null });
+  const ready = read(prepared(starting), asleep);
+  expect(ready).toEqual({ kind: "ready", conversation: draft, draft });
+  expect(read(ready, asleep)).toBe(ready);
+  expect(read(ready)).toMatchObject({ kind: "ready", conversation: draft });
+  expect(read(ready, { ...asleep, route: "blocked" }).kind).toBe("blocked");
 });

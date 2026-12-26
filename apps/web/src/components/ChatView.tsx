@@ -4,6 +4,7 @@ import {
   useMateReadOnly,
 } from "../zerops/useMateReadOnly";
 import { FocusAhead, useShownThreadShell } from "~/zerops/aheadConversation";
+import { FirstWordsWait } from "~/zerops/firstWords";
 import { NO_MATE_ROW } from "~/zerops/mateRowFallback";
 import { isUsageLimitError, mateEngineHostAtom } from "@t3tools/client-runtime/data";
 import { zeropsCommands } from "../state/zeropsCommands";
@@ -87,6 +88,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   Suspense,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -1379,6 +1381,7 @@ function ConversationView(props: ChatViewProps) {
     activeThread ? environmentShell.stateAtom(activeThread.environmentId) : null,
   );
   const activeEnvironmentBootstrapComplete = activeEnvironmentShell.data?.snapshot._tag === "Some";
+  const firstWordsWait = useContext(FirstWordsWait);
   const conversationReading = conversationStillRead({
     messagesLoading: threadDetailLoading,
     projectKnown: activeProject !== null,
@@ -1401,13 +1404,15 @@ function ConversationView(props: ChatViewProps) {
   const activeEnvironmentConnectionPhase = activeEnvironment?.connection.phase ?? "available";
   const activeEnvironmentUnavailable =
     activeEnvironment !== null && activeEnvironmentConnectionPhase !== "connected";
+  const mateLinkVoice = useMateVoice();
   // Opening a running thread resyncs for a few frames. Show the sync pill only when the sync
   // lasts, counted from the link being up: until then the link has its own words, and a sync that
   // began before it showed its last 0.2 s alone. Logic that depends on the real phase keeps
   // reading `threadSyncPhase`.
   const shownThreadSyncPhase = useDelayedStatus(
     `${environmentId}:${threadId}`,
-    activeEnvironmentUnavailable ? null : threadSyncPhase,
+    // A Mate whose notice speaks (stopped, starting) sends nothing to be in step with.
+    activeEnvironmentUnavailable || mateLinkVoice.surface === "banner" ? null : threadSyncPhase,
   );
   const activeReconnectingEnvironmentId =
     activeEnvironmentConnectionPhase === "connecting" ||
@@ -1489,7 +1494,6 @@ function ConversationView(props: ChatViewProps) {
     whoLivesHereKind === "mate" &&
     (activeThreadShell?.crew ?? null) === null &&
     !mateReadOnly;
-  const mateLinkVoice = useMateVoice();
   // Out of reach while its link is down and its notice speaks: a live card holds where the Mate
   // was last heard and says what the notice says (Milo's stress run 6: "Thinking", its clock
   // ticking, through a planned restart).
@@ -5586,7 +5590,11 @@ function ConversationView(props: ChatViewProps) {
     startFreshConversation: () => void startFreshConversation(),
     runProjectScript,
     compactContext: onCompactContext,
-    send: sendThenTakeBack,
+    send: (
+      event?: Parameters<typeof onSend>[0],
+      intent?: Parameters<typeof onSend>[1],
+      pressed?: Parameters<typeof onSend>[5],
+    ) => void sendThenTakeBack(event, intent, undefined, undefined, "person", pressed),
     advanceActivePendingUserInput: onAdvanceActivePendingUserInput,
     dismissUserInput: onDismissUserInput,
     addRightPanelSurface: onAddRightPanelSurface,
@@ -6474,7 +6482,7 @@ function ConversationView(props: ChatViewProps) {
                                 forceExpandedMobileComposer && isDraftHeroState
                               }
                               projectSelectionRequired={
-                                isLocalDraftThread && activeProject === null
+                                !firstWordsWait && isLocalDraftThread && activeProject === null
                               }
                               connectedPlaceholder={
                                 crewComposerPlaceholder ?? composerPlaceholders.connected
@@ -6512,6 +6520,7 @@ function ConversationView(props: ChatViewProps) {
                                       mateAwayWords)
                               }
                               sendWaits={
+                                firstWordsWait ||
                                 activeEnvironmentUnavailable ||
                                 conversationReading ||
                                 pendingSend !== undefined ||

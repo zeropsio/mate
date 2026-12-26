@@ -4,12 +4,17 @@
  * stand and fading out upward. It moves nothing, comes with the page that waits (a read from the
  * Mate never ends within a blink: drawn 300 ms late, a switch showed an empty pane for that long
  * first), and the words take its place in one frame. One line under it says what is waited for: HQ's words
- * where it refused the Mate, else, once the wait is long, whose answer it is.
+ * where it refused the Mate, else, once the wait is long, whose answer it is. Where the notice over
+ * the composer says how the Mate stands (stopped, starting), nothing is read: its face asleep stands
+ * with what was last known of it, as on its stage, and no outline promises words.
  */
-import type { CSSProperties, ReactNode } from "react";
+import { useContext, type CSSProperties, type ReactNode } from "react";
 
+import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { LONG_WAIT_MS } from "~/zerops/conversationWaits";
+import type { ZeropsMateIdentity } from "~/zerops/mateIdentities";
 
+import { MateLastKnownContext, useMateVoice } from "../../zerops/mateVoiceContext";
 import { Loading } from "../ui/loading";
 import { Skeleton } from "../ui/skeleton";
 import { Text } from "../ui/text";
@@ -28,6 +33,7 @@ export function ConversationWait({
   nothingAsked = false,
   refusal,
   waited = 0,
+  mate = null,
 }: {
   readonly name: string | undefined;
   /** Its question and box stand already (`MateQuestion`): only the line may come. */
@@ -36,7 +42,27 @@ export function ConversationWait({
   readonly refusal?: string | undefined;
   /** Ms this conversation was already waited for on another surface. */
   readonly waited?: number;
+  /** Whose face stands asleep where its notice speaks. */
+  readonly mate?: Pick<ZeropsMateIdentity, "shape" | "tint"> | null;
 }) {
+  const told = useMateVoice().surface === "banner";
+  const lastKnown = useContext(MateLastKnownContext);
+  if (told && refusal === undefined && !nothingAsked)
+    return (
+      <div
+        className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-6 overflow-hidden px-5 pb-58 sm:pb-66"
+        data-conversation-asleep=""
+      >
+        {mate === null ? null : (
+          <MateFace shape={mate.shape} size={64} state="sleep" tint={mate.tint} />
+        )}
+        {lastKnown === undefined ? null : (
+          <Text className="max-w-xl text-center text-balance" render={<p />} variant="voice">
+            {lastKnown}
+          </Text>
+        )}
+      </div>
+    );
   return (
     <Loading
       className="pointer-events-none absolute inset-0 overflow-hidden"
@@ -63,16 +89,18 @@ export function ConversationWait({
               </Answer>
             </div>
           )}
-          <div
-            className="h-6 animate-still-reading motion-reduce:animate-none"
-            data-part="line"
-            key={refusal === undefined ? "waiting" : "refused"}
-            style={comesAt(refusal === undefined ? LONG_WAIT_MS : 0, waited)}
-          >
-            <Text className="block" truncate variant="voice">
-              {refusal ?? `Waiting for ${name || "the Mate"}…`}
-            </Text>
-          </div>
+          {told && refusal === undefined ? null : (
+            <div
+              className="h-6 animate-still-reading motion-reduce:animate-none"
+              data-part="line"
+              key={refusal === undefined ? "waiting" : "refused"}
+              style={comesAt(refusal === undefined ? LONG_WAIT_MS : 0, waited)}
+            >
+              <Text className="block" truncate variant="voice">
+                {refusal ?? `Waiting for ${name || "the Mate"}…`}
+              </Text>
+            </div>
+          )}
         </div>
       </div>
     </Loading>

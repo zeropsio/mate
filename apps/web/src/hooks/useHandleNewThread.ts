@@ -21,6 +21,7 @@ import {
 } from "../logicalProject";
 import { readThreadShell, readThreadShells, useProjects, useThread } from "../state/entities";
 import { buildThreadRouteParams, resolveThreadRouteTarget } from "../threadRoutes";
+import { firstDraftIn, keptProject } from "../zerops/firstWords";
 import { zeropsMateAt } from "../zerops/mateIdentities";
 import { useZeropsMateDirectory } from "../zerops/useZeropsMates";
 import { useClientSettings } from "./useSettings";
@@ -200,7 +201,11 @@ export function useNewThreadHandler() {
         : scopedProjectKey(projectRef);
       const hasBranchOption = options?.branch !== undefined;
       const hasWorktreePathOption = options?.worktreePath !== undefined;
-      const storedDraftThread = getDraftSessionByLogicalProjectKey(logicalProjectKey);
+      // A Mate has one first conversation: written before the Mate named its project, it is found
+      // again under whichever project it was kept.
+      const storedDraftThread =
+        getDraftSessionByLogicalProjectKey(logicalProjectKey) ??
+        (options?.destination === "prepare" ? firstDraftIn(projectRef.environmentId) : null);
       const storedDraftThreadRef = storedDraftThread
         ? scopeThreadRef(storedDraftThread.environmentId, storedDraftThread.threadId)
         : null;
@@ -244,7 +249,7 @@ export function useNewThreadHandler() {
           let workspaceContext: NewThreadWorkspaceOptions | null = null;
           if (hasExplicitWorkspaceOption) {
             workspaceContext = pickExplicitWorkspaceOptions(options);
-          } else if (!isDraftAlreadyOpen) {
+          } else if (!isDraftAlreadyOpen && options?.destination !== "prepare") {
             workspaceContext = { branch: null, worktreePath: null };
           }
           if (workspaceContext) {
@@ -265,11 +270,16 @@ export function useNewThreadHandler() {
           // targets a different physical member of the logical project,
           // createDraftThreadState treats the remap as a project change and
           // would otherwise wipe branch/worktree, undoing the write above.
-          setLogicalProjectDraftThreadId(logicalProjectKey, projectRef, reusedDraftThread.draftId, {
-            threadId: reusedDraftThread.threadId,
-            ...workspaceContext,
-            ...(carryRuntimeMode ? { runtimeMode: carryRuntimeMode } : {}),
-          });
+          setLogicalProjectDraftThreadId(
+            logicalProjectKey,
+            keptProject(projectRef, reusedDraftThread),
+            reusedDraftThread.draftId,
+            {
+              threadId: reusedDraftThread.threadId,
+              ...workspaceContext,
+              ...(carryRuntimeMode && workspaceContext ? { runtimeMode: carryRuntimeMode } : {}),
+            },
+          );
           carryComposerContentTo(reusedDraftThread.draftId);
           const opened = {
             draftId: reusedDraftThread.draftId,

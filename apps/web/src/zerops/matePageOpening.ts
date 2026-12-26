@@ -94,6 +94,11 @@ export interface OpeningEvidence {
   readonly thread: ScopedThreadRef | null;
   /** The conversation a Mate that is no birth is known to have, nothing standing in its way. */
   readonly ahead: ScopedThreadRef | null;
+  /**
+   * Where the first words of a Mate nobody has written to may be written before its link is made:
+   * its project, or its place until the Mate names it. Null where something stands in the way.
+   */
+  readonly firstWords: ScopedProjectRef | null;
   readonly detailReady: boolean;
   /** The page holds the conversation's words from before: a return, never a birth's first read. */
   readonly held: boolean;
@@ -136,6 +141,20 @@ function followEvidence(state: MatePageOpening, input: OpeningEvidence): MatePag
     return state.kind === "ready" && sameConversation(state.conversation, conversation)
       ? state
       : { kind: "ready", conversation, draft };
+  }
+  // One nobody has written to is written to as early: its first conversation is this browser's own
+  // draft, which needs nothing of the Mate until its Send.
+  const { firstWords } = input;
+  if (firstWords !== null && input.route !== "blocked" && state.kind !== "failed") {
+    if (draft?.thread.environmentId !== firstWords.environmentId) {
+      return state.kind === "starting-first-conversation" &&
+        state.project.environmentId === firstWords.environmentId
+        ? state
+        : { kind: "starting-first-conversation", project: firstWords, draft: null };
+    }
+    return state.kind === "ready" && sameConversation(state.conversation, draft)
+      ? state
+      : { kind: "ready", conversation: draft, draft };
   }
   if (input.route !== "linked") {
     return state.kind === input.route ? state : { kind: input.route, draft };

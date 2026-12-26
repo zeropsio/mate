@@ -23,8 +23,11 @@ import {
   ApprovalRequestId,
   CommandId,
   MessageId,
+  type ChatAttachment,
   type EnvironmentId,
+  type ModelSelection,
   type ProviderApprovalDecision,
+  type RuntimeMode,
   type ThreadId,
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
@@ -98,19 +101,24 @@ export function useMateWrite(
     useMemo(() => mateWriteWords(mateName), [mateName]),
   );
 
-  /** Sends words as the person's next message; `onDone` once the Mate took them. */
-  const send = (
-    text: string,
-    onDone?: () => void,
-    which = "send",
-    onFailed?: (words: string) => void,
-  ) => {
-    if (environmentId === null || threadId === null || detail === undefined || shell === undefined)
-      return false;
+  /** One message with what the Mate has not been told, as its own composer would carry it. */
+  const sendPressed = (message: {
+    readonly commandId?: CommandId;
+    readonly messageId: MessageId;
+    readonly text: string;
+    readonly attachments: ChatAttachment[];
+    readonly modelSelection: ModelSelection;
+    readonly runtimeMode: RuntimeMode;
+    readonly changed?: {
+      readonly modelSelection?: ModelSelection;
+      readonly runtimeMode?: RuntimeMode;
+    };
+  }) => {
+    const { messageId, text, attachments, ...settings } = message;
     // When the agent last spoke: the line between what it knows and what landed since — the
     // conversation's own reading of it. A slash command carries none.
     // Fitted to the bound a send takes: a vault change a line, the rest counted and told later.
-    const spokeAt = agentLastSpokeAt(detail.messages);
+    const spokeAt = agentLastSpokeAt(detail?.messages ?? []);
     const context = agentContext(
       [
         ...agentTurnNotes(landed, spokeAt),
@@ -121,27 +129,44 @@ export function useMateWrite(
     );
     const notes = agentNotesFor(text, context.lines);
     const toldVault = notes.length > 0 ? context.told : [];
+    return startTurn({
+      environmentId: environmentId!,
+      input: {
+        ...settings,
+        threadId: threadId!,
+        message: { messageId, role: "user", text, attachments },
+        ...(notes.length > 0 ? { agentNotes: notes } : {}),
+        interactionMode: DEFAULT_INTERACTION_MODE,
+        createdAt: new Date().toISOString(),
+      },
+    }).then((result) => {
+      if (result._tag === "Success") {
+        vaultTurn.told(toldVault);
+        addressTurn.told(notes);
+      }
+      return result;
+    });
+  };
+
+  /** Sends words as the person's next message; `onDone` once the Mate took them. */
+  const send = (
+    text: string,
+    onDone?: () => void,
+    which = "send",
+    onFailed?: (words: string) => void,
+  ) => {
+    if (environmentId === null || threadId === null || detail === undefined || shell === undefined)
+      return false;
     return act.press(
       which,
       JSON.stringify(["send", text]),
       (commandId) =>
-        startTurn({
-          environmentId,
-          input: {
-            threadId,
-            message: { messageId: MessageId.make(commandId), role: "user", text, attachments: [] },
-            modelSelection: shell.modelSelection,
-            ...(notes.length > 0 ? { agentNotes: notes } : {}),
-            runtimeMode: shell.runtimeMode,
-            interactionMode: DEFAULT_INTERACTION_MODE,
-            createdAt: new Date().toISOString(),
-          },
-        }).then((result) => {
-          if (result._tag === "Success") {
-            vaultTurn.told(toldVault);
-            addressTurn.told(notes);
-          }
-          return result;
+        sendPressed({
+          messageId: MessageId.make(commandId),
+          text,
+          attachments: [],
+          modelSelection: shell.modelSelection,
+          runtimeMode: shell.runtimeMode,
         }),
       onDone,
       onFailed,
@@ -210,6 +235,7 @@ export function useMateWrite(
     requests,
     act: { view: act.view, which: act.which },
     send,
+    sendPressed,
     answer,
     answerAll,
     decide,

@@ -5,6 +5,7 @@ import {
   onAccountLifetimeOpen,
 } from "./zerops/accountLifetime";
 import { DraftId } from "./composerDraftId";
+import { PressedAhead, heldPressKept } from "./zerops/heldPressRecord";
 import {
   type CommandId,
   DEFAULT_MODEL,
@@ -314,6 +315,7 @@ const PersistedComposerThreadDraftState = Schema.Struct({
   modelSelectionByProvider: Schema.optionalKey(Schema.Record(ProviderInstanceId, ModelSelection)),
   activeProvider: Schema.optionalKey(Schema.NullOr(ProviderInstanceId)),
   runtimeMode: Schema.optionalKey(RuntimeMode),
+  heldPress: Schema.optionalKey(PressedAhead),
 });
 type PersistedComposerThreadDraftState = typeof PersistedComposerThreadDraftState.Type;
 
@@ -385,6 +387,8 @@ export interface ComposerThreadDraftState extends ComposerContent {
   /** Routing key of the last picked instance (see `modelSelectionByProvider`). */
   activeProvider: ProviderInstanceId | null;
   runtimeMode: RuntimeMode | null;
+  /** The Send pressed on it that waits; none where it is absent. */
+  heldPress?: PressedAhead;
 }
 
 /**
@@ -726,6 +730,8 @@ interface ComposerDraftStoreState {
     attachments: PersistedComposerImageAttachment[],
   ) => void;
   clearComposerContent: (threadRef: ComposerThreadTarget, sending?: ComposerSend) => void;
+  /** Keeps a Send that waits for its Mate, or takes it back (null). */
+  setHeldPress: (threadRef: ComposerThreadTarget, press: PressedAhead | null) => void;
   /**
    * Saves a message that goes past what the composer holds, a call's order beside unfinished words:
    * the draft keeps everything, and its own Send is not held up.
@@ -1653,6 +1659,13 @@ function normalizePersistedDrafts(
           >)
         : {};
     const activeProvider = normalizeProviderInstanceId(draftCandidate.activeProvider);
+    // A press goes only with all it was pressed with: a picture or a file the reload lost takes it back.
+    const heldPress = heldPressKept(
+      draftCandidate.heldPress,
+      (pictureIds ?? []).every((id) => attachments.some((attachment) => attachment.id === id)) &&
+        (fileIds ?? []).every((id) => keptFiles.some((file) => file.id === id)),
+      Date.now(),
+    );
 
     const hasModelData =
       Object.keys(modelSelectionByProvider).length > 0 || activeProvider !== null;
@@ -1681,6 +1694,7 @@ function normalizePersistedDrafts(
           }
         : {}),
       ...(runtimeMode ? { runtimeMode } : {}),
+      ...(heldPress ? { heldPress } : {}),
     };
   }
 
@@ -1802,6 +1816,7 @@ export function partializeComposerDraftStoreState(
           }
         : {}),
       ...(draft.runtimeMode ? { runtimeMode: draft.runtimeMode } : {}),
+      ...(draft.heldPress ? { heldPress: draft.heldPress as DeepMutable<PressedAhead> } : {}),
     };
     persistedDraftsByThreadKey[threadKey] = persistedDraft;
   }
@@ -2070,6 +2085,7 @@ function toHydratedThreadDraft(
     modelSelectionByProvider,
     activeProvider,
     runtimeMode: persistedDraft.runtimeMode ?? null,
+    ...(persistedDraft.heldPress ? { heldPress: persistedDraft.heldPress } : {}),
   };
 }
 
@@ -3377,8 +3393,9 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             if (!current && !sending) {
               return state;
             }
+            const { heldPress: _gone, ...unpressed } = current ?? EMPTY_THREAD_DRAFT;
             const nextDraft: ComposerThreadDraftState = {
-              ...(current ?? EMPTY_THREAD_DRAFT),
+              ...unpressed,
               ...(sending
                 ? {
                     pendingSends: [
@@ -3404,6 +3421,21 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             return { draftsByThreadKey: nextDraftsByThreadKey };
           });
           if (sending) flushComposerDrafts();
+        },
+        setHeldPress: (threadRef, press) => {
+          const threadKey = resolveComposerDraftKey(get(), threadRef) ?? "";
+          const current = get().draftsByThreadKey[threadKey];
+          if (current === undefined || (current.heldPress ?? null) === press) return;
+          set((state) => {
+            const { heldPress: _before, ...draft } = state.draftsByThreadKey[threadKey] ?? current;
+            return {
+              draftsByThreadKey: {
+                ...state.draftsByThreadKey,
+                [threadKey]: press === null ? draft : { ...draft, heldPress: press },
+              },
+            };
+          });
+          flushComposerDrafts();
         },
         saveComposerSend: (threadRef, send) => {
           const threadKey = resolveComposerDraftKey(get(), threadRef) ?? "";

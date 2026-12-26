@@ -35,6 +35,7 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "./ui/sidebar";
+import { HeldPressSender } from "./zerops/HeldPressSender";
 import { HeldWordsSender } from "./zerops/HeldWordsSender";
 import { SidebarRevealBridge } from "./zerops/SidebarRevealBridge";
 import { SidebarAccountMenuProvider } from "./zerops/SidebarZeropsAccount";
@@ -252,6 +253,7 @@ export function AppSidebarLayout({
       {/* A reveal asked from outside the menu — the jump box's — brings it out. */}
       <SidebarRevealBridge />
       <HeldWordsSender />
+      <HeldPressSender />
       <NavigationHistoryShortcuts />
       <MainAppLocationTracker />
     </SidebarProvider>

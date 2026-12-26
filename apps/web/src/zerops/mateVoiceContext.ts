@@ -11,6 +11,9 @@ const SILENT: MateVoice = { surface: "none" };
 
 export const MateVoiceContext = createContext<MateVoice>(SILENT);
 
+/** What was last known of the route's Mate while it is away (`lastKnownMateWords`). */
+export const MateLastKnownContext = createContext<string | undefined>(undefined);
+
 export function useMateVoice(): MateVoice {
   return useContext(MateVoiceContext);
 }

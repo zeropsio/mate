@@ -3,12 +3,11 @@ import type { ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
+import { Spinner } from "../ui/spinner";
 import { AvailabilityDot, availabilityName } from "./AgentAvailability";
 import { ComposerFoldedAim, foldedAimName } from "./ComposerAim";
 import { COMPOSER_PROMPT_TYPE_CLASS_NAME } from "./composerTypography";
 import type { ProviderAvailability } from "./providerAvailability.logic";
-
-const collapsedComposerPrimaryActionLabel = "Send message";
 
 export function ComposerFoldedPromptRow({
   words,
@@ -22,6 +21,7 @@ export function ComposerFoldedPromptRow({
   contextMeter,
   workActions = null,
   sendDisabled,
+  sending = false,
   onSend,
 }: {
   readonly words: string;
@@ -38,6 +38,8 @@ export function ComposerFoldedPromptRow({
   /** While work runs, the open composer's own Stop (and Send, with words to send) in Send's place. */
   readonly workActions?: ReactNode;
   readonly sendDisabled: boolean;
+  /** Its press is on its way, or waits for the Mate. */
+  readonly sending?: boolean;
   readonly onSend: () => void;
 }) {
   return (
@@ -76,23 +78,27 @@ export function ComposerFoldedPromptRow({
           variant="send"
           shape="round"
           size="icon-md"
-          disabled={sendDisabled}
-          aria-label={collapsedComposerPrimaryActionLabel}
+          disabled={sendDisabled || sending}
+          aria-label={sending ? "Sending" : "Send message"}
           onPointerDown={(event) => event.preventDefault()}
           onClick={(event) => {
             event.stopPropagation();
             onSend();
           }}
         >
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <path
-              d="M8 3L8 13M8 3L4 7M8 3L12 7"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+          {sending ? (
+            <Spinner size="sm" aria-hidden="true" />
+          ) : (
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path
+                d="M8 3L8 13M8 3L4 7M8 3L12 7"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          )}
         </Button>
       )}
     </div>

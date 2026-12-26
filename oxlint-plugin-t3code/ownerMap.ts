@@ -161,6 +161,31 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // What a person writes to a Mate that is not up: the first words of one that has no
+    // conversation, and a Send that waits for its Mate and goes once, from whichever page.
+    concept: "what is written ahead of its Mate",
+    owner: [
+      `${WEB}/zerops/firstWords.ts`,
+      `${WEB}/zerops/heldPress.ts`,
+      `${WEB}/zerops/heldPressRecord.ts`,
+      `${WEB}/components/zerops/HeldPressSender.tsx`,
+    ],
+    answer: [
+      "FirstWordsWait",
+      "useFirstWords",
+      "useFirstWordsVoice",
+      "firstDraftIn",
+      "firstWordsProject",
+      "keptProject",
+      "useHeldPress",
+      "keepPress",
+      "PressedAhead",
+      "heldPressKept",
+      "HeldPressSender",
+    ],
+    derive: [],
+  },
+  {
     // Archived chats live on their Mate's computer alone: these files choose which Mates are asked,
     // read them a few at a time and word why another Mate's chats are missing.
     concept: "the archives of a person's Mates",

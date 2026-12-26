@@ -97,6 +97,7 @@ import { MateQuestion } from "../chat/DraftHeroHeadline";
 import { ConversationFooterStandIn } from "./ConversationFooterStandIn";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import {
+  useCallback,
   useEffect,
   useEffectEvent,
   useMemo,
@@ -171,6 +172,13 @@ import { readyConversationPlace } from "~/zerops/mateAddress";
 import type { DraftId } from "~/composerDraftId";
 import { DraftConversation } from "~/routes/-draftConversation";
 import { useAwaitsFirstWords } from "~/zerops/aheadConversation";
+import {
+  FirstWordsWait,
+  firstWordsProject,
+  useFirstWords,
+  useFirstWordsVoice,
+} from "~/zerops/firstWords";
+import { MateVoiceContext } from "~/zerops/mateVoiceContext";
 import { useMateSignIn } from "~/zerops/useMateSignIn";
 import { MatePageConversationStage } from "./MatePageConversationStage";
 import { useUsualAgent } from "~/zerops/useUsualAgent";
@@ -935,6 +943,15 @@ function ExistingMateComingPage({
     lastKnown,
     operates: projectCapabilities.projectAccessKnown ? projectCapabilities.operate : undefined,
   });
+  // The same words over the composer of a first conversation written ahead of its Mate (`opensAhead`).
+  const composerVoice = useFirstWordsVoice({
+    reachability: linkReachability,
+    recovery,
+    nowMs,
+    mateName: named.name,
+    lastKnown,
+    operates: projectCapabilities.projectAccessKnown ? projectCapabilities.operate : undefined,
+  });
   const arrivalWords = mateArrivalNotice({
     coming: shown,
     progress: lineProgress,
@@ -1224,24 +1241,34 @@ function ExistingMateComingPage({
           : "link";
   // A return to a conversation the page holds: it opens at once, its stage never waits.
   const conversationHeld = !fromBirth && detail !== null && detail.messages.length > 0;
-  // An existing Mate whose conversation HQ names, nothing standing in its way: its route opens it
-  // while its link is made.
+  // An existing Mate with nothing standing in its way: the conversation HQ names, or the first one
+  // where HQ says there is none, opens while its link is made.
+  const opensAhead =
+    birth.kind === "none" &&
+    !fromBirth &&
+    !listedOnly &&
+    shown === undefined &&
+    page?.kind !== "coming" &&
+    page?.kind !== "no-container" &&
+    page?.kind !== "unreachable";
+  const firstWords =
+    opensAhead &&
+    awaitsFirstWords &&
+    threadRef === null &&
+    barEnvironment !== null &&
+    !isChief &&
+    offer.write === true
+      ? firstWordsProject(barEnvironment, conversationProject?.id)
+      : null;
   const ahead = useMemo(
     () =>
-      hqMain === undefined ||
-      birth.kind !== "none" ||
-      fromBirth ||
-      listedOnly ||
-      shown !== undefined ||
-      page?.kind === "coming" ||
-      page?.kind === "no-container" ||
-      page?.kind === "unreachable"
+      hqMain === undefined || !opensAhead
         ? null
         : (threadRef ??
           (environmentId === null || environmentId === hqMain.environmentId
             ? { environmentId: hqMain.environmentId, threadId: hqMain.threadId }
             : null)),
-    [birth.kind, environmentId, fromBirth, hqMain, listedOnly, page?.kind, shown, threadRef],
+    [environmentId, hqMain, opensAhead, threadRef],
   );
   const observed = {
     kind: "read",
@@ -1256,6 +1283,7 @@ function ExistingMateComingPage({
       detailReady: status === "live" || (!fromBirth && detail !== null),
       held: conversationHeld,
       ahead,
+      firstWords,
       emptyConversation: detail !== null && detail.messages.length === 0,
       named: namedThere,
       authSettled: empty.signInKnown,
@@ -1264,6 +1292,22 @@ function ExistingMateComingPage({
     },
   } as const;
   if (advanceMatePageOpening(opening, observed) !== opening) changeOpening(observed);
+
+  const { goes: firstWordsGo } = useFirstWords({
+    draftId: draftShown,
+    fromBirth,
+    listed,
+    main: threadRef,
+    opens: useCallback(
+      ({ environmentId, threadId }: { environmentId: string; threadId: string }) =>
+        void navigate({
+          to: "/$environmentId/$threadId",
+          params: { environmentId, threadId },
+          replace: true,
+        }),
+      [navigate],
+    ),
+  });
 
   const runOpening = useEffectEvent(async (stage: MatePageOpening, current: () => boolean) => {
     if (draftShown !== null) return;
@@ -1357,7 +1401,14 @@ function ExistingMateComingPage({
   if (showsDetailFailure) {
     return <MateDetailFailure mate={mate} message={detailFailure.message} again={readAgain} />;
   }
-  if (draftShown !== null) return <DraftConversation draftId={draftShown} />;
+  if (draftShown !== null)
+    return (
+      <FirstWordsWait.Provider value={!firstWordsGo}>
+        <MateVoiceContext.Provider value={composerVoice}>
+          <DraftConversation draftId={draftShown} />
+        </MateVoiceContext.Provider>
+      </FirstWordsWait.Provider>
+    );
   return (
     // The person's Chief wears the product's mark here as in its conversation (`chief.ts`).
     <MateFaceAsMark.Provider value={isChief}>

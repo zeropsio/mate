@@ -1,6 +1,7 @@
 import { RecoveryOutcomeStatus } from "../components/zerops/RecoveryOutcomes";
 import { BirthDeletionOutcomes } from "../components/zerops/BirthDeletionOutcomes";
 import { AgentAdmissionComposition } from "../zerops/AgentAdmissionComposition";
+import { MateLastKnownContext } from "../zerops/mateVoiceContext";
 import { ConversationOpeningProvider } from "~/components/chat/ConversationOpeningStage";
 import { useMateHandOverDestination } from "~/zerops/useMateHandOverDestination";
 import { useMateOfflineSince, useLastKnownMateWords } from "../zerops/useMenuMateReadings";
@@ -284,7 +285,10 @@ function SignedInRootRouteView() {
   const linkSettling = linkLost || ((conversationShown || knownAhead) && tabShown && settling);
   const linkHeld = useHeldFor(linkSettling, MATE_VOICE_QUIET_MS);
   const linkSlow = useHeldFor(linkLost, MATE_VOICE_SLOW_MS);
-  const voice =
+  const operates = speakingCapabilities.projectAccessKnown
+    ? speakingCapabilities.operate
+    : undefined;
+  const say = (shown: boolean) =>
     speaksFor !== null &&
     (waited.kind === "outlet" ||
       waited.kind === "wait" ||
@@ -295,30 +299,32 @@ function SignedInRootRouteView() {
           lastKnown,
           offlineSince,
           timestampFormat,
-          conversationShown,
+          conversationShown: shown,
           linkHeld,
           linkSlow,
           hqKey,
           deletion: seenGoing?.state,
           nowMs,
           mateName: speakingName,
-          operates: speakingCapabilities.projectAccessKnown
-            ? speakingCapabilities.operate
-            : undefined,
+          operates,
         })
       : SILENT_VOICE;
-  // A known conversation is drawn while its Mate is only on its way, its composer sending nothing
-  // until the Mate is ready; a Mate with words of its own (stopped, restarting, not answering)
-  // keeps its stage.
+  const stageVoice = say(conversationShown);
+  // A known conversation is drawn while its Mate is not up, asleep or on its way: what is written
+  // there waits in its composer, and the Mate's words (stopped, starting, updating) and verbs stand
+  // over it. Who may not operate the Mate has nothing to start or to send: his words keep the stage.
   const gate: typeof waited =
     knownAhead &&
     waited.kind === "wait" &&
     waited.reachability !== null &&
-    (voice.surface === "none" ||
-      (voice.surface === "stage" && stageOpens(voice)) ||
+    !projectUnavailable &&
+    (operates !== false ||
+      stageVoice.surface === "none" ||
+      (stageVoice.surface === "stage" && stageOpens(stageVoice)) ||
       (waited.reachability.kind !== "container" && settling && !linkHeld))
       ? { kind: "outlet", banner: waited.reachability, composer: "disabled" }
       : waited;
+  const voice = gate === waited ? stageVoice : say(true);
   const gatePhrase =
     recoveryPhrase ?? routeGatePhrase(gate, { nowMs, mateName: gateInputs.mateName });
   // The conversation the route names, for the stand-in its stage draws.
@@ -372,39 +378,43 @@ function SignedInRootRouteView() {
               </>
             }
           >
-            <ConversationOpeningProvider>
-              <RouteGateView
-                gate={gate}
-                phrase={gatePhrase}
-                environmentId={routeEnvironmentId}
-                projectId={projectUnavailable ? null : gateInputs.projectId}
-                recoveryPhrase={recoveryPhrase}
-                projectUnavailable={projectUnavailable}
-                conversation={
-                  projectUnavailable
-                    ? { kind: "suppressed", reason: "access-denied" }
-                    : conversation
-                }
-                voice={voice}
-                stage={
-                  gate.kind === "wait" ||
-                  (gate.kind === "unavailable" && gate.reachability !== null) ? (
-                    <LazyLinkStage
-                      readPending={!gateInputs.conversationHeld}
-                      threadRef={routeThreadRef ?? undefined}
-                      composer={
-                        routeThreadRef === null ? null : <RouteStandIn threadRef={routeThreadRef} />
-                      }
-                      environmentId={routeEnvironmentId}
-                      projectId={gateInputs.projectId}
-                      voice={voice.surface === "none" ? SILENT_STAGE : voice}
-                    />
-                  ) : null
-                }
-              >
-                <Outlet />
-              </RouteGateView>
-            </ConversationOpeningProvider>
+            <MateLastKnownContext value={lastKnown}>
+              <ConversationOpeningProvider>
+                <RouteGateView
+                  gate={gate}
+                  phrase={gatePhrase}
+                  environmentId={routeEnvironmentId}
+                  projectId={projectUnavailable ? null : gateInputs.projectId}
+                  recoveryPhrase={recoveryPhrase}
+                  projectUnavailable={projectUnavailable}
+                  conversation={
+                    projectUnavailable
+                      ? { kind: "suppressed", reason: "access-denied" }
+                      : conversation
+                  }
+                  voice={voice}
+                  stage={
+                    gate.kind === "wait" ||
+                    (gate.kind === "unavailable" && gate.reachability !== null) ? (
+                      <LazyLinkStage
+                        readPending={!gateInputs.conversationHeld}
+                        threadRef={routeThreadRef ?? undefined}
+                        composer={
+                          routeThreadRef === null ? null : (
+                            <RouteStandIn threadRef={routeThreadRef} />
+                          )
+                        }
+                        environmentId={routeEnvironmentId}
+                        projectId={gateInputs.projectId}
+                        voice={voice.surface === "none" ? SILENT_STAGE : voice}
+                      />
+                    ) : null
+                  }
+                >
+                  <Outlet />
+                </RouteGateView>
+              </ConversationOpeningProvider>
+            </MateLastKnownContext>
           </AppSidebarLayout>
           {/* The New Mate dialog over whatever is on screen — every "Add a Mate" asks here — and a
             new Mate's hand-over to its conversation; every "New project", taken to its page; a place's addresses, wherever a door opens them; a

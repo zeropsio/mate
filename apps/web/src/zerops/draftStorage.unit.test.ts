@@ -1,7 +1,16 @@
-import { EnvironmentId, ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
+import {
+  CommandId,
+  EnvironmentId,
+  MessageId,
+  ThreadId,
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { expect, it } from "vite-plus/test";
 import { COMPOSER_DRAFT_STORAGE_KEY, useComposerDraftStore } from "../composerDraftStore";
+import { DraftId } from "../composerDraftId";
+import { moveFirstWords } from "./firstWords";
+import { heldPressKept } from "./heldPressRecord";
 import { accountStorageKeyOf, closeAccountLifetime, openAccountLifetime } from "./accountLifetime";
 
 const owner = "composer-draft-storage";
@@ -204,4 +213,70 @@ it("CDS-SENDINGTAB: A message another tab is sending stays stored while this tab
       expect(stored(sent)).toBe(onItsWay);
     },
   );
+});
+
+// witness: apps/web/src/zerops/heldPressRecord.ts | nowMs - stored.at <= HELD_PRESS_KEPT_MS → nowMs - stored.at >= 0
+it("CDS-PRESS-KEPT: A Send pressed on a sleeping Mate outlives a reload with its own ids for ten minutes and with everything it was pressed with; breaks: it is forgotten with the closed page, goes hours later by surprise, or goes without its picture", async () => {
+  const press = (at: number) => ({
+    intent: "foreground",
+    settingsKey: null,
+    at,
+    commandId: "command-1",
+    messageId: "message-1",
+    model: null,
+  });
+  const draft = (at: number, more = {}) =>
+    JSON.stringify({ prompt: "Good morning", attachments: [], heldPress: press(at), ...more });
+  // Later than any clock reads, so its ten minutes never pass; 0 is long ago.
+  const lately = Number.MAX_SAFE_INTEGER;
+  expect(heldPressKept(press(0), true, 9 * 60_000)).toBeDefined();
+  expect(heldPressKept(press(0), true, 11 * 60_000)).toBeUndefined();
+  const fresh = thread("fresh");
+  const late = thread("late");
+  const bare = thread("bare");
+  await withStoredDrafts(
+    version,
+    [
+      [fresh, draft(lately)],
+      [late, draft(0)],
+      [bare, draft(lately, { pictureIds: ["lost"] })],
+    ],
+    async () => {
+      const state = useComposerDraftStore.getState();
+      expect(state.getComposerDraft(fresh)?.heldPress).toMatchObject({
+        commandId: "command-1",
+        messageId: "message-1",
+      });
+      for (const ref of [late, bare]) {
+        expect(state.getComposerDraft(ref)?.prompt).toContain("Good morning");
+        expect(state.getComposerDraft(ref)?.heldPress).toBeUndefined();
+      }
+      state.clearComposerContent(fresh);
+      expect(state.getComposerDraft(fresh)?.heldPress).toBeUndefined();
+    },
+  );
+});
+
+// witness: apps/web/src/zerops/firstWords.ts | drafts.setHeldPress(draftId, null); → void draftId;
+it("CDS-FIRST-ELSEWHERE: First words written while the Mate slept join the conversation begun elsewhere meanwhile, after what is typed there, and are not sent; breaks: they vanish with their draft, or land in a conversation the person has not seen", async () => {
+  await withStoredDrafts(version, [], async () => {
+    const drafts = useComposerDraftStore.getState();
+    const begun = thread("begun");
+    const first = DraftId.make("first-words");
+    drafts.setPrompt(begun, "Typed there");
+    drafts.setPrompt(first, "Good morning");
+    drafts.setHeldPress(first, {
+      intent: "foreground",
+      settingsKey: null,
+      at: 0,
+      commandId: CommandId.make("command-1"),
+      messageId: MessageId.make("message-1"),
+      model: null,
+    });
+    moveFirstWords(first, begun);
+    const after = useComposerDraftStore.getState();
+    expect(after.getComposerDraft(begun)?.prompt).toBe("Typed there\n\nGood morning");
+    expect(after.getComposerDraft(begun)?.heldPress).toBeUndefined();
+    expect(after.getComposerDraft(first)?.heldPress).toBeUndefined();
+  });
 });

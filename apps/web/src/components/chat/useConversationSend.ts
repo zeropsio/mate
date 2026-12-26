@@ -56,6 +56,7 @@ import {
   type ComposerThreadTarget,
 } from "../../composerDraftStore";
 import type { DraftId } from "../../composerDraftId";
+import type { PressedAhead } from "../../zerops/heldPressRecord";
 import {
   composerAdmits,
   tellSendOutcome,
@@ -554,6 +555,8 @@ export function useConversationSend(input: ConversationSendInput) {
     sendIds?: ComposerSendIds,
     /** The person's own send, or a queued message leaving by itself at a boundary. */
     sentBy: "person" | "queue" = "person",
+    /** The press this send waited since (`PressedAhead`): it goes with the ids made then. */
+    pressed?: Pick<PressedAhead, "commandId" | "messageId">,
   ): Promise<ComposerSendEnd> => {
     e?.preventDefault();
     const composer = composerRef.current;
@@ -604,7 +607,7 @@ export function useConversationSend(input: ConversationSendInput) {
       case "queue":
       case "turn":
         composer?.reportProviderInputValidation(null);
-        return performSend(route, submissionIntent, queuedMessage, sendIds, sentBy);
+        return performSend(route, submissionIntent, queuedMessage, sendIds, sentBy, pressed);
     }
   };
 
@@ -614,6 +617,7 @@ export function useConversationSend(input: ConversationSendInput) {
     queuedMessage: QueuedComposerMessage | undefined,
     sendIds: ComposerSendIds | undefined,
     sentBy: "person" | "queue",
+    pressed: Pick<PressedAhead, "commandId" | "messageId"> | undefined,
   ): Promise<ComposerSendEnd> => {
     const {
       thread: activeThread,
@@ -638,7 +642,10 @@ export function useConversationSend(input: ConversationSendInput) {
         ? composerSendIds({
             given: sendIds,
             aim: getComposerAim(routeThreadRef),
-            mint: () => ({ commandId: newCommandId(), messageId: newMessageId() }),
+            mint: () =>
+              pressed === undefined
+                ? { commandId: newCommandId(), messageId: newMessageId() }
+                : { commandId: pressed.commandId, messageId: pressed.messageId },
           })
         : { ids: sendIds, aimed: undefined };
     const aimSent = aimed === undefined ? undefined : getComposerAimSent(routeThreadRef);
