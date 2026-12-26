@@ -707,7 +707,7 @@ function wrenAsks({ detail = true } = {}) {
   };
 }
 
-// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | const rows = waits.kind === "known" ? (waits.value.rows ?? []) : []; → const rows = waits.kind === "known" && read.fact("mateEngineRow", encodeURIComponent('["wren-environment","main"]')).kind !== "known" ? (waits.value.rows ?? []) : [];
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | const rows = waits.value.rows ?? []; → const rows = read.fact("mateEngineRow", encodeURIComponent('["wren-environment","main"]')).kind !== "known" ? (waits.value.rows ?? []) : [];
 it("PJ307: Needs you counts what HQ's rows name whatever this tab hears of the Mate: a Draft whose copy a running conversation holds, one a running turn or a paused one is about, and one whose turn finished all stay until HQ moves its row, with the application's detail read and without it; breaks: the tab beside a Mate at work counts another number than the tab next to it", () => {
   for (const detail of [true, false]) {
     const { turn, copies, waiting, waits } = wrenAsks({ detail });

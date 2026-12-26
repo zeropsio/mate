@@ -321,7 +321,8 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
 
     for (const projectId of read.members(matePartsScope(orgId)).ids) {
       const parts = read.fact("mateParts", projectId);
-      const rows = parts.kind === "known" ? (parts.value.waits ?? []) : [];
+      if (parts.kind !== "known") continue;
+      const rows = parts.value.waits ?? [];
       if (rows.length === 0) continue;
       const overview = read.derived(hqMateOverview, { orgId, projectId });
       const asks = overview?.asks ?? {};
@@ -391,7 +392,8 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
     const people = zeropsPeople(read, orgId);
     for (const appId of appIds) {
       const waits = read.fact("hqAppWaits", appId);
-      const rows = waits.kind === "known" ? (waits.value.rows ?? []) : [];
+      if (waits.kind !== "known") continue;
+      const rows = waits.value.rows ?? [];
       if (rows.length === 0) continue;
       const listed = knownAppChanges(read, appId);
       const releases = knownAppReleases(read, appId);
