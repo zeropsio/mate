@@ -371,7 +371,7 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(marks(blind.file?.text).toSorted()).toEqual(["Back again", "Later", "New"]);
   });
 
-  // witness: packages/shared/src/design/ops.ts |       if (op.op === "drop" || (op.op === "make" && made.has(step.file))) elsewhere.add(step.file); →       if (op.op === "make" && made.has(step.file)) elsewhere.add(step.file);
+  // witness: packages/shared/src/design/ops.ts |         else if (op.op === "drop" || (op.op === "make" && made.has(step.file))) →         else if (op.op === "make" && made.has(step.file))
   it("DSG-OPS-ANEWSAVED: A page made again folds to the page the plain fold of all its steps gives, whatever its saves hold: from the project only where they hold that make and it stood in them, else from the make with every saved step; in every order and every cut of the saves; breaks: after a page went and an agent wrote it anew, a later save takes away its things or the looks set on them", () => {
     const P = "plans.html";
     const two = page("<p>p1</p>", "<p>p2</p>");
@@ -744,7 +744,7 @@ describe("a page put together of ops on its elements' ids", () => {
     ]);
   });
 
-  // witness: packages/shared/src/design/ops.ts |         if (byKey.has(stepKey(op.of))) whole.add(stepKey(op.of)); →         if (false) whole.add(stepKey(op.of));
+  // witness: packages/shared/src/design/ops.ts |       if (op.op === "undo") takenBack.add(stepKey(op.of)); →       if (op.op === "undo" && fresh.includes(step)) takenBack.add(stepKey(op.of));
   it("DSG-OPS-KNOWNWORK: A thing its maker took back, kept by another's later look on what it made, stays in every later save, also one whose own steps name nothing of it; breaks: Ana takes back her copy of a box after Ben nudged the copy's heading, and Juno's next save of something else takes the copy and all in it away for everybody", () => {
     const start = project(page("<h1>One</h1>"));
     const copy = step("ana", 1, {
@@ -768,9 +768,14 @@ describe("a page put together of ops on its elements' ids", () => {
     let known: ReadonlyArray<OpStep> = [];
     for (const fresh of [[copy, back], [nudge], [later]]) {
       const held = new Set(known);
-      saved = fileNow(FILE, saved, [...knownFor(known, fresh), ...fresh], {
-        holds: (one) => held.has(one),
-      }).file!;
+      saved = fileNow(
+        FILE,
+        saved,
+        [...knownFor(known, fresh, new Map([[FILE, saved]])), ...fresh],
+        {
+          holds: (one) => held.has(one),
+        },
+      ).file!;
       known = [...known, ...fresh];
     }
     expect(saved.text).toContain('<p class="in" data-x="1">In</p>');
@@ -848,6 +853,63 @@ describe("a page put together of ops on its elements' ids", () => {
     });
     expect(put.waiting).toEqual([on]);
     expect([...put.save.get(FILE)!.ids.values()]).toContain("s:mira.t1:1:0");
+  });
+
+  // witness: packages/shared/src/design/ops.ts |       if (!is && parent !== undefined) is = worked(parent); →       if (!is && parent !== undefined) is = false;
+  it("DSG-OPS-WORKINSIDE: A look on a thing inside a box its maker took back is work in the box, which keeps the box standing, so every later save reads it: Ana draws a box and a card into it and takes the box back, Ben nudges the card, before or after her undo in the order, and every cut of the saves, with and without their holds, gives the page the fold of all steps gives; breaks: Juno's next save of a title leaves the nudge out, Ana's undo stands again and the box is gone for everybody", () => {
+    const start = project(page("<h1>One</h1>"));
+    const box = step("ana", 1, {
+      op: "insert",
+      id: "s:ana:1:0",
+      parent: "body",
+      after: "c:p0:0",
+      html: '<div class="g"></div>',
+    });
+    const card = step("ana", 2, {
+      op: "insert",
+      id: "s:ana:2:0",
+      parent: "s:ana:1:0",
+      after: null,
+      html: '<div class="k left-[10px]">k</div>',
+    });
+    const title = step("juno", 6, {
+      op: "head",
+      to: { title: "Six" },
+      from: { title: "Guestbook" },
+    });
+    for (const [back, nudged] of [
+      [3, 4],
+      [4, 3],
+    ] as const) {
+      const all = [
+        box,
+        card,
+        step("ana", back, { op: "undo", of: { seat: "ana", clock: 1 } }),
+        step("ben", nudged, {
+          op: "style",
+          id: "s:ana:2:0",
+          prop: "left",
+          to: "30px",
+          from: "10px",
+          add: ["left-[30px]"],
+          drop: ["left-[10px]"],
+        }),
+        title,
+      ];
+      const want = fileNow(FILE, start, all).file?.text;
+      expect(want).toContain('<div class="g"><div class="k left-[30px]">k</div></div>');
+      for (const ana of [0, 1, 2, back])
+        for (const ben of [0, nudged]) {
+          const holds = (one: OpStep) =>
+            one.seat === "juno" ? false : one.clock <= (one.seat === "ana" ? ana : ben);
+          const held = all.filter(holds);
+          const fresh = all.filter((one) => !holds(one));
+          const saved = fileNow(FILE, start, held).file!;
+          const read = [...knownFor(held, fresh, new Map([[FILE, saved]])), ...fresh];
+          expect(fileNow(FILE, saved, read, { holds }).file?.text).toBe(want);
+          expect(fileNow(FILE, saved, read).file?.text).toBe(want);
+        }
+    }
   });
 
   // witness: packages/shared/src/design/ops.ts |         keep.has(at) ? [] : takingsOf(one, new Set([...seen, key]), !back), →         [],
@@ -1662,7 +1724,7 @@ describe("structure decided by the order", () => {
     expect(now.save.get(FILE)!.text).toBe(all);
   });
 
-  // witness: packages/shared/src/design/ops.ts |             whole.has(stepKey(stampOf(op.id))))), →             false)),
+  // witness: packages/shared/src/design/ops.ts |         ("id" in op && (!fromProject(step.file, op.id) || named.has(op.id) || worked(op.id))), →         ("id" in op && (!fromProject(step.file, op.id) || named.has(op.id))),
   it("DSG-OPS-MADEBACKSAVED: A page whose maker takes its making back after another seat's later change on it was saved stays, in what is shown and in the save, with that change; breaks: Ben takes back his new page after Ana's change of it was saved, his Mate saves the page away though he is told it stays", () => {
     const file = "s9.html";
     const made: OpStep = {
@@ -3957,7 +4019,7 @@ const foldedInEveryCut = (
 const bodyOf = (text: string | undefined) =>
   /<body>(.*)<\/body>/u.exec(meaningOf(text ?? ""))?.[1] ?? null;
 
-// witness: packages/shared/src/design/ops.ts |           (!fromProject(step.file, op.id) || →           (false ||
+// witness: packages/shared/src/design/ops.ts |         ("id" in op && (!fromProject(step.file, op.id) || named.has(op.id) || worked(op.id))), →         ("id" in op && (named.has(op.id) || worked(op.id))),
 it("DSG-OPS-WHOLEBYTES: A save reads every saved look of a thing the project's page does not hold, since its bytes then come from the op that made it: Ben copies a card into a box and nudges the copy, Ana drags the box into another copy of Ben's, Ben drags it on into a third, and every save in every order and every cut gives the page the fold of all steps gives, byte for byte; breaks: Ben's save, without Ana's move, loses the copy, Juno's save puts it back from the copy's html, the nudge left out: back at left 10px at HQ and at every Mate (vanish 40152398)", () => {
   const start = project(
     page(

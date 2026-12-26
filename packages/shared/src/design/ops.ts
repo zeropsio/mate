@@ -2976,8 +2976,9 @@ const VALUES = new Set(["style", "class", "attr"]);
  * no byte. It takes an element's bytes from the page only where the page holds it and the file's
  * fold starts from it; any other element's bytes come from an op (a draw's or a copy's html, what a
  * deletion kept, an earlier fold's piece, a make's text) as they were when it was made, so every
- * saved look on it is read. A saved step a fresh undo names, and what it names in turn, stays
- * whole, with every look on what it names.
+ * saved look on it is read. A look is also work: where an undo names the step that made a thing or
+ * one it stands in, whether that step stands asks for it (`heldOf`), so it is read. A saved step a
+ * fresh undo names, and what it names in turn, stays whole, with every look on what it names.
  */
 export function knownFor(
   known: ReadonlyArray<OpStep>,
@@ -2992,10 +2993,21 @@ export function knownFor(
   // hold that make.
   const elsewhere = new Set<string>();
   const made = new Set<string>();
-  for (const step of [...known, ...fresh])
-    for (const op of step.ops)
-      if (op.op === "drop" || (op.op === "make" && made.has(step.file))) elsewhere.add(step.file);
-      else if (op.op === "make") made.add(step.file);
+  // A look is also work on a thing: whether a step some undo, known or fresh, names stands for
+  // somebody's later work on what it made or in it (`heldOf`). Every look on such a thing, or on one
+  // standing inside it at any depth, is read. (A page whose make an undo names is kept by any later
+  // step on it, and the fold of a file always has a fresh one there.)
+  const takenBack = new Set<string>();
+  const parentOf = new Map<Id, Id>();
+  for (const steps of [known, fresh])
+    for (const step of steps)
+      for (const op of step.ops)
+        if (op.op === "undo") takenBack.add(stepKey(op.of));
+        else if (op.op === "insert" || op.op === "move" || op.op === "restore")
+          parentOf.set(op.id, op.parent);
+        else if (op.op === "drop" || (op.op === "make" && made.has(step.file)))
+          elsewhere.add(step.file);
+        else if (op.op === "make") made.add(step.file);
   const reach = (step: OpStep) => {
     for (const op of step.ops) {
       if (op.op !== "undo") {
@@ -3012,14 +3024,24 @@ export function knownFor(
   for (const step of fresh) reach(step);
   // A value taken back is written back from its first op's `from`, not left as it stands: every
   // look on what a taken-back step names is read too.
-  // And what it made: a change there is work that may keep it standing (D's rule, `heldOf`).
   for (const step of known)
     for (const op of step.ops)
-      if (op.op === "undo") {
-        if (byKey.has(stepKey(op.of))) whole.add(stepKey(op.of));
+      if (op.op === "undo")
         for (const one of byKey.get(stepKey(op.of))?.ops ?? [])
           for (const id of namedBy(one)) named.add(id);
-      }
+  const workedOn = new Map<Id, boolean>();
+  const worked = (id: Id): boolean => {
+    let is = workedOn.get(id);
+    if (is === undefined) {
+      is = takenBack.has(stepKey(stampOf(id)));
+      const parent = parentOf.get(id);
+      // Asked again inside a placing loop (a move into what it holds): not yet.
+      workedOn.set(id, is);
+      if (!is && parent !== undefined) is = worked(parent);
+      workedOn.set(id, is);
+    }
+    return is;
+  };
   // Per file, the ids of the project's page where the fold starts from it, else none.
   const pageIds = new Map<string, ReadonlySet<Id>>();
   const fromProject = (file: string, id: Id) => {
@@ -3032,14 +3054,10 @@ export function knownFor(
   };
   return known.flatMap((step) => {
     if (whole.has(stepKey(step))) return [step];
-    // A look on what a taken-back step made (inside a box, too) is read: a change there holds it.
     const ops = step.ops.filter(
       (op) =>
         !VALUES.has(op.op) ||
-        ("id" in op &&
-          (!fromProject(step.file, op.id) ||
-            named.has(op.id) ||
-            whole.has(stepKey(stampOf(op.id))))),
+        ("id" in op && (!fromProject(step.file, op.id) || named.has(op.id) || worked(op.id))),
     );
     return ops.length === step.ops.length ? [step] : ops.length === 0 ? [] : [{ ...step, ops }];
   });
