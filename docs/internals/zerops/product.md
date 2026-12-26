@@ -165,7 +165,9 @@ V: the work ladder table (**Backlog**, **Drafts**, **Pull requests**, **main**, 
     progress stands in the headline's place and the headline stays the page's (hidden) h1, where
     focus lands. Its agent's sign-in is the slot: each card's foot says whose account it runs on
     and offers _Show what's happening_; Claude's pasted code reads _Checking the code…_ until the
-    sign-in answers, and a refusal is said under the code.
+    sign-in answers, and a refusal is said under the code. A sign-in left at its provider's page
+    stands for an hour, for its person alone: they find its card open on any device. One that
+    failed, or that a restart of the Mate cut, opens saying so until they try again or go back.
   - Owners: `ZeropsNewProjectForm.tsx`, `NewProjectStage.tsx`, `projects/FirstRun.tsx`,
     `ZeropsMateEmptyState.tsx`, `ZeropsAgentSignIn.tsx`; states to look at in
     `/design-firstrun.html`, `/design-newproject.html`, `/design-arrival.html`.

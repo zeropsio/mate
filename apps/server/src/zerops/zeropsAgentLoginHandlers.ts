@@ -56,6 +56,8 @@ export interface ZeropsAgentLoginHandler {
   readonly deviceCodePattern?: RegExp;
   readonly authSuccessPattern: RegExp;
   readonly authErrorPattern: RegExp;
+  /** The CLI took a pasted code for a part of one and asks for it again. */
+  readonly partialCodePattern?: RegExp;
   /** "paste code here" prompt — stops the stall timer, moves the phase to `awaiting-code`. */
   readonly pasteCodePattern: RegExp;
 }
@@ -71,6 +73,7 @@ export const ZEROPS_AGENT_LOGIN_HANDLERS: Readonly<Record<ZeropsAgentId, ZeropsA
         /login\s*successful|successfully\s+(authenticated|logged\s*in|authorized)/i,
       authErrorPattern:
         /(?:authentication|oauth)\s*error|invalid.*(?:authorization\s*)?code|login\s*failed|auth(?:entication|orization)?\s*failed/i,
+      partialCodePattern: /doesn.t\s*look\s*like\s*the\s*full\s*code/i,
       pasteCodePattern: /paste\s*code\s*here/i,
     },
 

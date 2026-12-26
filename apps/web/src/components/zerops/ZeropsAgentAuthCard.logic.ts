@@ -1,4 +1,4 @@
-import { agentSignInStanding } from "@t3tools/client-runtime/zerops/agentLogin";
+import { agentSignInStanding, loginFor } from "@t3tools/client-runtime/zerops/agentLogin";
 import { crewRunsLine, type CrewRunsOn } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import type { AgentModels } from "~/components/chat/modelListState";
@@ -71,7 +71,7 @@ export function recordedAgentRows(
 /** Shape the feed's credential and attempt evidence into one line and one control. */
 export function agentRowView(agent: ZeropsAgentAuth, options: AgentRowOptions): AgentRowView {
   const { viewer, nameOf, writable, canSignOut, canAddLogin, loginCount } = options;
-  const standing = agentSignInStanding(agent, agent.login);
+  const standing = agentSignInStanding(agent, loginFor(agent.login, viewer));
   const signer = resolveAgentAuthorizer(agent, viewer);
   const ownership = resolveAgentOwnership({
     credPresent: agent.credPresent,

@@ -2,8 +2,9 @@
  * Who may act on a login (D6, `ZeropsProjectSigners`): a personal login acts for its person
  * alone. The member this server saw sign a login in alone checks it, registers it again, signs it
  * out or removes it; the member who started a sign-in still running on it alone cancels it or
- * enters its code. A login nobody signed in through Mate (a project token, no record) names
- * nobody, and stays every member's.
+ * enters its code. Another member's own sign-in there ends the one its starter left running. A
+ * login nobody signed in through Mate (a project token, no record) names nobody, and stays every
+ * member's.
  *
  * One table, read by the services that own each act (`ZeropsAgentAuth` and `ZeropsLogins`
  * check, `ZeropsSignOut` signs out and removes, `ZeropsAgentLogin` cancels and takes a code),

@@ -17,7 +17,7 @@
  *   the update line, zcp's stand-up state and failed services, and open connections by role with
  *   the Mate's refusals by code; one value, whole at each version.
  * - **Up deliveries**, each told again on each link until HQ's `delivery-ack` names its
- *   `delivery`: a sign-in (`signed-in`).
+ *   `delivery`: a sign-in (`signed-in`), and an attempt at one that ended (`sign-in-ended`).
  * - **Up**, beside the overview, the Mate's attention (`attention`, `MateAttention` in
  *   `@t3tools/contracts`): one value with its own revision, whole again at each new revision.
  * - **Up values** (`summary` the overview, `operator`, `health`, `attention`, `inventory`, `runs`
@@ -77,6 +77,7 @@ import {
   ThreadId,
   ThreadMessagePreviewRole,
   TrimmedNonEmptyString,
+  ZeropsAgentId,
   ZeropsLoginState,
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
@@ -643,6 +644,20 @@ export const ValuesUp = Schema.Struct({
 });
 export type ValuesUp = typeof ValuesUp.Type;
 
+/** How far an attempt to sign an agent in got: its page could be opened, its code was entered. */
+export const SignInReach = Schema.Literals(["started", "page", "code"]);
+export type SignInReach = typeof SignInReach.Type;
+
+/** How it ended: `expired` ran out of its time, `restarted` lost its server. */
+export const SignInEnd = Schema.Literals([
+  "signed-in",
+  "failed",
+  "cancelled",
+  "expired",
+  "restarted",
+]);
+export type SignInEnd = typeof SignInEnd.Type;
+
 export const MateLinkUp = Schema.Union([
   Schema.Struct({ type: Schema.Literal("auto-update-policy"), requestId: Schema.String }),
   UsageLinkUp,
@@ -657,6 +672,15 @@ export const MateLinkUp = Schema.Union([
     login: Schema.String,
     userId: ZeropsUserId,
     at: Schema.String,
+  }),
+  /** One attempt to sign an agent in ended, for HQ's log: a delivery that names no person. */
+  Schema.Struct({
+    type: Schema.Literal("sign-in-ended"),
+    delivery: DeliveryId,
+    login: ZeropsAgentId,
+    reached: SignInReach,
+    ended: SignInEnd,
+    ms: Schema.Int,
   }),
   /** How a task HQ handed it stands (`MateTaskReport`): once taken, then on each move. */
   Schema.Struct({ type: Schema.Literal("task-state"), report: MateTaskReport }),

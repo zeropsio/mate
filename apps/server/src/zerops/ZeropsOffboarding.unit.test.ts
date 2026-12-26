@@ -54,6 +54,7 @@ it.effect(
         owner: Ref.get(owner),
         signIns,
         logins: Effect.succeed(logins),
+        endSignInsOf: () => Effect.void,
         signOut: (target) => Ref.update(signedOut, (current) => [...current, target]),
       });
 
@@ -90,6 +91,7 @@ it.effect(
           owner: Ref.get(owner),
           signIns,
           logins: Effect.succeed([login("terminal", "authorized"), login("owned", "authorized")]),
+          endSignInsOf: () => Effect.void,
           signOut: (target) => Ref.update(signedOut, (current) => [...current, target]),
         });
         return { service, signIns };
@@ -134,6 +136,7 @@ it.effect(
             login("jans-key", "authorized", { kind: "apiKey" }),
             login("project-key", "authorized", { kind: "apiKey" }),
           ]),
+          endSignInsOf: () => Effect.void,
           signOut: (target) => Ref.update(signedOut, (current) => [...current, target]),
         });
         return { service, signIns };
@@ -170,6 +173,7 @@ it.effect(
         owner: Effect.succeed(JAN),
         signIns: yield* memorySignInStore(),
         logins: Effect.succeed([]),
+        endSignInsOf: () => Effect.void,
         signOut: (target) =>
           "loginId" in target && target.loginId === "evas-key"
             ? Effect.die(new Error("settings.json: no space left on device"))
@@ -195,6 +199,7 @@ it.effect(
         owner: Ref.get(owner),
         signIns: yield* memorySignInStore(),
         logins: Effect.succeed([]),
+        endSignInsOf: () => Effect.void,
         signOut: () => Effect.succeed(true),
         takeHeard: Ref.getAndSet(heard, {}),
         voiceKey: { holder: Ref.get(holder), remove: Ref.update(removed, (n) => n + 1) },
@@ -260,6 +265,7 @@ it.effect(
         owner: Effect.succeed(JAN),
         signIns: yield* memorySignInStore(),
         logins: Effect.succeed([]),
+        endSignInsOf: () => Effect.void,
         signOut: () =>
           Effect.as(
             Ref.update(signedOut, (n) => n + 1),

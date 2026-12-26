@@ -1,7 +1,7 @@
 import { expect, it } from "@effect/vitest";
 import {
-  AuthSessionId,
   SessionSubject,
+  type TerminalAttachStreamEvent,
   TerminalSessionLookupError,
   ZeropsAgentLoginStartInput,
   type TerminalSessionInput,
@@ -9,14 +9,19 @@ import {
   ZeropsUserId,
   zeropsSubjectOf,
 } from "@t3tools/contracts";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
 
 import { make, type ZeropsAgentLoginOptions } from "../ZeropsAgentLogin.ts";
 import { make as makeOffboarding } from "../ZeropsOffboarding.ts";
 import { make as makeSignOut } from "../ZeropsSignOut.ts";
+import { makeSignInAttempts, type SignInAttemptStore } from "../zeropsSignInAttempts.ts";
 import { memorySignInStore } from "../zeropsSignIns.ts";
 
 const addressOf = ({ threadId, terminalId }: TerminalSessionInput) =>
@@ -63,7 +68,6 @@ it.effect(
               : listener({ type: "snapshot", snapshot }).pipe(Effect.as(() => {}));
           }),
         close: () => Effect.void,
-        closeOpenedBy: () => Effect.succeed(0),
       };
       const login = yield* make({
         terminalManager,
@@ -87,15 +91,14 @@ it.effect(
         },
         isZeropsEnvironment: true,
       });
-      const connection = { id: AuthSessionId.make("browser"), scope: yield* Effect.scope };
       const subject = SessionSubject.make("test-person");
       const loginId = "codex-work";
       const request = yield* Schema.decodeEffect(ZeropsAgentLoginStartInput)({
         agentId: "codex",
         loginId,
       });
-      const defaultLogin = yield* login.start(request.agentId, subject, connection);
-      const result = yield* login.start(request.agentId, subject, connection, request.loginId);
+      const defaultLogin = yield* login.start(request.agentId, subject);
+      const result = yield* login.start(request.agentId, subject, request.loginId);
       expect(result.terminal).not.toEqual(defaultLogin.terminal);
       expect((yield* login.latest)[loginId]?.terminal).toEqual(result.terminal);
 
@@ -111,9 +114,10 @@ it.effect(
     }).pipe(Effect.scoped),
 );
 
-/** A Mate's login walker over a terminal whose CLI prints nothing, and the terminals it closed. */
-const silentLogin = Effect.gen(function* () {
+/** A Mate's login walker over a terminal whose CLI prints what `say` gives, and the terminals it closed. */
+const makeLogin = Effect.fn(function* (attempts?: SignInAttemptStore) {
   const closed: Array<string> = [];
+  let heard: ((event: TerminalAttachStreamEvent) => Effect.Effect<void>) | undefined;
   const login = yield* make({
     terminalManager: {
       open: ({ threadId, terminalId, cwd }) =>
@@ -131,12 +135,17 @@ const silentLogin = Effect.gen(function* () {
           updatedAt: "2026-12-22T08:45:05.000Z",
         }),
       write: () => Effect.void,
-      attachStream: () => Effect.succeed(() => {}),
+      attachStream: (_input, listener) =>
+        Effect.sync(() => {
+          heard = listener;
+          return () => {
+            heard = undefined;
+          };
+        }),
       close: ({ threadId, deleteHistory }) =>
         Effect.sync(() => {
           if (deleteHistory !== true) closed.push(threadId);
         }),
-      closeOpenedBy: () => Effect.succeed(0),
     },
     zeropsAgentAuth: { recheckNow: () => Effect.void },
     homes: {
@@ -145,24 +154,35 @@ const silentLogin = Effect.gen(function* () {
       discard: () => Effect.void,
     },
     isZeropsEnvironment: true,
+    ...(attempts === undefined ? {} : { attempts }),
   });
-  const connection = { id: AuthSessionId.make("browser"), scope: yield* Effect.scope };
-  const start = (person: ZeropsUserId) =>
-    login.start("claude-code", zeropsSubjectOf(person), connection);
+  /** The login's terminal says or does something, while anybody listens. */
+  const say = (event: { type: "output"; data: string } | { type: "closed" }) =>
+    Effect.suspend(
+      () =>
+        heard?.({ threadId: "agent-login:claude-code", terminalId: "sign-in", ...event }) ??
+        Effect.void,
+    );
+  const start = (person: ZeropsUserId) => login.start("claude-code", zeropsSubjectOf(person));
   const standing = Effect.map(login.latest, (logins) => logins["claude-code"]);
-  return { login, start, standing, closed };
+  return { login, start, say, standing, closed };
 });
+
+const silentLogin = makeLogin();
+const CLAUDE_PAGE =
+  "https://claude.example/oauth/authorize?state=1\r\nPaste code here if prompted > ";
 
 // witness: apps/server/src/zerops/ZeropsAgentLogin.ts | if (isOffboarder(asker) && starter !== undefined && !asker.ends(starter)) return; → if (false) return;
 it.effect(
-  "ZS-HANDOVER-SIGN-IN: A new owner's own sign-in, started while the hand-over reaches the Mate, runs on as the former owner's login is signed out, and one the former owner started ends; breaks: the new owner's first press on Sign in is cancelled under them",
+  "ZS-HANDOVER-SIGN-IN: A new owner's own sign-in, started while the hand-over reaches the Mate, runs on as the former owner's login is signed out, and one the former owner started ends, on a Mate nobody signed in too; breaks: the new owner's first press on Sign in is cancelled under them, or the former owner approves on the provider's page and the Mate is theirs again",
   () =>
     Effect.gen(function* () {
       const former = ZeropsUserId.make("u-former");
       const next = ZeropsUserId.make("u-next");
-      for (const [starter, phase] of [
-        [next, "menu"],
-        [former, "cancelled"],
+      for (const [starter, phase, signers] of [
+        [next, "menu", { "claude-code": former }],
+        [former, "cancelled", { "claude-code": former }],
+        [former, "cancelled", {}],
       ] as const) {
         const { login, start, standing } = yield* silentLogin;
         const owner = yield* Ref.make(former);
@@ -192,17 +212,18 @@ it.effect(
           removeCredential: () => Effect.void,
         });
         const offboarding = yield* makeOffboarding({
-          signers: Effect.succeed({ "claude-code": former }),
+          signers: Effect.succeed(signers),
           owner: Ref.get(owner),
           signIns: yield* memorySignInStore(),
           logins: Effect.succeed([]),
           signOut: signOut.signOut,
+          endSignInsOf: login.endSignInsOf,
         });
         yield* offboarding.checkNow;
         yield* start(starter);
         yield* Ref.set(owner, next);
-        expect(yield* offboarding.checkNow).toBe(1);
-        expect(stopped).toEqual(["claude-code"]);
+        yield* offboarding.checkNow;
+        expect(stopped).toEqual(Object.keys(signers));
         expect((yield* standing)?.phase).toBe(phase);
       }
     }).pipe(Effect.scoped),
@@ -223,5 +244,190 @@ it.effect(
         message: "The sign-in brought no page within a minute. Start it again.",
       });
       expect(closed).toEqual(["agent-login:claude-code"]);
+    }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/zerops/zeropsAgentLoginHandlers.ts | partialCodePattern: /doesn.t\s*look\s*like\s*the\s*full\s*code/i, → partialCodePattern: /(?!)/,
+it.effect(
+  "ZS-CODE-ANSWERED: A pasted code the CLI calls a part of one fails at once, saying to copy all of it, and one it leaves unanswered fails after a minute, its terminal closed either way; breaks: the card checks a wrong code without end, or its CLI, asking for another, keeps the Mate from updating",
+  () =>
+    Effect.gen(function* () {
+      const person = ZeropsUserId.make("u-next");
+      for (const { answer, after, message } of [
+        {
+          answer: "\u2718That doesn't look like the full code.\r\n  Copy\u001b[8Gall of it.",
+          after: "0 seconds",
+          message:
+            "That was only a part of the code. Start it again and copy all of it, including the # in the middle.",
+        },
+        {
+          answer: "",
+          after: "1 minute",
+          message: "The code brought no answer within a minute. Start it again.",
+        },
+      ] as const) {
+        const { login, start, say, standing, closed } = yield* makeLogin();
+        yield* start(person);
+        yield* say({ type: "output", data: CLAUDE_PAGE });
+        const entered = yield* login
+          .submitCode("claude-code", "a-part", zeropsSubjectOf(person))
+          .pipe(Effect.forkChild);
+        yield* TestClock.adjust("1 second");
+        yield* Fiber.join(entered);
+        expect((yield* standing)?.phase).toBe("verifying-code");
+        yield* say({ type: "output", data: answer });
+        yield* TestClock.adjust(after);
+        expect(yield* standing).toMatchObject({ phase: "failed", message });
+        expect(closed).toEqual(["agent-login:claude-code"]);
+      }
+    }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/zerops/ZeropsAgentLogin.ts | AWAITING_CODE_PHASES.has(before.phase) && → before.phase === "starting" &&
+it.effect(
+  "ZS-CODE-TYPED: A code entered in the sign-in's terminal counts as one entered on its card; breaks: HQ reads that the person never came back with a code",
+  () =>
+    Effect.gen(function* () {
+      const attempts = yield* makeSignInAttempts({
+        kept: [],
+        keep: () => Effect.void,
+        id: Effect.succeed("attempt-1"),
+      });
+      const { start, say } = yield* makeLogin(attempts);
+      yield* start(ZeropsUserId.make("u-next"));
+      yield* say({ type: "output", data: CLAUDE_PAGE });
+      yield* say({ type: "output", data: "That doesn't look like the full code." });
+      expect(yield* attempts.ended).toMatchObject([{ reached: "code", ended: { how: "failed" } }]);
+    }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/zerops/ZeropsAgentLogin.ts | }).pipe(Effect.uninterruptible); → });
+it.effect(
+  "ZS-CUT: A cancel or a code whose connection drops on its way goes through; breaks: the sign-in stands running or checking with nothing left to end it",
+  () =>
+    Effect.gen(function* () {
+      const person = ZeropsUserId.make("u-next");
+      for (const [act, ends, phase] of [
+        ["cancel", "0 seconds", "cancelled"],
+        ["code", "2 minutes", "failed"],
+      ] as const) {
+        const kept = yield* Deferred.make<void>();
+        const waits = yield* Ref.make(false);
+        const attempts = yield* makeSignInAttempts({
+          kept: [],
+          keep: () =>
+            Effect.andThen(Ref.get(waits), (wait) => (wait ? Deferred.await(kept) : Effect.void)),
+          id: Effect.succeed("attempt-1"),
+        });
+        const { login, start, say, standing, closed } = yield* makeLogin(attempts);
+        yield* start(person);
+        yield* say({ type: "output", data: CLAUDE_PAGE });
+        yield* Ref.set(waits, true);
+        const pressed = yield* (
+          act === "cancel"
+            ? login.cancel("claude-code", zeropsSubjectOf(person))
+            : login.submitCode("claude-code", "a-code", zeropsSubjectOf(person))
+        ).pipe(Effect.forkChild({ startImmediately: true }));
+        const dropped = yield* Fiber.interrupt(pressed).pipe(
+          Effect.forkChild({ startImmediately: true }),
+        );
+        yield* Deferred.succeed(kept, undefined);
+        yield* TestClock.adjust("1 second");
+        yield* Fiber.join(dropped);
+        yield* TestClock.adjust(ends);
+        expect((yield* standing)?.phase).toBe(phase);
+        expect(closed).toEqual(["agent-login:claude-code"]);
+      }
+    }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/zerops/ZeropsAgentLogin.ts | Effect.andThen(Effect.uninterruptible(endUnfinished(key, token))), → Effect.andThen(Effect.void),
+it.effect(
+  "ZS-LEFT: A sign-in its person left at the provider's page still stands when they start it again, and ends an hour later, saying so; breaks: coming back finds the first step again, or a sign-in nobody finishes keeps the Mate from updating",
+  () =>
+    Effect.gen(function* () {
+      const { start, say, standing, closed } = yield* makeLogin();
+      const person = ZeropsUserId.make("u-next");
+      yield* start(person);
+      yield* say({ type: "output", data: CLAUDE_PAGE });
+      const left = yield* standing;
+      yield* TestClock.adjust("59 minutes");
+      yield* start(person);
+      expect(yield* standing).toEqual(left);
+      yield* TestClock.adjust("2 minutes");
+      expect(yield* standing).toMatchObject({
+        phase: "failed",
+        message: "The sign-in wasn't finished within an hour. Start it again.",
+      });
+      expect(closed).toEqual(["agent-login:claude-code"]);
+    }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/zerops/ZeropsAgentLogin.ts | session.startedBy !== zeropsUserIdOf(subject), → session.startedBy === undefined,
+it.effect(
+  "ZS-THEIRS: A running sign-in's terminal is its starter's alone, until another person starts their own there, which ends it; breaks: a colleague answers a sign-in somebody left, or it keeps them from signing in",
+  () =>
+    Effect.gen(function* () {
+      const { login, start, standing, closed } = yield* makeLogin();
+      const [first, next] = [ZeropsUserId.make("u-first"), ZeropsUserId.make("u-next")];
+      const mayType = () =>
+        [first, next].map((person) =>
+          login.terminalIsFor("agent-login:claude-code", zeropsSubjectOf(person)),
+        );
+      yield* start(first);
+      expect(mayType()).toEqual([true, false]);
+      yield* start(next);
+      expect(mayType()).toEqual([false, true]);
+      expect((yield* standing)?.startedBy).toBe(next);
+      expect(closed).toEqual(["agent-login:claude-code"]);
+    }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/zerops/ZeropsAgentLogin.ts | for (const [key, { token }] of sessions) disposeSession(key, token); → for (const [key] of sessions) void key;
+it.effect(
+  "ZS-RESTART: A sign-in the server's stop cut stands failed after every restart, saying so, until its person puts it away, and is told to HQ once as restarted, with how far it got; breaks: a Mate's update ends a sign-in without a word to its person or to HQ",
+  () =>
+    Effect.gen(function* () {
+      const kept = yield* Ref.make<Parameters<typeof makeSignInAttempts>[0]["kept"]>([]);
+      const store = Effect.flatMap(Ref.get(kept), (before) =>
+        makeSignInAttempts({
+          kept: before,
+          keep: (all) => Ref.set(kept, all),
+          id: Effect.succeed("attempt-1"),
+        }),
+      );
+      const person = ZeropsUserId.make("u-next");
+      const server = yield* Scope.make();
+      const before = yield* makeLogin(yield* store).pipe(Scope.provide(server));
+      yield* before.start(person);
+      yield* before.say({ type: "output", data: CLAUDE_PAGE });
+      const entered = yield* before.login
+        .submitCode("claude-code", "a-code", zeropsSubjectOf(person))
+        .pipe(Effect.forkChild);
+      yield* TestClock.adjust("2 seconds");
+      yield* Fiber.join(entered);
+      yield* Scope.close(server, Exit.void);
+      yield* before.say({ type: "closed" });
+
+      const attempts = yield* store;
+      const after = yield* makeLogin(attempts);
+      expect(yield* after.standing).toMatchObject({
+        phase: "failed",
+        message:
+          "This Mate restarted before the sign-in finished. Your account is not connected yet. Start it again.",
+        startedBy: person,
+      });
+      expect(yield* attempts.ended).toMatchObject([
+        { id: "attempt-1", reached: "code", ended: { how: "restarted", ms: 2000 } },
+      ]);
+      yield* attempts.told("attempt-1");
+
+      const next = yield* store;
+      const again = yield* makeLogin(next);
+      expect(yield* again.standing).toEqual(yield* after.standing);
+      expect(yield* next.ended).toEqual([]);
+      yield* again.login.cancel("claude-code", zeropsSubjectOf(person));
+      expect((yield* again.standing)?.phase).toBe("cancelled");
+      expect(yield* Ref.get(kept)).toEqual([]);
     }).pipe(Effect.scoped),
 );

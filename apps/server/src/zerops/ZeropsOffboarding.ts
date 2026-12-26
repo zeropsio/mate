@@ -55,6 +55,7 @@ import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
 import { KNOWN_AGENT_IDS, ZeropsAgentAuth } from "./ZeropsAgentAuth.ts";
+import { ZeropsAgentLogin } from "./ZeropsAgentLogin.ts";
 import { withLogins, ZeropsLogins } from "./ZeropsLogins.ts";
 import type { Offboarder } from "./loginActs.ts";
 import { type MateOwner, ZeropsMateOwner } from "./ZeropsMateOwner.ts";
@@ -128,6 +129,8 @@ export const make = (options: {
   /** Every default and additional login as it stands now. */
   readonly logins: Effect.Effect<ReadonlyArray<ZeropsLogin>>;
   readonly signOut: ZeropsSignOut["Service"]["signOut"];
+  /** Ends the sign-ins still running that a departing person started. */
+  readonly endSignInsOf: ZeropsAgentLogin["Service"]["endSignInsOf"];
   /** Take the standings HQ answered since the last pass, the later heard winning per person. */
   readonly takeHeard?: Effect.Effect<SignerStandings>;
   /** Voice's key: the session subject of who added it, and its removal. */
@@ -155,6 +158,8 @@ export const make = (options: {
         const offboarder: Offboarder = {
           ends: (person) => gone(person) || ((handOver || lost !== undefined) && ends(person)),
         };
+        // First: one approved later would sign its person in on a Mate no longer theirs.
+        yield* options.endSignInsOf(offboarder.ends);
         if (handOver || lost !== undefined) {
           for (const target of personalSignOutTargets(ends, lost, signers, yield* options.logins))
             targets.set(targetKey(target), target);
@@ -251,6 +256,7 @@ export const layer = Layer.effect(
         return withLogins(snapshot, yield* loginStore.latest).logins ?? [];
       }),
       signOut: (yield* ZeropsSignOut).signOut,
+      endSignInsOf: (yield* ZeropsAgentLogin).endSignInsOf,
       takeHeard: Ref.getAndSet(pending, {}),
       voiceKey: {
         holder: voiceKeys.keptFor,

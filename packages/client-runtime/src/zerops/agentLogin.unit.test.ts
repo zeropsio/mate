@@ -1,7 +1,13 @@
-import type { ZeropsAgentAuth, ZeropsLoginState } from "@t3tools/contracts";
+import {
+  type ZeropsAgentAuth,
+  type ZeropsAgentLoginState,
+  type ZeropsLoginState,
+  ZeropsUserId,
+} from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import { expect, it } from "vite-plus/test";
 
-import { agentSignInStanding, type AgentSignInStanding } from "./agentLogin.ts";
+import { agentSignInStanding, returnsTo, type AgentSignInStanding } from "./agentLogin.ts";
 
 type Expected = Pick<AgentSignInStanding, "phase" | "action" | "tone">;
 
@@ -162,4 +168,26 @@ it("ZV555: An agent's own standing answers each sign-in state its card row shows
     const standing = agentSignInStanding({ agentId: "claude-code", ...row });
     expect(standing, state).toMatchObject(expected);
   }
+});
+
+// witness: packages/client-runtime/src/zerops/agentLogin.ts | agent.login.startedBy === viewer && → true &&
+it("ZV-RETURN: A person coming back finds their own sign-in open where they left it, running or failed, until they put it away, and never another member's; breaks: a reload in the middle of a sign-in shows the first choice again without a word", () => {
+  const [me, another] = [ZeropsUserId.make("u-me"), ZeropsUserId.make("u-another")];
+  const claude = (phase: ZeropsAgentLoginState["phase"], startedBy?: ZeropsUserId) => [
+    { agentId: "codex" as const, login: undefined },
+    {
+      agentId: "claude-code" as const,
+      login: {
+        phase,
+        startedAt: DateTime.makeUnsafe("2026-11-20T10:00:05Z"),
+        ...(startedBy === undefined ? {} : { startedBy }),
+      },
+    },
+  ];
+  expect(returnsTo(claude("awaiting-code", me), me)).toBe("claude-code");
+  expect(returnsTo(claude("awaiting-code"), me)).toBe("claude-code");
+  expect(returnsTo(claude("awaiting-code", another), me)).toBeNull();
+  expect(returnsTo(claude("failed", me), me)).toBe("claude-code");
+  expect(returnsTo(claude("failed", another), me)).toBeNull();
+  expect(returnsTo(claude("cancelled", me), me)).toBeNull();
 });

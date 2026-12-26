@@ -26,6 +26,7 @@ import {
   type TaskStopAckUp,
 } from "@t3tools/shared/mateLink";
 import type { HqRun } from "@t3tools/shared/hqChanges";
+import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -61,6 +62,7 @@ import {
 } from "../ZeropsMateAttention.ts";
 import { make, requestWithMateKey } from "../ZeropsMateKey.ts";
 import { makeMateStateFile, type MateWake } from "../ZeropsMateStateFile.ts";
+import { makeSignInAttempts } from "../zeropsSignInAttempts.ts";
 import { zcpChangesProtocol, zcpPreviewsProtocol } from "../zeropsMateUpdateParse.ts";
 
 const decodeJson = Schema.decodeSync(Schema.fromJsonString(Schema.Unknown));
@@ -283,6 +285,7 @@ const rig = (
     readonly values?: LinkValues;
     readonly run?: string;
     readonly signIns?: Parameters<typeof makeZeropsHqLink>[0]["signIns"];
+    readonly signInAttempts?: Parameters<typeof makeZeropsHqLink>[0]["signInAttempts"];
     readonly mateState?: Parameters<typeof makeZeropsHqLink>[0]["mateState"];
     /** Where the key came from; none: the container's own. */
     readonly keySource?: () => "handed" | "store";
@@ -371,6 +374,7 @@ const rig = (
       values,
       run: options.run ?? RUN,
       ...(options.signIns === undefined ? {} : { signIns: options.signIns }),
+      ...(options.signInAttempts === undefined ? {} : { signInAttempts: options.signInAttempts }),
       ...(options.mateState === undefined ? {} : { mateState: options.mateState }),
       ...(options.chief === undefined ? {} : { chief: options.chief }),
       ...(options.automation === undefined ? {} : { automation: options.automation }),
@@ -1183,6 +1187,57 @@ it.effect(
         yield* TestClock.adjust(Duration.millis(30));
         const third = yield* linked(sockets, 2);
         expect(signedIn(third)).toEqual([]);
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | options.signInAttempts?.told(frame.id) ?? Effect.void, → Effect.void,
+it.effect(
+  "HL-SIGN-IN-ENDED: An attempt to sign an agent in goes to HQ once it ended, with its agent, how far it got, how it ended and how long it took, and nobody named, again on each link until HQ acknowledges it; breaks: HQ never learns where people stop, or counts an attempt on every link",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const id = "00000000-0000-4000-8000-0000000000aa";
+        const signInAttempts = yield* makeSignInAttempts({
+          kept: [],
+          keep: () => Effect.void,
+          id: Effect.succeed(id),
+        });
+        const { sockets } = yield* rig({ signInAttempts });
+        const first = yield* linked(sockets, 0);
+        const startedAt = yield* DateTime.now;
+        yield* signInAttempts.begin({
+          key: "claude-work",
+          agentId: "claude-code",
+          startedAt,
+          startedBy: ZeropsUserId.make("jan"),
+        });
+        yield* signInAttempts.reach("claude-work", "page");
+        yield* TestClock.adjust(Duration.seconds(5));
+        const ended = (socket: FakeSocket) =>
+          socket.sent.filter(({ type }) => type === "sign-in-ended");
+        expect(ended(first)).toEqual([]);
+        yield* signInAttempts.end("claude-work", "cancelled");
+        yield* TestClock.adjust(Duration.zero);
+        const told = {
+          type: "sign-in-ended",
+          delivery: id,
+          login: "claude-code",
+          reached: "page",
+          ended: "cancelled",
+          ms: 5000,
+        };
+        expect(ended(first)).toEqual([told]);
+        first.emit("close");
+        yield* TestClock.adjust(Duration.millis(30));
+        const second = yield* linked(sockets, 1);
+        expect(ended(second)).toEqual([told]);
+        second.hear({ type: "delivery-ack", id });
+        yield* TestClock.adjust(Duration.zero);
+        second.emit("close");
+        yield* TestClock.adjust(Duration.millis(30));
+        const third = yield* linked(sockets, 2);
+        expect(ended(third)).toEqual([]);
       }),
     ),
 );

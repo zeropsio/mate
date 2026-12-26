@@ -21,7 +21,11 @@ import { useProjection } from "~/zerops/accountData";
  * happening*, in the theme's own colours.
  */
 import { useAtomValue } from "@effect/atom-react";
-import { zeropsAgentAuthView } from "@t3tools/client-runtime/zerops/agentLogin";
+import {
+  loginFor,
+  returnsTo,
+  zeropsAgentAuthView,
+} from "@t3tools/client-runtime/zerops/agentLogin";
 import type {
   EnvironmentId,
   TerminalSessionInput,
@@ -88,8 +92,8 @@ import {
   claimThenSignIn,
   currentAttempt,
   HIDE_WHATS_HAPPENING,
+  insertedAtOnce,
   loginRunning,
-  openAgentOf,
   REPLACE_SIGN_IN_PRESS,
   replacedSignInLine,
   SHOW_WHATS_HAPPENING,
@@ -180,32 +184,23 @@ interface SignInOpening {
 
 /** The tiles, or in their place the steps of the one chosen. */
 export function AgentSignInView(props: AgentSignInViewProps) {
-  const { agents, fixed = false } = props;
+  const { fixed = false, viewerSubject } = props;
+  const agents = props.agents.map((agent) => ({
+    ...agent,
+    login: loginFor(agent.login, viewerSubject),
+  }));
   const [chosen, setChosen] = useState<ZeropsAgentId | null>(() =>
     fixed ? (agents[0]?.agentId ?? null) : null,
   );
   // The agent gone back from: its login, still reported while it stops, does not open it again.
   const [left, setLeft] = useState<ZeropsAgentId | null>(null);
-  const open = openAgentOf(
-    agents.filter((agent) => agent.agentId !== left),
-    chosen,
-  );
-  const openAgent = agents.find((agent) => agent.agentId === open);
+  const openAgent = agents.find((agent) => agent.agentId === chosen);
+  const open = openAgent?.agentId ?? null;
   // The open card's opening: an outcome left from an attempt before it is not its own.
   const [opening, setOpening] = useState<SignInOpening | null>(() =>
     fixed ? { before: openAgent?.login } : null,
   );
   const [keysOpen, setKeysOpen] = useState(false);
-
-  // Folds the open card: a login it started stops, so another can start.
-  const fold = () => {
-    props.onFold?.();
-    if (openAgent !== undefined && loginRunning(openAgent.login)) props.onCancel(openAgent.agentId);
-    if (!fixed && open !== null) setLeft(open);
-    setChosen(null);
-    setOpening(null);
-    setKeysOpen(false);
-  };
   // Choosing a card normally starts its login. A card with a credential asks before replacing it.
   const [waitsForPress, setWaitsForPress] = useState(() => {
     const opened = agents.find((agent) => agent.agentId === chosen);
@@ -216,6 +211,34 @@ export function AgentSignInView(props: AgentSignInViewProps) {
       (!startsAtOnce(opened) || props.onAddLogin !== undefined)
     );
   });
+  // A sign-in the person comes back to opens its card as if they had chosen it, its outcome too.
+  const back =
+    open === null && !keysOpen
+      ? returnsTo(
+          agents.filter((agent) => agent.agentId !== left),
+          viewerSubject,
+        )
+      : null;
+  if (back !== null) {
+    setChosen(back);
+    setWaitsForPress(false);
+    setOpening({ before: undefined });
+  }
+
+  // Folds the open card: a login it started stops, so another can start, and a failed one is put
+  // away, so it does not open again on return.
+  const fold = () => {
+    props.onFold?.();
+    if (
+      openAgent !== undefined &&
+      (loginRunning(openAgent.login) || openAgent.login?.phase === "failed")
+    )
+      props.onCancel(openAgent.agentId);
+    if (!fixed && open !== null) setLeft(open);
+    setChosen(null);
+    setOpening(null);
+    setKeysOpen(false);
+  };
   const choose = (agentId: ZeropsAgentId) => {
     if (openAgent !== undefined && openAgent.agentId !== agentId && loginRunning(openAgent.login))
       props.onCancel(openAgent.agentId);
@@ -835,8 +858,8 @@ function OpenCardSteps({
       </div>
     );
   }
-  const { page, second } = steps;
-  const pageDone = page.state === "opened";
+  const { page, pageDone, second } = steps;
+  const pageOpened = page.state === "opened";
   return (
     <>
       <div className={STEP_CLASS} data-sign-in-step="page">
@@ -848,9 +871,9 @@ function OpenCardSteps({
           className={pageDone ? "text-body text-muted-foreground" : STEP_WORDS_CLASS}
           role={page.state === "preparing" ? "status" : undefined}
         >
-          {pageDone ? words.opened : page.state === "preparing" ? words.preparing : words.open}
+          {pageOpened ? words.opened : page.state === "preparing" ? words.preparing : words.open}
         </span>
-        {pageDone ? (
+        {pageOpened ? (
           // Opened, the press stays as it was: it opens the page again.
           <Button
             className={STEP_PRESS_CLASS}
@@ -880,14 +903,14 @@ function OpenCardSteps({
         )}
       </div>
       {second.kind === "type" ? (
-        <TypeCodeStep code={second.code} waiting={pageDone} words={words} />
+        <TypeCodeStep code={second.code} waiting={pageOpened} words={words} />
       ) : second.kind === "approve" ? (
-        <ApproveStep waiting={page.state === "opened"} words={words} />
+        <ApproveStep waiting={pageOpened} words={words} />
       ) : (
         <PasteCodeStep
           disabled={disabled}
           checking={second.kind === "checking" ? (second.code ?? "") : null}
-          focus={pageDone}
+          focus={pageOpened}
           onSubmit={onSubmit}
           sendFailed={sendFailed}
           terminal={second.kind === "terminal"}
@@ -939,7 +962,11 @@ function PasteCodeStep({
               autoComplete="one-time-code"
               data-sign-in-code
               nativeInput
-              onChange={(event) => setValue(event.currentTarget.value)}
+              onChange={(event) => {
+                const entered = event.currentTarget.value;
+                setValue(entered);
+                if (insertedAtOnce(value, entered)) onSubmit(entered);
+              }}
               onKeyDown={(event) => {
                 if (event.key === "Enter") onSubmit(value);
               }}

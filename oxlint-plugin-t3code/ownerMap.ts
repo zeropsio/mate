@@ -861,6 +861,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // Which of a Mate's sign-ins a person comes back to, and which login its card shows them: the
+    // sign-in reads these answers, never who started a login itself.
+    concept: "the sign-in a person comes back to",
+    owner: [`${RUNTIME}/agentLogin.ts`],
+    answer: ["loginFor", "returnsTo"],
+    derive: [],
+  },
+  {
     // Whether a person's MCP proposal card is finished for one agent: the card's sign-in step and
     // the Mate's note to the conversation that proposed it read this one answer.
     concept: "a finished MCP card",

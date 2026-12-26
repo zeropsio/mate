@@ -24,7 +24,8 @@ import { ZeropsToldToStop, type StopCause } from "./ZeropsToldToStop.ts";
  *   application (`runs`, zcp's status file's), whole each time it differs, its `at` later than any
  *   before it in the run.
  * - **Up deliveries,** each told again on each link of the run until HQ answers `delivery-ack`:
- *   a sign-in this run watched, as `signed-in`. `pong` to each of HQ's pings.
+ *   a sign-in this run watched, as `signed-in`, and an attempt at one that ended, as
+ *   `sign-in-ended`, of an earlier run too (`ZeropsSignInAttempts`). `pong` to each of HQ's pings.
  * - **Down values:** the Mate's owner (`owner`, handed to `ZeropsMateOwner`), its Chief mark
  *   (`chief`, to `ZeropsChiefRestart`, which rotates every session when this Mate becomes or stops being the Chief), the
  *   credentials and an automated Mate's keys, each held at its version (`ZeropsLinkValues`) once
@@ -145,6 +146,7 @@ import { ServerConfig } from "../config.ts";
 import { ServerEnvironment } from "../environment/ServerEnvironment.ts";
 import { ZeropsAgentAuth } from "./ZeropsAgentAuth.ts";
 import { ZeropsAgentLogin } from "./ZeropsAgentLogin.ts";
+import { type SignInAttemptStore, ZeropsSignInAttempts } from "./zeropsSignInAttempts.ts";
 import { type SignInStore, ZeropsSignIns } from "./zeropsSignIns.ts";
 import {
   type LinkValues,
@@ -396,6 +398,8 @@ interface ZeropsHqLinkOptions {
   readonly run: string;
   /** The sign-ins this server watched, each a `signed-in` delivery (`ZeropsSignIns`). */
   readonly signIns?: Pick<SignInStore, "lastSigners" | "signedAt" | "changes">;
+  /** The attempts at a sign-in that ended, each a `sign-in-ended` delivery until HQ acknowledges it. */
+  readonly signInAttempts?: Pick<SignInAttemptStore, "ended" | "told" | "changes">;
   /** Hands on the Mate's Git credential, or HQ's revocation of it (`ZeropsGitCredential`). */
   readonly gitCredential: (credential: string | null) => Effect.Effect<void>;
   /** Writes or removes the explicit personal Observe credential, returning its durable receipt. */
@@ -1100,6 +1104,33 @@ export const makeZeropsHqLink = (
                 ),
               ),
             );
+      const tellAttempts = (attempts: NonNullable<ZeropsHqLinkOptions["signInAttempts"]>) =>
+        Effect.gen(function* () {
+          for (const { id, agentId, reached, ended } of yield* attempts.ended) {
+            if (toldHere.has(id)) continue;
+            toldHere.add(id);
+            yield* send({
+              type: "sign-in-ended",
+              delivery: id,
+              login: agentId,
+              reached,
+              ended: ended.how,
+              ms: ended.ms,
+            });
+          }
+        });
+      const attemptsEnded =
+        options.signInAttempts === undefined
+          ? Effect.never
+          : onceAcked(
+              tellAttempts(options.signInAttempts).pipe(
+                Effect.andThen(
+                  Stream.runForEach(options.signInAttempts.changes, () =>
+                    tellAttempts(options.signInAttempts!),
+                  ),
+                ),
+              ),
+            );
       // HQ's word on whether the Mate is automated, asked once its welcome came while the Mate
       // holds none: a Mate made automated says so at its first link, and never asks again.
       const learnAutomated = onceAnswered(
@@ -1272,7 +1303,10 @@ export const makeZeropsHqLink = (
             );
           }
           case "delivery-ack":
-            return Effect.sync(() => void upUnacked.delete(frame.id));
+            return Effect.andThen(
+              Effect.sync(() => void upUnacked.delete(frame.id)),
+              options.signInAttempts?.told(frame.id) ?? Effect.void,
+            );
           case "build":
             // Named in the file first: the new id wakes zcp to take the build; one the file
             // could not name is told again on the next link.
@@ -1579,6 +1613,7 @@ export const makeZeropsHqLink = (
               heard,
               inventory,
               signedIn,
+              attemptsEnded,
               ...(usage ? [onceAnswered(usage.run)] : []),
               learnAutomated,
               reporting,
@@ -1830,6 +1865,7 @@ export const layer = (
       const credential = yield* ZeropsGitCredential;
       const observeCredential = yield* ZeropsObserveCredentialFile;
       const signIns = yield* ZeropsSignIns;
+      const signInAttempts = yield* ZeropsSignInAttempts;
       const owner = yield* ZeropsMateOwner;
       const linkValues = yield* ZeropsLinkValues;
       const secureRandom = yield* SecureRandom.SecureRandom;
@@ -1978,6 +2014,7 @@ export const layer = (
         run: yield* secureRandom.uuidV4().pipe(Effect.orDie),
         deliveryId: secureRandom.uuidV4().pipe(Effect.orDie),
         signIns,
+        signInAttempts,
         gitCredential: credential.write,
         observeCredential: observeCredential.write,
         ...(mateState === undefined ? {} : { mateState }),

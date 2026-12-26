@@ -26,7 +26,7 @@ import type {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
-/** A login still running: the one the sign-in shows, whoever started it and wherever. */
+/** A login still running, whoever started it and wherever. */
 export const loginRunning = (login: ZeropsAgentLoginState | undefined): boolean =>
   loginInFlight(login?.phase);
 
@@ -99,18 +99,6 @@ export function replacedSignInLine(input: {
 }
 
 /**
- * The card standing open: the one the person chose, else one whose login is still running — a
- * login started in another tab, or before a reload, opens its own card again.
- */
-export function openAgentOf(
-  agents: ReadonlyArray<Pick<ZeropsAgentAuth, "agentId" | "login">>,
-  chosen: ZeropsAgentId | null,
-): ZeropsAgentId | null {
-  if (chosen !== null && agents.some((agent) => agent.agentId === chosen)) return chosen;
-  return agents.find((agent) => loginRunning(agent.login))?.agentId ?? null;
-}
-
-/**
  * The attempt a card shows: a login still running, however old; a finished one, a stopped one too,
  * unless it is from before the card opened (`before`: the login as it stood then). An outcome left
  * from an earlier attempt is not this one's, and the card starts afresh. Both starts are by the
@@ -164,6 +152,11 @@ export type AgentSignInSteps =
   | {
       readonly kind: "steps";
       readonly page: SignInPageStep;
+      /**
+       * What the person does on the provider's page is done: only the code they bring back says so,
+       * never the page having opened.
+       */
+      readonly pageDone: boolean;
       readonly second: SignInSecondStep;
     }
   | {
@@ -232,16 +225,25 @@ export function agentSignInSteps(input: {
       : opened
         ? { state: "opened", url }
         : { state: "ready", url, opensByItself: flow !== "type" };
-  if (flow === "type") return { kind: "steps", page, second: { kind: "type", code: login?.code } };
-  if (flow === "approve") return { kind: "steps", page, second: { kind: "approve" } };
+  if (flow === "type")
+    return { kind: "steps", page, pageDone: false, second: { kind: "type", code: login?.code } };
+  if (flow === "approve")
+    return { kind: "steps", page, pageDone: false, second: { kind: "approve" } };
   const second: SignInSecondStep =
     login?.phase === "verifying-code" || sent !== undefined
       ? { kind: "checking", code: sent }
       : codeField
         ? { kind: "paste" }
         : { kind: "terminal" };
-  return { kind: "steps", page, second };
+  return { kind: "steps", page, pageDone: second.kind === "checking", second };
 }
+
+/** Shorter than any code a provider's page shows, longer than anything typed at once. */
+const INSERTED_AT_ONCE = 12;
+
+/** The code went into the field in one piece: a phone's keyboard inserts one without a paste. */
+export const insertedAtOnce = (before: string, after: string): boolean =>
+  after.trim().length - before.length >= INSERTED_AT_ONCE;
 
 function sentence(words: string): string {
   const capital = words.charAt(0).toUpperCase() + words.slice(1);

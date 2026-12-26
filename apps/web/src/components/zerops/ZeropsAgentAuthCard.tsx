@@ -2,7 +2,7 @@ import {
   AGENT_OWNERSHIP_RECOVERY_LABEL,
   ZEROPS_AGENT_NAMES,
 } from "@t3tools/client-runtime/zerops/agentSignIn";
-import { agentSignInStanding } from "@t3tools/client-runtime/zerops/agentLogin";
+import { agentSignInStanding, loginFor } from "@t3tools/client-runtime/zerops/agentLogin";
 import { SIGN_IN_WORDS } from "@t3tools/client-runtime/zerops/signInWords";
 import { crewRunsLine } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { mateLoginSignerLine, type MateLoginRow } from "@t3tools/client-runtime/zerops/logins";
@@ -339,7 +339,7 @@ function ExtraLoginRow({
   readonly nameOf: ((subject: string) => string | undefined) | undefined;
   readonly actions: AgentSettingsActions | undefined;
 }) {
-  const standing = agentSignInStanding(login, login.login);
+  const standing = agentSignInStanding(login, loginFor(login.login, viewer));
   const signer = mateLoginSignerLine(login, viewer, nameOf);
   const status = actions?.loginStatus?.(login.id);
   const disabled = actions?.available !== true || status?.pending === true;

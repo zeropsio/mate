@@ -16,7 +16,6 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
-import type * as Scope from "effect/Scope";
 import {
   AuthSessionId,
   ClientSurface,
@@ -137,8 +136,6 @@ function readClientConnectionOrigin(
 
 const makeWsRpcLayer = (
   currentSession: EnvironmentAuth.AuthenticatedSession,
-  /** The connection's own scope: it closes when the socket ends. */
-  connectionScope: Scope.Scope,
   /** The registry that admitted this socket on HQ's ticket; none where no ticket did. */
   zeropsConnections: ZeropsConnections["Service"] | undefined,
   /** The doors this socket's caller reaches now, for a handler whose answer a door narrows. */
@@ -309,7 +306,7 @@ const makeWsRpcLayer = (
           zeropsFrameCheck,
           zeropsMatePeers,
           subject: SessionSubject.make(currentSession.subject),
-          connection: { id: currentSessionId, scope: connectionScope },
+          connectionId: currentSessionId,
           zeropsConnections,
           admit,
         }),
@@ -348,7 +345,13 @@ const makeWsRpcLayer = (
           admit,
           subject: currentSession.subject,
         }),
-        ...registerTerminalRpc({ terminalManager, currentSessionId, admit }),
+        ...registerTerminalRpc({
+          terminalManager,
+          currentSessionId,
+          isTheirs: (threadId) =>
+            zeropsAgentLogin.terminalIsFor(threadId, SessionSubject.make(currentSession.subject)),
+          admit,
+        }),
         ...registerVoiceRpc({ voice, subject: currentSession.subject, admit }),
       });
     }),
@@ -369,8 +372,6 @@ export const websocketRpcRouteLayer = HttpRouter.add(
   "/ws",
   Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
-    // The request's scope lives as long as the socket: the connection's own.
-    const connectionScope = yield* Effect.scope;
     const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
     const config = yield* ServerConfig.ServerConfig;
     const sessions = yield* Effect.serviceOption(SessionStore.SessionStore);
@@ -507,7 +508,6 @@ export const websocketRpcRouteLayer = HttpRouter.add(
       Effect.provide(
         makeWsRpcLayer(
           session,
-          connectionScope,
           handle !== undefined ? Option.getOrUndefined(connections) : undefined,
           rpcCallerReach(access, acting),
           (door) => rpcCallerReachLost(access, door),

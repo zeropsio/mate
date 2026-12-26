@@ -6,6 +6,7 @@ import type {
   ZeropsAgentLoginState,
   ZeropsLogin,
   ZeropsLoginState,
+  ZeropsUserId,
 } from "@t3tools/contracts";
 import {
   classifyZeropsAgentAuth,
@@ -324,6 +325,39 @@ export const loginInFlight = (
   phase: ZeropsAgentLoginPhase | undefined,
 ): phase is RunningLoginPhase =>
   phase !== undefined && phase !== "succeeded" && phase !== "failed" && phase !== "cancelled";
+
+/**
+ * The login a card shows this person: none where another member's is running, which only they can
+ * finish. Who started it is unsaid by an older Mate, and it shows then.
+ */
+export function loginFor(
+  login: ZeropsAgentLoginState | undefined,
+  viewer: ZeropsUserId | undefined,
+): ZeropsAgentLoginState | undefined {
+  const { startedBy } = login ?? {};
+  const another = viewer !== undefined && startedBy !== undefined && startedBy !== viewer;
+  return another && loginInFlight(login?.phase) ? undefined : login;
+}
+
+/**
+ * The agent whose sign-in the person comes back to, in another tab, on another device or after a
+ * reload: one still running, else one of their own that failed and that nobody put away.
+ */
+export function returnsTo(
+  agents: ReadonlyArray<
+    Pick<ZeropsAgentAuth, "agentId" | "login"> & Partial<Pick<ZeropsAgentAuth, "credPresent">>
+  >,
+  viewer: ZeropsUserId | undefined,
+): ZeropsAgentId | null {
+  const left = (agent: (typeof agents)[number]) =>
+    agent.login?.phase === "failed" &&
+    viewer !== undefined &&
+    agent.login.startedBy === viewer &&
+    agent.credPresent !== true;
+  const agent =
+    agents.find(({ login }) => loginInFlight(loginFor(login, viewer)?.phase)) ?? agents.find(left);
+  return agent?.agentId ?? null;
+}
 
 /** The agent-auth feed as its surfaces read it (DESIGN §2.C C13, §3.4). */
 export interface ZeropsAgentAuthView {

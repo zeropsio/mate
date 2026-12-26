@@ -24,6 +24,7 @@ import type * as ZeropsComputersModule from "./ZeropsComputers.ts";
 import {
   AuthExecOperateScope,
   AuthOrchestrationReadScope,
+  type AuthSessionId,
   EnvironmentAuthorizationError,
   type SessionSubject,
   WS_METHODS,
@@ -109,11 +110,8 @@ export interface RegisterZeropsRpcDeps {
    * input: a client that could name its own subject could claim to be anyone.
    */
   readonly subject: SessionSubject;
-  /**
-   * The connection these calls arrive on, from `ws.ts`, never from RPC input: an agent sign-in
-   * started on it ends with it.
-   */
-  readonly connection: ZeropsAgentLoginModule.LoginConnection;
+  /** The connection these calls arrive on, from `ws.ts`, never from RPC input. */
+  readonly connectionId: AuthSessionId;
   /** The registry that admitted this connection on HQ's ticket, which a fresh one extends; none where no ticket did. */
   readonly zeropsConnections?: ZeropsConnectionsModule.ZeropsConnections["Service"] | undefined;
   /** The update admission: while a Mate update waits, a call that changes something is refused. */
@@ -171,11 +169,11 @@ const runZeropsMateCheckUpdate = (
 
 /**
  * `zerops.grant.extend`'s handler: the fresh ticket extends the connection the call arrives on
- * (`deps.connection.id`, never input), as {@link ZeropsConnectionsModule.ZeropsConnections}'s
+ * (`deps.connectionId`, never input), as {@link ZeropsConnectionsModule.ZeropsConnections}'s
  * `extend` decides. Without a registry the RPC is not offered here.
  */
 const runZeropsExtendGrant = (
-  deps: Pick<RegisterZeropsRpcDeps, "zeropsConnections" | "connection">,
+  deps: Pick<RegisterZeropsRpcDeps, "zeropsConnections" | "connectionId">,
   input: { readonly ticket: string },
 ) =>
   Effect.gen(function* () {
@@ -185,7 +183,7 @@ const runZeropsExtendGrant = (
         requiredScope: AuthOrchestrationReadScope,
       });
     }
-    const extended = yield* deps.zeropsConnections.extend(deps.connection.id, input.ticket);
+    const extended = yield* deps.zeropsConnections.extend(deps.connectionId, input.ticket);
     if (extended.kind === "unanswered") {
       return yield* new ZeropsGrantExtensionUnansweredError({
         message: "HQ left the ticket unanswered; present a fresh one while the grant lasts.",
@@ -214,7 +212,6 @@ export const registerZeropsRpc = (deps: RegisterZeropsRpcDeps): ZeropsRpcHandler
     zeropsFrameCheck,
     zeropsMatePeers,
     subject,
-    connection,
     admit,
   } = deps;
 
@@ -240,7 +237,7 @@ export const registerZeropsRpc = (deps: RegisterZeropsRpcDeps): ZeropsRpcHandler
     [WS_METHODS.zeropsAgentLoginStart]: (input) =>
       admit(
         WS_METHODS.zeropsAgentLoginStart,
-        zeropsAgentLogin.start(input.agentId, subject, connection, input.loginId),
+        zeropsAgentLogin.start(input.agentId, subject, input.loginId),
       ),
     [WS_METHODS.zeropsAgentLoginCancel]: (input) =>
       admit(

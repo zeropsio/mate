@@ -35,11 +35,14 @@
  * same shell. A finished session (`succeeded` / `failed` / `cancelled`) is
  * removed from the active set, so a later `start` opens a fresh one.
  *
- * A sign-in belongs to the connection that started it ({@link LoginConnection}):
- * its terminal is opened for that connection, and the connection's end closes
- * the terminal, which fails the sign-in, or interrupts a `start` still under
- * way, which leaves the login as it was. Another connection's sign-in and
- * credentials already signed in stay.
+ * A sign-in belongs to the person who started it, not to the connection they
+ * started it on: they leave for the provider's page, where a phone soon drops
+ * the hidden tab's connection. It runs on in this server's own scope, at most
+ * {@link SIGN_IN_WITHIN}, and any page of theirs finds it where they left it.
+ * Only they may enter its code or act on its terminal (`terminalIsFor`), and
+ * another person's `start` ends it. One that ended while they were away, by this server's
+ * stop or after the hour, opens as failed after any restart, saying so, until they start
+ * again or put it away (`zeropsSignInAttempts`).
  *
  * A login is an agent's default one, keyed by the agent id, or one beyond the
  * defaults (crew mode's *Runs on*, `ZeropsLogins`), keyed by its own id: the
@@ -73,7 +76,6 @@
  */
 
 import type {
-  AuthSessionId,
   TerminalError,
   TerminalSessionInput,
   ZeropsAgentAuthSnapshot,
@@ -82,6 +84,7 @@ import type {
   ZeropsAgentLoginState,
   ZeropsLogin,
 } from "@t3tools/contracts";
+import type { SignInEnd } from "@t3tools/shared/mateLink";
 import { latestSucceededSignIn } from "@t3tools/shared/zeropsAgentAuth";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -122,6 +125,11 @@ import {
 } from "./zeropsAgentLoginWalker.ts";
 import { makeLoginHomes, type LoginHomes, type LoginHomeTarget } from "./zeropsLoginHomes.ts";
 import { AUTOMATED_MATE_SIGNS_NOBODY_IN, ZeropsAutomation } from "./ZeropsAutomation.ts";
+import {
+  makeSignInAttempts,
+  type SignInAttemptStore,
+  ZeropsSignInAttempts,
+} from "./zeropsSignInAttempts.ts";
 import { ZeropsSignIns, type SignInStore } from "./zeropsSignIns.ts";
 
 /** How long a burst of terminal output coalesces into one stall countdown — mirrors the GUI walker's `STALL_TIMEOUT_MS`. */
@@ -157,6 +165,21 @@ const AWAITING_CODE_PHASES: ReadonlySet<ZeropsAgentLoginState["phase"]> = new Se
  */
 const PAGE_WITHIN = Duration.minutes(1);
 
+/** How long a CLI has to answer a code: Claude's takes seconds, and an answer the walker does not know never comes. */
+const CODE_ANSWERED_WITHIN = Duration.minutes(1);
+
+/** How long after its page a sign-in waits for its person before it ends and lets an update by. */
+const SIGN_IN_WITHIN = Duration.hours(1);
+
+const EXPIRED_LINE = "The sign-in wasn't finished within an hour. Start it again.";
+
+/** What an attempt that ended before this server's start says; a plain failure the page words itself. */
+const ENDED_LINES: Partial<Record<SignInEnd, string>> = {
+  restarted:
+    "This Mate restarted before the sign-in finished. Your account is not connected yet. Start it again.",
+  expired: EXPIRED_LINE,
+};
+
 /** Phases after the CLI showed its link or prompt: an exit from one may have signed in. */
 const SHOWN_PHASES: ReadonlySet<ZeropsAgentLoginState["phase"]> = new Set([
   "awaiting-browser",
@@ -187,16 +210,6 @@ export const loginTerminal = (key: string): TerminalSessionInput => ({
 export interface LoginTarget {
   readonly id: string;
   readonly env: Readonly<Record<string, string>>;
-}
-
-/**
- * The authenticated connection a sign-in is started on, as `ws.ts` admitted it — never named by
- * the client. The sign-in's terminal is opened for `id`; the start and the terminal end with
- * `scope`, the connection's own.
- */
-export interface LoginConnection {
-  readonly id: AuthSessionId;
-  readonly scope: Scope.Scope;
 }
 
 /** Login state by agent id for the default logins, and by login id for every other. */
@@ -305,8 +318,6 @@ export class ZeropsAgentLogin extends Context.Service<
        * no Zerops person publishes and keeps none.
        */
       subject: SessionSubject,
-      /** The connection the sign-in is started on: it ends with that connection. */
-      connection: LoginConnection,
       /**
        * Absent: the agent's default login. Else a login beyond the defaults, an account of
        * `agentId` (`resolveLoginTarget`), resolved before anything else is asked.
@@ -315,13 +326,16 @@ export class ZeropsAgentLogin extends Context.Service<
     ) => Effect.Effect<ZeropsAgentLoginStartResult, TerminalError | ZeropsAgentLoginError>;
     /**
      * Ends the sign-in running on the login. A person may end only one they started
-     * (`loginActs.ts`); the server ends any, and offboarding only one its people started.
+     * (`loginActs.ts`); the server ends any, and offboarding only one its people started. Its
+     * starter's cancel of a failed one puts the failure away.
      */
     readonly cancel: (
       agentId: ZeropsAgentId,
       asker: LoginAsker,
       loginId?: string,
     ) => Effect.Effect<void, TerminalError | ZeropsAgentLoginError>;
+    /** Ends every running sign-in whose starter `leaves`: offboarding's, signed in before or not. */
+    readonly endSignInsOf: (leaves: (person: ZeropsUserId) => boolean) => Effect.Effect<void>;
     /**
      * Types `code` into the login's terminal, then Enter. Fails with
      * `not-awaiting-code` unless a paste-code login (Claude Code, Antigravity)
@@ -333,13 +347,15 @@ export class ZeropsAgentLogin extends Context.Service<
       asker: SessionSubject,
       loginId?: string,
     ) => Effect.Effect<void, TerminalError | ZeropsAgentLoginError>;
+    /** Whether `subject` may act on terminal `threadId`: a running sign-in's is its starter's. */
+    readonly terminalIsFor: (threadId: string, subject: SessionSubject) => boolean;
   }
 >()("t3/zerops/ZeropsAgentLogin") {}
 
 export interface ZeropsAgentLoginOptions {
   readonly terminalManager: Pick<
     TerminalManager["Service"],
-    "open" | "write" | "attachStream" | "close" | "closeOpenedBy"
+    "open" | "write" | "attachStream" | "close"
   >;
   readonly zeropsAgentAuth: Pick<ZeropsAgentAuth["Service"], "recheckNow">;
   /**
@@ -364,6 +380,8 @@ export interface ZeropsAgentLoginOptions {
    * sign-in is recorded.
    */
   readonly signIns?: SignInStore;
+  /** Each attempt, kept for HQ's log (`zeropsSignInAttempts`). Absent, kept by this process alone. */
+  readonly attempts?: SignInAttemptStore;
   /**
    * Whether each login holds a credential, by signer key, as the feeds read it: a login whose
    * credential goes takes its kept sign-in with it. Absent, nothing is cleared.
@@ -462,14 +480,34 @@ export const make = (options: ZeropsAgentLoginOptions) =>
         latest,
         changes: Stream.fromPubSub(changes),
         subscribe: subscribeBeforeSnapshot(changes, latest, subscribeMutex),
-        start: (agentId, _subject, _connection, loginId) =>
+        start: (agentId, _subject, loginId) =>
           Effect.andThen(targetOf(agentId, loginId), Effect.fail(unavailable)),
         cancel: () => Effect.fail(unavailable),
+        endSignInsOf: () => Effect.void,
         submitCode: () => Effect.fail(unavailable),
+        terminalIsFor: () => true,
       } satisfies Omit<ZeropsAgentLogin["Service"], "authFeed">;
     }
 
-    const state = yield* Ref.make<FeedState>({ logins: EMPTY_LOGIN_BY_AGENT });
+    const attempts =
+      options.attempts ??
+      (yield* makeSignInAttempts({
+        kept: [],
+        keep: () => Effect.void,
+        id: Effect.succeed("unkept"),
+      }));
+    const state = yield* Ref.make<FeedState>({
+      logins: {
+        ...EMPTY_LOGIN_BY_AGENT,
+        ...Object.fromEntries(
+          attempts.unfinished.map(({ key, ended, startedAt, startedBy }) => [
+            key,
+            { phase: "failed" as const, message: ENDED_LINES[ended.how], startedAt, startedBy },
+          ]),
+        ),
+      },
+    });
+    const own = yield* Effect.scope;
     // A login whose credential goes takes its kept sign-in with it: from the first reading
     // without one (a credential gone while the server was down), or one seen to go — once the
     // absence still stands CREDENTIAL_GONE_AFTER on, and no sign-in was kept meanwhile. Not
@@ -510,6 +548,12 @@ export const make = (options: ZeropsAgentLoginOptions) =>
     // `providerCheckQueues`: session bookkeeping is fiber/queue handles,
     // never decoded/compared as data, so a Ref buys nothing here.
     const sessions = new Map<string, ReservedSession | ActiveSession>();
+    // This server's stop closes each terminal: that end is the stop's, never the sign-in's failure.
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        for (const [key, { token }] of sessions) disposeSession(key, token);
+      }),
+    );
 
     /** The login's session once its terminal is open, if it is still the attempt `token` names. */
     const liveSession = (key: string, token: symbol): ActiveSession | undefined => {
@@ -543,6 +587,7 @@ export const make = (options: ZeropsAgentLoginOptions) =>
           logins: { ...current.logins, [key]: carried },
         }));
         yield* publish;
+        if (AWAITING_CODE_PHASES.has(carried.phase)) yield* attempts.reach(key, "page");
       });
 
     /**
@@ -648,11 +693,17 @@ export const make = (options: ZeropsAgentLoginOptions) =>
 
         if (result.nextPhase === "succeeded" || result.nextPhase === "failed") {
           disposeSession(key, token);
-          if (credentialCommitted) {
-            // Claude stays at its prompt once signed in: nothing keeps running in a scratch home
-            // that goes.
-            yield* terminalManager.close(session.terminal).pipe(Effect.ignore);
-          }
+          // The CLI answers its prompt's code wherever it was entered, the terminal too.
+          if (
+            before !== undefined &&
+            AWAITING_CODE_PHASES.has(before.phase) &&
+            ZEROPS_AGENT_LOGIN_HANDLERS[session.agentId].flowMode === "paste-code"
+          )
+            yield* attempts.reach(key, "code");
+          yield* attempts.end(key, credentialCommitted ? "signed-in" : "failed");
+          // Claude stays at its prompt on either verdict, and a running terminal holds the Mate's
+          // update.
+          yield* terminalManager.close(session.terminal).pipe(Effect.ignore);
           yield* homes.discard(key);
         }
       });
@@ -684,9 +735,15 @@ export const make = (options: ZeropsAgentLoginOptions) =>
       });
 
     /** The sign-in is over and failed: its session and scratch home go, and it says why. */
-    const failSession = (key: string, session: ActiveSession, message: string) =>
+    const failSession = (
+      key: string,
+      session: ActiveSession,
+      message: string,
+      how: "failed" | "expired" = "failed",
+    ) =>
       Effect.gen(function* () {
         disposeSession(key, session.token);
+        yield* attempts.end(key, how);
         yield* homes.discard(key);
         const before = (yield* Ref.get(state)).logins[key];
         yield* setLoginState(key, {
@@ -701,8 +758,7 @@ export const make = (options: ZeropsAgentLoginOptions) =>
     /**
      * The login's process ended while the walker still waited on it — it
      * crashed, was killed, quit on a screen the walker did not recognize, or
-     * its terminal closed, as it does when the connection that started it ends.
-     * The login is over: nothing it printed later could move it on. Only an
+     * its terminal closed. The login is over: nothing it printed later could move it on. Only an
      * exit (`exited`), never a closed terminal, may have finished the sign-in.
      */
     const handleEnd = (
@@ -760,6 +816,61 @@ export const make = (options: ZeropsAgentLoginOptions) =>
         yield* terminalManager.close(session.terminal).pipe(Effect.ignore);
       });
 
+    /** Ends a sign-in whose CLI left a code unanswered for {@link CODE_ANSWERED_WITHIN}. */
+    const endUnanswered = (key: string, token: symbol): Effect.Effect<void> =>
+      Effect.gen(function* () {
+        const session = liveSession(key, token);
+        const phase = (yield* Ref.get(state)).logins[key]?.phase;
+        if (session === undefined || phase !== "verifying-code") return;
+        yield* failSession(
+          key,
+          session,
+          "The code brought no answer within a minute. Start it again.",
+        );
+        yield* terminalManager.close(session.terminal).pipe(Effect.ignore);
+      });
+
+    /** Ends a sign-in its person left unfinished for {@link SIGN_IN_WITHIN}. */
+    const endUnfinished = (key: string, token: symbol): Effect.Effect<void> =>
+      Effect.gen(function* () {
+        const session = liveSession(key, token);
+        if (session === undefined) return;
+        yield* failSession(key, session, EXPIRED_LINE, "expired");
+        yield* terminalManager.close(session.terminal).pipe(Effect.ignore);
+      });
+
+    /** Ends the running sign-in for a person: the login reads cancelled, nothing of it stays. */
+    const stop = (key: string, session: ActiveSession) =>
+      Effect.gen(function* () {
+        disposeSession(key, session.token);
+        yield* attempts.end(key, "cancelled");
+        const startedAt = (yield* Ref.get(state)).logins[key]?.startedAt ?? (yield* DateTime.now);
+        yield* setLoginState(key, {
+          phase: "cancelled",
+          terminal: session.terminal,
+          startedAt,
+          startedBy: session.startedBy,
+        });
+        yield* terminalManager.write({ ...session.terminal, data: "\x03" }).pipe(Effect.ignore);
+        yield* terminalManager.close(session.terminal);
+        yield* homes.discard(key);
+      }).pipe(Effect.uninterruptible);
+
+    const endSignInsOf = (leaves: (person: ZeropsUserId) => boolean) =>
+      Effect.forEach(
+        [...sessions],
+        ([key, session]) =>
+          session.status === "live" && session.startedBy !== undefined && leaves(session.startedBy)
+            ? stop(key, session).pipe(
+                Effect.ignore({
+                  log: "Warn",
+                  message: "agent login: a sign-in of a person who left kept its terminal",
+                }),
+              )
+            : Effect.void,
+        { discard: true },
+      );
+
     const attachTerminalListener = (key: string, token: symbol, terminal: TerminalSessionInput) =>
       terminalManager.attachStream(terminal, (event) =>
         event.type === "output"
@@ -774,7 +885,6 @@ export const make = (options: ZeropsAgentLoginOptions) =>
     const start = (
       agentId: ZeropsAgentId,
       subject: SessionSubject,
-      connection: LoginConnection,
       loginId?: string,
     ): Effect.Effect<ZeropsAgentLoginStartResult, TerminalError | ZeropsAgentLoginError> =>
       Effect.gen(function* () {
@@ -797,22 +907,13 @@ export const make = (options: ZeropsAgentLoginOptions) =>
 
         const attempt = Effect.gen(function* () {
           const startedAt = yield* DateTime.now;
+          yield* attempts.begin({ key, agentId, startedAt, startedBy });
           yield* setLoginState(key, { phase: "starting", startedAt, startedBy });
           // A fresh PTY and no replayed history — see the module header.
           yield* terminalManager.close({ ...terminal, deleteHistory: true }).pipe(Effect.ignore);
           const env = yield* homes.prepare(home);
-          // Opened for the connection, and its close put on the connection's scope in the same
-          // uninterruptible step: a connection that ends while it opens still closes it. The
-          // close names the connection, so it never takes a later sign-in's terminal.
-          yield* Effect.acquireRelease(
-            terminalManager.open({
-              ...terminal,
-              cwd: AGENT_LOGIN_CWD,
-              env,
-              openedBy: connection.id,
-            }),
-            () => terminalManager.closeOpenedBy(connection.id, terminal),
-          ).pipe(Effect.provideService(Scope.Scope, connection.scope));
+          // Opened by the server: no connection's end closes it.
+          yield* terminalManager.open({ ...terminal, cwd: AGENT_LOGIN_CWD, env });
           // The shell exits with the CLI, so the terminal's own `exited`
           // event is the end of the login process, however it ended.
           yield* terminalManager.write({
@@ -848,7 +949,9 @@ export const make = (options: ZeropsAgentLoginOptions) =>
           yield* setLoginState(key, { phase: "menu", terminal, startedAt, startedBy });
           yield* Effect.sleep(PAGE_WITHIN).pipe(
             Effect.andThen(Effect.uninterruptible(endWithoutPage(key, token))),
-            Effect.forkIn(connection.scope),
+            Effect.andThen(Effect.sleep(SIGN_IN_WITHIN)),
+            Effect.andThen(Effect.uninterruptible(endUnfinished(key, token))),
+            Effect.forkIn(own),
           );
           // Arms the FIRST countdown too — mirrors the GUI walker sending
           // the command and immediately being subject to the stall timer —
@@ -864,6 +967,10 @@ export const make = (options: ZeropsAgentLoginOptions) =>
         // place before anything can interrupt it.
         return yield* Effect.uninterruptibleMask((restore) =>
           Effect.gen(function* () {
+            const running = sessions.get(key);
+            if (running?.status === "live" && running.startedBy !== startedBy) {
+              yield* stop(key, running);
+            }
             const existing = sessions.get(key);
             if (existing?.status === "live") {
               return { terminal: existing.terminal };
@@ -877,10 +984,15 @@ export const make = (options: ZeropsAgentLoginOptions) =>
             sessions.set(key, { status: "reserved", token });
             const before = (yield* Ref.get(state)).logins[key];
             return yield* restore(attempt).pipe(
+              // Its person hears why from this call: nothing waits for them to put it away.
+              Effect.tapError(() =>
+                attempts.end(key, "failed").pipe(Effect.andThen(attempts.putAway(key))),
+              ),
               // A failed or interrupted attempt leaves the login as it was. The key is let go of
               // last: a start after that prepares a scratch home this one no longer discards.
               Effect.onError(() =>
                 restoreLoginState(key, before).pipe(
+                  Effect.andThen(terminalManager.close(terminal).pipe(Effect.ignore)),
                   Effect.andThen(homes.discard(key)),
                   Effect.ensuring(Effect.sync(() => disposeSession(key, token))),
                 ),
@@ -889,8 +1001,8 @@ export const make = (options: ZeropsAgentLoginOptions) =>
           }),
         );
       }).pipe(
-        // The attempt is the connection's, not this call's: the connection's end interrupts it.
-        Effect.forkIn(connection.scope),
+        // The attempt is the server's, not this call's: a connection that ends leaves it running.
+        Effect.forkIn(own),
         Effect.flatMap(Fiber.join),
       );
 
@@ -917,21 +1029,14 @@ export const make = (options: ZeropsAgentLoginOptions) =>
         if (refusal !== undefined) return yield* refusal;
         if (isOffboarder(asker) && starter !== undefined && !asker.ends(starter)) return;
         const session = sessions.get(key);
+        if (session?.status === "live") return yield* stop(key, session);
         // A start still opening its terminal is its own to finish or undo.
-        if (session?.status !== "live") {
-          return;
+        if (session !== undefined || typeof asker !== "string") return;
+        const login = (yield* Ref.get(state)).logins[key];
+        if (login?.phase === "failed" && login.startedBy === zeropsUserIdOf(asker)) {
+          yield* attempts.putAway(key);
+          yield* setLoginState(key, { ...login, phase: "cancelled" });
         }
-        disposeSession(key, session.token);
-        const startedAt = (yield* Ref.get(state)).logins[key]?.startedAt ?? (yield* DateTime.now);
-        yield* setLoginState(key, {
-          phase: "cancelled",
-          terminal: session.terminal,
-          startedAt,
-          startedBy: session.startedBy,
-        });
-        yield* terminalManager.write({ ...session.terminal, data: "\x03" }).pipe(Effect.ignore);
-        yield* terminalManager.close(session.terminal);
-        yield* homes.discard(key);
       });
 
     const submitCode = (
@@ -961,15 +1066,22 @@ export const make = (options: ZeropsAgentLoginOptions) =>
             detail: "This sign-in is not waiting for a code. Start it again.",
           });
         }
-        // What the CLI printed before the code — its prompt, an earlier
-        // attempt's error — must not read as the answer to this one.
-        yield* Ref.set(session.bufferRef, "");
-        yield* setLoginState(key, { ...login, phase: "verifying-code", message: undefined });
-        // Uninterruptible: a dropped connection between the two writes would
-        // leave the code typed without its Enter and the login stuck here.
-        yield* terminalManager.write({ ...session.terminal, data: code }).pipe(
-          Effect.andThen(Effect.sleep(CODE_ENTER_DELAY)),
-          Effect.andThen(terminalManager.write({ ...session.terminal, data: "\r" })),
+        // Uninterruptible: a connection dropped on the way would leave the login checking a code
+        // its CLI never got whole.
+        yield* Effect.gen(function* () {
+          // What the CLI printed before the code — its prompt, an earlier
+          // attempt's error — must not read as the answer to this one.
+          yield* Ref.set(session.bufferRef, "");
+          yield* setLoginState(key, { ...login, phase: "verifying-code", message: undefined });
+          yield* attempts.reach(key, "code");
+          yield* Effect.sleep(CODE_ANSWERED_WITHIN).pipe(
+            Effect.andThen(Effect.uninterruptible(endUnanswered(key, session.token))),
+            Effect.forkIn(own),
+          );
+          yield* terminalManager.write({ ...session.terminal, data: code });
+          yield* Effect.sleep(CODE_ENTER_DELAY);
+          yield* terminalManager.write({ ...session.terminal, data: "\r" });
+        }).pipe(
           Effect.uninterruptible,
           // Back to the prompt only if nothing has moved the login on since.
           Effect.tapError(() =>
@@ -992,7 +1104,15 @@ export const make = (options: ZeropsAgentLoginOptions) =>
       subscribe: subscribeBeforeSnapshot(changes, latest, subscribeMutex),
       start,
       cancel,
+      endSignInsOf,
       submitCode,
+      terminalIsFor: (threadId, subject) =>
+        ![...sessions.values()].some(
+          (session) =>
+            session.status === "live" &&
+            session.terminal.threadId === threadId &&
+            session.startedBy !== zeropsUserIdOf(subject),
+        ),
     } satisfies Omit<ZeropsAgentLogin["Service"], "authFeed">;
   });
 
@@ -1054,6 +1174,7 @@ export const layer = Layer.effect(
     const config = yield* ServerConfig;
     const signIns = yield* ZeropsSignIns;
     const automation = yield* ZeropsAutomation;
+    const attempts = yield* ZeropsSignInAttempts;
     const login = yield* make({
       terminalManager,
       zeropsAgentAuth,
@@ -1067,6 +1188,7 @@ export const layer = Layer.effect(
         config.cwd,
       ),
       signIns,
+      attempts,
       credentialsHeld: credentialsHeldOf(zeropsAgentAuth, zeropsLogins),
       automated: automation.automated,
     });

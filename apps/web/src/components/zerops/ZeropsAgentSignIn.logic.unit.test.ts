@@ -5,6 +5,7 @@ import {
   agentSignInSteps,
   claimThenSignIn,
   currentAttempt,
+  insertedAtOnce,
   signInAgents,
 } from "./ZeropsAgentSignIn.logic.ts";
 
@@ -169,4 +170,30 @@ it("MN-CLAIM-FOLD: A sign-in card closed while its Mate's claim is asked starts 
   answer({ ownerUserId: "person" });
   await pressing;
   expect(told).toEqual([]);
+});
+
+// witness: apps/web/src/components/zerops/ZeropsAgentSignIn.logic.ts | pageDone: second.kind === "checking" → pageDone: opened
+it("MN-PAGE-DONE: The step on the provider's page is done once its code is being checked, never because the page opened; breaks: a person who only opened the page reads that step as finished", () => {
+  const waiting = {
+    ...login("awaiting-code", "2026-11-20T10:00:05Z"),
+    url: "https://example.com/sign-in",
+  };
+  const doneFor = (phase: "awaiting-code" | "verifying-code") => {
+    const steps = agentSignInSteps({
+      agentId: "claude-code",
+      login: { ...waiting, phase },
+      opened: true,
+      codeField: true,
+      sent: undefined,
+    });
+    return steps.kind === "steps" && steps.pageDone;
+  };
+  expect(doneFor("awaiting-code")).toBe(false);
+  expect(doneFor("verifying-code")).toBe(true);
+});
+
+// witness: apps/web/src/components/zerops/ZeropsAgentSignIn.logic.ts | >= INSERTED_AT_ONCE → >= Infinity
+it("MN-INSERTED: A code put into the field in one piece signs in like a pasted one, typed letters wait for Enter; breaks: a code a phone's keyboard inserts sits in the field and nothing happens", () => {
+  expect(insertedAtOnce("", "k7Qp2mZx9LbT#s3Vn8RwY")).toBe(true);
+  expect(insertedAtOnce("k7Qp2mZx9Lb", "k7Qp2mZx9LbT")).toBe(false);
 });

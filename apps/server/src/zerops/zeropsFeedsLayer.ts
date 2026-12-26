@@ -71,6 +71,7 @@ import * as ZeropsRestartReadModule from "./ZeropsRestartRead.ts";
 import * as ZeropsProjectSignersModule from "./ZeropsProjectSigners.ts";
 import * as ZeropsSetupModule from "./ZeropsSetup.ts";
 import * as ZeropsSignerStandingModule from "./ZeropsSignerStanding.ts";
+import * as ZeropsSignInAttemptsModule from "./zeropsSignInAttempts.ts";
 import * as ZeropsSignInsModule from "./zeropsSignIns.ts";
 import * as ZeropsSignOutModule from "./ZeropsSignOut.ts";
 import * as ZeropsCheckRelayModule from "./ZeropsCheckRelay.ts";
@@ -413,6 +414,7 @@ const liveLayer = Layer.mergeAll(
         Layer.provide(MateEngineLive),
       ),
     ),
+    Layer.provide(ZeropsAgentLoginModule.layer),
     Layer.provide(ZeropsAgentAuthLive),
     Layer.provide(ZeropsLoginsLive),
     Layer.provide(ZeropsProjectSignersModule.layer),
@@ -503,6 +505,8 @@ const liveLayer = Layer.mergeAll(
   // Who signed each login in, as this server saw it: one store, written by the login walker
   // and read by the gate, the feeds, the setup and the link to HQ.
   Layer.provide(ZeropsSignInsModule.layer),
+  // Each attempt at a sign-in, written by the login walker and told to HQ by the link.
+  Layer.provide(ZeropsSignInAttemptsModule.layer),
   // Whether the Mate is automated, as HQ says over the link: one instance, read by the gate, the
   // logins and the tasks.
   Layer.provideMerge(ZeropsAutomationModule.layer),

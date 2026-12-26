@@ -100,6 +100,16 @@ export const stepLoginOutput = (input: LoginWalkerInput): LoginWalkerOutput => {
     return { nextPhase: "succeeded", clearBuffer: true, armStall: false };
   }
 
+  if (POST_URL_PHASES.has(phase) && handler.partialCodePattern?.test(clean) === true) {
+    return {
+      nextPhase: "failed",
+      message:
+        "That was only a part of the code. Start it again and copy all of it, including the # in the middle.",
+      clearBuffer: true,
+      armStall: false,
+    };
+  }
+
   // Error — only in the post-URL phases, to avoid a false positive while
   // still navigating an unrelated TUI screen.
   if (POST_URL_PHASES.has(phase) && handler.authErrorPattern.test(clean)) {
