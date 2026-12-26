@@ -1,11 +1,16 @@
 import { expect, it } from "vite-plus/test";
 
 import {
+  neededElsewhereWords,
   organizationAriaKey,
   organizationDigit,
   organizationGroups,
   organizationKey,
+  organizationWord,
+  rememberSaid,
 } from "./OrganizationSwitch.logic";
+
+const wait = (count: number | "unknown") => ({ count, muted: false });
 
 const chord = (held: Partial<Parameters<typeof organizationDigit>[0]>) => ({
   code: "Digit2",
@@ -50,12 +55,56 @@ it("MN-ORGLIST: Up to eight organizations keep their membership order; more star
     ["Last used", "31"],
     ["All others", "8765420"],
   ]);
-  expect(listed(9, "", { o1: 2, o7: 1, o4: 0 })).toEqual([
+  expect(
+    listed(9, "", {
+      o1: wait(2),
+      o7: wait(1),
+      o4: wait(0),
+      o5: { count: 3, muted: true },
+    }),
+  ).toEqual([
     ["Need you", "17"],
     ["Last used", "3"],
     ["All others", "865420"],
   ]);
-  expect(listed(8, "", { o7: 1 })).toEqual([[null, "01234567"]]);
+  expect(listed(8, "", { o7: wait(1) })).toEqual([[null, "01234567"]]);
   expect(listed(9, " o x")).toEqual([[null, "2"]]);
   expect(listed(9, "atelier")).toEqual([]);
+});
+
+// witness: packages/client-runtime/src/data/projections/hqOtherWaits.ts | said !== undefined && !said.muted && said.count !== "unknown" && said.count > 0 → said !== undefined
+it("MN-ORGDOT: The dot stands only while something waits in another organization that is not muted, and a screen reader hears where; breaks: a muted organization, or one HQ has not counted, lights the dot", () => {
+  const organizations = ["Atelier Fox", "Leaf Studio", "Sandbox"].map((name, at) => ({
+    id: `o${String(at)}`,
+    name,
+  }));
+  const words = (waits: Parameters<typeof neededElsewhereWords>[1]) =>
+    neededElsewhereWords(organizations, waits);
+  expect(words({})).toBeNull();
+  expect(
+    words({ o0: { count: 4, muted: true }, o1: wait("unknown"), o2: wait(0), gone: wait(2) }),
+  ).toBeNull();
+  expect(words({ o0: wait(4) })).toBe("Something needs you in Atelier Fox");
+  expect(words({ o0: wait(4), o2: wait(1) })).toBe(
+    "Something needs you in Atelier Fox and Sandbox",
+  );
+  expect(words({ o0: wait(4), o1: wait(1), o2: wait(1) })).toBe(
+    "Something needs you in 3 other organizations",
+  );
+});
+
+// witness: apps/web/src/components/zerops/OrganizationSwitch.logic.ts | if (wait.count === "unknown") → if (false)
+it("MN-ORGWORD: A row says how much waits, that HQ has not counted it, that it is muted, and while the list stands open that nothing waits any more or that the person lost the organization; breaks: an organization HQ could not count reads as one where nothing waits", () => {
+  let said = rememberSaid({}, { a: wait(2), b: wait(0) });
+  expect(rememberSaid(said, { a: wait(1), b: wait(0) })).toBe(said);
+  said = rememberSaid(said, { a: wait(0), b: wait(0) });
+  const word = (id: string, now?: Parameters<typeof organizationWord>[0]) =>
+    organizationWord(now, said[id]);
+  expect(word("a", wait(2))).toEqual({ kind: "needs", count: 2 });
+  expect(word("a", wait(0))).toEqual({ kind: "quiet", words: "Nothing now" });
+  expect(word("a")).toEqual({ kind: "lost" });
+  expect(word("b", wait(0))).toBeNull();
+  expect(word("b", wait("unknown"))).toEqual({ kind: "quiet", words: "Not known yet" });
+  expect(word("b", { count: 3, muted: true })).toEqual({ kind: "quiet", words: "Muted" });
+  expect(word("c")).toBeNull();
 });

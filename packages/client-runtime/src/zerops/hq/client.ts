@@ -1355,6 +1355,11 @@ export interface HqApi {
   readonly bellMates: () => Promise<ReadonlyArray<HqBellMate>>;
   /** Whether the Mate rings the person, on every device of theirs (`PUT /api/me/bell/mates/:id`). */
   readonly setBellMate: (projectId: string, rings: boolean) => Promise<void>;
+  /**
+   * Whether this organization stays quiet while the person is in another, on every device of theirs
+   * (`PUT /api/me/muted`).
+   */
+  readonly muteOrganization: (muted: boolean) => Promise<void>;
   /** The organization's limits on each task (`GET /api/org/task-limits`). */
   readonly taskLimits: () => Promise<HqTaskLimitsView>;
   readonly setTaskLimits: (limits: HqTaskLimitsRequest) => Promise<HqTaskLimitsView>;
@@ -3552,6 +3557,9 @@ export function makeHqApi(input: {
         { method: "PUT", body: JSON.stringify({ rings }) },
         true,
       );
+    },
+    muteOrganization: async (muted) => {
+      await authorized("/api/me/muted", { method: "PUT", body: JSON.stringify({ muted }) }, true);
     },
     taskLimits: async () => readTaskLimits(await authorized("/api/org/task-limits")),
     setTaskLimits: async (limits) =>

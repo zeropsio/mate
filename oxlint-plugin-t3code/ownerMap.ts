@@ -1970,15 +1970,26 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   },
   {
     // The account panel, the keys and Search move a person among their organizations in one way: what
-    // the list holds, the switch itself, which were opened last and how much waits in the others.
+    // the list holds and in what groups and words, the switch itself, which were opened last, how
+    // much waits in the others and which of them the person muted.
     concept: "the person's organizations and the switch among them",
     owner: [
       `${WEB}/components/zerops/useOrganizationSwitch.ts`,
       `${WEB}/components/zerops/OrganizationKeys.tsx`,
       `${WEB}/zerops/organizationsOpened.ts`,
       `${WEB}/zerops/otherOrganizations.ts`,
+      `${WEB}/components/zerops/OrganizationSwitch.logic.ts`,
+      `${PROJECTIONS}/hqOtherWaits.ts`,
     ],
     answer: [
+      "OtherWait",
+      "OtherWaits",
+      "needsElsewhere",
+      "neededElsewhereWords",
+      "organizationGroups",
+      "organizationWord",
+      "rememberSaid",
+      "useMutedOrganizations",
       "useOtherOrganizationsWaits",
       "useOtherOrganizationsAgain",
       "useOtherOrganizationsFollow",

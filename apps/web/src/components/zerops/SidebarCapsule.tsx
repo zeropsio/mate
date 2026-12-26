@@ -46,8 +46,8 @@ export interface CapsulePerson {
   /** The organization the menu shows; none until one is known. */
   readonly organization: string | null;
   readonly organizationPicture: string | null;
-  /** Something waits for them in another organization of theirs. */
-  readonly neededElsewhere?: boolean;
+  /** Where else something needs them, in words (`neededElsewhereWords`); none without a dot. */
+  readonly neededElsewhere?: string | null;
 }
 
 /** Its half's name until there is one. */
@@ -145,7 +145,7 @@ function PersonFace({
           />
         </span>
       )}
-      {person.neededElsewhere === true ? (
+      {typeof person.neededElsewhere === "string" ? (
         <MateDot className="end-0 top-0" ground="capsule" place="corner" tone="attention" />
       ) : null}
     </span>

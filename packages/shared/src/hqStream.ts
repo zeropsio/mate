@@ -958,9 +958,18 @@ export const HqMateComputer = Schema.Struct({
   containers: Schema.Array(Schema.Struct({ id: Schema.String, status: Schema.String })),
 });
 export type HqMateComputer = typeof HqMateComputer.Type;
-/** How much waits for the person in one other organization, as its Needs you would count it. */
-export const HqOtherWaits = Schema.Struct({ id: Schema.String, count: Schema.Number });
+/**
+ * How much waits for the person in one other organization they used Mate in, as its Needs you would
+ * count it; without a count HQ has not counted it.
+ */
+export const HqOtherWaits = Schema.Struct({
+  id: Schema.String,
+  count: Schema.optionalKey(Schema.Number),
+});
 export type HqOtherWaits = typeof HqOtherWaits.Type;
+/** An organization the person muted, the shown one too: it says nothing while they are in another. */
+export const HqMutedOrganization = Schema.Struct({ id: Schema.String });
+export type HqMutedOrganization = typeof HqMutedOrganization.Type;
 export const HqNavigationChange = NavigationChangeRecord.pipe(
   Schema.decodeTo(
     Schema.toType(NavigationChangeRecord),

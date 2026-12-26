@@ -5,6 +5,7 @@ import { useCallback } from "react";
 
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 
+import { overviewDoor } from "./projects/projectsView.logic";
 import { organizationSwitchLanding } from "./SidebarZeropsAccount.logic";
 
 const NONE: ReadonlyArray<ZeropsOrganization> = [];
@@ -20,15 +21,18 @@ export function useOrganizations(): {
     : { organizations: NONE, current: null };
 }
 
-/** Shows another organization, and leaves a page that only the previous one has. */
-export function useSwitchOrganization(): (membershipId: string) => void {
+/**
+ * Shows another organization, and leaves a page that only the previous one has. Opened by how much
+ * waits there, it lands on its Needs you.
+ */
+export function useSwitchOrganization(): (membershipId: string, waiting?: number) => void {
   const session = useZeropsSessionOptional();
   const select = session?.selectOrganization;
   const from = session?.activeOrganization?.membershipId;
   const navigate = useNavigate();
   const router = useRouter();
   return useCallback(
-    (membershipId) => {
+    (membershipId, waiting = 0) => {
       const landing = organizationSwitchLanding({
         pathname: router.state.location.pathname,
         from,
@@ -36,7 +40,8 @@ export function useSwitchOrganization(): (membershipId: string) => void {
       });
       // Navigates once the switch is made, so the home opens on the new organization.
       void select?.(membershipId).then(() => {
-        if (landing !== null) void navigate({ to: landing });
+        if (waiting > 0) void navigate({ to: "/zerops", search: overviewDoor(waiting) });
+        else if (landing !== null) void navigate({ to: landing });
       });
     },
     [from, navigate, router, select],

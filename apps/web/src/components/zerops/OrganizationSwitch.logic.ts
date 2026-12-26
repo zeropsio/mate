@@ -1,4 +1,6 @@
-/** Which key opens which organization, and how the list of them is grouped. Pure. */
+/** Which key opens which organization, how the list of them is grouped and what a row says. Pure. */
+import { needsElsewhere, type OtherWait, type OtherWaits } from "@t3tools/client-runtime/data";
+import { listWords } from "@t3tools/shared/listWords";
 
 /**
  * The digit a chord asks for: Control on a Mac, Control with Shift elsewhere, where Control alone
@@ -44,7 +46,7 @@ export function organizationGroups<T extends Listed>(
   /** Memberships last opened, newest first. */
   opened: ReadonlyArray<string>,
   /** How much waits for the person in the others, by organization: a long list starts with these. */
-  waits: Readonly<Record<string, number>>,
+  waits: OtherWaits,
   words: string,
 ): ReadonlyArray<OrganizationGroup<T>> {
   if (organizations.length < ORGANIZATIONS_SEARCHED_FROM)
@@ -54,7 +56,7 @@ export function organizationGroups<T extends Listed>(
     const rows = organizations.filter(({ name }) => name.toLocaleLowerCase().includes(sought));
     return rows.length === 0 ? [] : [{ label: null, rows }];
   }
-  const needing = organizations.filter(({ id }) => (waits[id] ?? 0) > 0);
+  const needing = organizations.filter(({ id }) => needsElsewhere(waits[id]));
   const used = opened
     .flatMap((id) => organizations.filter(({ membershipId }) => membershipId === id))
     .filter((entry) => !needing.includes(entry))
@@ -67,4 +69,47 @@ export function organizationGroups<T extends Listed>(
     { label: "Last used", rows: used },
     { label: needing.length + used.length === 0 ? null : "All others", rows: others },
   ].filter(({ rows }) => rows.length > 0);
+}
+
+/** Where else something needs the person, for a screen reader; null where nothing does: no dot. */
+export function neededElsewhereWords(
+  organizations: ReadonlyArray<Pick<Listed, "id" | "name">>,
+  waits: OtherWaits,
+): string | null {
+  const names = organizations.flatMap(({ id, name }) => (needsElsewhere(waits[id]) ? [name] : []));
+  if (names.length === 0) return null;
+  return `Something needs you in ${
+    names.length > 2 ? `${String(names.length)} other organizations` : listWords(names)
+  }`;
+}
+
+/** What the open list has said of each organization: whether something waited there. */
+export type SaidSinceOpen = Readonly<Record<string, boolean>>;
+
+/** The list's memory after HQ's answer; the same object where the answer adds nothing. */
+export function rememberSaid(said: SaidSinceOpen, waits: OtherWaits): SaidSinceOpen {
+  const news = Object.entries(waits).filter(
+    ([id, wait]) => !(id in said) || (said[id] === false && needsElsewhere(wait)),
+  );
+  if (news.length === 0) return said;
+  return { ...said, ...Object.fromEntries(news.map(([id, wait]) => [id, needsElsewhere(wait)])) };
+}
+
+export type OrganizationWord =
+  | { readonly kind: "needs"; readonly count: number }
+  | { readonly kind: "quiet"; readonly words: string }
+  /** The person's access there ended while the list stood open. */
+  | { readonly kind: "lost" };
+
+/** What another organization's row says beside its name; null for one Mate was never used in. */
+export function organizationWord(
+  wait: OtherWait | undefined,
+  /** As `rememberSaid` kept it: something waited there, nothing did, or it was not listed. */
+  before: boolean | undefined,
+): OrganizationWord | null {
+  if (wait === undefined) return before === undefined ? null : { kind: "lost" };
+  if (wait.muted) return { kind: "quiet", words: "Muted" };
+  if (wait.count === "unknown") return { kind: "quiet", words: "Not known yet" };
+  if (wait.count > 0) return { kind: "needs", count: wait.count };
+  return before === true ? { kind: "quiet", words: "Nothing now" } : null;
 }

@@ -22,6 +22,8 @@ const EIGHT_MORE = [
   "Orchard Row",
 ].map((name, at) => ({ id: `x${String(at)}`, membershipId: `mx${String(at)}`, name }));
 
+const waiting = (count: number | "unknown") => ({ count, muted: false });
+
 export default defineFlow<(typeof states.states)[number], AccountFixtureProps>(states, {
   view: AccountFixture,
   frame: "page",
@@ -41,15 +43,38 @@ export default defineFlow<(typeof states.states)[number], AccountFixtureProps>(s
       },
     },
     "needed-elsewhere": {
-      person: { ...NINA, neededElsewhere: true },
-      panel: { waits: { o2: 3, o3: 1 } },
+      person: { ...NINA, neededElsewhere: "Something needs you in Atelier Fox and Nina's sandbox" },
+      panel: { waits: { o2: waiting(3), o3: waiting(1) } },
+    },
+    "quiet-elsewhere": {
+      person: { ...NINA, neededElsewhere: "Something needs you in Fernhill Books" },
+      panel: {
+        organizations: [...PANEL.organizations, ...EIGHT_MORE.slice(0, 2)],
+        waits: {
+          o1: waiting("unknown"),
+          o2: { count: 2, muted: true },
+          o3: waiting("unknown"),
+          x0: waiting(12),
+        },
+      },
+    },
+    "mute-refused": {
+      panel: {
+        mutes: {
+          ...PANEL.mutes,
+          failure: "HQ is not answering. Try again in a moment.",
+        },
+      },
     },
     "many-organizations": {
-      person: { ...NINA, neededElsewhere: true },
+      person: {
+        ...NINA,
+        neededElsewhere: "Something needs you in Nina's sandbox and Linden Clinic",
+      },
       panel: {
         organizations: [...PANEL.organizations, ...EIGHT_MORE],
         invitations: [{ id: "i1", name: "Studio Fox" }],
-        waits: { o3: 1, x5: 12 },
+        waits: { o3: waiting(1), x5: waiting(12) },
       },
     },
     "one-organization": { panel: { organizations: PANEL.organizations.slice(0, 1) } },

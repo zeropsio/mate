@@ -19,6 +19,7 @@ import { useTheme } from "~/hooks/useTheme";
 import { useMyMateFaces } from "~/zerops/mateFaces";
 import { useMenuAccount, useMenuPerson, useMenuShortcut } from "~/zerops/menuAccount";
 import {
+  useMutedOrganizations,
   useOtherOrganizationsAgain,
   useOtherOrganizationsWaits,
 } from "~/zerops/otherOrganizations";
@@ -29,6 +30,7 @@ import { Button } from "../ui/button";
 import { Popover, PopoverClose, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { useSidebar } from "../ui/sidebar";
 import { AccountPanel } from "./AccountPanel";
+import { neededElsewhereWords } from "./OrganizationSwitch.logic";
 import {
   type CapsuleChief,
   type CapsulePerson,
@@ -36,7 +38,7 @@ import {
   SidebarCapsule,
   useCapsuleLit,
 } from "./SidebarCapsule";
-import { useSwitchOrganization } from "./useOrganizationSwitch";
+import { useOrganizations, useSwitchOrganization } from "./useOrganizationSwitch";
 
 type AccountPanelControl = "rail" | "menu";
 const AccountPanelContext = createContext<{
@@ -99,7 +101,7 @@ export function AccountCapsule({
     (person.organization === null
       ? `${person.name}: your pages and Zerops`
       : `${person.name} in ${person.organization}: your pages and the organization's`) +
-    (person.neededElsewhere === true ? ". Another organization needs you" : "");
+    (typeof person.neededElsewhere === "string" ? `. ${person.neededElsewhere}` : "");
   const face = (drawnOpen: boolean) => (
     <CapsulePersonFace alone={chief === null} open={drawnOpen} person={person} upright={upright} />
   );
@@ -184,7 +186,8 @@ export function SidebarAccount({
 }) {
   const person = useMenuPerson();
   const { isMobile } = useSidebar();
-  const neededElsewhere = Object.keys(useOtherOrganizationsWaits()).length > 0;
+  const { organizations } = useOrganizations();
+  const neededElsewhere = neededElsewhereWords(organizations, useOtherOrganizationsWaits());
   if (person === null) return null;
   const upright = collapsed && !isMobile;
   return (
@@ -226,6 +229,7 @@ function LiveAccountPanel({
   const shortcut = useMenuShortcut();
   const switchOrganization = useSwitchOrganization();
   const waits = useOtherOrganizationsWaits();
+  const mutes = useMutedOrganizations(waits);
   // The list opens on what waits now.
   const askAgain = useOtherOrganizationsAgain();
   useEffect(askAgain, [askAgain]);
@@ -260,6 +264,7 @@ function LiveAccountPanel({
               },
             }
       }
+      mutes={mutes}
       name={person.name}
       onAppearance={setAppearanceMode}
       onLeave={leave}

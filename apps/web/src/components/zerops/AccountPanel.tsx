@@ -8,6 +8,7 @@ import type {
   ZeropsOrganization,
   ZeropsOrganizationInvitation,
 } from "@t3tools/client-runtime/zerops";
+import type { OtherWaits } from "@t3tools/client-runtime/data";
 import { Link } from "@tanstack/react-router";
 import {
   ChevronsUpDownIcon,
@@ -26,6 +27,7 @@ import { oneOrMany } from "@t3tools/shared/listWords";
 import { cn } from "~/lib/utils";
 
 import type { MenuAccountFacts } from "~/zerops/menuAccount";
+import type { OrganizationMutes } from "~/zerops/otherOrganizations";
 
 import type { SettingsPage, SettingsPagePath } from "../settings/settingsRooms";
 import { SETTINGS_PAGE_ICONS } from "../settings/settingsSectionIcons";
@@ -43,6 +45,7 @@ import { CHIEF_IS } from "./chief/chiefTop.logic";
 import { MateDot } from "./MateDot";
 import { OrganizationList } from "./OrganizationList";
 import { OrganizationMark } from "./OrganizationMark";
+import { neededElsewhereWords } from "./OrganizationSwitch.logic";
 
 type AppearanceMode = "system" | "light" | "dark";
 
@@ -59,9 +62,11 @@ export interface AccountPanelProps {
   readonly organizations: ReadonlyArray<ZeropsOrganization>;
   /** Organizations that invited the person and wait for them to accept: listed, never chosen. */
   readonly invitations: ReadonlyArray<ZeropsOrganizationInvitation>;
-  readonly onSelectOrganization: (membershipId: string) => void;
-  /** How much waits for the person in their other organizations, by organization. */
-  readonly waits: Readonly<Record<string, number>>;
+  /** With how much waits there, to open its Needs you. */
+  readonly onSelectOrganization: (membershipId: string, waiting?: number) => void;
+  /** What HQ says of the person's other organizations. */
+  readonly waits: OtherWaits;
+  readonly mutes: OrganizationMutes;
   /** The organizations are listed. */
   readonly switching: boolean;
   readonly onSwitching: (switching: boolean) => void;
@@ -238,16 +243,17 @@ function OrganizationHere({
   organizations,
   invitations,
   waits,
+  mutes,
   onPick,
   switching,
   onSwitching,
 }: Pick<
   AccountPanelProps,
-  "organizations" | "invitations" | "waits" | "switching" | "onSwitching"
+  "organizations" | "invitations" | "waits" | "mutes" | "switching" | "onSwitching"
 > & {
   readonly organization: ZeropsOrganization;
   readonly role: string | null;
-  readonly onPick: (membershipId: string) => void;
+  readonly onPick: (membershipId: string, waiting?: number) => void;
 }) {
   const { name } = organization;
   const who = (
@@ -262,13 +268,13 @@ function OrganizationHere({
   const look = "flex h-10 w-full items-center gap-2.5 rounded-full ps-2";
   if (organizations.length + invitations.length < 2)
     return <span className={cn(look, "pe-3 sm:w-auto")}>{who}</span>;
-  const needed = Object.keys(waits).length > 0;
+  const needed = neededElsewhereWords(organizations, waits);
   return (
     <Popover onOpenChange={onSwitching} open={switching}>
       <PopoverTrigger
         render={
           <Button
-            aria-label={`${name}: switch organization${needed ? ". Another one needs you" : ""}`}
+            aria-label={`${name}: switch organization${needed === null ? "" : `. ${needed}`}`}
             className="group/organization min-w-0 max-sm:w-full"
             data-zerops-surface="account-organization"
             shape="round"
@@ -283,7 +289,7 @@ function OrganizationHere({
           )}
         >
           {who}
-          {needed ? <MateDot place="inline" tone="attention" /> : null}
+          {needed !== null ? <MateDot place="inline" tone="attention" /> : null}
           <ChevronsUpDownIcon aria-hidden="true" className="size-4 flex-none" />
         </span>
       </PopoverTrigger>
@@ -298,6 +304,7 @@ function OrganizationHere({
         <OrganizationList
           current={organization.membershipId}
           invitations={invitations}
+          mutes={mutes}
           onPick={onPick}
           organizations={organizations}
           waits={waits}
@@ -347,6 +354,7 @@ export function AccountPanel({
   invitations,
   onSelectOrganization,
   waits,
+  mutes,
   switching,
   onSwitching,
   pages,
@@ -401,9 +409,10 @@ export function AccountPanel({
         {organization === null ? null : (
           <OrganizationHere
             invitations={invitations}
-            onPick={(membershipId) => {
+            mutes={mutes}
+            onPick={(membershipId, waiting) => {
               onLeave();
-              onSelectOrganization(membershipId);
+              onSelectOrganization(membershipId, waiting);
             }}
             onSwitching={onSwitching}
             organization={organization}

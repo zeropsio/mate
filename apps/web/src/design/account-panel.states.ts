@@ -5,6 +5,8 @@ export default {
     { id: "owner", label: "An owner, in several organizations" },
     { id: "developer", label: "A developer: no billing, no activity" },
     { id: "needed-elsewhere", label: "Two other organizations need them" },
+    { id: "quiet-elsewhere", label: "One muted, one not known yet, one never used" },
+    { id: "mute-refused", label: "Muting failed" },
     { id: "many-organizations", label: "In eleven organizations, one name endless" },
     { id: "one-organization", label: "In one organization" },
     { id: "invited", label: "Invited to another organization" },

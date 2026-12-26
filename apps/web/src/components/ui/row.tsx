@@ -4,7 +4,7 @@ import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { cva, type VariantProps } from "class-variance-authority";
 import { ArrowUpRightIcon } from "lucide-react";
-import type { ReactElement, ReactNode } from "react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 
@@ -176,6 +176,8 @@ interface RowControlProps extends RowLayoutProps, Pick<useRender.ComponentProps<
    * row too. A row whose whole is a press without a control renders as one instead (`render`).
    */
   readonly onPress?: () => void;
+  /** What a screen reader hears of that press beyond the title: the one shown now, its key. */
+  readonly pressProps?: Pick<ComponentProps<"button">, "aria-current" | "aria-keyshortcuts">;
   /** A control on the title's line: a switch, a verb or a menu. */
   readonly control?: ReactNode;
   /**
@@ -194,6 +196,7 @@ interface RowExternalProps extends RowLayoutProps {
   /** The whole row opens this address in a new tab, with an arrow in the end slot. */
   readonly externalHref: string;
   readonly onPress?: never;
+  readonly pressProps?: never;
   readonly render?: never;
   readonly control?: never;
   readonly fieldUnder?: never;
@@ -227,6 +230,7 @@ function RowSlots({
   fieldUnder = false,
   controlStays = false,
   onPress,
+  pressProps,
   ...props
 }: RowSlotsProps) {
   const hasReading = reading !== undefined && reading !== null && reading !== false;
@@ -325,6 +329,7 @@ function RowSlots({
                   data-slot="row-press"
                   onClick={onPress}
                   type="button"
+                  {...pressProps}
                 >
                   {rowTitle}
                 </button>

@@ -1,37 +1,52 @@
 /**
  * The person's organizations, to open another: what hangs from the organization's row of the
- * account panel. Each says how much waits for the person there, and the key that opens it.
+ * account panel. Each says how much waits for the person there, a press that opens that
+ * organization's Needs you, and the key that opens it. Its foot leads to which of them stay quiet
+ * (`OrganizationMuteView`).
  */
+import type { OtherWaits } from "@t3tools/client-runtime/data";
 import type {
   ZeropsOrganization,
   ZeropsOrganizationInvitation,
 } from "@t3tools/client-runtime/zerops";
-import { CheckIcon } from "lucide-react";
+import { BellOffIcon, CheckIcon } from "lucide-react";
 import { type KeyboardEvent, useState } from "react";
 
 import { useIsMobile } from "~/hooks/useMediaQuery";
 import { isMacPlatform } from "~/lib/utils";
 import { useOrganizationsOpened } from "~/zerops/organizationsOpened";
+import type { OrganizationMutes } from "~/zerops/otherOrganizations";
 
+import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Kbd } from "../ui/kbd";
 import { Row } from "../ui/row";
 import { Text } from "../ui/text";
 import { OrganizationMark } from "./OrganizationMark";
+import { OrganizationMuteView } from "./OrganizationMuteView";
 import {
   organizationAriaKey,
   type OrganizationGroup,
   organizationGroups,
   organizationKey,
+  type OrganizationWord,
+  organizationWord,
   ORGANIZATIONS_SEARCHED_FROM,
+  rememberSaid,
+  type SaidSinceOpen,
 } from "./OrganizationSwitch.logic";
 import { needYouWords } from "./SidebarProjectsRow";
 
 /** The arrows walk the names. */
 function walk(event: KeyboardEvent<HTMLElement>) {
   if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-  const names = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-organization-name]")];
-  const at = names.indexOf(event.target as HTMLElement);
+  const names = [
+    ...event.currentTarget.querySelectorAll<HTMLElement>(
+      "[data-organization-name] [data-slot=row-press]",
+    ),
+  ];
+  const row = (event.target as HTMLElement).closest("[data-organization-name]");
+  const at = row === null ? -1 : names.findIndex((name) => row.contains(name));
   const next = names[event.key === "ArrowDown" ? at + 1 : at < 0 ? names.length - 1 : at - 1];
   if (next === undefined) return;
   event.preventDefault();
@@ -44,9 +59,11 @@ export interface OrganizationListProps {
   readonly current: string | null;
   /** Organizations that invited the person and wait for them to accept: listed, never opened. */
   readonly invitations: ReadonlyArray<ZeropsOrganizationInvitation>;
-  /** How much waits for the person in the others, by organization; none where nothing does. */
-  readonly waits: Readonly<Record<string, number>>;
-  readonly onPick: (membershipId: string) => void;
+  /** What HQ says of the others. */
+  readonly waits: OtherWaits;
+  readonly mutes: OrganizationMutes;
+  /** With how much waits there, to open its Needs you. */
+  readonly onPick: (membershipId: string, waiting?: number) => void;
 }
 
 export function OrganizationList({
@@ -54,50 +71,82 @@ export function OrganizationList({
   current,
   invitations,
   waits,
+  mutes,
   onPick,
 }: OrganizationListProps) {
   const isMobile = useIsMobile();
   const [words, setWords] = useState("");
+  const [view, setView] = useState<"names" | "mute" | "back">("names");
+  const [kept, setKept] = useState<SaidSinceOpen>({});
+  const said = rememberSaid(kept, waits);
+  if (said !== kept) setKept(said);
   const opened = useOrganizationsOpened();
   const mac = isMacPlatform(navigator.platform);
   const groups = organizationGroups(organizations, opened, waits, words);
-  const shared = { current, mac, onPick, organizations, waits };
+  const shared = { current, mac, onPick, organizations, said, waits };
+  const listed = organizations.filter(
+    ({ id, membershipId }) => id in waits || membershipId === current,
+  );
+  const muted = listed.filter(({ id }) => waits[id]?.muted === true).length;
   return (
     <>
-      <div
-        className="flex max-h-[min(34rem,75dvh)] min-h-0 flex-col"
-        onKeyDown={walk}
-        role="presentation"
-      >
-        {organizations.length < ORGANIZATIONS_SEARCHED_FROM ? null : (
-          <div className="flex-none p-2 pb-1">
-            <Input
-              aria-label="Find an organization"
-              autoFocus={!isMobile}
-              onChange={(event) => setWords(event.currentTarget.value)}
-              onKeyDown={(event) => {
-                const best = groups[0]?.rows[0];
-                if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-                if (words.trim() !== "" && best !== undefined) onPick(best.membershipId);
-              }}
-              placeholder="Find an organization"
-              value={words}
+      {view === "mute" ? (
+        <OrganizationMuteView
+          mutes={mutes}
+          onBack={() => setView("back")}
+          organizations={listed}
+          waits={waits}
+        />
+      ) : (
+        <div
+          className="flex max-h-[min(34rem,75dvh)] min-h-0 flex-col"
+          onKeyDown={walk}
+          role="presentation"
+        >
+          {organizations.length < ORGANIZATIONS_SEARCHED_FROM ? null : (
+            <div className="flex-none p-2 pb-1">
+              <Input
+                aria-label="Find an organization"
+                autoFocus={!isMobile}
+                onChange={(event) => setWords(event.currentTarget.value)}
+                onKeyDown={(event) => {
+                  const best = groups[0]?.rows[0];
+                  if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                  if (words.trim() !== "" && best !== undefined) onPick(best.membershipId);
+                }}
+                placeholder="Find an organization"
+                value={words}
+              />
+            </div>
+          )}
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5">
+            <OrganizationRows
+              {...shared}
+              groups={groups}
+              invitations={words.trim() === "" ? invitations : []}
             />
+            {groups.length === 0 ? (
+              <Text className="px-3 py-2" role="status" variant="note">
+                None of your organizations is called that.
+              </Text>
+            ) : null}
           </div>
-        )}
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5">
-          <OrganizationRows
-            {...shared}
-            groups={groups}
-            invitations={words.trim() === "" ? invitations : []}
-          />
-          {groups.length === 0 ? (
-            <Text className="px-3 py-2" role="status" variant="note">
-              None of your organizations is called that.
-            </Text>
-          ) : null}
+          {/* A person whom HQ said nothing of elsewhere has nothing to mute. */}
+          {listed.length < 2 ? null : (
+            <div className="flex min-w-72 flex-none border-t border-border p-2">
+              <Button
+                autoFocus={view === "back"}
+                onClick={() => setView("mute")}
+                size="sm"
+                variant="ghost-muted"
+              >
+                <BellOffIcon />
+                {muted === 0 ? "Mute organizations" : `${String(muted)} muted`}
+              </Button>
+            </div>
+          )}
         </div>
-      </div>
+      )}
       {/* Every row, out of sight: it holds the width while a search leaves out the longest name. The
           end padding is the scrollbar's room. */}
       <div aria-hidden="true" className="invisible h-0 overflow-hidden px-1.5" inert>
@@ -119,10 +168,12 @@ function OrganizationRows({
   organizations,
   current,
   waits,
+  said,
   mac,
   onPick,
-}: OrganizationListProps & {
+}: Omit<OrganizationListProps, "mutes"> & {
   readonly groups: ReadonlyArray<OrganizationGroup<ZeropsOrganization>>;
+  readonly said: SaidSinceOpen;
   readonly mac: boolean;
 }) {
   return (
@@ -140,10 +191,10 @@ function OrganizationRows({
                 here={organization.membershipId === current}
                 key={organization.membershipId}
                 mac={mac}
-                onPick={() => onPick(organization.membershipId)}
+                onPick={(waiting) => onPick(organization.membershipId, waiting)}
                 organization={organization}
                 place={organizations.indexOf(organization)}
-                waiting={waits[organization.id] ?? 0}
+                word={organizationWord(waits[organization.id], said[organization.id])}
               />
             ))}
           </ul>
@@ -171,7 +222,7 @@ function OrganizationRow({
   organization,
   here,
   place,
-  waiting,
+  word,
   mac,
   onPick,
 }: {
@@ -179,41 +230,71 @@ function OrganizationRow({
   readonly here: boolean;
   /** Its place in the membership order, which its key keeps. */
   readonly place: number;
-  readonly waiting: number;
+  readonly word: OrganizationWord | null;
   readonly mac: boolean;
-  readonly onPick: () => void;
+  readonly onPick: (waiting?: number) => void;
 }) {
   const { name, picture } = organization;
+  const mark = <OrganizationMark name={name} picture={picture ?? null} />;
+  if (!here && word?.kind === "lost")
+    return (
+      <li>
+        <Row
+          lead={<span className="opacity-50">{mark}</span>}
+          line="You no longer have access"
+          size="sm"
+          title={<span className="text-muted-foreground">{name}</span>}
+          titleWraps
+        />
+      </li>
+    );
   const key = organizationKey(place, mac);
   return (
     <li>
       <Row
-        aria-current={here ? "true" : undefined}
-        aria-keyshortcuts={organizationAriaKey(place, mac)}
-        data-organization-name=""
-        lead={<OrganizationMark name={name} picture={picture ?? null} />}
-        meta={
-          here ? (
-            <CheckIcon aria-label="Shown now" className="size-4 translate-y-0.5" />
-          ) : (
-            <span className="flex items-center gap-3">
-              {waiting === 0 ? null : (
-                <span className="font-medium text-status-attention-text">
-                  {needYouWords(waiting)}
-                </span>
-              )}
-              {key === null ? null : (
-                <span aria-hidden="true" className="pointer-coarse:hidden">
-                  <Kbd>{key}</Kbd>
-                </span>
-              )}
-            </span>
-          )
+        control={
+          <span className="pointer-events-none flex items-center gap-3 whitespace-nowrap">
+            {here ? (
+              <CheckIcon aria-label="Shown now" className="size-4" />
+            ) : (
+              <>
+                {word?.kind === "quiet" ? (
+                  <Text render={<span />} variant="note">
+                    {word.words}
+                  </Text>
+                ) : null}
+                {word?.kind === "needs" ? (
+                  <Button
+                    aria-label={`${needYouWords(word.count)} in ${name}`}
+                    className="pointer-events-auto -my-1"
+                    data-organization-needs=""
+                    onClick={() => onPick(word.count)}
+                    shape="round"
+                    size="sm"
+                    variant="warning"
+                  >
+                    {needYouWords(word.count)}
+                  </Button>
+                ) : null}
+                {key === null ? null : (
+                  <span aria-hidden="true" className="pointer-coarse:hidden">
+                    <Kbd>{key}</Kbd>
+                  </span>
+                )}
+              </>
+            )}
+          </span>
         }
-        onClick={onPick}
+        controlStays
+        data-organization-name=""
+        lead={mark}
+        onPress={() => onPick()}
         picked={here}
+        pressProps={{
+          "aria-current": here ? "true" : undefined,
+          "aria-keyshortcuts": organizationAriaKey(place, mac),
+        }}
         pressable
-        render={<button type="button" />}
         size="sm"
         title={name}
         titleWraps

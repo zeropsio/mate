@@ -43,6 +43,7 @@ import { makeHqExecutor } from "../operations/executors/hq.ts";
 import { waitForOperationApplied } from "../operations/applied.ts";
 import { appWork } from "../projections/appWork.ts";
 import { hqChangeMetadata } from "../projections/hqChangeMetadata.ts";
+import { otherWaits } from "../projections/hqOtherWaits.ts";
 import { hqReleaseReview } from "../projections/hqReleaseReview.ts";
 import { scopeFreshness } from "../projections/freshness.ts";
 import { organizationRepositories } from "../projections/project/index.ts";
@@ -2739,6 +2740,41 @@ it.effect(
       expect(fixture.sent.slice(before).map(({ request }) => request)).toEqual([
         { type: "retry", scopes: [scope] },
       ]);
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/families/hqMutedOrganizations.ts | "muted-in:" → "quiet-in:"
+it.effect(
+  "AD-OTHER-MUTED: What HQ says of the other organizations is read with the ones the person muted, and one it has not counted is not known; breaks: a muted organization lights the dot, or an uncounted one reads as zero",
+  () =>
+    Effect.gen(function* () {
+      const scope = { kind: "other-waits" as const };
+      const { store, fixture, link, fiber } = yield* opened("org");
+      link.demandDetail(otherWaitsDemand("org"));
+      const ready = (of: Parameters<typeof scopeReady>[0]) => {
+        const said = scopeReady(of);
+        return { ...said, core: { ...said.core, otherWaits: 1 } };
+      };
+      yield* fixture.send(ready(NAVIGATION));
+      yield* settle;
+      yield* fixture.send({
+        type: "scope-reset",
+        scope,
+        values: [
+          { key: "waits-in:fox", value: { id: "fox", count: 2 } },
+          { key: "waits-in:leaf", value: { id: "leaf" } },
+          { key: "muted-in:leaf", value: { id: "leaf" } },
+        ],
+        removals: [],
+      });
+      yield* fixture.send(ready(scope));
+      yield* settle;
+      expect(otherWaits.derive(readsOfState(store.state()), "org")).toEqual({
+        fox: { count: 2, muted: false },
+        leaf: { count: "unknown", muted: true },
+      });
       link.stop();
       yield* Fiber.interrupt(fiber);
     }),
