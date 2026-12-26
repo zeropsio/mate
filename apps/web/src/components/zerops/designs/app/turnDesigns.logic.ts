@@ -19,9 +19,9 @@ import {
 } from "@t3tools/shared/design/format";
 import type { DesignText } from "@t3tools/shared/design/model";
 import { partWords } from "@t3tools/shared/design/naming";
-import { readScreen } from "@t3tools/shared/design/tree";
+import { isLooseShape, readScreen } from "@t3tools/shared/design/tree";
 import { screenNameIn } from "../screenName";
-import { designsAhead, type DesignAhead, type DrawnFile } from "./drawnFiles.logic";
+import { designsAhead, isDrawnFile, type DesignAhead, type DrawnFile } from "./drawnFiles.logic";
 
 /** A screen's name as every surface says it: the design's one rule (`screenName.ts`). */
 export function screenTitleOf(files: ReadonlyMap<string, DesignText>, screen: string): string {
@@ -146,8 +146,8 @@ export function turnDesigns(input: {
     }
   >();
   const add = (path: string, file: string, how?: DrawnFile["how"]) => {
+    if (!isDrawnFile(file)) return;
     const kind = designFileKind(file);
-    if (kind !== "screen" && kind !== "part" && kind !== "theme") return;
     const touched = found.get(path) ?? {
       screens: [],
       parts: [],
@@ -288,7 +288,8 @@ export function sheetsOf(design: TurnDesign, files: ReadonlyMap<string, DesignTe
   const all = [...files.keys()]
     .filter((file) => designFileKind(file) === "screen")
     .toSorted((a, b) => a.localeCompare(b));
-  const heads = new Map(all.map((file) => [file, readScreen(files.get(file)!.text).head] as const));
+  const trees = new Map(all.map((file) => [file, readScreen(files.get(file)!.text)] as const));
+  const heads = new Map([...trees].map(([file, tree]) => [file, tree.head] as const));
   const places = placeScreens({
     screens: all.map((file) => ({ file, head: heads.get(file)! })),
     manifest: readManifest(files.get(MANIFEST_FILE)?.text ?? null),
@@ -296,7 +297,14 @@ export function sheetsOf(design: TurnDesign, files: ReadonlyMap<string, DesignTe
   });
   // A page the turn took away is gone for this reply, though a later turn made one of its name.
   const stands = (file: string) => files.has(file) && !design.removed.includes(file);
-  const touched = design.screens.length === 0 && design.theme ? all : design.screens.filter(stands);
+  // A shape lying loose on the canvas is no page: the reply shows none of them.
+  const page = (file: string) => {
+    const tree = trees.get(file);
+    return tree === undefined || !isLooseShape(tree);
+  };
+  const touched = (
+    design.screens.length === 0 && design.theme ? all : design.screens.filter(stands)
+  ).filter(page);
   const present = new Set(all);
   const pages: DesignPages = {
     has: (file) => present.has(file),

@@ -70,6 +70,7 @@ import {
   carriedSource,
   elementOrder,
   followNodes,
+  isLooseShape,
   readScreenSource,
   type ScreenSource,
 } from "@t3tools/shared/design/tree";
@@ -1242,8 +1243,11 @@ export function screenInView(state: DesignSessionState, screen: string): boolean
 }
 
 /** The one page standing in the canvas's view, as a message says the person looks at it; null for none or several. */
-export function pageInView(state: DesignSessionState): string | null {
-  const seen = state.screens.filter((screen) => screenInView(state, screen));
+export function pageInView(state: DesignSession): string | null {
+  const seen = state.screens.filter((screen) => {
+    const tree = state.tree(screen);
+    return screenInView(state, screen) && (tree === null || !isLooseShape(tree));
+  });
   return seen.length === 1 ? seen[0]! : null;
 }
 

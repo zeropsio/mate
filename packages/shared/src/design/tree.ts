@@ -750,6 +750,20 @@ export const writesWords = (tree: Pick<ScreenTree, "nodes">, id: NodeId): boolea
 };
 
 /**
+ * Whether a screen is one shape lying loose on the canvas, no page: a rectangle, an ellipse, a star
+ * or a line drawn on the empty ground stands as a small screen of its own, holding that shape alone. An
+ * answer shows pages, and says the person looks at one, never at such a shape.
+ */
+export const isLooseShape = (tree: ScreenTree): boolean => {
+  const body = tree.nodes.get(tree.body);
+  const only = body?.children.length === 1 ? tree.nodes.get(body.children[0]!) : undefined;
+  if (only === undefined || (body?.text ?? "").trim() !== "") return false;
+  return (
+    only.layer.kind === "shape" || only.layer.kind === "line" || only.layer.drawn !== undefined
+  );
+};
+
+/**
  * Whether an element shows words to write in: words of its own or among their marks
  * (`Beton<span>.</span>`, whose own text is no plain one), or a line with things among them. An
  * empty box, or one of line breaks alone, shows none.

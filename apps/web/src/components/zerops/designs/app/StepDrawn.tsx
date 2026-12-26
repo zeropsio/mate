@@ -4,6 +4,7 @@
  * with one step of the card at a time (`stepPages`), and a light passes over it while it is
  * written. Once the turn has ended the reply has the pages, and its steps are their lines alone.
  */
+import { isLooseShape, readScreen } from "@t3tools/shared/design/tree";
 import { createContext, use, useMemo } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -115,8 +116,9 @@ function DesignStepSheets(props: {
   if (files === undefined || inputs === null || beside) return null;
   return props.pages.map((page) => {
     const text = files.get(page.file)?.text;
-    // A page with nothing in it yet is no picture: its step's line says it is being written.
-    if (text === undefined || !hasDrawing(text)) return null;
+    // A page with nothing in it yet is no picture: its step's line says it is being written. A
+    // shape lying loose on the canvas is no page.
+    if (text === undefined || !hasDrawing(text) || isLooseShape(readScreen(text))) return null;
     const shape = sheetShapeOf(text, page.file);
     const title = screenTitleOf(files, page.file);
     const place = { design: props.design, file: page.file, lines: null };

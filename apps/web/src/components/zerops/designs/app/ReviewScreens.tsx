@@ -5,6 +5,7 @@
  * change leaves it is a press: it opens the design at that screen, with the change's Mate
  * (`mateDesignPath`); a design whose place on a Mate the change does not say stays a picture.
  */
+import { isLooseShape, readScreen } from "@t3tools/shared/design/tree";
 import { ArrowRightIcon } from "lucide-react";
 import { use, useMemo, type ComponentProps } from "react";
 
@@ -76,6 +77,17 @@ function ReviewDesign(props: ReviewScreensProps & { readonly design: ChangedDesi
     { appId: props.appId, repo: props.repo, sha: props.head, folder: design.folder, screens: is },
     true,
   );
+  // A shape lying loose on the canvas is no page: its lines alone, no sheets.
+  const loose = useMemo(
+    () =>
+      new Set(
+        design.screens.flatMap(({ file }) => {
+          const text = (after.files.get(file) ?? before.files.get(file))?.text;
+          return text !== undefined && isLooseShape(readScreen(text)) ? [file] : [];
+        }),
+      ),
+    [after.files, before.files, design.screens],
+  );
   const openMate = useOpenMate();
   const leave = use(LeaveDialogContext);
   const path = mateDesignPath(props.repo, design.folder);
@@ -103,12 +115,14 @@ function ReviewDesign(props: ReviewScreensProps & { readonly design: ChangedDesi
         const file = props.files.find((each) => each.path === screen.path);
         return (
           <div className="flex flex-col gap-2.5" key={screen.path}>
-            <ScreenChange
-              after={screen.status === "deleted" ? null : after}
-              before={screen.status === "added" ? null : before}
-              onOpen={open === undefined ? undefined : () => open(screen.file)}
-              screen={screen.file}
-            />
+            {loose.has(screen.file) ? null : (
+              <ScreenChange
+                after={screen.status === "deleted" ? null : after}
+                before={screen.status === "added" ? null : before}
+                onOpen={open === undefined ? undefined : () => open(screen.file)}
+                screen={screen.file}
+              />
+            )}
             {file === undefined ? null : (
               <ReviewFiles
                 diffOf={props.diffOf}

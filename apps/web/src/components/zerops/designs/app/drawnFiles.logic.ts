@@ -13,7 +13,11 @@ export interface DrawnFile {
 /** A path a call wrote that a reply shows of some design: a screen, a component or its theme. */
 const DESIGN_SHOWN_PATH = /(?:^|\/)design\/[^/]+\/(?:(?:parts\/)?[^/]+\.html?|theme\.css)$/u;
 
-const showsOf = (file: string): boolean => {
+/**
+ * Whether a file of a design is something drawn: a page, a component or the theme. A picture or a
+ * font it brings is not; every line and picture of what a turn drew asks here.
+ */
+export const isDrawnFile = (file: string): boolean => {
   const kind = designFileKind(file);
   return kind === "screen" || kind === "part" || kind === "theme";
 };
@@ -28,7 +32,7 @@ export const touchesDesigns = (
   drew: ReadonlyArray<DrawnFile> = [],
 ): boolean =>
   wrote.some((path) => DESIGN_SHOWN_PATH.test(path)) ||
-  drew.some((drawn) => showsOf(drawn.file)) ||
+  drew.some((drawn) => isDrawnFile(drawn.file)) ||
   looked.some((address) => designLookOf(address) !== null);
 
 /**
@@ -99,7 +103,7 @@ export function designsAhead(
     if (written !== null) add(written[1]!, written[2]!);
   }
   for (const drawn of drew) {
-    if (showsOf(drawn.file)) add(drawn.design, drawn.file, drawn.how === "removed");
+    if (isDrawnFile(drawn.file)) add(drawn.design, drawn.file, drawn.how === "removed");
   }
   if (found.size === 0)
     for (const address of looked) {

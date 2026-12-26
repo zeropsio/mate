@@ -5,6 +5,7 @@
  * holds none: what the Mate does now is its line, and a page shows as its write lands, by the
  * log's own move; a write that folds into the line above it moves nothing.
  */
+import { isDrawnFile } from "./drawnFiles.logic";
 
 /** A step of a run's work, as far as its pages go: whether it runs, and its calls with their files. */
 export interface DrawingStep {
@@ -94,7 +95,8 @@ export const drawnLinePath = (drawn: DrawnLine): string => `design/${drawn.desig
 
 /**
  * The files the server saw drawn that no call of the run names: a shell's write, a subagent's.
- * Each is a line of the card's log, since no step's line says it.
+ * Each is a line of the card's log, since no step's line says it; a picture or a font brought is
+ * nothing drawn (`isDrawnFile`), and no line.
  */
 export function drawnUnnamed<Drawn extends DrawnLine>(
   drew: ReadonlyArray<Drawn>,
@@ -108,7 +110,7 @@ export function drawnUnnamed<Drawn extends DrawnLine>(
         const at = path.lastIndexOf("design/");
         if (at === 0 || (at > 0 && path[at - 1] === "/")) named.add(path.slice(at));
       }
-  return drew.filter((drawn) => !named.has(drawnLinePath(drawn)));
+  return drew.filter((drawn) => isDrawnFile(drawn.file) && !named.has(drawnLinePath(drawn)));
 }
 
 /**
