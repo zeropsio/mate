@@ -1,4 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
+import { changeWorkKey } from "@t3tools/shared/hqWork";
 import { useEffect } from "react";
 
 import { usePressedAsk } from "~/zerops/usePressedAsk";
@@ -9,11 +10,12 @@ import { Spinner } from "../ui/spinner";
 import { StatusPage } from "../ui/status-page";
 import { organizationAddressVerdict } from "./organizationAddress.logic";
 
-/** What an address naming an organization opens there: home, a conversation or a release request. */
+/** What an address naming an organization opens there: home, a conversation, a release request or a change to merge. */
 export type OrganizationAddressTarget =
   | { readonly kind: "home" }
   | { readonly kind: "conversation"; readonly environmentId: string; readonly threadId: string }
-  | { readonly kind: "release-ask"; readonly appId: string };
+  | { readonly kind: "release-ask"; readonly appId: string }
+  | { readonly kind: "merge-ask"; readonly appId: string; readonly number: number };
 
 /**
  * Opens an address that names its organization from outside the app (HQ's link to one it just
@@ -49,10 +51,22 @@ export function OrganizationAddress({
   const environmentId = target.kind === "conversation" ? target.environmentId : null;
   const threadId = target.kind === "conversation" ? target.threadId : null;
   const appId = target.kind === "release-ask" ? target.appId : null;
+  const mergeAppId = target.kind === "merge-ask" ? target.appId : null;
+  const mergeNumber = target.kind === "merge-ask" ? target.number : null;
   const askPlace = usePressedAsk(verdict === "open" ? appId : null);
 
   useEffect(() => {
     if (verdict === "open") {
+      // The change's own sheet says how it stands, merged since or still waiting.
+      if (mergeAppId !== null && mergeNumber !== null) {
+        void navigate({
+          to: "/group/$groupId/board",
+          params: { groupId: mergeAppId },
+          search: { work: changeWorkKey(mergeNumber) },
+          replace: true,
+        });
+        return;
+      }
       if (appId !== null) {
         if (askPlace === "board")
           void navigate({ to: "/group/$groupId/board", params: { groupId: appId }, replace: true });
@@ -80,6 +94,8 @@ export function OrganizationAddress({
     askPlace,
     environmentId,
     membershipId,
+    mergeAppId,
+    mergeNumber,
     navigate,
     selectOrganization,
     threadId,
@@ -105,6 +121,11 @@ const WORDS = {
   conversation: {
     opening: "Opening the conversation…",
     refused: "You can't open this conversation",
+    because: () => "It is in an organization you are not a member of.",
+  },
+  "merge-ask": {
+    opening: "Opening the change…",
+    refused: "You can't open this change",
     because: () => "It is in an organization you are not a member of.",
   },
   "release-ask": {

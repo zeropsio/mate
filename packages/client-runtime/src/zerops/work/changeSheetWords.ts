@@ -327,7 +327,6 @@ export function changeSheetVerdict(
   const { firstAccept, writes } = changeReviewWriteOffers(change, look, {
     ladder,
     mateName,
-    nameOf,
   });
   const reader = {
     mateName,
@@ -643,19 +642,17 @@ export function changeSheetVerdict(
           ? ""
           : `${acceptor} accepted this version${at === undefined ? "" : ` ${at}`}.`;
       if (!look.row?.presses.includes("merge")) {
-        const asked = change.asked === undefined ? undefined : nameOf(change.asked.userId);
-        const ago = agoWords(change.asked?.at, now, { style: "sentence" });
-        const who = change.next?.move === "merge" && next !== undefined ? `${next}.` : "";
+        const asked = askedWords(change, { viewerId, nameOf, now });
+        // Its press asks somebody, or it says who was asked: either says that it waits.
+        const who =
+          change.next?.move === "merge" &&
+          next !== undefined &&
+          asked.length === 0 &&
+          look.row?.presses.includes("ask") !== true
+            ? `${next}.`
+            : "";
         return sheet({
-          body: [
-            accepted,
-            who,
-            asked === undefined
-              ? ""
-              : `${authorSubject} asked ${asked}${ago === undefined ? "" : ` ${ago}`}.`,
-          ]
-            .filter(Boolean)
-            .join(" "),
+          body: [accepted, who, ...asked].filter(Boolean).join(" "),
           notes: previewNotes,
           ...(accepted === "" && who === "" ? {} : { whySaid: true }),
           ...(rule === undefined ? {} : { statusDetail: rule }),
@@ -757,6 +754,31 @@ export function changeSheetVerdict(
     default:
       return rebuildProgress() ?? sheet({ body: "" });
   }
+}
+
+/** Who asked whom to merge it and when, each asker's asks one sentence. */
+function askedWords(
+  change: Pick<HqChange, "mergeAsks">,
+  {
+    viewerId,
+    nameOf,
+    now,
+  }: {
+    readonly viewerId: string | undefined;
+    readonly nameOf: (userId: string) => string | undefined;
+    readonly now: Parameters<typeof agoWords>[1];
+  },
+): ReadonlyArray<string> {
+  const asks = (change.mergeAsks ?? []).filter(({ declinedAt }) => declinedAt === undefined);
+  return [...new Set(asks.map(({ by }) => by))].map((by) => {
+    const theirs = asks.filter((ask) => ask.by === by);
+    const at = agoWords(theirs[0]?.at, now, { style: "sentence" });
+    const asker = by === viewerId ? "You" : (nameOf(by) ?? "Someone");
+    const asked = listWords(
+      theirs.map(({ userId }) => (userId === viewerId ? "you" : (nameOf(userId) ?? "someone"))),
+    );
+    return `${asker} asked ${asked}${at === undefined ? "" : ` ${at}`}.`;
+  });
 }
 
 /**

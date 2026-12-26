@@ -167,6 +167,10 @@
       "types": "./src/zerops/work/__fixtures__/mergedGate.ts",
       "default": "./src/zerops/work/__fixtures__/mergedGate.ts"
     },
+    "./zerops/work/mergeAsk": {
+      "types": "./src/zerops/work/mergeAsk.ts",
+      "default": "./src/zerops/work/mergeAsk.ts"
+    },
     "./zerops/work/mergedGate": {
       "types": "./src/zerops/work/mergedGate.ts",
       "default": "./src/zerops/work/mergedGate.ts"

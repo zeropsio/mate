@@ -462,13 +462,13 @@ export {
   actOnBasePress,
   baseRepairWords,
   repairRelated,
+  askingPeople,
   changeReviewActions,
   changeReviewReceipt,
   reviewChangeVersion,
   type ReviewAction,
 } from "./changeAct.ts";
 export {
-  ASK_TO_MERGE,
   changePressWords,
   changeUsesGithub,
   PREVIEW_BUILD_MAY_FINISH,

@@ -13,7 +13,7 @@ export const CHANGE_LINK = { appId: "shop", number: 7 };
 
 export const DRAFT_PIN = { expectedHeads: { web: HEAD }, expectedText: "text-3" };
 export const VERSION_PIN = { expectedVersion: 2 };
-export const MERGE_RECIPIENT = { ...VERSION_PIN, userId: "user-9" };
+export const MERGE_RECIPIENT = { ...VERSION_PIN, userIds: ["user-9"] };
 
 const changeRepo = {
   repo: "web",
@@ -85,8 +85,8 @@ const merge = {
     repos: [{ repo: "web", via: "github", state: "claimed" }],
   },
 };
-const ask = { asked: { userId: "user-9", at: AT } };
-const takeBack = { asked: null };
+const ask = { mergeAsks: [{ userId: "user-9", by: "user-1", at: AT }] };
+const takeBack = { mergeAsks: [] };
 
 export const CHANGE_PRESSES = {
   accept: {
@@ -132,6 +132,13 @@ export const CHANGE_PRESSES = {
   },
   ask: { method: "POST", path: "merge-ask", pin: MERGE_RECIPIENT, status: 200, body: ask },
   takeBack: { method: "DELETE", path: "merge-ask", pin: VERSION_PIN, status: 200, body: takeBack },
+  notNowToAsk: {
+    method: "POST",
+    path: "merge-ask/not-now",
+    pin: { askedAt: AT },
+    status: 200,
+    body: takeBack,
+  },
   sendBack: {
     method: "POST",
     path: "send-back",

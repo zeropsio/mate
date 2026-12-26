@@ -73,7 +73,7 @@ type ChangeFacts = ChangeIdentity &
     /** Each repository the change touches, with its pull request and landing there. */
     readonly repos?: WorkChangeEvidence["repos"];
     readonly acceptedVersion?: WorkChangeEvidence["acceptedVersion"];
-    readonly asked?: HqChange["asked"] | undefined;
+    readonly mergeAsks?: HqChange["mergeAsks"] | undefined;
     readonly authorUserId?: HqChange["authorUserId"] | undefined;
   } & {
     readonly [

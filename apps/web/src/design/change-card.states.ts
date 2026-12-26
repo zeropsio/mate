@@ -145,7 +145,16 @@ export default {
       label: "Checked, Merge is a colleague's: their face leads the line",
     },
     { id: "built-on", label: "Checked, built on an unmerged Draft: Waits for #1 beside Merge" },
-    { id: "checked-any-merger", label: "Checked for who may not merge: Waits for a merger" },
+    {
+      id: "checked-any-merger",
+      label: "Checked for who may neither merge nor ask: Waits for a merger",
+    },
+    { id: "merge-ask", label: "Checked for who may not merge: Ask for a merge, from a list" },
+    { id: "merge-ask-one", label: "Checked, one person may merge it: the press names them" },
+    { id: "merge-asked", label: "Dana asked Jana: Waits for her, Take back, or ask someone else" },
+    { id: "merge-asked-by-other", label: "A colleague asked Jana, nobody else may merge it" },
+    { id: "merge-ask-row", label: "Folded: Ask for a merge on the row, which opens the list" },
+    { id: "merge-asked-row", label: "Folded, Jana asked: Waits for Jana" },
     { id: "checked-nothing", label: "Checked, main already has it: nothing to merge, Drop" },
     {
       id: "github-disconnected",

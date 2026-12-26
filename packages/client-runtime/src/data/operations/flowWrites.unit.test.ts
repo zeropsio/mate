@@ -414,6 +414,11 @@ const pressIntents: Record<Press, ChangePressIntent> = {
   },
   ask: { kind: "ask-version-merge", ...reviewed, ...CHANGE_PRESSES.ask.pin },
   takeBack: { kind: "take-back-version-merge-ask", ...reviewed, ...CHANGE_PRESSES.takeBack.pin },
+  notNowToAsk: {
+    kind: "decline-version-merge-ask",
+    ...reviewed,
+    ...CHANGE_PRESSES.notNowToAsk.pin,
+  },
   sendBack: { kind: "send-back-draft", ...reviewed, ...CHANGE_PRESSES.sendBack.pin },
 };
 
@@ -907,16 +912,22 @@ it.effect(
   () => Effect.andThen(exercisePress("merge"), exercisePress("mergeRecipe")),
 );
 
-// witness: packages/client-runtime/src/data/operations/executors/hq.ts | userId: intent.userId, → userId: requestId,
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | userIds: intent.userIds, → userIds: [requestId],
 it.effect(
-  "OP79: Ask passes the reviewed version and the person selected; breaks: the request can ask someone else to merge",
+  "OP79: Ask passes the reviewed version and the people picked; breaks: the request can ask someone else to merge",
   () => exercisePress("ask"),
 );
 
-// witness: packages/client-runtime/src/data/operations/executors/hq.ts | api.takeBackVersionMergeAsk(link, { requestId, expectedVersion: intent.expectedVersion }) → api.takeBackVersionMergeAsk(link, { requestId, expectedVersion: intent.expectedVersion + 1 })
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | api.takeBackVersionMergeAsk(link, { requestId, ...mergePin(intent) }) → api.takeBackVersionMergeAsk(link, { requestId })
 it.effect(
-  "OP80: Take back deletes the ask for the version the author reviewed; breaks: it creates an ask or takes back a newer one's ask",
+  "OP80: Take back deletes the reader's asks for the version they reviewed; breaks: it creates an ask or takes back a newer version's",
   () => exercisePress("takeBack"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | askedAt: intent.askedAt → askedAt: requestId
+it.effect(
+  "OP193: Not now answers the ask on screen by when it was made; breaks: it answers a newer ask the person never saw",
+  () => exercisePress("notNowToAsk"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts |           ...(intent.note === undefined ? {} : { note: intent.note }), →           ...(intent.note === undefined ? {} : { note: intent.note.toLowerCase() }),

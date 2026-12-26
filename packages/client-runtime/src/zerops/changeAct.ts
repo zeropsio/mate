@@ -26,12 +26,14 @@ function stopPreviewBuildPin(
   return pin === undefined ? undefined : { buildId: build.id, ...pin };
 }
 
+const NOBODY: ReadonlyArray<string> = [];
+
 /** Pin each offered write to the Draft, Accepted version or setup head on screen. */
 function reviewWrite(
   press: HqChangePress,
   change: HqChange,
   look: ChangeReviewLook,
-  userId?: string,
+  readerId: string | undefined,
 ) {
   const revision =
     look.revision ??
@@ -43,6 +45,8 @@ function reviewWrite(
   // A recipe change pins its one head in the recipe repository.
   const recipeHead = isRecipeChange(change) ? (look.heads[RECIPE_REPO] ?? null) : undefined;
   const version = look.version === undefined ? undefined : { expectedVersion: look.version.number };
+  // What a merge takes, and an ask for one: the accepted version, a recipe change's head.
+  const mergePin = version ?? (recipeHead == null ? undefined : { expectedHead: recipeHead });
   switch (press) {
     case "review":
       return undefined;
@@ -77,22 +81,28 @@ function reviewWrite(
       return version === undefined
         ? undefined
         : { kind: "rebuild-version" as const, ...version, wish: "merge" as const };
-    case "merge": {
-      const pin = version ?? (recipeHead == null ? undefined : { expectedHead: recipeHead });
-      return pin === undefined ? undefined : { kind: "merge-reviewed-change" as const, ...pin };
-    }
+    case "merge":
+      return mergePin === undefined
+        ? undefined
+        : { kind: "merge-reviewed-change" as const, ...mergePin };
+    // Whom it asks is picked at the press (`askingPeople`).
     case "ask":
-      return version === undefined || userId === undefined
+      return mergePin === undefined
         ? undefined
-        : {
-            kind: "ask-version-merge" as const,
-            ...version,
-            userId,
-          };
+        : { kind: "ask-version-merge" as const, ...mergePin, userIds: NOBODY };
     case "take-back":
-      return version === undefined
+      return mergePin === undefined
         ? undefined
-        : { kind: "take-back-version-merge-ask" as const, ...version };
+        : { kind: "take-back-version-merge-ask" as const, ...mergePin };
+    // It answers the reader's own ask on screen, so a newer one still asks.
+    case "decline-ask": {
+      const asked = change.mergeAsks?.find(
+        ({ userId, declinedAt }) => userId === readerId && declinedAt === undefined,
+      );
+      return asked === undefined
+        ? undefined
+        : { kind: "decline-version-merge-ask" as const, askedAt: asked.at };
+    }
     // It answers the revision on screen; a note, where the person writes one, is added at the press.
     case "send-back": {
       if (described === undefined) return undefined;
@@ -130,22 +140,28 @@ export function reviewChangeVersion(
   return { press: "review", version };
 }
 
-/** Ordered exactly as HQ offers each press. Each named Ask carries its own pin. */
+/** An offered write with whom the reader picked: an ask for its merge asks them, and nobody is no ask. */
+export function askingPeople<Action extends ReviewAction>(
+  action: Action,
+  people: ReadonlyArray<string> = NOBODY,
+): Action | undefined {
+  if (!("write" in action) || action.write.kind !== "ask-version-merge") return action;
+  return people.length === 0
+    ? undefined
+    : { ...action, write: { ...action.write, userIds: people } };
+}
+
+/** Ordered exactly as HQ offers each press. */
 export function changeReviewActions(
   change: HqChange,
   look: ChangeReviewLook,
+  readerId?: string,
 ): ReadonlyArray<ReviewAction> {
   const link = { appId: change.appId, number: change.number };
   return (look.row?.presses ?? []).flatMap<ReviewAction>((press) => {
     if (press === "review") return [reviewChangeVersion(look.version?.number)];
-    const recipients =
-      press === "ask"
-        ? (change.mergeCandidates ?? []).filter((id) => id !== change.asked?.userId)
-        : [undefined];
-    return recipients.flatMap((id) => {
-      const write = reviewWrite(press, change, look, id);
-      return write === undefined ? [] : [{ press, write: { ...write, link } }];
-    });
+    const write = reviewWrite(press, change, look, readerId);
+    return write === undefined ? [] : [{ press, write: { ...write, link } }];
   });
 }
 

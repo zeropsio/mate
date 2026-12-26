@@ -11,8 +11,8 @@ import type {
   GatePerson,
   GateRequest,
   MergedGateState,
-  ReleaseAskChoice,
 } from "@t3tools/client-runtime/zerops/work/mergedGate";
+import type { AskChoice } from "@t3tools/client-runtime/zerops/work/mergeAsk";
 import {
   FIXTURE_NOW,
   teamGate,
@@ -172,7 +172,7 @@ const askGate = (
   request,
 });
 /** Whom the reader may ask, whoever released here last first. */
-const choicesOf = (...names: ReadonlyArray<string>): ReadonlyArray<ReleaseAskChoice> =>
+const choicesOf = (...names: ReadonlyArray<string>): ReadonlyArray<AskChoice> =>
   named(...names).map((person) => ({
     ...person,
     picture: null,
@@ -197,10 +197,10 @@ const mayAsk = (...names: ReadonlyArray<string>): MergedGateState =>
   askGate({ kind: "mayAsk", choices: choicesOf(...names) }, named(...names));
 const asked = (
   people: ReadonlyArray<AskedPerson>,
-  choices: ReadonlyArray<ReleaseAskChoice> = [],
+  choices: ReadonlyArray<AskChoice> = [],
 ): MergedGateState => askGate({ kind: "asked", asked: people, choices }, named(...FIVE_NAMES));
 const MAY_ASK = mayAsk("Ana");
-const said = (choice: ReleaseAskChoice): ReleaseAskChoice => ({ ...choice, declined: true });
+const said = (choice: AskChoice): AskChoice => ({ ...choice, declined: true });
 /** Two changes merged before Production, Ana's to put live: the reader may ask her. */
 const FIRST_MAY_ASK: MergedGateState =
   FIRST_FOR_ANA.g !== "noProduction"
