@@ -34,7 +34,8 @@ import { Tip } from "../canvas/Tip";
 import { useDesignSession, useDesignSessionStore } from "../designSession";
 import { withoutPhonePage } from "../versions/phonePage.logic";
 import { sessionPages } from "../sessionPages";
-import { deviceOfPage } from "@t3tools/shared/design/format";
+import { designFileKind, deviceOfPage, MANIFEST_FILE } from "@t3tools/shared/design/format";
+import { handedFiles } from "@t3tools/shared/design/io/handedOn";
 import { exportSite, siteOf, siteScreensOf } from "./exportActs";
 import { designFileAsData } from "./exportRuntime";
 
@@ -67,19 +68,31 @@ export function SharePress({
   const assets = useDesignSession((s) => s.assets);
   const live = useDesignSession((s) => s.manifest.live.length);
   const hasScreens = useDesignSession((s) => s.screens.length > 0);
+  const places = useDesignSession((s) => s.places);
+  const slides = useDesignSession((s) => s.manifest.slides);
   const [open, setOpen] = useState(false);
   const [packing, setPacking] = useState(false);
-  // The design's state, as the link's version, the same from every Mate: its texts by their
-  // revisions (digests of their words) and its pictures and fonts by name, which its screens name
-  // (a picture's own revision is its time on this Mate's disk). A change reads as changed since.
-  const version = useMemo(
-    () =>
-      designLinkVersion([
-        ...[...files.values()].map((each) => [each.file, each.revision] as const),
-        ...[...assets.keys()].map((file) => [file, ""] as const),
-      ]),
-    [files, assets],
-  );
+  // What the link holds, as its version, the same from every Mate: the texts its builder takes
+  // (\`handedFiles\`) by their revisions (digests of their words), the name, where each page stands
+  // and the slides, its pictures and fonts by name (a picture's own revision is its time on this
+  // Mate's disk). Notes and all else that never leaves the canvas change nothing of it. Read only
+  // while the popover is open: links are read then, and its presses are in it.
+  const version = useMemo(() => {
+    if (!open) return "";
+    const texts = new Map([...files].map(([file, each]) => [file, each.text]));
+    const screens = [...files.keys()].filter((file) => designFileKind(file) === "screen");
+    const stands = screens.map((screen) => {
+      const at = places.get(screen);
+      return at === undefined ? [screen] : [screen, Math.round(at.x), Math.round(at.y)];
+    });
+    return designLinkVersion([
+      ...Object.keys(handedFiles(texts, screens)).map(
+        (file) => [file, files.get(file)?.revision ?? ""] as const,
+      ),
+      [MANIFEST_FILE, JSON.stringify({ name, slides, stands })],
+      ...[...assets.keys()].map((file) => [file, ""] as const),
+    ]);
+  }, [open, files, assets, places, name, slides]);
   // Too large for a link, as the design stood at its press: a change of it may fit again.
   const [tooLarge, setTooLarge] = useState<{
     readonly version: string;
