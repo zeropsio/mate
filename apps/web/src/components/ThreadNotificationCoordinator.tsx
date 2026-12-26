@@ -33,6 +33,7 @@ import {
 } from "../threadNotifications";
 import {
   attentionWatch,
+  crewAsksWatched,
   observedEnvironments,
   watchMates,
   type MatesBaseline,
@@ -55,8 +56,7 @@ const NO_ROWS = Atom.make<Readonly<Record<string, MateRowFacts>>>({});
  * so nothing that happened meanwhile is replayed. Its count is the dock's badge.
  *
  * A crew rings what Needs you lists of it (`needsYou`): only the viewer's own Mates' crews, in the
- * words Needs you says each in, and only a Mate's that sends its crews' pulse; one that sends none
- * rings nothing of its crews.
+ * words Needs you says each in (`crewAsksWatched`).
  */
 export function ThreadNotificationCoordinator() {
   const view = useAtomValue(hqMatesAtom);
@@ -99,15 +99,9 @@ export function ThreadNotificationCoordinator() {
       const titled = (threadId: string) =>
         overview?.threads?.list.find((digest) => digest.id === threadId)?.title ?? "";
       if (read === undefined || read.attention === null || !read.live) continue;
-      const crew = overview?.crew;
       mates.set(projectId, {
         ...attentionWatch(read.attention, titled),
-        crew:
-          overview?.presence.overview !== "live"
-            ? null
-            : crew?.status !== "applied" || crew.crews === undefined
-              ? []
-              : (crewAsks.get(projectId) ?? []),
+        crew: crewAsksWatched(overview, crewAsks.get(projectId)),
       });
     }
     return mates;

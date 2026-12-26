@@ -135,6 +135,20 @@ export function attentionWatch(
 }
 
 /**
+ * What a Mate's crews wait on its person for, as the watch reads it: `null` while HQ's word of the
+ * Mate is not of now, none where it has no crew applied, else what Needs you lists of its crews.
+ * A crew at rest asks too (a stopped run's piece, a builder's question outside a run), so its asks
+ * ring whether or not any crew of it has a pulse.
+ */
+export function crewAsksWatched(
+  mate: Pick<MateLiveView, "presence" | "crew"> | undefined,
+  asks: ReadonlyArray<WatchedCrewAsk> | undefined,
+): ReadonlyArray<WatchedCrewAsk> | null {
+  if (mate?.presence.overview !== "live") return null;
+  return mate.crew?.status === "applied" ? (asks ?? []) : [];
+}
+
+/**
  * The look after `previous` at `mates`, and what rings for it. Nothing is known while `mates` is
  * none. A Mate's first look is its baseline: nothing in it rings, as nothing in a snapshot does; a
  * Mate left out of a look (its word no longer of now) starts from a baseline again. After it, a
