@@ -90,13 +90,15 @@ export function StylePicker(props: {
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end gap-x-3 gap-y-4">
         {props.lead}
-        <div className="ms-auto flex max-w-full items-center gap-2 overflow-x-auto">
+        {/* Narrow (a phone), the feels wrap onto a second row: every one stays in sight. */}
+        <div className="ms-auto flex max-w-full flex-wrap items-center gap-2">
           <Button disabled={props.disabled} onClick={surprise} size="sm" variant="ghost">
             <ShuffleIcon aria-hidden />
             Surprise me
           </Button>
           <ToggleGroup
             aria-label="Feel"
+            className="max-w-full flex-wrap"
             onValueChange={(values: ReadonlyArray<unknown>) => {
               const picked = values[0];
               if (picked === EVERY) setFeel(null);
