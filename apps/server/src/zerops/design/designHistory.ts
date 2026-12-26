@@ -19,7 +19,7 @@ import {
 import { type DesignTexts, screensOf } from "./designTexts.ts";
 
 /** How far back a design's history is read. */
-export const HISTORY_SAVES = 500;
+const HISTORY_SAVES = 500;
 const decoder = new TextDecoder();
 
 /** Files with what a save changed of them undone (`before`), or done (`after`). */

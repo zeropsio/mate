@@ -91,6 +91,20 @@ const IDS = "Design-Ids: ";
 const KEY = "Design-Key: ";
 const STEPS = "Design-Steps: ";
 
+/** How many commits' saves are held at once, so a design far behind is brought up in bounded memory. */
+const STRETCH = 100;
+/**
+ * The line of commits after `since` (`line`, oldest first) in stretches read one at a time, which
+ * leave none out: a save never read is a page of the project this Mate would write over.
+ */
+export const stretchesOf = (
+  since: string,
+  line: ReadonlyArray<string>,
+): ReadonlyArray<{ readonly since: string; readonly to: string }> => {
+  const ends = line.filter((_, at) => (at + 1) % STRETCH === 0 || at === line.length - 1);
+  return ends.map((to, at) => ({ since: ends[at - 1] ?? since, to }));
+};
+
 /** Whether a commit's whole message is a save that carries its steps. */
 export const carriesSteps = (message: string): boolean => message.includes(`\n${STEPS}`);
 

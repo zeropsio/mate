@@ -102,6 +102,7 @@ import {
   saveMessage,
   drawersOf,
   type DesignSaveRecord,
+  stretchesOf,
   unpackSteps,
 } from "./designSave.ts";
 import { nextInPass, nextPass, withWrite, type Writing } from "./designPace.ts";
@@ -154,7 +155,7 @@ import {
   undoneAgain,
   versionWithOwn,
 } from "./designSteps.ts";
-import { HISTORY_SAVES, makeDesignHistory } from "./designHistory.ts";
+import { makeDesignHistory } from "./designHistory.ts";
 import { makeDesignTexts, screensOf } from "./designTexts.ts";
 import { makeWatches } from "./designWatch.ts";
 
@@ -1391,17 +1392,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         (yield* git.holds(record.brought)) &&
         (yield* git.mergeBase(record.brought, tip)) === record.brought;
       let project = new Map(known ? yield* projectOf(record) : []);
-      const saves = yield* git.lineSince(
-        tip,
-        known ? record.brought : null,
-        name,
-        known ? HISTORY_SAVES : FIRST_SIGHT_SAVES,
-      );
-      if (!known && saves.length === FIRST_SIGHT_SAVES) {
+      const first = known ? [] : yield* git.lastSaves(tip, name, FIRST_SIGHT_SAVES);
+      if (first.length === FIRST_SIGHT_SAVES) {
         // Older than what is read: what stood before the first read is named by that commit.
-        const [first] = saves;
+        const [oldest] = first;
         const from = yield* git
-          .filesAt(`${first!.sha}^`, name)
+          .filesAt(`${oldest!.sha}^`, name)
           .pipe(Effect.catchTags({ DesignGitError: () => Effect.succeed(NO_FILES) }));
         yield* pastContents(
           [...from].flatMap(([file, id]) => (isDesignTextFile(file) ? [id] : [])),
@@ -1410,7 +1406,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const took = takeSave({
           project: new Map(),
           save: {
-            sha: first!.sha,
+            sha: oldest!.sha,
             changed: new Map([...project].map(([file, it]) => [file, it.text])),
           },
           steps: [],
@@ -1419,77 +1415,87 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         });
         project = new Map(took.project);
       }
-      yield* pastContents(
-        saves.flatMap(({ changes }) =>
-          changes.flatMap(({ file, after }) =>
-            after !== null && isDesignTextFile(file) ? [after] : [],
-          ),
-        ),
-      );
       const now = yield* Clock.currentTimeMillis;
       // Read at first sight, the saves are the design's past, not news: taken in longer than any
       // while ago (`AFTER_MS`), so an undo finds what it names and nothing of it is told.
       const takenAt = known ? now : now - AFTER_MS - 1;
       let { mine, theirs, log, clock } = record;
-      for (const save of saves) {
-        const said = readSave(save.message);
-        const carried = said.steps === undefined ? null : unpackSteps(said.steps);
-        const changed = new Map<string, string | null>();
-        for (const { file, after } of save.changes)
-          changed.set(file, yield* contentOf(file, after));
-        const took = takeSave({
-          project,
-          save: {
-            sha: save.sha,
-            mate: said.mate,
-            holds: said.holds,
-            ids: said.ids,
-            changed,
-            steps: carried?.map(({ step }) => step),
-          },
-          steps: [...mine, ...theirs].map(({ step }) => step),
-          log: log.map(({ step }) => step),
-          clock: clock + 1,
+      const take = (saves: typeof first) =>
+        Effect.gen(function* () {
+          yield* pastContents(
+            saves.flatMap(({ changes }) =>
+              changes.flatMap(({ file, after }) =>
+                after !== null && isDesignTextFile(file) ? [after] : [],
+              ),
+            ),
+          );
+          for (const save of saves) {
+            const said = readSave(save.message);
+            const carried = said.steps === undefined ? null : unpackSteps(said.steps);
+            const changed = new Map<string, string | null>();
+            for (const { file, after } of save.changes)
+              changed.set(file, yield* contentOf(file, after));
+            const took = takeSave({
+              project,
+              save: {
+                sha: save.sha,
+                mate: said.mate,
+                holds: said.holds,
+                ids: said.ids,
+                changed,
+                steps: carried?.map(({ step }) => step),
+              },
+              steps: [...mine, ...theirs].map(({ step }) => step),
+              log: log.map(({ step }) => step),
+              clock: clock + 1,
+            });
+            project = new Map(took.project);
+            for (const file of took.unlike ?? [])
+              yield* Effect.logWarning("A save's steps do not give its text: the text stands", {
+                design: name,
+                file,
+                save: save.sha,
+                steps: (carried ?? [])
+                  .filter(({ step }) => step.file === file)
+                  .map(({ step }) => `${step.seat} ${String(step.clock)}`),
+              });
+            const held = new Set(took.held);
+            // Whose hand each step it holds was: as heard here, else as the save carries it.
+            const handOf = (step: OpStep) =>
+              [...mine, ...theirs].find((one) => stepFileKey(one.step) === stepFileKey(step))?.by ??
+              carried?.find((one) => stepFileKey(one.step) === stepFileKey(step))?.by;
+            // Whose agent's writing a step of this Mate's was, as its own record says.
+            const ownMine = mine;
+            const conversationOf = (step: OpStep) =>
+              ownMine.find((one) => stepFileKey(one.step) === stepFileKey(step))?.conversation;
+            mine = mine.filter((one) => !held.has(one.step));
+            theirs = theirs.filter((one) => !held.has(one.step));
+            log = withLogged(
+              log,
+              took.logged.map((step) => {
+                const by = handOf(step);
+                const conversation = conversationOf(step);
+                return {
+                  step,
+                  at: takenAt,
+                  ...(by === undefined ? {} : { by }),
+                  ...(conversation === undefined ? {} : { conversation }),
+                };
+              }),
+            );
+            clock = Math.max(
+              clock,
+              ...Object.values(said.holds ?? {}).flatMap((files) => Object.values(files)),
+            );
+          }
         });
-        project = new Map(took.project);
-        for (const file of took.unlike ?? [])
-          yield* Effect.logWarning("A save's steps do not give its text: the text stands", {
-            design: name,
-            file,
-            save: save.sha,
-            steps: (carried ?? [])
-              .filter(({ step }) => step.file === file)
-              .map(({ step }) => `${step.seat} ${String(step.clock)}`),
-          });
-        const held = new Set(took.held);
-        // Whose hand each step it holds was: as heard here, else as the save carries it.
-        const handOf = (step: OpStep) =>
-          [...mine, ...theirs].find((one) => stepFileKey(one.step) === stepFileKey(step))?.by ??
-          carried?.find((one) => stepFileKey(one.step) === stepFileKey(step))?.by;
-        // Whose agent's writing a step of this Mate's was, as its own record says.
-        const ownMine = mine;
-        const conversationOf = (step: OpStep) =>
-          ownMine.find((one) => stepFileKey(one.step) === stepFileKey(step))?.conversation;
-        mine = mine.filter((one) => !held.has(one.step));
-        theirs = theirs.filter((one) => !held.has(one.step));
-        log = withLogged(
-          log,
-          took.logged.map((step) => {
-            const by = handOf(step);
-            const conversation = conversationOf(step);
-            return {
-              step,
-              at: takenAt,
-              ...(by === undefined ? {} : { by }),
-              ...(conversation === undefined ? {} : { conversation }),
-            };
-          }),
-        );
-        clock = Math.max(
-          clock,
-          ...Object.values(said.holds ?? {}).flatMap((files) => Object.values(files)),
-        );
-      }
+      yield* take(first);
+      if (known)
+        for (const { since, to } of stretchesOf(
+          record.brought!,
+          yield* git.commitsSince(tip, record.brought!),
+        ))
+          yield* take(yield* git.lineSince(to, since, name));
       const files: Record<string, Held> = {};
       for (const [file, it] of project) files[file] = yield* heldOf(file, it);
       return { ...record, brought: tip, project: files, mine, theirs, log, clock };

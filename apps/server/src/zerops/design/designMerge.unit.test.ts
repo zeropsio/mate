@@ -8,9 +8,21 @@ import {
   refusalOf,
   saveMessage,
   sittingsOf,
+  stretchesOf,
 } from "./designSave.ts";
 
 const files = (entries: Readonly<Record<string, string>>) => new Map(Object.entries(entries));
+
+describe("a Mate far behind its project", () => {
+  // witness: apps/server/src/zerops/design/designSave.ts | at === line.length - 1 → at === STRETCH * 5 - 1
+  it("DG-FARBEHIND: A Mate more than five hundred saves behind reads every one of them, each once; breaks: the saves past the bound are passed by, and a page one of them changed goes back to what this Mate last knew", () => {
+    const line = Array.from({ length: 501 }, (_, at) => `save ${String(at + 1)}`);
+    const read = stretchesOf("known", line).flatMap(({ since, to }) =>
+      line.slice(since === "known" ? 0 : line.indexOf(since) + 1, line.indexOf(to) + 1),
+    );
+    assert.deepStrictEqual(read, line);
+  });
+});
 
 describe("a design two sides drew", () => {
   // witness: apps/server/src/zerops/design/designMerge.ts | if (saved === null) return { file, take: "ours", id: mine }; → if (saved === null) return { file, take: "theirs", id: saved };

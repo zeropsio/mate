@@ -481,35 +481,48 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
         }),
     );
 
+  /** What git prints, whole however long: commits carry their steps in their words. */
+  const readWhole = (args: ReadonlyArray<string>) =>
+    Effect.suspend(() => {
+      const chunks: Array<Uint8Array> = [];
+      return Effect.map(
+        git("read", args, {
+          onStdoutChunk: (chunk) => {
+            chunks.push(chunk);
+          },
+        }),
+        () => Buffer.concat(chunks).toString("utf8"),
+      );
+    });
+
   /**
-   * Commits that touched the design, newest first, each with what it changed. `empty`: also the
-   * saves on the walk that change nothing of it and carry steps (SAVES-OPS §6c), read for those
-   * steps alone; every list of what the design was leaves them out, as git's path does.
+   * Commits that touched the design, newest first, each with what it changed: the last `limit`, or
+   * with null all of the walk, also those that change nothing of it and carry steps (SAVES-OPS
+   * §6c), read for those steps alone; a list of what the design was leaves them out.
    */
   const saves = (
     commit: string,
     name: string,
-    limit: number,
+    limit: number | null,
     walk: ReadonlyArray<string>,
     whole = false,
-    empty = false,
   ) =>
     Effect.map(
-      git("read", [
+      readWhole([
         "log",
         "-z",
         ...walk,
         "--raw",
         "--no-abbrev",
         "--no-renames",
-        // Every commit walked, counted after the ones that are neither are left out.
-        ...(empty ? ["--sparse"] : [`--max-count=${String(limit)}`]),
+        // Every commit walked, so one that changes nothing is there to be asked for its steps.
+        ...(limit === null ? ["--sparse"] : [`--max-count=${String(limit)}`]),
         `--format=%x00%H%x00%cI%x00${whole ? "%B" : SHORT}%x00`,
         commit,
         "--",
         `${designFolder(name)}/`,
       ]),
-      ({ stdout }): ReadonlyArray<DesignCommit & { readonly changes: SavedChanges }> => {
+      (stdout): ReadonlyArray<DesignCommit & { readonly changes: SavedChanges }> => {
         const read: Array<DesignCommit & { readonly changes: Array<SavedChanges[number]> }> = [];
         const words = stdout.split("\0").map((word) => word.replace(/^\n+/u, ""));
         for (let at = 0; at < words.length; at++) {
@@ -528,32 +541,40 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
             after: held(is, after),
           });
         }
-        return empty
-          ? read
-              .filter(({ changes, message }) => changes.length > 0 || carriesSteps(message))
-              .slice(0, limit)
+        return limit === null
+          ? read.filter(({ changes, message }) => changes.length > 0 || carriesSteps(message))
           : read;
       },
     );
   /** The saves on the line the branch itself went, a merge by what it brought there. */
   const line = (commit: string, name: string, limit: number) =>
     saves(commit, name, limit, ["--first-parent", "--diff-merges=first-parent"]);
+  /** The last saves on that line, oldest first, in their whole words. */
+  const lastSaves = (commit: string, name: string, limit: number) =>
+    Effect.map(
+      saves(commit, name, limit, ["--first-parent", "--diff-merges=first-parent"], true),
+      (read) => read.toReversed(),
+    );
   /**
-   * The saves on the line the branch went since `since` (null: all of them), oldest first: past a
-   * known `since`, those that change nothing too, for the steps they carry (a walk bounded by it).
-   * Read from no `since`, the design's text is all that is taken of them, and they hold none.
+   * Every save on that line since `since`, oldest first, in its whole words: those that change
+   * nothing of the design too, for the steps they carry.
    */
-  const lineSince = (commit: string, since: string | null, name: string, limit: number) =>
+  const lineSince = (commit: string, since: string, name: string) =>
     Effect.map(
       saves(
         commit,
         name,
-        limit,
-        ["--first-parent", "--diff-merges=first-parent", ...(since === null ? [] : [`^${since}`])],
+        null,
+        ["--first-parent", "--diff-merges=first-parent", `^${since}`],
         true,
-        since !== null,
       ),
       (read) => read.toReversed(),
+    );
+  /** The commits the branch's line went by since `since`, whatever they changed, oldest first. */
+  const commitsSince = (commit: string, since: string) =>
+    Effect.map(
+      readWhole(["rev-list", "--first-parent", "--reverse", commit, `^${since}`]),
+      (stdout) => stdout.split("\n").filter((sha) => sha !== ""),
     );
   /** The saves a branch holds off its line too: work that did not stand. */
   const everySave = (commit: string, name: string, limit: number) =>
@@ -633,7 +654,9 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
     push,
     history,
     line,
+    lastSaves,
     lineSince,
+    commitsSince,
     everySave,
     madeAt,
     allContents,
