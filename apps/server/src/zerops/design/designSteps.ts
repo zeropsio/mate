@@ -7,7 +7,7 @@
 import type { DesignBy, DesignClash } from "@t3tools/contracts";
 import type { WordRun } from "@t3tools/shared/design/model";
 import { readScreen } from "@t3tools/shared/design/tree";
-import { designFileKind, MANIFEST_FILE } from "@t3tools/shared/design/format";
+import { designFileKind, freeName, MANIFEST_FILE } from "@t3tools/shared/design/format";
 import {
   applyOps,
   designOps,
@@ -1207,17 +1207,6 @@ export function putTogether(input: {
     gone.set(file, new Map([...(input.gone.get(file) ?? []), ...places]));
   return { save: put.save, see: put.see, ready, mine, theirs, dropped, lost, gone };
 }
-
-/** A free name for a page made here where another took its name: `home-2.html`. */
-const freeName = (file: string, taken: ReadonlySet<string>): string => {
-  const at = file.lastIndexOf(".");
-  const [stem, end] = at === -1 ? [file, ""] : [file.slice(0, at), file.slice(at)];
-  const [, word = stem, n = "1"] = /^(.*)-(\d+)$/u.exec(stem) ?? [];
-  for (let next = Number(n) + 1; ; next++) {
-    const name = `${word}-${String(next)}${end}`;
-    if (!taken.has(name)) return name;
-  }
-};
 
 /** `file` with a Mate's tail before its end, `rect-7f3k.html`, free among `taken`. */
 const tailed = (file: string, tail: string, taken: ReadonlySet<string>): string => {
