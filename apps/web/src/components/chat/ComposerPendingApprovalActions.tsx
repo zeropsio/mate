@@ -31,6 +31,14 @@ const DEFAULT_APPROVAL_OPTIONS = [
   { decision: "accept", label: "Approve" },
 ] satisfies ReadonlyArray<ProviderApprovalOption>;
 
+/** The row's decisions in the order it draws them, whatever order the agent offered them in. */
+const ROW_DECISIONS: ReadonlyArray<Decision> = [
+  "decline",
+  "acceptForSession",
+  "acceptAlways",
+  "accept",
+];
+
 export const ComposerPendingApprovalActions = memo(function ComposerPendingApprovalActions({
   requestId,
   isResponding,
@@ -40,8 +48,10 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
   // The row keeps the decisions a reader weighs: approve, the standing
   // approvals, and decline. Anything else (cancel, provider extras) waits
   // behind the overflow menu.
-  const rowOptions = options.filter(isRowDecision);
-  const moreOptions = options.filter((option) => !isRowDecision(option));
+  const rowOptions = ROW_DECISIONS.flatMap((decision) =>
+    options.filter((option) => option.decision === decision),
+  );
+  const moreOptions = options.filter((option) => !ROW_DECISIONS.includes(option.decision));
   // Which decision this row sent, so its own button says it is on its way while the rest hold.
   const [pressed, setPressed] = useState<Decision | null>(null);
   const working = (decision: Decision) => isResponding && pressed === decision;
@@ -125,15 +135,6 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
     </>
   );
 });
-
-function isRowDecision(option: ProviderApprovalOption): boolean {
-  return (
-    option.decision === "accept" ||
-    option.decision === "acceptForSession" ||
-    option.decision === "acceptAlways" ||
-    option.decision === "decline"
-  );
-}
 
 /** The pressed decision's word while it is on its way: "Approving…", "Allowing…", "Declining…". */
 function workingWord(decision: Decision): string {
