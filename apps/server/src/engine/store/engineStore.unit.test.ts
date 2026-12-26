@@ -275,7 +275,7 @@ it.effect(
 
 // witness: apps/server/src/engine/store/EngineStore.ts | if (reserved.length === 0) { → if (reserved.length < 0) {
 it.effect(
-  "ES3-CLOSED: A withdraw of no run under a message's id closes that id: the message coming after it is refused and writes nothing; breaks: a message still on its way when its person sent its words again reached the agent twice",
+  "ES-IDCLOSED: A withdraw of no run under a message's id closes that id, and the message coming after it is refused and writes nothing; breaks: a message still on its way when its person sent its words again reached the agent twice",
   () =>
     Effect.gen(function* () {
       const store = yield* makeEngineStore();

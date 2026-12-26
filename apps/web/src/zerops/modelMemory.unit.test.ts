@@ -90,7 +90,7 @@ it("CDS-MODELPICKABLE: An agent that is off, broken or without models is not off
   ).toEqual([]);
 });
 
-// witness: apps/web/src/zerops/modelMemory.ts | slice(1 - kept) → slice(0)
+// witness: apps/web/src/lib/storedState.ts | slice(1 - kept) → slice(0)
 it("CDS-MODELBOUNDED: A browser keeps the models of the Mates opened last, not of every Mate ever opened; breaks: the storage fills and the page remembers nothing more", () => {
   const agents = agentsToRemember([agent()], NO_SETTINGS);
   for (let mate = 0; mate < 20; mate++) rememberAgents(`mate-${mate}`, agents);

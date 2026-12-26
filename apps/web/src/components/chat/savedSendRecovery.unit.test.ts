@@ -36,7 +36,7 @@ function reloaded(name: string, draft: string, saved: ReadonlyArray<string>) {
 }
 
 // witness: apps/web/src/components/chat/savedSendRecovery.ts | if (end !== "taken") continue; → if (end !== "taken" || threadRef.threadId.length > 0) continue;
-it("CSR-TAKEN: A message its Mate took before the reload is done with, and the newer draft stays as it is; breaks: its words went into the newer draft and were sent a second time", () => {
+it("CS-RELOAD-TAKEN: A message its Mate took before the reload is done with, and the newer draft stays as it is; breaks: its words went into the newer draft and were sent a second time", () => {
   const page = reloaded("taken", "Newer words", ["Fix the worker"]);
   settleRecoveredSends(page.thread, [{ send: page.sends[0]!, end: "taken" }]);
 
@@ -48,7 +48,7 @@ it("CSR-TAKEN: A message its Mate took before the reload is done with, and the n
 });
 
 // witness: apps/web/src/components/chat/savedSendRecovery.ts | for (const { send } of back.toReversed()) { → for (const { send } of back) {
-it("CSR-APART: Messages their Mate did not take before the reload stand each on its own in their order, beside a newer draft, stay saved, and go again under ids of their own; breaks: they were joined into the newer draft", () => {
+it("CS-RELOAD-APART: Messages their Mate did not take before the reload stand each on its own in their order, beside a newer draft, stay saved, and go again under ids of their own; breaks: they were joined into the newer draft", () => {
   const page = reloaded("apart", "Newer words", ["Fix the worker", "And the footer"]);
   settleRecoveredSends(page.thread, [
     { send: page.sends[0]!, end: "refused" },
@@ -81,7 +81,7 @@ it("CSR-APART: Messages their Mate did not take before the reload stand each on 
 });
 
 // witness: apps/web/src/components/chat/savedSendRecovery.ts | back.length === 1 && → back.length === 0 &&
-it("CSR-ALONE: The one message its Mate did not take goes back into an empty composer; breaks: it waited beside an empty composer", () => {
+it("CS-RELOAD-ALONE: The one message its Mate did not take goes back into an empty composer; breaks: it waited beside an empty composer", () => {
   const page = reloaded("alone", "", ["Fix the worker"]);
   settleRecoveredSends(page.thread, [{ send: page.sends[0]!, end: "refused" }]);
 
@@ -91,7 +91,7 @@ it("CSR-ALONE: The one message its Mate did not take goes back into an empty com
 });
 
 // witness: apps/web/src/composerDraftStore.ts | send.messageId === from ? { ...send, messageId: to } : send, → send,
-it("CSR-NEWID: A saved message that goes again under another id is saved under that one; breaks: the Mate was asked about the refused first send after a reload and the message came back as unsent", () => {
+it("CS-RELOAD-NEWID: A saved message that goes again under another id is saved under that one; breaks: the Mate was asked about the refused first send after a reload and the message came back as unsent", () => {
   const page = reloaded("new-id", "Newer words", ["first-id", "beside"]);
   useComposerDraftStore
     .getState()

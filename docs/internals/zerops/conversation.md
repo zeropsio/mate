@@ -287,7 +287,7 @@ where a test sentence names that row, and updates the row in the same commit.
   that id. Taken: it is done with. Not taken: its words return to an empty composer, or wait in a
   bubble of their own beside a newer draft, until the person sends them. _Why:_ A guess from the
   loaded history joined taken words into a newer draft, and a late first send reached the agent
-  twice. _Held by:_ CSR-TAKEN, CSR-APART, CSR-ALONE, ST-ENDOFSENT, ES3-CLOSED
+  twice. _Held by:_ CS-RELOAD-TAKEN, CS-RELOAD-APART, CS-RELOAD-ALONE, ST-ENDOFSENT, ES-IDCLOSED
 - A message that goes again after a restart keeps the place where it was first sent: in the
   conversation, the queue and the menu's latest ask. _Why:_ It stood after a message written later.
   _Held by:_ ED-UNREAD-PLACE, ED-UNREAD-FIRST, PJ-SENT-AGAIN-PLACE, RS-ASK-AGAIN
