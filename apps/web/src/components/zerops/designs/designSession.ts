@@ -694,6 +694,11 @@ export interface BringBackOffer {
   /** The press that brings it back, where it says more than that. */
   readonly press?: string;
   readonly change: FileAside;
+  /**
+   * What it tells was deleted, by the ids its file names its elements by; empty: the page
+   * itself. It goes by itself once all of it stands on the page again, whoever brought it back.
+   */
+  readonly deleted?: ReadonlyArray<string>;
 }
 
 export interface DesignSessionActions {
@@ -2013,7 +2018,9 @@ export function createDesignSession(
     /** An offer stands until its own thing changes again, or is back by another way. */
     const stillOffered = (files: ReadonlyMap<string, DesignText>) => {
       const { offers, files: before } = get();
-      const left = offers.filter(({ change }) => {
+      const left = offers.filter((offer) => {
+        if (standsAgain(offer, files)) return false;
+        const { change } = offer;
         const now = files.get(change.file)?.text;
         return (
           now === before.get(change.file)?.text ||
@@ -3177,6 +3184,8 @@ export function createDesignSession(
       // The offer says it all: what a line said of it a moment ago goes, and an older offer of the
       // same thing.
       offerBack: (offer) => {
+        // What it tells was deleted stands again already: it would go the moment it came.
+        if (standsAgain(offer, get().files)) return;
         // One line per file: the newest holds all the person's recent work in it (`ownWork`).
         const others = get().offers.filter(({ change }) => change.file !== offer.change.file);
         set({ offers: [...others, { ...offer, id: ++givenId }], notice: null });
@@ -3186,7 +3195,8 @@ export function createDesignSession(
         if (offer === undefined) return;
         const offers = get().offers.filter((one) => one !== offer);
         set(offers.length === 0 ? { offers, brought: null } : { offers });
-        if (!back) return;
+        // Pressed as what it names came back another way: it stands, nothing more to do.
+        if (!back || standsAgain(offer, get().files)) return;
         const { file, theirs, mine } = offer.change;
         get().changeDesign({
           files: [
@@ -4127,6 +4137,19 @@ const assetsKey = (assets: DesignSource["assets"]) =>
 /** A picture, video or font is the Mate's to store: away, it is not added at all, and said so. */
 const awayWithFile = () =>
   new Error("Not added: pictures, videos and fonts go in only while the Mate can be reached.");
+
+/**
+ * Whether everything an offer tells was deleted stands on the page again, by the ids the page as
+ * the canvas shows it names its elements by; the page itself, where it names nothing but the page.
+ */
+export function standsAgain(
+  { change, deleted }: Pick<BringBackOffer, "change" | "deleted">,
+  files: ReadonlyMap<string, DesignText>,
+): boolean {
+  const file = files.get(change.file);
+  if (deleted === undefined || file === undefined) return false;
+  return deleted.every((id) => file.ids?.includes(id) === true);
+}
 
 /** Whether what was overruled is still so where the file reads `now`: neither back nor changed again. */
 export function asideStands({ file, theirs, mine }: FileAside, now: string): boolean {

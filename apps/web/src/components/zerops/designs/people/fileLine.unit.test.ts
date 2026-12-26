@@ -167,3 +167,15 @@ it("PPL-MOMENTSAID: Whatever of mine the Mate tells went within a moment, over a
     mateSaid("s170.html", one.get("s170.html")!.mate, (file) => pages[file]!, BEN.id, ben)?.line,
   );
 });
+
+// witness: apps/web/src/components/zerops/designs/people/fileLine.ts |   return ids.length === deletions.length ? [...new Set(ids)] : null; →   return [...new Set(ids)];
+it("PPL-NOTEDELETED: The Mate's note that Ana deleted things of mine names them by their ids, for it to go once they all stand again; a note that tells something else too, or a thing named by no id, names none and stays until I answer it; breaks: Ben's note goes while a box the Mate named no id of is still gone", () => {
+  const deleted = (...clashes: ReadonlyArray<ReturnType<typeof went>>) =>
+    mateSaid("home.html", clashes, () => "Home", BEN.id, { own: "mira", nameOf: () => null })?.words
+      .deleted;
+  expect([
+    deleted(went("gone", "w127", "c:1:4"), went("gone", "k43", "c:1:5")),
+    deleted(went("gone", "w127", "c:1:4"), went("both", "t320x", "c:1:7", "words")),
+    deleted(went("gone", "w127", "c:1:4"), went("gone", "k43")),
+  ]).toEqual([["c:1:4", "c:1:5"], undefined, undefined]);
+});

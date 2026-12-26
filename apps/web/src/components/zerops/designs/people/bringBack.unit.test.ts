@@ -160,3 +160,63 @@ it("PPL-NEWNAME: When another person's new screen took the name mine was made un
   expect(store.getState().files.get("screen-4.html")?.text).toBe(mine);
   expect(store.getState().files.get(NEW)?.text).toBe(theirs);
 });
+
+/** Home with the elements given, each named by the id given, as a Mate names them. */
+const named = (elements: ReadonlyArray<readonly [id: string, html: string]>) => {
+  const text = `<title>Invite</title>\n<body>\n${elements.map(([, html]) => `  ${html}\n`).join("")}</body>\n`;
+  return {
+    ...source(text),
+    files: new Map([
+      [
+        HOME,
+        {
+          file: HOME,
+          revision: elements.map(([id]) => id).join("."),
+          text,
+          ids: elements.map(([id]) => id),
+        },
+      ],
+    ]),
+  };
+};
+const HEADING = ["h", "<h1>Saturday</h1>"] as const;
+const BOX = [
+  "b1",
+  `<div class="absolute left-[10px] top-[20px] size-10 bg-red-500" data-name="Box"></div>`,
+] as const;
+const CARD = [
+  "b2",
+  `<div class="absolute left-[90px] top-[20px] size-10 bg-sky-500" data-name="Card"></div>`,
+] as const;
+const NEW = ["n", "<p>Dress warm</p>"] as const;
+const deletedOffer = {
+  who: "Ana",
+  what: "2 things, which Ana deleted",
+  line: "Ana deleted 2 things, which you changed.",
+  press: "Bring them back",
+  change: {
+    file: HOME,
+    theirs: named([HEADING]).files.get(HOME)!.text,
+    mine: named([HEADING, BOX, CARD]).files.get(HOME)!.text,
+  },
+  deleted: ["b1", "b2"],
+};
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts |   return deleted.every((id) => file.ids?.includes(id) === true); →   return deleted.some((id) => file.ids?.includes(id) === true);
+it("PPL-BACKSTANDS: A note that Ana deleted things I changed stays while some of them are still gone, and goes by itself once all of them stand on the page again, whoever brought them back and whatever else changed meanwhile; breaks: the note goes with the first thing back and the other is lost unseen, or it stays over things that stand again", () => {
+  const store = createDesignSession(named([HEADING]));
+  store.getState().sync(named([HEADING]));
+  store.getState().offerBack(deletedOffer);
+  store.getState().sync(named([HEADING, BOX, NEW]));
+  expect(store.getState().offers.map((offer) => offer.line)).toEqual([deletedOffer.line]);
+  store.getState().sync(named([HEADING, BOX, CARD, NEW]));
+  expect(store.getState().offers).toEqual([]);
+});
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts |         if (standsAgain(offer, get().files)) return; →         if (false) return;
+it("PPL-BACKLATE: A note that Ana deleted things I changed, told when she had already brought them back, is never shown; breaks: I am offered to bring back what stands on the page, and the press puts a second one in", () => {
+  const store = createDesignSession(named([HEADING, BOX, CARD]));
+  store.getState().sync(named([HEADING, BOX, CARD]));
+  store.getState().offerBack(deletedOffer);
+  expect(store.getState().offers).toEqual([]);
+});

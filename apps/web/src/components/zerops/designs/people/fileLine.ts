@@ -98,7 +98,21 @@ export function mateSaid(
     nameOf,
     names(went.flatMap((clash) => clash.who)),
   );
-  return { line: lines.join("\n"), words };
+  const deleted = deletedOf(went);
+  return { line: lines.join("\n"), words: deleted === null ? words : { ...words, deleted } };
+}
+
+/**
+ * What a note of a file's clashes tells was deleted, by id, where all it tells is deletions:
+ * empty for the page deleted whole; null where it tells something else too, or a thing the Mate
+ * named no id of.
+ */
+function deletedOf(went: ReadonlyArray<Clash>): ReadonlyArray<string> | null {
+  const deletions = went.filter((clash) => clash.kind === "gone" || clash.kind === "undone");
+  if (deletions.length === 0 || deletions.length < went.length) return null;
+  if (deletions.length === 1 && deletions[0]!.of === "all") return [];
+  const ids = deletions.flatMap((clash) => (clash.id === undefined ? [] : [clash.id]));
+  return ids.length === deletions.length ? [...new Set(ids)] : null;
 }
 
 /**

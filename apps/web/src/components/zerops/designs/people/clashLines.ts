@@ -135,6 +135,7 @@ export function takenWords(
       what: `${nameOf(file)}, which ${by} deleted`,
       line: `${by} deleted ${nameOf(file)}${at}, with what you changed in it${self === null ? "" : " here"}.`,
       press: "Bring it back",
+      deleted: [],
     };
   const gone = met.length > 0 && met.every(({ kind }) => kind === "gone");
   const lost = gone ? thingsOf(met).map(({ label }) => label) : deleted;
