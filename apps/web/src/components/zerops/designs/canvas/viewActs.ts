@@ -27,6 +27,7 @@ const tool = (id: CanvasTool, name: string, keys: string | null, writes: boolean
   keys,
   can: (session) => !writes || session.mayEdit,
   run: (store) => store.getState().setTool(id),
+  now: true,
 });
 
 export const TOOL_ACTS: ReadonlyArray<CanvasAct> = [

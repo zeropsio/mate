@@ -2164,6 +2164,9 @@ export function useCanvasHands(
           return;
         }
         case "draw":
+          // The stroke is done: its tool is put down now, never when what it draws lands (a slow
+          // page's answer), by then maybe the tool the person picked for the next stroke.
+          if (s().tool === done.tool) s().setTool("move");
           // A text: a drag is a box of that width its words wrap in; a press, words that hug.
           if (done.tool === "text") {
             const from = drag?.kind === "draw" ? drag.from : worldOf(done.from);
@@ -2804,7 +2807,6 @@ export function useCanvasHands(
             ? { x: from.x, y: from.y, width: DEFAULT_SCREEN_WIDTH, height: 900 }
             : box,
         );
-        s().setTool("move");
         return;
       }
       const box = at
@@ -2846,18 +2848,23 @@ export function useCanvasHands(
           { x: box.x, y: box.y, width, height },
           { title: name, body: html("absolute left-0 top-0") },
         );
-        s().setTool("move");
         return;
       }
       await insertAt(from, box, html, null, floating ? "floating" : "shape");
-      s().setTool("move");
     };
 
     // Letters typed between a text's press and its field taking the focus: they go into the field,
     // never to the tools. Null while no text is being placed.
     let typedEarly: string | null = null;
+    /** Escape while a text is being placed: it is made and chosen, its field not opened. */
+    let leaveText: (() => void) | null = null;
     const placeText = (world: Point, to: Point | null, awake: () => void = () => {}) => {
       typedEarly = "";
+      let left = false;
+      const leave = () => {
+        left = true;
+      };
+      leaveText = leave;
       const handOver = () => {
         const words = typedEarly;
         typedEarly = null;
@@ -2897,11 +2904,17 @@ export function useCanvasHands(
         .then((made) => {
           const node = made?.applied?.selection[0];
           // The text and the words typed into it are one step: one undo takes both back.
-          if (made && node) s().setEditingText({ screen: made.screen, node }, { joinsLast: true });
-          else handOver();
-          s().setTool("move");
+          if (made && node && !left) {
+            s().setEditingText({ screen: made.screen, node }, { joinsLast: true });
+            return;
+          }
+          handOver();
+          if (made && node) s().select({ kind: "nodes", screen: made.screen, nodes: [node] });
         })
-        .finally(awake);
+        .finally(() => {
+          if (leaveText === leave) leaveText = null;
+          awake();
+        });
     };
 
     /** A press of the Text tool on words writes in them, where it was pressed; elsewhere a new text. */
@@ -2924,7 +2937,6 @@ export function useCanvasHands(
         node: words.node,
         at: { x: rect.left + local.x, y: rect.top + local.y },
       });
-      s().setTool("move");
     };
 
     const placeNote = (world: Point) => void putNote(store, world);
@@ -3160,6 +3172,13 @@ export function useCanvasHands(
         return;
       }
       // Held keys lend a tool for as long as they are down.
+      // Escape before a text's field opens leaves the text: the keys after it are the canvas's.
+      if (code === "Escape" && leaveText !== null && typedEarly === "") {
+        stop();
+        leaveText();
+        typedEarly = null;
+        return;
+      }
       if (typedEarly !== null && !meta && !event.altKey && event.key.length === 1) {
         stop();
         typedEarly += event.key;
@@ -3200,6 +3219,8 @@ export function useCanvasHands(
       ) {
         stop();
         const spot = enterSpot();
+        // Put down as it is used, as a stroke's is.
+        s().setTool("move");
         if (making === "text") placeText(spot, null);
         else if (making === "frame" && !screenAt(spot))
           s().inTurn(() => placeShape(making, spot, spot, false));

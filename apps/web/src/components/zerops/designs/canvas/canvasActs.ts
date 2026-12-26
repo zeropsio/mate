@@ -153,10 +153,19 @@ export interface CanvasAct {
   readonly offered?: (host: CanvasActHost, session: DesignSession) => boolean;
   /** An act that asks the page before it writes returns its promise: what comes after waits (`inTurn`). */
   readonly run: (store: DesignSessionStore, host: CanvasActHost) => void | Promise<unknown>;
+  /**
+   * It changes only what the hand holds (a tool), nothing on a page: done at once, never after
+   * the acts pressed before it, so the press that follows it finds it done.
+   */
+  readonly now?: true;
 }
 
 /** A person's press of an act, from any way in (a key, a menu, a tool): in its turn (`inTurn`). */
 export function runAct(store: DesignSessionStore, act: CanvasAct, host: CanvasActHost) {
+  if (act.now === true) {
+    if (act.can(store.getState())) void act.run(store, host);
+    return;
+  }
   store.getState().inTurn(() => (act.can(store.getState()) ? act.run(store, host) : undefined));
 }
 

@@ -401,3 +401,21 @@ it("CNV-HELDARROWONE: An arrow held on a box is one act from its press to its re
   await time.settle();
   expect(placeOf(textOf(ana)).x).toBe(119);
 });
+
+// witness: apps/web/src/components/zerops/designs/canvas/canvasActs.ts |   if (act.now === true) { →   if (false) {
+it("CNV-TOOLATONCE: R pressed while Ana's copy still waits on a busy page picks the Rectangle at once, for the stroke she starts next, and the copy is made all the same; breaks: her next stroke starts under Move, draws nothing, and the arrows after it move the page", async () => {
+  const time = clock();
+  const juno = designMates({ [HOME]: PAGE }, ["juno"], {
+    later: time.later,
+    lateMs: () => 1,
+    twice: () => false,
+  }).get("juno")!;
+  const ana = canvas(juno, () => false, true, time.later);
+  holdBox(ana);
+  runAct(ana, actById("duplicate")!, {});
+  runAct(ana, actById("tool-rectangle")!, {});
+  expect(ana.getState().tool).toBe("rectangle");
+  await time.settle();
+  expect(textOf(ana).match(/<div /gu)).toHaveLength(2);
+  expect(ana.getState().tool).toBe("rectangle");
+});
