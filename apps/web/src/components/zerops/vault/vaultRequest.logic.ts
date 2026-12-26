@@ -20,7 +20,6 @@ import {
 import type { OrchestrationThreadActivity } from "@t3tools/contracts";
 import { type SecretRecipe, readSecretRecipe, secretRecipeWords } from "./secretGenerate";
 import { mateOnlyWords, mateVaultName } from "./vault.logic";
-import { isUnset } from "./vaultGroups.logic";
 import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
 
 import {
@@ -137,7 +136,8 @@ export function vaultAskState(view: VaultView, ask: VaultAsk): VaultAskState {
     (ask.environment === undefined ? null : keyIn(view.scopes.find(({ id }) => id === "shared")));
   const written = held === null ? null : (held.changedAt ?? held.createdAt);
   const since = written !== null && Date.parse(written) >= Date.parse(ask.askedAt);
-  const given = held !== null && !isUnset(held);
+  // A hidden value is never told to be empty: Zerops does not show it.
+  const given = held !== null && (held.sensitive || (held.value ?? "") !== "");
   if (given && (since || ask.environment !== undefined)) {
     return { kind: "filled", held, since };
   }

@@ -12,7 +12,7 @@ import { Text } from "~/components/ui/text";
 import { VaultPanelBody, type VaultPanelBodyProps } from "~/components/zerops/vault/VaultPanel";
 import { VaultManagedRow } from "~/components/zerops/vault/VaultRow";
 import { vaultName } from "~/components/zerops/vault/vault.logic";
-import { isUnset, usedByWords } from "~/components/zerops/vault/vaultGroups.logic";
+import { showOf, usedByWords } from "~/components/zerops/vault/vaultGroups.logic";
 
 import { valuesPanel, valuesPresses, type ValuesPanel, type ValuesPanelKind } from "./values.logic";
 
@@ -125,7 +125,7 @@ function ValueSummary({
           {usedByWords(value, scope, mateName)}
         </Text>
       )}
-      {isUnset(value) ? (
+      {showOf(value).kind === "unset" ? (
         <Text className="shrink-0" variant="meta">
           Not set
         </Text>
