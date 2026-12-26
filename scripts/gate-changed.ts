@@ -790,14 +790,18 @@ function typecheckPackages(paths: ReadonlyArray<string>, packages: ReadonlyArray
   return packages.filter((pkg) => affected.has(pkg.name));
 }
 
+/** Files only tests and pictures of the kit read. */
+const testsOnly = (path: string) =>
+  testFile(path) || path.endsWith(".look.jsonl") || path.includes("/__fixtures__/");
+
 /** Whether the paths can change what an opening of the web asks or draws, or how that is counted. */
 const changesOpenings = (paths: ReadonlyArray<string>, packages: ReadonlyArray<GatePackage>) =>
   paths.some(
-    (path) => !testFile(path) && (path.startsWith("scripts/opening") || path === kitRenderScript),
+    (path) => !testsOnly(path) && (path.startsWith("scripts/opening") || path === kitRenderScript),
   ) ||
   // A stylesheet, the page's own HTML and a dependency's version change an opening as a source does.
   typecheckPackages(
-    paths.filter((path) => !testFile(path)),
+    paths.filter((path) => !testsOnly(path)),
     packages,
   ).some((pkg) => pkg.name === "@t3tools/web");
 
@@ -847,7 +851,7 @@ const signalledStopGraceMs = 1_000;
  * - the `related …` stages run Vitest in the same packages,
  *   and Vitest writes each package's results cache (`node_modules/.vite/vitest`).
  * The first phase runs at once: it reads the tree and writes only its own temporary directory, the
- * count of the openings the web's ignored build output too.
+ * count of the openings the web's build output too (ignored, but for `routeTree.gen.ts` when stale).
  */
 const t1UnitsName = "t1 units";
 const exclusiveStage = (name: string) =>

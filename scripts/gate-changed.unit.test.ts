@@ -108,10 +108,12 @@ it("GA-OPENINGS-SHIP: A ship counts the openings when its diff changes the web o
       [
         "packages/data/src/read.unit.test.ts",
         "scripts/opening-count.unit.test.ts",
+        "apps/web/src/page.look.jsonl",
+        "packages/data/src/__fixtures__/answers.json",
         "apps/app/src/view.ts",
         "docs/a.md",
       ].map(counts),
-    ).toEqual([false, false, false, false]);
+    ).toEqual([false, false, false, false, false, false]);
   } finally {
     NodeFS.rmSync(root, { recursive: true, force: true });
   }
