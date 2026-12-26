@@ -190,3 +190,29 @@ it("PPL-HANDSAPART: Deletions told of one file in one moment are said by whose h
     ["Ben deleted “k12”, which you changed."],
   ]);
 });
+
+// witness: apps/web/src/components/zerops/designs/people/clashLines.ts |     for (const here of byHand(after.filter((clash) => fileOf(clash) === file))) →     for (const here of [after.filter((clash) => fileOf(clash) === file)])
+it("PPL-NAMEBYHAND: Every name in a note stands only beside what that hand did: Fern's look of k43 and an unnamed Mate's looks of Button and the photo, told in one moment, are two lines, one naming Fern, one the other Mate; the same for undos not taken; breaks: Ana reads that Fern changed Button and the photo, which Ben's Mate spread", () => {
+  const another = { kind: "mate", id: "m-2", name: "Another Mate" } as const;
+  const fern = { kind: "person", id: "fern", name: "Fern" } as const;
+  const after = (label: string, who: Clash["who"][number]): Clash => ({
+    ...clash("both", label, [who]),
+    after: true,
+  });
+  const since = (label: string, who: Clash["who"][number]): Clash => ({
+    ...clash("since", label, [who]),
+  });
+  expect([
+    told(after("Button", another), after("photo157-tala.png", another), after("k43", fern)),
+    told(since("k43", fern), since("Button", another)),
+  ]).toEqual([
+    [
+      "Another Mate changed the look of “Button” on Home and the look of “photo157-tala.png” on Home after you did.",
+      "Fern changed the look of “k43” on Home after you did.",
+    ],
+    [
+      "Not taken back: Fern changed “k43” after you.",
+      "Not taken back: Another Mate changed “Button” after you.",
+    ],
+  ]);
+});

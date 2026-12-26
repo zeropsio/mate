@@ -191,6 +191,32 @@ const thingsOf = <T extends Pick<Met, "file" | "label" | "tag">>(clashes: Readon
 ];
 
 /**
+ * Clashes by whose hand they are, in the order they came: a name stands only beside what that
+ * hand did, and the unnamed are a hand of their own.
+ */
+export const byHand = <
+  T extends {
+    readonly who: ReadonlyArray<{
+      readonly kind: string;
+      readonly id: string;
+      readonly mate?: string | undefined;
+    }>;
+  },
+>(
+  clashes: ReadonlyArray<T>,
+): ReadonlyArray<ReadonlyArray<T>> => {
+  const hands = new Map<string, T[]>();
+  for (const clash of clashes) {
+    const hand = clash.who
+      .map((one) => `${one.kind}:${one.id}:${one.mate ?? ""}`)
+      .toSorted()
+      .join("\n");
+    hands.set(hand, [...(hands.get(hand) ?? []), clash]);
+  }
+  return [...hands.values()];
+};
+
+/**
  * Said once where an undo does not go, of what it would take back: `gone`, it is no longer there;
  * else it was changed since, by `whose` ("You" the person here, a name; null: nobody named, or the
  * person through another Mate). The thing by its name, else by its page (`named`).
@@ -297,18 +323,18 @@ export function clashWords(
   // because somebody changed it since: told to that person alone, with nothing to bring back.
   // An undo the Mate did not take, somebody having changed the thing since: told to its maker.
   const since = clashes.filter((clash) => clash.kind === "since" && clash.lost.some(self));
-  for (const file of new Set(since.map((clash) => clash.file))) {
-    const here = since.filter((clash) => clash.file === file);
-    const by = here.flatMap((clash) => clash.who);
-    news.push(
-      notTakenBackLine({
-        label: here.length === 1 ? here[0]!.label : "",
-        page: nameOf(file),
-        gone: false,
-        whose: by.some(self) ? null : names(by),
-      }),
-    );
-  }
+  for (const file of new Set(since.map((clash) => clash.file)))
+    for (const here of byHand(since.filter((clash) => clash.file === file))) {
+      const by = here.flatMap((clash) => clash.who);
+      news.push(
+        notTakenBackLine({
+          label: here.length === 1 ? here[0]!.label : "",
+          page: nameOf(file),
+          gone: false,
+          whose: by.some(self) ? null : names(by),
+        }),
+      );
+    }
   // What somebody took away with the person's change in it, deleted (`gone`) or taken back by its
   // maker (`undone`): told to that person alone, nothing to bring back. Themself at another Mate
   // is "you" and that Mate.
@@ -351,45 +377,62 @@ export function clashWords(
   const after = clashes.filter(
     (clash) => clash.kind === "both" && clash.after === true && clash.lost.some(self),
   );
-  for (const file of new Set(after.map(fileOf))) {
-    const here = after.filter((clash) => fileOf(clash) === file);
-    news.push(
-      `${names(here.flatMap((clash) => clash.who))} changed ${thingsWords(here, nameOf)} after you did.`,
-    );
-  }
+  for (const file of new Set(after.map(fileOf)))
+    for (const here of byHand(after.filter((clash) => fileOf(clash) === file)))
+      news.push(
+        `${names(here.flatMap((clash) => clash.who))} changed ${thingsWords(here, nameOf)} after you did.`,
+      );
   const placed = clashes.filter(
     (clash) => (clash.kind === "both" && clash.after !== true) || clash.kind === "kept",
   );
   for (const file of new Set(placed.map(fileOf))) {
-    const here = placed.filter((clash) => fileOf(clash) === file);
-    const { who: saved, lost: overruled } = here[0]!;
-    // Told only to the one overruled: whose own word stands is not, and somebody else's clash is
-    // no news to anybody else (History holds it).
-    if (saved.some(self) || !overruled.some(self)) continue;
-    const what = thingsWords(here, nameOf);
-    // Nobody is named for what stands when it is the merged design's own (after "Bring it in").
-    const merged = saved.length === 0;
-    const who = merged ? "The merged design" : names(saved);
     const aside = asides.find((one) => one.file === file);
-    // A line both wrote says both words: which of ten headings, and what each made of it.
-    const both =
-      !merged &&
-      aside !== undefined &&
-      here.every((clash) => clash.of === "words" || clash.of === "all")
-        ? bothWords(aside)
-        : null;
+    // Each hand's own line; one offer a file, as its aside brings back the whole file.
+    const said = byHand(placed.filter((clash) => fileOf(clash) === file)).flatMap((here) => {
+      const { who: saved, lost: overruled } = here[0]!;
+      // Told only to the one overruled: whose own word stands is not, and somebody else's clash
+      // is no news to anybody else (History holds it).
+      if (saved.some(self) || !overruled.some(self)) return [];
+      const what = thingsWords(here, nameOf);
+      // Nobody is named for what stands when it is the merged design's own (after "Bring it in").
+      const merged = saved.length === 0;
+      const who = merged ? "The merged design" : names(saved);
+      // A line both wrote says both words: which of ten headings, and what each made of it.
+      const both =
+        !merged &&
+        aside !== undefined &&
+        here.every((clash) => clash.of === "words" || clash.of === "all")
+          ? bothWords(aside)
+          : null;
+      return [
+        {
+          who,
+          ...(here.every((clash) => clash.kind === "kept")
+            ? removalWords(who, here, nameOf(file))
+            : {
+                what,
+                line:
+                  both === null
+                    ? `${who} changed ${what} as you did, and ${merged ? "it" : "theirs"} stands.`
+                    : `${who} wrote “${short(both.theirs)}” · you wrote “${short(both.mine)}”`,
+              }),
+        },
+      ];
+    });
+    const [first] = said;
+    if (first === undefined) continue;
+    if (said.length === 1) {
+      mine.push({ file, ...first });
+      continue;
+    }
+    const presses = new Set(said.map((one) => ("press" in one ? one.press : undefined)));
+    const [press] = presses;
     mine.push({
       file,
-      who,
-      ...(here.every((clash) => clash.kind === "kept")
-        ? removalWords(who, here, nameOf(file))
-        : {
-            what,
-            line:
-              both === null
-                ? `${who} changed ${what} as you did, and ${merged ? "it" : "theirs"} stands.`
-                : `${who} wrote “${short(both.theirs)}” · you wrote “${short(both.mine)}”`,
-          }),
+      who: listWords([...new Set(said.map((one) => one.who))]),
+      what: listWords(said.map((one) => one.what)),
+      line: said.map((one) => one.line).join("\n"),
+      ...(presses.size === 1 && press !== undefined ? { press } : {}),
     });
   }
   return { mine, news };

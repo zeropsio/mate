@@ -7,7 +7,9 @@
  */
 import type { BringBackOffer } from "../designSession";
 import type { DesignSource } from "../source";
-import { clashWords, names, takenWords } from "./clashLines";
+import { listWords } from "@t3tools/shared/listWords";
+
+import { byHand, clashWords, names, takenWords } from "./clashLines";
 
 type Clash = NonNullable<DesignSource["clashes"]>["list"][number];
 
@@ -96,7 +98,8 @@ export function mateSaid(
       broughtBack: [],
     },
     nameOf,
-    names(went.flatMap((clash) => clash.who)),
+    // Every hand by its own name: one never stands for another's.
+    listWords([...new Set(byHand(went).map((hand) => names(hand.flatMap((clash) => clash.who))))]),
   );
   const deleted = deletedOf(went);
   return { line: lines.join("\n"), words: deleted === null ? words : { ...words, deleted } };
