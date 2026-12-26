@@ -14,7 +14,7 @@
  *
  * Three verbs are the Mate's own, which the crew's own turn in the Mate's conversation carries:
  * telling the lead a fact of its own (a file it made for a piece, a tool it set up), marked as the
- * Mate's and never as the person's words, also from the Mate's own wakes; answering a piece that asked it for its copy's environment (`asks`), as the person's answer press
+ * Mate's and never as the person's words, also from the Mate's own wakes; answering a piece that asked it for what is closed to it or its copy lacks (`asks`), as the person's answer press
  * does, for whom that turn runs, and only a piece that asks the Mate; and sending on a start that
  * waited on it to clear a builder's copy (`startAgain`), which the engine refuses where none waits.
  *
@@ -69,8 +69,8 @@ export interface CrewMateAsk {
   readonly taskId: string;
 }
 
-/** The Mate's answer as its crewmate reads it: what the Mate did for its copy. */
-const mateAnswered = (words: string): string => `From your Mate, about your copy:\n\n${words}`;
+/** The Mate's answer as its crewmate reads it: what the Mate did, found or copied for it. */
+const mateAnswered = (words: string): string => `From your Mate, to what you asked:\n\n${words}`;
 
 /** A fact of the Mate's own as the lead reads it: nobody asked for it, so it redirects nothing. */
 const ownFact = (words: string): string =>

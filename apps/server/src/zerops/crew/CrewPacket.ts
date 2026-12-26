@@ -15,9 +15,10 @@
  *    the last packet (900), and the diffstat against the dispatch commit;
  * 3. the task's handoff (2,000);
  * 4. the memory index, latest changed first, with `stale?` marks;
- * 5. unfiled lessons (1,000).
+ * 5. the topics of the latest notes;
+ * 6. unfiled lessons (1,000).
  *
- * Parts 1, 3, 5 and the fixed lines of 2 are cut at their share. Over 8,000,
+ * Parts 1, 3, 6 and the fixed lines of 2 are cut at their share. Over 8,000,
  * the index is trimmed first, its oldest entries going, then the diffstat, each by whole lines.
  *
  * **The delta** is at most 1,000 characters. The CLI saves injected text in
@@ -36,7 +37,6 @@ const TASK_SHARE = 1_500;
 const GROUND_SHARE = 900;
 const HANDOFF_SHARE = 2_000;
 const UNFILED_SHARE = 1_000;
-const NOTES_SHARE = 500;
 
 export interface PacketTask {
   readonly number: number;
@@ -179,7 +179,7 @@ export const crewStatePacket = (input: PacketInput): string => {
       ? undefined
       : lines(
           "## Notes",
-          `Read one with crew_memory list and its topic: ${clip(input.notes.join(", "), NOTES_SHARE)}`,
+          `Read one with crew_memory list and its topic: ${input.notes.join(", ")}`,
           input.notes.length < input.notesSize
             ? `… ${input.notesSize - input.notes.length} older: crew_memory list`
             : undefined,

@@ -66,9 +66,11 @@ export interface CrewMemoryOutcome {
 const INDEX_KINDS: ReadonlySet<CrewMemoryKind> = new Set(["decision", "lesson", "fact", "open"]);
 /** How many characters of the index, and of the unfiled lessons, a packet or a list shows. */
 const INDEX_SHOWN = 2_500;
+/** How many characters of topics a list names, of the older index and of the notes each. */
+const TOPICS_SHOWN = 2_500;
 const UNFILED_SHOWN = 1_000;
-/** How many of the latest notes a packet names. */
-const NOTES_SHOWN = 10;
+/** How many characters of the latest notes' topics a packet names. */
+const NOTES_SHOWN = 500;
 /** Per entry, against a pasted file; an entry is a sentence or two. */
 export const TEXT_MAX: Readonly<Record<CrewMemoryKind, number>> = {
   decision: 2_000,
@@ -104,12 +106,17 @@ const byLatest = <Entry extends CrewMemoryEntry>(entries: ReadonlyArray<Entry>) 
 const latest = <Entry extends CrewMemoryEntry>(
   entries: ReadonlyArray<Entry>,
   max: number,
+  size: (entry: Entry) => number = (entry) => entry.text.length,
 ): ReadonlyArray<Entry> => {
   const newestFirst = byLatest(entries);
   let chars = 0;
-  const past = newestFirst.findIndex((entry) => (chars += entry.text.length) > max);
+  const past = newestFirst.findIndex((entry) => (chars += size(entry)) > max);
   return past === -1 ? newestFirst : newestFirst.slice(0, Math.max(1, past));
 };
+
+/** The latest changed of `entries` whose topics and ids fit `max` characters of a line. */
+const latestTopics = (entries: ReadonlyArray<CrewMemoryEntry>, max: number) =>
+  latest(entries, max, (entry) => (entry.topic ?? "").length + entry.id.length + 5);
 
 const indexOf = <Entry extends CrewMemoryEntry>(entries: ReadonlyArray<Entry>) =>
   entries.filter((entry) => INDEX_KINDS.has(entry.kind));
@@ -183,8 +190,8 @@ const topicsOf = (entries: ReadonlyArray<CrewMemoryEntry>): string =>
   [...new Set(entries.flatMap((entry) => entry.topic ?? []))].join(", ");
 
 /**
- * Without a topic: the latest of the index and of the unfiled lessons, the notes by topic (a note is
- * read on demand) and the open piece's handoff. With one: that topic's entries, all in full.
+ * Without a topic: the latest of the index and of the unfiled lessons, the latest notes by topic (a
+ * note is read on demand) and the open piece's handoff. With one: that topic's entries, all in full.
  */
 const listed = (
   entries: ReadonlyArray<CrewMemoryEntry>,
@@ -203,7 +210,9 @@ const listed = (
   const index = indexOf(entries);
   const shownIndex = latest(index, INDEX_SHOWN);
   const olderIndex = index.filter((entry) => !shownIndex.includes(entry));
+  const namedOlder = latestTopics(olderIndex, TOPICS_SHOWN);
   const notes = notesOf(entries);
+  const namedNotes = latestTopics(notes, TOPICS_SHOWN);
   // A piece's handoff ends with it: those of earlier pieces would come in full with every list.
   const handoffs = entries.filter(
     (entry) =>
@@ -221,12 +230,12 @@ const listed = (
     ...(olderIndex.length === 0
       ? []
       : [
-          `… ${olderIndex.length} older entries, read them with list and a topic: ${topicsOf(olderIndex)}`,
+          `… ${olderIndex.length} older entries, read them with list and a topic: ${topicsOf(namedOlder)}${namedOlder.length < olderIndex.length ? ", …" : ""}`,
         ]),
     ...(notes.length === 0
       ? []
       : [
-          `Notes, read one with list and its topic: ${notes.map((note) => `${note.topic ?? ""} (${note.id})`).join(", ")}`,
+          `Notes, read one with list and its topic: ${namedNotes.map((note) => `${note.topic ?? ""} (${note.id})`).join(", ")}${namedNotes.length < notes.length ? `, … ${notes.length - namedNotes.length} older` : ""}`,
         ]),
     ...handoffs.map((handoff) => `Handoff ${handoff.id}: ${handoff.text}`),
     ...(unfiled.length === 0
@@ -336,9 +345,7 @@ export const crewPacketInput = (input: {
     stale: input.stale.has(entry.id),
   })),
   indexSize: indexOf(input.entries).length,
-  notes: byLatest(notesOf(input.entries))
-    .slice(0, NOTES_SHOWN)
-    .map((note) => note.topic ?? note.id),
+  notes: latestTopics(notesOf(input.entries), NOTES_SHOWN).map((note) => note.topic ?? note.id),
   notesSize: notesOf(input.entries).length,
   unfiled: latest(unfiledOf(input.entries), UNFILED_SHOWN).map((entry) => ({
     id: entry.id,

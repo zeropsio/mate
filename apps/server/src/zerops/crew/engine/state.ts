@@ -1446,7 +1446,7 @@ export const leadHadItsSay = (state: CrewState, task: TaskRecord, question: stri
     Object.keys(state.lead.woken).filter((key) => key.startsWith(`question:${task.id}:`)).length >=
       LEAD_QUESTIONS_MAX);
 
-/** The pieces that wait for the Mate: their question about their copy went to it (`askMate`). */
+/** The pieces that wait for the Mate: their question went to it (`askMate`). */
 export const mateAsksOf = (
   state: CrewState,
 ): ReadonlyArray<{ readonly number: number; readonly handle: string; readonly taskId: string }> =>

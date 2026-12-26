@@ -349,7 +349,7 @@ it("CM-ASKNAMESCREW: What a crew asks of its Mate, a builder's question, its lea
 });
 
 // witness: apps/server/src/zerops/crew/crewCards.ts | /.crew/from-mate/, which no commit takes → /, which no commit takes
-it("CM-MATEGIVESFILE: An ask of the Mate lets it use the tools the person connected and names the folder a file to look at goes to, for a reviewer and a lead too, with a copy's rules only where the asker has a copy; breaks: the Mate copies a picture where the crew cannot read it, or into a commit", () => {
+it("CM-MATEGIVESFILE: An ask of the Mate lets it use the tools the person connected and names the folder a file to look at goes to, for a reviewer and a lead too, and with no copy standing asks for words alone, with a copy's rules only where the asker has a copy; breaks: the Mate copies a picture where the crew cannot read it, or into a commit", () => {
   const ask = {
     taskId: "task-3",
     number: 3,
@@ -362,6 +362,8 @@ it("CM-MATEGIVESFILE: An ask of the Mate lets it use the tools the person connec
   const reviewer = crewMateAsk({ ...ask, host: null }).text;
   const builder = crewMateAsk({ ...ask, host: "appdev" }).text;
   const asLead = crewLeadMateAsk({ ...ask, lead: "Nell" }).text;
+  const noCopy = crewLeadMateAsk({ ...ask, lead: "Nell", looksOn: null }).text;
+  expect(noCopy.includes("from-mate")).toBe(false);
   expect(
     [reviewer, builder, asLead].map((text) => [
       text.includes("/var/www/appdev/.crew/from-mate/"),

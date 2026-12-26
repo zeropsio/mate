@@ -19,7 +19,7 @@
  *
  * The Mate's own verbs on its crew (`crewMateTools`) are served the same way
  * to a person's thread, from the Mate's first crew on: tell the lead the person's words, stop the
- * run, finish it, read the crew's plan, answer a crewmate that asked the Mate for its copy. Each
+ * run, finish it, read the crew's plan, answer a crewmate that asked the Mate. Each
  * hands its verb to `CrewMateHost` with the thread that called it. Their descriptions are the one
  * place that says how a Mate steers its crew; how it proposes one is `crew_card`'s (`crewCard.ts`).
  *

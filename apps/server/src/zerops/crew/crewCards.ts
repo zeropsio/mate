@@ -358,11 +358,14 @@ const crewArg = (of: { readonly crewName?: string }): string =>
 
 /**
  * How the Mate gives a crewmate what is closed to it. A file to look at goes beside the copies on
- * `host`, where every crewmate reads and which git leaves out, so no commit takes it.
+ * `host`, where every crewmate reads. Git leaves `.crew/` out only on a service a copy was made
+ * on, so with no copy standing the Mate copies nothing and answers in words.
  */
 const mateGives = (host: string | null): string =>
   `Give what it asks: with your platform tools (a variable, a service, a lease, a deploy or a dev server's setup), by reading what it cannot open, or with a tool the person connected for you, and say in words what you found. ` +
-  `A file it only has to look at, such as a picture, copy to /var/www/${host ?? "<service>"}/.crew/from-mate/, which no commit takes, and name its path in your answer; never put a key, a token or a login there. `;
+  (host === null
+    ? "Copy no file for it: describe what a file or a picture shows. "
+    : `A file it only has to look at, such as a picture, copy to /var/www/${host}/.crew/from-mate/, which no commit takes, and name its path in your answer; never put a key, a token or a login there. `);
 
 /**
  * The turn that asks the Mate for what is closed to a crewmate or its copy lacks: the Mate's duty,

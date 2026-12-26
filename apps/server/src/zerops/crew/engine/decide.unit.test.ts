@@ -1268,8 +1268,29 @@ it("CD-ASKLOST: A builder's question that never reaches its Mate's conversation 
   expect(attention.map((row) => [row.kind, row.text])).toEqual([["question", question]]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | if (!passedOn && card.why !== task.report.question?.trim()) return true; → if (false) return true;
+it("CD-ASKNEWER: A builder's question that never reached its Mate leaves the newer one it asked since with the Mate; breaks: the Mate reads the newer question and its answer is refused", () => {
+  const w = new CrewWorld();
+  asksMateFor(w, "mate");
+  w.settle("crew.checkpoint", "backend", { _tag: "unchanged" });
+  w.press({ _tag: "message", handle: "backend", text: "Use the test data.", attachments: [] });
+  w.run("backend");
+  w.tool("backend", {
+    tool: "report",
+    input: {
+      status: "blocked",
+      summary: "The picture is closed.",
+      question: "Copy the picture for me.",
+      needs: "mate",
+    },
+  });
+  w.end("backend");
+  loseAsk(w);
+  expect(w.task(1).report).toMatchObject({ question: "Copy the picture for me.", needs: "mate" });
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.tools.ts | wake?.kind !== "question" && → wake?.kind === "question" &&
-it("CD-LEADASKSMATE: The lead's own question of the platform, with needs mate, goes to the Mate's conversation as a turn there and never onto Needs you; breaks: a lead asks its Mate whether a redeploy is safe, and the person is asked instead", () => {
+it("CD-LEADASKSMATE: The lead's own question of the platform, with needs mate, goes to the Mate's conversation as a turn there and never onto Needs you, unless it never reaches the Mate; breaks: a lead asks its Mate whether a redeploy is safe, and the person is asked instead, or nobody is", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend")));
   w.press({ _tag: "start", ...LEAD_LANDS, from: { conversationId: "mate-thread" } }, OTHER);
@@ -1288,6 +1309,12 @@ it("CD-LEADASKSMATE: The lead's own question of the platform, with needs mate, g
   w.end("lead");
   const snapshot = crewSnapshotOf(w.state, { ...VIEW, nowMs: w.now });
   expect([toMateCards(w), snapshot.attention.map((row) => row.kind)]).toEqual([["question"], []]);
+
+  loseAsk(w);
+  const lost = crewSnapshotOf(w.state, { ...VIEW, nowMs: w.now }).attention;
+  expect(lost.map((row) => [row.kind, row.text])).toEqual([
+    ["question", "Do the builders' copies survive a redeploy?"],
+  ]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | const { run } = b.state; → const run = runOn(b.state) ?? null;

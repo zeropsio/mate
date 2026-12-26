@@ -262,9 +262,10 @@ export const MATE_CAN =
 const refusal = (ctx: LiveGateContext, path: string): string | undefined => {
   if (hasGitSegment(path)) return "git's internals are the engine's.";
   const { lane } = ctx.member;
-  // What a writer's command left in /tmp is on its own service, where its commands reach it.
+  // What a writer's command left in /tmp is on its own service, where its commands reach it; any
+  // other file there is on the Mate's machine.
   if (lane !== undefined && isWithin(path, "/tmp")) {
-    return `${path} opens only in a command on your service: read a log there (tail), and copy a picture into .crew/ of your copy, then open it as ${lane.mountDir}/.crew/<name>.`;
+    return `${path} is closed to you here. A file your own command wrote is on your service: read a log there with a command (tail), and copy a picture into .crew/ of your copy, then open it as ${lane.mountDir}/.crew/<name>. For any other file: ${MATE_CAN}`;
   }
   if (path === ctx.codeRoot || !isWithin(path, ctx.codeRoot)) {
     return `${path} is closed to you: you read inside a service's directory under ${ctx.codeRoot}/. ${MATE_CAN}`;
@@ -549,7 +550,7 @@ const gitRefusal = (payload: string, lane: CrewLane): string | undefined => {
     if (subcommand.startsWith("-"))
       return `git ${subcommand} changes how git runs, which is the engine's.`;
     if (!gitReads(subcommand, tokens.slice(index + 1))) {
-      return `This git ${subcommand} writes, and git is the engine's: it commits your files at the end of every turn, so move and delete them with mv and rm, and put one back as it was with git show HEAD:./<file> > <file>. Read with status, log, diff, show, branch -a or remote -v.`;
+      return `This git ${subcommand} writes, and git is the engine's: it commits your files at the end of every turn, so move and delete them with mv and rm, and put a regular file back as it was with git show HEAD:./<file> > /tmp/<name> && mv -T /tmp/<name> <file> (then chmod +x a script). Read with status, log, diff, show, branch -a or remote -v.`;
     }
   }
   return undefined;
@@ -1131,13 +1132,13 @@ const unavailable = (tool: string): GateDecision =>
 
 /**
  * The browser and verify run only while dev shows the caller's work: a writer asks for that
- * with `crew_show_on_dev`; a reader or the lead has no lane to show and asks its Mate.
+ * with `crew_show_on_dev`; a reader or the lead has no lane to show and judges without it.
  */
 const notShowingOnDev = (ctx: LiveGateContext, what: string): GateDecision =>
   deny(
     ctx.member.kind === "writer"
       ? `${what} runs only while dev shows your work: ask with crew_show_on_dev, then call again once the person grants it.`
-      : `${what} is a writer's, while dev shows its work: judge the changes and name what you could not see. ${MATE_CAN}`,
+      : `${what} is a writer's, while dev shows its work: judge the changes and name what you could not see.`,
   );
 
 /** Where a reader's or the lead's browser opens, said to one that asked for another address. */

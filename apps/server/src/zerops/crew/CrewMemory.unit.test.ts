@@ -179,7 +179,7 @@ it("CM37: A crewmate's memory takes every entry however many it holds, a list sh
   expect([
     applyMemoryOp(forty, { op: "add", kind: "open", topic: "x", text: "Sorted?" }, CTX).change.kind,
     listed().match(/^- m\d+/gm),
-    /28 older entries.*: t1, t2, .*t28$/m.test(listed()),
+    /28 older entries.*: t28, t27, .*t1$/m.test(listed()),
     listed("t1").includes(forty[0]!.text),
     applyMemoryOp([first, ...forty.slice(1)], { op: "list" }, CTX).answer.text.includes(first.text),
   ]).toEqual([
@@ -344,25 +344,37 @@ it("CM-HANDOFFOPEN: A crewmate's list of its memory carries the open piece's han
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/CrewMemory.ts | notes: byLatest(notesOf(input.entries)) → notes: notesOf(input.entries)
-it("CM-PACKETNOTES: A crewmate with forty notes starts knowing the topics of the latest ten and how many older there are; breaks: a new conversation never learns that it kept notes, so it asks or works out again what they hold", () => {
+// witness: apps/server/src/zerops/crew/CrewMemory.ts | notes: latestTopics(notesOf(input.entries), NOTES_SHOWN) → notes: notesOf(input.entries)
+it("CM-PACKETNOTES: A crewmate with forty notes starts knowing the topics of the latest, each whole, and how many older there are, and its list is bounded too; breaks: a new conversation never learns that it kept notes, so it asks or works out again what they hold", () => {
+  const topicOf = (index: number) => `src/${"deep/".repeat(18)}${index}.ts`;
+  const notes = forty.map((note, index) => ({
+    ...note,
+    kind: "note" as const,
+    topic: topicOf(index + 1),
+  }));
   const packet = crewStatePacket(
     crewPacketInput({
       seq: 7,
       task: undefined,
       assignment: undefined,
       ground,
-      entries: forty.map((note) => ({ ...note, kind: "note" as const })),
+      entries: notes,
       stale: new Set(),
     }),
   );
   expect(packet.slice(packet.indexOf("## Notes"))).toBe(
     [
       "## Notes",
-      "Read one with crew_memory list and its topic: t40, t39, t38, t37, t36, t35, t34, t33, t32, t31",
-      "… 30 older: crew_memory list",
+      `Read one with crew_memory list and its topic: ${[40, 39, 38, 37].map(topicOf).join(", ")}`,
+      "… 36 older: crew_memory list",
     ].join("\n"),
   );
+  const { text } = applyMemoryOp(notes, { op: "list" }, CTX).answer;
+  expect([text.length < 2_700, text.includes(topicOf(40)), / older$/.test(text)]).toEqual([
+    true,
+    true,
+    true,
+  ]);
 });
 
 // witness: apps/server/src/zerops/crew/CrewMemory.ts | latest(indexOf(entries), INDEX_SHOWN), → indexOf(entries),

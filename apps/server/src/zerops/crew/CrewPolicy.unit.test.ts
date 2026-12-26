@@ -772,10 +772,13 @@ it("CM-MATECAN: What is closed to a crewmate (a hidden folder, a path outside th
   ]);
   expect(closed.filter((text) => !text.endsWith(MATE_CAN))).toEqual([]);
   const own = says(writer, "Read", { file_path: "/tmp/shot.png" });
-  expect([own.includes("in a command on your service"), own.includes(MATE_CAN)]).toEqual([
-    true,
-    false,
-  ]);
+  const browser = says(reader, "mcp__zerops__zerops_browser", { commands: [] });
+  expect([
+    own.includes("wrote is on your service"),
+    own.includes(`For any other file: ${MATE_CAN}`),
+    browser.includes("name what you could not see"),
+    browser.includes(MATE_CAN),
+  ]).toEqual([true, true, true, false]);
   const copied = { command: "cp /tmp/shot.png .crew/shot.png" };
   expect([
     decision(writer, "Bash", copied).kind,
@@ -789,15 +792,20 @@ it("CM-MATECAN: What is closed to a crewmate (a hidden folder, a path outside th
   ]).toEqual(["allow", "allow", "allow", "allow", "allow", "deny"]);
 });
 
-// witness: apps/server/src/zerops/crew/CrewPolicy.ts | with git show HEAD:./<file> > <file>. → with git checkout.
-it("CM-PUTBACK: A builder refused a checkout, a restore or a stash is told the command that puts a file back, and that command runs in its copy; breaks: a builder that wants a file as it was tries one refused git command after another", () => {
+// witness: apps/server/src/zerops/crew/CrewPolicy.ts | with git show HEAD:./<file> > /tmp/<name> && mv -T /tmp/<name> <file> → with git show HEAD:./<file> > <file>
+it("CM-PUTBACK: A builder refused a checkout, a restore or a stash is told the command that puts a file back, and that command runs in its copy and writes through no link; breaks: a builder that wants a file as it was tries one refused git command after another, or empties the file a link points to", () => {
   const told = ["git checkout -- src/a.ts", "git restore src/a.ts", "git stash"].map((command) => {
     const answer = decision(writer, "Bash", { command });
-    return answer.kind === "deny" && answer.reason.includes("git show HEAD:./<file> > <file>");
+    return (
+      answer.kind === "deny" &&
+      answer.reason.includes("git show HEAD:./<file> > /tmp/<name> && mv -T /tmp/<name> <file>")
+    );
   });
   expect([
     told,
-    decision(writer, "Bash", { command: "git show HEAD:./src/a.ts > src/a.ts" }).kind,
+    decision(writer, "Bash", {
+      command: "git show HEAD:./src/a.ts > /tmp/a.ts && mv -T /tmp/a.ts src/a.ts",
+    }).kind,
   ]).toEqual([[true, true, true], "allow"]);
 });
 
