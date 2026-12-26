@@ -228,7 +228,7 @@ it("PJ-ONEWAIT: A usage limit's wait runs from the run it ended to the run that 
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (item.delivery.state === "refused" && wentBack(item.runId)) return null; → if (item.delivery.state === "queued" && wentBack(item.runId)) return null;
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (wordsBack && item.delivery.state === "refused" && wentBack(item.runId)) return null; → if (wordsBack && item.delivery.state === "queued" && wentBack(item.runId)) return null;
 it("PJ72: A message whose admission was refused before anything ran goes back to its sender, never into the conversation", () => {
   const state = held({
     runs: [
@@ -252,27 +252,23 @@ it("PJ72: A message whose admission was refused before anything ran goes back to
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (item.cut?.part === "text") return []; → if (item.cut?.part === "text") void 0;
 it("PJ-WORDSBACK-WHOLE: A refused message of which only the start was read goes back once its words are read whole; breaks: the composer gets the first 16 KB of a long message and the rest is gone", () => {
-  const back = (cut: object) =>
-    engineWordsBack.derive(
-      readsOfState(
-        held({
-          runs: [
-            engineRun("thread-ada", 1, {
-              startedAt: null,
-              end: { kind: "failed", reason: "Claude's sign-in has expired.", next: null },
-            }),
-          ],
-          items: [
-            personItem(run1, 1, "Start work", {
-              delivery: { state: "refused", at: null },
-              ...cut,
-            }),
-          ],
+  const refused = (cut: object) =>
+    held({
+      runs: [
+        engineRun("thread-ada", 1, {
+          startedAt: null,
+          end: { kind: "failed", reason: "Claude's sign-in has expired.", next: null },
         }),
-      ),
-      key,
-    );
-  expect(back({ cut: { part: "text", total: 20_000 } })).toEqual([]);
+      ],
+      items: [
+        personItem(run1, 1, "Start work", { delivery: { state: "refused", at: null }, ...cut }),
+      ],
+    });
+  const back = (cut: object) => engineWordsBack.derive(readsOfState(refused(cut)), key);
+  const startOnly = { cut: { part: "text", total: 20_000 } };
+  expect(back(startOnly)).toEqual([]);
+  // It stands in one place meanwhile, never in none.
+  expect(thread(refused(startOnly))?.messages.map(({ text }) => text)).toEqual(["Start work"]);
   expect(back({})).toHaveLength(1);
 });
 

@@ -358,10 +358,11 @@ function messageOf(
   switch (item.kind) {
     case "person": {
       // Refused before anything of its run ran (admission), or taken back while it waited: its
-      // words go back to its sender.
-      if (item.delivery.state === "refused" && wentBack(item.runId)) return null;
+      // words go back to its sender. One whose words are not read whole goes nowhere: it stays here.
+      const wordsBack = item.cut?.part !== "text";
+      if (wordsBack && item.delivery.state === "refused" && wentBack(item.runId)) return null;
       // Taken back after the Stop that left it unread: it never reached the agent.
-      if (item.takenBack !== undefined) return null;
+      if (wordsBack && item.takenBack !== undefined) return null;
       // Its session ended before the agent read it: it waits as its sender's own message, drawn once.
       if (item.movedTo !== undefined && item.delivery.state !== "steered") return null;
       // An answer to a question asked by message stands on that question, as every agent's does.

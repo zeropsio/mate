@@ -131,11 +131,15 @@ export interface EngineConversationWire {
     runId: string,
     at: RunPageAt,
   ) => Effect.Effect<EnginePage, StreamFault>;
-  /** An item's whole part (`engine.readDetail`): a cut message, a thought or a call's result. */
+  /**
+   * An item's part from byte `from` on, as much as one answer carries (`engine.readDetail`): a cut
+   * message, a thought or a call's result.
+   */
   readonly readDetail: (
     key: EngineConversationKey,
     itemId: string,
     part: string,
+    from: number,
   ) => Effect.Effect<EngineDetail, StreamFault>;
   /** A height this client laid a published page out at (`engine.recordPageHeight`). */
   readonly recordPageHeight?: (
@@ -264,7 +268,7 @@ export function makeEngineConversationWire(
           }),
         )
         .pipe(Effect.catchCause((cause) => Effect.fail(classifyEngineFailure(cause)))),
-    readDetail: (key, itemId, part) =>
+    readDetail: (key, itemId, part, from) =>
       registry
         .run(
           key.environmentId as EnvironmentId,
@@ -273,6 +277,7 @@ export function makeEngineConversationWire(
             conversationId: key.conversationId as never,
             itemId: itemId as never,
             part,
+            ...(from === 0 ? {} : { range: { from } }),
           }),
         )
         .pipe(Effect.catchCause((cause) => Effect.fail(classifyEngineFailure(cause)))),
@@ -717,6 +722,20 @@ export function makeMateEngineConversations(options: {
   const cutMessage = (item: Item) =>
     (item.kind === "note" || item.kind === "person") && item.cut?.part === "text";
 
+  /** A message's words, answer by answer to their end; null where one of the answers is missing. */
+  const wholeWords = (key: EngineConversationKey, itemId: string) =>
+    Effect.gen(function* () {
+      let words = "";
+      for (let from = 0; ;) {
+        const detail = yield* wire.readDetail(key, itemId, "text", from);
+        if (detail._tag !== "Detail" || detail.from !== from) return null;
+        words += detail.text;
+        if (detail.to >= detail.total) return words;
+        if (detail.to <= from) return null;
+        from = detail.to;
+      }
+    });
+
   /**
    * Items as a card draws them: a call's result the wire cut (a document its card decodes whole)
    * read back whole first; one whose whole cannot be read says it was too long, as V1's does. A
@@ -738,17 +757,16 @@ export function makeMateEngineConversations(options: {
           items,
           (item): Effect.Effect<Item> => {
             if (cutMessage(item) && (item.kind === "note" || item.kind === "person"))
-              return wire.readDetail(key, item.id, "text").pipe(
-                Effect.map((detail): Item => {
-                  if (detail._tag !== "Detail" || detail.from !== 0 || detail.to !== detail.total)
-                    return item;
+              return wholeWords(key, item.id).pipe(
+                Effect.map((text): Item => {
+                  if (text === null) return item;
                   const { cut: _cut, ...uncut } = item;
-                  return { ...uncut, text: detail.text };
+                  return { ...uncut, text };
                 }),
                 Effect.orElseSucceed(() => item),
               );
             if (cutThought(item) && item.kind === "thought")
-              return wire.readDetail(key, item.id, "detail").pipe(
+              return wire.readDetail(key, item.id, "detail", 0).pipe(
                 Effect.map((detail): Item =>
                   detail._tag === "Detail" && detail.from === 0 && detail.to === detail.total
                     ? { ...item, preview: detail.text }
@@ -761,7 +779,7 @@ export function makeMateEngineConversations(options: {
             const { cut: _cut, ...uncut } = item;
             const result = item.result;
             const tooLong: Item = { ...uncut, result: { ...result, truncated: true } };
-            return wire.readDetail(key, item.id, "result").pipe(
+            return wire.readDetail(key, item.id, "result", 0).pipe(
               Effect.map((detail): Item =>
                 detail._tag === "Detail" && detail.from === 0 && detail.to === detail.total
                   ? { ...uncut, result: { ...result, resultText: detail.text } }

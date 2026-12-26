@@ -76,7 +76,12 @@ const synchronized = (head: number, epoch = 4): EngineConversationFrame => ({
   head,
 });
 
-type Detailer = () => Effect.Effect<EngineDetail, StreamFault>;
+type Detailer = (
+  key: unknown,
+  itemId: string,
+  part: string,
+  from: number,
+) => Effect.Effect<EngineDetail, StreamFault>;
 
 function rig(
   readDetail: Detailer = () => Effect.fail({ outcome: "transient", message: "no details" }),
@@ -273,7 +278,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/mateEngine.ts | return { ...uncut, text: detail.text }; → return { ...uncut, text: item.text };
+// witness: packages/client-runtime/src/data/adapters/mateEngine.ts | return { ...uncut, text }; → return { ...uncut, text: item.text };
 it.effect("AD19: A message longer than 16,384 characters can be read to its end", () =>
   Effect.gen(function* () {
     const answer = "a".repeat(16_385);
@@ -310,6 +315,42 @@ it.effect("AD19: A message longer than 16,384 characters can be read to its end"
       r.close();
     }
   }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/mateEngine.ts | if (detail.to >= detail.total) return words; → return detail.to >= detail.total ? words : null;
+it.effect(
+  "AD-WORDSINPARTS: A person's message longer than one answer carries is read answer by answer to its end, and stays cut where one is missing; breaks: a long message taken back returned nothing",
+  () =>
+    Effect.gen(function* () {
+      const cut = personItem(run1, 2, "Fix", { cut: { part: "text", total: 7 } });
+      const answers =
+        (texts: Readonly<Record<number, string>>): Detailer =>
+        (_key, _itemId, _part, from) =>
+          Effect.succeed(
+            texts[from] === undefined
+              ? { _tag: "Missing" }
+              : {
+                  _tag: "Detail",
+                  text: texts[from],
+                  from,
+                  to: from + texts[from].length,
+                  total: 7,
+                },
+          );
+      for (const [texts, words] of [
+        [{ 0: "Fix", 3: " it", 6: "!" }, "Fix it!"],
+        [{ 0: "Fix", 6: "!" }, "Fix"],
+      ] as const) {
+        const r = rig(answers(texts));
+        r.conversations.hold(ada);
+        yield* settle;
+        yield* r.send(snapshot({ items: [cut] }), synchronized(12));
+        const held = r.item(`${run1}/i/2`);
+        expect(held).toMatchObject({ kind: "known", value: { text: words } });
+        expect(held.kind === "known" && "cut" in held.value).toBe(words === "Fix");
+        r.close();
+      }
+    }),
 );
 
 // witness: packages/client-runtime/src/data/adapters/mateEngine.ts | ...rowsOf(key, frame.epoch, whole, frame.window), → ...rowsOf(key, frame.epoch, whole, { ...frame.window, earlier: frame.window.oldestOrdinal !== null }),
