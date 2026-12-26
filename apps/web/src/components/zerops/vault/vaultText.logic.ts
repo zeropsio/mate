@@ -45,7 +45,7 @@ const quote = (value: string) =>
 const line = (key: string, value: string) => `${key}=${needsQuotes(value) ? quote(value) : value}`;
 
 /** Held empty under a secret's name: plain at Zerops, and hidden once a value is typed. */
-const awaitsSecret = (value: VaultScope["values"][number]) =>
+const awaitsSecret = (value: { key: string; value: string | null; sensitive: boolean }) =>
   !value.sensitive && value.value === "" && sensitiveWordIn(value.key) !== null;
 
 /** The scope's values as text, each section by key; an empty secret stands with the sensitive. */
