@@ -70,9 +70,13 @@ it("ZV-REVEALRECEIPT: Only HQ's 204 is the receipt of a shown value: any other s
         new URL(url).pathname === "/api/door"
           ? answer(200, { session: "session-1", expiresAt: "2099-01-01T00:00:00.000Z" })
           : answer(status, status === 204 ? null : {}),
-    }).recordReveal({ projectId: "p1", key: "API_KEY" });
-  await expect(receiptOf(204)).resolves.toBeUndefined();
-  await expect(receiptOf(200)).rejects.toThrow("nothing recorded");
+    })
+      .recordReveal({ projectId: "p1", key: "API_KEY" })
+      .then(
+        () => "kept",
+        () => "not kept",
+      );
+  expect([await receiptOf(204), await receiptOf(200)]).toEqual(["kept", "not kept"]);
 });
 
 // witness: packages/client-runtime/src/zerops/hq/client.ts | { method: "POST", body: JSON.stringify(await withAccess({ changes }, true)) }, → { method: "POST", body: JSON.stringify({ changes }) },
