@@ -1777,10 +1777,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         ...lostNotes(fresh, handOf, nameOf, tookBack, mate),
         ...lostNotes(builtOn, handOf, nameOf, tookBack, mate, true),
       ];
-      if (clashes.length > 0) yield* PubSub.publish(clashed, { name, clashes, asides: [] });
-      // Kept once said, so a start after it says nothing twice (one before it may say it again).
-      if (told.size === Object.keys(toldBefore).length) return;
-      yield* keepRecord(name, kept, undefined, toldNow(told, toldBefore, kept.mine, at));
+      // Said and kept as said in one go: a stop (an update's restart) waits for both, so a start
+      // after it says nothing twice, however slow the disk.
+      yield* Effect.uninterruptible(
+        Effect.gen(function* () {
+          if (clashes.length > 0) yield* PubSub.publish(clashed, { name, clashes, asides: [] });
+          if (told.size === Object.keys(toldBefore).length) return;
+          yield* keepRecord(name, kept, undefined, toldNow(told, toldBefore, kept.mine, at));
+        }),
+      );
     });
 
   /**
