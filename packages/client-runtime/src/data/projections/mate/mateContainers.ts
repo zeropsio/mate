@@ -32,9 +32,14 @@ const placesMate = (read: ProjectionReads, { orgId, projectId }: MateProjectKey)
   );
 };
 
-/** HQ names the containers of a Mate that never connected to it: it has a state and no address. */
+/**
+ * HQ names the containers of a Mate that never connected to it: it has a state and no address. HQ
+ * tells no address either to a reader it does not let in (`person.entry`), who needs none.
+ */
 export function neverLinked(read: ProjectionReads, key: MateProjectKey): boolean {
   if (!placesMate(read, key) || hqComputerOf(read, key)?.service === undefined) return false;
+  const placement = read.fact("placement", key.projectId);
+  if (placement.kind === "known" && placement.value.person?.entry === "none") return false;
   const parts = read.fact("mateParts", key.projectId);
   return (
     parts.kind === "known" && parts.value.state !== undefined && parts.value.origin === undefined

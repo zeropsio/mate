@@ -32,8 +32,10 @@ function account(subdomainAccess = true): AccountStore {
 }
 
 type Served = NonNullable<Parameters<typeof seedHqNavigation>[2]["served"]>[string];
-const place = (store: AccountStore, served?: Served) =>
+type Person = Parameters<typeof seedHqNavigation>[2]["person"];
+const place = (store: AccountStore, served?: Served, person?: Person) =>
   seedHqNavigation(store, ORG, {
+    ...(person === undefined ? {} : { person }),
     structure: { apps: [], ungrouped: [{ projectId: "m", name: "M", mate: { face: "" } }] },
     ...(served === undefined ? {} : { served: { m: served } }),
   });
@@ -267,5 +269,20 @@ it("ST-NEVER-LINKED: A Mate that never connected has its project's own listing h
   expect(containers(store, "m").services).toBeUndefined();
   place(store, { ...LINKED, state: "being_born" });
   expect(listed()).toEqual([]);
+  release();
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/mateContainers.ts | placement.value.person?.entry === "none" → false
+it("ST-NEVER-LINKED-OUTSIDER: A Mate HQ does not let the reader into has its container's state from HQ and no listing held, though HQ names no address; breaks: every opening of a colleague of a Chief reads its services for nothing", () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  place(
+    store,
+    { serviceId: "zcp-m", state: "online" },
+    { mine: false, ownerUserId: "owner", entry: "none" },
+  );
+  computers(store, { m: "ACTIVE" });
+  const { listed, release } = held(store);
+  expect(listed()).toEqual([]);
+  expect(containers(store, "m").services).toMatchObject([{ id: "zcp-m", status: "ACTIVE" }]);
   release();
 });
