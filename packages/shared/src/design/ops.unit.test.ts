@@ -1102,6 +1102,55 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(checked).toBeGreaterThan(1000);
   });
 
+  // witness: packages/shared/src/design/ops.ts |       holdsIt && !stale →       holdsIt
+  it("DSG-OPS-ANEWSTALE: A page made again folds to the plain fold of its steps also where the save that holds its make was made before a drop of the page before it was heard: what went with that page goes, though the project's text still holds it; breaks: Ben drops Ana's page with her box, the agent makes the page twice, and her box stands on the agent's page for good, Ben's typing in it gone", () => {
+    const S20 = "s20.html";
+    const on = (seat: string, clock: number, op: Op): OpStep => ({
+      seat,
+      clock,
+      file: S20,
+      ops: [op],
+    });
+    const ana = on("juno.t2", 1, { op: "make", file: S20, text: page() });
+    const k21 = on("juno.t2", 2, {
+      op: "insert",
+      id: "s:juno.t2:2:0",
+      parent: "body",
+      after: null,
+      html: '<div class="k">k21</div>',
+    });
+    const typed = on("mira.t1", 3, {
+      op: "attr",
+      id: "s:juno.t2:2:0",
+      name: "data-w",
+      to: "1",
+      from: null,
+    });
+    const benDrop = on("mira.t1", 4, {
+      op: "drop",
+      file: S20,
+      was: page('<div class="k">k21</div>'),
+      ids: ["s:juno.t2:2:0"],
+    });
+    const agent = on("juno", 5, { op: "make", file: S20, text: page("<p>Agent</p>") });
+    const anaDrop = on("juno.t0", 6, {
+      op: "drop",
+      file: S20,
+      was: page("<p>Agent</p>"),
+      ids: [...madeIds(page("<p>Agent</p>"), agent).values()],
+    });
+    const again = on("juno", 7, { op: "make", file: S20, text: page("<p>Again</p>") });
+    const all = [ana, k21, typed, benDrop, agent, anaDrop, again];
+    // Juno's save, made before Ben's steps: it still holds k21.
+    const junos = [ana, k21, agent, anaDrop, again];
+    const saved = fileNow(S20, null, junos).file!;
+    expect(saved.text).toContain("k21");
+    const held = new Set(junos);
+    const atMira = fileNow(S20, saved, all, { holds: (one) => held.has(one) });
+    expect(atMira.file?.text).toBe(fileNow(S20, null, all).file?.text);
+    expect(atMira.file?.text).not.toContain("k21");
+  });
+
   // witness: packages/shared/src/design/ops.ts |         ...("parent" in op && typeof op.parent === "string" ? [op.parent] : []), →         ...namedBy(op),
   it("DSG-OPS-NEIGHBOURNOWORK: A step that names a thing of a page taken back only as its neighbour does no work on that page: the page made anew after it stands, and the taken-back one stays taken back; breaks: Ana draws on the agent's new page next to where Ben's old box stood, Ben's page he took back comes back and the agent's page is gone", () => {
     const S11 = "s11.html";

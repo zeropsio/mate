@@ -3761,9 +3761,23 @@ export function fileNow(
     const holdsIt =
       project !== null &&
       (savedMake === null ? standing === first : stepKey(savedMake) === stepKey(standing.stamp));
-    base = holdsIt
-      ? project
-      : { text: standing.op.text, ids: madeIds(standing.op.text, standing.stamp) };
+    // Unless it holds a thing that went with the page before (a save made before that page's drop
+    // was heard): then it is no page of this make's, and the make's own text is (with every saved
+    // step on a dropped page, `knownFor`).
+    const went = holdsIt && drops.length > 0 ? wentWith(placed, drops, standing) : null;
+    const held = new Set(project?.ids.values() ?? []);
+    const stale =
+      went !== null &&
+      placed.some(
+        (one) =>
+          went.has(placeKey(one)) &&
+          one.op.op === "insert" &&
+          insertedIds(one.op).some((id) => held.has(id)),
+      );
+    base =
+      holdsIt && !stale
+        ? project
+        : { text: standing.op.text, ids: madeIds(standing.op.text, standing.stamp) };
   } else if (dropped !== undefined) {
     const drop = dropped;
     for (const one of placed)
