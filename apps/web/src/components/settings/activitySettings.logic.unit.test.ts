@@ -91,6 +91,27 @@ it("TI-ACTIVITY-CHANGED: A rename, a move and a switched default branch say what
   } as const;
   expect(said({ ...github, was: "main", now: "trunk" })[1]).toBe("shop: main → trunk");
   expect(said({ ...github, subjectLabel: "main → trunk" })[1]).toBe("shop: main → trunk");
+  const rewound = { ...github, action: "main_rewound" } as const;
+  expect(said({ ...rewound, was: "1a2b3c4", now: "5d6e7f8" })[1]).toBe("shop: 1a2b3c4 → 5d6e7f8");
+});
+
+// witness: apps/web/src/components/settings/activitySettings.logic.ts | : `to read ${listWords(reads)}` → : `read ${listWords(reads)}`
+it("TI-ACTIVITY-SESSION: An operator's session says how long it was and what it was for, never that it was read, and nothing where HQ knows neither; a refused key says whose it is; breaks: Activity says an operator read conversations he only announced", () => {
+  const session = {
+    action: "diagnostic_session",
+    actor: { kind: "operator" },
+    subjectId: "mate-lark",
+  } as const;
+  expect(
+    said({ ...session, subjectLabel: "conversations", endedAt: "2026-12-26T13:19:00Z" })[1],
+  ).toBe("5 min, to read conversations");
+  expect(said({ ...session, endedAt: "2026-12-26T13:19:00Z" })[1]).toBe("5 min");
+  expect(said(session)[1]).toBeNull();
+  const key = { action: "project_key_revoked", actor: { kind: "core" } } as const;
+  expect(said({ ...key, subjectId: "mate-lark" }).slice(0, 2)).toEqual([
+    "Automatic A project's key stopped working",
+    "Lark",
+  ]);
 });
 
 // witness: apps/web/src/components/settings/activitySettings.logic.ts | needs_review: "Waits for a review", → needs_review: null,
@@ -143,7 +164,7 @@ it("TI-ACTIVITY-SAID: Every act HQ records of a person has a sentence of its own
     discord_channel_removed: "removed a Discord channel",
     automatic_updates_on: "turned automatic updates on",
     automatic_updates_off: "turned automatic updates off",
-    main_rewound: "moved main back",
+    main_rewound: "moved the default branch back to an earlier commit",
   };
   for (const [action, words] of Object.entries(acts))
     expect(

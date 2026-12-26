@@ -192,7 +192,7 @@ it("TI-DIAGNOSTIC: An operator's diagnostic session is one line naming the Mate,
     {
       who: "A Zerops operator",
       what: "held a diagnostic session on Wren",
-      subject: { kind: "named", name: "under a minute, read the service log" },
+      subject: { kind: "named", name: "under a minute, to read the service log" },
     },
     { who: "A Zerops operator", what: "restarted Wren", subject: null },
     {
@@ -200,7 +200,7 @@ it("TI-DIAGNOSTIC: An operator's diagnostic session is one line naming the Mate,
       what: "held a diagnostic session on Wren",
       subject: {
         kind: "named",
-        name: "1 h 27 min, read conversations, files and the Mate's state",
+        name: "1 h 27 min, to read conversations, files and the Mate's state",
       },
     },
   ]);

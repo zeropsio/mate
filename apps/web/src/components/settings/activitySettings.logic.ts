@@ -75,7 +75,7 @@ const COMMAND_KINDS: Readonly<Record<string, (mate: string) => string>> = {
   diagnostics: (mate) => `ran diagnostics on ${mate}`,
 };
 
-/** What an operator's diagnostic session read, by the words HQ records as its label. */
+/** What an operator said a diagnostic session was for, by the words HQ records as its label. */
 const SESSION_READS: Readonly<Record<string, string>> = {
   conversations: "conversations",
   directory: "folders",
@@ -93,12 +93,12 @@ function sessionLength(at: string, endedAt: string): string {
   return rest === 0 ? `${minutes / 60} h` : `${Math.floor(minutes / 60)} h ${rest} min`;
 }
 
-/** A diagnostic session's length and what it read, as its line's note. */
+/** A diagnostic session's length and what the operator said it was for (HQ does not check it), as its line's note. */
 function sessionNote(entry: {
   readonly at: string;
   readonly endedAt?: string | null;
   readonly subjectLabel: string | null;
-}): string {
+}): string | null {
   const length =
     entry.endedAt === undefined || entry.endedAt === null
       ? null
@@ -106,8 +106,8 @@ function sessionNote(entry: {
   const reads = (entry.subjectLabel ?? "")
     .split(",")
     .flatMap((word) => (SESSION_READS[word] === undefined ? [] : [SESSION_READS[word]]));
-  const read = reads.length === 0 ? null : `read ${listWords(reads)}`;
-  return [length, read].filter((part) => part !== null).join(", ") || "read the Mate";
+  const why = reads.length === 0 ? null : `to read ${listWords(reads)}`;
+  return [length, why].filter((part) => part !== null).join(", ") || null;
 }
 
 const OUTCOMES: Readonly<Record<HqActivityEntry["outcome"], string | null>> = {
@@ -365,7 +365,7 @@ const HAPPENED: Readonly<Record<string, (change: string) => string>> = {
   closed: (change) => `${change} was closed`,
   git_password_revoked: () => "A Git password was revoked",
   mate_git_credential_revoked: () => "A Mate's Git credential was revoked",
-  project_key_revoked: () => "A project's key was revoked",
+  project_key_revoked: () => "A project's key stopped working",
 };
 
 function activityWhat(entry: HqActivityEntry, names: ActivityNames): string {
@@ -418,7 +418,7 @@ function activityWhat(entry: HqActivityEntry, names: ActivityNames): string {
     case "main_branch_switched":
       return "switched the default branch Mate's main follows";
     case "main_rewound":
-      return "moved main back";
+      return "moved the default branch back to an earlier commit";
     default:
       return entry.action.replaceAll("_", " ");
   }
@@ -442,8 +442,10 @@ function activitySubject(entry: HqActivityEntry, names: ActivityNames): Activity
       const text = [entry.repo, changeSaid(entry)].filter(Boolean).join(": ");
       return text.length > 0 ? { kind: "named", name: text } : null;
     }
-    case "diagnostic_session":
-      return { kind: "named", name: sessionNote(entry) };
+    case "diagnostic_session": {
+      const note = sessionNote(entry);
+      return note === null ? null : { kind: "named", name: note };
+    }
     case "escalated_read":
     case "project_key_revoked":
     case "value_revealed":
