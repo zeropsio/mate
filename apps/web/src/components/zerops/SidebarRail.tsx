@@ -714,7 +714,7 @@ function RailProjects({
               />
             }
           >
-            <span className="flex [--mark-ground:var(--color-sidebar)]">
+            <span className="flex [--mark-ground:var(--menu-ground)]">
               <Badge count tone="warning">
                 {waiting > 99 ? "99+" : waiting}
               </Badge>
@@ -773,7 +773,7 @@ export function SidebarRail({
     <TooltipProvider closeDelay={0} delay={80} timeout={700}>
       <div
         // A pixel in from its start, so everything of it stands on one whole-pixel centre, 38.
-        className="flex size-full min-h-0 flex-col items-center ps-px [--menu-ground:var(--color-sidebar)] [--menu-rail-hover:var(--color-sidebar-row-hover)]"
+        className="flex size-full min-h-0 flex-col items-center ps-px [--menu-ground:var(--sidebar-grained)] [--menu-rail-hover:var(--color-sidebar-row-hover)]"
         data-zerops-surface="sidebar-rail"
       >
         <div className="relative z-1 flex flex-none flex-col items-center gap-2 pt-3 pb-3">
