@@ -1892,7 +1892,7 @@ describe("structure decided by the order", () => {
     );
   });
 
-  // witness: packages/shared/src/design/ops.ts | (dissolving(op) || one.live) && present → dissolving(op) && present
+  // witness: packages/shared/src/design/ops.ts | (dissolving(op) || one.live)) { → dissolving(op)) {
   it("DSG-OPS-BASE: A page put together from a base that already holds some of the steps is the page put together from none, also for an element moved out of a piece before the piece was deleted; breaks: a Mate that read a save shows the moved item gone", () => {
     const two = project(page("<ul>", "  <li>One</li>", "  <li>Two</li>", "</ul>"));
     const [list, one, other] = ["c:p0:0", "c:p0:1", "c:p0:2"];
