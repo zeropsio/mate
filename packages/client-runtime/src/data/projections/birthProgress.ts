@@ -12,7 +12,6 @@ import {
 } from "../../zerops/hq/client.ts";
 import { hqMateOffers } from "../../zerops/hq/placement.ts";
 import type { ProcessValue } from "../../zerops/projectProcesses.ts";
-import { servicesScope } from "../families/service.ts";
 import { hqBirthDeletionsScope } from "../families/hqBirthDeletion.ts";
 import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
@@ -275,9 +274,7 @@ export const sharedBirths: Projection<
             ? undefined
             : read.derived(projectProcesses, { orgId, projectId }).retained;
         const container =
-          services?.services === undefined ||
-          !services.live ||
-          read.phase(servicesScope(orgId)) !== "live"
+          services?.services === undefined || !services.live
             ? undefined
             : mateContainerOf(services.services);
         const service =

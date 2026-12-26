@@ -16,10 +16,11 @@ import type { EnvironmentId } from "@t3tools/contracts";
 
 import type { ZeropsProject } from "../api/project.ts";
 import type { ZeropsService } from "../api/service.ts";
+import type { ToldContainer } from "../projectServices.ts";
 import {
   addressSeenAfter,
   deriveZeropsCandidates,
-  isZcpService,
+  isMateContainer,
   projectReadsServices,
   newestSubdomainProcess,
   subdomainEnableOf,
@@ -48,7 +49,13 @@ import {
  */
 export type CandidatePresence = "known" | "unknown" | "refused";
 
-export type CandidateRow = ZeropsCandidate & { readonly presence: CandidatePresence };
+export type CandidateRow = ZeropsCandidate & {
+  readonly presence: CandidatePresence;
+  /** HQ places no Mate here, so nobody asks for its container before the project is opened. */
+  readonly unasked?: true;
+};
+
+type ContainerSource = ZeropsService | ToldContainer;
 
 const NO_CONNECTIONS: ReadonlyMap<string, EnvironmentId> = new Map();
 
@@ -58,10 +65,10 @@ const NO_CONNECTIONS: ReadonlyMap<string, EnvironmentId> = new Map();
  * it has read: a zcp service it holds is there, and one it lacks may still be unread.
  */
 function readServices(
-  services: Known<ReadonlyArray<ZeropsService>>,
-): ReadonlyArray<ZeropsService> | null {
+  services: Known<ReadonlyArray<ContainerSource>>,
+): ReadonlyArray<ContainerSource> | null {
   if (services.state !== "known") return null;
-  return services.coverage === "complete" || services.value.some(isZcpService)
+  return services.coverage === "complete" || services.value.some(isMateContainer)
     ? services.value
     : null;
 }
@@ -77,7 +84,7 @@ const known = (candidates: ReadonlyArray<ZeropsCandidate>): ReadonlyArray<Candid
  */
 export function projectCandidates(
   project: ZeropsProject,
-  servicesOf: () => Known<ReadonlyArray<ZeropsService>>,
+  servicesOf: () => Known<ReadonlyArray<ContainerSource>>,
   facts?: AddressFacts,
 ): ReadonlyArray<CandidateRow> {
   if (!projectReadsServices(project.status))
@@ -90,7 +97,15 @@ export function projectCandidates(
     }));
   const services = readServices(listing);
   if (services === null) {
-    return [{ key: project.id, project, group: "unavailable", presence: "unknown" }];
+    return [
+      {
+        key: project.id,
+        project,
+        group: "unavailable",
+        presence: "unknown",
+        ...(listing.state === "unread" ? { unasked: true } : {}),
+      },
+    ];
   }
   return known(deriveZeropsCandidates(project, services, NO_CONNECTIONS, undefined, facts));
 }
@@ -133,10 +148,11 @@ export function finishedEnableAt(
 
 /** When a project's service's record was last updated, on Zerops' clock; null where not said. */
 export function serviceUpdatedAtIn(
-  services: ReadonlyArray<ZeropsService> | undefined,
+  services: ReadonlyArray<ContainerSource> | undefined,
   serviceId: string,
 ): string | null {
-  return services?.find((service) => service.id === serviceId)?.lastUpdate ?? null;
+  const service = services?.find(({ id }) => id === serviceId);
+  return service === undefined || "told" in service ? null : (service.lastUpdate ?? null);
 }
 
 /**
@@ -203,13 +219,14 @@ export function candidateListing<Project>(
 
 /**
  * Whether a surface may say "none" of anything the rows lack — no project, no Mate (M5): the
- * listing is known and complete, and the inventory has read every row's presence.
+ * listing is known and complete, and every row's presence is read, or its project holds no Mate of
+ * HQ's (`unasked`).
  */
 export function candidatesComplete(listing: Shown<ReadonlyArray<CandidateRow>>): boolean {
   return (
     listing.state === "known" &&
     listing.coverage === "complete" &&
-    listing.value.every((row) => row.presence === "known")
+    listing.value.every((row) => row.presence === "known" || row.unasked === true)
   );
 }
 

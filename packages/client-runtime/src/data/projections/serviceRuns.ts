@@ -1,5 +1,5 @@
 /**
- * What a service runs, from its own row in the organization's services listing: its active
+ * What a service runs, from its own row, where a listing or a read of it holds one: its active
  * version, and that version's name. The API never returns a version's name; the row's own
  * variables do — `appVersionName` beside `appVersionId`, both SYSTEM variables on that row. They
  * name the build the service last started, so the name is the one it runs only
@@ -8,13 +8,12 @@
  *
  * @module data/projections/serviceRuns
  */
-import { servicesScope } from "../families/service.ts";
 import type { ServiceValue } from "../../zerops/projectServices.ts";
 import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import type { ZeropsServiceDeployedVersion } from "../../zerops/serviceVersion.ts";
 
-/** `unread` until the listing and the row say; `absent` where the read listing holds no such service. */
+/** `unread` until its row says; `absent` once that row left its project's listing or is gone. */
 export type ServiceRuns = ZeropsServiceDeployedVersion | "unread" | "absent";
 
 const text = (value: string | null | undefined): string | null => {
@@ -42,7 +41,7 @@ export const serviceRuns: Projection<
 > = {
   name: "serviceRuns",
   keyOf: ({ orgId, serviceId }) => `${orgId}/${serviceId}`,
-  derive: (read, { orgId, serviceId }) => {
+  derive: (read, { serviceId }) => {
     const fact = read.fact("service", serviceId);
     // A service that left the listing is no longer one of its project's (`serviceProject`).
     if (
@@ -65,7 +64,7 @@ export const serviceRuns: Projection<
       }
       return runs;
     }
-    return read.coverage(servicesScope(orgId)) === "complete" ? "absent" : "unread";
+    return fact.kind === "unknown" ? "unread" : "absent";
   },
   equals: sameValue,
 };

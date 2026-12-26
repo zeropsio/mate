@@ -105,10 +105,17 @@ const inTransition = (candidate: ZeropsCandidate): boolean =>
     (status) => status === "STARTING" || status === "STOPPING",
   );
 
+/** A Mate container's status, and whether it ran before: by its deploy, or by HQ's word. */
+export interface MateContainerState {
+  readonly status: ServiceStatus;
+  readonly activeAppVersion?: unknown;
+  readonly startedBefore?: true;
+}
+
 /** A container STARTING that ran before: it starts again, where one never deployed comes up. */
-export const startsAgain = (
-  service: { readonly status: ServiceStatus; readonly activeAppVersion?: unknown } | undefined,
-): boolean => service?.status === "STARTING" && service.activeAppVersion != null;
+export const startsAgain = (service: MateContainerState | undefined): boolean =>
+  service?.status === "STARTING" &&
+  (service.activeAppVersion != null || service.startedBefore === true);
 
 /**
  * Its project on its way to STOPPED, at it or on its way back — or, in a running project or one not
@@ -116,9 +123,7 @@ export const startsAgain = (
  */
 export function mateStopStanding(candidate: {
   readonly project?: { readonly status: ProjectStatus } | undefined;
-  readonly service?:
-    | { readonly status: ServiceStatus; readonly activeAppVersion?: unknown }
-    | undefined;
+  readonly service?: MateContainerState | undefined;
 }): MateStopStanding | undefined {
   const project = candidate.project?.status ?? "ACTIVE";
   const status = project === "ACTIVE" ? candidate.service?.status : project;

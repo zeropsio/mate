@@ -6,7 +6,7 @@ import { ZeropsApiError } from "../../zerops/errors.ts";
 import { liveZerops, ORG, processValue, zeropsVersion } from "../__fixtures__/account.ts";
 import { accountOf, progressOf, zeropsOperations } from "../__fixtures__/operations.ts";
 import { runningScope } from "../families/process.ts";
-import { servicesScope } from "../families/service.ts";
+import { projectServicesScope } from "../families/service.ts";
 import type { AccountStore } from "../store.ts";
 import { cancelBuildExecutor } from "./executors/pipelineWrites.ts";
 import { deleteServiceExecutor, enableSubdomainAccessExecutor } from "./executors/serviceWrites.ts";
@@ -48,7 +48,7 @@ const processRow = (
 const serviceRow = (store: AccountStore, id: string, subdomainAccess: boolean, version: number) =>
   store.dispatch({
     kind: "rows",
-    scope: servicesScope(ORG),
+    scope: projectServicesScope(ORG, "p1"),
     generation: 1,
     method: "push",
     via: "zerops-realtime",

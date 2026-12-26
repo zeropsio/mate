@@ -24,7 +24,7 @@ const service = (id: string, name: string, type: string): ZeropsService => ({
   base: type,
 });
 
-// witness: packages/client-runtime/src/zerops/candidates.ts | const containers = services.filter(isZcpService); → const containers = services.filter((service) => service.name === "zcp");
+// witness: packages/client-runtime/src/zerops/candidates.ts | const containers = services.filter(isMateContainer); → const containers = services.filter((service) => "name" in service && service.name === "zcp");
 it("ZV118: zcp is found by its service type, never by its name, and every zcp container is offered", () => {
   const candidates = deriveZeropsCandidates(
     project,

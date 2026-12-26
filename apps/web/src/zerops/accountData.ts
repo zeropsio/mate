@@ -116,12 +116,12 @@ export function useProjection<Key, Value>(
 
 const UNREAD_SERVICES = Atom.make(NOT_READ_SERVICES);
 
-/** One project's services, as the organization's services listing holds them. */
+/** One project's services, as its own listing holds them. */
 export function useProjectServices(projectId: string | null | undefined): ProjectServices {
   return useAtomValue(projectId == null ? UNREAD_SERVICES : projectServicesAtom(projectId));
 }
 
-/** Each listed project's services, as the organization's services listing holds them, by id. */
+/** Each listed project's services, as one listing of them all holds them, by id. */
 export function useProjectsServices(
   projectIds: ReadonlyArray<string>,
 ): Readonly<Record<string, ProjectServices>> {

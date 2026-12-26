@@ -1,7 +1,7 @@
 /**
  * The account's store as a test mounts it: an organization's roster read and live, these projects
  * as their rows read, and members named whose rows are not read yet; and, where a test names them,
- * the organization's services read and live. `into` delivers them to a store a test mounted already,
+ * each project's services read and live. `into` delivers them to a store a test mounted already,
  * as their baselines landing after whatever it holds.
  */
 import type { AtomRegistry } from "effect/reactivity";

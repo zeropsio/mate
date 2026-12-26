@@ -1,5 +1,5 @@
 /** Complete source coverage earns a negative listing. Ending an attempt or patience does not. */
-import { servicesScope } from "../families/service.ts";
+import { hqMateComputersScope } from "../families/hqMateComputers.ts";
 import type { Projection } from "../store.ts";
 import { organizationProjects } from "./projects.ts";
 import { hqNavigation } from "./hqNavigation.ts";
@@ -12,21 +12,18 @@ export const discoveryStatus: Projection<string, DiscoveryStatus> = {
   equals: sameValue,
   derive: (read, orgId) => {
     const projects = read.derived(organizationProjects, orgId);
-    const services = servicesScope(orgId);
-    const serviceMembers = read.members(services);
+    const computers = hqMateComputersScope(orgId);
     const hq = read.derived(hqNavigation, orgId);
     if (
       projects.unavailableReason !== undefined ||
-      read.phase(services) === "refused" ||
+      read.phase(computers) === "refused" ||
       hq.refusal !== null ||
       hq.updateRequired
     )
       return "unavailable";
     if (
       !projects.complete ||
-      serviceMembers.coverage !== "complete" ||
-      serviceMembers.unverified.length > 0 ||
-      serviceMembers.ids.some((id) => read.fact("service", id).kind === "unknown") ||
+      read.coverage(computers) !== "complete" ||
       hq.read !== "read" ||
       hq.structure === null
     )

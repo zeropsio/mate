@@ -10,7 +10,7 @@ import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
 import { allCandidateListingAtom, candidateHoldingAtom } from "~/zerops/useZeropsCandidates";
 
-// witness: apps/web/src/zerops/useZeropsCandidates.ts | return connection === undefined ? candidate : { ...candidate, connection }; → return { ...candidate, ...(connection === undefined ? {} : { connection }), ...get(candidateHoldingAtom(candidate.project.id)) };
+// witness: apps/web/src/zerops/useZeropsCandidates.ts | presentCandidates(get(mateRowsAtom), withConnectionsOf(get(zeropsEnvironmentsAtom))), → presentCandidates(get(mateRowsAtom), (row) => ({ ...row, ...get(candidateHoldingAtom(row.project.id)) })),
 it("CDS-HOLDING: One project's services answer changes what that project holds and leaves the listing and every other project's holding as they were; breaks: each of an overview's answers redraws every row and the menu.", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
@@ -31,16 +31,33 @@ it("CDS-HOLDING: One project's services answer changes what that project holds a
     registry.subscribe(candidateHoldingAtom("p1"), () => {}),
     registry.subscribe(candidateHoldingAtom("p2"), () => {}),
   ];
-  for (const input of liveServices(ORG, [{ id: "s1", projectId: "p1", name: "web" }]))
-    store.dispatch(input);
+  const web = [
+    { id: "s1", projectId: "p1", name: "web" },
+    { id: "s2", projectId: "p2", name: "api" },
+  ];
+  for (const input of liveServices(ORG, web)) store.dispatch(input);
   const listing = registry.get(allCandidateListingAtom);
   const shop = registry.get(candidateHoldingAtom("p1"));
-  expect(registry.get(candidateHoldingAtom("p2")).services).toBeUndefined();
-
-  for (const input of liveServices(ORG, [{ id: "s2", projectId: "p2", name: "api" }]))
-    store.dispatch(input);
-
   expect(registry.get(candidateHoldingAtom("p2")).services?.hostnames).toEqual(["api"]);
+
+  const [scope] = [...store.state().memberships.keys()].filter((key) => key.endsWith(":p2"));
+  store.dispatch({
+    kind: "rows",
+    scope: scope!,
+    generation: 1,
+    method: "push",
+    via: "zerops-realtime",
+    rows: [
+      {
+        family: "service",
+        id: "s2",
+        value: { id: "s2", projectId: "p2", name: "worker", status: "ACTIVE" },
+        revision: { kind: "zerops", version: 2 },
+      },
+    ],
+  });
+
+  expect(registry.get(candidateHoldingAtom("p2")).services?.hostnames).toEqual(["worker"]);
   expect(registry.get(candidateHoldingAtom("p1"))).toBe(shop);
   expect(registry.get(allCandidateListingAtom)).toBe(listing);
   for (const stop of watched) stop();

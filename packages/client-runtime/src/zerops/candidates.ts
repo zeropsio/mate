@@ -20,6 +20,7 @@ import {
 } from "./platformStatus.ts";
 import type { ZeropsProject } from "./api/project.ts";
 import type { ZeropsService } from "./api/service.ts";
+import type { ToldContainer } from "./projectServices.ts";
 import {
   buildZeropsContainerUrl,
   isZcpService,
@@ -42,8 +43,11 @@ export function candidateContainerRuns(candidate: Pick<ZeropsCandidate, "group">
 
 export interface ZeropsCandidateService {
   readonly id: string;
-  readonly name: string;
+  /** Omitted while no Zerops row of it is read. */
+  readonly name?: string;
   readonly status: ServiceStatus;
+  /** HQ says the Mate ran in it before (`startsAgain`). */
+  readonly startedBefore?: true;
   /** Omitted means unread; null is the platform's affirmative absence of a deployment. */
   readonly activeAppVersion?: ZeropsService["activeAppVersion"];
   /** When the platform made it: a young one may still be in its press's hands. */
@@ -77,6 +81,7 @@ export interface ZeropsCandidate {
    */
   readonly projectGone?: true;
   readonly service?: ZeropsCandidateService;
+  /** Absent for a `ready` row whose address HQ names not to the reader. */
   readonly containerOrigin?: string;
   /**
    * Where a container that isn't up answers once it is: its record keeps its address while it is
@@ -146,6 +151,10 @@ type OriginOutcome =
   | { readonly ok: true; readonly origin: string }
   | { readonly ok: false; readonly reason: string };
 
+/** Whether a project's service is a Mate container: HQ tells of no other. */
+export const isMateContainer = (service: ZeropsService | ToldContainer): boolean =>
+  "told" in service || isZcpService(service);
+
 function containerOrigin(project: ZeropsProject, service: ZeropsService): OriginOutcome {
   if (service.subdomainAccess === false) {
     return { ok: false, reason: "public access is off for this container" };
@@ -169,6 +178,11 @@ function containerOrigin(project: ZeropsProject, service: ZeropsService): Origin
     ),
   };
 }
+
+const toldOrigin = ({ told }: ToldContainer): OriginOutcome =>
+  told.origin === undefined
+    ? { ok: false, reason: "HQ names no address for this container" }
+    : { ok: true, origin: told.origin };
 
 function unavailable(project: ZeropsProject, reason: string, key = project.id): ZeropsCandidate {
   return { key, project, group: "unavailable", reason };
@@ -454,7 +468,7 @@ function arrivingOf(
  */
 export function deriveZeropsCandidates(
   project: ZeropsProject,
-  services: ReadonlyArray<ZeropsService> | null,
+  services: ReadonlyArray<ZeropsService | ToldContainer> | null,
   connectedOrigins: ReadonlyMap<string, EnvironmentId>,
   creation?: ZeropsProjectCreation | undefined,
   facts?: AddressFacts | undefined,
@@ -473,7 +487,7 @@ export function deriveZeropsCandidates(
     ];
   }
 
-  const containers = services.filter(isZcpService);
+  const containers = services.filter(isMateContainer);
   // A stopped project without a Mate container is the platform's project alone, as it always was.
   if (containers.length === 0 && projectStopsOrStarts(project.status)) {
     return [unavailable(project, `project is ${platformWord(project.status)}`)];
@@ -492,15 +506,22 @@ export function deriveZeropsCandidates(
 
   return containers.map((service) => {
     const key = `${project.id}:${service.id}`;
-    const candidateService: ZeropsCandidateService = {
-      id: service.id,
-      name: service.name,
-      status: service.status,
-      ...(service.activeAppVersion === undefined
-        ? {}
-        : { activeAppVersion: service.activeAppVersion }),
-      ...(service.created === undefined ? {} : { created: service.created }),
-    };
+    const candidateService: ZeropsCandidateService =
+      "told" in service
+        ? {
+            id: service.id,
+            status: service.status,
+            ...(service.startedBefore === undefined ? {} : { startedBefore: true }),
+          }
+        : {
+            id: service.id,
+            name: service.name,
+            status: service.status,
+            ...(service.activeAppVersion === undefined
+              ? {}
+              : { activeAppVersion: service.activeAppVersion }),
+            ...(service.created === undefined ? {} : { created: service.created }),
+          };
     if (projectStopsOrStarts(project.status)) {
       return {
         key,
@@ -510,7 +531,7 @@ export function deriveZeropsCandidates(
         service: candidateService,
       };
     }
-    const origin = containerOrigin(project, service);
+    const origin = "told" in service ? toldOrigin(service) : containerOrigin(project, service);
     if (service.status !== "ACTIVE") {
       const onceUp = origin.ok ? { originOnceUp: origin.origin } : {};
       if (serviceStatusIn(service.status, SERVICE_PROVISIONING_STATUSES)) {
@@ -533,6 +554,9 @@ export function deriveZeropsCandidates(
       };
     }
 
+    // It runs, and HQ names the reader no address: that is no word of its public access.
+    if (!origin.ok && "told" in service)
+      return { key, project, group: "ready", service: candidateService };
     if (!origin.ok) {
       // A container whose access the platform is turning on is on its way to its address, for as
       // long as that process says so — or, its processes not read yet, where its reader watched it

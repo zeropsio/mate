@@ -74,9 +74,16 @@ export interface SeededHq {
   readonly person?: SeededPerson;
   /** Who is signed in now on each Mate, by project and login id. */
   readonly signedInNow?: Readonly<Record<string, MatePartsValue["signedInNow"]>>;
-  /** Each Mate's service and the address HQ names it at, by project. */
+  /** Each Mate's service, the address HQ names it at and what HQ says of its link, by project. */
   readonly served?: Readonly<
-    Record<string, { readonly serviceId: string; readonly origin?: string }>
+    Record<
+      string,
+      {
+        readonly serviceId: string;
+        readonly origin?: string;
+        readonly state?: MatePartsValue["state"];
+      }
+    >
   >;
   readonly releaseOffers?: Readonly<Record<string, HqAppReleasesValue["releaseOffer"]>>;
   /** The reader's own word on whether each Mate rings them, by project; unsaid by an HQ before it. */
@@ -220,6 +227,9 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
       ...(seed.served?.[projectId]?.origin === undefined
         ? {}
         : { origin: seed.served[projectId].origin }),
+      ...(seed.served?.[projectId]?.state === undefined
+        ? {}
+        : { state: seed.served[projectId].state }),
       ...(seed.signedInNow?.[projectId] === undefined
         ? {}
         : { signedInNow: seed.signedInNow[projectId] }),

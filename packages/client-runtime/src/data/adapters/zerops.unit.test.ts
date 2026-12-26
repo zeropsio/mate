@@ -13,14 +13,13 @@ import { ROUTINGS_AHEAD } from "../families/publicRouting.ts";
 import { makeAccountRuntime } from "../accountRuntime/accountRuntime.ts";
 import type { DoorRequest } from "../accountRuntime/environments.ts";
 import { detailScopeOf } from "../demand.ts";
-import { followingProcess, processScope } from "../families/process.ts";
+import { followingProcess, processScope, runningScope } from "../families/process.ts";
 import { projectsScope, ROUTE_PROJECT } from "../families/project.ts";
 import {
   PROJECT_SERVICES,
   PROJECTS_SERVICES,
   projectServicesScope,
   ROUTE_SERVICES,
-  servicesScope,
 } from "../families/service.ts";
 import { serviceVariablesScope } from "../families/serviceVariables.ts";
 import { hqAppsScope } from "../families/hqNavigation.ts";
@@ -32,7 +31,7 @@ import { platformInventory } from "../projections/platformInventory.ts";
 import { zeropsSilent } from "../projections/zeropsSilent.ts";
 import { projectsGrants } from "../projections/projectGrants.ts";
 import { organizationMembers } from "../projections/sampled.ts";
-import { projectContainers, projectServices } from "../projections/services.ts";
+import { projectServices } from "../projections/services.ts";
 import { organizationProjects } from "../projections/projects.ts";
 import { accountReadsAtom } from "../reads.ts";
 import { factOf, streamOf } from "../reducer.ts";
@@ -48,6 +47,7 @@ import { makeZeropsWire, type ZeropsWireClient } from "./zeropsWire.ts";
 const ORG = "v1";
 const PROJECT_SEARCH = "/project/search";
 const SERVICE_SEARCH = "/service-stack/search";
+const PROCESS_SEARCH = "/process/search";
 const CLIENT_USER_SEARCH = "/client-user/search";
 
 type Answer = (request: WireRequest) => Effect.Effect<unknown, StreamFault>;
@@ -104,7 +104,7 @@ const reopened = (store: AccountStore, fixture: ReturnType<typeof fixtureWire>) 
 
 // witness: packages/client-runtime/src/data/accountRuntime/environments.ts | if (updatePreview(routedProject ?? shownProject)) return listingsChanged(); → if (updatePreview(routedProject)) return listingsChanged();
 it.effect(
-  "AD124: Opening a Mate by its project starts its door exchange while HQ navigation and the organization's service search are pending; breaks: no door request goes out before either answers.",
+  "AD124: Opening a Mate by its project starts its door exchange while HQ navigation and the organization's searches are pending; breaks: no door request goes out before either answers.",
   () =>
     Effect.gen(function* () {
       const registry = AtomRegistry.make();
@@ -375,7 +375,7 @@ const loadedWith = (named: {
     return { door, readsAtDoor, readsBeforeClose, heldAtPress };
   });
 
-// witness: packages/client-runtime/src/data/accountRuntime/environments.ts | !listsProjectRows(listed, projectId) && !previewWaits(projectId) → !listsProjectRows(listed, projectId)
+// witness: packages/client-runtime/src/data/accountRuntime/environments.ts | (preview?.projectId === projectId || !previewWaits(projectId)) → true
 it.effect(
   "AD-TICKET-NAMES: A load finds its route's Mate from HQ's ticket answer — the project with the service it names, at the origin it names — and dials it before the platform's project and service reads, which wait for that Mate's socket; breaks: every load reads the project and its services from Zerops before the Mate's socket can open.",
   () =>
@@ -431,7 +431,7 @@ it.effect(
         shown: true,
         pressed: true,
       });
-      expect(heldAtPress.toSorted()).toEqual(["project v33", "service v33"]);
+      expect([...new Set(heldAtPress)].toSorted()).toEqual(["project v33", "service v33"]);
     }),
 );
 
@@ -1423,55 +1423,6 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/projections/services.ts | if (roster.unsearched.includes(projectId)) return false; → if (roster.unsearched.length < 0) return false;
-it.effect(
-  "AD-PLAIN-UNSEARCHED: A project that only the plain list names has containers not known, whatever the services' search answers, until the project search lists it too; breaks: a person just let into an organization reads that a running Mate has no computer",
-  () =>
-    Effect.gen(function* () {
-      const containers = (searched: ReadonlyArray<unknown>) =>
-        Effect.gen(function* () {
-          const store = makeAccountStore(AtomRegistry.make());
-          const shop = { id: "p1", name: "Shop", clientId: ORG, status: "ACTIVE" };
-          const fixture = fixtureWire(
-            platform(
-              (path) => ({ items: path === PROJECT_SEARCH ? searched : [] }),
-              (path) =>
-                path === `/client/${ORG}/project?limit=2000`
-                  ? { status: 200, body: { total: 1, list: [{ ...shop, userRoles: [] }] } }
-                  : path === "/project/p1"
-                    ? { status: 200, body: shop }
-                    : { status: 403, body: null },
-            ),
-          );
-          const { fiber } = yield* running(store, fixture, {
-            id: ZeropsUserId.make("person"),
-            email: "person@example.test",
-            clientUserList: [
-              {
-                id: "member",
-                clientId: ORG,
-                roleCode: "BASIC_USER",
-                status: "ACTIVE",
-                canCreateProjects: false,
-              },
-            ],
-          });
-          yield* settle;
-          const read = readsOfState(store.state());
-          const listed = store.state().memberships.get(projectsScope(ORG))?.members.has("p1");
-          const { services } = projectContainers.derive(read, { orgId: ORG, projectId: "p1" });
-          yield* Fiber.interrupt(fiber);
-          return { listed, services };
-        });
-      expect(yield* containers([])).toEqual({ listed: true, services: undefined });
-      expect(
-        yield* containers([
-          { id: "p1", name: "Shop", clientId: ORG, status: "ACTIVE", _version: 1 },
-        ]),
-      ).toEqual({ listed: true, services: [] });
-    }),
-);
-
 // witness: packages/client-runtime/src/data/adapters/zerops.ts | times: PLAIN_READ_RETRIES → times: 0
 it.effect(
   "AD-PLAIN-DROPPED: A plain list whose connection dropped is asked again while every search hangs; breaks: on a laptop changing its network the Overview waits for Zerops' search",
@@ -1632,24 +1583,23 @@ it.effect(
       const store = makeAccountStore(AtomRegistry.make());
       let failing = true;
       const fixture = fixtureWire((request) =>
-        failing && request.path === SERVICE_SEARCH && request.body?.wsOutputType === "listStream"
+        failing && request.path === PROCESS_SEARCH && request.body?.wsOutputType === "listStream"
           ? Effect.fail({ outcome: "transient", message: "v-search-late" })
           : platform(() => ({ items: [] }))(request),
       );
       const { fiber } = yield* running(store, fixture);
-      const phase = (scope: ReturnType<typeof servicesScope>) =>
-        streamOf(store.state(), scope).phase;
+      const phase = (scope: ScopeKey) => streamOf(store.state(), scope).phase;
       expect(streamOf(store.state(), linkKeys.zerops(ORG)).phase).toBe("live");
       expect(phase(projectsScope(ORG))).toBe("live");
-      expect(phase(servicesScope(ORG))).toBe("recovering");
+      expect(phase(runningScope(ORG))).toBe("recovering");
       const before = fixture.requests.length;
       failing = false;
       yield* TestClock.adjust(5_000);
       yield* settle;
-      expect(phase(servicesScope(ORG))).toBe("live");
+      expect(phase(runningScope(ORG))).toBe("live");
       expect(
         fixture.requests.slice(before).map(({ path, body }) => [path, body?.wsOutputType]),
-      ).toEqual([[SERVICE_SEARCH, "listStream"]]);
+      ).toEqual([[PROCESS_SEARCH, "listStream"]]);
       expect(fixture.opens()).toBe(1);
       yield* Fiber.interrupt(fiber);
     }),
@@ -1707,7 +1657,7 @@ it.effect(
       const store = makeAccountStore(AtomRegistry.make());
       const late = { outcome: "transient", message: "v-late" } as const;
       const fixture = fixtureWire((request) =>
-        request.path === SERVICE_SEARCH || request.path.startsWith("/project/p1/service-stack")
+        request.path === PROCESS_SEARCH || request.path.startsWith("/project/p1/service-stack")
           ? Effect.fail(late)
           : platform(() => ({ items: [] }))(request),
       );
@@ -1725,7 +1675,7 @@ it.effect(
       yield* settle;
       const graceEnds = () => graceOver(store.state()).forEach((input) => store.dispatch(input));
       graceEnds();
-      expect(streamOf(store.state(), servicesScope(ORG)).failures).toBeGreaterThan(1);
+      expect(streamOf(store.state(), runningScope(ORG)).failures).toBeGreaterThan(1);
       expect(said()).toBe(false);
       link.demandDetail({ family: "service", listing: PROJECT_SERVICES, ownerId: "p1" });
       yield* settle;
@@ -1782,6 +1732,8 @@ const servicesListed = (searches: boolean) =>
     );
     return { store, fixture, ...(yield* running(store, fixture)) };
   });
+/** Past the wait of a listing's first read for its registrations. */
+const searchLate = settle.pipe(Effect.andThen(TestClock.adjust(500)), Effect.andThen(settle));
 const serviceNames = (store: AccountStore, projectId: string) =>
   projectServices
     .derive(readsOfState(store.state()), { orgId: ORG, projectId })
@@ -1804,24 +1756,24 @@ it.effect(
       });
       link.demandDetail({ family: "service", listing: PROJECTS_SERVICES, ownerId: "p1,p2" });
       link.demandDetail({ family: "service", listing: PROJECT_SERVICES, ownerId: "p1" });
-      yield* settle;
+      yield* searchLate;
       expect(asked()).toEqual(["p1", "p2", "p3"]);
       expect(serviceNames(store, "p1")).toEqual(["api"]);
       release();
-      yield* settle;
+      yield* searchLate;
       expect(asked()).toEqual(["p1", "p2", "p3", "p1", "p2"]);
       yield* Fiber.interrupt(fiber);
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/zerops.ts | (detail?.zerops.path?.(owner) ?? "") → ""
+// witness: packages/client-runtime/src/data/adapters/zerops.ts | Effect.timeoutOption(FOLLOW_BEFORE_READ_MS) → Effect.asVoid
 it.effect(
   "AD-PLAINLIST: A project's services stand from their plain read while every search hangs; breaks: a place or a vault waits seconds for Zerops' search",
   () =>
     Effect.gen(function* () {
       const { fiber, link, store } = yield* servicesListed(false);
       link.demandDetail({ family: "service", listing: PROJECT_SERVICES, ownerId: "p1" });
-      yield* settle;
+      yield* searchLate;
       expect(serviceNames(store, "p1")).toEqual(["api"]);
       yield* Fiber.interrupt(fiber);
     }),
@@ -1845,9 +1797,9 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/zerops.ts | if (following.has(scope)) return; → if (false) return;
+// witness: packages/client-runtime/src/data/adapters/zerops.ts | if (!begun()) return; → if (false) return;
 it.effect(
-  "AD-PLAINFOLLOWS: Once a listing's search registrations stand, it is read plainly once more, holds what that read says and not the search's late rows, and follows their frames; breaks: a deleted service comes back, a change made while the page opened stays unseen, or Zerops is asked over and over",
+  "AD-PLAINFOLLOWS: A listing whose search registrations stand in time is read plainly once, after them, holds what that read says and not the search's late rows, and follows their frames; breaks: a deleted service comes back, or every place opened asks Zerops for its services twice",
   () =>
     Effect.gen(function* () {
       const { fixture, fiber, link, store } = yield* servicesListed(true);
@@ -1855,11 +1807,43 @@ it.effect(
       yield* settle;
       const reads = () =>
         fixture.requests.filter(({ path }) => path.startsWith("/project/p1/service-stack")).length;
-      expect(reads()).toBe(2);
+      expect(reads()).toBe(1);
       expect(serviceNames(store, "p1")).toEqual(["api"]);
       yield* fixture.push(fixture.subscription(SERVICE_SEARCH, "listStream"), { add: ["s-new"] });
       yield* settle;
       expect(serviceNames(store, "p1")).toEqual(["api", "worker"]);
+      expect(reads()).toBe(1);
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/zerops.ts | begun = true; → begun = false;
+it.effect(
+  "AD-LATEFOLLOWS: A listing read before its search registrations stood is read once more when they do; breaks: a service made while a slow search registered stays unseen",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      const registered = yield* Deferred.make<void>();
+      const answer = platform(
+        () => ({ items: [] }),
+        (path) =>
+          path.startsWith("/project/p1/service-stack")
+            ? { status: 200, body: { list: [] } }
+            : { status: 403, body: null },
+      );
+      const fixture = fixtureWire((request) =>
+        request.path === SERVICE_SEARCH
+          ? Effect.andThen(Deferred.await(registered), answer(request))
+          : answer(request),
+      );
+      const { fiber, link } = yield* running(store, fixture);
+      link.demandDetail({ family: "service", listing: PROJECT_SERVICES, ownerId: "p1" });
+      const reads = () =>
+        fixture.requests.filter(({ path }) => path.startsWith("/project/p1/service-stack")).length;
+      yield* searchLate;
+      expect(reads()).toBe(1);
+      yield* Deferred.succeed(registered, undefined);
+      yield* settle;
       expect(reads()).toBe(2);
       yield* Fiber.interrupt(fiber);
     }),
@@ -2022,20 +2006,18 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/zerops.ts | Effect.andThen(rereadMembership(projects, true)), → Effect.andThen(rereadMembership(projects)),
+// witness: packages/client-runtime/src/data/adapters/zerops.ts | Effect.andThen(rereadMembership(projects)), → Effect.asVoid,
 it.effect(
-  "AD128: An inventory reread refreshes projects and services once on their open receiver and keeps demanded details live",
+  "AD128: An inventory reread refreshes the projects once on their open receiver and keeps demanded details live",
   () =>
     Effect.gen(function* () {
       const store = makeAccountStore(AtomRegistry.make());
       const project = { id: "v2", clientId: ORG, name: "Shop", status: "ACTIVE", _version: 1 };
-      const service = { id: "v3", projectId: project.id, name: "mate", status: "ACTIVE" };
       let projects = [project];
-      let services: ReadonlyArray<typeof service> = [];
       const fixture = fixtureWire(
         platform(
           (path) => ({
-            items: path === PROJECT_SEARCH ? projects : path === SERVICE_SEARCH ? services : [],
+            items: path === PROJECT_SEARCH ? projects : [],
           }),
           (path) => ({
             status: 200,
@@ -2057,7 +2039,6 @@ it.effect(
 
       const sent = fixture.requests.length;
       projects = [{ ...project, name: "Shop renamed", _version: 2 }];
-      services = [service];
       link.reread();
       yield* settle;
 
@@ -2065,10 +2046,7 @@ it.effect(
         fixture.requests
           .slice(sent)
           .map(({ method, path, body }) => [method, path, body?.receiverId]),
-      ).toEqual([
-        ["POST", PROJECT_SEARCH, undefined],
-        ["POST", SERVICE_SEARCH, undefined],
-      ]);
+      ).toEqual([["POST", PROJECT_SEARCH, undefined]]);
       expect(fixture.opens()).toBe(1);
       expect(store.state().streams.get(linkKeys.zerops(ORG))?.phase).toBe("live");
       expect(details()).toEqual(before);
@@ -2076,7 +2054,6 @@ it.effect(
       expect(organizationProjects.derive(read, ORG).projects).toMatchObject([
         { name: "Shop renamed" },
       ]);
-      expect(read.members(servicesScope(ORG)).ids).toEqual([service.id]);
       yield* Fiber.interrupt(fiber);
     }),
 );
@@ -2188,13 +2165,20 @@ it.effect(
       const path = `/service-stack/${service.id}`;
       const fixture = fixtureWire(
         platform(
-          (search) => ({ items: search === SERVICE_SEARCH ? [service] : [] }),
-          (get) => ({ status: get === path ? 404 : 403, body: null }),
+          () => ({ items: [] }),
+          (get) =>
+            get === "/project/v3/service-stack?limit=500"
+              ? { status: 200, body: { list: [service] } }
+              : { status: get === path ? 404 : 403, body: null },
         ),
       );
       const { fiber, link } = yield* running(store, fixture);
       const detail = { family: "service", listing: "service", ownerId: service.id } as const;
+      const listing = { family: "service", listing: PROJECT_SERVICES, ownerId: "v3" } as const;
       const read = () => readsOfState(store.state());
+      link.demandDetail(listing);
+      yield* settle;
+      expect(read().fact("service", service.id).kind).toBe("known");
       yield* fixture.push(fixture.subscription(SERVICE_SEARCH, "listStream"), {
         delete: [service.id],
       });
@@ -2203,9 +2187,11 @@ it.effect(
       expect(read().fact("service", service.id).kind).toBe("deleted");
       const afterDeletion = fixture.requests.length;
 
-      // The receiver reconnects and its search index still lists the deleted service.
+      // The receiver reconnects and the project's list still names the deleted service.
       yield* reopened(store, fixture);
-      expect(read().members(servicesScope(ORG)).ids).toEqual([]);
+      link.revalidate(listing);
+      yield* settle;
+      expect(read().members(projectServicesScope(ORG, "v3")).ids).toEqual([]);
       expect(read().fact("service", service.id).kind).toBe("deleted");
       link.demandDetail(detail);
       yield* settle;
@@ -2229,12 +2215,17 @@ it.effect(
       const path = `/service-stack/${service.id}`;
       const fixture = fixtureWire(
         platform(
-          (search) => ({ items: search === SERVICE_SEARCH ? [service] : [] }),
-          (get) => ({ status: get === path ? 404 : 403, body: null }),
+          () => ({ items: [] }),
+          (get) =>
+            get === "/project/v3/service-stack?limit=500"
+              ? { status: 200, body: { list: [service] } }
+              : { status: get === path ? 404 : 403, body: null },
         ),
       );
-      const { fiber } = yield* running(store, fixture);
+      const { fiber, link } = yield* running(store, fixture);
       const read = () => readsOfState(store.state());
+      link.demandDetail({ family: "service", listing: PROJECT_SERVICES, ownerId: "v3" });
+      yield* settle;
       expect(read().fact("service", service.id).kind).toBe("known");
 
       // Zerops ends the deletion; no frame says the service left its listing.
@@ -2262,24 +2253,27 @@ it.effect(
 
 // witness: packages/client-runtime/src/data/adapters/zerops.ts | if (coveredWhole()) return; → if (coveredWhole()) yield* Effect.void;
 it.effect(
-  "AD-AHEAD-LISTED: The route's project and its services are not read ahead once the organization's lists have answered for them; breaks: a conversation opened after the menu asks Zerops again for the project the menu just listed",
+  "AD-AHEAD-LISTED: The route's project is not read ahead once the organization's list has answered for it, nor its services once their own listing has; breaks: a conversation opened after the menu asks Zerops again for the project the menu just listed",
   () =>
     Effect.gen(function* () {
       const store = makeAccountStore(AtomRegistry.make());
       const project = { id: "p1", clientId: ORG, name: "Shop", status: "ACTIVE", _version: 1 };
       const service = { id: "s1", projectId: "p1", name: "api", status: "ACTIVE", _version: 1 };
       const fixture = fixtureWire(
-        platform((path) => ({
-          items: path === PROJECT_SEARCH ? [project] : path === SERVICE_SEARCH ? [service] : [],
-        })),
+        platform(
+          (path) => ({ items: path === PROJECT_SEARCH ? [project] : [] }),
+          () => ({ status: 200, body: { list: [service] } }),
+        ),
       );
       const { fiber, link } = yield* running(store, fixture);
+      link.demandDetail({ family: "service", listing: PROJECT_SERVICES, ownerId: "p1" });
+      yield* settle;
       link.demandDetail({ family: "project", listing: ROUTE_PROJECT, ownerId: "p1" });
       link.demandDetail({ family: "service", listing: ROUTE_SERVICES, ownerId: "p1" });
       yield* settle;
       expect(
         fixture.requests.flatMap(({ path }) => (path.startsWith("/project/p1") ? [path] : [])),
-      ).toEqual([]);
+      ).toEqual(["/project/p1/service-stack?limit=500"]);
       yield* Fiber.interrupt(fiber);
     }),
 );
@@ -2309,7 +2303,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/zerops.ts | return servicesListingCovers(read, orgId, owner.ownerId); → return read.coverage(servicesScope(orgId)) === "complete";
+// witness: packages/client-runtime/src/data/adapters/zerops.ts | return projectListingCovers(read, orgId, owner.ownerId); → return read.coverage(projectsScope(orgId)) === "complete";
 it.effect(
   "AD146: A project just made, which the organization's lists read whole before it existed do not name, keeps its own row and services read ahead; breaks: a birth's Mate opens only once the platform's socket lists its project, seconds after its services were read",
   () =>
@@ -2330,10 +2324,7 @@ it.effect(
       );
       const { fiber, link } = yield* running(store, fixture);
       const before = readsOfState(store.state());
-      expect([before.coverage(projectsScope(ORG)), before.coverage(servicesScope(ORG))]).toEqual([
-        "complete",
-        "complete",
-      ]);
+      expect(before.coverage(projectsScope(ORG))).toBe("complete");
 
       link.demandDetail({ family: "project", listing: ROUTE_PROJECT, ownerId: born.id });
       link.demandDetail({ family: "service", listing: ROUTE_SERVICES, ownerId: born.id });

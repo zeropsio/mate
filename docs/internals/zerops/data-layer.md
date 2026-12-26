@@ -167,11 +167,15 @@ posts a fresh start. The menu row keeps it in its menu, its line end holding End
 person's, a deletion's, an effect's) is worded from that operation's kind and whether it stopped
 (`mateDeletionInFlightWords`), never as already being deleted unless a deletion runs.
 
+- No list of the organization's services is asked. A Mate's computer is what HQ says of it
+  (`mate-computers`) until its project's own listing is read, and that listing is asked for a project
+  a screen opens or a Mate that never connected, whose address HQ does not know. A project HQ does not
+  place has no word of a computer before it is opened (`projectContainers`).
 - The menu, Mate page and Projects page join the same arrival evidence through `mateComingInputOf`.
   HQ's complete navigation establishes whether it holds an open birth. For a Mate outside a birth,
   Zerops owns the first build. Its history must answer before an empty process list can support Remove.
 - Zerops pushes project membership changes on the open receiver. An inventory reload refreshes
-  project and service memberships on that receiver. During a birth, a project missing from the
+  the project membership on that receiver. During a birth, a project missing from the
   roster remains unconfirmed until the birth or the project's own read supplies a verdict.
 - The update offer is the release loader's: it publishes the newest version its policy allows
   (`zeropsio/zcp:docs/mate-contract.md`, The release loader), the Mate's descriptor carries it,

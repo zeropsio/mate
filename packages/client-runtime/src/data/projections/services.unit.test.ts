@@ -14,18 +14,17 @@ import {
   ROUTE_SERVICES,
   PROJECTS_SERVICES,
   projectsServicesScope,
-  servicesScope,
 } from "../families/service.ts";
 import { emptyAccount, linkKeys, type AccountState } from "../model.ts";
 import { reduceAccount, type AccountInput } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
-import { projectContainers, projectServices, projectsServices } from "./services.ts";
+import { projectServices, projectsServices } from "./services.ts";
 
 const apply = (inputs: ReadonlyArray<AccountInput>): AccountState =>
   inputs.reduce((current, input) => reduceAccount(current, input).state, emptyAccount);
 
-// witness: packages/client-runtime/src/data/projections/services.ts | return roster.ids.includes(projectId) || roster.unverified.includes(projectId); → return true;
-it("PJ371: A project known only by its own row, which the organization's services were read whole without, has its services unknown, never none; breaks: a birth's new project reads as having no services, so its Mate's screen waits for the platform's socket to list it", () => {
+// witness: packages/client-runtime/src/data/projections/services.ts | if (!projectListingCovers(read, orgId, projectId)) return { services: undefined, ...freshness }; →
+it("PJ371: A project known only by its own row, its own services not read yet, has its services unknown, never none; breaks: a birth's new project reads as having no services, so its Mate's screen waits for the platform's socket to list it", () => {
   const scope = detailScopeOf(ORG, { family: "project", listing: ROUTE_PROJECT, ownerId: "p2" });
   const state = apply([
     ...liveZerops({
@@ -54,39 +53,6 @@ it("PJ371: A project known only by its own row, which the organization's service
   const read = readsOfState(state);
   expect(read.fact("project", "p2").kind).toBe("known");
   expect(projectServices.derive(read, { orgId: ORG, projectId: "p2" }).services).toBeUndefined();
-  expect(projectContainers.derive(read, { orgId: ORG, projectId: "p2" }).services).toBeUndefined();
-});
-
-// witness: packages/client-runtime/src/data/projections/services.ts | (complete && servicesListingCovers(read, key.orgId, key.projectId)) || → false ||
-it("PJ-CONTAINERS: A project's Mate container is read from the organization's listing, which names containers alone, while the project's own listing is unread; its other services stay unknown, never none; breaks: the sidebar lists no Mate until every project's services are read, or a project reads as running only its Mate", () => {
-  const state = apply([
-    ...liveZerops({ running: [], projects: [{ id: "p1" }] }),
-    ...liveScopes(linkKeys.zerops(ORG), [
-      {
-        scope: servicesScope(ORG),
-        via: "zerops-realtime",
-        members: ["zcp1"],
-        rows: [
-          {
-            family: "service",
-            id: "zcp1",
-            value: {
-              id: "zcp1",
-              projectId: "p1",
-              name: "zcp",
-              base: "zcp@1",
-              status: "ACTIVE" as const,
-            },
-            revision: zeropsVersion(1),
-          },
-        ],
-      },
-    ]),
-  ]);
-  const read = readsOfState(state);
-  const key = { orgId: ORG, projectId: "p1" };
-  expect(projectContainers.derive(read, key).services?.map(({ id }) => id)).toEqual(["zcp1"]);
-  expect(projectServices.derive(read, key).services).toBeUndefined();
 });
 
 const setService = (id: string, projectId: string) => ({
@@ -231,35 +197,6 @@ it("PJ-AHEAD-KEPT: The route's project the roster lists no newer than its read a
   expect(read.fact("project", "p1").kind).toBe("known");
   const services = projectServices.derive(read, { orgId: ORG, projectId: "p1" });
   expect(services.services?.map(({ id }) => id)).toEqual(["app"]);
-});
-
-// witness: packages/client-runtime/src/data/families/service.ts | aheadOf: PROJECT_SERVICES, → aheadOf: undefined,
-it("PJ-AHEAD-CONTAINERS: The route's project's services read ahead stay known as the organization's listing, which names only Mate containers, lands; breaks: the turn's report draws a service it had dropped as that listing lands, and drops it again once the project's own listing answers", () => {
-  const at = "2026-12-09T21:17:12Z";
-  const container = {
-    id: "zcp1",
-    projectId: "p1",
-    name: "zcp",
-    base: "zcp@1",
-    status: "ACTIVE" as const,
-  };
-  const state = apply([
-    ...listingRead(ROUTE_SERVICES, [
-      servedAt("app", "ACTIVE", at, null),
-      { ...servedAt("zcp1", "ACTIVE", at, null), value: { ...container, lastUpdate: at } },
-    ]),
-    ...liveZerops({ running: [], projects: [{ id: "p1" }] }),
-    ...liveScopes(linkKeys.zerops(ORG), [
-      {
-        scope: servicesScope(ORG),
-        via: "zerops-realtime",
-        members: ["zcp1"],
-        rows: [{ family: "service", id: "zcp1", value: container, revision: zeropsVersion(1) }],
-      },
-    ]),
-  ]);
-  const services = projectServices.derive(readsOfState(state), { orgId: ORG, projectId: "p1" });
-  expect(services.services?.map(({ id }) => id)).toEqual(["app", "zcp1"]);
 });
 
 // witness: packages/client-runtime/src/data/store.ts | (demanded(scope) === demanded(found) ? scope < found : demanded(scope)) → scope < found

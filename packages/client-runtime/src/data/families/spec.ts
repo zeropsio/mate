@@ -209,9 +209,8 @@ export interface DetailListing {
    */
   readonly ahead?: true;
   /**
-   * The listing of the same owner whose whole read takes over this read ahead, where the family's
-   * own scope lists less than it does (the organization's services name only Mate containers);
-   * absent, the family's own scope does.
+   * The listing of the same owner whose whole read takes over this read ahead, where the family has no
+   * scope of its own; absent, the family's own scope does.
    */
   readonly aheadOf?: string;
   /**

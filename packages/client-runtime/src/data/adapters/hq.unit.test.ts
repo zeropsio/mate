@@ -2695,32 +2695,28 @@ it.effect(
 
 // witness: packages/client-runtime/src/data/adapters/hq.ts | if (registered.wire.kind === "mate-computers") return computersServed ? [registered] : []; → if (registered.wire.kind === "mate-computers") return [registered];
 it.effect(
-  "AD-MATE-COMPUTERS: Only an HQ that says it serves the Mates' computers is asked for them and told how they compared; asked again they stay live, and the next socket asks for them anew; breaks: an older HQ closes the socket on a scope it does not know, or each new read blinks to Zerops' list",
+  "AD-MATE-COMPUTERS: Only an HQ that says it serves the Mates' computers is asked for them; asked again they stay live, and the next socket asks for them anew; breaks: an older HQ closes the socket on a scope it does not know, or each new read blinks the states out",
   () =>
     Effect.gen(function* () {
       const scope = { kind: "mate-computers" as const };
       const demand = mateComputersDemand("org");
-      const comparison = { ms: 40, listMs: 900, mates: 1, apart: [] };
       const about = (requests: ReadonlyArray<{ readonly request: HqStreamRequest }>) =>
         requests.flatMap(({ request }) =>
-          request.type === "computers-compared"
-            ? [request.type]
-            : (request.type === "subscribe"
-                ? request.scopes.map((each) => ({ kind: each.scope.kind, position: each.position }))
-                : request.type === "retry"
-                  ? (request.scopes ?? [])
-                  : []
-              ).flatMap((each) =>
-                each.kind === "mate-computers"
-                  ? [
-                      `${request.type}${"position" in each && each.position !== undefined ? " positioned" : ""}`,
-                    ]
-                  : [],
-              ),
+          (request.type === "subscribe"
+            ? request.scopes.map((each) => ({ kind: each.scope.kind, position: each.position }))
+            : request.type === "retry"
+              ? (request.scopes ?? [])
+              : []
+          ).flatMap((each) =>
+            each.kind === "mate-computers"
+              ? [
+                  `${request.type}${"position" in each && each.position !== undefined ? " positioned" : ""}`,
+                ]
+              : [],
+          ),
         );
       const older = yield* opened("org");
       older.link.demandDetail(demand);
-      yield* older.link.compared(comparison);
       yield* older.fixture.send(scopeReady(NAVIGATION));
       yield* settle;
       expect(about(older.fixture.sent)).toEqual([]);
@@ -2735,10 +2731,9 @@ it.effect(
       const live = () =>
         scopeFreshness(readsOfState(store.state()), hqMateComputersScope("org")).live;
       link.demandDetail(demand);
-      yield* link.compared(comparison);
       yield* fixture.send(served(NAVIGATION));
       yield* settle;
-      expect(about(fixture.sent)).toEqual(["computers-compared", "subscribe"]);
+      expect(about(fixture.sent)).toEqual(["subscribe"]);
       expect(live()).toBe(false);
       yield* fixture.send({
         type: "scope-reset",
@@ -2752,7 +2747,7 @@ it.effect(
       link.askAgain(demand);
       link.askAgain(demand);
       yield* settle;
-      expect(about(fixture.sent).slice(2)).toEqual(["retry"]);
+      expect(about(fixture.sent).slice(1)).toEqual(["retry"]);
       expect(live()).toBe(true);
       yield* fixture.send(served(scope));
       yield* fixture.endSegment;
@@ -2760,7 +2755,7 @@ it.effect(
       expect(live()).toBe(true);
       yield* fixture.send(served(NAVIGATION));
       yield* settle;
-      expect(about(fixture.sent).slice(3)).toEqual(["subscribe"]);
+      expect(about(fixture.sent).slice(2)).toEqual(["subscribe"]);
       link.stop();
       yield* Fiber.interrupt(fiber);
     }),

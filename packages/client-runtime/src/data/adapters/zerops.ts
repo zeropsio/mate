@@ -57,8 +57,7 @@ import {
 } from "../families/index.ts";
 import { organizationUserFamily } from "../families/organizationUser.ts";
 import { projectsScope } from "../families/project.ts";
-import { servicesScope } from "../families/service.ts";
-import { servicesListingCovers } from "../projections/services.ts";
+import { projectListingCovers } from "../projections/services.ts";
 import {
   factKey,
   linkKeys,
@@ -229,6 +228,8 @@ function plainPathOf(scope: ScopeKey) {
 /** How soon a followed member is read again, at least and at most (`DetailListing.follow`). */
 const FOLLOW_MIN_MS = 1_000;
 const FOLLOW_MAX_MS = 10_000;
+/** How long a listing's first read waits for its registrations: Zerops' search may be seconds late. */
+const FOLLOW_BEFORE_READ_MS = 500;
 /** How long what a read ahead answered still is the first read of the listing taking it over. */
 const AHEAD_ANSWERS_MS = 5_000;
 
@@ -415,9 +416,9 @@ export function zeropsNavigationLink(options: {
     // owner in it: a project just made, which the search still trails, is new here.
     const coveredWhole = () => {
       const read = readsOfState(store.state());
-      // A project's services: the listing speaks for the project. Else the read names its owner.
+      // A project's services: its own listing. Else the read names its owner.
       if (spec.family === "service" && detail.member !== true)
-        return servicesListingCovers(read, orgId, owner.ownerId);
+        return projectListingCovers(read, orgId, owner.ownerId);
       const members = read.members(scopeOf(spec, orgId));
       // A project's routings: the listing names every routing, never the project.
       if (spec.family === "publicRouting") return members.coverage === "complete";
@@ -888,14 +889,6 @@ export function zeropsNavigationLink(options: {
             }
             const entity = familySpec(family).zerops?.entity;
             if (entity === undefined) return;
-            if (
-              family === "project" &&
-              asked.some((id) => {
-                const fact = factOf(store.state(), family, id);
-                return fact === undefined || fact.content.kind === "purged";
-              })
-            )
-              yield* refreshProjectServices();
             const ownerId = scope.split(":").slice(3).join(":");
             const filter = scopeListing(scope).detail?.zerops.subscription?.({
               orgId,
@@ -1035,22 +1028,18 @@ export function zeropsNavigationLink(options: {
         return missed === null ? Effect.void : followChanges([missed], held);
       };
       /** Concurrent requests share their read, with one further read if asked during it. */
-      const rereading = new Map<
-        ScopeKey,
-        { again: boolean; refreshServices: boolean; done: Deferred.Deferred<void> }
-      >();
+      const rereading = new Map<ScopeKey, { again: boolean; done: Deferred.Deferred<void> }>();
       /**
        * Reads a navigation scope's membership again, its answer the scope's baseline under the
        * registrations it has: the frames arriving meanwhile wait behind it. One at a time; a push
        * asking again meanwhile reads once more after it. A read that cannot finish is the scope's own
        * failure (`failed`).
        */
-      const rereadMembership = (scope: ScopeKey, refreshServices = false): Effect.Effect<void> =>
+      const rereadMembership = (scope: ScopeKey): Effect.Effect<void> =>
         Effect.suspend(() => {
           const current = rereading.get(scope);
           if (current !== undefined) {
             current.again = true;
-            current.refreshServices ||= refreshServices;
             return Deferred.await(current.done);
           }
           const registration = registrations.find(
@@ -1060,7 +1049,6 @@ export function zeropsNavigationLink(options: {
             return Effect.void;
           const pending = {
             again: false,
-            refreshServices,
             done: Deferred.makeUnsafe<void>(),
           };
           rereading.set(scope, pending);
@@ -1068,9 +1056,6 @@ export function zeropsNavigationLink(options: {
           const read = Effect.gen(function* () {
             do {
               pending.again = false;
-              const alsoRefreshServices = pending.refreshServices;
-              pending.refreshServices = false;
-              const before = store.state().memberships.get(scope);
               store.dispatch({ kind: "baseline-begin", scope, generation });
               const answer = yield* readAgain(
                 link.post(registration.path, {
@@ -1083,17 +1068,6 @@ export function zeropsNavigationLink(options: {
               if (list === undefined)
                 return yield* Effect.fail(corrupt("A baseline answer is malformed."));
               const rows = rowsOf(registration.family, list.items);
-              // An inventory request shares this service read with a newly listed project.
-              if (
-                scope === projectsScope(orgId) &&
-                (alsoRefreshServices ||
-                  rows.some(
-                    (row) =>
-                      !searchLists(before, row.id) &&
-                      factOf(store.state(), "project", row.id)?.content.kind !== "purged",
-                  ))
-              )
-                yield* refreshProjectServices();
               yield* carryOut(
                 store.dispatch({
                   kind: "baseline-commit",
@@ -1121,15 +1095,6 @@ export function zeropsNavigationLink(options: {
             );
             yield* Deferred.await(pending.done);
           });
-        });
-      /** A service baseline taken before a grant cannot describe a newly listed project. */
-      const refreshProjectServices = (): Effect.Effect<void> =>
-        Effect.suspend(() => {
-          const services = servicesScope(orgId);
-          return Effect.andThen(
-            Deferred.await(navigationReady.get(services)!),
-            rereadMembership(services),
-          );
         });
       /** Resolve a returned project beside the baseline, so its service read holds no other row. */
       const baselineRows = (family: Family, rows: ReadonlyArray<Row>): ReadonlyArray<Row> =>
@@ -1260,14 +1225,6 @@ export function zeropsNavigationLink(options: {
                 ),
               ),
               Effect.andThen(followChanges(ownLeft, held, new Set(["organizationUser"]))),
-              Effect.andThen(
-                addedProjects &&
-                  [...addedProjects].some(
-                    (id) => factOf(store.state(), "project", id)?.content.kind === "value",
-                  )
-                  ? refreshProjectServices().pipe(Effect.forkIn(attemptScope), Effect.asVoid)
-                  : Effect.void,
-              ),
             );
           }
           const updates = Option.getOrUndefined(decodeUpdates(frame.data));
@@ -1435,25 +1392,27 @@ export function zeropsNavigationLink(options: {
           return { status: answers.every(({ status }) => status === 403) ? 403 : 200, body };
         });
       /**
-       * Registers a listing's updates, then its membership, once its plain read stands: Zerops'
-       * search is seconds late, so its answer is no baseline and only says the frames come from now
-       * on. One more plain read then holds what changed before that. The registrations outlive the
-       * listing's later reads, until it is let go; a refusal leaves it to its reads (`refreshOn`).
+       * Registers a listing's updates and its membership: Zerops' search is seconds late, so its
+       * answer is no baseline and only says the frames come from now on. The plain read after that
+       * is the listing; one that began before it (`begun`) is read once more. The registrations
+       * outlive the later reads, until the listing is let go; refused, it is left to its reads
+       * (`refreshOn`).
        */
       const followListing = (
         scope: ScopeKey,
         entity: string,
         search: Registration["search"],
+        begun: () => boolean,
       ): Effect.Effect<void, StreamFault> =>
         Effect.gen(function* () {
           if (following.has(scope)) return;
           const token = {};
           following.set(scope, token);
           const { family } = scopeListing(scope).spec;
-          const navigation = scopeOf(familySpec(family), orgId);
-          yield* navigationReady.get(navigation) === undefined
-            ? Effect.void
-            : Deferred.await(navigationReady.get(navigation)!);
+          const own = scopeOf(familySpec(family), orgId);
+          const ready = navigationReady.get(own);
+          if (ready !== undefined) yield* Deferred.await(ready);
+          const navigation = ready === undefined ? projectsScope(orgId) : own;
           const navigationGeneration = streamOf(store.state(), navigation).generation;
           if (refusedPairs.get(scope) === navigationGeneration) return;
           refusedPairs.delete(scope);
@@ -1497,6 +1456,7 @@ export function zeropsNavigationLink(options: {
             }
           }
           if (!refusedPairs.has(scope)) followed.add(scope);
+          if (!begun()) return;
           dirtyDetails.add(scope);
           wake();
         });
@@ -1612,6 +1572,19 @@ export function zeropsNavigationLink(options: {
               ? undefined
               : Option.getOrUndefined(yield* Effect.option(session));
           const answered = verified ?? (owed ? undefined : yield* takenAhead(scope));
+          // Nothing read yet: read once the registrations stand, or without them where they are late.
+          let begun = answered !== undefined;
+          if (search !== undefined && spec.zerops !== undefined) {
+            const follow = yield* Effect.forkIn(
+              followListing(scope, spec.zerops.entity, search, () => begun).pipe(
+                Effect.catch((fault) => failed(scope, fault)),
+              ),
+              attemptScope,
+            );
+            if (!begun)
+              yield* Fiber.await(follow).pipe(Effect.timeoutOption(FOLLOW_BEFORE_READ_MS));
+            begun = true;
+          }
           const read =
             answered !== undefined
               ? Effect.succeed({ status: 200, body: answered.body })
@@ -1640,12 +1613,14 @@ export function zeropsNavigationLink(options: {
             }),
             Effect.catchIf((fault) => fault.outcome !== "recoverable-session", Effect.succeed),
           );
-          if ("outcome" in answer)
+          if ("outcome" in answer) {
+            if (answer.outcome !== "transient") yield* forgetQueries(scope);
             return yield* signal(scope, {
               kind: "fault",
               fault: answer,
               jitter: yield* Random.next,
             });
+          }
           const malformed = Effect.flatMap(Random.next, (jitter) =>
             signal(scope, {
               kind: "fault",
@@ -1708,13 +1683,6 @@ export function zeropsNavigationLink(options: {
             kind: "baseline-committed",
             ...(next === null ? {} : { freshUntil: next }),
           });
-          if (search !== undefined && spec.zerops !== undefined)
-            yield* Effect.forkIn(
-              followListing(scope, spec.zerops.entity, search).pipe(
-                Effect.catch((fault) => failed(scope, fault)),
-              ),
-              attemptScope,
-            );
         });
 
       /**
@@ -1997,7 +1965,7 @@ export function zeropsNavigationLink(options: {
       const details = yield* Effect.forkIn(observeForever, attemptScope);
       const projects = projectsScope(orgId);
       const refreshInventory = Deferred.await(navigationReady.get(projects)!).pipe(
-        Effect.andThen(rereadMembership(projects, true)),
+        Effect.andThen(rereadMembership(projects)),
         Effect.forkIn(attemptScope),
       );
       const run = Effect.runForkWith(yield* Effect.context());

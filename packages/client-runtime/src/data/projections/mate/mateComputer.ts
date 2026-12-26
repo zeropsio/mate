@@ -1,16 +1,14 @@
 import {
   candidateContainerRuns,
-  containerComing,
   projectReadsServices,
   projectStopsOrStarts,
   type ZeropsCandidate,
 } from "../../../zerops/candidates.ts";
-import { PROJECT_GOING_STATUSES } from "../../../zerops/mateEnvironments.ts";
 import {
+  platformWord,
   projectStatusOf,
   serviceStatusOf,
   type ProjectStatus,
-  type ServiceStatus,
 } from "../../../zerops/platformStatus.ts";
 import type { ToldComputer } from "../../../zerops/environments/targets.ts";
 import { hqMateComputersScope } from "../../families/hqMateComputers.ts";
@@ -20,7 +18,7 @@ import { sameValue } from "../equal.ts";
 import { scopeFreshness } from "../freshness.ts";
 import { hqMateOverview } from "../hqMates.ts";
 import type { MateProjectKey } from "../mateAttention.ts";
-import { mateStopStanding } from "./mateState.ts";
+import type { MateContainerState } from "./mateState.ts";
 import { zeropsContainerOf } from "./mateUp.ts";
 
 const NONE_TOLD: Readonly<Record<string, ToldComputer>> = {};
@@ -28,9 +26,7 @@ const NONE_TOLD: Readonly<Record<string, ToldComputer>> = {};
 /** The states of a Mate's project and container, and whether the container runs (`group`). */
 export interface MateComputer extends Pick<ZeropsCandidate, "group"> {
   readonly project: { readonly status: ProjectStatus };
-  readonly service?:
-    | { readonly status: ServiceStatus; readonly activeAppVersion?: unknown }
-    | undefined;
+  readonly service?: MateContainerState | undefined;
 }
 
 /** Whether HQ's states of the organization's Mates' computers are current: its scope is live. */
@@ -41,10 +37,16 @@ export const hqComputersCurrent: Projection<string, boolean> = {
   equals: Object.is,
 };
 
+/** The container of a Mate's that its states go by: the one that runs, else the first. */
+export const toldContainer = <Each extends { readonly status: string }>(
+  containers: ReadonlyArray<Each>,
+): Each | undefined =>
+  containers.find(({ status }) => serviceStatusOf(status) === "ACTIVE") ?? containers[0];
+
 /**
  * HQ's states of a placed Mate's computer, current or as last told; none for a project HQ's
- * navigation does not place. HQ names no deployed version, so a Mate HQ has heard counts as
- * deployed: its STARTING is a start again (`startsAgain`).
+ * navigation does not place. HQ names no deployed version, so a Mate that ever connected to it
+ * ran before: its STARTING is a start again (`startsAgain`).
  */
 export function hqComputerOf(read: ProjectionReads, key: MateProjectKey): MateComputer | undefined {
   const { orgId, projectId } = key;
@@ -53,15 +55,18 @@ export function hqComputerOf(read: ProjectionReads, key: MateProjectKey): MateCo
   if (fact.kind !== "known") return undefined;
   if (!read.members(hqMateComputersScope(orgId)).ids.includes(projectId)) return undefined;
   const status = projectStatusOf(fact.value.project);
-  const containers = fact.value.containers.map((each) => serviceStatusOf(each.status));
-  const container = containers.find((each) => each === "ACTIVE") ?? containers[0];
-  const heard = read.derived(hqMateOverview, key)?.identity?.serverVersion;
+  const told = toldContainer(fact.value.containers);
+  const container = told && serviceStatusOf(told.status);
+  const parts = read.fact("mateParts", projectId);
+  const connected =
+    (parts.kind === "known" && parts.value.origin !== undefined) ||
+    read.derived(hqMateOverview, key)?.identity?.serverVersion !== undefined;
   const runs =
     container === "ACTIVE" && projectReadsServices(status) && !projectStopsOrStarts(status);
   return {
     group: runs ? "ready" : "unavailable",
     project: { status },
-    service: container && { status: container, activeAppVersion: heard ?? null },
+    service: container && { status: container, ...(connected ? { startedBefore: true } : {}) },
   };
 }
 
@@ -107,7 +112,27 @@ export function hqMayNameContainer(
   return told.value.containers.some(({ id }) => serviceIds.includes(id));
 }
 
-/** Zerops' list holds the container ACTIVE and without a public address: nobody opens it. */
+/** Each container HQ names for the Mate whose own Zerops row is read, in both words. */
+export function containersSaidTwice(
+  read: ProjectionReads,
+  projectId: string,
+): ReadonlyArray<{ readonly id: string; readonly hq: string; readonly row: string }> {
+  const told = read.fact("hqMateComputers", projectId);
+  if (told.kind !== "known") return [];
+  const said = [];
+  for (const { id, status } of told.value.containers) {
+    const row = read.fact("service", id);
+    if (row.kind !== "known") continue;
+    said.push({
+      id,
+      hq: platformWord(serviceStatusOf(status)),
+      row: platformWord(row.value.status),
+    });
+  }
+  return said;
+}
+
+/** The project's listing holds the container ACTIVE and without a public address: nobody opens it. */
 const lacksAddress = (listed: MateComputer): boolean =>
   listed.service?.status === "ACTIVE" &&
   projectReadsServices(listed.project.status) &&
@@ -115,29 +140,18 @@ const lacksAddress = (listed: MateComputer): boolean =>
   !candidateContainerRuns(listed);
 
 /**
- * The states of a Mate's computer: HQ's while they are current, else Zerops' list, else HQ's last.
- * HQ names no address, so a container without one in Zerops' list does not run here either.
+ * The states of a Mate's computer: HQ's while they are current, else the project's own Zerops
+ * listing where it is read, else HQ's last. HQ knows no address switched off, so a container
+ * without one in that listing does not run here either.
  */
 export function mateComputerOf(
   read: ProjectionReads,
   key: MateProjectKey,
 ): MateComputer | undefined {
-  const listed = zeropsContainerOf(read, key.projectId);
+  const listed = zeropsContainerOf(read, key);
   const told = hqComputerOf(read, key);
   if (told === undefined) return listed;
   if (listed === undefined) return told;
   if (!read.derived(hqComputersCurrent, key.orgId)) return listed;
   return lacksAddress(listed) ? { ...told, group: listed.group } : told;
-}
-
-/** One word for a computer's states, to compare two sources by; `unlisted` for a source without it. */
-export function computerWord(computer: MateComputer | undefined): string {
-  if (computer === undefined) return "unlisted";
-  if (PROJECT_GOING_STATUSES.has(computer.project.status)) return "deleting";
-  const stop = mateStopStanding(computer);
-  if (stop !== undefined) return stop;
-  if (candidateContainerRuns(computer)) return "running";
-  if (computer.service === undefined) return "none";
-  if (lacksAddress(computer)) return "no-address";
-  return containerComing(computer.service.status) ? "coming" : "other";
 }

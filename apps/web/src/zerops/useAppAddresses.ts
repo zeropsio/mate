@@ -14,6 +14,7 @@ import {
 import type { VersionsFrom } from "@t3tools/client-runtime/data/projections/place";
 import type { GroupFlow } from "@t3tools/client-runtime/zerops";
 import { crewCopyAddresses } from "@t3tools/client-runtime/zerops";
+import { isZcpService } from "@t3tools/client-runtime/zerops/containerAddress";
 import {
   isPoolServiceType,
   type ZeropsTopologyView,
@@ -140,18 +141,20 @@ export function useAppAddresses(
   const holdings = useCandidateHoldings(mateIds);
   const wakers = useMatesWaking(mateIds, mateWakesPreviewsAtom);
   const devWakers = useMatesWaking(mateIds, mateWakesDevCopiesAtom);
-  const mateFacts = useMemo(() => {
+  const mates = useMemo(() => {
     const listed = groupFlow?.mates ?? [];
+    if (conversation === undefined) return listed;
+    const grouped = listed.find(({ projectId }) => projectId === conversation.projectId);
+    if (grouped !== undefined) return [grouped];
+    const project = conversation.topology?.project;
+    return project === undefined ? [] : [{ projectId: project.id, name: project.name }];
+  }, [conversation, groupFlow?.mates]);
+  const services = useProjectsServiceValues([
+    ...mates.map(({ projectId }) => projectId),
+    ...stops.flatMap(({ projectId }) => (projectId === undefined ? [] : [projectId])),
+  ]);
+  const mateFacts = useMemo(() => {
     const topology = conversation?.topology;
-    const grouped = listed.find(({ projectId }) => projectId === conversation?.projectId);
-    const mates =
-      conversation === undefined
-        ? listed
-        : grouped !== undefined
-          ? [grouped]
-          : topology === undefined
-            ? []
-            : [{ projectId: topology.project.id, name: topology.project.name }];
     return mates.flatMap(({ projectId, name }) => {
       const row = candidates.find(({ project }) => project.id === projectId);
       const held = holdings.get(projectId);
@@ -167,7 +170,7 @@ export function useAppAddresses(
               : service.routes.map((route) => ({ ...route, service: service.hostname })),
           ),
         hostnames: held?.services?.hostnames ?? topology?.services.map(({ hostname }) => hostname),
-        controlPlane: row?.service?.name,
+        controlPlane: services[projectId]?.find(isZcpService)?.name ?? row?.service?.name,
         pools:
           held?.services?.pools ??
           topology?.services.flatMap(({ hostname, type }) =>
@@ -192,17 +195,13 @@ export function useAppAddresses(
         },
       ];
     });
-  }, [candidates, conversation, devWakers, groupFlow?.mates, holdings, standing, wakers]);
+  }, [candidates, conversation, devWakers, holdings, mates, services, standing, wakers]);
   const copies = useMatesLeases(
     (conversation === undefined ? mateFacts : [])
       .filter(({ sitesReadLeases }) => sitesReadLeases)
       .map(({ mate }) => mate),
   );
   const crews = useMateCrewSnapshots(mateFacts.map(({ mate }) => mate.projectId));
-  const services = useProjectsServiceValues([
-    ...mateFacts.map(({ mate }) => mate.projectId),
-    ...stops.flatMap(({ projectId }) => (projectId === undefined ? [] : [projectId])),
-  ]);
   const { addresses, placeVersions, browserAddresses } = useMemo(() => {
     const mates = mateFacts.map(({ mate, sitesReadLeases }) => {
       const observedCopies =

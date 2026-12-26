@@ -116,12 +116,6 @@ export type HqOpened = Omit<Extract<HqStreamRequest, { readonly type: "opened" }
 /** The opens kept while no socket is open, the newest. */
 const OPENS_UNTOLD_MAX = 8;
 
-/** One opening's comparison of HQ's states of the Mates' computers with Zerops' list. */
-export type HqComputersCompared = Omit<
-  Extract<HqStreamRequest, { readonly type: "computers-compared" }>,
-  "type"
->;
-
 const WORK_READ_INCOMPLETE: StreamFault = {
   outcome: "definitive-refusal",
   message: "The answer about the work was incomplete. Read it again.",
@@ -325,8 +319,6 @@ export function hqNavigationLink(options: {
   readonly seen: (projectId: string, resultIds: ReadonlyArray<string>) => Effect.Effect<void>;
   /** Tells HQ a conversation open the page timed: on the open socket, else on the next. */
   readonly opened: (open: HqOpened) => Effect.Effect<void>;
-  /** Tells an HQ that serves `mate-computers` one opening's comparison: on the open socket, else on the next. */
-  readonly compared: (comparison: HqComputersCompared) => Effect.Effect<void>;
   /**
    * Asks HQ to read a held detail again on the registration it has: the detail stays live until
    * the answer. For a scope whose changes HQ does not push.
@@ -589,8 +581,6 @@ export function hqNavigationLink(options: {
     });
   /** Opens timed but not yet sent to HQ, the newest few. */
   const untoldOpens: HqOpened[] = [];
-  /** Comparisons not yet sent to HQ, the newest few. */
-  const untoldCompared: HqComputersCompared[] = [];
   /** Whether the open socket's HQ serves `mate-computers`; it closes the socket on the frames otherwise. */
   let computersServed = false;
   /** Held details to ask again on the open socket ({@link HqNavigationLink.askAgain}). */
@@ -673,13 +663,6 @@ export function hqNavigationLink(options: {
       while (open === segment && untoldOpens.length > 0) {
         yield* segment.send({ type: "opened" as const, ...untoldOpens[0]! });
         untoldOpens.shift();
-      }
-    });
-  const tellCompared = (segment: HqSegment) =>
-    Effect.gen(function* () {
-      while (open === segment && computersServed && untoldCompared.length > 0) {
-        yield* segment.send({ type: "computers-compared" as const, ...untoldCompared[0]! });
-        untoldCompared.shift();
       }
     });
   /** The asks sent on the open socket that HQ has not answered yet, by request id. */
@@ -1105,7 +1088,6 @@ export function hqNavigationLink(options: {
               if (workServed === undefined) {
                 workServed = core.appWork === APP_WORK_PROTOCOL;
                 computersServed = core.mateComputers === MATE_COMPUTERS_PROTOCOL;
-                if (open !== null) yield* tellCompared(open);
                 wakeAttempt?.();
               }
               if (supportsChanges === undefined) {
@@ -1724,14 +1706,6 @@ export function hqNavigationLink(options: {
         untoldOpens.push(timed);
         if (untoldOpens.length > OPENS_UNTOLD_MAX) untoldOpens.shift();
         return open === null ? Effect.void : tellOpens(open).pipe(Effect.catch(() => Effect.void));
-      }),
-    compared: (comparison) =>
-      Effect.suspend(() => {
-        untoldCompared.push(comparison);
-        if (untoldCompared.length > OPENS_UNTOLD_MAX) untoldCompared.shift();
-        return open === null
-          ? Effect.void
-          : tellCompared(open).pipe(Effect.catch(() => Effect.void));
       }),
     askAgain: (demand) => {
       rereads.add(detailScopeOf(orgId, demand));

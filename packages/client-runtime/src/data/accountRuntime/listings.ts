@@ -1,7 +1,7 @@
 /**
  * The account's Mate listing (DESIGN §2.B B4): the organization the account observes, its projects
- * as the account's store lists them (`organizationProjects`), each joined with its Mate containers as the
- * organization's services listing holds them (`projectContainers`), through `selectCandidates`' rules. The account's environments and every
+ * as the account's store lists them (`organizationProjects`), each joined with its Mate containers
+ * (`projectContainers`), through `selectCandidates`' rules. The account's environments and every
  * surface read the same listing, one per data runtime.
  *
  * - The projects are the store's: a project created anywhere is listed as soon as the roster says
@@ -23,7 +23,7 @@ import { Atom } from "effect/reactivity";
 import type { ProjectValue } from "../families/project.ts";
 import type { ProjectProcesses } from "../../zerops/projectProcesses.ts";
 import type { OrganizationProjects } from "../projections/projects.ts";
-import type { ProjectServices } from "../../zerops/projectServices.ts";
+import type { ProjectContainers, ToldContainer } from "../../zerops/projectServices.ts";
 import { listedProject } from "../projections/projects.ts";
 import {
   accountReadsAtom,
@@ -110,7 +110,7 @@ const wayOf = (roster: OrganizationProjects) =>
 interface ProjectEntry {
   readonly project: ProjectValue;
   /** Its services as last read; null for a project whose status reads no services. */
-  readonly services: ProjectServices | null;
+  readonly services: ProjectContainers | null;
   /** Its processes as read for a container lacking its address; null where none was asked. */
   readonly activity: ProjectProcesses | null;
   readonly rows: ReadonlyArray<CandidateRow>;
@@ -129,11 +129,13 @@ interface OrganizationEntry {
 
 const NO_LISTINGS: ReadonlyArray<OrganizationListing> = [];
 
-/** A project's services as knowledge: as current as the organization's services listing. */
+/** A project's Mate containers as knowledge: as current as what says them (`projectContainers`). */
 export function knownServices(
-  read: ProjectServices,
+  read: ProjectContainers,
   since: number,
-): Known<ReadonlyArray<ZeropsService>> {
+): Known<ReadonlyArray<ZeropsService | ToldContainer>> {
+  if (read.services === undefined && read.unasked === true)
+    return { state: "unread", waitingFor: null };
   if (read.services === undefined)
     return read.unavailableReason === undefined
       ? { state: "reading", sinceMs: since, attempt: 1 }
@@ -194,9 +196,9 @@ export const mateListingsAtom = (() => {
     const derive = (
       project: ProjectValue,
       before: ProjectEntry | undefined,
-      known: ProjectServices | null,
+      known: ProjectContainers | null,
     ): ProjectEntry => {
-      let services: ProjectServices | null = null;
+      let services: ProjectContainers | null = null;
       let activity: ProjectProcesses | null = null;
       const rows = projectCandidates(
         project,
@@ -314,7 +316,7 @@ export const routePreviewAtom = Atom.family((projectId: string) =>
     if (project === null || project.clientId !== orgId) return null;
     const serviceId = get(hqMateServiceIdAtom(projectId));
     const service = serviceId === null ? null : get(account.data.fact("service", serviceId));
-    const services: ProjectServices =
+    const services: ProjectContainers =
       service?.kind === "known" && service.value.projectId === projectId
         ? { services: [service.value], live: false, reconnecting: false }
         : get(projectContainersAtom(projectId));
@@ -332,7 +334,7 @@ export const routePreviewAtom = Atom.family((projectId: string) =>
 );
 
 /** Whether a listing holds the project's rows as read: its services, not a placeholder. */
-export const listsProjectRows = (
+const listsProjectRows = (
   listings: ReadonlyArray<OrganizationListing>,
   projectId: string,
 ): boolean =>

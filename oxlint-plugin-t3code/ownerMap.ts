@@ -1969,6 +1969,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${PROJECTIONS}/mate/index.ts`,
       `${PROJECTIONS}/mate/mateUp.ts`,
       `${PROJECTIONS}/mate/mateComputer.ts`,
+      `${PROJECTIONS}/mate/mateContainers.ts`,
       `${PROJECTIONS}/mate/mateMoment.ts`,
       `${PROJECTIONS}/mate/mateName.ts`,
       `${PROJECTIONS}/mate/mateSignInAsk.ts`,

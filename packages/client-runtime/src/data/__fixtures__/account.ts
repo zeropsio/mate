@@ -8,8 +8,7 @@ import { graceSince, STREAM_POLICY, type StreamEvent } from "../streamMachine.ts
 import { runningScope } from "../families/process.ts";
 import type { ProcessValue } from "../../zerops/projectProcesses.ts";
 import { projectsScope, type ProjectValue } from "../families/project.ts";
-import { projectServicesScope, servicesScope } from "../families/service.ts";
-import { isZcpService } from "../../zerops/containerAddress.ts";
+import { projectServicesScope } from "../families/service.ts";
 import type { ServiceValue } from "../../zerops/projectServices.ts";
 import {
   makeOrganizationRef,
@@ -96,7 +95,7 @@ export function liveProjects(
   ]);
 }
 
-/** An organization's services read and live: these services, as their rows read. */
+/** Each project's own listing of services read and live: these services, as their rows read. */
 export function liveServices(
   orgId: string,
   services: ReadonlyArray<
@@ -120,9 +119,8 @@ export function liveServices(
 }
 
 /**
- * Services as their listings hold them: the organization's names its Mates' containers alone,
- * each project's own names all of that project's services — none for a project of `projectIds`
- * that runs none.
+ * Services as each project's own listing holds them — none for a project of `projectIds` that
+ * runs none.
  */
 export function serviceListings(
   orgId: string,
@@ -130,13 +128,10 @@ export function serviceListings(
   projectIds: ReadonlyArray<string> = [],
 ): ReadonlyArray<{ readonly scope: ScopeKey; readonly services: ReadonlyArray<ServiceValue> }> {
   const projects = [...new Set([...projectIds, ...services.map((service) => service.projectId)])];
-  return [
-    { scope: servicesScope(orgId), services: services.filter(isZcpService) },
-    ...projects.map((projectId) => ({
-      scope: projectServicesScope(orgId, projectId),
-      services: services.filter((service) => service.projectId === projectId),
-    })),
-  ];
+  return projects.map((projectId) => ({
+    scope: projectServicesScope(orgId, projectId),
+    services: services.filter((service) => service.projectId === projectId),
+  }));
 }
 
 /** A service as its whole row reads: what a test does not name is an active runtime. */

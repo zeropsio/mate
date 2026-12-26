@@ -44,6 +44,7 @@ import {
   holdServiceRead,
   hqMateLinkAtom,
   projectProcessesAtom,
+  projectServicesAtom,
   readMateFlagOnceLive,
 } from "../reads.ts";
 
@@ -72,7 +73,6 @@ import {
   type DescriptorIndex,
 } from "../../zerops/environments/descriptorIndex.ts";
 import {
-  listsProjectRows,
   mateListingsAtom,
   routePreviewAtom,
   withRoutePreview,
@@ -404,6 +404,7 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
    */
   const addressWatch = new Map<string, () => void>();
   let detailProjects: ReadonlySet<string> = new Set();
+  const details = new Map<string, () => void>();
 
   const rowOf = (key: TargetKey) => rows.find((row) => row.key === key);
   const organizationRef = (organizationId: string): OrganizationRef => ({
@@ -753,13 +754,12 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
   };
 
   /**
-   * The route's project is read ahead of the listing while the listing holds none of its rows:
-   * the hold moves with the route, and goes once the listing reads the project itself. Whether
-   * what the preview holds changed.
+   * The route's project is read ahead for as long as it is the route's: its own listing takes the
+   * answer over (`projectServicesAtom`). Whether what the preview holds changed.
    */
   const updatePreview = (projectId: string | null): boolean => {
     const wanted =
-      projectId !== null && !listsProjectRows(listed, projectId) && !previewWaits(projectId)
+      projectId !== null && (preview?.projectId === projectId || !previewWaits(projectId))
         ? projectId
         : null;
     if ((preview?.projectId ?? null) === wanted) return false;
@@ -842,6 +842,23 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
     return machine === undefined || !settledLink(machine);
   };
 
+  /** Each detailed project's own services listing, held while it is one. */
+  const holdDetails = () => {
+    for (const [projectId, stop] of details)
+      if (!detailProjects.has(projectId)) {
+        details.delete(projectId);
+        stop();
+      }
+    for (const projectId of detailProjects)
+      if (!details.has(projectId))
+        details.set(
+          projectId,
+          atomRegistry.subscribe(projectServicesAtom(projectId), () => undefined, {
+            immediate: true,
+          }),
+        );
+  };
+
   /** Hold detail only for the route, the project on screen, or an explicit action. */
   const updateRoute = () => {
     if (adapter === null || closed) return;
@@ -871,6 +888,7 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
       wanted.size !== detailProjects.size || [...wanted].some((id) => !detailProjects.has(id));
     if (detailMoved) {
       detailProjects = wanted;
+      holdDetails();
       updateAddressWatch();
     }
     const shown = rows.flatMap((row) => (row.project.id === shownProject ? [row.key] : []));
@@ -1258,6 +1276,7 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
         preview?.stop();
         preview = null;
         detailProjects = new Set();
+        holdDetails();
         built.dispose();
         preferRoute();
         updateDowns();

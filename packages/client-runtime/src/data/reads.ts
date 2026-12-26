@@ -30,13 +30,9 @@ import { projectProcesses } from "./projections/processes.ts";
 import type { ProjectProcesses } from "../zerops/projectProcesses.ts";
 import { ROUTE_PROJECT, type ProjectValue } from "./families/project.ts";
 import { projectServicesDemand, ROUTE_SERVICES } from "./families/service.ts";
-import {
-  projectContainers,
-  projectServices,
-  projectsContainers,
-  projectsServices,
-} from "./projections/services.ts";
-import type { ProjectServices } from "../zerops/projectServices.ts";
+import { projectContainers, projectsContainers } from "./projections/mate/mateContainers.ts";
+import { projectServices, projectsServices } from "./projections/services.ts";
+import type { ProjectContainers, ProjectServices } from "../zerops/projectServices.ts";
 import { addressesOfPlace } from "./projections/place/applicationPlaces.ts";
 import { NOT_READ_ADDRESSES, type PlaceAddresses } from "../zerops/placeAddresses.ts";
 import {
@@ -228,7 +224,7 @@ const projectServicesDemandAtom = Atom.family((projectId: string) =>
 
 /**
  * One project's services, every kind, as the mounted account holds them; not read without one.
- * Observing it reads the project's own listing: the organization's holds only its Mate containers.
+ * Observing it reads the project's own listing.
  */
 export const projectServicesAtom = Atom.family((projectId: string) =>
   Atom.make((get): ProjectServices => {
@@ -239,9 +235,9 @@ export const projectServicesAtom = Atom.family((projectId: string) =>
   }).pipe(Atom.withLabel(`data:project-services:${projectId}`)),
 );
 
-/** One project's Mate containers, as the organization's listing holds them; reads nothing more. */
+/** One project's Mate containers, by HQ or by a listing already held; reads nothing more. */
 export const projectContainersAtom = Atom.family((projectId: string) =>
-  Atom.make((get): ProjectServices => {
+  Atom.make((get): ProjectContainers => {
     const account = get(accountReadsAtom);
     if (account === null || account.orgId === null) return NOT_READ_SERVICES;
     return get(account.data.project(projectContainers, { orgId: account.orgId, projectId }));
@@ -469,7 +465,7 @@ export const shownProjectsServicesAtom = projectsServicesFamily(false, "shown-pr
  * nothing without one. Keyed by the ids joined with `,`.
  */
 export const projectsContainersAtom = Atom.family((projectIds: string) =>
-  Atom.make((get): Readonly<Record<string, ProjectServices>> => {
+  Atom.make((get): Readonly<Record<string, ProjectContainers>> => {
     const account = get(accountReadsAtom);
     if (account === null || account.orgId === null || projectIds === "")
       return NO_PROJECTS_SERVICES;

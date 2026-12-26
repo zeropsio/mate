@@ -1,14 +1,18 @@
+import type { ServiceStatus } from "../zerops/platformStatus.ts";
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
 
 import { graceOver, liveZerops, ORG, processValue, zeropsVersion } from "./__fixtures__/account.ts";
 import { seedHqNavigation } from "./__fixtures__/hqNavigation.ts";
+import type { DetailDemand } from "./demand.ts";
 import { hqMateComputersScope } from "./families/hqMateComputers.ts";
 import { runningScope } from "./families/process.ts";
-import { COMPARE_WITHIN_MS, compareOpening, holdMateComputers } from "./mateComputers.ts";
+import { projectServicesDemand, projectServicesScope } from "./families/service.ts";
+import { holdMateComputers } from "./mateComputers.ts";
 import type { ScopeKey } from "./model.ts";
 import { mateRow } from "./projections/mate/index.ts";
 import { hqToldComputers } from "./projections/mate/mateComputer.ts";
+import { projectContainers } from "./projections/mate/mateContainers.ts";
 import type { Row } from "./reducer.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "./store.ts";
 import type { StreamEvent } from "./streamMachine.ts";
@@ -20,18 +24,23 @@ const CONTAINER = {
   ports: [{ port: 8080, scheme: "http" }],
 };
 
-/** An organization whose HQ places the Mate `m`; Zerops lists it and the project `other`. */
+/** An organization whose HQ places the Mate `m`; it and the project `other` are opened. */
 function account(subdomainAccess = true): AccountStore {
   const store = placed();
   for (const input of listing(subdomainAccess)) store.dispatch(input);
   return store;
 }
 
-function placed(): AccountStore {
-  const store = makeAccountStore(AtomRegistry.make());
+type Served = NonNullable<Parameters<typeof seedHqNavigation>[2]["served"]>[string];
+const place = (store: AccountStore, served?: Served) =>
   seedHqNavigation(store, ORG, {
     structure: { apps: [], ungrouped: [{ projectId: "m", name: "M", mate: { face: "" } }] },
+    ...(served === undefined ? {} : { served: { m: served } }),
   });
+
+function placed(served?: Served): AccountStore {
+  const store = makeAccountStore(AtomRegistry.make());
+  place(store, served);
   return store;
 }
 
@@ -86,8 +95,8 @@ const computers = (
 const row = (store: AccountStore, projectId: string) =>
   mateRow.derive(readsOfState(store.state()), { orgId: ORG, projectId });
 
-// witness: packages/client-runtime/src/data/projections/mate/mateComputer.ts | if (!read.derived(hqComputersCurrent, key.orgId)) return listed; → if (listed !== undefined) return listed;
-it("ST-COMPUTERS-DRAWN: A Mate's computer reads as HQ says while HQ's states are current, and as Zerops' list says once they are not; breaks: the menu keeps showing a stopped Mate as running until Zerops' list catches up", () => {
+// witness: packages/client-runtime/src/data/projections/mate/mateComputer.ts | if (!read.derived(hqComputersCurrent, key.orgId)) return listed; → return listed;
+it("ST-COMPUTERS-DRAWN: A Mate's computer reads as HQ says while HQ's states are current, and as its opened project's own listing says once they are not; breaks: the menu keeps showing a stopped Mate as running until that listing catches up", () => {
   const store = account();
   expect(row(store, "m")).toMatchObject({ up: true, stop: undefined });
   computers(store, { m: "STOPPED" });
@@ -142,18 +151,20 @@ const NOW = Date.parse("2026-12-23T12:00:00Z");
 
 function held(store: AccountStore) {
   let asks = 0;
+  const listings = new Map<DetailDemand["ownerId"], number>();
   const release = holdMateComputers({
     store,
     orgId: ORG,
-    openedAt: 0,
-    demandDetail: () => () => {},
+    demandDetail: (demand) => {
+      if (demand.family !== "service") return () => {};
+      expect(demand).toEqual(projectServicesDemand(demand.ownerId));
+      listings.set(demand.ownerId, 1);
+      return () => void listings.delete(demand.ownerId);
+    },
     askAgain: () => void asks++,
-    compared: () => {},
-    now: () => 0,
     wallNow: () => NOW,
-    later: () => () => {},
   });
-  return { asks: () => asks, release };
+  return { asks: () => asks, listed: () => [...listings.keys()], release };
 }
 
 function runs(store: AccountStore, id: string, patch: object) {
@@ -197,60 +208,64 @@ it("ST-COMPUTERS-ASKED: HQ is asked again as a process on a Mate's computer star
   release();
 });
 
-// witness: packages/client-runtime/src/data/mateComputers.ts | if (!view.listStands) return false; →
-it("ST-COMPUTERS-ONCE: An opening asks HQ for the computers once, whatever parts Zerops' list arrives in; breaks: every opening costs HQ and Zerops a second question", () => {
+function rowSays(store: AccountStore, status: ServiceStatus, version: number) {
+  const scope = projectServicesScope(ORG, "m");
+  store.dispatch({
+    kind: "rows",
+    scope,
+    generation: store.state().streams.get(scope)?.generation ?? 0,
+    method: "push",
+    via: "zerops-realtime",
+    rows: [
+      {
+        family: "service",
+        id: CONTAINER.id,
+        value: { ...CONTAINER, name: "zcp", status, subdomainAccess: true },
+        revision: zeropsVersion(version),
+      },
+    ],
+  });
+}
+
+// witness: packages/client-runtime/src/data/mateComputers.ts | if (before !== undefined && before !== row && row !== hq) moved = true; → if (before !== row && row !== hq) moved = true;
+it("ST-COMPUTERS-ONCE: A project's own listing arriving asks HQ nothing, and its container's row changing away from HQ asks once; breaks: every place opened costs HQ and Zerops a second question, or a Mate stopped in Zerops' own app stays running in the menu", () => {
   const store = placed();
-  computers(store, { m: "ACTIVE" });
+  computers(store, { m: "STOPPED" });
   const { asks, release } = held(store);
   for (const input of listing()) store.dispatch(input);
-  expect(row(store, "m").up).toBe(true);
+  expect(row(store, "m").stop).toBe("stopped");
   expect(asks()).toBe(0);
+  rowSays(store, "STOPPED", 2);
+  expect(asks()).toBe(0);
+  rowSays(store, "ACTIVE", 3);
+  expect(asks()).toBe(1);
   release();
 });
 
-const words = (hq: string, list: string) => [{ projectId: "m", hq, list }];
+const LINKED = { serviceId: "zcp-m", origin: "https://mate.example.test" };
+const containers = (store: AccountStore, projectId: string) =>
+  projectContainers.derive(readsOfState(store.state()), { orgId: ORG, projectId });
 
-// witness: packages/client-runtime/src/data/mateComputers.ts | if (now.hq === was.hq) return "list-followed"; → if (now.hq === was.hq) return "hq-followed";
-it("ST-COMPUTERS-COMPARED: An opening is compared once both sources answered; where they differ it says which one changed to the other's state, or that neither did; breaks: Zerops' list is taken out over differences nobody can explain", () => {
-  const both = { hqStands: true, listStands: true };
-  const same = compareOpening(0);
-  expect(
-    same({ hqStands: true, listStands: false, words: words("running", "unlisted") }, 400),
-  ).toEqual({ wakeAt: 400 + COMPARE_WITHIN_MS });
-  expect(same({ ...both, words: words("running", "running") }, 900)).toEqual({
-    done: { ms: 400, listMs: 900, mates: 1, apart: [] },
+// witness: packages/client-runtime/src/data/projections/mate/mateContainers.ts | told: own && origin ? { origin } : {}, → told: {},
+it("ST-CONTAINERS-TOLD: A Mate HQ places has its container from HQ, at the address HQ names, with nothing asked of Zerops, and a project no Mate is placed in stays unasked; breaks: opening the menu asks Zerops for every project's services, or a running Mate has no address to open", () => {
+  const store = placed(LINKED);
+  for (const input of liveZerops({ running: [], projects: [{ id: "m" }, { id: "other" }] }))
+    store.dispatch(input);
+  computers(store, { m: "ACTIVE", other: "ACTIVE" });
+  expect(containers(store, "m")).toMatchObject({
+    services: [{ id: "zcp-m", status: "ACTIVE", told: { origin: LINKED.origin } }],
   });
-  const after = (hq: string, list: string, at: number) => {
-    const step = compareOpening(0);
-    step({ ...both, words: words("stopped", "running") }, 1_000);
-    return step({ ...both, words: words(hq, list) }, at);
-  };
-  const apart = (then: string) => ({
-    done: {
-      ms: 1_000,
-      listMs: 1_000,
-      mates: 1,
-      apart: [{ projectId: "m", hq: "stopped", list: "running", then }],
-    },
-  });
-  expect(after("stopped", "stopped", 3_000)).toEqual(apart("list-followed"));
-  expect(after("running", "running", 3_000)).toEqual(apart("hq-followed"));
-  expect(after("starting", "starting", 3_000)).toEqual(apart("both-moved"));
-  expect(after("stopped", "running", 3_000)).toEqual({ wakeAt: 1_000 + COMPARE_WITHIN_MS });
-  expect(after("stopped", "running", 1_000 + COMPARE_WITHIN_MS)).toEqual(apart("stayed"));
+  expect(containers(store, "other")).toMatchObject({ services: undefined, unasked: true });
 });
 
-// witness: packages/client-runtime/src/data/mateComputers.ts | ...(hqAt === undefined ? { unread: true as const } : {}), →
-it("ST-COMPUTERS-UNREAD: An opening whose HQ or whose Zerops list never answered is counted as that, with no differences; breaks: an outage of one source reads as agreement", () => {
-  const until = COMPARE_WITHIN_MS;
-  const noHq = compareOpening(0);
-  noHq({ hqStands: false, listStands: true, words: words("unlisted", "running") }, 0);
-  expect(
-    noHq({ hqStands: false, listStands: true, words: words("unlisted", "running") }, until),
-  ).toEqual({ done: { ms: until, listMs: 0, mates: 1, unread: true, apart: [] } });
-  const noList = compareOpening(0);
-  noList({ hqStands: true, listStands: false, words: words("running", "unlisted") }, 0);
-  expect(
-    noList({ hqStands: true, listStands: false, words: words("running", "unlisted") }, until),
-  ).toEqual({ done: { ms: 0, mates: 1, apart: [] } });
+// witness: packages/client-runtime/src/data/mateComputers.ts | if (!view.neverLinked.includes(projectId)) { → if (false) {
+it("ST-NEVER-LINKED: A Mate that never connected has its project's own listing held until HQ names its address; breaks: a Mate being made never opens, since HQ knows no address of it, or its listing is read for good", () => {
+  const store = placed({ serviceId: "zcp-m", state: "being_born" });
+  computers(store, { m: "ACTIVE" });
+  const { listed, release } = held(store);
+  expect(listed()).toEqual(["m"]);
+  expect(containers(store, "m").services).toBeUndefined();
+  place(store, { ...LINKED, state: "being_born" });
+  expect(listed()).toEqual([]);
+  release();
 });

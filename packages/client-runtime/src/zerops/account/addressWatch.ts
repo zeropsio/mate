@@ -23,7 +23,7 @@ export function addressWatchedProjects(input: {
   const watched = new Set<string>();
   for (const row of input.rows) {
     if (row.presence !== "known" || row.service?.status !== "ACTIVE") continue;
-    if (row.containerOrigin !== undefined) continue;
+    if (row.containerOrigin !== undefined || row.group === "ready") continue;
     if (row.group !== "provisioning" && !input.shown.has(row.project.id)) continue;
     if (input.inOrganization(row.project.id)) watched.add(row.project.id);
   }

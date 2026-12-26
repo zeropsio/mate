@@ -55,6 +55,8 @@ export type ZeropsRowCandidate = ZeropsCandidate & {
    * with nothing to say against it; it is being checked, not refused.
    */
   readonly presence?: CandidatePresence;
+  /** Nothing reads the project's containers before it is opened (`CandidateRow.unasked`). */
+  readonly unasked?: true;
 };
 
 /**
@@ -521,9 +523,13 @@ export function deriveZeropsRowPresentation(input: ZeropsRowInput): ZeropsRowPre
     }
     // Unknown is not unavailable: the inventory has not yet said whether a
     // container is there, so the row is still being checked (DESIGN §3.4).
-    // A plain project offered Set up Mate is not being checked: nothing reads its services until
-    // something leases it, and its Set up Mate reads them as it runs.
-    if (candidate.presence === "unknown" && deriveZeropsRowAction(input).kind !== "set-up-mate") {
+    // A project nothing reads before it is opened is not being checked: its Set up Mate, where
+    // offered, reads its services as it runs.
+    if (
+      candidate.presence === "unknown" &&
+      candidate.unasked !== true &&
+      deriveZeropsRowAction(input).kind !== "set-up-mate"
+    ) {
       return { status: { label: "Checking", pulse: true, tone: "busy" } };
     }
     return {
@@ -690,7 +696,7 @@ export function deriveZeropsRowAction(input: ZeropsRowInput): ZeropsRowAction {
         (input.coming?.kind !== "coming" &&
           can.setUpMate &&
           mateSetupOffered(role) &&
-          candidate.missingContainer === true &&
+          (candidate.missingContainer === true || candidate.unasked === true) &&
           (role === "dev" || role === "devstage" || hasMate(candidate))) ||
         ((candidate.missingContainer === true ||
           (candidate.service === undefined && candidate.presence === "unknown")) &&

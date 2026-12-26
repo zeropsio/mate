@@ -4,56 +4,42 @@
  *
  * - a process on a placed Mate's project or container appears or changes status
  *   (`touchesComputer`);
- * - Zerops' list changes its state of a computer and then disagrees with HQ;
+ * - a container's own Zerops row, read where its project is, changes and then disagrees with HQ;
  * - HQ places a Mate it has not named a computer for.
  *
- * Once an opening it also tells HQ how its states compared with Zerops' list
- * ({@link compareOpening}).
+ * A Mate that never connected has no address HQ knows: its project's own listing is held until it
+ * connects (`projections/mate/mateContainers.ts`).
  *
  * @module data/mateComputers
  */
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import * as Fiber from "effect/Fiber";
 
 import { platformWord, processEnded, type ProcessStatus } from "../zerops/platformStatus.ts";
-import type { HqComputersCompared } from "./adapters/hq.ts";
 import type { DetailDemand } from "./demand.ts";
 import { mateComputersDemand } from "./families/hqMateComputers.ts";
 import { placementsScope } from "./families/hqNavigation.ts";
-import { hqProtocolOf } from "./families/hqProtocol.ts";
-import { servicesScope } from "./families/service.ts";
+import { projectServicesDemand } from "./families/service.ts";
 import {
-  computerWord,
+  containersSaidTwice,
   hqComputerOf,
   hqComputersCurrent,
   hqMayNameContainer,
 } from "./projections/mate/mateComputer.ts";
-import { zeropsContainerOf } from "./projections/mate/mateUp.ts";
-import { organizationProjects } from "./projections/projects.ts";
+import { neverLinked } from "./projections/mate/mateContainers.ts";
 import { derivedOverState, type AccountStore, type ProjectionReads } from "./store.ts";
 
-/** How long an opening waits for a source to answer, and then for two that differ to agree. */
-export const COMPARE_WITHIN_MS = 30_000;
-/** HQ closes the socket on a longer time (`computers-compared`). */
-const COMPARED_MS_MAX = 600_000;
-/** HQ closes the socket on more Mates apart. */
-const APART_MAX = 20;
 /** A process that ended longer ago than this when first seen ended before HQ was first asked. */
 const ENDED_BEFORE_MS = 120_000;
 
-interface ComputerWords {
-  readonly projectId: string;
-  readonly hq: string;
-  readonly list: string;
-}
-
 interface ComputersView {
-  /** HQ serves the scope, so it takes the comparison. */
-  readonly served: boolean;
   readonly hqStands: boolean;
-  readonly listStands: boolean;
-  readonly words: ReadonlyArray<ComputerWords>;
+  /** The placed Mates HQ told no computer of. */
+  readonly untold: ReadonlyArray<string>;
+  /** The placed Mates that never connected: the project's own listing says them. */
+  readonly neverLinked: ReadonlyArray<string>;
+  /** Each container HQ names whose own Zerops row is read, by both. */
+  readonly containers: ReturnType<typeof containersSaidTwice>;
   readonly processes: ReadonlyArray<{
     readonly id: string;
     readonly status: ProcessStatus;
@@ -79,16 +65,10 @@ function computersView(read: ProjectionReads, orgId: string): ComputersView {
     return placement.kind === "known" && placement.value.mate != null;
   });
   return {
-    served: hqProtocolOf(read, orgId)?.mateComputers !== undefined,
     hqStands: read.derived(hqComputersCurrent, orgId),
-    listStands:
-      read.derived(organizationProjects, orgId).read === "read" &&
-      read.coverage(servicesScope(orgId)) === "complete",
-    words: mates.map((projectId) => ({
-      projectId,
-      hq: computerWord(hqComputerOf(read, { orgId, projectId })),
-      list: computerWord(zeropsContainerOf(read, projectId)),
-    })),
+    untold: mates.filter((projectId) => hqComputerOf(read, { orgId, projectId }) === undefined),
+    neverLinked: mates.filter((projectId) => neverLinked(read, { orgId, projectId })),
+    containers: mates.flatMap((projectId) => containersSaidTwice(read, projectId)),
     processes: mates.flatMap((projectId) =>
       [...read.index("project", projectId)].flatMap((id) => {
         const process = read.fact("process", id);
@@ -100,103 +80,25 @@ function computersView(read: ProjectionReads, orgId: string): ComputersView {
   };
 }
 
-type Apart = HqComputersCompared["apart"][number];
-
-/** What the two sources did since they differed; null while they still differ. */
-function agreedBy(was: ComputerWords, now: ComputerWords | undefined): Apart["then"] | null {
-  if (now === undefined) return "both-moved";
-  if (now.hq !== now.list) return null;
-  if (now.hq === was.hq) return "list-followed";
-  return now.list === was.list ? "hq-followed" : "both-moved";
-}
-
-/**
- * Compares the two sources once in an opening: when both answered, or {@link COMPARE_WITHIN_MS}
- * after the first step. States that differ are followed as long again, to tell which source moved
- * to the other's. Each step takes the view and the time and returns the finished comparison, or
- * when it must run again without a change.
- */
-export function compareOpening(openedAt: number) {
-  const since = (at: number) => Math.min(COMPARED_MS_MAX, Math.max(0, Math.round(at - openedAt)));
-  let until: number | null = null;
-  let hqAt: number | undefined;
-  let listAt: number | undefined;
-  let differing: {
-    readonly base: Omit<HqComputersCompared, "apart">;
-    readonly was: ReadonlyArray<ComputerWords>;
-  } | null = null;
-  const settled = new Map<string, Apart["then"]>();
-  return (
-    view: Pick<ComputersView, "hqStands" | "listStands" | "words">,
-    now: number,
-  ): { readonly done: HqComputersCompared } | { readonly wakeAt: number } => {
-    until ??= now + COMPARE_WITHIN_MS;
-    if (differing === null) {
-      if (view.hqStands) hqAt ??= now;
-      if (view.listStands) listAt ??= now;
-      if ((hqAt === undefined || listAt === undefined) && now < until) return { wakeAt: until };
-      const base = {
-        ms: since(hqAt ?? now),
-        ...(listAt === undefined ? {} : { listMs: since(listAt) }),
-        mates: view.words.length,
-        ...(hqAt === undefined ? { unread: true as const } : {}),
-      };
-      const both = hqAt !== undefined && listAt !== undefined;
-      const was = both ? view.words.filter(({ hq, list }) => hq !== list).slice(0, APART_MAX) : [];
-      if (was.length === 0) return { done: { ...base, apart: [] } };
-      differing = { base, was };
-      until = now + COMPARE_WITHIN_MS;
-      return { wakeAt: until };
-    }
-    const words = new Map(view.words.map((each) => [each.projectId, each]));
-    for (const was of differing.was) {
-      if (settled.has(was.projectId)) continue;
-      const then = agreedBy(was, words.get(was.projectId));
-      if (then !== null) settled.set(was.projectId, then);
-    }
-    if (settled.size < differing.was.length && now < until) return { wakeAt: until };
-    return {
-      done: {
-        ...differing.base,
-        apart: differing.was.map((was) => ({
-          ...was,
-          then: settled.get(was.projectId) ?? "stayed",
-        })),
-      },
-    };
-  };
-}
-
-/** Runs after `ms` unless the returned call cancels it. */
-type Later = (ms: number, run: () => void) => () => void;
-const later: Later = (ms, run) => {
-  const fiber = Effect.runFork(Effect.delay(Effect.sync(run), ms));
-  return () => void Effect.runFork(Fiber.interrupt(fiber));
-};
-
 /** Holds HQ's states of the organization's Mates' computers; the result lets them go. */
 export function holdMateComputers(options: {
   readonly store: AccountStore;
   readonly orgId: string;
-  /** When the opening began, on `now`'s clock. */
-  readonly openedAt: number;
   readonly demandDetail: (demand: DetailDemand) => () => void;
   readonly askAgain: (demand: DetailDemand) => void;
-  readonly compared: (comparison: HqComputersCompared) => void;
-  readonly now?: () => number;
   readonly wallNow?: () => number;
-  readonly later?: Later;
 }): () => void {
   const { store, orgId } = options;
-  const now = options.now ?? (() => performance.now());
   const wallNow = options.wallNow ?? (() => Effect.runSync(Clock.currentTimeMillis));
   const demand = mateComputersDemand(orgId);
   const release = options.demandDetail(demand);
   const viewOf = derivedOverState((read) => computersView(read, orgId));
 
   const processes = new Map<string, string>();
-  const listed = new Map<string, string>();
-  /** The placed Mates HQ was asked about; null until its first answer. */
+  const rows = new Map<string, string>();
+  /** The own listing of each Mate that never connected. */
+  const listings = new Map<string, () => void>();
+  /** The placed Mates HQ was asked about untold; null until its first answer. */
   let named: Set<string> | null = null;
 
   const processMoved = (view: ComputersView): boolean => {
@@ -215,68 +117,57 @@ export function holdMateComputers(options: {
     }
     return moved;
   };
-  const listMoved = (view: ComputersView): boolean => {
-    // A list still being read holds projects before their services, which is no change of a computer.
-    if (!view.listStands) return false;
+  const rowMoved = (view: ComputersView): boolean => {
     let moved = false;
-    for (const { projectId, hq, list } of view.words) {
-      const before = listed.get(projectId);
-      listed.set(projectId, list);
-      if (before === undefined || before === list || list === hq) continue;
-      // HQ names no address, and a project out of the reader's list says nothing of its computer.
-      if (list !== "no-address" && list !== "unlisted") moved = true;
+    for (const { id, hq, row } of view.containers) {
+      const before = rows.get(id);
+      rows.set(id, row);
+      if (before !== undefined && before !== row && row !== hq) moved = true;
     }
     return moved;
   };
   const matePlaced = (view: ComputersView): boolean => {
     if (!view.hqStands) return false;
+    const untold = view.untold.filter((projectId) => named?.has(projectId) !== true);
     const first = named === null;
-    const asked = (named ??= new Set());
-    let placed = false;
-    for (const { projectId, hq } of view.words) {
-      if (asked.has(projectId)) continue;
-      asked.add(projectId);
-      if (!first && hq === "unlisted") placed = true;
-    }
-    return placed;
+    named = new Set([...(named ?? []), ...view.untold]);
+    return !first && untold.length > 0;
   };
-
-  let compare: ReturnType<typeof compareOpening> | null = compareOpening(options.openedAt);
-  let wake: { readonly at: number; readonly cancel: () => void } | null = null;
-  const comparing = (view: ComputersView) => {
-    if (compare === null || !view.served) return;
-    const step = compare(view, now());
-    if ("done" in step) {
-      wake?.cancel();
-      wake = null;
-      compare = null;
-      options.compared(step.done);
-    } else if (wake?.at !== step.wakeAt) {
-      wake?.cancel();
-      wake = {
-        at: step.wakeAt,
-        cancel: (options.later ?? later)(step.wakeAt - now(), () =>
-          comparing(viewOf(store.state())),
-        ),
-      };
-    }
+  const readNeverLinked = (view: ComputersView) => {
+    for (const [projectId, stop] of listings)
+      if (!view.neverLinked.includes(projectId)) {
+        listings.delete(projectId);
+        stop();
+      }
+    for (const projectId of view.neverLinked)
+      if (!listings.has(projectId))
+        listings.set(projectId, options.demandDetail(projectServicesDemand(projectId)));
   };
 
   let seen: ComputersView | null = null;
+  // A listing held moves the store, which calls back here: the loop takes that view after this one.
+  let looking = false;
   const look = () => {
-    const view = viewOf(store.state());
-    if (view === seen) return;
-    seen = view;
+    if (looking) return;
+    looking = true;
+    try {
+      for (let view = viewOf(store.state()); view !== seen; view = viewOf(store.state()))
+        lookAt((seen = view));
+    } finally {
+      looking = false;
+    }
+  };
+  const lookAt = (view: ComputersView) => {
     // Each reads the view whatever the others found, so none reports the same change later.
-    const moved = [processMoved(view), listMoved(view), matePlaced(view)];
+    const moved = [processMoved(view), rowMoved(view), matePlaced(view)];
     if (moved.includes(true)) options.askAgain(demand);
-    comparing(view);
+    readNeverLinked(view);
   };
   const stopListening = store.subscribe(look);
   look();
   return () => {
     stopListening();
-    wake?.cancel();
+    for (const stop of listings.values()) stop();
     release();
   };
 }

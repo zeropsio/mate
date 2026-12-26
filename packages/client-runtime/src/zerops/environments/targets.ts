@@ -73,6 +73,8 @@ export function candidatePresence(row: CandidateRow): Presence {
   if (SERVICE_TRANSITIONS.has(status)) {
     return { kind: "transitioning", status: status as ServiceTransition };
   }
+  // It runs at an address HQ names not to the reader.
+  if (row.group === "ready") return { kind: "unknown" };
   if (status === "ACTIVE") return { kind: "no-origin", reason: "no-subdomain" };
   return { kind: "inactive", status };
 }

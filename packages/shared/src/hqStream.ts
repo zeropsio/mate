@@ -233,8 +233,6 @@ const HqRoomSeatGone = Schema.Struct({ userId: Schema.String, mate: Schema.NullO
 export type HqRoomPerson = typeof HqRoomPerson.Type;
 export type HqOpenKind = typeof HqOpenKind.Type;
 /** HQ closes the socket (`1007`) on a frame outside these bounds. */
-const ComparedMs = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 600_000 }));
-const ComparedWord = Schema.String.check(Schema.isPattern(/^[a-z-]{1,24}$/u));
 export const HqStreamRequest = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("retry"),
@@ -296,28 +294,6 @@ export const HqStreamRequest = Schema.Union([
     dialMs: Schema.optionalKey(Schema.Number),
     syncMs: Schema.optionalKey(Schema.Number),
   }),
-  /**
-   * How HQ's states of the Mates' computers compared with Zerops' own list as an organization
-   * opened. Times are whole milliseconds since the opening began.
-   */
-  Schema.Struct({
-    type: Schema.Literal("computers-compared"),
-    ms: ComparedMs,
-    /** Absent when Zerops' list did not answer. */
-    listMs: Schema.optionalKey(ComparedMs),
-    mates: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
-    /** HQ had no states to compare. */
-    unread: Schema.optionalKey(Schema.Literal(true)),
-    apart: Schema.Array(
-      Schema.Struct({
-        projectId: Schema.String,
-        hq: ComparedWord,
-        list: ComparedWord,
-        /** Which of the two changed to the other's word afterwards; `stayed` when neither did. */
-        then: Schema.Literals(["list-followed", "hq-followed", "both-moved", "stayed"]),
-      }),
-    ).check(Schema.isMaxLength(20)),
-  }),
   Schema.Struct({ type: Schema.Literal("pong") }),
   Schema.Struct({
     type: Schema.Literal("room-join"),
@@ -372,7 +348,7 @@ export const HqCoreProtocol = Schema.Struct({
   autoUpdatePolicy: Schema.Literal(AUTO_UPDATE_POLICY_PROTOCOL),
   agentUsage: Schema.Literal(AGENT_USAGE_REPORT_PROTOCOL),
   appWork: Schema.Literal(APP_WORK_PROTOCOL),
-  /** Serves the `mate-computers` scope and takes `computers-compared`. */
+  /** Serves the `mate-computers` scope. */
   mateComputers: Schema.optionalKey(Schema.Literal(MATE_COMPUTERS_PROTOCOL)),
 });
 export type HqCoreProtocol = typeof HqCoreProtocol.Type;

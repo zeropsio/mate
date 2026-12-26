@@ -178,7 +178,6 @@ export type { MateLinkValue } from "./families/mateLink.ts";
 export { mateAwaySince, mateLink, mateLinks } from "./projections/mateLinks.ts";
 export { historyScope, runningScope } from "./families/process.ts";
 export { projectsScope, type ProjectValue } from "./families/project.ts";
-export { servicesScope } from "./families/service.ts";
 export { serviceTypeOf, type ServiceTypeLimits } from "./families/serviceTypeLimits.ts";
 export { PROJECT_ROUTINGS_LISTING } from "./families/publicRouting.ts";
 export {

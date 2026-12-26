@@ -117,8 +117,8 @@ export function useHeldInventory(): Pick<Inventory, "projects"> | null {
 const NO_CANDIDATES: ReadonlyArray<ZeropsCandidate> = [];
 
 /**
- * Folds every inventory project against its Mate containers, as the organization's services listing
- * holds them, into the flat candidate list every consumer needs to find or classify an
+ * Folds every inventory project against its Mate containers, as the account's listing names
+ * them, into the flat candidate list every consumer needs to find or classify an
  * environment. Group membership is never known here, so it is always the account-wide fold (an
  * empty group map) — a caller that also needs group tags derives them from the same candidates
  * afterward.
