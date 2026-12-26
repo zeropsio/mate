@@ -4,6 +4,8 @@ import * as Socket from "effect/socket/Socket";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { ZeropsConnections } from "./zerops/ZeropsConnections.ts";
 import { ZeropsToldToStop } from "./zerops/ZeropsToldToStop.ts";
+import { computerDoor } from "./zerops/computer/door.ts";
+import { isKnock } from "./zerops/computer/pair.ts";
 import { withStreamWindows } from "./RpcStreamWindow.ts";
 import { RpcUpdateAdmission, rpcAdmitOf } from "./RpcUpdateAdmission.ts";
 import { ZeropsSetup } from "./zerops/ZeropsSetup.ts";
@@ -409,6 +411,24 @@ export const websocketRpcRouteLayer = HttpRouter.add(
           ).pipe(Effect.orElseSucceed(() => undefined))
         : undefined;
       timing.ticket();
+      if (Option.isSome(first) && isKnock(frame)) {
+        // A person's computer, told apart before anything of a browser's starts.
+        const context = yield* Effect.context<never>();
+        const runPromise = Effect.runPromiseWith(context);
+        let waiting = first.value.slice(1);
+        const caller = {
+          pull: () => {
+            if (waiting.length === 0) return runPromise(reader.pull);
+            const batch = waiting;
+            waiting = [];
+            return Promise.resolve(batch);
+          },
+          write: (chunk: Uint8Array) => runPromise(writer.write(chunk)),
+        };
+        const door = computerDoor(config.baseDir, config.zerops.projectId);
+        yield* Effect.promise((signal) => door.greet(caller, signal));
+        return HttpServerResponse.empty();
+      }
       const registry = connections.value;
       const terminals = yield* TerminalManager.TerminalManager;
       const admitted = yield* registry.admit(

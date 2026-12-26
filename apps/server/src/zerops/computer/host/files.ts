@@ -7,13 +7,22 @@
  *
  * @module computer/host/files
  */
+import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeHttp2 from "node:http2";
 import * as NodePath from "node:path";
 import * as NodeProcess from "node:process";
 import * as NodeStreamPromises from "node:stream/promises";
 
-import { type FileHead, headLine, type HostMade, readFiles, socketOf, WINDOW } from "../wire.ts";
+import {
+  type FileHead,
+  headLine,
+  type HostMade,
+  type Missing,
+  readFiles,
+  socketOf,
+  WINDOW,
+} from "../wire.ts";
 
 const fs = NodeFS.promises;
 
@@ -95,6 +104,17 @@ export const newestMade = (found: ReadonlyArray<HostMade>): ReadonlyArray<HostMa
   return shown;
 };
 
+/** Where a file of a copy grows until it is whole: its own place for each version of it. */
+const partOf = (folder: string, name: string, head: FileHead): string =>
+  NodePath.join(
+    partsOf(folder, name),
+    NodeCrypto.createHash("sha256")
+      .update(JSON.stringify([head.to, head.size, seconds(head.at)]))
+      .digest("hex")
+      .slice(0, 32),
+  );
+const partsOf = (folder: string, name: string) => NodePath.join(folder, LISTS, `${name}.parts`);
+
 const readList = async (file: string): Promise<ReadonlyArray<FileHead>> => {
   try {
     return JSON.parse(await fs.readFile(file, "utf8")) as ReadonlyArray<FileHead>;
@@ -108,10 +128,10 @@ const plan = async (folder: string, name: string, sent: ReadonlyArray<FileHead>)
   if (root === undefined || root === folder) throw new Error("Not a folder of the Mate's.");
   await fs.mkdir(root, { recursive: true });
   const listFile = NodePath.join(folder, LISTS, `${name}.json`);
-  const now = new Set(sent.map((file) => file.to));
+  const names = new Set(sent.map((file) => file.to));
   // Only what an earlier copy brought is deleted: what was built or made here stays.
   for (const old of await readList(listFile)) {
-    const path = now.has(old.to) ? undefined : inside(root, old.to);
+    const path = names.has(old.to) ? undefined : inside(root, old.to);
     if (path !== undefined) await fs.rm(path, { force: true }).catch(() => {});
   }
   await fs.mkdir(NodePath.dirname(listFile), { recursive: true });
@@ -129,7 +149,18 @@ const plan = async (folder: string, name: string, sent: ReadonlyArray<FileHead>)
       });
     }),
   );
-  return wanted(sent, (to) => here.get(to));
+  const now = new Set(wanted(sent, (to) => here.get(to)));
+  // What a cut left goes on from there; a part of a version nobody sends any more is dropped.
+  const parts = new Set((await fs.readdir(partsOf(folder, name)).catch(absent)) ?? []);
+  const missing: Missing[] = [];
+  for (const head of sent) {
+    if (!now.has(head.to)) continue;
+    const part = partOf(folder, name, head);
+    const size = parts.delete(NodePath.basename(part)) ? (await fs.stat(part)).size : 0;
+    missing.push({ to: head.to, from: size <= head.size ? size : 0 });
+  }
+  for (const old of parts) await fs.rm(NodePath.join(partsOf(folder, name), old), { force: true });
+  return missing;
 };
 
 const receive = async (folder: string, name: string, source: AsyncIterable<Uint8Array>) => {
@@ -147,8 +178,14 @@ const receive = async (folder: string, name: string, source: AsyncIterable<Uint8
       await fs.symlink(head.link, path).catch(() => {});
       return { write: async () => {}, end: async () => {} };
     }
-    const part = `${path}.zerops-part`;
-    const file = await fs.open(part, "w", head.mode & 0o777);
+    const part = partOf(folder, name, head);
+    await fs.mkdir(NodePath.dirname(part), { recursive: true });
+    const from = head.from ?? 0;
+    const file = await fs.open(part, from > 0 ? "a" : "w", 0o600);
+    if (from > 0 && (await file.stat()).size !== from) {
+      await file.close();
+      throw new Error(`Another copy writes ${head.to} at the same time.`);
+    }
     return {
       write: async (bytes) => {
         await file.write(bytes);
@@ -159,6 +196,7 @@ const receive = async (folder: string, name: string, source: AsyncIterable<Uint8
         await fs.chmod(part, head.mode & 0o777).catch(() => {});
         await fs.rename(part, path);
       },
+      cut: () => file.close(),
     };
   });
   return count;
@@ -179,7 +217,13 @@ async function* walk(path: string, to: string): AsyncGenerator<{ path: string; h
   }
 }
 
-const send = async (folder: string, path: string, to: NodeHttp2.ServerHttp2Stream) => {
+const send = async (
+  folder: string,
+  path: string,
+  to: NodeHttp2.ServerHttp2Stream,
+  had: ReadonlyArray<FileHead> = [],
+) => {
+  const has = new Map(had.map((head) => [head.to, head]));
   const from = inside(folder, path);
   if (from === undefined || !NodeFS.existsSync(from)) {
     to.respond({ ":status": 404 });
@@ -193,9 +237,14 @@ const send = async (folder: string, path: string, to: NodeHttp2.ServerHttp2Strea
         // Opened before it is announced: one that cannot be read ends the files, with the reason.
         const handle = head.link === undefined ? await fs.open(file, "r") : undefined;
         try {
-          yield headLine(head);
+          const mine = has.get(head.to);
+          const from =
+            mine?.size === head.size && mine.at === head.at
+              ? Math.min(mine.from ?? 0, head.size)
+              : 0;
+          yield headLine({ ...head, from });
           if (handle === undefined) continue;
-          for (let at = 0; at < head.size;) {
+          for (let at = from; at < head.size;) {
             const buffer = Buffer.alloc(Math.min(256 * 1024, head.size - at));
             const { bytesRead } = await handle.read(buffer, 0, buffer.length, at);
             // The bytes sent are the bytes announced, whatever a run writes to the file meanwhile.
@@ -276,6 +325,9 @@ export const serveFiles = async (folder: string): Promise<void> => {
           return answer(stream, await receive(folder, path, stream));
         case "GET /get":
           return send(folder, path, stream);
+        // The same after a cut: the body says what came before it.
+        case "POST /get":
+          return send(folder, path, stream, (await readJson(stream)) as ReadonlyArray<FileHead>);
         case "GET /made":
           return answer(stream, await made(folder));
         default:

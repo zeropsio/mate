@@ -28,7 +28,8 @@ interface Run {
   readonly label: string;
   readonly startedAt: number;
   readonly file: string;
-  readonly child: NodeChildProcess.ChildProcess;
+  /** None: it ended under a program that ran here before this one. */
+  readonly child: NodeChildProcess.ChildProcess | undefined;
   size: number;
   ended: boolean;
   stopped: boolean;
@@ -94,6 +95,19 @@ exit $LASTEXITCODE
   };
 };
 
+/** Whether a run's file has its end. */
+const ended = (path: string): boolean => {
+  const file = NodeFS.openSync(path, "r");
+  try {
+    return hasEnd((at, length) => {
+      const bytes = Buffer.alloc(length);
+      return bytes.subarray(0, NodeFS.readSync(file, bytes, 0, length, at));
+    });
+  } finally {
+    NodeFS.closeSync(file);
+  }
+};
+
 /**
  * Whether a program that keeps its runs in `dir` has one that has not ended, read from outside it.
  * What cannot be read just now, as a file that is being removed, counts as one.
@@ -104,17 +118,7 @@ export const anyRuns = (dir: string): boolean => {
       NodeFS.existsSync(dir) &&
       NodeFS.readdirSync(dir)
         .filter((name) => !name.includes("."))
-        .some((name) => {
-          const file = NodeFS.openSync(NodePath.join(dir, name), "r");
-          try {
-            return !hasEnd((at, length) => {
-              const bytes = Buffer.alloc(length);
-              return bytes.subarray(0, NodeFS.readSync(file, bytes, 0, length, at));
-            });
-          } finally {
-            NodeFS.closeSync(file);
-          }
-        })
+        .some((name) => !ended(NodePath.join(dir, name)))
     );
   } catch {
     return true;
@@ -123,8 +127,31 @@ export const anyRuns = (dir: string): boolean => {
 
 export const makeRuns = (options: RunsOptions) => {
   const runs = new Map<string, Run>();
-  NodeFS.rmSync(options.dir, { recursive: true, force: true });
   NodeFS.mkdirSync(options.dir, { recursive: true });
+  // A run ends with the program that started it, but the end of one that was over before is still
+  // somebody's to read: the Mate may have been away, or have sent a newer program.
+  const before = NodeFS.readdirSync(options.dir).map((name) => ({
+    name,
+    stat: NodeFS.statSync(NodePath.join(options.dir, name)),
+  }));
+  for (const { name, stat } of before.sort((a, b) => a.stat.mtimeMs - b.stat.mtimeMs)) {
+    const file = NodePath.join(options.dir, name);
+    if (name.includes(".") || !stat.isFile() || !ended(file)) {
+      NodeFS.rmSync(file, { recursive: true, force: true });
+      continue;
+    }
+    runs.set(name, {
+      id: name,
+      label: "",
+      startedAt: stat.birthtimeMs,
+      file,
+      child: undefined,
+      size: stat.size,
+      ended: true,
+      stopped: false,
+      waiting: new Set(),
+    });
+  }
 
   const prune = () => {
     const ended = [...runs.values()].filter((run) => run.ended);
@@ -199,7 +226,7 @@ export const makeRuns = (options: RunsOptions) => {
   };
 
   const kill = (run: Run, signal: NodeJS.Signals) => {
-    const pid = run.child.pid;
+    const pid = run.child?.pid;
     if (pid === undefined) return;
     if (options.system === "windows") {
       NodeChildProcess.spawn("taskkill", ["/T", "/F", "/PID", String(pid)], {
@@ -274,7 +301,7 @@ export const makeRuns = (options: RunsOptions) => {
     stop,
     follow,
     has: (id: string) => runs.has(id),
-    input: (id: string) => runs.get(id)?.child.stdin ?? undefined,
+    input: (id: string) => runs.get(id)?.child?.stdin ?? undefined,
     running: (): ReadonlyArray<ZeropsComputerRun> =>
       [...runs.values()]
         .filter((run) => !run.ended)

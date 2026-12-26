@@ -49,6 +49,7 @@ import {
   renderComputerStatus,
   reported,
 } from "../zerops/computer/record.ts";
+import { invite, wayTo } from "../zerops/computer/door.ts";
 import { renderSetup } from "../zerops/computer/setupScripts.ts";
 import {
   decodeHello,
@@ -58,6 +59,7 @@ import {
   FilesCut,
   headLine,
   makePieceReader,
+  type Missing,
   parseEnd,
   readFiles,
   type RunEnd,
@@ -75,6 +77,7 @@ class ComputerFailure extends Error {
 /** How long a call waits for a computer that dropped off while something of it runs there. */
 const COME_BACK_MS = 10 * 60_000;
 const SHOT_WAIT_MS = 20_000;
+const PIECE = 256 * 1024;
 /** The computer is not here now: worth another try later. */
 const AWAY_EXIT = 75;
 
@@ -86,6 +89,11 @@ const projectId = (): string => {
   return id;
 };
 const hostname = (): string => env("hostname") ?? "zcp";
+const publicAddress = (): string => {
+  const address = env("zeropsSubdomain");
+  if (address === undefined) throw new ComputerFailure("This Mate has no public address.");
+  return new URL(address).origin;
+};
 
 const connectWords = () => connectLines(projectId(), hostname());
 
@@ -266,28 +274,87 @@ const listed = (cwd: string): ReadonlyArray<FileHead> => {
   });
 };
 
-const copy = async (target: Target): Promise<number> => {
-  const session = await connected(target);
+/** Whether something ended only because its connection did, and not for a reason of its own. */
+const wasCut = (error: unknown): boolean => {
+  if (error instanceof FilesCut) return error.cut;
+  if (error instanceof ComputerAnswer) return error.status === 503;
+  const code = (error as NodeJS.ErrnoException).code ?? "";
+  return (
+    code.startsWith("ERR_HTTP2_") || code === "ERR_STREAM_PREMATURE_CLOSE" || code === "ECONNRESET"
+  );
+};
+
+/** Does `work` on a link, and again on the next one for as long as only cuts end it. */
+const throughCuts = async <A>(
+  target: Target,
+  work: (session: Session) => Promise<A>,
+): Promise<A> => {
+  let session = await connected(target);
+  while (true) {
+    try {
+      return await work(session);
+    } catch (error) {
+      if (!wasCut(error)) throw error;
+    } finally {
+      session.close();
+    }
+    console.error("[The computer dropped off. This goes on when it is back.]");
+    session = await comeBack(target);
+  }
+};
+const comeBack = async (target: Target): Promise<Session> => {
+  for (const since = Date.now(); Date.now() - since < COME_BACK_MS;) {
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    if (readComputerRecord(target.file) === undefined) {
+      throw new ComputerFailure("The person stopped using that computer.", NONE_EXIT);
+    }
+    const session = await openLink(target.socket);
+    if (session === undefined) continue;
+    // A link that is just ending still takes calls: only an answer says that it is back.
+    const answers = await askJson(session, "GET", "/state").then(
+      () => true,
+      () => false,
+    );
+    if (answers) return session;
+    session.close();
+  }
+  throw new ComputerFailure(
+    "The computer is still away. What arrived is kept: the same command goes on from there.",
+    AWAY_EXIT,
+  );
+};
+
+const copy = (target: Target): Promise<number> => throughCuts(target, (session) => copyOn(session));
+
+const copyOn = async (session: Session): Promise<number> => {
   const cwd = process.cwd();
   const name = NodePath.basename(cwd);
   const files = listed(cwd);
   const path = `path=${encodeURIComponent(name)}`;
-  const wanted = new Set(
-    await askJson<ReadonlyArray<string>>(session, "POST", `/copy/plan?${path}`, files),
+  const missing = await askJson<ReadonlyArray<Missing>>(
+    session,
+    "POST",
+    `/copy/plan?${path}`,
+    files,
   );
+  const wanted = new Map(missing.map((file) => [file.to, file.from]));
   let bytes = 0;
   if (wanted.size > 0) {
     const source = async function* () {
       for (const head of files) {
-        if (!wanted.has(head.to)) continue;
+        const had = wanted.get(head.to);
+        if (had === undefined) continue;
         // Read whole or not at all: a file that changes under the copy is sent as it is now.
         const body =
           head.link === undefined
             ? NodeFS.readFileSync(NodePath.join(cwd, head.to))
             : Buffer.alloc(0);
-        bytes += body.length;
-        yield headLine({ ...head, size: body.length });
-        if (body.length > 0) yield body;
+        // It changed since it was listed: what came of it before is of another version.
+        const from = body.length === head.size ? had : 0;
+        bytes += body.length - from;
+        yield headLine({ ...head, size: body.length, from });
+        // In pieces: one that is written whole is held in memory until the last byte has left.
+        for (let at = from; at < body.length; at += PIECE) yield body.subarray(at, at + PIECE);
       }
       yield headLine({ last: true });
     };
@@ -296,7 +363,6 @@ const copy = async (target: Target): Promise<number> => {
     });
     answered.resume();
   }
-  session.close();
   console.log(
     `Copied ${name} to the computer: ${wanted.size} of ${files.length} files changed, ${(bytes / 1e6).toFixed(1)} MB.`,
   );
@@ -304,9 +370,28 @@ const copy = async (target: Target): Promise<number> => {
 };
 
 const get = async (target: Target, from: string, to: string | undefined): Promise<number> => {
-  const session = await connected(target);
+  /** What came of each file, through however many links. */
+  const had = new Map<string, FileHead & { from: number }>();
+  const place = NodePath.resolve(to ?? ".");
+  const into =
+    to === undefined ||
+    to.endsWith("/") ||
+    NodeFS.statSync(place, { throwIfNoEntry: false })?.isDirectory() === true;
+  return throughCuts(target, (session) => getOn(session, from, place, into, had));
+};
+
+const getOn = async (
+  session: Session,
+  from: string,
+  place: string,
+  into: boolean,
+  had: Map<string, FileHead & { from: number }>,
+): Promise<number> => {
   const ofCopy = `${NodePath.basename(process.cwd())}/${from}`;
-  const fetch = (path: string) => ask(session, "GET", `/get?path=${encodeURIComponent(path)}`);
+  const fetch = (path: string) =>
+    ask(session, "POST", `/get?path=${encodeURIComponent(path)}`, (stream) =>
+      stream.end(JSON.stringify([...had.values()])),
+    );
   const asked = await fetch(ofCopy)
     .catch((error: unknown) => {
       if (error instanceof ComputerAnswer && error.status === 404) return fetch(from);
@@ -318,11 +403,6 @@ const get = async (target: Target, from: string, to: string | undefined): Promis
       }
       throw error;
     });
-  const place = NodePath.resolve(to ?? ".");
-  const into =
-    to === undefined ||
-    to.endsWith("/") ||
-    NodeFS.statSync(place, { throwIfNoEntry: false })?.isDirectory() === true;
   const root = NodePath.basename(from.replace(/\/+$/, ""));
   let count = 0;
   await readFiles(asked as AsyncIterable<Uint8Array>, async (head) => {
@@ -338,20 +418,30 @@ const get = async (target: Target, from: string, to: string | undefined): Promis
       console.error(`[${head.to} is a link there and was left.]`);
       return { write: async () => {}, end: async () => {} };
     }
-    const file = await NodeFS.promises.open(path, "w");
+    const came = { ...head, from: head.from ?? 0 };
+    // Whole since an earlier link.
+    if (had.has(head.to) && came.from === head.size) {
+      return { write: async () => {}, end: async () => {} };
+    }
+    // Beside its place until it is whole, so nobody takes a half of it for the file.
+    const part = `${path}.${process.pid}.zerops-part`;
+    const file = await NodeFS.promises.open(part, came.from > 0 ? "a" : "w");
+    had.set(head.to, came);
     return {
       write: async (bytes) => {
         await file.write(bytes);
+        came.from += bytes.length;
       },
+      cut: () => file.close(),
       end: async () => {
         await file.close();
+        NodeFS.renameSync(part, path);
         NodeFS.utimesSync(path, head.at / 1000, head.at / 1000);
         if (count <= 20) console.log(path);
       },
     };
   });
   if (count > 20) console.log(`and ${count - 20} more`);
-  session.close();
   return 0;
 };
 
@@ -456,6 +546,9 @@ const runComputer = async (args: ReadonlyArray<string>, baseDir: string): Promis
           project: projectId(),
           host: `${hostname()}.zerops`,
           program,
+          ...(command.web
+            ? { web: { ...wayTo(paths, publicAddress()), code: invite(paths) } }
+            : {}),
         }),
       );
       return 0;

@@ -9,7 +9,9 @@
  * @module computer/host/link
  */
 import * as NodeChildProcess from "node:child_process";
+import * as NodeCrypto from "node:crypto";
 import type * as NodeHttp2 from "node:http2";
+import type * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
 import * as NodeProcess from "node:process";
 
@@ -20,14 +22,16 @@ import {
   type Hello,
   SESSION_WINDOW,
   socketOf,
+  watchLink,
+  WAY_UNKNOWN,
 } from "../wire.ts";
 
 const NOWHERE = NodeProcess.platform === "win32" ? "NUL" : "/dev/null";
 const FIRST_RETRY_MS = 1_000;
 const LAST_RETRY_MS = 60_000;
 const NETWORK_LOOK_MS = 3_000;
-const PING_EVERY_MS = 20_000;
-const PING_ANSWER_MS = 15_000;
+/** Over the public address no VPN has to come up first, so nobody waits a minute for a deploy. */
+const LAST_RETRY_WAY_MS = 10_000;
 
 export type LinkState = "connected" | "unreachable" | "elsewhere" | "forgotten";
 
@@ -72,7 +76,11 @@ export const sshArguments = (host: string, hello: string): ReadonlyArray<string>
 
 /** How the end of a link reads, from how ssh or `attach` ended. */
 export const endedAs = (code: number | null): LinkState =>
-  code === ATTACH_FORGOTTEN ? "forgotten" : code === ATTACH_ELSEWHERE ? "elsewhere" : "unreachable";
+  code === ATTACH_FORGOTTEN
+    ? "forgotten"
+    : code === ATTACH_ELSEWHERE || code === WAY_UNKNOWN
+      ? "elsewhere"
+      : "unreachable";
 
 /** What tells one network from another: the addresses this computer has. */
 const network = (): string =>
@@ -112,7 +120,8 @@ const linkOnce = (options: LinkOptions) =>
       });
       let words = "";
       let held = false;
-      let ping: NodeJS.Timeout | undefined;
+      let pipes: NodeNet.Socket | undefined;
+      let unwatch = () => {};
       child.stderr.on("data", (bytes: Buffer) => {
         words = (words + bytes.toString("utf8")).slice(-1_000);
       });
@@ -125,21 +134,18 @@ const linkOnce = (options: LinkOptions) =>
           held = true;
           options.said("connected", "");
         });
-        ping = setInterval(() => {
-          const silent = setTimeout(() => child.kill(), PING_ANSWER_MS);
-          session.ping((error) => {
-            clearTimeout(silent);
-            if (error !== null) child.kill();
-          });
-        }, PING_EVERY_MS);
+        if (pipes !== undefined) unwatch = watchLink(session, pipes, () => child.kill());
       };
       options.server.once("session", onSession);
       void socketOf(child.stdout, child.stdin).then(
-        (link) => options.server.emit("connection", link),
+        (link) => {
+          pipes = link;
+          options.server.emit("connection", link);
+        },
         () => child.kill(),
       );
       const end = (code: number | null) => {
-        clearInterval(ping);
+        unwatch();
         options.server.off("session", onSession);
         resolve({ state: endedAs(code), held, words: words.trim() });
       };
@@ -159,7 +165,10 @@ export const keepLink = async (options: LinkOptions): Promise<void> => {
     options.said(state, words);
     if (state === "forgotten") return;
     if (held) retry = FIRST_RETRY_MS;
-    await waitForNetwork(retry);
-    retry = Math.min(LAST_RETRY_MS, retry * 2);
+    // Many computers lose their Mates in one deploy: they do not all come back in one moment.
+    await waitForNetwork(retry * (0.75 + NodeCrypto.randomInt(500) / 1_000));
+    const last =
+      options.through !== undefined && state === "unreachable" ? LAST_RETRY_WAY_MS : LAST_RETRY_MS;
+    retry = Math.min(last, retry * 2);
   }
 };

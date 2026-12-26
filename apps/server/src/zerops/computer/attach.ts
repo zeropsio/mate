@@ -11,6 +11,7 @@ import * as NodeHttp2 from "node:http2";
 import type * as NodeStream from "node:stream";
 
 import { askJson } from "./client.ts";
+import { letIn } from "./door.ts";
 import {
   type ComputerPaths,
   type ComputerRecord,
@@ -27,11 +28,11 @@ import {
   type HostState,
   SESSION_WINDOW,
   socketOf,
+  watchLink,
   WINDOW,
 } from "./wire.ts";
 
-const PING_EVERY_MS = 20_000;
-const PING_ANSWER_MS = 15_000;
+const KEPT_EVERY_MS = 20_000;
 
 export const readComputerRecord = (file: string): KeptComputer => {
   try {
@@ -145,6 +146,11 @@ export const attach = async (
     computer,
     ...(person === undefined ? {} : { person }),
   });
+  // Read after the record is there: whoever forgets it now finds the record, whoever did shows here.
+  if (hello.keyed === true && !letIn(paths, hello.id)) {
+    NodeFS.rmSync(paths.record(hello.id), { force: true });
+    return leave();
+  }
   // Read after the record is there: a hand-over from now on finds it, one before shows here.
   const owns = owner();
   if (person !== undefined && owns !== undefined && owns !== person) {
@@ -152,21 +158,16 @@ export const attach = async (
     return leave();
   }
 
-  const ping = setInterval(() => {
+  const kept = setInterval(() => {
     // It was forgotten while it did not answer; it leaves now that it does.
     if (readComputerRecord(paths.record(hello.id)) === undefined) {
       askJson(session, "POST", "/forget").catch(() => {});
-      return;
     }
-    const silent = setTimeout(() => session.destroy(), PING_ANSWER_MS);
-    if (session.destroyed) return;
-    session.ping((error) => {
-      clearTimeout(silent);
-      if (error !== null) session.destroy();
-    });
-  }, PING_EVERY_MS);
+  }, KEPT_EVERY_MS);
+  const unwatch = watchLink(session, link, () => session.destroy());
   await ended;
-  clearInterval(ping);
+  unwatch();
+  clearInterval(kept);
   if (NodeFS.existsSync(socket) && NodeFS.statSync(socket).ino === mine) {
     NodeFS.rmSync(socket, { force: true });
   }

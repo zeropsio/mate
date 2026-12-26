@@ -41,6 +41,7 @@ import {
   type Confinement,
   CONTAINER_SOCKETS,
 } from "./confine.ts";
+import { computerId, digestOf, makeIdentity } from "../pair.ts";
 import { inside, serveFiles } from "./files.ts";
 import { keep } from "./keeper.ts";
 import { keepLink } from "./link.ts";
@@ -62,6 +63,7 @@ import {
   uninstall,
   writePid,
 } from "./service.ts";
+import { dial, proxyOf, type Way } from "./way.ts";
 import { streamWindow } from "./window.ts";
 
 /** What the program keeps between starts, in `settings.json`. */
@@ -77,6 +79,8 @@ interface Settings {
   readonly apps: boolean;
   /** In place of ssh; a try of the program on one machine. */
   readonly through?: ReadonlyArray<string>;
+  /** The Mate's public address, and the keys both ends know each other by. */
+  readonly way?: Way | undefined;
 }
 
 const SYSTEM: ZeropsComputerSystem =
@@ -95,6 +99,7 @@ const PROGRAM = NodePath.resolve(NodeProcess.argv[1] ?? "");
 
 const settingsFile = (root: string) => NodePath.join(root, "settings.json");
 const linkFile = (root: string) => NodePath.join(root, "link.json");
+const throughWay = (root: string) => [NodeProcess.execPath, PROGRAM, "way", root];
 const readSettings = (root: string): Settings =>
   JSON.parse(NodeFS.readFileSync(settingsFile(root), "utf8")) as Settings;
 const writeSettings = (root: string, settings: Settings) => {
@@ -487,7 +492,12 @@ const run = async (root: string): Promise<void> => {
     through: settings.through,
     said: (link, words) => {
       if (link === "connected" && settings.claim) {
-        settings = { ...settings, claim: false };
+        const { way } = settings;
+        settings = {
+          ...settings,
+          claim: false,
+          ...(way === undefined ? {} : { way: { ...way, code: undefined } }),
+        };
         writeSettings(root, settings);
       }
       if (link === linked) return;
@@ -560,16 +570,28 @@ const setup = async (word: string): Promise<void> => {
   const given = JSON.parse(Buffer.from(word, "base64url").toString("utf8")) as Pick<
     Settings,
     "project" | "host" | "through"
-  >;
+  > & { readonly way?: Pick<Way, "address" | "mate"> };
   const root = NodePath.dirname(PROGRAM);
   const before = NodeFS.existsSync(settingsFile(root)) ? readSettings(root) : undefined;
   const workspace = NodePath.join(NodeOS.homedir(), "ZeropsMate", given.project);
   const working =
     before?.host === given.host &&
+    before.way?.mate === given.way?.mate &&
     programRuns(root) &&
     anyRuns(NodePath.join(root, "runs")) &&
     // Another computer has its place at the Mate: only a new start claims it back.
     linkOf(root)?.state !== "elsewhere";
+  // Another Mate, though of the same project, gets another key: one that is lost opens one pair.
+  const way: Way | undefined =
+    given.way === undefined
+      ? undefined
+      : {
+          ...given.way,
+          identity: before?.way?.mate === given.way.mate ? before.way.identity : makeIdentity(),
+          // Not an argument: every program of the person's sees those.
+          code: NodeFS.readFileSync(0, "utf8").trim(),
+          proxy: proxyOf(NodeProcess.env),
+        };
   let kept = true;
   if (!working) {
     NodeFS.mkdirSync(workspace, { recursive: true });
@@ -577,7 +599,11 @@ const setup = async (word: string): Promise<void> => {
       apps: false,
       ...before,
       ...given,
-      id: before?.id ?? NodeCrypto.randomBytes(12).toString("hex"),
+      ...(way === undefined ? { way: undefined } : { way, through: throughWay(root) }),
+      id:
+        way === undefined
+          ? (before?.id ?? NodeCrypto.randomBytes(12).toString("hex"))
+          : computerId(digestOf(way.identity)),
       claim: true,
       workspace,
       path: NodeProcess.env["PATH"] ?? NodeProcess.env["Path"] ?? "",
@@ -595,7 +621,7 @@ const setup = async (word: string): Promise<void> => {
         ? `Your Mate works in ${workspace} and can't open your other files.`
         : `Your Mate works in ${workspace}. This computer can't keep it there, so it can open your other files too.`,
     );
-    if (!kept || SYSTEM !== "windows") {
+    if (!kept || (SYSTEM !== "windows" && way === undefined)) {
       console.log("After a restart, connect this computer again from Your computers in Mate.");
     }
     console.log("You can close this window and go back to Mate.");
@@ -619,6 +645,11 @@ switch (word) {
     // Windows' own starter names the folder with a dot at its end.
     await supervise(NodePath.resolve(argument));
     break;
+  case "way": {
+    const { way, project } = readSettings(argument);
+    NodeProcess.exit(way === undefined ? 64 : await dial(way, project));
+    break;
+  }
   case "files":
     await serveFiles(argument);
     break;

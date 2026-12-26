@@ -16,7 +16,7 @@ export type ComputerCommand =
   | { readonly _tag: "device"; readonly words: ReadonlyArray<string> }
   | { readonly _tag: "screenshot"; readonly out: string | undefined }
   | { readonly _tag: "forget" }
-  | { readonly _tag: "setup"; readonly system: "mac" | "windows" | "linux" }
+  | { readonly _tag: "setup"; readonly system: "mac" | "windows" | "linux"; readonly web: boolean }
   | { readonly _tag: "attach"; readonly hello: string }
   | { readonly _tag: "usage"; readonly message: string };
 
@@ -103,7 +103,7 @@ const parseCommand = (
         : { _tag: "screenshot", out: first };
     case "setup":
       return first === "mac" || first === "windows" || first === "linux"
-        ? { _tag: "setup", system: first }
+        ? { _tag: "setup", system: first, web: second === "--web" }
         : usage("computer setup takes mac, windows or linux.");
     case "attach":
       return { _tag: "attach", hello: first ?? "" };

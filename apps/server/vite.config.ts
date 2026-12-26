@@ -84,6 +84,12 @@ export default mergeConfig(
         // stands alone, handed over as it is.
         entry: { "computer-program": "src/zerops/computer/host/main.ts" },
         loader: { ".tgz": "base64" },
+        // The computer has no node_modules: whatever the program uses is in its one file.
+        deps: {
+          alwaysBundle: ["ws"],
+          neverBundle: ["bufferutil", "utf-8-validate"],
+          onlyBundle: false,
+        },
         outDir: "dist",
         clean: false,
         plugins: [recordPackInputs(repositoryRoot, "computer-program")],

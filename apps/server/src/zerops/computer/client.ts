@@ -10,6 +10,7 @@ import * as NodeFS from "node:fs";
 import * as NodeHttp2 from "node:http2";
 import * as NodeNet from "node:net";
 
+import { shutOut } from "./door.ts";
 import type { ComputerPaths } from "./record.ts";
 import type { HostState } from "./wire.ts";
 import { WINDOW } from "./wire.ts";
@@ -109,6 +110,8 @@ const FORGET_WAIT_MS = 10_000;
  * it no longer this Mate's; one that is here removes its connector now. Says whether it was here.
  */
 export const forgetComputer = async (paths: ComputerPaths, id: string): Promise<boolean> => {
+  // Its key before its record: a link that is just coming up looks at the key last.
+  shutOut(paths, id);
   NodeFS.rmSync(paths.record(id), { force: true });
   const session = await openLink(paths.socket(id));
   if (session === undefined) return false;

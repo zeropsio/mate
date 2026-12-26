@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off globalTimers:off
 /**
  * What the Mate and the program on the person's computer say to each other.
  *
@@ -44,6 +44,8 @@ export interface Hello {
   readonly id: string;
   /** The person just pasted the line there: it becomes one of this Mate's computers. */
   readonly claim: boolean;
+  /** It came over the public address: its key says whether it is let in (`door.ts`). */
+  readonly keyed?: boolean;
 }
 
 export const encodeHello = (hello: Hello): string =>
@@ -53,9 +55,9 @@ export const decodeHello = (word: string | undefined): Hello | undefined => {
   try {
     const value: unknown = JSON.parse(Buffer.from(word ?? "", "base64url").toString("utf8"));
     if (typeof value !== "object" || value === null) return undefined;
-    const { project, id, claim } = value as Record<string, unknown>;
+    const { project, id, claim, keyed } = value as Record<string, unknown>;
     return typeof project === "string" && typeof id === "string" && /^[\w-]{8,64}$/.test(id)
-      ? { project, id, claim: claim === true }
+      ? { project, id, claim: claim === true, ...(keyed === true ? { keyed } : {}) }
       : undefined;
   } catch {
     return undefined;
@@ -68,6 +70,8 @@ export const decodeHello = (word: string | undefined): Hello | undefined => {
  */
 export const ATTACH_ELSEWHERE = 75;
 export const ATTACH_FORGOTTEN = 78;
+/** Over the public address: a Mate that proved its key has never seen this computer's. */
+export const WAY_UNKNOWN = 69;
 
 /** The pieces a run's output is told in: a byte that says what it is, its length, its bytes. */
 export const OUT = 1;
@@ -170,6 +174,13 @@ export interface FileHead {
   readonly at: number;
   readonly mode: number;
   readonly link?: string | undefined;
+  /** So much of it came before a cut: only the bytes from here on follow. */
+  readonly from?: number | undefined;
+}
+/** A file of a copy the computer has not, and how much of it came before a cut. */
+export interface Missing {
+  readonly to: string;
+  readonly from: number;
 }
 interface FilesEnd {
   readonly last: true;
@@ -179,8 +190,14 @@ interface FilesEnd {
 export const headLine = (head: FileHead | FilesEnd): Buffer =>
   Buffer.from(`${JSON.stringify(head)}\n`, "utf8");
 
-/** Files that did not all arrive, with why. */
-export class FilesCut extends Error {}
+/** Files that did not all arrive, with why; `cut` when that is the connection, so they go on. */
+export class FilesCut extends Error {
+  readonly cut: boolean;
+  constructor(message: string, cut = false) {
+    super(message);
+    this.cut = cut;
+  }
+}
 
 /** Reads the files; `onFile` answers where a file's bytes go. Throws unless their last line came. */
 export const readFiles = async (
@@ -188,36 +205,42 @@ export const readFiles = async (
   onFile: (head: FileHead) => Promise<{
     readonly write: (bytes: Buffer) => Promise<void>;
     readonly end: () => Promise<void>;
+    /** Its bytes stopped in the middle; what came is kept. */
+    readonly cut?: () => Promise<void>;
   }>,
 ): Promise<void> => {
   let buffer: Buffer = Buffer.alloc(0);
   let open: Awaited<ReturnType<typeof onFile>> | undefined;
   let left = 0;
-  for await (const chunk of source) {
-    buffer = buffer.length === 0 ? Buffer.from(chunk) : Buffer.concat([buffer, chunk]);
-    while (true) {
-      if (open !== undefined) {
-        const bytes = buffer.subarray(0, left);
-        if (bytes.length > 0) await open.write(bytes);
-        left -= bytes.length;
-        buffer = buffer.subarray(bytes.length);
-        if (left > 0) break;
-        await open.end();
-        open = undefined;
+  try {
+    for await (const chunk of source) {
+      buffer = buffer.length === 0 ? Buffer.from(chunk) : Buffer.concat([buffer, chunk]);
+      while (true) {
+        if (open !== undefined) {
+          const bytes = buffer.subarray(0, left);
+          if (bytes.length > 0) await open.write(bytes);
+          left -= bytes.length;
+          buffer = buffer.subarray(bytes.length);
+          if (left > 0) break;
+          await open.end();
+          open = undefined;
+        }
+        const end = buffer.indexOf(10);
+        if (end < 0) break;
+        const head = JSON.parse(buffer.subarray(0, end).toString("utf8")) as FileHead | FilesEnd;
+        buffer = buffer.subarray(end + 1);
+        if ("last" in head) {
+          if (head.error !== undefined) throw new FilesCut(head.error);
+          return;
+        }
+        open = await onFile(head);
+        left = head.size - (head.from ?? 0);
       }
-      const end = buffer.indexOf(10);
-      if (end < 0) break;
-      const head = JSON.parse(buffer.subarray(0, end).toString("utf8")) as FileHead | FilesEnd;
-      buffer = buffer.subarray(end + 1);
-      if ("last" in head) {
-        if (head.error !== undefined) throw new FilesCut(head.error);
-        return;
-      }
-      open = await onFile(head);
-      left = head.size;
     }
+  } finally {
+    await open?.cut?.();
   }
-  throw new FilesCut("The files did not all arrive: the connection was cut.");
+  throw new FilesCut("The files did not all arrive: the connection was cut.", true);
 };
 
 /** A window big enough that a slow round trip does not hold a copy back. */
@@ -265,6 +288,41 @@ export const socketOf = (
       });
     });
   });
+
+const PING_EVERY_MS = 20_000;
+const SILENT_MS = 35_000;
+const LOOK_EVERY_MS = 5_000;
+
+/**
+ * Tells when a link is dead: nothing at all came from the other end for a while, though it was asked.
+ * An answer alone would not do: on a slow line it waits behind megabytes of a copy.
+ */
+export const watchLink = (
+  session: NodeHttp2.Http2Session,
+  link: NodeNet.Socket,
+  dead: () => void,
+): (() => void) => {
+  let bytes = link.bytesRead;
+  let heard = Date.now();
+  let asked = Date.now();
+  let waiting = false;
+  const look = setInterval(() => {
+    const now = Date.now();
+    if (link.bytesRead !== bytes) {
+      bytes = link.bytesRead;
+      heard = now;
+    }
+    if (session.destroyed || now - heard > SILENT_MS) return dead();
+    if (waiting || now - asked < PING_EVERY_MS) return;
+    waiting = true;
+    asked = now;
+    session.ping((error) => {
+      waiting = false;
+      if (error !== null) dead();
+    });
+  }, LOOK_EVERY_MS);
+  return () => clearInterval(look);
+};
 
 const CANCEL = 8;
 const INTERNAL_ERROR = 2;

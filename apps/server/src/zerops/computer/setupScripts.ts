@@ -23,10 +23,22 @@ export interface SetupInput {
   /** How the computer reaches the Mate on the VPN. */
   readonly host: string;
   readonly program: Buffer;
+  /** Over the Mate's public address: where it is, its key's digest, and a code for this one computer. */
+  readonly web?: { readonly address: string; readonly mate: string; readonly code: string };
 }
 
-const settingsWord = ({ project, host }: SetupInput): string =>
-  Buffer.from(JSON.stringify({ project, host }), "utf8").toString("base64url");
+const settingsWord = ({ project, host, web }: SetupInput): string =>
+  Buffer.from(
+    JSON.stringify({
+      project,
+      host,
+      ...(web === undefined ? {} : { way: { address: web.address, mate: web.mate } }),
+    }),
+    "utf8",
+  ).toString("base64url");
+/** On its input and not among its arguments, which every program there can read. */
+const codeInput = ({ web }: SetupInput): string =>
+  web === undefined ? "" : ` <<'CODE'\n${web.code}\nCODE`;
 
 /** The program as lines a shell can hold. */
 const lines = (program: Buffer): string =>
@@ -63,7 +75,7 @@ if ! "$node/bin/node" --version >/dev/null 2>&1; then
 fi
 "$node/bin/node" -e 'require("fs").writeFileSync(process.argv[1],Buffer.from(require("fs").readFileSync(0,"utf8"),"base64"))' "$root/program.mjs" <<'PROGRAM'
 ${lines(input.program)}PROGRAM
-"$node/bin/node" "$root/program.mjs" setup ${settingsWord(input)}
+"$node/bin/node" "$root/program.mjs" setup ${settingsWord(input)}${codeInput(input)}
 `;
 
 const windowsScript = (input: SetupInput): string => `$ErrorActionPreference = 'Stop'
