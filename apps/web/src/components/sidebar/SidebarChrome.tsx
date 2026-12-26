@@ -44,7 +44,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
       )}
       {status === undefined && actions === undefined ? null : (
         <div
-          className="flex min-w-0 flex-1 items-center justify-end gap-2 pe-5.5 @max-[20rem]/sidebar-header:gap-1"
+          className="flex min-w-0 flex-1 items-center justify-end gap-2 pe-5.5 @max-[20rem]/sidebar-header:gap-1 @max-[19rem]/sidebar-header:pe-3"
           data-zerops-surface="sidebar-top-actions"
         >
           {status}

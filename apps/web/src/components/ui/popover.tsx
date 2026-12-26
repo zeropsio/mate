@@ -25,17 +25,15 @@ function PopoverTrigger({ className, children, ...props }: PopoverPrimitive.Trig
 }
 
 // Popovers hold prose and forms, so a width is fixed rather than a minimum,
-// and every width is capped to the viewport. `xl` holds a list of rows that each end in an
-// action, whose words need the room beside it. `2xl` holds a list of work rows across the
-// page: a title, then its five-stop line and its word in a column of their own (the menu's
-// Needs you). `anchor` is as wide as its trigger, for a list that hangs from a row.
+// and every width is capped to the viewport. `rows` is as wide as the longest row of a list of
+// names; past 28rem a name breaks to another line. `anchor` is as wide as its trigger, for a
+// list that hangs from a row.
 const popoverPopupWidthClassName = {
   auto: "",
   sm: "w-64",
   md: "w-80",
   lg: "w-96",
-  xl: "w-112",
-  "2xl": "w-160",
+  rows: "w-max min-w-50 max-w-[min(28rem,calc(100vw-2rem))]",
   anchor: "w-(--anchor-width)",
 } as const;
 

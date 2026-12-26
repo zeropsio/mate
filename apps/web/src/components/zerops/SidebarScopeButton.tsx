@@ -22,18 +22,19 @@ const SCOPES = [
 
 /**
  * What the open menu's head has room for beside the organization's switch, by the head's width.
- * Without the switch both scopes always stand there.
+ * Without the switch both scopes always stand there. In the menu of a 320 px phone only Search
+ * fits.
  */
 const BESIDE_SWITCH = {
   chief: {
     both: "hidden @min-[24.5rem]/sidebar-header:contents",
-    one: "contents @min-[24.5rem]/sidebar-header:hidden",
+    one: "contents @min-[24.5rem]/sidebar-header:hidden @max-[19rem]/sidebar-header:hidden",
     key: "@min-[26.5rem]/sidebar-header:inline-flex",
   },
   /** "Set up Chief" is longer than "Chief". */
   offer: {
     both: "hidden @min-[27.5rem]/sidebar-header:contents",
-    one: "contents @min-[27.5rem]/sidebar-header:hidden",
+    one: "contents @min-[27.5rem]/sidebar-header:hidden @max-[19rem]/sidebar-header:hidden",
     key: "@min-[29.5rem]/sidebar-header:inline-flex",
   },
   /** HQ's sign stands there too. */

@@ -23,8 +23,7 @@ const WIDTHS = variantsOf<PopoverWidth>({
   sm: true,
   md: true,
   lg: true,
-  xl: true,
-  "2xl": true,
+  rows: true,
   anchor: true,
 });
 const PADDINGS = variantsOf<PopoverPadding>({ default: true, compact: true, none: true });
@@ -48,7 +47,7 @@ export default definePlayground({
     width: {
       kind: "enum",
       options: WIDTHS,
-      note: "fixed for prose and forms, capped to the screen",
+      note: "fixed for prose and forms, rows for a list of names; capped to the screen",
     },
     padding: {
       kind: "enum",

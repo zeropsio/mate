@@ -20,6 +20,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { OrganizationMark } from "./OrganizationMark";
 import {
   organizationAriaKey,
+  type OrganizationGroup,
   organizationGroups,
   organizationKey,
   ORGANIZATIONS_SEARCHED_FROM,
@@ -80,9 +81,11 @@ export function OrganizationSwitch({ upright = false }: { readonly upright?: boo
       <PopoverPopup
         align="start"
         aria-label="Your organizations"
+        collisionAvoidance={{ align: "shift" }}
+        collisionPadding={16}
         padding="none"
         side={upright ? "right" : "bottom"}
-        width="xl"
+        width="rows"
       >
         <OrganizationList
           current={current}
@@ -121,79 +124,118 @@ function OrganizationList({
   const opened = useOrganizationsOpened();
   const mac = isMacPlatform(navigator.platform);
   const groups = organizationGroups(organizations, opened, words);
-  const invitations = words.trim() === "" ? invited : [];
   const pick = (membershipId: string) => {
     onClose();
     if (isMobile) setOpenMobile(false);
     switchTo(membershipId);
   };
+  const shared = { current, mac, onPick: pick, organizations };
   return (
-    <div
-      className="flex max-h-[min(34rem,75dvh)] min-h-0 flex-col"
-      onKeyDown={walk}
-      role="presentation"
-    >
-      {organizations.length < ORGANIZATIONS_SEARCHED_FROM ? null : (
-        <div className="flex-none p-2 pb-1">
-          <Input
-            aria-label="Find an organization"
-            autoFocus={!isMobile}
-            onChange={(event) => setWords(event.currentTarget.value)}
-            onKeyDown={(event) => {
-              const best = groups[0]?.rows[0];
-              if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-              if (words.trim() !== "" && best !== undefined) pick(best.membershipId);
-            }}
-            placeholder="Find an organization"
-            value={words}
+    <>
+      <div
+        className="flex max-h-[min(34rem,75dvh)] min-h-0 flex-col"
+        onKeyDown={walk}
+        role="presentation"
+      >
+        {organizations.length < ORGANIZATIONS_SEARCHED_FROM ? null : (
+          <div className="flex-none p-2 pb-1">
+            <Input
+              aria-label="Find an organization"
+              autoFocus={!isMobile}
+              onChange={(event) => setWords(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                const best = groups[0]?.rows[0];
+                if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                if (words.trim() !== "" && best !== undefined) pick(best.membershipId);
+              }}
+              placeholder="Find an organization"
+              value={words}
+            />
+          </div>
+        )}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5">
+          <OrganizationRows
+            {...shared}
+            groups={groups}
+            invited={words.trim() === "" ? invited : []}
+          />
+          {groups.length === 0 ? (
+            <Text className="px-3 py-2" role="status" variant="note">
+              None of your organizations is called that.
+            </Text>
+          ) : null}
+        </div>
+        <div className="flex-none border-t border-border px-4 py-2.5 pointer-coarse:hidden">
+          <Text variant="note">{`${mac ? "Control" : "Ctrl, Shift"} and a number to switch`}</Text>
+        </div>
+      </div>
+      {/* Every row, out of sight: it holds the width while a search leaves out the longest name. The
+          end padding is the scrollbar's room. */}
+      <div aria-hidden="true" className="invisible h-0 overflow-hidden px-1.5" inert>
+        <div className="pe-(--app-scrollbar-width)">
+          <OrganizationRows
+            {...shared}
+            groups={organizationGroups(organizations, opened, "")}
+            invited={invited}
           />
         </div>
-      )}
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5">
-        {groups.map(({ label, rows }) => (
-          <div key={label ?? "rows"}>
-            {label === null ? null : (
-              <Text className="px-3 pt-2 pb-1" variant="label">
-                {label}
-              </Text>
-            )}
-            <ul className="m-0 grid list-none gap-0.5 p-0">
-              {rows.map((organization) => (
-                <OrganizationRow
-                  here={organization.membershipId === current.membershipId}
-                  key={organization.membershipId}
-                  mac={mac}
-                  onPick={() => pick(organization.membershipId)}
-                  organization={organization}
-                  place={organizations.indexOf(organization)}
-                />
-              ))}
-            </ul>
-          </div>
-        ))}
-        {groups.length === 0 ? (
-          <Text className="px-3 py-2" role="status" variant="note">
-            None of your organizations is called that.
-          </Text>
-        ) : null}
-        {invitations.map(({ id, name }) => (
-          <Row
-            key={id}
-            lead={
-              <span className="opacity-50">
-                <OrganizationMark name={name} picture={null} />
-              </span>
-            }
-            line="Invited. Accept it from the Zerops email."
-            size="sm"
-            title={name}
-          />
-        ))}
       </div>
-      <div className="flex-none border-t border-border px-4 py-2.5 pointer-coarse:hidden">
-        <Text variant="note">{`${mac ? "Control" : "Ctrl, Shift"} and a number to switch`}</Text>
-      </div>
-    </div>
+    </>
+  );
+}
+
+function OrganizationRows({
+  groups,
+  invited,
+  organizations,
+  current,
+  mac,
+  onPick,
+}: {
+  readonly groups: ReadonlyArray<OrganizationGroup<ZeropsOrganization>>;
+  readonly invited: ReturnType<typeof useOrganizationInvitations>;
+  readonly organizations: ReadonlyArray<ZeropsOrganization>;
+  readonly current: ZeropsOrganization;
+  readonly mac: boolean;
+  readonly onPick: (membershipId: string) => void;
+}) {
+  return (
+    <>
+      {groups.map(({ label, rows }) => (
+        <div key={label ?? "rows"}>
+          {label === null ? null : (
+            <Text className="px-3 pt-2 pb-1" variant="label">
+              {label}
+            </Text>
+          )}
+          <ul className="m-0 grid list-none gap-0.5 p-0">
+            {rows.map((organization) => (
+              <OrganizationRow
+                here={organization.membershipId === current.membershipId}
+                key={organization.membershipId}
+                mac={mac}
+                onPick={() => onPick(organization.membershipId)}
+                organization={organization}
+                place={organizations.indexOf(organization)}
+              />
+            ))}
+          </ul>
+        </div>
+      ))}
+      {invited.map(({ id, name }) => (
+        <Row
+          key={id}
+          lead={
+            <span className="opacity-50">
+              <OrganizationMark name={name} picture={null} />
+            </span>
+          }
+          line="Invited. Accept it from the Zerops email."
+          size="sm"
+          title={name}
+        />
+      ))}
+    </>
   );
 }
 
