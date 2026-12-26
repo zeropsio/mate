@@ -464,19 +464,22 @@ it("WSA30: C6b opens the PR when an approving GitHub review is needed", () => {
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | "C6c", → "C6",
-it("WSA31: C6c opens the recorded base while it must merge first", () => {
-  check(
-    {
-      ...change,
-      detail: {
-        ...accepted,
-        ...standingLiterals.mergeWaitsBase,
-        next: { move: "wait-base", who: null },
-        base: { number: 4, version: 1 },
-      },
-    },
-    { cell: "C6c", primary: "open-base" },
-  );
+it("WSA31: C6c opens the recorded base while it must merge first, also where the change holds the recipe beside its code; breaks: a change built on another one that changes the setup offers no way to what it waits for, or opens the setup's repository", () => {
+  const detail = {
+    ...accepted,
+    ...standingLiterals.mergeWaitsBase,
+    next: { move: "wait-base", who: null },
+    base: { number: 4, version: 1 },
+  } as const;
+  const setup = { ...accepted.repos[0]!, repo: "group" };
+  for (const repos of [accepted.repos, [setup, ...accepted.repos]]) {
+    const row = { ...change, detail: { ...detail, repos } };
+    check(row, { cell: "C6c", primary: "open-base" });
+    expect(workStep({ standing: row.detail.standing, ...row }, reader).primary?.action).toEqual({
+      kind: "open-base",
+      number: 4,
+    });
+  }
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("C7", → return cell("C11",

@@ -57,7 +57,8 @@
  * `409 conflict` `change_not_open` for a change merged or closed, `branch_taken` /
  * `branch_in_other_repo` / `protected_ref` for a change opened on another open change's branch / on
  * a branch whose change a recipe change and a code change cannot share / on `main`, `mate/…` or a
- * full ref, `base_one_repo` for a change with a base joining another repository, `too_many_open` for a new change of a Mate already holding
+ * full ref, `base_one_repo` for a change with a base joining a second code repository
+ * (the recipe repository joins it), `too_many_open` for a new change of a Mate already holding
  * {@link MATE_OPEN_CHANGES_MAX} open ones in the application, `400 invalid` for a body these
  * schemas refuse, `413 too_large`. A `503 zerops_unavailable` is "try again", never a refusal.
  *

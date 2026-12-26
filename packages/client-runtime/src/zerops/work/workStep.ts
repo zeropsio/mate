@@ -413,7 +413,7 @@ export type WorkStepAction =
   | { readonly kind: "check-github"; readonly repo: string }
   | { readonly kind: "places" }
   | { readonly kind: "open"; readonly url: string }
-  | { readonly kind: "open-base"; readonly repo: string; readonly number: number }
+  | { readonly kind: "open-base"; readonly number: number }
   | { readonly kind: "prompt"; readonly prompt: string };
 
 export interface WorkStepPress<Action extends WorkStepAction = WorkStepAction> {
@@ -1079,12 +1079,8 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       );
     }
     if (waiting === "base") {
-      // A change with a base touches one repository, its base's (HQ's `base_one_repo`).
-      const repo = repos[0]?.repo;
-      const base =
-        evidence?.base === undefined || repo === undefined
-          ? undefined
-          : { repo, number: evidence.base.number };
+      // The number names the base in its application, whichever repositories the two hold.
+      const base = evidence?.base;
       return cell(
         "C6c",
         {
@@ -1094,7 +1090,10 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
         primary(
           base === undefined
             ? undefined
-            : offered("open-base", "Open the work it builds on", { kind: "open-base", ...base }),
+            : offered("open-base", "Open the work it builds on", {
+                kind: "open-base",
+                number: base.number,
+              }),
         ),
       );
     }
