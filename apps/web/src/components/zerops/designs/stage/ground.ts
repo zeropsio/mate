@@ -35,12 +35,12 @@ export function themeColours(
 }
 
 /** A design's theme as a page's ground reads it: its colours, and what it gives the document. */
-export interface PageTheme {
+export interface ThemeGround {
   readonly colours: ReturnType<typeof themeColours>;
   readonly look: { readonly background?: string; readonly scheme?: string };
 }
 
-export function pageTheme(theme: string | null): PageTheme {
+export function pageTheme(theme: string | null): ThemeGround {
   return { colours: themeColours(theme), look: pageLookOf(theme ?? "") };
 }
 
@@ -80,7 +80,7 @@ function classGround(
 
 export function groundOf(
   page: { readonly tree: ScreenTree | null; readonly text: string },
-  theme: PageTheme,
+  theme: ThemeGround,
   shown: string | null,
 ): string {
   const own = ownTheme(page) ?? shown;
