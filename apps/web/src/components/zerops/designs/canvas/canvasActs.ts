@@ -73,7 +73,7 @@ const JOIN_KEYS: Readonly<Record<JoinKind, string>> = {
   intersect: "⌥⇧I",
   exclude: "⌥⇧X",
 };
-import { startCrop } from "../paint/pictureActs";
+import { endCrop, startCrop } from "../paint/pictureActs";
 import { openVectorise } from "../pictures/Vectorise";
 import { noteSpot, putNote } from "./putNote";
 import { pickPictures } from "./pickPictures";
@@ -315,7 +315,7 @@ export function selectAll(store: DesignSessionStore) {
   session.select({ kind: "screens", screens: session.screens });
 }
 
-/** Escape: out of a held tool, a drawing tool, then one level up, then nothing. */
+/** Escape: out of a held tool, a drawing tool, a crop, then one level up, then nothing. */
 export function goOut(store: DesignSessionStore) {
   const session = store.getState();
   if (session.heldTool) session.holdTool(null);
@@ -323,6 +323,7 @@ export function goOut(store: DesignSessionStore) {
     session.setTool("move");
     return;
   }
+  if (endCrop(store)) return;
   const selection = session.selection;
   if (selection.kind === "nodes") {
     const tree = session.tree(selection.screen);

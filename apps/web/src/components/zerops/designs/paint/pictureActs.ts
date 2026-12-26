@@ -21,9 +21,12 @@ export function startCrop(store: DesignSessionStore, screen: string, node: NodeI
   tell(store);
 }
 
-export function endCrop(store: DesignSessionStore) {
+/** Ends the crop on this canvas; false when nothing was being cropped. */
+export function endCrop(store: DesignSessionStore): boolean {
+  if ((cropping.get(store) ?? null) === null) return false;
   cropping.set(store, null);
   tell(store);
+  return true;
 }
 
 /** Whether `node` of `screen` is being cropped on this canvas. */
