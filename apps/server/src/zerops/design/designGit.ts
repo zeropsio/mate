@@ -68,6 +68,17 @@ export type DesignPush =
   | { readonly _tag: "behind" }
   | { readonly _tag: "refused"; readonly reason: string };
 
+/** A design branch's tip as a group's read finds it (`tipsOf`). */
+export interface DesignTip {
+  readonly sha: string;
+  readonly parents: number;
+  /** When it was made, as the history says it. */
+  readonly at: string;
+  readonly message: string;
+  /** What it changed of the design's folder against its first parent. */
+  readonly changes: SavedChanges;
+}
+
 export interface DesignCommit {
   readonly sha: string;
   /** ISO time it was made. */
@@ -334,6 +345,7 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
             if (size === undefined) continue;
             const end = at + Number(size);
             held.set(id!, new Uint8Array(all.subarray(at, end)));
+            known.add(id!);
             at = end + 1;
           }
           return held;
@@ -616,6 +628,62 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
       readWhole(["rev-list", "--first-parent", "--reverse", commit, `^${since}`]),
       (stdout) => stdout.split("\n").filter((sha) => sha !== ""),
     );
+  /**
+   * The tips of a group of designs' branches (`tips`, by design), read in one call: of each that
+   * changed its design's folder against its first parent, how many parents it has, when it was
+   * made, its whole words and what it changed there. One that changed nothing there is left out.
+   */
+  const tipsOf = (tips: ReadonlyMap<string, string>) =>
+    Effect.map(
+      readWhole([
+        "log",
+        "--no-walk",
+        "-z",
+        "--raw",
+        "--no-abbrev",
+        "--no-renames",
+        "--format=%x00%H%x00%P%x00%cI%x00%B%x00",
+        ...new Set(tips.values()),
+        "--",
+        ...[...tips.keys()].map((name) => `${designFolder(name)}/`),
+      ]),
+      (stdout): ReadonlyMap<string, DesignTip> => {
+        const read = new Map<
+          string,
+          DesignTip & { readonly changes: Array<SavedChanges[number]> }
+        >();
+        const words = stdout.split("\0").map((word) => word.replace(/^\n+/u, ""));
+        let commit: {
+          readonly sha: string;
+          readonly parents: number;
+          readonly at: string;
+          readonly message: string;
+        } | null = null;
+        for (let place = 0; place < words.length; place++) {
+          const word = words[place]!;
+          if (/^[0-9a-f]{40}$/u.test(word)) {
+            const parents = words[++place]!.split(" ").filter((one) => one !== "").length;
+            commit = { sha: word, parents, at: words[++place]!, message: words[++place]! };
+            continue;
+          }
+          if (!word.startsWith(":") || commit === null) continue;
+          const [was, is, before, after] = word.slice(1).split(" ");
+          const [, name, ...rest] = words[++place]!.split("/");
+          if (name === undefined || tips.get(name) !== commit.sha) continue;
+          const held = (mode: string | undefined, id: string | undefined) =>
+            mode?.startsWith("100") === true ? id! : null;
+          if (held(is, after) !== null) known.add(after!);
+          const tip = read.get(name) ?? { ...commit, changes: [] };
+          tip.changes.push({
+            file: rest.join("/"),
+            before: held(was, before),
+            after: held(is, after),
+          });
+          read.set(name, tip);
+        }
+        return read;
+      },
+    );
   /** The saves a branch holds off its line too: work that did not stand. */
   const everySave = (commit: string, name: string, limit: number) =>
     saves(commit, name, limit, ["--full-history", "--date-order"]);
@@ -697,6 +765,7 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
     lastSaves,
     lineSince,
     commitsSince,
+    tipsOf,
     idsAt,
     savesHolding,
     everySave,
