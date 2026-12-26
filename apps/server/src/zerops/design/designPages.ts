@@ -15,7 +15,7 @@ import { readScreen } from "@t3tools/shared/design/tree";
 import { DESIGN_ROUTE_PREFIX, fileAddress } from "./designFiles.ts";
 import type { DesignState } from "./designRead.ts";
 
-/** Where every design page loads Tailwind's browser build from: the Mate itself. */
+/** Where the screen and the sheet load Tailwind's browser build from: the Mate itself. */
 export const TAILWIND_PATH = `${DESIGN_ROUTE_PREFIX}tailwind.js`;
 
 /** The width the sheet draws a screen at most; a wider one is scaled down to it. */

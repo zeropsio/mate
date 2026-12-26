@@ -3,7 +3,8 @@
  * The design addresses an agent reads from inside the container (`SPEC` of the design canvas):
  * the guide, the styles, a screen's page and the sheet, for `zerops_browser` and `curl`. Only a
  * request from the container itself is answered (`localRequest.ts`), on the server's own port.
- * `tailwind.js` alone answers anyone: the canvas's sandboxed frames load it from the Mate too.
+ * `tailwind.js` is what the screen and the sheet load for their rules: the canvas's own pages carry
+ * theirs.
  */
 import * as NodeModule from "node:module";
 
@@ -60,16 +61,14 @@ export const designRouteLayer = Layer.unwrap(
         const route = url.value.pathname;
         const query = url.value.searchParams;
 
+        if (!(yield* localRequest)) return HttpServerResponse.empty({ status: 403 });
+
         if (route === TAILWIND_PATH) {
           return yield* tailwind.pipe(
             Effect.map((script) =>
               HttpServerResponse.text(script, {
                 contentType: "text/javascript; charset=utf-8",
-                headers: {
-                  "Cache-Control": "public, max-age=86400",
-                  "Access-Control-Allow-Origin": "*",
-                  "Cross-Origin-Resource-Policy": "cross-origin",
-                },
+                headers: { "Cache-Control": "public, max-age=86400" },
               }),
             ),
             Effect.catchCause((cause) =>
@@ -79,7 +78,6 @@ export const designRouteLayer = Layer.unwrap(
             ),
           );
         }
-        if (!(yield* localRequest)) return HttpServerResponse.empty({ status: 403 });
 
         const name = route.slice(DESIGN_ROUTE_PREFIX.length);
         if (name === "guide")
