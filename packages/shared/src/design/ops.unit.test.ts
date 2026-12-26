@@ -2939,7 +2939,7 @@ describe("structure decided by the order", () => {
     '<section><div class="grid"><p>A</p><p>B</p></div></section>',
     "<footer></footer>",
   );
-  // witness: packages/shared/src/design/ops.ts | ...(knownHere(op.from.parent) ? op.from : (standsAt(op.id) ?? op.from)), → ...op.from,
+  // witness: packages/shared/src/design/ops.ts |           : (standsAt(op.id) ?? op.from)), →           : op.from),
   it("DSG-OPS-PLACEUNKNOWN-MOVE: Ana drags the grid out of the box Ben put it in, before Ben's Mate saved his box; her save holds the grid in the footer; breaks: her save loses the grid, gone from the project though nobody deleted it", () => {
     const out = step("juno", 2, {
       op: "move",
@@ -4877,6 +4877,34 @@ it("DSG-OPS-LOOSEFROMSAVE: Loose words an ungroup moved out and a later write ta
   expect(
     bodyOf(foldedInEveryCut(start, [step("mira", 1, ...ungroup), step("juno", 2, ...remade)])),
   ).toBe(bodyOf(page('<section class="k">k1<div class="h">h2</div></section>')));
+});
+
+// witness: packages/shared/src/design/ops.ts |         ...(knownHere(op.from.parent) && !onlyDeleted(op.from.parent) →         ...(knownHere(op.from.parent)
+it("DSG-OPS-SAVEDOUTDELETE: A thing moved out of a box before the box was deleted stands where it was moved, also on a Mate that folds from a save holding both while the box's holder (a group not saved yet) is not on that page: Ana drags h4 out of h3 into h1, groups h3, Ben deletes h3 in the group, and h4 stays in h1 in every cut of the saves; breaks: a save that lands while Ana's group is unsaved loses h4 at HQ and on every Mate (nest 50500073, live 696a66a6f4)", () => {
+  const start = project(
+    page('<div class="a">h1</div>', '<div class="c">h3<div class="d">h4</div></div>'),
+  );
+  const [h1, h3, h4] = ["c:p0:0", "c:p0:1", "c:p0:2"];
+  const out = step("juno", 1, {
+    op: "move",
+    id: h4,
+    from: { parent: h3, after: null },
+    parent: h1,
+    after: null,
+  });
+  // Ben deletes h3 inside Ana's group (juno 2), which no save holds yet.
+  const del = step("mira", 3, {
+    op: "delete",
+    id: h3,
+    was: '<div class="c">h3</div>',
+    ids: [h3],
+    parent: "s:juno:2:0",
+    after: null,
+  });
+  const saved = fileNow(FILE, start, [out, del]).file!;
+  expect(fileNow(FILE, saved, [out, del], { holds: () => true }).file!.text).toMatch(
+    /<div class="a">h1<div class="d">h4<\/div><\/div>/u,
+  );
 });
 
 // witness: packages/shared/src/design/ops.ts |     return ((before === null || index >= 0) && takeOut(el, 2 * (index + 1))) || takeOut(el); →     return ((before === null || index >= 0) && takeOut(el, 2 * (index + 1))) || [...doc.byId.values()].some((one) => takeOut(one));
