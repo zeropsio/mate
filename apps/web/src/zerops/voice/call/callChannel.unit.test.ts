@@ -22,11 +22,14 @@ function onTheLine(hands: Partial<CallHands> = {}) {
     hands: {
       send: async (text, _callId, heldBack) => {
         const instead = heldBack();
+        if (instead === "let-lie") return { sent: false, why: "the line is gone" };
         if (instead !== null) return instead();
         orders.push(text);
         return { sent: true, goes: "starts now" };
       },
       told: () => undefined,
+      asked: () => null,
+      running: () => null,
       stop: async () => ({ stopped: false, why: "nothing runs" }),
       answer: async () => ({ answered: true }),
       here: () => {
@@ -53,15 +56,21 @@ function onTheLine(hands: Partial<CallHands> = {}) {
     thinks: (id = "d1") =>
       says({ type: "session.delegation.created", offset_ms: said, delegation: { id } }),
     breaks: () => says({ type: "response.event", event: { type: "response.failed" } }),
-    calls: (name: string, args: Sent, id: string) =>
+    calls: (name: string, args: Sent, id: string, by?: string) =>
       says({
         type: "response.event",
+        ...(by === undefined ? {} : { delegation_id: by }),
         event: {
           type: "response.output_item.done",
           item: { type: "function_call", name, call_id: id, arguments: JSON.stringify(args) },
         },
       }),
-    through: () => says({ type: "response.event", event: { type: "response.completed" } }),
+    through: (by?: string) =>
+      says({
+        type: "response.event",
+        ...(by === undefined ? {} : { delegation_id: by }),
+        event: { type: "response.completed" },
+      }),
     results: () =>
       posted.flatMap(({ type, item }) => {
         const given = item as { readonly type?: string; readonly output?: unknown } | undefined;
@@ -163,7 +172,7 @@ describe("a call's line", () => {
     expect(sent.told()).toEqual([]);
   });
 
-  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (handOver.lost) return → if (false) return
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (handOver.lost) → if (false)
   it("VCH-TOOLATE: What a lost hand-over asks for after they were told to say it again is not done", async () => {
     const line = onTheLine();
     line.thinks();
@@ -291,7 +300,7 @@ describe("a call's line", () => {
     expect(line.posted.at(-1)?.type).toBe("session.close");
   });
 
-  // witness: apps/web/src/zerops/voice/call/callChannel.ts | !thinks() || → true ||
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (!gone && thinks()) → if (false)
   it("VCH-ENDTHINKS: Ended while the head still makes an order, the order leaves first; one not made within five seconds is known as lost", async () => {
     const line = onTheLine();
     line.you("smaž ten nadpis");
@@ -318,7 +327,7 @@ describe("a call's line", () => {
     expect(slow.orders).toEqual([]);
   });
 
-  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (net === "armed") lostAtEnd = true; →
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (net === "armed" && latest !== null) unsent.set(latest, null); →
   it("VCH-LYING: Ended with an order turned back and nothing come of it, that order is known as lost; one they took back is not", async () => {
     const turnedBack = async () => {
       const line = onTheLine();
@@ -427,5 +436,271 @@ describe("a call's line", () => {
       param: "tools",
       message: "Unknown tool.",
     });
+  });
+
+  /** An order as the hands send one: it stands in the box for a moment first. */
+  const standing =
+    (orders: string[], pass: { ms: number; wait: (ms: number) => Promise<void> }) =>
+    async (...[text, , heldBack]: Parameters<CallHands["send"]>) => {
+      const first = heldBack();
+      if (first !== null) return first === "let-lie" ? LINE_GONE : first();
+      await pass.wait(pass.ms);
+      const then = heldBack();
+      if (then !== null) return then === "let-lie" ? LINE_GONE : then();
+      orders.push(text);
+      return { sent: true, goes: "starts now" } as const;
+    };
+  const LINE_GONE = { sent: false, why: "the line is gone" } as const;
+  const inBox = (hands: Partial<CallHands> = {}) => {
+    const orders: string[] = [];
+    let free: () => void = () => undefined;
+    const line = onTheLine({
+      ...hands,
+      send: standing(orders, {
+        ms: 0,
+        wait: () =>
+          new Promise((resolve) => {
+            free = resolve;
+          }),
+      }),
+    });
+    return { ...line, orders, leaves: () => free() };
+  };
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (gone) return "let-lie"; →
+  it("VCH-LINEGONE: An order that had not left when the line went does not leave after it, and is known as lost", async () => {
+    const line = inBox();
+    line.thinks();
+    line.calls("send", { text: "Smaž nadpis." }, "a");
+    await line.pass(200);
+    line.channel.lost();
+    const lost = line.channel.close();
+    line.leaves();
+    await line.pass(3000);
+    expect(line.orders).toEqual([]);
+    expect(await lost).toBe(true);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | handOver.lost = closing !== null; →
+  it("VCH-AFTEREND: What is handed over only after the end does not leave, and is known as lost", async () => {
+    const line = onTheLine();
+    line.you("smaž ten nadpis");
+    line.thinks("d1");
+    const lost = line.channel.close();
+    await line.pass(1200);
+    line.thinks("d2");
+    line.says({
+      type: "response.event",
+      delegation_id: "d2",
+      event: {
+        type: "response.output_item.done",
+        item: {
+          type: "function_call",
+          name: "send",
+          call_id: "b",
+          arguments: '{"text":"Smaž vše."}',
+        },
+      },
+    });
+    await line.pass(7100);
+    expect(line.orders).toEqual([]);
+    expect(await lost).toBe(true);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (twin !== undefined) → if (false)
+  it("VCH-TWIN: The same order asked for twice on the same words goes once, and again when they say so", async () => {
+    const line = onTheLine();
+    line.you("smaž ten nadpis");
+    line.thinks();
+    line.calls("send", { text: "Smaž nadpis." }, "a");
+    line.calls("send", { text: "smaž nadpis" }, "b");
+    await line.pass();
+    expect(line.orders).toEqual(["Smaž nadpis."]);
+    expect(line.results()[1]).toMatchObject({ sent: false, why: "already sent" });
+    line.you("ještě jednou to samé");
+    line.thinks("d2");
+    line.calls("send", { text: "Smaž nadpis." }, "c");
+    await line.pass();
+    expect(line.orders).toHaveLength(2);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | went = [...went, { text, saidTo }] → went = [...went, { text, saidTo: lastWord() }]
+  it("VCH-ONCEMORE: Asked for once more while the first is still on its way, an order goes again", async () => {
+    const orders: string[] = [];
+    let confirms: () => void = () => undefined;
+    const line = onTheLine({
+      send: async (text, _callId, heldBack) => {
+        const instead = heldBack();
+        if (instead === "let-lie") return LINE_GONE;
+        if (instead !== null) return instead();
+        orders.push(text);
+        await new Promise<void>((resolve) => {
+          confirms = resolve;
+        });
+        return { sent: true, goes: "starts now" };
+      },
+    });
+    line.you("přidej řádek");
+    line.thinks("d1");
+    line.calls("send", { text: "Přidej řádek." }, "a", "d1");
+    await line.pass(10);
+    line.you("a ještě jeden takový");
+    line.thinks("d2");
+    line.calls("send", { text: "Přidej řádek." }, "b", "d2");
+    confirms();
+    await line.pass(1300);
+    expect(orders).toHaveLength(2);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (handOver?.lost === true && !open.has(handOver)) return; →
+  it("VCH-LATEBYE: A goodbye handed over after the end is no lost order, and does not cut short the one before it", async () => {
+    const line = onTheLine();
+    line.you("oprav ten nadpis");
+    line.thinks("d1");
+    line.you(" a zatím ahoj");
+    const lost = line.channel.close();
+    line.thinks("d2");
+    line.calls("hang_up", {}, "b", "d2");
+    line.through("d2");
+    line.through("d2");
+    await line.pass(1500);
+    line.calls("send", { text: "Oprav nadpis." }, "a", "d1");
+    await line.pass(10);
+    line.calls("send", { text: "Oprav nadpis." }, "c", "d1");
+    line.through("d1");
+    line.through("d1");
+    await line.pass(7100);
+    expect(line.orders).toEqual(["Oprav nadpis."]);
+    expect(await lost).toBe(false);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | !handOver.done && !handOver.looked && isNew(handOver) → !handOver.done
+  it("VCH-NOTLOST: A line that drops on a question of how it goes, or beside an order that left, tells of no lost order", async () => {
+    const asked = onTheLine({ here: () => ({}) as never });
+    asked.you("jak to jde");
+    asked.thinks("d1");
+    asked.calls("here", {}, "a", "d1");
+    asked.channel.lost();
+    const none = asked.channel.close();
+    await asked.pass(3000);
+    expect(await none).toBe(false);
+
+    const twice = onTheLine();
+    twice.you("oprav ten nadpis");
+    twice.thinks("d1");
+    twice.thinks("d2");
+    twice.calls("send", { text: "Oprav nadpis." }, "a", "d1");
+    await twice.pass(10);
+    twice.channel.lost();
+    const left = twice.channel.close();
+    await twice.pass(3000);
+    expect(await left).toBe(false);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | saidTo >= heardTo → true
+  it("VCH-OLDSTOP: A Stop that comes late takes back nothing they asked for after it", async () => {
+    const line = inBox();
+    line.you("zastav to");
+    line.thinks("d1");
+    line.you("a teď oprav nadpis");
+    line.thinks("d2");
+    line.calls("send", { text: "Oprav nadpis." }, "b", "d2");
+    await line.pass(100);
+    line.calls("stop", {}, "a", "d1");
+    line.leaves();
+    await line.pass(3100);
+    expect(line.orders).toEqual(["Oprav nadpis."]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | handOver.lost = true; → handOver.lost = !handOver.done;
+  it("VCH-LATESECOND: Once a hand-over is given up nothing more is done on it, though its first order left", async () => {
+    const line = onTheLine();
+    line.you("přidej řádek");
+    line.thinks("d1");
+    line.calls("send", { text: "Přidej řádek." }, "a", "d1");
+    await line.pass(31_000);
+    line.calls("send", { text: "Vlož jeden řádek." }, "b", "d1");
+    await line.pass();
+    expect(line.orders).toEqual(["Přidej řádek."]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | for (const handOver of given) { → for (const handOver of given.slice(-1)) {
+  it("VCH-ALLTOOLATE: Of several lost hand-overs none sends after they were told to say it again", async () => {
+    const line = onTheLine();
+    line.thinks("d1");
+    line.thinks("d2");
+    await line.pass(31_000);
+    expect(line.told()).toHaveLength(1);
+    line.says({
+      type: "response.event",
+      delegation_id: "d1",
+      event: {
+        type: "response.output_item.done",
+        item: { type: "function_call", name: "send", call_id: "a", arguments: '{"text":"Smaž."}' },
+      },
+    });
+    await line.pass();
+    expect(line.orders).toEqual([]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | stops = [...stops, handOver.heardTo]; →
+  it("VCH-STOPFIRST: A Stop takes back the order that still stands in the box, before it stops the work", async () => {
+    let order: string[] = [];
+    const line = inBox({
+      stop: async () => {
+        order = [...line.orders, "stop"];
+        return { stopped: false, why: "nothing runs" };
+      },
+    });
+    line.thinks();
+    line.calls("send", { text: "Smaž nadpis." }, "a");
+    await line.pass(100);
+    line.calls("stop", {}, "b");
+    line.leaves();
+    await line.pass(100);
+    expect(order).toEqual(["stop"]);
+    expect(line.orders).toEqual([]);
+    expect(line.results()).toEqual([
+      expect.objectContaining({ sent: false }),
+      expect.objectContaining({ stopped: true }),
+    ]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | heardByThen = askedAloud; → heardByThen = hands.asked();
+  it("VCH-HEARD: An answer and a Stop go with the question and the work they had heard of, not with the newest", async () => {
+    let asked: string | null = "question-1";
+    let runs = "card-1";
+    const heard: unknown[] = [];
+    const line = onTheLine({
+      asked: () => asked,
+      running: () => runs,
+      answer: async (_choice, _text, question) => {
+        heard.push(question);
+        return { answered: true };
+      },
+      stop: async (meant) => {
+        heard.push(meant);
+        return { stopped: false, why: "" };
+      },
+    });
+    line.mate("Nahoru, nebo dolů?");
+    await line.pass(800);
+    // Given to the voice, not said yet.
+    asked = "question-2";
+    line.you("jedna");
+    line.thinks();
+    runs = "card-2";
+    line.calls("answer", { choice: 1 }, "a");
+    line.calls("stop", {}, "b");
+    await line.pass();
+    expect(heard).toEqual(["question-1", "card-1"]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | counted.unknown += 1; → counted.sent += 1;
+  it("VCH-NOTCOUNTED: An order nobody answered for is not counted as sent", async () => {
+    const line = onTheLine({ send: async () => ({ sent: "unknown" }) });
+    line.calls("send", { text: "Oprav to." }, "a");
+    await line.pass();
+    expect(line.channel.counts()).toMatchObject({ sent: 0, unknown: 1, orders: [] });
   });
 });

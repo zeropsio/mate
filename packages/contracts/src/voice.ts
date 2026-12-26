@@ -176,6 +176,8 @@ export const VoiceCallTrace = Schema.Struct({
   ),
   handOvers: Count,
   sent: Count,
+  /** Orders nobody said in time what became of. */
+  unknown: Schema.optionalKey(Count),
   turnedBack: Count,
   alreadySent: Count,
   secondLooks: Count,

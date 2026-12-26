@@ -11,6 +11,7 @@ import { environmentCatalog } from "~/connection/catalog";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { voiceEnvironment } from "~/state/voice";
+import { useMateCommand } from "~/zerops/accountEnvironments";
 import { isTabShown } from "~/zerops/browserSignals";
 import { type CallWho, openingOf } from "~/zerops/voice/call/callDoor";
 import type { CallEnding, ConnectCall } from "~/zerops/voice/call/callEngine";
@@ -19,6 +20,19 @@ import { CallRefused, liveCall } from "~/zerops/voice/call/liveCall";
 import { voiceRefusalOf } from "~/zerops/voice/useMateVoice";
 
 const QUIET = { reportFailure: false, reportDefect: false } as const;
+/** A call often ends because the link is gone: how it ended is told once it is back. */
+const TELLS_APART_MS = 5000;
+/** By then the server has ended the call by itself, as the longest one. */
+const TELLS_FOR_MS = 7_200_000;
+
+async function tellUntilHeard(tell: () => Promise<{ readonly _tag: string }>): Promise<void> {
+  const until = Date.now() + TELLS_FOR_MS;
+  while (Date.now() < until) {
+    if ((await tell())._tag === "Success") return;
+    await new Promise((resolve) => setTimeout(resolve, TELLS_APART_MS));
+  }
+}
+
 /** The call begins without what the page has not read by then. */
 const READ_WITHIN_MS = 1500;
 
@@ -36,7 +50,7 @@ const ENDINGS: Record<VoiceRefusal, CallEnding> = {
 
 export function useCallLine(environmentId: EnvironmentId, who: CallWho): ConnectCall {
   const openCall = useAtomCommand(voiceEnvironment.openCall, QUIET);
-  const callEnded = useAtomCommand(voiceEnvironment.callEnded, QUIET);
+  const callEnded = useMateCommand(voiceEnvironment.callEnded, QUIET);
   const whoRef = useRef(who);
   useLayoutEffect(() => {
     whoRef.current = who;
@@ -58,8 +72,8 @@ export function useCallLine(environmentId: EnvironmentId, who: CallWho): Connect
         const refusal = voiceRefusalOf(cause);
         throw new CallRefused(refusal === undefined ? "unreachable" : ENDINGS[refusal], cause);
       },
-      watch: (callId, ended) => {
-        const link = callLink({ now: () => performance.now(), hidden: () => !isTabShown() });
+      watch: (callId, since, ended) => {
+        const link = callLink({ since, now: () => performance.now(), hidden: () => !isTabShown() });
         links.set(callId, link);
         const unlink = appAtomRegistry.subscribe(
           environmentCatalog.stateAtom(environmentId),
@@ -86,7 +100,7 @@ export function useCallLine(environmentId: EnvironmentId, who: CallWho): Connect
         const link = links.get(callId);
         links.delete(callId);
         const told = link === undefined ? trace : { ...trace, link: link.told() };
-        void callEnded({ environmentId, input: { callId, trace: told } });
+        void tellUntilHeard(() => callEnded({ environmentId, input: { callId, trace: told } }));
       },
     });
   }, [callEnded, environmentId, openCall]);

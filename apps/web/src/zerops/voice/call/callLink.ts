@@ -7,8 +7,13 @@ import type { VoiceCallTrace } from "@t3tools/contracts";
 
 type Link = NonNullable<VoiceCallTrace["link"]>;
 
-export function callLink(ports: { readonly now: () => number; readonly hidden: () => boolean }) {
-  const began = ports.now();
+export function callLink(ports: {
+  /** The press the call began with, on the same clock as `now`. */
+  readonly since: number;
+  readonly now: () => number;
+  readonly hidden: () => boolean;
+}) {
+  const began = ports.since;
   let losses = 0;
   let last: { readonly at: number; readonly hidden: boolean; back: number | null } | null = null;
   return {

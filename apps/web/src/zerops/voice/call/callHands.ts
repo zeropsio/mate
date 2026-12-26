@@ -69,6 +69,7 @@ export interface CallConversation {
   readonly now: () => WorkNow;
 }
 
+const LINE_GONE: SendAnswer = { sent: false, why: "the line is gone" };
 const UNKNOWN: SendAnswer = { sent: "unknown" };
 const WAITS: SendAnswer = {
   sent: "waits",
@@ -150,8 +151,10 @@ export function callHands({
   const pause = pauseOn(clock);
   /** The words the call wrote into the empty box, until they leave it. */
   let written: string | null = null;
-  /** The question the person was told last. */
+  /** The question the voice or the head was given last. */
   let asked: string | null = null;
+  /** Orders nobody said yet what became of, by their words. */
+  const unsettled = new Map<string, string>();
 
   const ready = async (): Promise<CallConversation | null> => {
     const until = clock.now() + SHOWS_WITHIN_MS;
@@ -186,6 +189,10 @@ export function callHands({
     return `${why} ${inBox ? IN_BOX : box.holds(text) ? IN_CHAT : "It stands nowhere: ask them to say it once more."}`;
   };
 
+  /** How an order stands that nobody said yet what became of. */
+  const standing = (id: string): SendAnswer =>
+    !box.waits(id) ? UNKNOWN : box.stuck(id) ? WAITS_STUCK : WAITS;
+
   /** What became of it, or how it stands by now and the word of it told once it comes. */
   const becomes = async (
     going: Promise<ComposerSendOutcome>,
@@ -194,7 +201,9 @@ export function callHands({
   ): Promise<SendAnswer> => {
     const outcome = await Promise.race([going, pause(UNKNOWN_AFTER_MS).then(() => null)]);
     if (outcome === null) {
+      unsettled.set(message.text, message.id);
       void going.then((late) => {
+        unsettled.delete(message.text);
         const words = SETTLED[czech ? "cs" : "en"];
         // They took it over on the screen, and know of it.
         if (late.kind === "taken-over") return;
@@ -204,9 +213,8 @@ export function callHands({
         shows({ phase: "sent", text: message.text });
         tell({ kind: "know", text: words.left });
       });
-      if (!box.waits(message.id)) return UNKNOWN;
-      shows(null);
-      return box.stuck(message.id) ? WAITS_STUCK : WAITS;
+      if (box.waits(message.id)) shows(null);
+      return standing(message.id);
     }
     if (outcome.kind === "sent") return went(message, page);
     if (outcome.kind === "waits") return { sent: false, why: stayed(message, outcome) };
@@ -230,7 +238,11 @@ export function callHands({
     }
     if (before.waits?.kind === "questions")
       return { sent: false, why: "several questions wait first, on the screen" };
+    // It may have left: said again it would be there twice.
+    const open = [...unsettled].find(([words]) => sameWords(words, text));
+    if (open !== undefined) return standing(open[1]);
     const instead = heldBack();
+    if (instead === "let-lie") return LINE_GONE;
     if (instead !== null) return instead();
     const going: Going = { id: `call-${callId}`, text, before };
 
@@ -260,6 +272,7 @@ export function callHands({
       box.write("");
     };
     const meanwhile = heldBack();
+    if (meanwhile === "let-lie") return LINE_GONE;
     if (meanwhile !== null) {
       // What stood there before it was asked for again stays there.
       if (again === null) {
@@ -291,27 +304,44 @@ export function callHands({
     why: "it could not be stopped; Stop is in the message box",
   };
 
-  const stop: CallHands["stop"] = async () => {
+  const running = () => {
+    const work = conversation()?.now();
+    const run = work === undefined ? null : lastRun(work);
+    return run?.on === true ? run.card : null;
+  };
+
+  const stop: CallHands["stop"] = async (meant) => {
     const page = await ready();
     if (page === null)
       return { stopped: false, why: "the conversation is not read yet, try again" };
-    const over = () => lastRun(page.now())?.on !== true;
-    if (over()) return { stopped: false, why: "nothing runs" };
-    return (await box.stop()) ? stopped(over) : NOT_STOPPED;
+    /** Its latest run tells: one a restart cut goes on as the next. */
+    const goesOn = (of: string) => page.now().runs.findLast(({ card }) => card === of)?.on === true;
+    const card = meant !== null && goesOn(meant) ? meant : running();
+    if (card === null) return { stopped: false, why: "nothing runs" };
+    if (meant !== null && card !== meant)
+      return {
+        stopped: false,
+        why: "the work they meant has ended and another one runs now; ask them whether to stop that one",
+      };
+    return (await box.stop()) ? stopped(() => !goesOn(card)) : NOT_STOPPED;
   };
 
-  const answer: CallHands["answer"] = async (choice, text) => {
+  const answer: CallHands["answer"] = async (choice, text, heard) => {
     const page = await ready();
     const waits = page?.now().waits ?? null;
     if (page === null || waits === null) return { answered: false, why: "nothing is asked" };
     if (waits.kind === "questions")
       return { answered: false, why: "several questions, on the screen" };
     if (waits.kind === "press") return { answered: false, why: "this needs a press" };
-    if (asked !== null && asked !== waits.id) {
-      asked = waits.id;
-      return { answered: false, why: `another question waits now: ${numbered(waits)}` };
-    }
     const words = text?.trim() ?? "";
+    // The head has not seen it, or gives a number from a question they heard before it.
+    if (heard !== waits.id && (asked !== waits.id || words === "")) {
+      asked = waits.id;
+      return {
+        answered: false,
+        why: `this question waits now, and they have not heard it from you: ${numbered(waits)}. Only when their words answer it, give those words as text; else ask them`,
+      };
+    }
     const said = waits.choices.filter(({ label }) => sameWords(label, words));
     const chosen = choice === null ? said[0] : waits.choices[choice - 1];
     // Two that read alike, or a number beside words of another one: only they know which.
@@ -355,8 +385,10 @@ export function callHands({
     stop,
     answer,
     here,
+    running,
     told: (questionId) => {
       asked = questionId;
     },
+    asked: () => asked,
   };
 }

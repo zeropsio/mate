@@ -23,6 +23,9 @@ const AUDIBLE = 0.12;
 /** Speech close to a microphone that is off. */
 const MUTED_TALK = 0.45;
 
+/** Endings by which nothing goes over the line any more. */
+const LINE_GONE: ReadonlySet<CallEnding> = new Set(["not-restored", "locked"]);
+
 /** The Mate's server, as a call uses it. */
 export interface LiveLine {
   /** Opens the session for this offer, once; throws a `CallRefused` with the ending it means. */
@@ -30,8 +33,8 @@ export interface LiveLine {
     offer: string,
     conversation: () => CallConversation | null,
   ) => Promise<{ readonly callId: string; readonly answer: string }>;
-  /** Listens to the call at the server and tells why it ended it. */
-  readonly watch: (callId: string, ended: (why: CallEnding) => void) => () => void;
+  /** Listens to the call at the server and tells why it ended it; `since`: when it was pressed. */
+  readonly watch: (callId: string, since: number, ended: (why: CallEnding) => void) => () => void;
   /** Tells the server that it is over and how it went. */
   readonly ended: (callId: string, trace: VoiceCallTrace) => void;
 }
@@ -90,6 +93,7 @@ const gathered = (peer: RTCPeerConnection) =>
 export const liveCall =
   (line: LiveLine): ConnectCall =>
   (report, hands, czech, conversation): CallEngine => {
+    const since = performance.now();
     let over = false;
     const on = (event: CallEvent) => {
       if (over) return;
@@ -123,10 +127,12 @@ export const liveCall =
     let returns: ReturnType<typeof setTimeout> | undefined;
     let unwatch = () => undefined as void;
     let callId: string | null = null;
-    let finished: CallEnding | null = null;
+    let finished: CallEnding | "page-closed" | null = null;
+    let told = false;
     /** Once both are known: which call it was, and why it is over. */
     const tellServer = () => {
-      if (callId === null || finished === null) return;
+      if (callId === null || finished === null || told) return;
+      told = true;
       line.ended(callId, { why: finished, ...channel.counts() });
       unwatch();
     };
@@ -186,7 +192,19 @@ export const liveCall =
     };
     document.addEventListener("visibilitychange", seenAgain);
 
-    door.listen(channel.receive, () => endWith("not-restored"));
+    /** Its page is closed: nobody hears it any more, and nothing here can wait for its end. */
+    const pageCloses = ({ persisted }: PageTransitionEvent) => {
+      if (persisted) return;
+      door.post({ type: "session.close" });
+      finished ??= "page-closed";
+      tellServer();
+    };
+    window.addEventListener("pagehide", pageCloses);
+
+    door.listen(channel.receive, () => {
+      channel.lost();
+      endWith("not-restored");
+    });
     peer.addEventListener("track", ({ track, streams }) => {
       const stream = streams[0] ?? new MediaStream([track]);
       voice.srcObject = stream;
@@ -241,7 +259,7 @@ export const liveCall =
         if (over) return;
         const opened = await line.open(peer.localDescription?.sdp ?? "", conversation);
         callId = opened.callId;
-        unwatch = line.watch(opened.callId, endWith);
+        unwatch = line.watch(opened.callId, since, endWith);
         // Ended while it was opened: the server closes its session.
         if (over) return tellServer();
         await peer.setRemoteDescription({ type: "answer", sdp: opened.answer });
@@ -254,13 +272,17 @@ export const liveCall =
 
     let ending: Promise<boolean> | null = null;
     const finish = async (why: CallEnding) => {
+      finished ??= why;
       letGo();
-      // An order in its hand may still finish; then the session is closed and the line let go.
-      const lost = door.isOpen() ? await channel.close() : false;
-      finished = why;
-      tellServer();
-      peer.close();
-      return lost;
+      if (!door.isOpen() || LINE_GONE.has(why)) channel.lost();
+      try {
+        // An order in its hand may still finish; then the session is closed and the line let go.
+        return await channel.close();
+      } finally {
+        tellServer();
+        window.removeEventListener("pagehide", pageCloses);
+        peer.close();
+      }
     };
     return {
       levels,

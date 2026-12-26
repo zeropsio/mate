@@ -17,7 +17,7 @@ import {
   type CallWork,
   NEW_CALL,
 } from "./call.logic";
-import type { CallEngine, CallEvent, CallNews, ConnectCall } from "./callEngine";
+import type { CallEnding, CallEngine, CallEvent, CallNews, ConnectCall } from "./callEngine";
 import { type CallLevels, SILENCE } from "./callFigure";
 import { callHands } from "./callHands";
 import { newsOf, NOTHING_TOLD } from "./callNews";
@@ -79,6 +79,16 @@ export const useCallStore = create<{
   readonly finishing: CallSession | null;
 }>(() => ({ session: null, finishing: null }));
 
+/** Beside an order that did not leave, how the call ended matters less. */
+const LOST_FIRST: ReadonlySet<CallEnding> = new Set([
+  "pressed",
+  "said",
+  "not-restored",
+  "quiet",
+  "locked",
+  "longest",
+]);
+
 type Timer = "slow" | "said" | "rests" | "quiet" | "moment" | "leaves";
 
 /** Calls a Mate; a call already on ends first: a person has one voice. */
@@ -131,17 +141,14 @@ export function startCall(start: CallStart): void {
     const finishing = session;
     useCallStore.setState({ finishing });
     const byPerson = why === "pressed" || why === "said";
-    void engine
-      ?.end(why)
-      .finally(wentAway)
-      .then((lost) => {
-        const { session: shown, finishing: last } = useCallStore.getState();
-        if (last === finishing) useCallStore.setState({ finishing: null });
-        if (!lost || !byPerson || (shown !== null && !mine(shown))) return;
-        clear("leaves");
-        session = { ...session, call: { ...NEW_CALL, link: "ended", ending: "not-left" } };
-        useCallStore.setState({ session });
-      });
+    void (engine?.end(why) ?? Promise.resolve(false)).finally(wentAway).then((lost) => {
+      const { session: shown, finishing: last } = useCallStore.getState();
+      if (last === finishing) useCallStore.setState({ finishing: null });
+      if (!lost || !LOST_FIRST.has(why) || (shown !== null && !mine(shown))) return;
+      clear("leaves");
+      session = { ...session, call: { ...NEW_CALL, link: "ended", ending: "not-left" } };
+      useCallStore.setState({ session });
+    });
     apply({ kind: "ended", why });
     if (!byPerson) return;
     playCallSound("off");
@@ -227,7 +234,12 @@ export function startCall(start: CallStart): void {
     tell: (news) => engine?.tell(news),
     czech: start.czech,
   });
-  engine = start.connect(hear, hands, start.czech, stood.conversation);
+  try {
+    engine = start.connect(hear, hands, start.czech, stood.conversation);
+  } catch (cause) {
+    console.error("The call could not begin.", cause);
+    over("unreachable");
+  }
 }
 
 const isAt = (session: CallSession, ref: ScopedThreadRef) =>

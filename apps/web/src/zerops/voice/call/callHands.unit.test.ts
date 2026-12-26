@@ -163,24 +163,24 @@ describe("what a call does in its conversation", () => {
     expect(told).toEqual([{ kind: "know", text: "That request did leave after all." }]);
   });
 
-  // witness: apps/web/src/zerops/voice/call/callHands.ts | if (over()) return { stopped: false, why: "nothing runs" }; →
+  // witness: apps/web/src/zerops/voice/call/callHands.ts | if (card === null) return { stopped: false, why: "nothing runs" }; →
   it("VCH-STOPS: Stop stops the running work, and with none running it says so", async () => {
     const { hands, did, done } = page({ work: { ...AT_REST, runs: [RUNS] } });
-    expect(await done(hands.stop())).toEqual({
+    expect(await done(hands.stop(null))).toEqual({
       stopped: true,
       was: "stopped; what was already changed stays",
     });
-    expect(await done(hands.stop())).toEqual({ stopped: false, why: "nothing runs" });
+    expect(await done(hands.stop(null))).toEqual({ stopped: false, why: "nothing runs" });
     expect(did).toEqual(["stop"]);
   });
 
   // witness: apps/web/src/zerops/voice/call/callHands.ts | sameWords(label, words) → label === words
   it("VCH-ANSWERS: A choice said without its stop or in capitals is that choice, and words that are none are asked again", async () => {
     const { hands, did, done } = page({ work: { ...AT_REST, waits: QUESTION } });
-    expect(await done(hands.answer(null, "DOLŮ."))).toEqual({ answered: true });
-    expect(await done(hands.answer(1, null))).toEqual({ answered: true });
+    expect(await done(hands.answer(null, "DOLŮ.", "request-1"))).toEqual({ answered: true });
+    expect(await done(hands.answer(1, null, "request-1"))).toEqual({ answered: true });
     expect(did).toEqual(["answer bottom", "answer top"]);
-    expect(await done(hands.answer(null, "doprostřed"))).toEqual({
+    expect(await done(hands.answer(null, "doprostřed", "request-1"))).toEqual({
       answered: false,
       why: "only one of these: Kam to mám dát? (1 Nahoru. / 2 Dolů)",
     });
@@ -200,15 +200,17 @@ describe("what a call does in its conversation", () => {
       ["dál", "dal"],
     ] as const) {
       const { hands, did, done } = page({ work: asks(label, "Later") });
-      expect(await done(hands.answer(null, heard))).toMatchObject({ answered: false });
-      expect(await done(hands.answer(1, heard))).toMatchObject({ answered: false });
+      expect(await done(hands.answer(null, heard, "request-1"))).toMatchObject({ answered: false });
+      expect(await done(hands.answer(1, heard, "request-1"))).toMatchObject({ answered: false });
       expect(did).toEqual([]);
-      expect(await done(hands.answer(1, `"${label}."`))).toEqual({ answered: true });
+      expect(await done(hands.answer(1, `"${label}."`, "request-1"))).toEqual({ answered: true });
       expect(did).toEqual([`answer ${label}`]);
     }
     const alike = page({ work: asks("Yes", "yes.") });
-    expect(await alike.done(alike.hands.answer(null, "yes"))).toMatchObject({ answered: false });
-    expect(await alike.done(alike.hands.answer(2, "yes"))).toEqual({ answered: true });
+    expect(await alike.done(alike.hands.answer(null, "yes", "request-1"))).toMatchObject({
+      answered: false,
+    });
+    expect(await alike.done(alike.hands.answer(2, "yes", "request-1"))).toEqual({ answered: true });
   });
 
   // witness: apps/web/src/zerops/voice/call/callHands.ts | { answered: false, why: "this needs a press" } → { answered: true }
@@ -216,7 +218,7 @@ describe("what a call does in its conversation", () => {
     const { hands, did, done } = page({
       work: { ...AT_REST, waits: { kind: "press", id: "request-1", words: "Smazat databázi" } },
     });
-    expect(await done(hands.answer(null, "ano"))).toEqual({
+    expect(await done(hands.answer(null, "ano", "request-1"))).toEqual({
       answered: false,
       why: "this needs a press",
     });
@@ -279,7 +281,7 @@ describe("what a call does in its conversation", () => {
     expect(held.words).toBe("");
   });
 
-  // witness: apps/web/src/zerops/voice/call/callHands.ts | if (!box.waits(message.id)) return UNKNOWN; → return UNKNOWN;
+  // witness: apps/web/src/zerops/voice/call/callHands.ts | !box.waits(id) ? UNKNOWN → true ? UNKNOWN
   it("VCH-WAITSTURN: An order past their unfinished words that must wait is said to wait, and refused it is told once with its reason", async () => {
     let settle: (outcome: ComposerSendOutcome) => void = () => undefined;
     let stuck = false;
@@ -317,15 +319,82 @@ describe("what a call does in its conversation", () => {
     expect(held.words).toBe("rozepsané");
   });
 
-  // witness: apps/web/src/zerops/voice/call/callHands.ts | if (asked !== null && asked !== waits.id) { → if (false) {
+  // witness: apps/web/src/zerops/voice/call/callHands.ts | if (heard !== waits.id && → if (false &&
   it("VCH-OTHERQUESTION: An answer to one question never lands on the next", async () => {
     const { hands, did, done } = page({ work: { ...AT_REST, waits: QUESTION } });
     hands.told("request-0");
-    expect(await done(hands.answer(1, null))).toEqual({
+    const refused = {
       answered: false,
-      why: "another question waits now: Kam to mám dát? (1 Nahoru. / 2 Dolů)",
+      why: expect.stringContaining("not heard it from you: Kam to mám dát? (1 Nahoru. / 2 Dolů)"),
+    };
+    // The number was to the question before; the words of a choice are to this one.
+    expect(await done(hands.answer(1, null, "request-0"))).toEqual(refused);
+    expect(await done(hands.answer(1, null, "request-0"))).toEqual(refused);
+    expect(did).toEqual([]);
+    expect(await done(hands.answer(null, "nahoru", "request-0"))).toEqual({ answered: true });
+    expect(await done(hands.answer(2, null, "request-1"))).toEqual({ answered: true });
+    expect(did).toEqual(["answer top", "answer bottom"]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callHands.ts | if (meant !== null && card !== meant) → if (false)
+  it("VCH-OTHERRUN: A Stop said to one work never stops the next, which began meanwhile", async () => {
+    const next = { ...RUNS, id: "run-2", card: "card-2", ordinal: 2 };
+    const { hands, did, done } = page({
+      work: { ...AT_REST, runs: [{ ...RUNS, on: false }, next] },
+    });
+    expect(await done(hands.stop("card-1"))).toMatchObject({ stopped: false });
+    expect(did).toEqual([]);
+    expect(await done(hands.stop("card-2"))).toMatchObject({ stopped: true });
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callHands.ts | meant !== null && goesOn(meant) ? meant : running() → running()
+  it("VCH-STOPSTHAT: The work a Stop was said to is stopped though another one waits behind it, and it is known as over though a restart cut its first run", async () => {
+    const cut = { ...RUNS, id: "run-0", ordinal: 0 };
+    const behind = { ...RUNS, id: "run-2", card: "card-2", ordinal: 2 };
+    const held = { ...AT_REST, runs: [cut, RUNS, behind] };
+    const { hands, did, done } = page({
+      work: held,
+      box: {
+        stop: async () => {
+          did.push("stop");
+          held.runs[1] = { ...RUNS, on: false };
+          return true;
+        },
+      },
+    });
+    expect(await done(hands.stop("card-1"))).toEqual({
+      stopped: true,
+      was: "stopped; what was already changed stays",
+    });
+    expect(did).toEqual(["stop"]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callHands.ts | if (open !== undefined) return standing(open[1]); →
+  it("VCH-UNSETTLED: An order nobody answered for yet is not sent again beside itself", async () => {
+    const { hands, did, done } = page({
+      inBox: "rozepsané",
+      box: {
+        sendPast: (text, id) => {
+          did.push(`past ${text}`);
+          return { id, outcome: new Promise(() => undefined) };
+        },
+      },
+    });
+    expect(await done(hands.send("Zmenši nadpis.", "a", FINISHED))).toEqual({ sent: "unknown" });
+    expect(await done(hands.send("zmenši nadpis", "b", FINISHED))).toEqual({ sent: "unknown" });
+    expect(did).toEqual(["past Zmenši nadpis."]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callHands.ts | if (meanwhile === "let-lie") return LINE_GONE; → if (meanwhile === "let-lie") return (box.write(""), LINE_GONE);
+  it("VCH-STAYS: Where the line goes while an order stands in the box, it does not leave and its words stay there", async () => {
+    const { hands, held, did, done } = page();
+    const asked = [null, "let-lie"] as const;
+    let turn = 0;
+    expect(await done(hands.send("Zmenši nadpis.", "a", () => asked[turn++] ?? null))).toEqual({
+      sent: false,
+      why: "the line is gone",
     });
     expect(did).toEqual([]);
-    expect(await done(hands.answer(1, null))).toEqual({ answered: true });
+    expect(held.words).toBe("Zmenši nadpis.");
   });
 });

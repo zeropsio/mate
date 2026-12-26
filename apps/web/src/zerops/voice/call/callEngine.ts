@@ -90,20 +90,35 @@ export interface CallHands {
   /**
    * Sends the words, out of the box where it stands empty, and answers when the Mate has them.
    * `heldBack` is asked as it begins and once more before the words leave: `null` where the message
-   * may go, else what to answer instead, once the words are out of the box.
+   * may go, else what to answer instead, once the words are out of the box; `let-lie` where the
+   * line is gone: nothing more leaves, and what stands in the box stays.
    */
   readonly send: (
     text: string,
     callId: string,
-    heldBack: () => (() => Promise<SendAnswer>) | null,
+    heldBack: () => (() => Promise<SendAnswer>) | "let-lie" | null,
   ) => Promise<SendAnswer>;
-  /** Stops the running work. */
-  readonly stop: () => Promise<StopAnswer>;
-  /** By the number of a choice, or in words. */
-  readonly answer: (choice: number | null, text: string | null) => Promise<GivenAnswer>;
+  /** The work that runs now, by its card. */
+  readonly running: () => string | null;
+  /**
+   * Stops the running work. `meant`: the one that ran as they said so; another one that began since
+   * is not stopped.
+   */
+  readonly stop: (meant: string | null) => Promise<StopAnswer>;
+  /**
+   * By the number of a choice, or in words. `heard`: the question they had heard as they spoke; to
+   * another one a number alone is no answer.
+   */
+  readonly answer: (
+    choice: number | null,
+    text: string | null,
+    heard: string | null,
+  ) => Promise<GivenAnswer>;
   readonly here: () => Here;
-  /** The person was told this question: an answer that comes is to it. */
+  /** The voice was given this question to ask. */
   readonly told: (questionId: string) => void;
+  /** The question the voice or the head was given last. */
+  readonly asked: () => string | null;
 }
 
 /** What happened in the work: `say` is to be told, `know` only known. */

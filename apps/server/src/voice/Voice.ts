@@ -52,7 +52,7 @@ export class Voice extends Context.Service<
       callId: string,
       trace: VoiceCallTrace,
     ) => Effect.Effect<void>;
-    /** Holds the person's call while the page listens; says when the server ended it. */
+    /** The person's call as the server holds it; says when the server ended it. */
     readonly watchCall: (
       subject: string,
       callId: string,
