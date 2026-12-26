@@ -73,3 +73,24 @@ it("ZV-PRESSVERSION: An Accept that waits to go in holds the sheet for the versi
     [false, true],
   ]);
 });
+
+// witness: packages/client-runtime/src/zerops/reviewVerdict.ts | const moved = (outcome.live ?? []).filter( → const moved = ([] as ReadonlyArray<string>).filter(
+it("ZV-PARTLY: A release that failed in one part after another part it redeployed went live names that part as running the new version and the rest as still running the release before; one that moved nothing says production still runs the release before, and a part it did not redeploy is never named; breaks: v6 failed in api while web already runs it, and the review says production still runs v5", () => {
+  const consequence = (live: ReadonlyArray<string>) =>
+    releaseReview({
+      tag: "v6",
+      gate: { allowed: true },
+      permission: { allowed: true },
+      changes: 2,
+      onStage: undefined,
+      services: ["web", "api"],
+      replaces: { kind: "release", tag: "v5" },
+      outcome: { kind: "failed", services: ["api"], live },
+      productionMoved: live.length > 0,
+      now: 0,
+    }).consequence;
+  expect([consequence(["web", "docs"]), consequence(["docs"])]).toEqual([
+    "web runs v6; the rest of production still runs v5.",
+    "Production still runs v5.",
+  ]);
+});

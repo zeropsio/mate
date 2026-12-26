@@ -489,7 +489,7 @@ export interface FlowReleaseRow extends FlowRelease {
   readonly failedEntries: ReadonlyArray<ReleaseEntry>;
   /**
    * Each commit it lists that production runs; on a Deploy failed row only, where it holds the
-   * parts it may have put live (`releasePartly` tells which of them it moved).
+   * parts it may have put live (its review names those it redeployed).
    */
   readonly running?: ReadonlyArray<ReleaseEntry> | undefined;
 }

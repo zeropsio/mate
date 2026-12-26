@@ -205,6 +205,8 @@ export type ReleaseOutcome =
       readonly error?: string | undefined;
       /** The services whose deploys failed, by the order the release lists them. */
       readonly services?: ReadonlyArray<string> | undefined;
+      /** The services production runs this release's commit on now (`FlowReleaseRow.running`). */
+      readonly live?: ReadonlyArray<string> | undefined;
       readonly at?: string | undefined;
     };
 
@@ -437,6 +439,24 @@ function gitReleaseReview(
   };
 }
 
+/**
+ * What production runs after a release that did not go live: each part it redeployed that runs it
+ * now, by name, and the rest what it ran before. A deploy that failed in one part may already have
+ * put another live.
+ */
+function stillRuns(
+  outcome: Extract<ReleaseOutcome, { readonly kind: "failed" }>,
+  services: ReadonlyArray<string>,
+  /** What a part it moved does now: `[one, many]`, "runs v6" and "run v6". */
+  now: readonly [string, string],
+  before: string | undefined,
+): string {
+  const ran = before ?? "what it ran before";
+  const moved = (outcome.live ?? []).filter((service) => services.includes(service));
+  if (moved.length === 0) return `Production still runs ${ran}.`;
+  return `${listWords(moved)} ${oneOrMany(moved.length, ...now)}; the rest of production still runs ${ran}.`;
+}
+
 function releaseVerdictOf(input: ReleaseReviewInput, back: string | undefined): ReviewModel {
   const { tag, outcome } = input;
   const ran = input.replaces.kind === "release" ? input.replaces.tag : undefined;
@@ -512,10 +532,7 @@ function releaseVerdictOf(input: ReleaseReviewInput, back: string | undefined): 
             },
           },
         },
-        consequence:
-          ran === undefined
-            ? "Production still runs what it ran before."
-            : `Production still runs ${ran}.`,
+        consequence: stillRuns(outcome, input.services, [`runs ${tag}`, `run ${tag}`], ran),
         primary: undefined,
       };
     }
@@ -802,10 +819,12 @@ function rollbackVerdictOf(input: RollbackReviewInput): ReviewModel {
           why: outcome.detail ?? "Its deploy failed",
           fix: undefined,
         },
-        consequence:
-          input.live === undefined
-            ? "Production still runs what it ran before."
-            : `Production still runs ${input.live}.`,
+        consequence: stillRuns(
+          outcome,
+          input.services,
+          [`went back to ${input.tag}`, `went back to ${input.tag}`],
+          input.live,
+        ),
         primary: undefined,
       };
     case "offered":

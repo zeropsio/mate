@@ -300,6 +300,9 @@ export function releaseOutcomeOf(input: {
         ? {}
         : { error: failure.error }),
       services,
+      ...(tagged.running === undefined
+        ? {}
+        : { live: tagged.running.map((entry) => entry.service) }),
       at: failure.at ?? tagged.taggedAt,
     };
   }
