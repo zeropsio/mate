@@ -37,6 +37,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
@@ -118,6 +119,8 @@ import { buildUserMessageEffect } from "../claude/ClaudeUserMessage.ts";
 import { makeClaudeStreamEvents } from "../claude/ClaudeStreamEvents.ts";
 import { makeClaudeTurns } from "../claude/ClaudeTurns.ts";
 import { makeClaudeToolCalls } from "../claude/ClaudeToolCalls.ts";
+import { makeClaudeDesignWrites } from "../claude/ClaudeDesignWrites.ts";
+import { DesignWriteGuard } from "../../spi/designWriteGuard.ts";
 import { makeClaudeAssistantText } from "../claude/ClaudeAssistantText.ts";
 import { makeClaudeRuntimeEmit } from "../claude/ClaudeRuntimeEmit.ts";
 import { makeClaudeMessages } from "../claude/ClaudeMessages.ts";
@@ -202,6 +205,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
   const readPersona = yield* makePersonaReader(yield* ServerSettingsService);
   const crypto = yield* SecureRandom.SecureRandom;
   const threadRegistries = yield* readClaudeThreadRegistries;
+  // Where designs run, a helper's write over a person's change since it read the page is refused.
+  const designWrites = yield* Effect.serviceOption(DesignWriteGuard);
   /**
    * The instructions a session should hold now: a crewmate's are its whole prompt from start,
    * with no persona. Undefined when no persona was ever read, and the session keeps what it heard.
@@ -503,6 +508,15 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
         ...(newSessionId ? { sessionId: newSessionId } : {}),
         includePartialMessages: true,
         canUseTool,
+        ...(Option.isSome(designWrites)
+          ? {
+              hooks: makeClaudeDesignWrites({
+                check: () => runPromise(designWrites.value.check),
+                taskAgents,
+                runPromise,
+              }),
+            }
+          : {}),
         // Claude says when it is idle: only once every background result reached the model, which
         // the engine reads as nothing finished still waiting for a turn (`session_state_changed`).
         // The CLI waits for its MCP servers (its connect timeout, about 5 s) before reading the

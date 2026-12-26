@@ -74,7 +74,8 @@ import { FONT_FILE } from "@t3tools/shared/design/fonts";
 import { signFolderAddress } from "../../assets/AssetAccess.ts";
 import { readFontFile } from "./designFonts.ts";
 import type { NamedFiles } from "./designRecord.ts";
-import { seatTail } from "./designSteps.ts";
+import { seatTail, type StaleChange } from "./designSteps.ts";
+import { DesignWriteGuard } from "../../spi/designWriteGuard.ts";
 import {
   findOpenFonts,
   makeOpenFontSource,
@@ -1959,6 +1960,18 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       Effect.forkScoped,
     );
 
+  // An agent's write that would put away a person's change since it read the page is refused
+  // before it is made (a driver asks: Claude's PreToolUse), saying what she changed.
+  const guard = yield* Effect.serviceOption(DesignWriteGuard);
+  if (project !== undefined && Option.isSome(guard))
+    yield* guard.value.answer({
+      holds: project.designs.holds,
+      refusal: (at, seen, after) =>
+        Effect.map(project.designs.staleWrite(at, seen, after), (found) =>
+          found === undefined || found.changes.length === 0 ? undefined : staleSaid(found),
+        ),
+    });
+
   if (project !== undefined)
     yield* project.designs.clashes.pipe(
       Stream.runForEach(
@@ -2401,6 +2414,30 @@ export const agentCall =
       },
     ];
   };
+
+/**
+ * A refusal of an agent's write, in Claude Code's own words for a file changed since it was read,
+ * then what the person changed, so the agent keeps it without guessing.
+ */
+export const staleSaid = ({
+  file,
+  changes,
+}: {
+  readonly file: string;
+  readonly changes: ReadonlyArray<StaleChange>;
+}): string =>
+  [
+    "File has been modified since read, either by the user or by a linter. Read it again before attempting to write it.",
+    ...changes.map(({ by, thing, words }) => {
+      const what =
+        thing === null
+          ? "something"
+          : `“${thing.label}”${thing.tag === undefined ? "" : ` (${thing.tag})`}`;
+      return words === undefined
+        ? `${by} changed ${what} on ${file} by hand since you read it: keep that change.`
+        : `${by} changed ${what} on ${file} by hand since you read it; it now reads “${words}”: keep those words.`;
+    }),
+  ].join("\n");
 
 /** Whether the Mate's Drafts may stand elsewhere after this: a turn's start or end, zcp's call on one. */
 export const mayMoveDrafts = (event: SpiEvent): boolean =>

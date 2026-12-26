@@ -147,6 +147,8 @@ import {
   untoldLost,
   type ThingName,
   stepFileKey,
+  staleWrite,
+  type StaleChange,
   takeSave,
   undoneAgain,
   versionWithOwn,
@@ -3437,6 +3439,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   // Work a restart left unsaved is saved without waiting for somebody to open the designs.
   if (yield* fs.exists(designs)) yield* Deferred.succeed(started, undefined);
 
+  /** The design and its page or part a path in the designs' folder names; undefined for any other. */
+  const pageAt = (at: string) => {
+    const [name, ...rest] = path.relative(designs, at).split(path.sep);
+    const file = rest.join("/");
+    if (name === undefined || !isDesignName(name) || file === "") return undefined;
+    return ["screen", "part"].includes(designFileKind(file)) ? { name, file } : undefined;
+  };
   return {
     /** The designs' folder made and kept in step from now on. */
     ready: Effect.gen(function* () {
@@ -3506,6 +3515,59 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
      * An agent's tool call began: what the folders hold from now on is what it may read. `write`: it
      * can write (a command, a file change), in any design, named or not.
      */
+    /** Whether `at` is a design's page or part here. */
+    holds: (at: string) => pageAt(at) !== undefined,
+    /**
+     * What an agent's write of `after` to a design's page or part at `path` would put away of a
+     * person's change since that agent last read or wrote it as `seen` (`staleWrite`); undefined
+     * where the file, or the version it saw, is not known here: let through, never refused on a
+     * guess.
+     */
+    staleWrite: (
+      at: string,
+      seen: string,
+      after: string,
+    ): Effect.Effect<
+      { readonly file: string; readonly changes: ReadonlyArray<StaleChange> } | undefined
+    > =>
+      Effect.gen(function* () {
+        const found = pageAt(at);
+        if (found === undefined) return undefined;
+        const { name, file } = found;
+        const record = settledHere(name);
+        if (record === undefined) return undefined;
+        // The version it saw, by its bytes: as the folder, the project or a reading kept it.
+        const id = contentId(encoder.encode(seen));
+        const held = [
+          record.folder[file],
+          record.project[file],
+          ...(readsOf(record).files[file] ?? []),
+        ].find((one) => one?.id === id);
+        if (held === undefined) return undefined;
+        const now = yield* Clock.currentTimeMillis;
+        const steps: Array<CameStep> = [
+          ...record.log.filter((one) => one.at > now - AFTER_MS),
+          ...record.theirs,
+          ...record.mine.map((one) => ({ ...one, at: now })),
+        ].flatMap(({ step, by, at }) =>
+          step.file === file ? [{ step, at, ...(by === undefined ? {} : { by }) }] : [],
+        );
+        const changes = staleWrite({
+          file,
+          seen: { text: seen, ids: idMapOf(held.ids) },
+          steps,
+          after,
+          now,
+        });
+        return { file, changes };
+      }).pipe(
+        Effect.catchCause((cause) =>
+          Effect.as(
+            Effect.logWarning("A write's check against a person's change failed", { cause }),
+            undefined,
+          ),
+        ),
+      ),
     callStarted: (conversation: string, call: string, write: boolean) =>
       Effect.sync(() => {
         if (write) {

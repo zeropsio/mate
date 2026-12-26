@@ -50,6 +50,7 @@ import { ProviderAdapterRegistryLive } from "./provider/Layers/ProviderAdapterRe
 import * as ModelManifest from "./provider/ModelManifest.ts";
 import * as ResetCreditCoordinator from "./provider/Layers/resetCreditCoordinator.ts";
 import * as ProviderEventLoggers from "./provider/Layers/ProviderEventLoggers.ts";
+import * as DesignWriteGuardModule from "./spi/designWriteGuard.ts";
 import { ProviderServiceLive } from "./provider/Layers/ProviderService.ts";
 import { ProviderStatusTriggersLive } from "./provider/Layers/ProviderStatusTriggers.ts";
 import { ProviderUsageLimitsIngestionLive } from "./provider/Layers/ProviderUsageLimitsIngestion.ts";
@@ -369,6 +370,8 @@ const makeRuntimeCoreDependencies = (options: ServerLayerOptions) =>
           ProviderEventLoggers.layer,
           ModelManifest.layer,
           ResetCreditCoordinator.layer,
+          // Asked by Claude's sessions, answered by the designs: one instance for both.
+          DesignWriteGuardModule.layer,
         ),
       ),
       // `OpenCodeDriver.create()` yields `OpenCodeRuntime`; previously the old

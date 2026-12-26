@@ -24,6 +24,7 @@ import {
   namedApart,
   putTogether,
   seatTail,
+  staleWrite,
   takeSave,
   undoneAgain,
   versionWithOwn,
@@ -1777,4 +1778,62 @@ describe("a design's steps and saves, as ops on element ids", () => {
     }
     assert.notInclude(fileNow(HOME, start, [drew, take, words, unsaid]).file?.text ?? "", "Fig");
   });
+});
+
+// witness: apps/server/src/zerops/design/designSteps.ts |       fileNow(file, seen, [step]).file?.text !== seen.text, →       true,
+it("DG-STALEWRITE: A helper's whole write of a page a person changed since it, or the agent it came from, last read or wrote it is refused, naming her, the layer and her words; once it read the page again, or where the write leaves her change, where both stand, or where the change was an agent's, it goes through; breaks: the person's headline in Pots is gone at every Mate and she reads nothing, or a helper that read her words is refused again and again", () => {
+  const POTS = "pots.html";
+  const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
+  const outline = `<!doctype html>\n<html>\n<body>\n  <h1 data-name="Headline">Our pots</h1>\n  <p>Soon</p>\n</body>\n</html>\n`;
+  const seen = { text: outline, ids: idsOf(outline, "p0") };
+  const [headline, para] = ["c:p0:0", "c:p0:1"];
+  // The lead wrote the outline; Ana types her own headline by hand.
+  const typed: CameStep = {
+    step: {
+      seat: "juno.t1",
+      clock: 7,
+      file: POTS,
+      ops: [{ op: "runs", id: headline, to: ["Thrown by the river"], from: ["Our pots"] }],
+    },
+    by: ana,
+    at: 58_000,
+  };
+  const finished = (head: string, more = "Six bowls, one jug") =>
+    `<!doctype html>\n<html>\n<body>\n  <h1 data-name="Headline">${head}</h1>\n  <p>${more}</p>\n</body>\n</html>\n`;
+  const check = (from: typeof seen, steps: ReadonlyArray<CameStep>, after: string) =>
+    staleWrite({ file: POTS, seen: from, steps, after, now: 70_000 });
+  // The helper never read it: it writes the finished page from the outline.
+  const refused = check(seen, [typed], finished("Pots for every table"));
+  assert.strictEqual(refused.length, 1);
+  assert.strictEqual(refused[0]!.by, "Ana");
+  assert.strictEqual(refused[0]!.thing?.label, "Headline");
+  assert.strictEqual(refused[0]!.words, "Thrown by the river");
+  // It read again: the page holds her words, and its write is its own choice.
+  const read = fileNow(POTS, seen, [typed.step]).file!;
+  assert.deepStrictEqual(check(read, [typed], finished("Pots for every table")), []);
+  // A write that keeps her headline, or changes only the rest, stands beside her change.
+  assert.deepStrictEqual(check(seen, [typed], finished("Our pots")), []);
+  assert.deepStrictEqual(check(seen, [typed], finished("Thrown by the river")), []);
+  // The change since was an agent's (another Mate's, or this one's own): no refusal.
+  const { by: _, ...agents } = typed;
+  assert.deepStrictEqual(
+    check(
+      seen,
+      [{ ...agents, step: { ...typed.step, seat: "mira" } }],
+      finished("Pots for every table"),
+    ),
+    [],
+  );
+  // Her change of another thing, which the write leaves alone, stands too.
+  const other: CameStep = {
+    ...typed,
+    step: {
+      ...typed.step,
+      ops: [{ op: "runs", id: para, to: ["Soon, by spring"], from: ["Soon"] }],
+    },
+  };
+  assert.deepStrictEqual(
+    check(seen, [other], finished("Pots for every table", "Soon, by spring")),
+    [],
+  );
 });

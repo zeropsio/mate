@@ -5,6 +5,7 @@
  * Pictures and fonts are no texts: their "text" here is the name git gives their contents.
  */
 import type { DesignBy, DesignClash } from "@t3tools/contracts";
+import type { WordRun } from "@t3tools/shared/design/model";
 import { readScreen } from "@t3tools/shared/design/tree";
 import { designFileKind, MANIFEST_FILE } from "@t3tools/shared/design/format";
 import {
@@ -869,6 +870,76 @@ export const changedAfter = (
   }
   return fresh;
 };
+
+/** What a person changed that an agent's write would put away, as the refusal names it. */
+export interface StaleChange {
+  /** The person, as her hand says. */
+  readonly by: string;
+  /** The thing, as Layers says it; null where it is not named. */
+  readonly thing: ThingName | null;
+  /** Her words on it, where what she changed was its words. */
+  readonly words?: string;
+}
+
+/**
+ * Whether an agent's write of a page (`after`), made from the page as that agent last read or wrote
+ * it (`seen`), would put away something a person changed since: the steps known on the file
+ * (`steps`) that `seen` does not hold, then the write as the take says it (`fileOps` on `seen`),
+ * played as `changedAfter` plays them, the write as another's that tells her. Empty: let it
+ * through (nothing a person did since, or what both did stands, or it was an agent's).
+ */
+export const staleWrite = (input: {
+  readonly file: string;
+  readonly seen: IdText;
+  readonly steps: ReadonlyArray<CameStep>;
+  readonly after: string;
+  readonly now: number;
+}): ReadonlyArray<StaleChange> => {
+  const { file, seen, after, now } = input;
+  // What `seen` holds already changes nothing when folded on it again.
+  const since = input.steps.filter(
+    ({ step }) =>
+      step.file === file &&
+      step.ops.length > 0 &&
+      fileNow(file, seen, [step]).file?.text !== seen.text,
+  );
+  if (!since.some(({ by }) => by?.kind === "person")) return [];
+  const clock = Math.max(0, ...since.map(({ step }) => step.clock)) + 1;
+  const write = { seat: "write", clock };
+  const ops = fileOps(file, seen, after, write);
+  if (ops.length === 0) return [];
+  const steps = [...since.map(({ step }) => step), { ...write, file, ops }];
+  const page = fileNow(file, seen, steps.slice(0, -1)).file;
+  // Hers stands where the page the write leaves still holds it (the agent wrote the same).
+  const left = fileNow(file, seen, steps).file;
+  const stands = (step: OpStep) =>
+    left !== null && fileNow(file, left, [step]).file?.text === left.text;
+  return changedAfter(
+    new Map(),
+    [...since, { step: { ...write, file, ops }, at: now }],
+    "",
+    new Set(),
+    now,
+  ).flatMap((lost) => {
+    const { mine, op, by: doer } = lost;
+    if (mine.by?.kind !== "person" || doer?.seat !== write.seat || stands(mine.step)) return [];
+    const words = op.op === "text" ? op.to : op.op === "runs" ? wordsOf(op.to) : undefined;
+    return [
+      {
+        by: mine.by.name,
+        thing: lostName(lost, steps, page),
+        ...(words === undefined || words === "" ? {} : { words }),
+      },
+    ];
+  });
+};
+/** A line's words as they read, its things' own words in place. */
+const wordsOf = (runs: ReadonlyArray<WordRun>): string =>
+  runs
+    .map((run) => (typeof run === "string" ? run : "break" in run ? " " : wordsOf(run.runs)))
+    .join("")
+    .replace(/\s+/gu, " ")
+    .trim();
 
 /** What a thing is called, as Layers says it, and its tag. */
 export interface ThingName {
