@@ -13,6 +13,7 @@ import {
   readsAfter,
   readsOf,
   readVersions,
+  stepsKept,
   toldNow,
   writesAnew,
 } from "./designRecord.ts";
@@ -20,6 +21,42 @@ import {
 const HOME = { files: ["home.html"], any: false };
 
 describe("a design's record beside its folder", () => {
+  // witness: apps/server/src/zerops/design/designRecord.ts |     kept.has(stepFileKey(step)) || live.has(stamp(step)) || letGo.has(stepFileKey(step)); →     true;
+  it("DG-STEPSSTAY: No write of a design's record drops a step its Mate holds unsaved: one leaves this Mate's own or the others' live steps only into the log, under another file, or let go on purpose (the others' past their while); one that would vanish otherwise stays where it was and is named; breaks: Ben's card goes at HQ and at both Mates because a write from a record of before left his group's insert out of everything", () => {
+    const step = (seat: string, clock: number, file = "home.html") => ({
+      seat,
+      clock,
+      file,
+      ops: [],
+    });
+    const by = { kind: "person" as const, id: "u-ben", name: "Ben" };
+    const heard = (one: ReturnType<typeof step>) => ({ step: one, at: 0, from: "run", by });
+    const insert = step("jade.ben", 239);
+    const undo = step("jade.ben", 243);
+    const card = step("jade.ben", 240);
+    const ana = step("juno.ana", 241);
+    const old = step("juno.ana", 1);
+    const before = {
+      ...EMPTY_RECORD,
+      mine: [{ step: insert }, { step: card }, { step: undo }],
+      theirs: [heard(ana), heard(old)],
+    };
+    const after = {
+      ...EMPTY_RECORD,
+      mine: [{ step: undo }, { step: { ...card, file: "home-2.html" } }],
+      theirs: [],
+      log: [{ step: ana, at: 0 }],
+    };
+    const { record, vanished } = stepsKept(before, after, new Set(["juno.ana\n1\nhome.html"]));
+    assert.deepStrictEqual(
+      [record.mine.map(({ step: one }) => `${one.clock} ${one.file}`), record.theirs, vanished],
+      [
+        ["243 home.html", "240 home-2.html", "239 home.html"],
+        [],
+        [{ step: "jade.ben\n239\nhome.html", from: "mine" }],
+      ],
+    );
+  });
   // witness: apps/server/src/zerops/design/designRecord.ts |     if (now - at <= AFTER_MS || waiting.has(key.split("\n").slice(0, 3).join("\n"))) kept[key] = at; →     if (now - at <= AFTER_MS) kept[key] = at;
   it("DG-TOLDKEPT: What a Mate told of a design is kept with when it was first told, for its while, and longer while the op it names waits unsaved here; what nothing holds any more goes; breaks: Ana's box that stays unsaved for half an hour is found lost by every fold, and after a restart she is told again that Ben deleted it", () => {
     const step = { seat: "juno.a", clock: 4, file: "home.html", ops: [] };

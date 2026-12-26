@@ -125,6 +125,7 @@ import {
   readSeen,
   readsOf,
   readVersions,
+  stepsKept,
   type Theirs,
   toldNow,
   withLogged,
@@ -415,14 +416,27 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   /** The record as it stands now, on disk before anything is written of what it says. */
   const keepRecord = (
     name: string,
-    record: DesignRecord,
+    wanted: DesignRecord,
     readsNow?: Reads,
     /** What is told now (`tellLost`'s alone): every other write keeps what was. */
     saidNow?: DesignRecord["told"],
+    /** Steps let go on purpose (`stepFileKey`): the others' past their while, a design gone. */
+    letGo: ReadonlySet<string> = NO_NAMES,
   ) =>
     Effect.gen(function* () {
+      const last = recorded.get(name) ?? wanted;
+      // One rule for every writer: no step vanishes from what this Mate holds unsaved. One that
+      // would is kept where it was, and said aloud; a save that holds it takes it as ever.
+      const steady = stepsKept(last, wanted, letGo);
+      for (const { step, from } of steady.vanished)
+        yield* Effect.logWarning("A step was about to vanish from a design's record: kept", {
+          design: name,
+          step,
+          from,
+          brought: { was: last.brought, now: wanted.brought },
+        });
+      const record = steady.record;
       // What agents may have read is the record's own: every change of the folder passes here.
-      const last = recorded.get(name) ?? record;
       const was = readsNow ?? readsOf(last);
       const reads = readsAfter({
         reads: was,
@@ -1015,7 +1029,17 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       }
       yield* removeEmpty(held.folders);
       // Nothing of it is this Mate's to carry now: brought where the project is.
-      yield* keepRecord(name, { ...EMPTY_RECORD, brought: tip });
+      // The design is gone: what this Mate held of it goes with it.
+      const was = recorded.get(name);
+      yield* keepRecord(
+        name,
+        { ...EMPTY_RECORD, brought: tip },
+        undefined,
+        undefined,
+        new Set(
+          [...(was?.mine ?? []), ...(was?.theirs ?? [])].map(({ step }) => stepFileKey(step)),
+        ),
+      );
       return true;
     });
 
@@ -1589,7 +1613,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           ]),
         ),
       };
-      yield* keepRecord(name, next);
+      // The others' steps past their while go on purpose (`dropped`).
+      const letGo = new Set(put.dropped.map(({ step }) => stepFileKey(step)));
+      yield* keepRecord(name, next, undefined, undefined, letGo);
       // What is no longer this Mate's own unsaved work is not told as such; a step on a page that
       // moved is told where it stands now.
       const telling = (untold.get(name) ?? []).flatMap((step) =>
@@ -1621,7 +1647,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         for (const [file, held] of Object.entries(before))
           if (held.id === null) delete folderNow[file];
           else folderNow[file] = held;
-        yield* keepRecord(name, { ...next, folder: folderNow, before: {} });
+        yield* keepRecord(
+          name,
+          { ...next, folder: folderNow, before: {} },
+          undefined,
+          undefined,
+          letGo,
+        );
         return null;
       }
       return { put, record: next, see, moved };

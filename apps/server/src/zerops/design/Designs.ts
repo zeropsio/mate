@@ -1837,16 +1837,20 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     const to = `${project.home}/${DESIGNS_FOLDER}/${name}`;
     const into = yield* locate(to);
     if (!stands) {
+      // Whose hand it was goes into the record under the same lock as the write: no save between.
       const wrote = yield* lockOf(into.folder).withPermits(1)(
-        disk.write(
-          into.folder,
-          [...whole].map(([file, bytes]) => ({ file, base: null, bytes })),
-          "person",
-        ),
+        Effect.gen(function* () {
+          const done = yield* disk.write(
+            into.folder,
+            [...whole].map(([file, bytes]) => ({ file, base: null, bytes })),
+            "person",
+          );
+          if (done._tag !== "conflict" && by !== null) yield* project.designs.drew(name, by, whole);
+          return done;
+        }),
       );
       if (wrote._tag === "conflict")
         return yield* failure("not_saved", "Another design took its name: try again");
-      if (by !== null) yield* project.designs.drew(name, by, whole);
     }
     const saved = yield* project.designs.saveNow(name);
     if (saved?._tag !== "saved") {

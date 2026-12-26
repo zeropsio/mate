@@ -170,6 +170,41 @@ export const toldNow = (
   return kept;
 };
 
+/**
+ * The record `after` as a write would leave it, with every step that would vanish kept where it
+ * was: a step leaves this Mate's own (`mine`) or the others' live ones (`theirs`) only into the
+ * log (a save the record holds took it), under another file (a page named apart), or let go on
+ * purpose (`letGo`: the others' steps past their while, a design taken away). Whatever writer
+ * would drop one, nothing is lost by it, and `vanished` names it to be said aloud.
+ */
+export const stepsKept = (
+  before: DesignRecord,
+  after: DesignRecord,
+  letGo: ReadonlySet<string>,
+): {
+  readonly record: DesignRecord;
+  readonly vanished: ReadonlyArray<{ readonly step: string; readonly from: "mine" | "theirs" }>;
+} => {
+  const stamp = (step: { readonly seat: string; readonly clock: number }) =>
+    `${step.seat}:${String(step.clock)}`;
+  const kept = new Set(
+    [...after.mine, ...after.theirs, ...after.log].map(({ step }) => stepFileKey(step)),
+  );
+  const live = new Set([...after.mine, ...after.theirs].map(({ step }) => stamp(step)));
+  const stays = (step: Mine["step"]) =>
+    kept.has(stepFileKey(step)) || live.has(stamp(step)) || letGo.has(stepFileKey(step));
+  const mine = before.mine.filter(({ step }) => !stays(step));
+  const theirs = before.theirs.filter(({ step }) => !stays(step));
+  if (mine.length === 0 && theirs.length === 0) return { record: after, vanished: [] };
+  return {
+    record: { ...after, mine: [...after.mine, ...mine], theirs: [...after.theirs, ...theirs] },
+    vanished: [
+      ...mine.map(({ step }) => ({ step: stepFileKey(step), from: "mine" as const })),
+      ...theirs.map(({ step }) => ({ step: stepFileKey(step), from: "theirs" as const })),
+    ],
+  };
+};
+
 /** The record with the saved steps older than a day left out. */
 export const prunedLog = (record: DesignRecord, now: number): DesignRecord =>
   record.log.every(({ at }) => at + LOG_KEPT_MS > now)
