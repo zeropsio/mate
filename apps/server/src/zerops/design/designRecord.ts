@@ -11,7 +11,7 @@
  */
 import { DesignBy, DesignOp } from "@t3tools/contracts";
 import { designFileKind } from "@t3tools/shared/design/format";
-import { type Id, type IdText, keptAfter } from "@t3tools/shared/design/ops";
+import { type Id, type IdText, keptAfter, type OpStep } from "@t3tools/shared/design/ops";
 import { AFTER_MS, stepFileKey } from "./designSteps.ts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -53,21 +53,20 @@ const Theirs = Schema.Struct({
 });
 export type Theirs = typeof Theirs.Type;
 
-/** What a fold took away, as it was: brought back with its own ids where no step holds its bytes. */
-const Gone = Schema.Struct({
-  was: Schema.String,
-  ids: Schema.Array(Schema.String),
-});
-
-/** A step a save of the project holds, known here, with when it was taken in. */
 /** A saved step, with when it was taken in and whose hand it was where that is known. */
 const Logged = Schema.Struct({
   step: OpStepSchema,
   at: Schema.Number,
   by: Schema.optionalKey(DesignBy),
   conversation: Schema.optionalKey(Schema.String),
+  /** Known, and laid on no page again: a later save's page stands without it (`withSave`). */
+  aside: Schema.optionalKey(Schema.Literal(true)),
 });
 export type Logged = typeof Logged.Type;
+
+/** The saved steps a page is put together with, those set aside left out. */
+export const laidOf = (log: ReadonlyArray<Logged>): ReadonlyArray<OpStep> =>
+  log.flatMap(({ step, aside }) => (aside === true ? [] : [step]));
 
 /** The log with `more` after it: a step is logged once, by its stamp and file. */
 export const withLogged = (
@@ -116,8 +115,8 @@ export const DesignRecord = Schema.Struct({
   mine: Schema.Array(Mine),
   theirs: Schema.Array(Theirs),
   log: Schema.Array(Logged),
-  /** By file, what the folds took away, by id: the project's commit holds it nowhere. */
-  gone: Schema.Record(Schema.String, Schema.Record(Schema.String, Gone)),
+  /** Always empty; a server from before 2026-12-27 does not read a record without it. */
+  gone: Schema.Struct({}),
   /** The highest step counter seen in the design. */
   clock: Schema.Number,
   /** Absent in a record from before it: nobody's reading known. */

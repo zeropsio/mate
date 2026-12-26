@@ -69,7 +69,6 @@ describe("a design's steps and saves, as ops on element ids", () => {
         log: [],
         now,
         within: 45_000,
-        gone: new Map(),
       });
     assert.strictEqual(at(50_000).dropped.length, 0);
     assert.match(at(50_000).see.get(HOME)!.text, /shade-0 shade-1/u);
@@ -362,7 +361,6 @@ describe("a design's steps and saves, as ops on element ids", () => {
         log: [],
         now: 2_000,
         within: 45_000,
-        gone: new Map(),
       });
     const waits = at(insert);
     assert.strictEqual(waits.ready.length, 0);
@@ -1076,7 +1074,6 @@ describe("a design's steps and saves, as ops on element ids", () => {
         log,
         now: 2_000,
         within: 45_000,
-        gone: new Map(),
       });
     const deleted = at([gone]);
     assert.strictEqual(deleted.lost.length, 1);
@@ -1232,7 +1229,6 @@ describe("a design's steps and saves, as ops on element ids", () => {
       log: [drop, make, ben],
       now: 0,
       within: 45_000,
-      gone: new Map(),
     }).save.get(P)!;
     const read = takeSave({
       project: new Map([[P, atMira]]),
@@ -1271,7 +1267,6 @@ describe("a design's steps and saves, as ops on element ids", () => {
       log: [ana, back, agent],
       now: 0,
       within: 45_000,
-      gone: new Map(),
     });
     assert.match(put.save.get(P)!.text, /card">Ana</u);
     assert.notMatch(put.save.get(P)!.text, /Agent/u);

@@ -40,7 +40,6 @@ import {
 } from "@t3tools/shared/design/join";
 import {
   fileNow,
-  type GonePlaces,
   type IdText,
   needsMadeBy,
   type Op,
@@ -104,8 +103,8 @@ import {
   type DesignSaveRecord,
   saveHolds,
   stretchesOf,
-  unpackSteps,
 } from "./designSave.ts";
+import { changedBy, type Standing, withSave } from "./designOneSave.ts";
 import { nextInPass, nextPass, withWrite, type Writing } from "./designPace.ts";
 import {
   announcedWrite,
@@ -116,10 +115,10 @@ import {
   type Held,
   idListOf,
   idMapOf,
-  idsToSay,
   makeDesignRecords,
   type Mine,
   prunedLog,
+  laidOf,
   type NamedFiles,
   readFrom,
   type Reads,
@@ -132,7 +131,6 @@ import {
   stepsKept,
   type Theirs,
   toldNow,
-  withLogged,
   writesAnew,
 } from "./designRecord.ts";
 import {
@@ -1153,13 +1151,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           ),
         );
         const writers = possible.size <= 1 ? possible : running.size === 1 ? running : null;
-        // Its agents' steps are this Mate's seat's with no person's hand: another Mate's agent's
-        // steps come with no hand either, carried in that Mate's save.
+        // Its agents' steps are this Mate's seat's with no person's hand.
         const own = [...record.log, ...record.mine].filter(
           (one) =>
             writers !== null &&
             one.step.seat === me &&
-            one.by === undefined &&
+            one.by?.kind !== "person" &&
             one.step.file === file &&
             (writers.size === 0 || one.conversation === undefined || writers.has(one.conversation)),
         );
@@ -1197,9 +1194,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           fileNow(
             file,
             yield* idTextOf(file, record.project[file]),
-            [...record.log, ...record.mine, ...record.theirs]
-              .map(({ step }) => step)
-              .filter((step) => step.file === file),
+            [
+              ...laidOf(record.log),
+              ...[...record.mine, ...record.theirs].map(({ step }) => step),
+            ].filter((step) => step.file === file),
           ).file === null;
         const gone = droppedHere || found.on.every(({ id }) => id === null);
         // A page this Mate took away itself and is written again is made again.
@@ -1406,15 +1404,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       return sha !== undefined && (yield* git.holds(sha)) ? sha : null;
     });
 
-  /** How many places of what was taken away a record keeps per file. */
-  const GONE_KEPT = 2_000;
   /** How many saves back a design is read whose record knows no commit of it. */
   const FIRST_SIGHT_SAVES = 200;
-  /** What the folds here took away, by file, as the record keeps it. */
-  const goneIn = (record: DesignRecord): ReadonlyMap<string, GonePlaces> =>
-    new Map(
-      Object.entries(record.gone).map(([file, places]) => [file, new Map(Object.entries(places))]),
-    );
 
   /**
    * The record brought to the project's commit `tip`: each save since read (`takeSave`), oldest
@@ -1431,12 +1422,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         (yield* git.mergeBase(record.brought, tip)) === record.brought;
       let project = new Map(known ? yield* projectOf(record) : []);
       const first = known ? [] : yield* git.lastSaves(tip, name, FIRST_SIGHT_SAVES);
-      if (first.length === FIRST_SIGHT_SAVES) {
+      const [oldest] = first;
+      if (oldest !== undefined && first.length === FIRST_SIGHT_SAVES) {
         // Older than what is read: what stood before the first read has the ids the last saves
         // before it name, else is named by that commit.
-        const [oldest] = first;
         const from = yield* git
-          .filesAt(`${oldest!.sha}^`, name)
+          .filesAt(`${oldest}^`, name)
           .pipe(Effect.catchTags({ DesignGitError: () => Effect.succeed(NO_FILES) }));
         yield* pastContents(
           [...from].flatMap(([file, id]) => (isDesignTextFile(file) ? [id] : [])),
@@ -1445,8 +1436,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const took = takeSave({
           project: new Map(),
           save: {
-            sha: oldest!.sha,
-            ids: from.size === 0 ? {} : yield* git.idsAt(`${oldest!.sha}^`, name, from),
+            sha: oldest,
+            ids: from.size === 0 ? {} : yield* git.idsAt(`${oldest}^`, name, from),
             changed: new Map([...project].map(([file, it]) => [file, it.text])),
           },
           steps: [],
@@ -1457,10 +1448,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       }
       const now = yield* Clock.currentTimeMillis;
       // Read at first sight, the saves are the design's past, not news: taken in longer than any
-      // while ago (`AFTER_MS`), so an undo finds what it names and nothing of it is told.
-      const takenAt = known ? now : now - AFTER_MS - 1;
-      let { mine, theirs, log, clock } = record;
-      const take = (saves: typeof first) =>
+      // while ago (`AFTER_MS`), so an undo finds what it names and nothing of it is told. A step
+      // that stood here unsaved is no past, whichever save took it.
+      const pastAt = known ? now : now - AFTER_MS - 1;
+      let standing: Standing = { ...record, project };
+      const take = (saves: Effect.Success<ReturnType<typeof git.lineSince>>) =>
         Effect.gen(function* () {
           yield* pastContents(
             saves.flatMap(({ changes }) =>
@@ -1469,75 +1461,33 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               ),
             ),
           );
-          for (const save of saves) {
-            const said = readSave(save.message);
-            const carried = said.steps === undefined ? null : unpackSteps(said.steps);
+          for (const { sha, message, changes } of saves) {
             const changed = new Map<string, string | null>();
-            for (const { file, after } of save.changes)
-              changed.set(file, yield* contentOf(file, after));
-            const took = takeSave({
-              project,
-              save: {
-                sha: save.sha,
-                mate: said.mate,
-                holds: said.holds,
-                ids: said.ids,
-                changed,
-                steps: carried?.map(({ step }) => step),
-              },
-              steps: [...mine, ...theirs].map(({ step }) => step),
-              log: log.map(({ step }) => step),
-              clock: clock + 1,
-            });
-            project = new Map(took.project);
-            for (const file of took.unlike ?? [])
+            for (const { file, after } of changes) changed.set(file, yield* contentOf(file, after));
+            const { unlike, ...took } = withSave(
+              standing,
+              { sha, message, changed },
+              { now, pastAt },
+            );
+            standing = took;
+            for (const { file, steps } of unlike)
               yield* Effect.logWarning("A save's steps do not give its text: the text stands", {
                 design: name,
                 file,
-                save: save.sha,
-                steps: (carried ?? [])
-                  .filter(({ step }) => step.file === file)
-                  .map(({ step }) => `${step.seat} ${String(step.clock)}`),
+                save: sha,
+                steps: steps.map((step) => `${step.seat} ${String(step.clock)}`),
               });
-            const held = new Set(took.held);
-            // Whose hand each step it holds was: as heard here, else as the save carries it.
-            const handOf = (step: OpStep) =>
-              [...mine, ...theirs].find((one) => stepFileKey(one.step) === stepFileKey(step))?.by ??
-              carried?.find((one) => stepFileKey(one.step) === stepFileKey(step))?.by;
-            // Whose agent's writing a step of this Mate's was, as its own record says.
-            const ownMine = mine;
-            const conversationOf = (step: OpStep) =>
-              ownMine.find((one) => stepFileKey(one.step) === stepFileKey(step))?.conversation;
-            mine = mine.filter((one) => !held.has(one.step));
-            theirs = theirs.filter((one) => !held.has(one.step));
-            log = withLogged(
-              log,
-              took.logged.map((step) => {
-                const by = handOf(step);
-                const conversation = conversationOf(step);
-                return {
-                  step,
-                  at: takenAt,
-                  ...(by === undefined ? {} : { by }),
-                  ...(conversation === undefined ? {} : { conversation }),
-                };
-              }),
-            );
-            clock = Math.max(
-              clock,
-              ...Object.values(said.holds ?? {}).flatMap((files) => Object.values(files)),
-            );
           }
         });
-      yield* take(first);
-      if (known)
-        for (const { since, to } of stretchesOf(
-          record.brought!,
-          yield* git.commitsSince(tip, record.brought!),
-        ))
+      // Every save from there on, those that change its elements alone too: known by what its line
+      // went by since the last read, or since before the oldest read at first sight.
+      const from = known ? record.brought! : oldest === undefined ? null : `${oldest}^@`;
+      if (from !== null)
+        for (const { since, to } of stretchesOf(from, yield* git.commitsSince(tip, from)))
           yield* take(yield* git.lineSince(to, since, name));
       const files: Record<string, Held> = {};
-      for (const [file, it] of project) files[file] = yield* heldOf(file, it);
+      for (const [file, it] of standing.project) files[file] = yield* heldOf(file, it);
+      const { mine, theirs, log, clock } = standing;
       return { ...record, brought: tip, project: files, mine, theirs, log, clock };
     });
 
@@ -1550,7 +1500,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     Effect.gen(function* () {
       if (!step.ops.some((op) => op.op === "undo")) return { step, told: [] };
       const known = [
-        ...[...record.log, ...record.mine, ...record.theirs].map((one) => one.step),
+        ...laidOf(record.log),
+        ...[...record.mine, ...record.theirs].map((one) => one.step),
         ...earlier,
       ];
       // What the same write put down before it (a deletion taken back) stands for it already.
@@ -1647,7 +1598,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         held.mine,
         new Set([...ours.keys(), ...Object.keys(held.project)]),
         held.theirs.map(({ step }) => step),
-        held.log.map(({ step }) => step),
+        laidOf(held.log),
       );
       const record = { ...held, mine: apart.mine };
       const moved = new Map<string, Told>(
@@ -1659,10 +1610,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         project,
         mine,
         theirs,
-        log: record.log.map(({ step }) => step),
+        log: laidOf(record.log),
         now: yield* Clock.currentTimeMillis,
         within: OTHERS_SAVE_WITHIN_MS,
-        gone: goneIn(record),
       });
       const shown: Record<string, Held> = {};
       for (const [file, it] of put.see) shown[file] = yield* heldOf(file, it);
@@ -1705,13 +1655,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         theirs: put.theirs,
         folder: shown,
         before,
-        // The latest of what was taken away, some thousand per file.
-        gone: Object.fromEntries(
-          [...put.gone].map(([file, places]) => [
-            file,
-            Object.fromEntries([...places].slice(-GONE_KEPT)),
-          ]),
-        ),
       };
       // The others' steps past their while go on purpose (`dropped`).
       const letGo = new Set(put.dropped.map(({ step }) => stepFileKey(step)));
@@ -2166,31 +2109,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const leaveHands = (hands: typeof drawnHere) => {
         if (drawn.get(name) === hands) drawn.delete(name);
       };
-      /** The steps a save holds are this Mate's no longer. */
+      /**
+       * This Mate's own save taken in as every other Mate takes it: read from its commit and put on
+       * the record as it stands now (`bringUp`), never worked out here a second way.
+       */
       const done = (sha: string) =>
         disk.lockOf(folder).withPermits(1)(
           Effect.gen(function* () {
-            const record = yield* recordOf(name);
-            // Read again from git only where the record moved since this save was folded.
-            if (record.brought !== source)
-              return yield* keepRecord(name, yield* bringUp(name, record, sha));
-            const held = new Set(ready.map(({ step }) => stepFileKey(step)));
-            const now = yield* Clock.currentTimeMillis;
-            // This Mate's own save is what the fold that wrote it made, never folded a second time:
-            // its text, its ids, what it took away (in the record since `putDown`) and its steps.
-            const project: Record<string, Held> = {};
-            for (const [file, it] of put.save) project[file] = yield* heldOf(file, it);
-            yield* keepRecord(name, {
-              ...record,
-              brought: sha,
-              project,
-              clock: Math.max(record.clock, ...ready.map(({ step }) => step.clock)),
-              mine: record.mine.filter(({ step }) => !held.has(stepFileKey(step))),
-              log: withLogged(
-                record.log,
-                ready.map((one) => ({ ...one, at: now })),
-              ),
-            });
+            yield* keepRecord(name, yield* bringUp(name, yield* recordOf(name), sha));
           }),
         );
       // A save carries this Mate's own steps and nothing else: with none ready, whatever else the
@@ -2209,7 +2135,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             ready.map((one) => one.step),
           ),
         );
-      if (ready.length === 0 || (sameFiles(committed, theirs) && !needed)) {
+      const { touched, ids, any } = changedBy({
+        saved: put.save,
+        files: committed,
+        projectFiles: theirs,
+        project: kept.project,
+      });
+      if (ready.length === 0 || (!any && !needed)) {
         leaveHands(drawn.get(name));
         yield* tellAgain(name, ready, put.see);
         // Steps of this Mate's own still wait (on another's save): never said as saved.
@@ -2222,9 +2154,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       if (remote._tag === "none")
         return { _tag: "settled", saved: { _tag: "waiting", why: remote.why } } as const;
 
-      const touched = [...new Set([...committed.keys(), ...theirs.keys()])]
-        .filter((file) => committed.get(file) !== theirs.get(file))
-        .toSorted();
       // Drawn on since this pass was decided: it is saved once they pause.
       if ((midway || (drawnAt.get(name) ?? -Infinity) >= passDecided) && !hurried.has(name))
         return { _tag: "drawing" } as const;
@@ -2265,7 +2194,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           ...holds[step.seat],
           [step.file]: Math.max(holds[step.seat]?.[step.file] ?? -Infinity, step.clock),
         };
-      const ids = idsToSay(put.save, touched, kept.project);
       // It carries every step it holds, whole.
       const record: DesignSaveRecord = {
         by,

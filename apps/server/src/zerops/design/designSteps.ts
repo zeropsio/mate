@@ -14,7 +14,6 @@ import {
   diffOps,
   fileNow,
   fileOps,
-  type GonePlaces,
   type Id,
   type IdMap,
   idsOf,
@@ -259,7 +258,7 @@ export const carriedIds = (
  * A save that carries its steps (SAVES-OPS.md §6c): the project is its text with the ids it names,
  * and it holds its steps by their own stamps, those heard here live and those never heard alike;
  * nothing is worked out from the text. Where the carried steps on what stood before do not give
- * its text, the text stands and the file is said (`unlike`); no step is made up for it.
+ * its text with its ids, those stand and the file is said (`unlike`); no step is made up for it.
  */
 const carriedSave = (
   input: {
@@ -312,7 +311,8 @@ const carriedSave = (
     const folded = fileNow(file, before, [...savedBefore, ...own], {
       holds: (step) => heldBefore.has(stepFileKey(step)),
     }).file;
-    if (folded?.text !== after) unlike.push(file);
+    const same = folded?.text === after && [...ids].every(([at, id]) => folded.ids.get(at) === id);
+    if (!same) unlike.push(file);
   }
   // A page taken away and made again as it was: no text of the save's changed, its elements did.
   for (const [file, said] of Object.entries(save.ids ?? {})) {
@@ -330,7 +330,9 @@ const carriedSave = (
  * The project as a save left it, with its ids, and the steps known here it holds: those of its
  * Mate up to the counter it names per file (SAVES-OPS.md §1). The ids are those the save says,
  * else carried by likeness (`carriedIds`). What the held steps do not explain is diffed once for
- * the order of values, a step at the save's counter, its ids renamed to the save's.
+ * the order of values, a step at the save's counter, its ids renamed to the save's. A commit from
+ * outside names no counter: it comes right after the saved steps, which every Mate holds alike,
+ * never at a counter of this Mate's own, and the design's counter (`clock`) goes past it.
  */
 export function takeSave(input: {
   readonly project: ReadonlyMap<string, IdText>;
@@ -339,7 +341,7 @@ export function takeSave(input: {
   readonly steps: ReadonlyArray<OpStep>;
   /** The saved steps known here: an undo in the save may name one. */
   readonly log: ReadonlyArray<OpStep>;
-  /** The counter a commit from outside is judged at. */
+  /** The highest step counter seen in the design. */
   readonly clock: number;
 }): {
   readonly project: ReadonlyMap<string, IdText>;
@@ -347,13 +349,20 @@ export function takeSave(input: {
   readonly held: ReadonlyArray<OpStep>;
   /** What the save is known to hold, as steps: `held` and what was diffed. */
   readonly logged: ReadonlyArray<OpStep>;
-  /** Files whose carried steps, put on what stood before, do not give the save's text: it stands. */
+  /** Files whose carried steps, put on what stood before, do not give the save's page: it stands. */
   readonly unlike?: ReadonlyArray<string>;
+  /** The highest step counter seen once it is taken in: a step drawn next stands after it. */
+  readonly clock: number;
 } {
   const { save } = input;
   const holds = (step: OpStep) => saveHolds(save, step);
+  const heldClock = Math.max(
+    input.clock,
+    ...Object.values(save.holds ?? {}).flatMap((files) => Object.values(files)),
+  );
   if (save.steps !== undefined)
-    return carriedSave({ ...input, steps: input.steps }, save.steps, holds);
+    return { ...carriedSave(input, save.steps, holds), clock: heldClock };
+  const outside = Math.max(0, ...input.log.map(({ clock }) => clock)) + 1;
   const held = input.steps.filter(holds).toSorted((a, b) => a.clock - b.clock);
   const project = new Map(input.project);
   const logged: Array<OpStep> = [...held];
@@ -366,7 +375,7 @@ export function takeSave(input: {
     // What it holds that was not heard here is judged at the highest counter it names.
     const stamp: Stamp =
       save.mate === undefined || clock === undefined
-        ? { seat: `git-${save.sha.slice(0, 12)}`, clock: input.clock }
+        ? { seat: `git-${save.sha.slice(0, 12)}`, clock: outside }
         : { seat: `${save.mate}~${save.sha.slice(0, 8)}`, clock };
     const before = project.get(file) ?? null;
     if (after === null) {
@@ -402,7 +411,9 @@ export function takeSave(input: {
       ops: rest.map((op) => renamedOp(op, (id) => names.get(id) ?? id)),
     });
   }
-  return { project, held, logged };
+  // Past it by one more each time: a log cut to its day may place it lower here than elsewhere.
+  const byHand = logged.some(({ seat }) => seat.startsWith(`git-${save.sha.slice(0, 12)}`));
+  return { project, held, logged, clock: byHand ? Math.max(heldClock, outside) + 1 : heldClock };
 }
 
 /** An op of this Mate's own that found no place; `by`: the step that took its thing away, if any. */
@@ -1258,8 +1269,6 @@ export function putTogether(input: {
   readonly log: ReadonlyArray<OpStep>;
   readonly now: number;
   readonly within: number;
-  /** What earlier folds took away, by file: kept beside the project's ids. */
-  readonly gone: ReadonlyMap<string, GonePlaces>;
 }): {
   readonly save: ReadonlyMap<string, IdText>;
   readonly see: ReadonlyMap<string, IdText>;
@@ -1270,8 +1279,6 @@ export function putTogether(input: {
   readonly theirs: ReadonlyArray<Theirs>;
   readonly dropped: ReadonlyArray<Theirs>;
   readonly lost: ReadonlyArray<LostHere>;
-  /** What the folds took away now, by file, with what was known of it before. */
-  readonly gone: ReadonlyMap<string, GonePlaces>;
 } {
   const key = (step: { readonly seat: string; readonly file: string }) =>
     `${step.seat}\n${step.file}`;
@@ -1297,7 +1304,6 @@ export function putTogether(input: {
     mine: input.mine.map(({ step }) => step),
     theirs: theirs.map(({ step }) => step),
     dropped: dropped.map(({ step }) => step),
-    gone: input.gone,
   });
   const readyKeys = new Set(put.ready.map(stepFileKey));
   const waitingKeys = new Set(put.waiting.map(stepFileKey));
@@ -1314,10 +1320,7 @@ export function putTogether(input: {
     mine.push(one);
     if (readyKeys.has(key) && !waitingKeys.has(key)) ready.push(one);
   }
-  const gone = new Map(input.gone);
-  for (const [file, places] of put.gone)
-    gone.set(file, new Map([...(input.gone.get(file) ?? []), ...places]));
-  return { save: put.save, see: put.see, ready, mine, theirs, dropped, lost, gone };
+  return { save: put.save, see: put.see, ready, mine, theirs, dropped, lost };
 }
 
 /** `file` with a Mate's tail before its end, `rect-7f3k.html`, free among `taken`. */

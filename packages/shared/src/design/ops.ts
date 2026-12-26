@@ -102,18 +102,6 @@ const nextOf = (id: Id, by: number): Id => {
   return made === null ? `${id}:${String(by)}` : `${made[1]}:${String(Number(made[2]) + by)}`;
 };
 
-/**
- * What a fold took away, by id: its text and ids, so a fold from a page that lacks it can bring it
- * back when the whole order says it stands (moved out of what was deleted, before the deletion).
- * Bytes only: where anything stands comes from the base and the steps, never from this, since each
- * Mate gathers its own.
- */
-export interface Gone {
-  readonly was: string;
-  readonly ids: ReadonlyArray<Id>;
-}
-export type GonePlaces = ReadonlyMap<Id, Gone>;
-
 // ---- A page read once: its elements as a model the ops change, its text written once ----------
 
 /** An element as the fold changes it: its own tags' bytes and what it holds. */
@@ -445,7 +433,7 @@ const blockOfEl = (doc: Doc, el: El) =>
   dedent((leadOf(doc, el.parent!, el) ?? lineIndentOf(doc, el)) + sourceOf(el));
 
 /**
- * Pieces read where they stand, by what they are of: the op (or the gone thing) whose piece it is,
+ * Pieces read where they stand, by what they are of: the op whose piece it is,
  * else the page reading whose element it is; each by the place it was read at. Kept while that is.
  */
 const PIECES = new WeakMap<object, Map<string, ReadonlyArray<Shape> | null>>();
@@ -1997,7 +1985,7 @@ const pieceAt = (block: string, at: number): readonly [string | null, number] =>
     return [text.slice(from, to), countIn(tree, node.id)];
   });
 
-/** By the op (or the gone thing) whose piece it is: read once while that op is held, whatever else is read. */
+/** By the op whose piece it is: read once while that op is held, whatever else is read. */
 const SHAPES = new WeakMap<object, ReadonlyArray<number>>();
 /** The parent of each element of `owner`'s piece `html`, by their places in its document order (-1: a top). */
 export const parentsIn = (html: string, owner: object): ReadonlyArray<number> => {
@@ -2028,14 +2016,12 @@ function foldPage(
   file: string,
   base: IdText,
   steps: ReadonlyArray<OpStep>,
-  options: { readonly gone?: GonePlaces },
   /** Ops that went with a page before it was made again (`fileNow`, by `placeKey`): never laid on this one. */
   wentBefore: ReadonlySet<string> | null = null,
 ): {
   readonly text: string;
   readonly ids: IdMap;
   readonly lost: ReadonlyArray<LostOp>;
-  readonly gone: GonePlaces;
 } {
   const all = placedOf(file, steps);
   const placed = wentBefore === null ? all : all.filter((one) => !wentBefore.has(placeKey(one)));
@@ -2082,14 +2068,11 @@ function foldPage(
         : op.ids.length > 0
           ? op.ids
           : [op.id];
-  const buried = (id: Id): Gone | null => options.gone?.get(id) ?? null;
   const pieces = shapes.flatMap(
-    ({ op }): Array<{ html: string; ids: ReadonlyArray<Id>; owner: object }> => {
-      if (op.op !== "move")
-        return [{ html: op.op === "insert" ? op.html : op.was, ids: pieceIds(op), owner: op }];
-      const gone = buried(op.id);
-      return gone === null ? [] : [{ html: gone.was, ids: gone.ids, owner: gone }];
-    },
+    ({ op }): Array<{ html: string; ids: ReadonlyArray<Id>; owner: object }> =>
+      op.op === "move"
+        ? []
+        : [{ html: op.op === "insert" ? op.html : op.was, ids: pieceIds(op), owner: op }],
   );
   for (const { html, ids, owner } of pieces) {
     parentsIn(html, owner).forEach((holder, n) => {
@@ -2152,11 +2135,8 @@ function foldPage(
     ]);
   }
   // Where a neighbour that does not stand stood: by the base and the steps here alone (its latest
-  // delete, else its first move's or put's place). Never by `gone`: each Mate gathers its own, and
-  // a place read from it would differ between Mates (it brings back bytes, nothing else).
+  // delete, else its first move's or put's place), so every Mate reads the same.
   const away = new Map<Id, Place>();
-  // What this fold takes away for good, handed back beside the text.
-  const taken = new Map<Id, Gone>();
   // What a deletion took, by its own piece: its bytes are known (in its `was`), whatever the base.
   const inDeleted = new Set(
     shapes.flatMap(({ op }) => (op.op === "delete" ? [op.id, ...op.ids] : [])),
@@ -2190,11 +2170,7 @@ function foldPage(
     present.set(
       op.id,
       op.op === "delete" ||
-        (op.op === "move" &&
-          (doc.atOf.has(op.id) ||
-            parentOf.has(op.id) ||
-            buried(op.id) !== null ||
-            inDeleted.has(op.id))),
+        (op.op === "move" && (doc.atOf.has(op.id) || parentOf.has(op.id) || inDeleted.has(op.id))),
     );
     // Where it stood before: where its mover saw it, unless that holder is nothing this fold
     // knows (another's step it does not hold made it): then where the page it starts from has it.
@@ -2404,8 +2380,7 @@ function foldPage(
     .toSorted((a, b) => depth(b) - depth(a));
   for (const el of standing) {
     sources.set(el.id, { block: blockOfEl(doc, el), ids: idsIn(doc, el) });
-    // Taken away for good: each element of it keeps its place for this fold's neighbours and its
-    // text for a later fold.
+    // Taken away for good: each element of it keeps its place for this fold's neighbours.
     if (fallen(el.id) !== null)
       for (const one of pieceOf(wholeOf(doc, el))) {
         const holder = one.parent!;
@@ -2416,7 +2391,6 @@ function foldPage(
           after: before === undefined ? null : idOfKid(doc, before),
           ...away.get(one.id),
         });
-        taken.set(one.id, { was: blockOfEl(doc, one), ids: pieceOf(one).map(({ id }) => id) });
       }
     cut(doc, el);
   }
@@ -2442,10 +2416,7 @@ function foldPage(
     const kept = sources.get(id);
     if (kept !== undefined) return kept;
     const put = putBy.get(id) ?? earliest.get(id);
-    if (put === undefined || put.op === "move") {
-      const gone = buried(id);
-      return gone === null ? fromHolder(id) : { block: gone.was, ids: gone.ids, owner: gone };
-    }
+    if (put === undefined || put.op === "move") return fromHolder(id);
     return {
       block: blockOf(put.op === "insert" ? put.html : asBlock(put.was)),
       ids: pieceIds(put),
@@ -3007,7 +2978,6 @@ function foldPage(
     text: textOfDoc(doc),
     ids: idsOfDoc(doc),
     lost,
-    gone: new Map([...(options.gone ?? []), ...taken]),
   };
 }
 
@@ -3020,14 +2990,12 @@ export function applyOps(
   text: string,
   ids: IdMap,
   ops: ReadonlyArray<Op>,
-  options: { readonly gone?: GonePlaces } = {},
 ): {
   readonly text: string;
   readonly ids: IdMap;
   readonly lost: ReadonlyArray<Op>;
-  readonly gone: GonePlaces;
 } {
-  return pageNow(file, { text, ids }, [{ seat: "", clock: 0, file, ops }], options);
+  return pageNow(file, { text, ids }, [{ seat: "", clock: 0, file, ops }]);
 }
 
 /**
@@ -3039,14 +3007,12 @@ export function pageNow(
   file: string,
   project: IdText,
   steps: ReadonlyArray<OpStep>,
-  options: { readonly gone?: GonePlaces } = {},
 ): {
   readonly text: string;
   readonly ids: IdMap;
   readonly lost: ReadonlyArray<Op>;
-  readonly gone: GonePlaces;
 } {
-  const folded = foldPage(file, project, steps, options);
+  const folded = foldPage(file, project, steps);
   return { ...folded, lost: folded.lost.map(({ op }) => op) };
 }
 
@@ -3197,15 +3163,12 @@ export function designOps(input: {
   readonly theirs: ReadonlyArray<OpStep>;
   /** Another seat's steps taken out unsaved: they stand nowhere. */
   readonly dropped?: ReadonlyArray<OpStep>;
-  readonly gone?: ReadonlyMap<string, GonePlaces>;
 }): {
   readonly save: ReadonlyMap<string, IdText>;
   readonly see: ReadonlyMap<string, IdText>;
   readonly ready: ReadonlyArray<OpStep>;
   readonly waiting: ReadonlyArray<OpStep>;
   readonly lost: ReadonlyArray<LostOp>;
-  /** Per page or component: what the save's fold took away, kept beside the save's ids. */
-  readonly gone: ReadonlyMap<string, GonePlaces>;
 } {
   const held = (step: OpStep) =>
     (input.holds.get(step.seat)?.get(step.file) ?? -Infinity) >= step.clock;
@@ -3220,10 +3183,7 @@ export function designOps(input: {
     input.project,
   );
   const fold = (file: string, steps: ReadonlyArray<OpStep>) =>
-    fileNow(file, input.project.get(file) ?? null, steps, {
-      holds: held,
-      ...(input.gone?.get(file) === undefined ? {} : { gone: input.gone.get(file)! }),
-    });
+    fileNow(file, input.project.get(file) ?? null, steps, { holds: held });
   // A step of mine waits on an element another seat made in a step the project does not hold,
   // or one that stands only because such a step EARLIER than mine brought it back (an undo of
   // its deletion): what one waits on is always earlier in the order, so the earliest waiting step
@@ -3474,7 +3434,6 @@ export function designOps(input: {
   const see = new Map(input.project);
   const save = new Map(input.project);
   const lost: Array<LostOp> = [];
-  const gone = new Map<string, GonePlaces>();
   // A file the project holds with every step on it saved: it is what the project holds, byte for
   // byte; folding saved steps over the save they are in writes nothing anew.
   const open = new Set([...mine, ...theirs].map(({ file }) => file));
@@ -3486,13 +3445,11 @@ export function designOps(input: {
     lost.push(...shown.lost.filter(({ step }) => ours.has(stepKey(step))));
     // Nothing of another's and nothing waiting in this file: what is saved is what is seen.
     const same = !behind.has(file) && !theirs.some((step) => step.file === file);
-    const saving = same ? shown : fold(file, [...known, ...ready]);
-    const saved = saving.file;
-    if (saving.gone !== undefined) gone.set(file, saving.gone);
+    const saved = (same ? shown : fold(file, [...known, ...ready])).file;
     if (saved === null) save.delete(file);
     else save.set(file, saved);
   }
-  return { save, see, ready, waiting, lost, gone };
+  return { save, see, ready, waiting, lost };
 }
 
 /**
@@ -3774,7 +3731,6 @@ export function fileNow(
   project: IdText | null,
   steps: ReadonlyArray<OpStep>,
   options: {
-    readonly gone?: GonePlaces;
     /** Whether the project's saves hold a step: where given, the project is the base of a page
      * made again exactly where its saves hold that make and it stood in them. */
     readonly holds?: (step: OpStep) => boolean;
@@ -3782,8 +3738,6 @@ export function fileNow(
 ): {
   readonly file: IdText | null;
   readonly lost: ReadonlyArray<LostOp>;
-  /** A page's or component's: what its fold took away, to pass back with the text it made. */
-  readonly gone?: GonePlaces;
 } {
   const placed = placedOf(file, steps);
   const life = (op: Op) => op.op === "make" || op.op === "drop";
@@ -3913,13 +3867,11 @@ export function fileNow(
       file,
       base,
       steps,
-      options,
       from === undefined || drops.length === 0 ? null : wentWith(placed, drops, from),
     );
     return {
       file: { text: folded.text, ids: folded.ids },
       lost: [...lost, ...folded.lost],
-      gone: folded.gone,
     };
   }
   // A file written anew: the latest that stands, then what came after it.

@@ -1701,7 +1701,7 @@ describe("structure decided by the order", () => {
     }
   });
 
-  // witness: packages/shared/src/design/ops.ts | return gone === null ? fromHolder(id) : { block: gone.was, ids: gone.ids, owner: gone }; → return fromHolder(id);
+  // witness: packages/shared/src/design/ops.ts | (dissolving(op) || one.live) && present → dissolving(op) && present
   it("DSG-OPS-BASE: A page put together from a base that already holds some of the steps is the page put together from none, also for an element moved out of a piece before the piece was deleted; breaks: a Mate that read a save shows the moved item gone", () => {
     const two = project(page("<ul>", "  <li>One</li>", "  <li>Two</li>", "</ul>"));
     const [list, one, other] = ["c:p0:0", "c:p0:1", "c:p0:2"];
@@ -1725,9 +1725,7 @@ describe("structure decided by the order", () => {
     expect(names(whole.text)).toEqual(["body", "li"]);
     // A save that holds the deletion alone, then the move heard late.
     const saved = pageNow(FILE, two, [del]);
-    const late = pageNow(FILE, { text: saved.text, ids: saved.ids }, [out, del], {
-      gone: saved.gone,
-    });
+    const late = pageNow(FILE, { text: saved.text, ids: saved.ids }, [out, del]);
     expect(late.text).toBe(whole.text);
     // Heard in any order.
     expect(pageNow(FILE, two, [del, out]).text).toBe(whole.text);

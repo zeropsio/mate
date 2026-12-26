@@ -553,11 +553,10 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
   /** The saves on the line the branch itself went, a merge by what it brought there. */
   const line = (commit: string, name: string, limit: number) =>
     saves(commit, name, limit, ["--first-parent", "--diff-merges=first-parent"]);
-  /** The last saves on that line, oldest first, in their whole words. */
+  /** The last commits on that line that changed the design's files, oldest first. */
   const lastSaves = (commit: string, name: string, limit: number) =>
-    Effect.map(
-      saves(commit, name, limit, ["--first-parent", "--diff-merges=first-parent"], true),
-      (read) => read.toReversed(),
+    Effect.map(history(commit, name, limit, ["--first-parent"]), (read) =>
+      read.map(({ sha }) => sha).toReversed(),
     );
   /**
    * Every save on that line since `since`, oldest first, in its whole words: those that change
@@ -586,6 +585,8 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
           Effect.gen(function* () {
             const [save] = yield* history(commit, name, 1, [
               "--first-parent",
+              // Also one that made a page's elements others and left its text.
+              "--sparse",
               `--grep=${idsLineOf(file)}`,
             ]);
             if (save === undefined || (yield* filesAt(save.sha, name)).get(file) !== id) return [];
