@@ -1935,7 +1935,16 @@ const CanvasScreen = memo(function CanvasScreen({
   readonly inputs: ComposeInputs;
   readonly tailwind: ComposeTailwind;
 }) {
-  const text = useDesignSession((s) => s.files.get(screen)?.text ?? "");
+  const store = useDesignSessionStore();
+  // A page a hand wrote before it had a frame opens on what it showed, and the write reaches the
+  // frame drawn in, its writer's pointer walking it.
+  const [from, setFrom] = useState(() => store.getState().drawnFrom(screen));
+  useEffect(() => {
+    store.getState().openedOn(screen);
+    setFrom(null);
+  }, [screen, store]);
+  const now = useDesignSession((s) => s.files.get(screen)?.text ?? "");
+  const text = from ?? now;
   const own = useDesignSession((s) => s.ownTexts.get(screen) === s.files.get(screen)?.text);
   const place = useDesignSession((s) => s.places.get(screen));
   const height = useDesignSession((s) => s.heights.get(screen));

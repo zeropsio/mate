@@ -1179,7 +1179,8 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
       face: page.face,
       screen: asked.get("look") === "1" && page.file === "rooms.html" ? page.file : null,
       looking: asked.get("look") === "1" && page.file === "rooms.html",
-      words: `Draw Lumi ${page.title} page`,
+      // `words=0`: words that name no page, so nothing says where a helper writes until it has.
+      words: asked.get("words") === "0" ? "Draw a page of Lumi" : `Draw Lumi ${page.title} page`,
       by: "subagent",
       of: "Juno",
       ofFace: "sky",

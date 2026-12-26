@@ -977,6 +977,14 @@ export interface DesignSessionActions {
   readonly onWalk: (listener: (screen: string, walk: FrameWalk) => void) => () => void;
   /** The hand that made a screen's last change no person on this canvas made, if one did. */
   readonly writerOf: (screen: string) => string | null;
+  /**
+   * The text a page stood at, as its picture, when a hand's write came to it before it had a
+   * frame: its frame opens on it and draws the write in, as a frame that stood draws it. Null
+   * where nothing came unseen.
+   */
+  readonly drawnFrom: (screen: string) => string | null;
+  /** A page's frame opened on what `drawnFrom` held: what came since reaches it drawn in. */
+  readonly openedOn: (screen: string) => void;
   readonly frame: (screen: string) => FramePort | null;
   readonly setLive: (live: ReadonlyArray<string>) => void;
   readonly setZoomHeld: (held: boolean) => void;
@@ -1333,6 +1341,8 @@ export function createDesignSession(
   const claims = new Map<string, { screen: string; over: string | null }>();
   /** Who made each screen's last change that no person here made. */
   const lastWriter = new Map<string, string>();
+  /** Pages a hand wrote while they had no frame, by the text they stood at (`drawnFrom`). */
+  const unseen = new Map<string, string>();
   /** The pages other Mates wrote here while they work (`theirWrites`): their hands stand there. */
   let theirWrote: ReadonlyArray<TheirWrite> = [];
   /**
@@ -1362,6 +1372,8 @@ export function createDesignSession(
       return screen === null ? [] : [{ ...hand, screen }];
     });
     if (hands.length === 0) {
+      // A turn that ended leaves nothing to draw in: a page framed later opens as it stands.
+      unseen.clear();
       if (turnScreens.length > 0) {
         const found = turnFound;
         const made = turnScreens.filter((screen) => found === null || !found.has(screen));
@@ -2916,6 +2928,16 @@ export function createDesignSession(
           else if (!writer) lastWriter.delete(file);
           else {
             lastWriter.set(file, writer.id);
+            // A page with no frame yet gets one as its writer stands on it: it opens on what it
+            // showed, so the write is drawn in, never shown whole at once.
+            const before = shown.get(file)?.text;
+            if (
+              before !== undefined &&
+              now !== null &&
+              !get().framed.includes(file) &&
+              !unseen.has(file)
+            )
+              unseen.set(file, before);
             if (writer.screen !== file)
               claims.set(writer.id, { screen: file, over: writer.screen });
           }
@@ -4077,6 +4099,10 @@ export function createDesignSession(
         for (const listener of walkers) listener(screen, walk);
       },
       writerOf: (screen) => lastWriter.get(screen) ?? null,
+      drawnFrom: (screen) => unseen.get(screen) ?? null,
+      openedOn: (screen) => {
+        unseen.delete(screen);
+      },
       onWalk: (listener) => {
         walkers.add(listener);
         return () => {

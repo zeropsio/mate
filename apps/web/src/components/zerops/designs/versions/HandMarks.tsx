@@ -405,21 +405,50 @@ function useRecentlyWalked(
   return recent;
 }
 
+/** How long a walk waits for its writer's pointer to come: the next frames, never a later write. */
+const WALK_WAITS_MS = 250;
+
+/** Who walks each write: a hand's pointer takes its walks while it stands (`take` stops it). */
+interface Walkers {
+  readonly take: (hand: string, walkTo: WalkTo) => () => void;
+}
+
 /**
  * Every walked change goes to the pointer of whoever wrote it (`writerOf`); a change nobody's turn
- * made (a person's) walks no pointer. Nothing is kept: a walk is a moment, the file is the record.
+ * made (a person's) walks no pointer. A writer whose pointer comes with this very write (a Mate
+ * that waited for its subagents) gets it as it comes, a moment later. Nothing else is kept: a walk
+ * is a moment, the file is the record.
  */
-function useWalksToHands(store: DesignSessionStore) {
-  const walkers = useRef(new Map<string, WalkTo>());
+function useWalksToHands(store: DesignSessionStore): Walkers {
+  const [walkers] = useState(() => {
+    const takers = new Map<string, WalkTo>();
+    const waiting = new Map<string, { screen: string; walk: FrameWalk; at: number }>();
+    return {
+      takers,
+      waiting,
+      take: (hand: string, walkTo: WalkTo) => {
+        takers.set(hand, walkTo);
+        const walk = waiting.get(hand);
+        waiting.delete(hand);
+        if (walk && performance.now() - walk.at <= WALK_WAITS_MS) walkTo(walk.screen, walk.walk);
+        return () => {
+          if (takers.get(hand) === walkTo) takers.delete(hand);
+        };
+      },
+    };
+  });
   useEffect(
     () =>
       store.getState().onWalk((screen, walk) => {
         const hand = store.getState().writerOf(screen);
-        if (hand) walkers.current.get(hand)?.(screen, walk);
+        if (hand === null) return;
+        const taker = walkers.takers.get(hand);
+        if (taker) taker(screen, walk);
+        else walkers.waiting.set(hand, { screen, walk, at: performance.now() });
       }),
-    [store],
+    [store, walkers],
   );
-  return walkers.current;
+  return walkers;
 }
 
 /**
@@ -445,7 +474,7 @@ function HandPointer({
   readonly lane: number;
   /** Where its waiting pointer stood before it drew: it comes on from there. */
   readonly handoff: Map<string, { x: number; y: number }>;
-  readonly walkers: Map<string, WalkTo>;
+  readonly walkers: Walkers;
   /** Where it now rests on its screen, for the others in the room. */
   readonly onRest: (hand: string, point: RoomPoint) => void;
 }) {
@@ -489,6 +518,12 @@ function HandPointer({
       rest.current = { screen, ...end };
       onRest(hand.id, { s: screen, x: Math.round(end.x), y: Math.round(end.y) });
       const origin = () => store.getState().places.get(screen) ?? { x: 0, y: 0 };
+      // A pointer that comes with its write sets out from where it waited, else from the page's
+      // far corner, as one that stood there.
+      const from = handoff.get(hand.id);
+      const page = store.getState().places.get(screen);
+      if (motion.at() === null && from) motion.set(from.x, from.y);
+      else if (motion.at() === null && page) motion.set(page.x + page.width, page.y);
       // A frame asleep says its walk still: the pointer glides to where it ended, never jumps.
       if (prefersReducedMotion()) motion.set(origin().x + end.x, origin().y + end.y);
       else if (walk.animated) motion.walk(path, origin);
@@ -511,11 +546,8 @@ function HandPointer({
       if (bounds && store.getState().following === hand.id)
         keepInView(store, hand.id, screen, bounds);
     };
-    walkers.set(hand.id, walkTo);
-    return () => {
-      walkers.delete(hand.id);
-    };
-  }, [hand.id, onRest, restAgain, store, walkers]);
+    return walkers.take(hand.id, walkTo);
+  }, [handoff, hand.id, onRest, restAgain, store, walkers]);
 
   // Until a write lands on its screen, it waits over the screen's far corner. Resting on it, only
   // the screen's own move carries it, as far as the screen went: a screen growing as it is written
