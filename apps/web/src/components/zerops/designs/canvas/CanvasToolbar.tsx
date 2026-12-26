@@ -109,7 +109,9 @@ export const CanvasToolbar = memo(function CanvasToolbar({
     // One who only looks has one tool under a pointer, which is no choice: the bar is then Ask
     // alone, or not there; under a finger Move and Hand still take their seats. One who edits
     // has under a finger what a thumb uses: a frame (a box, on the ground a new page), words and
-    // a note; a tablet the shapes and a picture too, where its bar has room beside the card.
+    // a note; a tablet the shapes and a picture too, where its bar has room beside the card. A
+    // canvas too narrow for the whole bar (a zoomed page) keeps the same few under a pointer;
+    // the rest stay on their keys.
     <Toolbar
       aria-label="Canvas tools"
       className={mayEdit || ask ? undefined : "hidden pointer-coarse:flex"}
@@ -125,20 +127,22 @@ export const CanvasToolbar = memo(function CanvasToolbar({
       {mayEdit ? (
         <>
           {toolButton(FRAME_TOOL)}
-          <span className="contents pointer-coarse:max-sm:hidden">
+          <span className="contents @max-md:hidden pointer-coarse:max-sm:hidden">
             <FoldedTools label="Shapes" onTool={setTool} tool={tool} tools={SHAPE_TOOLS} />
           </span>
           {toolButton(TEXT_TOOL)}
-          <span className="contents pointer-coarse:hidden">
+          <span className="contents @max-md:hidden pointer-coarse:hidden">
             <hand.FieldPress />
           </span>
-          <span className="contents pointer-coarse:max-sm:hidden">
+          <span className="contents @max-md:hidden pointer-coarse:max-sm:hidden">
             <PicturePress />
           </span>
-          <span className="contents pointer-coarse:hidden">
+          <span className="contents @max-md:hidden pointer-coarse:hidden">
             <FoldedTools label="Notes" onTool={setTool} tool={tool} tools={NOTE_TOOLS} />
           </span>
-          <span className="hidden pointer-coarse:contents">{toolButton(NOTE_TOOL)}</span>
+          <span className="hidden @max-md:contents pointer-coarse:contents">
+            {toolButton(NOTE_TOOL)}
+          </span>
           {pageTool}
         </>
       ) : null}
