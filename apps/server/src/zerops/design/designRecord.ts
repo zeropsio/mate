@@ -435,7 +435,9 @@ export const readVersions = (
  * possible calls began after it went: nothing changed in the design since it began (`undefined`),
  * the file did not change since (no version of it kept from its start, which a call that can write
  * keeps), or the versions kept say no page stood at its start. One that began while the page
- * stood wrote what it saw.
+ * stood wrote what it saw. Where no call of it is known (it ended naming no design before the folder
+ * said it changed, or it was never told), the page was gone here when it wrote: made anew, never a
+ * change of the page that went, which the deletion would take too.
  */
 export const writesAnew = (
   reads: Reads,
@@ -447,12 +449,13 @@ export const writesAnew = (
   const unchanged = versions.length === 0;
   return (
     gone &&
-    starts.some(
-      (start) =>
-        start === undefined ||
-        unchanged ||
-        (versions.findLast(({ at }) => at <= start) ?? versions[0])?.id === null,
-    )
+    (starts.length === 0 ||
+      starts.some(
+        (start) =>
+          start === undefined ||
+          unchanged ||
+          (versions.findLast(({ at }) => at <= start) ?? versions[0])?.id === null,
+      ))
   );
 };
 

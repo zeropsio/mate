@@ -103,6 +103,13 @@ describe("a design's record beside its folder", () => {
     assert.isFalse(writesAnew(reads, "home.html", false, [undefined]));
   });
 
+  // witness: apps/server/src/zerops/design/designRecord.ts |     (starts.length === 0 || →     (false ||
+  it("DG-ANEWNOCALL: An agent's write of a page this Mate already shows gone, with no call of it known (it ended naming no design before the folder said it changed), is the page made anew; breaks: Ana takes Booking and its phone page away, the agent writes both anew in one command, and the server removes them from the disk again, gone for everybody (live, 26 Dec)", () => {
+    const none = { at: 3, from: {}, files: {} };
+    assert.isTrue(writesAnew(none, "booking-phone.html", true, []));
+    assert.isFalse(writesAnew(none, "booking-phone.html", false, []));
+  });
+
   // witness: apps/server/src/zerops/design/designRecord.ts |             [...record.mine, ...record.theirs].map(({ step }) => step), →             [],
   it("DG-PRUNEDOPEN: A day later the log lets go only a beginning of each file's steps in the order, never one an unsaved step of this Mate's or another's comes after; breaks: Ana's unsaved undo of her move, a day old, goes back past Ben's saved move of the same heading", () => {
     const day = 24 * 60 * 60_000;
