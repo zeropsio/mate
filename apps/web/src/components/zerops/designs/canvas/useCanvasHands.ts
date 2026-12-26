@@ -67,7 +67,7 @@ import {
 import { drawMark } from "./drawMark";
 import { putNote } from "./putNote";
 import { pageTextFace, textLookOf } from "./textLook";
-import { rememberCopies, runAct } from "./canvasActs";
+import { actById, rememberCopies, runAct } from "./canvasActs";
 import {
   copyScreens,
   newScreenAt,
@@ -1613,6 +1613,19 @@ export function useCanvasHands(
               void editPath(at.file, path);
               return;
             }
+          }
+          // A double press on a picture selected alone opens its crop, as Crop does.
+          const crop = actById("picture-crop");
+          if (
+            mode === "deeper" &&
+            !shift &&
+            wasSelected.length === 1 &&
+            wasSelected[0] === node &&
+            crop?.can(s())
+          ) {
+            if (gesture === press) gesture = null;
+            runAct(store, crop, {});
+            return;
           }
           // Inside a use of a component the person presses its elements: what is under the pointer
           // there, a whole line of words for any word of it. A double press on words writes in them
