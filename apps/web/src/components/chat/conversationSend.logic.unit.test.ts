@@ -260,7 +260,7 @@ it("CS-CALLASPRESS: An order of a call, through the box or past unfinished words
     answer: async () => true,
     taken: () => false,
   });
-  box.sendPast(text, "call-a", after.id);
+  box.sendPast(text, "call-a");
   const queued = Object.values(useQueuedMessageStore.getState().queuesByThreadKey)
     .flat()
     .find(({ prompt }) => prompt === text)!;

@@ -36,11 +36,7 @@ export function callBoxOf(
         fromCall === true && holdUntilUserAction === true && sameWords(prompt, text),
     );
   /** A message as a press on Send makes one: saved until it lands, about what the box is aimed at. */
-  const pressed = (
-    text: string,
-    messageId: MessageId,
-    after: string | null,
-  ): Omit<QueuedComposerMessage, "id"> => {
+  const pressed = (text: string, messageId: MessageId): Omit<QueuedComposerMessage, "id"> => {
     const content = {
       prompt: text,
       images: [],
@@ -50,7 +46,6 @@ export function callBoxOf(
     };
     drafts().saveComposerSend(target, {
       messageId,
-      precedingMessageId: after === null ? null : MessageId.make(after),
       content: { ...content, persistedAttachments: [], nonPersistedImageIds: [] },
     });
     const about =
@@ -89,7 +84,7 @@ export function callBoxOf(
       const ids = { commandId: newCommandId(), messageId, fromCall: true as const };
       return drafts().requestSend(target, text, ids) ? outcome : null;
     },
-    sendPast: (text, id, after) => {
+    sendPast: (text, id) => {
       // Said again, the one that stands there goes from its place, never a second beside it; where
       // the Mate gave no answer to it, under the ids it may have taken it by.
       const held = heldWith(text);
@@ -101,7 +96,7 @@ export function callBoxOf(
       const outcome = sendOutcomeOf(sendIds.messageId);
       const going =
         held === undefined
-          ? queue().enqueue(key, { ...pressed(text, sendIds.messageId, after), sendIds })
+          ? queue().enqueue(key, { ...pressed(text, sendIds.messageId), sendIds })
           : queue().release(key, held.id, sendIds);
       if (going !== null) standsAs.set(sendIds.messageId, going.id);
       return { id: sendIds.messageId, outcome };

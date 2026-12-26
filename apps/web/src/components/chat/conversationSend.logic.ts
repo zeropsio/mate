@@ -39,9 +39,6 @@ export function composerSendIds<Ids extends { readonly fromCall?: true }, About>
 /** What stays of a message until it lands: a page that goes before then gives it back. */
 export function savedSendOf<Id, Image, Kept, Attached, Terminal, Comment>(
   message: {
-    readonly thread: {
-      readonly messages: ReadonlyArray<{ readonly id: Id; readonly turnId: string | null }>;
-    };
     readonly promptTyped: string;
     readonly images: Image[];
     readonly files: Attached[];
@@ -54,8 +51,6 @@ export function savedSendOf<Id, Image, Kept, Attached, Terminal, Comment>(
   const { promptTyped, images, files, terminalContexts, reviewComments } = message;
   return {
     messageId,
-    precedingMessageId:
-      message.thread.messages.findLast(({ turnId }) => turnId !== null)?.id ?? null,
     content: {
       prompt: promptTyped,
       images,

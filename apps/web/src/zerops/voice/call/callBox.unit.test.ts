@@ -17,7 +17,7 @@ it("VCH-ONEBUBBLE: An order refused in the chat and said again goes as that one 
     answer: async () => true,
     taken: () => false,
   });
-  const first = box.sendPast("Zmenši nadpis.", "call-a", null);
+  const first = box.sendPast("Zmenši nadpis.", "call-a");
   expect(box.waits("call-a")).toBe(true);
   tellSendOutcome(inChat()[0]!.sendIds!.messageId, { kind: "waits", why: "Signed out." });
   expect(await first.outcome).toEqual({ kind: "waits", why: "Signed out." });
@@ -30,10 +30,10 @@ it("VCH-ONEBUBBLE: An order refused in the chat and said again goes as that one 
     ),
   }));
 
-  const behind = box.sendPast("Zvětši patičku.", "call-c", null);
+  const behind = box.sendPast("Zvětši patičku.", "call-c");
   expect(box.stuck(behind.id)).toBe(true);
 
-  box.sendPast("zmenši nadpis", "call-b", null);
+  box.sendPast("zmenši nadpis", "call-b");
   expect(inChat().map(({ prompt }) => prompt)).toEqual(["Zmenši nadpis.", "Zvětši patičku."]);
   expect(inChat()[0]).not.toHaveProperty("holdUntilUserAction");
   expect(box.stuck(behind.id)).toBe(false);

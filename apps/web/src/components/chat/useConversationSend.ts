@@ -265,6 +265,7 @@ export function useConversationSend(input: ConversationSendInput) {
     getComposerAim,
     getComposerAimSent,
     clearComposerAim,
+    renameComposerSend,
     settleComposerSend,
   } = useComposerDraftStore.getState();
   // The command holds its Mate until it answers, even when the person opens another conversation.
@@ -843,6 +844,11 @@ export function useConversationSend(input: ConversationSendInput) {
       if (dockStarted !== undefined) await dockStarted;
       const messageIdForSend = attemptIds?.messageId ?? newMessageId();
       const messageCreatedAt = new Date().toISOString();
+      const savedAs = queuedMessage?.savedSend;
+      if (queuedMessage && savedAs !== undefined && savedAs !== messageIdForSend) {
+        renameComposerSend(routeThreadRef, savedAs, messageIdForSend);
+        queuedMessage = { ...queuedMessage, savedSend: messageIdForSend };
+      }
       if (!queuedMessage) {
         if (!accountStillOpen()) {
           return declined(SEND_INTERRUPTED);

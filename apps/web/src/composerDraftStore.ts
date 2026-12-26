@@ -292,7 +292,6 @@ const persistedContentFields = {
 };
 const PersistedPendingSend = Schema.Struct({
   messageId: MessageId,
-  precedingMessageId: Schema.NullOr(MessageId),
   ...persistedContentFields,
 });
 const isPersistedPendingSend = Schema.is(PersistedPendingSend);
@@ -370,7 +369,6 @@ type ComposerContent = {
 
 interface ComposerSend {
   messageId: MessageId;
-  precedingMessageId: MessageId | null;
   content: ComposerContent;
 }
 
@@ -731,6 +729,8 @@ interface ComposerDraftStoreState {
    * the draft keeps everything, and its own Send is not held up.
    */
   saveComposerSend: (threadRef: ComposerThreadTarget, send: ComposerSend) => void;
+  /** A saved message goes again under another id: its words stand saved under that one. */
+  renameComposerSend: (threadRef: ScopedThreadRef, from: MessageId, to: MessageId) => void;
   settleComposerSend: (
     threadRef: ScopedThreadRef,
     messageId: MessageId,
@@ -1786,9 +1786,8 @@ export function partializeComposerDraftStoreState(
       ...persistedComposerContent(draft),
       ...(draft.pendingSends?.length
         ? {
-            pendingSends: draft.pendingSends.map(({ messageId, precedingMessageId, content }) => ({
+            pendingSends: draft.pendingSends.map(({ messageId, content }) => ({
               messageId,
-              precedingMessageId,
               ...persistedComposerContent(content),
             })),
           }
@@ -2061,7 +2060,6 @@ function toHydratedThreadDraft(
       ? {
           pendingSends: persistedDraft.pendingSends.map((send) => ({
             messageId: send.messageId,
-            precedingMessageId: send.precedingMessageId,
             content: hydrateComposerContent(send),
             phase: "recovering",
           })),
@@ -3418,6 +3416,23 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               draftsByThreadKey: {
                 ...state.draftsByThreadKey,
                 [threadKey]: { ...current, pendingSends },
+              },
+            };
+          });
+          flushComposerDrafts();
+        },
+        renameComposerSend: (threadRef, from, to) => {
+          set((state) => {
+            const key = resolveComposerDraftKey(state, threadRef);
+            const current = key ? state.draftsByThreadKey[key] : undefined;
+            if (!key || !current?.pendingSends) return state;
+            const pendingSends = current.pendingSends.map((send) =>
+              send.messageId === from ? { ...send, messageId: to } : send,
+            );
+            return {
+              draftsByThreadKey: {
+                ...state.draftsByThreadKey,
+                [key]: { ...current, pendingSends },
               },
             };
           });

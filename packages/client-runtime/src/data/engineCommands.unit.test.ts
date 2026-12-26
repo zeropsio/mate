@@ -51,6 +51,8 @@ function rig(
   mateEngine: number | undefined,
   /** How the Mate's engine answers each command: accepted unless said otherwise. */
   answer: (command: EngineCommand) => EngineCallResult = () => ACCEPTED,
+  /** The Mate's stored answers, by command id. */
+  receipts: Readonly<Record<string, EngineCallResult>> = {},
 ) {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
@@ -63,7 +65,12 @@ function rig(
         calls.push(command);
         return Effect.succeed(answer(command));
       },
-      receipt: () => Effect.succeed({ _tag: "None" }),
+      receipt: (_environmentId, _conversationId, commandId) =>
+        Effect.succeed(
+          commandId in receipts
+            ? { _tag: "Found", result: receipts[commandId] as never }
+            : { _tag: "None" },
+        ),
     },
   });
   registry.set(mateEngineHostAtom, { store, operations } as unknown as MateEngineHost);
@@ -134,7 +141,7 @@ function rig(
       removals: [],
     });
   };
-  return { registry, store, calls, run, header, runs };
+  return { registry, store, operations, calls, run, header, runs };
 }
 
 const SESSION = (steer: boolean, active = true, steerAttachments?: boolean) => ({
@@ -419,6 +426,28 @@ it.effect(
         ]);
         // The engine keeps the steer's refusal under the message's id: the send goes under its own.
         expect(r.calls[1]?.commandId).toBe("message-7#next");
+      }
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/mateEngine.ts | const resent = yield* storedAnswer(target, engineResendId(target.messageId)); → const resent = first;
+it.effect(
+  "ST-ENDOFSENT: A message whose page went before its answer came is taken, refused or never arrived as the Mate's stored answers say, the resend after a missed steer too; breaks: a message the Mate had taken went back to its person as unsent",
+  () =>
+    Effect.gen(function* () {
+      const refused = (reason: string) =>
+        ({ _tag: "Rejected", rejection: { reason } }) as EngineCallResult;
+      const missed = refused("run-not-running");
+      for (const [receipts, end] of [
+        [{}, "never"],
+        [{ "message-7": ACCEPTED }, "taken"],
+        [{ "message-7": refused("archived") }, "refused"],
+        [{ "message-7": missed }, "refused"],
+        [{ "message-7": missed, "message-7#next": ACCEPTED }, "taken"],
+      ] as const) {
+        const { operations } = rig(1, undefined, receipts);
+        const target = { environmentId: ENV, conversationId: "thread-ada" };
+        expect(yield* operations.messageEnd({ ...target, messageId: "message-7" })).toBe(end);
       }
     }),
 );

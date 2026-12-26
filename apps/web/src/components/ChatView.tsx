@@ -111,6 +111,7 @@ import { isElectron } from "../env";
 import { useDiffPanelStore } from "../diffPanelStore";
 import { collapseExpandedComposerCursor } from "../composer-logic";
 import { putWordsBack, sentIn, takenBackIn } from "../composerWordsBack";
+import { useSavedSendRecovery } from "./chat/savedSendRecovery";
 import {
   createMessageAttachmentPreviewProjector,
   derivePhase,
@@ -723,26 +724,20 @@ function ConversationView(props: ChatViewProps) {
         ? store.getDraftSession(draftId)
         : null,
   );
-  const pendingSend = useComposerDraftStore((store) =>
-    store
-      .getComposerDraft(composerDraftTarget)
-      ?.pendingSends?.findLast((send) => send.phase !== "failed"),
+  const savedSends = useComposerDraftStore(
+    (store) => store.getComposerDraft(composerDraftTarget)?.pendingSends,
   );
-  const recovering = pendingSend?.phase === "recovering" ? pendingSend : null;
-  const pendingSendNotice = recovering
-    ? "Your draft is saved. Waiting for the conversation history to confirm whether your message arrived."
-    : null;
-  const threadShell = useShownThreadShell(
-    routeKind === "server" || recovering ? routeThreadRef : null,
-  );
-  const routeServerThreadShell = routeKind === "server" ? threadShell : null;
+  const pendingSend = savedSends?.findLast((send) => send.phase !== "failed");
+  const newestRecovered = useSavedSendRecovery(routeThreadRef, savedSends);
+  const pendingSendNotice =
+    pendingSend?.phase === "recovering"
+      ? "Your draft is saved. Waiting for the conversation history to confirm whether your message arrived."
+      : null;
+  const threadShell = useShownThreadShell(routeKind === "server" ? routeThreadRef : null);
   const serverThread = useThread(routeThreadRef, { waitForShell: draftThread !== null });
   const loadingServerThread = useMemo(
-    () =>
-      threadDetailLoading && routeServerThreadShell
-        ? buildLoadingThreadFromShell(routeServerThreadShell)
-        : null,
-    [routeServerThreadShell, threadDetailLoading],
+    () => (threadDetailLoading && threadShell ? buildLoadingThreadFromShell(threadShell) : null),
+    [threadShell, threadDetailLoading],
   );
   const activeServerThread = serverThread ?? loadingServerThread;
   // One model selection per thread: the composer shows and sends the thread's,
@@ -771,47 +766,10 @@ function ConversationView(props: ChatViewProps) {
   );
   // Pagination window state for the routed server thread: drives the
   // "load earlier turns" header when the loaded window has older history.
-  const readDetail = routeKind === "server" || (recovering !== null && threadShell !== null);
   const routeThreadState = useEnvironmentThread(
-    readDetail ? environmentId : null,
-    readDetail ? threadId : null,
+    routeKind === "server" ? environmentId : null,
+    routeKind === "server" ? threadId : null,
   );
-  const threadsListed = useAtomValue(environmentShell.threadsListedAtom(environmentId));
-  const detailLive = routeThreadState.status === "live";
-  const detailMessages =
-    routeThreadState.data._tag === "Some" ? routeThreadState.data.value.messages : null;
-  const olderCursor =
-    routeThreadState.page._tag === "Some" ? routeThreadState.page.value.beforeCursor : null;
-  const draftAbsent = draftId !== null && threadsListed && threadShell === null;
-  const recoveredMessageFound =
-    recovering !== null && detailMessages?.some((message) => message.id === recovering.messageId);
-  // A live window containing a message seen before Send covers the outgoing message too.
-  const reachedSend =
-    recovering?.precedingMessageId != null &&
-    detailMessages?.some((message) => message.id === recovering.precedingMessageId);
-  useEffect(() => {
-    if (!recovering) return;
-    const settle = useComposerDraftStore.getState().settleComposerSend;
-    if (recoveredMessageFound) {
-      settle(routeThreadRef, recovering.messageId, "accepted");
-    } else if (detailLive) {
-      if (olderCursor && !reachedSend) {
-        requestOlderThreadTurns(routeThreadRef.environmentId, routeThreadRef.threadId);
-      } else {
-        settle(routeThreadRef, recovering.messageId, "restore");
-      }
-    } else if (draftAbsent) {
-      settle(routeThreadRef, recovering.messageId, "restore");
-    }
-  }, [
-    recovering,
-    recoveredMessageFound,
-    reachedSend,
-    detailLive,
-    olderCursor,
-    draftAbsent,
-    routeThreadRef,
-  ]);
   const loadEarlierTurns = useMemo(() => {
     if (routeKind !== "server" || !threadHasOlderTurns(routeThreadState)) {
       return null;
@@ -2315,6 +2273,7 @@ function ConversationView(props: ChatViewProps) {
     composerHasContent,
     composerRef,
     conversationKey,
+    newestRecovered,
     newestTaken,
     wordsBack,
     resetLocalDispatch,
@@ -6469,7 +6428,7 @@ function ConversationView(props: ChatViewProps) {
                               activeThreadId={activeThreadId}
                               activeThreadEnvironmentId={activeThread?.environmentId}
                               activeThread={activeThread}
-                              activeThreadShell={routeServerThreadShell}
+                              activeThreadShell={threadShell}
                               threadDetailLoading={threadDetailLoading}
                               conversationIn={conversationIsIn({
                                 serverThread: routeKind === "server",

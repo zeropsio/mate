@@ -57,6 +57,7 @@ import {
   type EngineAcceptance,
   type EngineOperationTarget,
 } from "../mateEngine.ts";
+import { engineResendId, engineSteerMissed } from "@t3tools/shared/engineItems";
 import { failureWords } from "@t3tools/shared/failureWords";
 
 const isPersonLocale = Schema.is(PersonLocale);
@@ -189,6 +190,10 @@ export interface EngineCallWire {
     commandId: string,
   ) => Effect.Effect<EngineReceiptResult, EngineCallError>;
 }
+
+/** What became of a message sent before: `never` arrived, was `refused`, or `taken`. */
+export type SentMessageEnd = "taken" | "refused" | "never";
+
 export type EngineCommand = Parameters<EngineCallWire["call"]>[1];
 
 const PROTOCOL = Math.max(...MATE_ENGINE_PROTOCOLS);
@@ -550,7 +555,35 @@ export function makeMateEngineOperations(options: {
       );
     });
 
+  /** The stored answer to one send, or none; it fails where the Mate cannot say. */
+  const storedAnswer = (target: EngineOperationTarget, commandId: string) =>
+    wire.receipt(target.environmentId, target.conversationId, commandId).pipe(
+      Effect.timeout(ENGINE_RECEIPT_WITHIN),
+      Effect.mapError(
+        (error) => new EngineOperationFailed({ outcome: "unresolved", message: messageOf(error) }),
+      ),
+      Effect.flatMap((receipt) => {
+        if (receipt._tag === "None") return Effect.succeed(null);
+        if (receipt._tag === "Found") return Effect.succeed(receipt.result as CommandResult);
+        return Effect.fail(
+          new EngineOperationFailed({ outcome: "unresolved", message: receipt.unserved.message }),
+        );
+      }),
+    );
+
   return {
+    /** What became of a message whose page went before its answer came; asking changes nothing. */
+    messageEnd: (
+      target: EngineOperationTarget & { readonly messageId: string },
+    ): Effect.Effect<SentMessageEnd, EngineOperationFailed> =>
+      Effect.gen(function* () {
+        const first = yield* storedAnswer(target, target.messageId);
+        if (first === null) return "never";
+        if (first._tag === "Accepted") return "taken";
+        if (!engineSteerMissed(first.rejection.reason)) return "refused";
+        const resent = yield* storedAnswer(target, engineResendId(target.messageId));
+        return resent?._tag === "Accepted" ? "taken" : "refused";
+      }),
     send: (
       target: EngineOperationTarget & {
         readonly text: string;

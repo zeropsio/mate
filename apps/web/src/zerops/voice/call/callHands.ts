@@ -43,13 +43,11 @@ export interface CallBox {
   readonly send: (text: string, messageId: string) => Promise<ComposerSendOutcome> | null;
   /**
    * Sends past what the person has in it, as a message of its conversation that goes once it can and
-   * stands in the chat until then; `after`: the conversation's last message as it was sent;
-   * `id`: the one it goes under.
+   * stands in the chat until then; `id`: the one it goes under.
    */
   readonly sendPast: (
     text: string,
     messageId: string,
-    after: string | null,
   ) => { readonly id: string; readonly outcome: Promise<ComposerSendOutcome> };
   /** A message of the call with these words stands in the chat, refused. */
   readonly holds: (text: string) => boolean;
@@ -238,8 +236,7 @@ export function callHands({
 
     const past = () => {
       shows({ phase: "going", text });
-      const after = before.messages.findLast(({ card }) => card !== null)?.id ?? null;
-      const { id, outcome } = box.sendPast(text, going.id, after);
+      const { id, outcome } = box.sendPast(text, going.id);
       return becomes(outcome, { ...going, id }, page);
     };
     // The call's own words that could not go, asked for again: they go, never a copy beside them.
