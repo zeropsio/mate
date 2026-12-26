@@ -231,7 +231,10 @@ function messageMarks(storageKey: string): (conversationKey: string) => MessageM
     held.set(conversationKey, marks);
     return {
       add(id) {
-        keep([...read().filter((other) => other !== id), id].slice(-MARKS_KEPT));
+        const ids = [...read().filter((other) => other !== id), id];
+        keep(ids.slice(-MARKS_KEPT));
+        for (const dropped of ids.slice(0, -MARKS_KEPT))
+          if (marks.has(dropped)) marks.set(dropped, false);
         marks.set(id, read().includes(id));
       },
       delete(id) {

@@ -241,8 +241,9 @@ it("RP-WORDS-KEPT: A send asked for from elsewhere joins words the person had ty
   expect(drafts.takeSendRequest(target)).not.toBeNull();
 });
 
-// witness: apps/web/src/composerWordsBack.ts |     const marks = held.get(conversationKey) ?? new Map(read().map((id) => [id, true])); →     const marks = held.get(conversationKey) ?? new Map<string, boolean>();
-it("RP-WORDS-RELOAD: The messages sent from here are still known after a reload, by id alone, each taken once, by one tab where two hold it; breaks: a message the Mate refuses after a reload is nowhere", async () => {
+const inBrowser = async (
+  run: (localStorage: ReturnType<typeof createMemoryStorage>) => Promise<void> | void,
+) => {
   const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
   const localStorage = createMemoryStorage();
   Object.defineProperty(globalThis, "window", {
@@ -250,6 +251,17 @@ it("RP-WORDS-RELOAD: The messages sent from here are still known after a reload,
     value: Object.assign(new EventTarget(), { localStorage, CustomEvent }),
   });
   try {
+    await run(localStorage);
+  } finally {
+    await closeAccountLifetime();
+    if (originalWindow) Object.defineProperty(globalThis, "window", originalWindow);
+    else Reflect.deleteProperty(globalThis, "window");
+  }
+};
+
+// witness: apps/web/src/composerWordsBack.ts |     const marks = held.get(conversationKey) ?? new Map(read().map((id) => [id, true])); →     const marks = held.get(conversationKey) ?? new Map<string, boolean>();
+it("RP-WORDS-RELOAD: The messages sent from here are still known after a reload, by id alone, each taken once, by one tab where two hold it; breaks: a message the Mate refuses after a reload is nowhere", () =>
+  inBrowser(async (localStorage) => {
     openAccountLifetime("words-back");
     sentIn("mate:c1").add("m1");
     sentIn("mate:c1").add("m2");
@@ -261,9 +273,13 @@ it("RP-WORDS-RELOAD: The messages sent from here are still known after a reload,
     // Another tab of the account took it.
     localStorage.setItem(accountStorageKeyOf("words-back", "mate:sent-here:v1"), "{}");
     expect(sentIn("mate:c1").delete("m2")).toBe(false);
-  } finally {
-    await closeAccountLifetime();
-    if (originalWindow) Object.defineProperty(globalThis, "window", originalWindow);
-    else Reflect.deleteProperty(globalThis, "window");
-  }
-});
+  }));
+
+// witness: apps/web/src/composerWordsBack.ts | if (marks.has(dropped)) marks.set(dropped, false); → if (marks.has(dropped)) void 0;
+it("RP-WORDS-MANY: A message sent from here stays this tab's after more of them than the browser keeps; breaks: the first of 41 waiting messages the Mate refuses is nowhere", () =>
+  inBrowser(() => {
+    openAccountLifetime("words-back");
+    const sent = sentIn("mate:many");
+    for (let n = 1; n <= 41; n += 1) sent.add(`m${String(n)}`);
+    expect([sent.delete("m1"), sent.delete("m1"), sent.delete("m41")]).toEqual([true, false, true]);
+  }));

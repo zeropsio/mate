@@ -2176,6 +2176,8 @@ export function wordsBackOf(
     .sort((left, right) => placeOf(left) - placeOf(right))
     .flatMap((item): EngineWordsBack[] => {
       if (item.kind !== "person" || item.runId === null) return [];
+      // Only the start of its words came: it goes back once they are read whole.
+      if (item.cut?.part === "text") return [];
       // A Board send keeps its mark: the composer puts `/board` back where it still applies.
       const board = item.from.kind === "aimed" && item.from.board === true;
       const entry = (withdrawn: boolean): EngineWordsBack => ({

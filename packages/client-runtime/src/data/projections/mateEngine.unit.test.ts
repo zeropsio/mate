@@ -250,6 +250,32 @@ it("PJ72: A message whose admission was refused before anything ran goes back to
   ]);
 });
 
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (item.cut?.part === "text") return []; → if (item.cut?.part === "text") void 0;
+it("PJ-WORDSBACK-WHOLE: A refused message of which only the start was read goes back once its words are read whole; breaks: the composer gets the first 16 KB of a long message and the rest is gone", () => {
+  const back = (cut: object) =>
+    engineWordsBack.derive(
+      readsOfState(
+        held({
+          runs: [
+            engineRun("thread-ada", 1, {
+              startedAt: null,
+              end: { kind: "failed", reason: "Claude's sign-in has expired.", next: null },
+            }),
+          ],
+          items: [
+            personItem(run1, 1, "Start work", {
+              delivery: { state: "refused", at: null },
+              ...cut,
+            }),
+          ],
+        }),
+      ),
+      key,
+    );
+  expect(back({ cut: { part: "text", total: 20_000 } })).toEqual([]);
+  expect(back({})).toHaveLength(1);
+});
+
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | ? { about: item.from.about } → ? {}
 it("PJ-WORDSBACK-AIM: Messages taken back by one Stop go back oldest first, each with the Draft it was aimed at; breaks: a fix asked of a Draft comes back as plain words and its next send names no Draft", () => {
   const stopped = {
