@@ -294,10 +294,14 @@ const carriedSave = (
     project.set(file, { text: after, ids });
     const own = carried.filter((step) => step.file === file);
     if (own.length === 0) continue;
-    const folded = fileNow(file, before, [
-      ...input.log.filter((step) => step.file === file && !carriedKeys.has(stepFileKey(step))),
-      ...own,
-    ]).file;
+    // Folded as its saver folded it: with what the saves before it hold (`putTogether`).
+    const savedBefore = input.log.filter(
+      (step) => step.file === file && !carriedKeys.has(stepFileKey(step)),
+    );
+    const heldBefore = new Set(savedBefore.map(stepFileKey));
+    const folded = fileNow(file, before, [...savedBefore, ...own], {
+      holds: (step) => heldBefore.has(stepFileKey(step)),
+    }).file;
     if (folded?.text !== after) unlike.push(file);
   }
   return { project, held, logged, unlike };

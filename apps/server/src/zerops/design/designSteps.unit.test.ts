@@ -944,6 +944,60 @@ describe("a design's steps and saves, as ops on element ids", () => {
       0,
     );
   });
+  // witness: apps/server/src/zerops/design/designSteps.ts |       holds: (step) => heldBefore.has(stepFileKey(step)), →       holds: () => false,
+  it("DG-CHECKSAVER: A Mate reading another's save of a page made again folds its steps as their saver did, from what the saves before it hold, so the save's steps give its text; breaks: Ana's look on the agent's new page, earlier in the order than Ben's but saved after it, is said not to give its text at Mira, every save of it a warning", () => {
+    const P = "plans.html";
+    const old = page("p1");
+    const drop: OpStep = {
+      seat: "mira",
+      clock: 1,
+      file: P,
+      ops: [{ op: "drop", file: P, was: old, ids: [...idsOf(old, K1).values()] }],
+    };
+    const anew = `<!doctype html>\n<html>\n<body>\n  <div class="w-[160px] bg-[#7fffff] left-[300px]">k1</div>\n</body>\n</html>\n`;
+    const make: OpStep = {
+      seat: "mira",
+      clock: 2,
+      file: P,
+      ops: [{ op: "make", file: P, text: anew }],
+    };
+    const k1 = "s:mira:2:0";
+    const look = (seat: string, prop: string, to: string, drop: string, add: string): OpStep => ({
+      seat,
+      clock: 3,
+      file: P,
+      ops: [{ op: "style", id: k1, prop, to, from: null, add: [add], drop: [drop] }],
+    });
+    // Ana's colour comes before Ben's move in the order (equal counters, by seat); Ben's is saved first.
+    const ana = look("juno.ana", "background-color", "#1b745a", "bg-[#7fffff]", "bg-[#1b745a]");
+    const ben = look("mira.ben", "left", "131px", "left-[300px]", "left-[131px]");
+    const atMira = fileNow(P, null, [make, ben]).file!;
+    const saved = putTogether({
+      seat: "juno",
+      project: new Map([[P, atMira]]),
+      mine: [{ step: ana }],
+      theirs: [],
+      log: [drop, make, ben],
+      now: 0,
+      within: 45_000,
+      gone: new Map(),
+    }).save.get(P)!;
+    const read = takeSave({
+      project: new Map([[P, atMira]]),
+      save: {
+        sha: K2,
+        mate: "juno",
+        holds: { "juno.ana": { [P]: 3 } },
+        ids: { [P]: [...saved.ids.values()] },
+        changed: new Map([[P, saved.text]]),
+        steps: [ana],
+      },
+      steps: [],
+      log: [drop, make, ben],
+      clock: 3,
+    });
+    assert.deepStrictEqual(read.unlike ?? [], []);
+  });
   // witness: apps/server/src/zerops/design/designSteps.ts |     holds, →     holds: new Map(),
   it("DG-PUTHOLDS: A Mate puts its design together knowing what the project's saves hold, from the saved steps it knows: Ana's page redone after the agent's make of its name was saved is saved as hers; breaks: Ana redoes her new page and her save writes the agent's page, hers gone with nobody told", () => {
     const P = "s25.html";
