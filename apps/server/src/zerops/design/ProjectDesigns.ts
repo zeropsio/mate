@@ -1855,10 +1855,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           if (op.op === "undo") told.add(lossKey(mine.step, place, false));
         });
       // Each lost op is told once: the step keeps it until a save holds it, and every fold sees it.
+      const heard = new Set(steps.map((step) => `${step.seat}:${String(step.clock)}`));
       const over = untoldOver.get(name) ?? [];
       untoldOver.delete(name);
       const fresh = [
-        ...untoldLost(put.lost, told),
+        ...untoldLost(put.lost, told, (stamp) => heard.has(`${stamp.seat}:${String(stamp.clock)}`)),
         ...cameAfter(name, record, at, mate.id, told),
         ...over,
       ];

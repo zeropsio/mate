@@ -3383,7 +3383,8 @@ export function knownFor(
   });
 }
 
-const needsOf = (op: Op): ReadonlyArray<Id> =>
+/** The elements an op needs standing to take its place. */
+export const needsOf = (op: Op): ReadonlyArray<Id> =>
   op.op === "insert" || op.op === "restore"
     ? [op.parent]
     : op.op === "move"
