@@ -4324,6 +4324,11 @@ function diffPage(
     }));
     const kindOf = (part: string) => part.slice(0, part.lastIndexOf(":"));
     const left = [...b];
+    // What goes is said first: two parts that come to stand side by side as one (a thing between
+    // them moved away) are the one changed and the other taken away, and the taking away must find
+    // the words where they stood, never inside the change.
+    const away: Array<Op> = [];
+    const said: Array<Op> = [];
     for (const one of a) {
       const same =
         left.find((other) => other.part === one.part && other.holder === one.holder) ??
@@ -4338,7 +4343,7 @@ function diffPage(
       // Loose words that became the holder's own words: its `text` op says them.
       if (same === undefined && crossed.has(one.holder) && isLoose(one.part)) continue;
       const at = same ?? one;
-      ops.push({
+      (same === undefined ? away : said).push({
         op: "outer",
         part: one.part,
         to: same?.text ?? null,
@@ -4349,7 +4354,7 @@ function diffPage(
       });
     }
     for (const one of left)
-      ops.push({
+      said.push({
         op: "outer",
         part: one.part,
         to: one.text,
@@ -4358,6 +4363,7 @@ function diffPage(
         after: one.prior,
         ...(one.among === undefined ? {} : { among: one.among }),
       });
+    ops.push(...away, ...said);
   }
   return { ops: [...ops, ...deletes], ids: nowIds };
 }

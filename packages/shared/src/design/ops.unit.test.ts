@@ -4556,3 +4556,22 @@ it("DSG-OPS-TYPEDONCE: A typing laid on words that do not hold its `from` word (
     }
   }
 });
+
+// witness: packages/shared/src/design/ops.ts |       (same === undefined ? away : said).push({ →       said.push({
+it("DSG-OPS-LOOSEJOINED: Loose words on both sides of a box an agent's write moves away come to stand as one, and both stand once: Juno's agent moves Ben's box to the top, and the body's “4” and “k1” read “4 k1”, also where Ben deleted the box first; breaks: “k1” is taken out of the joined words, lost (agents 9001234)", () => {
+  // As the two ungroups left them: “4” right against the box, “k1” after it.
+  const start = project(page('<div class="h">h4</div>', '4<div class="k">k15</div> k1'));
+  const wrote = page('<div class="k">k15</div>', '<div class="h">h4</div>', "4 k1");
+  const ops = fileOps(FILE, start, wrote, { seat: "juno", clock: 2 });
+  const words = (text: string) => bodyOf(text)?.replace(/<div class="k">k15<\/div>/u, "");
+  expect(bodyOf(pageNow(FILE, start, [step("juno", 2, ...ops)]).text)).toBe(bodyOf(wrote));
+  const gone = step("mira", 1, {
+    op: "delete",
+    id: "c:p0:1",
+    was: '<div class="k">k15</div>',
+    ids: ["c:p0:1"],
+    parent: "body",
+    after: "c:p0:0",
+  });
+  expect(words(pageNow(FILE, start, [gone, step("juno", 2, ...ops)]).text)).toBe(words(wrote));
+});
