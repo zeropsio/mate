@@ -1619,6 +1619,32 @@ function cancelledOf(steps: ReadonlyArray<OpStep>): {
 }
 
 /**
+ * The make of its page a step was done on, of `makes` (work belongs to the make it was done on,
+ * SAVES-OPS §3): the latest whose things it names, else the latest before it in the order (a step
+ * on the page itself); none, the page from before them all. One answer for the fold (`heldOf`) and
+ * for the Mate that names a make apart (`namedApart`).
+ */
+export function madeOn(step: OpStep, makes: ReadonlyArray<OpStep>): OpStep | undefined {
+  const of = makes.filter(
+    (one) => one.file === step.file && (one.seat !== step.seat || one.clock !== step.clock),
+  );
+  const named = new Set(
+    step.ops.flatMap((op) =>
+      namedBy(op).flatMap((id) => (id.startsWith("s:") ? [id.slice(2, id.lastIndexOf(":"))] : [])),
+    ),
+  );
+  const latest = (list: ReadonlyArray<OpStep>) =>
+    list.reduce<OpStep | undefined>(
+      (one, other) => (one === undefined || later(other, one) ? other : one),
+      undefined,
+    );
+  return (
+    latest(of.filter((one) => named.has(stepKey(one)))) ??
+    latest(of.filter((one) => later(step, one)))
+  );
+}
+
+/**
  * A thing or page taken back by its maker stands while anybody's work made after it stands in it
  * (SAVES-OPS §3): a step of another seat later than the making, or one of the maker's own seat
  * later than the undo (he worked on, told it stays); his own steps before the undo are what he
@@ -1665,21 +1691,12 @@ function heldOf(
     list.push({ step, at });
     on.set(key, list);
   };
-  // Work belongs to the make it was done on: a step on the page itself (not on a thing of that
-  // make's) keeps a taken-back make only while no later make of the name stands before it.
+  // Work belongs to the make it was done on (`madeOn`): a step keeps a taken-back make only where
+  // it was done on that make, not on a later one of the name.
   const makes = steps.filter((step) =>
     step.ops.some((op, at) => op.op === "make" && !cancelled(step, at)),
   );
-  const madeSince = (page: OpStep, step: OpStep) =>
-    makes.some(
-      (other) =>
-        other.file === page.file &&
-        later(other, page) &&
-        other !== step &&
-        // Before it in the order, or what it works on is that make's (its counter behind it).
-        (!later(other, step) ||
-          step.ops.some((op) => namedBy(op).some((id) => makerOf(id) === stepKey(other)))),
-    );
+  const madeSince = (page: OpStep, step: OpStep) => madeOn(step, [page, ...makes]) !== page;
   for (const step of steps) {
     if (!later(step, oldest)) continue;
     const own = stepKey(step);

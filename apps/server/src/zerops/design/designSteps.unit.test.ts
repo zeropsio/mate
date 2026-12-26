@@ -1,6 +1,13 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { DesignBy } from "@t3tools/contracts";
-import { applyOps, fileNow, fileOps, idsOf, type OpStep } from "@t3tools/shared/design/ops";
+import {
+  applyOps,
+  fileNow,
+  fileOps,
+  idsOf,
+  type Op,
+  type OpStep,
+} from "@t3tools/shared/design/ops";
 
 import { heardSteps } from "./designLive.ts";
 import { readSave, saveMessage } from "./designSave.ts";
@@ -934,6 +941,107 @@ describe("a design's steps and saves, as ops on element ids", () => {
       namedApart(new Map(), own, new Set(["s11.html"]), [heard(20, "s11.html")]).renamed.size,
       0,
     );
+  });
+  // witness: apps/server/src/zerops/design/designSteps.ts |       return name === undefined || !going.has(stepFileKey(step)) →       return name === undefined
+  it("DG-APARTWORK: A page made here and named apart takes only its make and the work done on it to the free name; work done on the page of that name before the make stays there, in every order of the steps and every cut of the saves; breaks: Ben types into a page Ana deletes, Mira's agent writes the page anew, Ana takes her deletion back, and the page is back without Ben's words, his box gone with the agent's page and told it found no place", () => {
+    const P = "plans.html";
+    const base = { text: page("p1", "p2"), ids: idsOf(page("p1", "p2"), K1) };
+    const p2 = [...base.ids.values()][2]!;
+    const anew = page("k11");
+    type At = (n: number) => number;
+    type Made = (clock: number, at: At, before: ReadonlyArray<OpStep>) => OpStep;
+    const by =
+      (seat: string, ops: (clock: number, at: At, before: ReadonlyArray<OpStep>) => Op[]): Made =>
+      (clock, at, before) => ({ seat, clock, file: P, ops: ops(clock, at, before) });
+    const steps: ReadonlyArray<{ readonly made: Made; readonly after: ReadonlyArray<number> }> = [
+      {
+        made: by("mira.t1", (clock) => [
+          {
+            op: "insert",
+            id: `s:mira.t1:${String(clock)}:0`,
+            parent: "body",
+            after: null,
+            html: '<div class="box">b</div>',
+          },
+        ]),
+        after: [],
+      },
+      {
+        made: by("mira.t1", () => [{ op: "runs", id: p2, to: ["p2 w6"], from: ["p2"] }]),
+        after: [],
+      },
+      // Ana drops the page as she saw it, with its ids: what came before her drop in the order.
+      {
+        made: by("juno.t0", (_, __, before) => {
+          const saw = fileNow(P, base, before).file!;
+          return [{ op: "drop", file: P, was: saw.text, ids: [...saw.ids.values()] }];
+        }),
+        after: [],
+      },
+      // The agent's write is a make where the page stands nowhere: after the drop.
+      { made: by("mira", () => [{ op: "make", file: P, text: anew }]), after: [0, 1, 2] },
+      {
+        made: by("juno.t0", (_, at) => [{ op: "undo", of: { seat: "juno.t0", clock: at(2) } }]),
+        after: [2],
+      },
+      {
+        made: by("mira.t1", (_, at) => [
+          { op: "attr", id: `s:mira:${String(at(3))}:1`, name: "data-x", to: "1", from: null },
+        ]),
+        after: [3],
+      },
+    ];
+    const orders = (n: number): ReadonlyArray<ReadonlyArray<number>> =>
+      n === 0
+        ? [[]]
+        : orders(n - 1).flatMap((rest) =>
+            Array.from({ length: n }, (_, at) => [...rest.slice(0, at), n - 1, ...rest.slice(at)]),
+          );
+    let folds = 0;
+    for (const order of orders(steps.length)) {
+      if (
+        steps.some(({ after }, at) => after.some((one) => order.indexOf(one) > order.indexOf(at)))
+      )
+        continue;
+      const at = (n: number) => order.indexOf(n) + 1;
+      const all: Array<OpStep> = [];
+      for (const n of order) all.push(steps[n]!.made(all.length + 1, at, [...all]));
+      // Juno's saves: none, the drop, the drop and its undo. Mira's: nothing before the make.
+      for (const cut of [0, at(2), at(4)]) {
+        const held = all.filter((one) => one.seat === "juno.t0" && one.clock <= cut);
+        const saved = fileNow(P, base, held).file;
+        const project = new Map(saved === null ? [] : [[P, saved] as const]);
+        const theirs = all.filter((one) => one.seat === "juno.t0" && one.clock > cut);
+        const mine = all.filter((one) => one.seat.startsWith("mira")).map((step) => ({ step }));
+        const apart = namedApart(project, mine, new Set([P]), theirs, held);
+        const every = [...held, ...theirs, ...apart.mine.map(({ step }) => step)];
+        const files = new Map(
+          [P, ...apart.renamed.values()].map((file) => [
+            file,
+            fileNow(
+              file,
+              file === P ? base : null,
+              every
+                .filter((one) => one.file === file)
+                .toSorted((a, b) => a.clock - b.clock || (a.seat < b.seat ? -1 : 1)),
+            ).file?.text ?? "",
+          ]),
+        );
+        const plans = files.get(P)!;
+        if (plans.includes(">p2"))
+          assert.deepStrictEqual(
+            [plans.includes("p2 w6"), plans.includes('class="box"')],
+            [true, true],
+            `order ${String(order)} cut ${String(cut)}: ${plans}`,
+          );
+        const agent = [...files.values()].filter((text) => text.includes("k11"));
+        assert.strictEqual(agent.length, 1, `order ${String(order)} cut ${String(cut)}`);
+        assert.match(agent[0]!, /data-x="1">k11/u);
+        assert.notMatch(agent[0]!, />p1</u);
+        folds++;
+      }
+    }
+    assert.ok(folds > 20);
   });
   // witness: apps/server/src/zerops/design/designSteps.ts | if (made.keep.length < named.ops.length) → if (made.keep.length < 0)
   it("DG-UNDOGONE: An undo of a change on a thing somebody deleted is kept, so once the deletion is taken back the thing comes back without that change, whichever undo is heard first; one somebody built on is dropped beside it; breaks: Ana takes back her move of a heading Ben had deleted, Ben brings the heading back, and it returns where Ana had moved it", () => {

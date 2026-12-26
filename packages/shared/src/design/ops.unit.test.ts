@@ -490,7 +490,7 @@ describe("a page put together of ops on its elements' ids", () => {
     ).toBe(anew);
   });
 
-  // witness: packages/shared/src/design/ops.ts |         if (!madeSince(page, step)) add(stepKey(page), step, at); →         if (!madeSince(step, page)) add(stepKey(page), step, at);
+  // witness: packages/shared/src/design/ops.ts |     latest(of.filter((one) => named.has(stepKey(one)))) ?? →     undefined ??
   it("DSG-OPS-WORKONMAKE: Work belongs to the make it was done on: a step on the things of a page made again, or on the page after that make, never keeps the page taken back before it standing; a step on the old page's things still does; breaks: Ben groups two of the agent's boxes on its new page and Ana's page she took back comes back instead, the agent's page and his group gone", () => {
     const S16 = "s16.html";
     const on = (seat: string, clock: number, ...ops: ReadonlyArray<Op>): OpStep => ({

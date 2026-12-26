@@ -20,6 +20,7 @@ import {
   insertedIds,
   type IdText,
   madeIds,
+  madeOn,
   type Op,
   type OpStep,
   parentsIn,
@@ -1126,7 +1127,9 @@ const renamedInstances = (op: Op, from: string, to: string): Op => {
  * it), or another Mate's unsaved make heard here that comes EARLIER in the order (both unsaved:
  * the later in the order gives way, alike at every Mate). A page goes, with every step on it and
  * every design.json entry naming it, to a free name (`home-2.html`), so both pages stand and
- * nobody's vanishes; one this Mate took away first and made again keeps its name, and so does one
+ * nobody's vanishes. Only the make goes, and the work done on its page (`madeOn`); a step done on
+ * the page before it stays with that page's name. One this Mate took away first and made again
+ * keeps its name, and so does one
  * whose page in the project holds what this make made (it came there by another's save). Saved
  * beats unsaved: a name the project holds is never given up for an unsaved make heard.
  * `design.json` and the theme are one per design: made here too, they add what this Mate wrote of
@@ -1143,6 +1146,8 @@ export function namedApart(
 ): { readonly mine: ReadonlyArray<Mine>; readonly renamed: ReadonlyMap<string, string> } {
   const names = new Set([...taken, ...theirs.map(({ file }) => file)]);
   const renamed = new Map<string, string>();
+  // The make each renamed file is named apart for.
+  const madeBy = new Map<string, OpStep>();
   const joined = new Set<string>();
   mine.forEach(({ step }, at) => {
     if (renamed.has(step.file)) return;
@@ -1185,18 +1190,43 @@ export function namedApart(
         : freeName(step.file, names);
     names.add(name);
     renamed.set(step.file, name);
+    madeBy.set(step.file, step);
   });
   if (renamed.size === 0 && joined.size === 0) return { mine, renamed };
+  // Work belongs to the make it was done on (SAVES-OPS §3): of the steps here on a renamed file,
+  // the make goes, and every step done on a page that goes (a make of the name again after it rides
+  // along); the steps done on the page before it stay. In the order, so a make is known first.
+  const going = new Set<string>();
+  for (const [file, make] of madeBy) {
+    const makes = [...mine.map(({ step }) => step), ...theirs, ...log].filter(
+      (one) => one.file === file && one.ops.some((op) => op.op === "make"),
+    );
+    going.add(stepFileKey(make));
+    for (const { step } of mine.toSorted((a, b) =>
+      earlier(a.step, b.step) ? -1 : earlier(b.step, a.step) ? 1 : 0,
+    )) {
+      if (step.file !== file || going.has(stepFileKey(step))) continue;
+      const on = madeOn(step, makes);
+      if (on !== undefined && going.has(stepFileKey(on))) going.add(stepFileKey(step));
+    }
+  }
+  // What names a file by its name (an instance of a part, a design.json entry) follows it only
+  // from its make on.
+  const since = (step: OpStep, file: string) => {
+    const make = madeBy.get(file);
+    return make !== undefined && !earlier(step, make);
+  };
   // A part moved: its maker's own instances of it, in the steps not saved yet, follow its new tag.
   const parts = [...renamed].flatMap(([from, to]) => {
     const was = partNameIn(from);
     const now = partNameIn(to);
-    return was === null || now === null ? [] : [[was, now] as const];
+    return was === null || now === null ? [] : [[from, was, now] as const];
   });
   const instances = (one: Mine): Mine => {
     if (parts.length === 0) return one;
     let ops = one.step.ops;
-    for (const [from, to] of parts) ops = ops.map((op) => renamedInstances(op, from, to));
+    for (const [file, from, to] of parts)
+      if (since(one.step, file)) ops = ops.map((op) => renamedInstances(op, from, to));
     return { ...one, step: { ...one.step, ops } };
   };
   return {
@@ -1220,11 +1250,12 @@ export function namedApart(
       // What design.json says of a page moved goes with it: its rows, places, lists, links.
       if (step.file === MANIFEST_FILE) {
         let ops = step.ops;
-        for (const [from, to] of renamed) ops = ops.map((op) => renamedEntry(op, from, to));
+        for (const [from, to] of renamed)
+          if (since(step, from)) ops = ops.map((op) => renamedEntry(op, from, to));
         return ops === step.ops ? one : { ...one, step: { ...step, ops } };
       }
       const name = renamed.get(step.file);
-      return name === undefined
+      return name === undefined || !going.has(stepFileKey(step))
         ? one
         : {
             ...one,
