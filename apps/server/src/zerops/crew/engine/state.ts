@@ -614,12 +614,13 @@ export interface UpNext {
 }
 
 /**
- * A start up next that could not start when its turn came, and was dropped: when, and where it came
- * from (the card pressed, its conversation and Board task), so that card says so in place until a
+ * A start up next that could not start when its turn came, and was dropped: when, why, and where it
+ * came from (the card pressed, its conversation and Board task), so that card says so in place until a
  * start is given again.
  */
 export interface MissedTurn {
   readonly at: number;
+  readonly why?: string;
   readonly ask?: string;
   readonly from?: Extract<CrewCommand, { readonly _tag: "start" }>["from"];
 }

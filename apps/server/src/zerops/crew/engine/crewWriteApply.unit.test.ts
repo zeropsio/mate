@@ -17,6 +17,7 @@ const homesAfter = (
   Effect.gen(function* () {
     const homes = new Set(["crew5"]);
     const pressed: Array<string> = [];
+    const ended: Array<string | null> = [];
     const scope = yield* Scope.make();
     const exit = yield* Effect.exit(
       writeThenPress(
@@ -30,6 +31,7 @@ const homesAfter = (
             refused.includes(command._tag)
               ? Effect.fail(new CrewCommandError({ reason: "wrong-state", detail: null }))
               : Effect.sync(() => void pressed.push(command._tag)),
+          ended: (refusal) => Effect.sync(() => void ended.push(refusal?.reason ?? null)),
           takeBack: isNew
             ? (crewId) =>
                 Effect.sync(() => {
@@ -40,8 +42,21 @@ const homesAfter = (
         scope,
       ),
     );
-    return { ok: Exit.isSuccess(exit), homes: [...homes], pressed };
+    return { ok: Exit.isSuccess(exit), homes: [...homes], pressed, ended };
   });
+
+// witness: apps/server/src/zerops/crew/engine/crewWriteApply.ts | Effect.tapError(steps.ended), → Effect.tapError(() => Effect.void),
+it.effect(
+  "CD-STARTTOLD: How a put's presses ended is told as they end, the refusal where one was refused; breaks: a start refused on one screen is known nowhere else, so the Mate says nothing holds its crew",
+  () =>
+    Effect.gen(function* () {
+      const apply: CrewCommand = { _tag: "apply" };
+      expect([
+        (yield* homesAfter([apply], ["apply"])).ended,
+        (yield* homesAfter([apply], [])).ended,
+      ]).toEqual([["wrong-state"], [null]]);
+    }),
+);
 
 // witness: apps/server/src/zerops/crew/engine/crewWriteApply.ts | const takeBack = index === 0 ? steps.takeBack : undefined; → const takeBack = undefined;
 it.effect(
@@ -55,9 +70,9 @@ it.effect(
         yield* homesAfter([apply, briefSave], []),
         yield* homesAfter([apply], ["apply"], false),
       ]).toEqual([
-        { ok: false, homes: ["crew5"], pressed: [] },
-        { ok: true, homes: ["crew5", "crew6"], pressed: ["apply", "briefSave"] },
-        { ok: false, homes: ["crew5", "crew6"], pressed: [] },
+        { ok: false, homes: ["crew5"], pressed: [], ended: ["wrong-state"] },
+        { ok: true, homes: ["crew5", "crew6"], pressed: ["apply", "briefSave"], ended: [null] },
+        { ok: false, homes: ["crew5", "crew6"], pressed: [], ended: ["wrong-state"] },
       ]);
     }),
 );
@@ -82,6 +97,7 @@ it.effect(
                 Effect.andThen(Effect.sync(() => void pressed.push("apply"))),
               ),
             takeBack: undefined,
+            ended: () => Effect.void,
           },
           scope,
         ),
@@ -109,6 +125,7 @@ it.effect(
                 Effect.onInterrupt(() => Deferred.succeed(stopped, undefined)),
               ),
             takeBack: undefined,
+            ended: () => Effect.void,
           },
           scope,
         ),

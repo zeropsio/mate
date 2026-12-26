@@ -123,6 +123,7 @@ import { makeOver, type CrewMemoryRecords } from "../CrewMemory.ts";
 import { CrewReads } from "../CrewReads.ts";
 import { crewCardTool, type CrewStartReads } from "../crewCard.ts";
 import { changedCrew, type CrewMateChange } from "../crewMateChange.ts";
+import { makeRefusedStarts, startGivenIn } from "../crewRefusedStart.ts";
 import { crewMatePress, crewOpenRunLines, crewPlanWords } from "../crewMateVerbs.ts";
 import {
   CrewMateHost,
@@ -482,6 +483,19 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     /** The Mate's crews in their order, each feed naming them all. */
     const crewList = yield* SubscriptionRef.make<ReadonlyArray<string>>([]);
     const fronts = new Map<string, FrontOfOne>();
+    /** The starts refused on the screen that pressed them, until the Mate's next turn hears them. */
+    const refusedStarts = makeRefusedStarts();
+    /** How presses for the crew so named ended, which the Mate hears where one is a refused start. */
+    const startEnded =
+      (presses: ReadonlyArray<CrewCommand>, crew: Effect.Effect<string | null>) =>
+      (refused: CrewCommandError | null): Effect.Effect<void> => {
+        const from = startGivenIn(presses);
+        return from === undefined
+          ? Effect.void
+          : Effect.map(crew, (name) => refusedStarts.ended(from, name, refused));
+      };
+    const nameOf = (front: FrontOfOne) =>
+      Effect.map(front.service.latest, (snapshot) => snapshot.crew?.name ?? null);
     /** The name of the crew whose turn the crews up next wait out (`turnHolder`), for their frames. */
     const turnHeldBy = yield* SubscriptionRef.make<string | undefined>(undefined);
     /** The crewmates' turns the Mate's update holds back, which their frames say. */
@@ -2266,7 +2280,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           ? Effect.succeed([])
           : Effect.map(
               Effect.forEach([...fronts.values()], (front) => front.service.latest),
-              crewOpenRunLines,
+              (crews) => [...refusedStarts.take(conversationId), ...crewOpenRunLines(crews)],
             ),
     });
 
@@ -2384,6 +2398,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                 presses: then,
                 press,
                 takeBack: undefined,
+                ended: startEnded(then, nameOf(front)),
               },
               scope,
             );
@@ -2408,12 +2423,23 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             presses: then,
             press,
             takeBack: ({ front }) => front.service.command({ _tag: "removeCrew" }, principal),
+            // A refused crew is gone again: its name is what its files say.
+            ended: startEnded(
+              then,
+              Effect.sync(() => parseCrewHome("crew", files.files).definition?.name ?? null),
+            ),
           },
           scope,
         ).pipe(Effect.map(({ crewId }) => ({ crewId })));
       },
       command: (press, principal) =>
-        Effect.flatMap(frontOf(press.crewId), (front) => front.service.command(press, principal)),
+        Effect.flatMap(frontOf(press.crewId), (front) => {
+          const ended = startEnded([press], nameOf(front));
+          return front.service.command(press, principal).pipe(
+            Effect.tapError(ended),
+            Effect.tap(() => ended(null)),
+          );
+        }),
       taskPage: (input) =>
         Effect.flatMap(frontOf(input.crewId), (front) => front.service.taskPage(input)),
     };

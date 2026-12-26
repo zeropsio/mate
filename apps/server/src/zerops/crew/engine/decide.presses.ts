@@ -191,10 +191,11 @@ export const upNextGoes = (b: Builder): void => {
     startPressed(b, upNext.press, upNext.as, true);
   } catch (error) {
     if (!(error instanceof Rejected)) throw error;
+    // Only a crew no longer set up refuses a start without words of its own (`requireApplied`).
+    const why = error.detail ?? "the crew is no longer set up";
     b.emit({
       _tag: "ErrorNoted",
-      // Only a crew no longer set up refuses a start without words of its own (`requireApplied`).
-      text: `The task up next did not start: ${error.detail ?? "the crew is no longer set up"}`,
+      text: `The task up next did not start: ${why}`,
       about: "crew",
     });
     const { ask, from } = upNext.press;
@@ -202,6 +203,7 @@ export const upNextGoes = (b: Builder): void => {
       _tag: "TurnMissed",
       missed: {
         at: b.now,
+        why,
         ...(ask === undefined ? {} : { ask }),
         ...(from === undefined ? {} : { from }),
       },

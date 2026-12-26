@@ -22,6 +22,8 @@ export interface CrewWriteThenSteps<A, R> {
   readonly press: (written: A, command: CrewCommand) => Effect.Effect<unknown, CrewCommandError, R>;
   /** A new crew's home goes; absent for a crew that already stands, whose files stay written. */
   readonly takeBack: ((written: A) => Effect.Effect<unknown, CrewCommandError, R>) | undefined;
+  /** Told how the job ended, its request cut or not: what refused it, or `null` once all of it took. */
+  readonly ended: (refused: CrewCommandError | null) => Effect.Effect<void>;
 }
 
 /**
@@ -46,6 +48,9 @@ export const writeThenPress = <A, R>(
           );
       }
       return written;
-    }),
+    }).pipe(
+      Effect.tapError(steps.ended),
+      Effect.tap(() => steps.ended(null)),
+    ),
     scope,
   ).pipe(Effect.flatMap(Fiber.join));

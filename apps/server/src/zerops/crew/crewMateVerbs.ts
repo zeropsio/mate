@@ -26,7 +26,11 @@ import {
   crewRunTasks,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { crewNeedOf, crewPlannedPieces } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
-import { CREW_LIMIT_PRESS, crewLimitWords } from "@t3tools/client-runtime/zerops/crew/phrases";
+import {
+  CREW_LIMIT_PRESS,
+  crewLimitWords,
+  crewRefusalSentence,
+} from "@t3tools/client-runtime/zerops/crew/phrases";
 import { ZEROPS_AGENT_NAMES } from "@t3tools/client-runtime/zerops/agentSignIn";
 import {
   CREW_FINISHED_TASK_STATES,
@@ -339,7 +343,7 @@ export const crewPlanWords = (
     run === null || run.state === "finished" || run.state === "stopped"
       ? planned.length === 0
         ? "No run is on: the crew works on what it is given."
-        : `No run is on, and the lead's plan starts only in one: ${planned.map((task) => `piece ${task.number}`).join(", ")} ${planned.length === 1 ? "waits" : "wait"} until the person presses Start in the Crew tab, or on the crew run you draw from crew_card.`
+        : `No run is on, and the lead's plan starts only in one: ${planned.map((task) => `piece ${task.number}`).join(", ")} ${planned.length === 1 ? "waits" : "wait"} until a run starts: draw the crew run crew_card gives you, whose press starts it.`
       : `The run is ${run.state}${run.reason === null ? "" : ` (${run.reason})`}${where}; ${LANDS[run.options.landing]}.`;
   const pieces = crew.board.tasks
     .filter((task) => task.state !== "discarded")
@@ -430,7 +434,12 @@ export const crewOpenRunLine = (crew: CrewSnapshot): string | null => {
     return `${name} has a run open on ${task(title, run.from?.task)}${draft}: ${stands}${now}${waits}.`;
   }
   const upNext = crew.upNext;
-  if (upNext === undefined) return null;
+  if (upNext === undefined) {
+    const missed = crew.missedTurn?.why;
+    return missed === undefined
+      ? null
+      : `${name} waited for its turn and could not start: ${crewRefusalSentence("wrong-state", missed)} Clear what you can yourself, then draw its card again with crew_card.`;
+  }
   const behind = upNext.behind === undefined ? "" : ` once crew "${upNext.behind}" ends its turn`;
   return `${name} starts a run on ${task(upNext.task ?? title, upNext.from?.task)}${behind}.`;
 };

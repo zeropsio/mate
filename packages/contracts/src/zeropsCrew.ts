@@ -593,6 +593,8 @@ export type CrewUpNext = typeof CrewUpNext.Type;
  */
 export const CrewMissedTurn = Schema.Struct({
   at: IsoDateTime,
+  /** Why it could not start, in the crew's words; absent from an older Mate. */
+  why: Schema.optionalKey(Schema.String),
   from: Schema.optionalKey(CrewRunFrom),
   ask: Schema.optionalKey(TrimmedNonEmptyString),
 });

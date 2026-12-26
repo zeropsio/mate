@@ -872,6 +872,7 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
       : {
           missedTurn: {
             at: iso(missed.at),
+            ...(missed.why === undefined ? {} : { why: missed.why }),
             ...(missed.ask === undefined ? {} : { ask: missed.ask }),
             ...(missed.from === undefined ? {} : { from: missed.from }),
           },

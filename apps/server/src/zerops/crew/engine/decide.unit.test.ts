@@ -6652,7 +6652,7 @@ it("CD-HANDOVER: A crew's ended run is handed over to the conversation it report
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | text: `The task up next did not start: ${error.detail ?? "the crew is no longer set up"}`, → text: "",
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | text: `The task up next did not start: ${why}`, → text: "",
 it("CD165: A task up next that can no longer start when its crew's turn comes is dropped, and the crew says why", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("builder")));

@@ -248,7 +248,7 @@ it("CM-NORUN: With no run on, work the person has the Mate tell the lead is answ
   ]).toEqual([
     [],
     true,
-    "No run is on, and the lead's plan starts only in one: piece 1 waits until the person presses Start in the Crew tab, or on the crew run you draw from crew_card.",
+    "No run is on, and the lead's plan starts only in one: piece 1 waits until a run starts: draw the crew run crew_card gives you, whose press starts it.",
   ]);
 });
 
@@ -312,6 +312,28 @@ it("CM-OPENRUN: Every turn of a Mate hears each of its crews' open runs, also on
     ].filter((fact) => !open.join("\n").includes(fact)),
     ended,
   ]).toEqual([[], []]);
+});
+
+// witness: apps/server/src/zerops/crew/crewMateVerbs.ts | const missed = crew.missedTurn?.why; → const missed = undefined;
+it("CM-MISSEDSTART: A Mate hears of a crew whose start waited for its turn and could not begin that it did not start, and why; breaks: the person waits for a crew the Mate believes is on its way", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  w.tell(
+    {
+      _tag: "Press",
+      press: { _tag: "start", ...OPTIONS, goal: "Space shooter" },
+      door: { refusal: null },
+      otherAtWork: true,
+    },
+    OTHER,
+  );
+  w.press({ _tag: "removeCrewmate", handle: "lead", discardUnlanded: false });
+  w.tell({ _tag: "YourTurn" }, { kind: "engine" });
+  const view = { crews: [], epoch: 1, logins: {}, devHosts: {}, memory: {}, context: {} };
+  const lines = crewOpenRunLines([crewSnapshotOf(w.state, { ...view, nowMs: w.now })]);
+  expect(
+    ["could not start", "needs a lead"].filter((fact) => !lines.join().includes(fact)),
+  ).toEqual([]);
 });
 
 // witness: apps/server/src/zerops/crew/crewMateVerbs.ts |   return idle ? "begun and not done, and its builder has no turn running now" : null; →   return null;
