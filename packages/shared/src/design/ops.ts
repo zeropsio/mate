@@ -1491,6 +1491,7 @@ function writeInner(
   parent: Id,
   after: Id | null,
   texts: ReadonlyArray<string>,
+  places: ReadonlyArray<Id>,
   among?: DesignAmong,
 ): boolean {
   const holder = parent === "body" ? doc.root : elOf(doc, parent);
@@ -1520,8 +1521,22 @@ function writeInner(
     }
     return false;
   };
+  // Where its ops said it stood first, then anywhere words stand beside things: never words that
+  // are an element's own (a box holding no box), which only share their text.
+  const named = places.flatMap((id) => {
+    const el = id === "body" ? doc.root : elOf(doc, id);
+    return el === undefined || el === holder ? [] : [el];
+  });
   const stood =
-    takeOut(holder) || [...doc.byId.values()].some((el) => el !== holder && takeOut(el));
+    takeOut(holder) ||
+    named.some(takeOut) ||
+    [...doc.byId.values()].some(
+      (el) =>
+        el !== holder &&
+        !named.includes(el) &&
+        el.kids.some((kid) => typeof kid !== "string") &&
+        takeOut(el),
+    );
   if (value === null) return true;
   // What it changes is not on the page (nor anything its ops wrote): nothing to write it on, told.
   if (!stood && prior !== null && known.length > 0 && prior !== value) return false;
@@ -2705,6 +2720,9 @@ function foldPage(
         all.flatMap(({ op: each }) =>
           each.op === "outer" ? [each.from, each.to].filter((one) => one !== null) : [],
         ),
+        all.flatMap(({ op: each }) =>
+          each.op === "outer" && each.parent !== undefined ? [each.parent] : [],
+        ),
         op.among,
       );
     } else if (op.op === "outer") {
@@ -3753,16 +3771,34 @@ const looseOf = (text: string, tree: ScreenTree, node: NodeId): ReadonlyArray<st
  * line of words whose own words or order changed says its words (`runs`, its things by id); the
  * head says what changed of it.
  */
-export function diffOps(
+export const diffOps = (
   page: IdText,
   after: string,
   step: { readonly seat: string; readonly clock: number },
-): ReadonlyArray<Op> {
+): ReadonlyArray<Op> => diffPage(page, after, step).ops;
+
+/**
+ * `diffOps`, with the ids it gives the page after. `anew`: elements of the page after (by its
+ * reading) said whole as new, with all they hold: nothing in them is found again.
+ */
+function diffPage(
+  page: IdText,
+  after: string,
+  step: { readonly seat: string; readonly clock: number },
+  anew?: NodeId,
+): { readonly ops: ReadonlyArray<Op>; readonly ids: ReadonlyMap<NodeId, Id> } {
   const was = readScreen(page.text);
   const now = readScreen(after);
   const order = ordered(was);
   const idOf = (node: NodeId) => (node === was.body ? "body" : page.ids.get(order.indexOf(node))!);
-  const to = followNodes(was, now, order);
+  const inAnew = (node: NodeId): boolean => {
+    for (let at: NodeId | null = node; at !== null; at = now.nodes.get(at)!.parent)
+      if (at === anew) return true;
+    return false;
+  };
+  const to = new Map(
+    [...followNodes(was, now, order)].filter(([, b]) => anew === undefined || !inAnew(b)),
+  );
   const from = new Map([...to].map(([a, b]) => [b, a] as const));
   from.set(now.body, was.body);
   const ops: Array<Op> = [];
@@ -3986,6 +4022,27 @@ export function diffOps(
         : { among: amongWordsOf(page.text, was, node)! }),
     });
   }
+  // An element's own words, also where they took the place of what it held (deleted by their own
+  // ops). Words that cross between its own and loose parts beside what it holds are said once, by
+  // the shape they have after: loose words that are its own now by its `text` op alone; its own
+  // words that now stand beside a new child are taken out by it and put in as loose parts.
+  const ownWords = (id: Id, old: NodeId, node: NodeId) => {
+    const [a, b] = [was.nodes.get(old)!, now.nodes.get(node)!];
+    const loose = looseOf(page.text, was, old);
+    if (!lines.has(node) && b.children.length === 0 && b.text !== null) {
+      if (loose.length > 0) {
+        ops.push({ op: "text", id, to: b.text, from: loose.join(" ") });
+        crossed.add(id);
+      } else if (a.text !== b.text) ops.push({ op: "text", id, to: b.text, from: a.text ?? "" });
+    } else if (
+      !lines.has(node) &&
+      a.children.length === 0 &&
+      (a.text ?? "") !== "" &&
+      b.children.length > 0 &&
+      !writesWords(now, node)
+    )
+      ops.push({ op: "text", id, to: "", from: a.text ?? "" });
+  };
   // Put in and moved, in document order, so each one's neighbour stands first.
   for (const node of ordered(now)) {
     const parent = now.nodes.get(node)!.parent ?? now.body;
@@ -4032,27 +4089,12 @@ export function diffOps(
       });
     }
     // What changed on it, class by class, attribute by attribute, and its own words.
-    const [a, b] = [was.nodes.get(old)!, now.nodes.get(node)!];
-    changedOn(id, a.attributes, b.attributes);
-    // Its words, also where they took the place of what it held (deleted by their own ops). Words
-    // that cross between its own and loose parts beside what it holds are said once, by the shape
-    // they have after: loose words that are its own now by its `text` op alone; its own words that
-    // now stand beside a new child are taken out by it and put in as loose parts.
-    const loose = looseOf(page.text, was, old);
-    if (!lines.has(node) && b.children.length === 0 && b.text !== null) {
-      if (loose.length > 0) {
-        ops.push({ op: "text", id, to: b.text, from: loose.join(" ") });
-        crossed.add(id);
-      } else if (a.text !== b.text) ops.push({ op: "text", id, to: b.text, from: a.text ?? "" });
-    } else if (
-      !lines.has(node) &&
-      a.children.length === 0 &&
-      (a.text ?? "") !== "" &&
-      b.children.length > 0 &&
-      !writesWords(now, node)
-    )
-      ops.push({ op: "text", id, to: "", from: a.text ?? "" });
+    changedOn(id, was.nodes.get(old)!.attributes, now.nodes.get(node)!.attributes);
+    ownWords(id, old, node);
   }
+  // The body's own words too: an ungroup of its last box leaves it words alone, a group of what
+  // stands beside them takes them away.
+  ownWords("body", was.body, now.body);
   // (After the puts, so a new neighbour has its id.)
   // Styles, scripts and comments among what the page draws: by name, each with its holder and
   // the element before it; one of the same kind changed in its holder is the same one changed.
@@ -4106,7 +4148,7 @@ export function diffOps(
         ...(one.among === undefined ? {} : { among: one.among }),
       });
   }
-  return [...ops, ...deletes];
+  return { ops: [...ops, ...deletes], ids: nowIds };
 }
 
 /**
@@ -4239,6 +4281,78 @@ const BLOCK_TAG =
   /\s?(<\/?(?:html|head|body|title|meta|link|div|p|h[1-6]|section|header|footer|nav|main|article|aside|ul|ol|li|table|tr|td|th|form|template)\b[^>]*>)\s?/giu;
 
 /**
+ * A write of a page as ops that, folded on the page before, give the page after (SAVES-OPS.md §2).
+ * Where likeness's ops do not, what they miss is said the plainest way that does: the smallest
+ * element around it deleted and put in whole, everything else keeping its ids; else the one around
+ * that, up to the body. A write is never taken with a word of it lost or doubled.
+ */
+function pageOps(
+  file: string,
+  before: IdText,
+  after: string,
+  stamp: { readonly seat: string; readonly clock: number },
+): FileOps {
+  const meant = meaningOf(after);
+  const first = diffPage(before, after, stamp);
+  const put = applyOps(file, before.text, before.ids, first.ops);
+  if (meaningOf(put.text) === meant) return first.ops;
+  const now = readScreen(after);
+  const read = readScreen(put.text);
+  const putIds = new Map(ordered(read).map((node, at) => [node, put.ids.get(at)!] as const));
+  const putOf = new Map([...putIds].map(([node, id]) => [id, node] as const));
+  const writtenOf = new Map([...first.ids].map(([node, id]) => [id, node] as const));
+  const meaningAt = (text: string, tree: ScreenTree, node: NodeId) => {
+    const [x, y] = tree.nodes.get(node)!.range;
+    return meaningOf(text.slice(x, y));
+  };
+  // What the ops make otherwise than written, or do not make; and around what they make that was
+  // not written, the nearest element written.
+  const missed = ordered(now).filter((node) => {
+    const there = putOf.get(first.ids.get(node) ?? "");
+    return there === undefined || meaningAt(put.text, read, there) !== meaningAt(after, now, node);
+  });
+  for (const [node, id] of putIds) {
+    if (writtenOf.has(id)) continue;
+    let up = read.nodes.get(node)!.parent;
+    while (up !== null && up !== read.body && !writtenOf.has(putIds.get(up)!))
+      up = read.nodes.get(up)!.parent;
+    missed.push(up === null || up === read.body ? now.body : writtenOf.get(putIds.get(up)!)!);
+  }
+  // The smallest element around all of it: the end of the chain from the body their chains share.
+  const chainOf = (node: NodeId) => {
+    const out: Array<NodeId> = [];
+    for (
+      let at: NodeId | null = node;
+      at !== null && at !== now.body;
+      at = now.nodes.get(at)!.parent
+    )
+      out.unshift(at);
+    return out;
+  };
+  // (An element around one missed is missed by it: the innermost say it.)
+  const chains = missed
+    .map(chainOf)
+    .filter(
+      (one, n, all) =>
+        !all.some((other) => other.length > one.length && other.includes(one.at(-1) ?? now.body)),
+    );
+  let around: NodeId = now.body;
+  for (let depth = 0; chains.length > 0; depth++) {
+    const at = chains[0]![depth];
+    if (at === undefined || chains.some((one) => one[depth] !== at)) break;
+    around = at;
+  }
+  for (let at: NodeId = around; ; at = now.nodes.get(at)!.parent ?? now.body) {
+    const { ops } = diffPage(before, after, stamp, at);
+    if (meaningOf(applyOps(file, before.text, before.ids, ops).text) === meant) return ops;
+    if (at === now.body) break;
+  }
+  return Object.assign([...first.ops], {
+    unsaid: `its ops on the page before do not give the page after (${file})`,
+  });
+}
+
+/**
  * What a write of `file` did, as ops (SAVES-OPS.md §5): `before` the text it was made on with its
  * ids (null: no such file), `after` what it left (null: it took the file away). A page by likeness
  * (`diffOps`), new elements taking the step's ids; the theme by its tokens and `design.json` by its
@@ -4255,15 +4369,7 @@ export function fileOps(
     return [{ op: "drop", file, was: before.text, ids: [...before.ids.values()] }];
   if (before.text === after) return [];
   const kind = designFileKind(file);
-  if (kind === "screen" || kind === "part") {
-    const ops = diffOps(before, after, stamp);
-    const put = applyOps(file, before.text, before.ids, ops).text;
-    return meaningOf(put) === meaningOf(after)
-      ? ops
-      : Object.assign([...ops], {
-          unsaid: `its ops on the page before do not give the page after (${file})`,
-        });
-  }
+  if (kind === "screen" || kind === "part") return pageOps(file, before, after, stamp);
   const whole: ReadonlyArray<Op> = [{ op: "whole", file, to: after, from: before.text }];
   let ops: ReadonlyArray<Op> = whole;
   if (kind === "theme") {

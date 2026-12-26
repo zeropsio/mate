@@ -3517,3 +3517,143 @@ it("DSG-OPS-UNDONEPLACE: Ana moves a heading to the top, takes the move back, th
   ] as const)
     expect(order(pageNow(FILE, from, steps).text)).toEqual(["One", "Two", "Three", "New"]);
 });
+
+/** Each order of `count` steps in which every step comes after those `after` names for it. */
+const ordersOf = (
+  count: number,
+  after: (n: number) => ReadonlyArray<number> = () => [],
+): ReadonlyArray<ReadonlyArray<number>> => {
+  const all = (n: number): ReadonlyArray<ReadonlyArray<number>> =>
+    n === 0
+      ? [[]]
+      : all(n - 1).flatMap((rest) =>
+          Array.from({ length: n }, (_, at) => [...rest.slice(0, at), n - 1, ...rest.slice(at)]),
+        );
+  return all(count).filter((order) =>
+    order.every((n, at) => after(n).every((one) => order.indexOf(one) < at)),
+  );
+};
+/**
+ * The page every cut of each seat's saved steps folds to, the same page for all (blanks beside a
+ * block's tags aside), or a failure.
+ */
+const foldedInEveryCut = (
+  start: { text: string; ids: ReadonlyMap<number, string> },
+  all: ReadonlyArray<OpStep>,
+) => {
+  const want = fileNow(FILE, start, all).file?.text;
+  const seats = [...new Set(all.map(({ seat }) => seat))];
+  const cuts = (k: number): ReadonlyArray<ReadonlyArray<number>> =>
+    k === seats.length
+      ? [[]]
+      : cuts(k + 1).flatMap((rest) =>
+          [0, ...all.filter(({ seat }) => seat === seats[k]).map(({ clock }) => clock)].map(
+            (one) => [one, ...rest],
+          ),
+        );
+  for (const cut of cuts(0)) {
+    const holds = (one: OpStep) => one.clock <= cut[seats.indexOf(one.seat)]!;
+    const held = all.filter(holds);
+    const fresh = all.filter((one) => !holds(one));
+    const saved = fileNow(FILE, start, held).file;
+    const got = fileNow(FILE, saved, [...knownFor(held, fresh), ...fresh], { holds }).file?.text;
+    expect(meaningOf(got ?? "")).toBe(meaningOf(want ?? ""));
+  }
+  return want;
+};
+const bodyOf = (text: string | undefined) =>
+  /<body>(.*)<\/body>/u.exec(meaningOf(text ?? ""))?.[1] ?? null;
+
+// witness: packages/shared/src/design/ops.ts |         el.kids.some((kid) => typeof kid !== "string") && →         true &&
+it("DSG-OPS-LOOSEWHERESTOOD: Words an agent's write takes out from beside a box's things are taken out where they stood, never out of an element whose own words share their text: Ben duplicates the heading and drags the copy into it, Mira's agent ungroups the heading, and the copy keeps its words, in every order of the steps and every cut of the saves; breaks: the copy is empty, its words lost (agents 40110343)", () => {
+  const start = project(
+    page('<div class="a">h1</div>', '<div class="b">h2 w2</div>', '<div class="c">h3</div>'),
+  );
+  const [h2, h3] = ["c:p0:1", "c:p0:2"];
+  // 0: Ben deletes h3; 1: he duplicates h2; 2: drags the copy into h2; 3: the agent ungroups h2.
+  for (const order of ordersOf(4, (n) => (n === 3 ? [1, 2] : n === 2 ? [1] : []))) {
+    const clock = (n: number) => order.indexOf(n) + 1;
+    const copy = `s:ben:${String(clock(1))}:0`;
+    const all: Array<OpStep> = [];
+    for (const n of order) {
+      if (n === 0)
+        all.push(
+          step("ben", clock(0), {
+            op: "delete",
+            id: h3,
+            was: '<div class="c">h3</div>',
+            ids: [h3],
+            parent: "body",
+            after: h2,
+          }),
+        );
+      if (n === 1)
+        all.push(
+          step("ben", clock(1), {
+            op: "insert",
+            id: copy,
+            html: '<div class="b">h2 w2</div>',
+            parent: "body",
+            after: h2,
+          }),
+        );
+      if (n === 2)
+        all.push(
+          step("ben", clock(2), {
+            op: "move",
+            id: copy,
+            parent: h2,
+            after: null,
+            among: { chars: 4, spaceBefore: false, spaceAfter: false },
+            from: { parent: "body", after: h2 },
+          }),
+        );
+      if (n === 3) {
+        const read = pageNow(FILE, start, all);
+        const wrote = read.text.replace(
+          '<div class="b">h2 w2<div class="b">h2 w2</div></div>',
+          'h2 w2<div class="b">h2 w2</div>',
+        );
+        expect(wrote).not.toBe(read.text);
+        const stamp = { seat: "mira", clock: clock(3) };
+        all.push({ ...stamp, file: FILE, ops: fileOps(FILE, read, wrote, stamp) });
+      }
+    }
+    expect(bodyOf(foldedInEveryCut(start, all))).toBe(
+      '<div class="a">h1</div>h2 w2<div class="b">h2 w2</div>',
+    );
+  }
+});
+
+// witness: packages/shared/src/design/ops.ts |   ownWords("body", was.body, now.body); →   ;
+it("DSG-OPS-BODYWORDS: The body's own words are said as any element's: an agent that groups the boxes beside words left alone in the body without them takes them away, one that ungroups the last box leaves its words in the body; breaks: the body's words stay beside the new group, doubled (agents 1000048)", () => {
+  const rows: ReadonlyArray<readonly [string, string]> = [
+    ["h2", '<div class="g"><div class="b">h2</div></div>'],
+    ['<div class="b">h2</div>', "h2"],
+  ];
+  for (const [a, b] of rows) {
+    const start = project(page(a));
+    const ops = fileOps(FILE, start, page(b), { seat: "mira", clock: 1 });
+    expect(bodyOf(pageNow(FILE, start, [step("mira", 1, ...ops)]).text)).toBe(bodyOf(page(b)));
+  }
+});
+
+// witness: packages/shared/src/design/ops.ts |     if (meaningOf(applyOps(file, before.text, before.ids, ops).text) === meant) return ops; →     if (false) return ops;
+it("DSG-OPS-WRITEPLAIN: What likeness does not say of an agent's write is said the plainest way that does: a line holding a script whose words the agent changed is deleted and put in whole, the box around it and the rest keeping their ids; breaks: the agent's words are not taken, nothing of its write is a step (whole-props 4018)", () => {
+  const start = project(
+    page(
+      '<div class="a"><p>Hello <b>big</b> <script>x()</script> world</p></div>',
+      '<div class="c">c</div>',
+    ),
+  );
+  const wrote = page(
+    '<div class="a"><p>Hi <b>big</b> <script>x()</script> all</p></div>',
+    '<div class="c">c</div>',
+  );
+  const ops = fileOps(FILE, start, wrote, { seat: "mira", clock: 1 });
+  expect(ops.unsaid).toBeUndefined();
+  const put = pageNow(FILE, start, [step("mira", 1, ...ops)]);
+  expect(bodyOf(put.text)).toBe(bodyOf(wrote));
+  expect(put.ids.get(0)).toBe("c:p0:0");
+  expect([...put.ids.values()]).toContain("c:p0:3");
+});
