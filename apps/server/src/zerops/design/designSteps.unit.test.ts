@@ -536,7 +536,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
       [[], [], [], [["gone", "juno.a"]]],
     );
   });
-  // witness: apps/server/src/zerops/design/designSteps.ts |         lossKey(was.mine.step, was.place, after === "both"), →         lossKey(was.mine.step, was.place, false),
+  // witness: apps/server/src/zerops/design/designSteps.ts |         `${lossKey(was.mine.step, was.place, after === "both")}${own ? "" : `\n${told}`}`, →         `${lossKey(was.mine.step, was.place, false)}${own ? "" : `\n${told}`}`,
   it("DG-LATEUNDO: An undo heard after a deletion it comes before in the order counts before it: Ben's words, set back by Ana's other tab and taken back, then her deletion of the box, tell Ben of the deletion when the undo comes late, after he was told of the setback; breaks: the late undo finds nothing, or the setback told keeps the deletion untold", () => {
     const box = "c:1:2";
     const ana2 = { ...anaAt };
@@ -558,6 +558,85 @@ describe("a design's steps and saves, as ops on element ids", () => {
         told([heardStep("juno.c", 255, [undoOf("juno.c", 250)], ana2, 4)]),
       ],
       [[["both", "juno.c"]], [["gone", "juno.a"]]],
+    );
+  });
+  // witness: apps/server/src/zerops/design/designSteps.ts |           ? insertedIds(op) →           ? [op.id]
+  it("DG-MADEINSIDE: Everything Ana's insert, page or restore brings in is hers by it: Ben's deletion of a heading inside her pasted card, or of a box of her page, is told to her naming what he deleted, each deletion once, and his deletion of her whole card once, not once a child; breaks: Ben deletes the heading of the card Ana duplicated and she is never told", () => {
+    const card = "s:juno.a:1:0";
+    const heading = "s:juno.a:1:1";
+    const line = "s:juno.a:1:2";
+    const pasted = heardStep(
+      "juno.a",
+      1,
+      [
+        {
+          op: "insert",
+          id: card,
+          html: "<div><h2>Hi</h2><p>x</p></div>",
+          parent: "body",
+          after: null,
+        },
+      ],
+      anaAt,
+    );
+    const page = heardStep(
+      "juno.a",
+      1,
+      [
+        {
+          op: "make",
+          file: HOME,
+          text: '<!doctype html>\n<title>Home</title>\n<body>\n  <div class="b">Box</div>\n</body>\n',
+        },
+      ],
+      anaAt,
+    );
+    const restored = heardStep(
+      "juno.a",
+      1,
+      [
+        {
+          op: "restore",
+          id: card,
+          was: "<div><h2>Hi</h2></div>",
+          ids: [card, heading],
+          parent: "body",
+          after: null,
+        },
+      ],
+      anaAt,
+    );
+    const told = (steps: ReadonlyArray<CameStep>) =>
+      changedAfter(new Map(), steps, "juno", new Set(), 0).map((one) => [
+        one.after,
+        one.by?.seat,
+        one.id ?? ("id" in one.op ? one.op.id : ""),
+      ]);
+    assert.deepStrictEqual(
+      [
+        told([pasted, heardStep("mira.b", 2, [deleted(heading)], benAt)]),
+        told([
+          pasted,
+          heardStep("mira.b", 2, [deleted(heading)], benAt),
+          heardStep("mira.b", 3, [deleted(line)], benAt),
+        ]),
+        told([
+          pasted,
+          heardStep("mira.b", 2, [{ ...deleted(card), ids: [card, heading, line] }], benAt),
+        ]),
+        told([page, heardStep("mira.b", 2, [deleted("s:juno.a:1:0")], benAt)]),
+        told([restored, heardStep("mira.b", 2, [deleted(heading)], benAt)]),
+      ],
+      [
+        [["gone", "mira.b", heading]],
+        [
+          ["gone", "mira.b", heading],
+          ["gone", "mira.b", line],
+        ],
+        [["gone", "mira.b", card]],
+        [["gone", "mira.b", "s:juno.a:1:0"]],
+        [["gone", "mira.b", heading]],
+      ],
     );
   });
   // witness: apps/server/src/zerops/design/designSteps.ts |           (end === undefined || inOrder(end, heard) < 0) && →           true &&
@@ -949,7 +1028,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.strictEqual(mixed.on, read);
     assert.ok(!left.has(two));
   });
-  // witness: apps/server/src/zerops/design/designSteps.ts | ? nameIn(`<body>${made.html}</body>`, [id], id) → ? null
+  // witness: apps/server/src/zerops/design/designSteps.ts | ? nameIn(`<body>${made.html}</body>`, insertedIds(made), id) → ? null
   it("DG-UNDONENAME: A change lost because the thing's maker took its making back names the thing as it was made, also through another Mate; breaks: Ana is told she took back something on Home, nothing named", () => {
     const read = { text: page("one"), ids: idsOf(page("one"), K1) };
     const id = "s:mira.a:5:0";

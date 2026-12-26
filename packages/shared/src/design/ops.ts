@@ -1879,6 +1879,10 @@ const parentsIn = (html: string, owner: object): ReadonlyArray<number> => {
   return parents;
 };
 
+/** Every element an insert puts in, in its piece's document order: its own id first, then the next ones of its step. */
+export const insertedIds = (op: Extract<Op, { op: "insert" }>): ReadonlyArray<Id> =>
+  parentsIn(op.html, op).map((_, n) => (n === 0 ? op.id : nextOf(op.id, n)));
+
 /**
  * A page put together from a base and steps on it (SAVES-OPS.md §3), the same whatever base it
  * starts from (one that holds some of the steps already, or none) and whatever order they were
@@ -1935,7 +1939,7 @@ function foldPage(
   };
   const pieceIds = (op: Structural): ReadonlyArray<Id> =>
     op.op === "insert"
-      ? parentsIn(op.html, op).map((_, n) => (n === 0 ? op.id : nextOf(op.id, n)))
+      ? insertedIds(op)
       : op.op === "move"
         ? [op.id]
         : op.ids.length > 0
@@ -3332,7 +3336,10 @@ export function undoOf(
 }
 
 /** A made file's elements with the ids its step gives them. */
-const madeIds = (text: string, step: { readonly seat: string; readonly clock: number }): IdMap =>
+export const madeIds = (
+  text: string,
+  step: { readonly seat: string; readonly clock: number },
+): IdMap =>
   new Map(
     ordered(readScreen(text)).map(
       (_, at) => [at, `s:${step.seat}:${String(step.clock)}:${String(at)}`] as const,

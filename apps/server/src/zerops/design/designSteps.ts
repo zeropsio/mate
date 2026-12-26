@@ -17,7 +17,9 @@ import {
   type Id,
   type IdMap,
   idsOf,
+  insertedIds,
   type IdText,
+  madeIds,
   type Op,
   type OpStep,
   undoOf,
@@ -384,6 +386,11 @@ export interface LostHere {
   readonly by?: { readonly seat: string; readonly clock: number };
   /** Told because `by` changed (`both`) or deleted (`gone`) it after her, saved or not. */
   readonly after?: "both" | "gone";
+  /**
+   * The thing told of where it is not the op's own: what a deletion took (its piece's first
+   * element), or a thing her insert, page or restore brought in beside its own.
+   */
+  readonly id?: Id;
 }
 
 /** How long a person's step on a thing stays hers to be told of: as long as a canvas held its work. */
@@ -407,14 +414,16 @@ interface Heard {
   /** Its place among its step's ops. */
   readonly place: number;
   /**
-   * What it does to the thing: what of it it sets (`aspectOf`, `made` its making), `gone` it
-   * deletes it, `back` it comes back inside a restored piece, `drop` its page goes.
+   * What it does to the thing: what of it it sets (`aspectOf`), `made` it makes it or brings it
+   * back (an insert, a page's make or a restore, for every element it brings in), `gone` it
+   * deletes it, `drop` its page goes.
    */
   readonly does: string;
 }
 
 /** A thing's ops in the order, and what stood on it after the last of them. */
 interface Thing {
+  readonly id: Id;
   readonly heard: Array<Heard>;
   /** The last op standing on each aspect since it was made or came back. */
   readonly last: Map<string, Heard>;
@@ -564,18 +573,22 @@ const play = (thing: Thing, one: Heard, hearing: Hearing) => {
   const note = (doer: Heard, was: Heard, after: "both" | "gone") => {
     const hers = was.mine.by;
     if (!tells(doer, was, after, hearing) || hers?.kind !== "person") return;
+    // A deletion is told once to her, naming what it took, however many of her things were in it.
+    const told = after === "gone" && "id" in doer.op ? doer.op.id : thing.id;
+    const own = "id" in was.op && was.op.id === told;
     thing.notes.set(hers.id, {
       lost: {
         mine: was.mine,
         op: was.op,
         by: { seat: doer.mine.step.seat, clock: doer.mine.step.clock },
         after,
+        ...(own ? {} : { id: told }),
       },
       once: [
-        lossKey(was.mine.step, was.place, after === "both"),
+        `${lossKey(was.mine.step, was.place, after === "both")}${own ? "" : `\n${told}`}`,
         [
           was.mine.step.file,
-          "id" in was.op ? was.op.id : "",
+          after === "gone" ? String(doer.place) : thing.id,
           hers.id,
           stepKey(doer.mine.step),
           after,
@@ -593,9 +606,6 @@ const play = (thing: Thing, one: Heard, hearing: Hearing) => {
       for (const was of thing.last.values()) note(one, was, "gone");
       thing.last.clear();
       thing.gone = one;
-      return;
-    case "back":
-      thing.gone = null;
       return;
     case "made":
       thing.gone = null;
@@ -713,14 +723,20 @@ export const changedAfter = (
         return;
       }
       const aspect = aspectOf(op);
+      // What an insert, a page's make or a restore brings in is all made by it, not only its first.
+      const made: ReadonlyArray<Id> | null =
+        op.op === "insert"
+          ? insertedIds(op)
+          : op.op === "restore"
+            ? [op.id, ...op.ids]
+            : op.op === "make" && isPage(step.file)
+              ? [...madeIds(op.text, step).values()]
+              : null;
       const ons: ReadonlyArray<readonly [string, string]> =
         op.op === "delete"
           ? [...new Set([op.id, ...op.ids])].map((id) => [id, "gone"] as const)
-          : op.op === "restore"
-            ? [
-                [op.id, "made"] as const,
-                ...op.ids.filter((id) => id !== op.id).map((id) => [id, "back"] as const),
-              ]
+          : made !== null
+            ? [...new Set(made)].map((id) => [id, "made"] as const)
             : aspect !== null && "id" in op
               ? [[op.id, aspect] as const]
               : [];
@@ -728,6 +744,7 @@ export const changedAfter = (
         ofStep.things.add(id);
         touched.add(id);
         const thing: Thing = file.things.get(id) ?? {
+          id,
           heard: [],
           last: new Map(),
           gone: null,
@@ -816,7 +833,7 @@ export const nameIn = (text: string, ids: ReadonlyArray<Id>, id: Id): ThingName 
  * in the step that made it or brought it back (taken away by its maker's undo). Null for none.
  */
 export const lostName = (
-  { op, by, mine }: LostHere,
+  { op, by, mine, id: thing }: LostHere,
   steps: ReadonlyArray<OpStep>,
   now: IdText | null,
 ): ThingName | null => {
@@ -833,7 +850,8 @@ export const lostName = (
           ?.ops.find((each) => each.op === "insert")
       : undefined;
   const id =
-    "id" in op && typeof op.id === "string" ? op.id : undone?.op === "insert" ? undone.id : null;
+    thing ??
+    ("id" in op && typeof op.id === "string" ? op.id : undone?.op === "insert" ? undone.id : null);
   if (id === null) return null;
   const took =
     by === undefined
@@ -846,15 +864,15 @@ export const lostName = (
     .flatMap((step) => (step.file === mine.step.file ? step.ops : []))
     .findLast(
       (each) =>
-        (each.op === "insert" && each.id === id) ||
+        (each.op === "insert" && insertedIds(each).includes(id)) ||
         (each.op === "restore" && each.ids.includes(id)),
     );
   return (
     (piece === undefined ? null : nameIn(`<body>${piece.was}</body>`, piece.ids, id)) ??
     (now === null ? null : nameIn(now.text, [...now.ids.values()], id)) ??
-    (op.op === "insert" ? nameIn(`<body>${op.html}</body>`, [id], id) : null) ??
+    (op.op === "insert" ? nameIn(`<body>${op.html}</body>`, insertedIds(op), id) : null) ??
     (made?.op === "insert"
-      ? nameIn(`<body>${made.html}</body>`, [id], id)
+      ? nameIn(`<body>${made.html}</body>`, insertedIds(made), id)
       : made?.op === "restore"
         ? nameIn(`<body>${made.was}</body>`, made.ids, id)
         : null)
@@ -900,7 +918,7 @@ export const lostNotes = (
                 : "all",
         label: name?.label ?? "",
         ...(name?.tag === undefined ? {} : { tag: name.tag }),
-        ...("id" in op ? { id: op.id } : {}),
+        ...(one.id !== undefined ? { id: one.id } : "id" in op ? { id: op.id } : {}),
         kind:
           builtOn || op.op === "undo"
             ? "since"
