@@ -8,6 +8,7 @@ import {
   fileOps,
   idsOf,
   knownFor,
+  madeIds,
   pageNow,
   undoOf,
   type Op,
@@ -669,6 +670,29 @@ describe("a page put together of ops on its elements' ids", () => {
       checked++;
     });
     expect(checked).toBeGreaterThan(1000);
+  });
+
+  // witness: packages/shared/src/design/ops.ts |       (savedMake === null ? standing === first : stepKey(savedMake) === stepKey(standing.stamp)); →       (standing === first || (savedMake !== null && stepKey(savedMake) === stepKey(standing.stamp)));
+  it("DSG-OPS-REDOMAKE: A page's first make, taken back and redone after an agent made the page anew and that make was saved, stands as its own page and the agent's make is lost to it, whatever the project's text; breaks: Ana redoes her new page and gets the agent's page instead, hers gone with nobody told", () => {
+    const S25 = "s25.html";
+    const on = (seat: string, clock: number, op: Op): OpStep => ({
+      seat,
+      clock,
+      file: S25,
+      ops: [op],
+    });
+    const ana = on("juno.t0", 1, { op: "make", file: S25, text: page("<p>Ana</p>") });
+    const back = on("juno.t0", 2, { op: "undo", of: { seat: "juno.t0", clock: 1 } });
+    const agent = on("juno", 3, { op: "make", file: S25, text: page("<p>Agent</p>") });
+    const redo = on("juno.t0", 4, { op: "undo", of: { seat: "juno.t0", clock: 2 } });
+    // The project's text after the agent's save: its page.
+    const saved = { text: page("<p>Agent</p>"), ids: madeIds(page("<p>Agent</p>"), agent) };
+    const held = new Set([ana, back, agent]);
+    const now = fileNow(S25, saved, [ana, back, agent, redo], { holds: (one) => held.has(one) });
+    expect(now.file?.text).toContain("<p>Ana</p>");
+    expect(now.lost).toEqual([
+      { step: agent, op: agent.ops[0], by: { seat: "juno.t0", clock: 1 } },
+    ]);
   });
 
   // witness: packages/shared/src/design/ops.ts |         if (byKey.has(stepKey(op.of))) whole.add(stepKey(op.of)); →         if (false) whole.add(stepKey(op.of));

@@ -5,6 +5,7 @@ import {
   fileNow,
   fileOps,
   idsOf,
+  madeIds,
   type Op,
   type OpStep,
 } from "@t3tools/shared/design/ops";
@@ -942,6 +943,32 @@ describe("a design's steps and saves, as ops on element ids", () => {
       namedApart(new Map(), own, new Set(["s11.html"]), [heard(20, "s11.html")]).renamed.size,
       0,
     );
+  });
+  // witness: apps/server/src/zerops/design/designSteps.ts |     holds, →     holds: new Map(),
+  it("DG-PUTHOLDS: A Mate puts its design together knowing what the project's saves hold, from the saved steps it knows: Ana's page redone after the agent's make of its name was saved is saved as hers; breaks: Ana redoes her new page and her save writes the agent's page, hers gone with nobody told", () => {
+    const P = "s25.html";
+    const on = (seat: string, clock: number, op: OpStep["ops"][number]): OpStep => ({
+      seat,
+      clock,
+      file: P,
+      ops: [op],
+    });
+    const ana = on("juno.t0", 1, { op: "make", file: P, text: page("Ana") });
+    const back = on("juno.t0", 2, { op: "undo", of: { seat: "juno.t0", clock: 1 } });
+    const agent = on("juno", 3, { op: "make", file: P, text: page("Agent") });
+    const redo = on("juno.t0", 4, { op: "undo", of: { seat: "juno.t0", clock: 2 } });
+    const put = putTogether({
+      seat: "juno",
+      project: new Map([[P, { text: page("Agent"), ids: madeIds(page("Agent"), agent) }]]),
+      mine: [{ step: redo }],
+      theirs: [],
+      log: [ana, back, agent],
+      now: 0,
+      within: 45_000,
+      gone: new Map(),
+    });
+    assert.match(put.save.get(P)!.text, /card">Ana</u);
+    assert.notMatch(put.save.get(P)!.text, /Agent/u);
   });
   // witness: apps/server/src/zerops/design/designSteps.ts |       return name === undefined || !going.has(stepFileKey(step)) →       return name === undefined
   it("DG-APARTWORK: A page made here and named apart takes only its make and the work done on it to the free name; work done on the page of that name before the make stays there, in every order of the steps and every cut of the saves; breaks: Ben types into a page Ana deletes, Mira's agent writes the page anew, Ana takes her deletion back, and the page is back without Ben's words, his box gone with the agent's page and told it found no place", () => {

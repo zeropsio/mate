@@ -1037,9 +1037,17 @@ export function putTogether(input: {
   const late = (one: Theirs) => lastAt.get(key(one.step))! + input.within <= input.now;
   const dropped = input.theirs.filter(late);
   const theirs = input.theirs.filter((one) => !late(one));
+  // What the project's saves hold, by seat and file: the latest of their steps known here (the
+  // log). A page made again folds from the project only where these hold its make (`fileNow`).
+  const holds = new Map<string, Map<string, number>>();
+  for (const step of input.log) {
+    const files = holds.get(step.seat) ?? new Map<string, number>();
+    files.set(step.file, Math.max(files.get(step.file) ?? -Infinity, step.clock));
+    holds.set(step.seat, files);
+  }
   const put = designOps({
     project: input.project,
-    holds: new Map(),
+    holds,
     known: input.log,
     seat: input.seat,
     mine: input.mine.map(({ step }) => step),

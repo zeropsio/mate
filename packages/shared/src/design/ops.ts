@@ -3697,11 +3697,12 @@ export function fileNow(
         else if (one.live && at === null) at = one;
       return at === null || at === "before" ? null : at.stamp;
     };
-    const savedMake = standing === first ? null : saved();
+    // The first make too: where the saves' standing make is another (a later one that stood while
+    // this was taken back, then redone), the project is that one's page.
+    const savedMake = saved();
     const holdsIt =
       project !== null &&
-      (standing === first ||
-        (savedMake !== null && stepKey(savedMake) === stepKey(standing.stamp)));
+      (savedMake === null ? standing === first : stepKey(savedMake) === stepKey(standing.stamp));
     base = holdsIt
       ? project
       : { text: standing.op.text, ids: madeIds(standing.op.text, standing.stamp) };
