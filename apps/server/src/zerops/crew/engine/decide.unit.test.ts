@@ -1094,6 +1094,26 @@ const asksMateFor = (w: CrewWorld, needs: "mate" | undefined) => {
   w.end("backend");
 };
 
+/** The crew's question to the Mate's conversation fails for good. */
+const loseAsk = (w: CrewWorld) => {
+  const ask = w.effects.find(
+    ({ payload }) =>
+      payload.kind === "crew.deliver" &&
+      payload.conversationId === "mate-thread" &&
+      payload.command._tag === "Send",
+  );
+  if (ask === undefined) throw new Error("nothing was asked of the Mate");
+  w.effects = w.effects.filter((other) => other !== ask);
+  w.tell(
+    {
+      _tag: "EffectSettled",
+      effectId: ask.effectId,
+      outcome: { kind: "failed", reason: "The conversation is archived." },
+    },
+    { kind: "engine" },
+  );
+};
+
 /** What the crew sent the Mate's conversation, by its card's kind. */
 const toMateCards = (w: CrewWorld) =>
   w.effects.flatMap((effect) =>
@@ -1209,6 +1229,43 @@ it("CD-MATEFORWARD: The lead passes a builder's question about its copy to the M
     w.task(1).state,
     w.turns("backend"),
   ]).toEqual([["question"], [], "blocked", ["task"]]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | if (askLost(b, pending)) return; → if (false) return;
+it("CD-ASKLOST: A builder's question that never reaches its Mate's conversation is the lead's, and one the lead had already passed on is the person's; breaks: the Mate's conversation was archived, and the piece waits for good with its question shown to nobody", () => {
+  const own = new CrewWorld();
+  asksMateFor(own, "mate");
+  own.run("lead");
+  own.end("lead");
+  const question = "Give my copy a DATABASE_URL so I can start the api.";
+  loseAsk(own);
+  own.advance(LEAD_WAKE_SPACING_MS + 1);
+  own.tell({ _tag: "Gauge", login: "claudeAgent", windows: [{ percent: 10, resetsAt: null }] });
+  expect([
+    own.turns("lead").includes("question"),
+    leadTurnWords(own).at(-1)?.includes(question),
+    crewSnapshotOf(own.state, { ...VIEW, nowMs: own.now }).attention,
+  ]).toEqual([true, true, []]);
+
+  const passedOn = new CrewWorld();
+  asksMateFor(passedOn, undefined);
+  passedOn.run("lead");
+  passedOn.end("lead");
+  passedOn.advance(LEAD_WAKE_SPACING_MS + 1);
+  passedOn.tell({
+    _tag: "Gauge",
+    login: "claudeAgent",
+    windows: [{ percent: 10, resetsAt: null }],
+  });
+  passedOn.run("lead");
+  passedOn.tool("lead", {
+    tool: "report",
+    input: { status: "blocked", summary: "The Mate's to give.", question, needs: "mate" },
+  });
+  passedOn.end("lead");
+  loseAsk(passedOn);
+  const { attention } = crewSnapshotOf(passedOn.state, { ...VIEW, nowMs: passedOn.now });
+  expect(attention.map((row) => [row.kind, row.text])).toEqual([["question", question]]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.tools.ts | wake?.kind !== "question" && → wake?.kind === "question" &&

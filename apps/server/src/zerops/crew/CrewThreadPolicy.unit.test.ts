@@ -53,7 +53,13 @@ const backend: CrewThreadMember = {
   live: true,
   gate,
   prompt: {
-    member: { handle: "backend", kind: "writer", lane, drawing: projectDesignsIn("/var/www") },
+    member: {
+      handle: "backend",
+      kind: "writer",
+      lane,
+      runsApp: true,
+      drawing: projectDesignsIn("/var/www"),
+    },
     brief: { title: "Snake", text: "Build a snake game.", doneWhen: [] },
     briefVersion: 3,
     job: "The API.",

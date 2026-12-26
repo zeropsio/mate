@@ -394,7 +394,7 @@ export const CrewTask = Schema.Struct({
   /** The crewmate's question while `blocked`. */
   question: Schema.NullOr(Schema.String),
   /**
-   * `blocked`, its question went to its Mate, whose platform tools alone give what its copy lacks:
+   * `blocked`, its question went to its Mate, who alone can give what it needs:
    * it waits for the Mate, never on the person. Absent otherwise, and from a Mate older than it.
    */
   waitsFor: Schema.optionalKey(Schema.Literal("mate")),

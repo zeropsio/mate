@@ -60,8 +60,7 @@ import { discard, editTask, retryPiece, startAfresh } from "./decide.presses.ts"
 import { continueTask, sendTurn } from "./decide.turns.ts";
 
 /** A question asked of the Mate (`askMate`). */
-const MATE_HAS_IT =
-  "Your Mate has the question and gives your copy what it needs with its platform tools. Stop here; its answer arrives as a message.";
+const MATE_HAS_IT = "Your Mate has the question. Stop here; its answer arrives as a message.";
 
 const replyText = (b: Builder, text: string): void => {
   b.reply = { text, isError: false };
@@ -275,7 +274,7 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
   if (member.kind === "lead") {
     if (input.status !== "blocked") return replyText(b, "Noted.");
     const wake = b.state.lead.serving;
-    // A crewmate's question about its copy's environment, passed on: the Mate's, never the person's.
+    // A crewmate's question only the Mate can answer, passed on: never the person's.
     const asked = wake?.kind === "question" ? b.state.tasks[wake.taskId] : undefined;
     const asker = asked === undefined ? undefined : b.state.members[asked.owner];
     if (
@@ -293,7 +292,7 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
       askMate(b, asked, asker, input.question ?? asked.report.question ?? input.summary);
       return replyText(
         b,
-        `Your Mate has @${asker.handle}'s question and gives its copy what it needs with its platform tools; its answer goes to @${asker.handle}. Stop here.`,
+        `Your Mate has @${asker.handle}'s question; its answer goes to @${asker.handle}. Stop here.`,
       );
     }
     if (
@@ -381,7 +380,7 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
       );
     }
     case "blocked": {
-      // What its copy's environment lacks is the Mate's to give: asked of it alone, where the
+      // What is closed to it or its copy lacks is the Mate's to give: asked of it alone, where the
       // crew knows the Mate's conversation; otherwise the lead's and the person's way.
       if (input.needs === "mate" && mateAskable(b.state, open)) {
         const blocked = step(

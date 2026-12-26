@@ -2493,15 +2493,27 @@ const mateConversationOf = (state: CrewState, task: TaskRecord): ConversationId 
   return handsOver(state, task) ? task.handTo : undefined;
 };
 
-/** The crew knows the Mate's conversation a question about this piece's copy goes to. */
+/** The crew knows the Mate's conversation a question of this piece goes to. */
 export const mateAskable = (state: CrewState, task: TaskRecord): boolean =>
   mateConversationOf(state, task) !== undefined;
 
+/** A service one of the crew's copies is on; `null` while none has one. */
+const aCopyHost = (state: CrewState): string | null =>
+  Object.values(state.members).find((member) => member.kind === "writer" && member.host !== null)
+    ?.host ?? null;
+
+/** Where a crewmate looks at a file its Mate copies: its own copy's service, else the one it reviews. */
+const looksOn = (state: CrewState, task: TaskRecord, member: MemberRecord): string | null => {
+  const reviewed = task.reviews === undefined ? undefined : state.tasks[task.reviews];
+  const owner = reviewed === undefined ? undefined : state.members[reviewed.owner];
+  return member.host ?? owner?.host ?? aCopyHost(state);
+};
+
 /**
- * A crewmate's question only the Mate's platform tools answer (what its copy's environment lacks:
- * a variable, a service, a lease, a deploy) is told once to the Mate's conversation as a turn there,
- * for whom the crewmate works: the Mate gives it and answers with `crew_answer`; neither the lead
- * nor the person is asked. Nothing goes where no conversation of the Mate's is known
+ * A crewmate's question only its Mate can answer (a file or a tool closed to it, or what its copy
+ * lacks of the platform) is told once to the Mate's conversation as a turn there, for whom the
+ * crewmate works: the Mate gives it and answers with `crew_answer`; neither the lead nor the person
+ * is asked. Nothing goes where no conversation of the Mate's is known
  * (`mateAskable`).
  */
 export const askMate = (
@@ -2521,6 +2533,7 @@ export const askMate = (
     handle: member.handle,
     builder: member.displayName,
     host: member.host,
+    looksOn: looksOn(b.state, task, member),
     question,
   });
   tellMate(b, to, sent, principal);
@@ -2539,6 +2552,7 @@ export const leadAsksMate = (b: Builder, lead: MemberRecord, question: string): 
     ...crewNameOf(b.state),
     handle: lead.handle,
     lead: lead.displayName,
+    looksOn: aCopyHost(b.state),
     question,
   });
   tellMate(b, to, sent, crewAs(run.startedBy));

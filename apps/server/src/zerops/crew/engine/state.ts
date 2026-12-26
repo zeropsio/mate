@@ -253,8 +253,8 @@ interface TaskReport {
   /** The answers its question offers to pick from; absent where it offers none. */
   readonly choices?: ReadonlyArray<string>;
   /**
-   * Its question went to the Mate, whose platform tools alone give what it needs (its copy's
-   * environment): nobody else is asked, and its piece waits for the Mate. Absent: the lead's, then
+   * Its question went to the Mate, who alone can give what it needs (a file or a tool closed
+   * to it, or what its copy lacks): nobody else is asked, and its piece waits for the Mate. Absent: the lead's, then
    * the person's.
    */
   readonly needs?: "mate";

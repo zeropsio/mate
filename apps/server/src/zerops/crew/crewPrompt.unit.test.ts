@@ -1,6 +1,8 @@
 import { expect, it } from "vite-plus/test";
 
 import { crewSessionContext, type CrewPromptInput } from "./crewPrompt.ts";
+import { crewLane } from "./CrewDefinition.ts";
+import { MATE_CAN } from "./CrewPolicy.ts";
 import { claimAnswerCard } from "./engine/cards.ts";
 
 const JOB = "Review every change to the guestbook.";
@@ -96,4 +98,37 @@ it("CM-COMPUTER: Every crewmate with crew tools is told the person's computer is
     true,
     false,
   ]);
+});
+
+const writerPrompt = (runsApp: boolean): string =>
+  crewSessionContext({
+    member: {
+      handle: "Ada",
+      kind: "writer",
+      lane: crewLane(
+        { host: "appdev", mountPath: "/var/www/appdev", remotePath: "/var/www" },
+        { crew: "main", handle: "ada" },
+      ),
+      drawing: { designs: "/var/www/designs", guide: "/var/www/designs/GUIDE.md" },
+      runsApp,
+    },
+    brief: { title: "Pricing", text: "Ship the pricing page.", doneWhen: [] },
+    briefVersion: 1,
+    job: JOB,
+    jobVersion: 1,
+    memory: false,
+  });
+
+// witness: apps/server/src/zerops/crew/crewPrompt.ts | const MATE_GIVES_READER = mateGives(""); → const MATE_GIVES_READER = "";
+it("CM-MATEGIVES: A builder and a reader are told their Mate gives them what is closed to them, in the words the refusals use; breaks: a reviewer asks the person for a file its Mate can open", () => {
+  expect([writerPrompt(true), readerPrompt(true)].map((text) => text.includes(MATE_CAN))).toEqual([
+    true,
+    true,
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/crewPrompt.ts | ${runsApp ? → ${!runsApp ?
+it("CM-APPSTAYS: A builder leaves its app running for a review only where its copy has a port to open it at; breaks: a builder starts an app nobody can open", () => {
+  const stays = (runsApp: boolean) => writerPrompt(runsApp).includes("for whoever reviews it");
+  expect([stays(true), stays(false)]).toEqual([true, false]);
 });

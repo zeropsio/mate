@@ -129,7 +129,7 @@ const reportFields = {
   needs: Schema.optionalKey(
     Schema.Literals(["person", "mate"]).annotate({
       description:
-        'With "blocked", who can give what you need. "mate": your copy\'s environment, or as the lead the whole crew\'s, which only the Mate\'s platform tools give (a variable, a service, a lease, a deploy, a dev server\'s platform setup); the Mate gives it and answers you, and the person is never asked. "person" (the default): a decision only the person can make.',
+        'With "blocked", who can give what you need. "mate": a file or a tool closed to you, or what your copy, or as the lead the whole crew, lacks of the platform (a variable, a service, a lease, a deploy, a dev server\'s setup); name exactly what to read or do. The Mate answers you, and the person is never asked. "person" (the default): a decision only the person can make.',
     }),
   ),
   tellLead: Schema.optionalKey(
@@ -663,13 +663,13 @@ const AnswerInput = Schema.Struct({
   }),
   words: TrimmedNonEmptyString.annotate({
     description:
-      "What you did for its copy, or why you could not: the crewmate reads it as your answer and goes on.",
+      "What you did or read for it, with the path of a file you copied, or why you could not: the crewmate reads it as your answer and goes on.",
   }),
 });
 const answer: CrewMateToolDefinition<typeof AnswerInput.Type> = {
   name: "crew_answer",
   description:
-    "Answer a crewmate that asked you for what only your platform tools give its copy (a variable, a service, a lease, a deploy, a dev server's setup). Give it first, then say what you did; if you cannot, say why. Its piece waits for this answer alone.",
+    "Answer a crewmate that asked you for a file or a tool closed to it, or for what its copy lacks of the platform (a variable, a service, a lease, a deploy, a dev server's setup). Give it first, then say what you did; if you cannot, say why. Its piece waits for this answer alone.",
   input: AnswerInput,
   verb: (input) => ({
     verb: "answer",

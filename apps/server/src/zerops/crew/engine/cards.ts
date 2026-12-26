@@ -68,11 +68,15 @@ export interface ReviewedWork {
   readonly app: string | null;
 }
 
+/** How work whose app does not open is reviewed. */
+const judgeUnseen = (piece: number): string =>
+  `judge piece ${piece} from its changes and its report, and name in your verdict what you could not see.`;
+
 const reviewLines = (work: ReviewedWork): ReadonlyArray<string> => [
   `You review piece ${work.number} “${work.title}”, @${work.owner}'s work: read its changes with ` +
     `crew_diff (handle ${work.owner}), then give your verdict on piece ${work.number} with crew_review.`,
   ...(!work.opens
-    ? []
+    ? [`@${work.owner}'s copy has no address to open: ${judgeUnseen(work.number)}`]
     : work.answers
       ? [
           work.app === null
@@ -82,10 +86,7 @@ const reviewLines = (work: ReviewedWork): ReadonlyArray<string> => [
             : `@${work.owner} runs its own app from its copy while it works, at ${work.app}; ` +
               `crew_open_app (handle ${work.owner}) reads its pages.`,
         ]
-      : [
-          `@${work.owner}'s app did not start on its crew port: judge piece ${work.number} from its ` +
-            "changes and its report, and name in your verdict what you could not open.",
-        ]),
+      : [`@${work.owner}'s app did not start on its crew port: ${judgeUnseen(work.number)}`]),
 ];
 
 /** The files a piece stopped on as conflicts: its merge is still open in its copy. */
@@ -218,8 +219,9 @@ export const reworkCard = (task: TaskRecord, note: string): SentCard => ({
 
 export const nudgeCard = (task: TaskRecord): SentCard => ({
   text: lines(`Piece ${task.number} “${task.title}” · no report yet`, [
-    "Your turn ended without crew_report. If your piece is done, report done. If only the person " +
-      "or the lead can unblock you, report blocked with your question. If you only wait for " +
+    "Your turn ended without crew_report. If your piece is done, report done. If only the " +
+      "lead, the person or your Mate can unblock you, report blocked with your question, with " +
+      'needs "mate" when it is your Mate. If you only wait for ' +
       "another piece, end your turn again: its landing starts your next one. Otherwise carry on.",
   ]),
   card: taskCardOf(task, "nudge", ""),
@@ -256,8 +258,9 @@ export const reviewCard = (state: CrewState, task: TaskRecord): SentCard => {
   const read =
     owner?.kind === "writer"
       ? `Read its changes with crew_diff (handle ${task.owner})` +
-        (opensApp(owner) ? `, open its app with crew_open_app (handle ${task.owner}),` : "") +
-        ` and give your verdict on piece ${task.number} with crew_review.`
+        (opensApp(owner)
+          ? `, open its app with crew_open_app (handle ${task.owner}), and give your verdict on piece ${task.number} with crew_review.`
+          : `. Its copy has no address to open: ${judgeUnseen(task.number)} Give it with crew_review.`)
       : `It changed no files: give your verdict on piece ${task.number} with crew_review.`;
   return {
     text: lines(`Piece ${task.number} “${task.title}” · review @${task.owner}'s work`, [
@@ -297,8 +300,8 @@ export const questionCard = (task: TaskRecord, question: string): SentCard => ({
   text: lines(`Piece ${task.number} “${task.title}” · @${task.owner} asks`, [
     question.trim(),
     "",
-    `Your reply goes to @${task.owner} as the answer. If only the person can answer it, call ` +
-      "crew_report with status blocked and the question instead.",
+    `Your reply goes to @${task.owner} as the answer. If only the person or your Mate can answer it, ` +
+      'call crew_report with status blocked and the question instead, with needs "mate" for your Mate.',
   ]),
   card: taskCardOf(task, "question", question.trim(), {
     links: [{ kind: "crewmate", handle: task.owner }],

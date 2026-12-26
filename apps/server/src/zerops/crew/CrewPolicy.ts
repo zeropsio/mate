@@ -254,15 +254,22 @@ const resolvePaths = (
   return { lexical, real: absolutePath("/", ctx.realpath(lexical)) };
 };
 
+/** Where a crewmate gets what is closed to it: every refusal and rule that says so says this. */
+export const MATE_CAN =
+  'Your Mate can: report blocked with crew_report and needs "mate", and name exactly what to read or do.';
+
 const refusal = (ctx: LiveGateContext, path: string): string | undefined => {
   if (hasGitSegment(path)) return "git's internals are the engine's.";
+  const { lane } = ctx.member;
+  // What a writer's command left in /tmp is on its own service, where its commands reach it.
+  if (lane !== undefined && isWithin(path, "/tmp")) {
+    return `${path} opens only in a command on your service: read a log there (tail), and copy a picture into .crew/ of your copy, then open it as ${lane.mountDir}/.crew/<name>.`;
+  }
   if (path === ctx.codeRoot || !isWithin(path, ctx.codeRoot)) {
-    return `${path} is outside the code: read inside a service's directory under ${ctx.codeRoot}/.`;
+    return `${path} is closed to you: you read inside a service's directory under ${ctx.codeRoot}/. ${MATE_CAN}`;
   }
   const top = path.slice(ctx.codeRoot.length + 1).split("/")[0]!;
-  return top.startsWith(".")
-    ? `${ctx.codeRoot}/${top} is not the crew's to read or write.`
-    : undefined;
+  return top.startsWith(".") ? `${ctx.codeRoot}/${top} is closed to you. ${MATE_CAN}` : undefined;
 };
 
 /**
@@ -1117,21 +1124,19 @@ const readerSearch = (ctx: LiveGateContext): string =>
       : `The work you review is in ${ctx.member.reviewsCopy}/: read it, search it with Grep and list it with Glob there, each with that path.`
   } Builds and tests are its writer's: when the report lacks their result, ask for it in your review.`;
 
-/** A tool outside the crew's set: its name, and the one way left to get what it would give. */
+/** A tool outside the crew's set: its Mate may use it for the crewmate. */
 const unavailable = (tool: string): GateDecision =>
-  deny(
-    `${tool} is not available to a crewmate; ask for what you need through crew_report with a question.`,
-  );
+  deny(`${tool} is not available to a crewmate. ${MATE_CAN}`);
 
 /**
  * The browser and verify run only while dev shows the caller's work: a writer asks for that
- * with `crew_show_on_dev`; a reader or the lead has no lane to show and asks through its report.
+ * with `crew_show_on_dev`; a reader or the lead has no lane to show and asks its Mate.
  */
 const notShowingOnDev = (ctx: LiveGateContext, what: string): GateDecision =>
   deny(
     ctx.member.kind === "writer"
       ? `${what} runs only while dev shows your work: ask with crew_show_on_dev, then call again once the person grants it.`
-      : `${what} is a writer's, while dev shows its work; ask through crew_report with a question.`,
+      : `${what} is a writer's, while dev shows its work: judge the changes and name what you could not see. ${MATE_CAN}`,
   );
 
 /** Where a reader's or the lead's browser opens, said to one that asked for another address. */
@@ -1220,10 +1225,10 @@ const decideZerops = (
       return args.action === "status"
         ? allow
         : deny(
-            "A crewmate reads the workflow's status only; a workflow, a new service or a bootstrap is not a crewmate's: ask for it through crew_report with a question.",
+            `You read the workflow's status only; a workflow, a new service or a bootstrap is not yours to start. ${MATE_CAN}`,
           );
     case "zerops_deploy":
-      return deny("Deploys are the person's; your work reaches the tree when it lands.");
+      return deny(`A deploy is not yours: your work reaches the tree when it lands. ${MATE_CAN}`);
     default:
       return unavailable(tool);
   }
@@ -1258,7 +1263,7 @@ export const decideCrewTool = (ctx: GateContext, call: GateToolCall): GateDecisi
       return deny("Ask through crew_report with a question; the person answers it there.");
     case "Agent":
       return ctx.member.kind === "writer"
-        ? unavailable(toolName)
+        ? deny("Agent is not available to a crewmate: do this part yourself.")
         : deny(`Agent is not available to a crewmate. ${readerSearch(ctx)}`);
     default:
       return unavailable(toolName);

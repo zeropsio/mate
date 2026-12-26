@@ -135,7 +135,7 @@ it("CM61: A writer's packet reads its own copy on its host, and a writer whose c
   );
   const drawing = projectDesignsIn("/var/www");
   expect([
-    copyOf(crewmate("writer", { handle: "builder", kind: "writer", lane, drawing })),
+    copyOf(crewmate("writer", { handle: "builder", kind: "writer", lane, runsApp: true, drawing })),
     copyOf(crewmate("writer", { handle: "builder", kind: "reader" })),
     copyOf(crewmate("reader", { handle: "reviewer", kind: "reader" })),
     copyOf(crewmate("lead", { handle: "lead", kind: "lead" })),

@@ -6,6 +6,7 @@ import {
   crewExactCommandRule,
   crewUnlistedTools,
   decideCrewTool,
+  MATE_CAN,
   type LiveGateContext,
 } from "./CrewPolicy.ts";
 import { showOnDevCommand, showOnDevScript } from "./crewShowOnDev.ts";
@@ -754,4 +755,36 @@ it("CM-BUILDERHEAP: A builder's own command keeps the heap zcp run gives Node be
     ),
     prefixed("--max-old-space-size=300").includes("NODE_OPTIONS=--max-old-space-size=300 timeout"),
   ]).toEqual([true, true]);
+});
+
+// witness: apps/server/src/zerops/crew/CrewPolicy.ts | `${ctx.codeRoot}/${top} is closed to you. ${MATE_CAN}` → `${ctx.codeRoot}/${top} is closed to you.`
+it("CM-MATECAN: What is closed to a crewmate (a hidden folder, a path outside the code, a tool it lacks, a workflow, a deploy) names its Mate as the way, and a builder's own /tmp the command that reaches it; breaks: a crewmate stands still, or asks the person for a picture its Mate can open", () => {
+  const says = (ctx: LiveGateContext, toolName: string, input: Record<string, unknown> = {}) => {
+    const answer = decision(ctx, toolName, input);
+    return answer.kind === "deny" ? answer.reason : "";
+  };
+  const closed = [writer, reader, lead].flatMap((ctx) => [
+    says(ctx, "Read", { file_path: "/var/www/.hidden/shot.png" }),
+    says(ctx, "Read", { file_path: "/home/zerops/shot.png" }),
+    says(ctx, "mcp__designs__get_screen"),
+    says(ctx, "mcp__zerops__zerops_workflow", { action: "start" }),
+    says(ctx, "mcp__zerops__zerops_deploy"),
+  ]);
+  expect(closed.filter((text) => !text.endsWith(MATE_CAN))).toEqual([]);
+  const own = says(writer, "Read", { file_path: "/tmp/shot.png" });
+  expect([own.includes("in a command on your service"), own.includes(MATE_CAN)]).toEqual([
+    true,
+    false,
+  ]);
+  const copied = { command: "cp /tmp/shot.png .crew/shot.png" };
+  expect([
+    decision(writer, "Bash", copied).kind,
+    decision(writer, "Read", { file_path: "/var/www/appdev/.crew/main-backend/.crew/shot.png" })
+      .kind,
+    ...[writer, reader, lead].map(
+      (ctx) =>
+        decision(ctx, "Read", { file_path: "/var/www/appdev/.crew/from-mate/shot.png" }).kind,
+    ),
+    decision(writer, "Write", { file_path: "/var/www/appdev/.crew/from-mate/shot.png" }).kind,
+  ]).toEqual(["allow", "allow", "allow", "allow", "allow", "deny"]);
 });

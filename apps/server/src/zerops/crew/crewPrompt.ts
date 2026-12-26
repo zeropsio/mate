@@ -25,7 +25,7 @@ import type { CrewBrief } from "@t3tools/shared/crewHome";
 import { personaInstructions } from "../../personaInstructions.ts";
 
 import type { CrewLane } from "./CrewDefinition.ts";
-import { CREW_PAYLOAD_TIMEOUT_SECONDS } from "./CrewPolicy.ts";
+import { CREW_PAYLOAD_TIMEOUT_SECONDS, MATE_CAN } from "./CrewPolicy.ts";
 import { keepsHandoffs } from "./CrewTools.ts";
 
 export type CrewPromptMember =
@@ -37,6 +37,8 @@ export type CrewPromptMember =
       readonly drawing: { readonly designs: string; readonly guide: string };
       /** A pool writer's: its app's address on its own container, null while unknown. */
       readonly ownApp?: string | null;
+      /** Its copy's app has a port of its own, where a reviewer opens it. */
+      readonly runsApp: boolean;
       /** Its app shares the service's database (`database: shared`), which the person's app reads. */
       readonly database?: "shared";
     }
@@ -61,13 +63,14 @@ export interface CrewPromptInput {
   readonly platformTools?: boolean;
 }
 
-/**
- * A writer's copy's environment is its Mate's duty (it alone holds the platform tools), never the
- * person's: what the copy lacks goes to the Mate, which answers the writer itself.
- */
-const MATE_GIVES_COPY =
-  "- What your copy lacks that only the Mate's platform tools give (a variable such as a database URL, a service, a lease, a deploy, a dev server's setup) is the Mate's to give: report blocked with crew_report and needs \"mate\", and it answers you. Never ask the person for it; only when the Mate answers that it cannot, ask the person what to do instead. Code other pieces landed is not the Mate's to give: take it in yourself with crew_take_landed.";
+/** What is closed to a crewmate, or lacking in its copy, is its Mate's duty, never the person's. */
+const mateGives = (lacks: string): string =>
+  `- What you cannot open or use (a file outside the services' code, such as a picture the person gave the Mate, or a tool you do not have)${lacks} is the Mate's to give. ${MATE_CAN} It answers you. Never ask the person for it; only when the Mate answers that it cannot, ask the person what to do instead.`;
 
+const MATE_GIVES_READER = mateGives("");
+const MATE_GIVES_WRITER = `${mateGives(
+  ", or that your copy lacks of the platform (a variable such as a database URL, a service, a lease, a deploy, a dev server's setup),",
+)} Code other pieces landed is not the Mate's to give: take it in yourself with crew_take_landed.`;
 /** What reaches the person is theirs to decide, in their words: never the plumbing behind it. */
 const PERSON_DECIDES =
   "- A question for the person is a decision in their words, never plumbing: no lease, no variable reference such as ${…}, no internal guard or tool name. Never offer them an answer that is an action someone must take on a copy.";
@@ -106,6 +109,7 @@ const writerRules = (
   crewTools: boolean,
   ownApp: string | null | undefined,
   database: "shared" | undefined,
+  runsApp: boolean,
 ): ReadonlyArray<string> => {
   const done = crewTools ? "report done" : "say your work is ready";
   return [
@@ -117,7 +121,7 @@ const writerRules = (
     `- Run commands as zcp run ${lane.host} <command>, a shell line as zcp run ${lane.host} sh -c '<line>'; never with plain ssh. They already run in your copy: name its files by their path inside it (src/index.ts), never by an absolute path, and leave out any cd.`,
     `- A command stops after ${CREW_PAYLOAD_TIMEOUT_SECONDS / 60} minutes. Run a server or anything longer in the background, its output in a file under /tmp, and note its PID: zcp run ${lane.host} sh -c 'nohup <command> > /tmp/<name>.log 2>&1 < /dev/null & echo $!'. Look in on it in later commands, waiting at most five minutes in each: zcp run ${lane.host} sh -c 'timeout 300 sh -c "while kill -0 <pid> 2>/dev/null; do sleep 5; done"; tail -n 40 /tmp/<name>.log'.`,
     "- Stop a process only by the PID you noted (kill <pid>), never by a pattern with pkill, killall or kill $(pgrep …): a pattern also matches the shell your command runs in, and other people's processes on a shared service.",
-    `- Before you ${done}, stop every process you started, each by its PID; only your app on $CREW_PORT may keep running, for whoever reviews it. A process left behind takes the service's process slots, which every piece of work there needs.`,
+    `- Before you ${done}, stop every process you started, each by its PID${runsApp ? "; only your app on $CREW_PORT may keep running, for whoever reviews it" : ""}. A process left behind takes the service's process slots, which every piece of work there needs.`,
     ...(ownApp === undefined ? [] : [ownContainerRule(lane, ownApp)]),
     ...(database === "shared" ? [sharedDatabaseRule(done)] : []),
     "- Git is the engine's: it commits your work at the end of every turn. You may read history (git status, log, diff, show); never commit, reset, merge or push.",
@@ -126,7 +130,7 @@ const writerRules = (
           "- Your copy starts from the code your run works on. What other pieces land meanwhile is merged into your copy when you report done, before its check runs, and a turn the check or the review sends back starts from there. When your piece needs landed code sooner, or some landed before your last checks, take it in with crew_take_landed before you run them and stop your turn: your next turn starts with it in your copy. If code you expect has not landed, say so with crew_report.",
           "- Your piece arrives as a card in this conversation. When it is done, or when you need the person, say so with crew_report.",
           TELL_LEAD,
-          MATE_GIVES_COPY,
+          MATE_GIVES_WRITER,
         ]
       : ["- Your piece arrives as a card in this conversation.", WRITER_NO_CREW_TOOLS]),
   ];
@@ -152,6 +156,7 @@ const readerRules = (
     ? [
         "- You read files and the crew's changes, and you report what you find with crew_report.",
         TELL_LEAD,
+        MATE_GIVES_READER,
         "- When your piece reviews a crewmate's piece, give your verdict on that piece with crew_review before you report: the lead decides on it.",
         platformTools ? READER_LOOKS : READER_NO_BROWSER,
         "- Read, search and list the code yourself, each with an absolute path. A writer's work not landed yet is only in its copy, .crew/<crew>-<handle>/ in its service's directory; the service's own tree holds landed work only.",
@@ -174,7 +179,7 @@ const leadRules = (handle: string): ReadonlyArray<string> => [
   "- Only the engine moves copies and trees: a crewmate can't fetch, merge or move a branch, so never ask one to, nor the Mate. Code that landed after a crewmate's piece started comes into its copy when it reports done, and a rework sent back starts from there; a crewmate that needs it sooner takes it in itself with crew_take_landed, so tell one that asks you for it to do so.",
   "- A crewmate's question about how the crew does the work is yours to answer, in your reply to it: the order of pieces, what a rework covers, fixing now or later, a technical choice. The brief, the person's words and the code settle these; never pass one to the person.",
   '- Only a question about what the person wants that the brief and their words leave open goes to the person, with crew_report blocked each time, even one you already asked for another crewmate; never answer it with words such as "stay on hold".',
-  "- A crewmate's question about what its copy lacks that only the Mate's platform tools give (a variable, a service, a lease, a deploy, a dev server's setup) goes to the Mate with crew_report blocked and needs \"mate\", never to the person: the Mate answers that crewmate itself. Your own question of the platform goes to the Mate the same way, and its answer comes to you as a message.",
+  "- A crewmate's question for a file or a tool closed to it, or for what its copy lacks of the platform (a variable, a service, a lease, a deploy, a dev server's setup) goes to the Mate with crew_report blocked and needs \"mate\", never to the person: the Mate answers that crewmate itself. What is closed to you, or you need of the platform, goes to the Mate the same way, and its answer comes to you as a message.",
   "- Who is on the crew and what they work on is in the crew's plan (crew_plan). Read a crewmate's changes with crew_diff, open the app a writer runs from its copy with crew_open_app, and review them with crew_review.",
   "- Every reader's piece names what it reviews. For a reader to review a writer's piece, its reviews names that piece: the reader opens that writer's app, its verdict comes to you first, and only yours lands the work. A reader's piece that reviews no piece says reviews \"none\".",
   "- While the crew has a reader, every writer's piece you propose comes with a reader's piece in the same proposal that reviews it: crew_propose refuses a plan that leaves one unreviewed.",
@@ -218,6 +223,7 @@ export const crewSessionContext = (input: CrewPromptInput): string => {
           crewTools,
           member.ownApp,
           member.database,
+          member.runsApp,
         )
       : member.kind === "reader"
         ? readerRules(member.handle, crewTools, input.platformTools ?? true)

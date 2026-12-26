@@ -6,7 +6,7 @@
  * - the **run report**, the one card a run sends the conversation that started it, with the run's
  *   typed receipt for the client and the words the Mate reads under `CREW_REPORT_OPENER`;
  * - the turns that ask the Mate for its own part: a builder's own piece's Draft
- *   (`builderDraftAsk`), what a crewmate's copy needs of its platform tools (`crewMateAsk`), and
+ *   (`builderDraftAsk`), what is closed to a crewmate or its copy lacks (`crewMateAsk`), and
  *   work on a copy no Draft has that holds the crew's start (`crewStartHeldAsk`);
  * - a stint's seam line, why its conversation is new (`stintReasonWords`), which the chat shows
  *   verbatim above the stint's first card;
@@ -357,10 +357,17 @@ const crewArg = (of: { readonly crewName?: string }): string =>
   of.crewName === undefined ? "" : ` crew=${JSON.stringify(of.crewName)}`;
 
 /**
- * The turn that asks the Mate for what only its platform tools give a crewmate's copy (a variable,
- * a service, a lease, a deploy): its copy's environment is the Mate's duty, never the person's. The
- * Mate gives it, then answers the crewmate with `crew_answer`, which lets its piece go on. What the
- * Mate may do in that copy is said here, before it reaches for git.
+ * How the Mate gives a crewmate what is closed to it. A file to look at goes beside the copies on
+ * `host`, where every crewmate reads and which git leaves out, so no commit takes it.
+ */
+const mateGives = (host: string | null): string =>
+  `Give what it asks: with your platform tools (a variable, a service, a lease, a deploy or a dev server's setup), by reading what it cannot open, or with a tool the person connected for you, and say in words what you found. ` +
+  `A file it only has to look at, such as a picture, copy to /var/www/${host ?? "<service>"}/.crew/from-mate/, which no commit takes, and name its path in your answer; never put a key, a token or a login there. `;
+
+/**
+ * The turn that asks the Mate for what is closed to a crewmate or its copy lacks: the Mate's duty,
+ * never the person's. The Mate gives it, then answers with `crew_answer`, which lets its piece go
+ * on. What the Mate may do in a copy is said here, before it reaches for git.
  */
 export const crewMateAsk = (piece: {
   /** The crew's name, which the Mate's tools take; absent, it has none. */
@@ -372,17 +379,22 @@ export const crewMateAsk = (piece: {
   readonly builder: string;
   /** The service its copy is on (a lease's alias, or a dev service); `null` while it has none. */
   readonly host: string | null;
+  /** The service whose `.crew/` takes a file it only looks at; `null` while no copy stands. */
+  readonly looksOn: string | null;
   readonly question: string;
 }): { readonly text: string; readonly card: CrewCard } => {
   const why = piece.question.trim();
-  const on = piece.host === null ? "its copy" : `its copy on ${piece.host}`;
+  const itsCopy =
+    piece.host === null
+      ? ""
+      : `Its copy on ${piece.host} moves only by the crew's engine: never commit, merge, reset, check out or rebase in it, also when asked, since a copy that loses work the crew saved in it stops its piece. ` +
+        `Code the run landed after its piece started ${piece.builder} takes into its copy itself with crew_take_landed, a tool of its own that you don't have: tell it that. ` +
+        `A file its app needs you may write into its copy and leave uncommitted, since the crew saves it with its work, except a .env or key file the repository does not ignore, which stops the piece. `;
   return {
     text:
-      `${CREW_REPORT_OPENER}\n${piece.builder} waits on you for ${on}, building “${piece.title}” (piece ${piece.number}): ${why}\n` +
-      `Give it what it asks with your platform tools: a variable, a service, a lease, a deploy or a dev server's setup. ` +
-      `Its copy moves only by the crew's engine: never commit, merge, reset, check out or rebase in it, also when asked, since a copy that loses work the crew saved in it stops its piece. ` +
-      `Code the run landed after its piece started ${piece.builder} takes into its copy itself with crew_take_landed, a tool of its own that you don't have: tell it that. ` +
-      `A file it asks for you may write into its copy and leave uncommitted, since the crew saves it with its work, except a .env or key file the repository does not ignore, which stops the piece. ` +
+      `${CREW_REPORT_OPENER}\n${piece.builder} waits on you, at work on “${piece.title}” (piece ${piece.number}): ${why}\n` +
+      mateGives(piece.looksOn) +
+      itsCopy +
       `Then tell ${piece.builder} what you did with crew_answer${crewArg(piece)} piece=${piece.number}; if you cannot give it, say why there. ` +
       `Never ask the person for it: it is your duty, and ${piece.builder} waits for your answer.`,
     card: {
@@ -398,20 +410,22 @@ export const crewMateAsk = (piece: {
 };
 
 /**
- * The turn that puts the lead's own question to the Mate: what the crew needs of the platform, which
- * the lead has no tools for. The Mate answers with `crew_tell_lead`; the crew works on meanwhile.
+ * The turn that puts the lead's own question to the Mate: what is closed to it, or the crew needs of
+ * the platform. The Mate answers with `crew_tell_lead`; the crew works on meanwhile.
  */
 export const crewLeadMateAsk = (ask: {
   readonly crewName?: string;
   readonly handle: string;
   readonly lead: string;
+  readonly looksOn: string | null;
   readonly question: string;
 }): { readonly text: string; readonly card: CrewCard } => {
   const why = ask.question.trim();
   return {
     text:
       `${CREW_REPORT_OPENER}\n${ask.lead}, the lead of ${ask.crewName ?? "the crew"}, asks you: ${why}\n` +
-      `Do or find out what it asks with your platform tools, then answer ${ask.lead} with crew_tell_lead${crewArg(ask)} and own; if you cannot, say why there. ` +
+      mateGives(ask.looksOn) +
+      `Then answer ${ask.lead} with crew_tell_lead${crewArg(ask)} and own; if you cannot, say why there. ` +
       `Never pass it to the person. If it would interrupt the crew or lose any of its work, leave it as it is and tell ${ask.lead} that.`,
     card: {
       kind: "question",

@@ -65,7 +65,7 @@ export interface CrewReportInput {
   readonly question?: string;
   /** With a question: the answers it offers to pick from, 2 to 4; the person may still write one. */
   readonly choices?: ReadonlyArray<string>;
-  /** With a question: `mate` when only the Mate's platform tools can give it (its copy's environment). */
+  /** With a question: `mate` when only the Mate can give it: what is closed to it, or its copy lacks. */
   readonly needs?: "person" | "mate";
   /** With progress: the lead hears it now, in a turn of its own, not once the piece is done. */
   readonly tellLead?: boolean;

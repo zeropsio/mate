@@ -17,6 +17,7 @@ import {
 import {
   isAtWork,
   openTaskOf,
+  questionKey,
   takingLanded,
   type AttentionRecord,
   type MemberRecord,
@@ -696,6 +697,31 @@ const FAILED_WORDS: Readonly<Partial<Record<string, string>>> = {
 };
 
 /**
+ * A crewmate's question that never reached its Mate's conversation (archived, say) is the lead's
+ * to answer; one the lead had already passed on is the person's. True where that was the failure.
+ */
+const askLost = (b: Builder, pending: PendingEffect): boolean => {
+  const asked = pending.payload;
+  if (asked.kind !== "crew.deliver" || asked.handle !== null || asked.command._tag !== "Send") {
+    return false;
+  }
+  const { card } = asked.command;
+  const task =
+    card?.kind !== "question" || card.taskId === null ? undefined : b.state.tasks[card.taskId];
+  if (task?.state !== "blocked" || task.report?.needs !== "mate") return false;
+  const { needs: _mate, ...report } = task.report;
+  b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { report } });
+  const key = questionKey(task);
+  if (b.state.lead.woken[key] !== undefined) {
+    b.emit({
+      _tag: "LeadUpdated",
+      set: { escalated: { ...b.state.lead.escalated, [key]: true } },
+    });
+  }
+  return true;
+};
+
+/**
  * An effect that failed for good: the work it held let go, and a row on Needs you. A task that
  * waited on it on its way stops, and its stopped row continues it from that step.
  *
@@ -746,6 +772,7 @@ const failedForGood = (b: Builder, effectId: EffectId, pending: PendingEffect): 
   if (task?.checkpointing === true) {
     b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { checkpointing: false } });
   }
+  if (askLost(b, pending)) return;
   // Nothing else moves a task on from the step of its way this effect was: it stops, and goes on
   // from that step once the person continues it.
   const onItsWay = task === undefined ? undefined : stepOfItsWay(pending.kind, task);

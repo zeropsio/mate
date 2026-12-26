@@ -277,6 +277,7 @@ it("CM-COPYMOVES: What a crewmate asks of its Mate comes with what the Mate may 
     handle: "pax",
     builder: "Pax",
     host: "apppool-2",
+    looksOn: "apppool-2",
     question: "Rebase my copy on what landed.",
   });
   expect(text).toContain("never commit, merge, reset, check out or rebase in it, also when asked");
@@ -317,6 +318,7 @@ it("CM-ASKNAMESCREW: What a crew asks of its Mate, a builder's question, its lea
     handle: "pax",
     builder: "Pax",
     host: "appdev",
+    looksOn: "appdev",
     question: "Set the key.",
   };
   const crewName = "Build crew";
@@ -332,9 +334,59 @@ it("CM-ASKNAMESCREW: What a crew asks of its Mate, a builder's question, its lea
   expect(crewMateAsk({ ...ask, crewName }).text).toContain('crew_answer crew="Build crew" piece=2');
   expect(crewMateAsk(ask).text).toContain("crew_answer piece=2");
   expect(
-    crewLeadMateAsk({ handle: "nell", lead: "Nell", question: "Which key?", crewName }).text,
+    crewLeadMateAsk({
+      handle: "nell",
+      lead: "Nell",
+      looksOn: null,
+      question: "Which key?",
+      crewName,
+    }).text,
   ).toContain('crew_tell_lead crew="Build crew"');
   expect(crewStartHeldAsk({ ...held, crewName }).text).toContain(
     'crew_start_again crew="Build crew"',
   );
+});
+
+// witness: apps/server/src/zerops/crew/crewCards.ts | /.crew/from-mate/, which no commit takes → /, which no commit takes
+it("CM-MATEGIVESFILE: An ask of the Mate lets it use the tools the person connected and names the folder a file to look at goes to, for a reviewer and a lead too, with a copy's rules only where the asker has a copy; breaks: the Mate copies a picture where the crew cannot read it, or into a commit", () => {
+  const ask = {
+    taskId: "task-3",
+    number: 3,
+    title: "Review the grid",
+    handle: "wren",
+    builder: "Wren",
+    looksOn: "appdev",
+    question: "Copy the picture /var/www/.shots/grid.png for me.",
+  };
+  const reviewer = crewMateAsk({ ...ask, host: null }).text;
+  const builder = crewMateAsk({ ...ask, host: "appdev" }).text;
+  const asLead = crewLeadMateAsk({ ...ask, lead: "Nell" }).text;
+  expect(
+    [reviewer, builder, asLead].map((text) => [
+      text.includes("/var/www/appdev/.crew/from-mate/"),
+      text.includes("a tool the person connected for you"),
+      text.includes("rebase in it"),
+    ]),
+  ).toEqual([
+    [true, true, false],
+    [true, true, true],
+    [true, true, false],
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/cards.ts | ? [`@${work.owner}'s copy has no address to open: ${judgeUnseen(work.number)}`] → ? []
+it("CM-REVIEWNOAPP: A reviewer of a copy with no address is told to judge its changes and to name what it could not see; breaks: a reviewer stops for an app nobody can open", () => {
+  const review = taskOf({ brief: "Check the pricing copy.", doneWhen: "", note: null });
+  const { text } = taskCard(review, null, {
+    number: 4,
+    title: "Pricing copy",
+    owner: "Quill",
+    opens: false,
+    answers: false,
+    app: null,
+  });
+  expect([text.includes("no address to open"), text.includes("could not see")]).toEqual([
+    true,
+    true,
+  ]);
 });
