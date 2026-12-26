@@ -7,9 +7,9 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
 import {
   arrowStep,
-  readTyped,
   restLength,
   stepped,
+  typedEdit,
   type FieldRules,
   type HeldSteps,
 } from "./scrub-field.logic";
@@ -89,7 +89,7 @@ export function ScrubField({
   // After an arrow's step the new number stands picked, as on arriving: what is typed next
   // replaces it, never joins it ("371" then "300", never "371300").
   const stepping = useRef(false);
-  // A held arrow's presses: each goes on from the last, while the value shown is not drawn again.
+  // Edits set while the value shown is not drawn again: each goes on from the last.
   const held = useRef<HeldSteps | null>(null);
   useLayoutEffect(() => {
     // The value stepped to is shown: Mixed has none to pick.
@@ -117,14 +117,15 @@ export function ScrubField({
   const [refused, setRefused] = useState(false);
   /** Sets what was typed; what cannot be read stays and says false. */
   const commit = (text: string): boolean => {
-    const next = readTyped(text, rules, value);
-    if (next === null && text.trim() !== "") {
+    const typed = typedEdit({ value, held: held.current }, text, rules);
+    if (typed === null) {
       setRefused(true);
       return false;
     }
     setDraft(null);
     setRefused(false);
-    if (next !== null && next !== value) onCommit(next);
+    held.current = typed.held;
+    if (typed.edit !== null) onCommit(typed.edit);
     return true;
   };
 
@@ -219,11 +220,11 @@ export function ScrubField({
           : {})}
         onBlur={() => {
           setFocused(false);
-          held.current = null;
           if (dropped.current) {
             dropped.current = false;
             setDraft(null);
           } else if (draft !== null) commit(draft);
+          held.current = null;
         }}
         onChange={(event) => {
           setDraft(event.target.value);

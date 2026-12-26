@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { arrowStep, type HeldSteps } from "./scrub-field.logic";
+import { arrowStep, typedEdit, type HeldSteps } from "./scrub-field.logic";
 
 const press = (value: string, held: HeldSteps | null, steps: number, draft: string | null = null) =>
   arrowStep({ value, draft, held, step: 1, from: 0 }, steps, { unit: "px", max: 301 });
@@ -33,4 +33,18 @@ it("UI-ARROWBACK: An arrow pressed back before the page draws the first press se
   expect(press("300px", top.held, 1).edit).toBeNull();
   // Typed words not set yet are where the press starts.
   expect(press("59px", null, -1, "80").edit).toBe("79px");
+});
+
+// witness: apps/web/src/components/ui/scrub-field.logic.ts | return to === start ? { held, edit: null } → return to === value ? { held, edit: null }
+it("UI-TYPEDBACK: A number typed before the page draws an arrow's press is set against what the press set, once; breaks: up, then the old number typed, leaves the design one step off, and Enter sets it twice", () => {
+  const up = press("59px", null, 1);
+  const typed = (text: string, held: HeldSteps | null) =>
+    typedEdit({ value: "59px", held }, text, { unit: "px" });
+  const back = typed("59", up.held);
+  expect(back?.edit).toBe("59px");
+  // Leaving the field after Enter sets the same words again: nothing more to set.
+  expect(typed("59", back!.held)?.edit).toBeNull();
+  // A sum works on what the press set.
+  expect(typed("+8", up.held)?.edit).toBe("68px");
+  expect(typed("wide", up.held)).toBeNull();
 });

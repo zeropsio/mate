@@ -174,21 +174,21 @@ export function stepped(
   return formatLength({ number: bounded, unit });
 }
 
-/** A held arrow's presses: the value the last one set, and every value the presses went from. */
+/** Edits the page has not drawn yet: the value the last one set, and every value they went from. */
 export interface HeldSteps {
   readonly to: string;
   readonly from: ReadonlySet<string | null>;
 }
 
 /**
- * Where an arrow's step starts: the value shown, unless that is still one the presses before went
- * from (the page not drawn again yet), then where the last press set it. Somebody else's value
- * shown is where it goes on from.
+ * Where an edit starts: the value shown, unless that is still one the edits before went from (the
+ * page not drawn again yet), then what the last one set. Somebody else's value shown is where it
+ * goes on from.
  */
-const stepStart = (value: string | null, held: HeldSteps | null): string | null =>
+const editStart = (value: string | null, held: HeldSteps | null): string | null =>
   held !== null && held.from.has(value) ? held.to : value;
 
-/** The presses held after one more, from `value` shown, `start` to `to`. */
+/** The edits held after one more, from `value` shown, `start` to `to`. */
 const heldOn = (
   held: HeldSteps | null,
   value: string | null,
@@ -215,8 +215,25 @@ export function arrowStep(
   rules: FieldRules,
 ): { readonly held: HeldSteps; readonly edit: string | null } {
   const { value, draft } = field;
-  const start = stepStart(value, field.held);
+  const start = editStart(value, field.held);
   const base = draft === null ? start : (readTyped(draft, rules, start) ?? start);
   const to = stepped(base, steps, field.step, rules, field.from);
   return { held: heldOn(field.held, value, base, to), edit: to === start ? null : to };
+}
+
+/**
+ * What was typed, set: `edit` is null when the field already holds it or nothing was typed; the
+ * whole is null when the text means nothing the field takes.
+ */
+export function typedEdit(
+  field: { readonly value: string | null; readonly held: HeldSteps | null },
+  text: string,
+  rules: FieldRules,
+): { readonly held: HeldSteps | null; readonly edit: string | null } | null {
+  const { value, held } = field;
+  if (text.trim() === "") return { held, edit: null };
+  const start = editStart(value, held);
+  const to = readTyped(text, rules, start);
+  if (to === null) return null;
+  return to === start ? { held, edit: null } : { held: heldOn(held, value, start, to), edit: to };
 }
