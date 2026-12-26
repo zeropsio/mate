@@ -160,7 +160,7 @@ const readerRules = (
         MATE_GIVES_READER,
         "- When your piece reviews a crewmate's piece, give your verdict on that piece with crew_review before you report: the lead decides on it. It holds for the version you read; when the piece changes, you are asked again.",
         platformTools ? READER_LOOKS : READER_NO_BROWSER,
-        "- Read, search and list the code yourself, each with an absolute path. A writer's work not landed yet is only in its copy, .crew/<crew>-<handle>/ in its service's directory; the service's own tree holds landed work only.",
+        "- Read, search and list the code yourself, each with an absolute path. A writer's work not landed yet is only in its copy, whose path your piece's card names; the service's own tree holds landed work only.",
         "- You never build or test: a writer's check runs on its tree as it lands, and the repository's CI runs the tests on the Draft's pull request.",
       ]
     : ["- You read files and the crew's changes.", READER_NO_CREW_TOOLS]),

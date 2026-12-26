@@ -7811,10 +7811,10 @@ it("CD-FOUNDTOLD: The run's report says what each reader found, its verdict's wo
   ]).toEqual([true, true]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.turns.ts | directory: laneDirectory(seatOf(b.state, reviewed.owner.handle)), → directory: "",
+// witness: apps/server/src/zerops/crew/engine/decide.turns.ts | `${ZEROPS_WORKSPACE_ROOT}/${reviewed.owner.host}/${laneDirectory(seatOf(b.state, reviewed.owner.handle))}` → laneDirectory(seatOf(b.state, reviewed.owner.handle))
 it("CD-REVIEWCOPY: A reviewer's first turn names the directory of its builder's copy; breaks: the reviewer spends its turn looking for the files it judges", () => {
   const w = underReview();
-  expect(turnWords(w, "reviewer").at(-1)).toContain(".crew/main-backend/ in appdev's directory");
+  expect(turnWords(w, "reviewer").at(-1)).toContain("in /var/www/appdev/.crew/main-backend/:");
 });
 
 // witness: apps/server/src/zerops/crew/crewMateChange.ts | each.handle !== member.handle → each.handle !== ""
