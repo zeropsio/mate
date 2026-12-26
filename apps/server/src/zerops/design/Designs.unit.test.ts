@@ -302,6 +302,54 @@ it.effect(
     }).pipe(run),
 );
 
+// witness: apps/server/src/zerops/design/Designs.ts | changed === undefined || changed.has(design) → true
+it.effect(
+  "DG-LISTONE: A change in one design reads that design's folder again and no other's; breaks: every write in a design reads every design's folder, and in a project of many the list of designs is read and told over and over for a minute",
+  () =>
+    Effect.gen(function* () {
+      const nodeFs = yield* FileSystem.FileSystem;
+      const reads: Array<string> = [];
+      const counted = FileSystem.FileSystem.of({
+        ...nodeFs,
+        readDirectory: (folder) =>
+          Effect.andThen(
+            Effect.sync(() => reads.push(folder)),
+            nodeFs.readDirectory(folder),
+          ),
+      });
+      const { fs, root, designs } = yield* workspace({ "home.html": SCREEN }).pipe(
+        Effect.provideService(FileSystem.FileSystem, counted),
+      );
+      yield* fs.makeDirectory(`${root}/design/other`);
+      yield* fs.writeFileString(`${root}/design/other/home.html`, SCREEN);
+      const lists = yield* Queue.unbounded<ReadonlyArray<number>>();
+      yield* designs.list.pipe(
+        Stream.runForEach((list) =>
+          Queue.offer(
+            lists,
+            list.designs.map(({ screens }) => screens),
+          ),
+        ),
+        Effect.forkScoped,
+      );
+      assert.deepStrictEqual(yield* Queue.take(lists), [1, 1]);
+      // A watch may fire once as it starts (macOS replays a folder's recent events): each write
+      // after that reads its own design alone.
+      const otherRead: Array<boolean> = [];
+      for (let screen = 2; screen <= 6; screen++) {
+        reads.length = 0;
+        yield* fs.writeFileString(`${root}/design/demo/page-${String(screen)}.html`, SCREEN);
+        while ((yield* Queue.take(lists))[0] !== screen);
+        otherRead.push(reads.some((folder) => folder.endsWith("/design/other")));
+      }
+      assert.strictEqual(
+        otherRead.at(-1),
+        false,
+        `the other design was read: ${String(otherRead)}`,
+      );
+    }).pipe(run),
+);
+
 /** The folder watches this process holds open. */
 const openWatches = () =>
   process.getActiveResourcesInfo().filter((resource) => resource === "FSEventWrap").length;

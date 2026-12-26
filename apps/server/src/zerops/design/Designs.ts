@@ -297,6 +297,13 @@ const readsAsJson = (text: string): boolean => {
 };
 
 /** A folder's read under way: when it began, and its end. */
+/** A working copy's designs as the list last read them, by design folder (null: no design). */
+interface CopyRead {
+  readonly held: ReadonlyMap<string, DesignSummary | null>;
+  readonly folders: ReadonlyArray<string>;
+  readonly summaries: ReadonlyArray<DesignSummary>;
+}
+
 interface ReadTurn {
   readonly since: number;
   readonly ended: Deferred.Deferred<void>;
@@ -598,12 +605,13 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       if (writes.length > 0 || change.pictures)
         yield* project.designs.tell(name, writes, change.pictures, live);
     });
-  let listChanged: Queue.Queue<void> | undefined;
+  /** The open list reads `folder` again, or every folder (null); undefined while none is open. */
+  let listChanged: ((folder: string | null) => void) | undefined;
   const poke = (folder: string) =>
     Effect.sync(() => {
       const design = watched.get(folder);
       if (design !== undefined) Queue.offerUnsafe(design.changes, undefined);
-      if (listChanged !== undefined) Queue.offerUnsafe(listChanged, undefined);
+      listChanged?.(folder);
     });
 
   /** One design's watch, read and viewers; lives while one viewer does. */
@@ -1112,8 +1120,57 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
 
   const designs = yield* RcMap.make({ lookup: openDesign });
 
-  /** The designs of one working copy (canonical): a folder with a manifest or a screen. */
-  const listCopy = (copy: string) =>
+  /** One design's folder as the list says it; null where it holds no design (yet). */
+  const readSummary = (design: string) =>
+    Effect.gen(function* () {
+      const info = yield* fs.stat(design).pipe(Effect.option);
+      if (Option.isNone(info) || info.value.type !== "Directory") return null;
+      // A design that does not answer fails the copy's read, which keeps its last list.
+      const entries = yield* fs.readDirectory(design).pipe(
+        Effect.catchTags({
+          PlatformError: (error) =>
+            isNotFound(error) ? Effect.succeed<ReadonlyArray<string>>([]) : Effect.fail(error),
+        }),
+      );
+      const screens = entries.filter((entry) => designFileKind(entry) === "screen");
+      if (screens.length === 0 && !entries.includes("design.json")) return { summary: null };
+      let newest = 0;
+      for (const entry of entries) {
+        if (!isDesignFileName(entry)) continue;
+        const stat = yield* fs.stat(path.join(design, entry)).pipe(Effect.option);
+        if (Option.isSome(stat) && stat.value.type === "File")
+          newest = Math.max(
+            newest,
+            Option.match(stat.value.mtime, { onNone: () => 0, onSome: (date) => date.getTime() }),
+          );
+      }
+      const manifest = entries.includes("design.json")
+        ? yield* fs.readFileString(path.join(design, "design.json")).pipe(
+            Effect.catchTags({
+              PlatformError: (error) =>
+                isNotFound(error) ? Effect.succeed(null) : Effect.fail(error),
+            }),
+          )
+        : null;
+      const read = readManifest(manifest);
+      const summary: DesignSummary = {
+        path: path.relative(root, design),
+        name: read.name ?? folderInWords(path.basename(design)),
+        screens: screens.length,
+        changedAt: newest === 0 ? null : DateTime.formatIso(DateTime.makeUnsafe(newest)),
+        ...(read.isLibrary ? { isLibrary: true as const } : {}),
+        ...(read.isStyle ? { isStyle: true as const } : {}),
+      };
+      return { summary };
+    });
+
+  /**
+   * The designs of one working copy (canonical): a folder with a manifest or a screen. Its
+   * designs' folder is read each time, so one that came, went or was renamed is seen; of the
+   * designs it read `before`, only those `changed` names are read again (all, where it is not
+   * known what changed).
+   */
+  const listCopy = (copy: string, before?: CopyRead, changed?: ReadonlySet<string>) =>
     Effect.gen(function* () {
       const folder = path.join(copy, DESIGNS_FOLDER);
       const names = yield* fs.readDirectory(folder).pipe(
@@ -1122,54 +1179,26 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
             isNotFound(error) ? Effect.succeed<ReadonlyArray<string>>([]) : Effect.fail(error),
         }),
       );
-      const summaries: Array<DesignSummary> = [];
+      const held = new Map<string, DesignSummary | null>();
       const folders = [copy, folder];
       for (const name of names.toSorted()) {
         const design = path.join(folder, name);
-        const designPath = path.relative(root, design);
-        if (parseDesignPath(designPath) === null) continue;
-        const info = yield* fs.stat(design).pipe(Effect.option);
-        if (Option.isNone(info) || info.value.type !== "Directory") continue;
-        // A design that does not answer fails the copy's read, which keeps its last list.
-        const entries = yield* fs.readDirectory(design).pipe(
-          Effect.catchTags({
-            PlatformError: (error) =>
-              isNotFound(error) ? Effect.succeed<ReadonlyArray<string>>([]) : Effect.fail(error),
-          }),
-        );
+        if (parseDesignPath(path.relative(root, design)) === null) continue;
+        const known = before?.held.get(design);
+        const read =
+          known === undefined || changed === undefined || changed.has(design)
+            ? yield* readSummary(design)
+            : { summary: known };
+        if (read === null) continue;
         // Watched before it holds anything: a new design's folder comes first, its files after.
         folders.push(design);
-        const screens = entries.filter((entry) => designFileKind(entry) === "screen");
-        if (screens.length === 0 && !entries.includes("design.json")) continue;
-        let newest = 0;
-        for (const entry of entries) {
-          if (!isDesignFileName(entry)) continue;
-          const stat = yield* fs.stat(path.join(design, entry)).pipe(Effect.option);
-          if (Option.isSome(stat) && stat.value.type === "File")
-            newest = Math.max(
-              newest,
-              Option.match(stat.value.mtime, { onNone: () => 0, onSome: (date) => date.getTime() }),
-            );
-        }
-        const manifest = entries.includes("design.json")
-          ? yield* fs.readFileString(path.join(design, "design.json")).pipe(
-              Effect.catchTags({
-                PlatformError: (error) =>
-                  isNotFound(error) ? Effect.succeed(null) : Effect.fail(error),
-              }),
-            )
-          : null;
-        const read = readManifest(manifest);
-        summaries.push({
-          path: designPath,
-          name: read.name ?? folderInWords(name),
-          screens: screens.length,
-          changedAt: newest === 0 ? null : DateTime.formatIso(DateTime.makeUnsafe(newest)),
-          ...(read.isLibrary ? { isLibrary: true as const } : {}),
-          ...(read.isStyle ? { isStyle: true as const } : {}),
-        });
+        held.set(design, read.summary);
       }
-      return { summaries, folders };
+      return {
+        held,
+        folders,
+        summaries: [...held.values()].flatMap((summary) => (summary === null ? [] : [summary])),
+      } satisfies CopyRead;
     });
 
   /** The list's one watch and read; lives while one viewer does. */
@@ -1178,15 +1207,21 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       const events = yield* PubSub.unbounded<DesignList>();
       const changes = yield* Queue.sliding<void>(1);
       const lock = yield* Semaphore.make(1);
-      const watches = makeWatches(() => {
+      /**
+       * The folders whose watch fired since the last read: only their designs are read again. A
+       * standing told reads no folder; "all" where it is not known what changed.
+       */
+      let changed: Set<string> | "all" = "all";
+      const readAgain = (folder: string | null) => {
+        if (folder === null) changed = "all";
+        else if (changed !== "all") changed.add(folder);
         Queue.offerUnsafe(changes, undefined);
-      });
+      };
+      const watches = makeWatches(readAgain);
+      let watching: ReadonlySet<string> = new Set();
       yield* Effect.addFinalizer(() => Effect.sync(watches.close));
       /** What each working copy last answered: one asleep keeps its designs in the list. */
-      const byCopy = new Map<
-        string,
-        { summaries: ReadonlyArray<DesignSummary>; folders: ReadonlyArray<string> }
-      >();
+      const byCopy = new Map<string, CopyRead>();
       let current: DesignList = { designs: [], guide: yield* options.guide };
       const pages = options.browser === undefined ? false : yield* options.browser.available;
       if (project !== undefined) {
@@ -1214,12 +1249,18 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       const refresh = Effect.gen(function* () {
         const into = yield* home;
         const own = into === undefined ? undefined : path.join(root, into);
+        const now = changed;
+        changed = new Set();
         const read = yield* Effect.forEach(
           yield* places,
           (copy) =>
             Effect.gen(function* () {
               const absolute = path.join(root, copy);
-              const listed = listCopy(absolute);
+              const listed = listCopy(
+                absolute,
+                byCopy.get(absolute),
+                now === "all" ? undefined : now,
+              );
               // The folder new designs go in is on this server's own disk, never asleep: no list
               // is told before it was read once, or a slow first read says there are no designs.
               const answer = yield* Effect.result(
@@ -1234,6 +1275,9 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
                 copy,
                 cause: answer.failure,
               });
+              // What changed there is read the next time.
+              if (now === "all") changed = "all";
+              else if (changed !== "all") for (const folder of now) changed.add(folder);
               // Kept as it last answered, like a copy that is asleep.
               return [absolute, Option.none()] as const;
             }),
@@ -1245,8 +1289,10 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         const kept = new Set(read.map(([absolute]) => absolute));
         for (const absolute of byCopy.keys()) if (!kept.has(absolute)) byCopy.delete(absolute);
         // What came into a folder between its read and its watch is read now.
-        if (watches.set([...byCopy.values()].flatMap((copy) => copy.folders)))
-          Queue.offerUnsafe(changes, undefined);
+        const folders = [...byCopy.values()].flatMap((copy) => copy.folders);
+        const fresh = folders.filter((folder) => !watching.has(folder));
+        watching = new Set(folders);
+        if (watches.set(folders)) for (const folder of fresh) readAgain(folder);
         const next: DesignList = {
           designs: [...byCopy.values()]
             .flatMap((copy) => copy.summaries)
@@ -1278,7 +1324,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         Effect.forever,
         Effect.forkScoped,
       );
-      listChanged = changes;
+      listChanged = readAgain;
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
           listChanged = undefined;
@@ -1301,7 +1347,8 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     Stream.runForEach(() =>
       Effect.sync(() => {
         for (const design of watched.values()) Queue.offerUnsafe(design.changes, undefined);
-        if (listChanged !== undefined) Queue.offerUnsafe(listChanged, undefined);
+        // What an agent changed on a service fires no watch: every folder is read again.
+        listChanged?.(null);
       }),
     ),
     Effect.forkScoped,
