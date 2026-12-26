@@ -194,6 +194,9 @@ export function compareWaits({ hq, web, detailed }: WaitsSaid): HqWaitsCompared 
 /** How long both lists stand unchanged before they are compared: one write reaches them by two ways. */
 export const WAITS_STILL_MS = 5_000;
 
+/** A wait that ends this much late was slept through (a laptop closed, a tab put to sleep): what reached the tab meanwhile is not read yet. */
+export const WAITS_LATE_MS = 1_000;
+
 /** Runs after `ms` unless the returned call cancels it. */
 type Later = (ms: number, run: () => void) => () => void;
 const later: Later = (ms, run) => {
@@ -210,20 +213,26 @@ export function followWaitsCompared(options: {
   readonly orgId: string;
   readonly compared: (comparison: HqWaitsCompared) => void;
   readonly later?: Later;
+  readonly now?: () => number;
 }): () => void {
+  const now = options.now ?? Date.now;
   let told: string | null = null;
   let cancel: (() => void) | null = null;
-  const stop = options.store.follow(waitsSaid, options.orgId, (said) => {
-    cancel?.();
-    cancel = null;
-    if (said === null) return;
+  const wait = (said: WaitsSaid) => {
+    const since = now();
     cancel = (options.later ?? later)(WAITS_STILL_MS, () => {
+      if (now() - since > WAITS_STILL_MS + WAITS_LATE_MS) return wait(said);
       const comparison = compareWaits(said);
       const apart = JSON.stringify(comparison.apart);
       if (apart === told) return;
       told = apart;
       options.compared(comparison);
     });
+  };
+  const stop = options.store.follow(waitsSaid, options.orgId, (said) => {
+    cancel?.();
+    cancel = null;
+    if (said !== null) wait(said);
   });
   return () => {
     cancel?.();

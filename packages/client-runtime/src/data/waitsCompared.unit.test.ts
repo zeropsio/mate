@@ -2,7 +2,11 @@ import type { HqWait } from "@t3tools/shared/hqStream";
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it, onTestFinished } from "vite-plus/test";
 
-import { followWaitsCompared, WAITS_STILL_MS } from "./accountRuntime/waitsCompared.ts";
+import {
+  followWaitsCompared,
+  WAITS_LATE_MS,
+  WAITS_STILL_MS,
+} from "./accountRuntime/waitsCompared.ts";
 import type { HqWaitsCompared } from "./adapters/hq.ts";
 import { hqAppDetailScope } from "./families/hqAppDetail.ts";
 import { hqMatesScope } from "./families/hqMate.ts";
@@ -62,6 +66,7 @@ function compared(options: { readonly waits?: 1 } = { waits: 1 }) {
   };
   const due = new Set<{ readonly ms: number; readonly run: () => void }>();
   const told: HqWaitsCompared[] = [];
+  let clock = 0;
   const stop = followWaitsCompared({
     store,
     orgId: ORG,
@@ -71,6 +76,7 @@ function compared(options: { readonly waits?: 1 } = { waits: 1 }) {
       due.add(wait);
       return () => void due.delete(wait);
     },
+    now: () => clock,
   });
   onTestFinished(() => {
     stop();
@@ -89,9 +95,10 @@ function compared(options: { readonly waits?: 1 } = { waits: 1 }) {
     told,
     /** The waits set and not cancelled. */
     due: () => [...due].map(({ ms }) => ms),
-    /** Both lists have stood still for as long as the comparison waits. */
-    still: () => {
-      for (const wait of due) {
+    /** Both lists have stood still for as long as the comparison waits, and `slept` longer. */
+    still: (slept = 0) => {
+      clock += WAITS_STILL_MS + slept;
+      for (const wait of [...due]) {
         due.delete(wait);
         wait.run();
       }
@@ -145,6 +152,19 @@ it("ST-WAITS-STILL: A list that moves before the wait ends starts it again; brea
   hq([row]);
   web({ "c:1": review });
   expect(due()).toEqual([WAITS_STILL_MS]);
+  still();
+  expect(told).toEqual([{ hq: 1, web: 1, apart: [] }]);
+});
+
+// witness: packages/client-runtime/src/data/accountRuntime/waitsCompared.ts | if (now() - since > WAITS_STILL_MS + WAITS_LATE_MS) return wait(said); →
+it("ST-WAITS-SLEPT: A tab that slept through its wait waits again before it compares; breaks: a tab that wakes with HQ's newest rows unread tells a difference that no reader sees", () => {
+  const { told, due, still, web, hq } = compared();
+  hq([]);
+  web({ "c:1": review });
+  still(WAITS_LATE_MS + 1);
+  expect(told).toEqual([]);
+  expect(due()).toEqual([WAITS_STILL_MS]);
+  hq([row]);
   still();
   expect(told).toEqual([{ hq: 1, web: 1, apart: [] }]);
 });
