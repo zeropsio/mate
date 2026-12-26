@@ -57,6 +57,7 @@ import { applyAppearanceFontVariables } from "~/appearanceFonts";
 import { applyAppearanceContrast } from "~/appearanceContrast";
 import { useClientSettings } from "../hooks/useSettings";
 import { syncBrowserChromeTheme } from "../hooks/useTheme";
+import { spokenPastTimestamp } from "../timestampFormat";
 import { configureClientTracing } from "../observability/clientTracing";
 import type { AuthGateState } from "../environments/primary/auth";
 import { shellEnvironment } from "../state/shell";
@@ -249,16 +250,18 @@ function SignedInRootRouteView() {
   const speakingProjectId =
     openMate.environmentId === null ? undefined : (openMate.projectId ?? undefined);
   const speakingName = speakingMateName ?? seenGoing?.name ?? "The Mate";
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   // A deletion seen here outranks what its reads fail with on the way: a refused read of its
   // services is no trouble of the person's access.
   const recoveryPhrase =
     seenGoing === null
-      ? recoveryNotice(recovery, speakingMateName ?? gateInputs.mateName)
+      ? recoveryNotice(recovery, speakingMateName ?? gateInputs.mateName, (at) =>
+          spokenPastTimestamp(at, timestampFormat, nowMs),
+        )
       : seenGoing.notice;
   const lastKnown = useLastKnownMateWords(speakingProjectId, speakingName);
   // Whether the viewer may operate the speaking Mate's project; unread claims nothing.
   const speakingCapabilities = useProjectCapabilities(speakingProjectId);
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const offlineSince = useMateOfflineSince(
     gateInputs.projectId,
     gateInputs.serviceId === undefined

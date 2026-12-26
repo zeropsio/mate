@@ -15,7 +15,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
-import { BotIcon, ChevronRightIcon } from "lucide-react";
+import { BotIcon, ChevronRightIcon, KeyRoundIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { useRecordedMateFaces } from "~/zerops/mateFaces";
@@ -123,6 +123,12 @@ function Face({ face }: { readonly face: ActivityFace }) {
       return <PersonAvatar nobody size={32} />;
     case "operator":
       return <LogoTile>Z</LogoTile>;
+    case "token":
+      return (
+        <LogoTile>
+          <KeyRoundIcon aria-hidden="true" />
+        </LogoTile>
+      );
   }
 }
 

@@ -8,6 +8,7 @@ import {
   olderActivity,
   olderFailedActivity,
   olderReadingActivity,
+  peopleActivity,
   productNameActivity,
   readingActivity,
   sharedNameActivity,
@@ -22,6 +23,7 @@ export default defineFlow(states, {
   frame: "page",
   states: {
     day: crewActivity,
+    "people-acts": peopleActivity,
     reading: readingActivity,
     failed: failedActivity,
     withheld: withheldActivity,

@@ -228,6 +228,16 @@ const recoveryFixtures: ReadonlyArray<readonly [string, MateRecovery]> = [
       ] as const,
   ),
   [
+    "stopped-by",
+    {
+      standing: { kind: "unknown" },
+      status: "STOPPED",
+      process: undefined,
+      stop: "stopped",
+      stoppedBy: { by: "Nina", at: "1969-12-31T14:14:00Z" },
+    },
+  ],
+  [
     "disk-full",
     { standing: { kind: "unknown" }, status: "ACTIVE", process: undefined, diskFull: true },
   ],

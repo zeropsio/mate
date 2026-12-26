@@ -226,6 +226,8 @@ export function mateLineOf(input: {
   readonly away?: MateAwayWord | undefined;
   /** Where its computer stands in a stop and a start (`mateRow.stop`); absent: it runs. */
   readonly stop?: MateStopStanding | undefined;
+  /** Who stopped it (`mateRow.stoppedBy`); absent: nobody is named. */
+  readonly stoppedBy?: MateRowFacts["stoppedBy"];
   /** Zerops refused its key (`HqProjectPeople.keyRefused`): it connects again once handed over. */
   readonly keyRefused?: boolean | undefined;
   /** HQ has not heard it for longer than a restart takes. */
@@ -331,10 +333,16 @@ function offLine(off: MateRowOff | undefined, line: MateRowSecond): MateRowSecon
 /** Whether a Mate is off, and that in the words its card and its page say it in. */
 function mateOff({
   stop,
+  stoppedBy,
   notAnswering,
-}: Pick<Parameters<typeof mateLineOf>[0], "stop" | "notAnswering">): MateRowOff | undefined {
+}: Pick<Parameters<typeof mateLineOf>[0], "stop" | "stoppedBy" | "notAnswering">):
+  | MateRowOff
+  | undefined {
   const stopped = stop === "stopped" ? mateStopLine(stop) : undefined;
-  if (stopped?.kind === "stop") return { kind: "stopped", said: stopped.text };
+  if (stopped?.kind === "stop")
+    return stoppedBy === undefined
+      ? { kind: "stopped", said: stopped.text }
+      : { kind: "stopped", said: `${stopped.text} by ${stoppedBy.by}`, at: stoppedBy.at };
   return notAnswering === true ? { kind: "not-answering", said: "Not answering" } : undefined;
 }
 

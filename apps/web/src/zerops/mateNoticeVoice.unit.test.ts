@@ -25,3 +25,35 @@ it("CDS-CONVERSATION-NOTICE: A stopped Mate's notice over its conversation says 
   expect(said(true)).toMatch(/^Wren is stopped\./);
   expect(said(true)).not.toContain("Last known");
 });
+
+// witness: apps/web/src/zerops/mateNoticeVoice.ts | spokenAt: (at) => spokenPastTimestamp(at, input.timestampFormat ?? "locale", input.nowMs), →
+it("CDS-STOPPED-BY: A stopped Mate's notice names who stopped it and when, today by the clock alone and earlier by its day, and says only that it is stopped where nobody is named; breaks: the owner reads that their Mate is stopped and never who did it", () => {
+  const nowMs = new Date(2026, 11, 26, 16, 0).getTime();
+  const headline = (by: string | undefined, at = new Date(2026, 11, 26, 14, 14)) => {
+    const voice = mateNoticeVoice({
+      reachability: { kind: "container", container: { level: "inactive", status: "STOPPED" } },
+      recovery: {
+        standing: { kind: "unknown" },
+        status: "STOPPED",
+        process: undefined,
+        stop: "stopped",
+        stoppedBy: by === undefined ? undefined : { by, at: at.toISOString() },
+      },
+      conversationShown: true,
+      mateName: "Ana",
+      timestampFormat: "12-hour",
+      nowMs,
+      operates: true,
+    });
+    return voice.surface === "none" ? undefined : voice.headline;
+  };
+  expect(headline("Dispo")).toBe("Dispo stopped Ana at 2:14 PM.");
+  expect(headline("you", new Date(2026, 11, 25, 9, 5))).toBe(
+    "You stopped Ana yesterday at 9:05 AM.",
+  );
+  expect(headline("an access token", new Date(2026, 11, 17, 14, 14))).toBe(
+    "An access token stopped Ana on Dec 17 at 2:14 PM.",
+  );
+  expect(headline("itself")).toBe("Ana stopped itself at 2:14 PM.");
+  expect(headline(undefined)).toBe("Ana is stopped.");
+});

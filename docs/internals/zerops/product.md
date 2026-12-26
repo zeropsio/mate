@@ -130,6 +130,8 @@ V: the work ladder table (**Backlog**, **Drafts**, **Pull requests**, **main**, 
   run's card with a line saying whether the Mate has read it yet and why; the Mate answers it in
   its next note or, judging it another task, moves it to a turn of its own after the current one.
   Queued, it stands after the card with Take it back.
+  A stopped Mate says so above its conversation with its Start, and names who stopped it and when to
+  its owner alone.
 - **Work card**: Plays Accept and Merge inside itself, then offers Stage and Production in one quiet
   line. Merged and live, it folds to one line, **Merged #N · Live**, for
   everyone; pressed, it opens the change's sheet.

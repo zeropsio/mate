@@ -6,3 +6,15 @@ export const MATE_WORD = "Mate";
  * its work, its tasks) says in place of it running, on every surface alike.
  */
 export const mateStoppedWords = (name: string): string => `${name} is stopped`;
+
+/**
+ * Who stopped it, as a sentence: "Dispo stopped Ana at 2:14 PM", "Ana stopped itself". `by` is
+ * `MateStoppedBy.by`, `when` its moment in the reader's clock.
+ */
+export function mateStoppedByWords(name: string, by: string, when: string | undefined): string {
+  const said =
+    by === "itself"
+      ? `${name} stopped itself`
+      : `${by.charAt(0).toUpperCase()}${by.slice(1)} stopped ${name}`;
+  return when === undefined ? said : `${said} ${when}`;
+}

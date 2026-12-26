@@ -15,6 +15,7 @@ import { projectProcesses, type ProjectKey } from "./processes.ts";
 import { projectStanding, type ProjectStanding } from "./projects.ts";
 import type { MateStopStanding } from "./mate/index.ts";
 import { mateStopStanding } from "./mate/mateState.ts";
+import { mateStoppedBy, type MateStoppedBy } from "./mate/mateStoppedBy.ts";
 
 export interface MateRecovery {
   readonly standing: ProjectStanding;
@@ -24,6 +25,8 @@ export interface MateRecovery {
   readonly lifecycle?: RestartRecovery | undefined;
   /** Where its computer stands in a stop and a start (`mateStopStanding`); absent while it runs. */
   readonly stop?: MateStopStanding | undefined;
+  /** Who stopped it, for its owner while `stop` is `stopped` (`mateStoppedBy`). */
+  readonly stoppedBy?: MateStoppedBy | undefined;
 }
 export const mateRecovery: Projection<
   ProjectKey & { readonly serviceId: string | undefined },
@@ -70,6 +73,7 @@ export const mateRecovery: Projection<
       standing,
       status,
       ...(stop === undefined ? {} : { stop }),
+      ...(stop === "stopped" ? { stoppedBy: mateStoppedBy(read, key) } : {}),
       lifecycle: readRestartRecovery(read.derived(projectRestarts, key), process, status, linked),
       process,
       diskFull,

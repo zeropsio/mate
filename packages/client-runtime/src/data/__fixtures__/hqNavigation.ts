@@ -86,6 +86,8 @@ export interface SeededHq {
       }
     >
   >;
+  /** Who stopped each stopped Mate of the reader's, by project. */
+  readonly stoppedBy?: Readonly<Record<string, NonNullable<MatePartsValue["stoppedBy"]>>>;
   readonly releaseOffers?: Readonly<Record<string, HqAppReleasesValue["releaseOffer"]>>;
   /** The reader's own word on whether each Mate rings them, by project; unsaid by an HQ before it. */
   readonly bell?: Readonly<Record<string, boolean>>;
@@ -234,6 +236,9 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
       ...(seed.signedInNow?.[projectId] === undefined
         ? {}
         : { signedInNow: seed.signedInNow[projectId] }),
+      ...(seed.stoppedBy?.[projectId] === undefined
+        ? {}
+        : { stoppedBy: seed.stoppedBy[projectId] }),
       ...(waitsOnViewer === undefined ? {} : { waitsOnViewer }),
       ...(unseen === undefined ? {} : { unseen }),
     },

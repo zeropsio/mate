@@ -292,6 +292,30 @@ const crewDay = [
   ),
 ];
 
+const nina = { kind: "person", userId: "nina" } as const;
+const ben = { kind: "person", userId: "ben" } as const;
+const iva = { kind: "person", userId: "iva" } as const;
+const onLark = { subjectId: "mate-lark", subjectLabel: "Lark" };
+const onPip = { subjectId: "mate-pip", subjectLabel: "Pip" };
+
+/** What people do with Mates and projects, one of it by an access token and one still without an end. */
+const peopleDay = [
+  act("lark-restarted", 3, "mate_restarted", nina, { ...onLark, outcome: "unknown" }),
+  act("lark-stopped", 41, "mate_stopped", ben, onLark),
+  act("pip-stopped", 66, "mate_stopped", { kind: "token" }, onPip),
+  act("pip-handed", 95, "mate_handed_over", nina, { ...onPip, aboutUserId: "iva" }),
+  act("moss-added", 130, "mate_created", iva, { subjectId: "mate-moss", subjectLabel: "Moss" }),
+  act("stage-added", 170, "environment_created", ben, { subjectLabel: "Plant Shop Stage" }),
+  act("invited", 200, "person_invited", nina, { subjectLabel: "Plant Shop" }),
+  act("wren-renamed", 1500, "mate_renamed", iva, {
+    subjectId: "mate-wren",
+    subjectLabel: "Willow → Wren",
+  }),
+  act("shop-live", 1540, "put_live", ben, { subjectLabel: "Plant Shop" }),
+  act("dax-deleted", 1600, "mate_deleted", nina, { subjectId: "mate-dax", subjectLabel: "Dax" }),
+  act("project-deleted", 1660, "application_deleted", nina, { subjectLabel: "Ferry Times" }),
+];
+
 const feed = (pages: ReadonlyArray<ActivityPage>) =>
   ({
     names: crewNames,
@@ -301,6 +325,7 @@ const feed = (pages: ReadonlyArray<ActivityPage>) =>
   }) satisfies ComponentProps<typeof ActivityPagesView>;
 
 export const crewActivity = feed([page(crewDay)]);
+export const peopleActivity = feed([page(peopleDay)]);
 export const readingActivity = feed([{ before: null, read: { state: "reading" } }]);
 export const failedActivity = feed([
   { before: null, read: { state: "failed", words: "Couldn't read the activity." } },

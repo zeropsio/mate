@@ -264,6 +264,7 @@ export function useMateFaceLine<T extends CandidateRow>({
     handOver: mateHandOverOf(candidate.project),
     away,
     stop,
+    stoppedBy: row.stoppedBy,
     keyRefused: hqPeople?.keyRefused,
     notAnswering,
     outsideHq,

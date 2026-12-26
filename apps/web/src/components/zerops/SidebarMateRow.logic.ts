@@ -190,6 +190,8 @@ export type MateRowState = "idle" | "working" | "needs" | "unread" | "failed" | 
 export interface MateRowOff {
   readonly kind: "stopped" | "not-answering";
   readonly said: string;
+  /** When it was stopped, where HQ names who stopped it. */
+  readonly at?: string;
 }
 
 /**

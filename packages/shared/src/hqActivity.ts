@@ -1,7 +1,7 @@
 /**
  * An organization's activity, as HQ answers it (`spec/protocol.md`, Activity): who — a person, a
- * Mate, GitHub, HQ or an HQ operator — did what in the organization, newest first, one page at a
- * time. Only the organization's Owners and Admins read it.
+ * Mate, GitHub, HQ, an HQ operator or an access token — did what in the organization, newest first,
+ * one page at a time. Only the organization's Owners and Admins read it.
  *
  * - `GET /api/activity?before=&limit=` (`HqActivityPage`): a page of entries; `next` is the `before`
  *   that reads the page after it, `null` on the last.
@@ -23,6 +23,8 @@ export const HqActivityActor = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("core") }),
   /** An HQ operator, never named. */
   Schema.Struct({ kind: Schema.Literal("operator") }),
+  /** A Zerops access token that is no Mate's own. HQ does not know whose it is. */
+  Schema.Struct({ kind: Schema.Literal("token") }),
 ]);
 export type HqActivityActor = typeof HqActivityActor.Type;
 
@@ -43,6 +45,8 @@ export const HqActivityEntry = Schema.Struct({
    * When the last command of an operator's `diagnostic_session` ended, `null` for any other entry.
    */
   endedAt: Schema.NullOr(Schema.String),
+  /** The person it was done to: who a Mate was handed to, invited or removed. An older HQ omits it. */
+  aboutUserId: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 export type HqActivityEntry = typeof HqActivityEntry.Type;
 

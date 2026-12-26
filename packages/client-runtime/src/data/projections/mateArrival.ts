@@ -20,7 +20,7 @@ import {
 } from "../../zerops/environments/reachability.ts";
 import type { MateLink } from "../../zerops/environments/mateLink.ts";
 import type { MateRecovery } from "./mateRecovery.ts";
-import { mateStoppedWords } from "../../zerops/mateWord.ts";
+import { mateStoppedByWords, mateStoppedWords } from "../../zerops/mateWord.ts";
 import { startsAgain } from "./mate/mateState.ts";
 import type { ActivityProcess } from "../../zerops/activity/dto.ts";
 import type { ReachabilityAction } from "../../zerops/environments/index.ts";
@@ -561,9 +561,16 @@ export interface RecoveryNotice {
   readonly recovering?: "start" | "restart";
 }
 
-/** Only owner evidence distinguishes access, deletion, deliberate stop and startup failure. */
-export function recoveryNotice(read: MateRecovery, mateName: string): RecoveryNotice | null {
-  const { standing, lifecycle } = read;
+/**
+ * Only owner evidence distinguishes access, deletion, deliberate stop and startup failure.
+ * `spokenAt` says a past moment in the reader's clock ("at 2:14 PM").
+ */
+export function recoveryNotice(
+  read: MateRecovery,
+  mateName: string,
+  spokenAt?: (at: string) => string,
+): RecoveryNotice | null {
+  const { standing, lifecycle, stoppedBy } = read;
   const name = mateName.trim() || "The Mate";
   const recovering =
     !mateProjectUnavailable(standing) && lifecycle?.state === "running"
@@ -619,7 +626,9 @@ export function recoveryNotice(read: MateRecovery, mateName: string): RecoveryNo
   if (read.stop === "stopping") return say(`${name} is stopping.`, "", [], "default");
   if (read.stop === "stopped")
     return say(
-      `${mateStoppedWords(name)}.`,
+      stoppedBy === undefined
+        ? `${mateStoppedWords(name)}.`
+        : `${mateStoppedByWords(name, stoppedBy.by, spokenAt?.(stoppedBy.at))}.`,
       "Start it to pick up where it left off.",
       ["start"],
       "default",
@@ -729,6 +738,8 @@ export function mateNoticeDecision(input: {
    * while their access is unread.
    */
   readonly operates?: boolean | undefined;
+  /** Says a past moment in the reader's clock (`recoveryNotice`). */
+  readonly spokenAt?: ((at: string) => string) | undefined;
 }) {
   const { reachability } = input;
   const surface = input.conversationShown ? ("banner" as const) : ("stage" as const);
@@ -742,7 +753,7 @@ export function mateNoticeDecision(input: {
   const containerRecovery =
     namedRefusal || input.recovery === undefined
       ? null
-      : recoveryNotice(input.recovery, input.mateName);
+      : recoveryNotice(input.recovery, input.mateName, input.spokenAt);
   // A stopped Mate is said stopped to whoever reaches it, as its row says it: who may not operate
   // it hears that alone and goes to the projects, its Start being an operator's.
   const stoppedOnly =

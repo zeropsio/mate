@@ -162,6 +162,7 @@ import {
   useLastKnownMateWords,
 } from "~/zerops/useMenuMateReadings";
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
+import { useClientSettings } from "~/hooks/useSettings";
 import {
   advanceMatePageOpening,
   initialMatePageOpening,
@@ -926,6 +927,7 @@ function ExistingMateComingPage({
         ? (link.reachability ?? null)
         : null;
   const lastKnown = useLastKnownMateWords(projectId, named.name);
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const linkVoice = mateNoticeVoice({
     reachability: linkReachability,
     recovery,
@@ -933,6 +935,7 @@ function ExistingMateComingPage({
     nowMs,
     mateName: named.name,
     lastKnown,
+    timestampFormat,
     operates: projectCapabilities.projectAccessKnown ? projectCapabilities.operate : undefined,
   });
   const arrivalWords = mateArrivalNotice({

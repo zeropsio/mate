@@ -57,6 +57,7 @@ import { projectServices } from "../services.ts";
 import { PROJECT_SERVICES } from "../../families/service.ts";
 import { placedMateName } from "./mateName.ts";
 import { mateStopStanding } from "./mateState.ts";
+import { mateStoppedBy, type MateStoppedBy } from "./mateStoppedBy.ts";
 import { mateComputerOf } from "./mateComputer.ts";
 import { mateAwake } from "./mateUp.ts";
 import { projectMatesOf } from "./projectMates.ts";
@@ -117,6 +118,8 @@ export interface MateRowFacts {
    * Zerops lists no such project to the reader.
    */
   readonly stop: MateStopStanding | undefined;
+  /** Who stopped it, for its owner while `stop` is `stopped` (`mateStoppedBy`). */
+  readonly stoppedBy?: MateStoppedBy | undefined;
   /**
    * `mate.operation`'s deletion: it is on its way off Zerops, HQ's deletion of it runs or waits for
    * its maker, or Zerops says its project goes (`mateGoing`).
@@ -291,6 +294,7 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
       face: recordedMateFace(placement.value.mate?.face),
       application: appId == null ? undefined : { id: appId, name: named?.app },
       stop,
+      ...(stop === "stopped" ? { stoppedBy: mateStoppedBy(read, key) } : {}),
       deleting: deleting(placement.value.operation ?? undefined),
       backBeforeHq: mateBackBeforeHq(placement.value.operation ?? undefined, () =>
         backAtOf(read, key.projectId),

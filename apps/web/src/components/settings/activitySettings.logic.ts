@@ -41,7 +41,7 @@ export type ActivityFace =
       readonly kind: "mate";
       readonly look: { readonly tint: MateTintId; readonly shape: MateShapeId } | null;
     }
-  | { readonly kind: "github" | "automatic" | "operator" };
+  | { readonly kind: "github" | "automatic" | "operator" | "token" };
 
 export interface ActivityLine {
   readonly key: string;
@@ -110,6 +110,107 @@ const OUTCOMES: Readonly<Record<HqActivityEntry["outcome"], string | null>> = {
   unknown: "No result: it may have run",
 };
 
+/** What a people's act says until it ends: it runs, or its end never reached HQ. */
+const NO_RESULT_YET = "No result yet";
+
+/** What people do with Mates, projects, repositories and each other, in words. */
+interface PeopleAct {
+  readonly what: string;
+  /** What the act's own words leave out: the names of a rename, the project of an access. */
+  readonly line?: string | null | undefined;
+}
+
+/** What a person approved in a Mate's proposal, by the kind HQ records as its label. */
+const APPROVED: Readonly<Record<string, string>> = {
+  "service.start": "starting a service",
+  "service.stop": "stopping a service",
+  "service.restart": "restarting a service",
+  "domain.add": "a new domain",
+  "env.set": "a new variable",
+  "mcp.add": "an MCP server",
+  "access.set": "a change of access",
+  "mate.message": "a message to a Mate",
+  "chief.message": "a message to the Chief",
+};
+
+const PEOPLE_ACTS: Readonly<
+  Record<string, (entry: HqActivityEntry, names: ActivityNames) => PeopleAct>
+> = {
+  mate_created: (entry, names) => ({ what: `added ${mateSaid(entry, names)}` }),
+  mate_renamed: (entry) => ({ what: "renamed a Mate", line: entry.subjectLabel }),
+  mate_stopped: (entry, names) => ({ what: `stopped ${mateSaid(entry, names)}` }),
+  mate_started: (entry, names) => ({ what: `started ${mateSaid(entry, names)}` }),
+  mate_restarted: (entry, names) => ({ what: `restarted ${mateSaid(entry, names)}` }),
+  mate_container_deleted: (entry, names) => ({
+    what: `deleted ${mateSaid(entry, names)}'s computer`,
+  }),
+  mate_handed_over: (entry, names) => {
+    const to = aboutSaid(entry, names);
+    return { what: `handed ${mateSaid(entry, names)} over${to === null ? "" : ` to ${to}`}` };
+  },
+  mate_deleted: (entry, names) => ({ what: `deleted ${mateSaid(entry, names)}` }),
+  application_created: (entry) => ({ what: `created ${projectSaid(entry)}` }),
+  application_renamed: (entry) => ({ what: "renamed a project", line: entry.subjectLabel }),
+  application_parts_deleted: (entry) => ({ what: `deleted parts of ${projectSaid(entry)}` }),
+  application_deleted: (entry) => ({ what: `deleted ${projectSaid(entry)}` }),
+  project_moved: (entry, names) => ({
+    what: `moved ${(entry.subjectId === null ? undefined : names.mate(entry.subjectId)) ?? "a Mate"}`,
+    line: entry.subjectLabel,
+  }),
+  environment_created: (entry) => ({ what: `added ${placeSaid(entry)}` }),
+  environment_removed: (entry) => ({ what: `removed ${placeSaid(entry)}` }),
+  put_live: (entry) => ({ what: `put ${entry.subjectLabel ?? "a project"} live` }),
+  deploy_key_set: (entry) => ({ what: `set the deploy key of ${placeSaid(entry)}` }),
+  services_restarted: (entry, names) => ({
+    what: `restarted the services of ${
+      (entry.subjectId === null ? undefined : names.mate(entry.subjectId)) ?? placeSaid(entry)
+    }`,
+  }),
+  repository_connected: (entry) => ({
+    what: "connected a repository",
+    line: [entry.repo, entry.subjectLabel].filter(Boolean).join(": "),
+  }),
+  repository_followed: (entry) => ({
+    what: "followed a repository",
+    line: [entry.repo, entry.subjectLabel].filter(Boolean).join(": "),
+  }),
+  person_invited: (entry, names) => ({
+    what: `invited ${aboutSaid(entry, names) ?? "a person"}`,
+    line: entry.subjectLabel,
+  }),
+  person_removed: (entry, names) => ({
+    what: `removed ${aboutSaid(entry, names) ?? "a person"}`,
+    line: entry.subjectLabel,
+  }),
+  access_changed: (entry, names) => {
+    const whose = aboutSaid(entry, names);
+    return {
+      what: whose === null ? "changed a person's access" : `changed ${whose}'s access`,
+      line: entry.subjectLabel,
+    };
+  },
+  proposal_approved: (entry) => ({
+    what: `approved ${(entry.subjectLabel !== null && APPROVED[entry.subjectLabel]) || "a proposal"}`,
+  }),
+};
+
+/** The Mate an act was done to: its name now, or its name then where it is gone. */
+function mateSaid(entry: HqActivityEntry, names: ActivityNames): string {
+  const now = entry.subjectId === null ? undefined : names.mate(entry.subjectId);
+  return now ?? entry.subjectLabel ?? "a Mate";
+}
+
+/** The person an act was done to; `null` where HQ names nobody. */
+function aboutSaid(entry: HqActivityEntry, names: ActivityNames): string | null {
+  const id = entry.aboutUserId ?? null;
+  return id === null ? null : (names.person(id) ?? "a person");
+}
+
+const projectSaid = ({ subjectLabel }: HqActivityEntry): string =>
+  subjectLabel === null ? "a project" : `the project ${subjectLabel}`;
+
+const placeSaid = ({ subjectLabel }: HqActivityEntry): string => subjectLabel ?? "an environment";
+
 function projectReference(
   names: ActivityNames,
   projectId: string,
@@ -149,6 +250,8 @@ function activityWho(actor: HqActivityActor, names: ActivityNames): string {
       return "Automatic";
     case "operator":
       return "A Zerops operator";
+    case "token":
+      return "An access token";
   }
 }
 
@@ -263,18 +366,27 @@ function activityFace(actor: HqActivityActor, names: ActivityNames): ActivityFac
       return { kind: "automatic" };
     case "operator":
       return { kind: "operator" };
+    case "token":
+      return { kind: "token" };
   }
 }
 
 function activityLine(entry: HqActivityEntry, names: ActivityNames): ActivityLine {
+  const act = PEOPLE_ACTS[entry.action]?.(entry, names);
   return {
     key: entry.id,
     at: entry.at,
     face: activityFace(entry.actor, names),
     who: activityWho(entry.actor, names),
-    what: activityWhat(entry, names),
-    subject: activitySubject(entry, names),
-    outcome: OUTCOMES[entry.outcome],
+    what: act?.what ?? activityWhat(entry, names),
+    subject:
+      act === undefined
+        ? activitySubject(entry, names)
+        : act.line
+          ? { kind: "named", name: act.line }
+          : null,
+    outcome:
+      act !== undefined && entry.outcome === "unknown" ? NO_RESULT_YET : OUTCOMES[entry.outcome],
   };
 }
 

@@ -26,7 +26,9 @@ export function MateOffMark({
 }) {
   const nowMs = useNowMs();
   const when = agoWords(at, nowMs, { style: "sentence" });
-  const words = `${off.said}${when === undefined ? "" : ` · last message ${when}`}`;
+  const since = agoWords(off.at, nowMs, { style: "sentence" });
+  const said = since === undefined ? off.said : `${off.said} ${since}`;
+  const words = when === undefined ? said : `${said} · last message ${when}`;
   const Icon = OFF_ICON[off.kind];
   return (
     <Tooltip>

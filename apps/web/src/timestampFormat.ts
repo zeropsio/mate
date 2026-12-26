@@ -157,6 +157,19 @@ export function spokenUpcomingTimestamp(
   return stamp.startsWith("tomorrow ") ? stamp : /^\d/.test(stamp) ? `at ${stamp}` : `on ${stamp}`;
 }
 
+/** A past moment as a sentence says it: "at 2:14 PM", "yesterday at 2:14 PM", "on Dec 17 at 2:14 PM". */
+export function spokenPastTimestamp(
+  isoDate: string,
+  timestampFormat: TimestampFormat,
+  nowMs: number = Date.now(),
+): string {
+  const time = formatShortTimestamp(isoDate, timestampFormat);
+  const day = formatDayAwareTimestamp(isoDate, timestampFormat, nowMs, "within")
+    .slice(0, -time.length)
+    .trim();
+  return `${day === "" || day === "yesterday" ? day : `on ${day}`} at ${time}`.trim();
+}
+
 /** A span on the clock: "12:31 – 1:05 PM" within a day, "Oct 11, 12:31 PM – Oct 12, 1:05 PM" across. */
 export function formatTimeRange(
   fromIso: string,

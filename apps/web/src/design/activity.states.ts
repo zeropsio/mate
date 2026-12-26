@@ -3,6 +3,7 @@ export default {
   area: "Settings",
   states: [
     { id: "day", label: "A day of people, Mates, HQ and an operator, many Mates at once as one" },
+    { id: "people-acts", label: "What people do with Mates, projects and each other" },
     { id: "reading", label: "Reading the activity" },
     { id: "failed", label: "The activity could not be read" },
     { id: "withheld", label: "Activity for owners and admins only" },
