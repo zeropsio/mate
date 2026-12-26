@@ -370,7 +370,7 @@ export type AccessEdits = Readonly<Record<string, AccessEdit>>;
 export const NO_EDITS: AccessEdits = {};
 
 /** The levels as the page draws them: what was read, with what the person changed over it. */
-export function withEdits(read: AccessDraft, edits: AccessEdits): AccessDraft {
+export function withAccessEdits(read: AccessDraft, edits: AccessEdits): AccessDraft {
   const shown: Record<string, string> = { ...read };
   for (const [projectId, { to }] of Object.entries(edits)) {
     if (to === null) delete shown[projectId];

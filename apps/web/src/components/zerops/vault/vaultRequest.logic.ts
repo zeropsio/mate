@@ -10,7 +10,7 @@ import {
   VAULT_ASK_ACTIVITY_KIND,
   isMateOwned,
   isVaultHidden,
-  writtenAt,
+  vaultWrittenAt,
   type VaultAskActivityPayload,
   type VaultScope,
   type VaultScopeRef,
@@ -167,7 +167,7 @@ export function vaultAskWrite(
         key: ask.key,
         value,
         sensitive: held.sensitive || secret,
-        from: writtenAt(held),
+        from: vaultWrittenAt(held),
       };
 }
 

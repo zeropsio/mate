@@ -5,7 +5,7 @@
  * each line marked by what it does, and every line that cannot be applied named with why.
  */
 import {
-  writtenAt,
+  vaultWrittenAt,
   type VaultScope,
   type VaultValue,
   type VaultWrite,
@@ -115,7 +115,7 @@ export const openVaultText = (scope: VaultScope, text = vaultToText(scope)): Vau
     key: value.key,
     sensitive: value.sensitive,
     value: value.value,
-    writtenAt: writtenAt(value),
+    writtenAt: vaultWrittenAt(value),
   })),
   text,
 });
@@ -123,7 +123,7 @@ export const openVaultText = (scope: VaultScope, text = vaultToText(scope)): Vau
 const changedSince = (known: KnownValue, now: VaultValue) =>
   known.writtenAt === undefined
     ? !now.sensitive && now.value !== known.value
-    : writtenAt(now) !== known.writtenAt;
+    : vaultWrittenAt(now) !== known.writtenAt;
 
 /**
  * The writes that make the scope say what the person changed in the text, or why a line cannot.
@@ -193,7 +193,7 @@ export function diffVaultText(scope: VaultScope, { opened, text }: VaultTextEdit
       const hidden = sensitive || (!moved && now.sensitive);
       if (!hidden && !now.sensitive && now.value === next) return;
       if (!hides && changedSince(was, now)) overtaken.set(key, "changed");
-      const from = writtenAt(now);
+      const from = vaultWrittenAt(now);
       updates.push({ kind: "update", id: now.id, key, value: next, sensitive: hidden, from });
       mark("~");
     });
@@ -203,7 +203,7 @@ export function diffVaultText(scope: VaultScope, { opened, text }: VaultTextEdit
     const now = held.get(was.key);
     if (named.has(was.key) || now === undefined) continue;
     if (changedSince(was, now)) overtaken.set(was.key, "changed");
-    removes.push({ kind: "remove", id: now.id, key: was.key, from: writtenAt(now) });
+    removes.push({ kind: "remove", id: now.id, key: was.key, from: vaultWrittenAt(now) });
   }
 
   return { writes: [...adds, ...updates, ...removes], problems, marks, overtaken };

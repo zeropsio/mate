@@ -80,18 +80,14 @@ export function changedUnderneathLine(
 
 /** The same in a review, whose Apply is the press that goes over it. */
 export const overtakenLine = (
-  write: VaultWrite,
+  removes: boolean,
   how: "changed" | "removed",
   now: string | null,
   masked: boolean,
 ): string =>
   how === "removed"
     ? "It was removed while you were editing. Apply adds it again."
-    : changedUnderneathLine(
-        now,
-        masked,
-        write.kind === "remove" ? "Apply removes it" : "Apply replaces that",
-      );
+    : changedUnderneathLine(now, masked, removes ? "Apply removes it" : "Apply replaces that");
 
 /** Who a sentence is about: the shared vault, or the service by its hostname. */
 function scopeName(scope: Pick<VaultScope, "hostname">): string {

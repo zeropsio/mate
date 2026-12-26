@@ -10,7 +10,7 @@ const add = (key: string, sensitive = false): VaultWrite => ({
   sensitive,
 });
 
-// witness: apps/web/src/components/zerops/vault/vaultReview.logic.ts | key !== undefined && saved.has(key) → false
+// witness: apps/web/src/components/zerops/vault/vaultReview.logic.ts | key !== undefined && hidden.has(key) → false
 it("MN-VAULTREVIEWLEFT: A review Zerops took in part keeps the changes it did not take with their typed values, and its text offers no saved one again; breaks: a refused value is gone with the review, or going back to the text saves the others twice", () => {
   const review = {
     scopeId: "shared",

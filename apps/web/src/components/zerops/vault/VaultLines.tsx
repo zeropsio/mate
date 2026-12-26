@@ -8,7 +8,7 @@
 import { oneOrMany } from "@t3tools/shared/listWords";
 import {
   isUnderway,
-  writtenAt,
+  vaultWrittenAt,
   type Underway,
   type VaultWrite,
 } from "@t3tools/client-runtime/data";
@@ -56,7 +56,7 @@ export function VaultLines(props: VaultLinesProps) {
         key: entry.value.key,
         value: entry.value.value ?? "",
         sensitive: true,
-        from: writtenAt(entry.value),
+        from: vaultWrittenAt(entry.value),
       });
     }
     setHiding(false);

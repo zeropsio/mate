@@ -212,7 +212,7 @@ export type VaultWrite =
  * When Zerops last wrote a value: what an update or a removal of it says it was made over
  * (`from`), so one that somebody wrote again meanwhile is left as it is.
  */
-export const writtenAt = (value: Pick<VaultValue, "createdAt" | "changedAt">): string | null =>
+export const vaultWrittenAt = (value: Pick<VaultValue, "createdAt" | "changedAt">): string | null =>
   value.changedAt ?? value.createdAt;
 
 /** What a write means for the services that read the value, read off the view at once. */

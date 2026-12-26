@@ -13,7 +13,7 @@ import type {
 import {
   isMateOwned,
   isVaultHidden,
-  writtenAt,
+  vaultWrittenAt,
   type ProjectGrantsRead,
   type VaultScopeRef,
   type VaultView,
@@ -159,7 +159,7 @@ export function envProposalWrite(
             key: params.key,
             value: params.value,
             sensitive: params.secret,
-            from: writtenAt(held),
+            from: vaultWrittenAt(held),
           },
   };
 }

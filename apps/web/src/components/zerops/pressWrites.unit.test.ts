@@ -10,7 +10,7 @@ import {
   refusedAccess,
   showsSent,
   withChoice,
-  withEdits,
+  withAccessEdits,
   withPicks,
 } from "../settings/teamMember.logic.ts";
 import { teamMemberChange } from "../settings/teamSettings.logic.ts";
@@ -199,7 +199,7 @@ it("MN-ACCESSEDITS: Saving a person's project access sends only the projects cha
   const edits = withPicks(withChoice(NO_EDITS, opened, "p2", "full"), opened, { p4: "read" });
   // Meanwhile another owner took p1 and p2 away and gave p5.
   const now = { p3: "ADMIN", p5: "READ_ONLY" };
-  expect(withEdits(now, edits)).toEqual({ ...now, p2: "ADMIN", p4: "READ_ONLY" });
+  expect(withAccessEdits(now, edits)).toEqual({ ...now, p2: "ADMIN", p4: "READ_ONLY" });
   expect(editedAccess(now, edits)).toEqual([
     { projectId: "p2", roleCode: "ADMIN", from: { roleCode: "READ_ONLY" } },
     { projectId: "p4", roleCode: "READ_ONLY", from: { roleCode: null } },

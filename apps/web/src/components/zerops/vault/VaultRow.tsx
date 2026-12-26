@@ -13,7 +13,12 @@ import type {
   VaultView,
   VaultWrite,
 } from "@t3tools/client-runtime/data";
-import { isUnderway, vaultRemoval, writtenAt, type Underway } from "@t3tools/client-runtime/data";
+import {
+  isUnderway,
+  vaultRemoval,
+  vaultWrittenAt,
+  type Underway,
+} from "@t3tools/client-runtime/data";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import {
   CheckIcon,
@@ -435,7 +440,7 @@ function RowBody(props: VaultRowProps) {
       key: value.key,
       value: draft,
       sensitive: value.sensitive || (unset && looksSecret(value.key)),
-      from: writtenAt(value),
+      from: vaultWrittenAt(value),
     });
   };
   // A removed value is gone from Zerops too, so every press asks first; an empty one loses nothing.
@@ -451,7 +456,7 @@ function RowBody(props: VaultRowProps) {
       },
     );
     if (ask !== null && !(await askConfirm(ask))) return;
-    props.onWrite({ kind: "remove", id: value.id, key: value.key, from: writtenAt(value) });
+    props.onWrite({ kind: "remove", id: value.id, key: value.key, from: vaultWrittenAt(value) });
   };
 
   return (
@@ -618,7 +623,7 @@ function RowBody(props: VaultRowProps) {
                     key: value.key,
                     value: value.value ?? "",
                     sensitive: true,
-                    from: writtenAt(value),
+                    from: vaultWrittenAt(value),
                   });
                 }}
                 size="sm"

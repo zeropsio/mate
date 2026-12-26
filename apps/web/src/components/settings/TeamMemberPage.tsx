@@ -37,7 +37,7 @@ import {
   refusedAccess,
   showsSent,
   withChoice,
-  withEdits,
+  withAccessEdits,
   withPicks,
   type AccessDraft,
   type AccessProject,
@@ -147,7 +147,7 @@ function TeamMemberView({
   const held = sentAccess !== null && showsSent(sentAccess, grants, refused) ? sentAccess : null;
   const saved = grants ?? {};
   const base = held?.draft ?? saved;
-  const shownDraft = withEdits(base, edits);
+  const shownDraft = withAccessEdits(base, edits);
   const access = usePress();
   const changes = editedAccess(base, edits);
   const [askingSelf, setAskingSelf] = useState(false);

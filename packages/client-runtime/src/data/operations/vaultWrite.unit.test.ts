@@ -162,10 +162,10 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const SHOWN = "2026-12-24T10:00:00Z";
-      const said = async (
+      const said = Effect.fnUntraced(function* (
         kind: "update" | "remove",
         standing: () => Promise<string | null | undefined>,
-      ) => {
+      ) {
         const store = account();
         const { operations, calls, again } = operationsOf(
           store,
@@ -173,14 +173,12 @@ it.effect(
           standing,
         );
         const held = { id: "e1", key: "STRIPE_KEY", from: SHOWN };
-        await Effect.runPromise(
-          operations.submit(
-            intent(
-              SHARED,
-              kind === "remove"
-                ? { kind, ...held }
-                : { kind, ...held, value: SECRET, sensitive: true },
-            ),
+        yield* operations.submit(
+          intent(
+            SHARED,
+            kind === "remove"
+              ? { kind, ...held }
+              : { kind, ...held, value: SECRET, sensitive: true },
           ),
         );
         const progress = progressOf(store);
@@ -189,18 +187,15 @@ it.effect(
           again.length,
           progress !== undefined && "reason" in progress ? progress.reason : undefined,
         ];
-      };
-      const table = yield* Effect.promise(async () => {
-        const rows = [];
-        for (const kind of ["update", "remove"] as const)
-          rows.push(
-            await said(kind, async () => SHOWN),
-            await said(kind, async () => "2026-12-24T10:00:05Z"),
-            await said(kind, async () => undefined),
-            await said(kind, () => Promise.reject(new Error(SECRET))),
-          );
-        return rows;
       });
+      const table = [];
+      for (const kind of ["update", "remove"] as const)
+        table.push(
+          yield* said(kind, async () => SHOWN),
+          yield* said(kind, async () => "2026-12-24T10:00:05Z"),
+          yield* said(kind, async () => undefined),
+          yield* said(kind, () => Promise.reject(new Error(SECRET))),
+        );
       const changed =
         "Somebody changed STRIPE_KEY meanwhile, so nothing was saved. Check it and change it again.";
       const removed = "Somebody removed STRIPE_KEY meanwhile, so nothing was saved.";

@@ -2646,6 +2646,32 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`useProjectVault` from `zerops/useProjectVault.ts`",
   },
   {
+    concept: "when Zerops last wrote a vault value, which a write over it names",
+    owner: ["packages/client-runtime/src/data/projections/vaultModel.ts"],
+    answer: ["vaultWrittenAt"],
+    derive: [],
+    read: "`vaultWrittenAt` from `@t3tools/client-runtime/data`",
+  },
+  {
+    // Saving a vault edited as text writes only what the person changed since they opened it.
+    concept: "what a person changed in a vault edited as text",
+    owner: [
+      `${WEB}/components/zerops/vault/vaultText.logic.ts`,
+      `${WEB}/components/zerops/vault/vaultReview.logic.ts`,
+    ],
+    answer: ["openVaultText", "diffVaultText", "reviewedWrites", "reviewAfter", "VaultTextEdit"],
+    derive: [],
+    read: "`openVaultText` as the text opens, `diffVaultText` and `reviewedWrites` for what it writes",
+  },
+  {
+    // Saving a person's access writes only the levels changed on the page.
+    concept: "what a person changed in somebody's project access",
+    owner: [`${WEB}/components/settings/teamMember.logic.ts`],
+    answer: ["editedAccess", "withAccessEdits", "refusedAccess", "showsSent"],
+    derive: [],
+    read: "`editedAccess` from `components/settings/teamMember.logic.ts`",
+  },
+  {
     concept: "a vault save's restarts at HQ",
     owner: [`${WEB}/zerops/vaultRestartsAtHq.ts`],
     answer: [

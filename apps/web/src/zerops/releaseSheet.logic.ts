@@ -38,7 +38,7 @@ import {
   type SettingLine,
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import { effectsWithReasons, flowVerbLabel, gitTagPushes } from "@t3tools/client-runtime/zerops";
-import { writtenAt, type VaultView, type VaultWrite } from "@t3tools/client-runtime/data";
+import { vaultWrittenAt, type VaultView, type VaultWrite } from "@t3tools/client-runtime/data";
 import type { ValueGap } from "@t3tools/client-runtime/zerops/stageLacks";
 import type { HqGitReleasePreflight } from "@t3tools/shared/hqRelease";
 import type { WayOut } from "@t3tools/client-runtime/zerops/flow";
@@ -571,7 +571,7 @@ export function valueWriteOf(
     key: held.key,
     value,
     sensitive: held.sensitive || sensitive,
-    from: writtenAt(held),
+    from: vaultWrittenAt(held),
   };
 }
 

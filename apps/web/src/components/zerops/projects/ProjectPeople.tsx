@@ -31,7 +31,6 @@ import {
   type MembersRead,
   type ProjectGrantsRead,
 } from "@t3tools/client-runtime/data";
-import type { HqAccessChange } from "@t3tools/client-runtime/zerops/hq";
 import type { RoleProjectKind } from "@t3tools/shared/zeropsRoles";
 import type {
   ProjectAccessChange,

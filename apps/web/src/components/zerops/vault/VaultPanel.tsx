@@ -186,13 +186,13 @@ function startMode(
   const scope = scopes.find((candidate) => candidate.id === start.scopeId);
   if (scope === undefined) return { kind: "list" };
   const edit = openVaultText(scope, start.text);
-  return start.kind === "text" ? textMode(scope, edit) : reviewMode(scope, edit);
+  return start.kind === "text" ? textMode(scope.id, edit) : reviewMode(scope, edit);
 }
 
 /** A part edited as text. */
-const textMode = (scope: VaultScope, { opened, text }: VaultTextEdit): Mode => ({
+const textMode = (scopeId: string, { opened, text }: VaultTextEdit): Mode => ({
   kind: "text",
-  scopeId: scope.id,
+  scopeId,
   opened,
   text,
 });
@@ -564,7 +564,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
             onClick={() => {
               setOpenRow(null);
               setQuery("");
-              setMode(textMode(scope, openVaultText(scope)));
+              setMode(textMode(scope.id, openVaultText(scope)));
             }}
           >
             <TextIcon />
@@ -772,12 +772,12 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
                     writeAll,
                   ));
             }}
-            onBack={() => setMode(textMode(editScope, mode))}
-            overtakenLineOf={(write) => {
-              const how = review.overtaken?.get(write.key);
+            onBack={() => setMode(textMode(editScope.id, mode))}
+            overtakenLineOf={(key, removes) => {
+              const how = review.overtaken?.get(key);
               if (how === undefined) return undefined;
-              const now = editScope.values.find((value) => value.key === write.key);
-              return overtakenLine(write, how, now?.value ?? null, looksSecret(write.key));
+              const now = editScope.values.find((value) => value.key === key);
+              return overtakenLine(removes, how, now?.value ?? null, looksSecret(key));
             }}
             reasonOf={(key) =>
               mode.unsaved.has(key) ? local.refused.get(vaultRowKey(editScope.id, key)) : undefined
@@ -838,7 +838,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
             onCancel={() => setMode({ kind: "list" })}
             onPasteEnv={(scope, pasted) =>
               setMode(
-                textMode(scope, openVaultText(scope, pasteIntoText(vaultToText(scope), pasted))),
+                textMode(scope.id, openVaultText(scope, pasteIntoText(vaultToText(scope), pasted))),
               )
             }
             refusal={[...local.refused.values()][0] ?? null}

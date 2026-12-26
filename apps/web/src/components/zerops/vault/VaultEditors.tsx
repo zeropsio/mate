@@ -337,7 +337,7 @@ interface VaultReviewProps {
   /** Why the last apply did not save a value; none for one not tried. */
   readonly reasonOf: (key: string) => string | undefined;
   /** That somebody changed or removed the value since the text was opened. */
-  readonly overtakenLineOf: (write: VaultWrite) => string | undefined;
+  readonly overtakenLineOf: (key: string, removes: boolean) => string | undefined;
   readonly onApply: (writes: ReadonlyArray<VaultWrite>) => void;
   readonly onBack: () => void;
 }
@@ -371,7 +371,7 @@ export function VaultReview(props: VaultReviewProps) {
   const lines = props.writes.map((write) => ({
     write,
     line: reviewLine(write, props.impactOf(write), props.mateName),
-    overtaken: props.overtakenLineOf(write),
+    overtaken: props.overtakenLineOf(write.key, write.kind === "remove"),
   }));
   const applied = lines.filter(({ write, line }) => !line.guarded || forced.has(write.key));
   return (
