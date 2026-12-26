@@ -734,6 +734,7 @@ export function releaseProcessOf(input: {
     // Its deploy names the version it moves to only once pressed: before, that number is no fact.
     ...(input.replaces.kind === "release" && at !== "ready" ? { from: input.replaces.tag } : {}),
     at,
+    ...(outcome.kind === "stalled" && outcome.unknown === true ? { unknown: true as const } : {}),
     ...(at === "ready" || input.released === undefined ? {} : { released: input.released }),
     mayRelease: input.mayRelease,
     ...(input.releaser === undefined ? {} : { releaser: input.releaser }),

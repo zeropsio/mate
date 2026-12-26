@@ -64,6 +64,8 @@ export interface ProjectReleaseRead {
   readonly suggestion: string | null;
   /** The tag of Production's last release when it ended without landing, for every reader. */
   readonly failed: string | null;
+  /** HQ cannot tell how that release ended. */
+  readonly failedUnknown?: true;
   /**
    * HQ holds a release's rollout in Production, whatever its state (`productionRollout`): a
    * release reached it, so its first review is past.
@@ -179,6 +181,8 @@ function releaseOf(read: ProjectionReads, orgId: string, appId: string): Project
   const releases = releasesNow(read, appId);
   const rollout = read.derived(productionRollout, appId);
   const failed = rolloutFailed(rollout) ? (rollout?.tag ?? null) : null;
+  const failedUnknown =
+    rollout?.standing === "not_known" ? { failedUnknown: true as const } : undefined;
   const rolledOut = rollout !== undefined;
   const structure = knownStructure(read, appId);
   // Production's own creation (`application.places`); a Put live that runs: not stopped,
@@ -197,7 +201,7 @@ function releaseOf(read: ProjectionReads, orgId: string, appId: string): Project
   if (offer == null)
     return failed === null && !rolledOut && putLiveBy === null && !hidden
       ? UNREAD
-      : { ...UNREAD, failed, rolledOut, putLiveBy, hidden };
+      : { ...UNREAD, failed, ...failedUnknown, rolledOut, putLiveBy, hidden };
   const halves = openGateHalves(offer);
   const fromRoot = offeredFromRoot(read, appId) && productionUntold(read, orgId, appId);
   return {
@@ -217,6 +221,7 @@ function releaseOf(read: ProjectionReads, orgId: string, appId: string): Project
     inFlight: offer.inFlight,
     suggestion: offer.suggestion,
     failed,
+    ...failedUnknown,
     rolledOut,
     says: offer.gate.allow
       ? [fromRoot ? RELEASE_FROM_ROOT : undefined, halves]

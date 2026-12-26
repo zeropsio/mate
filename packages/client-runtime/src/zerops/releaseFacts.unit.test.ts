@@ -59,7 +59,7 @@ it("ZV148: A release HQ can't tell the end of reads unknown with its clock stopp
     releases: [row("v0.1.1", "not_known"), row("v0.1.0", "live")],
   });
   expect(stalled.ticking).toBe(false);
-  expect(outcomeOf(stalled)).toEqual({ kind: "stalled", at: TAGGED });
+  expect(outcomeOf(stalled)).toEqual({ kind: "stalled", at: TAGGED, unknown: true });
 
   const follow = (newer: FlowReleaseRow, inFlight: string | undefined) =>
     releaseFollows({
@@ -152,7 +152,7 @@ it("ZV-UNKNOWN-SAID: A newest release whose deploy ended unknown is said in prod
   expect([
     releaseFailureOf([{ ...lost, parts }, live])?.kind,
     releaseFailureOf([lost, live])?.kind,
-  ]).toEqual(["stalled", undefined]);
+  ]).toEqual(["not-known", undefined]);
 });
 
 // witness: packages/client-runtime/src/zerops/releaseFacts.ts |     onItsWay === tag || →     onItsWay === input.made ||
@@ -305,10 +305,15 @@ it("ZV-BACK-ACROSS: A roll back across an earlier roll back and the release that
 });
 
 // witness: packages/client-runtime/src/zerops/releaseFacts.ts |   const live = liveRelease(input.releases)?.tag; →   const live = input.releases[0]?.tag;
-it("ZV-FROM-LIVE: A release replaces the release that stands live, the one every surface names as what production runs, even where an older release was the last to land by a rollout of its own; breaks: the sheet reads v1.0.6 -> v1.0.8 while the pill and Production say v1.0.7 runs", () => {
+it("ZV-FROM-LIVE: A release replaces the release that stands live, the one every surface names as what production runs, even where an older release was the last to land by a rollout of its own; breaks: the sheet reads v1.0.8 -> v1.0.9 while the pill and Production say v1.0.7 runs", () => {
   const facts = releaseFacts({
-    tag: "v1.0.8",
-    releases: [row("v1.0.7", "live"), row("v1.0.6", "was_live"), row("v1.0.5", "was_live")],
+    tag: "v1.0.9",
+    releases: [
+      row("v1.0.8", "failed"),
+      row("v1.0.7", "live"),
+      row("v1.0.6", "was_live"),
+      row("v1.0.5", "was_live"),
+    ],
     contents: [],
     comparison: [],
     productionServices: ["api"],

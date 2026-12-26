@@ -189,6 +189,8 @@ export interface ProductionChip {
   readonly readLine?: string;
   /** What serves now: a release's tag, a hand-made name, a stage's branch. */
   readonly version?: string;
+  /** While failed: HQ cannot tell how the release ended. */
+  readonly releaseUnknown?: true;
   /** What is on its way, while releasing — and while down or stopped, where one is. */
   readonly next?: string;
   /** The release `next` rolls production back to, where it is a roll back: it is said by it. */
@@ -391,6 +393,7 @@ function chipOf(
     readonly untold?: ReadonlyArray<string>;
     readonly platform?: PlatformBlock | undefined;
     readonly lacks?: StageLacks | undefined;
+    readonly releaseUnknown?: boolean;
   } = {},
 ): ChipView {
   return chipView({
@@ -399,6 +402,7 @@ function chipOf(
     ...(facts.readLine === undefined ? {} : { readLine: facts.readLine }),
     ...(facts.work === undefined ? {} : { work: facts.work }),
     ...(facts.version === undefined ? {} : { version: facts.version }),
+    ...(facts.releaseUnknown === true ? { releaseUnknown: true as const } : {}),
     ...(facts.next === undefined ? {} : { next: facts.next }),
     ...(facts.next === undefined || facts.rollsBackTo === undefined
       ? {}
@@ -527,7 +531,13 @@ function productionChip(input: {
         rollsBackTo: rollsBack(next),
       });
     }
-    if (input.releaseFailed) return chipOf("prod", "failed", { version: served, untold });
+    if (input.releaseFailed)
+      return chipOf("prod", "failed", {
+        version: served,
+        untold,
+        releaseUnknown:
+          input.releases.kind === "answered" && input.releases.failure?.kind === "not-known",
+      });
     if (served === undefined)
       return chipOf("prod", "empty", { waiting, waitingAtLeast, changeCount });
     if (waiting !== undefined)

@@ -399,6 +399,9 @@ export const releaseMoment = (
 export const RELEASE_DIDNT_GO_LIVE = "Didn't go live";
 /** What a release's row says where HQ can't tell how its deploy ended. */
 export const RELEASE_STATUS_UNKNOWN = "Deploy status unknown";
+/** The same of a release named, where a line says it. */
+export const releaseUnknownWords = (tag: string | undefined): string =>
+  tag === undefined ? RELEASE_STATUS_UNKNOWN : `${RELEASE_STATUS_UNKNOWN} for ${tag}`;
 
 /** The one word of a release's row (R5). */
 function releaseWord(release: Pick<FlowRelease, "standing" | "verdict" | "rollbackOf">): string {

@@ -245,7 +245,7 @@ export function releaseOutcomeOf(input: {
   const { tagged } = input;
   const failure = tagged === undefined ? undefined : releaseFailure(tagged);
   if (tagged?.standing === "live") return { kind: "released", at: releaseMoment(tagged) };
-  if (tagged !== undefined && failure !== undefined && failure.kind !== "stalled") {
+  if (tagged !== undefined && failure !== undefined && !endedUnlanded(failure)) {
     const { services } = failure;
     return {
       kind: "failed",
@@ -276,7 +276,8 @@ export function releaseOutcomeOf(input: {
     return {
       kind: "stalled",
       at: failure?.at ?? tagged?.taggedAt,
-      ...(failure?.kind !== "stalled" || failure.error === undefined
+      ...(failure?.kind === "not-known" ? { unknown: true } : {}),
+      ...(failure === undefined || !endedUnlanded(failure) || failure.error === undefined
         ? {}
         : { error: failure.error }),
     };
@@ -307,7 +308,7 @@ export function releaseOutcomeOf(input: {
  */
 export interface ReleaseFailure {
   readonly tag: string;
-  readonly kind: "deploy-failed" | "refused" | "stalled";
+  readonly kind: "deploy-failed" | "refused" | "stalled" | "not-known";
   /** When it ended, as HQ says; the tag's own time for a refused one. */
   readonly at: string | undefined;
   /**
@@ -340,7 +341,8 @@ export function releaseFailure(release: FlowReleaseRow): ReleaseFailure | undefi
   });
   return {
     tag: release.tag,
-    kind: standing === "failed" ? "deploy-failed" : "stalled",
+    kind:
+      standing === "failed" ? "deploy-failed" : standing === "refused" ? "stalled" : "not-known",
     at: release.standingAt,
     error:
       reasons.length > 1
@@ -369,6 +371,10 @@ export function releaseFailureOf(
   }
   return undefined;
 }
+
+/** No part of it failed: HQ ended it with some of it not live, or cannot tell how it ended. */
+const endedUnlanded = ({ kind }: ReleaseFailure): boolean =>
+  kind === "stalled" || kind === "not-known";
 
 const wordsOf = (text: string | undefined): string | undefined => {
   const trimmed = text?.trim();

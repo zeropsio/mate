@@ -13,6 +13,7 @@ import {
   GIT_PREFLIGHT_PENDING,
   RELEASE_CHECKING,
   releaseNothingReason,
+  releaseUnknownWords,
   type ReleaseGate,
   type GitReleaseReviewFacts,
   type GitReleaseRepository,
@@ -185,11 +186,12 @@ export type ReleaseOutcome =
   | { readonly kind: "released"; readonly at: string | undefined }
   /**
    * HQ ended its follow with some of it not live and no build failing: `error` is HQ's words for
-   * why; none where HQ could not tell how the deploy ended.
+   * why, `unknown` where HQ could not tell how the deploy ended.
    */
   | {
       readonly kind: "stalled";
       readonly at: string | undefined;
+      readonly unknown?: true;
       readonly error?: string | undefined;
     }
   /**
@@ -542,6 +544,7 @@ function releaseVerdictOf(input: ReleaseReviewInput, back: string | undefined): 
         tag,
         what: "release",
         at: outcome.at,
+        unknown: outcome.unknown === true,
         error: outcome.error,
         keeps,
       });
@@ -616,13 +619,15 @@ function stalledModel(input: {
   readonly tag: string;
   readonly what: "release" | "roll back";
   readonly at: string | undefined;
-  /** HQ's words for why (`releaseFailure`); `undefined`: unknown. */
+  /** Whether how it ended is not known. */
+  readonly unknown: boolean;
+  /** HQ's words for why (`releaseFailure`), where it recorded any. */
   readonly error: string | undefined;
   /** What production still runs, in a sentence, where the review knows it. */
   readonly keeps: string | undefined;
 }): ReviewModel {
   const at = input.at === undefined ? {} : { at: input.at };
-  if (input.error !== undefined)
+  if (!input.unknown && input.error !== undefined)
     return {
       verdict: {
         state: input.state,
@@ -646,8 +651,8 @@ function stalledModel(input: {
     verdict: {
       state: input.state,
       tone: "attention",
-      title: `Deploy status unknown for ${input.tag}`,
-      why: "It isn't known how the deploy ended",
+      title: releaseUnknownWords(input.tag),
+      why: input.error?.replace(/\.$/u, "") ?? "It isn't known how the deploy ended",
       fix: {
         verb: "check it",
         problem: {
@@ -807,6 +812,7 @@ function rollbackVerdictOf(input: RollbackReviewInput): ReviewModel {
         tag: nextTag,
         what: "roll back",
         at: outcome.at,
+        unknown: outcome.unknown === true,
         error: outcome.error,
         keeps: undefined,
       });

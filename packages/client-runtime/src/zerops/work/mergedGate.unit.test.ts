@@ -242,6 +242,20 @@ it("WSA201: The pill's Release segment says the Merged gate's state: Release wit
   });
 });
 
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |       ...(release.failedUnknown === true ? { unknown: true as const } : {}), →       ...{},
+it("WSA-NOTKNOWNGATE: A release whose end HQ cannot tell reads as unknown on the gate, its pill and its card; breaks: the list says unknown where the gate says the same release failed", () => {
+  const unknown = { failed: "v0.4.2", failedUnknown: true, offered: false } as const;
+  expect({
+    head: gate(unknown)?.head,
+    pill: pill(unknown)?.word,
+    card: releaseCardLine(mergedGateOf({ ...open, ...unknown }, work()), READS)?.who,
+  }).toEqual({
+    head: "Deploy status unknown for v0.4.2 · Production still runs v0.4.1",
+    pill: "Deploy status unknown",
+    card: "Deploy status unknown for v0.4.2",
+  });
+});
+
 // witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   if (release.offered && release.fromRoot) →   if (release.offered && release.hidden)
 it("WSA202: Where HQ records nothing some Production part runs, the gate says everything merged goes live and that some of the merged changes may be live already, still with its Release press; where Production is hidden from the reader it says so with no press; breaks: an unknown Production reads as a plain release of the merged changes, or a reader who cannot see Production is told what it runs", () => {
   expect({

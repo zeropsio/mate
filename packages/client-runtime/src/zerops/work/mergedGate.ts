@@ -11,6 +11,7 @@ import type { HqReleaseRequest } from "@t3tools/shared/hqStream";
 import type { HqWork } from "@t3tools/shared/hqWork";
 import { countWords, listWords, oneOrMany } from "@t3tools/shared/listWords";
 
+import { RELEASE_STATUS_UNKNOWN, releaseUnknownWords } from "../release.ts";
 import type { AskChoice } from "./mergeAsk.ts";
 import { carriedWords, type ReleaseCarried, type ReleaseCommits } from "../carriedWords.ts";
 
@@ -25,6 +26,8 @@ export interface MergedGateRelease {
   readonly inFlight: string | null;
   readonly suggestion: string | null;
   readonly failed: string | null;
+  /** HQ cannot tell how that release ended (`projectRelease.failedUnknown`). */
+  readonly failedUnknown?: true;
   readonly says: string | null;
   /** HQ's open gate's words on each change it carries merged in only some of its repositories. */
   readonly halves: string | null;
@@ -171,6 +174,8 @@ export type MergedGateState =
   | ({
       readonly g: "failed";
       readonly version: string;
+      /** HQ cannot tell how it ended. */
+      readonly unknown?: true;
       readonly runs: string | null;
       readonly next: string | null;
       readonly count: number;
@@ -230,6 +235,7 @@ export function mergedGateOf(
     return {
       g: "failed",
       version: release.failed,
+      ...(release.failedUnknown === true ? { unknown: true as const } : {}),
       runs,
       next: release.offered ? release.suggestion : null,
       ...carried,
@@ -609,6 +615,10 @@ function ownReleaserLine(gate: MergedGateState): ReleaseCardLine | null {
   }
 }
 
+/** How Production's last release ended, where it did not land. */
+const didntLandWords = (gate: Extract<MergedGateState, { readonly g: "failed" }>): string =>
+  gate.unknown === true ? releaseUnknownWords(gate.version) : `${gate.version} didn't go live`;
+
 export function releaseCardLine(gate: MergedGateState, reads: GateClock): ReleaseCardLine | null {
   switch (gate.g) {
     case "ready":
@@ -627,7 +637,7 @@ export function releaseCardLine(gate: MergedGateState, reads: GateClock): Releas
       const beside =
         askedBeside(gate.request, reads) ??
         (gate.runs === null ? null : `last full release ${gate.runs}`);
-      return said(`${gate.version} didn't go live`, beside);
+      return said(didntLandWords(gate), beside);
     }
     case "released": {
       const landed = gate.at === null ? Number.NaN : Date.parse(gate.at);
@@ -888,14 +898,19 @@ export function mergedGateView(
       return {
         head:
           gate.runs === null
-            ? `${gate.version} didn't go live`
-            : `${gate.version} didn't go live · Production still runs ${gate.runs}`,
+            ? didntLandWords(gate)
+            : `${didntLandWords(gate)} · Production still runs ${gate.runs}`,
         detail:
           gate.next === null
             ? askedWords(gate.request, { nowMs, clock })
             : withCarried(`You can release ${gate.next} once it's fixed`, gate),
         tone: "danger",
-        pill: { word: `${gate.version} failed`, tone: "danger", pulse: false, press: "log" },
+        pill: {
+          word: gate.unknown === true ? RELEASE_STATUS_UNKNOWN : `${gate.version} failed`,
+          tone: "danger",
+          pulse: false,
+          press: "log",
+        },
         presses: [
           { press: "log", label: "See why", primary: false },
           ...(gate.next === null

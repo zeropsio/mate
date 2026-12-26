@@ -251,7 +251,10 @@ function placesTag(input: {
       prodChip.version === undefined
         ? standing.text
         : `${standing.text} · still runs ${prodChip.version}`;
-    return { ...tagOf("amber", PRODUCTION_FAILED, words, PRODUCTION), failedRelease: true };
+    return {
+      ...tagOf("amber", standing.label ?? PRODUCTION_FAILED, words, PRODUCTION),
+      failedRelease: true,
+    };
   }
   if (git !== undefined) {
     const section = prodChip?.git !== undefined ? PRODUCTION : stageKey("Stage");

@@ -15,6 +15,7 @@ import { elapsedWords } from "@t3tools/shared/timeWords";
 import { changePressWords } from "../applicationLadder.ts";
 import type { ChangeLiveRelease, ChangeReleaseMove } from "../changeHistory.ts";
 import { baseNote, baseNoteSummary } from "../baseNote.ts";
+import { RELEASE_STATUS_UNKNOWN } from "../release.ts";
 import type { RolloutStep } from "./releaseSteps.ts";
 import type { GithubFreeMove } from "../standingTable.ts";
 import { DEPLOY_NOT_BUILT } from "../flow/wayOut.ts";
@@ -477,6 +478,8 @@ export interface ReleaseProcess {
   readonly releaser?: string | undefined;
   /** A roll back: an earlier version released again, its first step named so. */
   readonly rollback?: boolean | undefined;
+  /** HQ cannot tell how it ended: the step it stopped on says so, never that it failed. */
+  readonly unknown?: true;
   /** Its steps in production as HQ says them (`ReleaseRollout.steps`). */
   readonly steps: ReadonlyArray<RolloutStep>;
   /**
@@ -1760,13 +1763,15 @@ function releaseStepViews(
   const rest = release.steps.map((fact): ProcessStepView => {
     const time = fact.at === null ? undefined : reader.clock(fact.at);
     const act =
-      fact.name !== "live"
-        ? rolloutStepAct(fact.name, fact.state, release.finding)
-        : fact.state === "failed"
-          ? PROCESS_STEP.notLive
-          : release.frontDoor === undefined || release.frontDoor.open
-            ? PROCESS_STEP.liveAt(release.frontDoor?.host)
-            : PROCESS_STEP.opensAt(release.frontDoor.host, release.frontDoor.part);
+      fact.state === "failed" && release.unknown === true
+        ? RELEASE_STATUS_UNKNOWN
+        : fact.name !== "live"
+          ? rolloutStepAct(fact.name, fact.state, release.finding)
+          : fact.state === "failed"
+            ? PROCESS_STEP.notLive
+            : release.frontDoor === undefined || release.frontDoor.open
+              ? PROCESS_STEP.liveAt(release.frontDoor?.host)
+              : PROCESS_STEP.opensAt(release.frontDoor.host, release.frontDoor.part);
     if (fact.state === "failed") {
       // The reader's own step where the surface offers them a way out: its presses stand on it.
       if (release.failedYours === true)

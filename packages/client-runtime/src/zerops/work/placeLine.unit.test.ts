@@ -45,6 +45,20 @@ function production(
   return line;
 }
 
+// witness: packages/client-runtime/src/zerops/work/placeLine.ts | ? { kind: "stalled", at: failure.at, unknown: true, error: failure.error } → ? { kind: "stalled", at: failure.at, error: failure.error }
+it("WSA-NOTKNOWNLINE: Production's line says the deploy status is unknown of a release whose end HQ cannot tell, and that it didn't go live of one that ended without its deploy; breaks: the list says unknown where Production's own line says the release failed", () => {
+  const said = (kind: "not-known" | "stalled") => {
+    const { label, text } = production(
+      failedProductionRelease({ kind, tag, at, error: undefined, services: [] }),
+    );
+    return { label, text };
+  };
+  expect([said("not-known"), said("stalled")]).toEqual([
+    { label: "Deploy status unknown", text: "Deploy status unknown for v1.2.0" },
+    { label: "Release failed", text: "v1.2.0 didn’t go live" },
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/placeLine.ts | : requestedBy.mine → : !requestedBy.mine
 it("WSA83: Production follows the release outcome and attributes an in-flight release to its requester", () => {
   const refused = failedProductionRelease({

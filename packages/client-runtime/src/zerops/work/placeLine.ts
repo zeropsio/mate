@@ -6,6 +6,7 @@ import type { AppAddress } from "../placeAddresses.ts";
 import { OUTSIDE_MATE, type GroupFlowProduction } from "../groupFlow.ts";
 import { operationFailureWords } from "../hq/operationFailure.ts";
 import { PHASE_WORDS, PLACE_STATE_WORDS, PLACE_WORDS, WORK_PLACE_WORDS } from "../phaseWords.ts";
+import { RELEASE_STATUS_UNKNOWN, releaseUnknownWords } from "../release.ts";
 import type { ReleaseFailure } from "../releaseFacts.ts";
 import {
   platformWork,
@@ -41,6 +42,8 @@ interface ProductionChipEvidence {
   readonly rollsBackTo?: string | undefined;
   readonly readLine?: string | undefined;
   readonly git?: { readonly line: string };
+  /** How its last release ended is not known (`ReleaseOutcome`). */
+  readonly releaseUnknown?: true;
 }
 
 export interface ProductionStandingInput {
@@ -95,7 +98,9 @@ export function failedProductionRelease(failure: ReleaseFailure): ProductionStan
     outcome:
       failure.kind === "deploy-failed"
         ? { kind: "failed", error: failure.error, at: failure.at, services: failure.services }
-        : { kind: failure.kind, at: failure.at, error: failure.error },
+        : failure.kind === "not-known"
+          ? { kind: "stalled", at: failure.at, unknown: true, error: failure.error }
+          : { kind: failure.kind, at: failure.at, error: failure.error },
   };
 }
 
@@ -209,12 +214,13 @@ export function productionStanding(input: ProductionStandingInput): ProductionSt
   ) {
     const tag = outcome?.kind === "released" ? chip?.next : (input.tag ?? chip?.next);
     const stalled = outcome?.kind === "stalled";
+    const unknown = stalled ? outcome.unknown === true : chip?.releaseUnknown === true;
     return {
       kind: stalled ? "stalled" : "failed",
       tone: "failed",
-      label: PRODUCTION_FAILED,
+      label: unknown ? RELEASE_STATUS_UNKNOWN : PRODUCTION_FAILED,
       tag,
-      text: `${tag ?? "The release"} ${stalled ? "hasn’t gone live" : "didn’t go live"}`,
+      text: unknown ? releaseUnknownWords(tag) : `${tag ?? "The release"} didn’t go live`,
       reason:
         failure !== undefined
           ? operationFailureWords(failure, "release")

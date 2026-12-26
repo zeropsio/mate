@@ -25,6 +25,7 @@ import {
   type StageLacks,
 } from "../../../zerops/stageLacks.ts";
 import { PROJECT_BEING_DELETED } from "../../../zerops/stopComing.ts";
+import { RELEASE_STATUS_UNKNOWN } from "../../../zerops/release.ts";
 import { PRODUCTION_FAILED, environmentTitle } from "../../../zerops/work/placeLine.ts";
 import { knownStructure } from "../../families/hqNavigation.ts";
 import type { ProjectionReads } from "../../store.ts";
@@ -375,8 +376,9 @@ function stateOf(
       };
     case "failed": {
       const failure = production ? facts.failure : undefined;
+      const failed = failure?.kind === "not-known" ? RELEASE_STATUS_UNKNOWN : PRODUCTION_FAILED;
       return {
-        state: word(production ? PRODUCTION_FAILED : PLACE_ROW_WORDS.stageFailed, "danger"),
+        state: word(production ? failed : PLACE_ROW_WORDS.stageFailed, "danger"),
         cause:
           failure?.error ??
           (production
