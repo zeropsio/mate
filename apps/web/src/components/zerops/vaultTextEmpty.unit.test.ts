@@ -25,9 +25,8 @@ const shared = (values: Readonly<Record<string, string>>): VaultScope => ({
   deploying: false,
 });
 
-// witness: apps/web/src/components/zerops/vault/vaultText.logic.ts | if (value === "" && current.value === "") return; →
 // witness: apps/web/src/components/zerops/vault/vaultText.logic.ts | .filter((value) => value.sensitive || awaitsSecret(value)) → .filter((value) => value.sensitive)
-it("VT-EMPTY: A secret held empty stands empty among the sensitive lines, left alone it writes nothing, and a value typed there is saved hidden; breaks: opening a vault as text rewrites an empty secret, or its first value is saved in clear", () => {
+it("MN-VAULTEMPTY: A secret held empty stands empty among the sensitive lines, left alone it writes nothing, and a value typed there is saved hidden; breaks: opening a vault as text rewrites an empty secret, or its first value is saved in clear", () => {
   const vault = shared({ API_KEY: "", LOG_LEVEL: "" });
   const text = vaultToText(vault);
   expect(text).toEqual({ plain: "LOG_LEVEL=", sensitive: "API_KEY=" });

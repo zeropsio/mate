@@ -80,7 +80,6 @@ it("CDS-VALUESTEPS: The values a place lacks stand by key; one saved here stays 
 });
 
 // witness: apps/web/src/zerops/releaseSheet.logic.ts | .find(({ id }) => id === gap.scope) → .find(() => true)
-// witness: apps/web/src/zerops/releaseSheet.logic.ts | return held === undefined → return held !== null
 it("CDS-VALUEOVER: A value a place holds empty is written over in its own vault, whatever the key's case, and one it lacks is added; breaks: Zerops refuses the value as a key that is there already, and the release waits on it for good", () => {
   const scope = (id: string, key: string) => ({
     id,

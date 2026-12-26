@@ -193,8 +193,6 @@ it("ED-VALUEDECLINED: a declined value is told to zcp with its key, its vault an
   }
 });
 
-// witness: apps/server/src/engine/domain/decide.asks.ts | at: request.vault.askedAt ?? b.now, → at: b.now,
-// witness: apps/server/src/engine/domain/decide.signals.ts | signal.repeat === true && →
 // witness: apps/server/src/engine/domain/decide.signals.ts | if (signal.ask.kind === "vault") settleValue(b, signal.ask); →
 it("ED-VALUEANEW: a value asked anew takes the place of its earlier card, another vault's card stands, a repeat zcp names changes nothing, and a decline tells zcp when its own card opened; breaks: an old card declines a newer request, or a repeat wipes what the person is typing", () => {
   const again = (key: string, repeat?: true) =>
