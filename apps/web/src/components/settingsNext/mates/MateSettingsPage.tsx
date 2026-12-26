@@ -428,7 +428,6 @@ function ExistingMatePage({
             actor="mate"
             body={ValuesVault}
             offerOf={values.offerOf}
-            onReveal={values.onReveal}
             onWritten={(change) => recordVaultWrite(projectId, change)}
             project={{ orgId, projectId }}
             who={{ kind: "mate", name, tint: face.tint, shape: face.shape }}

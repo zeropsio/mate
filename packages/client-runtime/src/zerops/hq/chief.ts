@@ -146,7 +146,14 @@ export function makeChiefCalls({ authorized, decoded }: HqChiefTransport): HqChi
         ),
       ),
     recordReveal: async (reveal) => {
-      await authorized("/api/reveals", { method: "POST", body: JSON.stringify(reveal) }, true);
+      const { status } = await authorized(
+        "/api/reveals",
+        { method: "POST", body: JSON.stringify(reveal) },
+        true,
+      );
+      // Only HQ's `204` is the receipt: a page some proxy answers in its place is `200` too.
+      if (status !== 204)
+        throw new Error(`POST /api/reveals answered ${status} instead of 204: nothing recorded`);
     },
     vaultOffers: async (projectId, editable, signal) => {
       const entries = Object.entries(editable);

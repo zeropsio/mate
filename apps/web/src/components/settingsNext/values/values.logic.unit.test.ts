@@ -4,7 +4,6 @@ import { expect, it } from "vite-plus/test";
 import type { VaultPanelBodyProps } from "~/components/zerops/vault/VaultPanel";
 
 import {
-  recordedReveal,
   valuesOfferOf,
   valuesPanel,
   valuesPanelKind,
@@ -92,20 +91,4 @@ it("SNV4: Settings shows a Vault row's Edit and Reveal where HQ offers them for 
     edit: true,
     reveal: true,
   });
-});
-
-// witness: apps/web/src/components/settingsNext/values/values.logic.ts | return recorded.ok ? answer : { ok: false, code: recorded.code }; → return answer;
-it("SNV5: Settings shows a revealed value only after HQ recorded the reveal.", async () => {
-  const reveal = (refused: string | null) =>
-    recordedReveal({
-      projectId: "project-1",
-      view: reader.view,
-      reveal: async () => ({ ok: true, value: "hunter2" }),
-      record: async () => (refused === null ? { ok: true } : { ok: false, code: refused }),
-    });
-  expect(await reveal("reveal_unrecordable")(shared.ref, secret.id)).toEqual({
-    ok: false,
-    code: "reveal_unrecordable",
-  });
-  expect(await reveal(null)(shared.ref, secret.id)).toEqual({ ok: true, value: "hunter2" });
 });

@@ -12,7 +12,6 @@ import {
   SLOW_AFTER_MS,
   initialStream,
   REVEAL_UNRECORDABLE,
-  OperationStopped,
   organizationMembers,
   projectOperator,
   projectsGrants,
@@ -29,14 +28,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useClientSettings } from "~/hooks/useSettings";
 import { formatDayAwareTimestamp } from "~/timestampFormat";
-import { HQ_UNFOLLOWED, useAccountOperationsOptional } from "~/zerops/accountOperations";
 import {
   DECISION_UNREAD,
   decisionUnknownWords,
   useProposalDecision,
 } from "~/zerops/proposalRecord";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
-import { useAccountDataOptional, useDetailDemand, useProjection } from "~/zerops/ZeropsAccountData";
+import { useDetailDemand, useProjection } from "~/zerops/ZeropsAccountData";
+import { useVaultReveal } from "~/zerops/useVaultReveal";
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
 import { useHeldFor } from "~/zerops/useHeldFor";
 import { useKnownMate } from "~/zerops/useZeropsMates";
@@ -48,7 +47,6 @@ import {
   isRoleRefusal,
   revealAskState,
   revealersOf,
-  revealRecordOf,
   revealRule,
   revealTarget,
   type RevealAuthority,
@@ -70,9 +68,6 @@ const UNREAD_MEMBERS = Atom.make<MembersRead>({
   refused: false,
 });
 
-/** What the card says where HQ did not keep the record: nothing is shown without it. */
-const NOT_RECORDED = "The reveal couldn't be recorded, so it stays hidden. Try again.";
-
 export function RevealAsk({
   proposal,
   environmentId,
@@ -88,8 +83,7 @@ export function RevealAsk({
   const viewer = useZeropsSessionOptional()?.user?.id;
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const proposer = useKnownMate(environmentId);
-  const reveal = useAccountDataOptional()?.reveal;
-  const operations = useAccountOperationsOptional();
+  const reveal = useVaultReveal(home?.orgId ?? null);
 
   const [phase, setPhase] = useState<RevealPhase>({ kind: "idle" });
   const [value, setValue] = useState<string | null>(null);
@@ -136,7 +130,7 @@ export function RevealAsk({
   const blocked =
     home === undefined || reveal === undefined
       ? "Reading your organization…"
-      : unreachable || operations === null
+      : unreachable
         ? "Connecting to your organization…"
         : !known
           ? decisionUnknownWords(decisionHandle)
@@ -147,15 +141,13 @@ export function RevealAsk({
   const waits =
     home === undefined ||
     reveal === undefined ||
-    (!unreachable &&
-      operations !== null &&
-      (known ? operates === undefined : !decisionHandle.unread));
+    (!unreachable && (known ? operates === undefined : !decisionHandle.unread));
 
   // Once the vault answered: the value revealed with the person's access, recorded, then shown.
   const going = useRef(false);
   useEffect(() => {
     if (phase.kind !== "revealing" || going.current) return;
-    if (home === undefined || reveal === undefined || operations === null) return;
+    if (reveal === undefined) return;
     const found = revealTarget(view, proposal);
     if (found.kind === "reading") return;
     if (found.kind === "missing") {
@@ -165,31 +157,22 @@ export function RevealAsk({
     going.current = true;
     const firstReveal = decision === undefined;
     void (async () => {
-      let shown = found.plain;
-      if (shown === null) {
-        const answer = await reveal.reveal(found.scope, found.id);
-        if (!answer.ok) {
-          setPhase(
-            answer.code === SUDO_REFUSAL
-              ? { kind: "confirming" }
-              : isRoleRefusal(answer.code)
-                ? { kind: "refused", words: revealRefusalWords(answer.code) }
-                : { kind: "failed", words: revealRefusalWords(answer.code) },
-          );
-          return;
-        }
-        shown = answer.value;
-      }
-      try {
-        await operations.run(
-          { kind: "record-reveal", orgId: home.orgId, reveal: revealRecordOf(proposal) },
-          { orgId: home.orgId, unobserved: HQ_UNFOLLOWED },
-        );
-      } catch (error) {
+      const answer = await reveal({
+        projectId: proposal.projectId,
+        view,
+        scope: found.scope,
+        id: found.id,
+      });
+      if (!answer.ok) {
+        const words = revealRefusalWords(answer.code);
         setPhase(
-          error instanceof OperationStopped && error.code === REVEAL_UNRECORDABLE
-            ? { kind: "stuck", words: error.message }
-            : { kind: "failed", words: NOT_RECORDED },
+          answer.code === SUDO_REFUSAL
+            ? { kind: "confirming" }
+            : answer.code === REVEAL_UNRECORDABLE
+              ? { kind: "stuck", words }
+              : isRoleRefusal(answer.code)
+                ? { kind: "refused", words }
+                : { kind: "failed", words },
         );
         return;
       }
@@ -201,12 +184,12 @@ export function RevealAsk({
           ...(viewer === undefined ? {} : { by: viewer }),
         });
       }
-      setValue(shown);
+      setValue(answer.value);
       setPhase({ kind: "shown" });
     })().finally(() => {
       going.current = false;
     });
-  }, [decision, home, operations, phase.kind, proposal, record, reveal, view, viewer]);
+  }, [decision, phase.kind, proposal, record, reveal, view, viewer]);
 
   const hide = () => {
     setValue(null);

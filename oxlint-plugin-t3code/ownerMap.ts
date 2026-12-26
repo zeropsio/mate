@@ -2602,6 +2602,15 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`useStageValues` from `zerops/useStageValues.ts` on its page, a place's `lacks` with the words of `zerops/stageLacks` everywhere else",
   },
   {
+    // Every surface that shows a vault value takes it here, so none can show one HQ kept no
+    // receipt of.
+    concept: "a vault value shown to a person, its receipt kept",
+    owner: [`${WEB}/zerops/useVaultReveal.ts`],
+    answer: ["useVaultReveal"],
+    derive: [],
+    read: "`useVaultReveal` from `zerops/useVaultReveal.ts`",
+  },
+  {
     concept: "a project's vault, held while its caller is drawn",
     owner: [`${WEB}/zerops/useProjectVault.ts`],
     answer: ["useProjectVault"],

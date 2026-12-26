@@ -4,6 +4,7 @@
  * and what needs the person — values not set, secrets anyone can read — drawn on top.
  */
 import {
+  REVEAL_NOT_RECORDED,
   REVEAL_UNRECORDABLE,
   type VaultScope,
   type VaultValue,
@@ -592,6 +593,8 @@ export function revealRefusalWords(code: string | null): string {
   switch (code) {
     case REVEAL_UNRECORDABLE:
       return "A reveal by you can't be recorded here, so it stays hidden.";
+    case REVEAL_NOT_RECORDED:
+      return "The reveal couldn't be recorded, so it stays hidden. Try again.";
     case SUDO_REFUSAL:
       return "Zerops wants you to confirm it's you before it shows a secret.";
     case "notAuthorized":

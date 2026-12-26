@@ -57,6 +57,24 @@ const SESSION_ONLY: ReadonlyArray<(api: HqApi) => Promise<unknown> | undefined> 
   (api) => api.recordReveal({ projectId: "p1", service: "db", key: "PASSWORD" }),
 ];
 
+// witness: packages/client-runtime/src/zerops/hq/chief.ts | if (status !== 204) → if (false)
+it("ZV-REVEALRECEIPT: Only HQ's 204 is the receipt of a shown value: any other success, such as a page a proxy answers, rejects", async () => {
+  const receiptOf = (status: number) =>
+    makeHqApi({
+      reloadRequired: () => {},
+      address: ADDRESS,
+      orgId: ORG,
+      openSocket: noSocket,
+      accessToken: async () => ({ token: "person-token", expiresAt: "2099-01-01T00:00:00.000Z" }),
+      fetch: async (url) =>
+        new URL(url).pathname === "/api/door"
+          ? answer(200, { session: "session-1", expiresAt: "2099-01-01T00:00:00.000Z" })
+          : answer(status, status === 204 ? null : {}),
+    }).recordReveal({ projectId: "p1", key: "API_KEY" });
+  await expect(receiptOf(204)).resolves.toBeUndefined();
+  await expect(receiptOf(200)).rejects.toThrow("nothing recorded");
+});
+
 // witness: packages/client-runtime/src/zerops/hq/client.ts | { method: "POST", body: JSON.stringify(await withAccess({ changes }, true)) }, → { method: "POST", body: JSON.stringify({ changes }) },
 it("ZV99: HQ's door, creating or deleting a birth, a Mate's hand-over, a Continue and an access change carry the person's Zerops access token; other listed calls carry only HQ's session", async () => {
   const requests: Array<{
@@ -81,6 +99,7 @@ it("ZV99: HQ's door, creating or deleting a birth, a Mate's hand-over, a Continu
       if (path === "/api/door")
         return answer(200, { session: "session-1", expiresAt: "2099-01-01T00:00:00.000Z" });
       if (path === "/api/structure") return answer(200, { apps: [], ungrouped: [] });
+      if (path === "/api/reveals") return answer(204, null);
       return answer(201, {});
     },
   });

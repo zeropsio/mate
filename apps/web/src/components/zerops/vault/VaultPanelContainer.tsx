@@ -36,6 +36,7 @@ import { recordVaultWrite } from "~/zerops/vaultTurnNotes";
 import { VaultPanelBody, type VaultPanelBodyProps, type VaultWriteOutcome } from "./VaultPanel";
 import { useProjectVault } from "~/zerops/useProjectVault";
 import { useServiceRestarts } from "~/zerops/useServiceRestarts";
+import { useVaultReveal } from "~/zerops/useVaultReveal";
 import { useSignedInVaultRun } from "~/zerops/vaultRun";
 import { useRestartReadersAtHq, type VaultSave } from "~/zerops/vaultRestartsAtHq";
 
@@ -117,7 +118,6 @@ export function ProjectVaultPanel({
   onWritten,
   renderDeployConfig,
   offerOf,
-  onReveal,
   body: Body = VaultPanelBody,
 }: {
   /** `undefined` until known: a write that guessed the project would land on somebody else's. */
@@ -129,14 +129,19 @@ export function ProjectVaultPanel({
   readonly body?: ComponentType<VaultPanelBodyProps>;
   /** What the viewer is offered on each place and row, where a surface draws only that. */
   readonly offerOf?: VaultPanelBodyProps["offerOf"];
-  /** Shows a secret its own way; the account's Zerops reveal where absent. */
-  readonly onReveal?: VaultPanelBodyProps["onReveal"];
 }) {
   const projectId = project?.projectId ?? null;
   const shown = useProjectVault(projectId);
   const { run, write: writeVault } = useVaultWriter(project, shown);
   const account = useAccountDataOptional();
-  const reveal = onReveal ?? account?.reveal?.reveal;
+  const reveal = useVaultReveal(project?.orgId ?? null);
+  const onReveal = useMemo(
+    () =>
+      projectId === null || reveal === undefined
+        ? undefined
+        : (scope: VaultScopeRef, id: string) => reveal({ projectId, view: shown, scope, id }),
+    [projectId, reveal, shown],
+  );
   const retryDetail = account?.retryDetail;
   // Try again asks each read the vault is made of again; a read that is fine reads once more.
   const onRetry = useCallback(() => {
@@ -225,7 +230,7 @@ export function ProjectVaultPanel({
       view={shown}
       who={who}
       {...(renderDeployConfig === undefined ? {} : { renderDeployConfig })}
-      {...(reveal === undefined ? {} : { onReveal: reveal })}
+      {...(onReveal === undefined ? {} : { onReveal })}
       {...(offerOf === undefined ? {} : { offerOf })}
     />
   );

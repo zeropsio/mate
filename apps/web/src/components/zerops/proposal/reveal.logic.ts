@@ -11,7 +11,6 @@ import {
   type VaultScopeRef,
   type VaultView,
 } from "@t3tools/client-runtime/data";
-import type { HqRevealRecord } from "@t3tools/client-runtime/zerops/hq";
 import { isTokenMember } from "@t3tools/client-runtime/zerops/mateAccess";
 import type { ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
@@ -32,8 +31,6 @@ type RevealTarget =
       readonly scope: VaultScopeRef;
       /** The platform's row id: what Zerops reveals. */
       readonly id: string;
-      /** A value the vault holds plainly already; `null` for a hidden one, revealed by Zerops. */
-      readonly plain: string | null;
     };
 
 /**
@@ -68,7 +65,6 @@ export function revealTarget(view: VaultView, proposal: RevealProposal): RevealT
     kind: "found",
     scope: scope.ref,
     id: held.id,
-    plain: held.sensitive ? null : (held.value ?? ""),
   };
 }
 
@@ -203,15 +199,4 @@ export function revealAskState(input: {
     };
   }
   return { kind: "waiting" };
-}
-
-/** What HQ records of a reveal: where the value lives and its name, never the value. */
-export function revealRecordOf(proposal: RevealProposal): HqRevealRecord {
-  return {
-    projectId: proposal.projectId,
-    ...(proposal.params.scope === "service" && proposal.serviceName !== undefined
-      ? { service: proposal.serviceName }
-      : {}),
-    key: proposal.params.key,
-  };
 }

@@ -1,11 +1,5 @@
 import { oneOrMany } from "@t3tools/shared/listWords";
-import type {
-  VaultRevealed,
-  VaultScopeRef,
-  VaultValue,
-  VaultView,
-} from "@t3tools/client-runtime/data";
-import type { HqRevealRecord } from "@t3tools/client-runtime/zerops/hq";
+import type { VaultValue, VaultView } from "@t3tools/client-runtime/data";
 import type { VaultOffer, VaultPanelBodyProps } from "~/components/zerops/vault/VaultPanel";
 import { vaultGroups } from "~/components/zerops/vault/vaultGroups.logic";
 
@@ -91,31 +85,3 @@ export function valuesPanel(input: VaultPanelBodyProps) {
 }
 
 export type ValuesPanel = ReturnType<typeof valuesPanel>;
-
-/**
- * A hidden value shown through Zerops' own reveal (sudo included), then disclosed only once HQ
- * recorded the reveal: a refused or failed record shows nothing.
- */
-export function recordedReveal(input: {
-  readonly projectId: string;
-  readonly view: VaultView;
-  readonly reveal: (scope: VaultScopeRef, id: string) => Promise<VaultRevealed>;
-  readonly record: (
-    record: HqRevealRecord,
-  ) => Promise<{ readonly ok: true } | { readonly ok: false; readonly code: string | null }>;
-}): (scope: VaultScopeRef, id: string) => Promise<VaultRevealed> {
-  return async (scope, id) => {
-    const scopeId = scope.kind === "shared" ? "shared" : scope.serviceId;
-    const held = input.view.scopes.find((each) => each.id === scopeId);
-    const value = held?.values.find((each) => each.id === id);
-    if (held === undefined || value === undefined) return { ok: false, code: null };
-    const answer = await input.reveal(scope, id);
-    if (!answer.ok) return answer;
-    const recorded = await input.record({
-      projectId: input.projectId,
-      ...(held.hostname === null ? {} : { service: held.hostname }),
-      key: value.key,
-    });
-    return recorded.ok ? answer : { ok: false, code: recorded.code };
-  };
-}

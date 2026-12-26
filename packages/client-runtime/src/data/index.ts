@@ -164,7 +164,12 @@ export { followAccessChanges } from "./accountRuntime/accessChanges.ts";
 export { followTakenRights } from "./accountRuntime/takenRights.ts";
 export { endIssuedSession } from "./adapters/issuedSessions.ts";
 export { makeBuildLogTransport } from "./adapters/buildLog.ts";
-export { makeVaultReveal, type VaultReveal, type VaultRevealed } from "./adapters/vaultReveal.ts";
+export {
+  makeVaultReveal,
+  type VaultReveal,
+  type VaultRevealed,
+  type VaultRevealTarget,
+} from "./adapters/vaultReveal.ts";
 export {
   buildLogSessionKeyOf,
   makeAccountBuildLogs,
@@ -393,7 +398,11 @@ export {
 export { flowAnswer } from "./projections/flowAnswer.ts";
 export { mateRestartIntent, restartWay } from "./operations/mateRestart.ts";
 export { OperationStopped, runToEnd, type RunToEnd } from "./operations/runToEnd.ts";
-export { REVEAL_UNRECORDABLE, PROPOSAL_DECIDED_ELSEWHERE } from "./operations/hqChief.ts";
+export {
+  REVEAL_NOT_RECORDED,
+  REVEAL_UNRECORDABLE,
+  PROPOSAL_DECIDED_ELSEWHERE,
+} from "./operations/hqChief.ts";
 export { readProposalDecisions } from "./adapters/hqProposalDecisions.ts";
 export { readVaultOffers } from "./adapters/hqVaultOffers.ts";
 export { recordedEnvironment } from "./projections/recordedEnvironment.ts";

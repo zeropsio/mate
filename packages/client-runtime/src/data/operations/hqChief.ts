@@ -85,3 +85,6 @@ export const PROPOSAL_DECIDED_ELSEWHERE = "conflict";
  * lets record it can.
  */
 export const REVEAL_UNRECORDABLE = "reveal_unrecordable";
+
+/** The code of a value kept hidden because HQ did not answer that it recorded the reveal. */
+export const REVEAL_NOT_RECORDED = "reveal_not_recorded";

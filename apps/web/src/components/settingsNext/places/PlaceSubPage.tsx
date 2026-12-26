@@ -84,7 +84,6 @@ export function PlaceSubPage({
             actor="environment"
             body={ValuesVault}
             offerOf={values.offerOf}
-            onReveal={values.onReveal}
             project={{ orgId, projectId: known.projectId }}
             who={{ kind: "environment", name: known.row.name }}
           />
