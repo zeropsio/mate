@@ -185,6 +185,9 @@ function NowWords({
     // Out of reach: what the notice says, held, never a sign of work going on.
     case "away":
       return <span className={RUN_NOW_VERB}>{line.words}</span>;
+    // Its agent said nothing for a while: the engine's fact, said plainly, never as a failure.
+    case "silent":
+      return <span className={RUN_NOW_VERB}>{line.words}</span>;
     // Waiting for the usage limit to reset: whose limit; the head's meta says when it goes on.
     case "paused":
       return <span className={RUN_NOW_VERB}>{nowLineWords(line)}</span>;
@@ -332,6 +335,7 @@ export function NowLine({
     effort,
     stopping: isStopping === true,
     asker: ctx.asker,
+    at: (iso) => formatDayAwareTimestamp(iso, ctx.timestampFormat, Date.now(), "within"),
   });
   // The design beside the conversation says on its Mate's hand what this card says it does.
   const doing = status.live ? handDoingWords(baseLine) : null;

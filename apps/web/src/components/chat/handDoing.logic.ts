@@ -32,6 +32,7 @@ export function handDoingWords(line: ReturnType<typeof nowLineOf>): string | nul
       return stepDoingWords(line.step.kind);
     case "working":
     case "away":
+    case "silent":
     case "paused":
     case "stopping":
     case "worked":

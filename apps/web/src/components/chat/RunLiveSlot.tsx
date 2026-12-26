@@ -1,6 +1,7 @@
 import { CheckIcon } from "lucide-react";
 import { use, useEffect, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { afterLayout } from "~/lib/afterLayout";
+import { formatDayAwareTimestamp } from "~/timestampFormat";
 import { Mark, HelperFace } from "./RunMarks";
 import { TypingDots } from "./RunTypingDots";
 import { NOW_DOTS, RUN_NOW_WORDS } from "./runTray";
@@ -268,6 +269,7 @@ export function LiveSlot({
     effort: null,
     stopping: isStopping === true,
     asker: ctx.asker,
+    at: (iso) => formatDayAwareTimestamp(iso, ctx.timestampFormat, Date.now(), "within"),
   });
   const latest = useCalmLine(doing, nowLineWords(doing), !status.live);
   // "Thinking", "Writing": what the empty slot says stands its dwell too. A wait is the head's to

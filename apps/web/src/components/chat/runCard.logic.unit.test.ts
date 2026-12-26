@@ -12,11 +12,13 @@ import {
   nowLineOf,
   nowLineWords,
   recoveredFailures,
+  runSilence,
   slotWords,
   workedMeta,
 } from "./runCard.logic";
 import type { ChatMessage } from "../../types";
 import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
+import { engineRun } from "@t3tools/client-runtime/data/fixtures";
 
 const step = (key: string, state: WorkStep["state"]): RecordItem => ({
   kind: "step",
@@ -322,6 +324,7 @@ it("CS-WAITS-WHOSE: A card waiting on its Mate's person says your answer or appr
       speaker: "Ana",
       effort: null,
       asker,
+      at: (iso) => iso,
     });
   expect(nowLineWords(waits("answer"))).toBe("Waiting for your answer");
   expect(nowLineWords(waits("approval"))).toBe("Waiting for your approval");
@@ -331,4 +334,44 @@ it("CS-WAITS-WHOSE: A card waiting on its Mate's person says your answer or appr
     "Waiting for Karlos's answer",
   );
   expect(handDoingWords(waits("approval", "Karlos"))).toBe("waiting for Karlos to allow it");
+});
+
+// witness: apps/web/src/components/chat/runCard.logic.ts |   if (on === undefined || on.unresponsiveSince === null) return undefined; →   if (on === undefined) return undefined;
+it("CS-SILENT: A live card whose run its engine marks as no longer answering says in its line who said nothing since when, by the agent's product name, the clock not stopped; once the agent spoke again, or the run ended, it says its work again; breaks: a Grok Build turn silent for an hour reads Working with its clock rising, or a run that answers again goes on reading No word", () => {
+  const since = Date.parse("2026-12-26T14:02:00.000Z");
+  const marked = engineRun("c", 2, {
+    state: "running",
+    end: null,
+    endSource: null,
+    endedAt: null,
+    unresponsiveSince: since,
+    agent: { driver: "grok", switched: false },
+  });
+  const line = (runs: Parameters<typeof runSilence>[0]) => {
+    const silent = runSilence(runs);
+    return nowLineWords(
+      nowLineOf({
+        status: { ...status(true, "working", true), ...(silent === undefined ? {} : { silent }) },
+        now: null,
+        answering: false,
+        compacting: false,
+        speaker: "Nova",
+        effort: null,
+        at: (iso) => iso.slice(11, 16),
+      }),
+    );
+  };
+  expect({
+    marked: line([engineRun("c", 1), marked]),
+    noAgent: line([
+      engineRun("c", 2, { ...marked, agent: { driver: "unknown", switched: false } }),
+    ]),
+    spokeAgain: line([{ ...marked, unresponsiveSince: null }]),
+    ended: line([{ ...marked, endedAt: since + 60_000 }]),
+  }).toEqual({
+    marked: "No word from Grok Build since 14:02",
+    noAgent: "No word from the agent since 14:02",
+    spokeAgain: "Thinking",
+    ended: "Thinking",
+  });
 });

@@ -12,6 +12,7 @@ import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
 import { nextTimelineFollow } from "@t3tools/client-runtime/zerops/timelineFollow";
 import type { MateMarkState } from "@t3tools/shared/brand";
 import { quoteWords } from "@t3tools/shared/messagePreview";
+import { agentNameOf } from "@t3tools/shared/threadStatus";
 
 import {
   checksStrip,
@@ -29,7 +30,7 @@ import {
 } from "./liveCalls.logic";
 import { forgetKeptOpens } from "./keptOpens";
 import type { RecordItem, RunStatus } from "./timelineRows/row";
-import type { BackgroundWork } from "@t3tools/contracts";
+import type { BackgroundWork, RunRecord } from "@t3tools/contracts";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 
 import { workEntryDisplayIndicatesToolFailure } from "../../session-logic";
@@ -655,6 +656,8 @@ export type NowLine =
   | { readonly kind: "working" }
   /** Its Mate is out of reach: what the Mate's notice says. */
   | { readonly kind: "away"; readonly words: string }
+  /** Its agent said nothing for a while: since when, in words (`silentWords`). */
+  | { readonly kind: "silent"; readonly words: string }
   /** A usage limit cut it and it waits in its card for the reset: whose limit (`pausedHeadWords`). */
   | { readonly kind: "paused"; readonly provider: string | null }
   /** A person's Stop is ending it, and what it started: said from the press on. */
@@ -792,6 +795,8 @@ export function nowLineOf(input: {
   readonly stopping?: boolean;
   /** Whom the person's messages are headed with (`mateAsker`); absent, *you*. */
   readonly asker?: string | undefined;
+  /** How a time of day reads on the card ("14:02", "yesterday 8:45 PM"). */
+  readonly at: (iso: string) => string;
 }): NowLine {
   const { status, now } = input;
   if (!status.live) {
@@ -808,6 +813,8 @@ export function nowLineOf(input: {
   if (status.paused !== undefined)
     return { kind: "paused", provider: status.paused.provider ?? null };
   if (status.away !== undefined) return { kind: "away", words: status.away };
+  if (status.silent !== undefined)
+    return { kind: "silent", words: silentWords(status.silent, input.at) };
   if (input.compacting) return { kind: "condensing" };
   if (input.answering && now?.kind !== "step" && now?.kind !== "operation") {
     return { kind: "writing" };
@@ -840,6 +847,31 @@ export function nowLineOf(input: {
     case "paused":
       return { kind: "paused", provider: null };
   }
+}
+
+/**
+ * A card's run its engine marks as no longer answering (`unresponsiveSince`): the run still on,
+ * since its agent's last word, and that agent by its product name. None once its agent spoke again
+ * or the run ended: the engine clears the mark at the agent's next word.
+ */
+export function runSilence(runs: ReadonlyArray<RunRecord>): RunStatus["silent"] {
+  const on = runs.findLast((run) => run.endedAt === null);
+  if (on === undefined || on.unresponsiveSince === null) return undefined;
+  return {
+    since: new Date(on.unresponsiveSince).toISOString(),
+    agent: on.agent === undefined ? null : agentNameOf(on.agent.driver),
+  };
+}
+
+/**
+ * A run its engine marked as no longer answering, in words: who said nothing since when. Its
+ * engine's fact, never a failure: it may yet answer, and the person may stop it.
+ */
+export function silentWords(
+  silent: NonNullable<RunStatus["silent"]>,
+  at: (iso: string) => string,
+): string {
+  return `No word from ${silent.agent ?? "the agent"} since ${at(silent.since)}`;
 }
 
 /** Whose limit a waiting card's head names: "Codex limit", else "Usage limit". */
@@ -1068,6 +1100,7 @@ export function nowLineWords(line: NowLine): string {
     case "working":
       return "Working";
     case "away":
+    case "silent":
       return line.words;
     case "paused":
       return limitVerb(line.provider);

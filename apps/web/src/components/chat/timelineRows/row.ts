@@ -140,6 +140,11 @@ export interface RunStatus {
   readonly agent?: string;
   /** Live while its Mate is out of reach: what the Mate's notice says (`MateAway`). */
   readonly away?: string;
+  /**
+   * Live while its engine marks its run as no longer answering (`RunRecord.unresponsiveSince`):
+   * since when its agent said nothing, and the agent by its product name. Gone at its next word.
+   */
+  readonly silent?: { readonly since: string; readonly agent: string | null };
   /** Live while the usage limit that cut it holds: it waits in its card for the reset. */
   readonly paused?: RunPause;
   /**

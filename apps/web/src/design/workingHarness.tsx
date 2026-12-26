@@ -1334,6 +1334,23 @@ function Harness() {
           </Card>
         </State>
         <State
+          label="No word from its agent"
+          note="Its engine marked the run as no longer answering, ten minutes after Grok Build's last word: the head says so with the time, the clock goes on, Stop stays; its next word brings its work back."
+        >
+          <Card>
+            <RunChat
+              row={record({
+                turnKey: "silent-run",
+                now: RUNNING_STEP,
+                status: status({
+                  startedAt: ago(16 * 60),
+                  silent: { since: ago(14 * 60), agent: "Grok Build" },
+                }),
+              })}
+            />
+          </Card>
+        </State>
+        <State
           label="A long run, come back to"
           note="Closed to its summary line, Show work on its right edge; the result under it."
         >

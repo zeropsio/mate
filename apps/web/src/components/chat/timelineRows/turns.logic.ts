@@ -24,7 +24,7 @@ import {
 } from "../conversation.logic";
 import { engineCardEffort } from "../engineCardPaging.logic";
 import type { EngineStart } from "../liveCalls.logic";
-import { workedMs, chatItemHasLine, failureStanding } from "../runCard.logic";
+import { workedMs, chatItemHasLine, failureStanding, runSilence } from "../runCard.logic";
 import { turnAsks } from "./asks.logic";
 import { piecePlacement } from "./attached.logic";
 import {
@@ -595,6 +595,9 @@ export function turnWriter({
     const endKind = engineCard?.runs.at(-1)?.end?.kind;
     // Whether its Mate is at work on it: its engine card says (`EngineRunCard.atWork`).
     const atWork = engineCard?.atWork === true;
+    // Its agent said nothing for a while, as its engine marks it: the card says so in place of its
+    // work, its clock going on, since the run is still the agent's.
+    const silent = turn.live && engineCard !== undefined ? runSilence(engineCard.runs) : undefined;
     const status: RunStatus = {
       // A run that waits for the limit to reset is not over.
       live: turn.live || waitsOnLimit,
@@ -636,6 +639,7 @@ export function turnWriter({
       ...(turn.live && input.away != null
         ? { waitingSince: waited.waitingSince ?? input.away.since, away: input.away.words }
         : {}),
+      ...(silent === undefined ? {} : { silent }),
       ...(engineWorked === undefined ? {} : { workedMs: engineWorked }),
       ...(engineCard !== undefined && turn.live ? { ran: { ...engineRan!, personMs } } : {}),
       // A question it asked is work too: a run that only asked read "thought". A card not held
