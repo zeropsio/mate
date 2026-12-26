@@ -102,6 +102,7 @@ import {
   saveMessage,
   drawersOf,
   type DesignSaveRecord,
+  saveHolds,
   stretchesOf,
   unpackSteps,
 } from "./designSave.ts";
@@ -1524,6 +1525,34 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               known.filter((one) => one.file === step.file),
             ).file?.ids ?? idMapOf(record.folder[step.file]?.ids ?? []));
       return undoneAgain(step, known, ids);
+    });
+
+  /** By design and seat, what the saves below one commit say they hold of that seat's steps. */
+  const heldOfSeat = new Map<
+    string,
+    { readonly tip: string; readonly saves: ReadonlyArray<DesignSaveRecord> }
+  >();
+  /**
+   * Whether a save of the design holds a canvas's step its record says nothing of: the log keeps a
+   * saved step for a day, and a tab opened again later sends again what it never heard was taken.
+   */
+  const savedLongAgo = (
+    name: string,
+    record: DesignRecord,
+    step: { readonly seat: string; readonly clock: number; readonly file: string },
+  ) =>
+    Effect.gen(function* () {
+      // A counter this Mate has not come to yet is a new step.
+      if (step.clock > record.clock) return false;
+      const tip = (yield* git.tracked).get(designBranch(name)) ?? record.brought;
+      if (tip === null) return false;
+      const key = `${name}\n${step.seat}`;
+      let held = heldOfSeat.get(key);
+      if (held?.tip !== tip) {
+        held = { tip, saves: (yield* git.savesHolding(tip, step.seat)).map(readSave) };
+        heldOfSeat.set(key, held);
+      }
+      return held.saves.some((save) => saveHolds(save, step));
     });
 
   /**
@@ -3752,7 +3781,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             // never made again on a page where it already stands, and it tells nothing.
             if (
               has({ seat: from, clock, file }) ||
-              made.some((one) => one.seat === from && one.clock === clock && one.file === file)
+              made.some((one) => one.seat === from && one.clock === clock && one.file === file) ||
+              (yield* savedLongAgo(name, record, { seat: from, clock, file }))
             )
               continue;
             // An undo is made again here, on all this Mate knows of the file: only it sees that

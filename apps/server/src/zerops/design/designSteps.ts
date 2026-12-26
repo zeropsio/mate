@@ -31,6 +31,7 @@ import {
 } from "@t3tools/shared/design/ops";
 
 import type { Mine, Theirs } from "./designRecord.ts";
+import { type DesignSaveRecord, saveHolds } from "./designSave.ts";
 
 /** A step's place in the order: its counter and its seat. */
 export interface Stamp {
@@ -166,7 +167,7 @@ export interface SaveRead {
   /** The Mate that made it; none: from outside. */
   readonly mate?: string | undefined;
   /** By seat and file, the highest counter of that seat's steps it holds. */
-  readonly holds?: Readonly<Record<string, Readonly<Record<string, number>>>> | undefined;
+  readonly holds?: DesignSaveRecord["holds"];
   /** The ids of the pages and parts it changed, as it says them. */
   readonly ids?: Readonly<Record<string, ReadonlyArray<Id>>> | undefined;
   /** The files it changed: what each holds then, null for taken away. */
@@ -338,7 +339,7 @@ export function takeSave(input: {
   readonly unlike?: ReadonlyArray<string>;
 } {
   const { save } = input;
-  const holds = (step: OpStep) => (save.holds?.[step.seat]?.[step.file] ?? -Infinity) >= step.clock;
+  const holds = (step: OpStep) => saveHolds(save, step);
   if (save.steps !== undefined)
     return carriedSave({ ...input, steps: input.steps }, save.steps, holds);
   const held = input.steps.filter(holds).toSorted((a, b) => a.clock - b.clock);

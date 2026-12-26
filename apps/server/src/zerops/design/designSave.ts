@@ -105,6 +105,15 @@ export const stretchesOf = (
   return ends.map((to, at) => ({ since: ends[at - 1] ?? since, to }));
 };
 
+/** Whether a save says it holds a step: by its seat and file, those up to the counter it names. */
+export const saveHolds = (
+  save: { readonly holds?: DesignSaveRecord["holds"] },
+  step: { readonly seat: string; readonly clock: number; readonly file: string },
+): boolean => (save.holds?.[step.seat]?.[step.file] ?? -Infinity) >= step.clock;
+
+/** What a save's words name a seat by, to find the saves that hold its steps. */
+export const heldLine = (seat: string): string => `${OPS}${seat} `;
+
 /** Whether a commit's whole message is a save that carries its steps. */
 export const carriesSteps = (message: string): boolean => message.includes(`\n${STEPS}`);
 
@@ -269,7 +278,7 @@ export const saveMessage = (input: {
     ...(input.record.drew ?? []).map((id) => `${DREW}${id}`),
     ...(input.record.mate === undefined ? [] : [`${MATE}${input.record.mate}`]),
     ...Object.entries(input.record.holds ?? {}).flatMap(([seat, files]) =>
-      Object.entries(files).map(([file, clock]) => `${OPS}${seat} ${String(clock)} ${file}`),
+      Object.entries(files).map(([file, clock]) => `${heldLine(seat)}${String(clock)} ${file}`),
     ),
     ...(input.record.ids === undefined ? [] : idLines(input.record.ids)),
     "",

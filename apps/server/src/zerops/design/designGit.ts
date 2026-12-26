@@ -17,6 +17,7 @@ import { contentId } from "./designFiles.ts";
 import type { DesignFiles } from "./designMerge.ts";
 import {
   carriesSteps,
+  heldLine,
   DESIGN_BRANCHES,
   type SavedChanges,
   designFolder,
@@ -570,6 +571,19 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
       ),
       (read) => read.toReversed(),
     );
+  /** The words of every save below `commit` that says it holds steps of `seat`. */
+  const savesHolding = (commit: string, seat: string) =>
+    Effect.map(
+      readWhole([
+        "log",
+        "-z",
+        "--fixed-strings",
+        `--grep=${heldLine(seat)}`,
+        `--format=${SHORT}`,
+        commit,
+      ]),
+      nulSplit,
+    );
   /** The commits the branch's line went by since `since`, whatever they changed, oldest first. */
   const commitsSince = (commit: string, since: string) =>
     Effect.map(
@@ -657,6 +671,7 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
     lastSaves,
     lineSince,
     commitsSince,
+    savesHolding,
     everySave,
     madeAt,
     allContents,

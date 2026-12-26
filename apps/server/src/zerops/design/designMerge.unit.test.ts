@@ -6,6 +6,7 @@ import {
   isDesignName,
   readSave,
   refusalOf,
+  saveHolds,
   saveMessage,
   sittingsOf,
   stretchesOf,
@@ -178,6 +179,29 @@ describe("a save's words", () => {
       ],
       files: record.files,
     });
+  });
+
+  // witness: apps/server/src/zerops/design/designSave.ts | ?? -Infinity) >= step.clock → ?? -Infinity) === step.clock
+  it("DG-LONGAGO: A step sent again days later is known by the save that held a later one of its canvas in that page; breaks: a tab opened again puts a person's old value over the one she saved after it", () => {
+    const save = readSave(
+      saveMessage({
+        design: "Shop",
+        screens: ["Home"],
+        record: { by: [], files: ["home.html"], holds: { "m1.tab": { "home.html": 9 } } },
+      }),
+    );
+    const sentAgain = (clock: number, file = "home.html", seat = "m1.tab") =>
+      saveHolds(save, { seat, clock, file });
+    assert.deepStrictEqual(
+      [
+        sentAgain(8),
+        sentAgain(9),
+        sentAgain(10),
+        sentAgain(8, "cart.html"),
+        sentAgain(8, "home.html", "m1.ta"),
+      ],
+      [true, true, false, false, false],
+    );
   });
 
   // witness: apps/server/src/zerops/design/designSave.ts | ? by.filter(({ id }) => drew.includes(id)) → ? by
