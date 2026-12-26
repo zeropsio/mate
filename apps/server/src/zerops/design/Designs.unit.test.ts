@@ -719,6 +719,36 @@ it.effect(
     ),
 );
 
+// witness: apps/server/src/zerops/design/Designs.ts |                           const hands = whoRemoved?.get(file) ?? who; →                           const hands = whoRemoved?.get(file);
+it.effect(
+  "DG-REMOVALHAND: A person's write that takes a page away is told to the design's viewers naming that person's hand on the removal, as on a file; breaks: Ben deletes the page Ana drew on and her canvas cannot say who did, so it says nothing",
+  () =>
+    run(
+      Effect.gen(function* () {
+        const { designs } = yield* workspace({ "home.html": SCREEN, "about.html": SCREEN });
+        const told = yield* Queue.unbounded<DesignEvent>();
+        yield* designs.subscribe("design/demo").pipe(
+          Stream.runForEach((event) => Queue.offer(told, event)),
+          Effect.forkScoped,
+        );
+        assert.strictEqual((yield* Queue.take(told))._tag, "snapshot");
+        const ben = { kind: "person", id: "u-ben", name: "Ben" } as const;
+        yield* designs.write(
+          {
+            path: "design/demo",
+            edits: [{ file: "home.html", base: revisionOf(encode(SCREEN)), text: null }],
+          },
+          ben,
+        );
+        const gone = yield* Queue.take(told);
+        assert.deepStrictEqual(
+          gone._tag === "changed" ? [gone.removed, gone.removedBy] : gone._tag,
+          [["home.html"], [{ file: "home.html", by: "person", who: [ben] }]],
+        );
+      }),
+    ),
+);
+
 // witness: apps/server/src/zerops/design/Designs.ts | (isDesignName(designPath) ? { copy: (yield* home) ?? "", name: designPath } : null); → null;
 it.effect(
   "DG-BARENAME: A design asked for by its name alone, as an agent takes the guide's folder, is the one in the designs' own folder, and a name no design has is told missing; breaks: an agent asks for its page by the design's name, is told it is no design's folder, and says it could not look at what it drew",

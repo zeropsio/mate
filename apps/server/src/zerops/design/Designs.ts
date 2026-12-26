@@ -528,6 +528,8 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         removed: ReadonlyArray<string>,
         /** Whose hand it was here; `project`: another Mate's, which the others hear from it. */
         by: DesignBy | "project" | null,
+        /** Whose hand each file removed was, where another Mate's write says it. */
+        whoRemoved?: ReadonlyMap<string, ReadonlyArray<DesignBy>>,
       ) => Effect.Effect<void>;
       readonly clashed: (
         clashes: ReadonlyArray<DesignClash>,
@@ -710,6 +712,16 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
             }).pipe(Effect.as(NO_FILES)),
           ),
         );
+      /** The hand of each file taken away, where it went through here (`disk.handOf`). */
+      const removalsOf = (folder: string, removed: ReadonlyArray<string>) => {
+        const removedBy = removed.flatMap((file) => {
+          const hand = disk.handOf(folder, file, null);
+          return hand === undefined
+            ? []
+            : [{ file, by: hand.by, ...(hand.who === undefined ? {} : { who: hand.who }) }];
+        });
+        return removedBy.length === 0 ? {} : { removedBy };
+      };
       /** A change's files as they are told, the rows written for it in place of an older design.json. */
       const withRows = <File extends { readonly file: string }>(
         files: ReadonlyArray<File>,
@@ -893,6 +905,9 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           ),
           assets: assetsOf({ ...shown, assets: new Map(told.assets) }, address.prefix),
           removed: told.removed,
+          // Each removal's hand, as its files' (another Mate's save, live steps heard): absent for
+          // this Mate's own agent's, which disk alone knows of.
+          ...removalsOf(folder, told.removed),
         });
       });
 
@@ -940,7 +955,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           ),
         // What a write put down is sent as written and counted as sent: a read from before it
         // cannot follow its answer, and a later change back is a change again.
-        wrote: (files, removed, by) =>
+        wrote: (files, removed, by, whoRemoved) =>
           state === null
             ? refresh
             : Effect.gen(function* () {
@@ -953,6 +968,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
                 // rows of its new pages: the others hear a Mate's steps in their order, or not.
                 if (by !== "project")
                   yield* tellOthers(folder, before, { files, removed, pictures: false, by });
+                const gone = removed.filter((file) => before.files.has(file));
                 const rowed = yield* placeArrivals(
                   by === "project"
                     ? new Set()
@@ -980,7 +996,20 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
                     rowed,
                   ),
                   assets: [],
-                  removed: removed.filter((file) => before.files.has(file)),
+                  removed: gone,
+                  // Its removals' hands, as its files': a page another person took away is theirs.
+                  ...(gone.length === 0
+                    ? {}
+                    : {
+                        removedBy: gone.map((file) => {
+                          const hands = whoRemoved?.get(file) ?? who;
+                          return {
+                            file,
+                            by: by === "project" ? by : ("person" as const),
+                            ...(hands === undefined ? {} : { who: hands }),
+                          };
+                        }),
+                      }),
                 });
               }),
       });
@@ -1960,6 +1989,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
             }),
             texts.flatMap(({ file, bytes }) => (bytes === null ? [file] : [])),
             by,
+            who,
           ) ?? Effect.void
         );
         // Its pictures are read again, and the list with them.
