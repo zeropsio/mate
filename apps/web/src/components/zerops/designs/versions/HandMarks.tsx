@@ -68,7 +68,13 @@ import {
 } from "../people/RoomMarks";
 import { walkBounds, walkEnd, walkPath } from "../people/walkPath";
 import { SeatFace } from "../people/SeatFace";
-import { ALL_FOLDED, BarGiveWay, FACES_FOLDED } from "../canvas/barGiveWay";
+import {
+  ALL_FOLDED,
+  BarGiveWay,
+  BARS_APART,
+  BARS_STACKED,
+  FACES_FOLDED,
+} from "../canvas/barGiveWay";
 
 /** How far the ring stands outside its screen, in the stage's pixels. */
 const RING_ROOM = 1;
@@ -1143,7 +1149,11 @@ function DrawingNow({
       className="pointer-events-auto absolute top-3"
       data-canvas-chrome
       ref={barRef}
-      style={{ right: 12 }}
+      // Stacked, it stands a row lower, under the corner bar, which is as tall as it is.
+      style={{
+        right: 12,
+        ...(giveWay >= BARS_STACKED ? { translate: `0 calc(100% + ${String(BARS_APART)}px)` } : {}),
+      }}
     >
       <Toolbar aria-label="Who is here, and the view" size="stage">
         {people.length === 0 || front !== null ? null : <RoomFaces people={people} />}

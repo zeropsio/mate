@@ -75,7 +75,14 @@ import { HandedFrames, ScreenFrame } from "../frame/ScreenFrame";
 import { usePaintBudget } from "../paint/usePaintBudget";
 import type { PointedDesign } from "../pointed";
 import type { DesignHandStop, DesignSource } from "../source";
-import { BAR_FOLDED, BarGiveWay, BARS_APART, useBarsGiveWay, ZOOM_BEHIND } from "./barGiveWay";
+import {
+  BAR_FOLDED,
+  BarGiveWay,
+  BARS_APART,
+  BARS_STACKED,
+  useBarsGiveWay,
+  ZOOM_BEHIND,
+} from "./barGiveWay";
 import { useStartsFromFile } from "../io/fileIn";
 import { CanvasOverlay } from "./CanvasOverlay";
 import { SHEET_GLIDE, SHEET_LINE, SHEET_RISE } from "./CanvasSheet";
@@ -1083,7 +1090,8 @@ function CanvasStage({
         <div
           className="absolute top-3 empty:hidden"
           ref={setLeftBar}
-          style={{ left: BAR_EDGE, maxWidth: leftRoom }}
+          // With the view's bar under it, the row is its own.
+          style={{ left: BAR_EDGE, maxWidth: giveWay >= BARS_STACKED ? undefined : leftRoom }}
         >
           {past ? (
             // An earlier state looked at: the corner is its own bar, back to now first.

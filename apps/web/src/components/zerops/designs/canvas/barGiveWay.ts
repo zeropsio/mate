@@ -6,7 +6,8 @@
  * number goes behind the bar's dots, then the design's standing keeps its mark without its words,
  * then the faces at work and the people here fold to one face and how many more, then the left bar
  * folds as on a narrow canvas (its pages but Layers, and forward, behind its More), then people and
- * Mates stand as one face, whoever draws now, and how many more. Each comes back
+ * Mates stand as one face, whoever draws now, and how many more; where even then they would touch
+ * (a phone's width under a finger), the view's bar stands under the corner bar. Each comes back
  * once there is room for what it took, never earlier, so nothing flickers at an edge. The notice
  * stands between the bars where it has room whole; else it stands on its own under them, centred
  * on the canvas, in its words: a thing to press is never squeezed to a number nobody can read.
@@ -25,6 +26,8 @@ export const FACES_FOLDED = 3;
 export const BAR_FOLDED = 4;
 /** People and Mates stand as one face, whoever draws now, and how many more. */
 export const ALL_FOLDED = 5;
+/** The view's bar stands under the corner bar, at its own edge: beside it nothing would fit. */
+export const BARS_STACKED = 6;
 
 /** How far given way the bars are, for each part of them that gives way. */
 export const BarGiveWay = createContext(BARS_WHOLE);
@@ -55,13 +58,17 @@ export function giveWayStep(now: GiveWay, free: number): GiveWay {
   let { freed } = now;
   if (now.taken !== null && now.taken.level === now.level) {
     freed = [...freed];
-    (freed as Array<number | undefined>)[now.level] = Math.max(0, free - now.taken.before);
+    // Stacked, no bar moved sideways: it freed nothing beside, and going back moves nothing beside
+    // either, so it needs no room to spare.
+    (freed as Array<number | undefined>)[now.level] =
+      now.level === BARS_STACKED ? 0 : Math.max(0, free - now.taken.before);
   }
-  if (free < BARS_APART + 1 && now.level < ALL_FOLDED)
+  if (free < BARS_APART + 1 && now.level < BARS_STACKED)
     return { level: now.level + 1, freed, taken: { level: now.level + 1, before: free } };
   const back = now.level > BARS_WHOLE ? freed[now.level] : undefined;
+  const spare = now.level === BARS_STACKED ? 0 : SLACK;
   const level =
-    back !== undefined && free - back >= BARS_APART + 1 + SLACK ? now.level - 1 : now.level;
+    back !== undefined && free - back >= BARS_APART + 1 + spare ? now.level - 1 : now.level;
   return { level, freed, taken: null };
 }
 

@@ -29,7 +29,7 @@ function settle(from: GiveWay, whole: number): GiveWay {
   return now;
 }
 
-// witness: apps/web/src/components/zerops/designs/canvas/barGiveWay.ts | if (free < BARS_APART + 1 && now.level < ALL_FOLDED) → if (free < BARS_APART + 1 && now.level < BAR_FOLDED)
+// witness: apps/web/src/components/zerops/designs/canvas/barGiveWay.ts | if (free < BARS_APART + 1 && now.level < BARS_STACKED) → if (free < BARS_APART + 1 && now.level < BAR_FOLDED)
 it("CNV-BARSAPART: With people and faces at work, Stop, Share, Play, the way back and the standing at once in the narrowest panel the corner bars give way until they stand apart, the zoom's number first, then the standing's words, then the faces fold to +n, then the left bar puts its pages behind its More, then people and Mates stand as one face and +n; widened, each comes back only with room for it; breaks: the standing's mark slips under the right bar's first face on a phone", () => {
   const phone = settle(NOTHING_GIVEN, -330);
   expect(phone.level).toBe(ALL_FOLDED);
