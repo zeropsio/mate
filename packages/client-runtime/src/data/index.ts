@@ -63,6 +63,7 @@ export {
 export {
   changeWaitsOnYou,
   appNeedsYou,
+  crewWaits,
   needsYou,
   releaseWait,
   type NeedsYouApp,

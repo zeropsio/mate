@@ -50,7 +50,7 @@ import type { Row } from "../reducer.ts";
 import { crewFeedDelivery } from "../__fixtures__/mateCrew.ts";
 import { crewSnapshotFixture } from "../../zerops/crew/testing/fixtures.ts";
 import { makeAccountStore, readsOfState, type AccountStore, type Projection } from "../store.ts";
-import { changeWaitsOnYou, needsYou, releaseWait } from "./viewer/index.ts";
+import { changeWaitsOnYou, crewWaits, needsYou, releaseWait } from "./viewer/index.ts";
 import type { StreamEvent } from "../streamMachine.ts";
 import { mateTurnsAtWork } from "./work/atWork.ts";
 import { appsChangesNamed, draftMark, draftMarks, mateWorkMarks } from "./work/index.ts";
@@ -315,6 +315,46 @@ it("PJ207: Needs you shows the crew question and the ready task once each", () =
     items,
     count: 2,
     byMate: { [projectId]: { items, count: 2, changes: [] } },
+  });
+});
+
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts |       if (mate?.presence.overview === "live") heard[projectId] = []; →       if (mate?.presence.overview === "live" && mate.crew?.status === "applied" && mate.crew.crews !== undefined) heard[projectId] = [];
+it("PJ-CREWATREST: A crew's ask is the bell's while its Mate's word is of now, though none of its crews has a run on, and a Mate whose word is not of now has none known; breaks: a stopped run's piece or a builder's question outside a run stays silent, then rings with every other old ask once a run starts", () => {
+  const { store, registry } = account();
+  const crew = {
+    status: "applied",
+    personLands: true,
+    crewmates: [
+      {
+        handle: "lead",
+        displayName: "Lead",
+        tint: "slate",
+        lead: true,
+        threadId: main,
+        threadKind: "idle",
+        loginKey: null,
+      },
+    ],
+    attention: [{ id: "question", kind: "question", handle: "lead" }],
+    readyTasks: [],
+  } as const;
+  const mates: Readonly<Record<string, MateLiveView>> = {
+    [projectId]: { presence, crew },
+    kite: { presence: { ...presence, overview: "stored" }, crew },
+  };
+  seedHqNavigation(store, orgId, { person, mates });
+  expect(registry.get(store.data.project(crewWaits, orgId))).toEqual({
+    [projectId]: [
+      {
+        kind: "crew",
+        projectId,
+        sourceKey: "question",
+        handle: "lead",
+        name: "Lead",
+        need: "attention",
+        code: "question",
+      },
+    ],
   });
 });
 

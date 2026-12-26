@@ -569,6 +569,33 @@ export const releaseWaitOfViewer: Projection<
   equals: Object.is,
 };
 
+/** What each Mate's crews wait on the reader for, by the Mate's project (`crewWaitsOfViewer`). */
+export interface CrewWaitsRead {
+  readonly [projectId: string]: ReadonlyArray<CrewWait>;
+}
+
+/**
+ * What each Mate's crews wait on the reader for, as Needs you lists it, by the Mate's project: only
+ * for a Mate whose word HQ holds of now (its overview live), so a Mate left out is not known now,
+ * and one listed with none asks nothing. A crew at rest asks too: no crew of the Mate need have a
+ * run on for its asks to count.
+ */
+export const crewWaitsOfViewer: Projection<string, CrewWaitsRead> = {
+  name: "crewWaits",
+  keyOf: (orgId) => orgId,
+  derive: (read, orgId) => {
+    const heard: Record<string, Array<CrewWait>> = {};
+    for (const projectId of read.members(placementsScope(orgId)).ids) {
+      const mate = read.derived(hqMateOverview, { orgId, projectId });
+      if (mate?.presence.overview === "live") heard[projectId] = [];
+    }
+    for (const item of read.derived(needsOfViewer, orgId).items)
+      if (item.kind === "crew") heard[item.projectId]?.push(item);
+    return heard;
+  },
+  equals: sameValue,
+};
+
 /** What waits on the reader in one application: its items, and what each is about. */
 export interface NeedsYouApp {
   readonly items: ReadonlyArray<NeedsYouItem>;

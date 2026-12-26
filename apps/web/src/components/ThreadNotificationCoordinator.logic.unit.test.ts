@@ -2,7 +2,6 @@ import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import {
-  crewAsksWatched,
   watchMates,
   type MatesBaseline,
   type WatchedCrewAsk,
@@ -37,24 +36,4 @@ it("RPB-CREWRING: A crew's ask rings once when it comes, a finished piece once i
     return rings.flatMap((ring) => (ring.kind === "crew" ? [ring.key] : []));
   });
   expect(rung).toEqual([[], ["bo"], ["piece"], [], []]);
-});
-
-// witness: apps/web/src/components/ThreadNotificationCoordinator.logic.ts |   return mate.crew?.status === "applied" ? (asks ?? []) : []; →   return mate.crew?.status === "applied" && mate.crew.crews !== undefined ? (asks ?? []) : [];
-it("RPB-CREWATREST: A crew's ask rings while none of its Mate's crews has a run on, as Needs you lists it; breaks: a stopped run's piece or a builder's question outside a run stays silent, then rings with every other old ask once a run starts", () => {
-  const presence = { online: true, since: "2026-12-26T10:00:00Z", overview: "live" } as const;
-  const atRest = {
-    presence,
-    crew: {
-      status: "applied",
-      crewmates: [],
-      attention: [],
-      readyTasks: [],
-      personLands: false,
-    },
-  } as const;
-  expect([
-    crewAsksWatched(atRest, [ask("pax")]),
-    crewAsksWatched({ ...atRest, presence: { ...presence, overview: "stored" } }, [ask("pax")]),
-    crewAsksWatched({ presence, crew: { status: "none" } }, [ask("pax")]),
-  ]).toEqual([[ask("pax")], null, []]);
 });

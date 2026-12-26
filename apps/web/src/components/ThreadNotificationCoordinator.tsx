@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate, useParams } from "@tanstack/react-router";
-import { matesAttention, needsYou, type MateAttentionRead } from "@t3tools/client-runtime/data";
+import { crewWaits, matesAttention, type MateAttentionRead } from "@t3tools/client-runtime/data";
 import { orgMateRows, type MateRowFacts } from "@t3tools/client-runtime/data/projections/mate";
 import { digestCrewWorks } from "@t3tools/client-runtime/zerops/crew/crewPulse";
 import type { EnvironmentId } from "@t3tools/contracts";
@@ -33,7 +33,6 @@ import {
 } from "../threadNotifications";
 import {
   attentionWatch,
-  crewAsksWatched,
   observedEnvironments,
   watchMates,
   type MatesBaseline,
@@ -46,7 +45,7 @@ import { noticeDoor } from "~/lib/notices";
 
 const NO_ATTENTION_READ: Readonly<Record<string, MateAttentionRead>> = {};
 const NO_ATTENTION = Atom.make(NO_ATTENTION_READ);
-const NO_NEEDS = Atom.make({ items: [] as const, count: 0, byMate: {}, whole: false });
+const NO_CREW_WAITS = Atom.make<Readonly<Record<string, never>>>({});
 const NO_ROWS = Atom.make<Readonly<Record<string, MateRowFacts>>>({});
 
 /**
@@ -56,7 +55,7 @@ const NO_ROWS = Atom.make<Readonly<Record<string, MateRowFacts>>>({});
  * so nothing that happened meanwhile is replayed. Its count is the dock's badge.
  *
  * A crew rings what Needs you lists of it (`needsYou`): only the viewer's own Mates' crews, in the
- * words Needs you says each in (`crewAsksWatched`).
+ * words Needs you says each in, of the Mates whose word is of now (`crewWaits`).
  */
 export function ThreadNotificationCoordinator() {
   const view = useAtomValue(hqMatesAtom);
@@ -67,27 +66,31 @@ export function ThreadNotificationCoordinator() {
     [view, attention],
   );
   const told = view?.mates ?? null;
-  // What the viewer's own Mates' crews wait on them for, as Needs you words each, by Mate.
-  const { items: waits } = useProjection(needsYou, orgId, NO_NEEDS);
+  // What the viewer's own Mates' crews wait on them for, as Needs you words each, by Mate: only of
+  // the Mates whose word is of now.
+  const waits = useProjection(crewWaits, orgId, NO_CREW_WAITS);
   const mateRows = useProjection(orgMateRows, orgId, NO_ROWS);
   const crewAsks = useMemo(() => {
     const asks = new Map<string, Array<WatchedCrewAsk>>();
-    for (const item of waits) {
-      if (item.kind !== "crew") continue;
-      const need = crewWaitingNeed(item);
-      const crew = told?.get(item.projectId)?.crew;
-      // A finished piece to accept waits silent while its crew still works.
-      const silent =
-        need.kind === "ready" && crew?.status === "applied" && digestCrewWorks(crew, need.taskId);
-      const list = asks.get(item.projectId) ?? [];
-      list.push({
-        // One ask, one key: whose, and its row, its piece or its chat's turn.
-        key: JSON.stringify([item.handle, need]),
-        title: crewAskWords(item.name, need, item.title),
-        place: mateRows[item.projectId]?.name ?? "",
-        silent,
-      });
-      asks.set(item.projectId, list);
+    for (const [projectId, items] of Object.entries(waits)) {
+      const crew = told?.get(projectId)?.crew;
+      asks.set(
+        projectId,
+        items.map((item) => {
+          const need = crewWaitingNeed(item);
+          return {
+            // One ask, one key: whose, and its row, its piece or its chat's turn.
+            key: JSON.stringify([item.handle, need]),
+            title: crewAskWords(item.name, need, item.title),
+            place: mateRows[projectId]?.name ?? "",
+            // A finished piece to accept waits silent while its crew still works.
+            silent:
+              need.kind === "ready" &&
+              crew?.status === "applied" &&
+              digestCrewWorks(crew, need.taskId),
+          };
+        }),
+      );
     }
     return asks;
   }, [mateRows, told, waits]);
@@ -101,7 +104,7 @@ export function ThreadNotificationCoordinator() {
       if (read === undefined || read.attention === null || !read.live) continue;
       mates.set(projectId, {
         ...attentionWatch(read.attention, titled),
-        crew: crewAsksWatched(overview, crewAsks.get(projectId)),
+        crew: crewAsks.get(projectId) ?? null,
       });
     }
     return mates;

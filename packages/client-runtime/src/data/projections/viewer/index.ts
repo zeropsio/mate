@@ -7,9 +7,11 @@
 import type { Projection } from "../../store.ts";
 import {
   changeWaitsOnViewer,
+  crewWaitsOfViewer,
   needsOfApp,
   needsOfViewer,
   releaseWaitOfViewer,
+  type CrewWaitsRead,
   type NeedsYouApp,
   type NeedsYouItem,
   type NeedsYouRead,
@@ -19,6 +21,7 @@ import {
 } from "./needsYou.ts";
 
 export type {
+  CrewWaitsRead,
   NeedsYouApp,
   NeedsYouItem,
   NeedsYouRead,
@@ -29,6 +32,9 @@ export type {
 
 /** What waits on the reader: every item, its count, and each Mate's (`viewer.asks`). */
 export const needsYou: Projection<string, NeedsYouRead> = needsOfViewer;
+
+/** What each Mate's crews wait on the reader for, for the Mates whose word is of now (the bell). */
+export const crewWaits: Projection<string, CrewWaitsRead> = crewWaitsOfViewer;
 
 /** What waits on the reader in one application: its Board, its pages and its Mates' app bars. */
 export const appNeedsYou: Projection<
