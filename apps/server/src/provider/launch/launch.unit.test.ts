@@ -649,7 +649,7 @@ it("PL-CODEX-ENTRY-CAP: Every entry Codex gets fits its 4,000-byte cap, and the 
 });
 
 // witness: apps/server/src/provider/RuntimeInstructions.ts | ...(runtime.person === false ? [] : Object.values(PERSON_INSTRUCTIONS)), → ...Object.values(PERSON_INSTRUCTIONS),
-it("PL-MANUAL: An agent in a person's conversation is told, in every harness, where the person does things in Mate, to read Mate's manual before it gives directions, and how it asks for a picture, a schedule or the person's computer; a crewmate, which talks to no person and has none of those tools, is told none of it; breaks: an agent asks the person for a screenshot of a place the manual describes, or a crewmate calls a tool it does not have", () => {
+it("PL-MANUAL: An agent in a person's conversation is told, in every harness, where the person does things in Mate, to read Mate's manual before it gives directions, and how it asks for a picture, a schedule or the person's computer, and that it draws the project's designs and which it works on when the person has one open; a crewmate, which talks to no person and has none of those tools, is told none of it; breaks: an agent asks the person for a screenshot of a place the manual describes, or a crewmate calls a tool it does not have", () => {
   const runtime = { model: "gpt-6.3-astra", reasoningEffort: "medium" };
   const blocks = Object.entries(PERSON_INSTRUCTIONS);
   const told = (text: string) => blocks.filter(([, block]) => text.includes(block)).length;

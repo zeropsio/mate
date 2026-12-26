@@ -1,5 +1,6 @@
 import { CONTENT_CONTRACT } from "../contentContract.ts";
 import { COMPUTER_INSTRUCTIONS } from "../computerInstructions.ts";
+import { DESIGN_INSTRUCTIONS } from "../designInstructions.ts";
 import { MATE_MANUAL_INSTRUCTIONS, MATE_PLACES_INSTRUCTIONS } from "../matePlacesInstructions.ts";
 import { PICTURE_ASK_INSTRUCTIONS } from "../pictureAskInstructions.ts";
 import { SCHEDULE_ASK_INSTRUCTIONS } from "../scheduleAskInstructions.ts";
@@ -16,6 +17,7 @@ export const PERSON_INSTRUCTIONS = {
   mate_picture_ask: PICTURE_ASK_INSTRUCTIONS,
   mate_schedule_ask: SCHEDULE_ASK_INSTRUCTIONS,
   mate_computers: COMPUTER_INSTRUCTIONS,
+  mate_designs: DESIGN_INSTRUCTIONS,
 } as const;
 
 /**
