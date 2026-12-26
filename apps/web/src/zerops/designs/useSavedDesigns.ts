@@ -147,6 +147,7 @@ export type SavedDesign =
   | { readonly state: "failed"; readonly words: string };
 
 const READING: SavedDesign = { state: "reading" };
+const NO_VIEWS: ReadonlyArray<never> = [];
 const NONE: SavedDesign = { state: "none" };
 
 /** What one folder read found: its files and the folders under it, by their paths in the design. */
@@ -285,10 +286,14 @@ export function useSavedDesign(
     trees.every((view) => view.state !== "unread") &&
     textViews.length === texts.length &&
     textViews.every((view) => view.state !== "unread") &&
-    pictureViews.length === pictures.length &&
-    pictureViews.every((view) => view.state !== "unread") &&
     longViews.length === long.length &&
     longViews.every((view) => view.state !== "unread");
+  // Its pages are shown once their texts are read; its pictures follow, all at once, so a page is
+  // drawn at most twice.
+  const picturesIn =
+    pictureViews.length === pictures.length &&
+    pictureViews.every((view) => view.state !== "unread");
+  const pictureAnswers = picturesIn ? pictureViews : NO_VIEWS;
   const [made, setMade] = useState<{ readonly at: string; readonly design: SavedDesign } | null>(
     null,
   );
@@ -318,7 +323,7 @@ export function useSavedDesign(
       const assets = new Map<string, DesignAssetEntry>();
       await Promise.all(
         pictures.map(async ({ file, sha: revision }, index) => {
-          const view = pictureViews[index];
+          const view = pictureAnswers[index];
           if (view?.state !== "known" || !(view.answer instanceof Blob)) return;
           assets.set(file, {
             revision,
@@ -332,7 +337,7 @@ export function useSavedDesign(
     return () => {
       current = false;
     };
-  }, [settled, at, texts, pictures, textViews, pictureViews, long, longViews]);
+  }, [settled, at, texts, pictures, textViews, pictureAnswers, long, longViews]);
   if (name === null) return NONE;
   if (places.state === "failed") return { state: "failed", words: places.words };
   if (places.state === "reading") return READING;
