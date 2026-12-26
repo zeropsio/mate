@@ -93,6 +93,7 @@ import { AppBarView } from "~/components/chat/appBar/AppBar";
 import { PanelLayoutControls } from "~/components/chat/PanelLayoutControls";
 import { SidebarChromeHeader } from "~/components/sidebar/SidebarChrome";
 import { SidebarNewProjectRow, SidebarProjectsRow } from "~/components/zerops/SidebarProjectsRow";
+import { SidebarOrderButton } from "~/components/zerops/SidebarOrderButton";
 import { SidebarScopeButton, SidebarScopeToggle } from "~/components/zerops/SidebarScopeButton";
 import { RailNewProject, SidebarRail, useRailTiles } from "~/components/zerops/SidebarRail";
 import type {
@@ -2153,6 +2154,9 @@ function SidebarFrame({
         actions={
           <>
             <SidebarJumpButton onJump={onJump} shortcut={JUMP_KEY} />
+            <span className="hidden @min-[22.5rem]/sidebar-header:flex">
+              <SidebarOrderButton />
+            </span>
             <SidebarScopeToggle onScope={setScope} scope={scope} />
           </>
         }

@@ -16,7 +16,8 @@ import { SpinnerOver } from "./spinner";
  * beside it, `ghost` is a quiet tool, `destructive` only deletes, stops or acts on Production,
  * `link` reads as a word, `sidebar` is a ghost on the menu's own ground, `send` the composer's
  * message-action ink, `scrim` a ghost on a picture's dark stage, `warning` a count that opens what
- * waits, `news` the app's own news on the menu, `bare` a press whose content is its look.
+ * waits, `news` the app's own news on the menu, `track` a lone press on a segmented choice's ground,
+ * `bare` a press whose content is its look.
  * Sizes: `md` by default, `sm` in dense rows, `xs` for a row's verb within its line (a change's
  * Review, everywhere it stands; 24 px, a step taller on a phone like the kit's xs Select), `2xs` a count on a tile's corner, `lg` only for a page's one hero
  * action; `icon-sm` and `icon-md` are the square forms of `sm` and `md`, `icon-xs` a 24 px one in
@@ -114,6 +115,13 @@ const controlVariants = cva(
          */
         sidebar:
           "[--control-icon-color:currentColor] border-transparent text-muted-foreground aria-[current=page]:bg-sidebar-row-selected aria-[current=page]:text-sidebar-foreground [&:where(:not(:disabled,[aria-disabled=true])):is(:hover,[data-pressed],[data-popup-open])]:bg-sidebar-foreground/12 [&:where(:not(:disabled,[aria-disabled=true])):is(:hover,[data-pressed],[data-popup-open])]:text-sidebar-foreground",
+        /**
+         * A lone press beside a segmented choice (`ToggleGroup`), on the ground of its track, its ink
+         * a segment's; with `icon-sm` as tall as the track. Under the pointer or while its popup is
+         * open it lights like a segment.
+         */
+        track:
+          "[--control-icon-color:currentColor] border-transparent bg-input/40 text-muted-foreground [:hover,[data-pressed],[data-popup-open]]:bg-input/80 [:hover,[data-pressed],[data-popup-open]]:text-foreground",
         /** A quiet press that deletes: the red word alone, beside the quiet presses it ends. */
         "destructive-ghost":
           "[--control-icon-color:currentColor] border-transparent text-destructive-foreground [:hover,[data-pressed]]:bg-destructive/8",

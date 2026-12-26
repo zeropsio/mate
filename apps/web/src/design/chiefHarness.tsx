@@ -28,6 +28,7 @@ import { MateFaceAsMark } from "~/components/zerops/primitives";
 import type { WaitingItem } from "~/zerops/waiting.logic";
 import { SidebarChromeHeader } from "~/components/sidebar/SidebarChrome";
 import { SidebarProjectsRow } from "~/components/zerops/SidebarProjectsRow";
+import { SidebarOrderButton } from "~/components/zerops/SidebarOrderButton";
 import { SidebarScopeToggle } from "~/components/zerops/SidebarScopeButton";
 import { SidebarJumpButton } from "~/components/zerops/SidebarJumpButton";
 import { MateComingHeader } from "~/components/zerops/ZeropsMateComingPage";
@@ -141,6 +142,7 @@ function Harness() {
           actions={
             <>
               <SidebarJumpButton onJump={() => {}} shortcut="⌘K" />
+              <SidebarOrderButton />
               <SidebarScopeToggle onScope={() => {}} scope="everyone" />
             </>
           }

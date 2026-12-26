@@ -337,6 +337,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // The order a person has the menu's projects in, as the menu's head and Settings offer it: the
+    // one chosen, the ones there are, and the choice of one from what the menu stands.
+    concept: "the order the menu's list goes by",
+    owner: [`${WEB}/zerops/projectOrderPreference.ts`],
+    answer: ["useMatesBy"],
+    derive: [],
+  },
+  {
     // Who is looking and where, as the menu's capsule, its panel, its credit line and the bar over
     // every page behind them say it: the person, the organization and their role in it, its people,
     // its credit and when that ends, the sign-ins that wait. No two of them read these apart.

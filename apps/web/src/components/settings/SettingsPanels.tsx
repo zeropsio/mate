@@ -96,12 +96,7 @@ import { Card } from "~/components/ui/card";
 import { List } from "~/components/ui/list";
 import { noticeDoor } from "~/lib/notices";
 import { Version } from "~/components/ui/version";
-import {
-  DEFAULT_PROJECT_ORDER,
-  PROJECT_ORDER_CHOICES,
-  readMenuProjectOrder,
-  useProjectOrder,
-} from "~/zerops/projectOrderPreference";
+import { DEFAULT_PROJECT_ORDER, useMatesBy } from "~/zerops/projectOrderPreference";
 
 /** How an answer appears, in the order the row offers them; word by word only after its warning. */
 const ANSWER_CHOICES: ReadonlyArray<SettingsOption<ResponseStreamingMode>> = [
@@ -1219,7 +1214,7 @@ export function GeneralSettingsPanel() {
   ] as const;
   const settings = usePrimarySettings();
   const updateSettings = useUpdatePrimarySettings();
-  const projectOrder = useProjectOrder();
+  const matesBy = useMatesBy();
   const [backgroundActivityDialogOpen, setBackgroundActivityDialogOpen] = useState(false);
   const [tokenStreamingWarningOpen, setTokenStreamingWarningOpen] = useState(false);
 
@@ -1427,15 +1422,15 @@ export function GeneralSettingsPanel() {
       <SettingsGroup title="The menu">
         <SettingsRow
           {...searchableSetting("menu-order")}
-          resetAction={resetTo(projectOrder.order !== DEFAULT_PROJECT_ORDER, "Mates by", () =>
-            projectOrder.choose(DEFAULT_PROJECT_ORDER, readMenuProjectOrder()),
+          resetAction={resetTo(matesBy.value !== DEFAULT_PROJECT_ORDER, "Mates by", () =>
+            matesBy.choose(DEFAULT_PROJECT_ORDER),
           )}
           control={
             <SettingsChoice
               label="Mates by"
-              onChange={(order) => projectOrder.choose(order, readMenuProjectOrder())}
-              options={PROJECT_ORDER_CHOICES}
-              value={projectOrder.order}
+              onChange={matesBy.choose}
+              options={matesBy.options}
+              value={matesBy.value}
             />
           }
         />

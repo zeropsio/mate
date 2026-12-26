@@ -73,6 +73,7 @@ import {
 } from "../zerops/platformProjects";
 import { SidebarCreditLine } from "./zerops/SidebarCreditLine";
 import { SidebarNewProjectRow, SidebarProjectsRow } from "./zerops/SidebarProjectsRow";
+import { SidebarOrderButton } from "./zerops/SidebarOrderButton";
 import { SidebarScopeButton, SidebarScopeToggle } from "./zerops/SidebarScopeButton";
 import { SidebarJumpButton } from "./zerops/SidebarJumpButton";
 import { useOpenMate as useOpenMateAction } from "../zerops/useOpenMate";
@@ -566,9 +567,15 @@ export default function Sidebar() {
           zeropsSignedIn ? (
             <>
               {zeropsJump}
-              {/* At the account's first run there is nobody to narrow to. */}
+              {/* At the account's first run there is no list to order and nobody to narrow to. */}
               {zeropsFirstRun ? null : (
-                <SidebarScopeToggle onScope={setZeropsMateScope} scope={zeropsMateScope} />
+                <>
+                  {/* A head too narrow for it (most phones) leaves the order to Settings. */}
+                  <span className="hidden @min-[22.5rem]/sidebar-header:flex">
+                    <SidebarOrderButton />
+                  </span>
+                  <SidebarScopeToggle onScope={setZeropsMateScope} scope={zeropsMateScope} />
+                </>
               )}
             </>
           ) : undefined

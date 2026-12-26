@@ -621,8 +621,8 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   // The projects the last paint drew folded, each with the conversation open then.
   const paintedFolded = useRef<ReadonlyMap<string, string | null>>(new Map());
   const drawingFolded = new Map<string, string | null>();
-  // Same preference the projects screen's sort control and the account menu
-  // write (`projectOrderPreference.ts`) — read here too so the surfaces stay
+  // Same preference the menu's order press and Settings write
+  // (`projectOrderPreference.ts`) — read here too so the surfaces stay
   // in step without either one owning the other. In *Custom* the headings
   // can be dragged. Alt+Shift+arrows move the focused project in any order.
   const projectOrder = useProjectOrder();

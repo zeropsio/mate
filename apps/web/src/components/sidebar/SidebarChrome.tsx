@@ -24,7 +24,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
    */
   status?: ReactNode;
   /**
-   * Search, and whose Mates the list shows, on the row's end edge 22 px in: the line the counts and
+   * Search, the order the list goes by and whose Mates it shows, on the row's end edge 22 px in: the line the counts and
    * times under it end on. Absent where the menu does not offer them.
    */
   actions?: ReactNode;

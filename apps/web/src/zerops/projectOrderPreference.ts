@@ -1,7 +1,7 @@
 /**
- * How this browser likes its projects ordered — the `/zerops` projects page's
- * sort control, the account menu's *Order* and the left sidebar tree read the
- * same value, live, so switching it in one place turns every surface around
+ * How this browser likes its projects ordered — the menu's order press
+ * (`SidebarOrderButton`), Settings' *Mates by*, the `/zerops` projects page and
+ * the left sidebar tree read the same value, live, so switching it in one place turns every surface around
  * together.
  *
  * A per-viewer convenience, not product state: it lives in this browser's
@@ -46,7 +46,7 @@ const projectCustomOrderPreference = storedValue(
 );
 
 /** The four orders, in the words every surface that offers them says them. */
-export const PROJECT_ORDER_CHOICES: ReadonlyArray<{
+const PROJECT_ORDER_CHOICES: ReadonlyArray<{
   readonly value: ZeropsProjectOrder;
   readonly label: string;
 }> = [
@@ -161,9 +161,8 @@ export function useProjectOrderOptions(): ProjectOrderOptions {
 
 /**
  * The order the left menu last stood its projects in, by group id, those its
- * scope leaves out among them — what choosing *Custom* from the account menu
- * starts from, since the menu that offers the choice draws no projects of its
- * own. The tree writes it on every render that changes it; nothing else does.
+ * scope leaves out among them — what choosing *Custom* starts from, since what
+ * offers the choice draws no projects of its own. The tree writes it on every render that changes it; nothing else does.
  */
 let menuProjectOrder: ReadonlyArray<string> = NO_CUSTOM_ORDER;
 onAccountLifetimeClose(() => {
@@ -174,6 +173,16 @@ export function rememberMenuProjectOrder(groupIds: ReadonlyArray<string>): void 
   menuProjectOrder = groupIds;
 }
 
-export function readMenuProjectOrder(): ReadonlyArray<string> {
-  return menuProjectOrder;
+/**
+ * *Mates by*, as every surface that offers it reads and changes it (the menu's head, Settings): the
+ * order chosen, the orders there are, and the choice of one, which starts *Custom* from the order
+ * the menu stands in.
+ */
+export function useMatesBy() {
+  const { order, choose: chooseFrom } = useProjectOrder();
+  const choose = useCallback(
+    (next: ZeropsProjectOrder) => chooseFrom(next, menuProjectOrder),
+    [chooseFrom],
+  );
+  return { value: order, options: PROJECT_ORDER_CHOICES, choose };
 }

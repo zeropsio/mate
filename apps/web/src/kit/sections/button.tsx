@@ -38,6 +38,7 @@ const VARIANTS = variantsOf<ButtonVariant>({
   scrim: true,
   warning: true,
   news: true,
+  track: true,
   bare: true,
   "adobe-express": true,
 });
