@@ -241,6 +241,11 @@ export interface WalkStep {
 }
 
 const WALK_KINDS = new Set(["add", "change", "colour", "type", "remove"]);
+/**
+ * The latest a walk's step may come, from the walk's start: past the longest walk a frame lays
+ * out (a whole page, section after section, its `WALK_MS`), so every step keeps its own time.
+ */
+const WALK_AT_MOST_MS = 15_000;
 
 /** What a frame tells the canvas. */
 export type FromFrame =
@@ -525,7 +530,7 @@ export function readFrameMessage(data: unknown): FromFrame | null {
         const lines = Array.isArray(step.lines) ? step.lines.filter(isBox).slice(0, 12) : [];
         steps.push({
           kind: step.kind as WalkStep["kind"],
-          at: Math.min(Math.max(0, step.at), 2000),
+          at: Math.min(Math.max(0, step.at), WALK_AT_MOST_MS),
           span: Math.min(Math.max(0, step.span), 2000),
           box: step.box,
           ...(lines.length > 0 ? { lines } : {}),

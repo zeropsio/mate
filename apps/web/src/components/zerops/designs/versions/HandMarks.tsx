@@ -423,9 +423,12 @@ function useWalksToHands(store: DesignSessionStore): Walkers {
   const [walkers] = useState(() => {
     const takers = new Map<string, WalkTo>();
     const waiting = new Map<string, { screen: string; walk: FrameWalk; at: number }>();
+    /** Each writer's walk under way: the page and when its last step comes. */
+    const going = new Map<string, { screen: string; until: number }>();
     return {
       takers,
       waiting,
+      going,
       take: (hand: string, walkTo: WalkTo) => {
         takers.set(hand, walkTo);
         const walk = waiting.get(hand);
@@ -442,9 +445,17 @@ function useWalksToHands(store: DesignSessionStore): Walkers {
       store.getState().onWalk((screen, walk) => {
         const hand = store.getState().writerOf(screen);
         if (hand === null) return;
+        // One hand draws one page at a time: what it still drew in elsewhere stands at once as
+        // it sets off here, never drawing itself in with nobody's hand on it.
+        const now = performance.now();
+        const was = walkers.going.get(hand);
+        if (was && was.screen !== screen && now < was.until)
+          store.getState().frame(was.screen)?.post({ kind: "settle" });
+        if (walk.animated)
+          walkers.going.set(hand, { screen, until: now + (walk.steps.at(-1)?.at ?? 0) });
         const taker = walkers.takers.get(hand);
         if (taker) taker(screen, walk);
-        else walkers.waiting.set(hand, { screen, walk, at: performance.now() });
+        else walkers.waiting.set(hand, { screen, walk, at: now });
       }),
     [store, walkers],
   );
