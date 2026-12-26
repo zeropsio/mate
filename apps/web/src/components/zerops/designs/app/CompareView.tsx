@@ -21,7 +21,7 @@ import { Tip } from "../canvas/Tip";
 import { FramedPage } from "../../mateBrowser/FramedPage";
 import { assetUrlOf, composeLibraryOf, designScreens } from "../panel/designFiles";
 import type { DesignLibrary } from "../source";
-import { designTailwindUrl } from "../panel/designTailwind";
+import { useDesignTailwind } from "../panel/designTailwind";
 import { useDesignApp } from "./DesignApp";
 import { liveAt } from "./livePage.logic";
 import { screenNameIn } from "../screenName";
@@ -71,8 +71,9 @@ export function CompareView(props: {
   }, [onClose]);
 
   const screenText = page.screen === null ? undefined : props.files.get(page.screen)?.text;
+  const tailwind = useDesignTailwind();
   const screen = useMemo(() => {
-    if (screenText === undefined) return null;
+    if (screenText === undefined || tailwind === null) return null;
     const design = designScreens(props.files);
     return {
       title: page.screen === null ? "" : screenNameIn(props.files, page.screen),
@@ -81,11 +82,11 @@ export function CompareView(props: {
         design: design.page,
         library: composeLibraryOf(props.library),
         assetUrl: assetUrlOf(props.assets),
-        tailwindUrl: designTailwindUrl(),
+        tailwind,
         marked: false,
       }).document,
     };
-  }, [props.assets, props.files, props.library, screenText]);
+  }, [props.assets, props.files, props.library, screenText, tailwind]);
   const at = app === null ? null : liveAt(app.addresses, app.from, page.service, page.path);
 
   // Both stand at the page's width, scaled alike to the room: halves of it side by side.
@@ -105,7 +106,10 @@ export function CompareView(props: {
   );
   const screenFrame =
     screen === null ? (
-      <EmptyState size="page">The page it was built from is gone.</EmptyState>
+      // Tailwind's script still coming: the room stands empty a moment, as a frame loading does.
+      tailwind === null ? null : (
+        <EmptyState size="page">The page it was built from is gone.</EmptyState>
+      )
     ) : (
       <iframe
         className="flex-1 border-0 bg-background"

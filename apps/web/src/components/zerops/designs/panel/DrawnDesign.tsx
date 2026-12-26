@@ -20,7 +20,6 @@ import type { DesignRoom } from "~/zerops/designs/designRoom";
 import type { DesignHandStop, DesignSource } from "../source";
 import { pointedBy, type PointedPlace } from "./designPointing";
 import type { PlaceAsked } from "./designReveal";
-import { designTailwindUrl } from "./designTailwind";
 
 export interface DrawnDesignProps {
   readonly source: DesignSource;
@@ -162,7 +161,6 @@ export function DrawnDesign(props: DrawnDesignProps) {
       hostActs={props.hostActs}
       source={source}
       starting={props.starting}
-      tailwindUrl={designTailwindUrl()}
     />
   );
 }

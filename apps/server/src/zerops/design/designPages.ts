@@ -63,7 +63,7 @@ const composeIn = (
     design: pageFilesOf(design.state),
     library: libraryOf(library),
     assetUrl: addressIn(design),
-    tailwindUrl: TAILWIND_PATH,
+    tailwind: { url: TAILWIND_PATH },
     marked: false,
     showTheme,
     ...(script === undefined ? {} : { script }),

@@ -139,7 +139,7 @@ it("DIO-PLAYPART: A press written on a component's instance is its drawn root's 
       ],
     ]),
     assetUrl: () => null,
-    tailwindUrl: "",
+    tailwind: { url: "" },
     marked: false,
   });
   expect(page.live.body).toContain(

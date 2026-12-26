@@ -72,6 +72,9 @@ export function designPageFiles(
   return { theme, parts, code };
 }
 
+/** Where a page's Tailwind comes from: its own script, or an address it loads it from. */
+export type ComposeTailwind = { readonly script: string } | { readonly url: string };
+
 export interface ComposeInput {
   readonly text: string;
   /** Its theme, components and code: `designPageFiles` of the design. */
@@ -80,8 +83,11 @@ export interface ComposeInput {
   readonly library?: ComposeLibrary | null;
   /** A file of the design as the page can load it; null leaves the reference as it stands. */
   readonly assetUrl: (file: string) => string | null;
-  /** Where the page loads Tailwind's browser build from. */
-  readonly tailwindUrl: string;
+  /**
+   * Tailwind's browser build: the page's own script, or an address the page loads it from (a
+   * folder's or a Mate's own file).
+   */
+  readonly tailwind: ComposeTailwind;
   /**
    * The page's rules as they were built once before (a design handed on): what its styles import
    * (its fonts, brought inside) and what Tailwind built. They stand in the page as they are: it
@@ -543,7 +549,11 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
     `<meta name="viewport" content="${escapeAttribute(viewport)}">`,
     `<title>${escapeText(head_.title)}</title>`,
     ...(input.built === undefined
-      ? [`<script src="${escapeAttribute(input.tailwindUrl)}"></script>`]
+      ? [
+          "url" in input.tailwind
+            ? `<script src="${escapeAttribute(input.tailwind.url)}"></script>`
+            : `<script>${input.tailwind.script.replace(/<\/script/gi, "<\\/script")}</script>`,
+        ]
       : []),
     ...(plainStyles === "" || input.built !== undefined
       ? []

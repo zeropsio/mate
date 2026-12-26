@@ -63,7 +63,7 @@ const page = (body: string) =>
       ]),
     },
     assetUrl: () => null,
-    tailwindUrl: "/tailwind.js",
+    tailwind: { url: "/tailwind.js" },
     marked: false,
   });
 

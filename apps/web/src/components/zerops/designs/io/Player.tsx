@@ -72,7 +72,7 @@ import { Tip } from "../canvas/Tip";
 import { useDesignSession, useDesignSessionStore } from "../designSession";
 import { composeLibraryOf, pageFilesOf } from "../panel/designFiles";
 import { ScreenPicture } from "../panel/ScreenPicture";
-import { designTailwindUrl } from "../panel/designTailwind";
+import { useDesignTailwind } from "../panel/designTailwind";
 import { narrowRoom, onPlayedDevice, playedFrame, playedSiblings } from "./played.logic";
 import { designFields, stayedWords } from "./conditionFields";
 import { PLAY_PROTOCOL, playScript, readPlayed, toPlayed } from "./playRuntime";
@@ -122,10 +122,12 @@ function usePlayedPage() {
   const store = useDesignSessionStore();
   const files = useDesignSession((s) => s.files);
   const theme = useDesignSession((s) => s.screenTheme);
+  // Here already: Play opens from a canvas whose pages loaded it.
+  const tailwind = useDesignTailwind();
   return useCallback(
     (screen: string, memory: PlayMemory) => {
       const text = files.get(screen)?.text;
-      if (text === undefined) return null;
+      if (text === undefined || tailwind === null) return null;
       const tree = store.getState().tree(screen);
       return composeScreen({
         // What may move to the next screen is marked by its name.
@@ -135,13 +137,13 @@ function usePlayedPage() {
         moving: true,
         library: composeLibraryOf(store.getState().library),
         assetUrl: store.getState().assetUrl,
-        tailwindUrl: designTailwindUrl(),
+        tailwind,
         marked: false,
         showTheme: theme,
         script: playScript(memory),
       });
     },
-    [files, store, theme],
+    [files, store, tailwind, theme],
   );
 }
 

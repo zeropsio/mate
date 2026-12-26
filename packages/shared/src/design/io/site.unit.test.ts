@@ -272,7 +272,7 @@ it("DIO-SITERUNS: A screen in the folder runs what Play runs: the page Play load
     text: `<!doctype html><title>Reserve</title><body><form><button data-review-button>Reserve</button></form>\n<script>${own}</script></body>`,
     design: { theme: null, parts: new Map(), code: new Map() },
     assetUrl: () => null,
-    tailwindUrl: TAILWIND_FILE,
+    tailwind: { url: TAILWIND_FILE },
     marked: false,
     moving: true,
   });

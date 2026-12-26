@@ -245,7 +245,7 @@ if (handed && views && root) {
           onStands={stands}
           session={session}
           source={source}
-          tailwindUrl={inFolder(handed.tailwind)}
+          tailwind={{ url: inFolder(handed.tailwind) }}
         />
       </PageStillsContext>
     </HandedFrames>,

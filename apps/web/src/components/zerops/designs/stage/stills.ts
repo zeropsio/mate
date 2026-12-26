@@ -12,7 +12,7 @@
  */
 import { useEffect } from "react";
 
-import type { ComposedScreen } from "@t3tools/shared/design/compose";
+import type { ComposedScreen, ComposeTailwind } from "@t3tools/shared/design/compose";
 
 import type { DesignSession, DesignSessionStore, FrameStill } from "../designSession";
 import { drawScreen, rasterize } from "../io/exportFrame";
@@ -49,7 +49,7 @@ const HANDED_WAIT_MS = 4000;
 /** What composes a screen's page as the canvas would: its live frame loads the same page. */
 export interface StillInputs {
   readonly inputs: ComposeInputs;
-  readonly tailwindUrl: string;
+  readonly tailwind: ComposeTailwind;
   /** A design handed on: each screen's rules as built then (`HandedFrames`). */
   readonly built: ReadonlyMap<string, string> | undefined;
 }
@@ -332,14 +332,14 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
   const pageOf = (state: DesignSession, screen: string) => {
     const text = state.files.get(screen)?.text;
     if (text === undefined || !inputs) return null;
-    const { inputs: composeInputs, tailwindUrl } = inputs;
+    const { inputs: composeInputs, tailwind } = inputs;
     const shown = shownAsOf(state, screen);
     const built = inputs.built?.get(screen);
     // By what they hold, never by identity: a canvas mounted again finds its pictures current.
     const from = [
       text,
       composeInputs.key,
-      tailwindUrl,
+      tailwind,
       built,
       shown.theme,
       shown.variant,
@@ -353,8 +353,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       key: String(++pageCount),
       // Composed when drawn and not kept: a thousand pages' documents held a few hundred MB.
       // With the inputs as they are then: a picture's address renewed since keys no page anew.
-      composed: () =>
-        composeFrame(text, inputs?.inputs ?? composeInputs, tailwindUrl, built, shown),
+      composed: () => composeFrame(text, inputs?.inputs ?? composeInputs, tailwind, built, shown),
     };
     pages.set(screen, made);
     return made;
@@ -821,9 +820,9 @@ export function usePageStillsMaker(
     stills.start();
     return stills.stop;
   }, [stills]);
-  const { inputs: compose, tailwindUrl, built } = inputs;
+  const { inputs: compose, tailwind, built } = inputs;
   useEffect(() => {
-    stills.compose({ inputs: compose, tailwindUrl, built });
-  }, [stills, compose, tailwindUrl, built]);
+    stills.compose({ inputs: compose, tailwind, built });
+  }, [stills, compose, tailwind, built]);
   return stills;
 }

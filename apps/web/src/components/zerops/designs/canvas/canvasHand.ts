@@ -13,6 +13,8 @@ import {
   type ReactNode,
 } from "react";
 
+import type { ComposeTailwind } from "@t3tools/shared/design/compose";
+
 import type { DesignSessionStore } from "../designSession";
 import type { DesignSource } from "../source";
 import type { CanvasAct } from "./canvasActs";
@@ -44,7 +46,7 @@ export interface CanvasHand {
   /** Each page's picture made while the canvas stands, where its host hands none. */
   readonly Stills: ComponentType<{
     readonly source: DesignSource;
-    readonly tailwindUrl: string;
+    readonly tailwind: ComposeTailwind;
     readonly children: ReactNode;
   }>;
   /** Whether the properties stand with nothing chosen, as the person left them. */

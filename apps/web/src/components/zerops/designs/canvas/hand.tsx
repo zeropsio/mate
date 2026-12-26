@@ -45,11 +45,11 @@ import { HeadActs, HeadBuild, HeadMore, PhoneSign } from "./HeadActs";
 import { NewScreens } from "./NewScreens";
 import { TextEditor } from "./TextEditor";
 
-const Stills: CanvasHand["Stills"] = ({ source, tailwindUrl, children }) => {
+const Stills: CanvasHand["Stills"] = ({ source, tailwind, children }) => {
   const store = useDesignSessionStore();
   const stills = usePageStillsMaker(store, {
     inputs: useComposeInputs(source),
-    tailwindUrl,
+    tailwind,
     built: use(HandedFrames)?.rules,
   });
   return <PageStillsContext value={stills}>{children}</PageStillsContext>;

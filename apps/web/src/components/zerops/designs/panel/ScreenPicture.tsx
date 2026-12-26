@@ -15,7 +15,7 @@ import { useNearViewport } from "~/hooks/useNearViewport";
 
 import { cn } from "~/lib/utils";
 
-import { designTailwindUrl } from "./designTailwind";
+import { useDesignTailwind } from "./designTailwind";
 import { hasKept, keepFrame, takeKept } from "./keptFrames";
 
 /**
@@ -67,15 +67,16 @@ export function ScreenPicture(props: ScreenPictureProps) {
   // composes none of the others (a long page takes a tenth of a second to compose).
   const { ref: box, near: nearView } = useNearViewport<HTMLDivElement>();
   const near = nearView || props.eager === true;
+  const tailwind = useDesignTailwind();
   const page = useMemo(() => {
-    if (!near) return null;
+    if (!near || tailwind === null) return null;
     const head = readScreen(text).head;
     const document = composeScreen({
       text,
       design,
       library: library ?? null,
       assetUrl,
-      tailwindUrl: designTailwindUrl(),
+      tailwind,
       marked: false,
     }).document;
     return {
@@ -83,7 +84,7 @@ export function ScreenPicture(props: ScreenPictureProps) {
       width: head.width,
       height: head.height,
     };
-  }, [assetUrl, design, fadesFoot, library, near, text]);
+  }, [assetUrl, design, fadesFoot, library, near, tailwind, text]);
   const [room, setRoom] = useState<{ width: number; height: number } | null>(null);
   // A screen that changes (an agent writing it) loads its new page over the one standing, unseen
   // until it has drawn, and the one standing goes only once the new one has faded in over it: the

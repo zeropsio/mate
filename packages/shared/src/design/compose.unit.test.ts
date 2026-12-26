@@ -20,7 +20,7 @@ const compose = (text: string, theme: string | null = null) =>
     text,
     design: { theme, parts, code: new Map() },
     assetUrl: (file) => `/files/${file}`,
-    tailwindUrl: "/tailwind.js",
+    tailwind: { url: "/tailwind.js" },
     marked: true,
   });
 
@@ -78,6 +78,26 @@ it("DSG-PAGE: The page loads Tailwind with the theme, never naming Tailwind as a
   ]);
 });
 
+// witness: packages/shared/src/design/compose.ts | `<script>${input.tailwind.script.replace(/<\/script/gi, "<\\/script")}</script>` → `<script>${input.tailwind.script}</script>`
+it("DSG-PAGE-OWNTAILWIND: A page given Tailwind's script carries it in its own head, before its styles, and names no file to fetch for it, so it needs no request to be styled; breaks: a frame downloads Tailwind for itself, one download fails and that page stands without its styles through every later write until a reload (Booking, 130)", () => {
+  const out = composeScreen({
+    text: '<body><p class="p-4">Hi</p></body>',
+    design: { theme: null, parts, code: new Map() },
+    assetUrl: () => null,
+    tailwind: { script: 'globalThis.built = "</script>";' },
+    marked: false,
+  });
+  const head = out.document.slice(out.document.indexOf("<head>"), out.document.indexOf("</head>"));
+  expect(
+    head
+      .split("\n")
+      .filter((line) => /<(script|style)/.test(line))
+      .map((line) => line.slice(0, line.indexOf(">") + 1)),
+  ).toEqual(["<script>", '<style type="text/tailwindcss">']);
+  expect(head).toContain('<script>globalThis.built = "<\\/script>";</script>');
+  expect(out.document).not.toMatch(/<script src=/u);
+});
+
 // witness: packages/shared/src/design/parts.ts | ?.filter((value) => value !== first) → ?.filter(() => true)
 it("DSG-CARD: A component's file draws as its card: its own content marked as its file reads it, each prop at its default, then each other variant once, its nodes unmarked and the drawing named by its value for a press to choose", () => {
   const out = compose(parts.get("parts/button.html")!);
@@ -117,7 +137,7 @@ it("DSG-THEMED-VARIANT: A component's variant set to a word variable follows the
         text: screen,
         design: { theme, parts, code: new Map() },
         assetUrl: () => null,
-        tailwindUrl: "/tw.js",
+        tailwind: { url: "/tw.js" },
         marked: false,
         showTheme,
       }).live.body.matchAll(/data-variant="(\w+)"/g),
@@ -135,7 +155,7 @@ it("DSG-WORDS-FOLLOW: A text whose words follow a word variable reads the variab
       text: screen,
       design: { theme, parts, code: new Map() },
       assetUrl: () => null,
-      tailwindUrl: "/tw.js",
+      tailwind: { url: "/tw.js" },
       marked: false,
       showTheme: null,
     }).live.body.matchAll(/<p[^>]*>([^<]*)<\/p>/g),
@@ -155,7 +175,7 @@ it("DSG-EMPTY-PLACE: On the canvas an instance's empty place for content, one wi
       text: screen,
       design: { theme: null, parts: nav, code: new Map() },
       assetUrl: () => null,
-      tailwindUrl: "/tw.js",
+      tailwind: { url: "/tw.js" },
       marked,
     }).live.body;
   expect(drawn(true)).toContain('<span data-empty-place="actions" hidden=""');
@@ -171,7 +191,7 @@ it("DSG-FRAME-THEME: A frame set to a theme chooses the variants bound to it of 
     text: screen,
     design: { theme, parts, code: new Map() },
     assetUrl: () => null,
-    tailwindUrl: "/tw.js",
+    tailwind: { url: "/tw.js" },
     marked: false,
   }).live.body;
   expect([...body.matchAll(/data-variant="(\w+)"/g)].map((match) => match[1])).toEqual([
@@ -186,7 +206,7 @@ it("DSG-CLASSPICTURE: A picture a class names loads through its address, every l
     text: `<body><div class="p-4 bg-[image:linear-gradient(red,_red),_url(assets/a_b.png)] [mask-image:url('assets/m.svg')]"></div></body>`,
     design: { theme: null, parts: new Map(), code: new Map() },
     assetUrl: (file) => `https://files.test/${file}?sig=x_y`,
-    tailwindUrl: "/tailwind.js",
+    tailwind: { url: "/tailwind.js" },
     marked: false,
   });
   expect(out.live.body).toContain(
@@ -203,7 +223,7 @@ it("DSG-SETS: An instance's x-set changes the component's element of its name in
     text,
     design: { theme: null, parts: withCard, code: new Map() },
     assetUrl: (file) => file,
-    tailwindUrl: "/tailwind.js",
+    tailwind: { url: "/tailwind.js" },
     marked: false,
   }).live.body.replace(/\s+/g, " ");
   expect(body).toContain('<h3 data-name="Title">Ferns for shade</h3>');

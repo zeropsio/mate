@@ -5,7 +5,11 @@
 import { useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 
-import { composeScreen, type ComposedScreen } from "@t3tools/shared/design/compose";
+import {
+  composeScreen,
+  type ComposedScreen,
+  type ComposeTailwind,
+} from "@t3tools/shared/design/compose";
 import { designFileKind } from "@t3tools/shared/design/format";
 import { codeKindOf } from "@t3tools/shared/design/shaders/code";
 
@@ -118,7 +122,7 @@ export const shownAsOf = (state: DesignSession, screen: string): ShownAs => ({
 export const composeFrame = (
   text: string,
   inputs: ComposeInputs,
-  tailwindUrl: string,
+  tailwind: ComposeTailwind,
   built: string | undefined,
   shown: ShownAs,
 ): ComposedScreen =>
@@ -127,7 +131,7 @@ export const composeFrame = (
     design: inputs.design,
     library: inputs.library,
     assetUrl: inputs.assetUrl,
-    tailwindUrl,
+    tailwind,
     built,
     marked: true,
     script: FRAME_RUNTIME,

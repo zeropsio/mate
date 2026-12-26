@@ -15,7 +15,6 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { build, type Plugin } from "vite-plus";
 
-import { TAILWIND_FILE } from "@t3tools/shared/design/io/site";
 import { VIEWER_SCRIPT, VIEWER_SERVED, VIEWER_STYLE } from "@t3tools/shared/design/io/handedOn";
 
 const web = NodePath.join(import.meta.dirname, "..");
@@ -27,21 +26,22 @@ const viewerModule = (script: string, style: string) =>
   `export const viewerScript = ${script};\nexport const viewerStyle = ${style};\n`;
 
 /**
- * Tailwind's browser build is a file of the folder (`TAILWIND_FILE`), never a copy in the script;
- * and the viewer hands nothing on itself, so it carries no way to itself.
+ * Tailwind's browser build is a file of the folder (`TAILWIND_FILE`, the viewer's canvas is given
+ * its address), never a copy in the script; and the viewer hands nothing on itself, so it carries
+ * no way to itself.
  */
 const viewerOnly = (): Plugin => ({
   name: "mate:design-viewer-only",
   enforce: "pre",
   resolveId: (id) =>
-    id === "@tailwindcss/browser?url"
+    id === "@tailwindcss/browser?raw"
       ? "\0viewer-tailwind"
       : id === VIEWER_MODULE
         ? RESOLVED
         : null,
   load: (id) =>
     id === "\0viewer-tailwind"
-      ? `export default ${JSON.stringify(TAILWIND_FILE)};`
+      ? `throw new Error("A design handed on loads Tailwind from its folder.");`
       : id === RESOLVED
         ? viewerModule('""', '""')
         : null,

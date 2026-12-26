@@ -102,7 +102,7 @@ it("STG-STILLCLOSED: A design closed and opened again while a page's picture is 
         library: null,
         key: "",
       },
-      tailwindUrl: "/tailwind.js",
+      tailwind: { url: "/tailwind.js" },
       built: undefined,
     });
     stills.start();

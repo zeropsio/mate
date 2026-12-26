@@ -5,7 +5,6 @@
  * holds no copy of the files: its session (`designSession.ts`) shows the source's, with the
  * person's own edits laid over until they are written.
  */
-import bundledTailwind from "@tailwindcss/browser?url";
 import {
   ChevronDownIcon,
   ChevronLeftIcon,
@@ -27,6 +26,7 @@ import { DesignIcon } from "~/components/Icons";
 import { takeKeys } from "~/lib/surfaceKeys";
 import { useShallow } from "zustand/react/shallow";
 
+import type { ComposeTailwind } from "@t3tools/shared/design/compose";
 import type { Box } from "@t3tools/shared/design/model";
 import { designFileKind, nextPageName } from "@t3tools/shared/design/format";
 
@@ -108,6 +108,7 @@ import { LibraryGone } from "../libraries/LibraryPress";
 import { libraryStanding } from "../libraries/library.logic";
 import { leftView, useKeptView } from "../designPreferences";
 import { designNameOf } from "../panel/designPointing";
+import { designTailwind } from "../panel/designTailwind";
 import { CanvasAskContext, CanvasMateContext } from "./canvasAsk";
 import type { CanvasActHost } from "./canvasActs";
 import { CanvasHandContext, NO_HAND, type CanvasHand } from "./canvasHand";
@@ -122,10 +123,11 @@ import { sayingTakesPresses } from "./sayingLayers";
 export interface DesignCanvasProps {
   readonly source: DesignSource;
   /**
-   * Tailwind's browser build as the frames load it; the web client's own copy by default, the
-   * version the Mate's server carries, so a screen looks as an agent's picture of it does.
+   * Tailwind's browser build as the pages carry it: the web client's own script by default (the
+   * version the Mate's server carries, so a screen looks as an agent's picture of it does), a
+   * folder's own file for a design handed on.
    */
-  readonly tailwindUrl?: string;
+  readonly tailwind?: ComposeTailwind;
   /** The card at the right: the inspector, reading the same session. */
   readonly inspector?: ReactNode;
   /**
@@ -229,7 +231,7 @@ const isExportKey = (event: KeyboardEvent) =>
 
 export function DesignCanvas({
   source,
-  tailwindUrl = bundledTailwind,
+  tailwind: given,
   inspector,
   onAsk,
   onBack,
@@ -258,6 +260,8 @@ export function DesignCanvas({
   keeps,
   hand = NO_HAND,
 }: DesignCanvasProps) {
+  // The canvas waits for Tailwind's script as it waits for its own code (the panel's Suspense).
+  const tailwind = given ?? use(designTailwind());
   // Asking the Mate, stopping it and what acts on the selection are its user's alone: to one who
   // looks they are not there.
   const uses = source.mayEdit;
@@ -316,7 +320,7 @@ export function DesignCanvas({
   return (
     <DesignSessionContext value={store}>
       <CanvasHandContext value={hand}>
-        <WithStills source={source} tailwindUrl={tailwindUrl}>
+        <WithStills source={source} tailwind={tailwind}>
           <CanvasAskContext value={asks && ((ask, how) => asks(ask, undefined, how))}>
             <CanvasMateContext value={mate}>
               <RoomPeopleContext value={people}>
@@ -341,7 +345,7 @@ export function DesignCanvas({
                     hostActs={hostActs}
                     source={source}
                     starting={starting}
-                    tailwindUrl={tailwindUrl}
+                    tailwind={tailwind}
                     viewed={session !== undefined}
                     onStands={onStands}
                   />
@@ -377,18 +381,18 @@ export function DesignCanvas({
  */
 function WithStills({
   source,
-  tailwindUrl,
+  tailwind,
   children,
 }: {
   readonly source: DesignSource;
-  readonly tailwindUrl: string;
+  readonly tailwind: ComposeTailwind;
   readonly children: ReactNode;
 }) {
   const given = use(PageStillsContext);
   const hand = use(CanvasHandContext);
   if (given) return children;
   return (
-    <hand.Stills source={source} tailwindUrl={tailwindUrl}>
+    <hand.Stills source={source} tailwind={tailwind}>
       {children}
     </hand.Stills>
   );
@@ -433,7 +437,7 @@ const CURSORS: Readonly<Record<string, string>> = {
 
 function CanvasStage({
   source,
-  tailwindUrl,
+  tailwind,
   inspector,
   onAsk,
   beside,
@@ -466,7 +470,7 @@ function CanvasStage({
   readonly agent: DesignCanvasProps["agent"];
   readonly hostActs: DesignCanvasProps["hostActs"];
   readonly source: DesignSource;
-  readonly tailwindUrl: string;
+  readonly tailwind: ComposeTailwind;
   readonly inspector: ReactNode;
   readonly onAsk: DesignCanvasProps["onAsk"];
   readonly mate: string | undefined;
@@ -940,7 +944,7 @@ function CanvasStage({
             ref={world}
             style={arrives(shown)}
           >
-            <ScreenFrames source={source} tailwindUrl={tailwindUrl} />
+            <ScreenFrames source={source} tailwind={tailwind} />
             {beside}
           </div>
         </div>
@@ -1778,10 +1782,10 @@ function NoticeCard(props: {
 
 function ScreenFrames({
   source,
-  tailwindUrl,
+  tailwind,
 }: {
   readonly source: DesignSource;
-  readonly tailwindUrl: string;
+  readonly tailwind: ComposeTailwind;
 }) {
   const inputs = useComposeInputs(source);
   // Only live pages are frames (`stage/liveScreens.ts`), and those no longer live until the
@@ -1792,7 +1796,7 @@ function ScreenFrames({
   return (
     <>
       {framed.map((screen) => (
-        <CanvasScreen inputs={inputs} key={screen} screen={screen} tailwindUrl={tailwindUrl} />
+        <CanvasScreen inputs={inputs} key={screen} screen={screen} tailwind={tailwind} />
       ))}
     </>
   );
@@ -1925,11 +1929,11 @@ function PlayPresses({
 const CanvasScreen = memo(function CanvasScreen({
   screen,
   inputs,
-  tailwindUrl,
+  tailwind,
 }: {
   readonly screen: string;
   readonly inputs: ComposeInputs;
-  readonly tailwindUrl: string;
+  readonly tailwind: ComposeTailwind;
 }) {
   const text = useDesignSession((s) => s.files.get(screen)?.text ?? "");
   const own = useDesignSession((s) => s.ownTexts.get(screen) === s.files.get(screen)?.text);
@@ -1947,8 +1951,8 @@ const CanvasScreen = memo(function CanvasScreen({
   // The frame keeps the page it first loaded; each later one (a theme shown too: a variant can
   // follow it) reaches it as a morph, never a reload.
   const composed = useMemo(
-    () => composeFrame(text, inputs, tailwindUrl, built, shown),
-    [text, inputs, tailwindUrl, built, shown],
+    () => composeFrame(text, inputs, tailwind, built, shown),
+    [text, inputs, tailwind, built, shown],
   );
   if (!place) return null;
   const at: Box = by ? { ...place, x: place.x + by.x, y: place.y + by.y } : place;

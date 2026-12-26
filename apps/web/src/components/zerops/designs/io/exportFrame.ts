@@ -4,7 +4,11 @@
  * A picture is that drawing put on a canvas by this browser at the scale asked: the browser lays
  * the page out once and draws it again from its own markup, so the picture is the screen.
  */
-import { composeScreen, NODE_ATTRIBUTE } from "@t3tools/shared/design/compose";
+import {
+  composeScreen,
+  NODE_ATTRIBUTE,
+  type ComposeTailwind,
+} from "@t3tools/shared/design/compose";
 import { builtRulesOf, importedRulesOf } from "@t3tools/shared/design/io/handedOn";
 import { bringOutsideIn } from "@t3tools/shared/design/io/outside";
 import { withMoves } from "@t3tools/shared/design/io/play";
@@ -12,7 +16,7 @@ import type { NodeId } from "@t3tools/shared/design/model";
 
 import { screenBox, type DesignSession } from "../designSession";
 import { composeLibraryOf, pageFilesOf } from "../panel/designFiles";
-import { designTailwindUrl } from "../panel/designTailwind";
+import { designTailwind } from "../panel/designTailwind";
 import {
   designFileAsData,
   EXPORT_PROTOCOL,
@@ -39,7 +43,7 @@ export async function pageWithFilesInside(
   how: {
     readonly marked: boolean;
     readonly moving: boolean;
-    readonly tailwindUrl: string;
+    readonly tailwind: ComposeTailwind;
     readonly script?: string;
     /** Its elements that move to the next screen marked (`withMoves`): a page that plays. */
     readonly moves?: boolean;
@@ -66,7 +70,7 @@ export async function pageWithFilesInside(
       design: pageFilesOf(session.files),
       library: library && theirs ? { ...library, assetUrl: theirs } : library,
       assetUrl: own,
-      tailwindUrl: how.tailwindUrl,
+      tailwind: how.tailwind,
       marked: how.marked,
       moving: how.moving,
       showTheme: session.screenTheme,
@@ -149,7 +153,7 @@ export async function drawScreen(
   const composed = await pageWithFilesInside(session, screen, {
     marked: true,
     moving: false,
-    tailwindUrl: designTailwindUrl(),
+    tailwind: await designTailwind(),
     script: exportRuntimeScript(NODE_ATTRIBUTE),
   });
   const tree = session.tree(screen);

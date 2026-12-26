@@ -33,7 +33,7 @@ import type { DesignSession, DesignSessionStore } from "../designSession";
 import { askDrawn } from "../paint/usePaintFrame";
 import { composeLibraryOf, pageFilesOf } from "../panel/designFiles";
 import { designNameOf } from "../panel/designPointing";
-import { designTailwindUrl } from "../panel/designTailwind";
+import { designTailwind } from "../panel/designTailwind";
 import {
   drawScreen,
   pageWithFilesInside,
@@ -508,7 +508,7 @@ export function tailwindOf(session: DesignSession): string | null {
         design,
         library: composeLibraryOf(session.library),
         assetUrl: () => null,
-        tailwindUrl: "",
+        tailwind: { url: "" },
         marked: false,
       }).live.body.trim(),
       session.files.get(THEME_FILE)?.text ?? null,
@@ -715,7 +715,7 @@ export function siteScreensOf(session: DesignSession) {
       design,
       library,
       assetUrl: session.assetUrl,
-      tailwindUrl: "",
+      tailwind: { url: "" },
       marked: false,
     }).document;
     return waysNamed(page).flatMap((way) => {
@@ -743,8 +743,7 @@ export async function siteOf(store: DesignSessionStore): Promise<{
   if (screens.length === 0) return null;
   const name = designNameOf(session);
   const missing = new Set<string>();
-  const tailwind = await designFileAsData(designTailwindUrl());
-  if (tailwind === null) throw new Error("Tailwind could not be put in the folder.");
+  const tailwind = await designTailwind();
   const viewer = await designViewer();
   // The pictures and fonts the screens name, by their names in the design, as data.
   const own = new Map<string, string>();
@@ -766,7 +765,7 @@ export async function siteOf(store: DesignSessionStore): Promise<{
       marked: false,
       moving: true,
       moves: true,
-      tailwindUrl: TAILWIND_FILE,
+      tailwind: { url: TAILWIND_FILE },
     });
     if (composed === null) throw new Error("That page is gone.");
     for (const file of composed.left) missing.add(file);
@@ -809,7 +808,7 @@ export async function siteOf(store: DesignSessionStore): Promise<{
     files: siteFiles({
       name,
       screens: drawn,
-      tailwind: scriptBytes(tailwind),
+      tailwind: new TextEncoder().encode(tailwind.script),
       viewer,
       design: {
         files: texts(session.files),
