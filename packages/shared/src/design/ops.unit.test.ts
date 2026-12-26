@@ -1279,6 +1279,42 @@ describe("a page put together of ops on its elements' ids", () => {
     }
   });
 
+  // witness: packages/shared/src/design/ops.ts |     (before === undefined || stands(before) →     (true
+  it("DSG-OPS-PAGEWORKSTANDING: A step on a page itself, made on a make its maker took back, belongs to the later make of that name that stands, before or after it in the order: Ben's box lands on the agent's page, and Ana's page stays taken back; breaks: Ben draws on Ana's page unaware she took it back, the agent writes the page anew, and Ana's page comes back while the agent's whole page goes", () => {
+    const S13 = "s13.html";
+    const on = (seat: string, clock: number, op: Op): OpStep => ({
+      seat,
+      clock,
+      file: S13,
+      ops: [op],
+    });
+    const ana = on("juno.t0", 1, {
+      op: "make",
+      file: S13,
+      text: page('<div class="k13">k13</div>'),
+    });
+    const back = on("juno.t0", 2, { op: "undo", of: { seat: "juno.t0", clock: 1 } });
+    const agent = on("juno", 3, {
+      op: "make",
+      file: S13,
+      text: page('<div class="k22">k22</div>'),
+    });
+    for (const clock of [2, 4]) {
+      const ben = on("mira.t1", clock, {
+        op: "insert",
+        id: `s:mira.t1:${String(clock)}:0`,
+        parent: "body",
+        after: "s:juno.t0:1:0",
+        html: '<div class="k14">k14</div>',
+      });
+      const now = fileNow(S13, null, [ana, back, ben, agent]);
+      expect(now.file?.text).toContain("k22");
+      expect(now.file?.text).toContain("k14");
+      expect(now.file?.text).not.toContain("k13");
+      expect(now.lost).toEqual([]);
+    }
+  });
+
   // witness: packages/shared/src/design/ops.ts |       if (unknownMakeAfter(one)) continue; →       if (false) continue;
   it("DSG-OPS-PRUNEDHOLE: A saved drop of a page with no make known after it, while the project holds the page, takes nothing away: a make after it was saved and is no longer known (a log pruned with a hole); breaks: a day later Ben's old drop of the page is all its log still knows, and Ana's next look takes the whole page away", () => {
     const S20 = "s20.html";

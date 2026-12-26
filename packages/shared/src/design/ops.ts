@@ -1662,12 +1662,17 @@ export const worksOn = (step: OpStep): ReadonlyArray<Id> =>
 /**
  * The make of its page a step was done on, of `makes` (work belongs to the make it was done on,
  * SAVES-OPS §3): the latest whose things it works on, else the latest before it in the order (a
- * step on the page itself); none, the page from before them all. It works on what it changes,
+ * step on the page itself), and where that one was taken back (`stands`), the latest later one
+ * that stands, whatever the order; none, the page from before them all. It works on what it changes,
  * moves, puts into, deletes or brings back, never on a neighbour it names (`after`, where a move
  * took it from). One answer for the fold (`heldOf`) and for the Mate that names a make apart
  * (`namedApart`).
  */
-export function madeOn(step: OpStep, makes: ReadonlyArray<OpStep>): OpStep | undefined {
+export function madeOn(
+  step: OpStep,
+  makes: ReadonlyArray<OpStep>,
+  stands: (make: OpStep) => boolean = () => true,
+): OpStep | undefined {
   const of = makes.filter(
     (one) => one.file === step.file && (one.seat !== step.seat || one.clock !== step.clock),
   );
@@ -1679,9 +1684,13 @@ export function madeOn(step: OpStep, makes: ReadonlyArray<OpStep>): OpStep | und
       (one, other) => (one === undefined || later(other, one) ? other : one),
       undefined,
     );
+  const before = latest(of.filter((one) => later(step, one)));
   return (
     latest(of.filter((one) => named.has(stepKey(one)))) ??
-    latest(of.filter((one) => later(step, one)))
+    // On the page itself, its make taken back: the latest later make of the name that stands.
+    (before === undefined || stands(before)
+      ? before
+      : (latest(of.filter((one) => later(one, before) && stands(one))) ?? before))
   );
 }
 
@@ -1792,7 +1801,8 @@ function heldOf(
   const makes = steps.filter((step) =>
     step.ops.some((op, at) => op.op === "make" && !cancelled(step, at)),
   );
-  const madeSince = (page: OpStep, step: OpStep) => madeOn(step, [page, ...makes]) !== page;
+  const madeSince = (page: OpStep, step: OpStep) =>
+    madeOn(step, [page, ...makes], (one) => one !== page) !== page;
   for (const step of steps) {
     if (!later(step, oldest)) continue;
     const own = stepKey(step);

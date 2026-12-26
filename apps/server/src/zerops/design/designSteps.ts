@@ -1548,6 +1548,10 @@ export function namedApart(
   // the make goes, and every step done on a page that goes (a make of the name again after it rides
   // along); the steps done on the page before it stay. In the order, so a make is known first.
   const going = new Set<string>();
+  // A make taken back is no page a later step on the page itself belongs to, as in the fold.
+  const standing = standingOf([...mine.map(({ step }) => step), ...theirs, ...log]);
+  const stands = (make: OpStep) =>
+    make.ops.every((op, at) => op.op !== "make" || standing(make, at));
   for (const [file, make] of madeBy) {
     const makes = [...mine.map(({ step }) => step), ...theirs, ...log].filter(
       (one) => one.file === file && one.ops.some((op) => op.op === "make"),
@@ -1557,7 +1561,7 @@ export function namedApart(
       earlier(a.step, b.step) ? -1 : earlier(b.step, a.step) ? 1 : 0,
     )) {
       if (step.file !== file || going.has(stepFileKey(step))) continue;
-      const on = madeOn(step, makes);
+      const on = madeOn(step, makes, stands);
       if (on !== undefined && going.has(stepFileKey(on))) going.add(stepFileKey(step));
     }
   }
