@@ -122,7 +122,7 @@ it("ED-STOP-WAITING: The person's Stop of the conversation takes back their word
   expect(stopped.state.activeRunId).toBeNull();
 });
 
-// witness: apps/server/src/engine/domain/decide.send.ts | return latest !== undefined && !ofTurn(latest) && latest.queuedAt > endedAt; → return false;
+// witness: apps/server/src/engine/domain/decide.send.ts | latest.queuedAt > endedAt → false
 it("ED-STOP-STALE: A conversation's Stop naming the turn its person saw is refused once a turn begun after it ended runs, or ran last and left helpers, and that turn, its helpers and the words waiting behind it go on; breaks: a Stop delayed on the link stops the next turn another device began, takes back its queued words or closes its helpers' session", () => {
   const later = (command: Command) => ({ command, at: T0 + 1_000 });
   const next = [
@@ -215,7 +215,7 @@ it("ED-STOP-MEETS-LIMIT: A turn its person asked to stop that a usage limit ends
 });
 
 // witness: apps/server/src/engine/domain/decide.send.ts | cancelUsageWakes(b, "the work it held was stopped"); → void 0;
-it("ED-STOP-HELD: A Stop of work a usage limit holds, of the conversation, the turn its person saw or that run, ends its wait: nothing resumes it at the reset or on Continue, their words waiting behind it are taken back, its helpers stop and a second Stop is refused; breaks: a Stop pressed as the limit struck is refused and the work starts again hours later", () => {
+it("ED-STOP-HELD: A Stop of work a usage limit holds, of the conversation, the turn its person saw or that run, ends its wait: nothing resumes it at the reset or on Continue, its helpers stop and a second Stop is refused; breaks: a Stop pressed as the limit struck is refused and the work starts again hours later", () => {
   const held = [...running, limitedSignal(false)];
   for (const command of [stop(), stop(1), { _tag: "Stop", expectTurnId: r(1) } as Command]) {
     const stopped = play([...held, command]);
@@ -226,32 +226,58 @@ it("ED-STOP-HELD: A Stop of work a usage limit holds, of the conversation, the t
     expect(play([...held, command, { _tag: "Continue" }]).state.runs[r(2)]).toBeUndefined();
     expect(play([...held, command, command]).decision).toMatchObject({ _tag: "Reject" });
   }
-  const words = play([...held, send("also this"), stop()]);
-  expect(words.state.runs[r(2)]).toMatchObject({ state: "ended", end: { kind: "stopped" } });
   expect(play([...running, helper(1), limitedSignal(false), stop()]).effects).toMatchObject([
     { kind: "session.close", payload: { reason: "stop" } },
   ]);
 });
 
-// witness: apps/server/src/engine/domain/decide.send.ts | run.ordinal <= seen.ordinal; → true;
-it("ED-STOP-HELDWORDS: A Stop of a turn a usage limit holds takes back only the words its person saw waiting: one another device sent once the turn had ended waits on for the reset and goes then, the stopped work does not; breaks: a Stop delayed on the link takes back a message its person never saw", () => {
+// witness: apps/server/src/engine/domain/decide.send.ts | b.state.activeRunId !== null || drawn.includes(run.id) → true
+it("ED-STOP-HELDWORDS: With no turn at work a Stop takes back only the waiting words its control drew: the others wait on for the reset and go then, the stopped work does not; breaks: a Stop delayed on the link, or of a control that gives no words back, loses a message", () => {
   const later = (command: Command) => ({ command, at: T0 + 1_000 });
   const held = [...running, send("while it ran"), limitedSignal(false), later(send("after it"))];
-  const seen = (ordinal: number) => later({ _tag: "Stop", expectTurnId: r(ordinal) });
-  const stopped = play([...held, seen(1)]);
-  expect(stopped.state.runs[r(1)]?.stopAsked).not.toBeNull();
-  expect(stopped.state.runs[r(2)]).toMatchObject({ end: { kind: "stopped" } });
-  expect(stopped.state.queue).toEqual([r(3)]);
-  expect(stopped.state.pausedUntil).not.toBeNull();
-  const reset = play([...held, seen(1), resumeOf(1)]);
+  const drew = (...ordinals: ReadonlyArray<number>) =>
+    later({ _tag: "Stop", expectTurnId: r(1), waiting: ordinals.map(r) });
+  for (const unnamed of [later(stop()), later({ _tag: "Stop", expectTurnId: r(1) })]) {
+    const stopped = play([...held, unnamed]);
+    expect(stopped.state.runs[r(1)]?.stopAsked).not.toBeNull();
+    expect(stopped.state.queue).toEqual([r(2), r(3)]);
+    expect(stopped.state.pausedUntil).not.toBeNull();
+  }
+  const one = play([...held, drew(2)]);
+  expect(one.state.runs[r(2)]).toMatchObject({ end: { kind: "stopped" } });
+  expect(one.state.queue).toEqual([r(3)]);
+  const reset = play([...held, drew(2), resumeOf(1)]);
   expect(reset.state.activeRunId).toBe(r(3));
   expect(reset.state.runs[r(4)]).toBeUndefined();
-  const both = play([...held, seen(3)]);
+  const both = play([...held, drew(2, 3)]);
   expect(both.state.queue).toEqual([]);
   expect(both.state.pausedUntil).toBeNull();
-  const back = play([...held, seen(1), later(withdraw(3))]);
+  const back = play([...held, drew(2), later(withdraw(3))]);
   expect(back.state.pausedUntil).toBeNull();
   expect(wakesOf(back)).not.toContain("usage-resume");
+});
+
+// witness: apps/server/src/engine/domain/decide.send.ts | !drawn.includes(latest.id) → true
+it("ED-STOP-DRAWN: A Stop is never stale for words its control drew waiting behind the ended turn: they are taken back and that turn's helpers stop; breaks: the Stop is refused, the helpers work on and the message goes at the reset", () => {
+  const later = (command: Command) => ({ command, at: T0 + 1_000 });
+  const heard = signal({
+    kind: "item-opened",
+    turn: T(1),
+    key: "said",
+    by: { kind: "mate" },
+    body: { kind: "note", text: "On it.", streaming: false, answer: false },
+  } as never);
+  const stopped = play([
+    ...running,
+    heard,
+    helper(1),
+    limitedSignal(false),
+    later(send("also this")),
+    later({ _tag: "Stop", expectTurnId: r(1), waiting: [r(2)] }),
+  ]);
+  expect(stopped.decision).toMatchObject({ _tag: "Accept" });
+  expect(stopped.state.runs[r(2)]).toMatchObject({ end: { kind: "stopped" } });
+  expect(stopped.effects).toMatchObject([{ kind: "session.close", payload: { reason: "stop" } }]);
 });
 
 // witness: apps/server/src/engine/domain/decide.queue.ts | (wake.joins === null || state.runs[wake.joins]?.stopAsked == null) && → true &&

@@ -394,6 +394,8 @@ export interface MateEngineService {
     | {
         readonly runId: RunId;
         readonly end: RunEnd | null;
+        /** A Stop was asked of it. */
+        readonly stopAsked?: true;
         readonly source: RunEndSource | null;
         /** Whose authority it runs for: a task's names the task, in the one conversation of many. */
         readonly principal: Principal;

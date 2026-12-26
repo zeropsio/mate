@@ -116,6 +116,8 @@ export interface EngineCallWire {
           readonly itemId?: string;
           /** The turn the person saw: the engine refuses the Stop once a later turn runs. */
           readonly expectTurnId?: string;
+          /** The runs of the person's words the control drew waiting: taken back with the Stop. */
+          readonly waiting?: ReadonlyArray<string>;
           /** The one piece of work to stop, by its item: its run goes on. */
           readonly work?: string;
         }
@@ -248,6 +250,7 @@ export function makeEngineCallWire(
               ...(command.expectTurnId === undefined
                 ? {}
                 : { expectTurnId: command.expectTurnId as never }),
+              ...(command.waiting === undefined ? {} : { waiting: command.waiting as never }),
               ...(command.work === undefined ? {} : { work: command.work as never }),
             }),
           );
@@ -669,6 +672,7 @@ export function makeMateEngineOperations(options: {
         readonly withdraw?: true;
         readonly itemId?: string;
         readonly expectTurnId?: string;
+        readonly waiting?: ReadonlyArray<string>;
         readonly work?: string;
       },
     ) =>
@@ -688,6 +692,7 @@ export function makeMateEngineOperations(options: {
           ...(target.withdraw === true ? { withdraw: true as const } : {}),
           ...(target.itemId === undefined ? {} : { itemId: target.itemId }),
           ...(target.expectTurnId === undefined ? {} : { expectTurnId: target.expectTurnId }),
+          ...(target.waiting === undefined ? {} : { waiting: target.waiting }),
           ...(target.work === undefined ? {} : { work: target.work }),
         }),
       ),

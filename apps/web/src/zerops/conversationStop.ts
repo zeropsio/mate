@@ -65,6 +65,8 @@ interface StopTarget {
   readonly turnId: string | null;
   /** That turn was over: the Stop ends the work it left running (`StopPress.turnOver`). */
   readonly turnOver?: boolean;
+  /** The runs of the person's words the control drew waiting: it gives them back. */
+  readonly waiting?: ReadonlyArray<string>;
 }
 
 /** Stops a conversation's turn and everything it started, from any control. */
@@ -82,6 +84,7 @@ export function useStopConversation(): (target: StopTarget) => Promise<StopAnswe
         input: {
           threadId: target.threadId,
           ...(target.turnId === null ? {} : { expectTurnId: target.turnId }),
+          ...(target.waiting === undefined ? {} : { waiting: target.waiting }),
         },
       });
       if (result._tag !== "Failure") return { kind: "taken" };

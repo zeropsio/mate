@@ -612,7 +612,7 @@ it.effect(
 
 // witness: packages/client-runtime/src/data/engineCommands.ts | : { expectTurnId: input.expectTurnId }), → : {}),
 it.effect(
-  "ST-STOP-EXPECT: A conversation's Stop names the turn its person saw as drawn, open or not, and stays a Stop of the conversation; breaks: a Stop delayed on the link stops the next turn another device began",
+  "ST-STOP-EXPECT: A conversation's Stop names the turn its person saw and the words it drew waiting, open or not, and stays a Stop of the conversation; breaks: a Stop delayed on the link stops the next turn another device began",
   () =>
     Effect.gen(function* () {
       const r = rig(1);
@@ -624,11 +624,17 @@ it.effect(
           engineInterruptTurn(ENV, {
             threadId: ThreadId.make("thread-ada"),
             expectTurnId: "thread-ada/r/1",
+            waiting: ["thread-ada/r/2"],
           }),
         ),
       );
       expect(r.calls).toMatchObject([
-        { kind: "stop", runId: null, expectTurnId: "thread-ada/r/1" },
+        {
+          kind: "stop",
+          runId: null,
+          expectTurnId: "thread-ada/r/1",
+          waiting: ["thread-ada/r/2"],
+        },
       ]);
     }),
 );

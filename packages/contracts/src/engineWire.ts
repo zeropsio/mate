@@ -552,11 +552,14 @@ export type EngineContinueInput = typeof EngineContinueInput.Type;
  * refused as `run-ended` once a turn begun after it ended is the one at work or the last to run,
  * never a Stop of a turn they did not see (a Stop delayed on the link while another device began
  * the next one). The engine reads the turn's runs by what they join.
+ * `waiting`: the runs of the person's words the control drew waiting, and gives back: taken back
+ * with the Stop also when no turn is at work, where no other words are.
  */
 export const EngineStopInput = Schema.Struct({
   ...call,
   runId: Schema.optionalKey(RunId),
   expectTurnId: Schema.optionalKey(RunId),
+  waiting: Schema.optionalKey(Schema.Array(RunId)),
   withdraw: Schema.optionalKey(Schema.Literal(true)),
   /**
    * With `withdraw`: the person takes back their message a Stop left unread in the named run

@@ -274,6 +274,8 @@ export const engineStartTurn =
 /** A Stop's input: the conversation's Stop names the turn it drew (`expectTurnId`). */
 export type InterruptConversationInput = Command<"thread.turn.interrupt"> & {
   readonly expectTurnId?: string;
+  /** The runs of the person's words the control drew waiting, and gives back. */
+  readonly waiting?: ReadonlyArray<string>;
 };
 
 /**
@@ -290,6 +292,9 @@ export const engineInterruptTurn =
       ...(input.expectTurnId === undefined || input.turnId !== undefined
         ? {}
         : { expectTurnId: input.expectTurnId }),
+      ...(input.waiting === undefined || input.turnId !== undefined
+        ? {}
+        : { waiting: input.waiting }),
       ...(input.turnId === undefined
         ? {}
         : {

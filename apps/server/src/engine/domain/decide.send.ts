@@ -270,10 +270,11 @@ const liftIdlePause = (b: StepBuilder): void => {
  * A conversation's Stop is stale when the turn its person saw (`seen`, its first run) has ended and
  * the run it would stop — the one at work, else the last to run — began after that: another device
  * began the next turn while the Stop waited on the link. A run that joins the turn, or was queued
- * while it still ran, is the turn the person saw, and one a usage limit holds has not ended; a turn
- * the engine does not hold is never stale.
+ * while it still ran, is the turn the person saw, as are the words the control drew waiting
+ * (`drawn`), and one a usage limit holds has not ended; a turn the engine does not hold is never
+ * stale.
  */
-const staleStop = (state: ConversationState, seen: RunId): boolean => {
+const staleStop = (state: ConversationState, seen: RunId, drawn: ReadonlyArray<RunId>): boolean => {
   if (state.runs[seen] === undefined) return false;
   const ofTurn = (run: RunRecord): boolean => {
     for (let at: RunRecord | undefined = run; at !== undefined;) {
@@ -293,30 +294,34 @@ const staleStop = (state: ConversationState, seen: RunId): boolean => {
       (last, run) => (last === undefined || run.ordinal > last.ordinal ? run : last),
       undefined,
     );
-  return latest !== undefined && !ofTurn(latest) && latest.queuedAt > endedAt;
+  return (
+    latest !== undefined &&
+    !ofTurn(latest) &&
+    !drawn.includes(latest.id) &&
+    latest.queuedAt > endedAt
+  );
 };
 
-export const stop = (b: StepBuilder, target: RunId | undefined, expect?: RunId): void => {
+export const stop = (
+  b: StepBuilder,
+  target: RunId | undefined,
+  expect?: RunId,
+  drawn: ReadonlyArray<RunId> = [],
+): void => {
   // The turn the person saw has ended and a later one runs (a Stop delayed on the link while
   // another device began it): neither that turn, its helpers nor the words behind it are theirs.
-  if (target === undefined && expect !== undefined && staleStop(b.state, expect))
+  if (target === undefined && expect !== undefined && staleStop(b.state, expect, drawn))
     throw new Rejected("run-ended", "The turn it would stop has ended.");
-  // The person's Stop of the conversation stops it whole: their words still waiting behind the
-  // turn, or for a usage limit to lift, are taken back with it, before the next run could be
-  // admitted, never run after the Stop. Words sent once a limit had ended the turn, and after the
-  // last run the person saw, are not theirs to lose: they wait on.
-  const held = heldByLimit(b.state);
-  const seen = expect === undefined ? undefined : b.state.runs[expect];
-  const sawWaiting = (run: RunRecord): boolean =>
-    held === undefined ||
-    held.endedAt === null ||
-    seen === undefined ||
-    run.queuedAt <= held.endedAt ||
-    run.ordinal <= seen.ordinal;
+  // The person's Stop of a turn at work stops the conversation whole: their words still waiting
+  // behind it are taken back with it, before the next run could be admitted, never run after the
+  // Stop. With no turn at work only the words the control drew are: any other waits on.
+  const takesBack = (run: RunRecord): boolean =>
+    b.state.activeRunId !== null || drawn.includes(run.id);
   const waiting = (target === undefined ? b.state.queue : []).flatMap((queued) => {
     const run = b.state.runs[queued];
-    return run !== undefined && waitingWords(run) && sawWaiting(run) ? [run] : [];
+    return run !== undefined && waitingWords(run) && takesBack(run) ? [run] : [];
   });
+  const held = heldByLimit(b.state);
   const stopsHeld = held !== undefined && (target === undefined || target === held.id);
   for (const run of waiting) withdrawRun(b, run);
   if (stopsHeld) {

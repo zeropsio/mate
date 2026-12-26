@@ -126,6 +126,7 @@ const handle = (b: StepBuilder, command: Command): void => {
         b,
         command.runId,
         command.settledNotice === undefined ? command.expectTurnId : undefined,
+        command.settledNotice === undefined ? command.waiting : undefined,
       );
     }
     case "StopWork":

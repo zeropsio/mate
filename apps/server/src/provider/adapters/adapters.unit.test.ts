@@ -283,6 +283,48 @@ it("PA-FORMCHOICE: A standing grant an app's form offers in one choice is said i
   expect(toMcpElicitationResponse(several, "accept")).toMatchObject({ content: { scope: "once" } });
 });
 
+// witness: apps/server/src/provider/Layers/CodexSessionRuntime.ts | !grantsStanding(field) → true
+it("PA-FORMDEFAULT: A form's default that stands for longer goes with no answer, and one that must be filled leaves the answer unoffered; breaks: Approve, or a grant for this site, also grants every site by a default nobody was shown", () => {
+  const scope = {
+    type: "string",
+    enum: ["once", "always_this_site"],
+    enumNames: ["Once", "Always allow this site"],
+  };
+  const reach = {
+    type: "string",
+    enum: ["none", "session_all_sites"],
+    default: "session_all_sites",
+  };
+  const form = (required: ReadonlyArray<string>, _meta?: unknown) =>
+    ({
+      mode: "form",
+      message: "Allow it?",
+      serverName: "browser",
+      threadId: "t1",
+      ...(_meta === undefined ? {} : { _meta }),
+      requestedSchema: { type: "object", properties: { scope, reach }, required },
+    }) as never;
+  const optional = form(["scope"]);
+  expect(toMcpElicitationResponse(optional, "acceptAlways")).toEqual({
+    action: "accept",
+    content: { scope: "always_this_site" },
+  });
+  expect(toMcpElicitationResponse(optional, "accept")).toEqual({
+    action: "accept",
+    content: { scope: "once" },
+  });
+  expect(toMcpElicitationResponse(form(["scope", "reach"]), "acceptAlways")).toEqual({
+    action: "decline",
+  });
+  const both = form(["scope"], { persist: "always" });
+  expect(toMcpElicitationResponse(both, "acceptAlways")).toMatchObject({
+    _meta: { persist: "always" },
+  });
+  expect(
+    describeMcpElicitation(both).options.find(({ decision }) => decision === "acceptAlways")?.label,
+  ).toBe("Always allow");
+});
+
 // witness: apps/server/src/provider/opencodeRuntime.ts | if (compareSemverVersions(version, MINIMUM_OPENCODE_VERSION) < 0) { → if (compareSemverVersions(version, MINIMUM_OPENCODE_VERSION) <= 0) {
 it.effect(
   "PA6: Mate accepts an OpenCode server at v2.6.0 and refuses one below it, OpenCode 1 among them, or one whose version is not a version",

@@ -64,6 +64,8 @@ export interface ViewRun {
   readonly startedAt: number | null;
   readonly endedAt: number | null;
   readonly unresponsiveSince: number | null;
+  /** A Stop was asked of it: one a usage limit ended goes on no more. */
+  readonly stopAsked?: true;
   /** The run on: how long it waited on the person so far (`RunRecord.waitedMs`); absent: never. */
   readonly waitedMs?: number;
 }
@@ -229,6 +231,7 @@ interface RunRow {
   readonly started_at: number | null;
   readonly ended_at: number | null;
   readonly unresponsive_since: number | null;
+  readonly stop_asked_json: string | null;
 }
 
 const RUN_STATES: ReadonlySet<string> = new Set([
@@ -255,6 +258,7 @@ const runOf = (row: RunRow) =>
       startedAt: row.started_at,
       endedAt: row.ended_at,
       unresponsiveSince: row.unresponsive_since,
+      ...(row.stop_asked_json === null ? {} : { stopAsked: true as const }),
     };
     return run;
   });

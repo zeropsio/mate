@@ -1269,6 +1269,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
                     ...(input.expectTurnId === undefined
                       ? {}
                       : { expectTurnId: input.expectTurnId }),
+                    ...(input.waiting === undefined ? {} : { waiting: input.waiting }),
                   },
         ),
       continue: (input, caller) =>

@@ -18,7 +18,7 @@ export const turnRun = (providerTurnId: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const [row] = yield* sql<RunEndRow>`
-      SELECT run_id, end_json, end_source, started_at, principal_json FROM engine_run
+      SELECT run_id, end_json, end_source, started_at, principal_json, stop_asked_json FROM engine_run
       WHERE provider_turn_id = ${providerTurnId}
         OR run_id IN (SELECT run_id FROM engine_filed_turn WHERE provider_turn_id = ${providerTurnId})
       ORDER BY ordinal DESC LIMIT 1

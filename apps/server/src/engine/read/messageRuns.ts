@@ -19,6 +19,7 @@ export interface RunEndRow {
   readonly end_source: string | null;
   readonly started_at: number | null;
   readonly principal_json: string;
+  readonly stop_asked_json: string | null;
 }
 
 /** Where a message ran, by its id. */
@@ -46,7 +47,7 @@ export const latestMessageRun = (find: MessageFind) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const [row] = yield* sql<RunEndRow>`
-      SELECT run_id, end_json, end_source, started_at, principal_json FROM engine_run
+      SELECT run_id, end_json, end_source, started_at, principal_json, stop_asked_json FROM engine_run
       WHERE conversation_id = ${find.conversationId}
         AND json_extract(principal_json, '$.kind') = 'mate'
         AND json_extract(principal_json, '$.messageId') = ${find.messageId}

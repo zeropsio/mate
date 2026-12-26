@@ -246,7 +246,9 @@ it.effect(
         const view = {
           conversationId: place,
           seq: before.headSeq,
-          queued: Object.values(before.runs).filter((run) => run.state === "queued"),
+          queued: Object.values(before.runs)
+            .filter((run) => run.state === "queued")
+            .map(({ stopAsked: _, ...run }) => run),
         };
         const deliver: MateEngineService["deliver"] = (target, command, id, principal) =>
           Effect.gen(function* () {

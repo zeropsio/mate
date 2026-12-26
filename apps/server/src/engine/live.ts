@@ -600,7 +600,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
           if (on === undefined) break;
           if (on.kind === "asked") return { row, carriers, awaitsAnswer: true } satisfies FoundRun;
           const [next] = yield* sql<RunEndRow>`
-            SELECT run_id, end_json, end_source, started_at, principal_json FROM engine_run
+            SELECT run_id, end_json, end_source, started_at, principal_json, stop_asked_json FROM engine_run
             WHERE run_id = ${on.runId}
           `;
           if (next === undefined) break;
@@ -625,7 +625,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
           : Effect.map(
               "wakeId" in find
                 ? sql<RunEndRow>`
-            SELECT run_id, end_json, end_source, started_at, principal_json FROM engine_run
+            SELECT run_id, end_json, end_source, started_at, principal_json, stop_asked_json FROM engine_run
             WHERE json_extract(trigger_json, '$.wakeId') = ${find.wakeId}
             ORDER BY ordinal DESC LIMIT 1
           `
@@ -635,7 +635,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
                       (row) => (row === undefined ? [] : [row]),
                     )
                   : sql<RunEndRow>`
-            SELECT run_id, end_json, end_source, started_at, principal_json FROM engine_run
+            SELECT run_id, end_json, end_source, started_at, principal_json, stop_asked_json FROM engine_run
             WHERE conversation_id = ${find.conversationId}
               AND json_extract(principal_json, '$.kind') = 'task'
               AND json_extract(principal_json, '$.taskId') = ${find.taskId}
@@ -667,6 +667,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
             source,
             principal,
             reachedAgent,
+            ...(row.stop_asked_json === null ? {} : { stopAsked: true as const }),
             ...(lastWords === undefined ? {} : { lastWords }),
             ...(message === undefined ? {} : { message }),
             ...(awaitsAnswer ? { awaitsAnswer: true as const } : {}),

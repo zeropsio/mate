@@ -2513,15 +2513,19 @@ function ConversationView(props: ChatViewProps) {
     // The engine's Stop takes back the person's words still waiting behind the turn: they come
     // back here as the engine says so.
     const takenBack = takenBackIn(`${activeThread.environmentId}:${activeThread.id}`);
+    const waiting: Array<string> = [];
     for (const message of activeThread.messages) {
-      if ((message as { readonly heldRunId?: string }).heldRunId !== undefined)
-        takenBack.add(message.id);
+      const { heldRunId } = message as { readonly heldRunId?: string };
+      if (heldRunId === undefined) continue;
+      takenBack.add(message.id);
+      waiting.push(heldRunId);
     }
     const answer = await stopConversation({
       environmentId: activeThread.environmentId,
       threadId: activeThread.id,
       turnId: activeThread.latestTurn?.turnId ?? null,
       turnOver: afterTurn,
+      waiting,
     });
     if (answer.kind === "refused") setThreadError(activeThread.id, answer.reason);
     return answer.kind === "taken";

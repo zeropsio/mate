@@ -334,7 +334,14 @@ const followUpOf = (
  * public issue, so never the provider's or the agent's own words (an address, a path, a key's
  * prefix); those stay in the Mate's conversation.
  */
-const failureOf = (end: RunEnd): string | undefined => {
+const failureOf = (run: {
+  readonly end: RunEnd | null;
+  readonly stopAsked?: true;
+}): string | undefined => {
+  if (run.end === null) return undefined;
+  // A Stop ended the wait of one a usage limit held.
+  const end =
+    run.end.kind === "usage-limit" && run.stopAsked ? { kind: "stopped" as const } : run.end;
   switch (end.kind) {
     case "completed":
       return undefined;
@@ -400,11 +407,15 @@ const questionAfter = (view: ConversationView, ended: ViewRun): string | undefin
  * no run holds its brief: the conversation was given its agent, and the brief never recorded.
  * However it ended, where its last run left its work undelivered, it says where.
  */
-const taskReportOf = (
+export const taskReportOf = (
   taskId: string,
   view: ConversationView,
   /** The task's own latest run, read when a later run of a person's is the view's. */
-  own?: { readonly runId: ViewRun["id"]; readonly end: RunEnd | null },
+  own?: {
+    readonly runId: ViewRun["id"];
+    readonly end: RunEnd | null;
+    readonly stopAsked?: true;
+  },
   /** What the Mate kept of the task: its stop, the limit it reached. */
   entry?: TaskEntry,
   /** The task is the one a person's message in the tasks' conversation is more work on. */
@@ -442,7 +453,7 @@ const taskReportOf = (
     if (ended.end?.kind === "usage-limit" && view.usageResumes?.includes(ended.id) === true) {
       return { ...base, state: "working" };
     }
-    const failure = ended.end === null ? undefined : failureOf(ended.end);
+    const failure = failureOf(ended);
     if (failure !== undefined) return { ...base, state: "failed", detail: leaving(failure) };
     if (steered && personOn(view)) return { ...base, state: "working" };
     const question = questionAfter(view, ended);
@@ -460,7 +471,7 @@ const taskReportOf = (
   if (!hasRuns(view)) return undefined;
   // A person spoke in it after the task's own runs: the task ended before they did, as its own
   // last run did — and, done, works on while their run does.
-  const failure = own?.end == null ? undefined : failureOf(own.end);
+  const failure = own === undefined ? undefined : failureOf(own);
   if (steered && failure === undefined && personOn(view)) return { ...base, state: "working" };
   return failure === undefined
     ? { ...base, state: "done" }
