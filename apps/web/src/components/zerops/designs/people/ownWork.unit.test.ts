@@ -486,3 +486,63 @@ it("PPL-WORKTYPEDBACK: Ben types into a line, nothing saved yet, Ana deletes it:
   store.getState().answerOffer(offer.id, true);
   expect(store.getState().files.get(HOME)?.text).toContain("Words <b>bold</b> here, typed by Ben");
 });
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts |           const saved = (text === undefined ? next.removedBy?.get(file)?.who : text.who) ?? []; →           const saved = text?.who ?? [];
+it("PPL-WORKPAGEGONE: Ana deleting the whole page Ben worked on lately takes his work, named by the hand the Mate says took the page away, once, also when her save follows; his own deletion from his other tab, and a removal the Mate names no hand for, say nothing; breaks: Ben's canvas stands empty and he reads nothing of who took his page", async () => {
+  const ABOUT = "about.html";
+  const about = page("About us", hours);
+  const person = (id: string, name: string, mate?: string) => ({
+    kind: "person" as const,
+    id,
+    name,
+    ...(mate === undefined ? {} : { mate }),
+  });
+  const source = (
+    files: ReadonlyArray<DesignText>,
+    removedBy?: DesignSource["removedBy"],
+  ): DesignSource => ({
+    path: "app/design/invite",
+    state: "live",
+    files: new Map(files.map((file) => [file.file, file])),
+    ...(removedBy === undefined ? {} : { removedBy }),
+    assets: new Map(),
+    mayEdit: true,
+    order: { seat: "juno", clock: 0 },
+    hands: [],
+    write: async (edits) => ({
+      kind: "written",
+      files: edits.map((edit) => named(edit.file, edit.text ?? "")),
+      took: edits.flatMap((edit) => (edit.steps ?? []).map(({ seat, clock }) => ({ seat, clock }))),
+      version: 1,
+    }),
+    putAsset: () => Promise.reject(new Error("no pictures here")),
+  });
+  const takenBy = async (who: NonNullable<DesignText["who"]> | null) => {
+    const store = createDesignSession(source([named(HOME, start), named(ABOUT, about)]));
+    store.getState().sync(source([named(HOME, start), named(ABOUT, about)]));
+    store.getState().setPerson("Ben", "ben");
+    const heading = [...readScreen(start).nodes.values()].find((node) => node.tag === "h1")!.id;
+    store
+      .getState()
+      .edit(HOME, { kind: "attribute", nodes: [heading], name: "title", value: "Ben weekends" });
+    for (let tick = 0; tick < 5; tick += 1) await Promise.resolve();
+    const mine = { ...named(HOME, store.getState().files.get(HOME)!.text), by: "person" as const };
+    store.getState().sync(source([mine, named(ABOUT, about)]));
+    // Home taken away, its hand as the Mate says it; then her save, with another page changed.
+    const removedBy = new Map(who === null ? [] : [[HOME, { by: "project" as const, who }]]);
+    store.getState().sync(source([named(ABOUT, about)], removedBy));
+    const told = store.getState().taken;
+    const live = told.map((one) => [one.file, one.who.map(({ name }) => name)]);
+    const saved = {
+      ...named(ABOUT, page("About us", zine)),
+      by: "project" as const,
+      who: who ?? [],
+    };
+    store.getState().sync(source([saved], removedBy));
+    // Told again is a new list; the same one is nothing new.
+    return [live, store.getState().taken === told ? "once" : store.getState().taken];
+  };
+  expect(await takenBy([person("ana", "Ana")])).toEqual([[[HOME, ["Ana"]]], "once"]);
+  expect(await takenBy([person("ben", "Ben", "juno")])).toEqual([[], "once"]);
+  expect(await takenBy(null)).toEqual([[], "once"]);
+});

@@ -2881,7 +2881,8 @@ export function createDesignSession(
           if (text === undefined) confirmed.delete(file);
           else confirmed.set(file, text);
           if ((was?.text ?? null) === now) continue;
-          const saved = text?.who ?? [];
+          // Whose save or live steps it came in with; a file taken away, whose hand took it.
+          const saved = (text === undefined ? next.removedBy?.get(file)?.who : text.who) ?? [];
           // The person at this Mate; their other seat is somebody else's work for the save.
           const mine = (one: (typeof saved)[number]) =>
             one.kind === "person" &&
