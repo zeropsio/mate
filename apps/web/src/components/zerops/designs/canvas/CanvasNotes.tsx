@@ -16,6 +16,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
@@ -477,6 +478,17 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
     store.getState().setOpenNote(note.id);
   };
   const fold = () => store.getState().setOpenNote(null);
+  // Escape folds the open note from anything of it, and the keys go back to its pin.
+  const pin = useRef<HTMLDivElement>(null);
+  const leave = () => {
+    fold();
+    pin.current?.querySelector<HTMLElement>("[aria-expanded]")?.focus({ preventScroll: true });
+  };
+  const escape = (event: ReactKeyboardEvent) => {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    event.stopPropagation();
+    leave();
+  };
   const initials = whoWrote(note.by, note.who);
 
   // Folded, the note is a pin where it stands: its writer's face on the colour they picked, a dot
@@ -490,7 +502,9 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
       data-open={open ? "" : undefined}
       // Done and folded, it recedes: still there to be opened again, no longer asking to be read.
       data-settled={note.done && !open ? "" : undefined}
+      onKeyDown={open ? escape : undefined}
       onPointerDown={open ? drag : undefined}
+      ref={pin}
       // Settled, it leaves the page's own words: it stands on the page's edge, level with where
       // it was pinned, and is back at its place while it is open.
       style={
@@ -621,7 +635,7 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
           event.stopPropagation();
           if (event.key === "Escape") {
             event.currentTarget.blur();
-            fold();
+            leave();
           }
           // ⌘Z in a note still empty takes back putting it down, as the canvas's undo would.
           if (
@@ -677,7 +691,7 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
                   }
                   // With words in it Escape only leaves the field, so none are lost; empty, it closes the note.
                   if (event.key === "Escape") {
-                    if (reply.trim() === "") fold();
+                    if (reply.trim() === "") leave();
                     else event.currentTarget.blur();
                   }
                 }}
@@ -760,6 +774,7 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
         level={note.lines === undefined ? "mark" : "about"}
         mark={{ x, y }}
         onFocusCapture={read}
+        onKeyDown={escape}
         onPointerDownCapture={read}
       >
         <Card variant="float">
@@ -819,6 +834,7 @@ function OpenNote({
   level,
   children,
   onFocusCapture,
+  onKeyDown,
   onPointerDownCapture,
 }: {
   readonly mark: { readonly x: number; readonly y: number };
@@ -832,6 +848,7 @@ function OpenNote({
   readonly level: "mark" | "about";
   readonly children: ReactNode;
   readonly onFocusCapture: () => void;
+  readonly onKeyDown: (event: ReactKeyboardEvent) => void;
   readonly onPointerDownCapture: () => void;
 }) {
   const view = useDesignSession((s) => s.view);
@@ -902,6 +919,7 @@ function OpenNote({
         className="absolute top-0 left-0 z-20 grid w-72 animate-arrive motion-reduce:animate-none"
         data-canvas-chrome="design"
         onFocusCapture={onFocusCapture}
+        onKeyDown={onKeyDown}
         onPointerDownCapture={onPointerDownCapture}
         ref={measured}
         style={{ translate: `${String(card.x)}px ${String(card.y)}px` }}
