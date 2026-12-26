@@ -135,7 +135,7 @@ function Face({ face }: { readonly face: ActivityFace }) {
 /** Who did what: the doer in the ink of names, the act quieter; what nobody did stands apart. */
 function Said({ of }: { readonly of: Pick<ActivityLine, "face" | "who" | "what"> }) {
   return (
-    <span className="truncate">
+    <span>
       {of.who}{" "}
       <span className="font-normal text-muted-foreground">
         {of.face.kind === "automatic" ? `· ${of.what}` : of.what}
@@ -169,6 +169,7 @@ function EntryRow({ line }: { readonly line: ActivityLine }) {
         line={line.subject === null ? undefined : activityReferenceLabel(line.subject)}
         meta={<At at={line.at} />}
         title={<Said of={line} />}
+        titleWraps
       />
     </div>
   );
@@ -192,6 +193,7 @@ function ManyRow({ many }: { readonly many: ActivityMany }) {
           pressable
           render={<CollapsibleTrigger />}
           title={<Said of={many} />}
+          titleWraps
         />
       </div>
       <CollapsiblePanel>

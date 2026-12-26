@@ -49,6 +49,7 @@ it("STG-ACTIVITY-ACTS: What people do with Mates, projects and each other reads 
   expect(said({ action: "mate_handed_over", ...lark, aboutUserId: "ben" })[0]).toBe(
     "Nina handed Lark over to Ben",
   );
+  expect(said({ action: "mate_claimed", ...lark })[0]).toBe("Nina became Lark's owner");
   expect(said({ action: "mate_deleted", subjectId: "mate-gone", subjectLabel: "Pip" })[0]).toBe(
     "Nina deleted Pip",
   );

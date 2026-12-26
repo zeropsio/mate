@@ -148,6 +148,7 @@ const PEOPLE_ACTS: Readonly<
     const to = aboutSaid(entry, names);
     return { what: `handed ${mateSaid(entry, names)} over${to === null ? "" : ` to ${to}`}` };
   },
+  mate_claimed: (entry, names) => ({ what: `became ${mateSaid(entry, names)}'s owner` }),
   mate_deleted: (entry, names) => ({ what: `deleted ${mateSaid(entry, names)}` }),
   application_created: (entry) => ({ what: `created ${projectSaid(entry)}` }),
   application_renamed: (entry) => ({ what: "renamed a project", line: entry.subjectLabel }),

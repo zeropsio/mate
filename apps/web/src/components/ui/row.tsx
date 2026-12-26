@@ -350,6 +350,8 @@ function RowSlots({
               <span
                 className={cn(
                   "flex shrink-0 items-center whitespace-nowrap text-muted-foreground tabular-nums",
+                  // On the first line of a title that takes several.
+                  titleWraps && "min-h-(--row-head-height)",
                   rowSize === "bar" ? "text-body" : "text-caption",
                 )}
                 data-slot="row-meta"
