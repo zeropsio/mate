@@ -16,7 +16,7 @@
  * - `composer` (the message box's key card over a message: *Add to message* puts the key in it).
  * `?actor=environment` draws it without a Mate (restart buttons). Writes answer after
  * 600 ms; `?changes=info` saves that as `LOG_LEVEL` 4 s after the page opened, as somebody else would, and
- * writes each hidden value again (with `?state=open` or `open-secret`, under the open row). `?fail=1` refuses each with `projectEnvDuplicateKey`. `?reveal=slow` lets a hidden value's
+ * writes each hidden value again (with `?state=open` or `open-secret`, under the open row). `?fail=1` refuses each with `projectEnvDuplicateKey`, `?fail=LOG_LEVEL` that one alone. `?reveal=slow` lets a hidden value's
  * Show wait 30 s for its answer, so the row says it is slow. `?theme=dark` for dark.
  *
  * Served by the dev server at `/design-vault.html`. Fixtures only: nothing here ships, and no
@@ -56,6 +56,7 @@ const params = new URLSearchParams(location.search);
 const STATE = params.get("state") ?? "ready";
 const ACTOR = params.get("actor") === "environment" ? "environment" : "mate";
 const FAIL = params.get("fail") === "1";
+const FAIL_KEY = params.get("fail");
 const REVEAL_SLOW = new URLSearchParams(location.search).get("reveal") === "slow";
 const MENU = Number(params.get("menu") ?? 435);
 const noop = () => {};
@@ -277,9 +278,9 @@ function Harness() {
             onRetry={noop}
             {...(START === undefined ? {} : { start: START })}
             {...(STATE === "read-only" ? { offerOf: () => ({ edit: false, reveal: true }) } : {})}
-            onWrite={async () => {
+            onWrite={async (_scope, write) => {
               await new Promise((resolve) => setTimeout(resolve, 600));
-              return FAIL
+              return FAIL || write.key === FAIL_KEY
                 ? { ok: false, code: "projectEnvDuplicateKey", message: null }
                 : { ok: true };
             }}

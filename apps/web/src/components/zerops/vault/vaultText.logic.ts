@@ -6,10 +6,8 @@
  */
 import type { VaultScope, VaultValue, VaultWrite } from "@t3tools/client-runtime/data";
 
+import { VAULT_MASK } from "./vaultReview.logic";
 import { KEY_FORMAT_WORDS, keyProblem, sensitiveWordIn, VAULT_KEY_PATTERN } from "./vault.logic";
-
-/** Stands for a sensitive value as stored: kept unless typed over. */
-export const VAULT_MASK = "••••••••";
 
 export type VaultTextSection = "plain" | "sensitive";
 

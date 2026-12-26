@@ -46,35 +46,89 @@ it("CDS-VAULTLOST: A save whose answer was lost is marked neither written nor un
   expect(await panelSave("unsure")).toEqual({ marks: [], restarted: 1 });
 });
 
-// witness: apps/web/src/zerops/vaultRestartsAtHq.ts | restarts ? [] : [[]] → []
-it("CDS-VAULTNOREADER: A save whose value no running service reads is told to HQ too, and stands where HQ refuses the start; breaks: production goes on missing a key somebody saved", async () => {
-  const save = async (ok: boolean) => {
-    const sent: unknown[] = [];
-    const ended = await restartReadersAtHq(
-      async (intent) => {
-        sent.push(
-          intent.kind === "start-vault-restarts"
-            ? [intent.kind, intent.start.serviceIds, intent.start.writes, intent.start.keys]
-            : intent.kind,
-        );
-        return { ok };
-      },
-      {
-        restartsListed: () => Promise.reject(new Error("nothing restarts")),
-        untilServiceRestarts: () => Promise.reject(new Error("nothing restarts")),
-      },
-      { orgId: "o", projectId: "p" },
-      { restart: [], notRunning: [web], deploying: [] },
-      { scope: { kind: "service", serviceId: "s1" }, keys: ["K"] },
-      async () => "written",
-      () => {},
-    );
-    return { sent, ended };
+/** A save HQ answers with `answers` in turn, true once they are spent: what was sent, its ids by turn, and its end. */
+const answeredSave = async (
+  answers: ReadonlyArray<boolean>,
+  keys: ReadonlyArray<string>,
+  restart: ReadonlyArray<typeof web> = [],
+) => {
+  const sent: unknown[] = [];
+  const ids: string[] = [];
+  const idOf = (id: string) => {
+    if (!ids.includes(id)) ids.push(id);
+    return ids.indexOf(id);
   };
-  const start = ["start-vault-restarts", [], { serviceIds: ["s1"], shared: false }, ["K"]];
-  const ended = { restarted: [], failed: null };
-  expect(await save(true)).toEqual({ sent: [start, "mark-restarts-written"], ended });
-  expect(await save(false)).toEqual({ sent: [start], ended });
+  const left = [...answers];
+  const ended = await restartReadersAtHq(
+    async (intent) => {
+      if (intent.kind !== "start-vault-restarts") {
+        sent.push([intent.kind, idOf(intent.id)]);
+        return { ok: true };
+      }
+      const { id, serviceIds, keys: named, written } = intent.start;
+      sent.push([written === true ? "start-written" : "start", idOf(id), serviceIds, named.length]);
+      return left.shift() === false ? { ok: false, message: "No answer." } : { ok: true };
+    },
+    {
+      restartsListed: async () => new Set<string>(),
+      untilServiceRestarts: async (_org, _project, _id, services) => ({
+        restarted: services,
+        failed: null,
+        running: false,
+      }),
+    },
+    { orgId: "o", projectId: "p" },
+    { restart, notRunning: [], deploying: [] },
+    { scope: { kind: "service", serviceId: "s1" }, keys },
+    async () => "written",
+    () => {},
+  );
+  return { sent, ended };
+};
+
+// witness: apps/web/src/zerops/vaultRestartsAtHq.ts | (restarts.length > 0 ? restarts : [[]]) → restarts
+it("CDS-VAULTNOREADER: A save whose value no running service reads is told to HQ too, every key of it; breaks: production goes on missing a key somebody saved", async () => {
+  const ended = { restarted: [], failed: null, untold: null };
+  expect(await answeredSave([], ["K"])).toEqual({
+    sent: [
+      ["start", 0, [], 1],
+      ["mark-restarts-written", 0],
+    ],
+    ended,
+  });
+  const many = Array.from({ length: 150 }, (_, at) => `K${at}`);
+  expect(await answeredSave([], many, [web])).toEqual({
+    sent: [
+      ["start", 0, ["s1"], 100],
+      ["start", 1, [], 50],
+      ["mark-restarts-written", 0],
+      ["mark-restarts-written", 1],
+    ],
+    ended: { ...ended, restarted: [web] },
+  });
+});
+
+// witness: apps/web/src/zerops/vaultRestartsAtHq.ts | await startEach(true); → void 0;
+it("CDS-VAULTRESEND: A save HQ did not take at its start is sent again under the same id once its values stand, and one HQ takes neither time says why; breaks: a second save beside another one restarts nothing and vanishes, or HQ goes on calling its key missing with no word", async () => {
+  const again = await answeredSave([false], ["K"], [web]);
+  expect(again).toEqual({
+    sent: [
+      ["start", 0, ["s1"], 1],
+      ["start-written", 0, ["s1"], 1],
+      ["mark-restarts-written", 0],
+    ],
+    ended: { restarted: [web], failed: null, untold: null },
+  });
+  expect((await answeredSave([false, false], ["K"], [web])).ended).toEqual({
+    restarted: [],
+    failed: { hostname: "web", reason: "No answer.", left: [web] },
+    untold: null,
+  });
+  expect((await answeredSave([false, false], ["K"])).ended).toEqual({
+    restarted: [],
+    failed: null,
+    untold: "No answer.",
+  });
 });
 
 // witness: apps/web/src/zerops/vaultRestartsAtHq.ts | if (!refused.unsure) void run( → void run(

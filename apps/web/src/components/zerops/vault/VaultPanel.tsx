@@ -29,7 +29,7 @@ import { EllipsisIcon, KeyRoundIcon, PlusIcon, TextIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useNowMs } from "~/zerops/useNowMs";
-import type { VaultSave, VaultSaved } from "~/zerops/vaultRestartsAtHq";
+import { untoldWords, type VaultSave, type VaultSaved } from "~/zerops/vaultRestartsAtHq";
 
 import {
   PanelEmpty,
@@ -83,6 +83,7 @@ import {
   VaultRow,
   type VaultRowActivity,
 } from "./VaultRow";
+import { reviewAfter } from "./vaultReview.logic";
 import { diffVaultText, pasteIntoText, vaultToText, type VaultText } from "./vaultText.logic";
 
 export type VaultWriteOutcome =
@@ -181,7 +182,8 @@ function startMode(
 
 /** A part's text in review: the writes it makes. */
 function reviewMode(scope: VaultScope, text: VaultText): Mode {
-  return { kind: "review", scopeId: scope.id, text, writes: diffVaultText(scope, text).writes };
+  const { writes } = diffVaultText(scope, text);
+  return { kind: "review", scopeId: scope.id, text, writes, unsaved: new Set() };
 }
 
 const SETTLE_MS = 1400;
@@ -197,6 +199,8 @@ type Mode =
       readonly scopeId: string;
       readonly text: VaultText;
       readonly writes: ReadonlyArray<VaultWrite>;
+      /** The keys the last apply tried and did not save. */
+      readonly unsaved: ReadonlySet<string>;
     };
 
 interface Local {
@@ -316,6 +320,16 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
   // HQ keeps what a stage or production misses, never what a Mate's own vault does.
   const tellsHq = props.actor === "environment";
 
+  /** Says on each saved row why HQ did not hear of it, until the row is written again. */
+  const sayUntold = (rowKeys: ReadonlyArray<string>, reason: string | null | undefined) => {
+    if (!tellsHq || reason === null || reason === undefined) return;
+    setLocal((current) => {
+      const refused = new Map(current.refused);
+      for (const rowKey of rowKeys) refused.set(rowKey, untoldWords(reason));
+      return { ...current, refused };
+    });
+  };
+
   /**
    * Restarts what a save's values reach around its writes (`writeAll`: the rows it saved and the
    * removal it names, `null` where none was written), then says on the saved rows how it ended —
@@ -335,16 +349,18 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
       await writeAll();
       return;
     }
+    let rowKeys: ReadonlyArray<string> = [];
     if (plan.restart.length === 0) {
       // Each row says its own end (`writeOne`): nothing restarts to be said after it.
-      await props.onRestartReaders(plan, save, async () => {
+      const ended = await props.onRestartReaders(plan, save, async () => {
         const written = await writeAll();
         if (written === null) return "refused";
+        ({ rowKeys } = written);
         return written.unsure === true ? "unsure" : "written";
       });
+      sayUntold(rowKeys, ended?.untold);
       return;
     }
-    let rowKeys: ReadonlyArray<string> = [];
     let removed: string | null = null;
     let unsure = false;
     const ended = await props.onRestartReaders(plan, save, async () => {
@@ -367,6 +383,19 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
         for (const rowKey of rowKeys) refused.delete(rowKey);
         return { ...current, refused };
       });
+      setMode((current) =>
+        current.kind === "review"
+          ? (reviewAfter(
+              current,
+              [...current.unsaved],
+              new Set(
+                save.keys.filter(
+                  (key) => key === removed || rowKeys.includes(vaultRowKey(current.scopeId, key)),
+                ),
+              ),
+            ) ?? { kind: "list" })
+          : current,
+      );
     }
     const said =
       failed === null
@@ -377,6 +406,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
     if (removed !== null)
       setNotice({ line: `Removed ${removed} · ${said ?? "done"}`, held: false });
     else settleRows(rowKeys, said === null ? null : `Saved · ${said}`, false);
+    sayUntold(rowKeys, ended.untold);
   };
 
   /** The line a saved row says before any restart: what runs nothing, else what reads it. */
@@ -669,6 +699,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
               // One restart per service for the whole edit, read before any of it is written.
               const plan = props.restartsOf?.(editScope.ref, writes);
               const writeAll = async () => {
+                const written: string[] = [];
                 const saved: string[] = [];
                 const removed: string[] = [];
                 const unsure: Array<(typeof writes)[number]> = [];
@@ -676,11 +707,15 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
                   const one = await writeOne(editScope, change, false);
                   if (one === "unsure") unsure.push(change);
                   if (one !== "written") continue;
+                  written.push(change.key);
                   if (change.kind === "remove") removed.push(change.key);
                   else saved.push(vaultRowKey(editScope.id, change.key));
                 }
                 setApplying(false);
-                setMode({ kind: "list" });
+                const done = new Set(written);
+                const tried = writes.map((change) => change.key);
+                // What Zerops did not take stays, with the value typed for it and why.
+                setMode(reviewAfter(mode, tried, done) ?? { kind: "list" });
                 if (saved.length === 0 && removed.length === 0) {
                   const [only] = unsure;
                   if (only === undefined) return null;
@@ -706,6 +741,9 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
                   ));
             }}
             onBack={() => setMode({ kind: "text", scopeId: mode.scopeId, text: mode.text })}
+            reasonOf={(key) =>
+              mode.unsaved.has(key) ? local.refused.get(vaultRowKey(editScope.id, key)) : undefined
+            }
             writes={mode.writes}
           />
         </PanelGroup>

@@ -59,6 +59,8 @@ export interface VaultRestartsEnded {
     readonly reason: string;
     readonly left: ReadonlyArray<Service>;
   } | null;
+  /** Why HQ was not told of a saved value, which it goes on counting as missing; `null` once told. */
+  readonly untold: string | null;
 }
 
 type Intent =
@@ -171,8 +173,10 @@ export async function restartAskAtHq(
  * one after another at HQ), writes through `writeAll`, marks them written, or unwritten where
  * Zerops refused it all, or neither where an answer was lost, and waits on each part's end in the
  * project's Zerops history, `onPart` hearing the ones each restarted. `null` where Zerops refused
- * it all. A plan that restarts nothing is started too, since HQ takes the saved keys off what
- * production misses; it waits on no end, and a start HQ refuses is not said: the save stands.
+ * it all. HQ takes the saved keys off what production misses, so a save that restarts nothing, and
+ * the keys past what one start names, are started too, and nothing is waited for. HQ takes a start
+ * while another save's restarts run. One that failed is sent again once the values are written, and
+ * where that fails too, the answer says why.
  */
 export async function restartReadersAtHq(
   run: VaultRestartsRun,
@@ -183,32 +187,29 @@ export async function restartReadersAtHq(
   writeAll: () => Promise<VaultSaved>,
   onPart: (restarted: ReadonlyArray<Service>) => void,
 ): Promise<VaultRestartsEnded | null> {
-  if (project === undefined)
-    return (await writeAll()) === "written"
-      ? {
+  if (project === undefined) {
+    if ((await writeAll()) !== "written") return null;
+    const reason = "this environment's project is not known yet";
+    return plan.restart.length === 0
+      ? { restarted: [], failed: null, untold: reason }
+      : {
           restarted: [],
-          failed:
-            plan.restart.length === 0
-              ? null
-              : {
-                  hostname: plan.restart[0]?.hostname ?? "",
-                  reason: "this environment's project is not known yet",
-                  left: plan.restart,
-                },
-        }
-      : null;
+          failed: { hostname: plan.restart[0]?.hostname ?? "", reason, left: plan.restart },
+          untold: null,
+        };
+  }
   const { orgId, projectId } = project;
   // Asked before anything starts, read before the first end is: the save itself never waits on it.
-  const restarts = plan.restart.length > 0;
-  const listed = restarts ? operations.restartsListed(orgId, projectId) : new Set<string>();
-  const parts: Array<ReadonlyArray<Service>> = restarts ? [] : [[]];
-  for (let at = 0; at < plan.restart.length; at += SERVICE_RESTARTS_MAX_SERVICES)
-    parts.push(plan.restart.slice(at, at + SERVICE_RESTARTS_MAX_SERVICES));
-  const started: Array<{ readonly id: string; readonly services: ReadonlyArray<Service> }> = [];
-  let refused: VaultRestartsEnded["failed"] = null;
-  for (const [at, services] of parts.entries()) {
-    const id = randomUUID();
-    const answer = await run({
+  const listed =
+    plan.restart.length > 0 ? operations.restartsListed(orgId, projectId) : new Set<string>();
+  const [named = [], ...unnamed] = inParts([...new Set(save.keys)], SERVICE_RESTARTS_MAX_KEYS);
+  const restarts = inParts(plan.restart, SERVICE_RESTARTS_MAX_SERVICES);
+  const parts = [
+    ...(restarts.length > 0 ? restarts : [[]]).map((services) => ({ services, keys: named })),
+    ...unnamed.map((keys) => ({ services: [], keys })),
+  ].map((part) => ({ ...part, id: randomUUID() }));
+  const start = ({ id, services, keys }: (typeof parts)[number], written: boolean) =>
+    run({
       kind: "start-vault-restarts",
       orgId,
       projectId,
@@ -216,44 +217,66 @@ export async function restartReadersAtHq(
         id,
         serviceIds: services.map((service) => service.serviceId),
         writes: writesOf(save.scope),
-        // HQ takes the ones the vault holds at the end off what production misses.
-        keys: [...new Set(save.keys)].slice(0, SERVICE_RESTARTS_MAX_KEYS),
+        keys,
+        ...(written ? { written } : {}),
       },
     });
-    // Refused (another change on the project still runs): the save stands, these unrestarted.
-    if (!answer.ok) {
-      if (!restarts) break;
-      const left = parts.slice(at).flat();
-      refused = {
-        hostname: left[0]?.hostname ?? "",
-        reason: answer.message ?? "The restarts didn't start",
-        left,
-      };
-      break;
+  const mark = (kind: "mark-restarts-written" | "mark-restarts-unwritten", id: string) =>
+    void run({ kind, orgId, projectId, id });
+  const started = new Set<string>();
+  const reasons = new Map<string, string>();
+  const startEach = async (written: boolean) => {
+    for (const part of parts) {
+      if (started.has(part.id)) continue;
+      const answer = await start(part, written);
+      if (answer.ok) started.add(part.id);
+      else reasons.set(part.id, answer.message ?? "the restarts didn't start");
     }
-    started.push({ id, services });
-  }
+  };
+  await startEach(false);
   const saved = await writeAll();
   if (saved === "refused") {
-    for (const { id } of started)
-      void run({ kind: "mark-restarts-unwritten", orgId, projectId, id });
+    for (const { id } of parts) if (started.has(id)) mark("mark-restarts-unwritten", id);
     return null;
   }
-  // Without the mark HQ reads Zerops for the write itself: the restarts follow where it stands.
-  if (saved === "written")
-    for (const { id } of started) void run({ kind: "mark-restarts-written", orgId, projectId, id });
-  if (!restarts) return { restarted: [], failed: null };
+  if (saved === "written") {
+    // The same id, so a start HQ took with its answer lost is not made twice, and is marked below.
+    await startEach(true);
+    // Without the mark HQ reads Zerops for the write itself: the restarts follow where it stands.
+    for (const { id } of parts) if (started.has(id)) mark("mark-restarts-written", id);
+  }
   const restarted: Array<Service> = [];
   let failed: VaultRestartsEnded["failed"] = null;
+  let untold: string | null = null;
   const before = await listed;
-  for (const { id, services } of started) {
+  for (const { id, services } of parts) {
+    const reason = started.has(id) ? null : (reasons.get(id) ?? "");
+    const [first] = services;
+    if (first === undefined) {
+      if (saved === "written") untold ??= reason;
+      continue;
+    }
+    if (reason !== null) {
+      failed = joinFailed(failed, { hostname: first.hostname, reason, left: services });
+      continue;
+    }
     const ended = await operations.untilServiceRestarts(orgId, projectId, id, services, before);
     restarted.push(...ended.restarted);
     failed = joinFailed(failed, ended.failed);
     onPart(ended.restarted);
   }
-  return { restarted, failed: joinFailed(failed, refused) };
+  return { restarted, failed, untold };
 }
+
+/** `each` in parts of at most `most`, none for none. */
+const inParts = <T>(each: ReadonlyArray<T>, most: number): ReadonlyArray<ReadonlyArray<T>> =>
+  Array.from({ length: Math.ceil(each.length / most) }, (_, at) =>
+    each.slice(at * most, (at + 1) * most),
+  );
+
+/** A saved value HQ did not hear of: production's missing values go on naming it. */
+export const untoldWords = (reason: string): string =>
+  `Saved, but Mate may still call it missing: ${reason.replace(/\.$/u, "")}`;
 
 /** `restartReadersAtHq` on the account's operations, for one project. */
 export function useRestartReadersAtHq(run: VaultRestartsRun, project: Project | undefined) {

@@ -40,6 +40,7 @@ import { useKnownMate } from "~/zerops/useZeropsMates";
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
 import {
   restartAskAtHq,
+  untoldWords,
   type VaultNotSaved,
   useRestartReadersAtHq,
   useVaultAskRestartsAtHq,
@@ -359,7 +360,7 @@ export function VaultAskHome({
         if (viaHq) return restartAtHq(scope, writeIt);
         if (elsewhere === undefined) return (await writeIt())?.words ?? savedAndTold();
         let refused: string | null = null;
-        await tellHq(
+        const ended = await tellHq(
           NOTHING_RESTARTS,
           { scope, keys: [ask.key] },
           async () => {
@@ -370,7 +371,9 @@ export function VaultAskHome({
           },
           () => undefined,
         );
-        return refused ?? savedAndTold();
+        if (refused !== null) return refused;
+        const untold = ended?.untold ?? null;
+        return (await savedAndTold()) ?? (untold === null ? null : untoldWords(untold));
       });
     },
     [ask.key, elsewhere, mateName, press, restartAtHq, savedAndTold, tellHq, view, viaHq, write],

@@ -33,10 +33,10 @@ import {
   sensitiveWordIn,
   vaultReach,
 } from "./vault.logic";
+import { VAULT_MASK } from "./vaultReview.logic";
 import {
   diffVaultText,
   envPasteLines,
-  VAULT_MASK,
   type VaultText,
   type VaultTextSection,
 } from "./vaultText.logic";
@@ -334,6 +334,8 @@ interface VaultReviewProps {
   readonly impactOf: (write: VaultWrite) => VaultImpact;
   readonly mateName: string | null;
   readonly applying: boolean;
+  /** Why the last apply did not save a value; none for one not tried. */
+  readonly reasonOf: (key: string) => string | undefined;
   readonly onApply: (writes: ReadonlyArray<VaultWrite>) => void;
   readonly onBack: () => void;
 }
@@ -343,6 +345,23 @@ const REVIEW_MARK_CLASS = {
   "~": "text-warning-foreground",
   "−": "text-destructive-foreground",
 } as const;
+
+/** Why a change was not saved, under what it means. */
+function ReviewReason({ reason }: { readonly reason: string | undefined }) {
+  if (reason === undefined) return null;
+  return (
+    <Text
+      className="mt-1 flex items-center gap-1.5"
+      data-vault-review-refused
+      render={<div />}
+      role="alert"
+      variant="error"
+    >
+      <CircleAlertIcon aria-hidden="true" className="size-3.5 shrink-0" />
+      {reason}
+    </Text>
+  );
+}
 
 /** One line per change with what it means; a removal that services read waits for a yes. */
 export function VaultReview(props: VaultReviewProps) {
@@ -390,6 +409,7 @@ export function VaultReview(props: VaultReviewProps) {
                     ? `${line.consequence} · removing anyway`
                     : line.consequence}
                 </Text>
+                <ReviewReason reason={props.reasonOf(write.key)} />
                 {line.guarded && !forced.has(write.key) ? (
                   <div className="mt-2 flex gap-1.5">
                     <Button
@@ -417,7 +437,7 @@ export function VaultReview(props: VaultReviewProps) {
               ? "Applying"
               : `Apply ${applied.length} change${oneOrMany(applied.length, "", "s")}`}
           </Button>
-          <Button onClick={props.onBack} size="sm" variant="ghost">
+          <Button disabled={props.applying} onClick={props.onBack} size="sm" variant="ghost">
             Back to text
           </Button>
         </div>

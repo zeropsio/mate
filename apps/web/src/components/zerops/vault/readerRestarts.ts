@@ -25,6 +25,8 @@ export interface NotRestarted {
 export interface RestartsEnded {
   readonly restarted: ReadonlyArray<Service>;
   readonly failed: (NotRestarted & { readonly left: ReadonlyArray<Service> }) | null;
+  /** Why HQ did not hear of a saved value (`VaultRestartsEnded`). */
+  readonly untold?: string | null;
 }
 
 /** Runs one account operation to its end (`useVaultWriter`'s `run`). */

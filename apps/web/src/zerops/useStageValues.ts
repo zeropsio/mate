@@ -12,7 +12,7 @@ import {
   type ValueWriteHeld,
 } from "./releaseSheet.logic";
 import { useProjectVault } from "./useProjectVault";
-import { useRestartReadersAtHq, type VaultRestartsEnded } from "./vaultRestartsAtHq";
+import { untoldWords, useRestartReadersAtHq, type VaultRestartsEnded } from "./vaultRestartsAtHq";
 import { useSignedInVaultRun } from "./vaultRun";
 
 const UNDECIDED = Atom.make<boolean | undefined>(undefined);
@@ -80,6 +80,9 @@ export function useStageValues(projectId: string, lacks: StageLacks): StageValue
       () => undefined,
     );
     setUnrestarted(ended?.failed ?? undefined);
+    // Its step asks again: saving it once more is what tells HQ.
+    if (ended !== null && ended.untold !== null)
+      held({ kind: "failed", words: untoldWords(ended.untold) });
   };
 
   // The only value it missed was given: its readers restart, so nothing is asked for.
