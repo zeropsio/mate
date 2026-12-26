@@ -85,6 +85,31 @@ export function nextPass(pace: Pace, now: number): NextPass | null {
   return { at, looking, midway: looking && writing !== null && save > at };
 }
 
+/** Who may wait for a design, each answering for the designs it waits for. */
+export interface Waiting {
+  /** Its first read here (a canvas opening a design this Mate never settled). */
+  readonly firstRead: { readonly has: (name: string) => boolean };
+  /** A press: a Draft, a release, bringing main in. */
+  readonly pressed: { readonly has: (name: string) => boolean };
+  /** Its page opened since it was last settled on what HQ holds. */
+  readonly open: { readonly has: (name: string) => boolean };
+  /** Another Mate's change of it heard before its first settle here. */
+  readonly heard: { readonly has: (name: string) => boolean };
+  /** Acted on: a step to save, an agent's write, another's step or save come in. */
+  readonly acted: { readonly has: (name: string) => boolean };
+}
+
+/**
+ * Whether somebody waits for a design: then its moved branch is brought in before the others' and
+ * it is settled before them, one answer for both.
+ */
+export const waitedFor = (waiting: Waiting, name: string): boolean =>
+  waiting.firstRead.has(name) ||
+  waiting.pressed.has(name) ||
+  waiting.open.has(name) ||
+  waiting.heard.has(name) ||
+  waiting.acted.has(name);
+
 /**
  * The design a pass settles next, of those it took and has not settled (`left`, in order): one
  * somebody waits for, else the first of the rest; none once it took one of the rest and something

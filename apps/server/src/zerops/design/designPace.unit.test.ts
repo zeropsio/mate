@@ -1,6 +1,6 @@
 import { assert, it } from "@effect/vitest";
 
-import { nextInPass, nextPass, type Pace, withWrite } from "./designPace.ts";
+import { nextInPass, nextPass, type Pace, waitedFor, withWrite } from "./designPace.ts";
 
 const quiet: Pace = {
   writing: null,
@@ -122,5 +122,20 @@ it("DG-PACEGIVEWAY: A pass settles first whatever somebody waits for, chosen ane
   assert.strictEqual(
     nextInPass([], () => true, false, owed),
     null,
+  );
+});
+
+// witness: apps/server/src/zerops/design/designPace.ts |   waiting.acted.has(name); →   false;
+it("DG-PACEWAITED: A design is waited for, its moved branch brought in and itself settled before the others, when it is read for the first time, pressed, open, heard from another Mate before its first settle here, or acted on (a step to save, an agent's write, another's save), and for nothing else; breaks: after a start an agent's write on a design whose branch moved, or the canvas of one already settled while HQ was silent, waits behind every other design of the project", () => {
+  const waiting = {
+    firstRead: new Set(["first"]),
+    pressed: new Set(["press"]),
+    open: new Set(["open"]),
+    heard: new Set(["heard"]),
+    acted: new Set(["agent"]),
+  };
+  assert.deepStrictEqual(
+    ["first", "press", "open", "heard", "agent", "quiet"].map((name) => waitedFor(waiting, name)),
+    [true, true, true, true, true, false],
   );
 });
