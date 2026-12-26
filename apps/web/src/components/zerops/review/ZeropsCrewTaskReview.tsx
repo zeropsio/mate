@@ -166,8 +166,8 @@ interface CrewTaskReviewViewProps {
   /** The Mate whose code the work goes into. */
   readonly mateName: string;
   readonly press: ReviewPress;
-  /** The task's state when *Add to Fen's code* was pressed. */
-  readonly pressedAt?: string | undefined;
+  /** The task's state when *Add to Fen's code* was pressed, and the version it named. */
+  readonly pressedAt?: ReturnType<typeof useCrewTaskPress>["pressedAt"];
   /** The task's crewmate is not this viewer's to run (D6): nothing is offered, and the foot says why. */
   readonly lock?: CrewTaskSheet["lock"];
   readonly titleId?: string | undefined;

@@ -49,3 +49,27 @@ it("ZV-REVIEWDONE: A reviewed review piece is done with its reviewer's verdict o
     accept: [undefined, undefined],
   });
 });
+
+// witness: packages/client-runtime/src/zerops/reviewVerdict.ts | (press.kind === "done" && state === pressedAt?.state && !superseded); → (press.kind === "done" && state === pressedAt?.state);
+it("ZV-PRESSVERSION: An Accept that waits to go in holds the sheet for the version it was pressed on, and a newer version is offered its own Accept; breaks: a piece built again while its Accept waited says it is going in for ever and can't be accepted", () => {
+  const at = (version: number) => {
+    const { verdict, primary } = crewTaskReview({
+      ownerName: "Nico",
+      mateName: "Opal",
+      state: "ready",
+      version,
+      check: null,
+      diffStat: null,
+      conflicts: [],
+      waitingOn: [],
+      landedCommit: null,
+      press: { kind: "done" },
+      pressedAt: { state: "ready", version: 1 },
+    });
+    return [verdict.state === "landing", primary?.enabled];
+  };
+  expect([at(1), at(2)]).toEqual([
+    [true, false],
+    [false, true],
+  ]);
+});

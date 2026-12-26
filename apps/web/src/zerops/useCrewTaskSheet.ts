@@ -2,7 +2,11 @@
  * A crew piece's sheet, read on the web: the piece, its crewmate and lead as faces, what happened to
  * it, who reads it and what its presses send. The sheet's view only draws what this answers.
  */
-import { crewTaskReview, type ReviewPress } from "@t3tools/client-runtime/zerops";
+import {
+  crewTaskReview,
+  type CrewTaskReviewInput,
+  type ReviewPress,
+} from "@t3tools/client-runtime/zerops";
 import type { CrewLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import {
   crewPieceOrdinal,
@@ -264,7 +268,7 @@ export function crewTaskSheetVerdict({
   readonly mateName: string;
   readonly conflicts: ReadonlyArray<string>;
   readonly press: ReviewPress;
-  readonly pressedAt: string | undefined;
+  readonly pressedAt: CrewTaskReviewInput["pressedAt"];
   readonly lock: CrewLock | null;
   readonly acceptWaits: CrewAcceptWaits | null;
   /** The name of the piece a review piece reviews (`task.reviews`); `null` for none or unknown. */
@@ -274,6 +278,7 @@ export function crewTaskSheetVerdict({
     ownerName,
     mateName,
     state: task.state,
+    version: task.version,
     check: task.check,
     diffStat: task.diffStat,
     conflicts,
@@ -332,26 +337,26 @@ export function useCrewTaskPress(
 ): {
   readonly press: ReviewPress;
   readonly onChange: (() => void) | null;
-  /** The task's state when Add was pressed. */
-  readonly pressedAt: string | undefined;
+  /** The task's state when Add was pressed, and the version it named. */
+  readonly pressedAt: CrewTaskReviewInput["pressedAt"];
   readonly onLand: () => void;
   readonly onAsk: (command: CrewCommand) => void;
 } {
   const crewCommand = useCrewCommand(environmentId, undefined, crewId);
   const navigate = useNavigate();
   const [press, setPress] = useState<ReviewPress>({ kind: "idle" });
-  // The task's state when Land was pressed: the engine answers before the snapshot moves.
-  const [pressedAt, setPressedAt] = useState<string | undefined>(undefined);
+  const [pressedAt, setPressedAt] = useState<CrewTaskReviewInput["pressedAt"]>(undefined);
   // A refusal's sentence is the engine's own, and shows once its answer has been read.
   const refusal = crewCommand.errorAt(REVIEW_ORIGIN);
   if (press.kind === "refused" && press.reason.length === 0 && refusal !== null) {
     setPress({ kind: "refused", reason: refusal });
   }
   const land = async () => {
-    setPressedAt(task.state);
-    setPress({ kind: "running" });
     const { read } = changes;
-    const result = await crewCommand.send(crewLandCommand(task, read), REVIEW_ORIGIN);
+    const command = crewLandCommand(task, read);
+    setPressedAt({ state: task.state, version: command.version });
+    setPress({ kind: "running" });
+    const result = await crewCommand.send(command, REVIEW_ORIGIN);
     setPress(result === null ? { kind: "refused", reason: "" } : { kind: "done" });
     // The piece may have changed since it was read: the next press is on the change as it is now.
     if (result === null && read.kind !== "unread") changes.load();

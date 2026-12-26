@@ -892,12 +892,14 @@ export interface CrewTaskReviewInput {
         readonly of: string | null;
       }
     | undefined;
+  /** The version its work is at; absent from an older server. */
+  readonly version?: number | undefined;
   /**
-   * The task's state when *Add to Fen's code* was pressed. The engine answering is not the work
-   * going in — it answers too for work that waits on the Mate's edits, or stops — so until the
-   * snapshot moves off this state it is on its way.
+   * The task's state when *Add to Fen's code* was pressed, and the version the press named. The
+   * engine answers a press before the work goes in, so the work is on its way until the snapshot
+   * leaves this state or a newer version replaces the pressed one, which the engine then drops.
    */
-  readonly pressedAt?: string | undefined;
+  readonly pressedAt?: { readonly state: string; readonly version: number | undefined } | undefined;
 }
 
 /** The last line a check printed: what failed, in its own words. */
@@ -948,9 +950,11 @@ export function crewTaskReview(input: CrewTaskReviewInput): ReviewModel {
       primary: undefined,
     };
   }
+  const { pressedAt } = input;
+  const superseded = (input.version ?? 0) > (pressedAt?.version ?? 0);
   const onItsWay =
     press.kind === "running" ||
-    (press.kind === "done" && input.pressedAt !== undefined && state === input.pressedAt);
+    (press.kind === "done" && state === pressedAt?.state && !superseded);
   if (onItsWay || state === "landing" || state === "merging") {
     return {
       verdict: {

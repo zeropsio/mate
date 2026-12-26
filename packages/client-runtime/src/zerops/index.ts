@@ -378,6 +378,7 @@ export {
   RELEASE_TAKES,
   REVIEW_RELEASE_LABEL,
   crewTaskReview,
+  type CrewTaskReviewInput,
   releaseReview,
   gitRemoteExpiry,
   reviewAge,
