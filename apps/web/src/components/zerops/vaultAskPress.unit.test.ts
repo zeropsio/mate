@@ -12,6 +12,7 @@ import {
   vaultAskResult,
   vaultAskState,
   vaultAskView,
+  vaultAskEmptyWrite,
   vaultAskWrite,
 } from "./vault/vaultRequest.logic";
 
@@ -119,7 +120,7 @@ it("MN-SHARED-THERE: A service's ask in a stage or production is met by a Shared
   expect(vaultAskState(shared, ask())).toMatchObject({ kind: "open", held: null });
 });
 
-// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | isGiven(held) && (since → held !== null && (since
+// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | holdsValue(held) && (since → held !== null && (since
 it("MN-EMPTY-UNGIVEN: A key that stands in the asked vault with nothing in it, in any case, is not given, whenever it was written, so the card asks on and its answer fills that row, while a Shared one that is empty is left alone and the service gets its own; breaks: a key pasted without its value closes the card as already set and the app runs without it", () => {
   const empty = { ...written.held, sensitive: false, value: "" };
   const holding = (own: ReadonlyArray<unknown>, inShared: ReadonlyArray<unknown>) =>
@@ -189,7 +190,15 @@ it("MN-FOUND-THERE: A card the Mate's server closed because the value is there s
   ]);
 });
 
-// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | !(vault.kind === "open" && isGiven(vault.held)) → true
+// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | held === null ? { kind: "add", key: ask.key, value: "", sensitive: false } : null → { kind: "add", key: ask.key, value: "", sensitive: false }
+it("MN-LEFT-EMPTY-WRITE: Leaving a value empty from its card adds the key where the vault has none and writes nothing over a row that is there; breaks: a card that has not heard yet of the secret a colleague just saved erases it", () => {
+  const row = { ...written.held, sensitive: false, value: "" };
+  expect([vaultAskEmptyWrite(PRODUCTION, null)?.kind, vaultAskEmptyWrite(PRODUCTION, row)]).toEqual(
+    ["add", null],
+  );
+});
+
+// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | !(vault.kind === "open" && holdsValue(vault.held)) → true
 it("MN-LEFT-EMPTY: A value the app's code or a place reads may be left empty from its card, one for the Mate's own use may not, nor one asked anew over a value that stands; left so, the card says who settled it, not that it was put off; breaks: a person whose app works without an optional value can only put the ask off, and it comes back, or the press erases a secret nobody can read back", () => {
   const offered = (asked: VaultAsk, matesOwn: boolean, holds?: object) =>
     vaultAskView({

@@ -16,6 +16,7 @@ import {
   type VaultAskActivityPayload,
   type VaultScopeRef,
   type VaultView,
+  type VaultWrite,
   projectOperator,
   vaultAtom,
   vaultRestarts,
@@ -366,7 +367,8 @@ export function VaultAskHome({
   /** Writes into stage or production, which HQ hears of: why it was refused, or why HQ was not told. */
   const writeElsewhere = useCallback(
     async (
-      [scope, vaultWrite]: Parameters<typeof write>,
+      scope: VaultScopeRef,
+      vaultWrite: VaultWrite | null,
       leftEmpty: boolean,
     ): Promise<{ readonly refused: string | null; readonly untold: string | null }> => {
       let refused: string | null = null;
@@ -374,7 +376,7 @@ export function VaultAskHome({
         null,
         { scope, keys: [ask.key], leftEmpty },
         async () => {
-          const notSaved = await writeIt(scope, vaultWrite);
+          const notSaved = vaultWrite === null ? null : await writeIt(scope, vaultWrite);
           refused = notSaved?.words ?? null;
           if (notSaved === null) return "written";
           return notSaved.unsure ? "unsure" : "refused";
@@ -391,19 +393,23 @@ export function VaultAskHome({
       press("save", async () => {
         if (viaHq) return restartAtHq(into[0], () => writeIt(...into));
         if (elsewhere === undefined) return (await writeIt(...into))?.words ?? savedAndTold();
-        const { refused, untold } = await writeElsewhere(into, false);
+        const { refused, untold } = await writeElsewhere(...into, false);
         return refused ?? (await savedAndTold()) ?? untold;
       }),
     [elsewhere, press, restartAtHq, savedAndTold, viaHq, writeElsewhere, writeIt],
   );
   // Nothing restarts for it: what runs reads the empty value from its next restart or deploy.
   const onLeaveEmpty = useCallback(
-    (...into: Parameters<typeof write>) =>
+    (scope: VaultScopeRef, vaultWrite: VaultWrite | null) =>
       void press("leaveEmpty", async () => {
         const { refused, untold } =
-          elsewhere === undefined
-            ? { refused: (await writeIt(...into))?.words ?? null, untold: null }
-            : await writeElsewhere(into, true);
+          elsewhere !== undefined
+            ? await writeElsewhere(scope, vaultWrite, true)
+            : {
+                refused:
+                  vaultWrite === null ? null : ((await writeIt(scope, vaultWrite))?.words ?? null),
+                untold: null,
+              };
         if (refused !== null || untold !== null) return refused ?? untold;
         stepTo("tell");
         const missed = await answer("leftEmpty");

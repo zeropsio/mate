@@ -47,7 +47,7 @@ import { problemsFix } from "@t3tools/client-runtime/zerops/hq";
 
 import type { FixProblem } from "./fixRequest";
 import { movedSinceRead } from "./releaseReviewRound.logic";
-import { appVaultName, HIDDEN_READERS } from "./vaultWords";
+import { appVaultName, HIDDEN_READERS, holdsValue } from "./vaultWords";
 import type { KeyRenewal } from "./renewDeployKey.logic";
 import type { ProjectChange } from "./useEnvironmentCreation";
 import type { useReleaseServicePlan } from "./useReleaseServicePlan";
@@ -535,21 +535,22 @@ export function valueStepsOf(
 
 /**
  * The one write that fills a gap: over the empty variable its vault holds under that key, else an
- * add. HQ names a key held empty as lacking, and Zerops refuses to add a key twice. Null where the
- * value is left empty and one stands there by now (added elsewhere, or by a press whose answer was
- * lost): it is never written over with nothing. A hidden one always counts as standing.
+ * add. HQ names a key held empty as lacking, and Zerops refuses to add a key twice. One left empty
+ * is only ever added: over a row that is there (`stands`) nothing is written, for this read of it
+ * may be older than the value somebody gave it.
  */
 export function valueWriteOf(
   view: VaultView,
   gap: ValueGap,
   value: string,
   sensitive: boolean,
-): Extract<VaultWrite, { kind: "add" | "update" }> | null {
+):
+  | Extract<VaultWrite, { kind: "add" | "update" }>
+  | { readonly kind: "stands"; readonly given: boolean } {
   const held = view.scopes
     .find(({ id }) => id === gap.scope)
     ?.values.find(({ key }) => key.toUpperCase() === gap.key.toUpperCase());
-  if (value === "" && held !== undefined && (held.sensitive || (held.value ?? "") !== ""))
-    return null;
+  if (value === "" && held !== undefined) return { kind: "stands", given: holdsValue(held) };
   return held === undefined
     ? { kind: "add", key: gap.key, value, sensitive }
     : { kind: "update", id: held.id, key: held.key, value, sensitive: held.sensitive || sensitive };

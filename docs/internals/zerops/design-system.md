@@ -498,7 +498,8 @@ numbered steps of these. Every ask is the same card, in two densities, both comp
 - **A value the app works without**: where a person would type a value, "Leave empty" stands beside
   it until they start typing (the card, the release sheet, Stage's lacking values). It is an answer,
   not a refusal: the row then reads "Left empty", the Mate hears it, and HQ keeps the word, so no
-  later release or merge asks again.
+  later release or merge asks again. It is not offered over a value that stands, and writes only
+  where the vault lacks the key.
 - **Placement**: the card stands in the conversation where it was asked and is answered there.
   The same card answers it under its Needs you row on the Overview, without its frame and its
   title: the row says what it asks.

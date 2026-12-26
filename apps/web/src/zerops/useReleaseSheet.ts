@@ -110,7 +110,7 @@ import { useAppWork } from "~/zerops/useAppWork";
 import { useDeployKeyRenewal } from "~/zerops/useEnvironmentOperation";
 import { useNowMs, useSecondsNowMs } from "~/zerops/useNowMs";
 import { useProjectVault } from "~/zerops/useProjectVault";
-import { restartReadersAtHq, untoldWords } from "~/zerops/vaultRestartsAtHq";
+import { restartReadersAtHq, untoldWords, type VaultSaved } from "~/zerops/vaultRestartsAtHq";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { useProjectName, useProjectOffers, useProjectRelease } from "~/zerops/projectDoor";
 import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
@@ -898,35 +898,33 @@ export function useReleaseSheetData({
     };
     const vaultWrite = valueWriteOf(vault, gap, value, hidden);
     // It has a value by now: added.
-    if (vaultWrite === null) return held({ kind: "saved" });
-    const write = async () => {
+    if (vaultWrite.kind === "stands" && vaultWrite.given) return held({ kind: "saved" });
+    const write = async (): Promise<VaultSaved> => {
+      if (vaultWrite.kind === "stands") return "written";
       const ended = await run({ kind: "vault-write", ...project, scope, write: vaultWrite });
-      held(
-        ended.ok
-          ? { kind: "saved", ...(value === "" ? { empty: true } : {}) }
-          : { kind: "failed", words: ended.message ?? "Zerops did not take it" },
-      );
-      return ended;
+      if (ended.ok) return "written";
+      held({ kind: "failed", words: ended.message ?? "Zerops did not take it" });
+      return ended.unsure === true ? "unsure" : "refused";
     };
     try {
       if (value !== "") {
-        await write();
+        if ((await write()) === "written") held({ kind: "saved" });
         return;
       }
-      // HQ hears that it stays empty, so neither this release nor a later one asks for it.
+      const ended: { write?: VaultSaved } = {};
+      // HQ hears that it stays empty, so neither this release nor a later one asks for it. The
+      // release waits until it has.
       const told = await restartReadersAtHq(
         run,
         operations,
         project,
         null,
         { scope, keys: [gap.key], leftEmpty: true },
-        async () => {
-          const ended = await write();
-          return ended.ok ? "written" : ended.unsure === true ? "unsure" : "refused";
-        },
+        async () => (ended.write = await write()),
         () => undefined,
       );
       if (told?.untold != null) held({ kind: "failed", words: untoldWords(told.untold) });
+      else if (ended.write === "written") held({ kind: "saved", empty: true });
     } catch (cause) {
       held({
         kind: "failed",

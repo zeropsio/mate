@@ -20,6 +20,7 @@ import {
 import type { OrchestrationThreadActivity } from "@t3tools/contracts";
 import { type SecretRecipe, readSecretRecipe, secretRecipeWords } from "./secretGenerate";
 import { mateOnlyWords, mateVaultName } from "./vault.logic";
+import { holdsValue } from "~/zerops/vaultWords";
 import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
 
 import {
@@ -118,11 +119,6 @@ export type VaultAskState =
   /** The key is in that vault, written since it was asked; in a stage or production, whenever. */
   | { readonly kind: "filled"; readonly held: VaultValue; readonly since: boolean };
 
-/** Whether a row holds a value. A hidden one is never told to be empty: Zerops does not show it. */
-const isGiven = <Row extends { readonly sensitive: boolean; readonly value: string | null }>(
-  held: Row | null,
-): held is Row => held !== null && (held.sensitive || (held.value ?? "") !== "");
-
 /** Where the asked value stands, read off the vault. */
 export function vaultAskState(view: VaultView, ask: VaultAsk): VaultAskState {
   if (isMateOwned(ask.key)) return { kind: "reserved" };
@@ -141,7 +137,7 @@ export function vaultAskState(view: VaultView, ask: VaultAsk): VaultAskState {
     (ask.environment === undefined ? null : keyIn(view.scopes.find(({ id }) => id === "shared")));
   const written = held === null ? null : (held.changedAt ?? held.createdAt);
   const since = written !== null && Date.parse(written) >= Date.parse(ask.askedAt);
-  if (isGiven(held) && (since || ask.environment !== undefined)) {
+  if (holdsValue(held) && (since || ask.environment !== undefined)) {
     return { kind: "filled", held, since };
   }
   return { kind: "open", ref: scope.ref, scope, held: own };
@@ -163,6 +159,16 @@ export function vaultAskWrite(
     ? { kind: "add", key: ask.key, value, sensitive: secret }
     : { kind: "update", id: held.id, key: ask.key, value, sensitive: held.sensitive || secret };
 }
+
+/**
+ * What leaves an asked value empty: an add where the vault has no such key, and nothing over a row
+ * that is there. It is empty already, or given since it was read, and Zerops refuses a second add.
+ */
+export const vaultAskEmptyWrite = (
+  ask: VaultAsk,
+  held: VaultValue | null,
+): Extract<VaultWrite, { kind: "add" }> | null =>
+  held === null ? { kind: "add", key: ask.key, value: "", sensitive: false } : null;
 
 /**
  * A name a Zerops credential goes by: a Zerops token or password (`ZEROPS_TOKEN`,
@@ -504,7 +510,7 @@ export function vaultAskView(source: VaultAskSource): VaultAskView {
       : "Goes to the vault, not the chat",
     elsewhere: false,
     // Asked for a new value over one that stands, it would erase that one.
-    mayLeaveEmpty: !matesOwn && !(vault.kind === "open" && isGiven(vault.held)),
+    mayLeaveEmpty: !matesOwn && !(vault.kind === "open" && holdsValue(vault.held)),
     made: null,
   } as const;
   // Answered, it names the value and no longer orders it.

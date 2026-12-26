@@ -28,6 +28,8 @@ export interface StageValueSteps {
   readonly onSave: ((id: string, value: string, hidden: boolean) => void) | undefined;
   /** The person may not change the Stage. */
   readonly readOnly: boolean;
+  /** The last save here restarts what reads it: said until HQ does. */
+  readonly restarts: boolean;
   /** A reader that did not restart with the value it was given. */
   readonly unrestarted: NonNullable<VaultRestartsEnded["failed"]> | undefined;
 }
@@ -48,6 +50,7 @@ export function useStageValues(projectId: string, lacks: StageLacks): StageValue
   const run = useSignedInVaultRun();
   const restartAtHq = useRestartReadersAtHq(run, project);
   const [writes, setWrites] = useState(NO_WRITES);
+  const [restarts, setRestarts] = useState(false);
   const [unrestarted, setUnrestarted] = useState<StageValueSteps["unrestarted"]>();
 
   const save = async (
@@ -69,19 +72,18 @@ export function useStageValues(projectId: string, lacks: StageLacks): StageValue
     held({ kind: "saving" });
     setUnrestarted(undefined);
     // It has a value by now: added, and HQ hears so.
-    const leftEmpty = value === "" && write !== null;
+    const leftEmpty = value === "" && !(write.kind === "stands" && write.given);
+    // Nothing its readers run with changes where nothing is written.
+    const plan = write.kind === "stands" ? null : vaultRestarts(view, [{ scope, write }], readers);
+    setRestarts(plan !== null && plan.restart.length > 0);
     const ended = await restartAtHq(
-      // Held empty before, nothing its readers run with changes.
-      write === null || (leftEmpty && write.kind === "update")
-        ? null
-        : vaultRestarts(view, [{ scope, write }], readers),
+      plan,
       { scope, keys: [gap.key], leftEmpty },
       async () => {
-        if (write === null) {
-          held({ kind: "saved" });
-          return "written";
-        }
-        const outcome = await run({ kind: "vault-write", orgId, projectId, scope, write });
+        const outcome =
+          write.kind === "stands"
+            ? { ok: true as const }
+            : await run({ kind: "vault-write", orgId, projectId, scope, write });
         if (outcome.ok) {
           held({ kind: "saved", ...(leftEmpty ? { empty: true } : {}) });
           return "written";
@@ -110,6 +112,7 @@ export function useStageValues(projectId: string, lacks: StageLacks): StageValue
               void save(project, gap, value, hidden);
           },
     readOnly: operates === false,
+    restarts,
     unrestarted,
   };
 }
