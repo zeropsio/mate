@@ -3661,6 +3661,8 @@ export function useCanvasHands(
      */
     let componentAt: { local: Point; carried: LandingKind } | null = null;
     let componentAsking = false;
+    /** Something is held over the canvas: let go or taken away, a late answer shows nothing. */
+    let carrying = false;
     const seekComponentPlace = async () => {
       if (componentAsking || !componentAt) return;
       componentAsking = true;
@@ -3668,6 +3670,7 @@ export function useCanvasHands(
       componentAt = null;
       try {
         const landing = await landingAt(worldOf(local), carried);
+        if (!carrying) return;
         if (!landing) {
           if (s().drag?.kind === "move") s().setDrag(null);
           return;
@@ -3708,6 +3711,7 @@ export function useCanvasHands(
       if (!s().mayEdit || !carriesSomething(event)) return;
       event.preventDefault();
       if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+      carrying = true;
       const component = carriesComponent(event);
       if (component) showPlaces(true);
       componentAt = {
@@ -3723,6 +3727,7 @@ export function useCanvasHands(
     const onDragLeave = (event: DragEvent) => {
       // Leaving the canvas, not one of its children: the drop it showed goes.
       if (event.relatedTarget instanceof Node && stage.contains(event.relatedTarget)) return;
+      carrying = false;
       componentAt = null;
       componentPlaces.clear();
       showPlaces(false);
@@ -3733,6 +3738,7 @@ export function useCanvasHands(
     const onDrop = (event: DragEvent) => {
       if (!s().mayEdit || !carriesSomething(event)) return;
       event.preventDefault();
+      carrying = false;
       // Read while the event lasts: the browser empties its transfer after.
       const transfer = readTransfer(event.dataTransfer);
       // A component from the components column lands where its drop showed, and is selected.
