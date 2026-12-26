@@ -70,7 +70,7 @@ it("US1: A usage probe that fails keeps the windows a provider last published, a
   expect(resolveUsageLimitsAfterProbe({ published: undefined, probed: failed })).toBe(failed);
 });
 
-// witness: apps/server/src/provider/providerUsageLimits.ts | if (update.windows.length === 0 || previous?.unavailable?.reason === "unsupported") { → if (update.windows.length === 0) {
+// witness: apps/server/src/provider/providerUsageLimits.ts | if (previous?.unavailable?.reason === "unsupported") return previous; → if (false) return previous;
 it("US2: A streamed usage update never gives windows to an account its provider answered unsupported", () => {
   const checkedAt = "2026-09-03T12:00:00.000Z";
   const unsupported = { checkedAt, windows: [], unavailable: { reason: "unsupported" as const } };

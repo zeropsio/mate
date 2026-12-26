@@ -134,6 +134,11 @@
  *   emits it at a completed turn's end for a message it abandoned when it reconnected
  *   mid-reply (`error` with `willRetry`) once a later final answer completed with words; the
  *   other drivers do not. Additive.
+ * - (no version bump, 2026-12-26): `account.rate-limits.updated`'s `refused: false` is also the
+ *   provider's word that the account takes work whatever its windows read: Claude sends it with
+ *   every rate-limit event that admits (a window with room, extra usage in use), between turns
+ *   too, and Codex when its snapshot has credits. The account's `refusedUntil` is read from it and
+ *   from `blocked`. The payload shape is unchanged.
  *
  * @module providerRuntimeSpi
  */

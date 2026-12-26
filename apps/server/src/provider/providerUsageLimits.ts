@@ -52,7 +52,8 @@ export function makeUnavailableUsageLimits(input: {
  * publishes. Windows upsert by `id`; a window the update omits keeps its
  * previous values, and a window that arrives without `resetsAt` or
  * `windowDurationMins` keeps whatever the last probe resolved for it. An
- * update with no windows leaves `previous` untouched.
+ * update with no windows leaves `previous`'s windows untouched. The provider's
+ * word on admission (`refusedUntil`) is taken as it comes and kept until its next.
  *
  * An `unsupported` snapshot stays unsupported: an account that cannot have
  * subscription windows will not start reporting them mid-turn.
@@ -63,8 +64,13 @@ export function applyUsageLimitsUpdate(input: {
   readonly checkedAt: string;
 }): ServerProviderUsageLimits | undefined {
   const { previous, update } = input;
-  if (update.windows.length === 0 || previous?.unavailable?.reason === "unsupported") {
-    return previous;
+  if (previous?.unavailable?.reason === "unsupported") return previous;
+  const said = update.refusedUntil !== undefined && update.refusedUntil !== previous?.refusedUntil;
+  if (update.windows.length === 0) {
+    // With no windows known there is no account to say it of yet.
+    return said && previous !== undefined
+      ? { ...previous, refusedUntil: update.refusedUntil ?? null }
+      : previous;
   }
   const merged = new Map(previous?.windows.map((window) => [window.id, window] as const));
   // Codex sends this notification beside every token-usage tick, almost
@@ -88,12 +94,15 @@ export function applyUsageLimitsUpdate(input: {
       changed = true;
     }
   }
-  if (!changed && previous !== undefined && previous.unavailable === undefined) {
+  if (!changed && !said && previous !== undefined && previous.unavailable === undefined) {
     return previous;
   }
+  const refusedUntil =
+    update.refusedUntil !== undefined ? update.refusedUntil : previous?.refusedUntil;
   return {
     ...makeUsageLimits({ checkedAt: input.checkedAt, windows: merged.values() }),
     ...(previous?.resetCredits !== undefined ? { resetCredits: previous.resetCredits } : {}),
+    ...(refusedUntil === undefined ? {} : { refusedUntil }),
   };
 }
 
@@ -129,6 +138,15 @@ export function resolveUsageLimitsAfterProbe(input: {
   const { published, probed } = input;
   if (probed?.unavailable?.reason === "probeFailed" && published && !published.unavailable) {
     return published;
+  }
+  // A probe reads windows, never the provider's word on admission: the last word stands.
+  if (
+    probed !== undefined &&
+    probed.refusedUntil === undefined &&
+    published?.refusedUntil !== undefined &&
+    probed.unavailable?.reason !== "unsupported"
+  ) {
+    return { ...probed, refusedUntil: published.refusedUntil };
   }
   return probed;
 }

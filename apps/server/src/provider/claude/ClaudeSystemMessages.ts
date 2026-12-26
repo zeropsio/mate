@@ -782,7 +782,6 @@ export const makeClaudeSystemMessages = (
       context.usageLimitBlockedUntilMs = closed?.resetsAtMs;
       const limitType = rateLimitInfo.rateLimitType ?? "unknown";
       const limitKey = `${limitType}:${rateLimitInfo.resetsAt ?? "unknown"}`;
-      const wasRefused = (context.turnState?.rejectedRateLimitTypes.size ?? 0) > 0;
       if (context.turnState) {
         // Current blocking evidence is independent of whether its warning has
         // already been shown. A recovery can omit or advance the reset time;
@@ -801,10 +800,16 @@ export const makeClaudeSystemMessages = (
         rateLimitInfo.status === "allowed" ||
         rateLimitInfo.status === "allowed_warning" ||
         overageAllowed;
-      const refused =
-        context.turnState && knowsAdmission && (blocked || wasRefused)
+      // In a turn, whether a window it hit still refuses it; between turns only Claude's word that
+      // it takes work (a window with room, or extra usage in use), so the account is never read as
+      // used up from a full window it spends extra usage past.
+      const refused = !knowsAdmission
+        ? undefined
+        : context.turnState
           ? context.turnState.rejectedRateLimitTypes.size > 0
-          : undefined;
+          : blocked
+            ? undefined
+            : false;
       if (limits || closed || refused !== undefined) {
         yield* offerRuntimeEvent({
           ...base,

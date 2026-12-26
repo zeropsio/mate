@@ -422,14 +422,22 @@ function resetMillis(window: ServerProviderUsageWindow): number | null {
 }
 
 /**
- * Until when an agent's account refuses new work, as its provider reports its windows: the latest
- * reset among the windows it used up (100 %, a reset still ahead). Null while none is: a window
- * with room proves nothing, since a provider can refuse on a limit no window shows.
+ * Until when an agent's account refuses new work. The provider's own word first
+ * (`refusedUntil`): a refusal until a time still ahead, or none once it said it takes work, so an
+ * account spending extra usage or credits past a full window is never called used up. Where it
+ * said neither, its windows: the latest reset among the windows it used up (100 %, a reset still
+ * ahead). Null while none is: a window with room proves nothing, since a provider can refuse on a
+ * limit no window shows.
  */
 export function usageLimitedUntil(
   limits: ServerProviderUsageLimits | undefined,
   now: number,
 ): string | null {
+  const said = limits?.refusedUntil;
+  if (said !== undefined) {
+    const until = said === null ? null : Date.parse(said);
+    return until !== null && Number.isFinite(until) && until > now ? said : null;
+  }
   let latest: ServerProviderUsageWindow | null = null;
   for (const window of limits?.windows ?? []) {
     const resetsAt = resetMillis(window);

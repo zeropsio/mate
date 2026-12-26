@@ -47,9 +47,18 @@ export type ServerProviderResetCredits = typeof ServerProviderResetCredits.Type;
  * key, Bedrock) from a probe that failed this time, so clients can keep the
  * last good bars for the latter and clear them for the former.
  */
+/**
+ * The provider's own word on whether the account takes new work: until when it refuses it (a
+ * window refused and no extra usage or credits to spend), or null once it said it takes work (a
+ * window recovered, extra usage or credits in use), whatever its windows read. Absent where the
+ * provider said neither: its windows alone are read then. Optional and additive.
+ */
+const RefusedUntil = Schema.optional(Schema.NullOr(IsoDateTime));
+
 export const ServerProviderUsageLimits = Schema.Struct({
   checkedAt: IsoDateTime,
   windows: ForwardCompatibleArray(ServerProviderUsageWindow),
+  refusedUntil: RefusedUntil,
   resetCredits: Schema.optional(ServerProviderResetCredits),
   unavailable: Schema.optional(
     Schema.Struct({
@@ -68,6 +77,8 @@ export type ServerProviderUsageLimits = typeof ServerProviderUsageLimits.Type;
  */
 export const ProviderUsageLimitsUpdate = Schema.Struct({
   windows: Schema.Array(ServerProviderUsageWindow),
+  /** The provider's word on admission with this update, where it gave one (`refusedUntil`). */
+  refusedUntil: RefusedUntil,
 });
 export type ProviderUsageLimitsUpdate = typeof ProviderUsageLimitsUpdate.Type;
 

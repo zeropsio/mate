@@ -1652,11 +1652,14 @@ function mapToRuntimeEvents(
     if (!limits) {
       return [];
     }
+    // Credits Codex spends past a full window: its word that the account takes work.
+    const credits = payload?.rateLimits.credits;
+    const admits = credits != null && (credits.hasCredits || credits.unlimited);
     return [
       {
         type: "account.rate-limits.updated",
         ...runtimeEventBase(event, canonicalThreadId),
-        payload: { limits },
+        payload: { limits, ...(admits ? { refused: false } : {}) },
       },
     ];
   }
