@@ -814,6 +814,44 @@ describe("a page put together of ops on its elements' ids", () => {
     }
   });
 
+  // witness: packages/shared/src/design/ops.ts |               ...(op.op === "make" ? droppersOf(step) : []), →               ...[],
+  it("DSG-OPS-MAKEWAITSDROP: A page made again under a name another's earlier drop freed, that drop not saved yet, waits for its save; saved, it goes; breaks: Mira saves the agent's new booking-phone.html before Ana's deletion of the old one, and HQ holds two pages of one name", () => {
+    const S1 = "s1.html";
+    const old = { text: page("<p>Old</p>"), ids: idsOf(page("<p>Old</p>"), "p0") };
+    const drop: OpStep = {
+      seat: "juno.ana",
+      clock: 5,
+      file: S1,
+      ops: [{ op: "drop", file: S1, was: old.text, ids: [...old.ids.values()] }],
+    };
+    const make: OpStep = {
+      seat: "mira",
+      clock: 6,
+      file: S1,
+      ops: [{ op: "make", file: S1, text: page("<p>New</p>") }],
+    };
+    const before = designOps({
+      project: new Map([[S1, old]]),
+      holds: new Map(),
+      known: [],
+      seat: "mira",
+      mine: [make],
+      theirs: [drop],
+    });
+    expect(before.ready).toEqual([]);
+    expect(before.see.get(S1)?.text).toContain("New");
+    const after = designOps({
+      project: new Map(),
+      holds: new Map([["juno.ana", new Map([[S1, 5]])]]),
+      known: [drop],
+      seat: "mira",
+      mine: [make],
+      theirs: [],
+    });
+    expect(after.ready).toEqual([make]);
+    expect(after.save.get(S1)?.text).toContain("New");
+  });
+
   // witness: packages/shared/src/design/ops.ts |               ...(op.op === "move" ? placersOf(step, op.id) : []), →               ...[],
   it("DSG-OPS-MOVEDFROM: My move of a thing out of where another's earlier unsaved move put it waits for that save, and a save of my other steps keeps what I put into the thing before; breaks: Ben puts a copy into h3, Ana moves h3 into Ben's new box unsaved, Ben drags h3 on into h2, and his save drops his own copy", () => {
     const start = project(page("<h2>Two</h2>", '<div class="h3"><div class="h4">Four</div></div>'));
@@ -1083,15 +1121,24 @@ describe("a page put together of ops on its elements' ids", () => {
             );
         // A move rests also on another's earlier unsaved move of the same thing: its `from`.
         const placers = (step: OpStep, op: Op) =>
-          op.op !== "move"
-            ? []
-            : unsaved.filter(
+          op.op === "make"
+            ? unsaved.filter(
                 (one) =>
                   one.seat !== step.seat &&
                   one.file === step.file &&
                   (one.clock < step.clock || (one.clock === step.clock && one.seat < step.seat)) &&
-                  one.ops.some((x) => (x.op === "move" || x.op === "restore") && x.id === op.id),
-              );
+                  one.ops.some((x) => x.op === "drop"),
+              )
+            : op.op !== "move"
+              ? []
+              : unsaved.filter(
+                  (one) =>
+                    one.seat !== step.seat &&
+                    one.file === step.file &&
+                    (one.clock < step.clock ||
+                      (one.clock === step.clock && one.seat < step.seat)) &&
+                    one.ops.some((x) => (x.op === "move" || x.op === "restore") && x.id === op.id),
+                );
         for (const step of put.ready)
           for (const op of step.ops)
             for (const on of [...restsOn(op), ...placers(step, op)])

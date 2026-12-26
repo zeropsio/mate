@@ -3409,6 +3409,16 @@ export function designOps(input: {
         later(step, their) &&
         their.ops.some((one) => (one.op === "move" || one.op === "restore") && one.id === id),
     );
+  // A page made again under a name another's earlier unsaved drop freed rests on that drop: saved
+  // before it, HQ would meet two pages of one name.
+  const droppersOf = (step: OpStep): ReadonlyArray<Stamp> =>
+    theirs.filter(
+      (their) =>
+        their.file === step.file &&
+        unsaved.has(stepKey(their)) &&
+        later(step, their) &&
+        their.ops.some((one) => one.op === "drop"),
+    );
   const restsOnUnsaved = (step: OpStep) =>
     step.ops.some((op) =>
       (op.op === "undo"
@@ -3418,6 +3428,7 @@ export function designOps(input: {
           : [
               ...[...needsOf(op), ...(op.op === "move" ? [op.from.parent] : [])].map(stampOf),
               ...(op.op === "move" ? placersOf(step, op.id) : []),
+              ...(op.op === "make" ? droppersOf(step) : []),
             ]
       ).some((stamp) => {
         const key = stepKey(stamp);

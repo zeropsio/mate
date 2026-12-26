@@ -175,6 +175,36 @@ describe("a design's steps and saves, as ops on element ids", () => {
     );
     assert.strictEqual(again.renamed.size, 0);
   });
+  // witness: apps/server/src/zerops/design/designSteps.ts |     const anew = [...log, ...theirs].some( →     const anew = log.some(
+  it("DG-HEARDNAME: A page made here after another's drop of its name heard here, not saved yet, keeps the name, as after a saved one; breaks: Mira's agent writes booking-phone.html again two seconds after Ana deleted it, and Mira saves it as booking-phone-2.html, the page gone from its name and its row", () => {
+    const text = page("one");
+    const project = new Map([["plans.html", { text, ids: idsOf(text, K1) }]]);
+    const drop: OpStep = {
+      seat: "juno.ana",
+      clock: 5,
+      file: "plans.html",
+      ops: [{ op: "drop", file: "plans.html", was: text }],
+    };
+    const make = {
+      step: {
+        seat: "mira",
+        clock: 6,
+        file: "plans.html",
+        ops: [{ op: "make" as const, file: "plans.html", text: page("anew") }],
+      },
+    };
+    assert.strictEqual(
+      namedApart(project, [make], new Set(["plans.html"]), [drop]).renamed.size,
+      0,
+    );
+    // A drop later than the make frees nothing: the page there stands, the make goes apart.
+    const late = { ...drop, clock: 7 };
+    assert.strictEqual(
+      namedApart(project, [make], new Set(["plans.html"]), [late]).renamed.size,
+      1,
+    );
+  });
+
   // witness: apps/server/src/zerops/design/designSteps.ts |         one.file === step.file && earlier(one, step) && one.ops.some((op) => op.op === "drop"), →         one.file === step.file && earlier(step, one) && one.ops.some((op) => op.op === "drop"),
   it("DG-ANEWNAME: A page made here after a saved drop of its name keeps the name, also where the project holds the page again because the drop was taken back, so every Mate folds the make against that undo alike; breaks: the agent's page written anew while Ana takes her deletion back goes to another name at one Mate and stands under the old name at the other", () => {
     const text = page("one");
@@ -1173,34 +1203,40 @@ describe("a design's steps and saves, as ops on element ids", () => {
         const held = all.filter((one) => one.seat === "juno.t0" && one.clock <= cut);
         const saved = fileNow(P, base, held).file;
         const project = new Map(saved === null ? [] : [[P, saved] as const]);
-        const theirs = all.filter((one) => one.seat === "juno.t0" && one.clock > cut);
-        const mine = all.filter((one) => one.seat.startsWith("mira")).map((step) => ({ step }));
-        const apart = namedApart(project, mine, new Set([P]), theirs, held);
-        const every = [...held, ...theirs, ...apart.mine.map(({ step }) => step)];
-        const files = new Map(
-          [P, ...apart.renamed.values()].map((file) => [
-            file,
-            fileNow(
+        // Heard, or (nothing of Juno's saved) let go unsaved: then the name is held again and
+        // the agent's page goes apart at the next put-down.
+        for (const heard of cut === 0 ? [true, false] : [true]) {
+          const theirs = heard
+            ? all.filter((one) => one.seat === "juno.t0" && one.clock > cut)
+            : [];
+          const mine = all.filter((one) => one.seat.startsWith("mira")).map((step) => ({ step }));
+          const apart = namedApart(project, mine, new Set([P]), theirs, held);
+          const every = [...held, ...theirs, ...apart.mine.map(({ step }) => step)];
+          const files = new Map(
+            [P, ...apart.renamed.values()].map((file) => [
               file,
-              file === P ? base : null,
-              every
-                .filter((one) => one.file === file)
-                .toSorted((a, b) => a.clock - b.clock || (a.seat < b.seat ? -1 : 1)),
-            ).file?.text ?? "",
-          ]),
-        );
-        const plans = files.get(P)!;
-        if (plans.includes(">p2"))
-          assert.deepStrictEqual(
-            [plans.includes("p2 w6"), plans.includes('class="box"')],
-            [true, true],
-            `order ${String(order)} cut ${String(cut)}: ${plans}`,
+              fileNow(
+                file,
+                file === P ? base : null,
+                every
+                  .filter((one) => one.file === file)
+                  .toSorted((a, b) => a.clock - b.clock || (a.seat < b.seat ? -1 : 1)),
+              ).file?.text ?? "",
+            ]),
           );
-        const agent = [...files.values()].filter((text) => text.includes("k11"));
-        assert.strictEqual(agent.length, 1, `order ${String(order)} cut ${String(cut)}`);
-        assert.match(agent[0]!, /data-x="1">k11/u);
-        assert.notMatch(agent[0]!, />p1</u);
-        folds++;
+          const plans = files.get(P)!;
+          if (plans.includes(">p2"))
+            assert.deepStrictEqual(
+              [plans.includes("p2 w6"), plans.includes('class="box"')],
+              [true, true],
+              `order ${String(order)} cut ${String(cut)}: ${plans}`,
+            );
+          const agent = [...files.values()].filter((text) => text.includes("k11"));
+          assert.strictEqual(agent.length, 1, `order ${String(order)} cut ${String(cut)}`);
+          assert.match(agent[0]!, /data-x="1">k11/u);
+          assert.notMatch(agent[0]!, />p1</u);
+          folds++;
+        }
       }
     }
     assert.ok(folds > 20);

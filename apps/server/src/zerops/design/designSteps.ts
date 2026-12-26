@@ -1320,9 +1320,11 @@ export function namedApart(
     const dropped = mine
       .slice(0, at)
       .some((one) => one.step.file === step.file && one.step.ops.some((op) => op.op === "drop"));
-    // A page a saved drop took before this make is this make's to make again (SAVES-OPS §3): the
-    // fold decides it, also where the project holds the page again by an undo of that drop.
-    const anew = log.some(
+    // A page a drop took before this make is this make's to make again (SAVES-OPS §3), saved or
+    // heard here unsaved: the fold decides it, also where the project holds the page again by an
+    // undo of that drop. Unsaved, the make waits for that drop's save (`designOps`), so HQ never
+    // meets two pages of one name; a drop let go unsaved frees nothing at the next put-down.
+    const anew = [...log, ...theirs].some(
       (one) =>
         one.file === step.file && earlier(one, step) && one.ops.some((op) => op.op === "drop"),
     );
