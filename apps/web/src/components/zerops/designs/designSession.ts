@@ -2036,10 +2036,8 @@ export function createDesignSession(
       const left = offers.filter((offer) => {
         if (standsAgain(offer, files)) return false;
         const { change } = offer;
-        const now = files.get(change.file)?.text;
         return (
-          now === before.get(change.file)?.text ||
-          (now === undefined ? change.theirs === "" : asideStands(change, now))
+          files.get(change.file)?.text === before.get(change.file)?.text || bringsBack(offer, files)
         );
       });
       return left.length === offers.length ? offers : left;
@@ -3211,8 +3209,9 @@ export function createDesignSession(
       // The offer says it all: what a line said of it a moment ago goes, and an older offer of the
       // same thing.
       offerBack: (offer) => {
-        // What it tells was deleted stands again already: it would go the moment it came.
-        if (standsAgain(offer, get().files)) return;
+        // What it tells was deleted stands again already, or the page holds what it brings back
+        // (what took it was taken back before the offer came): it would go the moment it came.
+        if (standsAgain(offer, get().files) || !bringsBack(offer, get().files)) return;
         // One line per file: the newest holds all the person's recent work in it (`ownWork`).
         const others = get().offers.filter(({ change }) => change.file !== offer.change.file);
         set({ offers: [...others, { ...offer, id: ++givenId }], notice: null });
@@ -4183,6 +4182,19 @@ export function standsAgain(
 }
 
 /** Whether what was overruled is still so where the file reads `now`: neither back nor changed again. */
+/**
+ * Whether an offer's press still brings back what it names: the page as it stands lacks it (a
+ * page gone, where it was nothing on their side). Asked when the offer comes and whenever the
+ * page changes while it stands.
+ */
+const bringsBack = (
+  { change }: Pick<BringBackOffer, "change">,
+  files: ReadonlyMap<string, DesignText>,
+): boolean => {
+  const now = files.get(change.file)?.text;
+  return now === undefined ? change.theirs === "" : asideStands(change, now);
+};
+
 export function asideStands({ file, theirs, mine }: FileAside, now: string): boolean {
   const again = joinFile(file, theirs, mine, now);
   return (
