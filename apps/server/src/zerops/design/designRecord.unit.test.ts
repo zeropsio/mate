@@ -533,6 +533,29 @@ describe("a design's record on disk", () => {
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
+  // witness: apps/server/src/zerops/design/designRecord.ts | return { _tag: "record" as const, record: { ...record.value, log, gone: {} } }; → return { _tag: "record" as const, record: { ...record.value, log } };
+  it.effect(
+    "DG-RECORDGONE: A record of an earlier version that still holds the deleted store of what folds took away is written again without it; breaks: every change of a design read since that version writes its old store anew, for good",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const state = yield* fs.makeTempDirectoryScoped();
+        const folder = `${state}/design-records`;
+        yield* fs.makeDirectory(folder, { recursive: true });
+        const gone = { "home.html": { "c:1:0": ["<p>one</p>"] } };
+        yield* fs.writeFileString(`${folder}/shop.json`, JSON.stringify({ ...EMPTY_RECORD, gone }));
+        const records = yield* makeDesignRecords(state);
+        const read = yield* records.read("shop");
+        assert.strictEqual(read._tag, "record");
+        if (read._tag !== "record") return;
+        yield* records.write("shop", { ...read.record, clock: 1 });
+        assert.deepStrictEqual(
+          JSON.parse(yield* fs.readFileString(`${folder}/shop.json`)).gone,
+          {},
+        );
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
   // witness: apps/server/src/zerops/design/designRecord.ts | kept && !steps → kept
   it.effect(
     "DG-RECORDMET: Where an earlier version let two designs' files meet, the one whose record stands keeps its unsaved steps, and the one whose record was written over is told as lost, never as new; breaks: after an update Ana's unsaved work in Shop is dropped because the design Shop.log was drawn in too",
