@@ -27,8 +27,10 @@ import {
   type OpStep,
   parentsIn,
   standingOf,
+  stepKey,
   undoOf,
   valueKeyOf,
+  worksOn,
 } from "@t3tools/shared/design/ops";
 
 import type { Mine, Theirs } from "./designRecord.ts";
@@ -169,7 +171,7 @@ export interface SaveRead {
   readonly mate?: string | undefined;
   /** By seat and file, the highest counter of that seat's steps it holds. */
   readonly holds?: DesignSaveRecord["holds"];
-  /** The ids of the pages and parts it changed, as it says them. */
+  /** The ids of the pages and parts it changed, and of those it made again as they were. */
   readonly ids?: Readonly<Record<string, ReadonlyArray<Id>>> | undefined;
   /** The files it changed: what each holds then, null for taken away. */
   readonly changed: ReadonlyMap<string, string | null>;
@@ -311,6 +313,15 @@ const carriedSave = (
       holds: (step) => heldBefore.has(stepFileKey(step)),
     }).file;
     if (folded?.text !== after) unlike.push(file);
+  }
+  // A page taken away and made again as it was: no text of the save's changed, its elements did.
+  for (const [file, said] of Object.entries(save.ids ?? {})) {
+    const stands = save.changed.has(file) ? undefined : project.get(file);
+    if (stands !== undefined && said.length === idsOf(stands.text, "count").size)
+      project.set(file, {
+        text: stands.text,
+        ids: new Map(said.map((id, at) => [at, id] as const)),
+      });
   }
   return { project, held, logged, unlike };
 };
@@ -580,9 +591,6 @@ const stepOrder = (
 /** Two ops in the order: by their steps, then their places in a step. */
 const inOrder = (one: Heard, other: Heard) =>
   stepOrder(one.mine.step, other.mine.step) || one.place - other.place;
-
-const stepKey = (step: { readonly seat: string; readonly clock: number }) =>
-  `${step.seat}:${String(step.clock)}`;
 
 /**
  * Whether the op at `place` of `step` is taken back, as the fold has it (`standingOf`): an op no
@@ -1330,6 +1338,13 @@ const earlier = (
   b: { readonly seat: string; readonly clock: number },
 ) => a.clock < b.clock || (a.clock === b.clock && a.seat < b.seat);
 
+/** A step on the page as it is called now, a make of it making it under that name. */
+const onPage = (step: OpStep, file: string): OpStep => ({
+  ...step,
+  file,
+  ops: step.ops.map((op) => (op.op === "make" ? { ...op, file } : op)),
+});
+
 /** A design.json entry's path and value with one file's name put for another, wherever it stands. */
 const renamedEntry = (op: Op, from: string, to: string): Op => {
   if (op.op !== "entry") return op;
@@ -1356,6 +1371,66 @@ const renamedEntry = (op: Op, from: string, to: string): Op => {
     ...("from" in op ? { from: value(op.from) } : {}),
   } as Op;
 };
+
+/**
+ * A canvas's steps on the pages this Mate took their makes to: one sent again after a lost answer
+ * names the page as the canvas made it, which stands under a free name since (`namedApart`). A step
+ * belongs to the page of what it names; one that names nothing, and design.json's, follow the make
+ * sent before it. `known`: the steps taken here; `saved`: the ids the saves name, for older ones.
+ */
+export function onTheirPages(
+  sent: ReadonlyArray<OpStep>,
+  known: ReadonlyArray<OpStep>,
+  saved: ReadonlyArray<Readonly<Record<string, ReadonlyArray<Id>>>> = [],
+): ReadonlyArray<OpStep> {
+  /** The page a step (`seat:clock`) stands on here: `file` where it does, else its other name. */
+  const standsOn = (key: string, file: string): string | undefined => {
+    const taken = known.flatMap((one) => (stepKey(one) === key ? [one.file] : []));
+    const files =
+      taken.length > 0
+        ? taken
+        : saved.flatMap((ids) =>
+            Object.keys(ids).filter((name) => ids[name]!.some((id) => id.startsWith(`s:${key}:`))),
+          );
+    return files.includes(file) ? file : files[0];
+  };
+  const moved = new Map<string, { readonly to: string; readonly make: OpStep }>();
+  const sentOn = new Map<string, string>();
+  const placed = (step: OpStep): OpStep => {
+    const { file } = step;
+    if (file === MANIFEST_FILE) {
+      let ops = step.ops;
+      for (const [from, { to, make }] of moved)
+        if (!earlier(step, make)) ops = ops.map((op) => renamedEntry(op, from, to));
+      return ops === step.ops ? step : { ...step, ops };
+    }
+    if (!isPage(file)) return step;
+    let to = standsOn(stepKey(step), file);
+    if (step.ops.some((op) => op.op === "make")) {
+      if (to === undefined || to === file) moved.delete(file);
+      else moved.set(file, { to, make: step });
+    } else if (to === undefined) {
+      const named = [
+        ...worksOn(step).filter((id) => id !== "body"),
+        ...step.ops.flatMap((op) => (op.op === "undo" ? [`s:${stepKey(op.of)}:`] : [])),
+      ];
+      to =
+        named.length === 0
+          ? moved.get(file)?.to
+          : named
+              .flatMap((id) => (id.startsWith("s:") ? [id.slice(2, id.lastIndexOf(":"))] : []))
+              .map((key) => sentOn.get(key) ?? standsOn(key, file))
+              .find((one) => one !== undefined);
+    }
+    if (to === undefined || to === file) return step;
+    sentOn.set(stepKey(step), to);
+    return onPage(step, to);
+  };
+  const there = new Map(
+    sent.toSorted((a, b) => (earlier(a, b) ? -1 : 1)).map((step) => [step, placed(step)] as const),
+  );
+  return sent.map((step) => there.get(step)!);
+}
 
 /** A part's file's name, `button` for `parts/button.html`: its instances are `<x-button>`. */
 const partNameIn = (file: string) =>
@@ -1517,11 +1592,7 @@ export function namedApart(
         ? one
         : {
             ...one,
-            step: {
-              ...step,
-              file: name,
-              ops: step.ops.map((op) => (op.op === "make" ? { ...op, file: name } : op)),
-            },
+            step: onPage(step, name),
           };
     }),
     renamed,

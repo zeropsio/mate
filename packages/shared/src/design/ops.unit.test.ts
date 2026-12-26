@@ -1201,7 +1201,7 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(atMira.file?.text).not.toContain("k21");
   });
 
-  // witness: packages/shared/src/design/ops.ts |         ...("parent" in op && typeof op.parent === "string" ? [op.parent] : []), →         ...namedBy(op),
+  // witness: packages/shared/src/design/ops.ts |     ...("parent" in op && typeof op.parent === "string" ? [op.parent] : []), →     ...namedBy(op),
   it("DSG-OPS-NEIGHBOURNOWORK: A step that names a thing of a page taken back only as its neighbour does no work on that page: the page made anew after it stands, and the taken-back one stays taken back; breaks: Ana draws on the agent's new page next to where Ben's old box stood, Ben's page he took back comes back and the agent's page is gone", () => {
     const S11 = "s11.html";
     const on = (seat: string, clock: number, op: Op): OpStep => ({

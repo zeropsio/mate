@@ -1583,7 +1583,7 @@ function writeHead(doc: Doc, to: Extract<Op, { op: "head" }>["to"]): boolean {
 
 // ---- The order of steps, and what is taken back --------------------------------------------------
 
-const stepKey = (step: { readonly seat: string; readonly clock: number }) =>
+export const stepKey = (step: { readonly seat: string; readonly clock: number }) =>
   `${step.seat}:${String(step.clock)}`;
 
 /** When a thing was done: its step's counter, then its seat. Before every step: the project. */
@@ -1663,6 +1663,14 @@ export function standingOf(steps: ReadonlyArray<OpStep>): (step: Stamp, at: numb
   return (step, at) => !cancelled(step, at);
 }
 
+/** The ids of what a step changes, moves, puts into, deletes or brings back. */
+export const worksOn = (step: OpStep): ReadonlyArray<Id> =>
+  step.ops.flatMap((op) => [
+    ...("id" in op && typeof op.id === "string" ? [op.id] : []),
+    ...("parent" in op && typeof op.parent === "string" ? [op.parent] : []),
+    ...(op.op === "delete" || op.op === "restore" ? op.ids : []),
+  ]);
+
 /**
  * The make of its page a step was done on, of `makes` (work belongs to the make it was done on,
  * SAVES-OPS §3): the latest whose things it works on, else the latest before it in the order (a
@@ -1676,13 +1684,7 @@ export function madeOn(step: OpStep, makes: ReadonlyArray<OpStep>): OpStep | und
     (one) => one.file === step.file && (one.seat !== step.seat || one.clock !== step.clock),
   );
   const named = new Set(
-    step.ops.flatMap((op) =>
-      [
-        ...("id" in op && typeof op.id === "string" ? [op.id] : []),
-        ...("parent" in op && typeof op.parent === "string" ? [op.parent] : []),
-        ...(op.op === "delete" || op.op === "restore" ? op.ids : []),
-      ].flatMap((id) => (id.startsWith("s:") ? [id.slice(2, id.lastIndexOf(":"))] : [])),
-    ),
+    worksOn(step).flatMap((id) => (id.startsWith("s:") ? [id.slice(2, id.lastIndexOf(":"))] : [])),
   );
   const latest = (list: ReadonlyArray<OpStep>) =>
     list.reduce<OpStep | undefined>(

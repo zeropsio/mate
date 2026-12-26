@@ -539,6 +539,8 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         clashes: ReadonlyArray<DesignClash>,
         asides: ReadonlyArray<DesignAside>,
       ) => Effect.Effect<void>;
+      /** Pages made again as they were: told with the ids of their elements now. */
+      readonly madeAgain: (files: ReadonlySet<string>) => Effect.Effect<void>;
     }
   >();
   let listOpen = false;
@@ -966,6 +968,19 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
               removed: [],
               clashes,
               asides,
+            }),
+          ),
+        madeAgain: (files) =>
+          lock.withPermits(1)(
+            Effect.suspend(() => {
+              const again = [...(state?.files.values() ?? [])].filter(({ file }) =>
+                files.has(file),
+              );
+              return again.length === 0
+                ? Effect.void
+                : Effect.asVoid(
+                    publish({ _tag: "changed", files: again, assets: [], removed: [] }),
+                  );
             }),
           ),
         // What a write put down is sent as written and counted as sent: a read from before it
@@ -2003,6 +2018,15 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           watched
             .get(path.join(root, project.home, DESIGNS_FOLDER, name))
             ?.clashed(clashes, asides) ?? Effect.void,
+      ),
+      Effect.forkScoped,
+    );
+  if (project !== undefined)
+    yield* project.designs.madeAgain.pipe(
+      Stream.runForEach(
+        ({ name, files }) =>
+          watched.get(path.join(root, project.home, DESIGNS_FOLDER, name))?.madeAgain(files) ??
+          Effect.void,
       ),
       Effect.forkScoped,
     );

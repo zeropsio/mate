@@ -12,7 +12,8 @@ import {
 } from "@t3tools/shared/design/ops";
 
 import { heardSteps } from "./designLive.ts";
-import { readSave, saveMessage } from "./designSave.ts";
+import { idListOf, idsToSay } from "./designRecord.ts";
+import { idsLineOf, readSave, saveMessage } from "./designSave.ts";
 import {
   type CameStep,
   changedAfter,
@@ -23,6 +24,7 @@ import {
   lostNotes,
   nameIn,
   namedApart,
+  onTheirPages,
   putTogether,
   seatTail,
   staleWrite,
@@ -92,6 +94,102 @@ describe("a design's steps and saves, as ops on element ids", () => {
       record: { by: [], files: [HOME], mate: "juno", ids: { [HOME]: ids } },
     });
     assert.deepStrictEqual(readSave(message).ids, { [HOME]: ids });
+  });
+
+  // witness: apps/server/src/zerops/design/designSteps.ts | const stands = save.changed.has(file) ? undefined : project.get(file); → const stands = undefined as IdText | undefined;
+  it("DG-REMADEIDS: A page taken away and made again as it was, saved with a change of another page, is known by its new elements at every Mate; breaks: Ana makes Home again as it was, and her next change there finds nothing at Ben's Mate, which still knows the elements of the page before", () => {
+    const text = page("one");
+    const cart = page("two");
+    const before = { text, ids: idsOf(text, K1) };
+    const project = new Map([
+      [HOME, before],
+      ["cart.html", { text: cart, ids: idsOf(cart, K1) }],
+    ]);
+    const anew: OpStep = {
+      seat: "juno.k3f9",
+      clock: 3,
+      file: HOME,
+      ops: [
+        { op: "drop", file: HOME, was: text },
+        { op: "make", file: HOME, text },
+      ],
+    };
+    const remade = { text, ids: madeIds(text, anew) };
+    const changed = { text: page("three"), ids: idsOf(cart, K1) };
+    const held = Object.fromEntries(
+      [...project].map(([file, { ids }]) => [file, { ids: idListOf(ids) }]),
+    );
+    const ids = idsToSay(
+      new Map([
+        [HOME, remade],
+        ["cart.html", changed],
+        ["same.html", before],
+      ]),
+      ["cart.html"],
+      { ...held, "same.html": held[HOME]! },
+    );
+    assert.deepStrictEqual(Object.keys(ids), [HOME, "cart.html"]);
+    const said = readSave(
+      saveMessage({ design: "Shop", screens: [], record: { by: [], files: ["cart.html"], ids } }),
+    );
+    const read = takeSave({
+      project,
+      save: {
+        sha: K2,
+        mate: "juno",
+        ids: said.ids,
+        changed: new Map([["cart.html", changed.text]]),
+        steps: [anew],
+      },
+      steps: [],
+      log: [],
+      clock: 1,
+    });
+    assert.deepStrictEqual(read.project.get(HOME), remade);
+  });
+
+  // witness: apps/server/src/zerops/design/designSave.ts | `^${IDS}[^ ]* ${ → `^${IDS}.*${
+  it("DG-IDSLINE: The last save that names a page's ids is found by that page's own line, never by a line of another page whose name ends alike; breaks: a design with a long history opened at a new Mate calls an old page's elements by other names, and a colleague's change there is lost on the way", () => {
+    const lines = saveMessage({
+      design: "Shop",
+      screens: [],
+      record: { by: [], files: [], ids: { "my home.html": ["c:1:0"], homexhtml: ["c:1:1"] } },
+    }).split("\n");
+    const finds = (file: string) =>
+      lines.some((line) => new RegExp(idsLineOf(file), "u").test(line));
+    assert.deepStrictEqual(["my home.html", "homexhtml", HOME].map(finds), [true, true, false]);
+  });
+
+  // witness: apps/server/src/zerops/design/designSteps.ts | return files.includes(file) ? file : files[0]; → return file;
+  it("DG-RESENTNAME: A page's steps sent again after a lost answer go to the page this Mate took them to under a free name, with design.json's word of it, as its log or an old save says; another's page of the first name keeps its own; breaks: Ben's new page, named apart from Ana's and sent again as his Mate starts anew, stands in the design twice", () => {
+    const CART = "cart.html";
+    const APART = "cart-2.html";
+    const step = (clock: number, file: string, op: Op): OpStep => ({
+      seat: "mira.ben",
+      clock,
+      file,
+      ops: [op],
+    });
+    const make = step(3, CART, { op: "make", file: CART, text: page("mine") });
+    const red = (id: string): Op => ({ op: "class", id, name: "red", to: true, from: false });
+    // As a canvas sends them: by file, design.json's before the page's.
+    const sent = [
+      step(4, "design.json", { op: "entry", id: `screens/${CART}/x`, to: 1, from: null } as Op),
+      make,
+      step(5, CART, red("s:mira.ben:3:0")),
+      step(6, CART, red("s:juno.ana:1:0")),
+      step(7, CART, { op: "undo", of: { seat: "mira.ben", clock: 5 } }),
+    ];
+    const taken = { ...make, file: APART, ops: [{ ...make.ops[0]!, file: APART } as Op] };
+    const files = (list: ReadonlyArray<OpStep>) => list.map(({ file }) => file);
+    const at = ["design.json", APART, APART, CART, APART];
+    const again = onTheirPages(sent, [taken]);
+    assert.deepStrictEqual(files(again), at);
+    assert.deepStrictEqual(again[1], taken);
+    assert.strictEqual((again[0]!.ops[0] as { id: string }).id, `screens/${APART}/x`);
+    // Older than the day's log: the ids of the save that holds the page say it.
+    assert.deepStrictEqual(files(onTheirPages(sent, [], [{ [APART]: ["s:mira.ben:3:0"] }])), at);
+    assert.deepStrictEqual(files(onTheirPages(sent, [make])), files(sent));
   });
 
   // witness: apps/server/src/zerops/design/designSteps.ts | return named(put.ids, (id) => id.startsWith(`s:${seat}:0:`)); → return named(put.ids, () => true);

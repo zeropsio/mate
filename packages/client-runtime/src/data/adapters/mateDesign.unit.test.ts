@@ -37,7 +37,7 @@ function rig() {
   };
 }
 
-// witness: packages/client-runtime/src/data/adapters/mateDesign.ts | held !== undefined && held.revision === next.revision ? held : next; → next;
+// witness: packages/client-runtime/src/data/adapters/mateDesign.ts | held !== undefined && toldAlready(held, next) ? held : next; → next;
 it("AD-DESIGNKEEPS: A change to one screen of a design keeps every other screen's file as the same object, so only that screen is drawn again", () => {
   const r = rig();
   try {
@@ -69,6 +69,27 @@ it("AD-DESIGNKEEPS: A change to one screen of a design keeps every other screen'
     expect(r.read().files.get("home.html")).toBe(before.files.get("home.html"));
     expect(r.read().files.get("cart.html")).toBe(after.files.get("cart.html"));
     expect([...r.read().files.keys()]).toEqual(["home.html", "cart.html"]);
+  } finally {
+    r.dispose();
+  }
+});
+
+// witness: packages/client-runtime/src/data/adapters/mateDesign.ts | held !== undefined && toldAlready(held, next) ? held : next; → held !== undefined && held.revision === next.revision ? held : next;
+it("AD-DESIGNREMADE: A page made again as it was, told while this browser was away, comes with its new elements, though its text stands; breaks: Ana comes back, types on Home, and her words go back to what stood, each word she types naming an element that is gone", () => {
+  const r = rig();
+  try {
+    const made = { ...file("home.html", "h1"), ids: ["s:mira:3:0"] };
+    r.sink.event({
+      _tag: "snapshot",
+      version: 2,
+      seat: "juno",
+      clock: 3,
+      path: key.path,
+      files: [made, file("cart.html", "c1"), file("theme.css", "t1")],
+      assets: [],
+      skipped: [],
+    });
+    expect(r.read().files.get("home.html")?.ids).toEqual(made.ids);
   } finally {
     r.dispose();
   }

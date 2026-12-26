@@ -28,6 +28,7 @@ import type {
   ScreenNode,
   ScreenTree,
 } from "@t3tools/shared/design/model";
+import { toldAlready } from "@t3tools/shared/design/model";
 
 import type { CanvasCardSide } from "./canvas/cards";
 import type { ResizeHandle } from "./canvas/geometry";
@@ -3014,7 +3015,7 @@ export function createDesignSession(
           const text = next.files.get(file);
           // What the source has not told anew says nothing: an answered write of ours may stand
           // that it tells in a moment.
-          if (told.get(file)?.revision === text?.revision) continue;
+          if (toldAlready(told.get(file), text)) continue;
           const now = text?.text ?? null;
           // What the source tells is the Mate's newest (the read takes each file by its number,
           // never an older over a newer): what the person's steps stand on, whatever its bytes.

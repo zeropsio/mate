@@ -10,7 +10,8 @@
  * a write somebody made on it since.
  */
 import { DesignBy, DesignOp } from "@t3tools/contracts";
-import { type Id, keptAfter } from "@t3tools/shared/design/ops";
+import { designFileKind } from "@t3tools/shared/design/format";
+import { type Id, type IdText, keptAfter } from "@t3tools/shared/design/ops";
 import { AFTER_MS, stepFileKey } from "./designSteps.ts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -602,3 +603,38 @@ export const idMapOf = (ids: ReadonlyArray<Id>): ReadonlyMap<number, Id> =>
   new Map(ids.map((id, at) => [at, id] as const));
 export const idListOf = (ids: ReadonlyMap<number, Id>): ReadonlyArray<Id> =>
   [...ids].toSorted(([a], [b]) => a - b).map(([, id]) => id);
+
+/** Whether a page's elements are the same ones, in the same order. */
+export const sameIds = (a: ReadonlyArray<Id> | undefined, b: ReadonlyArray<Id>): boolean =>
+  a?.length === b.length && b.every((id, at) => a[at] === id);
+
+/** The files whose text stands while their elements are others: a page made again as it was. */
+export const sameTextOtherIds = (
+  before: Readonly<Record<string, Held>>,
+  after: Readonly<Record<string, Held>>,
+): ReadonlySet<string> =>
+  new Set(
+    Object.entries(after).flatMap(([file, { id, ids }]) => {
+      const was = before[file];
+      return id !== null && was?.id === id && !sameIds(was.ids, ids) ? [file] : [];
+    }),
+  );
+
+/**
+ * The ids a save says, whole, so whoever reads it knows each element so: of every page and part it
+ * changes, and of each whose elements are others than the project's though its text stands.
+ */
+export const idsToSay = (
+  saved: ReadonlyMap<string, IdText>,
+  changed: ReadonlyArray<string>,
+  project: Readonly<Record<string, { readonly ids: ReadonlyArray<Id> }>>,
+): Readonly<Record<string, ReadonlyArray<Id>>> =>
+  Object.fromEntries(
+    [...saved].flatMap(([file, it]) => {
+      const ids = idListOf(it.ids);
+      return !["screen", "part"].includes(designFileKind(file)) ||
+        (!changed.includes(file) && sameIds(project[file]?.ids, ids))
+        ? []
+        : [[file, ids] as const];
+    }),
+  );

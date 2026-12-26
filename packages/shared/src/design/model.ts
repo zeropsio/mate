@@ -36,6 +36,15 @@ export interface DesignText {
   readonly ids?: ReadonlyArray<string> | undefined;
 }
 
+/**
+ * Whether `next` tells nothing new of a file held: the same bytes and the same elements by id. A
+ * page taken away and made again as it was has its bytes and other elements.
+ */
+export const toldAlready = (held: DesignText | undefined, next: DesignText | undefined): boolean =>
+  held?.revision === next?.revision &&
+  (next?.ids === undefined ||
+    (held?.ids?.length === next.ids.length && next.ids.every((id, at) => held.ids![at] === id)));
+
 export interface Point {
   readonly x: number;
   readonly y: number;

@@ -17,6 +17,7 @@ import {
   readsAfter,
   readsOf,
   readVersions,
+  sameTextOtherIds,
   stepsKept,
   toldNow,
   writesAnew,
@@ -127,6 +128,19 @@ describe("a design's record beside its folder", () => {
         { [waiting]: at },
       ],
     );
+  });
+  // witness: apps/server/src/zerops/design/designRecord.ts | was?.id === id && !sameIds(was.ids, ids) → was?.id === id && false
+  it("DG-SAMETEXT: A page whose text stands while its elements became others is one the open canvases are told of, unlike one whose text changed too or that is new or gone; breaks: Ben's open canvas keeps the old elements of a page Ana made again as it was, and every word he types there goes back", () => {
+    const held = (id: string | null, ...ids: ReadonlyArray<string>) => ({ id, ids });
+    const before = { a: held("1", "x"), b: held("1", "x"), c: held("1", "x"), d: held("1", "x") };
+    const after = {
+      a: held("1", "y"),
+      b: held("2", "y"),
+      c: held(null),
+      d: held("1", "x"),
+      e: held("1", "y"),
+    };
+    assert.deepStrictEqual([...sameTextOtherIds(before, after)], ["a"]);
   });
   // witness: apps/server/src/zerops/design/designRecord.ts | unchanged || → false ||
   it("DG-WRITESANEW: An agent's write of a page somebody took away is the page made anew when its call began after it went (nothing changed here since it began, the file did not change since, or the page stood nowhere at its start), and a change of what it saw when its call began while the page stood; breaks: the agent asked to make Home again after Ana deleted it writes it, and its page is taken away with her deletion, gone for everybody", () => {

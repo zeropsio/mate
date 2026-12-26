@@ -13,7 +13,7 @@ import {
 } from "@t3tools/contracts";
 import * as Stream from "effect/Stream";
 import { MANIFEST_FILE, readManifest } from "@t3tools/shared/design/format";
-import type { DesignText } from "@t3tools/shared/design/model";
+import { type DesignText, toldAlready } from "@t3tools/shared/design/model";
 import type { EnvironmentRegistry } from "../../connection/registry.ts";
 import {
   mateDesignId,
@@ -35,9 +35,9 @@ const NO_FILES: ReadonlyMap<string, DesignText> = new Map();
 const NO_ASSETS: ReadonlyMap<string, DesignAsset> = new Map();
 const NO_REMOVALS: ReadonlyMap<string, Omit<DesignRemoval, "file">> = new Map();
 
-/** A file the fold already holds at this revision keeps its object, so its screen is not redrawn. */
+/** A file the fold already holds as told keeps its object, so its screen is not redrawn. */
 const sameText = (held: DesignText | undefined, next: DesignFile): DesignText =>
-  held !== undefined && held.revision === next.revision ? held : next;
+  held !== undefined && toldAlready(held, next) ? held : next;
 /** A renewed address is news though its revision is not. */
 const sameAsset = (held: DesignAsset | undefined, next: DesignAsset): DesignAsset =>
   held !== undefined && held.revision === next.revision && held.url === next.url ? held : next;

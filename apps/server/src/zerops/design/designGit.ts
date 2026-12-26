@@ -12,12 +12,15 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
+import { designFileKind } from "@t3tools/shared/design/format";
 import { VcsProcess, type VcsProcessOutput } from "../../vcs/VcsProcess.ts";
 import { contentId } from "./designFiles.ts";
 import type { DesignFiles } from "./designMerge.ts";
 import {
   carriesSteps,
   heldLine,
+  idsLineOf,
+  readSave,
   DESIGN_BRANCHES,
   type SavedChanges,
   designFolder,
@@ -571,6 +574,28 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
       ),
       (read) => read.toReversed(),
     );
+  /**
+   * The ids of a design's pages as `commit` holds them (`files`), each from the last save that
+   * names them; none for a page changed since by a commit that names nothing.
+   */
+  const idsAt = (commit: string, name: string, files: DesignFiles) =>
+    Effect.map(
+      Effect.forEach(
+        [...files].filter(([file]) => ["screen", "part"].includes(designFileKind(file))),
+        ([file, id]) =>
+          Effect.gen(function* () {
+            const [save] = yield* history(commit, name, 1, [
+              "--first-parent",
+              `--grep=${idsLineOf(file)}`,
+            ]);
+            if (save === undefined || (yield* filesAt(save.sha, name)).get(file) !== id) return [];
+            const ids = readSave(save.message).ids?.[file];
+            return ids === undefined ? [] : [[file, ids] as const];
+          }),
+        { concurrency: 4 },
+      ),
+      (named): Readonly<Record<string, ReadonlyArray<string>>> => Object.fromEntries(named.flat()),
+    );
   /** The words of every save below `commit` that says it holds steps of `seat`. */
   const savesHolding = (commit: string, seat: string) =>
     Effect.map(
@@ -671,6 +696,7 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
     lastSaves,
     lineSince,
     commitsSince,
+    idsAt,
     savesHolding,
     everySave,
     madeAt,

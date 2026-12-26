@@ -116,6 +116,7 @@ import {
   type Held,
   idListOf,
   idMapOf,
+  idsToSay,
   makeDesignRecords,
   type Mine,
   prunedLog,
@@ -128,6 +129,7 @@ import {
   readSeen,
   readsOf,
   readVersions,
+  sameTextOtherIds,
   stepsKept,
   type Theirs,
   toldNow,
@@ -152,6 +154,7 @@ import {
   stepFileKey,
   staleWrite,
   type StaleChange,
+  onTheirPages,
   takeSave,
   undoneAgain,
   unreadOverwritten,
@@ -466,6 +469,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       );
       recorded.set(name, kept);
       yield* records.write(name, kept);
+      const again = sameTextOtherIds(last.folder, kept.folder);
+      if (again.size > 0) yield* PubSub.publish(madeAgain, { name, files: again });
       if (settledHere(name) === undefined) return;
       const first = firstSettles.get(name);
       if (first !== undefined) {
@@ -522,6 +527,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     readonly name: string;
     readonly clashes: ReadonlyArray<DesignClash>;
     readonly asides: ReadonlyArray<DesignAside>;
+  }>();
+
+  /** Designs a page of which is made again as it was: its text stands, its elements are others. */
+  const madeAgain = yield* PubSub.unbounded<{
+    readonly name: string;
+    readonly files: ReadonlySet<string>;
   }>();
 
   /** What the project's other Mates are called, as their saves say. */
@@ -1419,7 +1430,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       let project = new Map(known ? yield* projectOf(record) : []);
       const first = known ? [] : yield* git.lastSaves(tip, name, FIRST_SIGHT_SAVES);
       if (first.length === FIRST_SIGHT_SAVES) {
-        // Older than what is read: what stood before the first read is named by that commit.
+        // Older than what is read: what stood before the first read has the ids the last saves
+        // before it name, else is named by that commit.
         const [oldest] = first;
         const from = yield* git
           .filesAt(`${oldest!.sha}^`, name)
@@ -1432,6 +1444,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           project: new Map(),
           save: {
             sha: oldest!.sha,
+            ids: from.size === 0 ? {} : yield* git.idsAt(`${oldest!.sha}^`, name, from),
             changed: new Map([...project].map(([file, it]) => [file, it.text])),
           },
           steps: [],
@@ -1565,18 +1578,41 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     record: DesignRecord,
     step: { readonly seat: string; readonly clock: number; readonly file: string },
   ) =>
+    Effect.map(savesOfSeat(name, record, step), (saves) =>
+      saves.some((save) => saveHolds(save, step)),
+    );
+  /** The saves holding steps of a canvas's seat; none for a counter not come to here yet: a new step. */
+  const savesOfSeat = (
+    name: string,
+    record: DesignRecord,
+    step: { readonly seat: string; readonly clock: number },
+  ) =>
     Effect.gen(function* () {
-      // A counter this Mate has not come to yet is a new step.
-      if (step.clock > record.clock) return false;
+      if (step.clock > record.clock) return [];
       const tip = (yield* git.tracked).get(designBranch(name)) ?? record.brought;
-      if (tip === null) return false;
+      if (tip === null) return [];
       const key = `${name}\n${step.seat}`;
       let held = heldOfSeat.get(key);
       if (held?.tip !== tip) {
         held = { tip, saves: (yield* git.savesHolding(tip, step.seat)).map(readSave) };
         heldOfSeat.set(key, held);
       }
-      return held.saves.some((save) => saveHolds(save, step));
+      return held.saves;
+    });
+  /** A canvas's steps on the pages they stand on here (`onTheirPages`). */
+  const onPagesHere = (name: string, record: DesignRecord, sent: ReadonlyArray<OpStep>) =>
+    Effect.gen(function* () {
+      const known = [...record.mine, ...record.log].map(({ step }) => step);
+      const taken = new Set(known.map(stepFileKey));
+      const saves = yield* Effect.forEach(
+        sent.filter((step) => !taken.has(stepFileKey(step))),
+        (step) => savesOfSeat(name, record, step),
+      );
+      return onTheirPages(
+        sent,
+        known,
+        [...new Set(saves.flat())].flatMap(({ ids }) => (ids === undefined ? [] : [ids])),
+      );
     });
 
   /**
@@ -2150,11 +2186,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               mine: record.mine.filter(({ step }) => !held.has(stepFileKey(step))),
               log: withLogged(
                 record.log,
-                ready.map(({ step, by }) => ({
-                  step,
-                  at: now,
-                  ...(by === undefined ? {} : { by }),
-                })),
+                ready.map((one) => ({ ...one, at: now })),
               ),
             });
           }),
@@ -2231,15 +2263,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           ...holds[step.seat],
           [step.file]: Math.max(holds[step.seat]?.[step.file] ?? -Infinity, step.clock),
         };
-      // The ids of every page and part it changes, whole: whoever reads it knows each element so.
-      const ids = Object.fromEntries(
-        touched.flatMap((file) => {
-          const it = put.save.get(file);
-          return it === undefined || !["screen", "part"].includes(designFileKind(file))
-            ? []
-            : [[file, idListOf(it.ids)] as const];
-        }),
-      );
+      const ids = idsToSay(put.save, touched, kept.project);
       // It carries every step it holds, whole.
       const record: DesignSaveRecord = {
         by,
@@ -3795,27 +3819,30 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const took: Array<DesignStamp> = [];
         const notes: Array<{ mine: Mine; op: Op }> = [];
         const made: Array<OpStep> = [];
-        for (const { file, steps } of edits)
-          for (const { seat: from, clock, ops } of steps ?? []) {
-            // Only a canvas of this Mate's draws as it.
-            if (!from.startsWith(`${me}.`)) continue;
-            if (!took.some((one) => one.seat === from && one.clock === clock))
-              took.push({ seat: from, clock });
-            // Taken before (sent again after a lost answer or a restart): kept as it was taken,
-            // never made again on a page where it already stands, and it tells nothing.
-            if (
-              has({ seat: from, clock, file }) ||
-              made.some((one) => one.seat === from && one.clock === clock && one.file === file) ||
-              (yield* savedLongAgo(name, record, { seat: from, clock, file }))
-            )
-              continue;
-            // An undo is made again here, on all this Mate knows of the file: only it sees that
-            // somebody changed inside what the undone step added (`keep`).
-            const undone = yield* undoneHere(record, { seat: from, clock, file, ops }, made);
-            const step = undone.step;
-            notes.push(...undone.told.map(({ op }) => ({ mine: { step, by }, op })));
-            made.push(step);
-          }
+        // Only a canvas of this Mate's draws as it.
+        const sent = edits.flatMap(({ file, steps }) =>
+          (steps ?? []).flatMap((step) =>
+            step.seat.startsWith(`${me}.`) ? [{ ...step, file }] : [],
+          ),
+        );
+        for (const { seat: from, clock, file, ops } of yield* onPagesHere(name, record, sent)) {
+          if (!took.some((one) => one.seat === from && one.clock === clock))
+            took.push({ seat: from, clock });
+          // Taken before (sent again after a lost answer or a restart): kept as it was taken,
+          // never made again on a page where it already stands, and it tells nothing.
+          if (
+            has({ seat: from, clock, file }) ||
+            made.some((one) => one.seat === from && one.clock === clock && one.file === file) ||
+            (yield* savedLongAgo(name, record, { seat: from, clock, file }))
+          )
+            continue;
+          // An undo is made again here, on all this Mate knows of the file: only it sees that
+          // somebody changed inside what the undone step added (`keep`).
+          const undone = yield* undoneHere(record, { seat: from, clock, file, ops }, made);
+          const step = undone.step;
+          notes.push(...undone.told.map(({ op }) => ({ mine: { step, by }, op })));
+          made.push(step);
+        }
         record = {
           ...record,
           mine: [...record.mine, ...made.map((step) => ({ step, by: { ...by, mate: me } }))],
@@ -3926,6 +3953,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     standing: (name: string): DesignSaved | undefined => standings.get(name),
     changes: Stream.fromPubSub(told),
     clashes: Stream.fromPubSub(clashed),
+    /** Pages that stand as they were with other elements: no write of the folder tells them. */
+    madeAgain: Stream.fromPubSub(madeAgain),
     /**
      * Done once this Mate holds a record of the design, from disk or from its first settle here:
      * from then on every event of it carries this Mate's place in the order and each page's ids.

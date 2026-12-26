@@ -91,6 +91,10 @@ const IDS = "Design-Ids: ";
 const KEY = "Design-Key: ";
 const STEPS = "Design-Steps: ";
 
+/** Finds the line that names a page's ids in a save's words, as `git log --grep` reads it. */
+export const idsLineOf = (file: string): string =>
+  `^${IDS}[^ ]* ${file.replace(/[.*[\]^$\\]/gu, "\\$&")}$`;
+
 /** How many commits' saves are held at once, so a design far behind is brought up in bounded memory. */
 const STRETCH = 100;
 /**
