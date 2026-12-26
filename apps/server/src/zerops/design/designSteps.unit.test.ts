@@ -622,7 +622,18 @@ describe("a design's steps and saves, as ops on element ids", () => {
         ]),
         told([
           pasted,
-          heardStep("mira.b", 2, [{ ...deleted(card), ids: [card, heading, line] }], benAt),
+          heardStep(
+            "mira.b",
+            2,
+            [
+              {
+                ...deleted(card),
+                was: "<div><h2>Hi</h2><p>x</p></div>",
+                ids: [card, heading, line],
+              },
+            ],
+            benAt,
+          ),
         ]),
         told([page, heardStep("mira.b", 2, [deleted("s:juno.a:1:0")], benAt)]),
         told([restored, heardStep("mira.b", 2, [deleted(heading)], benAt)]),
@@ -636,6 +647,77 @@ describe("a design's steps and saves, as ops on element ids", () => {
         [["gone", "mira.b", card]],
         [["gone", "mira.b", "s:juno.a:1:0"]],
         [["gone", "mira.b", heading]],
+      ],
+    );
+  });
+  // witness: apps/server/src/zerops/design/designSteps.ts |         [was.mine.step.file, thing.id, hers.id, stepKey(doer.mine.step), after].join("\n"), →         [was.mine.step.file, String(doer.place), hers.id, stepKey(doer.mine.step), after].join("\n"),
+  it("DG-GONEMANY: One deletion that takes several things of Ana's is one note naming each of them, the outermost only: Ben groups her copy of the heading with k24, whose look she set, and deletes the group, and she is told of both, never of what is inside her card besides the card; breaks: she is told of k24 and never of her copy", () => {
+    const copy = "s:juno.a:1:0";
+    const k24 = "c:1:5";
+    const group = "s:mira.b:3:0";
+    const card = "s:juno.a:1:0";
+    const look = {
+      op: "style" as const,
+      id: k24,
+      prop: "left",
+      to: "10px",
+      from: null,
+      add: ["left-[10px]"],
+      drop: [],
+    };
+    const copied = heardStep(
+      "juno.a",
+      1,
+      [{ op: "insert", id: copy, html: "<h1>Hello</h1>", parent: "body", after: null }],
+      anaAt,
+    );
+    const pasted = heardStep(
+      "juno.a",
+      1,
+      [{ op: "insert", id: card, html: "<div><h2>Hi</h2></div>", parent: "body", after: null }],
+      anaAt,
+    );
+    const styled = heardStep("juno.c", 2, [look], { ...anaAt });
+    const grouped = (ids: ReadonlyArray<string>, was: string) => [
+      heardStep(
+        "mira.b",
+        3,
+        [
+          { op: "insert", id: group, html: "<div></div>", parent: "body", after: null },
+          ...ids.map((id) => ({
+            op: "move" as const,
+            id,
+            from: { parent: "body", after: null },
+            parent: group,
+            after: null,
+          })),
+        ],
+        benAt,
+      ),
+      heardStep("mira.b", 4, [{ ...deleted(group), was, ids: [group, ...ids] }], benAt),
+    ];
+    const told = (steps: ReadonlyArray<CameStep>) =>
+      changedAfter(new Map(), steps, "juno", new Set(), 0)
+        .map(
+          (one) =>
+            `${one.after} by ${one.by?.seat}: ${one.id ?? ("id" in one.op ? one.op.id : "")}`,
+        )
+        .toSorted();
+    assert.deepStrictEqual(
+      [
+        told([copied, styled, ...grouped([copy, k24], "<div><h1>Hello</h1><div>k24</div></div>")]),
+        told([
+          pasted,
+          styled,
+          ...grouped(
+            [card, "s:juno.a:1:1", k24],
+            "<div><div><h2>Hi</h2></div><div>k24</div></div>",
+          ),
+        ]),
+      ],
+      [
+        [`gone by mira.b: ${k24}`, `gone by mira.b: ${copy}`],
+        [`gone by mira.b: ${k24}`, `gone by mira.b: ${card}`],
       ],
     );
   });

@@ -22,6 +22,7 @@ import {
   madeIds,
   type Op,
   type OpStep,
+  parentsIn,
   undoOf,
 } from "@t3tools/shared/design/ops";
 
@@ -435,7 +436,12 @@ interface Thing {
    */
   readonly notes: Map<
     string,
-    { readonly lost: LostHere; readonly once: readonly [string, string] }
+    {
+      readonly lost: LostHere;
+      readonly once: readonly [string, string];
+      /** The step that changed or deleted it. */
+      readonly doer: Heard;
+    }
   >;
   /** The latest arrival among its ops. */
   newest: number;
@@ -573,8 +579,8 @@ const play = (thing: Thing, one: Heard, hearing: Hearing) => {
   const note = (doer: Heard, was: Heard, after: "both" | "gone") => {
     const hers = was.mine.by;
     if (!tells(doer, was, after, hearing) || hers?.kind !== "person") return;
-    // A deletion is told once to her, naming what it took, however many of her things were in it.
-    const told = after === "gone" && "id" in doer.op ? doer.op.id : thing.id;
+    // Told of this thing; of what one deletion took, of each of hers outermost (`changedAfter`).
+    const told = thing.id;
     const own = "id" in was.op && was.op.id === told;
     thing.notes.set(hers.id, {
       lost: {
@@ -586,14 +592,9 @@ const play = (thing: Thing, one: Heard, hearing: Hearing) => {
       },
       once: [
         `${lossKey(was.mine.step, was.place, after === "both")}${own ? "" : `\n${told}`}`,
-        [
-          was.mine.step.file,
-          after === "gone" ? String(doer.place) : thing.id,
-          hers.id,
-          stepKey(doer.mine.step),
-          after,
-        ].join("\n"),
+        [was.mine.step.file, thing.id, hers.id, stepKey(doer.mine.step), after].join("\n"),
       ],
+      doer,
     });
   };
   switch (one.does) {
@@ -620,6 +621,31 @@ const play = (thing: Thing, one: Heard, hearing: Hearing) => {
   const was = thing.last.get(one.does);
   if (was !== undefined) note(one, was, "both");
   thing.last.set(one.does, one);
+};
+
+/**
+ * Of what the deletion `doer` took, the things it tells `person` of (a note of hers by it), each
+ * not inside another of them: by the deleted piece's own shape.
+ */
+const outermostOf = (file: FileHeard, doer: Heard, person: string): ReadonlySet<Id> => {
+  const { op } = doer;
+  if (op.op !== "delete") return new Set();
+  const ids = op.ids.length > 0 ? op.ids : [op.id];
+  const hers = new Set(
+    [op.id, ...ids].filter((id) => {
+      // The same op of the same step: one object, wherever it is heard.
+      return file.things.get(id)?.notes.get(person)?.doer.op === op;
+    }),
+  );
+  const parents = parentsIn(op.was, op);
+  return new Set(
+    [...hers].filter((id) => {
+      const at = ids.indexOf(id);
+      let up = at < 0 ? -1 : (parents[at] ?? -1);
+      while (up >= 0 && !hers.has(ids[up]!)) up = parents[up] ?? -1;
+      return up < 0;
+    }),
+  );
 };
 
 /** A thing played again from its first op heard: what is taken back plays no part. */
@@ -786,9 +812,12 @@ export const changedAfter = (
     for (const id of ids) {
       const thing = file.things.get(id);
       if (thing === undefined) continue;
-      for (const { lost, once } of thing.notes.values()) {
+      for (const [person, { lost, once, doer }] of thing.notes) {
         if (once.some((key) => told.has(key))) continue;
         for (const key of once) told.add(key);
+        // One deletion is one note to her, naming each thing of hers it took, never one inside
+        // another named: what it took of hers is what its other things tell her by it.
+        if (doer.op.op === "delete" && !outermostOf(file, doer, person).has(id)) continue;
         fresh.push(lost);
       }
     }

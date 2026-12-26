@@ -1868,7 +1868,7 @@ const pieceAt = (block: string, at: number): readonly [string | null, number] =>
 /** By the op (or the gone thing) whose piece it is: read once while that op is held, whatever else is read. */
 const SHAPES = new WeakMap<object, ReadonlyArray<number>>();
 /** The parent of each element of `owner`'s piece `html`, by their places in its document order (-1: a top). */
-const parentsIn = (html: string, owner: object): ReadonlyArray<number> => {
+export const parentsIn = (html: string, owner: object): ReadonlyArray<number> => {
   const known = SHAPES.get(owner);
   if (known !== undefined) return known;
   const tree = readScreen(`<template>${blockOf(html)}</template>`);
