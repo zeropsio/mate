@@ -37,6 +37,8 @@ import {
   type CrewState,
   type MemberRecord,
   type TaskRecord,
+  asksAbout,
+  changedSince,
 } from "./state.ts";
 import {
   type Builder,
@@ -82,6 +84,8 @@ export const tool = (b: Builder, handle: string, call: CrewToolCall): void => {
         return replyError(b, `There is no piece ${call.input.task} in the crew's plan.`);
       if (member.kind !== "lead") return readerVerdict(b, member, task, call.input);
       if (task.state !== "review") return notInReview(b, member, task);
+      const changed = changedSince(task, call.input.version);
+      if (changed !== undefined) return readAgain(b, task, changed);
       reviewTask(b, task, call.input.verdict, call.input.note, member.handle);
       if (call.input.verdict === "reject") {
         return replyText(b, `Piece ${task.number} goes back to @${task.owner} with your note.`);
@@ -268,6 +272,12 @@ const notInReview = (b: Builder, member: MemberRecord, task: TaskRecord): void =
         : "Say what you found with crew_report."),
   );
 
+const readAgain = (b: Builder, task: TaskRecord, changed: string): void =>
+  replyError(
+    b,
+    `${changed}. Read it again with crew_diff (handle ${task.owner}), then give your verdict on that version.`,
+  );
+
 /**
  * A reader's `crew_review` decides nothing: its verdict is kept on its own task, which the lead
  * reviews with it, and it is taken only on the task that task reviews.
@@ -287,10 +297,20 @@ const readerVerdict = (
     return replyError(b, `You review only piece ${given.number}, the piece you were given.`);
   }
   if (task.state !== "review") return notInReview(b, member, task);
+  const changed = changedSince(task, input.version);
+  if (changed !== undefined) return readAgain(b, task, changed);
   b.emit({
     _tag: "TaskUpdated",
     taskId: own.id,
-    set: { verdict: { verdict: input.verdict, note: input.note, attempt: task.counters.attempt } },
+    set: {
+      verdict: {
+        verdict: input.verdict,
+        note: input.note,
+        version: input.version,
+        at: b.now,
+      },
+      ...asksAbout(task),
+    },
   });
   replyText(
     b,
@@ -505,7 +525,7 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
             open,
             { type: "report-done" },
             BUILT_STATES.has(open.state)
-              ? { report: reported, review: null, wait: null, landAs: null }
+              ? { report: reported, review: null, wait: null, pressedLand: null }
               : { report: reported, review: null },
           );
       if (merging === undefined) return replyError(b, reportedAlready(open));

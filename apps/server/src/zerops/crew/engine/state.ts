@@ -38,6 +38,7 @@ import type { CrewSeat } from "../crewLanes.ts";
 import {
   NO_REPORT,
   PERSON_STOPPED,
+  CHECKED_STATES,
   builtPieceReview,
   type LinkedReviews,
   type TaskCounters,
@@ -267,6 +268,22 @@ interface AnsweredQuestion {
   readonly at: number;
 }
 
+/**
+ * A builder's work as the engine last committed it: what a diff shows, a verdict and a Land name.
+ * `number` counts the versions of the piece; `tip` is `null` for a piece that changes no files.
+ */
+export interface PieceVersion {
+  readonly number: number;
+  readonly tip: string | null;
+  readonly attempt: number;
+}
+
+/** A person's Land that waits to go in, and the version of the piece it was pressed on. */
+export interface PressedLand {
+  readonly as: Principal;
+  readonly version: number;
+}
+
 export interface TaskRecord {
   readonly id: string;
   readonly number: number;
@@ -298,23 +315,28 @@ export interface TaskRecord {
   readonly answered?: AnsweredQuestion;
   /** When the person accepted it into the plan; absent for a piece never proposed. */
   readonly acceptedAt?: number;
-  readonly review: CrewReview | null;
+  /** Its work as last committed; absent before its crewmate's first turn ended. */
+  readonly version?: PieceVersion;
+  /** The verdict on it, and the version that verdict judged: an accept holds only for that one. */
+  readonly review: (CrewReview & { readonly version?: number }) | null;
   /** The task this reader's task reviews: the lead's plan names it. */
   readonly reviews?: string;
-  /**
-   * This reader's verdict on the task it reviews, and the attempt of that task it judged: it
-   * decides nothing, the lead acts on it, and only while that attempt is the one in review.
-   */
+  /** This reader's verdict on the task it reviews, and the version of that task it judged. */
   readonly verdict?: {
     readonly verdict: CrewReview["verdict"];
     readonly note: string;
-    readonly attempt: number;
+    readonly version?: number;
+    readonly at?: number;
   };
-  /** Its last check: the tail of the command's output (empty while running), and its tip. */
+  /**
+   * The version of the task it reviews this reader was last asked about: its review opens again
+   * once that task is at another one (`reviewOwed`).
+   */
+  readonly judges?: number;
+  /** Its last check of its version: the tail of the command's output (empty while running). */
   readonly check: {
     readonly state: CrewCheckState;
     readonly output: string;
-    readonly tip: string | null;
   } | null;
   readonly landedCommit: string | null;
   /**
@@ -347,8 +369,11 @@ export interface TaskRecord {
     /** What the message that opened it carried: its first turn takes them. */
     readonly attachments?: ReadonlyArray<ChatAttachment>;
   } | null;
-  /** Lands once ready, as this principal: *Land now*, or *Land* on a task whose tree moved. */
-  readonly landAs: Principal | null;
+  /**
+   * Lands once ready, as its presser: *Land now*, or *Land* on a task that waited for its Draft or
+   * whose tree moved. It holds for the version the person pressed it on (`landsAs`).
+   */
+  readonly pressedLand?: PressedLand | null;
   /**
    * Taken out of the plan while its crewmate was at work: its turn is stopped, and it is discarded
    * once its crewmate is free (`advanceMember`).
@@ -1002,14 +1027,58 @@ export const landWaitsOnMate = (state: CrewState, task: TaskRecord): boolean => 
   return member?.kind === "writer" && member.pool === null && state.mate.runId !== null;
 };
 
+/** `seen` is the version the piece is at: what was said of any other says nothing of this one. */
+export const isAtVersion = (task: TaskRecord, seen: number | undefined): boolean =>
+  seen !== undefined && task.version?.number === seen;
+
+/**
+ * The piece's version once the engine committed `tip` in its copy. The engine's own merge of landed
+ * code `onto` that version keeps its number, as its builder changed nothing; so does a turn that
+ * committed nothing. Anything else is the next version, and so is another attempt's work.
+ */
+export const versionAt = (
+  task: TaskRecord,
+  tip: string | null,
+  onto: string | null = null,
+): PieceVersion => {
+  const { version, counters } = task;
+  return version !== undefined &&
+    version.tip !== null &&
+    version.attempt === counters.attempt &&
+    (version.tip === tip || version.tip === onto)
+    ? { ...version, tip }
+    : { number: (version?.number ?? 0) + 1, tip, attempt: counters.attempt };
+};
+
+/** The piece's last verdict accepts it as it is now. */
+export const accepted = (task: TaskRecord): boolean =>
+  task.review?.verdict === "accept" && isAtVersion(task, task.review.version);
+
+/** Who a pressed Land lands the piece as; `null` for none, or one pressed on another version. */
+export const landsAs = (task: TaskRecord): Principal | null =>
+  task.pressedLand != null && isAtVersion(task, task.pressedLand.version)
+    ? task.pressedLand.as
+    : null;
+
+/** A Land pressed on the piece as it is now. */
+export const pressedOn = (task: TaskRecord, as: Principal): PressedLand | null =>
+  task.version === undefined ? null : { as, version: task.version.number };
+
+/** Why a verdict or a Land that names another version than the piece's own is refused. */
+export const changedSince = (task: TaskRecord, seen: number): string | undefined => {
+  const now = task.version?.number ?? 0;
+  return now === seen
+    ? undefined
+    : `Piece ${task.number} changed since you looked at it: it is at version ${now} now, not ${seen}`;
+};
+
 /**
  * A built piece its run lands by itself: its check let it in, or its lead accepted it. Nobody is
  * asked to accept it, however long something holds the landing (`landHold`).
  */
 export const runLands = (run: RunRecord, task: TaskRecord): boolean =>
   task.state === "ready" &&
-  (run.options.landing === "check" ||
-    (run.options.landing === "lead" && task.review?.verdict === "accept"));
+  (run.options.landing === "check" || (run.options.landing === "lead" && accepted(task)));
 
 /** A piece merging the code landed meanwhile because its builder asked, not to be checked. */
 export const takingLanded = (task: TaskRecord): boolean =>
@@ -1073,13 +1142,35 @@ export const reviewedWorkOf = (
   return reviewed === undefined || owner === undefined ? undefined : { task: reviewed, owner };
 };
 
-/** A reader's verdict on `on` as it stands now: none once `on` moved past the attempt it judged. */
+/** A reader's verdict on `on` as it is now: none once `on` is at another version than it judged. */
 export const verdictOn = (reader: TaskRecord, on: TaskRecord): TaskRecord["verdict"] =>
-  reader.verdict?.attempt === on.counters.attempt ? reader.verdict : undefined;
+  isAtVersion(on, reader.verdict?.version) ? reader.verdict : undefined;
 
-/** The readers' tasks that still review `task`, their verdicts not in yet. */
+/** The run that planned a review ended: the review never rides into the next one. */
+export const reviewRunOver = (state: CrewState, review: TaskRecord): boolean =>
+  review.runId !== null &&
+  (state.run === null ||
+    state.run.id !== review.runId ||
+    state.run.state === "stopped" ||
+    state.run.state === "finished");
+
+/** A review done with, of a piece now at a version its reader was never asked about: it opens again. */
+export const reviewOwed = (state: CrewState, review: TaskRecord, piece: TaskRecord): boolean =>
+  review.state === "reviewed" &&
+  piece.version !== undefined &&
+  piece.version.number !== review.judges &&
+  state.members[review.owner]?.kind === "reader" &&
+  !reviewRunOver(state, review);
+
+/** The version of `piece` a review's reader is asked about from now on. */
+export const asksAbout = (piece: TaskRecord): Pick<TaskRecord, "judges"> =>
+  piece.version === undefined ? {} : { judges: piece.version.number };
+
+/** The readers' tasks that still review `task`: their verdicts on it as it is now are not in yet. */
 export const reviewsUnderWay = (state: CrewState, task: TaskRecord): ReadonlyArray<TaskRecord> =>
-  reviewsOf(state, task).filter((other) => REVIEW_UNDER_WAY.has(other.state));
+  reviewsOf(state, task).filter(
+    (other) => REVIEW_UNDER_WAY.has(other.state) || reviewOwed(state, other, task),
+  );
 
 /**
  * The branch a writer's piece starts from, merges in and lands into: its run's Draft branch, else
@@ -1110,14 +1201,13 @@ export const reviewerElsewhere = (state: CrewState, task: TaskRecord): string | 
     : undefined;
 };
 
-/** The reviewers' verdicts on the attempt of `task` now under review, rejections first. */
+/** The reviewers' verdicts on `task` as it is now, rejections first. */
 export const linkedVerdictsOf = (state: CrewState, task: TaskRecord) =>
   reviewsOf(state, task)
-    .flatMap((other) =>
-      other.verdict !== undefined && other.verdict.attempt === task.counters.attempt
-        ? [{ ...other.verdict, by: other.owner }]
-        : [],
-    )
+    .flatMap((other) => {
+      const given = verdictOn(other, task);
+      return given === undefined ? [] : [{ ...given, by: other.owner }];
+    })
     .toSorted((a, b) => Number(a.verdict === "accept") - Number(b.verdict === "accept"));
 
 /** Where the reviews linked to `task` stand (`builtPieceReview`'s input). */
@@ -1131,7 +1221,7 @@ const linkedReviewsOf = (state: CrewState, task: TaskRecord): LinkedReviews => {
 export const builtReviewOf = (state: CrewState, task: TaskRecord) =>
   builtPieceReview({
     leadReviews: leadReviews(state),
-    leadAccepted: task.review?.verdict === "accept",
+    leadAccepted: accepted(task),
     reviews: linkedReviewsOf(state, task),
   });
 
@@ -1169,8 +1259,13 @@ export const appToOpen = (
   return { host: target.host, port: target.crewPort };
 };
 
+/** The committed version a verdict judges: what an open piece's check runs on, or passed. */
+const versionToJudge = (task: TaskRecord): PieceVersion | undefined =>
+  task.state === "checking" || CHECKED_STATES.has(task.state) ? task.version : undefined;
+
 /**
- * Where `crew_diff` reads a crewmate's changes: a writer's copy on its host. A reader and the lead
+ * Where `crew_diff` reads a crewmate's changes: a writer's copy on its host, or the version of its
+ * piece that is built, whatever its copy holds since. A reader and the lead
  * change no files, which is an answer, not a failure: a reader's names the piece its piece reviews,
  * whose diff holds the work it judges.
  */
@@ -1178,7 +1273,13 @@ export const diffSourceOf = (
   state: CrewState,
   handle: string,
 ):
-  | { readonly kind: "copy"; readonly host: string }
+  | {
+      readonly kind: "copy";
+      readonly host: string;
+      /** The writer's open piece, and its version a verdict may name; none while it is at work. */
+      readonly piece: TaskRecord | undefined;
+      readonly version: PieceVersion | undefined;
+    }
   | {
       readonly kind: "changes-nothing";
       readonly reviews: { readonly number: number; readonly writer: string } | null;
@@ -1198,9 +1299,15 @@ export const diffSourceOf = (
           : { number: reviewed.task.number, writer: reviewed.owner.handle },
     };
   }
-  return target.host === null
-    ? { kind: "refusal", refusal: `@${handle}'s copy of the code is not made yet.` }
-    : { kind: "copy", host: target.host };
+  if (target.host === null)
+    return { kind: "refusal", refusal: `@${handle}'s copy of the code is not made yet.` };
+  const piece = openTaskOf(state, handle);
+  return {
+    kind: "copy",
+    host: target.host,
+    piece,
+    version: piece === undefined ? undefined : versionToJudge(piece),
+  };
 };
 
 export const membersInOrder = (state: CrewState): ReadonlyArray<MemberRecord> =>
@@ -1480,16 +1587,16 @@ export const agentRefused = (state: CrewState, task: TaskRecord): boolean => {
   );
 };
 
-/** A review's key, once per attempt. */
-export const reviewKey = (task: Pick<TaskRecord, "id" | "counters">): string =>
-  `review:${task.id}:${task.counters.attempt}`;
+/** A review's key, once per version. */
+export const reviewKey = (task: Pick<TaskRecord, "id" | "version">): string =>
+  `review:${task.id}:v${task.version?.number ?? 0}`;
 
 /** A piece of the run on, paused or not. */
 export const ofRunOn = (state: CrewState, task: TaskRecord): boolean =>
   task.runId !== null && task.runId === runOn(state)?.id;
 
 /** The lead was asked about this piece before its reviewer could begin (`reviewerElsewhere`). */
-export const earlyReviewKey = (task: Pick<TaskRecord, "id" | "counters">): string =>
+export const earlyReviewKey = (task: Pick<TaskRecord, "id" | "version">): string =>
   `${reviewKey(task)}:early`;
 
 /** How long a builder works on one piece before its lead looks whether to cut it, and again after. */
@@ -1519,5 +1626,5 @@ export const longPieceKey = (task: Pick<TaskRecord, "id">, spans: number): strin
   `long:${task.id}:${spans}`;
 
 /** The lead ended its first turn on this piece's review with no verdict (`settleLead`). */
-export const noVerdictKey = (task: Pick<TaskRecord, "id" | "counters">): string =>
+export const noVerdictKey = (task: Pick<TaskRecord, "id" | "version">): string =>
   `${reviewKey(task)}:no-verdict`;

@@ -202,7 +202,7 @@ const DiffInput = Schema.Struct({
 const diff: CrewToolDefinition<typeof DiffInput.Type> = {
   name: "crew_diff",
   description:
-    "A crewmate's changes in its copy of the code against the head of the tree, the edits of the turn it is in included: what landing its work would bring.",
+    "A crewmate's changes in its copy of the code against the head of the tree, the edits of the turn it is in included: what landing its work would bring. Of another's piece that is built, it shows the version its check passed on and names it: your verdict names that version.",
   input: DiffInput,
   run: (host, member, input) => host.diff(member, input),
 };
@@ -357,6 +357,10 @@ const ReviewInput = Schema.Struct({
   task: Schema.Int.annotate({
     description: "The piece's number in the crew's plan: 3 for piece 3.",
   }),
+  version: Schema.Int.annotate({
+    description:
+      "The version you judged, as crew_diff named it. A piece that changed since is refused: read it again.",
+  }),
   verdict: Schema.Literals(["accept", "reject"]).annotate({
     description: "accept, or reject with what must change.",
   }),
@@ -368,7 +372,7 @@ const ReviewInput = Schema.Struct({
 const review: CrewToolDefinition<typeof ReviewInput.Type> = {
   name: "crew_review",
   description:
-    "Your verdict on a piece in review. Read its changes with crew_diff first. The lead's verdict decides; a reader gives its verdict only on the piece its own piece reviews, and the lead acts on it.",
+    "Your verdict on one version of a piece in review. Read its changes with crew_diff first. The lead's verdict decides; a reader gives its verdict only on the piece its own piece reviews, and the lead acts on it.",
   input: ReviewInput,
   run: (host, member, input) => host.review(member, input),
 };

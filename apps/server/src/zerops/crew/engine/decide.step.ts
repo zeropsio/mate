@@ -204,7 +204,7 @@ const parkWait = (reason: string, from: TaskRecord["wait"]) => ({
  * pass, never `running`. A timeout or a kill sets the output the check printed instead.
  * Its next check starts afresh.
  */
-const UNFINISHED_CHECK: TaskPatch = { check: { state: "failed", output: "", tip: null } };
+const UNFINISHED_CHECK: TaskPatch = { check: { state: "failed", output: "" } };
 
 /**
  * The lead's wakes count from here (`RunRecord.leadWakes`): a piece was done, or a person spoke to
@@ -308,7 +308,7 @@ export const createTask = (
     cantStart: null,
     midway: null,
     starting: null,
-    landAs: null,
+    pressedLand: null,
     nudgedAttempt: null,
     landRetriedAttempt: null,
     checkpointing: false,

@@ -79,6 +79,7 @@ import {
   type MemberRecord,
   type StartingRun,
   type TaskRecord,
+  accepted,
 } from "./state.ts";
 
 /** What the crew does not own but its frame shows. */
@@ -216,7 +217,8 @@ const toTask = (state: CrewState, task: TaskRecord): CrewTask => {
     // Only a review's report is read, as its reviewer's notes on the piece it reviews.
     report: task.reviews === undefined ? null : (task.report?.summary ?? null),
     check: task.check === null ? null : checkShown(task.check),
-    review: task.review,
+    review: reviewShown(task),
+    version: task.version?.number ?? 0,
     landedCommit: task.landedCommit,
     landedAt: task.state === "landed" && task.landedAt !== null ? iso(task.landedAt) : null,
     delivered: shipped(task) === true,
@@ -240,14 +242,28 @@ const toTask = (state: CrewState, task: TaskRecord): CrewTask => {
           verdict: {
             verdict: task.verdict.verdict,
             note: task.verdict.note,
-            // A review piece moves no more once its reviewer reported: its last move is the verdict's.
-            ...(task.state === "reviewed" ? { at: iso(task.updatedAt) } : {}),
+            ...(task.verdict.version === undefined ? {} : { version: task.verdict.version }),
+            // One given before its time was kept: a reported review's last move is its verdict's.
+            ...(task.verdict.at !== undefined
+              ? { at: iso(task.verdict.at) }
+              : task.state === "reviewed"
+                ? { at: iso(task.updatedAt) }
+                : {}),
           },
         }),
     ...(task.state === "review" && builtReviewOf(state, task) === "readers"
       ? { reviewing: reviewsUnderWay(state, task).map((review) => review.owner) }
       : {}),
   };
+};
+
+/** Its last verdict; an accept only of the version it is at, as one of another says nothing of it. */
+const reviewShown = (task: TaskRecord): CrewTask["review"] => {
+  if (task.review === null) return null;
+  const { verdict, note, by } = task.review;
+  return verdict === "accept" && task.version !== undefined && !accepted(task)
+    ? null
+    : { verdict, note, by };
 };
 
 /** When its first attempt started and when its latest did, where an attempt started. */

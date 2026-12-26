@@ -1385,13 +1385,18 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                 if (source.kind === "refusal") return yield* refuse("wrong-state", source.refusal);
                 if (source.kind === "changes-nothing")
                   return yield* refuse("wrong-state", `@${task.owner} changes no files`);
-                // Against the branch it lands into: the same files its landing carries.
+                // Its version against the branch it lands into: the same files its landing carries.
+                const { version } = task;
                 const read = yield* reads
-                  .patch(source.host, seatOf(current, task.owner), task.base ?? undefined)
+                  .patch(source.host, seatOf(current, task.owner), {
+                    base: task.base ?? undefined,
+                    tip: version?.tip ?? undefined,
+                  })
                   .pipe(Effect.mapError(io));
                 return {
                   _tag: "pieceDiff",
                   taskId: task.id,
+                  version: version?.number ?? 0,
                   diff: parsePieceDiff(read.patch, read.cut),
                 } satisfies CrewCommandResult;
               }

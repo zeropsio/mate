@@ -73,6 +73,9 @@ export const crewPlanText = (
   ].join("\n");
 };
 
+const onVersion = (given: { readonly version?: number }): string =>
+  given.version === undefined ? "" : `, on version ${given.version}`;
+
 /** Piece `number` whole: its card, its report, what its review said and its landing; none unknown. */
 export const crewPieceText = (state: CrewState, number: number): string | undefined => {
   const task = tasksInOrder(state).find((each) => each.number === number);
@@ -83,6 +86,9 @@ export const crewPieceText = (state: CrewState, number: number): string | undefi
   return [
     pieceLine(state, task),
     ...(reviewed === undefined ? [] : [`Reviews piece ${reviewed.number} “${reviewed.title}”`]),
+    ...(task.version === undefined || reviewed !== undefined
+      ? []
+      : [`Version ${task.version.number}`]),
     ...(task.landedCommit === null ? [] : [`Landed as ${task.landedCommit}`]),
     ...part("Brief", task.card.brief),
     ...part("Done when", task.card.doneWhen),
@@ -98,11 +104,11 @@ export const crewPieceText = (state: CrewState, number: number): string | undefi
       : part("Answered", `${task.answered.question}\n${task.answered.answer}`)),
     ...(task.verdict === undefined
       ? []
-      : part(`Its verdict (${task.verdict.verdict})`, task.verdict.note)),
+      : part(`Its verdict (${task.verdict.verdict}${onVersion(task.verdict)})`, task.verdict.note)),
     ...(task.review === null
       ? []
       : part(
-          `Review (${task.review.verdict}, ${task.review.by === null ? "the person" : `@${task.review.by}`})`,
+          `Review (${task.review.verdict}, ${task.review.by === null ? "the person" : `@${task.review.by}`}${onVersion(task.review)})`,
           task.review.note,
         )),
   ].join("\n");

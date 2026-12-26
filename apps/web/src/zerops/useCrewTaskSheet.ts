@@ -209,15 +209,26 @@ const REVIEW_ORIGIN = "review";
 /**
  * The command a crew task's Land sends. *Land now* takes only work its crewmate never reported or
  * that was sent back (the engine refuses it on anything else); *Land* takes the rest — a ready
- * task, a reported one it accepts first, one that waited on the person's edits.
+ * task, a reported one it accepts first, one that waited on the person's edits. It holds for the
+ * version its person saw: the change they read (`read`), else the piece as it is drawn.
  */
-export function crewLandCommand(task: { readonly id: string; readonly state: string }): {
+export function crewLandCommand(
+  task: {
+    readonly id: string;
+    readonly state: string;
+    readonly version?: number | undefined;
+  },
+  read: CrewPieceDiffRead = { kind: "unread" },
+): {
   readonly _tag: "land" | "landNow";
   readonly taskId: string;
+  readonly version?: number;
 } {
+  const seen = read.kind === "read" ? read.version : task.version;
   return {
     _tag: task.state === "working" || task.state === "rework" ? "landNow" : "land",
     taskId: task.id,
+    ...(seen === undefined ? {} : { version: seen }),
   };
 }
 
@@ -305,6 +316,7 @@ export function useCrewTaskPress(
   environmentId: EnvironmentId,
   crewId: string,
   task: CrewTask,
+  changes: ReturnType<typeof useCrewPieceDiff>,
   builderThread: ThreadId | null,
   onClose: () => void,
 ): {
@@ -328,8 +340,11 @@ export function useCrewTaskPress(
   const land = async () => {
     setPressedAt(task.state);
     setPress({ kind: "running" });
-    const result = await crewCommand.send(crewLandCommand(task), REVIEW_ORIGIN);
+    const { read } = changes;
+    const result = await crewCommand.send(crewLandCommand(task, read), REVIEW_ORIGIN);
     setPress(result === null ? { kind: "refused", reason: "" } : { kind: "done" });
+    // The piece changed since it was read: the next press is on the change as it is now.
+    if (result === null && read.kind === "read" && read.version !== task.version) changes.load();
   };
   return {
     onChange:
@@ -368,6 +383,8 @@ export type CrewPieceDiffRead =
       readonly kind: "read";
       readonly files: ReadonlyArray<GitCommitFile>;
       readonly truncated: boolean;
+      /** The version of the piece these files are; absent from an older server. */
+      readonly version?: number | undefined;
     }
   | { readonly kind: "failed"; readonly words: string };
 
@@ -388,7 +405,12 @@ export function useCrewPieceDiff(
     void commands.send({ _tag: "pieceDiff", taskId }).then((answer) => {
       setRead(
         answer?._tag === "pieceDiff"
-          ? { kind: "read", files: crewPieceFiles(answer.diff), truncated: answer.diff.truncated }
+          ? {
+              kind: "read",
+              files: crewPieceFiles(answer.diff),
+              truncated: answer.diff.truncated,
+              version: answer.version,
+            }
           : { kind: "failed", words: crewPressFailedWords(commands.lastFailure()) },
       );
     });

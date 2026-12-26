@@ -342,9 +342,21 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
                 : ` Its piece reviews piece ${reviews.number}, @${reviews.writer}'s: read that work with crew_diff handle="${reviews.writer}".`),
           );
         }
-        const changes = yield* inputs.reads.diff(source.host, seatOf(state, handle), input.path);
+        // Its own copy is a crewmate's to work on; another's piece is judged as it was committed.
+        const { piece } = source;
+        const version = handle === member.handle ? undefined : source.version;
+        const changes = yield* inputs.reads.diff(source.host, seatOf(state, handle), input.path, {
+          base: piece?.base ?? undefined,
+          tip: version?.tip ?? undefined,
+        });
+        const shown =
+          changes.trim() === "" ? `@${handle} has no changes against your tree.` : changes;
+        if (piece === undefined || handle === member.handle) return text(shown);
         return text(
-          changes.trim() === "" ? `@${handle} has no changes against your tree.` : changes,
+          (version === undefined
+            ? `Piece ${piece.number} as its copy stands now: @${handle} is not done with it, so there is no version to judge yet.`
+            : `Piece ${piece.number}, version ${version.number}: name this version in crew_review.`) +
+            `\n\n${shown}`,
         );
       }).pipe(Effect.catch((failure) => Effect.succeed(error(failure.message)))),
     openApp: (member, input) =>

@@ -43,6 +43,7 @@ import {
   type AttentionRecord,
   type MemberRecord,
   type TaskRecord,
+  changedSince,
 } from "./state.ts";
 import {
   busyWords,
@@ -397,15 +398,15 @@ export const pressed = (
       return;
     }
     case "review": {
-      const task = b.task(press.taskId);
+      const task = asSeen(b, press);
       if (task.state !== "review") throw wrongState(`Piece ${task.number} is ${task.state}`);
       reviewTask(b, task, press.verdict, press.note, null);
       return;
     }
     case "land":
-      return landPress(b, b.task(press.taskId), as);
+      return landPress(b, asSeen(b, press), as);
     case "landNow":
-      return landNow(b, b.task(press.taskId), as);
+      return landNow(b, asSeen(b, press), as);
     case "askResolve":
     case "askFix": {
       const task = b.task(press.taskId);
@@ -733,6 +734,17 @@ const retryRefused = (
   }
 };
 
+/** The piece a verdict or a Land is pressed on, refused once it is past the version its person saw. */
+const asSeen = (
+  b: Builder,
+  press: { readonly taskId: string; readonly version?: number | undefined },
+): TaskRecord => {
+  const task = b.task(press.taskId);
+  const changed = press.version === undefined ? undefined : changedSince(task, press.version);
+  if (changed !== undefined) throw wrongState(changed);
+  return task;
+};
+
 /** Answers a crewmate's question as the person; the lead's own question when `taskId` is null. */
 const answer = (
   b: Builder,
@@ -788,7 +800,7 @@ const continueOperation = (b: Builder, row: AttentionRecord, as: Principal): voi
       { type: "operation-continue", to: facts.resumeState },
       {
         wait: null,
-        ...(facts.kind === "check" ? { check: { state: "running", output: "", tip: null } } : {}),
+        ...(facts.kind === "check" ? { check: { state: "running", output: "" } } : {}),
         ...(facts.kind === "checkpoint" ? { checkpointing: true } : {}),
       },
     );
@@ -974,7 +986,7 @@ export const queueAfresh = (b: Builder, task: TaskRecord, as: Principal): void =
       check: null,
       cantStart: null,
       midway: null,
-      landAs: null,
+      pressedLand: null,
       nudgedAttempt: null,
       landRetriedAttempt: null,
     },

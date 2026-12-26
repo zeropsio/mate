@@ -36,7 +36,14 @@ import {
   laneEnvironmentOf,
 } from "./decide.step.ts";
 import { sendTurn, steerRefused, tellLanded } from "./decide.turns.ts";
-import { seam, mergeIn, checkPassed, closeWithNothing, handToMate } from "./decide.land.ts";
+import {
+  seam,
+  mergeIn,
+  committedAt,
+  checkPassed,
+  closeWithNothing,
+  handToMate,
+} from "./decide.land.ts";
 import { claimRead, claimReadFailed } from "./decide.claims.ts";
 import { type Ending, midwayEnding, turnEnded } from "./decide.observed.ts";
 import { frozenWords, timingOf, recovering, recover, reading, copiesBack } from "./decide.host.ts";
@@ -297,9 +304,10 @@ export const settled = (
         park(b, b.task(task.id), saved.detail);
         return;
       }
+      if ("tip" in saved && saved.tip !== undefined) committedAt(b, task, saved.tip);
       if (purpose === "land-now") {
         if (saved._tag !== "committed" && saved._tag !== "unchanged") {
-          b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { landAs: null } });
+          b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { pressedLand: null } });
           b.emit({
             _tag: "ErrorNoted",
             text: `Piece ${task.number}'s copy could not be committed (${saved._tag})`,
@@ -325,6 +333,7 @@ export const settled = (
             handle: member.handle,
             set: statsSet(merged.stats, member),
           });
+          committedAt(b, task, merged.tip ?? null, merged.onto);
           if (takingLanded(task)) {
             return tookLanded(b, task, member, takenLandedWords(merged, member.setup));
           }
@@ -339,7 +348,7 @@ export const settled = (
             { type: "merge-clean" },
             {
               wait: null,
-              check: { state: "running", output: "", tip: null },
+              check: { state: "running", output: "" },
             },
           );
           b.effect(
@@ -352,7 +361,7 @@ export const settled = (
               setup:
                 merged._tag === "merged" && merged.lockfileChanged === true ? member.setup : null,
               host: member.host,
-              tip: merged.tip ?? null,
+              tip: b.task(task.id).version?.tip ?? null,
               ...laneEnvironmentOf(b.state, member),
             },
             member.handle,
@@ -411,7 +420,7 @@ export const settled = (
       switch (checked._tag) {
         case "passed":
           checkPassed(b, task, {
-            check: { state: "passed", output: checked.tail, tip: checked.tip },
+            check: { state: "passed", output: checked.tail },
           });
           return;
         case "failed":
@@ -420,7 +429,7 @@ export const settled = (
             task,
             { type: "check-failed" },
             {
-              check: { state: "failed", output: checked.tail, tip: null },
+              check: { state: "failed", output: checked.tail },
               wait: { on: "check-failed", reason: "the check failed", paths: [] },
             },
           );
@@ -430,7 +439,7 @@ export const settled = (
             b,
             task,
             { type: "park", reason: "the check timed out" },
-            { check: { state: "failed", output: endedWith(checked.tail, TIMED_OUT), tip: null } },
+            { check: { state: "failed", output: endedWith(checked.tail, TIMED_OUT) } },
           );
           return;
         case "killed":
@@ -454,7 +463,6 @@ export const settled = (
                   checked.tail,
                   endedBySignal(checked.signal, checked.oom === true),
                 ),
-                tip: null,
               },
             },
           );
@@ -474,7 +482,6 @@ export const settled = (
               check: {
                 state: "failed",
                 output: endedWith(checked.tail, endedOutOfHeap(checked.heap)),
-                tip: null,
               },
             },
           );
@@ -930,7 +937,7 @@ const landSettled = (
           landedHost: member.host,
           landedAt: b.now,
           wait: null,
-          landAs: null,
+          pressedLand: null,
         },
       );
       if (done !== undefined) {
@@ -973,7 +980,7 @@ const landSettled = (
         { type: outcome._tag },
         {
           wait: { on: "your-tree", reason: null, paths: outcome.paths },
-          landAs: null,
+          pressedLand: null,
         },
       );
       return;

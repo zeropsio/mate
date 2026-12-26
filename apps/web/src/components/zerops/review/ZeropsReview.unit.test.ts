@@ -732,6 +732,17 @@ it("RV4: Land now is pressed only for a crew task still working or sent back for
   expect(crewLandCommand({ id: "task-7", state: "rework" }).taskId).toBe("task-7");
 });
 
+// witness: apps/web/src/zerops/useCrewTaskSheet.ts | const seen = read.kind === "read" ? read.version : task.version; → const seen = task.version;
+it("RV-LANDSEEN: Add names the version of the change its person read, and with none read the version drawn; breaks: a piece rebuilt while its change stood open goes in on a press made for the older one", () => {
+  const task = { id: "task-7", state: "ready", version: 2 };
+  const read = { kind: "read", files: [], truncated: false, version: 1 } as const;
+  expect([
+    crewLandCommand(task, read).version,
+    crewLandCommand(task).version,
+    "version" in crewLandCommand({ id: "task-7", state: "ready" }),
+  ]).toEqual([1, 2, false]);
+});
+
 // witness: apps/web/src/zerops/renewDeployKey.logic.ts | return mayKeep === false ? "none" : "start"; → return mayKeep !== true ? "none" : "start";
 it("RV6: The renewal's press is a start for whoever HQ's keep rule admits or has not answered yet, Continue only for the maker of a renewal that waits, and none for a person the rule refuses or while another person's renewal waits; breaks: a Basic user who may renew gets no press, or a person HQ refuses gets one that fails.", () => {
   const failure = { step: "key", code: "refused", at: "now", origin: "zerops" };

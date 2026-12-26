@@ -3,7 +3,7 @@
  *
  * @module crew/engine/decide.host
  */
-import { CHECKED_STATES } from "../crewMachines.ts";
+import { BUILT_STATES, CHECKED_STATES } from "../crewMachines.ts";
 import { taskAssignment } from "./command.ts";
 import { appForReviewCard } from "./cards.ts";
 import {
@@ -33,6 +33,7 @@ import {
   crewAs,
   laneEnvironmentOf,
   dispatchPrincipal,
+  step,
 } from "./decide.step.ts";
 import { STOPPED_MIDWAY, continueTask, deliver } from "./decide.turns.ts";
 import { mergeIn } from "./decide.land.ts";
@@ -348,6 +349,19 @@ export const recovered = (b: Builder): void => {
         ),
       },
     });
+  }
+  // A piece built before versions were kept has none a verdict could name: it merges and checks
+  // again, and whoever judged it, or pressed its Land, looks at that version.
+  for (const task of tasksInOrder(b.state)) {
+    if (task.version !== undefined) continue;
+    if (task.state !== "checking" && !BUILT_STATES.has(task.state)) continue;
+    const merging = step(
+      b,
+      task,
+      { type: "read-afresh" },
+      { review: null, pressedLand: null, wait: null },
+    );
+    if (merging !== undefined) mergeIn(b, merging);
   }
   // A running run carries on what a restart found stopped mid-way (V1's boot): its task goes on.
   if (runningRun(b.state) === undefined) return;

@@ -510,7 +510,7 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
                     } as const),
                   ),
                 )
-              : withStats(laneKey(row, asked.handle), { _tag: commit._tag });
+              : withStats(laneKey(row, asked.handle), { _tag: commit._tag, tip: commit.tip });
           case "parked":
             return withStats(laneKey(row, asked.handle), {
               _tag: "park",
@@ -544,6 +544,7 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
               _tag: "merged",
               head: value.head,
               tip: value.tip,
+              onto: value.onto,
               lockfileChanged: value.lockfileChanged,
             } as const);
           case "current":
@@ -599,7 +600,7 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
           const outcome = value.outcome;
           switch (outcome._tag) {
             case "passed":
-              return settle({ _tag: "passed", tail: outcome.tail, tip: value.tip });
+              return settle({ _tag: "passed", tail: outcome.tail });
             case "failed":
             case "timed-out":
               return settle({ _tag: outcome._tag, tail: outcome.tail });

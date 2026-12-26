@@ -445,6 +445,11 @@ export const CrewTask = Schema.Struct({
    */
   direct: Schema.optionalKey(Schema.Literal(true)),
   /**
+   * The version its work is at: each time its builder's work changes, the next. A verdict and a
+   * Land hold for one version. 0 before its first turn ended; absent from an older server.
+   */
+  version: Schema.optionalKey(NonNegativeInt),
+  /**
    * A built piece its crewmates still review: their handles. The person's Accept waits for them,
    * and their verdict comes as `review`. Absent otherwise, and from an older server.
    */
@@ -462,6 +467,8 @@ export const CrewTask = Schema.Struct({
     Schema.Struct({
       verdict: CrewReviewVerdict,
       note: Schema.String,
+      /** The version of that piece it judged; absent from an older server. */
+      version: Schema.optionalKey(PositiveInt),
       at: Schema.optionalKey(IsoDateTime),
     }),
   ),
@@ -1014,6 +1021,11 @@ export const CrewTaskPage = Schema.Struct({
 export type CrewTaskPage = typeof CrewTaskPage.Type;
 
 const taskRef = { taskId: CrewTaskId } as const;
+/**
+ * A piece as its person saw it: refused once it is at another version. Absent `version`: a surface
+ * that was shown none, whose press is on the piece as it is.
+ */
+const seenRef = { ...taskRef, version: Schema.optionalKey(NonNegativeInt) } as const;
 const handleRef = { handle: CrewHandle } as const;
 const hostRef = { host: TrimmedNonEmptyString } as const;
 const runRef = { runId: CrewRunId } as const;
@@ -1164,11 +1176,11 @@ const crewCommandVariants = {
   planAccept: { taskIds: Schema.NonEmptyArray(CrewTaskId) },
   planDiscard: { taskIds: Schema.NonEmptyArray(CrewTaskId) },
   /** Your review of a task in `review`. */
-  review: { ...taskRef, verdict: CrewReviewVerdict, note: Schema.String },
+  review: { ...seenRef, verdict: CrewReviewVerdict, note: Schema.String },
   /** *Land* on a `ready` task; on one in `review`, your accept first (*Land it myself*). */
-  land: taskRef,
+  land: seenRef,
   /** *Land* on a task whose crewmate never reported: WIP commit, merge-in, check, land. */
-  landNow: taskRef,
+  landNow: seenRef,
   /** *Ask to resolve* a merge-in conflict: one turn as you. */
   askResolve: taskRef,
   /** *Ask to fix* a failed check: one turn as you. */
@@ -1512,7 +1524,12 @@ export const CrewCommandResult = Schema.TaggedUnion({
   },
   orphans: { orphans: Schema.Array(CrewOrphan) },
   /** `pieceDiff`: the piece's change, file by file. */
-  pieceDiff: { taskId: CrewTaskId, diff: CrewPieceDiff },
+  pieceDiff: {
+    taskId: CrewTaskId,
+    /** The version the change is, 0 for a piece with none yet; absent from an older server. */
+    version: Schema.optionalKey(NonNegativeInt),
+    diff: CrewPieceDiff,
+  },
 });
 export type CrewCommandResult = typeof CrewCommandResult.Type;
 

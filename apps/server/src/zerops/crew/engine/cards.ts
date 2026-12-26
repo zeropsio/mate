@@ -60,6 +60,9 @@ export interface ReviewedWork {
   readonly number: number;
   readonly title: string;
   readonly owner: string;
+  /** Its version this turn asks about, and the one this reader judged before; `null` for none. */
+  readonly version: number;
+  readonly judged: number | null;
   /** The writer runs its app on a crew port (`opensApp`). */
   readonly opens: boolean;
   /** That app answered as the review started; the crew tried to get it going if it did not. */
@@ -75,8 +78,14 @@ const judgeUnseen = (piece: number): string =>
   `judge piece ${piece} from its changes and its report, and name in your verdict what you could not see.`;
 
 const reviewLines = (work: ReviewedWork): ReadonlyArray<string> => [
-  `You review piece ${work.number} “${work.title}”, @${work.owner}'s work: read its changes with ` +
-    `crew_diff (handle ${work.owner}), then give your verdict on piece ${work.number} with crew_review.`,
+  `You review piece ${work.number} “${work.title}”, @${work.owner}'s work, at version ${work.version}: read its ` +
+    `changes with crew_diff (handle ${work.owner}), then give your verdict on piece ${work.number} with ` +
+    "crew_review, naming the version crew_diff showed.",
+  ...(work.judged === null || work.judged === work.version
+    ? []
+    : [
+        `@${work.owner} changed piece ${work.number} since your verdict, which was on version ${work.judged} and counts no more: review it again.`,
+      ]),
   ...(!work.opens
     ? [`@${work.owner}'s copy has no address to open: ${judgeUnseen(work.number)}`]
     : work.answers
@@ -235,7 +244,7 @@ export const nudgeCard = (task: TaskRecord): SentCard => ({
   card: taskCardOf(task, "nudge", ""),
 });
 
-/** A reader's verdict on `on`, only one that judged the attempt now in review. */
+/** A reader's verdict on `on`, only one that judged the version now in review. */
 const verdictLine = (reader: TaskRecord, on: TaskRecord): string => {
   const given = verdictOn(reader, on);
   return given === undefined
@@ -262,14 +271,15 @@ export const reviewCard = (state: CrewState, task: TaskRecord): SentCard => {
     ];
   });
   const elsewhere = reviewerElsewhere(state, task);
+  const version = task.version?.number ?? 1;
   const owner = state.members[task.owner];
   const read =
     owner?.kind === "writer"
       ? `Read its changes with crew_diff (handle ${task.owner})` +
         (opensApp(owner)
-          ? `, open its app with crew_open_app (handle ${task.owner}), and give your verdict on piece ${task.number} with crew_review.`
-          : `. Its copy has no address to open: ${judgeUnseen(task.number)} Give it with crew_review.`)
-      : `It changed no files: give your verdict on piece ${task.number} with crew_review.`;
+          ? `, open its app with crew_open_app (handle ${task.owner}), and give your verdict on piece ${task.number}, now at version ${version}, with crew_review.`
+          : `. Its copy has no address to open: ${judgeUnseen(task.number)} Give it on version ${version} with crew_review.`)
+      : `It changed no files: give your verdict on piece ${task.number}, version ${version}, with crew_review.`;
   return {
     text: lines(`Piece ${task.number} “${task.title}” · review @${task.owner}'s work`, [
       ...(report === null ? [] : [`@${task.owner} reports: ${report}`]),

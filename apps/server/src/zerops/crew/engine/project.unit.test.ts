@@ -66,7 +66,7 @@ const task = (id: string, number: number, fields: Partial<TaskRecord> = {}): Tas
   cantStart: null,
   midway: null,
   starting: null,
-  landAs: null,
+  pressedLand: null,
   nudgedAttempt: null,
   landRetriedAttempt: null,
   checkpointing: false,
@@ -202,7 +202,7 @@ it("CD-REWORKBUILDER: A piece sent back for rework, by its review, a clash with 
         state: "rework",
         started: true,
         wait,
-        check: { state: "failed", output: "1 test failed", tip: null },
+        check: { state: "failed", output: "1 test failed" },
       }),
     ]);
   const waits = (wait: NonNullable<TaskRecord["wait"]>, runState: RunRecord["state"] | null) =>

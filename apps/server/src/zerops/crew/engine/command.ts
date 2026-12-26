@@ -661,7 +661,12 @@ export interface CrewEffectValues {
   readonly "crew.lane.remove": CopyGivenBackValue;
   readonly "crew.copy.release": CopyGivenBackValue;
   readonly "crew.checkpoint":
-    | { readonly _tag: "committed" | "unchanged"; readonly stats?: LaneStatsValue }
+    /** `tip`: the copy's commit after the save; absent for a checked copy, which is never committed on. */
+    | {
+        readonly _tag: "committed" | "unchanged";
+        readonly tip?: string;
+        readonly stats?: LaneStatsValue;
+      }
     /** `rework`: an open merge still carries conflict markers; nothing was committed. */
     | { readonly _tag: "lane-missing" | "frozen" | "rework" }
     | { readonly _tag: "edited-after-check"; readonly stats?: LaneStatsValue }
@@ -676,13 +681,15 @@ export interface CrewEffectValues {
         readonly head: string;
         /** The copy's tip after the merge: the tree its check is for. */
         readonly tip?: string;
+        /** The copy's own commit a merge was made onto. */
+        readonly onto?: string | null;
         readonly lockfileChanged?: boolean;
         readonly stats?: LaneStatsValue;
       }
     | { readonly _tag: "conflict"; readonly head: string; readonly paths: ReadonlyArray<string> }
     | { readonly _tag: "unrelated" | "frozen" | "lane-missing" | "uncommitted" | "unknown-tip" };
   readonly "crew.check":
-    | { readonly _tag: "passed"; readonly tail: string; readonly tip: string | null }
+    | { readonly _tag: "passed"; readonly tail: string }
     | { readonly _tag: "failed"; readonly tail: string }
     /** What the command printed before its timeout or a signal stopped it. */
     | { readonly _tag: "timed-out"; readonly tail: string }

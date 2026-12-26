@@ -34,6 +34,7 @@ import {
   type HeardAnswer,
   type MemberRecord,
   type TaskRecord,
+  asksAbout,
 } from "./state.ts";
 import {
   NEVER_RESUMED,
@@ -453,12 +454,14 @@ export const startTask = (
   // A writer's piece works from its run's own base, whatever your tree stands on meanwhile.
   const base = member.kind === "writer" ? baseOf(b.state, member) : null;
   if (member.kind === "writer") portForPiece(b, member);
+  const reviewed = reviewedWorkOf(b.state, task);
   b.emit({
     _tag: "TaskUpdated",
     taskId: task.id,
     set: {
       starting: { principal, ownCall, ...(attachments.length === 0 ? {} : { attachments }) },
       base,
+      ...(reviewed === undefined ? {} : asksAbout(reviewed.task)),
     },
   });
   if (member.kind === "writer") {
@@ -476,7 +479,6 @@ export const startTask = (
     return;
   }
   const started = b.task(task.id);
-  const reviewed = reviewedWorkOf(b.state, started);
   const reviews =
     reviewed === undefined
       ? undefined
@@ -484,6 +486,8 @@ export const startTask = (
           number: reviewed.task.number,
           title: reviewed.task.title,
           owner: reviewed.owner.handle,
+          version: reviewed.task.version?.number ?? 1,
+          judged: started.verdict?.version ?? null,
           opens: opensApp(reviewed.owner),
           answers: reviewed.owner.app === "running",
           app: appAddressOf(reviewed.owner),

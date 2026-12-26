@@ -25,6 +25,12 @@ import {
   type CrewState,
   type MemberRecord,
   type TaskRecord,
+  asksAbout,
+  landsAs,
+  pressedOn,
+  reviewOwed,
+  reviewRunOver,
+  versionAt,
 } from "./state.ts";
 import {
   ON_DEV,
@@ -87,8 +93,12 @@ export const land = (
   // Waiting for its Draft is no refusal: a pressed task lands as its presser once it may.
   const draftWait = draftHold(b, member, "land");
   if (draftWait !== undefined) {
-    if (by === "press" && task.landAs === null) {
-      b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { landAs: principal } });
+    if (by === "press" && landsAs(task) === null) {
+      b.emit({
+        _tag: "TaskUpdated",
+        taskId: task.id,
+        set: { pressedLand: pressedOn(task, principal) },
+      });
     }
     if (b.state.heldLandings[task.id] !== draftWait) {
       b.emit({ _tag: "LandingHeld", taskId: task.id, words: draftWait });
@@ -102,7 +112,7 @@ export const land = (
       type: "land",
       facts: { personTurnRunning: false, hostFrozen: false, laneShown: false, lockTaken: true },
     },
-    { landAs: principal },
+    { pressedLand: pressedOn(task, principal) },
   );
   if (landing === undefined) {
     if (by === "press") throw wrongState(`Piece ${task.number} is ${task.state}`);
@@ -119,7 +129,7 @@ export const land = (
       taskId: task.id,
       attempt: task.counters.attempt,
       title: task.title,
-      checkedTip: task.check?.tip ?? null,
+      checkedTip: task.version?.tip ?? null,
       assignment: taskAssignment(task),
       base: task.base ?? null,
     },
@@ -137,7 +147,7 @@ export const closeWithNothing = (b: Builder, task: TaskRecord, member: MemberRec
     b,
     task,
     { type: "nothing-to-land", reviewed: task.reviews !== undefined },
-    { landedCommit: null, landedHost: null, landedAt: null, wait: null, landAs: null },
+    { landedCommit: null, landedHost: null, landedAt: null, wait: null, pressedLand: null },
   );
   if (done !== undefined) seam(b, member, { seam: "closed", taskId: done.id, number: done.number });
 };
@@ -191,12 +201,29 @@ export const seam = (
 export const answersMessage = (member: MemberRecord, task: TaskRecord): boolean =>
   member.kind === "reader" && task.source === "message";
 
+/** The engine committed the piece's work, or merged landed code `onto` it: its version now (`versionAt`). */
+export const committedAt = (
+  b: Builder,
+  task: TaskRecord,
+  tip: string | null,
+  onto: string | null = null,
+): TaskRecord => {
+  const version = versionAt(task, tip, onto);
+  const { version: was } = task;
+  if (was?.number !== version.number || was.tip !== version.tip) {
+    b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { version } });
+  }
+  return b.task(task.id);
+};
+
 /**
  * Merges your tree's head into the copy, once nothing else runs the copy's check and a pool tree
  * holds its shared Draft's newest code (`draftHold`).
  */
-export const mergeIn = (b: Builder, task: TaskRecord): void => {
-  const member = b.member(task.owner);
+export const mergeIn = (b: Builder, merging: TaskRecord): void => {
+  const member = b.member(merging.owner);
+  // Nothing of it is committed: each report is a version of its own.
+  const task = member.kind === "writer" ? merging : committedAt(b, merging, null);
   if (member.kind !== "writer") {
     // A linked review is done once reported: its verdict moves the piece it reviews
     // (`settleReviews`), and nobody lands a review.
@@ -215,7 +242,7 @@ export const mergeIn = (b: Builder, task: TaskRecord): void => {
         b,
         clean,
         { type: "check-passed", reviewed: false },
-        { landAs: dispatchPrincipal(b.state, task) },
+        { pressedLand: pressedOn(task, dispatchPrincipal(b.state, task)) },
       );
       return;
     }
@@ -254,14 +281,18 @@ export const checkPassed = (b: Builder, task: TaskRecord, set: TaskPatch = {}): 
   for (const review of reviewsOf(b.state, done)) {
     if (review.state !== "blocked" && !waitsSilently(review)) continue;
     // Its next silent end is asked about once more: this is a new round.
-    b.emit({ _tag: "TaskUpdated", taskId: review.id, set: { nudgedAttempt: null } });
+    b.emit({
+      _tag: "TaskUpdated",
+      taskId: review.id,
+      set: { nudgedAttempt: null, ...asksAbout(done) },
+    });
     continueTask(
       b,
       review,
       dispatchPrincipal(b.state, review),
       continueCard(
         review,
-        `Piece ${done.number} is back in review after @${done.owner}'s rework: review it again.`,
+        `Piece ${done.number} is back in review after @${done.owner}'s rework, at version ${done.version?.number ?? 1}: review it again.`,
       ),
       "continue",
     );
@@ -279,18 +310,12 @@ const reviewLeftOver = (state: CrewState, review: TaskRecord): string | undefine
   if (piece === undefined || CREW_FINISHED_TASK_STATES.has(piece.state)) {
     return `the piece it reviews will not go in`;
   }
-  const run = state.run;
-  const ended =
-    review.runId !== null &&
-    (run === null ||
-      run.id !== review.runId ||
-      run.state === "stopped" ||
-      run.state === "finished");
-  return ended ? "its run ended" : undefined;
+  return reviewRunOver(state, review) ? "its run ended" : undefined;
 };
 
 /**
- * The crew's linked reviews follow their pieces. A piece in review whose reviewers are done and
+ * The crew's linked reviews follow their pieces. A piece in review at a version its reader was not
+ * asked about opens that review again (`reviewOwed`). A piece in review whose reviewers are done and
  * that no lead reviews takes their verdict (`builtPieceReview`): accepted, it is ready for the
  * person's Accept or the run's landing; rejected, it goes back to its builder with the note. A
  * review left with nothing to judge closes, its reason kept, once its reviewer's turn is over.
@@ -306,6 +331,11 @@ export const settleReviews = (b: Builder): void => {
         { cantStart: null, wait: { on: "triage", reason: left, paths: [] } },
       );
     }
+  }
+  for (const review of tasksInOrder(b.state)) {
+    const piece = review.reviews === undefined ? undefined : b.state.tasks[review.reviews];
+    if (piece?.state !== "review" || !reviewOwed(b.state, review, piece)) continue;
+    step(b, review, { type: "review-again" }, { report: null, wait: null, midway: null });
   }
   for (const task of Object.values(b.state.tasks)) {
     if (task.state !== "review") continue;
@@ -328,7 +358,13 @@ export const reviewTask = (
   note: string,
   by: string | null,
 ): TaskRecord => {
-  const review = { verdict, note, by };
+  const { version } = task;
+  const review = {
+    verdict,
+    note,
+    by,
+    ...(version === undefined ? {} : { version: version.number }),
+  };
   b.cancel("unattended", task.id, "reviewed");
   return verdict === "accept"
     ? stepOrRefuse(b, task, { type: "review-accepted" }, { review })
@@ -359,7 +395,12 @@ export const landPress = (b: Builder, task: TaskRecord, as: Principal): void => 
   }
   if (task.state === "waiting-on-you") {
     requireFreeCopy(b, task.owner);
-    const merging = stepOrRefuse(b, task, { type: "tree-clean" }, { wait: null, landAs: as });
+    const merging = stepOrRefuse(
+      b,
+      task,
+      { type: "tree-clean" },
+      { wait: null, pressedLand: pressedOn(task, as) },
+    );
     mergeIn(b, merging);
     return;
   }
@@ -379,10 +420,25 @@ export const landNow = (b: Builder, task: TaskRecord, as: Principal): void => {
   // A check still running on the copy is no reason to wait: the landing integrates after it.
   if (copyWriting(b.state, member.handle)) throw wrongState(busyWords(member.handle));
   if (member.kind !== "writer") {
-    const merging = stepOrRefuse(b, task, { type: "land-now" }, { wait: null, landAs: as });
-    mergeIn(b, merging);
+    mergeIn(b, stepOrRefuse(b, task, { type: "land-now" }, { wait: null }));
+    const reported = b.task(task.id);
+    b.emit({
+      _tag: "TaskUpdated",
+      taskId: task.id,
+      set: { pressedLand: pressedOn(reported, as) },
+    });
     return;
   }
-  b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { landAs: as } });
+  // Work its copy holds past the version the person saw is a new one: it waits for its own Land. One
+  // sent back and not worked on since is still the version they saw.
+  const { version, counters } = task;
+  b.emit({
+    _tag: "TaskUpdated",
+    taskId: task.id,
+    set: {
+      pressedLand: pressedOn(task, as),
+      ...(version === undefined ? {} : { version: { ...version, attempt: counters.attempt } }),
+    },
+  });
   checkpoint(b, member, b.task(task.id), "land-now");
 };

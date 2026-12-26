@@ -19,6 +19,7 @@ import {
   type CrewState,
   type MemberRecord,
   type TaskRecord,
+  landsAs,
 } from "./state.ts";
 import { type Builder, dispatchPrincipal } from "./decide.step.ts";
 import { rotateSession, startTask, continueTask } from "./decide.turns.ts";
@@ -159,8 +160,9 @@ export const advanceMember = (b: Builder, handle: string): void => {
   if (claimTurn(b, b.state.members[handle]!)) return;
   const open = openTaskOf(b.state, handle);
   if (open === undefined) return pump(b, handle);
-  if (open.landAs !== null && open.state === "ready") {
-    land(b, open, open.landAs, "press-later");
+  const pressedBy = landsAs(open);
+  if (pressedBy !== null && open.state === "ready") {
+    land(b, open, pressedBy, "press-later");
     return;
   }
   // A builder's own piece lands once ready while no run is on: its Draft is the Mate's next step.

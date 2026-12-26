@@ -103,6 +103,8 @@ export interface CrewMessageInput {
 
 export interface CrewReviewInput {
   readonly task: number;
+  /** The version of the piece the verdict is on, as `crew_diff` or the card named it. */
+  readonly version: number;
   readonly verdict: "accept" | "reject";
   readonly note: string;
 }

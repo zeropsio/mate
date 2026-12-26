@@ -72,15 +72,38 @@ interface LaneStats {
 /** What a `crew_diff` answer carries at most. */
 const DIFF_MAX_CHARS = 40_000;
 
+/** What a diff runs between: the branch the piece lands into, and its version's commit. */
+interface DiffRange {
+  /** Absent: your tree's head. */
+  readonly base?: string | undefined;
+  /** Absent: the copy as it stands. */
+  readonly tip?: string | undefined;
+}
+
+const baseRef = (base: string | undefined): string =>
+  base === undefined ? "HEAD" : `refs/heads/${base}`;
+
 /**
- * A crewmate's copy against your tree as it stands now: its turn's own edits and new files too,
- * which its branch holds only once the turn ends. They are read into a scratch index, so the copy
- * and its index stay as they were.
+ * A piece's version, or a crewmate's copy as it stands now, against the branch it lands into. The
+ * copy's own edits and new files, which its branch holds only once the turn ends, are read into a
+ * scratch index, so the copy and its index stay as they were.
  */
-export const crewDiffScript = (seat: CrewSeat, path: string | undefined): string => {
+export const crewDiffScript = (
+  seat: CrewSeat,
+  path: string | undefined,
+  { base, tip }: DiffRange = {},
+): string => {
   const paths = path === undefined ? [] : ["--", path];
+  const shown = tip ?? `refs/heads/${laneBranch(seat)}`;
+  const from = `base=$(${git("integration", ["merge-base", baseRef(base), shown])}) || exit 1\n`;
+  if (tip !== undefined) {
+    return (
+      from +
+      `${git("integration", ["diff", "--stat", "--patch", shellVariable("base"), tip, ...paths])}\n`
+    );
+  }
   return (
-    `base=$(${git("integration", ["merge-base", "HEAD", `refs/heads/${laneBranch(seat)}`])}) || exit 1\n` +
+    from +
     `if ${laneStands(seat)}; then\n` +
     `  scratch=$(mktemp -d) || exit 1\n` +
     `  trap 'rm -r "$scratch"' EXIT\n` +
@@ -158,21 +181,24 @@ export interface CrewReadsService {
     { readonly read: ReadonlySet<string>; readonly shipped: ReadonlyMap<string, string> },
     CrewReadError
   >;
-  /** A crewmate's changes against your tree, optionally one path. */
+  /**
+   * A crewmate's changes, its turn's own edits included, or its piece's version (`range.tip`),
+   * against the branch it lands into, optionally one path. A read that fails is never no changes.
+   */
   readonly diff: (
     host: string,
     seat: CrewSeat,
     path: string | undefined,
+    range: DiffRange,
   ) => Effect.Effect<string, CrewReadError>;
   /**
-   * A crewmate's branch against your tree as git's patch, cut at {@link PIECE_DIFF_MAX_BYTES}
-   * (`cut`), for *Review* (`parsePieceDiff`).
+   * A crewmate's branch, or its piece's version, against the branch it lands into as git's patch,
+   * cut at {@link PIECE_DIFF_MAX_BYTES} (`cut`), for *Review* (`parsePieceDiff`).
    */
   readonly patch: (
     host: string,
     seat: CrewSeat,
-    /** The branch the piece lands into (its run's base); absent: your tree as it stands. */
-    base?: string,
+    range: DiffRange,
   ) => Effect.Effect<{ readonly patch: string; readonly cut: boolean }, CrewReadError>;
   /** A hash of the lockfiles in a lane, so a merge-in that moves one reruns setup. */
   readonly lockfileHash: (host: string, seat: CrewSeat) => Effect.Effect<string, CrewReadError>;
@@ -332,28 +358,41 @@ export const make = Effect.gen(function* () {
     );
   };
 
-  const diff: CrewReadsService["diff"] = (host, seat, path) =>
-    shell.run(host, script(crewDiffScript(seat, path)), { timeout: READ_TIMEOUT }).pipe(
-      Effect.map((result) => {
-        const text = result.code === 0 ? result.stdout : result.stderr.trim();
-        return text.length > DIFF_MAX_CHARS
-          ? `${text.slice(0, DIFF_MAX_CHARS)}\n… cut at ${DIFF_MAX_CHARS} characters; name a path to see the rest.`
-          : text;
-      }),
+  const diff: CrewReadsService["diff"] = (host, seat, path, range) =>
+    shell.run(host, script(crewDiffScript(seat, path, range)), { timeout: READ_TIMEOUT }).pipe(
+      Effect.flatMap((result) =>
+        result.code === 0
+          ? Effect.succeed(
+              result.stdout.length > DIFF_MAX_CHARS
+                ? `${result.stdout.slice(0, DIFF_MAX_CHARS)}\n… cut at ${DIFF_MAX_CHARS} characters; name a path to see the rest.`
+                : result.stdout,
+            )
+          : Effect.fail(
+              new CrewGitError({
+                host,
+                operation: "diff",
+                detail: result.stderr.trim() || `exit ${result.code}`,
+              }),
+            ),
+      ),
     );
 
-  const patch: CrewReadsService["patch"] = (host, seat, base) =>
-    shell
+  const patch: CrewReadsService["patch"] = (host, seat, { base, tip }) => {
+    const shown = tip ?? `refs/heads/${laneBranch(seat)}`;
+    return shell
       .run(
         host,
         script(
-          `${git("integration", [
-            "diff",
-            "--no-color",
-            "--no-ext-diff",
-            "-M",
-            `${base === undefined ? "HEAD" : `refs/heads/${base}`}...refs/heads/${laneBranch(seat)}`,
-          ])} | head -c ${PIECE_DIFF_MAX_BYTES + 1}\n`,
+          // Both ends are read first: a failing `git diff` is hidden behind the cut's exit code.
+          `base=$(${git("integration", ["merge-base", baseRef(base), shown])}) || exit 1\n` +
+            `${git("integration", [
+              "diff",
+              "--no-color",
+              "--no-ext-diff",
+              "-M",
+              shellVariable("base"),
+              shown,
+            ])} | head -c ${PIECE_DIFF_MAX_BYTES + 1}\n`,
         ),
         { timeout: READ_TIMEOUT },
       )
@@ -373,6 +412,7 @@ export const make = Effect.gen(function* () {
               ),
         ),
       );
+  };
 
   const lockfileHash: CrewReadsService["lockfileHash"] = (host, seat) =>
     read(

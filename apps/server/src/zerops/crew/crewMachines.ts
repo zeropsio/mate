@@ -203,6 +203,10 @@ export type TaskEvent =
   | { readonly type: "merge-clean" }
   /** A reader's linked review reported: its verdict is in, and it is done (`reviewed`). */
   | { readonly type: "review-reported" }
+  /** The piece it reviews is at a version its reader was not asked about: its review opens again. */
+  | { readonly type: "review-again" }
+  /** A built piece with no version on it: it merges and checks again, which gives it one. */
+  | { readonly type: "read-afresh" }
   | { readonly type: "merge-conflict" }
   | { readonly type: "merge-empty-base" }
   | { readonly type: "check-passed"; readonly reviewed: boolean }
@@ -524,6 +528,12 @@ export const taskTransition = (task: CrewTask, event: TaskEvent): TaskStep => {
       return from === "merging" ? to("checking") : illegal;
     case "review-reported":
       return from === "merging" ? to("reviewed") : illegal;
+    case "review-again":
+      return from === "reviewed"
+        ? to("queued", { ...counters, attempt: counters.attempt + 1, rotations: 0 })
+        : illegal;
+    case "read-afresh":
+      return from === "checking" || BUILT_STATES.has(from) ? to("merging") : illegal;
     case "merge-conflict":
       return from === "merging" ? failedRound() : illegal;
     case "merge-empty-base":

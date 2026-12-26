@@ -116,8 +116,15 @@ function CrewTaskData({
   readonly titleId: string;
   readonly onClose: () => void;
 }) {
-  const presses = useCrewTaskPress(environmentId, crewId, sheet.task, sheet.builderThread, onClose);
   const changes = useCrewPieceDiff(environmentId, crewId, sheet.task.id);
+  const presses = useCrewTaskPress(
+    environmentId,
+    crewId,
+    sheet.task,
+    changes,
+    sheet.builderThread,
+    onClose,
+  );
   const openReview = useOpenReview();
   const { task } = sheet;
   const reviewed = sheet.reviews;

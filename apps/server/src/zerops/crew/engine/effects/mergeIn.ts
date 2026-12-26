@@ -49,6 +49,7 @@ export const makeMergeIn = Effect.gen(function* () {
           _tag: "merged",
           head: evidence.mergedFrom,
           tip: evidence.tip,
+          onto: evidence.parent,
           lockfileChanged: true,
         };
         return Option.some<EffectOutcome>({ kind: "ok", value });

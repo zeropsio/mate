@@ -95,6 +95,14 @@ start only while it brings no new goal: with one, the piece leaves the plan, its
 a crew never asks again what the person stopped. The lead's plan never has a piece wait on an earlier run's piece that
 is not in the code.
 
+A piece is judged by version. The crew numbers a piece's work each time its builder's work is
+committed anew, and every way to judge it names one version: `crew_diff` and the sheet's Changes
+say which they show, a reviewer's verdict, the lead's and the person's Accept say which they mean,
+and the crew refuses one the piece is past. A new version has no accept: its reviewer is asked again
+by the crew itself, and an Accept pressed on the one before never takes it in. Landed code the crew
+merges into a piece is not its builder's work and keeps the version, so other landings send no
+accepted piece round again. A builder with no check has versions all the same.
+
 The crew owns the record of what its lead landed. Its end receipt names one Draft per integration
 host once each branch head contains the piece's landings on that host. A run in no Draft lands on
 a dev service's checked-out main, which nothing may push; before it reports, the crew pushes that

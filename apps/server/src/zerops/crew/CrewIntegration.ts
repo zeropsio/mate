@@ -120,6 +120,8 @@ export type MergeOutcome =
       readonly _tag: "merged";
       readonly head: string;
       readonly tip: string;
+      /** The copy's own commit the merge was made onto. */
+      readonly onto: string | null;
       readonly lockfileChanged: boolean;
     }
   /** The merge is left open; the task goes back as rework naming the files. */
@@ -388,6 +390,7 @@ export const make = Effect.gen(function* () {
             _tag: "merged",
             head,
             tip,
+            onto: row.recordedTip,
             lockfileChanged: fieldsOf(out, "lockfile").length > 0,
           } satisfies MergeOutcome;
         }

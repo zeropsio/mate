@@ -88,6 +88,12 @@ type Ended = {
   readonly refusal?: string;
 };
 
+type ReviewCall = Extract<CrewToolCall, { tool: "review" }>;
+type UnversionedReview = {
+  readonly tool: "review";
+  readonly input: Omit<ReviewCall["input"], "version"> & { readonly version?: number };
+};
+
 export class CrewWorld {
   state: CrewState = initialCrewState(crewOwnerId("main"));
   now = T0;
@@ -109,6 +115,8 @@ export class CrewWorld {
   poolLends = true;
   private lent = new Map<string, { readonly host: string; readonly leaseId: string }>();
   private commands = 0;
+  private commits = 0;
+  private tips = new Map<string, string>();
   private log: Array<string> = [];
   private batches = new Map<string, ReadonlyArray<KnownEngineEvent>>();
   private seqs = new Map<string, number>();
@@ -214,10 +222,21 @@ export class CrewWorld {
     return this.tell({ _tag: "Press", press, door: { refusal: words } });
   }
 
-  tool(handle: string, call: CrewToolCall): CrewDecision {
+  /** A verdict that names no version is on the one its reviewer just read: the piece's own. */
+  tool(
+    handle: string,
+    call: Exclude<CrewToolCall, { tool: "review" }> | UnversionedReview,
+  ): CrewDecision {
     const active = this.state.members[handle]?.active;
+    const told: CrewToolCall =
+      call.tool === "review"
+        ? {
+            tool: "review",
+            input: { version: this.versionOf(call.input.task), ...call.input },
+          }
+        : call;
     return this.tell(
-      { _tag: "Tool", handle, runId: active?.runId ?? null, call },
+      { _tag: "Tool", handle, runId: active?.runId ?? null, call: told },
       active?.principal ?? PERSON,
     );
   }
@@ -527,15 +546,44 @@ export class CrewWorld {
     );
   }
 
-  /** A turn's end in a writer's copy: its WIP commit made. */
-  checkpoint(handle: string): CrewDecision {
-    return this.settle("crew.checkpoint", handle, { _tag: "committed" });
+  /** The version piece `number` is at, as a reviewer or its person reads it. */
+  versionOf(number: number): number {
+    const piece = Object.values(this.state.tasks).find((task) => task.number === number);
+    return piece?.version?.number ?? 0;
+  }
+
+  /** The next commit in a writer's copy. */
+  private commit(handle: string): string {
+    this.commits += 1;
+    const tip = this.commits.toString(16).padStart(40, "0");
+    this.tips.set(handle, tip);
+    return tip;
+  }
+
+  /** A turn's end in a writer's copy: its WIP commit made, or nothing to commit. */
+  checkpoint(handle: string, changed = true): CrewDecision {
+    const tip = changed ? this.commit(handle) : this.tips.get(handle);
+    return this.settle("crew.checkpoint", handle, {
+      _tag: changed ? "committed" : "unchanged",
+      ...(tip === undefined ? {} : { tip }),
+    });
+  }
+
+  /** The landed code merged into a writer's copy, its check asked. */
+  merge(handle: string): CrewDecision {
+    const onto = this.tips.get(handle) ?? null;
+    return this.settle("crew.mergeIn", handle, {
+      _tag: "merged",
+      head: "h".repeat(40),
+      onto,
+      tip: this.commit(handle),
+    });
   }
 
   /** A writer's whole landing chain after a done report: merged, checked, passed. */
   mergeAndCheck(handle: string): void {
-    this.settle("crew.mergeIn", handle, { _tag: "merged", head: "h".repeat(40) });
-    this.settle("crew.check", handle, { _tag: "passed", tail: "ok", tip: "t".repeat(40) });
+    this.merge(handle);
+    this.settle("crew.check", handle, { _tag: "passed", tail: "ok" });
   }
 
   /** The next queued task of a writer starts: its copy reset, its card admitted. */

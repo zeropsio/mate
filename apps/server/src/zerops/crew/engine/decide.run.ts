@@ -109,6 +109,7 @@ import {
   type StartingRun,
   type UsageWindow,
   type TaskRecord,
+  landsAs,
 } from "./state.ts";
 import {
   Rejected,
@@ -1952,7 +1953,7 @@ const pieceOf = (state: CrewState, run: RunRecord, task: TaskRecord): PieceTask 
       ? member.displayName
       : null;
   const waitsToLand =
-    task.landAs !== null || state.heldLandings[task.id] !== undefined || runLands(run, task);
+    landsAs(task) !== null || state.heldLandings[task.id] !== undefined || runLands(run, task);
   switch (task.state) {
     case "working":
     case "blocked":
