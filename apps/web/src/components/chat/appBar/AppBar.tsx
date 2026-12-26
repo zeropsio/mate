@@ -34,6 +34,7 @@ import {
   TriangleAlertIcon,
 } from "lucide-react";
 import {
+  useCallback,
   createContext,
   use,
   useEffect,
@@ -135,9 +136,10 @@ export interface AppBarViewProps {
   readonly appOnMain?: ReactNode | null | undefined;
   /**
    * The crews' card: the crew that stands whole, person by person, and the Mate's others; in a
-   * crewmate's conversation, with that crewmate marked and its own presses.
+   * crewmate's conversation, with that crewmate marked and its own presses. `close` shuts it as a
+   * press opens another conversation.
    */
-  readonly crewPopover: ReactNode;
+  readonly crewPopover: ((close: () => void) => ReactNode) | null;
   /** The workspace's pages; `null` where the person is offered none. */
   readonly panelMenu: ReactNode | null;
   /** The same pages on a phone, as a sheet's rows; `close` shuts the sheet as one opens. */
@@ -549,6 +551,8 @@ export function AppBarView({
     open === "tasks" || opensTask !== undefined || (open === "release" && mate !== null),
   );
   const [tasksFrom, setTasksFrom] = useState<HTMLElement | null>(null);
+  const [crewsOpen, setCrewsOpen] = useState(open === "crew");
+  const closeCrews = useCallback(() => setCrewsOpen(false), []);
   const crews = bar.crew;
   const onProjectPlace = here === "project";
   // Only a bar that draws the Mate's tasks takes the ask: off its conversation it waits for that bar.
@@ -626,7 +630,7 @@ export function AppBarView({
   );
   const crewPlace =
     mate === null || crews === null || onProjectPlace ? null : (
-      <Popover defaultOpen={open === "crew"}>
+      <Popover onOpenChange={setCrewsOpen} open={crewsOpen}>
         <span
           className="flex shrink-0 items-center [--mark-ground:var(--place-switch-ground)] [--menu-ground:var(--place-switch-ground)]"
           ref={crewsRef}
@@ -669,7 +673,7 @@ export function AppBarView({
           padding="none"
           sideOffset={10}
         >
-          {crewPopover}
+          {crewPopover?.(closeCrews)}
         </PopoverPopup>
       </Popover>
     );

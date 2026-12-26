@@ -766,23 +766,27 @@ const crewPopoverOf = (
   crewmate: { readonly crewId: string; readonly handle: string } | null = null,
   waits: ReadonlyArray<CrewCardWait> = [],
   runs: Readonly<Record<string, CrewCardRun>> | undefined = undefined,
-) =>
-  bar.crew === null ? null : (
-    <CrewsCard
-      atTask={(_, row) => <CrewAtTaskStill picked={crewmate?.handle ?? null} row={row} />}
-      you={{ name: "Dana" }}
-      crewmate={crewmate}
-      crews={bar.crew.crews}
-      runs={runs}
-      mateName={mateName}
-      onCrew={nothing}
-      onCrewTab={nothing}
-      onFace={() => nothing}
-      rowOf={listRowOf()}
-      waits={waits}
-      resting={() => <TaskSlot busy={false} give={BACKLOG_GIVING} head off={false} />}
-    />
-  );
+) => {
+  const crews = bar.crew?.crews;
+  return crews === undefined
+    ? null
+    : () => (
+        <CrewsCard
+          atTask={(_, row) => <CrewAtTaskStill picked={crewmate?.handle ?? null} row={row} />}
+          you={{ name: "Dana" }}
+          crewmate={crewmate}
+          crews={crews}
+          runs={runs}
+          mateName={mateName}
+          onCrew={nothing}
+          onCrewTab={nothing}
+          onFace={() => nothing}
+          rowOf={listRowOf()}
+          waits={waits}
+          resting={() => <TaskSlot busy={false} give={BACKLOG_GIVING} head off={false} />}
+        />
+      );
+};
 
 export interface AppBarStageProps extends AppBarViewProps {
   /** The conversation column's width, as the person's window leaves it. */

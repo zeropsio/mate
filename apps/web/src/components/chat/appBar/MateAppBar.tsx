@@ -286,12 +286,15 @@ function MateCrewAtTask({
   crew,
   row,
   environmentId,
+  onClose,
   ...rest
 }: Pick<Parameters<typeof useCrewWaits>[0], "environmentId"> & {
   readonly crew: MateBarCrew;
   readonly row: MatePopoverRow;
+  /** Closes the card: the conversation a press opens takes its place. */
+  readonly onClose: () => void;
 } & Pick<ComponentProps<typeof CrewAtTask>, "still" | "also" | "picked">) {
-  const { read, dialog } = useCrewRunSheet({ environmentId, crewId: crew.id }, () => {});
+  const { read, dialog } = useCrewRunSheet({ environmentId, crewId: crew.id }, onClose);
   return (
     <>
       {read === null ? null : (
@@ -314,10 +317,12 @@ function MateCrewsCard({
   run,
   threadRef,
   watching,
+  onClose,
   ...card
 }: Omit<ComponentProps<typeof CrewsCard>, "runs" | "waits" | "resting" | "atTask" | "you"> &
   Omit<Parameters<typeof useCrewWaits>[0], "mateName"> & {
     readonly projectId: string | undefined;
+    readonly onClose: () => void;
   }) {
   const owner = useCrewsWaitFor(projectId, watching);
   const runs = useCrewCardRuns(environmentId, card.mateName, owner);
@@ -326,12 +331,23 @@ function MateCrewsCard({
   return (
     <CrewsCard
       {...card}
+      // A crewmate's conversation takes the card's place, whichever face or row opened it.
+      onFace={(crew, handle) => {
+        const press = card.onFace(crew, handle);
+        return press === null
+          ? null
+          : () => {
+              onClose();
+              press();
+            };
+      }}
       atTask={(crew, row, also) => (
         <MateCrewAtTask
           also={also}
           crew={crew}
           environmentId={environmentId}
           key={crew.id}
+          onClose={onClose}
           picked={card.crewmate?.crewId === crew.id ? card.crewmate.handle : null}
           row={row}
           still={runs[crew.id]?.still ?? null}
@@ -806,6 +822,7 @@ export function MateAppBar({
     [pageStates, panelActions, panelOpenKinds, platform],
   );
 
+  const barCrews = bar.crew?.crews;
   return (
     <>
       <AppBarView
@@ -813,22 +830,27 @@ export function MateAppBar({
         onTasksAskTaken={tasksAsk.take}
         tasksAsked={tasksAsk.asked}
         crewPopover={
-          bar.crew === null ? null : (
-            <MateCrewsCard
-              crewmate={crewmateHere}
-              crews={bar.crew.crews}
-              environmentId={environmentId}
-              onCrew={openInTab === null ? null : (crew) => openInTab(crew)}
-              mateName={mate.name}
-              onCrewTab={opensCrewTab && threadRef !== null ? () => openCrewTab(threadRef) : null}
-              onFace={openFace}
-              projectId={mate.projectId}
-              rowOf={listRow}
-              run={run}
-              threadRef={threadRef}
-              watching={watching}
-            />
-          )
+          barCrews === undefined
+            ? null
+            : (close) => (
+                <MateCrewsCard
+                  crewmate={crewmateHere}
+                  crews={barCrews}
+                  environmentId={environmentId}
+                  onCrew={openInTab === null ? null : (crew) => openInTab(crew)}
+                  mateName={mate.name}
+                  onClose={close}
+                  onCrewTab={
+                    opensCrewTab && threadRef !== null ? () => openCrewTab(threadRef) : null
+                  }
+                  onFace={openFace}
+                  projectId={mate.projectId}
+                  rowOf={listRow}
+                  run={run}
+                  threadRef={threadRef}
+                  watching={watching}
+                />
+              )
         }
         crewmate={
           crewmateHere === null
