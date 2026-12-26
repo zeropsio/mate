@@ -983,6 +983,74 @@ function laidLine(typings: ReadonlyArray<Typing>): {
   return { words, rootOf };
 }
 
+/** The words of a loose part beside a box's boxes (`in:words`), "" where there are none. */
+const partWords = (words: string | null) => words ?? "";
+const joinedWords = (list: ReadonlyArray<string>) =>
+  list.filter((one) => one.trim() !== "").join(" ");
+
+/**
+ * An element's typings in the order: its `runs`, its words set whole (`text`), and its loose words
+ * beside its boxes (`in:words` parts, filed under its words where it has a typing: one owner for
+ * all its words). A `text` op and the parts of its own step on the element are one change, words
+ * set whole; a part alone is a change of its words where it stands, right after the element its
+ * op names. A line's own words are its loose words and where its elements stand: each element
+ * among them is one thing here, whole, its words its own key's (`nested`).
+ */
+function typingsOf(
+  all: ReadonlyArray<{ readonly op: Op; readonly live: boolean; readonly step?: OpStep }>,
+): Array<Typing> {
+  const partsOf = (step: OpStep | undefined, id: Id) =>
+    (step?.ops ?? []).flatMap((one) =>
+      one.op === "outer" && isLoose(one.part) && one.parent === id ? [one] : [],
+    );
+  return all.flatMap(({ op, live, step }): Array<Typing> => {
+    if (op.op === "runs")
+      return [
+        {
+          op: { ...op, from: own(op.from), to: own(op.to) },
+          live,
+          whole: false,
+          from: op.from,
+          to: op.to,
+        },
+      ];
+    if (op.op === "text") {
+      const parts = partsOf(step, op.id);
+      const from = joinedWords([op.from, ...parts.map((one) => partWords(one.from))]);
+      const to = joinedWords([op.to, ...parts.map((one) => partWords(one.to))]);
+      return [
+        {
+          op: { op: "runs" as const, id: op.id, from: [from], to: [to] },
+          live,
+          whole: true,
+          from,
+          to,
+        },
+      ];
+    }
+    if (op.op !== "outer" || !isLoose(op.part) || op.parent === undefined) return [];
+    // Said with the step's words set whole: there.
+    if ((step?.ops ?? []).some((one) => one.op === "text" && one.id === op.parent)) return [];
+    const at: ReadonlyArray<WordRun> =
+      op.after === null || op.after === undefined ? [] : [{ node: op.after, runs: [], kept: true }];
+    const [from, to] = [partWords(op.from), partWords(op.to)];
+    return [
+      {
+        op: {
+          op: "runs" as const,
+          id: op.parent,
+          from: [...at, ...(from === "" ? [] : [from])],
+          to: [...at, ...(to === "" ? [] : [to])],
+        },
+        live,
+        whole: false,
+        from: `\u0001${op.after ?? ""}\u0001${from}`,
+        to: `\u0001${op.after ?? ""}\u0001${to}`,
+      },
+    ];
+  });
+}
+
 /**
  * A line's words by every typing of it, each laid as the change it is on the words as they stand
  * then, in the order (`layWords`): what each typed stands, what another typed meanwhile stays, a
@@ -992,35 +1060,13 @@ function laidLine(typings: ReadonlyArray<Typing>): {
  * one: it stands, as any value. Laid from what an earlier fold of the line laid (`laidLine`).
  */
 function wordsBy(
-  all: ReadonlyArray<{ readonly op: Op; readonly live: boolean }>,
+  all: ReadonlyArray<{ readonly op: Op; readonly live: boolean; readonly step?: OpStep }>,
   page: ReadonlyArray<WordRun> | null,
 ): ReadonlyArray<WordRun> | null {
-  // A line's own words are its loose words and where its elements stand: each element among them is
-  // one thing here, whole, its words its own key's (`nested`), never counted among the line's.
-  const typings = all.flatMap(({ op, live }): Array<Typing> =>
-    op.op === "runs"
-      ? [
-          {
-            op: { ...op, from: own(op.from), to: own(op.to) },
-            live,
-            whole: false,
-            from: op.from,
-            to: op.to,
-          },
-        ]
-      : op.op === "text"
-        ? [
-            {
-              op: { op: "runs" as const, id: op.id, from: [op.from], to: [op.to] },
-              live,
-              whole: true,
-              from: op.from,
-              to: op.to,
-            },
-          ]
-        : [],
-  );
-  if (typings.length === 0 || typings.length < all.length) return null;
+  const typings = typingsOf(all);
+  const ofWords = (op: Op) =>
+    op.op === "runs" || op.op === "text" || (op.op === "outer" && isLoose(op.part));
+  if (typings.length === 0 || !all.every(({ op }) => ofWords(op))) return null;
   if (typings.findLast(({ live }) => live)?.whole === true) return null;
   const said = page === null ? null : own(page);
   const { words: cur, rootOf } = laidLine(typings);
@@ -1669,15 +1715,15 @@ function writeInner(
   texts: ReadonlyArray<string>,
   places: ReadonlyArray<Id>,
   among?: DesignAmong,
+  /** Loose words named by their place: found only where its ops said they stood, never by text. */
+  spots?: ReadonlyArray<{ readonly parent: Id; readonly after: Id | null }>,
 ): boolean {
   const holder = parent === "body" ? doc.root : elOf(doc, parent);
-  // A holder taken away: what went out of it is out; what goes into it cannot, told.
-  if (holder === undefined) return value === null;
   const known = [prior, ...texts].filter((one): one is string => one !== null);
   // Take out where it stands: in its holder, or anywhere the fold has made an object.
-  const takeOut = (el: El): boolean => {
+  const takeOut = (el: El, gap?: number): boolean => {
     for (const [at, kid] of el.kids.entries()) {
-      if (typeof kid !== "string") continue;
+      if (typeof kid !== "string" || (gap !== undefined && at !== gap)) continue;
       // The longest it wrote: a part grown since holds what it was before.
       const hit = known
         .filter((one) => kid.includes(one))
@@ -1707,16 +1753,35 @@ function writeInner(
   // A place its ops named that is gone took the words with it: words of the same text elsewhere
   // are another element's own.
   const wentWith = places.some((id) => id !== "body" && elOf(doc, id) === undefined);
+  // Named by their place: out of the gap right after the element its latest op there named in its
+  // holder (in that holder anywhere where the gap holds none of them: a neighbour moved since),
+  // once; a holder gone took them with it.
+  const inGap = ({ parent: at, after: before }: { parent: Id; after: Id | null }): boolean => {
+    const el = at === "body" ? doc.root : elOf(doc, at);
+    if (el === undefined) return false;
+    const index =
+      before === null ? -1 : elementsIn(el).findIndex((kid) => idOfKid(doc, kid) === before);
+    return ((before === null || index >= 0) && takeOut(el, 2 * (index + 1))) || takeOut(el);
+  };
+  // A holder taken away: what went out of it is out, also where else its ops said it stood (the
+  // page a fold starts from may hold it there); what goes into it cannot, told.
+  if (holder === undefined) {
+    if (value === null) spots?.toReversed().some(inGap);
+    return value === null;
+  }
   const stood =
-    [holder, ...new Set(named)].map(takeOut).includes(true) ||
-    wentWith ||
-    [...doc.byId.values()].some(
-      (el) =>
-        el !== holder &&
-        !named.includes(el) &&
-        el.kids.some((kid) => typeof kid !== "string") &&
-        takeOut(el),
-    );
+    spots !== undefined
+      ? spots.toReversed().some(inGap) ||
+        spots.some(({ parent: at }) => at !== "body" && elOf(doc, at) === undefined)
+      : [holder, ...new Set(named)].map((el) => takeOut(el)).includes(true) ||
+        wentWith ||
+        [...doc.byId.values()].some(
+          (el) =>
+            el !== holder &&
+            !named.includes(el) &&
+            el.kids.some((kid) => typeof kid !== "string") &&
+            takeOut(el),
+        );
   if (value === null) return true;
   // What it changes is not on the page (nor anything its ops wrote): nothing to write it on, told.
   if (!stood && prior !== null && known.length > 0 && prior !== value) return false;
@@ -2349,6 +2414,29 @@ function foldPage(
   );
   const knownHere = (id: Id) =>
     id === "body" || doc.atOf.has(id) || parentOf.has(id) || made.has(id) || inDeleted.has(id);
+  /**
+   * A deleted thing known only by its deletion's piece, whose holder is nothing this fold knows
+   * either (another's step it does not hold made it): it stands nowhere here, so neither does a
+   * thing moved out of it before (a save that took it holds that thing where it was moved).
+   */
+  const nowhere = new Set(
+    shapes.flatMap(({ op }) =>
+      op.op === "delete" &&
+      !doc.atOf.has(op.id) &&
+      !parentOf.has(op.id) &&
+      !made.has(op.id) &&
+      !(
+        op.parent === "body" ||
+        doc.atOf.has(op.parent) ||
+        parentOf.has(op.parent) ||
+        made.has(op.parent) ||
+        inDeleted.has(op.parent)
+      )
+        ? [op.id]
+        : [],
+    ),
+  );
+  const onlyDeleted = (id: Id) => nowhere.has(id);
   const said = new Set<Id>();
   for (const one of shapes) {
     const { op } = one;
@@ -2366,10 +2454,13 @@ function foldPage(
         (op.op === "move" && (doc.atOf.has(op.id) || parentOf.has(op.id) || inDeleted.has(op.id))),
     );
     // Where it stood before: where its mover saw it, unless that holder is nothing this fold
-    // knows (another's step it does not hold made it): then where the page it starts from has it.
+    // knows (another's step it does not hold made it), or only a deletion's piece the page it
+    // starts from no longer holds: then where that page has it.
     if (op.op === "move")
       placeOf.set(op.id, {
-        ...(knownHere(op.from.parent) ? op.from : (standsAt(op.id) ?? op.from)),
+        ...(knownHere(op.from.parent) && !onlyDeleted(op.from.parent)
+          ? op.from
+          : (standsAt(op.id) ?? op.from)),
         stamp: NEVER,
         said: one,
         seen: before(one),
@@ -2890,19 +2981,41 @@ function foldPage(
   const chained = new Map<string, string>();
   const outerKey = (op: Extract<Op, { op: "outer" }>): string => {
     const own = `outer|${op.part}`;
+    // Loose words named by their place: the same words wherever an op of theirs put them since.
+    if (op.part.startsWith(PLACED)) {
+      const key = chained.get(op.part) ?? own;
+      if (op.to !== null) chained.set(placeName(op.parent ?? "body", op.after ?? null), key);
+      return key;
+    }
     if (!/:[0-9a-f]{8}(?:#\d+)?$/u.test(op.part)) return own;
     const kind = op.part.slice(0, op.part.lastIndexOf(":"));
     const key = (op.from === null ? undefined : chained.get(`${kind}|${op.from}`)) ?? own;
     if (op.to !== null) chained.set(`${kind}|${op.to}`, key);
     return key;
   };
+  // An element's words have one owner: where a typing or words set whole say them, its loose words
+  // beside its boxes (`in:words` parts) are changes of the same words, laid with them (`wordsBy`).
+  const typed = new Set(
+    placed.flatMap((each) => (each.op.op === "runs" || each.op.op === "text" ? [each.op.id] : [])),
+  );
+  const looseHolder = (op: Op): Id | undefined =>
+    op.op === "outer" &&
+    isLoose(op.part) &&
+    op.parent !== undefined &&
+    op.parent !== "body" &&
+    typed.has(op.parent)
+      ? op.parent
+      : undefined;
   for (const one of placed.flatMap((each) => [each, ...nested(each)])) {
+    const holder = looseHolder(one.op);
     const keys =
       one.op.op === "head"
         ? Object.keys(one.op.to).map((field) => `head|${field}`)
-        : one.op.op === "outer"
-          ? [outerKey(one.op)]
-          : [valueKeyOf(one.op)];
+        : holder !== undefined
+          ? [`${holder}|words`]
+          : one.op.op === "outer"
+            ? [outerKey(one.op)]
+            : [valueKeyOf(one.op)];
     for (const key of keys) {
       if (key === null) continue;
       const known = values.get(key) ?? { first: one, all: [] };
@@ -3053,6 +3166,16 @@ function foldPage(
     if (op.op === "head") {
       const field = key.slice(5) as keyof typeof op.to;
       done = writeHead(doc, { [field]: (back ? op.from : op.to)[field] });
+    } else if (op.op === "outer" && key.endsWith("|words")) {
+      // Loose words of an element its typings say too: all its words, laid as one.
+      const el = op.parent === undefined ? undefined : elOf(doc, op.parent);
+      const said = typingsOf(all).filter((one) => one.live);
+      const words =
+        el === undefined
+          ? undefined
+          : (wordsBy(all, baseWords(base, el.id)) ??
+            (back ? typingsOf(all)[0]?.op.from : said.at(-1)?.op.to));
+      done = el !== undefined && words !== undefined && writeWords(doc, el, words);
     } else if (op.op === "outer" && op.part.startsWith("in:")) {
       done = writeInner(
         doc,
@@ -3067,6 +3190,13 @@ function foldPage(
           each.op === "outer" && each.parent !== undefined ? [each.parent] : [],
         ),
         op.among,
+        op.part.startsWith(PLACED)
+          ? all.flatMap(({ op: each }) =>
+              each.op === "outer"
+                ? [{ parent: each.parent ?? "body", after: each.after ?? null }]
+                : [],
+            )
+          : undefined,
       );
     } else if (op.op === "outer") {
       done = writeOuter(
@@ -3491,18 +3621,40 @@ export function designOps(input: {
     const by = back.get(id);
     return by !== undefined && later(step, by) && !standsHere(step, id);
   };
-  // A file another seat made in a step the project does not hold yet, earlier than a step of mine
-  // on it (its drop, its title, anything): that step waits for the save, else my save would write
-  // their page as mine. One of mine earlier than their make goes: two makers never wait on each
-  // other.
-  const madeUnsaved = (step: OpStep) =>
-    theirs.some(
+  // A page another seat made in a step the project does not hold yet, which a step of mine stands
+  // on in the fold (its drop, its title, anything on it: `madeOn` of the makes that stand there):
+  // that step waits for the save, else my save would write their page as mine. A make that loses
+  // to a page of its name standing already (`lifeOf`) is nothing to wait for: work on that page
+  // goes. One of mine earlier than their make goes: two makers never wait on each other.
+  const madeUnsaved = (step: OpStep) => {
+    const makes = theirs.filter(
       (their) =>
         their.file === step.file &&
         their.seat !== input.seat &&
         their.ops.some((op) => op.op === "make") &&
         later(step, their),
     );
+    if (makes.length === 0) return false;
+    const steps = [...known, ...mine, ...theirs];
+    const lives = placedOf(step.file, steps).filter(
+      ({ op }) => op.op === "make" || op.op === "drop",
+    );
+    const outdone = new Set(
+      lifeOf(lives, input.project.get(step.file) ?? null, held).outdone.map(({ make }) =>
+        stepKey(make.stamp),
+      ),
+    );
+    const standingMakes = steps.filter(
+      (one) =>
+        one.file === step.file &&
+        one.ops.some((op) => op.op === "make") &&
+        !outdone.has(stepKey(one)),
+    );
+    const on = madeOn(step, standingMakes, (one) =>
+      one.ops.every((op, at) => op.op !== "make" || !cancelled(one, at)),
+    );
+    return on !== undefined && makes.some((their) => stepKey(their) === stepKey(on));
+  };
   const ready: Array<OpStep> = [];
   const waiting: Array<OpStep> = [];
   const behind = new Set<string>();
@@ -3814,6 +3966,12 @@ export function undoOf(
         return;
       }
     }
+    // Its own making taken back where somebody took the thing away since: the deletion took what
+    // the undo would, and nothing of it is lost.
+    if (op.op === "insert" && !standing.has(op.id)) {
+      some = true;
+      return;
+    }
     // A token or an entry is no element: it is never deleted since, only set otherwise (R1).
     if (
       "id" in op &&
@@ -4017,6 +4175,51 @@ function jsonOfEntries(
  * value the latest op that stands; a `whole` op writes the file anew, and what came after it goes
  * on top.
  */
+/**
+ * Whether a file stands, by its makes and drops in the order that stand: a make of a name that
+ * stands already is lost (`outdone`, by what stood: two new pages of one name, the Mate names the
+ * later one anew before it comes here), a drop of what does not stand does nothing. Before them:
+ * the project's file, unless the project holds it as the first make's page. One answer for the
+ * fold and for what a step of a page waits on (`designOps`).
+ */
+function lifeOf(
+  lives: ReadonlyArray<Placed>,
+  project: IdText | null,
+  holds: ((step: OpStep) => boolean) | undefined,
+): {
+  readonly standing: Placed | "before" | null;
+  readonly dropped: Placed | undefined;
+  /** Every drop that took the page, in the order: what a page made again leaves behind. */
+  readonly drops: ReadonlyArray<Placed>;
+  readonly outdone: ReadonlyArray<{ readonly make: Placed; readonly by: Placed | "before" }>;
+} {
+  const first = lives[0];
+  let standing: Placed | "before" | null =
+    (project !== null && first?.op.op !== "make") || first?.op.op === "drop" ? "before" : null;
+  let dropped: Placed | undefined;
+  const drops: Array<Placed> = [];
+  const outdone: Array<{ readonly make: Placed; readonly by: Placed | "before" }> = [];
+  // A page taken back while somebody's later work stands in it stands (`heldOf`).
+  // A saved drop with no make known after it, while the project holds the page: a make after it
+  // was saved and is no longer known here (a log pruned with a hole, before suffixes were kept).
+  const unknownMakeAfter = (drop: Placed) =>
+    project !== null &&
+    holds?.(drop.step) === true &&
+    !lives.some((one) => one.op.op === "make" && beforeIn(drop, one));
+  for (const one of lives) {
+    if (!one.live) continue;
+    if (one.op.op === "drop") {
+      if (unknownMakeAfter(one)) continue;
+      if (standing !== null) {
+        [standing, dropped] = [null, one];
+        drops.push(one);
+      }
+    } else if (standing === null) standing = one;
+    else outdone.push({ make: one, by: standing });
+  }
+  return { standing, dropped, drops, outdone };
+}
+
 export function fileNow(
   file: string,
   project: IdText | null,
@@ -4034,41 +4237,12 @@ export function fileNow(
   const life = (op: Op) => op.op === "make" || op.op === "drop";
   const lives = placed.filter((one) => life(one.op));
   const first = lives[0];
-  // Whether the file stands, by its makes and drops in the order that stand: a make of a name
-  // that stands already is lost (two new pages of one name: the Mate names the later one anew
-  // before it comes here), a drop of what does not stand does nothing. Before them: the
-  // project's file, unless the project holds it as the first make's page.
-  let standing: Placed | "before" | null =
-    (project !== null && first?.op.op !== "make") || first?.op.op === "drop" ? "before" : null;
-  let dropped: Placed | undefined;
-  // Every drop that took the page, in the order: what a page made again leaves behind.
-  const drops: Array<Placed> = [];
-  const lost: Array<LostOp> = [];
-  // A page taken back while somebody's later work stands in it stands (`heldOf`).
-  // A saved drop with no make known after it, while the project holds the page: a make after it
-  // was saved and is no longer known here (a log pruned with a hole, before suffixes were kept).
-  const unknownMakeAfter = (drop: Placed) =>
-    project !== null &&
-    options.holds?.(drop.step) === true &&
-    !lives.some((one) => one.op.op === "make" && beforeIn(drop, one));
-  for (const one of lives) {
-    if (!one.live) continue;
-    if (one.op.op === "drop") {
-      if (unknownMakeAfter(one)) continue;
-      if (standing !== null) {
-        [standing, dropped] = [null, one];
-        drops.push(one);
-      }
-    } else if (standing === null) standing = one;
-    else
-      lost.push({
-        step: one.step,
-        op: one.op,
-        ...(standing === "before"
-          ? {}
-          : { by: { seat: standing.stamp.seat, clock: standing.stamp.clock } }),
-      });
-  }
+  const { standing, dropped, drops, outdone } = lifeOf(lives, project, options.holds);
+  const lost: Array<LostOp> = outdone.map(({ make, by }) => ({
+    step: make.step,
+    op: make.op,
+    ...(by === "before" ? {} : { by: { seat: by.stamp.seat, clock: by.stamp.clock } }),
+  }));
   // An undo whose things somebody's later work keeps: told to its maker once, by that work.
   for (const one of placed)
     if (one.heldBy !== undefined)
@@ -4246,7 +4420,14 @@ function wentWith(
   return went;
 }
 
-const isLoose = (part: string) => part.startsWith("in:words:");
+const isLoose = (part: string) => part.startsWith("in:words:") || part.startsWith(PLACED);
+/**
+ * Loose words beside an element's boxes are named by where they stand: their holder and the
+ * element right before them ("" first). Parts written before this were named by their text
+ * (`in:words:<name>`): those are still read so, never written.
+ */
+const PLACED = "in:words@";
+const placeName = (holder: Id, after: Id | null) => `${PLACED}${holder}/${after ?? ""}`;
 /** The loose words beside what an element holds (`in:words` parts), in their order. */
 const looseOf = (text: string, tree: ScreenTree, node: NodeId): ReadonlyArray<string> =>
   innerParts(text, tree).flatMap((one) =>
@@ -4609,8 +4790,17 @@ function diffPage(
     // the words where they stood, never inside the change.
     const away: Array<Op> = [];
     const said: Array<Op> = [];
+    // Loose words are named by where they stand (`placeName`): found again at the same place first.
+    const nameOf = (one: (typeof a)[number]) =>
+      isLoose(one.part) ? placeName(one.holder, one.prior) : one.part;
     for (const one of a) {
       const same =
+        (isLoose(one.part)
+          ? left.find(
+              (other) =>
+                isLoose(other.part) && other.holder === one.holder && other.prior === one.prior,
+            )
+          : undefined) ??
         left.find((other) => other.part === one.part && other.holder === one.holder) ??
         left.find(
           (other) =>
@@ -4625,7 +4815,7 @@ function diffPage(
       const at = same ?? one;
       (same === undefined ? away : said).push({
         op: "outer",
-        part: one.part,
+        part: nameOf(one),
         to: same?.text ?? null,
         from: one.text,
         parent: at.holder,
@@ -4633,16 +4823,35 @@ function diffPage(
         ...(at.among === undefined ? {} : { among: at.among }),
       });
     }
-    for (const one of left)
+    const made = `s:${step.seat}:${String(step.clock)}:`;
+    for (const one of left) {
+      // An element this step puts in holds its words in its own html.
+      if (isLoose(one.part) && one.holder.startsWith(made)) continue;
+      // Words gone from one holder and come to another (an ungroup) are the same words moved.
+      const moved = isLoose(one.part)
+        ? away.find(
+            (gone) =>
+              gone.op === "outer" &&
+              gone.from === one.text &&
+              gone.parent !== one.holder &&
+              !said.some((put) => put.op === "outer" && put.part === gone.part),
+          )
+        : undefined;
       said.push({
         op: "outer",
-        part: one.part,
+        part:
+          moved?.op === "outer"
+            ? moved.part
+            : isLoose(one.part)
+              ? placeName(one.holder, one.prior)
+              : one.part,
         to: one.text,
         from: null,
         parent: one.holder,
         after: one.prior,
         ...(one.among === undefined ? {} : { among: one.among }),
       });
+    }
     ops.push(...away, ...said);
   }
   return { ops: [...ops, ...deletes], ids: nowIds };
