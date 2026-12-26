@@ -728,6 +728,50 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(saved.text).toBe(fileNow(FILE, start, [copy, back, nudge, later]).file?.text);
   });
 
+  // witness: packages/shared/src/design/ops.ts |               ...(op.op === "move" ? placersOf(step, op.id) : []), →               ...[],
+  it("DSG-OPS-MOVEDFROM: My move of a thing out of where another's earlier unsaved move put it waits for that save, and a save of my other steps keeps what I put into the thing before; breaks: Ben puts a copy into h3, Ana moves h3 into Ben's new box unsaved, Ben drags h3 on into h2, and his save drops his own copy", () => {
+    const start = project(page("<h2>Two</h2>", '<div class="h3"><div class="h4">Four</div></div>'));
+    const [h2, h3, h4] = ["c:p0:0", "c:p0:1", "c:p0:2"];
+    const copy = step("mira.t1", 1, {
+      op: "insert",
+      id: "s:mira.t1:1:0",
+      parent: h3,
+      after: h4,
+      html: '<div class="h4">Four</div>',
+    });
+    const box = step("mira.t1", 2, {
+      op: "insert",
+      id: "s:mira.t1:2:0",
+      parent: "body",
+      after: null,
+      html: '<div class="box"></div>',
+    });
+    const anas = step("juno.t0", 3, {
+      op: "move",
+      id: h3,
+      parent: "s:mira.t1:2:0",
+      after: null,
+      from: { parent: "body", after: h2 },
+    });
+    const on = step("mira.t1", 4, {
+      op: "move",
+      id: h3,
+      parent: h2,
+      after: null,
+      from: { parent: "s:mira.t1:2:0", after: null },
+    });
+    const put = designOps({
+      project: new Map([[FILE, start]]),
+      holds: new Map(),
+      known: [],
+      seat: "mira",
+      mine: [copy, box, on],
+      theirs: [anas],
+    });
+    expect(put.waiting).toEqual([on]);
+    expect([...put.save.get(FILE)!.ids.values()]).toContain("s:mira.t1:1:0");
+  });
+
   // witness: packages/shared/src/design/ops.ts |         keep.has(at) ? [] : takingsOf(one, new Set([...seen, key]), !back), →         [],
   it("DSG-OPS-UNDOTAKES: My deletion of a thing that another's earlier unsaved undo takes something out of waits for that save: a drag into it taken back, a group's moves taken back with the group kept; saved after, the thing taken out stands; breaks: Ana drags h2 into h4 and takes it back, Ben deletes h3 around h4 before her undo is saved, and h2 is gone for everybody", () => {
     const start = project(
@@ -882,9 +926,20 @@ describe("a page put together of ops on its elements' ids", () => {
           theirs: unsaved.filter((one) => one.seat !== seat),
         });
         const carried = new Set(put.ready.map(key));
+        // A move rests also on another's earlier unsaved move of the same thing: its `from`.
+        const placers = (step: OpStep, op: Op) =>
+          op.op !== "move"
+            ? []
+            : unsaved.filter(
+                (one) =>
+                  one.seat !== step.seat &&
+                  one.file === step.file &&
+                  (one.clock < step.clock || (one.clock === step.clock && one.seat < step.seat)) &&
+                  one.ops.some((x) => (x.op === "move" || x.op === "restore") && x.id === op.id),
+              );
         for (const step of put.ready)
           for (const op of step.ops)
-            for (const on of restsOn(op))
+            for (const on of [...restsOn(op), ...placers(step, op)])
               expect(
                 open.has(key(on)) && !carried.has(key(on)) && key(on) !== key(step),
                 `play ${String(play)}: ${key(step)} rests on ${key(on)}: ${JSON.stringify({ cut: [...cut], steps })}`,
@@ -2911,15 +2966,16 @@ it("DSG-OPS-WAITPLACED: Ana's undo of her move of a heading Ben put into her box
     { op: "undo", of: { seat: "juno", clock: 3 } },
     { op: "undo", of: { seat: "juno", clock: 1 } },
   );
+  // Her box and nudge saved (an older Mate's save: the nudge rests on Ben's place), her undo not.
   const now = designOps({
-    project: new Map([[FILE, base]]),
-    holds: new Map(),
-    known: [],
+    project: new Map([[FILE, fileNow(FILE, base, [box, nudge]).file!]]),
+    holds: new Map([["juno", new Map([[FILE, 3]])]]),
+    known: [box, nudge],
     seat: "juno",
-    mine: [box, nudge, back],
+    mine: [back],
     theirs: [into],
   });
-  expect(now.ready.map(({ clock }) => clock)).toEqual([1, 3]);
+  expect(now.ready).toEqual([]);
   expect([...now.save.get(FILE)!.ids.values()]).toContain(heading);
 });
 

@@ -3279,13 +3279,27 @@ export function designOps(input: {
   // that stands nowhere goes anyway. A step let go is no longer known unsaved: none waits on it.
   const inSave = new Set<string>();
   const ownUnsaved = new Set(mine.map(stepKey));
+  // Where a move takes a thing from is where the last step that moved it put it: another's
+  // earlier unsaved move of it is what my move's `from` rests on (a save folding without it reads
+  // the thing as standing there before).
+  const placersOf = (step: OpStep, id: Id): ReadonlyArray<Stamp> =>
+    theirs.filter(
+      (their) =>
+        their.file === step.file &&
+        unsaved.has(stepKey(their)) &&
+        later(step, their) &&
+        their.ops.some((one) => (one.op === "move" || one.op === "restore") && one.id === id),
+    );
   const restsOnUnsaved = (step: OpStep) =>
     step.ops.some((op) =>
       (op.op === "undo"
         ? [op.of]
         : op.op === "delete"
           ? []
-          : [...needsOf(op), ...(op.op === "move" ? [op.from.parent] : [])].map(stampOf)
+          : [
+              ...[...needsOf(op), ...(op.op === "move" ? [op.from.parent] : [])].map(stampOf),
+              ...(op.op === "move" ? placersOf(step, op.id) : []),
+            ]
       ).some((stamp) => {
         const key = stepKey(stamp);
         return (
