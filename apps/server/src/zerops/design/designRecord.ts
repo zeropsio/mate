@@ -231,8 +231,6 @@ const NO_READS: Reads = { at: 0, from: {}, files: {} };
 /** The key in `from` of a call's reading of one file: its conversation, the file, where it began. */
 const readKey = (conversation: string, file: string, start: number) =>
   `${conversation}\n${file}\n${String(start)}`;
-/** The conversation a key of `from` is of. */
-const readerOf = (key: string) => key.split("\n")[0]!;
 
 /** A reading: the versions an agent may have read, from where its call began to where it ended. */
 interface Reading {
@@ -249,9 +247,6 @@ const readingsOf = (reads: Reads, file: string): ReadonlyArray<Reading> =>
       : [];
   });
 
-/** Whether a conversation's reading of anything stands. */
-export const isReading = (reads: Reads, conversation: string): boolean =>
-  Object.keys(reads.from).some((key) => readerOf(key) === conversation);
 export const readsOf = (record: DesignRecord): Reads => record.reads ?? NO_READS;
 
 /**
@@ -261,11 +256,29 @@ export const readsOf = (record: DesignRecord): Reads => record.reads ?? NO_READS
  */
 const VERSIONS_KEPT = 16;
 /**
- * Most readings of one file kept by one conversation's turn: its first and its newest. A long turn
- * reads a page a hundred times; a whole write from a copy older than the newest seven and newer than
- * the first is read against those that stand.
+ * Most readings of one file kept by one conversation: its first and its newest; and of all
+ * conversations together, the earliest ended going first. A reading outlives its turn, as the
+ * agent's memory of the page does: a later turn's whole write from what it read is made on it. A
+ * long turn reads a page a hundred times; a whole write from a copy older than the newest seven and
+ * newer than the first is read against those that stand.
  */
 const READINGS_KEPT = 8;
+
+/** The readings that stand: of each file (and of any, `""`), the newest READINGS_KEPT by their end. */
+const fewestReadings = (from: Reads["from"]): Reads["from"] => {
+  const byFile = new Map<string, Array<string>>();
+  for (const key of Object.keys(from)) {
+    const of = key.split("\n")[1] ?? "";
+    byFile.set(of, [...(byFile.get(of) ?? []), key]);
+  }
+  const kept = { ...from };
+  for (const keys of byFile.values())
+    for (const key of keys
+      .toSorted((a, b) => from[a]! - from[b]!)
+      .slice(0, Math.max(0, keys.length - READINGS_KEPT)))
+      delete kept[key];
+  return kept;
+};
 
 /** The readings of `file` with the open calls' starts (`open`), each read until now. */
 const allReadings = (reads: Reads, file: string, open: ReadonlyArray<number>) => [
@@ -274,7 +287,8 @@ const allReadings = (reads: Reads, file: string, open: ReadonlyArray<number>) =>
 ];
 
 /** Each file's versions from the earliest of the readings and `open` (the open calls' starts) on. */
-const sinceStart = (reads: Reads, open: ReadonlyArray<number>): Reads => {
+const sinceStart = (all: Reads, open: ReadonlyArray<number>): Reads => {
+  const reads = { ...all, from: fewestReadings(all.from) };
   if (Object.keys(reads.from).length === 0 && open.length === 0) return { ...reads, files: {} };
   const files: Record<string, ReadonlyArray<typeof Version.Type>> = {};
   for (const [file, versions] of Object.entries(reads.files)) {
@@ -373,19 +387,20 @@ export const readFrom = (
 };
 
 /**
- * A conversation's turn ended with none of its calls open: what its agent read is no base of any
- * write to come, so its reading leaves, and the versions only it held go with it.
+ * The readings a write of `file` by the conversations `writers` may have been made on: theirs, in
+ * whichever turn, where one of them read the file; else every conversation's, the oldest
+ * plausible, never only the page as it stands. Writers not known (null, none): every reading.
  */
-export const readEnded = (
+export const readsFor = (
   reads: Reads,
-  conversation: string,
-  open: ReadonlyArray<number>,
+  file: string,
+  writers: ReadonlySet<string> | null,
 ): Reads => {
-  if (!isReading(reads, conversation)) return reads;
+  if (writers === null || writers.size === 0) return reads;
   const from = Object.fromEntries(
-    Object.entries(reads.from).filter(([key]) => readerOf(key) !== conversation),
+    Object.entries(reads.from).filter(([key]) => writers.has(key.split("\n")[0]!)),
   );
-  return sinceStart({ ...reads, from }, open);
+  return readingsOf({ ...reads, from }, file).length > 0 ? { ...reads, from } : reads;
 };
 
 /**

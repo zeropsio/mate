@@ -11,7 +11,6 @@ import {
   folderFiles,
   makeDesignRecords,
   prunedLog,
-  readEnded,
   readFrom,
   readSeen,
   readsAfter,
@@ -288,30 +287,23 @@ describe("a design's record beside its folder", () => {
       [],
     );
   });
-  // witness: apps/server/src/zerops/design/designRecord.ts |     Object.entries(reads.from).filter(([key]) => readerOf(key) !== conversation), →     Object.entries(reads.from),
-  it("DG-READSEND: A conversation's reading leaves the design's record when its turn ends, and the versions only it held go with it, while another conversation's reading stays; breaks: a conversation from the morning keeps its first version as a base all day, and a box an agent saw and removed comes back", () => {
+  // witness: apps/server/src/zerops/design/designRecord.ts |       .toSorted((a, b) => from[a]! - from[b]!) →       .toSorted((a, b) => from[b]! - from[a]!)
+  it("DG-READSSTAY: A conversation's reading of a file stands past its turn, as the page stays in its agent's memory, until newer readings of that file push it out: at most eight, of whichever conversations, the earliest ended going first, and the versions only it held go with it; breaks: the reading just made goes before a morning one, and the agent's write from the page it just read is said on an older copy", () => {
     const home = (n: number) => ({ "home.html": { id: `h${n}`, ids: [`c:1:${n}`] } });
     const versions = (reads: ReturnType<typeof readsOf>) =>
       readVersions(reads, "home.html", []).map(({ id }) => id);
-    const juno = readsAfter({
-      reads: readsOf(EMPTY_RECORD),
-      before: home(0),
-      after: home(1),
-      opening: ["juno"],
-      open: [],
-    });
-    const mira = readFrom(
-      readsAfter({ reads: juno, before: home(1), after: home(2), opening: [], open: [] }),
-      "mira",
-      2,
-      HOME,
-      [],
-    );
-    assert.deepStrictEqual(versions(mira), ["h0", "h2"]);
-    const ended = readEnded(mira, "juno", []);
-    assert.deepStrictEqual(Object.keys(ended.from), ["mira\nhome.html\n2"]);
-    assert.deepStrictEqual(versions(ended), ["h2"]);
-    assert.deepStrictEqual(versions(readEnded(ended, "mira", [])), []);
+    const change = (reads: ReturnType<typeof readsOf>, n: number) =>
+      readsAfter({ reads, before: home(n), after: home(n + 1), opening: [], open: [] });
+    // Juno's conversation reads Home in the morning; Ana changes it.
+    let reads = readFrom(change(readsOf(EMPTY_RECORD), 0), "juno", 1, HOME, []);
+    reads = change(reads, 1);
+    assert.deepStrictEqual(versions(reads), ["h1", "h2"]);
+    // Seven other conversations read it after a change each: Juno's morning reading still stands.
+    for (let n = 2; n < 9; n++) reads = readFrom(change(reads, n), `c${n}`, n + 1, HOME, []);
+    assert.deepStrictEqual(versions(reads), ["h1", "h3", "h4", "h5", "h6", "h7", "h8", "h9"]);
+    // An eighth: the morning reading, ended earliest, goes, and its version with it.
+    reads = readFrom(change(reads, 9), "c9", 10, HOME, []);
+    assert.deepStrictEqual(versions(reads), ["h3", "h4", "h5", "h6", "h7", "h8", "h9", "h10"]);
   });
   // witness: apps/server/src/zerops/design/designRecord.ts |     from[readKey(conversation, file, at)] = reads.at; →     from[conversation] = at;
   it("DG-READBYFILE: An agent's reading of a file is begun only by a call that named that file, and ends none before it: reading another page of the design, or the design by a listing or a glob, adds none; breaks: the agent reads Home, Ana deletes a box there, the agent reads Plans and writes Home from its first read, and her box comes back", () => {

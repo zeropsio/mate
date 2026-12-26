@@ -120,13 +120,12 @@ import {
   makeDesignRecords,
   type Mine,
   prunedLog,
-  isReading,
   type NamedFiles,
-  readEnded,
   readFrom,
   type Reads,
   readsAfter,
   readSeen,
+  readsFor,
   readsOf,
   readVersions,
   sameTextOtherIds,
@@ -1166,11 +1165,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         );
         // What its readers saw, and its own steps' things, which it knows whatever it saw.
         const reads = readsOf(recorded.get(name) ?? record);
+        // What its own conversation read, in any turn; where it read nothing of this file, any.
+        const its = readsFor(reads, file, writers);
         const read: Array<IdText | null> = [];
         /** Those a call that ended read: what is not in them its agent did not know. */
         const looks: Array<IdText> = [];
         if (person === undefined)
-          for (const held of readVersions(reads, file, openStarts(name, reads)).filter(
+          for (const held of readVersions(its, file, openStarts(name, reads)).filter(
             ({ id }, _, all) => id !== null || all.every((one) => one.id === null),
           )) {
             const text = yield* Effect.option(idTextOf(file, held));
@@ -1249,7 +1250,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               .map((call) => call.at.get(name)),
           );
         const texts = anew && !onWhat.includes(null) ? [...onWhat, null] : onWhat;
-        const seen = read.length > 0 ? readSeen(reads, file, openStarts(name, reads)) : undefined;
+        const seen = read.length > 0 ? readSeen(its, file, openStarts(name, reads)) : undefined;
         // A file removed whole goes as the folder held it then: an rm reads nothing, so its drop
         // names every thing that stood there, never only what a reading once saw (SAVES-OPS §3).
         const removed =
@@ -3735,35 +3736,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       );
     },
     /**
-     * A conversation's turn ended: its calls are over, and what its agent read leaves every
-     * design's record, so a reading only an old turn held no longer keeps a version as a base.
+     * A conversation's turn ended: its calls are over. What its agent read stays in the record, as
+     * the page stays in its memory: a later turn's write from it is made on what it read.
      */
     turnEnded: (conversation: string) =>
-      Effect.gen(function* () {
+      Effect.sync(() => {
         opening.delete(conversation);
         for (const [call, one] of calls)
           if (one.conversation === conversation) {
             calls.delete(call);
             if (one.write) writeActs++;
           }
-        for (const [name, held] of recorded)
-          if (held.reads !== undefined && isReading(held.reads, conversation))
-            yield* disk.lockOf(folderOf(name)).withPermits(1)(
-              Effect.gen(function* () {
-                const record = recorded.get(name)!;
-                const reads = readsOf(record);
-                yield* keepRecord(
-                  name,
-                  record,
-                  readEnded(reads, conversation, openStarts(name, reads)),
-                );
-              }),
-            );
-      }).pipe(
-        Effect.catchCause((cause) =>
-          Effect.logWarning("What an agent read was not let go", { conversation, cause }),
-        ),
-      ),
+      }),
     /**
      * A person wrote `files` of a design by hand, null for one removed; the rest is the Mate's.
      * Asked under the folder's lock as the write is taken: the step and its person are in the
