@@ -380,8 +380,9 @@ it("CA-PLANNED: What the lead planned with no run on waits for the crew's next t
   expect(ids({ ...fixture.run!, state: "finished" })).toEqual(["waits", "asked"]);
   expect(ids(fixture.run)).toEqual([]);
 
-  const words = { lock: null, owner: null, upNext: false } as const;
-  expect(crewPlannedWords(words)).toBe("Starts when you give the crew a task");
+  const words = { lock: null, owner: null, upNext: false, held: null } as const;
+  const held = "The crew can't start yet: appdev isn't on main.";
+  expect(crewPlannedWords({ ...words, held })).toBe(held);
   expect(crewPlannedWords({ ...words, lock: "reads-along", owner: "Dana Novak" })).toBe(
     "Starts when Dana Novak presses Start",
   );

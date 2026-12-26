@@ -61,6 +61,8 @@ import {
   leadAnswers,
   isDeliveryRow,
   crewWorkTitle,
+  plannedFor,
+  plannedTitle,
   leadOf,
   loginHold,
   membersInOrder,
@@ -843,13 +845,18 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
   const revision = { epoch: view.epoch, seq: state.headSeq };
   const applied = state.applied;
   const crewId = crewIdOfOwner(state.ownerId);
+  // A start on the lead's plan is called by it, as its run will be.
+  const waitsOn =
+    state.upNext === null
+      ? undefined
+      : (state.upNext.press.goal ?? plannedTitle(plannedFor(state, state.upNext.press)));
   const upNext =
     state.upNext === null
       ? {}
       : {
           upNext: {
             at: iso(state.upNext.at),
-            ...(state.upNext.press.goal === undefined ? {} : { task: state.upNext.press.goal }),
+            ...(waitsOn === undefined ? {} : { task: waitsOn }),
             ...(state.upNext.press.from === undefined ? {} : { from: state.upNext.press.from }),
             ...(state.upNext.press.ask === undefined ? {} : { ask: state.upNext.press.ask }),
             ...(state.upNext.press.draft === undefined

@@ -316,7 +316,7 @@ export const crewPlanWords = (crew: CrewSnapshot): string => {
     run === null || run.state === "finished" || run.state === "stopped"
       ? planned.length === 0
         ? "No run is on: the crew works on what it is given."
-        : `No run is on, and the lead's plan starts only in one: ${planned.map((task) => `piece ${task.number}`).join(", ")} ${planned.length === 1 ? "waits" : "wait"} until the person starts a run. Call crew_card and draw the crew run it describes: its press starts the crew.`
+        : `No run is on, and the lead's plan starts only in one: ${planned.map((task) => `piece ${task.number}`).join(", ")} ${planned.length === 1 ? "waits" : "wait"} until the person presses Start in the Crew tab, or on the crew run you draw from crew_card.`
       : `The run is ${run.state}${run.reason === null ? "" : ` (${run.reason})`}${where}; ${LANDS[run.options.landing]}.`;
   const pieces = crew.board.tasks
     .filter((task) => task.state !== "discarded")

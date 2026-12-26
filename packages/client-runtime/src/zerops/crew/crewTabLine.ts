@@ -291,7 +291,7 @@ export const crewAgentRefusal = (
 
 /**
  * The pieces its lead planned that wait for a run: the lead's plan starts in one alone, and with no
- * run on or on its way the person's next task is what starts them. A plan its lead asks about first
+ * run on or on its way the person's Start or their next task begins it. A plan its lead asks about first
  * (`proposed`) waits for the person's Accept before that. Empty while a run is on.
  */
 export function crewPlannedPieces(

@@ -212,12 +212,14 @@ it("CM-NORUN: With no run on, work the person has the Mate tell the lead is answ
   };
   expect([
     w.turns("backend"),
-    said.includes("none of it starts until the person gives the crew a task again"),
+    said.includes(
+      "none of it starts until the person presses Start in the Crew tab or gives the crew a task",
+    ),
     crewPlanWords(crewSnapshotOf(w.state, view)).split("\n")[0],
   ]).toEqual([
     [],
     true,
-    "No run is on, and the lead's plan starts only in one: piece 1 waits until the person starts a run. Call crew_card and draw the crew run it describes: its press starts the crew.",
+    "No run is on, and the lead's plan starts only in one: piece 1 waits until the person presses Start in the Crew tab, or on the crew run you draw from crew_card.",
   ]);
 });
 

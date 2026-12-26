@@ -343,7 +343,7 @@ const NO_PIECES: ReadonlyArray<CrewSectionPiece> = [];
 export interface CrewPlanned {
   /** Starts the crew on these pieces; `null` where this viewer cannot now, and `words` stand. */
   readonly start: { readonly pending: boolean; readonly onStart: () => void } | null;
-  readonly words: string;
+  readonly words: string | null;
   readonly pieces: ReadonlyArray<{
     readonly taskId: string;
     readonly title: string;

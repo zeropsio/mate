@@ -495,7 +495,7 @@ export interface RunRecord {
   readonly leadWakes: number;
   /**
    * What it works on where it was given no task of its own and carries out what the lead planned
-   * since an earlier run: that plan's pieces. Absent for any other run, whose task is the brief's.
+   * with no run on: that plan's pieces. Absent for any other run, whose task is the brief's.
    */
   readonly title?: string;
   /** The crew-run card whose press started it; absent for any other run. */
@@ -1325,6 +1325,37 @@ export const membersInOrder = (state: CrewState): ReadonlyArray<MemberRecord> =>
     const member = state.members[handle];
     return member === undefined ? [] : [member];
   });
+
+/**
+ * The pieces a start with no task of its own is on: what the lead planned that no run has yet
+ * (queued, or waiting for the person's Accept). None for a start on a task or a card's.
+ */
+export const plannedFor = (
+  state: CrewState,
+  press: {
+    readonly goal?: unknown;
+    readonly ask?: unknown;
+    readonly from?: { readonly task?: unknown } | undefined;
+  },
+): ReadonlyArray<TaskRecord> =>
+  ownsTask(press)
+    ? []
+    : tasksInOrder(state).filter(
+        (task) =>
+          task.source === "lead" &&
+          task.runId === null &&
+          (task.state === "queued" || task.state === "proposed"),
+      );
+
+/** Whether a start came with what it is on: a task given to the crew, or a crew-run card's. */
+export const ownsTask = (press: Parameters<typeof plannedFor>[1]): boolean =>
+  press.goal !== undefined || press.ask !== undefined || press.from?.task !== undefined;
+
+/** What a run on the lead's plan is called: its first piece, and how many more it has. */
+export const plannedTitle = ([first, ...rest]: ReadonlyArray<TaskRecord>): string | undefined =>
+  first === undefined || rest.length === 0
+    ? first?.title
+    : `${first.title} and ${rest.length} more`;
 
 /**
  * What the crew works on, as its rows, its report and its branch call it: its run's own title, else

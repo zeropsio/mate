@@ -60,6 +60,17 @@ it.effect(
     }).pipe(Effect.provideService(Clock.Clock, INSTANT)),
 );
 
+// witness: apps/server/src/zerops/crew/engine/crewFeed.ts |     event._tag === "UpNextUpdated" || →
+it.effect(
+  "CD-TURNPASSES: A start up next that is taken or dropped at its turn has the crews' turn judged again at once; breaks: a start dropped at its turn keeps the crew behind it waiting until something else moves",
+  () =>
+    Effect.gen(function* () {
+      const dropped = () => Stream.make(event(5, { _tag: "UpNextUpdated", upNext: null }));
+      const moves = yield* crewMoves(dropped, 4).pipe(Stream.take(1), Stream.runCollect);
+      expect(Array.from(moves)).toEqual(["turn"]);
+    }),
+);
+
 // witness: apps/server/src/zerops/crew/engine/crewFeed.ts |     Stream.filter((conversationId) => crewOfConversation(conversationId) === undefined), →     Stream.filter((conversationId) => crewOfConversation(conversationId) !== undefined),
 it.effect(
   "CD-LANDSRUNEND: Each run of the Mate's own that ends has its crews read again where a start would land, and a crewmate's run that ends has them read nothing; breaks: after the Mate moves a dev service back to main, its crews' task cards still say it isn't on main and offer no Start, for good",

@@ -76,6 +76,8 @@ import {
   isWorking,
   landWaitsOnMate,
   crewWorkTitle,
+  plannedFor,
+  plannedTitle,
   leadOf,
   loginHold,
   mateAsksOf,
@@ -779,7 +781,7 @@ export const startRun = (
   if (isStartRefusal(decided)) throw wrongState(startRefusalWords(decided));
   const lands = decided.kind === "no-draft" ? landsOf(b) : [];
   clearDraftRows(b);
-  const title = plannedTitle(b.state, source);
+  const title = plannedTitle(plannedFor(b.state, { ...source, ask, from }));
   const run: RunRecord = {
     id: runIdOf(b.envelope.commandId),
     ...(title === undefined ? {} : { title }),
@@ -1147,27 +1149,6 @@ const crewNameOf = (state: Builder["state"]): { readonly crewName?: string } => 
 const goalOf = (state: Builder["state"]): { readonly goal?: string } => {
   const title = crewWorkTitle(state).trim();
   return title === "" ? {} : { goal: title };
-};
-
-/**
- * What a run started with no task of its own is called: the pieces the lead planned since an earlier
- * run, whose brief says what that run did. A crew's first run is its brief's, as is a card's.
- */
-const plannedTitle = (
-  state: CrewState,
-  { ask, from, goal }: Pick<Parameters<typeof startRun>[2], "ask" | "from" | "goal">,
-): string | undefined => {
-  if (state.run === null || goal !== undefined || ask !== undefined || from?.task !== undefined) {
-    return undefined;
-  }
-  const [first, ...rest] = tasksInOrder(state).filter(
-    (task) =>
-      task.source === "lead" &&
-      task.runId === null &&
-      (task.state === "queued" || task.state === "proposed"),
-  );
-  if (first === undefined) return undefined;
-  return rest.length === 0 ? first.title : `${first.title} and ${rest.length} more`;
 };
 
 /** The crew's brief whole, as its lead is given it; none for a crew without one. */

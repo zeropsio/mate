@@ -4967,8 +4967,8 @@ it("CD-RUNOWNS: A stopped run drops the pieces it made that never started, so th
   expect([...stopped, w.reply()?.isError]).toEqual(["working", "discarded", "discarded", true]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (goal !== undefined) leaveStoppedAsks(b); → if (goal === undefined) leaveStoppedAsks(b);
-it("CD-NEWGOAL: A run started with a new goal after the person stopped one leaves the question its builder had asked behind, the piece's work kept aside before the piece leaves and its builder free for the new plan, while a run started again with no new goal still holds that question; breaks: the crew asks the person what they stopped, under a goal that has nothing to do with it, and the builder that asked takes no new piece", () => {
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (goal !== undefined || plannedFor(b.state, press).length > 0) leaveStoppedAsks(b); → if (goal !== undefined) leaveStoppedAsks(b);
+it("CD-NEWGOAL: A run started with a new goal, or on what the lead planned since, after the person stopped one leaves the question its builder had asked behind, the piece's work kept aside before the piece leaves and its builder free for the new plan, while a run started again with neither still holds that question; breaks: the crew asks the person what they stopped, under a goal that has nothing to do with it, and the builder that asked takes no new piece", () => {
   const stoppedAsking = () => {
     const w = leadRun();
     w.tool("backend", {
@@ -4983,6 +4983,16 @@ it("CD-NEWGOAL: A run started with a new goal after the person stopped one leave
   };
   const again = stoppedAsking();
   again.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  const planned = stoppedAsking();
+  planned.tool("lead", {
+    tool: "propose",
+    plan: [{ owner: "backend", title: "Footer", brief: "Colour it." }],
+  });
+  planned.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  if (planned.pending("crew.lane.keep", "backend") !== undefined) {
+    planned.settle("crew.lane.keep", "backend", { _tag: "kept" });
+  }
+  planned.quiet();
   const w = stoppedAsking();
   w.press({ _tag: "start", ...LEAD_LANDS, goal: "Colour the header" }, OTHER);
   const keeps = w.pending("crew.lane.keep", "backend") !== undefined;
@@ -4994,11 +5004,13 @@ it("CD-NEWGOAL: A run started with a new goal after the person stopped one leave
   });
   expect([
     again.task(1).state,
+    planned.task(1).state,
+    planned.task(2).starting !== null,
     keeps,
     w.task(1).state,
     w.state.members.backend!.active === null && w.task(2)?.starting !== null,
     crewNeedsYou(w.state, w.now),
-  ]).toEqual(["blocked", true, "discarded", true, []]);
+  ]).toEqual(["blocked", "discarded", true, true, "discarded", true, []]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.tools.ts | if (sendTurn(b, member, sent, principal, "message", open.id, [], member.active.runId)) { → if (sendTurn(b, member, sent, principal, "message", open.id, [], undefined)) {
@@ -6558,6 +6570,47 @@ it("CD165: A task up next that can no longer start when its crew's turn comes is
   ]).toEqual([null, true]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | throw wrongState("the work planned for it is gone"); → void 0;
+it("CD-PLANGONE: A start on the lead's plan that waits up next is called by that plan and is dropped at its turn when nothing planned is left, the crew saying why, while one whose piece was planned again in between starts; breaks: the crew begins a run with nothing to do once the crew before it ends", () => {
+  const waiting = () => {
+    const w = new CrewWorld();
+    w.apply(home(lead(), writer("backend")));
+    const plan = (title: string) =>
+      w.tool("lead", { tool: "propose", plan: [{ owner: "backend", title, brief: "Do it." }] });
+    plan("Clock");
+    w.tell(
+      {
+        _tag: "Press",
+        press: { _tag: "start", ...OPTIONS },
+        door: { refusal: null },
+        otherAtWork: true,
+      },
+      OTHER,
+    );
+    const called = snapshotNow(w).upNext?.task;
+    w.tool("lead", { tool: "withdraw", tasks: [1] });
+    return { w, plan, called };
+  };
+  const gone = waiting();
+  gone.w.tell({ _tag: "YourTurn" }, { kind: "engine" });
+  const again = waiting();
+  again.plan("Weather");
+  again.w.tell({ _tag: "YourTurn" }, { kind: "engine" });
+  expect([
+    gone.called,
+    gone.w.state.upNext,
+    gone.w.state.run,
+    gone.w.state.lastError?.text,
+    again.w.state.run?.title,
+  ]).toEqual([
+    "Clock",
+    null,
+    null,
+    "The task up next did not start: the work planned for it is gone",
+    "Weather",
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.presses.ts |         ...(ask === undefined ? {} : { ask }), →         ...{},
 it("CD-MISSEDTURN: A task up next whose turn came while its builder's dev service stood on an open Draft's branch is dropped, and the crew's frame names its card as a turn it missed until a start is given again; breaks: its card falls back to a fresh offer, and nothing says it waited, its turn came and it could not start", () => {
   const w = new CrewWorld();
@@ -7536,12 +7589,19 @@ it("CD-ANYWAYSEEN: Land now on a piece sent back and not worked on since lands i
   expect([state, w.versionOf(1), lands(w, "backend")]).toEqual(["ready", 1, true]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts |   if (first === undefined) return undefined; →   if (first !== undefined) return undefined;
-it("CD-PLANTITLE: A run started on the lead's plan alone is called by that plan, on its row and in its report, and the next task by its own; breaks: the Mate reports the task the crew finished before and opens the Draft under its name", () => {
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | plannedTitle(plannedFor(b.state, { ...source, ask, from })) → undefined
+it("CD-PLANTITLE: A run started on the lead's plan alone is called by that plan, the crew's first run too, on its row and in its report, and the next task by its own; breaks: the Mate reports the task the crew finished before and opens the Draft under its name", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend")));
   const titled = () => snapshotNow(w).crew?.briefTitle;
   const from = { conversationId: ConversationId.make("main") };
+  const fresh = new CrewWorld();
+  fresh.apply(home(lead(), writer("backend")));
+  fresh.tool("lead", {
+    tool: "propose",
+    plan: [{ owner: "backend", title: "Clock", brief: "Clock it." }],
+  });
+  fresh.press({ _tag: "start", ...OPTIONS, from });
   w.press({ _tag: "start", ...OPTIONS, from });
   const first = titled();
   w.press({ _tag: "stop", runId: w.state.run!.id });
@@ -7561,10 +7621,11 @@ it("CD-PLANTITLE: A run started on the lead's plan alone is called by that plan,
   );
   w.press({ _tag: "start", ...OPTIONS, goal: "Add credits", from });
   expect([
+    snapshotNow(fresh).crew?.briefTitle,
     first,
     planned,
     report.includes("Clock and 1 more"),
     report.includes("Space shooter"),
     titled(),
-  ]).toEqual(["Space shooter", "Clock and 1 more", true, false, "Space shooter"]);
+  ]).toEqual(["Clock", "Space shooter", "Clock and 1 more", true, false, "Space shooter"]);
 });

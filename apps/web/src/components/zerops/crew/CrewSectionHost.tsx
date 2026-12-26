@@ -746,6 +746,7 @@ export function CrewSectionHost({
     const tint = MATE_TINT_IDS.find((id) => id === crewmate.tint) ?? MATE_TINT_IDS[0];
     return { tint, shape: MATE_SHAPE_OF_TINT[tint], name: crewmate.displayName };
   };
+  const pressing = busy || give.giving !== null || (upNextTask !== undefined && putBack === null);
   // A plan its lead asks about first waits on the line's own press (`need`) until it is accepted.
   const planned = (snapshot === null ? [] : crewPlannedPieces(snapshot)).flatMap((piece) => {
     const face = piece.state === "queued" ? faceOf(piece.owner) : null;
@@ -808,11 +809,12 @@ export function CrewSectionHost({
                   snapshot?.upNext !== undefined ||
                   give.held !== null
                     ? null
-                    : { pending: busy, onStart: startPlanned },
+                    : { pending: pressing || line.kind === "setup", onStart: startPlanned },
                 words: crewPlannedWords({
                   lock: changeLock?.ownership ?? null,
                   owner: reader?.colleague === true ? reader.name : null,
                   upNext: snapshot?.upNext !== undefined,
+                  held: give.held?.words ?? null,
                 }),
               }
         }
@@ -834,7 +836,7 @@ export function CrewSectionHost({
         onName={(name) => void rename(name)}
         onRemoveFace={locked ? undefined : (handle) => void remove(handle, "card")}
         presses={{
-          busy: busy || give.giving !== null || (upNextTask !== undefined && putBack === null),
+          busy: pressing,
           mateName,
           give,
           work:

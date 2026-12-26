@@ -10,7 +10,7 @@
  *
  * Fen's crew on Mossgate draws the crew's chats beside the tab: `crewmate` (a builder open in place
  * of the crews; `&places=2` with two dev services), `crewmate-new` (a ghost seat's New crewmate…),
- * `idle` (the default), `planned` (pieces its lead planned with no run on) and the run's own states (`plan`, `working`, `needs`, `stuck`, `broken`,
+ * `idle` (the default), `planned` (pieces its lead planned with no run on; `planned-held` where a start cannot land) and the run's own states (`plan`, `working`, `needs`, `stuck`, `broken`,
  * `held` (one login at the usage stop), `at-limit` (every login at it), `paused`, `run-stopped`,
  * `finished`); `off` is a tab kept open after crew mode went
  * off. `gone` is a stopped run's report after its crew was removed: the ended run's row.
@@ -676,6 +676,8 @@ interface CrewState {
   readonly attention: ReadonlyArray<CrewAttention>;
   readonly threads: Readonly<Record<string, ThreadState>>;
   readonly notShipped: number;
+  /** Why a start cannot land now, in the Mate's words. */
+  readonly refusal?: string;
   /** A builder's copy other than ready, by handle. */
   readonly lanes?: Readonly<
     Record<string, { readonly state: CrewLaneState; readonly detail?: string }>
@@ -714,13 +716,22 @@ const STATES: Readonly<Record<string, CrewState>> = {
     threads: AT_REST(26 * 60),
     notShipped: 1,
   },
-  // The lead planned with no run on: the pieces wait for the crew's next task.
+  // The lead planned with no run on: the pieces wait for the person's Start.
   planned: {
     tasks: [...LANDED, ...planned("queued").slice(0, 2)],
     run: run({ state: "finished", elapsedMs: 5 * 3_600_000, spentUsd: 14.2 }),
     attention: [],
     threads: AT_REST(26 * 60),
     notShipped: 1,
+  },
+  // The same where a start cannot land: the pieces say why in place of Start.
+  "planned-held": {
+    tasks: [...LANDED, ...planned("queued").slice(0, 2)],
+    run: null,
+    attention: [],
+    threads: AT_REST(26 * 60),
+    notShipped: 1,
+    refusal: "appdev isn't on main",
   },
   plan: {
     tasks: [...LANDED, ...planned("proposed")],
@@ -1194,6 +1205,7 @@ function snapshotOf(state: CrewState): CrewSnapshot {
       ? []
       : [...DEV_HOSTS, ...(SEVERAL ? ["apidev"] : [])].map((host) => ({ host, database: false })),
     landedNotDelivered: state.notShipped,
+    ...(state.refusal === undefined ? {} : { landing: { hosts: [], refusal: state.refusal } }),
     lastError: null,
   };
 }

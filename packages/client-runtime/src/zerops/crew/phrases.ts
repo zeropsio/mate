@@ -487,23 +487,26 @@ export function crewLockWords(ownership: "someone-else" | "unrecorded" | "reads-
 }
 
 /**
- * Over the pieces the lead planned with no run on: who starts them, and how. The person's next task
- * starts them; for a viewer who may not run the crew, whoever may. `owner` is the colleague whose
+ * Over the pieces the lead planned with no run on: who starts them, where this viewer cannot now:
+ * whoever may, for a viewer who may not run the crew; `held`, what keeps the crew from starting, in
+ * its words. `owner` is the colleague whose
  * Mate it is, where the viewer reads along; `upNext`, a task that waits its turn brings them along.
  */
 export function crewPlannedWords({
   lock,
   owner,
   upNext,
+  held,
 }: {
   readonly lock: Parameters<typeof crewLockWords>[0] | null;
   readonly owner: string | null;
   readonly upNext: boolean;
-}): string {
+  readonly held: string | null;
+}): string | null {
   if (upNext) return "Starts with the task up next";
   switch (lock) {
     case null:
-      return "Starts when you give the crew a task";
+      return held;
     case "reads-along":
       return `Starts when ${owner ?? "this Mate's owner"} presses Start`;
     case "someone-else":

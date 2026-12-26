@@ -44,6 +44,8 @@ import {
   type MemberRecord,
   type TaskRecord,
   changedSince,
+  ownsTask,
+  plannedFor,
 } from "./state.ts";
 import {
   busyWords,
@@ -106,7 +108,7 @@ const startPressed = (
     lead === undefined || press.goal === undefined
       ? undefined
       : { handle: lead.handle, text: press.goal };
-  if (goal !== undefined) leaveStoppedAsks(b);
+  if (goal !== undefined || plannedFor(b.state, press).length > 0) leaveStoppedAsks(b);
   startRun(
     b,
     {
@@ -127,7 +129,7 @@ const startPressed = (
 };
 
 /**
- * A new goal takes up nothing a stopped run left waiting on the person: its pieces that asked or
+ * A new goal, or a new plan of the lead's, takes up nothing a stopped run left waiting on the person: its pieces that asked or
  * stopped leave the plan, their work kept aside, so their builders are free for the new plan.
  */
 const leaveStoppedAsks = (b: Builder): void => {
@@ -183,6 +185,9 @@ export const upNextGoes = (b: Builder): void => {
   if (upNext === null) return;
   b.emit({ _tag: "UpNextUpdated", upNext: null });
   try {
+    if (!ownsTask(upNext.press) && plannedFor(b.state, upNext.press).length === 0) {
+      throw wrongState("the work planned for it is gone");
+    }
     startPressed(b, upNext.press, upNext.as, true);
   } catch (error) {
     if (!(error instanceof Rejected)) throw error;
