@@ -98,7 +98,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/engine/domain/decide.runs.ts | if (item.runId !== run.id || item.body.kind === "work") continue; → if (item.runId !== run.id || item.body.kind === "work" || (item.body.kind === "call" && end.kind === "cut-by-restart")) continue;
+// witness: apps/server/src/engine/domain/decide.runs.ts | item.body.kind === "work" || helperStillCalls(b.state, item)) → item.body.kind === "work" || helperStillCalls(b.state, item) || (item.body.kind === "call" && end.kind === "cut-by-restart"))
 it.effect(
   "CE-DEPLOYCALLCUT: A restart ends the deploy call it cut, and Zerops' processes alone say whether that deploy runs; breaks: a call that no longer exists holds the crew's copies frozen for good",
   () =>

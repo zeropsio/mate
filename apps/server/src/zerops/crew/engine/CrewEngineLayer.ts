@@ -1730,9 +1730,13 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           ).pipe(
             Effect.forkIn(scope),
             Effect.flatMap(Fiber.join),
-            Effect.catch((error) =>
-              Effect.succeed({ text: `The crew refused it: ${error.message}.`, isError: true }),
-            ),
+            Effect.match({
+              onFailure: (error) => ({
+                text: `The crew refused it: ${error.message}.`,
+                isError: true,
+              }),
+              onSuccess: (answer) => answer,
+            }),
           );
 
         /*
