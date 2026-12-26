@@ -1757,8 +1757,8 @@ describe("structure decided by the order", () => {
     expect(both.lost).toEqual([ben.ops[0]]);
   });
 
-  // witness: packages/shared/src/design/ops.ts | const missing = fallen(op.id) ?? fallen(there.parent); → const missing = fallen(op.id);
-  it("DSG-OPS-MOVEINTODELETED: A move into something deleted is lost and the element stays where it stood, whichever was heard first; breaks: the moved element vanishes with the deleted one", () => {
+  // witness: packages/shared/src/design/ops.ts |         if (holder !== undefined) →         if (holder === undefined)
+  it("DSG-OPS-MOVEINTODELETED: A thing moved or drawn into something a deletion its maker never saw took stands where the deleted thing stood, nothing lost, whether its step comes before the deletion in the order or after it; breaks: Ben draws a box into the card Fern deleted unseen, and it is lost only because his step comes after hers in the order", () => {
     const del = step("juno", 5, {
       op: "delete",
       id: card,
@@ -1767,21 +1767,74 @@ describe("structure decided by the order", () => {
       parent: "body",
       after: null,
     });
-    const into = step("mira", 6, {
-      op: "move",
-      id: ul,
-      parent: card,
-      after: h2,
-      from: { parent: "body", after: card },
+    const pages = [4, 6].map((clock) => {
+      const into = step("mira", clock, {
+        op: "move",
+        id: ul,
+        parent: card,
+        after: h2,
+        from: { parent: "body", after: card },
+      });
+      const drawn = step("mira", clock + 1, {
+        op: "insert",
+        id: `s:mira:${String(clock + 1)}:0`,
+        parent: card,
+        after: null,
+        html: "<p>New</p>",
+      });
+      const now = pageNow(FILE, start, [del, into, drawn]);
+      expect(now.lost).toEqual([]);
+      // The same from a page that already lacks the card.
+      expect(pageNow(FILE, pageNow(FILE, start, [del]), [del, into, drawn]).text).toBe(now.text);
+      return names(now.text);
     });
-    for (const steps of [
-      [del, into],
-      [into, del],
-    ]) {
-      const now = pageNow(FILE, start, steps);
-      expect(names(now.text)).toEqual(["body", "ul", "li"]);
-      expect(now.lost).toEqual([into.ops[0]]);
-    }
+    expect(pages[0]).toEqual(pages[1]);
+    expect([...pages[1]!].toSorted()).toEqual(["body", "li", "p", "ul"]);
+    // Where the deleted thing stood first: the first place, also on a page that already holds a
+    // copy put before it (Juno ungroups h3 and drags h4 into h1, Mira deleted h1 earlier unseen).
+    const twice = project(
+      page('<div class="h1">One</div>', '<div class="h3"><div class="h4">Four</div></div>'),
+    );
+    const [h1, h3, h4] = ["c:p0:0", "c:p0:1", "c:p0:2"];
+    const ungroup = step(
+      "juno.t0",
+      3,
+      { op: "move", id: h4, from: { parent: h3, after: null }, parent: "body", after: h1 },
+      { op: "delete", id: h3, was: '<div class="h3"></div>', ids: [h3], parent: "body", after: h1 },
+    );
+    const gone = step("mira.t1", 4, {
+      op: "delete",
+      id: h1,
+      was: '<div class="h1">One</div>',
+      ids: [h1],
+      parent: "body",
+      after: null,
+    });
+    const dragged = step("juno.t0", 8, {
+      op: "move",
+      id: h4,
+      from: { parent: "body", after: h1 },
+      parent: h1,
+      after: null,
+    });
+    const copy = step("juno.t0", 10, {
+      op: "insert",
+      id: "s:juno.t0:10:0",
+      parent: "body",
+      after: h4,
+      html: '<div class="h4">Copy</div>',
+    });
+    const k = step("mira.t1", 10, {
+      op: "insert",
+      id: "s:mira.t1:10:0",
+      parent: "body",
+      after: h4,
+      html: '<div class="k">K</div>',
+    });
+    const both = [ungroup, gone, dragged, copy, k];
+    expect(pageNow(FILE, pageNow(FILE, twice, [ungroup, dragged, copy]), both).text).toBe(
+      pageNow(FILE, twice, both).text,
+    );
   });
 
   // witness: packages/shared/src/design/ops.ts | (dissolving(op) || one.live) && present → dissolving(op) && present
@@ -2907,19 +2960,8 @@ describe("structure decided by the order", () => {
       { op: "move", id: b, from: { parent: g, after: a }, parent: "body", after: null },
       { op: "delete", id: g, was: '<div class="g"></div>', ids: [g], parent: "body", after: null },
     );
-  // witness: packages/shared/src/design/ops.ts |         if (stands && one.live && dissolving(op)) →         if (false)
-  it("DSG-OPS-DISSOLVE-LATER: Ana puts a box into a group that Ben, unseen by her, ungrouped a moment before: her box stands where the group stood, nothing lost; breaks: Ana's box is lost and she is told Ben deleted the group", () => {
-    const now = pageNow(FILE, grouped, [
-      ungroup(6),
-      step("juno", 7, { op: "insert", id: "s:juno:7:0", html: "<p>C</p>", parent: g, after: b }),
-    ]);
-    expect(now.text).toContain("<p>C</p>");
-    expect(now.text).not.toContain('class="g"');
-    expect(now.lost).toEqual([]);
-  });
-
   // witness: packages/shared/src/design/ops.ts |       !knownHere(at.parent) && →       false &&
-  it("DSG-OPS-DISSOLVE-SAVED: Ana's box drawn and moved into a group Ben ungrouped unseen stands where the group stood also on a page that already lacks the group, without his ungroup among the steps; into a group deleted with what it held it is lost; breaks: Ana's own canvas hides her box", () => {
+  it("DSG-OPS-DISSOLVE-SAVED: Ana's box drawn and moved into a group Ben ungrouped unseen stands where the group stood also on a page that already lacks the group, without his ungroup among the steps; breaks: Ana's own canvas hides her box", () => {
     const into = [
       step("juno", 7, { op: "insert", id: "s:juno:7:0", html: "<p>C</p>", parent: g, after: b }),
       step("juno", 8, {
@@ -2940,25 +2982,6 @@ describe("structure decided by the order", () => {
       const now = pageNow(FILE, from, steps);
       expect(meaningOf(now.text)).toBe(meaningOf(all.text));
       expect(now.lost).toEqual([]);
-    }
-    // Deleted with what it held: what goes into it goes with it, wherever the fold starts.
-    const gone = step("mira", 6, {
-      op: "delete",
-      id: g,
-      was: '<div class="g">\n  <p>A</p>\n  <p>B</p>\n</div>',
-      ids: [g, a, b],
-      parent: "body",
-      after: null,
-    });
-    const deleted = pageNow(FILE, grouped, [gone]);
-    for (const [from, steps] of [
-      [grouped, [gone, into[0]!]],
-      [deleted, [into[0]!]],
-      [deleted, [gone, into[0]!]],
-    ] as const) {
-      const now = pageNow(FILE, from, steps);
-      expect(now.text).not.toContain("<p>C</p>");
-      expect(now.lost.length).toBe(1);
     }
   });
 

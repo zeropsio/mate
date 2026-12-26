@@ -2338,9 +2338,6 @@ function foldPage(
             history.set(id, [...(history.get(id) ?? []), out]);
           }
         }
-        // What goes into it later stands there only where it dissolves (named itself alone).
-        if (stands && one.live && dissolving(op))
-          dissolved.set(op.id, { parent: at.parent, after: at.after });
       }
     }
     // A thing taken back by its maker (an undo of its insert) takes away exactly what its step
@@ -2366,6 +2363,20 @@ function foldPage(
       putAt(op.id, { ...there, stamp: one.stamp, said: one });
       putBy.set(op.id, op);
     } else if (op.op === "delete") {
+      // A deletion takes exactly what it names: what a later step that never saw it go puts,
+      // moves or brings back into what it takes stands where that stood, one further up where
+      // that went too.
+      for (const id of [op.id, ...op.ids]) {
+        if (id === "body" || dissolved.has(id) || fallen(id) !== null) continue;
+        const was = moving.has(id) ? placeOf.get(id) : undefined;
+        const holder = was?.parent ?? holderOf(id);
+        if (holder !== undefined)
+          dissolved.set(id, {
+            parent: holder,
+            // Its first place (null) is a place too: the page's is read only where no op says one.
+            after: was !== undefined ? was.after : (standsAt(id)?.after ?? null),
+          });
+      }
       // It goes with all it held as its deleter saw it, also what another moved out unseen: a
       // deletion stands against a change, whichever came first.
       for (const id of [op.id, ...op.ids]) {
