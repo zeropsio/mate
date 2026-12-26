@@ -24,7 +24,7 @@
 import { COMPARE_COUNT_MAX, type CompareCommit } from "@t3tools/shared/hqChanges";
 import { compareReleaseTags } from "@t3tools/shared/hqRelease";
 
-import { rolledBackTo, shortCommit, type FlowRelease } from "./release.ts";
+import { shortCommit, type FlowReleaseRow } from "./release.ts";
 import { resolveCommit } from "./versionName.ts";
 
 /** One commit on the branch, and what reached it. */
@@ -170,7 +170,7 @@ export function historyEarlier(
 
 /**
  * `sha → the releases that put it in front of people`, for any repository: the one that first did,
- * and every roll back that brought it back (`rolledBackTo`).
+ * and every roll back that brought it back.
  *
  * A release lists every service's commit, whole, and a sha is unique across every repository of
  * the application: a sha a release lists that also appears in this repository's commits *is* this
@@ -178,13 +178,18 @@ export function historyEarlier(
  *
  * A commit stays listed by every release made while it is still deployed, so the lowest version
  * that names it is the one that shipped it — the release a person means by "when did this go
- * live". A roll back put back what an earlier release shipped: it names the commits it brought
- * back — those the release just before it did not list for their service — and no other (e2e
- * 2026-10-03: after B rolled back to v0.1.0, History named 30f75f9 v0.1.0 alone). A release HQ
- * refused never went live, and names nothing. Oldest first.
+ * live". A roll back (HQ's `rollbackOf`) put back what an earlier release shipped: it names the
+ * commits it brought back — those the release just before it did not list for their service — and
+ * no other (e2e 2026-10-03: after B rolled back to v0.1.0, History named 30f75f9 v0.1.0 alone). A
+ * release HQ refused never went live, and names nothing; one whose deploy failed names none of the
+ * commits that failed (`failedEntries`). That stays partly a guess: HQ says how only its newest
+ * release went, so an older one whose failed commit a later release shipped is read as shipping it.
+ * Oldest first.
  */
 export function releaseTagsByCommit(
-  releases: ReadonlyArray<Pick<FlowRelease, "tag" | "entries" | "verdict">>,
+  releases: ReadonlyArray<
+    Pick<FlowReleaseRow, "tag" | "entries" | "verdict" | "rollbackOf" | "failedEntries">
+  >,
 ): ReadonlyMap<string, ReadonlyArray<string>> {
   const byCommit = new Map<string, Array<string>>();
   const oldestFirst = releases
@@ -192,8 +197,9 @@ export function releaseTagsByCommit(
     .sort((left, right) => compareReleaseTags(left.tag, right.tag));
   oldestFirst.forEach((release, index) => {
     const previous = oldestFirst[index - 1];
-    const back = rolledBackTo(release, oldestFirst) !== undefined;
+    const back = release.rollbackOf !== undefined;
     for (const entry of release.entries) {
+      if (release.failedEntries.some(({ service }) => service === entry.service)) continue;
       const named = byCommit.get(entry.commit);
       if (named === undefined) {
         byCommit.set(entry.commit, [release.tag]);

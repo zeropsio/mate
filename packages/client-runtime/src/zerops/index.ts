@@ -247,7 +247,6 @@ export {
   type LiveVersion,
   releaseStalled,
   type ReleaseStall,
-  rolledBackTo,
   shortCommit,
   type FlowRelease,
   type FlowReleaseRow,
