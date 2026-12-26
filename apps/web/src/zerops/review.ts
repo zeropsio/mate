@@ -70,6 +70,8 @@ export interface OpenReviewOptions {
   readonly openFold?: "versions" | "what-changed" | undefined;
   /** The change review opens on its Drop's confirmation (a work card's Drop). */
   readonly confirmDrop?: true | undefined;
+  /** The change review opens on the list of whom to ask for its merge (a row's Ask for a merge). */
+  readonly asksMerge?: true | undefined;
   /**
    * Several changes waiting for the same person, reviewed together in this order
    * (`reviewQueueOrder`): the review opens on `target` and steps through them.

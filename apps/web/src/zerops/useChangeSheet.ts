@@ -327,8 +327,11 @@ export function useChangeSheetSide({
       : change.repos.some(({ landedHead }) => landedHead === acknowledged.expectedHead))
       ? "merged"
       : acknowledged?.kind === "ask-version-merge" &&
-          change.acceptedVersion?.number === acknowledged.expectedVersion &&
-          change.asked?.userId === acknowledged.userId
+          acknowledged.userIds.some((asked) =>
+            change.mergeAsks?.some(
+              ({ userId, declinedAt }) => userId === asked && declinedAt === undefined,
+            ),
+          )
         ? "asked"
         : undefined;
   const recorded = queue?.queue.done.has(queuedKey(target)) === true;

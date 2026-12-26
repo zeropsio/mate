@@ -28,7 +28,8 @@ import {
 import type { FlowPullRequest, MateFlowChange } from "./projectFlow.ts";
 import { changeWorkTitle } from "./work/workTitle.ts";
 import { changeWorkPeople, workNamed, type ChangeWorkPeople } from "./work/workCard.ts";
-import { changePressWords, type AskToMergeWords } from "./applicationLadder.ts";
+import { changePressWords } from "./applicationLadder.ts";
+import { MERGE_ASK_WORDS, mergeAskOf } from "./work/mergeAsk.ts";
 import {
   changeNumberLabel,
   changeGithubFree,
@@ -47,7 +48,8 @@ type RowButton = "Review" | "View";
 interface StandingPress {
   /** The row's press where the standing names one; otherwise its tone picks it (`standingButton`). */
   readonly button?: RowButton;
-  readonly askToMerge?: AskToMergeWords;
+  /** The press that asks somebody for its merge, where the reader may ask and nobody is asked. */
+  readonly askToMerge?: string;
   /** The line a Preview change's row lists while it is not on the Preview yet. */
   readonly listDetail?: string;
 }
@@ -69,7 +71,7 @@ type ChangeStandingFacts = Pick<MateFlowChange, "number" | "title"> & {
       | "previewBuild"
       | "revision"
       | "conflictPaths"
-      | "asked"
+      | "mergeAsks"
       | "mergeCandidates"
       | "checksGivenUp"
       | "state"
@@ -98,7 +100,7 @@ export interface ChangeStandingLine extends StandingFacts {
   readonly state?: string | undefined;
   readonly detail?: string | undefined;
   readonly button?: RowButton | undefined;
-  readonly askToMerge?: AskToMergeWords | undefined;
+  readonly askToMerge?: string | undefined;
   readonly move?: string | undefined;
   /** Who it names, from HQ's facts and the reader's presses (`changeWorkPeople`): its Board row's lead and its chat card's people. */
   readonly people: ChangeWorkPeople;
@@ -128,16 +130,6 @@ const moveWords: Partial<Record<HqChangeNext["move"], readonly [string, string]>
 
 function capital(words: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
-/**
- * Whom a line names as able to merge: the people HQ names next to merge, else everyone HQ says
- * can merge (`mergeCandidates`, the author's ask list), else any merger.
- */
-function mergeRecipient(change: ChangeStandingFacts, reader: StandingReader): string {
-  const next = change.next?.move === "merge" ? change.next : undefined;
-  const who = Array.isArray(next?.who) ? next.who : (change.mergeCandidates ?? next?.who);
-  return workNamed({ move: "merge", who: who ?? null }, reader)?.name ?? "a merger";
 }
 
 /** Name the next move where HQ gives a reader or a Mate. */
@@ -436,16 +428,13 @@ function standingPress(
     case "C4":
     case "C4b":
     case "C5": {
-      const recipient = change.asked?.userId;
+      const mergeAsk = mergeAskOf(change, presses, reader);
       const mayMerge = presses.includes("merge");
       const someoneElses =
         change.authorUserId != null && reader.userId !== undefined && !readerWords.isAuthor;
-      if (presses.includes("ask") && recipient === undefined)
-        return {
-          askToMerge: changePressWords("ask", { mergerName: mergeRecipient(change, reader) }),
-        };
+      if (mergeAsk !== undefined && mergeAsk.asked.length === 0)
+        return { askToMerge: MERGE_ASK_WORDS.open };
       if (!mayMerge && someoneElses) return { button: "View" };
-      if (recipient !== undefined && recipient === reader.userId && tone === "asks") return {};
       return mayMerge ? {} : { button: "View" };
     }
     case "C6": {

@@ -1,7 +1,7 @@
 import type { HqChange, HqChangePress } from "@t3tools/shared/hqChanges";
 
 import { changePressWords, changeUsesGithub, type PressContext } from "../applicationLadder.ts";
-import { changeReviewActions } from "../changeAct.ts";
+import { changeReviewActions, type ReviewAction } from "../changeAct.ts";
 import type { ChangeReviewLook } from "../draftLook.ts";
 
 /**
@@ -17,6 +17,9 @@ export function workRevisionInProgress(standing: HqChange["standing"] | undefine
   );
 }
 
+/** Asking for the merge: the card draws it with its people, a Needs you row its Not now; no list of presses does. */
+const MERGE_ASK_PRESSES: ReadonlySet<HqChangePress> = new Set(["ask", "take-back", "decline-ask"]);
+
 /** The pinned writes that Review and Work offer, in HQ's order and in the reader's words. */
 export function changeReviewWriteOffers(
   change: HqChange,
@@ -24,14 +27,15 @@ export function changeReviewWriteOffers(
   {
     ladder,
     mateName,
-    nameOf,
   }: {
     readonly ladder?: Pick<PressContext, "mainStages"> | undefined;
     readonly mateName: string;
-    readonly nameOf: (userId: string) => string | undefined;
   },
 ) {
-  const writes = changeReviewActions(change, look).filter((action) => action.press !== "review");
+  const writes = changeReviewActions(change, look).filter(
+    (action): action is Extract<ReviewAction, { readonly write: unknown }> =>
+      "write" in action && !MERGE_ASK_PRESSES.has(action.press),
+  );
   const firstAccept = firstAcceptOf(writes.map(({ press }) => press));
   return {
     firstAccept,
@@ -40,10 +44,6 @@ export function changeReviewWriteOffers(
         ...ladder,
         github: changeUsesGithub(change),
         mateName,
-        mergerName:
-          action.write.kind === "ask-version-merge"
-            ? (nameOf(action.write.userId) ?? "a teammate")
-            : undefined,
       }),
       ...action,
     })),

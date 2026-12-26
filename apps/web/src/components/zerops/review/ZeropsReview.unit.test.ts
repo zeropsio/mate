@@ -78,8 +78,8 @@ it("RV29: Review describes HQ T4 and T7 with the GitHub destination before there
   expect(automatic.writes[0]?.sentence).toBe(internal[1]?.sentence);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeReviewOffers.ts | nameOf(action.write.userId) → nameOf(action.write.link.repo)
-it("RV30: Review names the recipient of each merge ask, including when another person has already been asked", () => {
+// witness: packages/client-runtime/src/zerops/work/changeReviewOffers.ts | "write" in action && !MERGE_ASK_PRESSES.has(action.press), → "write" in action,
+it("RV30: Review leaves asking for the merge to its card and says who asked whom, without the general wait; breaks: two places ask for one merge, or the sheet says it waits for a merger while somebody is asked", () => {
   const { accepted } = changeNoticeLiterals;
   const sheet = (change: HqChange) =>
     changeSheetVerdict(change, changeReviewLook(change, undefined), reviewContext);
@@ -91,23 +91,15 @@ it("RV30: Review names the recipient of each merge ask, including when another p
   const asked = {
     ...change,
     ...standingLiterals.mergeableAuthorHasAsked,
-    asked: { userId: "ada", at: accepted.updatedAt },
+    mergeAsks: [{ userId: "ada", by: "sam", at: accepted.updatedAt }],
   };
-  for (const [value, recipients] of [
-    [change, ["ada", "sam"]],
-    [asked, ["sam"]],
-  ] as const) {
-    const asks = sheet(value).writes.filter(({ press }) => press === "ask");
-    expect(asks.map(({ write }) => write)).toEqual(
-      recipients.map((userId) =>
-        expect.objectContaining({ userId, expectedVersion: accepted.acceptedVersion.number }),
-      ),
-    );
-    for (const [index, userId] of recipients.entries()) {
-      expect(asks[index]?.label).toContain(reviewNames.get(userId)!);
-      expect(asks[index]?.sentence).toContain(reviewNames.get(userId)!);
-    }
+  for (const value of [change, asked]) {
+    expect(sheet(value).writes.map(({ press }) => press)).toEqual(["drop"]);
+    expect(JSON.stringify(sheet(value))).not.toContain("Waits for a merger");
   }
+  expect(sheet(asked).body).toContain(
+    `${reviewNames.get("sam")!} asked ${reviewNames.get("ada")!}`,
+  );
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | note === "accepted-by-rule" ? ACCEPTANCE_MODE_WORDS["accepted-by-rule"] : undefined → note === "accepted-by-rule" && change.authorUserId === null ? ACCEPTANCE_MODE_WORDS["accepted-by-rule"] : undefined

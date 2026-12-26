@@ -361,8 +361,8 @@ const reader = {
   clock: (at: string) => at,
 } as const;
 
-// witness: apps/web/src/components/chat/runResult.logic.ts | const label = askToMerge?.label ?? button; → const label = button;
-it("MN306: The result box names HQ's merge recipient when Ask is offered and opens Review for the same change.", () => {
+// witness: apps/web/src/components/chat/runResult.logic.ts | const label = askToMerge ?? button; → const label = button;
+it("MN306: The result box asks for the merge where the reader may ask and nobody is asked yet, opening Review on the list of whom to ask, and shows the change once somebody is; breaks: the box says nothing of whom it waits for.", () => {
   const change = { ...N.accepted, ...L.mergeableAuthorMayAsk, mergeCandidates: ["ada"] };
   const author = {
     ...reader,
@@ -371,13 +371,17 @@ it("MN306: The result box names HQ's merge recipient when Ask is offered and ope
   };
   expect(chatStandingRow(change, groupId, author)?.action).toEqual({
     kind: "review",
-    label: "Ask Ada K. to merge",
-    sentence: expect.any(String),
+    label: "Ask for a merge…",
+    asksMerge: true,
     target: { kind: "change", groupId, number: change.number },
   });
   expect(
     chatStandingRow(
-      { ...change, ...L.mergeableAuthorHasAsked, asked: { userId: "ada", at: change.updatedAt } },
+      {
+        ...change,
+        ...L.mergeableAuthorHasAsked,
+        mergeAsks: [{ userId: "ada", by: "dana", at: change.updatedAt }],
+      },
       groupId,
       author,
     )?.action,

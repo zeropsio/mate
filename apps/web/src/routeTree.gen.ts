@@ -54,6 +54,7 @@ import { Route as ChatGroupGroupIdFlowRouteImport } from './routes/_chat.group.$
 import { Route as ChatGroupGroupIdBoardRouteImport } from './routes/_chat.group.$groupId.board'
 import { Route as ChatGroupGroupIdProjectIdRouteImport } from './routes/_chat.group.$groupId.$projectId'
 import { Route as ChatChangeGroupIdNumberRouteImport } from './routes/_chat.change.$groupId.$number'
+import { Route as OrgOrgIdMergeAskAppIdNumberRouteImport } from './routes/org.$orgId.merge-ask.$appId.$number'
 
 const ZeropsRoute = ZeropsRouteImport.update({
   id: '/zerops',
@@ -286,6 +287,12 @@ const ChatChangeGroupIdNumberRoute = ChatChangeGroupIdNumberRouteImport.update({
   path: '/change/$groupId/$number',
   getParentRoute: () => ChatRoute,
 } as any)
+const OrgOrgIdMergeAskAppIdNumberRoute =
+  OrgOrgIdMergeAskAppIdNumberRouteImport.update({
+    id: '/org/$orgId/merge-ask/$appId/$number',
+    path: '/org/$orgId/merge-ask/$appId/$number',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof ChatIndexRoute
@@ -332,6 +339,7 @@ export interface FileRoutesByFullPath {
   '/org/$orgId/release-ask/$appId': typeof OrgOrgIdReleaseAskAppIdRoute
   '/service-stack/$serviceId/deploy/$appVersionId': typeof ServiceStackServiceIdDeployAppVersionIdRoute
   '/group/$groupId/': typeof ChatGroupGroupIdIndexRoute
+  '/org/$orgId/merge-ask/$appId/$number': typeof OrgOrgIdMergeAskAppIdNumberRoute
 }
 export interface FileRoutesByTo {
   '/chat-link': typeof ChatLinkRoute
@@ -378,6 +386,7 @@ export interface FileRoutesByTo {
   '/org/$orgId/release-ask/$appId': typeof OrgOrgIdReleaseAskAppIdRoute
   '/service-stack/$serviceId/deploy/$appVersionId': typeof ServiceStackServiceIdDeployAppVersionIdRoute
   '/group/$groupId': typeof ChatGroupGroupIdIndexRoute
+  '/org/$orgId/merge-ask/$appId/$number': typeof OrgOrgIdMergeAskAppIdNumberRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -426,6 +435,7 @@ export interface FileRoutesById {
   '/org/$orgId/release-ask/$appId': typeof OrgOrgIdReleaseAskAppIdRoute
   '/service-stack/$serviceId/deploy/$appVersionId': typeof ServiceStackServiceIdDeployAppVersionIdRoute
   '/_chat/group/$groupId/': typeof ChatGroupGroupIdIndexRoute
+  '/org/$orgId/merge-ask/$appId/$number': typeof OrgOrgIdMergeAskAppIdNumberRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -474,6 +484,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/release-ask/$appId'
     | '/service-stack/$serviceId/deploy/$appVersionId'
     | '/group/$groupId/'
+    | '/org/$orgId/merge-ask/$appId/$number'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/chat-link'
@@ -520,6 +531,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/release-ask/$appId'
     | '/service-stack/$serviceId/deploy/$appVersionId'
     | '/group/$groupId'
+    | '/org/$orgId/merge-ask/$appId/$number'
   id:
     | '__root__'
     | '/_chat'
@@ -567,6 +579,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/release-ask/$appId'
     | '/service-stack/$serviceId/deploy/$appVersionId'
     | '/_chat/group/$groupId/'
+    | '/org/$orgId/merge-ask/$appId/$number'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -588,6 +601,7 @@ export interface RootRouteChildren {
   OrgOrgIdEnvironmentIdThreadIdRoute: typeof OrgOrgIdEnvironmentIdThreadIdRoute
   OrgOrgIdReleaseAskAppIdRoute: typeof OrgOrgIdReleaseAskAppIdRoute
   ServiceStackServiceIdDeployAppVersionIdRoute: typeof ServiceStackServiceIdDeployAppVersionIdRoute
+  OrgOrgIdMergeAskAppIdNumberRoute: typeof OrgOrgIdMergeAskAppIdNumberRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -907,6 +921,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatChangeGroupIdNumberRouteImport
       parentRoute: typeof ChatRoute
     }
+    '/org/$orgId/merge-ask/$appId/$number': {
+      id: '/org/$orgId/merge-ask/$appId/$number'
+      path: '/org/$orgId/merge-ask/$appId/$number'
+      fullPath: '/org/$orgId/merge-ask/$appId/$number'
+      preLoaderRoute: typeof OrgOrgIdMergeAskAppIdNumberRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -1002,6 +1023,7 @@ const rootRouteChildren: RootRouteChildren = {
   OrgOrgIdReleaseAskAppIdRoute: OrgOrgIdReleaseAskAppIdRoute,
   ServiceStackServiceIdDeployAppVersionIdRoute:
     ServiceStackServiceIdDeployAppVersionIdRoute,
+  OrgOrgIdMergeAskAppIdNumberRoute: OrgOrgIdMergeAskAppIdNumberRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -868,7 +868,7 @@ const noticeMerged = {
 const noticeAsked = {
   ...noticeAccepted,
   ...standingLiterals.mergeableAuthorHasAsked,
-  asked: { userId: "ada", at: "2026-01-15T08:14:00.000Z" },
+  mergeAsks: [{ userId: "ada", by: "sam", at: "2026-01-15T08:14:00.000Z" }],
 } satisfies HqChange;
 
 const noticePullRequest = {
@@ -940,7 +940,7 @@ export const noticeStackLiterals = {
     {
       ...noticePull,
       ...standingLiterals.mergeableAuthorHasAsked,
-      asked: noticeAsked.asked,
+      mergeAsks: noticeAsked.mergeAsks,
     },
     {
       ...noticeMerged,
@@ -1191,7 +1191,7 @@ export const overviewStandingLiterals = {
     {
       ...colours,
       ...standingLiterals.mergeableMergerAsked,
-      asked: { userId: "ada", at: overviewAt },
+      mergeAsks: [{ userId: "ada", by: "sam", at: overviewAt }],
     },
     { ...spacing, ...standingLiterals.mergeableOtherMerger },
   ],
@@ -1259,7 +1259,7 @@ export function navigationOfOverviewLiteral(change: HqChange): HqNavigationChang
     asks,
     open,
     next,
-    asked,
+    mergeAsks,
     mergeCandidates,
     acceptedVersion,
   } = change;
@@ -1279,7 +1279,7 @@ export function navigationOfOverviewLiteral(change: HqChange): HqNavigationChang
     asks,
     open,
     ...(next === undefined ? {} : { next }),
-    ...(asked === undefined ? {} : { asked }),
+    ...(mergeAsks === undefined ? {} : { mergeAsks }),
     ...(mergeCandidates === undefined ? {} : { mergeCandidates }),
     ...(acceptedVersion === undefined
       ? {}
@@ -1303,7 +1303,7 @@ const menuMateAnswers = [
     [
       {
         ...standingLiterals.mergeableAuthorHasAsked,
-        asked: { userId: "ada", at: overviewAt },
+        mergeAsks: [{ userId: "ada", by: "sam", at: overviewAt }],
       },
     ],
   ],

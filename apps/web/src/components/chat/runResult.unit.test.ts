@@ -497,7 +497,6 @@ it("CS31: A Draft's card in the conversation offers the reader the Accepts its s
     };
     const sheet = changeReviewWriteOffers(detail, changeReviewLook(detail, undefined), {
       mateName: "Opal",
-      nameOf: () => undefined,
     }).writes.filter(({ press }) => press === "accept" || press === "accept-merge");
     const sheetWords = Object.fromEntries(sheet.map(({ press, label }) => [press, label]));
     return {

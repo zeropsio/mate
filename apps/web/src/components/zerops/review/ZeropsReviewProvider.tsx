@@ -104,6 +104,7 @@ interface ShownReview {
   readonly version?: number | undefined;
   readonly openFold?: OpenReviewOptions["openFold"];
   readonly confirmDrop?: true | undefined;
+  readonly asksMerge?: true | undefined;
 }
 
 export function ZeropsReviewProvider({ children }: { readonly children: ReactNode }) {
@@ -122,7 +123,8 @@ export function ZeropsReviewProvider({ children }: { readonly children: ReactNod
         target.kind === "change" &&
         (options?.version !== undefined ||
           options?.openFold !== undefined ||
-          options?.confirmDrop === true)
+          options?.confirmDrop === true ||
+          options?.asksMerge === true)
       )
         return {
           target,
@@ -130,6 +132,7 @@ export function ZeropsReviewProvider({ children }: { readonly children: ReactNod
           version: options.version,
           openFold: options.openFold,
           confirmDrop: options.confirmDrop,
+          asksMerge: options.asksMerge,
         };
       if (queue !== undefined && queue.length > 0 && target.kind === "change") {
         return { target, from, queue: reviewQueueWith(reviewQueueStart(queue), { at: target }) };
@@ -245,6 +248,7 @@ function ReviewBody({
             initialVersion={shown.version}
             openFold={shown.openFold}
             confirmsDrop={shown.confirmDrop}
+            asksMerge={shown.asksMerge}
             onClose={close}
             target={target}
             titleId={titleId}
@@ -274,6 +278,7 @@ function ReviewBody({
         shown.version,
         shown.openFold,
         shown.confirmDrop,
+        shown.asksMerge,
       ])}
     >
       <Suspense

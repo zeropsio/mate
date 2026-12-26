@@ -113,15 +113,15 @@ it(
   ),
 );
 
-// witness: packages/shared/src/hqChanges.ts | const HqAsked = Schema.Struct({ userId: Schema.String, at: Instant }); → const HqAsked = Schema.Struct({ userId: Schema.String });
+// witness: packages/shared/src/hqChanges.ts | MergeAsksReceipt = Schema.Struct({ mergeAsks: Schema.Array(HqMergeAsk) }); → MergeAsksReceipt = Schema.Struct({ mergeAsks: Schema.Array(Schema.Struct({ userId: Schema.String })) });
 it(
-  "AD114: The recorded merge ask receipt decodes in full and keeps whom the author asked and when",
+  "AD114: The recorded merge ask receipt decodes in full and keeps whom the reader asked and when",
   changeAnswer("POST /api/apps/:appId/changes/:n/merge-ask", 200, "change.merge-ask", (api) =>
     api.askVersionMerge(CHANGE_LINK, { ...press, ...MERGE_RECIPIENT }),
   ),
 );
 
-// witness: packages/shared/src/hqChanges.ts | Schema.Struct({ asked: Schema.Null }) → Schema.Struct({ asked: HqAsked })
+// witness: packages/shared/src/hqChanges.ts | MergeAsksReceipt = Schema.Struct({ mergeAsks: Schema.Array(HqMergeAsk) }); → MergeAsksReceipt = Schema.Struct({ mergeAsks: Schema.Array(HqMergeAsk).check(Schema.isMinLength(1)) });
 it(
   "AD115: The recorded Take back receipt decodes in full and explicitly clears the merge ask",
   changeAnswer("DELETE /api/apps/:appId/changes/:n/merge-ask", 200, "change.take-back", (api) =>

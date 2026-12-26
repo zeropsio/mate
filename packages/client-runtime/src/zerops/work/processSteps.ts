@@ -19,6 +19,7 @@ import type { RolloutStep } from "./releaseSteps.ts";
 import type { GithubFreeMove } from "../standingTable.ts";
 import { DEPLOY_NOT_BUILT } from "../flow/wayOut.ts";
 import { SIGN_IN_WORDS } from "../signInWords.ts";
+import type { ProcessMergeAsk } from "./mergeAsk.ts";
 import type { ClashTurn } from "./workStep.ts";
 import { CREW_PROCESS_WORDS, CREW_ROW_VERBS, crewRowVerbLine } from "../crew/phrases.ts";
 import {
@@ -315,6 +316,8 @@ type WorkMoment =
       readonly nothingToMerge?: true | undefined;
       /** HQ offers the reader Drop on it: the one press left where there is nothing to merge. */
       readonly mayDrop?: true | undefined;
+      /** Whom the reader may ask to merge it, and who is asked (`mergeAskOf`). */
+      readonly mergeAsk?: ProcessMergeAsk | undefined;
     }
   /**
    * A setup change, open: never a Draft, so no Accept and no Preview check. HQ merges it by itself,
@@ -337,6 +340,8 @@ type WorkMoment =
       readonly mayMerge?: true | undefined;
       /** HQ offers the reader Drop on it: the review step offers it beside Merge. */
       readonly mayDrop?: true | undefined;
+      /** Whom the reader may ask to merge it, and who is asked (`mergeAskOf`). */
+      readonly mergeAsk?: ProcessMergeAsk | undefined;
       /** What Merge does here, where HQ's delivery says more than the plain words. */
       readonly mergeSays?: string | undefined;
       /** Its merge is under way before main holds it: Merge runs in place. */
@@ -699,6 +704,8 @@ export type ProcessAct =
   | "try-again"
   | "accept-piece"
   | "merge"
+  | "ask-merge"
+  | "take-back-ask"
   | "stop-check"
   | "what-changed"
   | "release"
@@ -740,7 +747,10 @@ export interface ProcessPress {
 }
 
 /** What a press asks for: its act, and what it acts on where the act alone does not say. */
-export type PressedAct = Pick<ProcessPress, "act" | "target" | "url">;
+export type PressedAct = Pick<ProcessPress, "act" | "target" | "url"> & {
+  /** Whom an ask to merge asks. */
+  readonly people?: ReadonlyArray<string> | undefined;
+};
 
 export type ProcessStepMark = "done" | "running" | "waiting" | "yours" | "failed" | "stopped";
 

@@ -4,6 +4,7 @@ import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 import type { GroupEnvironment } from "./groupEnvironments.ts";
 import type { UnreadEnvironment } from "./hq/environments.ts";
 import { PHASE_WORDS } from "./phaseWords.ts";
+import { MERGE_ASK_WORDS } from "./work/mergeAsk.ts";
 import { carriedWords, type ReleaseCommits } from "./carriedWords.ts";
 
 type LadderEnvironment = Pick<GroupEnvironment, "tier" | "sources">;
@@ -51,7 +52,6 @@ export interface PressContext {
   /** The Stage environments a merge feeds: Merge's words say Stage follows where there is one. */
   readonly mainStages?: ReadonlyArray<unknown> | undefined;
   readonly mateName?: string | undefined;
-  readonly mergerName?: string | undefined;
   /** Whether one of the change's repositories merges on GitHub (`changeUsesGithub`). */
   readonly github?: boolean | undefined;
   readonly tag?: string | undefined;
@@ -72,21 +72,13 @@ function commitsLive(tag: string, commits: ReleaseCommits | undefined): string |
   return words === null ? undefined : `Puts ${tag} on production: ${words}.`;
 }
 
-interface PressWords {
+export interface PressWords {
   readonly label: string;
   readonly sentence?: string | undefined;
 }
 
-export interface AskToMergeWords extends PressWords {
-  readonly label: `Ask ${string} to merge`;
-  readonly sentence: string;
-}
-
 const STAGE_AFTER_MERGE = "Stage then builds it by itself";
 export const PREVIEW_BUILD_MAY_FINISH = "A build already started may still finish.";
-
-const askToMergeLabel = <Name extends string>(name: Name) => `Ask ${name} to merge` as const;
-export const ASK_TO_MERGE = askToMergeLabel("a merger");
 
 /** Whether a change merges through a GitHub pull request in one of its repositories: HQ's merge routes say, nothing else. */
 export function changeUsesGithub(change: {
@@ -96,14 +88,11 @@ export function changeUsesGithub(change: {
 }
 
 /** What a press starts. Its availability still comes from HQ's standing. */
-export function changePressWords(press: "ask", context?: PressContext): AskToMergeWords;
-export function changePressWords(press: DescribedPress, context?: PressContext): PressWords;
 export function changePressWords(
   press: DescribedPress,
   {
     mainStages = [],
     mateName = "Mate",
-    mergerName,
     github = false,
     tag,
     creates = [],
@@ -158,12 +147,11 @@ export function changePressWords(
         sentence: `Stops the check. ${PREVIEW_BUILD_MAY_FINISH}`,
       };
     case "ask":
-      return {
-        label: mergerName === undefined ? ASK_TO_MERGE : askToMergeLabel(mergerName),
-        sentence: `${mergerName ?? "A merger"} sees it waiting under ${PHASE_WORDS.preview}.`,
-      };
+      return { label: MERGE_ASK_WORDS.open };
     case "take-back":
-      return { label: "Take your ask back" };
+      return { label: MERGE_ASK_WORDS.takeBack };
+    case "decline-ask":
+      return { label: MERGE_ASK_WORDS.notNow };
     case "send-back":
       return {
         label: "Send back…",

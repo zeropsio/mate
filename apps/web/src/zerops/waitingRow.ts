@@ -239,7 +239,7 @@ function rowOf(
       number,
       title,
       need: item.ask.kind,
-      ...(item.by === undefined ? {} : { askedBy: item.by }),
+      ...(item.by === undefined ? {} : { askedBy: item.by, askedAt: item.ask.since }),
       ...(item.signIn === true ? { signIn: true as const } : {}),
     };
     if (item.projectId === null) return { key, kind: "work", change };

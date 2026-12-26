@@ -287,9 +287,11 @@ it("ZV-ACT-RULENOTSTOPPED: A change press HQ refuses with conflict (rule_not_sto
   );
 });
 
-// witness: packages/client-runtime/src/zerops/hq/refusals.ts | recipient_cannot_merge: "The person you asked cannot merge it.", → recipient_cannot_merge_unsaid: "The person you asked cannot merge it.",
+// witness: packages/client-runtime/src/zerops/hq/refusals.ts | recipient_cannot_merge: "Somebody you asked cannot merge it. Ask someone else.", → recipient_cannot_merge_unsaid: "Somebody you asked cannot merge it. Ask someone else.",
 it("ZV-ACT-RECIPIENTCANNOTMERGE: A change press HQ refuses with conflict (recipient_cannot_merge) is said in its words; breaks: the card says HQ refused the request with HQ's bare code recipient_cannot_merge", () => {
-  expect(said("conflict", "recipient_cannot_merge")).toBe("The person you asked cannot merge it.");
+  expect(said("conflict", "recipient_cannot_merge")).toBe(
+    "Somebody you asked cannot merge it. Ask someone else.",
+  );
 });
 
 // witness: packages/client-runtime/src/zerops/hq/refusals.ts | conflict_not_current: "It no longer conflicts with the merged code.", → conflict_not_current_unsaid: "It no longer conflicts with the merged code.",

@@ -18,7 +18,7 @@ import {
 } from "../chat/conversation.logic";
 import { resultRows } from "../chat/runResult.logic";
 
-// witness: apps/web/src/components/chat/runResult.logic.ts | const label = askToMerge?.label ?? button; → const label = askToMerge?.label ?? "Review";
+// witness: apps/web/src/components/chat/runResult.logic.ts | const label = askToMerge ?? button; → const label = askToMerge ?? "Review";
 it("MN314: The turn result shows the reported Preview build progress with View.", () => {
   const { facts, outcome } = previewBuildingReport;
   const change = facts.changes.reading.changes[0]!;

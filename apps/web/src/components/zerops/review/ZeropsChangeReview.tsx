@@ -28,9 +28,12 @@ import { useOpenNextRelease } from "~/zerops/putLive";
 import { useOpenReview } from "~/zerops/review";
 import { useCheckGithub, type CheckGithubSaid } from "~/zerops/useCheckGithub";
 import {
+  askingPeople,
   BASE_NOTE_WORDS,
+  changeReviewActions,
   type BaseNote,
   type ConversationReader,
+  type ReviewAction,
 } from "@t3tools/client-runtime/zerops";
 import { changeRepoWords } from "@t3tools/client-runtime/zerops/projectFlow";
 import type {
@@ -124,6 +127,8 @@ interface ChangeReviewProps {
   readonly openFold?: "versions" | "what-changed" | undefined;
   /** It opens on its Drop's confirmation. */
   readonly confirmsDrop?: true | undefined;
+  /** It opens on the list of whom to ask for its merge. */
+  readonly asksMerge?: true | undefined;
 }
 
 export function ZeropsChangeReview(props: ChangeReviewProps) {
@@ -440,6 +445,7 @@ export interface ChangeReviewViewProps {
   readonly now?: number | undefined;
   readonly code?: (GitRepoAt & { readonly sha: string }) | undefined;
   readonly confirmsDrop?: boolean | undefined;
+  readonly asksMerge?: true | undefined;
   readonly operation?:
     | {
         /** Whether a press of what HQ offers can be sent now (`changePressState`). */
@@ -571,9 +577,11 @@ export function ChangeReviewView({
       ...(sources.mainBuilding === true ? { mainBuilding: true as const } : {}),
       ...(sources.checkUsualMs === undefined ? {} : { checkUsualMs: sources.checkUsualMs }),
       ...(sources.links === undefined ? {} : { links: sources.links }),
+      ...(detail?.change.lastMerger === undefined ? {} : { lastMerger: detail.change.lastMerger }),
     }),
     [
       appName,
+      detail?.change.lastMerger,
       detail?.change.repos,
       sources.appProduction,
       sources.mainBuilding,
@@ -818,7 +826,14 @@ export function ChangeReviewView({
     const route = pressRoute(press, { hold, repo: changeHoldRepo(change) });
     switch (route.to) {
       case "hq": {
-        const write = writes.find((offer) => offer.press === route.press);
+        // An ask to merge is on its card alone, never among the sheet's writes, and asks who was picked.
+        const offer =
+          writes.find(({ press }) => press === route.press) ??
+          changeReviewActions(change, look, props.viewerId).find(
+            (action): action is Extract<ReviewAction, { readonly write: unknown }> =>
+              "write" in action && action.press === route.press,
+          );
+        const write = offer && askingPeople(offer, route.people);
         if (!writeDisabled && write !== undefined) pressWrite(write);
         return;
       }
@@ -967,11 +982,7 @@ export function ChangeReviewView({
             <PressWithSentence
               disabled={writeDisabled || (action.press === "send-back" && sendingBack !== null)}
               held={writeHeld}
-              key={
-                action.write.kind === "ask-version-merge"
-                  ? `ask:${action.write.userId}`
-                  : action.press
-              }
+              key={action.press}
               label={action.label}
               onClick={() =>
                 action.write.kind === "send-back-draft"
@@ -1325,6 +1336,7 @@ export function ChangeReviewView({
         title={change.title}
       >
         <ChangeCardExpanded
+          asksMerge={props.asksMerge}
           facts={cardFacts}
           note={note}
           number={change.number}

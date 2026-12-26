@@ -29,6 +29,7 @@ import {
   type ChangeNow,
   type ChangeTrouble,
 } from "./changeNow.ts";
+import { MERGE_ASK_WORDS, mergeAskOrder, type ProcessMergeAsk } from "./mergeAsk.ts";
 import { FIRST_PRESS, releaserLine, type MergedGateState } from "./mergedGate.ts";
 import {
   draftAcceptor,
@@ -96,6 +97,8 @@ export interface CardPress {
   /** What it acts on, where its act alone does not say: a repository, a page on GitHub. */
   readonly target?: string | undefined;
   readonly url?: string | undefined;
+  /** Whom an ask to merge asks; none, its press opens the list to pick from. */
+  readonly people?: ReadonlyArray<string> | undefined;
 }
 
 /** The one status: what is wrong, who is on it or whom it waits for, how far it got. */
@@ -141,6 +144,8 @@ export interface ChangeCardModel {
     | { readonly offers: ReadonlyArray<CardPress> }
     | { readonly held: string }
     | undefined;
+  /** Whom the reader may ask to merge it, and who is asked: its presses beside the held Merge. */
+  readonly mergeAsk?: ProcessMergeAsk | undefined;
   /** Its Mate can be asked to change it: the reader's next message says what. */
   readonly reply: boolean;
   /** HQ offers the reader Stop on its open build: a row of its ···. */
@@ -158,6 +163,8 @@ export interface CardFacts {
   readonly mainBuilding?: true | undefined;
   /** The application's name, which its stops' tips say (`phaseTips`); none, the stops say nothing. */
   readonly app?: string | undefined;
+  /** Who merged a change of the application last (HQ's `lastMerger`): offered first to be asked. */
+  readonly lastMerger?: string | undefined;
 }
 
 /** What a situation draws. */
@@ -290,6 +297,21 @@ const ROWS: {
           : { who: { face: who, at: "rest" }, says: `Waits for ${who.name}` },
     ),
   }),
+  // Nobody asked yet, the press beside its Merge says it all: no line repeats it.
+  "merge-ask": ({ ask: { asked }, trouble }, at) => ({
+    status: wrong(
+      trouble,
+      at,
+      asked.length === 0
+        ? {}
+        : {
+            ...(asked[0] === undefined || asked.length > 1
+              ? {}
+              : { who: { face: asked[0], at: "rest" as const } }),
+            says: MERGE_ASK_WORDS.waits(asked.map(({ name }) => name)),
+          },
+    ),
+  }),
   github: ({ hold }) => ({
     status: {
       says:
@@ -383,6 +405,11 @@ export function changeCard(
       ? {}
       : { status: row.status }),
     ...(press === undefined ? {} : { press }),
+    ...(now.is === "merge-ask"
+      ? {
+          mergeAsk: { ...now.ask, choices: mergeAskOrder(now.ask.choices, facts.lastMerger) },
+        }
+      : {}),
     reply: asksToChange(now, work, reader, row.press),
     mayStop: work.at === "checking" && work.mayStop === true,
     ...(work.at === "live" || facts.links?.kind === "none"

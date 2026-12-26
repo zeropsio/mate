@@ -4,7 +4,7 @@ import { applicationLadder, changePressWords, changeUsesGithub } from "./applica
 import { PHASE_WORDS } from "./phaseWords.ts";
 
 // witness: packages/client-runtime/src/zerops/applicationLadder.ts | ({ mergeRoute }) => mergeRoute?.via === "github" → ({ mergeRoute }) => mergeRoute !== undefined
-it("ZV500: Acceptance names what the recorded merge route creates and where checked work waits for a merger", () => {
+it("ZV500: Acceptance names what the recorded merge route creates and where checked work waits to be merged", () => {
   const routed = (...via: ReadonlyArray<"github" | "hq">) => ({
     github: changeUsesGithub({ repos: via.map((each) => ({ mergeRoute: { via: each } })) }),
   });
@@ -18,14 +18,6 @@ it("ZV500: Acceptance names what the recorded merge route creates and where chec
   expect(changePressWords("accept-only")).toEqual({
     label: "Accept only",
     sentence: `Checks it; it waits under ${PHASE_WORDS.preview} to be merged.`,
-  });
-  expect(changePressWords("ask", { mergerName: "Ada" })).toEqual({
-    label: "Ask Ada to merge",
-    sentence: `Ada sees it waiting under ${PHASE_WORDS.preview}.`,
-  });
-  expect(changePressWords("ask")).toEqual({
-    label: "Ask a merger to merge",
-    sentence: `A merger sees it waiting under ${PHASE_WORDS.preview}.`,
   });
 });
 

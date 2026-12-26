@@ -11,6 +11,7 @@ import type { HqReleaseRequest } from "@t3tools/shared/hqStream";
 import type { HqWork } from "@t3tools/shared/hqWork";
 import { countWords, listWords, oneOrMany } from "@t3tools/shared/listWords";
 
+import type { AskChoice } from "./mergeAsk.ts";
 import { carriedWords, type ReleaseCarried, type ReleaseCommits } from "../carriedWords.ts";
 
 /** HQ's release offer for the reader, as `projectRelease` reads it. */
@@ -71,15 +72,6 @@ export interface MergedGateReader {
   readonly pictureOf?: (userId: string) => string | null | undefined;
 }
 
-/** Somebody the reader may ask for the release, in the order the list offers them. */
-export interface ReleaseAskChoice extends GatePerson {
-  readonly picture: string | null;
-  /** The last release here was theirs: they are offered first. */
-  readonly last: boolean;
-  /** They answered the reader's ask not now: asked only when picked again, never suggested. */
-  readonly declined: boolean;
-}
-
 /** Somebody the reader asked: whether their answer is still out, was not now, or can't come. */
 export interface AskedPerson extends GatePerson {
   readonly answer: "waits" | "declined" | "lost";
@@ -93,11 +85,11 @@ export interface AskedPerson extends GatePerson {
  * same again (`choices`: whoever can release and owes no answer).
  */
 export type GateRequest =
-  | { readonly kind: "mayAsk"; readonly choices: ReadonlyArray<ReleaseAskChoice> }
+  | { readonly kind: "mayAsk"; readonly choices: ReadonlyArray<AskChoice> }
   | {
       readonly kind: "asked";
       readonly asked: ReadonlyArray<AskedPerson>;
-      readonly choices: ReadonlyArray<ReleaseAskChoice>;
+      readonly choices: ReadonlyArray<AskChoice>;
     };
 
 /**
@@ -338,7 +330,7 @@ function choicesOf(
   own: HqReleaseRequest | undefined,
   reader: MergedGateReader,
   person: (id: string) => GatePerson,
-): ReadonlyArray<ReleaseAskChoice> {
+): ReadonlyArray<AskChoice> {
   const at = new Map(release.releasedBy?.map((each) => [each.id, each.at]));
   const last = releasersOf(release)?.find((id) => at.has(id));
   return (releasersOf(release) ?? [])
@@ -362,11 +354,6 @@ function choicesOf(
         left.name.localeCompare(right.name),
     );
 }
-
-/** Whom the list has ticked as it opens: the first offered, never somebody who said not now. */
-export const suggestedReleaser = (
-  choices: ReadonlyArray<ReleaseAskChoice>,
-): ReleaseAskChoice | undefined => choices.find(({ declined }) => !declined);
 
 /**
  * Where a reader who can't release stands with asking for it: somebody still owes them an answer

@@ -4,11 +4,8 @@
  * (`useReleaseNotNow`). Each is an account operation (`hqReleaseRequest`), so every place of it draws
  * the one press; HQ's refusal is said under it.
  */
-import {
-  releaseAskOf,
-  type GateRequest,
-  type ReleaseAskChoice,
-} from "@t3tools/client-runtime/zerops/work/mergedGate";
+import { releaseAskOf, type GateRequest } from "@t3tools/client-runtime/zerops/work/mergedGate";
+import type { AskChoice } from "@t3tools/client-runtime/zerops/work/mergeAsk";
 import type { ActState } from "@t3tools/client-runtime/data";
 import { listWords } from "@t3tools/shared/listWords";
 import { useAtomValue } from "@effect/atom-react";
@@ -57,12 +54,8 @@ export const RELEASE_ASK_WORDS = {
         ? `Ask ${listWords(names)}`
         : `Ask ${String(names.length)} people`,
   asking: "Asking…",
-  cancel: "Cancel",
   /** Beside the one the list opens with ticked. */
   last: "Released last time",
-  declined: "Said not now",
-  search: "Search people",
-  noMatch: (query: string) => `Nobody matches “${query}”.`,
   takeBack: "Take back",
   takingBack: "Taking back…",
   notNow: "Not now",
@@ -77,7 +70,7 @@ export interface ReleaseAskAct {
 
 /** Asking whom the reader picks, of `choices`. */
 export interface ReleaseAskPick {
-  readonly choices: ReadonlyArray<ReleaseAskChoice>;
+  readonly choices: ReadonlyArray<AskChoice>;
   readonly asks: ReleaseAskFor;
   /** Somebody was asked already: the press adds to that. */
   readonly more: boolean;
@@ -154,6 +147,25 @@ export function useReleaseNotNow(
           ? undefined
           : { kind: "decline-release-asks", orgId, appId, requests },
       [appId, orgId, requests],
+    ),
+    NOT_NOW,
+  );
+}
+
+/** The reader's Not now to whoever asked them at `askedAt` to merge the change; none where nobody did. */
+export function useMergeNotNow(
+  appId: string,
+  number: number,
+  askedAt: string | undefined,
+): ReleaseAskAct | undefined {
+  const orgId = useAccountDataOptional()?.orgId ?? null;
+  return useAct(
+    useMemo(
+      (): PressIntent | undefined =>
+        orgId === null || askedAt === undefined
+          ? undefined
+          : { kind: "decline-version-merge-ask", orgId, link: { appId, number }, askedAt },
+      [appId, askedAt, number, orgId],
     ),
     NOT_NOW,
   );
