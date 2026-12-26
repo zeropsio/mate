@@ -76,6 +76,8 @@ import {
   SCREENS_TYPE,
 } from "./screenCopies";
 import {
+  drawnCorners,
+  heldToAngle,
   heldToAxis,
   boxBetween,
   contains,
@@ -1280,7 +1282,7 @@ export function useCanvasHands(
         s().setEditingText(null);
       }
       if (event.button === 0 && (state.drag?.kind === "pen" || tool() === "pen")) {
-        penDown(local, world);
+        penDown(local, world, event.shiftKey);
         return;
       }
       if (event.button === 0 && tool() === "marker" && state.mayEdit) {
@@ -1718,7 +1720,7 @@ export function useCanvasHands(
       }
       const pen = s().drag;
       if (pen?.kind === "pen") {
-        penMove(pen, local, event.altKey);
+        penMove(pen, local, event.altKey, event.shiftKey);
         return;
       }
       if (!gesture) {
@@ -2041,11 +2043,18 @@ export function useCanvasHands(
             // A shape's corners meet the page's guides as a moved edge does (⌘ holds them free).
             const within = SNAP / s().view.zoom;
             const joins = keys.metaKey ? null : gesture.joins;
+            // ⇧ square, ⌥ from its middle, as a box resized.
+            const [a, b] = drawnCorners(
+              keys.metaKey ? from : snapPointOf(s(), from, within),
+              keys.metaKey ? to : snapPointOf(s(), to, within),
+              keys.shiftKey,
+              keys.altKey,
+            );
             s().setDrag({
               kind: "draw",
               tool: gesture.tool,
-              from: keys.metaKey ? from : snapPointOf(s(), from, within),
-              to: keys.metaKey ? to : snapPointOf(s(), to, within),
+              from: a,
+              to: b,
               ...(joins ? { joins } : {}),
             });
           } else s().setDrag({ kind: "marquee", from, to });
@@ -2571,7 +2580,7 @@ export function useCanvasHands(
       return Math.hypot(x - local.x, y - local.y) <= PEN_REACH;
     };
 
-    const penDown = (local: Point, world: Point) => {
+    const penDown = (local: Point, world: Point, shift: boolean) => {
       const drag = s().drag;
       if (drag?.kind === "pen") {
         // A point or a handle under the press is taken; the first point closes a drawn path.
@@ -2598,7 +2607,10 @@ export function useCanvasHands(
           finishPen();
           return;
         }
-        const at = penLocal(drag.screen, local);
+        const last = drag.points.at(-1);
+        const free = penLocal(drag.screen, local);
+        // ⇧ holds the line from the last point to steps of 45°.
+        const at = shift && last ? heldToAngle(last, free) : free;
         s().setDrag({
           ...drag,
           points: [...drag.points, { x: at.x, y: at.y, in: null, out: null }],
@@ -2631,10 +2643,13 @@ export function useCanvasHands(
       drag: Extract<NonNullable<ReturnType<typeof s>["drag"]>, { kind: "pen" }>,
       local: Point,
       alt: boolean,
+      shift: boolean,
     ) => {
       const at = penLocal(drag.screen, local);
       if (gesture?.kind !== "pen") {
-        if (drag.editing === null) s().setDrag({ ...drag, hover: at });
+        const last = drag.points.at(-1);
+        if (drag.editing === null)
+          s().setDrag({ ...drag, hover: shift && last ? heldToAngle(last, at) : at });
         return;
       }
       const { index, part } = gesture;

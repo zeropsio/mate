@@ -461,11 +461,13 @@ export function resizeBox(
   }
   let width = Math.max(1, start.width + dw);
   let height = Math.max(1, start.height + dh);
-  if (keepRatio && start.width > 0 && start.height > 0) {
-    const ratio = start.width / start.height;
+  // A box of nothing (one being drawn) keeps a square.
+  const none = start.width === 0 && start.height === 0;
+  if (keepRatio && ((start.width > 0 && start.height > 0) || none)) {
+    const ratio = none ? 1 : start.width / start.height;
     if (!north && !south) height = width / ratio;
     else if (!east && !west) width = height * ratio;
-    else if (Math.abs(dw / start.width) > Math.abs(dh / start.height)) height = width / ratio;
+    else if (Math.abs(dw) > Math.abs(dh) * ratio) height = width / ratio;
     else width = height * ratio;
   }
   let x = start.x;
@@ -481,6 +483,44 @@ export function resizeBox(
   }
   return { x, y, width, height };
 }
+
+/**
+ * A box drawn from `from` to `to`, by the rule a box is resized by (`resizeBox`): ⇧ keeps it
+ * square, ⌥ draws it from its middle. Answered as its corner at the press's side and the one at
+ * the pointer's.
+ */
+export function drawnCorners(
+  from: Point,
+  to: Point,
+  keepRatio: boolean,
+  fromMiddle: boolean,
+): readonly [Point, Point] {
+  const west = to.x < from.x;
+  const north = to.y < from.y;
+  const box = resizeBox(
+    { x: from.x, y: from.y, width: 0, height: 0 },
+    `${north ? "n" : "s"}${west ? "w" : "e"}`,
+    { x: to.x - from.x, y: to.y - from.y },
+    keepRatio,
+    fromMiddle,
+  );
+  const left = box.x;
+  const right = box.x + box.width;
+  const top = box.y;
+  const bottom = box.y + box.height;
+  return [
+    { x: west ? right : left, y: north ? bottom : top },
+    { x: west ? left : right, y: north ? top : bottom },
+  ];
+}
+
+/** A line's end held to steps of 45° from its start (⇧ with the pen), as long along that way. */
+export const heldToAngle = (from: Point, to: Point): Point => {
+  const step = Math.PI / 4;
+  const angle = Math.round(Math.atan2(to.y - from.y, to.x - from.x) / step) * step;
+  const length = Math.hypot(to.x - from.x, to.y - from.y);
+  return { x: from.x + Math.cos(angle) * length, y: from.y + Math.sin(angle) * length };
+};
 
 /**
  * A turned thing resized: its own box (`start`, before the turn) pulled by a handle on its turned
