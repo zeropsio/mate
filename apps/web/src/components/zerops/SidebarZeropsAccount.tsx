@@ -4,12 +4,13 @@
  * one: it stays open as the menu does either.
  */
 import { zeropsGuiBase } from "@t3tools/client-runtime/zerops/gui";
-import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
+import { useLocation } from "@tanstack/react-router";
 import { createContext, type ReactNode, useContext, useMemo, useRef, useState } from "react";
 
 import { useTheme } from "~/hooks/useTheme";
 import { useMyMateFaces } from "~/zerops/mateFaces";
 import { useMenuAccount, useMenuPerson, useMenuShortcut } from "~/zerops/menuAccount";
+import { useOrganizations, useSwitchOrganization } from "./useOrganizationSwitch";
 import { zeropsHqOrigin } from "~/zerops/signInMode";
 
 import { settingsPlaceOf, settingsRoomPages } from "../settings/settingsRooms";
@@ -17,6 +18,7 @@ import { Button } from "../ui/button";
 import { Popover, PopoverClose, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { useSidebar } from "../ui/sidebar";
 import { AccountPanel } from "./AccountPanel";
+import { OrganizationSwitch } from "./OrganizationSwitch";
 import {
   type CapsuleChief,
   type CapsulePerson,
@@ -24,7 +26,6 @@ import {
   SidebarCapsule,
   useCapsuleLit,
 } from "./SidebarCapsule";
-import { organizationSwitchLanding } from "./SidebarZeropsAccount.logic";
 
 type AccountPanelControl = "rail" | "menu";
 const AccountPanelContext = createContext<{
@@ -149,10 +150,12 @@ export function SidebarAccount({
 }) {
   const person = useMenuPerson();
   const { isMobile } = useSidebar();
+  // With more than one, the organization's mark stands on the switch and not on the photo too.
+  const switches = useOrganizations().organizations.length > 1;
   if (person === null) return null;
   const upright = collapsed && !isMobile;
-  return (
-    <AccountCapsule chief={chief} person={person} upright={upright}>
+  const capsule = (
+    <AccountCapsule chief={chief} person={{ ...person, marked: !switches }} upright={upright}>
       {({ capsule, close }) => (
         <LiveAccountPanel
           capsule={capsule}
@@ -162,6 +165,14 @@ export function SidebarAccount({
         />
       )}
     </AccountCapsule>
+  );
+  return switches ? (
+    <span className={upright ? "grid justify-items-center gap-2" : "flex items-center gap-1.5"}>
+      {capsule}
+      <OrganizationSwitch upright={upright} />
+    </span>
+  ) : (
+    capsule
   );
 }
 
@@ -182,8 +193,7 @@ function LiveAccountPanel({
   const account = useMenuAccount();
   const myMates = useMyMateFaces();
   const shortcut = useMenuShortcut();
-  const navigate = useNavigate();
-  const router = useRouter();
+  const switchOrganization = useSwitchOrganization();
   const { isMobile, setOpenMobile, toggleSidebar } = useSidebar();
   const current = useLocation({
     select: (location) => settingsPlaceOf(location.pathname)?.page.to ?? null,
@@ -218,17 +228,7 @@ function LiveAccountPanel({
       name={person.name}
       onAppearance={setAppearanceMode}
       onLeave={leave}
-      onSelectOrganization={(membershipId) => {
-        // Read once the switch is in view, so the home lands the new organization's.
-        const landing = organizationSwitchLanding({
-          pathname: router.state.location.pathname,
-          from: account.organization?.membershipId,
-          to: membershipId,
-        });
-        void account.selectOrganization(membershipId).then(() => {
-          if (landing !== null) void navigate({ to: landing });
-        });
-      }}
+      onSelectOrganization={switchOrganization}
       chiefOffer={
         onSetUpChief === undefined
           ? undefined

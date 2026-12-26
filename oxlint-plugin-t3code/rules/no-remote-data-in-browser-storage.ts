@@ -108,6 +108,8 @@ const ALLOWED_MODULES: ReadonlySet<string> = new Set([
   "apps/web/src/zerops/invitationMemory.ts",
   // Which Mates' conversations this browser opened last, by id: what the person did here.
   "apps/web/src/zerops/matesOpened.ts",
+  // Which organizations this browser opened last, by membership: what the person did here.
+  "apps/web/src/zerops/organizationsOpened.ts",
   "apps/web/src/zerops/diagnostics.ts",
 ]);
 

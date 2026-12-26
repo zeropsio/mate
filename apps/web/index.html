@@ -489,11 +489,12 @@
             return frame.appendChild(node) === node;
           };
           try {
-            if (page.top && Array.isArray(page.top.at)) {
-              const top = document.createElement("div");
-              top.style.backgroundColor = tone(page.top.surface);
-              top.style.borderRadius = tone(page.top.radius);
-              place(top, page.top.at);
+            for (const ground of [page.top, page.beside]) {
+              if (!ground || !Array.isArray(ground.at)) continue;
+              const node = document.createElement("div");
+              node.style.backgroundColor = tone(ground.surface);
+              node.style.borderRadius = tone(ground.radius);
+              place(node, ground.at);
             }
             const ns = "http://www.w3.org/2000/svg";
             const drawn = /^(path|circle|rect|line|polyline|ellipse)$/;

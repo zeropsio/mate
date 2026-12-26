@@ -16,6 +16,7 @@ import { useTheme } from "../hooks/useTheme";
 import { afterPaint } from "../lib/afterPaint";
 import { appLazy } from "../lib/appChunks";
 import { useRecordMateOpened } from "../zerops/matesOpened";
+import { useRecordOrganizationOpened } from "../zerops/organizationsOpened";
 import { useMateReach } from "../zerops/useMateReadOnly";
 import { onOpenCommandPalette } from "../commandPaletteBus";
 import { dropWaitingFiles, filesWait, useFilesAskForMate } from "../sharedFiles";
@@ -25,6 +26,7 @@ import { resolveThreadRouteTarget } from "../threadRoutes";
 import { reduceCommandPaletteUiState, type SearchOverlayMode } from "./CommandPalette.logic";
 import { panelDraws } from "./zerops/panelDoors.logic";
 import { slashKeyOpensJumpBox } from "./zerops/jumpSlash";
+import { useOrganizationKeys } from "./zerops/OrganizationKeys";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { resolveShortcutCommand } from "../keybindings";
 import { CommandDialog } from "./ui/command";
@@ -65,6 +67,8 @@ export function CommandPalette({ children }: { children: ReactNode }) {
     [],
   );
   useRecordMateOpened();
+  useRecordOrganizationOpened();
+  useOrganizationKeys(useCallback(() => setOpen(false), [setOpen]));
   const navigate = useNavigate();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const { appearanceMode, setAppearanceMode } = useTheme();

@@ -1950,6 +1950,26 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // The switch by the capsule, the account menu, the keys and Search move a person among their
+    // organizations in one way: what the list holds, the switch itself and which were opened last.
+    concept: "the person's organizations and the switch among them",
+    owner: [
+      `${WEB}/components/zerops/useOrganizationSwitch.ts`,
+      `${WEB}/components/zerops/OrganizationKeys.tsx`,
+      `${WEB}/zerops/organizationsOpened.ts`,
+    ],
+    answer: [
+      "useOrganizations",
+      "useOrganizationInvitations",
+      "useSwitchOrganization",
+      "useOrganizationKeys",
+      "OrganizationAnnouncer",
+      "useOrganizationsOpened",
+      "useRecordOrganizationOpened",
+    ],
+    derive: [],
+  },
+  {
     // The jump box's order (⌘K): the Mates this person opened last in this browser.
     concept: "Mates last opened here",
     owner: [`${WEB}/zerops/matesOpened.ts`],

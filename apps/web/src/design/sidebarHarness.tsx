@@ -2548,6 +2548,9 @@ function HarnessJumpBox({
     openProject: (groupId: string) => {
       jumpActions.push(`page ${groupId}`);
     },
+    openOrganization: (membershipId: string) => {
+      jumpActions.push(`organization ${membershipId}`);
+    },
     openStop: (stop: { readonly projectId: string }) => {
       jumpActions.push(`page ${stop.projectId}`);
     },

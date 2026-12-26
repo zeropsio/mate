@@ -46,6 +46,7 @@ import { spokenUpcomingTimestamp } from "~/timestampFormat";
 import { useMateWrite } from "~/zerops/useMateWrite";
 import { useOpenMate as useShownMate } from "~/threadRoutes";
 import { useMatesOpened } from "~/zerops/matesOpened";
+import { useSwitchOrganization } from "./useOrganizationSwitch";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { useMatesActivity } from "~/zerops/useZeropsAgentActivity";
 import { mateEnvironmentOf, zeropsMatesAtom } from "~/zerops/useZeropsMates";
@@ -214,6 +215,7 @@ function useJumpPages(
 ): JumpPages {
   const router = useRouter();
   const openMateOf = useOpenMate();
+  const openOrganization = useSwitchOrganization();
   return useMemo(
     () => ({
       ...(openDesign === undefined ? {} : { openDesign }),
@@ -223,6 +225,7 @@ function useJumpPages(
       openProject: (groupId) => {
         void router.navigate({ to: "/group/$groupId/settings", params: { groupId } });
       },
+      openOrganization,
       openStop: (stop) => {
         void router.navigate(placePageLocation(stop.groupId, stop.projectId));
       },
@@ -246,7 +249,7 @@ function useJumpPages(
       },
       act,
     }),
-    [act, openDesign, openMateOf, router],
+    [act, openDesign, openMateOf, openOrganization, router],
   );
 }
 

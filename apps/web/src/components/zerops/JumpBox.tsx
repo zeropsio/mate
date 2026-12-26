@@ -44,7 +44,9 @@ import {
   type ReactNode,
 } from "react";
 
+import { isMacPlatform } from "~/lib/utils";
 import { useApplicationsRead } from "~/zerops/nearApplications";
+import { useOrganizations } from "./useOrganizationSwitch";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 
@@ -90,6 +92,8 @@ import {
 } from "./JumpBox.logic";
 import { findJumpPages } from "./jumpPages";
 import { ChangeStopGlyph } from "./ChangeToken";
+import { OrganizationMark } from "./OrganizationMark";
+import { organizationKey } from "./OrganizationSwitch.logic";
 import { MateFace } from "./primitives";
 import { EnvDot } from "./SidebarProductionChip";
 import { mayReadBilling } from "@t3tools/client-runtime/zerops/billingAccess";
@@ -178,6 +182,19 @@ export function useJumpBoxModel(
   const organization = useZeropsSessionOptional()?.activeOrganization ?? null;
   const withOrganization = organization !== null;
   const administers = mayReadBilling(organization?.roleCode);
+  const person = useOrganizations();
+  const organizations = useMemo(
+    () =>
+      person.organizations
+        .map(({ membershipId, name, picture }, place) => ({
+          membershipId,
+          name,
+          picture: picture ?? null,
+          shortcut: organizationKey(place, isMacPlatform(navigator.platform)),
+        }))
+        .filter(({ membershipId }) => membershipId !== person.current?.membershipId),
+    [person.current, person.organizations],
+  );
   const groups = useMemo(
     () =>
       target === undefined
@@ -185,6 +202,7 @@ export function useJumpBoxModel(
             readOnly,
             newProject,
             findPages: (text) => findJumpPages(text, { withOrganization, administers }),
+            organizations,
             actions,
             here,
             first: first ?? NONE_YET,
@@ -199,6 +217,7 @@ export function useJumpBoxModel(
       here,
       index,
       newProject,
+      organizations,
       readOnly,
       target,
       value,
@@ -260,6 +279,8 @@ export function useJumpBoxModel(
 export interface JumpPages {
   readonly openMate: (mate: JumpMate) => void;
   readonly openProject: (groupId: string) => void;
+  /** Switches the app to it. */
+  readonly openOrganization: (membershipId: string) => void;
   readonly openStop: (stop: JumpStop) => void;
   readonly openChange: (change: JumpChange) => void;
   /** The app's own page: the overview, a settings section, or one setting scrolled to. */
@@ -306,6 +327,9 @@ export function chooseJumpItem(
       return;
     case "project":
       pages.openProject(item.project.groupId);
+      return;
+    case "organization":
+      pages.openOrganization(item.organization.membershipId);
       return;
     case "stop":
       pages.openStop(item.stop);
@@ -724,7 +748,9 @@ function JumpRowKeys({ item }: { readonly item: JumpItem }) {
       ? "@"
       : item.kind === "action" && item.action.shortcutCommand !== undefined
         ? shortcutLabelForCommand(keybindings, item.action.shortcutCommand)
-        : null;
+        : item.kind === "organization"
+          ? item.organization.shortcut
+          : null;
   return keys === null ? null : (
     <CommandShortcut className="pointer-coarse:hidden">{keys}</CommandShortcut>
   );
@@ -791,6 +817,13 @@ function JumpRow({ item, match }: { readonly item: JumpItem; readonly match: str
       title = <Marked match={match} text={item.project.name} />;
       sub = countWords(item.project.mates, "Mate");
       break;
+    case "organization": {
+      const { name, picture } = item.organization;
+      lead = <OrganizationMark name={name} picture={picture} size="sm" />;
+      title = <Marked match={match} text={name} />;
+      sub = "";
+      break;
+    }
     case "change": {
       const { change } = item;
       lead = <ChangeLead change={change} />;

@@ -128,6 +128,15 @@ export interface JumpPage {
   readonly hash: string | undefined;
 }
 
+/** Another organization of the person's: opening it switches the app to it. */
+export interface JumpOrganization {
+  readonly membershipId: string;
+  readonly name: string;
+  readonly picture: string | null;
+  /** The key that opens it from anywhere (`organizationKey`). */
+  readonly shortcut: string | null;
+}
+
 /** Everything the menu holds, in its own order. */
 export interface SidebarMenuIndex {
   readonly mates: ReadonlyArray<JumpMate>;
@@ -296,6 +305,11 @@ export type JumpItem =
       readonly mate: JumpMate | undefined;
     }
   | { readonly kind: "project"; readonly value: string; readonly project: JumpProject }
+  | {
+      readonly kind: "organization";
+      readonly value: string;
+      readonly organization: JumpOrganization;
+    }
   | { readonly kind: "change"; readonly value: string; readonly change: JumpChange }
   | { readonly kind: "stop"; readonly value: string; readonly stop: JumpStop }
   | { readonly kind: "page"; readonly value: string; readonly page: JumpPage }
@@ -331,6 +345,7 @@ const JUMP_LIMITS = {
   firstMates: 5,
   mates: 5,
   projects: 4,
+  organizations: 5,
   changes: 4,
   stops: 4,
   pages: 5,
@@ -386,6 +401,8 @@ export interface JumpFrom {
   readonly findPages: (text: string) => ReadonlyArray<JumpPage>;
   /** The open conversation's Mate's designs, screens and components for what was typed. */
   readonly findDesigns?: (text: string) => ReadonlyArray<JumpDesign>;
+  /** The person's other organizations: only typing finds one. */
+  readonly organizations: ReadonlyArray<JumpOrganization>;
   readonly actions: ReadonlyArray<JumpAction>;
   /** The Mate whose conversation is open, by project: nobody goes to where they are. */
   readonly here: string | undefined;
@@ -397,6 +414,7 @@ export const JUMP_FROM_NOWHERE: JumpFrom = {
   readOnly: new Set(),
   newProject: false,
   findPages: () => [],
+  organizations: [],
   actions: [],
   here: undefined,
   first: [],
@@ -699,6 +717,11 @@ export function jumpGroups(
   const projects = index.projects
     .filter((project) => wordStarts(project.name, text))
     .slice(0, JUMP_LIMITS.projects);
+  const organizations = startsFirst(
+    from.organizations.filter(({ name }) => wordStarts(name, text)),
+    ({ name }) => name,
+    text,
+  ).slice(0, JUMP_LIMITS.organizations);
   // The number typed whole is that change, however many newer ones start with it.
   const numbered = (change: JumpChange) => change.key === text || String(change.number) === text;
   const foundChanges = index.changes.filter(
@@ -722,6 +745,16 @@ export function jumpGroups(
       ...projects.map(projectItem),
       ...(wordStarts(NEW_PROJECT_LABEL, text) ? newProjectItems : []),
     ]),
+    ...group(
+      "organizations",
+      "Organizations",
+      text,
+      organizations.map((organization) => ({
+        kind: "organization" as const,
+        value: `organization:${organization.membershipId}`,
+        organization,
+      })),
+    ),
     ...group(
       "changes",
       "Changes",

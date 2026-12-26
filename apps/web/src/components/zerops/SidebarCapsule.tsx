@@ -46,6 +46,8 @@ export interface CapsulePerson {
   /** The organization the menu shows; none until one is known. */
   readonly organization: string | null;
   readonly organizationPicture: string | null;
+  /** Whether the photo wears the organization's mark; it does unless told not to. */
+  readonly marked?: boolean;
 }
 
 /** Its half's name until there is one. */
@@ -126,7 +128,7 @@ function PersonFace({
   return (
     <span className="relative grid flex-none">
       <PersonAvatar name={person.name} picture={person.picture} size={32} />
-      {person.organization === null ? null : (
+      {person.organization === null || person.marked === false ? null : (
         // Its centre on the photo's edge, cut out of the ground its half wears.
         <span
           className={cn(

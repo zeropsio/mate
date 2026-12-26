@@ -295,3 +295,16 @@ it("MN-JUMPREADS: The box finds a place nobody read yet by its name and reads th
   expect(reads("production")).toEqual(["g-shop"]);
   expect(reads("v1.4")).toEqual(["g-shop", "g-blog"]);
 });
+
+// witness: apps/web/src/components/zerops/JumpBox.logic.ts | from.organizations.filter(({ name }) => wordStarts(name, text)) → from.organizations
+it("MN-JUMPORGS: Typing the start of a word of another organization's name finds it, under the projects; breaks: the empty box or a Mate's name lists every organization", () => {
+  const organizations = ["Harbor Works", "Garden"].map((name) => ({
+    membershipId: name,
+    name,
+    picture: null,
+    shortcut: null,
+  }));
+  expect(itemsOf(list("wor", { organizations }))).toEqual(["organization:Harbor Works"]);
+  expect(itemsOf(list("", { organizations }))).not.toContain("organization:Garden");
+  expect(itemsOf(list("nova", { organizations }))).toEqual(["mate:p-nova"]);
+});
