@@ -2925,10 +2925,12 @@ export function knownFor(
   const whole = new Set<string>();
   const named = new Set<Id>();
   // Files whose making an undo takes back: a change there keeps the page standing (`fileNow`).
+  // And pages dropped: one made again may be folded from its make's own text, not the project.
   const madeBack = new Set<string>();
   const freshByKey = new Map(fresh.map((step) => [stepKey(step), step]));
   for (const step of [...known, ...fresh])
     for (const op of step.ops) {
+      if (op.op === "drop") madeBack.add(step.file);
       if (op.op !== "undo") continue;
       const undone = byKey.get(stepKey(op.of)) ?? freshByKey.get(stepKey(op.of));
       if (undone?.ops.some((one) => one.op === "make")) madeBack.add(undone.file);
@@ -3024,12 +3026,10 @@ export function designOps(input: {
   const files = new Set([...mine, ...theirs, ...input.known].map(({ file }) => file));
   const known = knownFor(input.known, [...input.mine, ...input.theirs, ...(input.dropped ?? [])]);
   const fold = (file: string, steps: ReadonlyArray<OpStep>) =>
-    fileNow(
-      file,
-      input.project.get(file) ?? null,
-      steps,
-      input.gone?.get(file) === undefined ? {} : { gone: input.gone.get(file)! },
-    );
+    fileNow(file, input.project.get(file) ?? null, steps, {
+      holds: held,
+      ...(input.gone?.get(file) === undefined ? {} : { gone: input.gone.get(file)! }),
+    });
   // A step of mine waits on an element another seat made in a step the project does not hold,
   // or one that stands only because such a step EARLIER than mine brought it back (an undo of
   // its deletion): what one waits on is always earlier in the order, so the earliest waiting step
@@ -3496,7 +3496,12 @@ export function fileNow(
   file: string,
   project: IdText | null,
   steps: ReadonlyArray<OpStep>,
-  options: { readonly gone?: GonePlaces } = {},
+  options: {
+    readonly gone?: GonePlaces;
+    /** Whether the project's saves hold a step: where given, the project is the base of a page
+     * made again exactly where its saves hold that make and it stood in them. */
+    readonly holds?: (step: OpStep) => boolean;
+  } = {},
 ): {
   readonly file: IdText | null;
   readonly lost: ReadonlyArray<LostOp>;
@@ -3559,26 +3564,26 @@ export function fileNow(
         : null);
   else if (standing !== null && standing.op.op === "make") {
     from = standing;
-    // The project's page is this make's where it holds what the make made, or nothing the drops
-    // before it took (it is the page made again, saved): its values are its saved steps', which a
-    // fold reads only in part (`knownFor`).
-    const made = `s:${standing.stamp.seat}:${String(standing.stamp.clock)}:`;
-    const gone = new Set(drops.flatMap(({ op }) => (op.op === "drop" ? (op.ids ?? []) : [])));
-    // Another make of the name (an earlier page, or one lost to this make): a page holding what
-    // it made is not this make's.
-    const others = lives.flatMap((one) =>
-      one !== standing && one.op.op === "make"
-        ? [`s:${one.stamp.seat}:${String(one.stamp.clock)}:`]
-        : [],
-    );
-    const held = project === null ? [] : [...project.ids.values()];
+    // The project's page is this make's page where its saves hold the make and it stood in them
+    // (read from their holds, never guessed from the page): its values are its saved steps', which
+    // a fold reads only in part (`knownFor`). Else the make's own text, with every step on it.
+    const holds = options.holds;
+    const saved = (): Stamp | null => {
+      if (holds === undefined) return null;
+      const kept = placedOf(file, steps.filter(holds)).filter((one) => life(one.op));
+      // From where every fold of the file starts: before its first make or drop.
+      let at: Placed | "before" | null =
+        (project !== null && first?.op.op !== "make") || first?.op.op === "drop" ? "before" : null;
+      for (const one of kept)
+        if (one.live && one.op.op === "drop") at = null;
+        else if (one.live && at === null) at = one;
+      return at === null || at === "before" ? null : at.stamp;
+    };
+    const savedMake = standing === first ? null : saved();
     const holdsIt =
       project !== null &&
       (standing === first ||
-        held.some((id) => id.startsWith(made)) ||
-        (held.length > 0 &&
-          drops.every(({ op }) => op.op === "drop" && op.ids !== undefined) &&
-          !held.some((id) => gone.has(id) || others.some((other) => id.startsWith(other)))));
+        (savedMake !== null && stepKey(savedMake) === stepKey(standing.stamp)));
     base = holdsIt
       ? project
       : { text: standing.op.text, ids: madeIds(standing.op.text, standing.stamp) };

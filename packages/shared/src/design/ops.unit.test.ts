@@ -7,6 +7,7 @@ import {
   fileNow,
   fileOps,
   idsOf,
+  knownFor,
   pageNow,
   undoOf,
   type Op,
@@ -366,51 +367,127 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(marks(blind.file?.text).toSorted()).toEqual(["Back again", "Later", "New"]);
   });
 
-  // witness: packages/shared/src/design/ops.ts |         held.some((id) => id.startsWith(made)) || →         held.some((id) => id === made) ||
-  it("DSG-OPS-ANEWSAVED: A page made again and saved is folded on as the project holds it, so a look its saved steps set stands though the fold reads none of them, while a project that still holds the old page is left for the make; breaks: after an agent's rm and the page brought back, every later save takes away the colours and places Ana set since", () => {
-    const old = page("<h1>Menu</h1>");
-    const make = (seat: string, clock: number, text: string): OpStep => ({
-      seat,
-      clock,
-      file: FILE,
-      ops: [{ op: "make", file: FILE, text }],
+  // witness: packages/shared/src/design/ops.ts |       if (op.op === "drop") madeBack.add(step.file); →       if (op.op === "drop" && op.ids === undefined) madeBack.add(step.file);
+  it("DSG-OPS-ANEWSAVED: A page made again folds to the page the plain fold of all its steps gives, whatever its saves hold: from the project only where they hold that make and it stood in them, else from the make with every saved step; in every order and every cut of the saves; breaks: after a page went and an agent wrote it anew, a later save takes away its things or the looks set on them", () => {
+    const P = "plans.html";
+    const two = page("<p>p1</p>", "<p>p2</p>");
+    const anew = page('<div class="k">k25</div>', '<div class="k">k25b</div>');
+    type Made = (clock: number, at: (n: number) => number) => OpStep;
+    const by =
+      (seat: string, ops: (at: (n: number) => number) => ReadonlyArray<Op>): Made =>
+      (clock, at) => ({ seat, clock, file: P, ops: ops(at) });
+    const drop = (was: string, ids: ReadonlyArray<string>): Op => ({
+      op: "drop",
+      file: P,
+      was,
+      ids,
     });
-    const first = make("juno", 1, old);
-    // A drop from outside carries no ids: what the project holds of the make says it.
-    const drop = step("juno", 2, { op: "drop", file: FILE, was: old });
-    const anew = make("juno", 3, page("<h1>Back</h1>"));
-    const saved = {
-      text: page('<h1 data-x="1">Back</h1>'),
-      ids: new Map([[0, "s:juno:3:0"]] as const),
+    const make = (text: string): Op => ({ op: "make", file: P, text });
+    const look = (id: string): Op => ({ op: "attr", id, name: "data-x", to: "1", from: null });
+    const orders = (n: number): ReadonlyArray<ReadonlyArray<number>> =>
+      n === 0
+        ? [[]]
+        : orders(n - 1).flatMap((rest) =>
+            Array.from({ length: n }, (_, at) => [...rest.slice(0, at), n - 1, ...rest.slice(at)]),
+          );
+    // Each step after those it names; every order of the rest, every cut of each seat's saved steps.
+    const each = (
+      start: string | null,
+      steps: ReadonlyArray<{ made: Made; after: ReadonlyArray<number> }>,
+    ) => {
+      const base = start === null ? null : project(start);
+      for (const order of orders(steps.length)) {
+        if (
+          steps.some(({ after }, at) => after.some((one) => order.indexOf(one) > order.indexOf(at)))
+        )
+          continue;
+        const at = (n: number) => order.indexOf(n) + 1;
+        const all = order.map((n, k) => steps[n]!.made(k + 1, at));
+        const want = fileNow(P, base, all).file?.text;
+        const seats = [...new Set(all.map(({ seat }) => seat))];
+        const cuts = (k: number): ReadonlyArray<ReadonlyArray<number>> =>
+          k === seats.length
+            ? [[]]
+            : cuts(k + 1).flatMap((rest) =>
+                [0, ...all.filter(({ seat }) => seat === seats[k]).map(({ clock }) => clock)].map(
+                  (one) => [one, ...rest],
+                ),
+              );
+        for (const cut of cuts(0)) {
+          const holds = (one: OpStep) => one.clock <= cut[seats.indexOf(one.seat)]!;
+          const held = all.filter(holds);
+          const fresh = all.filter((one) => !holds(one));
+          const saved = fileNow(P, base, held).file;
+          expect(
+            fileNow(P, saved, [...knownFor(held, fresh), ...fresh], { holds }).file?.text,
+          ).toBe(want);
+        }
+      }
     };
-    expect(fileNow(FILE, saved, [first, drop, anew]).file?.text).toBe(saved.text);
-    const unsaved = { text: old, ids: new Map([[0, "s:juno:1:0"]] as const) };
-    expect(fileNow(FILE, unsaved, [first, drop, anew]).file?.text).toBe(page("<h1>Back</h1>"));
-    // Whose page the project holds decides, never what it lacks: an empty old page, another
-    // make's page of the name, the page of the make before a second drop.
-    const ided = (ids: ReadonlyArray<string>) => [
-      { op: "drop" as const, file: FILE, was: old, ids },
-    ];
-    const dropIds = step("juno", 2, ...ided([]));
-    const empty = { text: page(), ids: new Map<number, string>() };
-    expect(fileNow(FILE, empty, [make("juno", 1, page()), dropIds, anew]).file?.text).toBe(
-      page("<h1>Back</h1>"),
-    );
-    const other = make("mira", 3, page("<h2>Other</h2>"));
-    const hers = { text: page("<h2>Other</h2>"), ids: new Map([[0, "s:mira:3:0"]] as const) };
+    const k25 = (at: (n: number) => number, n: number) => `s:juno:${String(at(n))}:0`;
+    // F1's files 9000117: Ben empties the page, Ana drops it, the agent writes it anew, Ben's look.
+    each(two, [
+      {
+        made: by("ben", () => [
+          {
+            op: "delete",
+            id: "c:p0:0",
+            was: "<p>p1</p>",
+            ids: ["c:p0:0"],
+            parent: "body",
+            after: null,
+          },
+          {
+            op: "delete",
+            id: "c:p0:1",
+            was: "<p>p2</p>",
+            ids: ["c:p0:1"],
+            parent: "body",
+            after: null,
+          },
+        ]),
+        after: [],
+      },
+      { made: by("ana", () => [drop(page(), [])]), after: [0] },
+      { made: by("juno", () => [make(anew)]), after: [1] },
+      { made: by("ben", (at) => [look(k25(at, 2))]), after: [2] },
+    ]);
+    // An empty old page; two makes after one drop; made again twice.
+    each(page(), [
+      { made: by("ana", () => [drop(page(), [])]), after: [] },
+      { made: by("juno", () => [make(anew)]), after: [0] },
+      { made: by("ben", (at) => [look(k25(at, 1))]), after: [1] },
+    ]);
+    each(two, [
+      { made: by("ana", () => [drop(two, ["c:p0:0", "c:p0:1"])]), after: [] },
+      { made: by("juno", () => [make(anew)]), after: [0] },
+      { made: by("mira", () => [make(page("<h2>B</h2>"))]), after: [0] },
+      { made: by("ben", (at) => [look(k25(at, 1))]), after: [1] },
+    ]);
+    each(two, [
+      { made: by("ana", () => [drop(two, ["c:p0:0", "c:p0:1"])]), after: [] },
+      { made: by("juno", () => [make(anew)]), after: [0] },
+      {
+        made: by("ana", (at) => [drop(anew, [k25(at, 1), `s:juno:${String(at(1))}:1`])]),
+        after: [1],
+      },
+      { made: by("juno", () => [make(page("<p>third</p>"))]), after: [2] },
+      { made: by("ben", (at) => [look(k25(at, 3))]), after: [3] },
+    ]);
+    // A look of a day the log no longer holds lives in the project alone: kept where it holds the make.
+    const drop0 = by("ana", () => [drop(two, ["c:p0:0", "c:p0:1"])])(1, () => 0);
+    const make0 = by("juno", () => [make(anew)])(2, () => 0);
+    const looked = {
+      text: page('<div class="k" data-x="1">k25</div>', '<div class="k">k25b</div>'),
+      ids: new Map([
+        [0, "s:juno:2:0"],
+        [1, "s:juno:2:1"],
+      ] as const),
+    };
+    expect(fileNow(P, looked, [drop0, make0], { holds: () => true }).file?.text).toBe(looked.text);
     expect(
-      fileNow(FILE, hers, [first, step("juno", 2, ...ided(["s:juno:1:0"])), anew, other]).file
-        ?.text,
-    ).toBe(page("<h1>Back</h1>"));
-    const twice = [
-      first,
-      step("juno", 2, ...ided(["s:juno:1:0"])),
-      anew,
-      step("juno", 4, ...ided(["s:juno:3:0"])),
-      make("juno", 5, page("<h1>Third</h1>")),
-    ];
-    const second = { text: page("<h1>Back</h1>"), ids: new Map([[0, "s:juno:3:0"]] as const) };
-    expect(fileNow(FILE, second, twice).file?.text).toBe(page("<h1>Third</h1>"));
+      fileNow(P, project(two), [drop0, make0], { holds: (one) => one.seat === "ana" }).file?.text,
+    ).toBe(anew);
   });
 
   // witness: packages/shared/src/design/ops.ts |         if (!madeSince(page, step)) add(stepKey(page), step, at); →         if (!madeSince(step, page)) add(stepKey(page), step, at);
