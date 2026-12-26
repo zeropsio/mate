@@ -121,6 +121,8 @@ export interface DesignRead {
   readonly assets: ReadonlyMap<string, DesignAssetEntry>;
   /** What two people changed at once, as the server last told it; null before any. */
   readonly clashes?: MateDesignRead["clashes"];
+  /** Whose hand took each file away, where the Mate said it (`MateDesignRead.removedBy`). */
+  readonly removedBy?: MateDesignRead["removedBy"];
   /** While `gone`: who deleted it, and what brings it back. */
   readonly gone?: MateDesignRead["gone"];
   readonly write: (edits: ReadonlyArray<DesignFileEdit>) => Promise<MateDesignWriteAnswer>;
@@ -202,6 +204,7 @@ const NOT_READ = Atom.make<MateDesignRead>({
   files: new Map(),
   assets: new Map(),
   clashes: null,
+  removedBy: new Map(),
   gone: null,
   order: null,
 });
@@ -570,6 +573,16 @@ export function useDesign(
     () => (read.gone === null ? null : { ...read.gone, by: named(read.gone.by) }),
     [named, read.gone],
   );
+  const removedBy = useMemo(
+    () =>
+      new Map(
+        [...read.removedBy].map(([file, hand]) => [
+          file,
+          hand.who === undefined ? hand : { ...hand, who: named(hand.who) },
+        ]),
+      ),
+    [named, read.removedBy],
+  );
   return useMemo(
     () => ({
       state: read.state,
@@ -579,6 +592,7 @@ export function useDesign(
       files,
       assets,
       clashes,
+      removedBy,
       write,
       putAsset,
       putFont,
@@ -602,6 +616,7 @@ export function useDesign(
       takePicture,
       pictureBoxes,
       clashes,
+      removedBy,
       copyFrom,
       pages,
       putAsset,

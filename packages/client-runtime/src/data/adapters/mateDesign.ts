@@ -8,6 +8,7 @@ import {
   type DesignAsset,
   type DesignEvent,
   type DesignFile,
+  type DesignRemoval,
   type EnvironmentId,
 } from "@t3tools/contracts";
 import * as Stream from "effect/Stream";
@@ -32,6 +33,7 @@ import {
 
 const NO_FILES: ReadonlyMap<string, DesignText> = new Map();
 const NO_ASSETS: ReadonlyMap<string, DesignAsset> = new Map();
+const NO_REMOVALS: ReadonlyMap<string, Omit<DesignRemoval, "file">> = new Map();
 
 /** A file the fold already holds at this revision keeps its object, so its screen is not redrawn. */
 const sameText = (held: DesignText | undefined, next: DesignFile): DesignText =>
@@ -68,6 +70,8 @@ export function foldDesign(held: MateDesignValue | undefined, event: DesignEvent
   let assets: Map<string, DesignAsset>;
   let skipped: ReadonlyArray<string>;
   let versions: Map<string, number>;
+  /** Who took files away: a snapshot holds no removal, a file told again stands. */
+  let removedBy = new Map(before?.removedBy ?? []);
   // The snapshot is the whole design at its number: what it does not hold is gone as of it.
   let floor = before?.floor ?? -1;
   if (event._tag === "snapshot") {
@@ -81,6 +85,7 @@ export function foldDesign(held: MateDesignValue | undefined, event: DesignEvent
     );
     skipped = event.skipped;
     versions = new Map([...files.keys(), ...assets.keys()].map((file) => [file, event.version]));
+    removedBy = new Map();
   } else {
     files = new Map(heldFiles);
     assets = new Map(heldAssets);
@@ -96,9 +101,19 @@ export function foldDesign(held: MateDesignValue | undefined, event: DesignEvent
       if (!takes(file)) continue;
       files.delete(file);
       assets.delete(file);
+      const hand = event.removedBy?.find((one) => one.file === file);
+      if (hand === undefined) removedBy.delete(file);
+      else
+        removedBy.set(file, {
+          ...(hand.by === undefined ? {} : { by: hand.by }),
+          ...(hand.who === undefined ? {} : { who: hand.who }),
+        });
     }
     for (const file of event.files)
-      if (takes(file.file)) files.set(file.file, sameText(heldFiles.get(file.file), file));
+      if (takes(file.file)) {
+        files.set(file.file, sameText(heldFiles.get(file.file), file));
+        removedBy.delete(file.file);
+      }
     for (const asset of event.assets)
       if (takes(asset.file)) assets.set(asset.file, sameAsset(heldAssets.get(asset.file), asset));
     const told = new Set([...event.removed, ...event.files.map((file) => file.file)]);
@@ -132,6 +147,10 @@ export function foldDesign(held: MateDesignValue | undefined, event: DesignEvent
           clock,
           ...(event.look === true ? { look: true as const } : {}),
         };
+  const heldRemovedBy = before?.removedBy ?? NO_REMOVALS;
+  const sameRemovedBy =
+    heldRemovedBy.size === removedBy.size &&
+    [...removedBy].every(([file, hand]) => heldRemovedBy.get(file) === hand);
   const sameVersions =
     before !== null &&
     before.versions.size === versions.size &&
@@ -142,6 +161,7 @@ export function foldDesign(held: MateDesignValue | undefined, event: DesignEvent
     nextAssets === heldAssets &&
     sameSkipped &&
     clashes === before.clashes &&
+    sameRemovedBy &&
     order === before.order &&
     sameVersions &&
     floor === before.floor
@@ -153,6 +173,7 @@ export function foldDesign(held: MateDesignValue | undefined, event: DesignEvent
     assets: nextAssets,
     skipped: sameSkipped && before !== null ? before.skipped : skipped,
     ...(clashes === undefined ? {} : { clashes }),
+    ...(removedBy.size === 0 ? {} : { removedBy: sameRemovedBy ? heldRemovedBy : removedBy }),
     order,
     versions: sameVersions ? before.versions : versions,
     floor,

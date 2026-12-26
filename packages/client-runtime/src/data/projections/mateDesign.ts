@@ -1,5 +1,5 @@
 /** One design's files as the account holds them, and where its stream stands. */
-import type { DesignAsset } from "@t3tools/contracts";
+import type { DesignAsset, DesignRemoval } from "@t3tools/contracts";
 import type { DesignText } from "@t3tools/shared/design/model";
 import {
   mateDesignId,
@@ -28,6 +28,8 @@ export interface MateDesignRead {
   readonly assets: ReadonlyMap<string, DesignAsset>;
   /** What two people changed at once, as the server last told it (`MateDesignValue.clashes`). */
   readonly clashes: DesignClashes | null;
+  /** Whose hand took each file away (`MateDesignValue.removedBy`); empty where none is known. */
+  readonly removedBy: ReadonlyMap<string, Omit<DesignRemoval, "file">>;
   /** While `gone`: who deleted it and what brings it back. */
   readonly gone: DesignGone | null;
   /** The Mate's seat and the highest counter it has seen; null before the design is read. */
@@ -36,6 +38,7 @@ export interface MateDesignRead {
 
 const NO_FILES: ReadonlyMap<string, DesignText> = new Map();
 const NO_ASSETS: ReadonlyMap<string, DesignAsset> = new Map();
+const NO_REMOVALS: ReadonlyMap<string, Omit<DesignRemoval, "file">> = new Map();
 const nothing = (
   state: MateDesignRead["state"],
   gone: DesignGone | null = null,
@@ -44,6 +47,7 @@ const nothing = (
   files: NO_FILES,
   assets: NO_ASSETS,
   clashes: null,
+  removedBy: NO_REMOVALS,
   gone,
   order: null,
 });
@@ -57,6 +61,7 @@ export const mateDesign: Projection<MateDesignKey, MateDesignRead> = {
     left.files === right.files &&
     left.assets === right.assets &&
     left.clashes === right.clashes &&
+    left.removedBy === right.removedBy &&
     left.gone === right.gone &&
     left.order === right.order,
   derive: (read, key) => {
@@ -70,6 +75,7 @@ export const mateDesign: Projection<MateDesignKey, MateDesignRead> = {
       files: fact.value.files,
       assets: fact.value.assets,
       clashes: fact.value.clashes ?? null,
+      removedBy: fact.value.removedBy ?? NO_REMOVALS,
       gone: null,
       order: fact.value.order,
     };

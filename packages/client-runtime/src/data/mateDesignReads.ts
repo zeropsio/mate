@@ -15,6 +15,7 @@ const READING: MateDesignRead = {
   files: new Map(),
   assets: new Map(),
   clashes: null,
+  removedBy: new Map(),
   gone: null,
   order: null,
 };

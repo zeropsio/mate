@@ -2,7 +2,13 @@
  * One design of a Mate (`design/<name>` of a working copy), as its stream and our own writes say
  * it: one fact per Mate and folder, its files folded from the snapshot and each change after it.
  */
-import type { DesignAside, DesignAsset, DesignBy, DesignClash } from "@t3tools/contracts";
+import type {
+  DesignAside,
+  DesignAsset,
+  DesignBy,
+  DesignClash,
+  DesignRemoval,
+} from "@t3tools/contracts";
 import type { DesignText } from "@t3tools/shared/design/model";
 import { scopeOf, type FamilySpec } from "./spec.ts";
 
@@ -46,6 +52,11 @@ export type MateDesignValue =
        * numbered so a reader says each once; nothing before the first.
        */
       readonly clashes?: DesignClashes;
+      /**
+       * Whose hand took each file away, by file, as the change that took it said
+       * (`DesignEvent.changed.removedBy`): until it stands again or a snapshot comes.
+       */
+      readonly removedBy?: ReadonlyMap<string, Omit<DesignRemoval, "file">>;
       /**
        * The Mate's seat and the highest counter of a step it has seen of the design, as it last
        * said them (`DesignSnapshot`).

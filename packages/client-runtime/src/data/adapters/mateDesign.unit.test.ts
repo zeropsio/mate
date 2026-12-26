@@ -276,3 +276,30 @@ it("AD-DESIGNORDER: What the Mate shows of a design is taken per file by the num
     r.dispose();
   }
 });
+
+// witness: packages/client-runtime/src/data/adapters/mateDesign.ts |         removedBy.delete(file.file); →         void file;
+it("AD-REMOVEDBY: Who took a screen away is read with the design as the change said it, for the canvas to name, until the screen stands again; an older Mate's removal names nobody; breaks: Home brought back still reads as taken away by Ana", () => {
+  const ana = { kind: "person", id: "ana", name: "Ana" } as const;
+  const { sink, read, dispose } = rig();
+  const change = (version: number, more: Record<string, unknown>) =>
+    sink.event({
+      _tag: "changed",
+      version,
+      seat: "juno",
+      clock: 0,
+      files: [],
+      assets: [],
+      removed: [],
+      ...more,
+    });
+  change(2, {
+    removed: ["home.html"],
+    removedBy: [{ file: "home.html", by: "project", who: [ana] }],
+  });
+  expect([...read().removedBy]).toEqual([["home.html", { by: "project", who: [ana] }]]);
+  change(3, { files: [file("home.html", "h2")] });
+  expect([...read().removedBy]).toEqual([]);
+  change(4, { removed: ["home.html"] });
+  expect([...read().removedBy]).toEqual([]);
+  dispose();
+});
