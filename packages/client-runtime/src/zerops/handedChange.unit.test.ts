@@ -20,7 +20,7 @@ const answer = (pullRequest: unknown, path = "app-1/7", branch = "home-thanks-li
     pullRequestUrl: `https://hq.example.invalid/changes/${path}`,
   });
 
-// witness: packages/shared/src/changeHandover.ts | action === "open-change" || (action === "describe-change" && input?.handover === true); → action === "open-change" || action === "describe-change";
+// witness: packages/shared/src/changeHandover.ts | String(input?.handover).toLowerCase() === "true" → true
 it("ZV217: The change a call hands the person is the one zcp's answer to its open-change or its describe-change handover names, by the application its address names and the number it answers, and none for its describe-change working note, its close-change, an unfinished or failed call, or another tool's; breaks: a finishing message's Open the Draft's site opens a closed change, another change than the one its turn handed over, or a working note reads as handed over", () => {
   const call = (
     action: string,
@@ -228,6 +228,7 @@ it("ZV246: A later handover settles a draft refusal in the same turn when its se
     pullRequest: 7,
     pullRequestUrl: "https://hq.example.invalid/changes/app-1/7",
   };
+  const handover = { at: "2026-11-27T22:31:01.000Z" };
   const completed = (
     action: "open-change" | "describe-change",
     fields: object,
@@ -237,7 +238,12 @@ it("ZV246: A later handover settles a draft refusal in the same turn when its se
       "e",
       action,
       "completed",
-      JSON.stringify({ ...address, service: "apppool-8", ...fields }),
+      JSON.stringify({
+        ...address,
+        service: "apppool-8",
+        ...(action === "open-change" ? { description: { handover } } : { handover }),
+        ...fields,
+      }),
     ).call,
     input: {
       action,
@@ -281,6 +287,9 @@ it("ZV246: A later handover settles a draft refusal in the same turn when its se
   ];
   expect(notices(project([first, second]))).toEqual(outstanding);
   expect(notices(project([first, second, { ...opened, resultText: "{}" }]))).toEqual(outstanding);
+  // Opened, but HQ took no handover: the Draft is still being worked on.
+  const leftWorking = completed("open-change", { branch, description: { described: true } });
+  expect(notices(project([first, second, leftWorking]))).toEqual(outstanding);
   expect(notices(project([unnamed, retried]))).toEqual([]);
   expect(notices(project([unnamed, otherRepository, retried]))).toEqual([["op:unnamed", reason]]);
   expect(notices(project([retried, { ...unnamed, startedAt: later.startedAt }]))).toEqual([
@@ -577,14 +586,15 @@ it("ZV-DRAFTTAKEN: a Draft HQ took is told by HQ's acknowledgement in zcp's answ
       input,
       completed: true,
       resultText: JSON.stringify({ ...JSON.parse(answer(7)), ...more }),
-    });
+    })?.change ?? null;
+  const seven = { number: 7, appId: "app-1" };
   const labels = ["draft: ready, waiting until the person accepts it"];
   const describe = { action: "describe-change", handover: true };
-  expect(taken(describe, { described: true, labels, handover })).toBe(true);
-  expect(taken({ ...describe, handover: "true" }, { described: true, handover })).toBe(true);
-  expect(taken({ action: "open-change" }, { description: { labels, handover } })).toBe(true);
-  expect(taken(describe, { described: true, labels })).toBe(false);
-  expect(taken({ action: "open-change" }, { description: { described: true } })).toBe(false);
+  expect(taken(describe, { described: true, labels, handover })).toEqual(seven);
+  expect(taken({ ...describe, handover: "True" }, { described: true, handover })).toEqual(seven);
+  expect(taken({ action: "open-change" }, { description: { labels, handover } })).toEqual(seven);
+  expect(taken(describe, { described: true, labels })).toBeNull();
+  expect(taken({ action: "open-change" }, { description: { described: true } })).toBeNull();
 });
 
 // witness: packages/shared/src/changeHandover.ts | return input?.service === RECIPE_REPO || input?.repository === RECIPE_REPO; → return false;

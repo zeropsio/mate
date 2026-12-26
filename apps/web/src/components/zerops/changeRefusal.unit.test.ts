@@ -62,8 +62,8 @@ it('MN291: A turn that failed to prepare a draft more than once tells its last r
   expect(errors).toEqual(['No working copy was found for branch "hide-sold-out-products".']);
 });
 
-// witness: apps/web/src/components/chat/timelineRows/refusals.logic.ts | drafts.takenAt > Date.parse(returnedAt ?? entry.createdAt) || → false ||
-it("MN379: A later ready draft or the end of the named work retires its repair line", () => {
+// witness: apps/web/src/components/chat/timelineRows/refusals.logic.ts | (change.number === work.number && (workApp === undefined || change.appId === workApp)) → true
+it("MN379: A repair line that names a Draft retires once HQ takes that Draft or it ends, and stands through another Draft's handover, another application's too; breaks: a Mate that handed over Draft 8 hides that Draft 7 still needs attention", () => {
   const { timeline } = unresolvedChangeConversation.props.timeline;
   type Entry = (typeof timeline.timelineEntries)[number];
   const refusal = timeline.timelineEntries.findLast(
@@ -100,7 +100,7 @@ it("MN379: A later ready draft or the end of the named work retires its repair l
         row.event.type === "failed" &&
         row.event.words === "Draft needs attention",
     );
-  const description = (state: "working" | "ready"): Entry => ({
+  const description = (state: "working" | "ready", number = 7, app = "design-shop"): Entry => ({
     id: "describe-draft",
     kind: "generic-call",
     createdAt,
@@ -113,8 +113,8 @@ it("MN379: A later ready draft or the end of the named work retires its repair l
       toolLifecycleStatus: "completed",
       detail: JSON.stringify({
         described: true,
-        pullRequest: 8,
-        pullRequestUrl: "https://hq.example.test/changes/design-shop/8",
+        pullRequest: number,
+        pullRequestUrl: `https://hq.example.test/changes/${app}/${String(number)}`,
         labels: [`draft: ${state}`],
         ...(state === "ready" ? { handover: { heads: { shop: "3f1c2d4e" }, at: createdAt } } : {}),
       }),
@@ -132,6 +132,8 @@ it("MN379: A later ready draft or the end of the named work retires its repair l
     },
   });
   expect(notice(description("working"))).toBe(true);
+  expect(notice(description("ready", 8))).toBe(true);
+  expect(notice(description("ready", 7, "design-blog"))).toBe(true);
   expect(notice(description("ready"))).toBe(false);
   expect(notice(dropped(9))).toBe(true);
   expect(notice(dropped(7))).toBe(false);
@@ -274,7 +276,7 @@ it("MN553: A refused Draft call is told only once its run stops working: nothing
   expect(notices(false, [ready])).toBe(0);
 });
 
-// witness: apps/web/src/components/chat/timelineRows/refusals.logic.ts |       (turnId != null && drafts.takenTurns.has(turnId)) || →       false ||
+// witness: apps/web/src/components/chat/timelineRows/refusals.logic.ts | (turnId != null && takenIn === turnId) → false
 it('MN-READYTURN: A Draft refusal is settled for good once a Draft became ready in the same turn, before the refusal or after it, whatever address the ready answer names; breaks: "Draft needs attention" stands under a reply that says the Draft is ready', () => {
   const { timeline } = unresolvedChangeConversation.props.timeline;
   type Entry = (typeof timeline.timelineEntries)[number];

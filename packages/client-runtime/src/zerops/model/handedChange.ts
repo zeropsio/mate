@@ -65,15 +65,20 @@ export function handedChangeOfCall(
 
 /**
  * Only a Draft HQ took retires an earlier refusal. zcp's `handover` is HQ's acknowledgement of this
- * call's handover, with the time HQ took it. A Draft left working has none.
+ * call's handover, with the time HQ took it. A Draft left working has none. `change` is null
+ * where the answer names none.
  */
-export function takenDraftOfCall(call: ChangeCall & { readonly completed: boolean }): boolean {
-  if (!call.completed || !isDraftHandoverCall(call.toolName, call.input)) return false;
+export function takenDraftOfCall(
+  call: ChangeCall & { readonly completed: boolean },
+): { readonly change: ChangeLink | null } | null {
+  if (!call.completed || !isDraftHandoverCall(call.toolName, call.input)) return null;
   const answer = readChangeAnswer(call.resultText);
-  if (answer === null) return false;
+  if (answer === null) return null;
   const description =
     call.input?.action === "open-change" ? readRecord(answer.description) : answer;
-  return readString(readRecord(description?.handover)?.at) !== undefined;
+  return readString(readRecord(description?.handover)?.at) === undefined
+    ? null
+    : { change: changeOfZcpAnswer(answer) };
 }
 
 /**
@@ -137,7 +142,8 @@ function readBranch(value: unknown): string | undefined {
 }
 
 interface ChangeHandovers {
-  latest: ZeropsCall;
+  /** The last of them HQ took, if any. */
+  taken: ZeropsCall | undefined;
   /** The Draft the handovers name. */
   readonly change: ChangeLink;
   readonly services: Set<string>;
@@ -171,12 +177,12 @@ export function draftHandoversByTurn(calls: ReadonlyArray<ZeropsCall>): DraftHan
     turns.set(call.turnId, changes);
     const key = JSON.stringify([change.appId, change.number]);
     const handed = changes.get(key) ?? {
-      latest: call,
+      taken: undefined,
       change,
       services: new Set<string>(),
       branches: new Set<string>(),
     };
-    handed.latest = call;
+    if (takenDraftOfCall({ ...call, completed: true }) !== null) handed.taken = call;
     changes.set(key, handed);
     // A describe reply names the change but omits the branch it was asked to describe.
     const branch = readBranch(answer.branch ?? call.input.branch);
@@ -213,13 +219,13 @@ function changesOfService(
 }
 
 /**
- * The Draft a refusal is about, by its service or branch, with its turn's latest handover of it.
+ * The Draft a refusal is about, by its service or branch, with its turn's last handover HQ took.
  * Without a selector, only a turn with one change names it.
  */
 export function handoverForRefusal(
   call: ZeropsCall,
   handovers: DraftHandovers,
-): Pick<ChangeHandovers, "latest" | "change"> | undefined {
+): Pick<ChangeHandovers, "taken" | "change"> | undefined {
   const changes = call.turnId === null ? undefined : handovers.turns.get(call.turnId);
   if (changes === undefined) return undefined;
   const service = readString(call.input.service)?.trim();

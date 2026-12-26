@@ -8,11 +8,17 @@ import type { TimelineEntry } from "../../../session-logic";
 import type { ZeropsMateIdentity } from "../../../zerops/mateIdentities";
 import type { MessagesTimelineRowBody } from "./row";
 
+interface TakenDraft {
+  readonly at: number;
+  readonly turnId: string | null | undefined;
+  /** Null where its answer names none. */
+  readonly change: { readonly appId: string; readonly number: number } | null;
+}
+
 /** What became of the Mate's Drafts so far: a refusal one of these settled is not drawn. */
 export function draftsSettledBy(entries: ReadonlyArray<TimelineEntry>) {
   const drafts = {
-    takenAt: -Infinity,
-    takenTurns: new Set<string>(),
+    taken: [] as TakenDraft[],
     endedAt: -Infinity,
     ended: new Set<number>(),
   };
@@ -21,18 +27,19 @@ export function draftsSettledBy(entries: ReadonlyArray<TimelineEntry>) {
       drafts.ended.add(entry.event.changeRef.number);
       const at = Date.parse(entry.createdAt);
       if (at > drafts.endedAt) drafts.endedAt = at;
-    } else if (
-      entry.kind === "generic-call" &&
-      takenDraftOfCall({
+    } else if (entry.kind === "generic-call") {
+      const taken = takenDraftOfCall({
         toolName: entry.entry.label,
         input: entry.entry.toolInput,
         completed: entry.entry.toolLifecycleStatus === "completed",
         resultText: entry.entry.detail,
-      })
-    ) {
-      const at = Date.parse(entry.entry.updatedAt ?? entry.createdAt);
-      if (at > drafts.takenAt) drafts.takenAt = at;
-      if (entry.entry.turnId != null) drafts.takenTurns.add(entry.entry.turnId);
+      });
+      if (taken !== null)
+        drafts.taken.push({
+          at: Date.parse(entry.entry.updatedAt ?? entry.createdAt),
+          turnId: entry.entry.turnId,
+          change: taken.change,
+        });
     }
   }
   return drafts;
@@ -42,9 +49,8 @@ export function changeRefusalRow(
   entry: TimelineEntry,
   mate: Pick<ZeropsMateIdentity, "name" | "projectId"> | undefined,
   drafts: {
-    readonly takenAt: number;
-    /** The turns in which HQ took a Draft: a refusal in one of them is settled for good. */
-    readonly takenTurns: ReadonlySet<string>;
+    /** The handovers HQ took: one settles a refusal before it or in its turn, unless each names another Draft. */
+    readonly taken: ReadonlyArray<TakenDraft>;
     /** When one of the Mate's changes last merged or was dropped: room under HQ's open limit. */
     readonly endedAt: number;
     /** The Mate's changes that merged or were dropped, by number: its application's, one set. */
@@ -75,8 +81,14 @@ export function changeRefusalRow(
         : undefined;
   if (
     press !== null &&
-    (drafts.takenAt > Date.parse(returnedAt ?? entry.createdAt) ||
-      (turnId != null && drafts.takenTurns.has(turnId)) ||
+    (drafts.taken.some(
+      ({ at, turnId: takenIn, change }) =>
+        (at > Date.parse(returnedAt ?? entry.createdAt) ||
+          (turnId != null && takenIn === turnId)) &&
+        (work === undefined ||
+          change === null ||
+          (change.number === work.number && (workApp === undefined || change.appId === workApp))),
+    ) ||
       (work !== undefined && drafts.ended.has(work.number)))
   )
     return null;

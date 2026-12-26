@@ -178,8 +178,8 @@ function handoverTakenLater(
   handovers: ReturnType<typeof draftHandoversByTurn>,
 ): boolean {
   if (kind !== "error" || refusedChangeOfCall(call) === undefined) return false;
-  const handed = handoverForRefusal(call, handovers);
-  return handed !== undefined && compareAnchors(anchorOf(call), anchorOf(handed.latest)) < 0;
+  const taken = handoverForRefusal(call, handovers)?.taken;
+  return taken !== undefined && compareAnchors(anchorOf(call), anchorOf(taken)) < 0;
 }
 
 /** A failed handover nothing later in its turn took needs its notice. */

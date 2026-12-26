@@ -13,12 +13,13 @@ const ZCP_CHANGE_TOOL = "zerops_workflow";
 
 /**
  * Whether the action hands the person a Draft: open-change always, describe-change only as the
- * agent's explicit handover (`handover: true`, or the text zcp takes for it); without it describe-change is a working note on a
- * Draft still being worked on, which hands nothing over. close-change names one it ends.
+ * agent's explicit handover (`handover: true`, or the text "true" in any case, as zcp reads it).
+ * Without it describe-change is a working note on a Draft still being worked on. close-change
+ * names one it ends.
  */
 const isDraftAction = (action: string, input: Readonly<Record<string, unknown>> | undefined) =>
   action === "open-change" ||
-  (action === "describe-change" && (input?.handover === true || input?.handover === "true"));
+  (action === "describe-change" && String(input?.handover).toLowerCase() === "true");
 
 /**
  * Its action that proposes a part, a scale or the front door to the setup repository, or opens the
