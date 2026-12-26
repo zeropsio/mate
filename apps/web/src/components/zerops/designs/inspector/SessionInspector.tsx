@@ -146,21 +146,24 @@ export function SessionInspector() {
       onDetach={(nodes: ReadonlyArray<NodeId>) => {
         if (tree === null || text === undefined) return;
         // Each instance in its place as plain elements: taken out, then its expansion put where
-        // it stood. Its parent precedes it in reading order, so the parent's id still holds.
-        for (const id of nodes.toReversed()) {
-          const node = tree.nodes.get(id);
-          const parent = node?.parent == null ? undefined : tree.nodes.get(node.parent);
-          if (node === undefined || parent === undefined) continue;
-          edit([
-            { kind: "remove", nodes: [id] },
-            {
-              kind: "insert",
-              parent: parent.id,
-              index: parent.children.indexOf(id),
-              html: detachInstance(nodeSource(text, tree, id), design.partTexts),
-            },
-          ]);
-        }
+        // it stood. Its parent precedes it in reading order, so the parent's id still holds; the
+        // last first, so what is detached renames nothing before it. All of them one change.
+        edit(
+          nodes.toReversed().flatMap((id): ReadonlyArray<ScreenEdit> => {
+            const node = tree.nodes.get(id);
+            const parent = node?.parent == null ? undefined : tree.nodes.get(node.parent);
+            if (node === undefined || parent === undefined) return [];
+            return [
+              { kind: "remove", nodes: [id] },
+              {
+                kind: "insert",
+                parent: parent.id,
+                index: parent.children.indexOf(id),
+                html: detachInstance(nodeSource(text, tree, id), design.partTexts),
+              },
+            ];
+          }),
+        );
       }}
       onEdit={edit}
       onChange={(edits, files) => {
