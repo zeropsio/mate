@@ -2717,6 +2717,33 @@ it.effect(
     }),
 );
 
+// witness: packages/shared/src/hqStream.ts | Schema.Union([AgentUsageScope, DiscussionScope, AttentionScope, OtherWaitsScope]) → Schema.Union([AgentUsageScope, DiscussionScope, AttentionScope])
+it.effect(
+  "AD-OTHER-WAITS-TOLD: Told that a number of another organization changed, the client asks for them again; breaks: the dot beside the organization stands until the tab connects anew",
+  () =>
+    Effect.gen(function* () {
+      const scope = { kind: "other-waits" as const };
+      const { fixture, link, fiber } = yield* opened("org");
+      link.demandDetail(otherWaitsDemand("org"));
+      const ready = (of: Parameters<typeof scopeReady>[0]) => {
+        const said = scopeReady(of);
+        return { ...said, core: { ...said.core, otherWaits: 1 } };
+      };
+      yield* fixture.send(ready(NAVIGATION));
+      yield* settle;
+      yield* fixture.send(ready(scope));
+      yield* settle;
+      const before = fixture.sent.length;
+      yield* fixture.sendText('{"type":"scope-changed","scope":{"kind":"other-waits"}}');
+      yield* settle;
+      expect(fixture.sent.slice(before).map(({ request }) => request)).toEqual([
+        { type: "retry", scopes: [scope] },
+      ]);
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
 // witness: packages/client-runtime/src/data/adapters/hq.ts | if (registered.wire.kind === "mate-computers") return computersServed ? [registered] : []; → if (registered.wire.kind === "mate-computers") return [registered];
 it.effect(
   "AD-MATE-COMPUTERS: Only an HQ that says it serves the Mates' computers is asked for them; asked again they stay live, and the next socket asks for them anew; breaks: an older HQ closes the socket on a scope it does not know, or each new read blinks the states out",

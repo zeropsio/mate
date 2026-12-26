@@ -119,6 +119,8 @@ export interface HqFixtureWire {
   readonly sent: Array<{ readonly segment: number; readonly request: HqStreamRequest }>;
   /** Sends one message on the open segment. */
   readonly send: (message: HqStreamMessage) => Effect.Effect<void>;
+  /** Sends a frame as HQ writes it, one this build does not read included. */
+  readonly sendText: (text: string) => Effect.Effect<void>;
   /** Ends the open segment as HQ plans it (`4410`). */
   readonly endSegment: Effect.Effect<void>;
   /** Breaks the open segment with a classified fault. */
@@ -138,6 +140,12 @@ export function hqFixtureWire(
   let messages: Queue.Queue<string, StreamFault | Cause.Done> | null = null;
   let opens = 0;
   let closed = Deferred.makeUnsafe<void>();
+  const sendText = (text: string) =>
+    Effect.suspend(() =>
+      messages === null
+        ? Effect.die("No segment is open.")
+        : Effect.asVoid(Queue.offer(messages, text)),
+    );
   return {
     closed: Effect.suspend(() => Deferred.await(closed)).pipe(
       Effect.timeout("5 seconds"),
@@ -145,12 +153,8 @@ export function hqFixtureWire(
     ),
     sent,
     opens: () => opens,
-    send: (message) =>
-      Effect.suspend(() =>
-        messages === null
-          ? Effect.die("No segment is open.")
-          : Effect.asVoid(Queue.offer(messages, encodeMessage(message))),
-      ),
+    send: (message) => sendText(encodeMessage(message)),
+    sendText,
     endSegment: Effect.suspend(() =>
       messages === null ? Effect.void : Effect.asVoid(Queue.end(messages)),
     ),

@@ -365,7 +365,7 @@ export type HqScopeFailure = typeof HqScopeFailure.Type;
  */
 export const HqScopeChanged = Schema.Struct({
   type: Schema.Literal("scope-changed"),
-  scope: Schema.Union([AgentUsageScope, DiscussionScope, AttentionScope]),
+  scope: Schema.Union([AgentUsageScope, DiscussionScope, AttentionScope, OtherWaitsScope]),
 });
 /** Raised when the client requires new navigation facts; independent of the build label. */
 export const HQ_NAVIGATION_PROTOCOL = 2;
