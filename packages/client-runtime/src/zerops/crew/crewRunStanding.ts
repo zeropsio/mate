@@ -166,7 +166,7 @@ type WaitAbout =
    * so (or it has no lead): its lead's last words wait on the reader.
    */
   | { readonly kind: "still"; readonly who: string | null }
-  /** Every piece is in and the lead's turn ended short of its finish, or there is no lead. */
+  /** Every piece is in and there is no lead to finish the run. */
   | { readonly kind: "finish" }
   /** Every piece is in and the lead did not finish the run: its last words wait on the reader. */
   | {
@@ -943,9 +943,9 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     inCode === total &&
     planRow === undefined &&
     leadAsks === undefined;
-  // Every piece in and no lead at work: the finish is the reader's. Its lead's turn ended without
-  // finishing (it could not check, say), or the crew has none; nothing wakes the lead again.
-  const finishIsReaders = allIn && (lead === undefined || !working.has(lead.handle));
+  // Every piece in and no lead to finish: the finish is the reader's. With a lead the crew itself
+  // says when it is (`leftUnfinished`): a lead at rest here may only wait for its next turn.
+  const finishIsReaders = allIn && lead === undefined;
   const builderAsks = asks[0];
   // A builder's question stands in the crew's attention whatever its piece's state (a built
   // piece's question is answered in words, never a blocked report): it waits on the reader too.
@@ -1112,7 +1112,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       );
     }
     if (brokenCopy !== undefined) return wait({ kind: "copy" }, { face: brokenCopy.handle });
-    // Every piece in and no lead at work on its finish: the finish is the reader's.
+    // Every piece in and no lead to finish: the finish is the reader's.
     return finishIsReaders ? wait({ kind: "finish" }) : null;
   }
 

@@ -71,7 +71,7 @@ const NOBODY_ASKED =
 
 /** Work told to a crew with no run on: the lead may plan it, and nothing starts it but a run. */
 const NO_RUN =
-  "no run is on: nobody builds what they ask for and no report comes until the person starts one. If they ask for work, call crew_card now and draw the crew run it describes: its press starts the crew.";
+  "no run is on: nobody builds what they ask for and no report comes until the person starts one. What the lead plans of it now stands in the Crew tab, with Start: if they asked only for a plan, say that. If they ask for work, call crew_card now and draw the crew run it describes: its press starts the crew.";
 
 /** A piece that waits for its Mate (`CrewTask.waitsFor`), by its number and crewmate. */
 export interface CrewMateAsk {

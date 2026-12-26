@@ -495,7 +495,9 @@ it("CA-WAITLINE: A crew's card on the Crew tab says what its run waits on the re
         run(),
       ),
     ),
-    line(crewRunStanding(detail(crew(landed)), run())),
+    line(
+      crewRunStanding(detail(crew(landed, [need("finish-left", { handle: lead.handle })])), run()),
+    ),
     line(crewRunStanding(detail(crew([task(12, "ready"), task(13, "ready")])), run())),
   ]).toEqual([
     { words: "Accept Lead's plan", more: 0 },

@@ -429,8 +429,8 @@ it("AK44: A crewmate's question that waits on the reader is answered on the run 
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |   const finishIsReaders = allIn && (lead === undefined || !working.has(lead.handle)); →   const finishIsReaders = allIn && lead === undefined;
-it("AK45: A crew run with every piece in and nothing asked is its lead's to finish while its lead is at work, its line saying so in the lead's face, Finish above Stop behind ··· should it not; with its lead not at work, or no lead, the run waits on the reader and Finish is the reader's press; breaks: a run whose lead ended its turn without finishing, or that has no lead, waits for a finish nobody will give while its card says the lead gives it, or the person is pressed to do the lead's act", () => {
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |   const finishIsReaders = allIn && lead === undefined; →   const finishIsReaders = allIn && (lead === undefined || !working.has(lead.handle));
+it("AK45: A crew run with every piece in and nothing asked is its lead's to finish, at work or at rest until its next turn, its line saying so in the lead's face, Finish above Stop behind ··· should it not; with no lead the run waits on the reader and Finish is the reader's press; breaks: the person is pressed to do the lead's act for the minutes before the lead's next turn, or a run that has no lead waits for a finish nobody will give", () => {
   const allIn = (crewmates: CrewSnapshot["crewmates"], working = ["backend", "lead"]) => {
     const card = crewRunCard(
       input(
@@ -466,7 +466,12 @@ it("AK45: A crew run with every piece in and nothing asked is its lead's to fini
       press: null,
       menu: ["Finish", "Stop"],
     },
-    { say: null, waits: "finish", press: "finish", menu: ["Finish", "Stop"] },
+    {
+      say: { words: "Lead finishes the run, then Fen opens a Draft", face: "lead" },
+      waits: null,
+      press: null,
+      menu: ["Finish", "Stop"],
+    },
     { say: null, waits: "finish", press: "finish", menu: ["Finish", "Stop"] },
   ]);
 });
