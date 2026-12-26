@@ -799,7 +799,7 @@ it("PJ241: A named change takes its Work title from its own record, the applicat
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/hqChangeMetadata.ts | detail: listed === undefined ? fact.value : { ...fact.value, change: listed }, → detail: fact.value,
+// witness: packages/client-runtime/src/data/projections/hqChangeMetadata.ts | own.lastMerger === undefined ? listed : → own.lastMerger === undefined ? own :
 it("PJ-SHEETSTAGE: A change's sheet stands its change as the application's detail lists it, keeping its own read's review, so a merge HQ pushes moves the sheet with the Board; breaks: after Merge the sheet still offers Merge while the Board lists the change merged", () => {
   const store = makeAccountStore(AtomRegistry.make());
   const change = (merged: boolean) =>

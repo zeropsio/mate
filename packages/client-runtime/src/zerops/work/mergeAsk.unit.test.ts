@@ -6,6 +6,7 @@ const names = new Map([
   ["ada", "Ada Lind"],
   ["jana", "Jana Dvorak"],
   ["kim", "Kim Park"],
+  ["sam", "Sam Reed"],
 ]);
 const reader = { userId: "sam", person: (id: string) => names.get(id) };
 const at = "2026-01-15T08:14:00.000Z";

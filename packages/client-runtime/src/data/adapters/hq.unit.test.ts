@@ -716,6 +716,42 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/projections/hqChangeMetadata.ts | lastMerger: own.lastMerger → lastMerger: listed.lastMerger
+it.effect(
+  "AD-LASTMERGER: A change's own read keeps who merged here last though HQ's pushed list, which never names them, replaces the rest of the change; breaks: the list of whom to ask for a merge ticks the first name of the alphabet",
+  () =>
+    Effect.gen(function* () {
+      const answer = yield* Schema.decodeUnknownEffect(ChangeMetadataResponse)({
+        change: { ...DRAFT_CHANGE, lastMerger: "sam" },
+        review: {
+          mergeBase: null,
+          files: [],
+          filesTruncated: false,
+          conflictPaths: [],
+          commits: [],
+          commitsTruncated: false,
+        },
+      });
+      const orgId = "org";
+      const owner = changeReadOwner({ link: CHANGE_LINK });
+      const { store, fixture, link } = yield* opened(orgId, {
+        metadata: () => Effect.succeed(answer),
+      });
+      const release = link.demandDetail({ family: "hqChangeMetadata", ownerId: owner });
+      yield* settle;
+      yield* fixture.send(scopeReady(NAVIGATION));
+      yield* fixture.send(draftFrame([{ ...DRAFT_CHANGE, title: "As HQ pushed it" }]));
+      yield* fixture.send(scopeReady(APPLICATION_DETAIL));
+      yield* settle;
+      expect(hqChangeMetadata.derive(readsOfState(store.state()), { orgId, owner })).toMatchObject({
+        kind: "read",
+        detail: { change: { title: "As HQ pushed it", lastMerger: "sam" } },
+      });
+      release();
+      link.stop();
+    }),
+);
+
 // witness: packages/shared/src/hqChanges.ts | ? { ...change, may: [], asks: false, ...("next" in change ? { next: null } : {}) } → ? change
 it.effect(
   "AD96: An unknown standing remains readable as unknown with no presses or Needs you entry; breaks: a later Core can offer a press the page does not understand",

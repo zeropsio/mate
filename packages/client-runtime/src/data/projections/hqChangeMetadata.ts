@@ -31,6 +31,10 @@ export const UNREAD_REVIEW: ChangeReview = {
   commitsTruncated: false,
 };
 
+/** The change as HQ's list says it now; who merged here last, only its own read says. */
+const listedChange = (own: HqChange, listed: HqChange): HqChange =>
+  own.lastMerger === undefined ? listed : { ...listed, lastMerger: own.lastMerger };
+
 export const hqChangeMetadata: Projection<
   { readonly orgId: string; readonly owner: string },
   HqChangeMetadata
@@ -66,7 +70,10 @@ export const hqChangeMetadata: Projection<
     if (fact.kind === "known") {
       return {
         kind: "read",
-        detail: listed === undefined ? fact.value : { ...fact.value, change: listed },
+        detail:
+          listed === undefined
+            ? fact.value
+            : { ...fact.value, change: listedChange(fact.value.change, listed) },
         generation,
         refreshing: asking,
         unavailable: fault !== null,
