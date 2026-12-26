@@ -131,7 +131,11 @@ export function useBarsGiveWay(
       const { left: from, right: to } = roomNow.current;
       const next =
         place === "between"
-          ? { x: Math.round(leftEnd - at.left + BARS_APART), y: Math.round(leftBox.top - at.top) }
+          ? {
+              x: Math.round(leftEnd - at.left + BARS_APART),
+              // On the bars' middle line, whatever its own height.
+              y: Math.round(leftBox.top - at.top + (leftBox.height - notice.offsetHeight) / 2),
+            }
           : {
               x: Math.round(from + (to - from - width) / 2),
               y: Math.round(Math.max(leftBox.bottom, rightBox.bottom) - at.top + NOTICE_UNDER),

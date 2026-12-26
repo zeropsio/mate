@@ -213,26 +213,21 @@ function PhonePages({
         `${screens[0]!.title} has no phone page`,
         `${countWords(count, "page")} have no phone page`,
       );
-  // One line where the sentence and its press fit. Where not, the press starts the next line at
-  // the sentence's left edge: the dot before each part stands in the room left of the line, so the
-  // one that starts a line is clipped away, and the press stands out by its own padding.
   return (
-    <div className="overflow-hidden">
-      <Text className="-ms-4 flex flex-wrap items-center" render={<p />} variant="note">
-        <span className="ps-4">{words}</span>
-        {onAsk && mate !== undefined ? (
-          <span className="flex items-center">
-            <span aria-hidden className="w-4 text-center">
-              ·
-            </span>
-            <span className="-ms-[7px]">
-              <Button onClick={() => onAsk(phonePagesAsk(screens))} size="xs" variant="link">
-                {`Ask ${mate} for ${oneOrMany(count, "it", "them")}`}
-              </Button>
-            </span>
-          </span>
-        ) : null}
+    <div className="flex flex-wrap items-center gap-x-3">
+      <Text render={<p />} variant="note">
+        {words}
       </Text>
+      {onAsk && mate !== undefined ? (
+        <Button
+          className="-ms-2"
+          onClick={() => onAsk(phonePagesAsk(screens))}
+          size="xs"
+          variant="link"
+        >
+          {`Ask ${mate} for ${oneOrMany(count, "it", "them")}`}
+        </Button>
+      ) : null}
     </div>
   );
 }
