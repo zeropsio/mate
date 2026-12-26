@@ -3247,6 +3247,27 @@ export function designOps(input: {
       );
     return ownBefore.get(key);
   };
+  // The guarantee under the reasons above: a save never names a thing or a step that neither it
+  // nor an earlier save holds, where it is known here unsaved (another seat's live step, or one of
+  // mine this save does not take): what an op changes, moves or puts something into, where a move
+  // takes it from, the step an undo names. A deletion names nothing it rests on: what it takes
+  // that stands nowhere goes anyway. A step let go is no longer known unsaved: none waits on it.
+  const inSave = new Set<string>();
+  const ownUnsaved = new Set(mine.map(stepKey));
+  const restsOnUnsaved = (step: OpStep) =>
+    step.ops.some((op) =>
+      (op.op === "undo"
+        ? [op.of]
+        : op.op === "delete"
+          ? []
+          : [...needsOf(op), ...(op.op === "move" ? [op.from.parent] : [])].map(stampOf)
+      ).some((stamp) => {
+        const key = stepKey(stamp);
+        return (
+          (unsaved.has(key) || ownUnsaved.has(key)) && !inSave.has(key) && key !== stepKey(step)
+        );
+      }),
+    );
   for (const step of mine) {
     const waits =
       behind.has(step.file) ||
@@ -3256,11 +3277,15 @@ export function designOps(input: {
           unseenInside(step, op) ||
           placedByTheirs(step, op) ||
           needs(op).some((id) => needsTheirs(step, id)),
-      );
+      ) ||
+      restsOnUnsaved(step);
     if (waits) {
       behind.add(step.file);
       waiting.push(step);
-    } else ready.push(step);
+    } else {
+      ready.push(step);
+      inSave.add(stepKey(step));
+    }
   }
   const ours = new Set(mine.map(stepKey));
   const see = new Map(input.project);

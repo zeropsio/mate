@@ -14,6 +14,9 @@ import {
   type OpStep,
   meaningOf,
   needsMadeBy,
+  stampOf,
+  type IdText,
+  type OpHolds,
 } from "./ops.ts";
 
 const FILE = "home.html";
@@ -490,8 +493,22 @@ describe("a page put together of ops on its elements' ids", () => {
     ).toBe(anew);
   });
 
-  // witness: packages/shared/src/design/ops.ts |         later(step, their), →         true,
-  it("DSG-OPS-EARLIESTGOES: Whatever steps three Mates took and whatever cut of them the saves hold, the earliest step in the order that no save holds never waits at its Mate, whatever else it heard: what a step waits on is always earlier, so no two Mates wait on each other; breaks: Ben makes a page, Ana drops it and her agent writes it anew, and both Mates say saving until the 45 s let-go", () => {
+  /**
+   * Random sets of three Mates' steps on a page and a page made and dropped, each step on what its
+   * Mate heard, and a random cut of them held by the saves: `each` is called with every set.
+   */
+  const threeMates = (
+    plays: number,
+    each: (set: {
+      readonly play: number;
+      readonly steps: ReadonlyArray<OpStep>;
+      readonly cut: OpHolds;
+      readonly known: ReadonlyArray<OpStep>;
+      readonly unsaved: ReadonlyArray<OpStep>;
+      readonly saved: ReadonlyMap<string, IdText>;
+      readonly rand: (n: number) => number;
+    }) => void,
+  ) => {
     const S1 = "s1.html";
     const base = new Map([
       [FILE, project(page('<div class="k">A</div>', '<div class="k">B</div>'))],
@@ -522,7 +539,7 @@ describe("a page put together of ops on its elements' ids", () => {
         ),
       ];
       const box = `<div class="k">K${String(n)}</div>`;
-      switch (rand(5)) {
+      switch (rand(6)) {
         case 0:
           return text.replace("</body>", `  ${box}\n</body>`);
         case 1:
@@ -543,15 +560,22 @@ describe("a page put together of ops on its elements' ids", () => {
           if (boxes.length === 0) return undefined;
           return text.replace(pick(boxes)[0], "");
         }
-        default: {
+        case 4: {
           if (leaves.length === 0) return undefined;
           const leaf = pick(leaves)[0];
           return text.replace(leaf, "").replace("</body>", `  ${leaf}\n</body>`);
         }
+        default: {
+          // Into another box, after its words.
+          if (leaves.length === 0 || words.length === 0) return undefined;
+          const leaf = pick(leaves)[0];
+          const into = pick(words);
+          const out = text.replace(leaf, "");
+          return out.replace(new RegExp(`>${into}<`, "u"), `>${into}${leaf}<`);
+        }
       }
     };
-    let checked = 0;
-    for (let play = 0; play < 1500; play++) {
+    for (let play = 0; play < plays; play++) {
       const steps: Array<OpStep> = [];
       let clock = 1;
       let last = "";
@@ -612,14 +636,22 @@ describe("a page put together of ops on its elements' ids", () => {
       const held = (one: OpStep) => (cut.get(one.seat)?.get(one.file) ?? 0) >= one.clock;
       const known = steps.filter(held);
       const unsaved = steps.filter((one) => !held(one)).toSorted(order);
-      const first = unsaved[0];
-      if (first === undefined) continue;
       const saved = new Map(
         [FILE, S1].flatMap((file) => {
           const it = now(file, known);
           return it === null ? [] : [[file, it] as const];
         }),
       );
+      each({ play, steps, cut, known, unsaved, saved, rand });
+    }
+  };
+
+  // witness: packages/shared/src/design/ops.ts |         later(step, their), →         true,
+  it("DSG-OPS-EARLIESTGOES: Whatever steps three Mates took and whatever cut of them the saves hold, the earliest step in the order that no save holds never waits at its Mate, whatever else it heard: what a step waits on is always earlier, so no two Mates wait on each other; breaks: Ben makes a page, Ana drops it and her agent writes it anew, and both Mates say saving until the 45 s let-go", () => {
+    let checked = 0;
+    threeMates(1500, ({ play, steps, cut, known, unsaved, saved, rand }) => {
+      const first = unsaved[0];
+      if (first === undefined) return;
       // What its Mate heard of the others' unsaved steps: any part of them.
       const theirs = unsaved.filter((one) => one.seat !== first.seat && rand(4) > 0);
       const put = designOps({
@@ -635,7 +667,95 @@ describe("a page put together of ops on its elements' ids", () => {
         `play ${String(play)}: ${JSON.stringify({ first, cut: [...cut], steps })}`,
       ).toBe(true);
       checked++;
-    }
+    });
+    expect(checked).toBeGreaterThan(1000);
+  });
+
+  // witness: packages/shared/src/design/ops.ts |       restsOnUnsaved(step); →       false;
+  it("DSG-OPS-SAVEHOLDS: Whatever steps three Mates took and whatever cut of them the saves hold, what a Mate's save carries never rests on a step it knows unsaved and does not carry: no op of it changes, moves or puts something into a thing such a step made, takes a thing out of one, or takes such a step back; breaks: Ana moves her box inside Ben's group and takes that back, Ben takes his group back, and her save names a group no save holds", () => {
+    const key = (one: { readonly seat: string; readonly clock: number }) =>
+      `${one.seat}:${String(one.clock)}`;
+    // What an op rests on (a deletion: nothing; what it takes that stands nowhere goes anyway).
+    const restsOn = (op: Op): ReadonlyArray<{ readonly seat: string; readonly clock: number }> =>
+      op.op === "undo"
+        ? [op.of]
+        : op.op === "delete" || op.op === "head" || !("id" in op) || typeof op.id !== "string"
+          ? []
+          : (op.op === "insert" || op.op === "restore"
+              ? [op.parent]
+              : op.op === "move"
+                ? [op.id, op.parent, op.from.parent]
+                : [op.id]
+            ).map(stampOf);
+    // F1's groupcard 50000122: Ben groups A and B (unsaved), Ana moves A among them inside his group
+    // and takes that back, Ben takes the group back: her steps rest on his group, so they wait.
+    const start = project(page('<div class="k">A</div>', '<div class="k">B</div>'));
+    const group: OpStep = step(
+      "mira.t1",
+      1,
+      {
+        op: "insert",
+        id: "s:mira.t1:1:0",
+        parent: "body",
+        after: null,
+        html: '<div class="g"></div>',
+      },
+      {
+        op: "move",
+        id: "c:p0:0",
+        parent: "s:mira.t1:1:0",
+        after: null,
+        from: { parent: "body", after: null },
+      },
+      {
+        op: "move",
+        id: "c:p0:1",
+        parent: "s:mira.t1:1:0",
+        after: "c:p0:0",
+        from: { parent: "body", after: "c:p0:0" },
+      },
+    );
+    const among = step("juno.t0", 2, {
+      op: "move",
+      id: "c:p0:0",
+      parent: "s:mira.t1:1:0",
+      after: "c:p0:1",
+      from: { parent: "s:mira.t1:1:0", after: null },
+    });
+    const back = step("juno.t0", 3, { op: "undo", of: { seat: "juno.t0", clock: 2 } });
+    const ungroup = step("mira.t1", 4, { op: "undo", of: { seat: "mira.t1", clock: 1 } });
+    const atJuno = designOps({
+      project: new Map([[FILE, start]]),
+      holds: new Map(),
+      known: [],
+      seat: "juno",
+      mine: [among, back],
+      theirs: [group, ungroup],
+    });
+    expect(atJuno.ready).toEqual([]);
+    let checked = 0;
+    threeMates(1500, ({ play, steps, cut, known, unsaved, saved }) => {
+      const open = new Set(unsaved.map(key));
+      for (const seat of new Set(unsaved.map((one) => one.seat))) {
+        const put = designOps({
+          project: saved,
+          holds: cut,
+          known,
+          seat,
+          mine: unsaved.filter((one) => one.seat === seat),
+          theirs: unsaved.filter((one) => one.seat !== seat),
+        });
+        const carried = new Set(put.ready.map(key));
+        for (const step of put.ready)
+          for (const op of step.ops)
+            for (const on of restsOn(op))
+              expect(
+                open.has(key(on)) && !carried.has(key(on)) && key(on) !== key(step),
+                `play ${String(play)}: ${key(step)} rests on ${key(on)}: ${JSON.stringify({ cut: [...cut], steps })}`,
+              ).toBe(false);
+        checked++;
+      }
+    });
     expect(checked).toBeGreaterThan(1000);
   });
 
