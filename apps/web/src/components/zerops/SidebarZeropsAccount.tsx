@@ -31,14 +31,31 @@ type AccountPanelControl = "rail" | "menu";
 const AccountPanelContext = createContext<{
   readonly open: AccountPanelControl | null;
   readonly setOpen: (control: AccountPanelControl | null) => void;
+  /** The panel lists the person's organizations where the organization's pages stood. */
+  readonly switching: boolean;
+  readonly setSwitching: (switching: boolean) => void;
 } | null>(null);
 
-/** The HQ gate replaces the menu's tree, but must keep the panel the person opened. */
+/** Which panel is open and whether it lists the organizations: it opens on the pages every time. */
+function useAccountPanelState() {
+  const [state, setState] = useState<{
+    readonly open: AccountPanelControl | null;
+    readonly switching: boolean;
+  }>({ open: null, switching: false });
+  return useMemo(
+    () => ({
+      ...state,
+      setOpen: (open: AccountPanelControl | null) => setState({ open, switching: false }),
+      setSwitching: (switching: boolean) => setState((held) => ({ ...held, switching })),
+    }),
+    [state],
+  );
+}
+
+/** The HQ gate replaces the menu's tree, but must keep the panel the person opened, as it stands. */
 export function SidebarAccountMenuProvider({ children }: { readonly children: ReactNode }) {
-  const [open, setOpen] = useState<AccountPanelControl | null>(null);
-  const value = useMemo(() => ({ open, setOpen }), [open]);
   return (
-    <AccountPanelContext value={value}>
+    <AccountPanelContext value={useAccountPanelState()}>
       <OrganizationListProvider>{children}</OrganizationListProvider>
     </AccountPanelContext>
   );
@@ -59,11 +76,13 @@ export function AccountCapsule({
   readonly children: (panel: {
     readonly capsule: ReactNode;
     readonly close: () => void;
+    readonly switching: boolean;
+    readonly onSwitching: (switching: boolean) => void;
   }) => ReactNode;
 }) {
   const shared = useContext(AccountPanelContext);
-  const [own, setOwn] = useState<AccountPanelControl | null>(null);
-  const { open, setOpen } = shared ?? { open: own, setOpen: setOwn };
+  const own = useAccountPanelState();
+  const { open, setOpen, switching, setSwitching } = shared ?? own;
   const control = upright ? "rail" : "menu";
   const capsule = useRef<HTMLSpanElement>(null);
   const lit = useCapsuleLit();
@@ -102,6 +121,8 @@ export function AccountCapsule({
       <PopoverPopup aria-label={label} anchor={capsule} variant="over">
         {children({
           close,
+          switching,
+          onSwitching: setSwitching,
           capsule: (
             <SidebarCapsule
               chief={
@@ -160,10 +181,12 @@ export function SidebarAccount({
   const upright = collapsed && !isMobile;
   const capsule = (
     <AccountCapsule chief={chief} person={{ ...person, marked: !switches }} upright={upright}>
-      {({ capsule, close }) => (
+      {({ capsule, close, switching, onSwitching }) => (
         <LiveAccountPanel
           capsule={capsule}
           close={close}
+          onSwitching={onSwitching}
+          switching={switching}
           onSetUpChief={chief?.setup === "offer" ? chief.onOpen : undefined}
           upright={upright}
         />
@@ -184,11 +207,15 @@ export function SidebarAccount({
 function LiveAccountPanel({
   capsule,
   close,
+  switching,
+  onSwitching,
   onSetUpChief,
   upright,
 }: {
   readonly capsule: ReactNode;
   readonly close: () => void;
+  readonly switching: boolean;
+  readonly onSwitching: (switching: boolean) => void;
   /** Where the capsule offers a Chief: the page that sets one up. */
   readonly onSetUpChief: (() => void) | undefined;
   readonly upright: boolean;
@@ -233,6 +260,8 @@ function LiveAccountPanel({
       onAppearance={setAppearanceMode}
       onLeave={leave}
       onSelectOrganization={switchOrganization}
+      onSwitching={onSwitching}
+      switching={switching}
       chiefOffer={
         onSetUpChief === undefined
           ? undefined

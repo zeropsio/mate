@@ -21,7 +21,7 @@ import {
   SunIcon,
   XIcon,
 } from "lucide-react";
-import { type ReactElement, type ReactNode, useState } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import { oneOrMany } from "@t3tools/shared/listWords";
 
@@ -59,6 +59,9 @@ export interface AccountPanelProps {
   /** Organizations that invited the person and wait for them to accept: listed, never chosen. */
   readonly invitations: ReadonlyArray<ZeropsOrganizationInvitation>;
   readonly onSelectOrganization: (membershipId: string) => void;
+  /** The organizations are listed where the organization's pages stand. */
+  readonly switching: boolean;
+  readonly onSwitching: (switching: boolean) => void;
   readonly pages: {
     readonly organization: ReadonlyArray<SettingsPage>;
     readonly you: ReadonlyArray<SettingsPage>;
@@ -310,6 +313,8 @@ export function AccountPanel({
   organizations,
   invitations,
   onSelectOrganization,
+  switching,
+  onSwitching,
   pages,
   current,
   facts,
@@ -322,7 +327,6 @@ export function AccountPanel({
   onLeave,
   menu,
 }: AccountPanelProps) {
-  const [switching, setSwitching] = useState(false);
   const switches = organizations.length + invitations.length > 1;
   const page = (entry: SettingsPage, extra?: ReactNode) => {
     const Icon = SETTINGS_PAGE_ICONS[entry.to];
@@ -369,7 +373,7 @@ export function AccountPanel({
                   <Button
                     aria-expanded={switching}
                     aria-label={switching ? "Back to its pages" : "Switch organization"}
-                    onClick={() => setSwitching(!switching)}
+                    onClick={() => onSwitching(!switching)}
                     size="icon-sm"
                     variant="ghost-muted"
                   >
@@ -409,7 +413,7 @@ export function AccountPanel({
                 current={organization?.membershipId ?? null}
                 invitations={invitations}
                 onSelect={(membershipId) => {
-                  setSwitching(false);
+                  onSwitching(false);
                   onSelectOrganization(membershipId);
                 }}
                 organizations={organizations}

@@ -64,7 +64,7 @@ export const LED: ReadonlyArray<LedMate> = [
 ];
 
 /** An owner of one organization among three, with a Chief, nothing wrong. */
-export const PANEL: Omit<AccountPanelProps, "capsule"> = {
+export const PANEL: Omit<AccountPanelProps, "capsule" | "switching" | "onSwitching"> = {
   name: "Nina Hart",
   email: "nina@northwind.example",
   organization: NORTHWIND,
@@ -110,8 +110,16 @@ export function AccountFixture({
   return (
     <span className="flex">
       <AccountCapsule chief={chief} person={person} upright={upright}>
-        {({ capsule, close }) => (
-          <AccountPanel {...PANEL} capsule={capsule} onLeave={close} upright={upright} {...panel} />
+        {({ capsule, close, switching, onSwitching }) => (
+          <AccountPanel
+            {...PANEL}
+            capsule={capsule}
+            onLeave={close}
+            onSwitching={onSwitching}
+            switching={switching}
+            upright={upright}
+            {...panel}
+          />
         )}
       </AccountCapsule>
     </span>
