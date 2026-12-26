@@ -77,6 +77,7 @@ import {
   type DesignCommit,
   type DesignGitError,
   type DesignRemote,
+  type DesignTip,
   makeDesignGit,
 } from "./designGit.ts";
 import type { DesignFrame, DesignLink } from "./designLink.ts";
@@ -105,11 +106,19 @@ import {
   stretchesOf,
 } from "./designSave.ts";
 import { changedBy, type Standing, withSave } from "./designOneSave.ts";
-import { nextInPass, nextPass, withWrite, type Writing } from "./designPace.ts";
+import {
+  nextInPass,
+  nextPass,
+  type Waiting,
+  waitedFor,
+  withWrite,
+  type Writing,
+} from "./designPace.ts";
 import {
   announcedWrite,
   type DesignRecord,
   EMPTY_RECORD,
+  firstSight,
   folderFile,
   folderFiles,
   type Held,
@@ -125,6 +134,7 @@ import {
   readsAfter,
   readSeen,
   readsFor,
+  writtenOn,
   readsOf,
   readVersions,
   sameTextOtherIds,
@@ -134,9 +144,12 @@ import {
   writesAnew,
 } from "./designRecord.ts";
 import {
+  bookOf,
+  drawnOn,
   fewestChanges,
   idsAfter,
   namedApart,
+  type PageMoved,
   putTogether,
   type CameStep,
   AFTER_MS,
@@ -181,6 +194,13 @@ const RETRY_FIRST_MS = 30_000;
 const RETRY_LONGEST_MS = 5 * 60_000;
 /** A save another Mate got in first for is made again on theirs, this often before it waits. */
 const MERGE_TRIES = 4;
+/**
+ * How many of the branches that moved a look brings in at once after those somebody waits for: one
+ * waited for meanwhile waits for one such group, not for all of them.
+ */
+const REST_GROUP = 25;
+/** How many designs new here are brought in side by side: their git reads overlap their folds. */
+const SIDE_BY_SIDE = 4;
 /** A screen two people drew stands as one while no more than this of it is only one of theirs. */
 const FEW_CLASHES = 3;
 /** HQ takes no larger object. */
@@ -220,7 +240,7 @@ export interface ProjectDesignsOptions {
   /** The branch a conversation works on now; null for none. */
   readonly branchOf: (conversation: string) => Effect.Effect<string | null>;
   /** The other Mates that have a design open, through HQ. */
-  readonly link: Pick<DesignLink["Service"], "hearing" | "tell">;
+  readonly link: Pick<DesignLink["Service"], "hearing" | "tell" | "live">;
   /** Told what this Mate's own agents drew, as a pass finds it. */
   readonly agentDrew: (draws: ReadonlyArray<AgentDraw>) => Effect.Effect<void>;
 }
@@ -243,6 +263,29 @@ const encoder = new TextEncoder();
 /** A commit as HQ names it in `designs-moved`. */
 const COMMIT = /^[0-9a-f]{40}$/u;
 const NEVER_SAVED: DesignSaved = { _tag: "saved", at: null, by: [] };
+
+/**
+ * Whose each file put down is, by the saves it came with (newest first): what came with a save is
+ * told as its; anything else here is this Mate's, or live.
+ */
+const toldOf = (
+  saves: ReadonlyArray<Pick<DesignSaveRecord, "by" | "files" | "back">>,
+  edits: ReadonlyArray<DiskEdit>,
+  see: DesignFiles,
+  theirs: DesignFiles,
+  moved: ReadonlyMap<string, Told>,
+): ReadonlyMap<string, Told> => {
+  const told = new Map<string, Told>(
+    edits.flatMap(({ file }) => {
+      const save = saves.find(({ by, files }) => by.length > 0 && files.includes(file));
+      if (save === undefined || see.get(file) !== theirs.get(file)) return [];
+      const { by: who, back } = save;
+      return [[file, { who, ...(back === undefined ? {} : { back }) }] as const];
+    }),
+  );
+  for (const [file, was] of moved) told.set(file, was);
+  return told;
+};
 
 /** When and by whom a design was last drawn: a note written, or a screen moved, drew nothing. */
 const lastDrawn = (saves: ReadonlyArray<DesignCommit & DesignSaveRecord>): DesignSaved => {
@@ -430,6 +473,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     saidNow?: DesignRecord["told"],
     /** Steps let go on purpose (`stepFileKey`): the others' past their while, a design gone. */
     letGo: ReadonlySet<string> = NO_NAMES,
+    /** Pages this change named apart: by the name each had, the name it went to. */
+    renamed?: ReadonlyMap<string, string>,
   ) =>
     Effect.gen(function* () {
       const last = recorded.get(name) ?? wanted;
@@ -453,6 +498,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         opening,
         open: openStarts(name, was),
         clocks: [last.clock, record.clock],
+        ...(renamed === undefined ? {} : { renamed }),
       });
       if (reads.at !== was.at)
         for (const call of calls.values()) if (!call.at.has(name)) call.at.set(name, was.at);
@@ -480,6 +526,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   /** Who waits for a design's first settle here: its first read, which needs its order. */
   const firstSettles = new Map<string, Deferred.Deferred<void>>();
   /**
+   * Done once the designs are known here since the start: a look at HQ ended holding none, the
+   * Mate is in no project, or the first design is settled; at the latest when a pass ends with HQ
+   * answering. While HQ is silent they are not known: never told as none.
+   */
+  const firstKnown = yield* Deferred.make<void>();
+  /**
    * A design's record once its first settle here put it down; undefined before. A record only
    * read, its settle still waiting for the folder, says nothing of the folder yet: a write then
    * is taken by that settle, with the hand known on it.
@@ -490,6 +542,43 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       (record.brought !== null || Object.keys(record.folder).length > 0)
       ? record
       : undefined;
+  };
+  /**
+   * The make of this Mate's own whose page `step` is taken on here: the make of an earlier step of
+   * the same write on that file, else the page as this Mate holds it: that make's text as made, or
+   * an element of it a step of this Mate's put there that knows its make. A fact of the take, kept
+   * with the step (`Mine.on`): the order alone cannot tell a page made here from another's of the
+   * same name it had not heard of. Undefined where the page is none of this Mate's makes.
+   */
+  const pageMadeBy = (
+    record: DesignRecord,
+    step: OpStep,
+    before: ReadonlyArray<{ readonly step: OpStep; readonly on?: Mine["on"] }>,
+  ): Mine["on"] => {
+    const makeOf = (one: OpStep) => (one.ops.some((op) => op.op === "make") ? one : undefined);
+    const stampOf = (one: OpStep) => ({ seat: one.seat, clock: one.clock });
+    for (const one of before.toReversed())
+      if (one.step.file === step.file) {
+        const make = makeOf(one.step);
+        return make === undefined ? one.on : stampOf(make);
+      }
+    const held = record.folder[step.file];
+    if (held === undefined) return undefined;
+    const known = record.mine.filter((one) => one.step.file === step.file);
+    for (const one of known.toReversed()) {
+      const made = one.step.ops.flatMap((op) => (op.op === "make" ? [op.text] : []))[0];
+      if (made !== undefined && contentId(encoder.encode(made)) === held.id)
+        return stampOf(one.step);
+    }
+    for (const id of held.ids) {
+      if (!id.startsWith("s:")) continue;
+      const stamp = id.slice(2, id.lastIndexOf(":"));
+      const one = known.find((each) => `${each.step.seat}:${String(each.step.clock)}` === stamp);
+      if (one === undefined) continue;
+      const make = makeOf(one.step);
+      return make === undefined ? one.on : stampOf(make);
+    }
+    return undefined;
   };
   const filesOf = (held: Readonly<Record<string, Held>>): DesignFiles =>
     new Map(
@@ -632,8 +721,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
    * the rest here, due at once.
    */
   const left = new Set<string>();
-  /** Designs somebody opened while still due: settled before the rest. */
+  /** Designs opened since they were last settled on what HQ holds: brought in and settled first. */
   const inView = new Set<string>();
+  /** The designs a pass holds back until their branch, which moved at HQ, is brought in. */
+  const heldBack = new Set<string>();
   /** Presses waiting for the pass now running: it gives way to them. */
   let pressing = 0;
   /** The designs' own folder changed: a design's folder came or went, that design is due. */
@@ -647,7 +738,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   let lookedOnce = false;
   /**
    * Every design the project holds is in the folder since the start: a pass after a look that
-   * answered ended with none left to take.
+   * answered ended with none left to take and no branch left to bring in.
    */
   let whole = false;
   const clock = yield* Clock.Clock;
@@ -1010,7 +1101,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           name,
           files: input.ours,
           parents: [input.from],
-          message: saveMessage({ design: name, screens: [], record: { by: lost, files } }),
+          message: saveMessage({ design: name, name, screens: [], record: { by: lost, files } }),
           author: yield* authorFor(lost[0]!),
         });
         besides.set(name, [...(besides.get(name) ?? []), beside]);
@@ -1055,7 +1146,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           name,
           files,
           parents: [last],
-          message: saveMessage({ design: name, screens: [], record: { by, files: drew } }),
+          message: saveMessage({ design: name, name, screens: [], record: { by, files: drew } }),
           author: yield* authorFor(by[0]!),
         });
         besides.set(name, [...(besides.get(name) ?? []), back]);
@@ -1174,19 +1265,28 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           ),
         );
         const writers = possible.size <= 1 ? possible : running.size === 1 ? running : null;
-        // Its agents' steps are this Mate's seat's with no person's hand.
+        // What its readers saw: what its own conversation read, in any turn; where it read nothing
+        // of this file, any.
+        const reads = readsOf(recorded.get(name) ?? record);
+        const its = readsFor(reads, file, writers);
+        // A write of a name whose page was named apart after its reading of it ended belongs to
+        // the page where it went (`drawnOn`); one never read, or read after, to the page the name
+        // has now. The name's own page is then written back as the steps leave it.
+        const target = person === undefined && now.text !== null ? writtenOn(its, file) : file;
+        const on = target === file ? found.on : [record.folder[target] ?? { id: null, ids: [] }];
+        // Its agents' steps are this Mate's seat's with no person's hand (logged under its Mate):
+        // another Mate's agent's steps come with no hand here either, carried in that Mate's save.
+        // Where its writer is known, a step of no known conversation (a shell write while two calls
+        // ran) is nobody's own.
         const own = [...record.log, ...record.mine].filter(
           (one) =>
             writers !== null &&
             one.step.seat === me &&
             one.by?.kind !== "person" &&
-            one.step.file === file &&
-            (writers.size === 0 || one.conversation === undefined || writers.has(one.conversation)),
+            one.step.file === target &&
+            (writers.size === 0 ||
+              (one.conversation !== undefined && writers.has(one.conversation))),
         );
-        // What its readers saw, and its own steps' things, which it knows whatever it saw.
-        const reads = readsOf(recorded.get(name) ?? record);
-        // What its own conversation read, in any turn; where it read nothing of this file, any.
-        const its = readsFor(reads, file, writers);
         const read: Array<IdText | null> = [];
         /** Those a call that ended read: what is not in them its agent did not know. */
         const looks: Array<IdText> = [];
@@ -1213,45 +1313,45 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         // not yet put down, or heard): what is written there now is a page made anew.
         const droppedHere =
           now.text !== null &&
-          ["screen", "part"].includes(designFileKind(file)) &&
+          ["screen", "part"].includes(designFileKind(target)) &&
           fileNow(
-            file,
-            yield* idTextOf(file, record.project[file]),
+            target,
+            yield* idTextOf(target, record.project[target]),
             [
               ...laidOf(record.log),
               ...[...record.mine, ...record.theirs].map(({ step }) => step),
-            ].filter((step) => step.file === file),
+            ].filter((step) => step.file === target),
           ).file === null;
-        const gone = droppedHere || found.on.every(({ id }) => id === null);
+        const gone = droppedHere || on.every(({ id }) => id === null);
         // A page this Mate took away itself and is written again is made again.
         const ownDrop = record.mine.some(
-          ({ step }) => step.file === file && step.ops.some((op) => op.op === "drop"),
+          ({ step }) => step.file === target && step.ops.some((op) => op.op === "drop"),
         );
         if (!ownDrop && gone) {
-          const held = record.project[file];
+          const held = record.project[target];
           if (held !== undefined) known.push(held);
           // Taken away by somebody else: a page this Mate took away and makes again is new.
           const [dropped] = [...record.theirs, ...record.log]
             .flatMap(({ step }) =>
-              step.file === file && step.seat !== me && !step.seat.startsWith(`${me}.`)
+              step.file === target && step.seat !== me && !step.seat.startsWith(`${me}.`)
                 ? step.ops.flatMap((op) => (op.op === "drop" ? [{ op, clock: step.clock }] : []))
                 : [],
             )
             .toSorted((a, b) => b.clock - a.clock);
           if (dropped !== undefined && dropped.op.op === "drop")
-            known.push({ id: yield* idOf(file, dropped.op.was), ids: dropped.op.ids ?? [] });
+            known.push({ id: yield* idOf(target, dropped.op.was), ids: dropped.op.ids ?? [] });
         }
         // What the folder held then: the record's, or where a write it announced may not have
         // reached the folder before a stop, what it held before (only the first look after a start).
         // A file it did not hold then is no base where one it did is: a page is never made twice.
-        const bases = (fromDisk.has(name) ? found.on : found.on.slice(0, 1)).filter(
+        const bases = (fromDisk.has(name) ? on : on.slice(0, 1)).filter(
           ({ id }, _, all) => id !== null || all.every((one) => one.id === null),
         );
         const onWhat =
           read.length > 0
             ? read
             : yield* Effect.forEach(known.length > 0 ? known : bases, (held) =>
-                idTextOf(file, held),
+                idTextOf(target, held),
               );
         // A page somebody took away, written by an agent whose call began after (nothing changed
         // here since it began, or it began where no page stood): made anew, never a change of
@@ -1261,7 +1361,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           person === undefined &&
           writesAnew(
             reads,
-            file,
+            target,
             gone,
             // The calls that can write and are running, and those ended whose write waits untaken.
             [...[...calls.values()].filter((call) => call.write), ...(endedSince.get(name) ?? [])]
@@ -1276,8 +1376,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         // names every thing that stood there, never only what a reading once saw (SAVES-OPS §3).
         const removed =
           now.text === null ? yield* Effect.forEach(bases, (held) => idTextOf(file, held)) : null;
-        const { on, ops } = fewestChanges(
-          file,
+        const { on: base, ops } = fewestChanges(
+          target,
           removed ?? texts,
           now.text,
           stamp,
@@ -1287,10 +1387,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           // Its own things: what its agent's steps here made, never a person's through this Mate.
           (id) => own.some(({ step }) => id.startsWith(`s:${me}:${String(step.clock)}:`)),
           // What stands of the page as the record holds it, which every change is laid on.
-          ["screen", "part"].includes(designFileKind(file))
+          ["screen", "part"].includes(designFileKind(target))
             ? {
-                page: found.on[0]!.id !== null && !droppedHere,
-                has: (id) => found.on[0]!.ids.includes(id),
+                page: on[0]!.id !== null && !droppedHere,
+                has: (id) => on[0]!.ids.includes(id),
+                text: yield* idTextOf(target, on[0]!),
               }
             : undefined,
         );
@@ -1302,18 +1403,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           yield* Effect.logWarning("A write changed nothing of what it was made on", {
             design: name,
             file,
-            on: on === null ? null : contentId(encoder.encode(on.text)),
+            on: base === null ? null : contentId(encoder.encode(base.text)),
             hand: person === undefined ? "agent" : "person",
           });
         if (ops.length > 0) {
-          const step = { ...stamp, file, ops };
+          const step = { ...stamp, file: target, ops };
           made.push(step);
-          const page = yield* idTextOf(file, found.on[0]);
+          const page = yield* idTextOf(target, on[0]);
           if (person === undefined && page !== null && now.text !== null && isDesignTextFile(file))
             untoldOver.set(name, [
               ...(untoldOver.get(name) ?? []),
               ...unreadOverwritten({
-                file,
+                file: target,
                 read: looks,
                 page,
                 steps: [...record.log, ...record.theirs, ...record.mine],
@@ -1343,7 +1444,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           delete kept[file];
           continue;
         }
-        kept[file] = { id: now.id, ids: idListOf(idsAfter(file, on, ops, now.text, stamp)) };
+        kept[file] = { id: now.id, ids: idListOf(idsAfter(file, base, ops, now.text, stamp)) };
         if (now.text !== null && isDesignTextFile(file)) remember(now.text);
       }
       if (made.length > 0) untold.set(name, [...(untold.get(name) ?? []), ...made]);
@@ -1682,7 +1783,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       // The others' steps past their while go on purpose (`dropped`).
       const letGo = new Set(put.dropped.map(({ step }) => stepFileKey(step)));
       const announced = Effect.gen(function* () {
-        yield* keepRecord(name, next, undefined, undefined, letGo);
+        yield* keepRecord(name, next, undefined, undefined, letGo, apart.renamed);
         // What is no longer this Mate's own unsaved work is not told as such; a step on a page that
         // moved is told where it stands now.
         const telling = (untold.get(name) ?? []).flatMap((step) =>
@@ -1788,6 +1889,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     mate: string,
     told: Set<string>,
   ) => {
+    // The first look since a start at a design whose every step is older than its while: none of
+    // them can tell anybody now (`changedAfter`), so their fold waits for the next look, which
+    // takes them all the same, with whatever came by then.
+    if (
+      !lastSteps.has(name) &&
+      record.mine.length === 0 &&
+      [...record.log, ...record.theirs].every((one) => one.at + AFTER_MS <= now)
+    )
+      return [];
     const seen = lastSteps.get(name) ?? {
       last: new Map(),
       live: new Set<string>(),
@@ -2039,10 +2149,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             Object.keys(record.folder).length === 0 &&
             source !== null
           ) {
-            // First sight: the folder is what the project holds; what differs is one step of
-            // this Mate's own (an agent's here before the first look), diffed against it.
-            record = yield* bringUp(name, record, source);
-            record = { ...record, folder: record.project };
+            // First sight: what differs from the project is one step of this Mate's own (an
+            // agent's here before the first look), diffed against it.
+            record = firstSight(
+              yield* bringUp(name, record, source),
+              (file) => ours.has(file) || held?.unread.has(file) === true,
+            );
             if (!refill) {
               const was = record.mine.length;
               record = yield* takeOwn(name, record, namedIn(record, ours));
@@ -2089,18 +2201,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               Effect.gen(function* () {
                 yield* fs.makeDirectory(folder, { recursive: true });
                 const saves = source === null ? [] : yield* savesOf(source, name, 20);
-                const told = new Map<string, Told>(
-                  edits.flatMap(({ file }) => {
-                    const save = saves.find(
-                      ({ by, files }) => by.length > 0 && files.includes(file),
-                    );
-                    // What came with a save is told as its; anything else here is this Mate's, or live.
-                    if (save === undefined || see.get(file) !== theirs.get(file)) return [];
-                    const { by: who, back } = save;
-                    return [[file, { who, ...(back === undefined ? {} : { back }) }] as const];
-                  }),
-                );
-                for (const [file, was] of moved) told.set(file, was);
+                const told = toldOf(saves, edits, see, theirs, moved);
                 return (yield* disk.write(folder, edits, "project", told))._tag !== "conflict";
               }),
           );
@@ -2212,12 +2313,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const screens = screensTouched.map((file) => names.get(file) ?? file);
       const back = broughtBack.get(name);
       // By seat and file, the latest of the steps the save holds: the others know them in it by that.
-      const holds: Record<string, Record<string, number>> = {};
-      for (const { step } of ready)
-        holds[step.seat] = {
-          ...holds[step.seat],
-          [step.file]: Math.max(holds[step.seat]?.[step.file] ?? -Infinity, step.clock),
-        };
+      const holds = bookOf(ready, put.mine);
       // It carries every step it holds, whole.
       const record: DesignSaveRecord = {
         by,
@@ -2242,7 +2338,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           (one) => one !== null,
         ),
         ...(alone ? { over: main } : {}),
-        message: saveMessage({ design: called ?? name, screens, record }),
+        message: saveMessage({ design: called ?? name, name, screens, record }),
         author: yield* authorFor(last),
       });
       const branch = designBranch(name);
@@ -2290,6 +2386,118 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       } as const;
     });
 
+  /**
+   * Whether this Mate holds nothing of a design: no record, no folder. A record that is not there
+   * is not taken as read (`recordOf`): what that means (new here, or lost) is decided when the
+   * design is taken.
+   */
+  const newHere = (name: string) =>
+    Effect.gen(function* () {
+      const held = recorded.get(name);
+      const read = held === undefined ? yield* records.read(name) : null;
+      if (read?._tag === "record") {
+        fromDisk.add(name);
+        recorded.set(name, read.record);
+        return false;
+      }
+      const record = held ?? EMPTY_RECORD;
+      return (
+        record.brought === null &&
+        Object.keys(record.folder).length === 0 &&
+        record.mine.length === 0 &&
+        record.theirs.length === 0 &&
+        record.log.length === 0 &&
+        (yield* readFolder(folderOf(name))) === null &&
+        ((read?._tag !== "unknown" && !unknown.has(name)) || (yield* oldShared(name)) === null)
+      );
+    });
+
+  /**
+   * A design new here brought in straight: with no folder and no record nothing of this Mate's can
+   * be in it, so nothing is taken or kept aside. Its record is begun from its saves as at any first
+   * sight (`bringUp`) and put down as the project holds it; whose its files are and its standing
+   * come from its branch's tip as its group read it (`tip`) where that says it all (it changed the
+   * design, has one parent at most, names who drew), else from its last saves, as `settle` reads
+   * them. Null: not new here by the time its folder is held (a shell made it meanwhile), its
+   * branch not its own, or its tip holding none of it: `settle` takes it.
+   */
+  const bringNew = (
+    name: string,
+    tracked: ReadonlyMap<string, string>,
+    tip: DesignTip | undefined,
+  ): Effect.Effect<Outcome | null, DesignGitError | DesignError | PlatformError.PlatformError> =>
+    Effect.gen(function* () {
+      const folder = folderOf(name);
+      const source = tracked.get(designBranch(name));
+      if (source === undefined) return null;
+      const said = tip === undefined || tip.parents > 1 ? undefined : readSave(tip.message);
+      if (said !== undefined)
+        for (const by of said.by) if (by.kind === "mate") matesCalled.set(by.id, by.name);
+      /** Its last saves, read once where the tip does not say it all. */
+      let last: ReadonlyArray<DesignCommit & DesignSaveRecord> | undefined;
+      const lastSaves = Effect.suspend(() =>
+        last === undefined
+          ? Effect.map(savesOf(source, name, 20), (saves) => (last = saves))
+          : Effect.succeed(last),
+      );
+      const settled = yield* disk.lockOf(folder).withPermits(1)(
+        Effect.gen(function* () {
+          if (!(yield* newHere(name))) return null;
+          const record = firstSight(
+            yield* bringUp(name, yield* recordOf(name), source),
+            () => false,
+          );
+          const theirs = filesOf(record.project);
+          if (theirs.size === 0) return null;
+          unknown.delete(name);
+          lookedAtWrites.set(name, writeActs);
+          const down = yield* putDown(
+            name,
+            NO_FILES,
+            record,
+            { unread: NO_NAMES },
+            (edits, see, moved) =>
+              Effect.gen(function* () {
+                yield* fs.makeDirectory(folder, { recursive: true });
+                const fromTip =
+                  said !== undefined &&
+                  said.by.length > 0 &&
+                  edits.every(
+                    ({ file }) => said.files.includes(file) || see.get(file) !== theirs.get(file),
+                  );
+                const told = toldOf(fromTip ? [said] : yield* lastSaves, edits, see, theirs, moved);
+                return (yield* disk.write(folder, edits, "project", told))._tag !== "conflict";
+              }),
+          );
+          return down === null ? ("again" as const) : { down, theirs };
+        }),
+      );
+      if (settled === null) return null;
+      if (settled === "again") return { _tag: "again", look: false } as const;
+      const { put, record } = settled.down;
+      if (put.save.size > 0) deletions.delete(name);
+      yield* disk.lockOf(folder).withPermits(1)(tellLost(name, record, put));
+      const committed = new Map<string, string>();
+      for (const [file, it] of put.save) committed.set(file, (yield* idOf(file, it.text))!);
+      if (committed.size === 0 && settled.theirs.size === 0)
+        return { _tag: "settled", saved: null } as const;
+      const { ready } = put;
+      readyThen.set(name, new Set(ready.map(({ step }) => stepFileKey(step))));
+      // Its own steps to save are `settle`'s to save.
+      if (ready.length > 0) return null;
+      drawn.delete(name);
+      yield* tellAgain(name, ready, put.see);
+      if (put.mine.length > 0) return { _tag: "settled", saved: { _tag: "saving" } } as const;
+      if (committed.size === 0) return { _tag: "settled", saved: null } as const;
+      return {
+        _tag: "settled",
+        saved:
+          said !== undefined && drawersOf(said).length > 0
+            ? { _tag: "saved", at: tip?.at ?? null, by: drawersOf(said) }
+            : lastDrawn(yield* lastSaves),
+      } as const;
+    });
+
   /** A design whose last file went: its folders go too, while they hold nothing else. */
   const removeEmpty = (folders: ReadonlyArray<string>) =>
     Effect.forEach(
@@ -2321,16 +2529,25 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         touchedAll = true;
       else for (const name of yield* git.namesChanged(was, head)) touchedNames.add(name);
     });
-  /** Brings in what HQ's branches hold now, and marks the designs whose saves moved. */
-  const look = (remote: DesignRemote) =>
+  /**
+   * Brings in what HQ's branches hold now, and marks the designs whose saves moved. `first`: only
+   * the branches it names now; the rest is answered, with what brings some of it in.
+   */
+  const look = (remote: DesignRemote, first?: (branch: string) => boolean) =>
     Effect.gen(function* () {
       const heads = yield* git.heads(remote);
       const before = yield* git.tracked;
       const moved = [...heads].flatMap(([branch, sha]) =>
         before.get(branch) === sha ? [] : [branch],
       );
-      yield* git.fetch(remote, moved);
-      yield* marked(before, moved, heads);
+      const now = first === undefined ? moved : moved.filter(first);
+      yield* git.fetch(remote, now);
+      yield* marked(before, now, heads);
+      return {
+        rest: moved.filter((branch) => !now.includes(branch)),
+        bring: (some: ReadonlyArray<string>) =>
+          git.fetch(remote, some).pipe(Effect.andThen(marked(before, some, heads))),
+      };
     });
   /**
    * Brings in the branches HQ said moved, and to which commit, without asking it for every
@@ -2398,7 +2615,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       return {
         called,
         files,
-        message: saveMessage({ design: called, screens: "all", record: { by, files: [] } }),
+        message: saveMessage({ design: called, name, screens: "all", record: { by, files: [] } }),
         author: yield* authorFor(by.at(-1) ?? mate),
       };
     });
@@ -2571,10 +2788,37 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         movesHeard.clear();
         lookAll = false;
       }
+      // A design somebody waits for (its page open, a press) is not kept waiting for every other
+      // branch that moved: a whole look brings its branch in first, the rest a group at a time
+      // before the first design nobody waits for is settled; one waited for meanwhile goes before
+      // the next group.
+      type Bring = (some: ReadonlyArray<string>) => Effect.Effect<void, DesignGitError>;
+      /** The branches that moved, still to be brought in, and what brings some of them in. */
+      const fetching: { rest: { rest: ReadonlyArray<string>; bring: Bring } | null } = {
+        rest: null,
+      };
+      /** Somebody acted on these since the last pass: a step to save, another's save come in. */
+      let acted: ReadonlySet<string> = NO_NAMES;
+      /** Whoever waits for a design: its first read, a press, its page open, an act on it. */
+      const waiters: Waiting = {
+        firstRead: firstSettles,
+        pressed: hurried,
+        open: inView,
+        heard: early,
+        acted: { has: (name) => acted.has(name) || touchedNames.has(name) },
+      };
+      const waitedFirst = (branch: string) =>
+        branch.startsWith(DESIGN_BRANCHES) &&
+        waitedFor(waiters, branch.slice(DESIGN_BRANCHES.length));
       const looked = (at: DesignRemoteRead) =>
         at._tag === "none"
           ? Effect.succeed(at)
-          : (named === null ? look(at.remote) : lookMoved(at.remote, named)).pipe(
+          : (named === null
+              ? Effect.map(look(at.remote, waitedFirst), (later) => {
+                  fetching.rest = later.rest.length === 0 ? null : later;
+                })
+              : lookMoved(at.remote, named)
+            ).pipe(
               Effect.as(at),
               Effect.catchTags({
                 DesignGitError: (error) =>
@@ -2610,7 +2854,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           ),
         };
       });
-      const found = yield* names;
+      let found = yield* names;
+      if (
+        looking &&
+        (remote._tag === "none"
+          ? remote.why === "no-project"
+          : fetching.rest === null && found.names.size === 0)
+      )
+        yield* Deferred.succeed(firstKnown, undefined);
       // A read waiting for a design the project, as HQ just told it (or a Mate of no project),
       // holds nowhere: it is not there.
       if (looking && (remote._tag === "remote" || remote.why === "no-project"))
@@ -2625,8 +2876,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         for (const name of new Set([...here, ...recorded.keys()]))
           if (here.has(name) !== recorded.has(name)) touchedNames.add(name);
       }
-      // Somebody acted on these since the last pass: a step to save, another's save come in.
-      const acted = new Set(touchedNames);
+      acted = new Set(touchedNames);
       const due = [...found.names].filter(
         (name) =>
           touchedAll ||
@@ -2640,13 +2890,17 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       theirsDue = null;
       left.clear();
       for (const name of due) left.add(name);
-      /** Whoever waits for a design: its first read, a press, its page open, a step or a save. */
-      const waitedFor = (name: string) =>
-        firstSettles.has(name) ||
-        hurried.has(name) ||
-        inView.has(name) ||
-        early.has(name) ||
-        acted.has(name);
+      // A design whose branch is still to be brought in waits for it: never settled on what HQ held
+      // before.
+      const unbrought = (branches: ReadonlyArray<string>) =>
+        branches.flatMap((branch) =>
+          branch.startsWith(DESIGN_BRANCHES) ? [branch.slice(DESIGN_BRANCHES.length)] : [],
+        );
+      heldBack.clear();
+      for (const name of unbrought(fetching.rest?.rest ?? [])) {
+        heldBack.add(name);
+        left.delete(name);
+      }
       /** Whether something else is owed now: a press, a look, a save whose pause is over. */
       const owedElsewhere = (now: number) =>
         asked ||
@@ -2658,15 +2912,166 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const settledNow: Array<string> = [];
       let restTaken = false;
       let waiting = false;
+      /** Whether a design's settle came to its end here: told, or due again once its drawing pauses. */
+      const ended = (name: string, outcome: Outcome) =>
+        Effect.gen(function* () {
+          // A settle that read the design before a step drawn since this pass was decided says
+          // nothing of that step: never "saved" over the saving its drawing said (a waiting step
+          // is not saved). Like a drawing, it is settled again once the drawing pauses.
+          const unseen =
+            outcome._tag === "settled" &&
+            outcome.saved?._tag === "saved" &&
+            (drawnAt.get(name) ?? -Infinity) >= passDecided;
+          if (outcome._tag === "drawing" || unseen) {
+            touchedNames.add(name);
+            // Drawn in the very moment this pass was decided: saved once they pause all the same.
+            if (writing === null) owe({ wrote: drawnAt.get(name) ?? passDecided });
+            return true;
+          }
+          if (outcome._tag === "settled") {
+            yield* setStanding(name, outcome.saved);
+            yield* Deferred.succeed(firstKnown, undefined);
+            waiting ||= outcome.saved?._tag === "waiting";
+            return true;
+          }
+          return false;
+        });
+      /** Designs this pass tried to bring in straight: what that left goes by `settle`. */
+      const tried = new Set<string>();
       // A pass gives way to whoever waits; what it leaves is due for the next, which comes at once.
       for (;;) {
         const now = yield* Clock.currentTimeMillis;
-        const next = nextInPass(left, waitedFor, restTaken, () => owedElsewhere(now));
+        const next = nextInPass(
+          left,
+          (name) => waitedFor(waiters, name),
+          restTaken,
+          () => owedElsewhere(now),
+        );
+        const toBring: ReadonlyArray<string> = fetching.rest?.rest ?? [];
+        const waitedNow = toBring.filter(waitedFirst);
+        // The next group once the designs brought in are settled, or at once for one waited for.
+        if (
+          fetching.rest !== null &&
+          (waitedNow.length > 0 || (next === null && left.size === 0))
+        ) {
+          const group = waitedNow.length > 0 ? waitedNow : toBring.slice(0, REST_GROUP);
+          const bring: Bring = fetching.rest.bring;
+          const after = toBring.filter((branch) => !group.includes(branch));
+          fetching.rest = after.length === 0 ? null : { rest: after, bring };
+          const answered = yield* bring(group).pipe(
+            Effect.as(true),
+            Effect.catchTags({
+              DesignGitError: (error) =>
+                error.kind === "broken" ? Effect.fail(error) : Effect.succeed(false),
+            }),
+          );
+          if (!answered) {
+            remote = { _tag: "none", why: "no-answer" };
+            unanswered = true;
+            fetching.rest = null;
+            // HQ did not answer: each stands as it is known here, waiting for HQ.
+            for (const name of heldBack) left.add(name);
+            heldBack.clear();
+          }
+          for (const name of unbrought(group)) heldBack.delete(name);
+          // What it marked is due in this pass, with the designs HQ holds now.
+          found = yield* names;
+          for (const name of touchedNames)
+            if (found.names.has(name)) {
+              left.add(name);
+              touchedNames.delete(name);
+            }
+          continue;
+        }
         if (next === null) break;
+        // A design new here goes straight, and while nobody else waits, with it the next ones new
+        // here, their tips read at once.
+        if (!tried.has(next.name) && (yield* newHere(next.name))) {
+          const group = [next.name];
+          if (next.rest)
+            for (const name of left) {
+              if (group.length === REST_GROUP) break;
+              if (
+                name !== next.name &&
+                !waitedFor(waiters, name) &&
+                !tried.has(name) &&
+                (yield* newHere(name))
+              )
+                group.push(name);
+            }
+          restTaken ||= next.rest;
+          for (const name of group) {
+            left.delete(name);
+            // Settled while HQ is silent, an open design still waits for what HQ holds.
+            if (remote._tag === "remote") inView.delete(name);
+            tried.add(name);
+          }
+          const tips = new Map(
+            group.flatMap((name) => {
+              const tip = found.tracked.get(designBranch(name));
+              return tip === undefined ? [] : [[name, tip] as const];
+            }),
+          );
+          const read = yield* git.tipsOf(tips).pipe(
+            Effect.catchTags({
+              DesignGitError: (error) =>
+                error.kind === "broken"
+                  ? Effect.fail(error)
+                  : Effect.succeed<ReadonlyMap<string, DesignTip>>(new Map()),
+            }),
+          );
+          yield* pastContents(
+            [...read.values()].flatMap(({ changes }) =>
+              changes.flatMap(({ after }) => (after === null ? [] : [after])),
+            ),
+          );
+          for (let at = 0; at < group.length; at += SIDE_BY_SIDE) {
+            // Whoever comes to wait meanwhile goes before the rest of the group.
+            if (
+              at > 0 &&
+              ([...left].some((name) => waitedFor(waiters, name)) ||
+                owedElsewhere(yield* Clock.currentTimeMillis))
+            ) {
+              const after = [...group.slice(at), ...left];
+              left.clear();
+              for (const name of after) left.add(name);
+              for (const name of group.slice(at)) tried.delete(name);
+              break;
+            }
+            const some = group.slice(at, at + SIDE_BY_SIDE);
+            const outcomes = yield* Effect.forEach(
+              some,
+              (name) =>
+                bringNew(name, found.tracked, read.get(name)).pipe(
+                  Effect.catchTags({
+                    DesignGitError: (error) =>
+                      error.kind === "broken"
+                        ? Effect.fail(error)
+                        : Effect.succeed<Outcome>({
+                            _tag: "settled",
+                            saved: { _tag: "waiting", why: "no-answer" },
+                          }),
+                  }),
+                ),
+              { concurrency: "unbounded" },
+            );
+            for (const [place, name] of some.entries()) {
+              const outcome = outcomes[place]!;
+              if (outcome === null || !(yield* ended(name, outcome))) {
+                left.add(name);
+                continue;
+              }
+              settledNow.push(name);
+              yield* takeEarly(name);
+            }
+          }
+          continue;
+        }
         const { name } = next;
         restTaken ||= next.rest;
         left.delete(name);
-        inView.delete(name);
+        // Settled while HQ is silent, an open design still waits for what HQ holds.
+        if (remote._tag === "remote") inView.delete(name);
         settledNow.push(name);
         let { tracked } = found;
         for (let tries = 0; ; tries++) {
@@ -2681,31 +3086,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                     }),
             }),
           );
-          // A settle that read the design before a step drawn since this pass was decided says
-          // nothing of that step: never "saved" over the saving its drawing said (a waiting step
-          // is not saved). Like a drawing, it is settled again once the drawing pauses.
-          const unseen =
-            outcome._tag === "settled" &&
-            outcome.saved?._tag === "saved" &&
-            (drawnAt.get(name) ?? -Infinity) >= passDecided;
-          if (outcome._tag === "drawing" || unseen) {
-            touchedNames.add(name);
-            // Drawn in the very moment this pass was decided: saved once they pause all the same.
-            if (writing === null) owe({ wrote: drawnAt.get(name) ?? passDecided });
-            break;
-          }
-          if (outcome._tag === "settled") {
-            yield* setStanding(name, outcome.saved);
-            waiting ||= outcome.saved?._tag === "waiting";
-            break;
-          }
+          if (yield* ended(name, outcome)) break;
           if (tries === MERGE_TRIES) {
             // Drawn on without a pause, here or elsewhere: the next look takes it up.
             touchedNames.add(name);
             waiting = true;
             break;
           }
-          if (outcome.look && remote._tag === "remote")
+          if (outcome._tag === "again" && outcome.look && remote._tag === "remote")
             yield* look(remote.remote).pipe(
               Effect.catchTags({
                 DesignGitError: (error) =>
@@ -2718,6 +3106,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         yield* takeEarly(name);
       }
       for (const name of early.keys()) yield* takeEarly(name);
+      // Given way with branches still to bring in: the look that brings them comes at once.
+      if (fetching.rest !== null) owe({ look: true });
       const passed = yield* Clock.currentTimeMillis;
       // Another Mate's live steps in a file go back together, past the last of them.
       for (const { theirs } of recorded.values()) {
@@ -2735,7 +3125,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         if (!found.names.has(name)) yield* setStanding(name, null);
       // Every folder is watched once the pass that gave way is done: the next comes at once.
       if (left.size === 0) yield* watchAll;
-      if (!whole && lookedOnce && left.size === 0 && !unanswered) {
+      if (!whole && lookedOnce && left.size === 0 && fetching.rest === null && !unanswered) {
         whole = true;
         yield* PubSub.publish(told, undefined);
       }
@@ -2824,6 +3214,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     );
   const guarded = (looking: boolean, midway = false, asked = false) =>
     run(looking, midway, asked).pipe(
+      Effect.ensuring(
+        Effect.suspend(() => (unanswered ? Effect.void : Deferred.succeed(firstKnown, undefined))),
+      ),
       Effect.catchCause((cause) =>
         Effect.logWarning("The project's designs could not be kept in step", { cause }).pipe(
           Effect.andThen(
@@ -3096,7 +3489,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           files: folded.files,
           parents: [tip, main, ...kept],
           over: main,
-          message: saveMessage({ design: name, screens: "all", record: { by: [], files: [] } }),
+          message: saveMessage({
+            design: name,
+            name,
+            screens: "all",
+            record: { by: [], files: [] },
+          }),
           author: yield* authorFor(mate),
         });
         const pushed = yield* git.push(remote, sha, designBranch(name));
@@ -3536,6 +3934,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       yield* fs.makeDirectory(designs, { recursive: true });
       yield* Deferred.succeed(started, undefined);
     }),
+    /**
+     * Done once what the designs' folder holds is the project's designs as known here: at once
+     * where it holds a design, else once a look at HQ said so (`firstKnown`), however long HQ is
+     * silent.
+     */
+    known: Effect.gen(function* () {
+      const here = (yield* fs.readDirectory(designs)).filter(isDesignName);
+      if (here.length === 0) yield* Deferred.await(firstKnown);
+    }),
     /** HQ is asked again, where somebody looks: the Mate's Drafts may have moved. */
     relook,
     /** While held, what other Mates save comes in by itself. */
@@ -3727,6 +4134,52 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               endedSince.set(name, [...(endedSince.get(name) ?? []), ended]);
           }),
         ),
+        // What the call left written and untaken is taken now, as its agent's steps, whether a
+        // canvas has the design open here or not: each write a step of its own, told live, and
+        // never said saved untaken. A write no call is known for stays with the watch and the save.
+        Effect.andThen(
+          Effect.suspend(() =>
+            Effect.forEach(
+              // What the call's read above found written, known only once it has run.
+              [...untakenIn],
+              (name) =>
+                disk.lockOf(folderOf(name)).withPermits(1)(
+                  Effect.gen(function* () {
+                    const record = settledHere(name) ?? (yield* recordOf(name));
+                    const writes: Array<Omit<LiveWrite, "steps">> = [];
+                    for (const file of untaken.get(name) ?? []) {
+                      const now = yield* readNow(folderOf(name), file);
+                      if (now === null) continue;
+                      const held = record.folder[file];
+                      const was =
+                        held === undefined
+                          ? null
+                          : (Option.getOrNull(yield* Effect.option(idTextOf(file, held)))?.text ??
+                            null);
+                      writes.push({
+                        path: file,
+                        before: held?.id ?? null,
+                        was,
+                        text: now.text,
+                        blob: now.id,
+                        by: null,
+                      });
+                    }
+                    if (writes.length > 0)
+                      yield* tell(name, writes, false, yield* options.link.live);
+                  }),
+                ),
+              { discard: true },
+            ),
+          ).pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("An agent's write was not taken at its call's end", {
+                call,
+                cause,
+              }),
+            ),
+          ),
+        ),
       );
     },
     /**
@@ -3778,7 +4231,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
      * put down, record first. Asked under the folder's lock. Answers what the steps were taken as
      * (`took`) and the files as they stand then; null where the design is not settled here yet.
      */
-    takeSteps: (name: string, by: DesignBy, edits: ReadonlyArray<DesignFileEdit>) =>
+    takeSteps: (
+      name: string,
+      by: DesignBy,
+      edits: ReadonlyArray<DesignFileEdit>,
+      /** Pages named apart while the canvas drew, by the name they had (`drawnOn`). */
+      moved: ReadonlyMap<string, ReadonlyArray<PageMoved>>,
+    ) =>
       Effect.gen(function* () {
         const known = settledHere(name);
         if (known === undefined) return null;
@@ -3799,10 +4258,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const took: Array<DesignStamp> = [];
         const notes: Array<{ mine: Mine; op: Op }> = [];
         const made: Array<OpStep> = [];
-        // Only a canvas of this Mate's draws as it.
-        const sent = edits.flatMap(({ file, steps }) =>
+        // Only a canvas of this Mate's draws as it. A step belongs to the page it was drawn on:
+        // one whose name went to another's page after the canvas had it is that page where it
+        // went (`drawnOn`); then each where it stands here (`onTheirPages`).
+        const sent = edits.flatMap(({ file, steps, told }) =>
           (steps ?? []).flatMap((step) =>
-            step.seat.startsWith(`${me}.`) ? [{ ...step, file }] : [],
+            step.seat.startsWith(`${me}.`)
+              ? [{ ...step, file: drawnOn(file, told, moved).at(-1)! }]
+              : [],
           ),
         );
         for (const { seat: from, clock, file, ops } of yield* onPagesHere(name, record, sent)) {
@@ -3825,7 +4288,16 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         }
         record = {
           ...record,
-          mine: [...record.mine, ...made.map((step) => ({ step, by: { ...by, mate: me } }))],
+          mine: [
+            ...record.mine,
+            ...made.reduce<Array<Mine>>((taken, step) => {
+              const on = pageMadeBy(record, step, taken);
+              return [
+                ...taken,
+                { step, by: { ...by, mate: me }, ...(on === undefined ? {} : { on }) },
+              ];
+            }, []),
+          ],
           clock: Math.max(record.clock, ...made.map(({ clock }) => clock)),
         };
         if (made.length > 0) {
@@ -3956,8 +4428,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       Effect.gen(function* () {
         // What the record on disk holds is enough: a cold start without HQ still opens it.
         yield* recordOf(name);
-        // Still due here (a start): it goes before the designs nobody has open.
-        if (touchedAll || left.has(name)) inView.add(name);
+        // It goes before the designs nobody has open until it is settled on what HQ holds: due
+        // here or not, settled already while HQ was silent or not, its moved branch first.
+        inView.add(name);
         if (settledHere(name) !== undefined) return;
         let first = firstSettles.get(name);
         if (first === undefined) {
