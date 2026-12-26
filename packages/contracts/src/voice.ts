@@ -173,6 +173,8 @@ export const VoiceCallTrace = Schema.Struct({
   why: Schema.String.check(Schema.isPattern(/^[a-z-]{1,40}$/)),
   /** From the press. */
   connectedMs: Took,
+  /** It called back a line that was lost: how long after the loss it was on. Absent otherwise. */
+  backMs: Schema.optionalKey(Count),
   firstSoundMs: Took,
   /** What OpenAI counted as the length of the call. */
   seconds: Schema.NullOr(Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1_000_000 }))),

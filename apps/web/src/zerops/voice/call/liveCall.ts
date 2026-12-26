@@ -148,6 +148,8 @@ interface Session {
   /** Why it is over, for the Mate's log. */
   finished: string | null;
   told: boolean;
+  /** It called back a line that was lost: how long after the loss it was on. */
+  backMs: number | null;
   unwatch: () => void;
   starts: ReturnType<typeof setTimeout> | undefined;
   returns: ReturnType<typeof setTimeout> | undefined;
@@ -196,7 +198,11 @@ export const liveCall =
     const tellServer = (of: Session) => {
       if (of.callId === null || of.finished === null || of.told) return;
       of.told = true;
-      line.ended(of.callId, { why: of.finished, ...of.channel.counts() });
+      line.ended(of.callId, {
+        why: of.finished,
+        ...of.channel.counts(),
+        ...(of.backMs === null ? {} : { backMs: of.backMs }),
+      });
       of.unwatch();
     };
 
@@ -215,6 +221,7 @@ export const liveCall =
           if (event.kind === "connected") {
             clearTimeout(made.starts);
             made.on = true;
+            if (goneSince !== null) made.backMs = Math.max(0, Date.now() - goneSince);
             goneSince = null;
           }
           on(event);
@@ -235,6 +242,7 @@ export const liveCall =
         dropped: false,
         finished: null,
         told: false,
+        backMs: null,
         unwatch: () => undefined,
         starts: undefined,
         returns: undefined,
