@@ -169,6 +169,12 @@ export interface AccountStore {
    * read is a new object on every call, and a listener that dispatches on one calls itself.
    */
   readonly subscribe: (listener: () => void) => () => void;
+  /** Hears a projection's value now and at each change of it: for the runtime, not for UI. */
+  readonly follow: <Key, Value>(
+    projection: Projection<Key, Value>,
+    key: Key,
+    hear: (value: Value) => void,
+  ) => () => void;
   /** Releases resources owned by this account, independently of mounted readers. */
   readonly onClose: (listener: () => void) => () => void;
   /**
@@ -540,6 +546,8 @@ export function makeAccountStore(registry: AtomRegistry.AtomRegistry): AccountSt
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
+    follow: (projection, key, hear) =>
+      registry.subscribe(project(projection, key), hear, { immediate: true }),
     onClose: (listener) => {
       if (closed) {
         listener();

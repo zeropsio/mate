@@ -232,6 +232,26 @@ export const HqRoomPerson = Schema.Struct({
 const HqRoomSeatGone = Schema.Struct({ userId: Schema.String, mate: Schema.NullOr(Schema.String) });
 export type HqRoomPerson = typeof HqRoomPerson.Type;
 export type HqOpenKind = typeof HqOpenKind.Type;
+
+/** The bounds of a `waits-compared` frame (`zeropsio/mate-hq:spec/live.md`), past which HQ closes the socket. */
+export const HQ_WAITS_APART_MAX = 20;
+export const HQ_WAITS_MAX = 10_000;
+export const HQ_WAIT_WORD = /^[a-z-]{1,24}$/u;
+export const HQ_WAIT_NEED = /^[A-Za-z-]{1,24}$/u;
+export const HQ_WAIT_KEY = /^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/u;
+const HqWaitCount = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: HQ_WAITS_MAX }));
+/** A row that one side alone has, or a part of it in which the two differ. */
+const HqWaitApart = Schema.Struct({
+  kind: Schema.String.check(Schema.isPattern(HQ_WAIT_WORD)),
+  /** The application, or the Mate's project, whose value holds the row. */
+  place: Schema.String,
+  /** Absent where it would name something a person named. */
+  key: Schema.optionalKey(Schema.String.check(Schema.isPattern(HQ_WAIT_KEY))),
+  need: Schema.optionalKey(Schema.String.check(Schema.isPattern(HQ_WAIT_NEED))),
+  differs: Schema.Literals(["only-hq", "only-web", "mate", "repo", "sign-in", "stopped", "since"]),
+  /** The tab held the application's detail, whose Work verdict its own rows read. */
+  detail: Schema.optionalKey(Schema.Boolean),
+});
 /** HQ closes the socket (`1007`) on a frame outside these bounds. */
 export const HqStreamRequest = Schema.Union([
   Schema.Struct({
@@ -294,6 +314,13 @@ export const HqStreamRequest = Schema.Union([
     dialMs: Schema.optionalKey(Schema.Number),
     syncMs: Schema.optionalKey(Schema.Number),
   }),
+  Schema.Struct({
+    type: Schema.Literal("waits-compared"),
+    /** How many rows each side has. */
+    hq: HqWaitCount,
+    web: HqWaitCount,
+    apart: Schema.Array(HqWaitApart).check(Schema.isMaxLength(HQ_WAITS_APART_MAX)),
+  }),
   Schema.Struct({ type: Schema.Literal("pong") }),
   Schema.Struct({
     type: Schema.Literal("room-join"),
@@ -342,6 +369,7 @@ export const HQ_NAVIGATION_PROTOCOL = 2;
 export const AUTO_UPDATE_POLICY_PROTOCOL = 1;
 export const APP_WORK_PROTOCOL = 1;
 export const MATE_COMPUTERS_PROTOCOL = 1;
+export const WAITS_PROTOCOL = 1;
 export const HqCoreProtocol = Schema.Struct({
   protocol: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   build: Schema.optionalKey(Schema.String),
@@ -350,6 +378,8 @@ export const HqCoreProtocol = Schema.Struct({
   appWork: Schema.Literal(APP_WORK_PROTOCOL),
   /** Serves the `mate-computers` scope. */
   mateComputers: Schema.optionalKey(Schema.Literal(MATE_COMPUTERS_PROTOCOL)),
+  /** Says what waits for the reader ({@link HqWait}) and takes a `waits-compared` frame. */
+  waits: Schema.optionalKey(Schema.Literal(WAITS_PROTOCOL)),
 });
 export type HqCoreProtocol = typeof HqCoreProtocol.Type;
 
@@ -1271,6 +1301,30 @@ export const HqNavigationAppReleases = Schema.Struct({
   asks: Schema.optionalKey(HqNavigationAsks),
 });
 export type HqNavigationAppReleases = typeof HqNavigationAppReleases.Type;
+/**
+ * One thing that waits for the reader (`zeropsio/mate-hq:spec/live.md` "What waits"): `kind`, `key`
+ * and `need` name it within the value that carries it.
+ */
+export const HqWait = Schema.Struct({
+  kind: Schema.String,
+  key: Schema.String,
+  need: Schema.optionalKey(Schema.String),
+  since: Schema.optionalKey(Schema.String),
+  /** The project of the Mate that the answer is about. */
+  mate: Schema.optionalKey(Schema.String),
+  /** The repository whose one press frees every row of the application with the same `need` and `repo`. */
+  repo: Schema.optionalKey(Schema.String),
+  /** The reader first signs that Mate in. */
+  signIn: Schema.optionalKey(Schema.Boolean),
+  /** That Mate's project starts first. */
+  stopped: Schema.optionalKey(Schema.Boolean),
+});
+export type HqWait = typeof HqWait.Type;
+/** What waits for the reader in an application (`waits:<appId>`), the sign-ins of its Mates included. */
+export const HqNavigationAppWaits = Schema.Struct({
+  id: Schema.String,
+  rows: Schema.Array(HqWait),
+});
 export const HqNavigationProject = Schema.Struct({
   projectId: Schema.String,
   appId: Schema.NullOr(Schema.String),
@@ -1299,6 +1353,8 @@ export const HqMateParts = Schema.Struct({
   origin: Schema.optionalKey(Schema.String),
   /** What the Mate waits for waits on the reader. */
   waitsOnViewer: Schema.optionalKey(Schema.Boolean),
+  /** What waits for the reader on the Mate alone; absent for nothing where `core.waits` is 1. */
+  waits: Schema.optionalKey(Schema.Array(HqWait)),
   /** Its results that the reader has not seen; `null` while HQ has no evidence to count them. */
   unseen: Schema.optionalKey(Schema.NullOr(Schema.Int)),
   /**

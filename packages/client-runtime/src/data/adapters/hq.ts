@@ -113,6 +113,11 @@ const ROOM_STILL_HERE_MS = 4_000;
 
 /** A conversation open the page timed, as its `opened` frame tells HQ. */
 export type HqOpened = Omit<Extract<HqStreamRequest, { readonly type: "opened" }>, "type">;
+/** How HQ's rows of what waits compare with this tab's, as its `waits-compared` frame tells HQ. */
+export type HqWaitsCompared = Omit<
+  Extract<HqStreamRequest, { readonly type: "waits-compared" }>,
+  "type"
+>;
 /** The opens kept while no socket is open, the newest. */
 const OPENS_UNTOLD_MAX = 8;
 
@@ -319,6 +324,8 @@ export function hqNavigationLink(options: {
   readonly seen: (projectId: string, resultIds: ReadonlyArray<string>) => Effect.Effect<void>;
   /** Tells HQ a conversation open the page timed: on the open socket, else on the next. */
   readonly opened: (open: HqOpened) => Effect.Effect<void>;
+  /** Tells HQ how the two lists of what waits compare; lost while no socket is open. */
+  readonly waitsCompared: (comparison: HqWaitsCompared) => Effect.Effect<void>;
   /**
    * Asks HQ to read a held detail again on the registration it has: the detail stays live until
    * the answer. For a scope whose changes HQ does not push.
@@ -1123,6 +1130,7 @@ export function hqNavigationLink(options: {
                           core.protocol ?? null,
                           core.appWork ?? null,
                           core.mateComputers ?? null,
+                          core.waits ?? null,
                         ]),
                       ),
                     },
@@ -1707,6 +1715,10 @@ export function hqNavigationLink(options: {
         if (untoldOpens.length > OPENS_UNTOLD_MAX) untoldOpens.shift();
         return open === null ? Effect.void : tellOpens(open).pipe(Effect.catch(() => Effect.void));
       }),
+    waitsCompared: (comparison) =>
+      Effect.suspend(() =>
+        open === null ? Effect.void : open.send({ type: "waits-compared" as const, ...comparison }),
+      ),
     askAgain: (demand) => {
       rereads.add(detailScopeOf(orgId, demand));
       wakeAttempt?.();

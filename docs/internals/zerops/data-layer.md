@@ -461,6 +461,8 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   for them), the viewer's sign-in standing, and a failed release.
   An application Work ask supplies the entry when Work and the Board name the same task. The organization and Mate counts follow their keyed lists, including when a Mate
   reports more waiting conversations than its attention snapshot can name.
+  No screen reads HQ's own rows of what waits (`hqAppWaits` and a Mate's `waits`) yet. The client
+  compares them with this projection and sends HQ the difference in kinds and ids (`waits-compared`).
 - Navigation serves a Mate’s inventory in `inventoryWork` after its first report. The client
   reads it independently of the keyed `work` selection. The selection supplies the Work line's
   key, title, proved live tag, busy activities and failures. The menu's Mate row marks its title
