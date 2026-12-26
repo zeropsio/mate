@@ -21,6 +21,7 @@ import {
 } from "./gate-log.ts";
 import { readUnits } from "./check-sentences.ts";
 import { checkJobIds } from "./ci-blame.ts";
+import { kitShardOpensApp } from "./kit-render.ts";
 import { unitReplaySelection } from "./t1.ts";
 import { laptopRunWorkers } from "./lib/test-worker-budget.ts";
 import { measuredCommand, stageCpuSeconds } from "./lib/worker-cpu.ts";
@@ -1021,6 +1022,18 @@ function deployedBuild(root: string, stage: GateStage): GateStage {
 }
 
 /**
+ * One pass of the deployed build, its files the same as in the whole build: the app, whose harness
+ * pass is a process of its own under `MATE_BUILD_WORKERS=0`, or the design pages.
+ */
+const buildPass = (build: GateStage, pass: "app" | "design"): GateStage => ({
+  ...build,
+  env: {
+    ...build.env,
+    ...(pass === "app" ? { MATE_BUILD_WORKERS: "0" } : { MATE_DESIGN_HARNESS_PASS: "1" }),
+  },
+});
+
+/**
  * The files the web client's build reads (`release-web.ts` releases the web only when they
  * changed): its package and its workspace dependencies, transitively, the root manifests, the
  * imports of its configs and command, the deploy file whose switches it builds with, and the file
@@ -1187,9 +1200,11 @@ const gateStageTable = {
       ? [nodeCheck("dependency advisories", "scripts/check-dependency-advisories.ts")]
       : [],
   "web-build": ciOnly((c): GateStage[] => [deployedBuild(c.root, buildStages[0]!.stage)]),
-  // CI splits it over jobs of its own: each builds the web in seconds and draws KIT_RENDER_SHARD's part.
+  // CI splits it over jobs of its own: each builds the web pages that KIT_RENDER_SHARD's part opens.
   "kit-render": ciOnly((c): GateStage[] => [
-    deployedBuild(c.root, buildStages[0]!.stage),
+    kitShardOpensApp(process.env.KIT_RENDER_SHARD)
+      ? deployedBuild(c.root, buildStages[0]!.stage)
+      : buildPass(deployedBuild(c.root, buildStages[0]!.stage), "design"),
     // Kit render drives Chrome for Testing, which a fresh CI runner lacks; a cached one is kept.
     nodeCheck("test browser", "apps/web/test/testBrowser.ts"),
     nodeCheck(kitRenderName, kitRenderScript),
@@ -1200,7 +1215,12 @@ const gateStageTable = {
   "openings-count": (c: StageContext): GateStage[] => {
     const build = deployedBuild(c.root, buildStages[0]!.stage);
     const count = nodeCheck("openings count", "scripts/opening-count.ts");
-    if (c.ci) return [build, nodeCheck("test browser", "apps/web/test/testBrowser.ts"), count];
+    if (c.ci)
+      return [
+        buildPass(build, "app"),
+        nodeCheck("test browser", "apps/web/test/testBrowser.ts"),
+        count,
+      ];
     return changesOpenings(c.paths, c.packages)
       ? [
           {

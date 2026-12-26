@@ -228,6 +228,10 @@ export function kitShard(pages: ReadonlyArray<string>, shard: string | undefined
   return pages.filter((_, index) => index % parts === part - 1);
 }
 
+/** Whether part `shard` opens the built app itself; the other parts read only the design pages. */
+export const kitShardOpensApp = (shard: string | undefined): boolean =>
+  kitShard([signedOutApp], shard).length > 0;
+
 const binding = "kitRender";
 const observer = `
 if (window === window.top) {

@@ -298,6 +298,26 @@ it("GA6: CI builds the web client with the prod setup's switches, the design har
   }
 });
 
+// witness: scripts/kit-render.ts | kitShard([signedOutApp], shard).length > 0 → kitShard([signedOutApp], undefined).length === 0
+it("GA-BUILD-PASS: The kit part that opens the signed-out app builds everything, the other parts the design pages, and the openings the app; breaks: the signed-out app is drawn from a build without it", () => {
+  const root = NodePath.resolve(import.meta.dirname, "..");
+  const built = (stage: "kit-render" | "openings-count", shard?: string) => {
+    if (shard === undefined) delete process.env.KIT_RENDER_SHARD;
+    else process.env.KIT_RENDER_SHARD = shard;
+    const env = ciStageSteps(root, stage, []).find(({ name }) => name === "build web client")?.env;
+    return [env?.VITE_DESIGN_HARNESS, env?.MATE_BUILD_WORKERS, env?.MATE_DESIGN_HARNESS_PASS];
+  };
+  try {
+    for (const whole of [undefined, "1/3"])
+      expect(built("kit-render", whole)).toEqual(["beside", undefined, undefined]);
+    for (const part of ["2/3", "3/3"])
+      expect(built("kit-render", part)).toEqual(["beside", undefined, "1"]);
+    expect(built("openings-count")).toEqual(["beside", "0", undefined]);
+  } finally {
+    delete process.env.KIT_RENDER_SHARD;
+  }
+});
+
 // witness: scripts/gate-changed.ts | ...(deployed && present.has(deployFile) ? [deployFile] : []), → ...[],
 it("GA-WEBINPUTS: The web release's inputs are the web package's files, its workspace dependencies and the prod setup, never a doc; breaks: every docs push to main cuts a web-v* tag and starts a prod build", () => {
   const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "gate-web-inputs-"));
