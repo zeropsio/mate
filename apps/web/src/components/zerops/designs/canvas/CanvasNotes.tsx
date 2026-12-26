@@ -945,7 +945,7 @@ function NoteMenu({
         ref={picker}
         type="file"
       />
-      <MenuTrigger render={<Button aria-label="Note" size="icon-xs" variant="ghost" />}>
+      <MenuTrigger render={<Button aria-label="Note: more" size="icon-xs" variant="ghost" />}>
         <EllipsisIcon aria-hidden />
       </MenuTrigger>
       <MenuPopup align="end">
