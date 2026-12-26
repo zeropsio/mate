@@ -1,11 +1,11 @@
 /**
  * Another Mate's hands on this canvas, as that Mate tells them to the design's room (`ToldHand`,
  * through HQ): which of its writers draws, on which page, what it does, until it ends or its
- * Mate's link does. Its own Mate is the one owner of who of it draws where; this canvas only names
- * them as the Mate's own canvas does (`handNameIn`), in the Mate's face and a colour of its own.
- * No Stop: only its own Mate stops it. Pure.
+ * Mate's link does. Its own Mate is the one owner of who of it draws where; what its subagents
+ * were asked stays with those who may read its conversations, so a subagent is named by the page
+ * it draws, in the Mate's face and a colour of its own. No Stop: only its own Mate stops it. Pure.
  */
-import { handNameIn } from "@t3tools/client-runtime/zerops/designHands";
+import { subagentName } from "@t3tools/client-runtime/zerops/subagentName";
 import { MATE_TINT_IDS } from "@t3tools/shared/brand";
 import type { ToldHand } from "@t3tools/shared/design/toldHands";
 import { readMateFace } from "@t3tools/shared/mateFaces";
@@ -22,16 +22,17 @@ export interface MateHandsHere {
 }
 
 /**
- * The hands of the other Mates drawing here, each named by what it does: a subagent by its task
- * (its page where the task names this design's page), the Mate or a crewmate by its name. A hand
+ * The hands of the other Mates drawing here: a subagent named by the page it draws (`nameOf`), or
+ * as a subagent while it draws none (`subagentName`); the Mate or a crewmate by its name. A hand
  * keeps the colour it came with (`was`); a new subagent takes the first the palette has free, from
  * its far end (this Mate's own subagents take theirs from its start), never its Mate's own. A hand
  * on a page this canvas does not hold stands on none.
  */
 export function matesHands(input: {
   readonly told: ReadonlyArray<MateHandsHere>;
-  readonly path: string;
   readonly onCanvas: (screen: string) => boolean;
+  /** A page's name, as the canvas titles it. */
+  readonly nameOf: (screen: string) => string;
   /** Their hands as they stood: a hand keeps its colour. */
   readonly was: ReadonlyArray<DesignHand>;
   /** The colours this Mate's own hands wear. */
@@ -55,17 +56,14 @@ export function matesHands(input: {
           free[hands.length % free.length] ??
           MATE_TINT_IDS[0]);
       taken.add(readMateFace(face)?.tint);
+      const screen = told.screen !== null && input.onCanvas(told.screen) ? told.screen : null;
       hands.push({
         id,
-        name: !told.helper
-          ? whose
-          : told.task === null
-            ? `${whose}'s subagent`
-            : handNameIn(told.task, input.path),
+        name: !told.helper ? whose : screen === null ? subagentName(null) : input.nameOf(screen),
         face,
-        screen: told.screen !== null && input.onCanvas(told.screen) ? told.screen : null,
+        screen,
         looking: told.looking,
-        words: told.helper ? told.task : null,
+        words: null,
         by: told.helper ? "subagent" : told.crewmate === null ? "mate" : "crewmate",
         of: told.helper ? whose : null,
         ...(told.helper ? { ofFace: mate.face } : {}),

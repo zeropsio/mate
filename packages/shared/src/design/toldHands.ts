@@ -2,7 +2,8 @@
  * Who of a Mate draws in a design now, as the Mate tells it to the design's room through HQ
  * (mate-hq `spec/mate-link.md` "Design changes", `design-hands`; `spec/live.md` "Design rooms",
  * `mates`). HQ reads none of a hand's members: the Mate writes them, every other canvas of the
- * design reads them (`readToldHands`), and names them as the Mate's own canvas does.
+ * design reads them (`readToldHands`). They hold no word of the Mate's conversations (a subagent's
+ * task, a call's text): those stay with the people who may read its conversations.
  */
 
 /** One writer of the Mate at work in the design: its turn's own, a crewmate's, a subagent. */
@@ -21,8 +22,7 @@ export interface ToldHand {
   readonly copy: boolean;
   /** The kind of the call it runs now (`read`, `command`, `edit`); absent while none runs. */
   readonly step?: string;
-  /** A subagent: what it was started for, as its agent titled it; null for no subagent or no title. */
-  readonly task: string | null;
+  /** A subagent's, not its turn's own writer. */
   readonly helper: boolean;
   /** The crewmate whose conversation it is, by name; null for the Mate's own. */
   readonly crewmate: string | null;
@@ -34,7 +34,6 @@ export const TOLD_HANDS_BYTES = 4096;
 const ID_MOST = 128;
 const SCREEN_MOST = 256;
 const STEP_MOST = 24;
-const TASK_MOST = 120;
 const NAME_MOST = 80;
 
 /** A hand the Mate may tell, with what decides whether it stays when more draw than fit. */
@@ -51,7 +50,7 @@ const bytesOf = (value: unknown) => new TextEncoder().encode(JSON.stringify(valu
 
 /**
  * The hands a Mate tells of one design, within HQ's bounds, so a frame of them never breaks its
- * link. Words are cut to their own bounds. Where more draw than fit, those writing now stay
+ * link. A crewmate's name is cut to its bound. Where more draw than fit, those writing now stay
  * first, then those told the last time (`toldBefore`, by id), then those that moved last, ties
  * by id: the set told does not churn while nothing changes. They keep the order they came in.
  */
@@ -65,7 +64,6 @@ export function handsToTell(
     const kept: ToldHand = {
       ...rest,
       screen: hand.screen !== null && hand.screen.length > SCREEN_MOST ? null : hand.screen,
-      task: hand.task === null ? null : cut(hand.task, TASK_MOST),
       crewmate: hand.crewmate === null ? null : cut(hand.crewmate, NAME_MOST),
       ...(step === undefined || step.length > STEP_MOST ? {} : { step }),
     };
@@ -97,7 +95,6 @@ export const sameToldHands = (a: ReadonlyArray<ToldHand>, b: ReadonlyArray<ToldH
       one.waiting === other.waiting &&
       one.copy === other.copy &&
       one.step === other.step &&
-      one.task === other.task &&
       one.helper === other.helper &&
       one.crewmate === other.crewmate
     );
@@ -122,13 +119,11 @@ export function readToldHands(value: unknown): ReadonlyArray<ToldHand> {
     if (!isRecord(one)) return [];
     const id = wordsOrNull(one.id, ID_MOST);
     const screen = wordsOrNull(one.screen, SCREEN_MOST);
-    const task = wordsOrNull(one.task, TASK_MOST);
     const crewmate = wordsOrNull(one.crewmate, NAME_MOST);
     const flags = [one.looking, one.writing, one.waiting, one.copy, one.helper];
     if (
       typeof id !== "string" ||
       screen === undefined ||
-      task === undefined ||
       crewmate === undefined ||
       !flags.every((flag) => typeof flag === "boolean")
     )
@@ -143,7 +138,6 @@ export function readToldHands(value: unknown): ReadonlyArray<ToldHand> {
         waiting: one.waiting === true,
         copy: one.copy === true,
         ...(step === null ? {} : { step }),
-        task,
         helper: one.helper === true,
         crewmate,
       },

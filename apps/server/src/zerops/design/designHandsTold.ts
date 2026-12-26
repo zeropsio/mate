@@ -1,8 +1,8 @@
 /**
  * Who of this Mate draws in each of the project's designs now, told to the design's room through
  * HQ (`DesignLink.hands`, mate-hq `spec/mate-link.md` "Design changes", `design-hands`): its
- * conversations' writers, read as the Mate's own canvas reads them (`designWriters`), named by
- * nothing but what they do. Read only while a link tells hands, a conversation again only when its
+ * conversations' writers, read as the Mate's own canvas reads them (`designWriters`), with no
+ * word of a conversation: whose each is, its page, and the kind of call it runs. Read only while a link tells hands, a conversation again only when its
  * record moved, at most once a tick; nothing is kept but what was told last.
  *
  * @module zerops/design/designHandsTold
@@ -73,7 +73,6 @@ export function conversationHands(input: {
           waiting,
           copy,
           ...(step === undefined ? {} : { step }),
-          task: helper?.words ?? null,
           helper: helper !== null,
           crewmate: input.crewmate,
         } satisfies ToldHand,

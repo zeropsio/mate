@@ -1115,7 +1115,6 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
       writing: false,
       waiting: false,
       copy: false,
-      task: `Draw Lumi ${page.title} page`,
       helper: true,
       crewmate: null,
       ...over,
@@ -1123,7 +1122,6 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
     const own: ToldHand = {
       ...helper(HELPER_PAGES[0]),
       id: "c1:",
-      task: null,
       helper: false,
       waiting: true,
     };

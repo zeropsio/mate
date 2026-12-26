@@ -3026,8 +3026,8 @@ export function createDesignSession(
         // Other Mates' hands, as each tells them: its write here is walked by its hand on that page.
         const theirs = matesHands({
           told: matesTold,
-          path: next.path,
           onCanvas: (screen) => next.files.has(screen),
+          nameOf: (screen) => screenNameIn(next.files, screen),
           was: get().hands.filter((hand) => hand.mate !== undefined),
           worn: next.hands.map((hand) => hand.face),
         });

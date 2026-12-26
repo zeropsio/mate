@@ -17,7 +17,6 @@ const hand = (id: string, moved: number, over: Partial<HandToTell["hand"]> = {})
     writing: false,
     waiting: false,
     copy: false,
-    task: `Draw Fernwood ${id}`,
     helper: true,
     crewmate: null,
     ...over,
@@ -25,7 +24,7 @@ const hand = (id: string, moved: number, over: Partial<HandToTell["hand"]> = {})
 });
 
 // witness: packages/shared/src/design/toldHands.ts | const kept = ranked.slice(0, TOLD_HANDS_MOST); → const kept = ranked.slice(0);
-it("DSG-HANDSTOLD: A Mate tells at most 16 hands of a design in at most 4,096 bytes: past that those writing now stay, then those told last time, then those that moved last, in the order they came, with every word cut to its bound; breaks: a Mate with a big crew is cut off from HQ by its own hands, or the hands other canvases see change every moment while nothing does", () => {
+it("DSG-HANDSTOLD: A Mate tells at most 16 hands of a design in at most 4,096 bytes: past that those writing now stay, then those told last time, then those that moved last, in the order they came, with a crewmate's name cut to its bound; breaks: a Mate with a big crew is cut off from HQ by its own hands, or the hands other canvases see change every moment while nothing does", () => {
   const seventeen = Array.from({ length: 17 }, (_, at) =>
     hand(`h${String(at).padStart(2, "0")}`, at, at === 0 ? { writing: true } : {}),
   );
@@ -39,12 +38,15 @@ it("DSG-HANDSTOLD: A Mate tells at most 16 hands of a design in at most 4,096 by
   const again = handsToTell(seventeen, before);
   expect(again.map((one) => one.id)).toContain("h01");
   expect(again.map((one) => one.id)).not.toContain("h16");
-  // Long words are cut, and the set still fits HQ's bytes.
+  // A long name is cut, and the set still fits HQ's bytes.
   const long = Array.from({ length: 16 }, (_, at) =>
-    hand(`w${at}`, at, { task: "Draw ".repeat(200), crewmate: "Mira ".repeat(100) }),
+    hand(`w${at}`, at, {
+      crewmate: "Mira ".repeat(100),
+      screen: `${"pages/".repeat(40)}home.html`,
+    }),
   );
   const cut = handsToTell(long, new Set());
-  expect(cut.every((one) => (one.task?.length ?? 0) <= 120)).toBe(true);
+  expect(cut.every((one) => (one.crewmate?.length ?? 0) <= 80)).toBe(true);
   expect(new TextEncoder().encode(JSON.stringify(cut)).length).toBeLessThanOrEqual(
     TOLD_HANDS_BYTES,
   );
