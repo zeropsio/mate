@@ -15,7 +15,7 @@ import { failureWords } from "@t3tools/shared/failureWords";
 import { countWords, listWords } from "@t3tools/shared/listWords";
 
 import { screenBox, type DesignSessionStore, type FileChange } from "../designSession";
-import { broughtPlaces, joinTheme } from "./bringFigma";
+import { broughtPlaces, joinCanvases, joinTheme } from "./bringFigma";
 import { pickPenScreens } from "./PenPicker";
 import type { PenAsk, PenTold } from "./penWorker";
 
@@ -126,17 +126,14 @@ export async function bringPen(
       apply: (current: string | null) => {
         const manifest = readManifest(current);
         const files = new Set(screens.map((screen) => screen.file));
-        const pages = manifest.pages.map((page) => ({
-          name: page.name,
-          screens: [...page.screens],
-        }));
-        for (const page of design.pages) {
-          const own = page.screens.filter((screen) => files.has(screen));
-          if (own.length === 0) continue;
-          const same = pages.find((each) => each.name === page.name);
-          if (same) same.screens.push(...own.filter((screen) => !same.screens.includes(screen)));
-          else pages.push({ name: page.name, screens: own });
-        }
+        const pages = joinCanvases(
+          store,
+          manifest.pages,
+          design.pages.flatMap((page) => {
+            const own = page.screens.filter((screen) => files.has(screen));
+            return own.length === 0 ? [] : [{ name: page.name, screens: own }];
+          }),
+        );
         const at = new Date().toISOString();
         return writeManifest(current, {
           ...manifest,

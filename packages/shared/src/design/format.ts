@@ -1153,6 +1153,17 @@ const sizeOf = (head: ScreenHead, file: string) => ({
 });
 
 /**
+ * A design's canvases once a second comes: those it names, else the one there always is, named
+ * `Canvas 1` and holding every page that stands (`standing`). Each way a second canvas comes (a
+ * person's new canvas, a file's own canvases brought in) asks here.
+ */
+export const canvasesNamed = (
+  pages: ReadonlyArray<{ readonly name: string; readonly screens: ReadonlyArray<string> }>,
+  standing: ReadonlyArray<string>,
+): ReadonlyArray<{ readonly name: string; readonly screens: ReadonlyArray<string> }> =>
+  pages.length > 0 ? pages : [{ name: "Canvas 1", screens: standing }];
+
+/**
  * A canvas's name no canvas of the design has: `Canvas 2` beside the one there always is. A
  * canvas is the manifest's `page`; "page" is the one word for what stands on it.
  */

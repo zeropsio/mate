@@ -34,6 +34,7 @@ import type { CanvasCardSide } from "./canvas/cards";
 import type { ResizeHandle } from "./canvas/geometry";
 
 import {
+  canvasesNamed,
   MANIFEST_FILE,
   PARTS_FOLDER,
   THEME_FILE,
@@ -3579,19 +3580,13 @@ export function createDesignSession(
         // where they are.
         const made = !get().manifest.pages.some((each) => each.name === page);
         get().changeManifest((manifest) => {
-          const named = manifest.pages.length > 0 ? manifest.pages : [];
           // The first page is every screen until there are two: it gets a name of its own.
-          const pages =
-            named.length > 0
-              ? named
-              : [
-                  {
-                    name: "Canvas 1",
-                    screens: get().screens.filter(
-                      (file) => designFileKind(file) === "screen" && !screens.includes(file),
-                    ),
-                  },
-                ];
+          const pages = canvasesNamed(
+            manifest.pages,
+            get().screens.filter(
+              (file) => designFileKind(file) === "screen" && !screens.includes(file),
+            ),
+          );
           const moved = pages.map((each) => ({
             ...each,
             screens: each.screens.filter((file) => !screens.includes(file)),

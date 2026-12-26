@@ -6,6 +6,8 @@
  */
 import { FIGMA_PICTURE, type FigmaImport } from "@t3tools/shared/design/io/figma";
 import {
+  canvasesNamed,
+  designFileKind,
   MANIFEST_FILE,
   readManifest,
   rowUnder,
@@ -60,6 +62,32 @@ export function broughtPlaces(
   return Object.fromEntries(
     entries.map(([file, at]) => [file, { x: at.x - left + under.x, y: at.y - top + under.y }]),
   );
+}
+
+/**
+ * The design's canvases with a file's own: a canvas of the same name takes its pages in, the rest
+ * come after. A design on one canvas has it named first with its pages on it, as when a second
+ * canvas is made by hand (`canvasesNamed`). Both readers' (Figma, pen.dev).
+ */
+export function joinCanvases(
+  store: DesignSessionStore,
+  current: ReadonlyArray<{ readonly name: string; readonly screens: ReadonlyArray<string> }>,
+  brought: ReadonlyArray<{ readonly name: string; readonly screens: ReadonlyArray<string> }>,
+): Array<{ name: string; screens: string[] }> {
+  const standing =
+    brought.length === 0
+      ? []
+      : store.getState().screens.filter((file) => designFileKind(file) === "screen");
+  const pages = (standing.length > 0 ? canvasesNamed(current, standing) : current).map((page) => ({
+    name: page.name,
+    screens: [...page.screens],
+  }));
+  for (const page of brought) {
+    const same = pages.find((each) => each.name === page.name);
+    if (same) same.screens.push(...page.screens.filter((file) => !same.screens.includes(file)));
+    else pages.push({ name: page.name, screens: [...page.screens] });
+  }
+  return pages;
 }
 
 /** The design's theme with Figma's added: its imports first, as CSS needs them, then the rest. */
@@ -185,16 +213,7 @@ export async function bringFigma(
       file: MANIFEST_FILE,
       apply: (current: string | null) => {
         const manifest = readManifest(current);
-        const pages = manifest.pages.map((page) => ({
-          name: page.name,
-          screens: [...page.screens],
-        }));
-        for (const page of design.pages) {
-          const same = pages.find((each) => each.name === page.name);
-          if (same)
-            same.screens.push(...page.screens.filter((file) => !same.screens.includes(file)));
-          else pages.push({ name: page.name, screens: [...page.screens] });
-        }
+        const pages = joinCanvases(store, manifest.pages, design.pages);
         return writeManifest(current, {
           ...manifest,
           pages,
