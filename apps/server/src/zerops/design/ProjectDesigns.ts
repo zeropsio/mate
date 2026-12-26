@@ -579,11 +579,16 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   const owe = (owed: {
     readonly wrote?: number;
     readonly act?: boolean;
+    readonly begins?: boolean;
     readonly look?: boolean;
     readonly theirsBy?: number;
   }) => {
     if (owed.wrote !== undefined) {
-      writing = withWrite(writing, owed.wrote, owed.act === true ? { before: actedAt } : null);
+      writing = withWrite(
+        writing,
+        owed.wrote,
+        owed.act === true ? { before: actedAt, begins: owed.begins === true } : null,
+      );
       if (owed.act === true) actedAt = owed.wrote;
     }
     if (owed.look === true) lookWanted = true;
@@ -600,11 +605,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
    * miss the write, or sees none (a step that leaves the folder as it was: an undo where another's
    * same value stands); and from now on it is not said saved until a save holds them.
    */
-  const drawnNow = (name: string, at: number) =>
+  const drawnNow = (name: string, at: number, begins = false) =>
     Effect.suspend(() => {
       drawnAt.set(name, at);
       touchedNames.add(name);
-      owe({ wrote: at, act: true });
+      owe({ wrote: at, act: true, begins });
       // A design that said saved has steps of its own that are not, from now on.
       return standings.get(name)?._tag === "saved"
         ? setStanding(name, { _tag: "saving" })
@@ -3704,14 +3709,16 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           ),
         );
         // Not settled here yet, nor begun by this write: the first settle takes it, the hand known.
-        const record = settledHere(name) ?? (yield* begunHere(name, files.keys()));
+        const settled = settledHere(name);
+        const record = settled ?? (yield* begunHere(name, files.keys()));
         if (record === undefined) return;
         const taken = yield* takeOwn(name, record, files.keys(), by);
         if (taken === record) return;
         yield* keepRecord(name, taken);
         // Somebody draws: a look that comes before the folder's watch says so saves nothing yet.
+        // A design this write begins is saved soon: the others' lists see it only by its save.
         const at = yield* Clock.currentTimeMillis;
-        yield* drawnNow(name, at);
+        yield* drawnNow(name, at, settled === undefined);
       }).pipe(
         Effect.catchCause((cause) =>
           Effect.logWarning("A person's write was not taken as a step yet", { cause }),

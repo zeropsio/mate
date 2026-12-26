@@ -54,7 +54,7 @@ it("DG-PACEHEARD: While HQ says what moved, nobody asks it on a clock, and once 
   assert.deepStrictEqual(nextPass(quiet, 900_000), { at: 900_000, looking: true, midway: false });
 });
 
-// witness: apps/server/src/zerops/design/designPace.ts | : writing === null && (act.before === null || at - act.before >= SETTLES_AFTER_MS); → : writing === null;
+// witness: apps/server/src/zerops/design/designPace.ts | (writing === null && (act.before === null || at - act.before >= SETTLES_AFTER_MS)); → (writing === null);
 it("DG-PACEALONE: One act after the designs held still for 3 seconds is saved once it rests for 1 second, its own write's echo included, while an act within 3 seconds of the one before, or after another, rests the whole 3; breaks: a person drawing box after box makes a save per box", () => {
   const heard = { ...quiet, hears: true };
   const at = (writing: ReturnType<typeof withWrite>) =>
@@ -69,6 +69,22 @@ it("DG-PACEALONE: One act after the designs held still for 3 seconds is saved on
   assert.strictEqual(at(withWrite(box, 200_600, { before: 200_000 })), 203_600);
   // An agent's write seen only by the folder's watch rests the whole time.
   assert.strictEqual(at(withWrite(null, 200_000, null)), 203_000);
+});
+
+// witness: apps/server/src/zerops/design/designPace.ts | : act.begins === true || → : act.begins === false ||
+it("DG-PACEBIRTH: A person's act that begins a design is saved once it rests for 1 second, though its folder's watch or another act came just before it, and what follows it at once (a duplicate's pictures) joins the same save 3 seconds after the last; breaks: a new design stands in the others' lists only 3 seconds later than it could, or a duplicate is saved without its pictures", () => {
+  const heard = { ...quiet, hears: true };
+  const at = (writing: ReturnType<typeof withWrite>) =>
+    nextPass({ ...heard, writing }, writing.last)?.at;
+  // The designs' folder saw the new folder first, then the person's act took it.
+  const born = withWrite(withWrite(null, 300_000, null), 300_020, { before: null, begins: true });
+  assert.strictEqual(at(born), 301_020);
+  assert.strictEqual(at(withWrite(born, 300_040, null)), 301_040);
+  // Begun a second after a box elsewhere: still the short rest.
+  const box = withWrite(null, 299_000, { before: null });
+  assert.strictEqual(at(withWrite(box, 300_000, { before: 299_000, begins: true })), 301_000);
+  // The duplicate's pictures put in after its texts: one save, after the last of them.
+  assert.strictEqual(at(withWrite(born, 300_400, { before: 300_020 })), 303_400);
 });
 
 // witness: apps/server/src/zerops/design/designPace.ts | if (first === undefined || (restTaken && owed())) return null; → if (first === undefined || owed()) return null;

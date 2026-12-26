@@ -28,16 +28,19 @@ export interface Writing {
 /**
  * The writing with a write at `at` more; `act` for a step taken, with when the act before it was
  * (null: none since the start). A write that is no act (a folder's watch) keeps what the writing is.
+ * An act that begins a design rests only shortly whatever came before it, its folder's watch
+ * included: the others see a design first by its save; what follows it at once still joins it.
  */
 export function withWrite(
   writing: Writing | null,
   at: number,
-  act: { readonly before: number | null } | null,
+  act: { readonly before: number | null; readonly begins?: boolean } | null,
 ): Writing {
   const alone =
     act === null
       ? writing !== null && writing.alone
-      : writing === null && (act.before === null || at - act.before >= SETTLES_AFTER_MS);
+      : act.begins === true ||
+        (writing === null && (act.before === null || at - act.before >= SETTLES_AFTER_MS));
   return { from: writing?.from ?? at, last: at, alone };
 }
 
