@@ -1,8 +1,8 @@
 /**
  * What the menu's capsule opens into: the pages of the organization the menu shows, the person's
- * own, and the rest of Zerops, side by side, under the capsule itself. The organization's head
- * switches between the organizations the person is in, their list in its pages' own room, so the
- * panel never changes its height.
+ * own, and the rest of Zerops, side by side, under the capsule itself. Its head says who the person
+ * is and where, as Platform's does; the organization there opens the list of the others, a card
+ * under it, so the panel never moves.
  */
 import type {
   ZeropsOrganization,
@@ -10,8 +10,7 @@ import type {
 } from "@t3tools/client-runtime/zerops";
 import { Link } from "@tanstack/react-router";
 import {
-  ArrowLeftRightIcon,
-  CheckIcon,
+  ChevronsUpDownIcon,
   LogOutIcon,
   MonitorIcon,
   MoonIcon,
@@ -19,7 +18,6 @@ import {
   PanelLeftOpenIcon,
   PlusIcon,
   SunIcon,
-  XIcon,
 } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 
@@ -34,6 +32,7 @@ import { SETTINGS_PAGE_ICONS } from "../settings/settingsSectionIcons";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { Kbd } from "../ui/kbd";
+import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Spinner } from "../ui/spinner";
 import { Text } from "../ui/text";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
@@ -41,6 +40,8 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { BoxMark, ZeropsMark } from "../ZeropsMark";
 import { ChiefLeads, type LedMate } from "./chief/ChiefLeads";
 import { CHIEF_IS } from "./chief/chiefTop.logic";
+import { MateDot } from "./MateDot";
+import { OrganizationList } from "./OrganizationList";
 import { OrganizationMark } from "./OrganizationMark";
 
 type AppearanceMode = "system" | "light" | "dark";
@@ -53,13 +54,15 @@ export interface AccountPanelProps {
   readonly name: string;
   readonly email: string | null;
   readonly organization: ZeropsOrganization | null;
-  /** "Northwind · Owner". */
-  readonly organizationLine: string | null;
+  /** The person's role there: "Owner". */
+  readonly organizationRole: string | null;
   readonly organizations: ReadonlyArray<ZeropsOrganization>;
   /** Organizations that invited the person and wait for them to accept: listed, never chosen. */
   readonly invitations: ReadonlyArray<ZeropsOrganizationInvitation>;
   readonly onSelectOrganization: (membershipId: string) => void;
-  /** The organizations are listed where the organization's pages stand. */
+  /** How much waits for the person in their other organizations, by organization. */
+  readonly waits: Readonly<Record<string, number>>;
+  /** The organizations are listed. */
   readonly switching: boolean;
   readonly onSwitching: (switching: boolean) => void;
   readonly pages: {
@@ -96,8 +99,6 @@ const HELP = [
   ["Discord", "https://discord.com/invite/WDvCZ54"],
   ["Support", "mailto:support@zerops.io"],
 ] as const;
-
-const INVITATION_HINT = "Invited. Accept it from the Zerops email.";
 
 /**
  * One of the panel's rows, 40 px: its press covers the whole of it, a second press of its own (an
@@ -151,11 +152,10 @@ function PanelRow({
   );
 }
 
-function ColumnHead({ children, end }: { readonly children: ReactNode; readonly end?: ReactNode }) {
+function ColumnHead({ children }: { readonly children: string }) {
   return (
-    <div className="flex h-9 items-center gap-3 ps-2.5 pe-1">
-      {children}
-      {end}
+    <div className="flex h-9 items-center px-2.5">
+      <Text variant="label">{children}</Text>
     </div>
   );
 }
@@ -227,50 +227,83 @@ function pageEnd(to: SettingsPagePath, facts: MenuAccountFacts): ReactNode {
   }
 }
 
-function OrganizationList({
+/**
+ * Where the person is, at the end of the panel's head: the organization and their role in it. For a
+ * person in several it is the press that lists the others, and its dot says that one of those needs
+ * them. On a phone it stands under the head, as wide as the panel.
+ */
+function OrganizationHere({
+  organization,
+  role,
   organizations,
   invitations,
-  current,
-  onSelect,
-}: {
-  readonly organizations: ReadonlyArray<ZeropsOrganization>;
-  readonly invitations: ReadonlyArray<ZeropsOrganizationInvitation>;
-  readonly current: string | null;
-  readonly onSelect: (membershipId: string) => void;
+  waits,
+  onPick,
+  switching,
+  onSwitching,
+}: Pick<
+  AccountPanelProps,
+  "organizations" | "invitations" | "waits" | "switching" | "onSwitching"
+> & {
+  readonly organization: ZeropsOrganization;
+  readonly role: string | null;
+  readonly onPick: (membershipId: string) => void;
 }) {
+  const { name } = organization;
+  const who = (
+    <>
+      <OrganizationMark name={name} picture={organization.picture} size="md" />
+      <Text className="min-w-0 flex-1 text-start sm:max-w-52" truncate variant="description">
+        <span className="font-medium text-foreground">{name}</span>
+        {role === null ? null : ` · ${role}`}
+      </Text>
+    </>
+  );
+  const look = "flex h-10 w-full items-center gap-2.5 rounded-full ps-2";
+  if (organizations.length + invitations.length < 2)
+    return <span className={cn(look, "pe-3 sm:w-auto")}>{who}</span>;
+  const needed = Object.keys(waits).length > 0;
   return (
-    <ul className="absolute inset-x-0 top-9 bottom-0 m-0 list-none overflow-y-auto overscroll-contain p-0">
-      {organizations.map((organization) => {
-        const here = organization.membershipId === current;
-        return (
-          <li key={organization.membershipId}>
-            <PanelRow
-              end={here ? <CheckIcon aria-label="Shown now" className="size-4" /> : undefined}
-              icon={<OrganizationMark name={organization.name} picture={organization.picture} />}
-              label={organization.name}
-              onClick={() => onSelect(organization.membershipId)}
-            />
-          </li>
-        );
-      })}
-      {invitations.map((invitation) => (
-        <li
-          className="flex items-center gap-3 px-2.5 py-1.5"
-          data-zerops-account-invitation={invitation.id}
-          key={`invitation:${invitation.id}`}
+    <Popover onOpenChange={onSwitching} open={switching}>
+      <PopoverTrigger
+        render={
+          <Button
+            aria-label={`${name}: switch organization${needed ? ". Another one needs you" : ""}`}
+            className="group/organization min-w-0 max-sm:w-full"
+            data-zerops-surface="account-organization"
+            shape="round"
+            variant="bare"
+          />
+        }
+      >
+        <span
+          className={cn(
+            look,
+            "bg-item-hover pe-2.5 text-muted-foreground transition-colors duration-150 ease-out-strong group-hover/organization:bg-item-picked group-data-popup-open/organization:bg-item-picked motion-reduce:transition-none",
+          )}
         >
-          <span className="flex-none opacity-50">
-            <OrganizationMark name={invitation.name} picture={invitation.picture} />
-          </span>
-          <span className="grid min-w-0 flex-1">
-            <Text truncate variant="description">
-              {invitation.name}
-            </Text>
-            <Text variant="note">{INVITATION_HINT}</Text>
-          </span>
-        </li>
-      ))}
-    </ul>
+          {who}
+          {needed ? <MateDot place="inline" tone="attention" /> : null}
+          <ChevronsUpDownIcon aria-hidden="true" className="size-4 flex-none" />
+        </span>
+      </PopoverTrigger>
+      <PopoverPopup
+        align="end"
+        aria-label="Your organizations"
+        collisionAvoidance={{ align: "shift" }}
+        collisionPadding={16}
+        padding="none"
+        width="rows"
+      >
+        <OrganizationList
+          current={organization.membershipId}
+          invitations={invitations}
+          onPick={onPick}
+          organizations={organizations}
+          waits={waits}
+        />
+      </PopoverPopup>
+    </Popover>
   );
 }
 
@@ -309,10 +342,11 @@ export function AccountPanel({
   name,
   email,
   organization,
-  organizationLine,
+  organizationRole,
   organizations,
   invitations,
   onSelectOrganization,
+  waits,
   switching,
   onSwitching,
   pages,
@@ -327,7 +361,6 @@ export function AccountPanel({
   onLeave,
   menu,
 }: AccountPanelProps) {
-  const switches = organizations.length + invitations.length > 1;
   const page = (entry: SettingsPage, extra?: ReactNode) => {
     const Icon = SETTINGS_PAGE_ICONS[entry.to];
     return (
@@ -348,7 +381,12 @@ export function AccountPanel({
       className="flex max-h-[inherit] w-162 max-w-full flex-col"
       data-zerops-surface="account-panel"
     >
-      <div className={cn("flex flex-none gap-3.5 p-2 pe-3", upright ? "items-end" : "items-start")}>
+      <div
+        className={cn(
+          "flex flex-none flex-wrap gap-x-3.5 gap-y-2 p-2",
+          upright ? "items-end" : "items-start",
+        )}
+      >
         {capsule}
         <div className="flex h-10 min-w-0 flex-1 flex-col justify-center">
           <Text truncate variant="headline">
@@ -360,70 +398,48 @@ export function AccountPanel({
             </Text>
           )}
         </div>
+        {organization === null ? null : (
+          <OrganizationHere
+            invitations={invitations}
+            onPick={(membershipId) => {
+              onLeave();
+              onSelectOrganization(membershipId);
+            }}
+            onSwitching={onSwitching}
+            organization={organization}
+            organizations={organizations}
+            role={organizationRole}
+            switching={switching}
+            waits={waits}
+          />
+        )}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {chiefOffer === undefined ? null : (
           <ChiefOffer mates={chiefOffer.mates} onSetUp={chiefOffer.onSetUp} />
         )}
         <div className="grid grid-cols-1 gap-x-2 gap-y-3 px-2 pt-2 pb-3 sm:grid-cols-[212px_minmax(0,1fr)_136px]">
-          <div className="relative">
-            <ColumnHead
-              end={
-                switches ? (
+          <div>
+            <ColumnHead>Organization</ColumnHead>
+            {pages.organization.map((entry) =>
+              page(
+                entry,
+                entry.to === "/settings/team" && invites ? (
                   <Button
-                    aria-expanded={switching}
-                    aria-label={switching ? "Back to its pages" : "Switch organization"}
-                    onClick={() => onSwitching(!switching)}
-                    size="icon-sm"
-                    variant="ghost-muted"
+                    onClick={onLeave}
+                    render={<Link to="/settings/team/invite" />}
+                    size="xs"
+                    variant="secondary"
                   >
-                    {switching ? <XIcon /> : <ArrowLeftRightIcon />}
+                    <PlusIcon />
+                    Invite
                   </Button>
-                ) : undefined
-              }
-            >
-              {switching ? null : organization === null ? null : (
-                <OrganizationMark name={organization.name} picture={organization.picture} />
-              )}
-              <Text className="min-w-0 flex-1" truncate variant="label">
-                {switching ? "Your organizations" : (organizationLine ?? "Organization")}
-              </Text>
-            </ColumnHead>
-            {/* The pages keep their room under the list, so the panel never moves. */}
-            <div className={cn(switching && "invisible")} inert={switching}>
-              {pages.organization.map((entry) =>
-                page(
-                  entry,
-                  entry.to === "/settings/team" && invites ? (
-                    <Button
-                      onClick={onLeave}
-                      render={<Link to="/settings/team/invite" />}
-                      size="xs"
-                      variant="secondary"
-                    >
-                      <PlusIcon />
-                      Invite
-                    </Button>
-                  ) : undefined,
-                ),
-              )}
-            </div>
-            {switching ? (
-              <OrganizationList
-                current={organization?.membershipId ?? null}
-                invitations={invitations}
-                onSelect={(membershipId) => {
-                  onSwitching(false);
-                  onSelectOrganization(membershipId);
-                }}
-                organizations={organizations}
-              />
-            ) : null}
+                ) : undefined,
+              ),
+            )}
           </div>
           <div>
-            <ColumnHead>
-              <Text variant="label">You</Text>
-            </ColumnHead>
+            <ColumnHead>You</ColumnHead>
             {pages.you.map((entry) =>
               page(
                 entry,
@@ -442,9 +458,7 @@ export function AccountPanel({
             />
           </div>
           <div>
-            <ColumnHead>
-              <Text variant="label">Zerops</Text>
-            </ColumnHead>
+            <ColumnHead>Zerops</ColumnHead>
             {(
               [
                 ["HQ", places.hq, <ZeropsMark key="hq" variant="company" />],

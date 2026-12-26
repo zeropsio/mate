@@ -33,14 +33,15 @@ it("MN-ORGKEYS: Control with a digit opens an organization on a Mac and Control 
 });
 
 // witness: apps/web/src/components/zerops/OrganizationSwitch.logic.ts | !used.includes(entry) → true
-it("MN-ORGLIST: Up to eight organizations keep their membership order; more are the last used, then the others by name, and are found by a part of the name; breaks: an organization stands in the list twice", () => {
+it("MN-ORGLIST: Up to eight organizations keep their membership order; more start with those that need the person, then the last used, then the others by name, and are found by a part of the name; breaks: an organization stands in the list twice, or the one that needs the person is out of sight", () => {
   const named = (count: number) =>
     Array.from({ length: count }, (_, at) => ({
+      id: `o${String(at)}`,
       membershipId: String(at),
       name: `Studio ${String.fromCharCode(90 - at)}`,
     }));
-  const listed = (count: number, words = "") =>
-    organizationGroups(named(count), ["3", "gone", "1"], words).map(({ label, rows }) => [
+  const listed = (count: number, words = "", waits = {}) =>
+    organizationGroups(named(count), ["3", "gone", "1"], waits, words).map(({ label, rows }) => [
       label,
       rows.map(({ membershipId }) => membershipId).join(""),
     ]);
@@ -49,6 +50,12 @@ it("MN-ORGLIST: Up to eight organizations keep their membership order; more are 
     ["Last used", "31"],
     ["All others", "8765420"],
   ]);
+  expect(listed(9, "", { o1: 2, o7: 1, o4: 0 })).toEqual([
+    ["Need you", "17"],
+    ["Last used", "3"],
+    ["All others", "865420"],
+  ]);
+  expect(listed(8, "", { o7: 1 })).toEqual([[null, "01234567"]]);
   expect(listed(9, " o x")).toEqual([[null, "2"]]);
   expect(listed(9, "atelier")).toEqual([]);
 });

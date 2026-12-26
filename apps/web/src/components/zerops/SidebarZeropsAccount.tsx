@@ -5,12 +5,23 @@
  */
 import { zeropsGuiBase } from "@t3tools/client-runtime/zerops/gui";
 import { useLocation } from "@tanstack/react-router";
-import { createContext, type ReactNode, useContext, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { useTheme } from "~/hooks/useTheme";
 import { useMyMateFaces } from "~/zerops/mateFaces";
 import { useMenuAccount, useMenuPerson, useMenuShortcut } from "~/zerops/menuAccount";
-import { useOrganizations, useSwitchOrganization } from "./useOrganizationSwitch";
+import {
+  useOtherOrganizationsAgain,
+  useOtherOrganizationsWaits,
+} from "~/zerops/otherOrganizations";
 import { zeropsHqOrigin } from "~/zerops/signInMode";
 
 import { settingsPlaceOf, settingsRoomPages } from "../settings/settingsRooms";
@@ -18,7 +29,6 @@ import { Button } from "../ui/button";
 import { Popover, PopoverClose, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { useSidebar } from "../ui/sidebar";
 import { AccountPanel } from "./AccountPanel";
-import { OrganizationListProvider, OrganizationSwitch } from "./OrganizationSwitch";
 import {
   type CapsuleChief,
   type CapsulePerson,
@@ -26,12 +36,13 @@ import {
   SidebarCapsule,
   useCapsuleLit,
 } from "./SidebarCapsule";
+import { useSwitchOrganization } from "./useOrganizationSwitch";
 
 type AccountPanelControl = "rail" | "menu";
 const AccountPanelContext = createContext<{
   readonly open: AccountPanelControl | null;
   readonly setOpen: (control: AccountPanelControl | null) => void;
-  /** The panel lists the person's organizations where the organization's pages stood. */
+  /** The panel's list of the person's organizations is open. */
   readonly switching: boolean;
   readonly setSwitching: (switching: boolean) => void;
 } | null>(null);
@@ -54,11 +65,8 @@ function useAccountPanelState() {
 
 /** The HQ gate replaces the menu's tree, but must keep the panel the person opened, as it stands. */
 export function SidebarAccountMenuProvider({ children }: { readonly children: ReactNode }) {
-  return (
-    <AccountPanelContext value={useAccountPanelState()}>
-      <OrganizationListProvider>{children}</OrganizationListProvider>
-    </AccountPanelContext>
-  );
+  const panel = useAccountPanelState();
+  return <AccountPanelContext value={panel}>{children}</AccountPanelContext>;
 }
 
 /** The capsule and its panel, whatever the panel holds. */
@@ -88,9 +96,10 @@ export function AccountCapsule({
   const lit = useCapsuleLit();
   const close = () => setOpen(null);
   const label =
-    person.organization === null
+    (person.organization === null
       ? `${person.name}: your pages and Zerops`
-      : `${person.name} in ${person.organization}: your pages and the organization's`;
+      : `${person.name} in ${person.organization}: your pages and the organization's`) +
+    (person.neededElsewhere === true ? ". Another organization needs you" : "");
   const face = (drawnOpen: boolean) => (
     <CapsulePersonFace alone={chief === null} open={drawnOpen} person={person} upright={upright} />
   );
@@ -175,12 +184,11 @@ export function SidebarAccount({
 }) {
   const person = useMenuPerson();
   const { isMobile } = useSidebar();
-  // With more than one, the organization's mark stands on the switch and not on the photo too.
-  const switches = useOrganizations().organizations.length > 1;
+  const neededElsewhere = Object.keys(useOtherOrganizationsWaits()).length > 0;
   if (person === null) return null;
   const upright = collapsed && !isMobile;
-  const capsule = (
-    <AccountCapsule chief={chief} person={{ ...person, marked: !switches }} upright={upright}>
+  return (
+    <AccountCapsule chief={chief} person={{ ...person, neededElsewhere }} upright={upright}>
       {({ capsule, close, switching, onSwitching }) => (
         <LiveAccountPanel
           capsule={capsule}
@@ -192,14 +200,6 @@ export function SidebarAccount({
         />
       )}
     </AccountCapsule>
-  );
-  return switches ? (
-    <span className={upright ? "grid justify-items-center gap-2" : "flex items-center gap-1.5"}>
-      {capsule}
-      <OrganizationSwitch upright={upright} />
-    </span>
-  ) : (
-    capsule
   );
 }
 
@@ -225,6 +225,10 @@ function LiveAccountPanel({
   const myMates = useMyMateFaces();
   const shortcut = useMenuShortcut();
   const switchOrganization = useSwitchOrganization();
+  const waits = useOtherOrganizationsWaits();
+  // The list opens on what waits now.
+  const askAgain = useOtherOrganizationsAgain();
+  useEffect(askAgain, [askAgain]);
   const { isMobile, setOpenMobile, toggleSidebar } = useSidebar();
   const current = useLocation({
     select: (location) => settingsPlaceOf(location.pathname)?.page.to ?? null,
@@ -274,7 +278,7 @@ function LiveAccountPanel({
             }
       }
       organization={account.organization}
-      organizationLine={account.organizationLine}
+      organizationRole={account.organizationRole}
       organizations={account.organizations}
       pages={{
         organization: settingsRoomPages("organization", person),
@@ -293,6 +297,7 @@ function LiveAccountPanel({
         },
       }}
       upright={upright}
+      waits={waits}
     />
   );
 }

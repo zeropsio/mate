@@ -4,11 +4,23 @@ import {
   CHIEF,
   CHIEF_OFFERED,
   LED,
+  NINA,
   PANEL,
   PICTURED,
 } from "./account-panel.fixtures";
 import states from "./account-panel.states";
 import { defineFlow } from "./mount";
+
+const EIGHT_MORE = [
+  "Fernhill Books",
+  "Harbour & Pine",
+  "Institute for Applied Research and Development of Sustainable Systems",
+  "Juniper Labs",
+  "Kestrel Freight",
+  "Linden Clinic",
+  "Marlow Press",
+  "Orchard Row",
+].map((name, at) => ({ id: `x${String(at)}`, membershipId: `mx${String(at)}`, name }));
 
 export default defineFlow<(typeof states.states)[number], AccountFixtureProps>(states, {
   view: AccountFixture,
@@ -17,7 +29,7 @@ export default defineFlow<(typeof states.states)[number], AccountFixtureProps>(s
     owner: {},
     developer: {
       panel: {
-        organizationLine: "Northwind · Developer",
+        organizationRole: "Developer",
         invites: false,
         facts: { ...PANEL.facts, credit: null },
         pages: {
@@ -26,6 +38,18 @@ export default defineFlow<(typeof states.states)[number], AccountFixtureProps>(s
             ({ to }) => to !== "/settings/billing" && to !== "/settings/activity",
           ),
         },
+      },
+    },
+    "needed-elsewhere": {
+      person: { ...NINA, neededElsewhere: true },
+      panel: { waits: { o2: 3, o3: 1 } },
+    },
+    "many-organizations": {
+      person: { ...NINA, neededElsewhere: true },
+      panel: {
+        organizations: [...PANEL.organizations, ...EIGHT_MORE],
+        invitations: [{ id: "i1", name: "Studio Fox" }],
+        waits: { o3: 1, x5: 12 },
       },
     },
     "one-organization": { panel: { organizations: PANEL.organizations.slice(0, 1) } },
@@ -89,7 +113,6 @@ export default defineFlow<(typeof states.states)[number], AccountFixtureProps>(s
           name: "The Long Now Research Cooperative of Greater Bohemia",
           roleCode: "OWNER",
         },
-        organizationLine: "The Long Now Research Cooperative of Greater Bohemia · Owner",
       },
     },
     pictures: {

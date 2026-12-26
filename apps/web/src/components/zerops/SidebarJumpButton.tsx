@@ -16,19 +16,14 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import { cn } from "~/lib/utils";
-
 import { Button } from "../ui/button";
 import { Kbd } from "../ui/kbd";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { type HeadRoom, searchKeyShown } from "./SidebarScopeButton";
 
 export function SidebarJumpButton({
   shortcut,
   onJump,
-  room = "all",
 }: {
-  readonly room?: HeadRoom;
   /** The palette's key as this platform writes it (`⌘K`); nothing where it has none. */
   readonly shortcut: string | undefined;
   readonly onJump: () => void;
@@ -49,11 +44,13 @@ export function SidebarJumpButton({
       >
         <SearchIcon aria-hidden="true" className="size-5" />
         {shortcut === undefined ? null : (
-          <span className={cn("hidden pointer-coarse:hidden", searchKeyShown(room))}>
-            <Kbd size="sm" tone="plain">
-              <KeyLabel label={shortcut} />
-            </Kbd>
-          </span>
+          <Kbd
+            className="hidden @min-[22.25rem]/sidebar-header:inline-flex pointer-coarse:hidden"
+            size="sm"
+            tone="plain"
+          >
+            <KeyLabel label={shortcut} />
+          </Kbd>
         )}
       </TooltipTrigger>
       <TooltipPopup

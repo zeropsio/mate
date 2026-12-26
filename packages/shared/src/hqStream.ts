@@ -91,6 +91,8 @@ const AppWorkScope = Schema.Struct({ kind: Schema.Literal("app-work"), appId: Sc
 const RepositoriesScope = Schema.Struct({ kind: Schema.Literal("repositories") });
 /** The states of the Mates' computers the reader may see, one `computer:<projectId>` each, read from Zerops as asked. */
 const MateComputersScope = Schema.Struct({ kind: Schema.Literal("mate-computers") });
+/** How much waits for the person in each of their other organizations, one `waits-in:<orgId>` each, read as asked. */
+const OtherWaitsScope = Schema.Struct({ kind: Schema.Literal("other-waits") });
 /** One application's `deploys:<appId>` whole: environments with their jobs, and its rollouts. */
 const AppDeploysScope = Schema.Struct({
   kind: Schema.Literal("app-deploys"),
@@ -134,6 +136,7 @@ export const HqScope = Schema.Union([
   MateDetailScope,
   RepositoriesScope,
   MateComputersScope,
+  OtherWaitsScope,
   DiscussionScope,
   AttentionScope,
 ]);
@@ -370,6 +373,7 @@ export const AUTO_UPDATE_POLICY_PROTOCOL = 1;
 export const APP_WORK_PROTOCOL = 1;
 export const MATE_COMPUTERS_PROTOCOL = 1;
 export const WAITS_PROTOCOL = 1;
+export const OTHER_WAITS_PROTOCOL = 1;
 export const HqCoreProtocol = Schema.Struct({
   protocol: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   build: Schema.optionalKey(Schema.String),
@@ -380,6 +384,8 @@ export const HqCoreProtocol = Schema.Struct({
   mateComputers: Schema.optionalKey(Schema.Literal(MATE_COMPUTERS_PROTOCOL)),
   /** Says what waits for the reader ({@link HqWait}) and takes a `waits-compared` frame. */
   waits: Schema.optionalKey(Schema.Literal(WAITS_PROTOCOL)),
+  /** Serves the `other-waits` scope. */
+  otherWaits: Schema.optionalKey(Schema.Literal(OTHER_WAITS_PROTOCOL)),
 });
 export type HqCoreProtocol = typeof HqCoreProtocol.Type;
 
@@ -469,6 +475,7 @@ export const hqScopeKey = (scope: HqScope): string => {
     case "navigation":
     case "repositories":
     case "mate-computers":
+    case "other-waits":
       return scope.kind;
     case "agentUsage":
       return usageCanonical([scope.kind, scope.query, scope.detail ?? null]);
@@ -950,6 +957,9 @@ export const HqMateComputer = Schema.Struct({
   containers: Schema.Array(Schema.Struct({ id: Schema.String, status: Schema.String })),
 });
 export type HqMateComputer = typeof HqMateComputer.Type;
+/** How much waits for the person in one other organization, as its Needs you would count it. */
+export const HqOtherWaits = Schema.Struct({ id: Schema.String, count: Schema.Number });
+export type HqOtherWaits = typeof HqOtherWaits.Type;
 export const HqNavigationChange = NavigationChangeRecord.pipe(
   Schema.decodeTo(
     Schema.toType(NavigationChangeRecord),

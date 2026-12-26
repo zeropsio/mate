@@ -60,18 +60,12 @@ export function bootPage(): Record<string, unknown> {
     .flatMap((element) => (element === null ? [] : [getComputedStyle(element)]))
     .find((style) => style.borderRightWidth !== "0px");
   if (edge !== undefined) page.edge = edge.borderRightColor;
-  // The capsule at the menu's head and the organization's switch beside it: their grounds and
-  // shapes; who is in them is the app's to draw.
-  const ground = (surface: string) => {
-    const element = document.querySelector(`${MENU} [data-zerops-surface="${surface}"]`);
-    if (element === null || !painted(element)) return undefined;
-    const style = getComputedStyle(element);
-    return { at: box(element), surface: style.backgroundColor, radius: style.borderTopLeftRadius };
-  };
-  const top = ground("sidebar-capsule");
-  if (top !== undefined) page.top = top;
-  const beside = ground("sidebar-organization");
-  if (beside !== undefined) page.beside = beside;
+  // The capsule at the menu's head: its ground and shape; who is in it is the app's to draw.
+  const top = document.querySelector(`${MENU} [data-zerops-surface="sidebar-capsule"]`);
+  if (top !== null && painted(top)) {
+    const style = getComputedStyle(top);
+    page.top = { at: box(top), surface: style.backgroundColor, radius: style.borderTopLeftRadius };
+  }
   // The header's own controls, closed: an open panel's stand-in draws others.
   const closed = (svg: Element) => svg.closest("button")?.getAttribute("aria-pressed") !== "true";
   page.icons = [

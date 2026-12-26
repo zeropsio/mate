@@ -51,7 +51,7 @@ import { useHqOutage } from "../zerops/hqNavigation";
 import { useAccountDataOptional } from "../zerops/ZeropsAccountData";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useNowMs } from "../zerops/useNowMs";
-import { useOrganizations } from "./zerops/useOrganizationSwitch";
+import { useOtherOrganizationsFollow } from "../zerops/otherOrganizations";
 import { SidebarHqStatus } from "./zerops/SidebarHqStatus";
 import {
   SidebarZeropsTree,
@@ -73,7 +73,7 @@ import {
 } from "../zerops/platformProjects";
 import { SidebarCreditLine } from "./zerops/SidebarCreditLine";
 import { SidebarNewProjectRow, SidebarProjectsRow } from "./zerops/SidebarProjectsRow";
-import { SidebarHeadScope, SidebarScopeButton } from "./zerops/SidebarScopeButton";
+import { SidebarScopeButton, SidebarScopeToggle } from "./zerops/SidebarScopeButton";
 import { SidebarJumpButton } from "./zerops/SidebarJumpButton";
 import { useOpenMate as useOpenMateAction } from "../zerops/useOpenMate";
 import { overviewProjectsOf, useMenuProjects, useOverviewKey } from "./zerops/SidebarOverview";
@@ -475,6 +475,7 @@ export default function Sidebar() {
 
   // The account has nothing yet: the menu draws only what it can do there.
   const zeropsFirstRun = useAccountFirstRun();
+  useOtherOrganizationsFollow();
   // The person's Chief, the capsule's first half: theirs, or the offer of one once there is a Mate
   // for it to give work to. Not known at first (a first visit) it comes with the menu's fill, not
   // alone in the moment HQ's directory says.
@@ -487,7 +488,6 @@ export default function Sidebar() {
   const chiefSetupLine = useChiefSetupLine(ownChief);
   const zeropsChiefShown =
     zeropsSignedIn && chiefTopShown({ own: ownChief, setup: chiefSetupLine });
-  const zeropsSwitches = useOrganizations().organizations.length > 1;
   const zeropsCapsule = (collapsed: boolean) => (
     <ChiefReading
       chief={zeropsChief}
@@ -503,17 +503,9 @@ export default function Sidebar() {
       {(chief) => <SidebarAccount chief={chief} collapsed={collapsed} />}
     </ChiefReading>
   );
-  const zeropsHeadRoom = !zeropsSwitches
-    ? "all"
-    : zeropsHqOutage !== null
-      ? "outage"
-      : chiefSetupLine === "offer"
-        ? "offer"
-        : "chief";
   // Search, on the open menu's top row and the rail's.
   const zeropsJump = (
     <SidebarJumpButton
-      room={zeropsHeadRoom}
       onJump={() => {
         // A phone's menu steps aside for the box.
         if (isMobile) setOpenMobile(false);
@@ -576,11 +568,7 @@ export default function Sidebar() {
               {zeropsJump}
               {/* At the account's first run there is nobody to narrow to. */}
               {zeropsFirstRun ? null : (
-                <SidebarHeadScope
-                  room={zeropsHeadRoom}
-                  onScope={setZeropsMateScope}
-                  scope={zeropsMateScope}
-                />
+                <SidebarScopeToggle onScope={setZeropsMateScope} scope={zeropsMateScope} />
               )}
             </>
           ) : undefined

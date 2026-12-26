@@ -345,7 +345,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "menuCredit",
       "MenuCredit",
       "creditEndsLine",
-      "organizationRoleLine",
     ],
     derive: [],
   },
@@ -1954,17 +1953,20 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
-    // The switch by the capsule, the account menu, the keys and Search move a person among their
-    // organizations in one way: what the list holds, the switch itself and which were opened last.
+    // The account panel, the keys and Search move a person among their organizations in one way: what
+    // the list holds, the switch itself, which were opened last and how much waits in the others.
     concept: "the person's organizations and the switch among them",
     owner: [
       `${WEB}/components/zerops/useOrganizationSwitch.ts`,
       `${WEB}/components/zerops/OrganizationKeys.tsx`,
       `${WEB}/zerops/organizationsOpened.ts`,
+      `${WEB}/zerops/otherOrganizations.ts`,
     ],
     answer: [
+      "useOtherOrganizationsWaits",
+      "useOtherOrganizationsAgain",
+      "useOtherOrganizationsFollow",
       "useOrganizations",
-      "useOrganizationInvitations",
       "useSwitchOrganization",
       "useOrganizationKeys",
       "OrganizationAnnouncer",

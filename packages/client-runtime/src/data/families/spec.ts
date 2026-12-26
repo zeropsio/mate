@@ -382,7 +382,7 @@ export const scopeOf = (spec: AnyFamilySpec, linkOwner: string, ownerId?: string
 
 /** How a scope of the whole organization is observed: one record per id, keyed `<prefix><id>`. */
 export const organizationRecords = <Value>(
-  kind: "mate-computers" | "repositories",
+  kind: "mate-computers" | "other-waits" | "repositories",
   prefix: string,
   decode: (raw: unknown) => Option.Option<Value>,
 ): HqFamilySource<Value> => ({

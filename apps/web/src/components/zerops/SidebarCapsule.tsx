@@ -46,8 +46,8 @@ export interface CapsulePerson {
   /** The organization the menu shows; none until one is known. */
   readonly organization: string | null;
   readonly organizationPicture: string | null;
-  /** Whether the photo wears the organization's mark; it does unless told not to. */
-  readonly marked?: boolean;
+  /** Something waits for them in another organization of theirs. */
+  readonly neededElsewhere?: boolean;
 }
 
 /** Its half's name until there is one. */
@@ -128,7 +128,7 @@ function PersonFace({
   return (
     <span className="relative grid flex-none">
       <PersonAvatar name={person.name} picture={person.picture} size={32} />
-      {person.organization === null || person.marked === false ? null : (
+      {person.organization === null ? null : (
         // Its centre on the photo's edge, cut out of the ground its half wears.
         <span
           className={cn(
@@ -145,6 +145,9 @@ function PersonFace({
           />
         </span>
       )}
+      {person.neededElsewhere === true ? (
+        <MateDot className="end-0 top-0" ground="capsule" place="corner" tone="attention" />
+      ) : null}
     </span>
   );
 }

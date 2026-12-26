@@ -32,6 +32,7 @@ import { releaseReviewOwner } from "../families/hqReleaseReview.ts";
 import { hqMateFamily } from "../families/hqMate.ts";
 import { hqMateReportScope } from "../families/hqMateReport.ts";
 import { hqMateComputersScope, mateComputersDemand } from "../families/hqMateComputers.ts";
+import { otherWaitsDemand } from "../families/hqOtherWaits.ts";
 import { hqAppWorkScope } from "../families/hqAppWork.ts";
 import { hqAppsScope, matePartsFamily, placementsScope } from "../families/hqNavigation.ts";
 import type { ReadAfresh } from "../demand.ts";
@@ -2690,6 +2691,29 @@ it.effect(
       for (const release of releases) release();
       link.stop();
       yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/hq.ts | if (registered.wire.kind === "other-waits") return otherWaitsServed ? [registered] : []; → if (registered.wire.kind === "other-waits") return [registered];
+it.effect(
+  "AD-OTHER-WAITS: Only an HQ that says it serves what waits in the person's other organizations is asked for it; breaks: an older HQ closes the socket on a scope it does not know, and the menu stands without HQ",
+  () =>
+    Effect.gen(function* () {
+      const asked = (core: Readonly<Record<string, unknown>>) =>
+        Effect.gen(function* () {
+          const { fixture, link, fiber } = yield* opened("org");
+          link.demandDetail(otherWaitsDemand("org"));
+          const ready = scopeReady(NAVIGATION);
+          yield* fixture.send({ ...ready, core: { ...ready.core, ...core } });
+          yield* settle;
+          const kinds = fixture.sent.flatMap(({ request }) =>
+            request.type === "subscribe" ? request.scopes.map(({ scope }) => scope.kind) : [],
+          );
+          link.stop();
+          yield* Fiber.interrupt(fiber);
+          return kinds.includes("other-waits");
+        });
+      expect([yield* asked({}), yield* asked({ otherWaits: 1 })]).toEqual([false, true]);
     }),
 );
 

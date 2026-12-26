@@ -4,6 +4,8 @@ export default {
   states: [
     { id: "owner", label: "An owner, in several organizations" },
     { id: "developer", label: "A developer: no billing, no activity" },
+    { id: "needed-elsewhere", label: "Two other organizations need them" },
+    { id: "many-organizations", label: "In eleven organizations, one name endless" },
     { id: "one-organization", label: "In one organization" },
     { id: "invited", label: "Invited to another organization" },
     { id: "no-chief", label: "No Chief yet: it leads the panel" },

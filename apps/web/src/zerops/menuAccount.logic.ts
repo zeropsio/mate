@@ -5,19 +5,7 @@
  * placeholder, because the menu paints nothing a moment later takes back.
  */
 import type { BillingTone, OrganizationBilling } from "@t3tools/client-runtime/data";
-import { zeropsRoleWords, type ZeropsOrganization } from "@t3tools/client-runtime/zerops";
 import { formatUsd } from "@t3tools/shared/usageFormat";
-
-/**
- * What the viewer is in the organization the list shows, one shape for every role: "Northwind ·
- * Owner"; the name alone while no role is known.
- */
-export function organizationRoleLine(organization: ZeropsOrganization | null): string | null {
-  const name = organization?.name.trim();
-  if (organization === null || name === undefined || name.length === 0) return null;
-  const role = zeropsRoleWords(organization);
-  return role === undefined ? name : `${name} · ${role}`;
-}
 
 /** The organization's balance as the menu says it. */
 export interface MenuCredit {

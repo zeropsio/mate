@@ -9,6 +9,7 @@ import { matesWaitingForSignIn } from "@t3tools/client-runtime/data/projections/
 import {
   zeropsAccountDisplay,
   zeropsInvitationsFromUser,
+  zeropsRoleWords,
   type ZeropsOrganization,
   type ZeropsOrganizationInvitation,
 } from "@t3tools/client-runtime/zerops";
@@ -25,12 +26,7 @@ import { hqPeopleAtom } from "~/state/zerops";
 import { useProjection } from "./accountData";
 import { useRingsHere } from "./bellDevice";
 import { hqCreditUrl } from "./hqCredit";
-import {
-  creditEndsLine,
-  menuCredit,
-  type MenuCredit,
-  organizationRoleLine,
-} from "./menuAccount.logic";
+import { creditEndsLine, menuCredit, type MenuCredit } from "./menuAccount.logic";
 import { useZeropsSessionOptional } from "./sessionContext";
 import { useCreditOffers } from "./usePlatformCapabilities";
 import { useViewerCalled } from "./useZeropsMateOwners";
@@ -123,8 +119,8 @@ export interface MenuAccountFacts {
 
 export interface MenuAccount {
   readonly organization: ZeropsOrganization | null;
-  /** "Northwind · Owner". */
-  readonly organizationLine: string | null;
+  /** The person's role in it: "Owner"; none while it is not known. */
+  readonly organizationRole: string | null;
   readonly organizations: ReadonlyArray<ZeropsOrganization>;
   /** Organizations that invited the person and wait for them to accept. */
   readonly invitations: ReadonlyArray<ZeropsOrganizationInvitation>;
@@ -150,7 +146,7 @@ export function useMenuAccount(): MenuAccount | null {
   if (session === null || user === null) return null;
   return {
     organization,
-    organizationLine: organizationRoleLine(organization),
+    organizationRole: (organization && zeropsRoleWords(organization)) ?? null,
     organizations: session.organizations,
     invitations,
     facts: {

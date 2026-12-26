@@ -28,6 +28,7 @@ export const ORGANIZATIONS_SEARCHED_FROM = 9;
 const LAST_USED = 4;
 
 interface Listed {
+  readonly id: string;
   readonly membershipId: string;
   readonly name: string;
 }
@@ -42,6 +43,8 @@ export function organizationGroups<T extends Listed>(
   organizations: ReadonlyArray<T>,
   /** Memberships last opened, newest first. */
   opened: ReadonlyArray<string>,
+  /** How much waits for the person in the others, by organization: a long list starts with these. */
+  waits: Readonly<Record<string, number>>,
   words: string,
 ): ReadonlyArray<OrganizationGroup<T>> {
   if (organizations.length < ORGANIZATIONS_SEARCHED_FROM)
@@ -51,14 +54,17 @@ export function organizationGroups<T extends Listed>(
     const rows = organizations.filter(({ name }) => name.toLocaleLowerCase().includes(sought));
     return rows.length === 0 ? [] : [{ label: null, rows }];
   }
+  const needing = organizations.filter(({ id }) => (waits[id] ?? 0) > 0);
   const used = opened
     .flatMap((id) => organizations.filter(({ membershipId }) => membershipId === id))
+    .filter((entry) => !needing.includes(entry))
     .slice(0, LAST_USED);
   const others = organizations
-    .filter((entry) => !used.includes(entry))
+    .filter((entry) => !used.includes(entry) && !needing.includes(entry))
     .toSorted((left, right) => left.name.localeCompare(right.name));
   return [
+    { label: "Need you", rows: needing },
     { label: "Last used", rows: used },
-    { label: used.length === 0 ? null : "All others", rows: others },
+    { label: needing.length + used.length === 0 ? null : "All others", rows: others },
   ].filter(({ rows }) => rows.length > 0);
 }

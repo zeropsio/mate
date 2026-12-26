@@ -1,11 +1,7 @@
-/** Switching the organization the app shows, the same from the list, the account menu, the keys and Search. */
-import {
-  type ZeropsOrganization,
-  type ZeropsOrganizationInvitation,
-  zeropsInvitationsFromUser,
-} from "@t3tools/client-runtime/zerops";
+/** Switching the organization the app shows, the same from the account panel, the keys and Search. */
+import type { ZeropsOrganization } from "@t3tools/client-runtime/zerops";
 import { useNavigate, useRouter } from "@tanstack/react-router";
-import { useCallback, useMemo } from "react";
+import { useCallback } from "react";
 
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 
@@ -22,12 +18,6 @@ export function useOrganizations(): {
   return session?.status === "signed-in"
     ? { organizations: session.organizations, current: session.activeOrganization }
     : { organizations: NONE, current: null };
-}
-
-/** Organizations that invited the person and wait for them to accept. */
-export function useOrganizationInvitations(): ReadonlyArray<ZeropsOrganizationInvitation> {
-  const user = useZeropsSessionOptional()?.user ?? null;
-  return useMemo(() => (user === null ? [] : zeropsInvitationsFromUser(user)), [user]);
 }
 
 /** Shows another organization, and leaves a page that only the previous one has. */
