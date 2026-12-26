@@ -607,12 +607,12 @@ it("PPL-FILESAID: A page rewritten whole (a transform, a page brought in) whose 
       files: [
         {
           file: HOME,
-          // Two styles side by side among a line's words, the last write ops cannot yet say
-          // exactly (the blank between them); loose words and comments are said since page-whole.
+          // A style and a comment side by side among a line's words, past a bold word: the last
+          // write ops cannot yet say exactly, even the line put in whole (the blank between them).
           apply: (text) =>
             text?.replace(
               "<p>Spring</p>",
-              "<p>Spring<style>.a{}</style><style>.b{}</style> now</p>",
+              "<p>Spring <b>new</b> <style>.a{}</style><!-- c --> now</p>",
             ) ?? null,
           refused: "Not changed.",
         },
