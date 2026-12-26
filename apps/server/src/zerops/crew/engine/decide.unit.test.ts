@@ -795,7 +795,7 @@ it("CD-NUDGEAGAIN: A turn that answers a crewmate's question gets a nudge of its
   expect(w.turns("backend")).toEqual(["task", "nudge", "answer", "nudge"]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.turns.ts | ...(waitsSilently(open) && member.carryOn === null → ...(false
+// witness: apps/server/src/zerops/crew/engine/decide.turns.ts | ...(waitsSilently(open) && !waitsForPiece(b.state, open) && member.carryOn === null → ...(false
 it("CD-WAITLAND: In a run, a crewmate that ended its turn to wait for another piece goes on by itself when that piece lands, told what landed, and the person is asked about it only once nobody else works; breaks: told to end its turn while it waits, it stands until the person tries it again, or it asks the person what only a landing answers", () => {
   const w = new CrewWorld();
   w.apply(home(writer("backend"), writer("frontend")));
@@ -823,6 +823,42 @@ it("CD-WAITLAND: In a run, a crewmate that ended its turn to wait for another pi
     w.turns("frontend"),
     last?._tag === "Send" && last.text.includes("@backend's piece 1 “Endpoint” landed"),
   ]).toEqual([[["task", "nudge"], []], ["task", "nudge", "continue"], true]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.turns.ts | !waitsForPiece(b.state, open) → !waitsForPiece(b.state, { ...open, dependsOn: [] })
+it("CD-WAITNAMED: A builder that names the piece it waits for ends its turn with no nudge, stands in the plan as waiting for that piece, and goes on once that one lands, not another; it can't name a piece that itself waits for its own; breaks: its piece reads only as begun, it is started for a landing that gives it nothing, or two builders wait for each other", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend"), writer("frontend"), writer("docs")));
+  run(w, "check");
+  newTask(w, "backend", "Endpoint");
+  newTask(w, "frontend", "Page");
+  newTask(w, "docs", "Guide");
+  w.start("frontend");
+  w.start("docs");
+  const waitsFor = (handle: string, after: ReadonlyArray<number>) =>
+    w.tool(handle, { tool: "report", input: { status: "progress", summary: "Ready.", after } });
+  waitsFor("frontend", [1]);
+  w.end("frontend");
+  w.checkpoint("frontend");
+  const plan = crewSnapshotOf(w.state, VIEW).board.tasks;
+  const named = plan
+    .find((task) => task.number === 2)
+    ?.dependsOn.map((id) => plan.find((task) => task.id === id)?.number);
+  const lands = (handle: string) => {
+    finish(w, handle);
+    w.settle("crew.land", handle, LANDED);
+    return w.turns("frontend");
+  };
+  const afterDocs = lands("docs");
+  w.start("backend");
+  waitsFor("backend", [2]);
+  const backWaits = w.task(1).dependsOn;
+  expect([named, afterDocs, backWaits, lands("backend")]).toEqual([
+    [1],
+    ["task"],
+    [],
+    ["task", "continue"],
+  ]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.tools.ts | : open.state === "blocked" → : open.state === "queued"
@@ -5065,7 +5101,7 @@ it("CD-WITHDRAWWORKING: The lead withdraws a piece its builder is working on: th
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.tools.ts |     if (waitsOn(b.state, on.id, task.id)) { →     if (on.id === task.id) {
+// witness: apps/server/src/zerops/crew/engine/decide.tools.ts |     if (waitsOn(state, on.id, task.id)) { →     if (on.id === task.id) {
 it("CD137: The lead changes what a piece it planned waits for until the piece starts, which changes the order its builder takes them in; a change that has two pieces wait on each other is refused, and a started piece is not changed; breaks: a piece starts before the piece it builds on exists, or two pieces wait on each other and neither ever starts", () => {
   const w = leadPlans({ title: "Fixtures" }, { title: "App" });
   w.tool("lead", { tool: "edit", input: { task: 2, dependsOn: [3] } });

@@ -425,6 +425,19 @@ it("CA-HELDWORDS: A started piece whose builder's next turn waits for its Mate's
   expect([words(true), words(false)]).toEqual(["Waits for Fen's update", null]);
 });
 
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | return piece.after === undefined ? null : CREW_PROCESS_WORDS.pieceWaits(afterBy()); → return null;
+it("CA-WAITSFORBUILDER: A begun piece whose builder is in no turn and waits for another piece says whose piece it waits for, until that one is in; breaks: the crew's list says only that it started, and nobody can tell what holds it", () => {
+  const words = (state: CrewTask["state"]) => {
+    const first = task(11, state);
+    const piece = task(12, "working", { owner: "nobody", dependsOn: [first.id] });
+    const snapshot = crewSnapshotFixture({ ...crew([first, piece]), crewmates: [lead, builder] });
+    const standing = crewRunStanding(detail(snapshot), run());
+    const placed = standing.pieces.find((each) => each.task.id === piece.id)!;
+    return crewRunPieceWords(placed, snapshot, "Fen", 0, "24-hour", null, false).words;
+  };
+  expect([words("working"), words("landed")]).toEqual([`Waits for ${builder.displayName}`, null]);
+});
+
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | wait({ kind: "copy" }, { face: brokenCopy.handle }) → wait({ kind: "copy" })
 it("CA30: A broken builder copy names that builder when the run has no earlier need", () => {
   const copy = {

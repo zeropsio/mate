@@ -31,6 +31,7 @@ import {
   tasksInOrder,
   turnOf,
   runOn,
+  waitsForPiece,
   waitsSilently,
   type DeliveryPurpose,
   type DeliveryRecord,
@@ -304,7 +305,7 @@ export const steerRefused = (
  * in when it reports done (`mergeIn`), or sooner when its builder asks (`crew_take_landed`); told
  * early, it builds on them rather than on what it started from. A piece not yet started starts
  * from them. A crewmate whose turns end with no report waits for another piece: a landing starts
- * its next turn (`carryOn`).
+ * its next turn (`carryOn`), of the pieces it named where it named any (`waitsForPiece`).
  */
 export const tellLanded = (
   b: Builder,
@@ -332,7 +333,7 @@ export const tellLanded = (
           ...member.landedMeanwhile,
           ...told.map((piece) => ({ taskId: open.id, ...piece })),
         ],
-        ...(waitsSilently(open) && member.carryOn === null
+        ...(waitsSilently(open) && !waitsForPiece(b.state, open) && member.carryOn === null
           ? { carryOn: { why: LANDED_WAIT, as: null } }
           : {}),
       },

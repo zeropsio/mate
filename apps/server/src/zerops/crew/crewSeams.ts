@@ -69,6 +69,8 @@ export interface CrewReportInput {
   readonly needs?: "person" | "mate";
   /** With progress: the lead hears it now, in a turn of its own, not once the piece is done. */
   readonly tellLead?: boolean;
+  /** With progress: the pieces that must land before it can go on, by number. */
+  readonly after?: ReadonlyArray<number>;
   /** Lessons for memory (phase C); ignored without memory. */
   readonly lessons?: ReadonlyArray<string>;
 }

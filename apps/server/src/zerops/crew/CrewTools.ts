@@ -140,6 +140,12 @@ const reportFields = {
         'With "progress", true when the lead must hear it before your piece is done: a fault that stops the people who use the app, or news another piece waits for. It starts a turn of the lead\'s; without it nobody is woken.',
     }),
   ),
+  after: Schema.optionalKey(
+    Schema.Array(Schema.Int).annotate({
+      description:
+        'With "progress", when only other pieces\' landings let you go on: those pieces, by number (3 for piece 3). End your turn then: the crew sees what you wait for, and their landing starts your next turn.',
+    }),
+  ),
   choices: Schema.optionalKey(
     Schema.Array(TrimmedNonEmptyString.check(Schema.isMaxLength(CREW_CHOICE_MAX)))
       .check(Schema.isMinLength(2), Schema.isMaxLength(4))

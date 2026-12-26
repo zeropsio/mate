@@ -135,6 +135,18 @@ export interface CrewRunOverview {
   readonly current: boolean;
 }
 
+/** The first of the pieces `ids` names that is not in yet: what a piece waits for. */
+export const crewPieceAfter = (
+  ids: ReadonlyArray<string>,
+  tasksById: ReadonlyMap<string, CrewTask>,
+): CrewTask | undefined =>
+  ids
+    .map((id) => tasksById.get(id))
+    .find(
+      (task) =>
+        task !== undefined && task.state !== "landed" && !CREW_NO_CODE_TASK_STATES.has(task.state),
+    );
+
 type CrewPiece =
   | { readonly lane: "off"; readonly kind: null }
   | { readonly lane: "code"; readonly kind: "added" }
@@ -849,17 +861,12 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     // What it waits for: a piece it builds on, or, before it starts, the piece it reviews.
     const after =
       piece.kind === "next" || piece.kind === "waits"
-        ? [
-            ...task.dependsOn,
-            ...(piece.kind === "next" && task.reviews !== undefined ? [task.reviews] : []),
-          ]
-            .map((id) => tasksById.get(id))
-            .find(
-              (dependency) =>
-                dependency !== undefined &&
-                dependency.state !== "landed" &&
-                !CREW_NO_CODE_TASK_STATES.has(dependency.state),
-            )
+        ? crewPieceAfter(
+            piece.kind === "next" && task.reviews !== undefined
+              ? [...task.dependsOn, task.reviews]
+              : task.dependsOn,
+            tasksById,
+          )
         : undefined;
     return { ...piece, after };
   });
@@ -1429,6 +1436,15 @@ export function crewRunPieceWords(
     );
   }
 
+  /** Who builds the piece it waits for. */
+  function afterBy(): string {
+    const owner = piece.after?.owner;
+    return (
+      snapshot.crewmates.find((mate) => mate.handle === owner)?.displayName ??
+      crewTaskName(piece.after?.title ?? "")
+    );
+  }
+
   /** The lead's name where the lead judges it; `null` where nobody of the crew does. */
   function leadReviews(): string | null {
     const lead = snapshot.crewmates.find((mate) => mate.kind === "lead");
@@ -1475,7 +1491,8 @@ export function crewRunPieceWords(
           snapshot.crewmates.some((mate) => mate.kind === "lead")
         )
           return crewAskedLeadWord(piece.task.question);
-        return after === null ? null : `Waits for ${after}`;
+        // Begun, and only another piece holds it: whoever builds that one.
+        return piece.after === undefined ? null : CREW_PROCESS_WORDS.pieceWaits(afterBy());
       case "next":
         // A piece it waits for that stopped holds it: that piece's own row is the problem.
         if (after === null) return null;

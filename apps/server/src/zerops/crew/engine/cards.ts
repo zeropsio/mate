@@ -243,8 +243,8 @@ export const nudgeCard = (task: TaskRecord): SentCard => ({
   text: lines(`Piece ${task.number} “${task.title}” · no report yet`, [
     "Your turn ended without crew_report. If your piece is done, report done. If only the " +
       "lead, the person or your Mate can unblock you, report blocked with your question, with " +
-      'needs "mate" when it is your Mate. If you only wait for ' +
-      "another piece, end your turn again: its landing starts your next one. Otherwise carry on.",
+      'needs "mate" when it is your Mate. If you only wait for another piece, report progress with ' +
+      "its number in after and end your turn: its landing starts your next one. Otherwise carry on.",
   ]),
   card: taskCardOf(task, "nudge", ""),
 });
@@ -536,7 +536,8 @@ export const answerCard = (task: TaskRecord, from: string | null, answer: string
       : [
           answer.trim(),
           "",
-          "If you now only wait for another piece, end your turn: its landing starts your next one. " +
+          "If you now only wait for another piece, report progress with its number in after and end " +
+            "your turn: its landing starts your next one. " +
             "If the question is still open, report blocked again: it then goes to the person. Stop " +
             "there; their answer arrives as a message.",
         ],

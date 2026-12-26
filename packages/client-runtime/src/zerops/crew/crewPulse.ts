@@ -17,7 +17,7 @@ import type { CrewDigest } from "@t3tools/shared/mateLink";
 import { crewPieceTime, type CrewPieceTime } from "./crewPieceTime.ts";
 import { handedPieceMoment } from "./builderWork.ts";
 import type { CrewClusterFace } from "./crewLineUp.ts";
-import { crewPiecesCounted, crewRunTasks } from "./crewRunStanding.ts";
+import { crewPieceAfter, crewPiecesCounted, crewRunTasks } from "./crewRunStanding.ts";
 import {
   CREW_PROCESS_WORDS,
   CREW_PULSE_WORDS,
@@ -362,6 +362,7 @@ export function crewPulsePieces(input: {
     return own.length === 0 ? null : own;
   }
   const tasks = crewRunTasks(snapshot.board.tasks, snapshot.run);
+  const tasksById = new Map(tasks.map((task) => [task.id, task]));
   const titleOf = (task: CrewTask) => {
     const reviewed =
       task.reviews === undefined ? undefined : tasks.find((each) => each.id === task.reviews);
@@ -380,6 +381,9 @@ export function crewPulsePieces(input: {
             heldForUpdate: crewmate?.heldForUpdate === true,
             working: false,
           });
+      // Its builder is in no turn and named the piece it waits for: whoever builds that one.
+      const after = moment === "next-turn" ? crewPieceAfter(task.dependsOn, tasksById) : undefined;
+      const builder = snapshot.crewmates.find((mate) => mate.handle === after?.owner);
       return {
         taskId: task.id,
         title: titleOf(task),
@@ -392,10 +396,13 @@ export function crewPulsePieces(input: {
               ? CREW_PROCESS_WORDS.pieceHeld(mateName)
               : moment === null
                 ? null
-                : CREW_PROCESS_WORDS.pieceNextTurn,
+                : builder === undefined
+                  ? CREW_PROCESS_WORDS.pieceNextTurn
+                  : CREW_PROCESS_WORDS.pieceWaits(builder.displayName),
         time: crewPieceTime(task, snapshot.run?.state === "running", {
           attention: snapshot.attention,
           works: moves,
+          waits: after !== undefined,
         }),
       };
     });

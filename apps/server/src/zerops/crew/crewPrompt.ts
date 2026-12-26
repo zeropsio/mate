@@ -128,7 +128,7 @@ const writerRules = (
     "- That commit takes every file in your copy that git does not ignore, a throwaway test or script too. Delete yours before your turn ends: rm with each file's full name, no pattern or variable, as a command of its own. As part of a longer command it is often refused.",
     ...(crewTools
       ? [
-          "- Your copy starts from the code your run works on. What other pieces land meanwhile is merged into your copy when you report done, before its check runs, and a turn the check or the review sends back starts from there. When your piece needs landed code sooner, or some landed before your last checks, take it in with crew_take_landed before you run them and stop your turn: your next turn starts with it in your copy. If code you expect has not landed, say so with crew_report.",
+          "- Your copy starts from the code your run works on. What other pieces land meanwhile is merged into your copy when you report done, before its check runs, and a turn the check or the review sends back starts from there. When your piece needs landed code sooner, or some landed before your last checks, take it in with crew_take_landed before you run them and stop your turn: your next turn starts with it in your copy. If you can only go on once another piece lands, report progress with its number in after and end your turn: its landing starts your next one.",
           "- Your piece arrives as a card in this conversation. When it is done, or when you need the person, say so with crew_report.",
           TELL_LEAD,
           MATE_GIVES_WRITER,
@@ -199,7 +199,7 @@ const commonRules = (
   ...(crewTools ? [PERSON_DECIDES, COMPUTER_IS_THE_MATES] : []),
   ...(answeredByLead && crewTools
     ? [
-        "- When the lead's answer leaves you only waiting for another piece, end your turn: its landing starts your next one. When it leaves your question open, report blocked again with crew_report: it then goes to the person. Never end a turn silently while a question of yours is open.",
+        "- When the lead's answer leaves you only waiting for another piece, report progress with its number in after and end your turn: its landing starts your next one. When it leaves your question open, report blocked again with crew_report: it then goes to the person. Never end a turn silently while a question of yours is open.",
       ]
     : []),
   ...(memory && crewTools

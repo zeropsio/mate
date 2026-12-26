@@ -440,6 +440,13 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
       // A blocked piece keeps its question: progress on the rest answers nothing.
       const asking = open.state === "blocked" ? open.report : null;
       const told = input.tellLead === true && ofRunOn(b.state, open);
+      const first = goFirst(b.state, open, input.after ?? []);
+      if (typeof first === "string") return replyError(b, first);
+      const awaited = first.filter((on) => !CREW_FINISHED_TASK_STATES.has(on.state));
+      const own = awaited.find((on) => on.owner === member.handle);
+      if (own !== undefined) {
+        return replyError(b, `Piece ${own.number} is yours too: it starts once this one is in.`);
+      }
       b.emit({
         _tag: "TaskUpdated",
         taskId: open.id,
@@ -453,8 +460,22 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
                 },
               }
             : {}),
+          // It said what it waits for: its silence is no missing report, so no nudge asks for one.
+          ...(awaited.length === 0
+            ? {}
+            : {
+                dependsOn: [...new Set([...open.dependsOn, ...awaited.map((on) => on.id)])],
+                nudgedAttempt: open.counters.attempt,
+              }),
         },
       });
+      if (awaited.length > 0) {
+        const pieces = awaited.map((on) => `piece ${on.number}`).join(" and ");
+        return replyText(b, `Noted. End your turn: once ${pieces} landed, your next one starts.`);
+      }
+      if (first.length > 0) {
+        return replyText(b, "Noted. All of it landed already: take it in with crew_take_landed.");
+      }
       if (told) return replyText(b, "Noted. The lead hears it next; go on with your piece.");
       return replyText(
         b,
@@ -785,6 +806,25 @@ const waitsOn = (
   return (state.tasks[from]?.dependsOn ?? []).some((id) => waitsOn(state, id, target, seen));
 };
 
+/** The pieces that go in before `task`, by their numbers, or why one of them can't. */
+const goFirst = (
+  state: CrewState,
+  task: TaskRecord,
+  numbers: ReadonlyArray<number>,
+): ReadonlyArray<TaskRecord> | string => {
+  const first: Array<TaskRecord> = [];
+  for (const number of new Set(numbers)) {
+    const on = tasksInOrder(state).find((row) => row.number === number);
+    if (on === undefined) return `There is no piece ${number} in the crew's plan.`;
+    if (earlierRunsOpenPiece(state, on)) return earlierRunWords(number);
+    if (waitsOn(state, on.id, task.id)) {
+      return `Piece ${number} waits on piece ${task.number}: it can't also go first.`;
+    }
+    first.push(on);
+  }
+  return first;
+};
+
 /** `crew_edit`: a lead's piece that has not started, as the person's edit changes it. */
 const edit = (b: Builder, input: CrewEditInput): void => {
   const task = leadPiece(b.state, input.task);
@@ -801,24 +841,13 @@ const edit = (b: Builder, input: CrewEditInput): void => {
       `Piece ${task.number} has started (${started}): message @${task.owner} with crew_message.`,
     );
   }
-  const dependsOn: Array<string> = [];
-  for (const number of new Set(input.dependsOn ?? [])) {
-    const on = tasksInOrder(b.state).find((row) => row.number === number);
-    if (on === undefined) return replyError(b, `There is no piece ${number} in the crew's plan.`);
-    if (earlierRunsOpenPiece(b.state, on)) return replyError(b, earlierRunWords(number));
-    if (waitsOn(b.state, on.id, task.id)) {
-      return replyError(
-        b,
-        `Piece ${number} waits on piece ${task.number}: it can't also go first.`,
-      );
-    }
-    dependsOn.push(on.id);
-  }
+  const dependsOn = goFirst(b.state, task, input.dependsOn ?? []);
+  if (typeof dependsOn === "string") return replyError(b, dependsOn);
   editTask(b, task, {
     title: input.title,
     brief: input.brief,
     doneWhen: input.doneWhen,
-    dependsOn: input.dependsOn === undefined ? undefined : dependsOn,
+    dependsOn: input.dependsOn === undefined ? undefined : dependsOn.map((on) => on.id),
   });
   replyText(b, `Piece ${task.number} is changed.`);
 };

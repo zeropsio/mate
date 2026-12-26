@@ -1501,6 +1501,13 @@ export const waitsSilently = (task: TaskRecord): boolean =>
   task.midway?.ending === NO_REPORT.ending &&
   task.nudgedAttempt === task.counters.attempt;
 
+/** A piece it depends on is still on the plan and not in: what its builder waits for, by name. */
+export const waitsForPiece = (state: CrewState, task: TaskRecord): boolean =>
+  task.dependsOn.some((id) => {
+    const on = state.tasks[id];
+    return on !== undefined && !CREW_FINISHED_TASK_STATES.has(on.state);
+  });
+
 /**
  * A piece at work whose turn a person stopped: it stands until a person takes it up again (their
  * message, Continue, Start afresh, or the run they start or resume). Neither its lead nor the crew

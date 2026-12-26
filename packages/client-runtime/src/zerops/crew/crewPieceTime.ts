@@ -18,17 +18,23 @@ const heldByPlan = (attention: ReadonlyArray<Waiting>, handle: string): boolean 
 /**
  * From its first attempt's start, a send-back's new one included, until it went into the Mate's
  * code; a review, until its verdict. `null` for one nobody began, one that left the plan, one not in
- * while its run stands still or its plan holds its crewmate (`runs`), and one whose Mate says no start.
+ * while its run stands still (`runs`), its plan holds its crewmate or another piece holds it, and one
+ * whose Mate says no start.
  */
 export function crewPieceTime(
   task: Pick<CrewTask, "owner" | "state" | "begunAt" | "startedAt" | "landedAt" | "verdict">,
   runs: boolean,
-  /** What of the crew waits, and whether its crewmate works all the same. */
-  crew: { readonly attention: ReadonlyArray<Waiting>; readonly works: boolean } | null = null,
+  /** What of the crew waits, whether its crewmate works all the same, and whether it waits for another piece. */
+  crew: {
+    readonly attention: ReadonlyArray<Waiting>;
+    readonly works: boolean;
+    readonly waits: boolean;
+  } | null = null,
 ): CrewPieceTime | null {
   const since = task.begunAt ?? task.startedAt;
   if (since === undefined) return null;
-  const stands = crew !== null && !crew.works && heldByPlan(crew.attention, task.owner);
+  const stands =
+    crew !== null && !crew.works && (crew.waits || heldByPlan(crew.attention, task.owner));
   if (!OVER.has(task.state)) return runs && !stands ? { since } : null;
   const end =
     task.state === "landed"
