@@ -3,6 +3,7 @@
  * and hands edits and previews back to it. The one place that knows the session; the inspector
  * itself stays on plain values, so its flow draws it with no canvas.
  */
+import { applyEdit } from "@t3tools/shared/design/edit";
 import { FONT_FILE } from "@t3tools/shared/design/fonts";
 import { partPreview, partValueEdits, touchesParts } from "../paint/joins";
 import { designFileKind, THEME_FILE, versionOfFile } from "@t3tools/shared/design/format";
@@ -17,7 +18,7 @@ import {
 import { propBindingsOf } from "@t3tools/shared/design/props";
 import { drawnFrom } from "@t3tools/shared/design/system";
 import { readTokens, themeAxes } from "@t3tools/shared/design/tokens";
-import { nodeSource, readScreen } from "@t3tools/shared/design/tree";
+import { followNodes, nodeSource, readScreen } from "@t3tools/shared/design/tree";
 import { useMemo, useRef, useState } from "react";
 
 import { LinkLine } from "../code/LinkLine";
@@ -145,12 +146,14 @@ export function SessionInspector() {
       }
       mayEdit={mayEdit}
       onDetach={(nodes: ReadonlyArray<NodeId>) => {
-        if (tree === null || text === undefined) return;
+        if (screen === null || tree === null || text === undefined) return;
         // Each instance in its place as plain elements: taken out, then its expansion put where
         // it stood. Its parent precedes it in reading order, so the parent's id still holds; the
         // last first, so what is detached renames nothing before it. All of them one change.
-        edit(
-          nodes.toReversed().flatMap((id): ReadonlyArray<ScreenEdit> => {
+        const reading = [...tree.nodes.keys()];
+        const edits = nodes
+          .toSorted((a, b) => reading.indexOf(b) - reading.indexOf(a))
+          .flatMap((id): ReadonlyArray<ScreenEdit> => {
             const node = tree.nodes.get(id);
             const parent = node?.parent == null ? undefined : tree.nodes.get(node.parent);
             if (node === undefined || parent === undefined) return [];
@@ -163,8 +166,24 @@ export function SessionInspector() {
                 html: detachInstance(nodeSource(text, tree, id), design.partTexts),
               },
             ];
-          }),
-        );
+          });
+        // What each put in, followed through the ones put in before it: all of them stay chosen.
+        const theme = files.get(THEME_FILE)?.text ?? null;
+        let now = text;
+        let made: ReadonlyArray<NodeId> = [];
+        for (const one of edits) {
+          const next = applyEdit(now, one, theme);
+          if (next === null) break;
+          const moved = followNodes(readScreen(now), readScreen(next.text), made);
+          made = [
+            ...made.flatMap((node) => moved.get(node) ?? []),
+            ...(one.kind === "insert" ? next.selection : []),
+          ];
+          now = next.text;
+        }
+        edit(edits);
+        if (made.length > 0)
+          store.getState().select({ kind: "nodes", screen, nodes: made.toReversed() });
       }}
       onEdit={edit}
       onChange={(edits, files) => {
