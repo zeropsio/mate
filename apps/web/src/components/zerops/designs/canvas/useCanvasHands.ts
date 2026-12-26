@@ -253,6 +253,8 @@ type Gesture =
        * selected if the press ends without a drag (a drag moves the selection).
        */
       goIn?: { readonly screen: string; readonly node: NodeId };
+      /** A plain press on one of several pages selected: it alone, if the press ends without a drag. */
+      alone?: string;
     }
   /**
    * A drag that has begun while what it needs is still asked of a frame (a frame busy drawing an
@@ -1443,6 +1445,9 @@ export function useCanvasHands(
           then: state.mayEdit ? "screens" : "none",
           screen: title,
           duplicate: event.altKey,
+          ...(!event.shiftKey && already.length > 1 && already.includes(title)
+            ? { alone: title }
+            : {}),
         };
         return;
       }
@@ -2108,6 +2113,10 @@ export function useCanvasHands(
           if (done.unpick) {
             const { screen, node } = done.unpick;
             s().select(toggledAcrossPages(s().selection, screen, node));
+            return;
+          }
+          if (done.alone !== undefined) {
+            s().select({ kind: "screens", screens: [done.alone] });
             return;
           }
           if (done.goIn && tool() === "move") {
