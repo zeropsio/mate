@@ -9,6 +9,7 @@ import { listWords } from "@t3tools/shared/listWords";
 import { OPENCODE_KEY_PROVIDERS } from "@t3tools/shared/openCodeKeyProviders";
 
 import { APPROVAL_CHOICES } from "./taskApproval";
+import { PRESET_WORDS } from "./teamMember.logic";
 import { ROLE_CODE_WORDS } from "./teamSettings.logic";
 
 export interface ActivityNames {
@@ -144,6 +145,8 @@ const APPROVED: Readonly<Record<string, string>> = {
 /** The role or the level an access gives, by what HQ records of it. */
 const GIVEN: Readonly<Record<string, string>> = {
   ...ROLE_CODE_WORDS,
+  developer: PRESET_WORDS.developer.label,
+  guest: PRESET_WORDS.guest.label,
   work: "Can work on it",
   look: ROLE_CODE_WORDS.READ_ONLY,
   withdraw: ROLE_CODE_WORDS.NO_ACCESS,

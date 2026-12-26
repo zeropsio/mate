@@ -51,7 +51,7 @@ import { ROLE_CODE_WORDS } from "./teamSettings.logic";
  * releasing there unless the project limits who does (`mergers`); a Guest
  * (`NO_ACCESS`) only the projects given them, read only, starting nothing.
  */
-const PRESET_WORDS: Readonly<
+export const PRESET_WORDS: Readonly<
   Record<TeamRole, { readonly label: string; readonly description: string }>
 > = {
   owner: { label: "Owner", description: "Everything, billing and the team included." },

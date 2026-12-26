@@ -182,6 +182,7 @@ it("TI-ACTIVITY-SENT: A release, a return, a repeated deploy, a chat channel and
   const access = { action: "access_changed", aboutUserId: "ben" };
   expect(said({ ...access, subjectLabel: "Shop", now: "READ_ONLY" })[1]).toBe("Shop: Read only");
   expect(said({ ...access, now: "ADMIN" })[1]).toBe("Admin");
+  expect(said({ ...access, now: "developer" })[1]).toBe("Developer");
 });
 
 // witness: apps/web/src/components/settings/activitySettings.logic.ts | if (pages.some(({ read }) => read.state === "withheld")) → if (pages[0]?.read.state === "withheld")
