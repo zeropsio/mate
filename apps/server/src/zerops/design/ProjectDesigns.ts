@@ -1139,11 +1139,24 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         // that name is known; else a change of what is known of it (the project's, or as somebody
         // took it away), so a deletion stands against it rather than a copy being made.
         const known: Array<Held> = [];
+        // Gone as the steps here have it, whatever the disk still holds (a drop taken here and
+        // not yet put down, or heard): what is written there now is a page made anew.
+        const droppedHere =
+          now.text !== null &&
+          ["screen", "part"].includes(designFileKind(file)) &&
+          fileNow(
+            file,
+            yield* idTextOf(file, record.project[file]),
+            [...record.log, ...record.mine, ...record.theirs]
+              .map(({ step }) => step)
+              .filter((step) => step.file === file),
+          ).file === null;
+        const gone = droppedHere || found.on.every(({ id }) => id === null);
         // A page this Mate took away itself and is written again is made again.
         const ownDrop = record.mine.some(
           ({ step }) => step.file === file && step.ops.some((op) => op.op === "drop"),
         );
-        if (!ownDrop && found.on.every(({ id }) => id === null)) {
+        if (!ownDrop && gone) {
           const held = record.project[file];
           if (held !== undefined) known.push(held);
           // Taken away by somebody else: a page this Mate took away and makes again is new.
@@ -1178,7 +1191,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           writesAnew(
             reads,
             file,
-            found.on.every(({ id }) => id === null),
+            gone,
             // The calls that can write and are running, and those ended whose write waits untaken.
             [...[...calls.values()].filter((call) => call.write), ...(endedSince.get(name) ?? [])]
               .filter(
@@ -1204,7 +1217,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           (id) => own.some(({ step }) => id.startsWith(`s:${me}:${String(step.clock)}:`)),
           // What stands of the page as the record holds it, which every change is laid on.
           ["screen", "part"].includes(designFileKind(file))
-            ? { page: found.on[0]!.id !== null, has: (id) => found.on[0]!.ids.includes(id) }
+            ? {
+                page: found.on[0]!.id !== null && !droppedHere,
+                has: (id) => found.on[0]!.ids.includes(id),
+              }
             : undefined,
         );
         if (person === undefined && ops.length > 0)
