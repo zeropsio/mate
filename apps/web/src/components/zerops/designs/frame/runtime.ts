@@ -1279,6 +1279,58 @@ function frameRuntime(
         ...(plan.typing ? { lines: plan.typing.lines } : {}),
       }));
 
+  /**
+   * What the change took away stands where it stood until the walk reaches its place, then goes
+   * as what is drawn there comes: an outline's empty blocks give way part by part, never all at
+   * once before the hand is there. A stand-in names no element; the next change or the turn's end
+   * takes it away with the walk.
+   */
+  const standUntilReached = (
+    log: MorphLog,
+    before: Map<Element, DOMRect>,
+    plans: ReadonlyArray<WalkPlan>,
+  ) => {
+    const steps = plans.filter((plan) => !plan.quiet && plan.kind !== "remove");
+    if (steps.length === 0) return;
+    for (const element of log.gone) {
+      const rect = before.get(element);
+      if (!rect || !(element instanceof HTMLElement)) continue;
+      const box = pageBox(rect);
+      const reached = steps.find(
+        (plan) =>
+          plan.box.x < box.x + box.width &&
+          box.x < plan.box.x + plan.box.width &&
+          plan.box.y < box.y + box.height &&
+          box.y < plan.box.y + plan.box.height,
+      );
+      const at = reached?.at ?? steps[0]!.at;
+      if (at <= 0) continue;
+      const stand = element.cloneNode(true) as HTMLElement;
+      for (const one of [stand, ...Array.from(stand.querySelectorAll("[data-node]"))])
+        one.removeAttribute("data-node");
+      stand.setAttribute("aria-hidden", "true");
+      Object.assign(stand.style, {
+        position: "absolute",
+        left: `${String(box.x)}px`,
+        top: `${String(box.y)}px`,
+        width: `${String(box.width)}px`,
+        height: `${String(box.height)}px`,
+        margin: "0",
+        pointerEvents: "none",
+      });
+      document.body.append(stand);
+      const going = stand.animate([{ opacity: 1 }, { opacity: 0 }], {
+        delay: at,
+        duration: 200,
+        easing: EASE,
+        fill: "forwards",
+      });
+      const away = () => stand.remove();
+      going.finished.then(away, away);
+      walkAnimations.push(going);
+    }
+  };
+
   const settle = (log: MorphLog, before: Map<Element, DOMRect>) => {
     const added = new Set(log.added);
     const plans = walkPlan(log, before);
@@ -1362,6 +1414,7 @@ function frameRuntime(
       }
     }
     if (plans.length > 0) post({ kind: "walk", animated: true, steps: stepsOf(plans, true) });
+    standUntilReached(log, before, plans);
     // Moved elements ease to their place; inside a moved one, only that one moves.
     const moved = new Map<Element, { dx: number; dy: number }>();
     let count = 0;
