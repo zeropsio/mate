@@ -240,6 +240,8 @@ const TITLE = /<title>([\s\S]*?)<\/title>/iu;
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 /** A design the project held before a Mate saved it. */
+/** A commit as HQ names it in `designs-moved`. */
+const COMMIT = /^[0-9a-f]{40}$/u;
 const NEVER_SAVED: DesignSaved = { _tag: "saved", at: null, by: [] };
 
 /** When and by whom a design was last drawn: a note written, or a screen moved, drew nothing. */
@@ -562,6 +564,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   // through `owe`, so nothing is marked owed while the loop sleeps without a time.
   const woken = yield* Queue.sliding<void>(1);
   let lookWanted = false;
+  /** A look is asked for other than by branches HQ named as moved: every branch is asked for. */
+  let lookAll = true;
+  /** The branches HQ said moved since the last look, and to which commit. */
+  const movesHeard = new Map<string, string>();
   /** The writes since the last save looked at them; null for none. */
   let writing: Writing | null = null;
   /** When the latest step was taken here, of any design: whether the designs held still before one. */
@@ -581,6 +587,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     readonly act?: boolean;
     readonly begins?: boolean;
     readonly look?: boolean;
+    readonly moved?: { readonly branch: string; readonly head: string };
     readonly theirsBy?: number;
   }) => {
     if (owed.wrote !== undefined) {
@@ -591,7 +598,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       );
       if (owed.act === true) actedAt = owed.wrote;
     }
-    if (owed.look === true) lookWanted = true;
+    if (owed.look === true) lookWanted = lookAll = true;
+    if (owed.moved !== undefined) {
+      movesHeard.set(owed.moved.branch, owed.moved.head);
+      lookWanted = true;
+    }
     if (owed.theirsBy !== undefined) theirsDue = Math.min(theirsDue ?? Infinity, owed.theirsBy);
     Queue.offerUnsafe(woken, undefined);
   };
@@ -2292,6 +2303,23 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       { discard: true },
     );
 
+  /** Marks the designs whose saves moved: of `moved`, brought in, from `before` to `now`. */
+  const marked = (
+    before: ReadonlyMap<string, string>,
+    moved: ReadonlyArray<string>,
+    now: ReadonlyMap<string, string>,
+  ) =>
+    Effect.gen(function* () {
+      for (const branch of moved)
+        if (branch !== "main") touchedNames.add(branch.slice(DESIGN_BRANCHES.length));
+      if (!moved.includes("main")) return;
+      // Main moved: the designs it changed are due; every one where main came or first holds files.
+      const was = before.get("main");
+      const head = now.get("main");
+      if (was === undefined || head === undefined || !(yield* git.holdsFiles(was)))
+        touchedAll = true;
+      else for (const name of yield* git.namesChanged(was, head)) touchedNames.add(name);
+    });
   /** Brings in what HQ's branches hold now, and marks the designs whose saves moved. */
   const look = (remote: DesignRemote) =>
     Effect.gen(function* () {
@@ -2301,15 +2329,28 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         before.get(branch) === sha ? [] : [branch],
       );
       yield* git.fetch(remote, moved);
-      for (const branch of moved)
-        if (branch !== "main") touchedNames.add(branch.slice(DESIGN_BRANCHES.length));
-      if (!moved.includes("main")) return;
-      // Main moved: the designs it changed are due; every one where main came or first holds files.
-      const was = before.get("main");
-      const now = heads.get("main");
-      if (was === undefined || now === undefined || !(yield* git.holdsFiles(was)))
-        touchedAll = true;
-      else for (const name of yield* git.namesChanged(was, now)) touchedNames.add(name);
+      yield* marked(before, moved, heads);
+    });
+  /**
+   * Brings in the branches HQ said moved, and to which commit, without asking it for every
+   * branch first; a fetch that fails or does not bring one in is the whole look.
+   */
+  const lookMoved = (remote: DesignRemote, moves: ReadonlyMap<string, string>) =>
+    Effect.gen(function* () {
+      const before = yield* git.tracked;
+      const moved = [...moves].flatMap(([branch, head]) =>
+        before.get(branch) === head ? [] : [branch],
+      );
+      const fetched = yield* git.fetch(remote, moved).pipe(
+        Effect.as(true),
+        Effect.catchTags({
+          DesignGitError: (error) =>
+            error.kind === "broken" ? Effect.fail(error) : Effect.succeed(false),
+        }),
+      );
+      const after = yield* git.tracked;
+      if (!fetched || moved.some((branch) => !after.has(branch))) return yield* look(remote);
+      yield* marked(before, moved, after);
     });
 
   /**
@@ -2523,10 +2564,16 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       }
       yield* fs.makeDirectory(designs, { recursive: true });
       let remote = yield* options.remote(false);
+      // Only what HQ said moved, by branch and commit, asked for this look: those branches alone.
+      const named = looking && !lookAll && movesHeard.size > 0 ? new Map(movesHeard) : null;
+      if (looking) {
+        movesHeard.clear();
+        lookAll = false;
+      }
       const looked = (at: DesignRemoteRead) =>
         at._tag === "none"
           ? Effect.succeed(at)
-          : look(at.remote).pipe(
+          : (named === null ? look(at.remote) : lookMoved(at.remote, named)).pipe(
               Effect.as(at),
               Effect.catchTags({
                 DesignGitError: (error) =>
@@ -3864,7 +3911,16 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                 branch !== undefined &&
                 (pushing.get(branch) === head ||
                   (Option.isSome(tracked) && tracked.value.get(branch) === head));
-              if (opened && !known) lookNow(null);
+              if (!opened || known) return;
+              // Named as a branch this Mate follows and a commit, it is brought in alone; anything
+              // else has every branch looked at.
+              const followed =
+                branch === "main" ||
+                (branch?.startsWith(DESIGN_BRANCHES) === true &&
+                  isDesignName(branch.slice(DESIGN_BRANCHES.length)));
+              if (branch !== undefined && head !== undefined && followed && COMMIT.test(head))
+                owe({ moved: { branch, head } });
+              else lookNow(null);
             })
       ).pipe(
         Effect.catchCause((cause) =>
