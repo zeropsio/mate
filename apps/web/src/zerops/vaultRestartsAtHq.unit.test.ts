@@ -46,6 +46,37 @@ it("CDS-VAULTLOST: A save whose answer was lost is marked neither written nor un
   expect(await panelSave("unsure")).toEqual({ marks: [], restarted: 1 });
 });
 
+// witness: apps/web/src/zerops/vaultRestartsAtHq.ts | restarts ? [] : [[]] → []
+it("CDS-VAULTNOREADER: A save whose value no running service reads is told to HQ too, and stands where HQ refuses the start; breaks: production goes on missing a key somebody saved", async () => {
+  const save = async (ok: boolean) => {
+    const sent: unknown[] = [];
+    const ended = await restartReadersAtHq(
+      async (intent) => {
+        sent.push(
+          intent.kind === "start-vault-restarts"
+            ? [intent.kind, intent.start.serviceIds, intent.start.writes, intent.start.keys]
+            : intent.kind,
+        );
+        return { ok };
+      },
+      {
+        restartsListed: () => Promise.reject(new Error("nothing restarts")),
+        untilServiceRestarts: () => Promise.reject(new Error("nothing restarts")),
+      },
+      { orgId: "o", projectId: "p" },
+      { restart: [], notRunning: [web], deploying: [] },
+      { scope: { kind: "service", serviceId: "s1" }, keys: ["K"] },
+      async () => "written",
+      () => {},
+    );
+    return { sent, ended };
+  };
+  const start = ["start-vault-restarts", [], { serviceIds: ["s1"], shared: false }, ["K"]];
+  const ended = { restarted: [], failed: null };
+  expect(await save(true)).toEqual({ sent: [start, "mark-restarts-written"], ended });
+  expect(await save(false)).toEqual({ sent: [start], ended });
+});
+
 // witness: apps/web/src/zerops/vaultRestartsAtHq.ts | if (!refused.unsure) void run( → void run(
 it("CDS-VAULTLOSTASK: A Mate's ask whose value got no answer leaves HQ to look for it; breaks: HQ tells the Mate the value was not saved while it stands", async () => {
   const askSave = async (unsure: boolean) => {

@@ -23,7 +23,7 @@ export const SERVICE_RESTARTS = "service_restarts";
 /** The most services one of HQ's restarts takes; more go as several, which HQ runs one after another. */
 export const SERVICE_RESTARTS_MAX_SERVICES = 20;
 
-/** The most key names one of HQ's restarts carries, which HQ keeps only to tell a Mate. */
+/** The most key names one of HQ's restarts carries. */
 export const SERVICE_RESTARTS_MAX_KEYS = 100;
 
 /** Restarts that ended failed stay on their project until its next operation starts, and run no more. */

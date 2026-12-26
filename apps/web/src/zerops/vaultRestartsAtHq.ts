@@ -167,11 +167,12 @@ export async function restartAskAtHq(
 }
 
 /**
- * The Vault panel's save with HQ restarting `plan`'s readers: starts them in parts HQ takes (run
+ * A save with HQ restarting `plan`'s readers: starts them in parts HQ takes (run
  * one after another at HQ), writes through `writeAll`, marks them written, or unwritten where
  * Zerops refused it all, or neither where an answer was lost, and waits on each part's end in the
  * project's Zerops history, `onPart` hearing the ones each restarted. `null` where Zerops refused
- * it all.
+ * it all. A plan that restarts nothing is started too, since HQ takes the saved keys off what
+ * production misses; it waits on no end, and a start HQ refuses is not said: the save stands.
  */
 export async function restartReadersAtHq(
   run: VaultRestartsRun,
@@ -186,17 +187,21 @@ export async function restartReadersAtHq(
     return (await writeAll()) === "written"
       ? {
           restarted: [],
-          failed: {
-            hostname: plan.restart[0]?.hostname ?? "",
-            reason: "this environment's project is not known yet",
-            left: plan.restart,
-          },
+          failed:
+            plan.restart.length === 0
+              ? null
+              : {
+                  hostname: plan.restart[0]?.hostname ?? "",
+                  reason: "this environment's project is not known yet",
+                  left: plan.restart,
+                },
         }
       : null;
   const { orgId, projectId } = project;
   // Asked before anything starts, read before the first end is: the save itself never waits on it.
-  const listed = operations.restartsListed(orgId, projectId);
-  const parts: Array<ReadonlyArray<Service>> = [];
+  const restarts = plan.restart.length > 0;
+  const listed = restarts ? operations.restartsListed(orgId, projectId) : new Set<string>();
+  const parts: Array<ReadonlyArray<Service>> = restarts ? [] : [[]];
   for (let at = 0; at < plan.restart.length; at += SERVICE_RESTARTS_MAX_SERVICES)
     parts.push(plan.restart.slice(at, at + SERVICE_RESTARTS_MAX_SERVICES));
   const started: Array<{ readonly id: string; readonly services: ReadonlyArray<Service> }> = [];
@@ -211,12 +216,13 @@ export async function restartReadersAtHq(
         id,
         serviceIds: services.map((service) => service.serviceId),
         writes: writesOf(save.scope),
-        // HQ keeps the names only to tell a Mate, and the panel tells none.
+        // HQ takes the ones the vault holds at the end off what production misses.
         keys: [...new Set(save.keys)].slice(0, SERVICE_RESTARTS_MAX_KEYS),
       },
     });
     // Refused (another change on the project still runs): the save stands, these unrestarted.
     if (!answer.ok) {
+      if (!restarts) break;
       const left = parts.slice(at).flat();
       refused = {
         hostname: left[0]?.hostname ?? "",
@@ -236,6 +242,7 @@ export async function restartReadersAtHq(
   // Without the mark HQ reads Zerops for the write itself: the restarts follow where it stands.
   if (saved === "written")
     for (const { id } of started) void run({ kind: "mark-restarts-written", orgId, projectId, id });
+  if (!restarts) return { restarted: [], failed: null };
   const restarted: Array<Service> = [];
   let failed: VaultRestartsEnded["failed"] = null;
   const before = await listed;
@@ -248,7 +255,7 @@ export async function restartReadersAtHq(
   return { restarted, failed: joinFailed(failed, refused) };
 }
 
-/** `restartReadersAtHq` on the account's operations, for one project's Vault panel. */
+/** `restartReadersAtHq` on the account's operations, for one project. */
 export function useRestartReadersAtHq(run: VaultRestartsRun, project: Project | undefined) {
   const operations = useAccountOperations();
   return useCallback(

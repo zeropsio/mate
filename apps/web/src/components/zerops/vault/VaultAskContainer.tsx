@@ -7,8 +7,8 @@
  * project, its vault read and written with the person's own access there. Either way the running
  * services that read the value are restarted: by HQ's `service_restarts`, started before the write
  * and telling the Mate how they ended, where the Mate reads that (`vaultRestartedTold`), else by
- * this card before it tells the engine saved; a value for the Mate's own vault, which no service
- * reads, restarts none. Nothing the person
+ * this card before it tells the engine saved, HQ told only what stage or production was given; a
+ * value for the Mate's own vault, which no service reads, restarts none. Nothing the person
  * said is kept here: a press under way and its refusal are the only things this tab holds.
  */
 import {
@@ -41,6 +41,7 @@ import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProjec
 import {
   restartAskAtHq,
   type VaultNotSaved,
+  useRestartReadersAtHq,
   useVaultAskRestartsAtHq,
   useVaultRestartsOpen,
 } from "~/zerops/vaultRestartsAtHq";
@@ -61,6 +62,7 @@ import { failureWords } from "@t3tools/shared/failureWords";
 
 const UNREAD = Atom.make(NOT_READ_VAULT);
 const UNDECIDED = Atom.make<boolean | undefined>(undefined);
+const NOTHING_RESTARTS = { restart: [], notRunning: [], deploying: [] };
 
 /**
  * The answer's word on readers a reload left unrestarted, within the contract: the first by its
@@ -298,6 +300,7 @@ export function VaultAskHome({
   // waits on no tab (Karel 12-21 #1579 R5); an older Mate is told by this card after its restarts.
   const viaHq = useVaultAskRestartsAtHq(environmentId, (ask.restart ?? []).length);
   const hqRestarting = useVaultRestartsOpen(project);
+  const tellHq = useRestartReadersAtHq(run, project);
   const restartAtHq = useCallback(
     async (
       scope: Parameters<typeof write>[0],
@@ -352,11 +355,25 @@ export function VaultAskHome({
           unsure: outcome.unsure === true,
         };
       };
-      return press("save", async () =>
-        viaHq ? restartAtHq(scope, writeIt) : ((await writeIt())?.words ?? savedAndTold()),
-      );
+      return press("save", async () => {
+        if (viaHq) return restartAtHq(scope, writeIt);
+        if (elsewhere === undefined) return (await writeIt())?.words ?? savedAndTold();
+        let refused: string | null = null;
+        await tellHq(
+          NOTHING_RESTARTS,
+          { scope, keys: [ask.key] },
+          async () => {
+            const notSaved = await writeIt();
+            refused = notSaved?.words ?? null;
+            if (notSaved === null) return "written";
+            return notSaved.unsure ? "unsure" : "refused";
+          },
+          () => undefined,
+        );
+        return refused ?? savedAndTold();
+      });
     },
-    [mateName, press, restartAtHq, savedAndTold, view, viaHq, write],
+    [ask.key, elsewhere, mateName, press, restartAtHq, savedAndTold, tellHq, view, viaHq, write],
   );
   const onUseGiven = useCallback(() => {
     const scope = askScopeRef(view, ask);

@@ -124,7 +124,8 @@ export interface VaultPanelBodyProps {
   /**
    * Restarts them around the save: starts their restarts, writes through `writeAll` (called
    * once), and says which restarted and which did not, and why; `null` where Zerops refused it
-   * all, so nothing restarts. An `unsure` save restarts them only where the value stands.
+   * all, so nothing restarts. An `unsure` save restarts them only where the value stands. A plan
+   * that restarts nothing tells HQ what was saved.
    */
   readonly onRestartReaders?: (
     plan: VaultRestarts,
@@ -312,6 +313,9 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
     });
   };
 
+  // HQ keeps what a stage or production misses, never what a Mate's own vault does.
+  const tellsHq = props.actor === "environment";
+
   /**
    * Restarts what a save's values reach around its writes (`writeAll`: the rows it saved and the
    * removal it names, `null` where none was written), then says on the saved rows how it ended —
@@ -327,8 +331,17 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
       readonly unsure?: true;
     } | null>,
   ) => {
-    if (props.onRestartReaders === undefined || plan.restart.length === 0) {
+    if (props.onRestartReaders === undefined || (plan.restart.length === 0 && !tellsHq)) {
       await writeAll();
+      return;
+    }
+    if (plan.restart.length === 0) {
+      // Each row says its own end (`writeOne`): nothing restarts to be said after it.
+      await props.onRestartReaders(plan, save, async () => {
+        const written = await writeAll();
+        if (written === null) return "refused";
+        return written.unsure === true ? "unsure" : "written";
+      });
       return;
     }
     let rowKeys: ReadonlyArray<string> = [];
@@ -424,7 +437,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
     change: Parameters<typeof writeOne>[1],
   ): Promise<boolean> => {
     const plan = props.restartsOf?.(scope.ref, [change]);
-    if (plan === undefined || plan.restart.length === 0)
+    if (plan === undefined || (plan.restart.length === 0 && !tellsHq))
       return writeOne(scope, change, true).then((saved) => saved === "written");
     // Busy from the press: a second save of the row waits for this one's restarts to start.
     const rowKey = vaultRowKey(scope.id, change.key);
