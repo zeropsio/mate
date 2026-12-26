@@ -40,6 +40,7 @@ export default defineFlow(states, {
     "system-unread": canvasScene("system-unread"),
     close: canvasScene("close"),
     bars: canvasScene("bars"),
+    "back-beside": canvasScene("back-beside"),
     helpers: canvasScene("helpers"),
     played: { ...canvasScene("rows"), playing: PLAYED_HOME },
     "played-phone": { ...canvasScene("rows"), playing: PLAYED_HOME_PHONE },

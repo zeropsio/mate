@@ -669,6 +669,7 @@ export type CanvasSceneKind =
   | "system-unread"
   | "close"
   | "bars"
+  | "back-beside"
   | "helpers";
 
 /**
@@ -711,6 +712,18 @@ const outlineOf = (title: string) => `<!doctype html>
   <section data-name="Content" class="mx-20 my-8 h-160 rounded-3xl border border-line bg-card"></section>
   <section data-name="More" class="mx-20 my-8 h-40 rounded-3xl border border-line bg-card"></section>
 </body>
+`;
+
+/** Ben's page Ana deleted, with his line in it; the page an agent made under its name since. */
+const BENS_MENU = HOME.replace("<title>Home</title>", "<title>Menu</title>").replace(
+  "Plants that settle in and stay.",
+  "Ben's menu for spring.",
+);
+const AGENTS_MENU = PRODUCT.replace("<title>Product</title>", "<title>Menu</title>");
+const BACK_MANIFEST = `{
+  "name": "Lumi",
+  "rows": { "menu.html": { "at": 1, "n": 0 }, "cart.html": { "at": 1, "n": 1 } }
+}
 `;
 
 /** When each helper writes its page whole, after the canvas stands; when they start. */
@@ -871,6 +884,17 @@ function manyFiles(): Record<string, string> {
 
 function initialFiles(kind: CanvasSceneKind): Record<string, string> {
   switch (kind) {
+    case "back-beside":
+      return {
+        ...Object.fromEntries(
+          Object.entries(DESIGN_FILES).filter(
+            ([file]) => !file.endsWith(".html") || file.startsWith("parts/"),
+          ),
+        ),
+        "design.json": BACK_MANIFEST,
+        "menu.html": BENS_MENU,
+        "cart.html": CART,
+      };
     case "helpers": {
       // The theme and the parts stand; the pages are the three outlines alone.
       const kept = Object.entries(DESIGN_FILES).filter(
@@ -1204,6 +1228,23 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
       HELPER_WRITES_MS[HELPER_WRITES_MS.length - 1]! + HELPERS_END_MS,
     );
   };
+  /**
+   * Ana deleted Ben's Menu and an agent made a new page under its name: Ben's canvas offers his
+   * back (`answerOffer`).
+   */
+  const backBeside = (store: DesignSessionStore) => {
+    setTimeout(() => {
+      // A new make: none of its elements are those of Ben's page.
+      files = new Map(files).set("menu.html", textOf("menu.html", AGENTS_MENU));
+      session?.getState().sync(sourceNow());
+      store.getState().offerBack({
+        who: "Ana",
+        what: "Menu",
+        line: "Ana deleted Menu, which you had changed.",
+        change: { file: "menu.html", theirs: "", mine: BENS_MENU },
+      });
+    }, 1500);
+  };
   const select = (store: DesignSessionStore) => {
     const unsubscribe = store.subscribe((state) => {
       if (!state.screens.every((s) => state.heights.has(s))) return;
@@ -1313,6 +1354,7 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
       if (kind === "selected" || kind === "several" || kind === "words") select(store);
       if (kind === "slow") slow(store);
       if (kind === "bars") bars();
+      if (kind === "back-beside") backBeside(store);
       if (kind === "helpers") helpers(store);
     },
   };

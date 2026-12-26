@@ -14,6 +14,11 @@ export default {
       group: working,
       label: "Juno's three helpers draw Home, Rooms and Room, each whole in one write",
     },
+    {
+      id: "back-beside",
+      group: working,
+      label: "Ben brings back his Menu, deleted by Ana, while a new Menu stands",
+    },
     { id: "selected", group: working, label: "One element selected" },
     { id: "several", group: working, label: "Several selected" },
     { id: "many", group: working, label: "Sixty screens" },

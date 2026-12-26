@@ -302,6 +302,56 @@ export const readManifest = (text: string | null): DesignManifest => {
   };
 };
 
+/** A free name for a page beside `file`: `home-2.html`, numbered past every name in `taken`. */
+export const freeName = (file: string, taken: ReadonlySet<string>): string => {
+  const at = file.lastIndexOf(".");
+  const [stem, end] = at === -1 ? [file, ""] : [file.slice(0, at), file.slice(at)];
+  const [, word = stem, n = "1"] = /^(.*)-(\d+)$/u.exec(stem) ?? [];
+  for (let next = Number(n) + 1; ; next++) {
+    const name = `${word}-${String(next)}${end}`;
+    if (!taken.has(name)) return name;
+  }
+};
+
+/**
+ * `manifest` with the screen `added` standing right after `file`: next to it in its row, or at its
+ * right where it stands at a place of its own (`width` its width), on the same page of the design.
+ */
+export const besideIn = (
+  manifest: DesignManifest,
+  file: string,
+  added: string,
+  width: number,
+): DesignManifest => {
+  const spot = manifest.rows[file];
+  const place = manifest.places[file];
+  const after = Object.values(manifest.rows).flatMap((one) =>
+    spot !== undefined && one.at === spot.at && one.n > spot.n ? [one.n] : [],
+  );
+  return {
+    ...manifest,
+    rows:
+      spot === undefined
+        ? manifest.rows
+        : {
+            ...manifest.rows,
+            [added]: {
+              ...spot,
+              n: (spot.n + (after.length > 0 ? Math.min(...after) : spot.n + 2)) / 2,
+            },
+          },
+    places:
+      spot === undefined && place !== undefined
+        ? { ...manifest.places, [added]: { x: place.x + width + SCREEN_GAP, y: place.y } }
+        : manifest.places,
+    pages: manifest.pages.map((page) =>
+      page.screens.includes(file)
+        ? { ...page, screens: page.screens.flatMap((one) => (one === file ? [one, added] : [one])) }
+        : page,
+    ),
+  };
+};
+
 /** Keys the reader does not know are kept as they stand in `before`. */
 export const writeManifest = (before: string | null, next: DesignManifest): string => {
   const kept = readJson(before) ?? {};

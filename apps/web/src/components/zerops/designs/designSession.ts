@@ -44,6 +44,8 @@ import {
   readManifest,
   screensOnPage,
   writeManifest,
+  besideIn,
+  freeName,
 } from "@t3tools/shared/design/format";
 import { applyEdit } from "@t3tools/shared/design/edit";
 import { editOps, type IdsApart } from "@t3tools/shared/design/editOps";
@@ -1339,6 +1341,35 @@ export function createDesignSession(
   const claims = new Map<string, { screen: string; over: string | null }>();
   /** Who made each screen's last change that no person here made. */
   const lastWriter = new Map<string, string>();
+  /**
+   * The elements of each page's make as shown here (`pageMade`), and of the make that stood before
+   * it where it went or a new make took its name (`pageWent`): a page that stands again is the same page
+   * only where its elements are that make's (`samePage`), whatever its words.
+   */
+  const pageMade = new Map<string, Set<string>>();
+  const pageWent = new Map<string, ReadonlySet<string>>();
+  const elementsOf = (ids: ReadonlyArray<string>) => ids.filter((id) => id !== "body");
+  const showMake = (file: string, ids: ReadonlyArray<string> | undefined) => {
+    const was = pageMade.get(file);
+    if (ids === undefined) {
+      if (was !== undefined) pageWent.set(file, was);
+      pageMade.delete(file);
+      return;
+    }
+    const now = elementsOf(ids);
+    if (was !== undefined && now.some((id) => was.has(id))) for (const id of now) was.add(id);
+    else {
+      if (was !== undefined) pageWent.set(file, was);
+      pageMade.set(file, new Set(now));
+    }
+  };
+  /** The page standing as `file` is the make it was before it went; unknown: it is not. */
+  const samePage = (file: string, now: ReadonlyArray<string> | undefined) => {
+    const before = pageWent.get(file) ?? pageMade.get(file);
+    return (
+      before !== undefined && now !== undefined && elementsOf(now).some((id) => before.has(id))
+    );
+  };
   /** Pages a hand wrote while they had no frame, by the text they stood at (`drawnFrom`). */
   const unseen = new Map<string, string>();
   /** The pages other Mates wrote here while they work (`theirWrites`): their hands stand there. */
@@ -2892,6 +2923,7 @@ export function createDesignSession(
           const was = confirmed.get(file);
           if (text === undefined) confirmed.delete(file);
           else confirmed.set(file, text);
+          showMake(file, text?.ids);
           if ((was?.text ?? null) === now) continue;
           // Whose save or live steps it came in with; a file taken away, whose hand took it.
           const saved = (text === undefined ? next.removedBy?.get(file)?.who : text.who) ?? [];
@@ -3224,17 +3256,43 @@ export function createDesignSession(
         // Pressed as what it names came back another way: it stands, nothing more to do.
         if (!back || standsAgain(offer, get().files)) return;
         const { file, theirs, mine } = offer.change;
+        const text = get().files.get(file)?.text ?? null;
+        // A page taken away whose name another make holds now comes back whole beside it, under a
+        // free name, the new page as it is: one step, so one Undo takes it away again.
+        if (theirs === "" && text !== null && !samePage(file, get().files.get(file)?.ids)) {
+          const back = freeName(file, new Set([...get().files.keys(), ...everNamed]));
+          const width = get().places.get(file)?.width ?? 0;
+          get().changeDesign({
+            files: [
+              {
+                file: back,
+                apply: (current) => (current === null ? mine : undefined),
+                refused: "It changed again meanwhile. History still has yours.",
+              },
+              {
+                file: MANIFEST_FILE,
+                apply: (current) =>
+                  writeManifest(current, besideIn(readManifest(current), file, back, width)),
+                refused: "It changed again meanwhile. History still has yours.",
+              },
+            ],
+          });
+          // The person sees which page came back: the view brings it in where it is not.
+          const box = screenBox(get(), back);
+          if (box) see(box);
+          return;
+        }
         get().changeDesign({
           files: [
             {
               file,
-              apply: (text) =>
+              apply: (now) =>
                 // A page taken away comes back whole while nothing stands in its place.
-                text === null
+                now === null
                   ? theirs === ""
                     ? mine
                     : undefined
-                  : joinFile(file, theirs, text, mine)?.text,
+                  : joinFile(file, theirs, now, mine)?.text,
               refused: "It changed again meanwhile. History still has yours.",
             },
           ],
