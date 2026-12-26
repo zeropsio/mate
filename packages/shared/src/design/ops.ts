@@ -1665,6 +1665,21 @@ function heldOf(
     list.push({ step, at });
     on.set(key, list);
   };
+  // Work belongs to the make it was done on: a step on the page itself (not on a thing of that
+  // make's) keeps a taken-back make only while no later make of the name stands before it.
+  const makes = steps.filter((step) =>
+    step.ops.some((op, at) => op.op === "make" && !cancelled(step, at)),
+  );
+  const madeSince = (page: OpStep, step: OpStep) =>
+    makes.some(
+      (other) =>
+        other.file === page.file &&
+        later(other, page) &&
+        other !== step &&
+        // Before it in the order, or what it works on is that make's (its counter behind it).
+        (!later(other, step) ||
+          step.ops.some((op) => namedBy(op).some((id) => makerOf(id) === stepKey(other)))),
+    );
   for (const step of steps) {
     if (!later(step, oldest)) continue;
     const own = stepKey(step);
@@ -1672,7 +1687,7 @@ function heldOf(
     step.ops.forEach((op, at) => {
       if (op.op === "undo") return;
       if (page !== undefined && op.op !== "make" && op.op !== "drop" && stepKey(page) !== own)
-        add(stepKey(page), step, at);
+        if (!madeSince(page, step)) add(stepKey(page), step, at);
       if (op.op === "delete") return;
       const makers = new Set<string>();
       for (const first of [

@@ -413,6 +413,76 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(fileNow(FILE, second, twice).file?.text).toBe(page("<h1>Third</h1>"));
   });
 
+  // witness: packages/shared/src/design/ops.ts |         if (!madeSince(page, step)) add(stepKey(page), step, at); →         if (!madeSince(step, page)) add(stepKey(page), step, at);
+  it("DSG-OPS-WORKONMAKE: Work belongs to the make it was done on: a step on the things of a page made again, or on the page after that make, never keeps the page taken back before it standing; a step on the old page's things still does; breaks: Ben groups two of the agent's boxes on its new page and Ana's page she took back comes back instead, the agent's page and his group gone", () => {
+    const S16 = "s16.html";
+    const on = (seat: string, clock: number, ...ops: ReadonlyArray<Op>): OpStep => ({
+      seat,
+      clock,
+      file: S16,
+      ops,
+    });
+    const ana = on("juno.t0", 2, { op: "make", file: S16, text: page('<div class="a">A</div>') });
+    const back = on("juno.t0", 3, { op: "undo", of: { seat: "juno.t0", clock: 2 } });
+    const agent = on("mira", 4, {
+      op: "make",
+      file: S16,
+      text: page('<div class="b1">B1</div>', '<div class="b2">B2</div>'),
+    });
+    const group = (seat: string, clock: number) =>
+      on(
+        seat,
+        clock,
+        {
+          op: "insert",
+          id: `s:${seat}:${String(clock)}:0`,
+          parent: "body",
+          after: null,
+          html: '<div class="g"></div>',
+        },
+        {
+          op: "move",
+          id: "s:mira:4:0",
+          parent: `s:${seat}:${String(clock)}:0`,
+          after: null,
+          from: { parent: "body", after: null },
+        },
+        {
+          op: "move",
+          id: "s:mira:4:1",
+          parent: `s:${seat}:${String(clock)}:0`,
+          after: "s:mira:4:0",
+          from: { parent: "body", after: "s:mira:4:0" },
+        },
+      );
+    // After the make, and with a counter behind it (ordered before it) on the agent's things.
+    for (const grouped of [group("mira.t1", 7), group("ben", 4)]) {
+      const all = [ana, back, agent, grouped];
+      const saved = fileNow(S16, null, [ana, back, agent]).file!;
+      for (const [base, steps] of [
+        [null, all],
+        [null, all.toReversed()],
+        [saved, all],
+      ] as const) {
+        const now = fileNow(S16, base, steps);
+        expect(now.file?.text.replace(/\s+/gu, "")).toContain(
+          '<divclass="g"><divclass="b1">B1</div><divclass="b2">B2</div></div>',
+        );
+        expect(now.file?.text).not.toContain(">A<");
+        expect(now.lost).toEqual([]);
+      }
+    }
+    // Ben's change on Ana's own thing, unheard her undo: her page stands, told to her once.
+    const hers = on("ben", 3, {
+      op: "attr",
+      id: "s:juno.t0:2:0",
+      name: "data-x",
+      to: "1",
+      from: null,
+    });
+    expect(fileNow(S16, null, [ana, back, hers]).file?.text).toContain('data-x="1">A<');
+  });
+
   // witness: packages/shared/src/design/ops.ts |           later(one, step) && →           later(step, one) &&
   it("DSG-OPS-DROPBACKANEW: The undo of a page's drop does not stand while a make of that page later than the drop stands, whichever of the undo and the make comes first, and its maker is told once by the make; once that make is taken back the undo brings the old page back; breaks: Ana takes back her deletion while the agent writes the page anew, her old page comes back and the agent's page is lost", () => {
     const old = project(page("<h1>Menu</h1>"));
