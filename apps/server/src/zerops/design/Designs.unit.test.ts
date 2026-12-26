@@ -270,6 +270,38 @@ it.effect(
     }).pipe(run),
 );
 
+// witness: apps/server/src/zerops/design/Designs.ts | absolute !== own → absolute === own
+it.effect(
+  "DG-LISTFIRST: The first list a viewer is told holds the designs that are there, however long the server's own folder takes to be read; breaks: right after a Mate starts, or while it works hard, the list of designs turns into the page for starting a first one",
+  () =>
+    Effect.gen(function* () {
+      const nodeFs = yield* FileSystem.FileSystem;
+      const held = yield* Deferred.make<void>();
+      const begun = yield* Deferred.make<void>();
+      const slow = FileSystem.FileSystem.of({
+        ...nodeFs,
+        readDirectory: (folder) =>
+          folder.endsWith("/design")
+            ? Deferred.succeed(begun, undefined).pipe(
+                Effect.andThen(Deferred.await(held)),
+                Effect.andThen(nodeFs.readDirectory(folder)),
+              )
+            : nodeFs.readDirectory(folder),
+      });
+      const { designs } = yield* workspace({ "home.html": SCREEN }).pipe(
+        Effect.provideService(FileSystem.FileSystem, slow),
+      );
+      const told = yield* designs.list.pipe(Stream.runHead, Effect.forkScoped);
+      yield* Deferred.await(begun);
+      yield* TestClock.adjust("20 seconds");
+      yield* Deferred.succeed(held, undefined);
+      assert.deepStrictEqual(
+        Option.map(yield* Fiber.join(told), (list) => list.designs.map(({ path }) => path)),
+        Option.some(["design/demo"]),
+      );
+    }).pipe(run),
+);
+
 /** The folder watches this process holds open. */
 const openWatches = () =>
   process.getActiveResourcesInfo().filter((resource) => resource === "FSEventWrap").length;

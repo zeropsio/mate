@@ -65,6 +65,7 @@ import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as RcMap from "effect/RcMap";
 import * as Schema from "effect/Schema";
+import * as Schedule from "effect/Schedule";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { HttpServer } from "effect/http";
@@ -154,6 +155,8 @@ import {
 const VECTORISE_BOUND = Duration.seconds(30);
 /** How long one read of a working copy may take before it counts as asleep. */
 const READ_BOUND = Duration.seconds(5);
+/** How long after a first read of the designs that failed they are read again. */
+const LIST_AGAIN = Duration.seconds(1);
 /**
  * A design's signed address is good for one to two of these: the same within one, so a page's
  * pictures keep their address, and sent again fresh at its end to every viewer.
@@ -1194,12 +1197,22 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
 
       const refresh = Effect.gen(function* () {
         const into = yield* home;
+        const own = into === undefined ? undefined : path.join(root, into);
         const read = yield* Effect.forEach(
           yield* places,
           (copy) =>
             Effect.gen(function* () {
               const absolute = path.join(root, copy);
-              const answer = yield* Effect.result(bounded(absolute, listCopy(absolute)));
+              const listed = listCopy(absolute);
+              // The folder new designs go in is on this server's own disk, never asleep: no list
+              // is told before it was read once, or a slow first read says there are no designs.
+              const answer = yield* Effect.result(
+                absolute !== own
+                  ? bounded(absolute, listed)
+                  : Effect.asSome(
+                      byCopy.has(own) ? listed : Effect.retry(listed, Schedule.spaced(LIST_AGAIN)),
+                    ),
+              );
               if (answer._tag === "Success") return [absolute, answer.success] as const;
               yield* Effect.logWarning("A working copy's designs could not be listed", {
                 copy,
