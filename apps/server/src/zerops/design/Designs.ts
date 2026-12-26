@@ -704,7 +704,15 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
             pictures: false,
             by: null,
           });
-          return result.files.map((file) => ({ ...file, by: "server" as const }));
+          // Taking the rows may have put design.json right (the fold of the steps): what is told
+          // is the folder's design.json after that, never the rows' text as written before it.
+          const now = (yield* foldedNow(state)).files.get(MANIFEST_FILE);
+          if (now !== undefined)
+            state = { ...state, files: new Map(state.files).set(MANIFEST_FILE, now) };
+          return result.files.map((file) => ({
+            ...(file.file === MANIFEST_FILE && now !== undefined ? now : file),
+            by: "server" as const,
+          }));
         }).pipe(
           Effect.catchCause((cause) =>
             Effect.logWarning("A design's new screens could not be placed", {
@@ -867,11 +875,17 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           by: null,
         });
         // Taking it may have put the folder right (the fold of the steps, not the bytes as
-        // written): what is told is the folder as it is now. A file this read again finds
-        // written since the first (an agent's next write, landing in between) was not taken:
-        // it stays as the first read had it, so the next read, at once, takes and tells it.
+        // written): what is told is the folder as it is now, the rows written for its new screens
+        // with it (taken too), never their text as written before the take folded it. A file
+        // this read again finds written since the first (an agent's next write, landing in
+        // between) was not taken: it stays as the first read had it, so the next read, at once,
+        // takes and tells it.
         const again = yield* foldedNow(next);
-        const taken = new Set([...diff.files.map(({ file }) => file), ...diff.removed]);
+        const taken = new Set([
+          ...diff.files.map(({ file }) => file),
+          ...diff.removed,
+          ...rowed.map(({ file }) => file),
+        ]);
         const late = diffDesign(next, again);
         const untaken = [
           ...late.files.map(({ file }) => file),
@@ -897,13 +911,10 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           return;
         yield* publish({
           _tag: "changed",
-          files: withRows(
-            told.files.map((file) => ({
-              ...file,
-              ...disk.handOf(folder, file.file, file.revision),
-            })),
-            rowed,
-          ),
+          files: told.files.map((file) => ({
+            ...file,
+            ...disk.handOf(folder, file.file, file.revision),
+          })),
           assets: assetsOf({ ...shown, assets: new Map(told.assets) }, address.prefix),
           removed: told.removed,
           // Each removal's hand, as its files' (another Mate's save, live steps heard): absent for
