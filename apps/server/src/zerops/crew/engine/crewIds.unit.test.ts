@@ -64,6 +64,7 @@ it("CD-VERBCREW: A Mate's verb reaches the crew it names, whatever the others do
     atWork: false,
     asks: [],
     startHeld: false,
+    lacks: [],
     ...more,
   });
   const load = crew("main", "Load crew", { atWork: true });

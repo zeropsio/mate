@@ -7,7 +7,8 @@ const fence = (kind: string, json: string) => `\`\`\`${kind}\n${json}\n\`\`\``;
 const whyOf = (kind: AgentCardKind, fields: object) =>
   cardsDrawn(fence(kind, JSON.stringify(fields)))[0]?.why;
 const crewmate = { name: "Theo", role: "builder", part: "Builds the map." };
-const crew = { title: "Set up a crew", goal: "Add a map.", crew: [crewmate] };
+const planner = { name: "Ada", role: "lead", part: "Plans the map." };
+const crew = { title: "Set up a crew", goal: "Add a map.", crew: [crewmate, planner] };
 
 // witness: packages/shared/src/agentCards.ts | `its JSON does not parse: ${failureWords(error, "invalid")}` → "its JSON does not parse"
 it("SH-CARDWHY: A card that does not read says what is wrong in words its agent can mend it by: where the JSON breaks, the fields it lacks, the value one takes; breaks: the agent draws the same broken card again", () => {
@@ -37,6 +38,25 @@ it("SH-CARDWHY: A card that does not read says what is wrong in words its agent 
   expect(whyOf("schedule-ask", { ...nightly, name: "n".repeat(81) })).toContain("name 80");
   expect(whyOf("picture-ask", { title: "Hero" })).toBe('"do" must be generate, edit or design');
   expect(whyOf("picture-ask", { title: "Hero", do: "generate" })).toBe('it has no "prompt"');
+});
+
+// witness: packages/shared/src/agentCards.ts | kinds.includes("writer") ? [] → kinds.length > 0 ? []
+it("SH-CREWSEATS: A crew card without a lead or without a builder does not read, and says which seat stands empty; breaks: the person is offered a crew that can never start", () => {
+  const reviewer = { name: "Vera", role: "reviewer", part: "Reviews it." };
+  const why = (...crewmates: ReadonlyArray<object>) =>
+    whyOf("crew-ask", { ...crew, crew: crewmates });
+  const rule = "a crew needs one lead and at least one builder";
+  expect([
+    why(crewmate, reviewer),
+    why(planner, reviewer),
+    why(reviewer),
+    why(planner, crewmate),
+  ]).toEqual([
+    `"crew" has no lead: ${rule}`,
+    `"crew" has no builder: ${rule}`,
+    `"crew" has no lead and no builder: ${rule}`,
+    null,
+  ]);
 });
 
 // witness: packages/shared/src/agentCards.ts | lines.splice(from, to - from, agentCard(kind, source)?.title ?? ""); → lines.splice(from, to - from, source);

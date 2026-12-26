@@ -545,6 +545,8 @@ export const continueTask = (
         { type: "message" },
         {
           midway: null,
+          // New words are a new turn to answer for: its silence gets a nudge of its own.
+          ...(purpose === "answer" || purpose === "message" ? { nudgedAttempt: null } : {}),
           ...(reworked
             ? { wait: null, review: task.review?.verdict === "accept" ? null : task.review }
             : {}),

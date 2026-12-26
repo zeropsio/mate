@@ -49,6 +49,7 @@ import {
   type RecordedCrewSeam,
   type ZeropsLogin,
 } from "@t3tools/contracts";
+import { crewLacks } from "@t3tools/shared/agentCards";
 import type { MateTintId } from "@t3tools/shared/brand";
 import { resolvePrimaryConversation } from "@t3tools/shared/primaryConversation";
 import {
@@ -2106,6 +2107,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           id,
           name: current.applied.definition.name.trim(),
           atWork: isAtWork(current),
+          lacks: crewLacks(current.applied.definition.members.map((member) => member.kind)),
           asks: mateAsksOf(current).map((ask) => ask.number),
           startHeld: (current.starting?.held ?? []).length > 0,
         });

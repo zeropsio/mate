@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { crewCardText } from "./crewCard.ts";
+import { crewCardText, draftedCardText } from "./crewCard.ts";
 
 const FORMS = { ask: /```crew-ask fence/u, run: /```crew-run fence/u } as const;
 const formsOf = (text: string) =>
@@ -9,14 +9,14 @@ const formsOf = (text: string) =>
 /** Nothing stands in a start's way. */
 const CLEAR = { changes: [], offMain: [], unread: [] };
 
-// witness: apps/server/src/zerops/crew/crewCard.ts | return [stands, ...refusedNow(start), CREW_RUN, → return [stands, ...refusedNow(start),
+// witness: apps/server/src/zerops/crew/crewCard.ts | return [stands, ...unfit, ...refusedNow(start), CREW_RUN, → return [stands, ...unfit, ...refusedNow(start),
 it("CM-CARD: crew_card answers by the Mate's crews: with none only how a crew is made, with one at rest also how it gets its next work, by its name, and with one at work that its work gets no card but its lead's word; breaks: a Mate offers to make a second crew for the work of the one it has, or draws a card for what a working crew builds", () => {
   const none = crewCardText([], CLEAR);
-  const rests = crewCardText([{ name: "Checkout crew", atWork: false }], CLEAR);
+  const rests = crewCardText([{ name: "Checkout crew", atWork: false, lacks: [] }], CLEAR);
   const works = crewCardText(
     [
-      { name: "Checkout crew", atWork: true },
-      { name: "Docs crew", atWork: false },
+      { name: "Checkout crew", atWork: true, lacks: [] },
+      { name: "Docs crew", atWork: false, lacks: [] },
     ],
     CLEAR,
   );
@@ -74,4 +74,36 @@ it("CM-REFUSEDNOW: crew_card names before any card what a start would be refused
     [false, false, false, false, true, true],
     [false, false, false, false, false, false],
   ]);
+});
+
+// witness: apps/server/src/zerops/crew/crewCard.ts | if (why != null) return lacking( → if (why === "") return lacking(
+it("CM-CARDCHECK: crew_card given the card an agent drafted answers in that call what it lacks to start a crew: a lead or a builder, in the card or in the crew it runs, a crew by the name it gives; a card that can start is to be drawn; breaks: the agent hears of an empty seat only after the person was shown a card that cannot start", () => {
+  const seat = (role: string) => ({ name: role, role, part: "Does its part." });
+  const work = { title: "Build the shop", goal: "Build the shop." };
+  const crews = [
+    { name: "Shop crew", atWork: false, lacks: [] },
+    { name: "Docs crew", atWork: false, lacks: ["builder" as const] },
+  ];
+  const check = (card: object) => {
+    const { text, isError } = draftedCardText(JSON.stringify(card), crews, CLEAR);
+    return [isError, text];
+  };
+  expect([
+    check({ ...work, crew: [seat("builder")] }),
+    check({ ...work, crew: [seat("lead"), seat("reviewer")] }),
+    check({ ...work, crew: "Docs crew" }),
+    check({ ...work, crew: "Game crew" }),
+    check({ ...work, crew: [seat("lead"), seat("builder")] }),
+    check({ ...work, crew: "shop crew" }),
+  ]).toEqual([
+    [true, expect.stringContaining('"crew" has no lead')],
+    [true, expect.stringContaining('"crew" has no builder')],
+    [true, expect.stringContaining('"Docs crew" has no builder')],
+    [true, expect.stringContaining('"crew" must name one of your crews')],
+    [false, expect.stringContaining("Draw it as a ```crew-ask fence")],
+    [false, expect.stringContaining("Draw it as a ```crew-run fence")],
+  ]);
+  expect(crewCardText(crews, CLEAR)).toContain(
+    '"Docs crew" has no builder, so it can\'t take a task',
+  );
 });

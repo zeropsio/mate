@@ -23,6 +23,7 @@
 import {
   crewRunActive,
   crewRunPieceCount,
+  crewRunTasks,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { crewNeedOf } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import { CREW_LIMIT_PRESS, crewLimitWords } from "@t3tools/client-runtime/zerops/crew/phrases";
@@ -34,6 +35,7 @@ import {
   type CrewLandingMode,
   type CrewLogin,
   type CrewSnapshot,
+  type CrewTask,
   recordedPersonId,
 } from "@t3tools/contracts";
 
@@ -222,7 +224,73 @@ const LANDS: Readonly<Record<CrewLandingMode, string>> = {
 };
 
 /**
- * The crew as the Mate reads it: its run, each piece of its plan in order with its state, its
+ * Whether the crew moves now, from its pulse alone: a piece reads `working` also while nobody works
+ * on it, so its state never says it. `null` where no run is on.
+ */
+const crewMovesWords = (crew: CrewSnapshot): string | null => {
+  const pulse = crew.pulse;
+  if (pulse === undefined) return null;
+  if (pulse.kind === "still")
+    return "nobody is working on it now and nothing moves it until its lead is woken or someone acts";
+  if (pulse.kind === "works") {
+    const names = pulse.who.map(
+      (handle) =>
+        crew.crewmates.find((mate) => mate.handle === handle)?.displayName ?? `@${handle}`,
+    );
+    return names.length > 0 ? `at work now: ${names.join(", ")}` : "its next step is under way";
+  }
+  switch (pulse.on) {
+    case "update":
+      return "nobody is working on it now: it waits for this Mate's update";
+    case "mate":
+      return "nobody is working on it now: it waits for you";
+    case "limit":
+      return "nobody is working on it now: it is at a usage limit";
+    case "paused":
+      return "nobody is working on it now: it is paused";
+    case "crew":
+      return "it waits for another crew's turn to end";
+    case "you":
+      return "nobody is working on it now: it waits for the person";
+    default:
+      return "nobody is working on it now";
+  }
+};
+
+/** How a piece that does not move stands: its question and who has it, or a turn that ended short. */
+const pieceStuckWords = (crew: CrewSnapshot, task: CrewTask): string | null => {
+  const asked = crew.attention.some((row) => row.taskId === task.id);
+  if (task.state === "blocked") {
+    const waits =
+      task.waitsFor === "mate"
+        ? "it waits for your crew_answer"
+        : asked
+          ? "it waits for the person"
+          : "it waits for its lead";
+    return `blocked, ${waits}${task.question === null ? "" : `: “${clip(task.question)}”`}`;
+  }
+  if (task.state === "parked") {
+    const has = task.withLead === true ? "its lead has it next" : "it waits for the person";
+    return `stopped, ${has}${task.reason === null ? "" : `: ${clip(task.reason)}`}`;
+  }
+  const pulse = crew.pulse;
+  // A working pulse that names nobody is a turn on its way, or the crew's own step.
+  const idle =
+    task.state === "working" &&
+    pulse !== undefined &&
+    (pulse.kind === "works" ? pulse.who.length > 0 : true) &&
+    !pulse.who.includes(task.owner);
+  return idle ? "begun and not done, and its builder has no turn running now" : null;
+};
+
+const LONGEST_STUCK = 240;
+const clip = (words: string): string => {
+  const line = words.replace(/\s+/gu, " ").trim();
+  return line.length > LONGEST_STUCK ? `${line.slice(0, LONGEST_STUCK - 1)}…` : line;
+};
+
+/**
+ * The crew as the Mate reads it: whether it moves, its run, each piece in order with its state, its
  * builder and the pieces it still waits for, what each crewmate runs on, and what waits on the
  * person, a usage limit with its plan. Every fact comes from the
  * crew's snapshot (`crewSnapshotOf`), the projection the crew's card and the Crew tab draw.
@@ -260,7 +328,7 @@ export const crewPlanWords = (crew: CrewSnapshot): string => {
         .filter((dependency) => dependency !== undefined)
         .filter((dependency) => !CREW_FINISHED_TASK_STATES.has(dependency.state))
         .map((dependency) => `piece ${dependency.number}`);
-      return `- Piece ${task.number} “${task.title}”: ${named(task.owner)}, ${task.state}${waits.length > 0 ? `, waits for ${waits.join(", ")}` : ""}`;
+      return `- Piece ${task.number} “${task.title}”: ${named(task.owner)}, ${pieceStuckWords(crew, task) ?? task.state}${waits.length > 0 ? `, waits for ${waits.join(", ")}` : ""}`;
     });
   const needs = crew.attention.map((row) => {
     const task = row.taskId === null ? undefined : byId.get(row.taskId);
@@ -282,8 +350,10 @@ export const crewPlanWords = (crew: CrewSnapshot): string => {
       : [
           `The crew's start waits on you: ${held.map((each) => `${named(each.handle)}'s copy`).join(" and ")} holds work that is in no Draft yet. Land it into the Draft or discard it, then call crew_start_again.`,
         ];
+  const moves = crewMovesWords(crew);
   return [
     runLine,
+    ...(moves === null ? [] : [`Now: ${moves}.`]),
     ...startLine,
     "Pieces:",
     ...(pieces.length === 0 ? ["- none"] : pieces),
@@ -296,7 +366,8 @@ export const crewPlanWords = (crew: CrewSnapshot): string => {
 
 /**
  * A crew's open run as each turn of its Mate hears it, one line: the crew, its task, where the run
- * stands by the count its card shows (`crewRunPieceCount`), and the first thing it waits on the
+ * stands by the count its card shows (`crewRunPieceCount`), whether anybody works on it now and each
+ * piece that is stuck, and the first thing it waits on the
  * person for in the words its card says it (`crewNeedOf`). A start still bringing its copies to the
  * code, or up next behind another crew, is open too. Never the plan itself: `crew_read_plan` reads
  * it. `null` while the crew holds no run.
@@ -325,8 +396,14 @@ export const crewOpenRunLine = (crew: CrewSnapshot): string | null => {
         ? "no pieces planned yet"
         : `${inCode} of ${total} ${total === 1 ? "piece" : "pieces"} in the code`,
     ].join(", ");
+    const moves = crewMovesWords(crew);
+    const stuck = crewRunTasks(crew.board.tasks, run).flatMap((piece) => {
+      const words = pieceStuckWords(crew, piece);
+      return words === null ? [] : [`; piece ${piece.number} is ${words}`];
+    });
+    const now = `${moves === null ? "" : `; ${moves}`}${stuck.join("")}`;
     const draft = run.draft === undefined ? "" : `, in Draft #${run.draft.number}`;
-    return `${name} has a run open on ${task(title, run.from?.task)}${draft}: ${stands}${waits}.`;
+    return `${name} has a run open on ${task(title, run.from?.task)}${draft}: ${stands}${now}${waits}.`;
   }
   const upNext = crew.upNext;
   if (upNext === undefined) return null;

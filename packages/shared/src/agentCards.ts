@@ -182,6 +182,12 @@ function crewWorkOf(fields: Fields) {
   };
 }
 
+/** The seats a crew cannot take a task without that stand empty, by the word a card names them. */
+export const crewLacks = (kinds: ReadonlyArray<string>): ReadonlyArray<"lead" | "builder"> => [
+  ...(kinds.includes("lead") ? [] : (["lead"] as const)),
+  ...(kinds.includes("writer") ? [] : (["builder"] as const)),
+];
+
 /** The crew a `crew-ask` fence sets up. */
 const readCrewAsk = (source: string): CardRead<CrewAsk> =>
   readFields(source, (fields) => {
@@ -199,6 +205,9 @@ const readCrewAsk = (source: string): CardRead<CrewAsk> =>
     }
     if (crew.filter((crewmate) => crewmate.kind === "lead").length > 1)
       return '"crew" has more than one lead';
+    const lacks = crewLacks(crew.map((crewmate) => crewmate.kind));
+    if (lacks.length > 0)
+      return `"crew" has no ${lacks.join(" and no ")}: a crew needs one lead and at least one builder`;
     return {
       key: askKeyOf(source.trim()),
       ...work,

@@ -282,3 +282,55 @@ it("CM-OPENRUN: Every turn of a Mate hears each of its crews' open runs, also on
     ended,
   ]).toEqual([[], []]);
 });
+
+// witness: apps/server/src/zerops/crew/crewMateVerbs.ts |   return idle ? "begun and not done, and its builder has no turn running now" : null; →   return null;
+it("CM-STUCK: A Mate hears of a stuck crew that it is stuck, in every turn's line and in its plan: a blocked piece with its question and who has it, and a piece whose builder ended its turns with no report as one nobody works on; breaks: asked what is open, the Mate says its crew is working while nobody of it is", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  w.press({ _tag: "start", ...OPTIONS }, PERSON);
+  w.quiet();
+  newTask(w, "backend", "Endpoint");
+  w.start("backend");
+  const view = { crews: [], epoch: 1, logins: {}, devHosts: {}, memory: {}, context: {} };
+  const heard = () => {
+    const crew = crewSnapshotOf(w.state, { ...view, nowMs: w.now });
+    return {
+      line: crewOpenRunLines([crew])[0],
+      piece: crewPlanWords(crew)
+        .split("\n")
+        .find((line) => line.startsWith("- Piece 1 ")),
+    };
+  };
+  const working = heard();
+  w.tool("backend", {
+    tool: "report",
+    input: { status: "blocked", summary: "?", question: "Which database?" },
+  });
+  w.end("backend");
+  w.checkpoint("backend");
+  const blocked = heard();
+  w.press({ _tag: "answer", handle: "backend", taskId: w.task(1).id, text: "Postgres." });
+  for (let turn = 0; turn < 2; turn += 1) {
+    w.run("backend");
+    w.end("backend");
+    w.checkpoint("backend");
+  }
+  // The question's own wake of the lead, answered before it came.
+  w.run("lead");
+  w.end("lead");
+  const silent = heard();
+  expect([working.piece, working.line]).toEqual([
+    "- Piece 1 “Endpoint”: Backend, working",
+    expect.stringContaining("at work now: Backend"),
+  ]);
+  const question = "blocked, it waits for its lead: “Which database?”";
+  expect(blocked).toEqual({
+    line: expect.stringContaining(`piece 1 is ${question}`),
+    piece: `- Piece 1 “Endpoint”: Backend, ${question}`,
+  });
+  const nobody = "begun and not done, and its builder has no turn running now";
+  expect(silent).toEqual({
+    line: expect.stringContaining(`nobody is working on it now`),
+    piece: `- Piece 1 “Endpoint”: Backend, ${nobody}`,
+  });
+});

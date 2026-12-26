@@ -32,7 +32,13 @@ it("AK6: The crew's report on a run a card started reads as the crew's words alo
 // witness: apps/web/src/components/zerops/crew/CrewSetup.logic.ts | start: { ...card, options }, → start: { options },
 it("AK12: A crew run and a crew setup card hand the Draft their fence names to the start, and a fence whose Draft does not read is no card; breaks: the crew builds on main while its card names a Draft", () => {
   const run = { title: "Run the crew", goal: "Add a map." };
-  const setup = { ...run, crew: [{ name: "Theo", role: "builder", part: "Builds the map." }] };
+  const setup = {
+    ...run,
+    crew: [
+      { name: "Ada", role: "lead", part: "Plans the map." },
+      { name: "Theo", role: "builder", part: "Builds the map." },
+    ],
+  };
   const runOf = (draft: object) => agentCard("crew-run", JSON.stringify({ ...run, ...draft }));
   const setupOf = (draft: object) => agentCard("crew-ask", JSON.stringify({ ...setup, ...draft }));
   const draft = { number: 3 };
@@ -70,7 +76,13 @@ it("AK12: A crew run and a crew setup card hand the Draft their fence names to t
 it("AK-WHOLEGOAL: A crew card gives its crew the whole goal its fence holds, however long, under its title in plain words; breaks: the end of a long brief, its rules and when it is done, never reaches the crew and nobody is told", () => {
   const goal = `${"Build the valley. ".repeat(400)}Never release it.`;
   const run = { title: "# Push the game further", goal };
-  const setup = { ...run, crew: [{ name: "Theo", role: "builder", part: "Builds the map." }] };
+  const setup = {
+    ...run,
+    crew: [
+      { name: "Ada", role: "lead", part: "Plans the map." },
+      { name: "Theo", role: "builder", part: "Builds the map." },
+    ],
+  };
   expect(
     [agentCard("crew-run", JSON.stringify(run)), agentCard("crew-ask", JSON.stringify(setup))].map(
       (ask) => [ask?.title, ask?.goal === goal],
@@ -176,6 +188,7 @@ it("AK-PROPOSEDAGAIN: A crew's card is proposed again where a later answer in it
       goal: "Build the shop catalogue.",
       crew: [
         { name: "Lead", role: "lead", part: "Plans the catalogue.", agent: "claude-code", model },
+        { name: "Wren", role: "builder", part: "Builds the catalogue." },
       ],
     });
   const answers = [

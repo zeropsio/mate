@@ -649,6 +649,27 @@ it("CD7: In a run, a turn that ends without a report gets one nudge", () => {
   expect(w.turns("reviewer")).toEqual(["task", "nudge"]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.turns.ts | purpose === "answer" || purpose === "message" → purpose === "message"
+it("CD-NUDGEAGAIN: A turn that answers a crewmate's question gets a nudge of its own when it ends without a report, also where the piece had one before it asked; breaks: the answered crewmate ends its turn in words, and its piece stands as working with nobody on it", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  run(w, "check");
+  newTask(w, "backend", "Endpoint");
+  w.start("backend");
+  const silence = () => {
+    w.end("backend");
+    w.checkpoint("backend");
+  };
+  silence();
+  w.run("backend");
+  asks(w, "backend", "Which database?");
+  silence();
+  w.press({ _tag: "answer", handle: "backend", taskId: w.task(1).id, text: "Postgres." });
+  w.run("backend");
+  silence();
+  expect(w.turns("backend")).toEqual(["task", "nudge", "answer", "nudge"]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.turns.ts | ...(waitsSilently(open) && member.carryOn === null → ...(false
 it("CD-WAITLAND: In a run, a crewmate that ended its turn to wait for another piece goes on by itself when that piece lands, told what landed, and the person is asked about it only once nobody else works; breaks: told to end its turn while it waits, it stands until the person tries it again, or it asks the person what only a landing answers", () => {
   const w = new CrewWorld();

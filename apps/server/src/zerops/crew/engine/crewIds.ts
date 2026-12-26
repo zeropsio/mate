@@ -64,6 +64,8 @@ export interface VerbCrew {
   readonly id: string;
   readonly name: string;
   readonly atWork: boolean;
+  /** The seats it needs before it takes a task that stand empty. */
+  readonly lacks: ReadonlyArray<"lead" | "builder">;
   /** The numbers of its pieces that wait for the Mate. */
   readonly asks: ReadonlyArray<number>;
   /** Its start waits for the Mate to clear a copy. */
