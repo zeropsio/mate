@@ -627,6 +627,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   let retryMs = RETRY_FIRST_MS;
   /** HQ was last asked in vain: it is asked at the even pace until it answers. */
   let unanswered = false;
+  /** A look at HQ answered since the start (or the Mate is in no project). */
+  let lookedOnce = false;
+  /**
+   * Every design the project holds is in the folder since the start: a pass after a look that
+   * answered ended with none left to take.
+   */
+  let whole = false;
   const clock = yield* Clock.Clock;
   /** Designs whose folder the watch saw change, asked whether that was a write (`movedOn`). */
   const watched = yield* Queue.unbounded<string>();
@@ -2531,6 +2538,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         if (answer === "denied") answer = yield* looked(yield* options.remote(true));
         remote = answer === "denied" ? { _tag: "none", why: "no-answer" } : answer;
         unanswered = remote._tag === "none" && remote.why === "no-answer";
+        lookedOnce ||= !unanswered;
       }
 
       const names = Effect.gen(function* () {
@@ -2674,6 +2682,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         if (!found.names.has(name)) yield* setStanding(name, null);
       // Every folder is watched once the pass that gave way is done: the next comes at once.
       if (left.size === 0) yield* watchAll;
+      if (!whole && lookedOnce && left.size === 0 && !unanswered) {
+        whole = true;
+        yield* PubSub.publish(told, undefined);
+      }
       unsaved = waiting;
       retryMs = waiting ? Math.min(retryMs * 2, RETRY_LONGEST_MS) : RETRY_FIRST_MS;
       // Given way: the loop takes up the rest once whoever waited had their turn.
@@ -3864,6 +3876,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       }),
     /** Where a design of the project stands; undefined before the first look at it. */
     standing: (name: string): DesignSaved | undefined => standings.get(name),
+    /** Whether every design the project holds is in the folder since the start. */
+    whole: (): boolean => whole,
     changes: Stream.fromPubSub(told),
     clashes: Stream.fromPubSub(clashed),
     /** Pages that stand as they were with other elements: no write of the folder tells them. */

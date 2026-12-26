@@ -120,6 +120,11 @@ export const DesignList = Schema.Struct({
   guide: Schema.String,
   /** The Mate's own browser is there, to bring a page of the web into a design. Absent: it is not. */
   pages: Schema.optionalKey(Schema.Boolean),
+  /**
+   * Every design the project holds is in the list: false while the Mate, since its start, still
+   * brings the project's designs in. Absent for a Mate in no project, or from before it said so.
+   */
+  whole: Schema.optionalKey(Schema.Boolean),
 });
 export type DesignList = typeof DesignList.Type;
 

@@ -369,6 +369,7 @@ const unlooked = (name: string): DesignSaved =>
 const sameList = (a: DesignList, b: DesignList): boolean =>
   a.guide === b.guide &&
   a.home === b.home &&
+  a.whole === b.whole &&
   a.designs.length === b.designs.length &&
   a.designs.every((design, index) => {
     const other = b.designs[index]!;
@@ -1264,6 +1265,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           ...(into === undefined ? {} : { home: into }),
           guide: current.guide,
           ...(pages ? { pages: true } : {}),
+          ...(project === undefined ? {} : { whole: project.designs.whole() }),
         };
         if (sameList(next, current)) return;
         current = next;
