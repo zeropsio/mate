@@ -505,3 +505,54 @@ export function antigravitySubagentOutput(toolCall: AcpToolCallState): string | 
   const output = toolCall.data.rawOutput;
   return typeof output === "string" && output.trim() ? boundText(output.trim()) : undefined;
 }
+
+/**
+ * Where a reply agy started by itself stands. Such a reply has no prompt answer to end it: agy
+ * reports its usage as each model step ends, before the calls that step makes run, so the reply
+ * goes on while anything came after its latest usage report (words, a plan, a call started or
+ * back), and a call still running when a later report came is one agy went on without.
+ */
+export interface AntigravitySelfReply {
+  /** Words, a plan or a call came since agy's latest usage report: its step is not over. */
+  readonly open: boolean;
+  /** The reply's calls still running, so their progress is never read as the reply going on. */
+  readonly running: ReadonlySet<string>;
+}
+
+/** What an update of a reply agy started by itself says of it. */
+export type AntigravitySelfReplyUpdate =
+  | { readonly kind: "usage" }
+  | { readonly kind: "said" }
+  | { readonly kind: "call"; readonly id: string; readonly status: string | undefined };
+
+/**
+ * The reply after an update, or undefined where the update says nothing of it: a running call's
+ * progress, or a call update that names no state, is not the reply going on.
+ */
+export function antigravitySelfReplyAfter(
+  reply: AntigravitySelfReply,
+  update: AntigravitySelfReplyUpdate,
+): AntigravitySelfReply | undefined {
+  switch (update.kind) {
+    case "usage":
+      return { ...reply, open: false };
+    case "said":
+      return { ...reply, open: true };
+    case "call": {
+      const running = new Set(reply.running);
+      if (update.status === "completed" || update.status === "failed") running.delete(update.id);
+      else if (update.status === undefined || running.has(update.id)) return undefined;
+      else running.add(update.id);
+      return { open: true, running };
+    }
+  }
+}
+
+/**
+ * The reply is over: agy's usage report came after everything else of it, a call it left running
+ * included. However long agy is silent, nothing else ends it but a Stop, the person's message or
+ * its process's end.
+ */
+export function antigravitySelfReplyOver(reply: AntigravitySelfReply): boolean {
+  return !reply.open;
+}

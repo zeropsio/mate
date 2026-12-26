@@ -19,6 +19,12 @@ import {
   buildAntigravityPrompt,
 } from "./AntigravityAcpSupport.ts";
 import { antigravityProfileMcpSettled } from "./AntigravityProfileMcp.ts";
+import {
+  type AntigravitySelfReply,
+  type AntigravitySelfReplyUpdate,
+  antigravitySelfReplyAfter,
+  antigravitySelfReplyOver,
+} from "./AntigravityProtocol.ts";
 
 // witness: apps/server/src/provider/acp/AntigravityAcpSupport.ts | input.runtimeMode === "full-access" ? → input.runtimeMode !== "approval-required" ?
 it("AP16: Antigravity starts with its own approve-everything flag only under full access; supervised, auto-accept-edits and auto start without it, so the person is asked", () => {
@@ -254,5 +260,48 @@ it("AP-MCPREADY: A new Antigravity session's first prompt waits until agy report
     failed: true,
     disabledByAdmin: true,
     sessionServerOnly: false,
+  });
+});
+
+// witness: apps/server/src/provider/acp/AntigravityProtocol.ts | return { open: true, running }; → return { open: !running.has(update.id), running };
+it("AP-AGYSELFEND: A reply agy started by itself is over only once agy's usage report came after everything else of it, however long agy is silent: a call it started since its last report keeps it going until the call is back and agy reports again, and a call still running when a later report came, a command agy went on without, holds nothing; breaks: a deploy agy waits on in a reply of its own reads done with its call unreturned, and agy's words after the deploy never reach the person", () => {
+  const usage = { kind: "usage" } as const;
+  const said = { kind: "said" } as const;
+  const call = (id: string, status?: string): AntigravitySelfReplyUpdate => ({
+    kind: "call",
+    id,
+    status,
+  });
+  const over = (updates: ReadonlyArray<AntigravitySelfReplyUpdate>) =>
+    antigravitySelfReplyOver(
+      updates.reduce<AntigravitySelfReply>(
+        (reply, update) => antigravitySelfReplyAfter(reply, update) ?? reply,
+        { open: true, running: new Set() },
+      ),
+    );
+  expect({
+    saidOnly: over([said]),
+    saidThenUsage: over([said, usage]),
+    waitsOnDeploy: over([said, usage, call("deploy", "inProgress")]),
+    deployProgress: over([said, usage, call("deploy", "inProgress"), call("deploy", "inProgress")]),
+    deployBackThenUsage: over([
+      usage,
+      call("deploy", "inProgress"),
+      call("deploy", "completed"),
+      said,
+      usage,
+    ]),
+    leftAtWork: over([usage, call("dev", "inProgress"), said, usage]),
+    leftAtWorkEnds: over([usage, call("dev", "inProgress"), said, usage, call("dev", "completed")]),
+    stateless: over([said, usage, call("other")]),
+  }).toEqual({
+    saidOnly: false,
+    saidThenUsage: true,
+    waitsOnDeploy: false,
+    deployProgress: false,
+    deployBackThenUsage: true,
+    leftAtWork: true,
+    leftAtWorkEnds: false,
+    stateless: true,
   });
 });

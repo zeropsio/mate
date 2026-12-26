@@ -18,7 +18,6 @@ import {
   type UserInputQuestion,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
-import * as Clock from "effect/Clock";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -80,6 +79,10 @@ import {
 import {
   antigravityApprovalOptions,
   antigravityAskAnswer,
+  type AntigravitySelfReply,
+  type AntigravitySelfReplyUpdate,
+  antigravitySelfReplyAfter,
+  antigravitySelfReplyOver,
   antigravitySubagentOutput,
   antigravityWaitingQuestions,
   classifyAntigravitySubagentToolCall,
@@ -228,25 +231,23 @@ interface TurnIntent {
 
 /**
  * The turn of a reply agy starts by itself: a command that outlived its turn ended, and agy
- * answers on the session with no prompt open and no prompt response to end it. Every agy
- * reply ends with a `usage_update`; a silence ends it when none comes.
+ * answers on the session with no prompt open and no prompt response to end it. It ends where agy's
+ * own updates say the reply is over (`antigravitySelfReplyOver`), never on a silence: a deploy it
+ * waits on is minutes of silence.
  */
 interface SelfTurn {
   readonly turnId: TurnId;
-  /** Output came since the reply's last `usage_update`: more of it is on its way. */
-  replyOpen: boolean;
-  /** Calls of the reply still running: a deploy is minutes of silence, never the reply's end. */
-  readonly running: Set<string>;
-  /** When the reply last said something: its words, a call's start or end, its usage. */
-  lastReplyAt: number;
-  /** Bumped by every update, so only the latest timer ends the turn. */
+  reply: AntigravitySelfReply;
+  /** Bumped by every update, so only the latest settle ends the turn. */
   clock: number;
 }
 
-/** After the reply's `usage_update`, an update this soon means it goes on. */
+/**
+ * After agy's usage report closed the reply, an update this soon means it goes on. A guess, kept
+ * because a wrong one loses nothing: what agy says after it opens a turn of its own
+ * (`settleSelfTurn` lets it through).
+ */
 const SELF_TURN_SETTLE = Duration.seconds(3);
-/** A model can stay silent this long inside a reply it started itself. */
-const SELF_TURN_QUIET_LIMIT = Duration.minutes(2);
 
 interface SessionContext {
   readonly threadId: ThreadId;
@@ -274,8 +275,8 @@ interface SessionContext {
   activeTurnId: TurnId | undefined;
   /** Set while the active turn is a reply agy started by itself. */
   selfTurn: SelfTurn | undefined;
-  /** Set while a reply agy owes is let through and has not started: its first update opens it. */
-  pendingWake: object | undefined;
+  /** A reply agy may give by itself is let through and has not started: its first update opens it. */
+  pendingWake: boolean;
   /** A command that outlived its turn ended during the active turn: agy may answer it after. */
   wakeAfterTurn: boolean;
   /** Results of such commands since the agent last caught up. */
@@ -678,8 +679,7 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
       return;
     }
     if (context.stopped) return;
-    if (context.pendingWake !== undefined && isWakeReply(context, event))
-      yield* openSelfTurn(context);
+    if (context.pendingWake && isWakeReply(context, event)) yield* openSelfTurn(context);
     yield* noteSelfTurnUpdate(context, event);
     switch (event._tag) {
       case "ModeChanged":
@@ -1077,7 +1077,7 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
             session,
             activeTurnId: undefined,
             selfTurn: undefined,
-            pendingWake: undefined,
+            pendingWake: false,
             wakeAfterTurn: false,
             owedResults: 0,
             promptFiber: undefined,
@@ -1191,7 +1191,7 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
 
   /**
    * A turn ended after a command that outlived an earlier turn ended in it: agy may answer that
-   * result by itself now, so its words are let through for a while.
+   * result by itself now, so its words are let through (`awaitWake`).
    */
   const awaitWakeAfterTurn = (context: SessionContext, completed: boolean) =>
     Effect.suspend(() => {
@@ -1229,11 +1229,13 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
         turnId: self.turnId,
         payload: { state, stopReason, ...acpTerminalReason(stopReason) },
       });
-      yield* awaitWakeAfterTurn(context, state === "completed");
+      // Its end was read from a settle, so agy may still go on: what it says opens a turn of its own.
+      context.wakeAfterTurn = false;
+      if (state === "completed") yield* awaitWake(context);
     }).pipe(Effect.uninterruptible);
 
   /**
-   * The reply's last words reach its turn first, and the drain shuts them out again. A timer's
+   * The reply's last words reach its turn first, and the drain shuts them out again. A settle's
    * end gives way to an update that came during the drain: the reply went on.
    */
   const endSelfTurn = (
@@ -1252,95 +1254,83 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
       yield* context.promptLock.withPermit(settleSelfTurn(context, self, state));
     });
 
+  /**
+   * Once agy's own updates say the reply is over, it ends after the settle; a question or an
+   * approval waiting on the person holds it, and the updates after the answer settle it again. A
+   * command the reply left running is background work then, as at a prompt's end.
+   */
   const armSelfTurnEnd = (context: SessionContext, self: SelfTurn): Effect.Effect<void> =>
     Effect.suspend(() => {
       self.clock += 1;
       const clock = self.clock;
-      return Effect.sleep(self.replyOpen ? SELF_TURN_QUIET_LIMIT : SELF_TURN_SETTLE).pipe(
+      if (!antigravitySelfReplyOver(self.reply)) return Effect.void;
+      return Effect.sleep(SELF_TURN_SETTLE).pipe(
         Effect.andThen(
-          Effect.gen(function* () {
-            if (context.selfTurn !== self || self.clock !== clock) return;
-            // A question waits for the person; a call still running is the reply going on
-            // until the reply has been silent for the quiet limit. Then a command it left
-            // running (a dev server, a watcher) is background work, as at a prompt's end.
-            const quiet = (yield* Clock.currentTimeMillis) - self.lastReplyAt;
-            const calls = self.running.size > 0 && quiet < Duration.toMillis(SELF_TURN_QUIET_LIMIT);
-            if (calls || context.approvals.size > 0 || context.questions.size > 0)
-              return yield* armSelfTurnEnd(context, self);
-            yield* endSelfTurn(context, self, "completed", clock).pipe(Effect.ignore);
-          }),
+          Effect.suspend(() =>
+            context.selfTurn !== self ||
+            self.clock !== clock ||
+            context.approvals.size > 0 ||
+            context.questions.size > 0
+              ? Effect.void
+              : endSelfTurn(context, self, "completed", clock).pipe(Effect.ignore),
+          ),
         ),
         Effect.forkIn(context.scope),
         Effect.asVoid,
       );
     });
 
-  /** An update of a reply agy runs by itself: it goes on, or its usage says it ended. */
+  /** An update of a reply agy runs by itself: what it says of the reply (`antigravitySelfReplyAfter`). */
   const noteSelfTurnUpdate = (
     context: SessionContext,
     event: AcpSessionRuntime.AcpSessionRuntimeEvent,
   ) =>
-    Effect.gen(function* () {
+    Effect.suspend(() => {
       const self = context.selfTurn;
-      if (self === undefined) return;
+      if (self === undefined) return Effect.void;
+      let update: AntigravitySelfReplyUpdate;
       switch (event._tag) {
         case "UsageUpdated":
-          self.replyOpen = false;
+          update = { kind: "usage" };
           break;
-        case "ToolCallUpdated": {
-          const id = event.toolCall.toolCallId;
-          const status = event.toolCall.status;
+        case "ToolCallUpdated":
           // A command still running from an earlier turn is background work, not this reply.
-          if (context.commands.get(id)?.promoted === true) return;
-          if (status === "completed" || status === "failed") self.running.delete(id);
-          // A running call's progress, or an update that says nothing of its state, is not the
-          // reply going on.
-          else if (status === undefined || self.running.has(id)) return;
-          else self.running.add(id);
-          self.replyOpen = true;
+          if (context.commands.get(event.toolCall.toolCallId)?.promoted === true)
+            return Effect.void;
+          update = { kind: "call", id: event.toolCall.toolCallId, status: event.toolCall.status };
           break;
-        }
         case "ContentDelta":
         case "ThoughtDelta":
         case "PlanUpdated":
-          self.replyOpen = true;
+          update = { kind: "said" };
           break;
         default:
-          return;
+          return Effect.void;
       }
-      self.lastReplyAt = yield* Clock.currentTimeMillis;
-      yield* armSelfTurnEnd(context, self);
+      const reply = antigravitySelfReplyAfter(self.reply, update);
+      if (reply === undefined) return Effect.void;
+      self.reply = reply;
+      return armSelfTurnEnd(context, self);
     });
 
   /**
-   * A command that outlived its turn ended, and agy replies by itself: its words are let through
-   * now, and its first update opens the reply's turn. No reply in the quiet limit, no turn. Never
-   * waits on the prompt lock (the event consumer runs it, and a cancel under that lock waits for
-   * the consumer's drain): checked and set with no step between, and a send clears it first.
+   * agy may reply by itself now (a command that outlived its turn ended, or its own reply's end was
+   * read from a settle): its words are let through until it does or a message is sent, and its
+   * first update opens the reply's turn. Never waits on the prompt lock (the event consumer
+   * runs it, and a cancel under that lock waits for the consumer's drain): checked and set with no
+   * step between, and a send clears it first.
    */
   const awaitWake = (context: SessionContext) =>
-    Effect.gen(function* () {
+    Effect.suspend(() => {
       if (
         context.stopped ||
         context.activeTurnId !== undefined ||
         context.promptFiber !== undefined ||
-        context.pendingWake !== undefined
+        context.pendingWake
       )
-        return;
-      const wake = {};
-      context.pendingWake = wake;
-      yield* context.runtime.openAssistantUpdates;
-      yield* Effect.sleep(SELF_TURN_QUIET_LIMIT).pipe(
-        Effect.andThen(
-          Effect.suspend(() => {
-            if (context.pendingWake !== wake) return Effect.void;
-            context.pendingWake = undefined;
-            // With no prompt open the drain shuts the words out again, as after any turn.
-            return context.activeTurnId === undefined ? context.runtime.drainEvents : Effect.void;
-          }),
-        ),
-        Effect.forkIn(context.scope),
-      );
+        return Effect.void;
+      context.pendingWake = true;
+      return context.runtime.openAssistantUpdates;
     });
 
   /**
@@ -1376,23 +1366,16 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
     Effect.gen(function* () {
       const turnId = TurnId.make(yield* randomId);
       const updatedAt = yield* nowIso;
-      const at = yield* Clock.currentTimeMillis;
       const started = yield* stamp;
-      if (context.pendingWake === undefined) return;
-      context.pendingWake = undefined;
+      if (!context.pendingWake) return;
+      context.pendingWake = false;
       if (
         context.stopped ||
         context.activeTurnId !== undefined ||
         context.promptFiber !== undefined
       )
         return;
-      const self: SelfTurn = {
-        turnId,
-        replyOpen: true,
-        running: new Set(),
-        lastReplyAt: at,
-        clock: 0,
-      };
+      const self: SelfTurn = { turnId, reply: { open: true, running: new Set() }, clock: 0 };
       context.selfTurn = self;
       context.activeTurnId = turnId;
       context.session = { ...context.session, status: "running", activeTurnId: turnId, updatedAt };
@@ -1581,7 +1564,7 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
           // One opened since: this send takes over, never steering into the agent's own turn,
           // and a reply still owed goes into it.
           if (context.selfTurn) yield* settleSelfTurn(context, context.selfTurn, "completed");
-          context.pendingWake = undefined;
+          context.pendingWake = false;
           const turnProfile = yield* acpTurnProfile(
             threadPolicies,
             { threadId: input.threadId, instanceId: options.instanceId },
