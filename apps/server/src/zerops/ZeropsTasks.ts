@@ -437,9 +437,9 @@ const taskReportOf = (
   const ended = view.lastEnded;
   if (isTasks(ended, taskId)) {
     // A continuation (a restart's, a usage limit's) is armed to start in the same commit, and a
-    // usage limit holds the queue until the engine resumes the run by itself.
+    // usage limit holds the run until the engine resumes it by itself.
     if (view.runDue === true || view.turnDue === true) return { ...base, state: "working" };
-    if (ended.end?.kind === "usage-limit" && view.pausedUntil !== null) {
+    if (ended.end?.kind === "usage-limit" && view.usageResumes?.includes(ended.id) === true) {
       return { ...base, state: "working" };
     }
     const failure = ended.end === null ? undefined : failureOf(ended.end);
@@ -735,9 +735,10 @@ export const make = Effect.gen(function* () {
   const principalOf = (taskId: string): Principal => ({ kind: "task", taskId });
 
   /**
-   * Counts the task's ended run, sees its run on live, and holds it to its limits and its stop: every run of it on,
-   * queued or held by a usage limit is stopped once people stopped it or it spent its minutes or its cost, and a run on
-   * that has minutes left is read again when they run out.
+   * Counts the task's ended run, sees its run on live, and holds it to its limits and its stop:
+   * every run of it on, queued or held by a usage limit is stopped once people stopped it or it
+   * spent its minutes or its cost, and a run on that has minutes left is read again when they run
+   * out.
    */
   const enforce = (taskId: string, view: ConversationView) =>
     Effect.gen(function* () {
@@ -832,7 +833,9 @@ export const make = Effect.gen(function* () {
       const ended = view.lastEnded;
       return view.conversationId === TASKS_CONVERSATION_ID &&
         isTasks(ended, taskId) &&
-        (ended.end?.kind === "completed" || ended.end?.kind === "stopped") &&
+        (ended.end?.kind === "completed" ||
+          ended.end?.kind === "stopped" ||
+          ended.end?.kind === "usage-limit") &&
         (ended.endedAt ?? 0) >= bootAt &&
         !readEnds.has(ended.id) &&
         !atWork(view)
@@ -849,7 +852,7 @@ export const make = Effect.gen(function* () {
       const entry = yield* ledger.entry(taskId);
       if (droppedIn(entry)) return view;
       const stopped =
-        ended.end?.kind === "stopped" ||
+        ended.end?.kind !== "completed" ||
         entry?.stopped !== undefined ||
         entry?.limitHit !== undefined;
       if (!stopped && questionAfter(view, ended) !== undefined) return view;

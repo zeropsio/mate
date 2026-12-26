@@ -37,7 +37,12 @@ interface ComposerPrimaryActionsProps {
   hasSendableContent: boolean;
   preserveComposerFocusOnPointerDown?: boolean;
   /** Work the turn started that runs on after it: its Stop stands here, the only one. */
-  backgroundWork?: { readonly stopping: boolean; readonly onStop: () => void } | null;
+  backgroundWork?: {
+    readonly stopping: boolean;
+    /** A usage limit holds the turn: the Stop ends its wait too. */
+    readonly turnHeld: boolean;
+    readonly onStop: () => void;
+  } | null;
   /**
    * A person's Stop is in force (`conversationStop`): the running turn's Stop says so; a press
    * again asks harder (the engine closes the session).
@@ -264,7 +269,13 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     return (
       <>
         {renderStopGenerationButton(false, {
-          label: backgroundWork.stopping ? "Stopping background work" : "Stop background work",
+          label: backgroundWork.turnHeld
+            ? backgroundWork.stopping
+              ? "Stopping…"
+              : "Stop"
+            : backgroundWork.stopping
+              ? "Stopping background work"
+              : "Stop background work",
           onClick: backgroundWork.onStop,
           disabled: backgroundWork.stopping,
         })}

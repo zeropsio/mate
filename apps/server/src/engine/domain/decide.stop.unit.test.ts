@@ -233,6 +233,27 @@ it("ED-STOP-HELD: A Stop of work a usage limit holds, of the conversation, the t
   ]);
 });
 
+// witness: apps/server/src/engine/domain/decide.send.ts | run.ordinal <= seen.ordinal; → true;
+it("ED-STOP-HELDWORDS: A Stop of a turn a usage limit holds takes back only the words its person saw waiting: one another device sent once the turn had ended waits on for the reset and goes then, the stopped work does not; breaks: a Stop delayed on the link takes back a message its person never saw", () => {
+  const later = (command: Command) => ({ command, at: T0 + 1_000 });
+  const held = [...running, send("while it ran"), limitedSignal(false), later(send("after it"))];
+  const seen = (ordinal: number) => later({ _tag: "Stop", expectTurnId: r(ordinal) });
+  const stopped = play([...held, seen(1)]);
+  expect(stopped.state.runs[r(1)]?.stopAsked).not.toBeNull();
+  expect(stopped.state.runs[r(2)]).toMatchObject({ end: { kind: "stopped" } });
+  expect(stopped.state.queue).toEqual([r(3)]);
+  expect(stopped.state.pausedUntil).not.toBeNull();
+  const reset = play([...held, seen(1), resumeOf(1)]);
+  expect(reset.state.activeRunId).toBe(r(3));
+  expect(reset.state.runs[r(4)]).toBeUndefined();
+  const both = play([...held, seen(3)]);
+  expect(both.state.queue).toEqual([]);
+  expect(both.state.pausedUntil).toBeNull();
+  const back = play([...held, seen(1), later(withdraw(3))]);
+  expect(back.state.pausedUntil).toBeNull();
+  expect(wakesOf(back)).not.toContain("usage-resume");
+});
+
 // witness: apps/server/src/engine/domain/decide.queue.ts | (wake.joins === null || state.runs[wake.joins]?.stopAsked == null) && → true &&
 it("ED-STOP-OLDWAKE: A resume armed for work its person had stopped starts nothing when it fires; breaks: a wake kept from an earlier version starts the stopped work", () => {
   const { state } = play([...running, limitedSignal(false)]);

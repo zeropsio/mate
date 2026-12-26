@@ -629,6 +629,37 @@ it("ED-RELEASEHELD: A taken task HQ stops or puts back while a usage limit holds
   expect(heldAgain.state.runs[runId(chat, 3)]).toBeUndefined();
 });
 
+// witness: apps/server/src/engine/domain/decide.send.ts | if (b.state.queue.length > 0) return; → void 0;
+it("ED-RELEASEWAITS: A taken task put back while a usage limit holds its work leaves another message waiting for the limit's try, which sends it and not the task; breaks: the message goes into the limit before it lifts", () => {
+  const chat = ConversationId.make("ana-chat");
+  const before: ReadonlyArray<Command> = [
+    { _tag: "Send", text: "Look at the menu." },
+    {
+      _tag: "ProviderSignals",
+      sessionId: SessionId.make("s1"),
+      signals: [
+        {
+          kind: "usage-limit",
+          turn: runId(chat, 1) as string as TurnHandle,
+          resetsAt: null,
+          parks: false,
+        },
+      ],
+    },
+    { _tag: "ReleaseTaskTake", taskId: "task-7", runId: runId(chat, 1) },
+  ];
+  const waits = atWork(chat, take("task-7"), before);
+  expect(waits.state.runs[runId(chat, 1)]?.stopAsked).not.toBeNull();
+  expect(waits.state.activeRunId).toBeNull();
+  expect(waits.state.queue).toEqual([runId(chat, 2)]);
+  const tried = atWork(chat, take("task-7"), [
+    ...before,
+    { _tag: "WakeFired", wakeId: wakeId(chat, "usage-probe", runId(chat, 1)) },
+  ]);
+  expect(tried.state.activeRunId).toBe(runId(chat, 2));
+  expect(tried.state.runs[runId(chat, 3)]).toBeUndefined();
+});
+
 // witness: apps/server/src/engine/domain/takeTable.ts | if (take === undefined || TAKE_MOVES.sent[take.state] !== "chapter") return takes; → if (take === undefined) return takes;
 it("ED-TAKE-TABLE: Every state of a take meets every event that befalls its task as the take table declares: its brief, a run of it reaching the agent, another task's run reaching the agent, and HQ releasing it; breaks: a rule outside the table moves a take, as a continuation of a released task's run naming that task to the agent again", () => {
   const chat = ConversationId.make("ana-chat");

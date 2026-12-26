@@ -4048,8 +4048,15 @@ function ConversationView(props: ChatViewProps) {
     void onInterrupt();
   }, [onInterrupt]);
   const composerBackgroundWork = useMemo(
-    () => (backgroundRunsOn ? { stopping: isStopping, onStop: stopBackgroundWork } : null),
-    [backgroundRunsOn, isStopping, stopBackgroundWork],
+    () =>
+      backgroundRunsOn
+        ? {
+            stopping: isStopping,
+            turnHeld: limit.kind === "limited",
+            onStop: stopBackgroundWork,
+          }
+        : null,
+    [backgroundRunsOn, isStopping, limit.kind, stopBackgroundWork],
   );
   // An archived conversation reads as one and offers its way back: reopened from the chats menu it
   // drew a live composer that sent nothing, and Restore was gone with the archive's toast (engine

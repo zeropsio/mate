@@ -57,6 +57,7 @@ import { makeCodexMcpLogins, type CodexMcpLoginStart } from "../Layers/codexMcpL
 import {
   codexProcessEnd,
   describeMcpElicitation,
+  toMcpElicitationResponse,
   routeCodexChildNotification,
 } from "../Layers/CodexSessionRuntime.ts";
 import { makeManagedServerProvider } from "../makeManagedServerProvider.ts";
@@ -241,6 +242,45 @@ it("PA-FORMSCOPE: A choice an app's form offers through Codex keeps the form's w
   expect(labels("Always allow this site")).toBe("Always allow this site");
   expect(labels("Remember for this session")).toBe("Always allow");
   expect(labels("Remember")).toBe("Always allow");
+});
+
+// witness: apps/server/src/provider/Layers/CodexSessionRuntime.ts | if (standing.length > new Set(standing.map(({ key }) => key)).size) return { action: "decline" }; → void 0;
+it("PA-FORMCHOICE: A standing grant an app's form offers in one choice is said in that choice's words and answered with it; one it offers in several is not offered; breaks: a button that says this site grants every site", () => {
+  const form = (values: ReadonlyArray<readonly [string, string]>) =>
+    ({
+      mode: "form",
+      message: "Allow it?",
+      serverName: "browser",
+      threadId: "t1",
+      requestedSchema: {
+        type: "object",
+        properties: {
+          scope: {
+            type: "string",
+            oneOf: values.map(([value, title]) => ({ const: value, title })),
+          },
+        },
+        required: ["scope"],
+      },
+    }) as never;
+  const always = (payload: never) =>
+    describeMcpElicitation(payload).options.find(({ decision }) => decision === "acceptAlways");
+  const one = form([
+    ["once", "Allow once"],
+    ["always_this_site", "Always allow this site"],
+  ]);
+  expect(always(one)?.label).toBe("Always allow this site");
+  expect(toMcpElicitationResponse(one, "acceptAlways")).toMatchObject({
+    content: { scope: "always_this_site" },
+  });
+  const several = form([
+    ["once", "Allow once"],
+    ["always_all_sites", "Always allow all sites"],
+    ["always_this_site", "Always allow this site"],
+  ]);
+  expect(always(several)).toBeUndefined();
+  expect(toMcpElicitationResponse(several, "acceptAlways")).toEqual({ action: "decline" });
+  expect(toMcpElicitationResponse(several, "accept")).toMatchObject({ content: { scope: "once" } });
 });
 
 // witness: apps/server/src/provider/opencodeRuntime.ts | if (compareSemverVersions(version, MINIMUM_OPENCODE_VERSION) < 0) { → if (compareSemverVersions(version, MINIMUM_OPENCODE_VERSION) <= 0) {

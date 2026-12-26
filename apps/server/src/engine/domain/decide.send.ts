@@ -252,7 +252,18 @@ export const withdraw = (b: StepBuilder, target: RunId): void => {
   if (!waitingWords(run)) throw new Rejected("run-not-running", "Its agent has the message.");
   b.result = { ...b.result, runId: run.id };
   withdrawRun(b, run);
+  liftIdlePause(b);
   admitNext(b);
+};
+
+/** A usage limit's pause whose own work was stopped lasts only while something waits it out. */
+const liftIdlePause = (b: StepBuilder): void => {
+  if (b.state.queue.length > 0) return;
+  const wake = Object.values(b.state.wakes).find(({ kind }) => isUsageWake(kind));
+  if (wake === undefined || wake.joins === null) return;
+  if (b.state.runs[wake.joins]?.stopAsked == null) return;
+  cancelUsageWakes(b, "the work it held was stopped");
+  b.emit({ _tag: "UsagePauseLifted", reason: "the work it held was stopped" });
 };
 
 /**
@@ -292,19 +303,26 @@ export const stop = (b: StepBuilder, target: RunId | undefined, expect?: RunId):
     throw new Rejected("run-ended", "The turn it would stop has ended.");
   // The person's Stop of the conversation stops it whole: their words still waiting behind the
   // turn, or for a usage limit to lift, are taken back with it, before the next run could be
-  // admitted, never run after the Stop.
+  // admitted, never run after the Stop. Words sent once a limit had ended the turn, and after the
+  // last run the person saw, are not theirs to lose: they wait on.
+  const held = heldByLimit(b.state);
+  const seen = expect === undefined ? undefined : b.state.runs[expect];
+  const sawWaiting = (run: RunRecord): boolean =>
+    held === undefined ||
+    held.endedAt === null ||
+    seen === undefined ||
+    run.queuedAt <= held.endedAt ||
+    run.ordinal <= seen.ordinal;
   const waiting = (target === undefined ? b.state.queue : []).flatMap((queued) => {
     const run = b.state.runs[queued];
-    return run !== undefined && waitingWords(run) ? [run] : [];
+    return run !== undefined && waitingWords(run) && sawWaiting(run) ? [run] : [];
   });
-  const held = heldByLimit(b.state);
   const stopsHeld = held !== undefined && (target === undefined || target === held.id);
   for (const run of waiting) withdrawRun(b, run);
   if (stopsHeld) {
     b.emit({ _tag: "RunStopAsked", runId: held.id, by: b.envelope.principal, effectId: null });
-    cancelUsageWakes(b, "the work it held was stopped");
-    b.emit({ _tag: "UsagePauseLifted", reason: "the work it held was stopped" });
   }
+  liftIdlePause(b);
   const id = target ?? b.state.activeRunId;
   if (id === null || (stopsHeld && id === held.id)) {
     const stopped = stopsHeld ? held : waiting[0];
@@ -332,6 +350,7 @@ export const stop = (b: StepBuilder, target: RunId | undefined, expect?: RunId):
   if (!isLive(run) || run.sessionId === null) {
     b.emit({ _tag: "RunStopAsked", runId: run.id, by: b.envelope.principal, effectId: null });
     endRun(b, b.run(run.id), { kind: "stopped", by: b.envelope.principal }, "stop-asked");
+    liftIdlePause(b);
     admitNext(b);
     return;
   }

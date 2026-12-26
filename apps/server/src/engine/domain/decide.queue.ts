@@ -285,7 +285,8 @@ export const resumesUnheard = (
 /**
  * A usage wake resumes the run it joins when it fires: never in an archived conversation or in a
  * crewmate's chat, whose crew decides, never once a Stop was asked of that run, and never for work
- * that a person message sent since replaces. A message the agent never read is no such work: both are answered, in their order.
+ * that a person message sent since replaces. A message the agent never read is no such work: both
+ * are answered, in their order.
  */
 export const usageWakeResumes = (
   state: ConversationState,

@@ -568,7 +568,12 @@ interface ChatComposerProps {
   /** Whether this composer's send would go now: told as it changes, and false once it unmounts. */
   onSendableChange?: (sendable: boolean) => void;
   /** Work the turn started that runs on after it, which the composer offers to stop. */
-  backgroundWork: { readonly stopping: boolean; readonly onStop: () => void } | null;
+  backgroundWork: {
+    readonly stopping: boolean;
+    /** A usage limit holds the turn: the Stop ends its wait too. */
+    readonly turnHeld: boolean;
+    readonly onStop: () => void;
+  } | null;
   /** A person's Stop is in force (`conversationStop`): the Stop says so. */
   stopping?: boolean;
   /** Why no Stop can reach the Mate now ("Ana is stopped."); null while one can. */

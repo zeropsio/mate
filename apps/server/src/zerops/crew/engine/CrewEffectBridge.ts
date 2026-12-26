@@ -847,9 +847,17 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
             ? ({ _tag: "committed", commit: copy.tip, paths: copy.saved } as const)
             : ({ _tag: copy._tag } as const);
         const verdict = { swept: copy._tag === "committed", copy: found };
-        return copy._tag === "missing"
-          ? Effect.succeed(verdict)
-          : withStats(laneKey(row, asked.handle), verdict);
+        if (copy._tag === "missing") return Effect.succeed(verdict);
+        const told = withStats(laneKey(row, asked.handle), verdict);
+        return copy._tag === "parked"
+          ? Effect.andThen(
+              Effect.logInfo("zerops crew: a copy was not swept", {
+                handle: asked.handle,
+                reason: copy.reason,
+              }),
+              told,
+            )
+          : told;
       },
     },
   );
