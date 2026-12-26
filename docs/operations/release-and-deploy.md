@@ -156,9 +156,11 @@ How mate reaches users. Each step names the file that owns its detail.
   Release Smoke green, which demands every required job that run's own workflow had (`checkJobIds` in
   `scripts/ci-blame.ts`). Informative jobs (tests, smokes) do not affect this verdict. The lockfile
   policy check is part of `Check`.
-  A source that changed no server artifact input since the last release (the published
-  release's `server-inputs.json`, made by `scripts/lib/server-artifact-inputs.ts`)
-  cuts no release: the script prints `nothing to release` and exits 0; version-only edits never count.
+  The script compares the source with the last published release and with every newer `v*` tag, over
+  the published release's `server-inputs.json` (made by `scripts/lib/server-artifact-inputs.ts`).
+  A newer tag counts while its release builds and after it failed, because a rerun can still publish it.
+  If no input differs from any of them, it cuts no release: it prints `nothing to release: no server
+  artifact input changed since <published tag>` and exits 0. Version-only edits never count.
   `--from-sha <sha> --would-release` prints `release` if the source needs a tag or already has
   one, and `no-release` if no server artifact input changed. It cuts, tags and pushes nothing.
   A `v*` tag on origin at the source or its version bump prevents tagging that source again.

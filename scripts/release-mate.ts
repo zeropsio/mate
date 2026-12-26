@@ -5,8 +5,8 @@
  * package versions, commits `chore(release): mate X.Y.Z` naming what was merged since the last
  * release, pushes only that tag, then waits for CI and bundle verification before
  * `releases/latest/download/release.json` serves the new version with the checksum the release's
- * `SHA256SUMS` lists. A source that changed no input of the server artifact since the last release
- * prints `nothing to release` and cuts nothing. A `v*` tag on origin at the source or its version
+ * `SHA256SUMS` lists. A source whose server artifact inputs equal those of the last published release
+ * and of every newer tag prints `nothing to release` and cuts nothing. A `v*` tag on origin at the source or its version
  * bump prevents a second tag. A release run waits for that tag's publication, even when another
  * clone pushed it. A run that may cut a release holds the clone's release lock until it ends.
  *
@@ -54,15 +54,26 @@ export function lastPublishedTag(
   );
 }
 
-/** The highest `vX.Y.Z` in `git ls-remote --tags` output; peeled `^{}` refs and other names don't count. */
-function highestTag(lsRemote: string): string | undefined {
-  const versions = lsRemote.split("\n").flatMap((line) => {
-    const tag = /\trefs\/tags\/(v\d+\.\d+\.\d+)$/.exec(line)?.[1];
-    const version = tag === undefined ? undefined : parseVersion(tag);
-    return version ? [version] : [];
-  });
-  const highest = versions.toSorted(compare).at(-1);
-  return highest ? formatVersion(highest) : undefined;
+/** The `vX.Y.Z` versions in `git ls-remote --tags` output, lowest first; peeled `^{}` refs and other names don't count. */
+const tagVersions = (lsRemote: string): ReadonlyArray<Version> =>
+  lsRemote
+    .split("\n")
+    .flatMap((line) => {
+      const tag = /\trefs\/tags\/(v\d+\.\d+\.\d+)$/.exec(line)?.[1];
+      const version = tag === undefined ? undefined : parseVersion(tag);
+      return version ? [version] : [];
+    })
+    .toSorted(compare);
+
+/**
+ * The tags above the last published release. Each can still publish: its workflow runs, or
+ * somebody reruns it after a failure.
+ */
+export function unpublishedTags(lsRemote: string, published: string): ReadonlyArray<string> {
+  const last = parseVersion(published);
+  return tagVersions(lsRemote)
+    .filter((version) => last === undefined || compare(version, last) > 0)
+    .map((version) => `v${formatVersion(version)}`);
 }
 
 /** The version after both the packages' own and the highest published tag. */
@@ -218,12 +229,13 @@ export function sameManifest(released: string, now: string): boolean {
 /** The asset listing the repository paths a release's server artifact was built from (scripts/write-server-inputs.ts). */
 const SERVER_INPUTS = "server-inputs.json";
 
-/**
- * The server artifact inputs that changed from `from` to `to`, where `from` is the source of the
- * published release `tag`: what that artifact was built from is what the release lists.
- */
-const serverChangesSince = (repo: string, tag: string, from: string, to: string) => {
-  const inputs = JSON.parse(releaseAsset(repo, tag, SERVER_INPUTS)) as ReadonlyArray<string>;
+/** The paths among `inputs` whose change from `from` to `to` changes the server artifact. */
+const serverChangesSince = (
+  repo: string,
+  inputs: ReadonlyArray<string>,
+  from: string,
+  to: string,
+) => {
   // git matches the inputs: a literal pathspec naming a directory matches everything below it,
   // so the read is bounded by the inputs, not by everything the range touched.
   const changed = git(
@@ -432,16 +444,34 @@ async function main(args: ReadonlySet<string>): Promise<void> {
     // Every release restarts every Mate; one whose artifact carries nothing new is not cut. A
     // minor release changes what the artifact declares, so it is cut whatever else changed.
     if (lastTag !== undefined && lastSource !== undefined && !args.has("--minor")) {
-      const changes = serverChangesSince(repo, lastTag, lastSource, source);
-      if (changes.length === 0) {
+      const unpublished = unpublishedTags(
+        git(repo, "ls-remote", "--tags", "origin", "refs/tags/v*"),
+        lastTag,
+      );
+      if (unpublished.length > 0) git(repo, "fetch", "--quiet", "origin", "--tags");
+      // An unpublished tag has no input list of its own. A file that only its artifact packs is
+      // imported by a listed file, so the published list shows that difference too.
+      const inputs = JSON.parse(
+        releaseAsset(repo, lastTag, SERVER_INPUTS),
+      ) as ReadonlyArray<string>;
+      const changed = [lastTag, ...unpublished]
+        .map((tag) => ({
+          tag,
+          paths: serverChangesSince(repo, inputs, sourceOf(repo, tag), source),
+        }))
+        .find(({ paths }) => paths.length > 0);
+      if (changed === undefined) {
+        const cut =
+          unpublished.length > 0 ? `; same inputs, not published: ${unpublished.join(", ")}` : "";
         console.log(
-          `nothing to release: no server artifact input changed since ${lastTag} (source ${lastSource})`,
+          `nothing to release: no server artifact input changed since ${lastTag} (source ${lastSource})${cut}`,
         );
         if (query) console.log("no-release");
         return;
       }
+      const { tag, paths } = changed;
       console.log(
-        `server artifact inputs changed since ${lastTag}: ${changes.length} (${changes.slice(0, 5).join(", ")}${changes.length > 5 ? ", …" : ""})`,
+        `server artifact inputs changed since ${tag}: ${paths.length} (${paths.slice(0, 5).join(", ")}${paths.length > 5 ? ", …" : ""})`,
       );
     }
     if (query) {
@@ -464,7 +494,10 @@ async function main(args: ReadonlySet<string>): Promise<void> {
       if (versions.some((version) => version !== current)) {
         throw new Error(`the three versions differ: ${versions.join(", ")}`);
       }
-      const published = highestTag(git(tree, "ls-remote", "--tags", "origin", "refs/tags/v*"));
+      const highest = tagVersions(git(tree, "ls-remote", "--tags", "origin", "refs/tags/v*")).at(
+        -1,
+      );
+      const published = highest && formatVersion(highest);
       // The newest tag on origin, whoever cut it, must be in this source: a clone cutting from an
       // older main would take every Mate back (12-11: 565 cut 7 s after 564 lacked its commits).
       if (published !== undefined) {

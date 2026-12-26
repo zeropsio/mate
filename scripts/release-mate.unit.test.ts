@@ -4,6 +4,7 @@ import {
   manifestOf,
   pushOrWaitForRelease,
   sameManifest,
+  unpublishedTags,
 } from "./release-mate.ts";
 
 // witness: scripts/release-mate.ts | const asset = release.assets?.find((entry) => entry.of === undefined); → const asset = release.assets?.at(-1);
@@ -55,6 +56,23 @@ it("GA-ONE-PAGE: the last release is the highest published version of one page, 
   ];
   expect(lastPublishedTag(page)).toBe("v0.16.559");
   expect(lastPublishedTag([])).toBeUndefined();
+});
+
+// witness: scripts/release-mate.ts | compare(version, last) > 0 → compare(version, last) < 0
+it("GA-UNPUBLISHED: a source is compared with every tag above the last published release, peeled refs and lower tags left out; breaks: a correction that restores the published server is not cut while the version before it still builds, and Mates get the uncorrected one", () => {
+  const origin = [
+    "a1\trefs/tags/v0.16.99",
+    "a2\trefs/tags/v0.16.700",
+    "a3\trefs/tags/v0.16.700^{}",
+    "a4\trefs/tags/v0.16.702",
+    "a5\trefs/tags/v0.16.701",
+    "a6\trefs/tags/v0.16.701^{}",
+    "a7\trefs/tags/web-v0.17.0",
+  ].join("\n");
+  // 701 pending, failed or withdrawn: the releases page does not hold it.
+  expect(unpublishedTags(origin, "v0.16.700")).toEqual(["v0.16.701", "v0.16.702"]);
+  // 702 published: it alone is the baseline.
+  expect(unpublishedTags(origin, "v0.16.702")).toEqual([]);
 });
 
 // witness: scripts/release-mate.ts | await waitForPublication(release); → void waitForPublication(release);
