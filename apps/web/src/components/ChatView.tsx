@@ -2193,10 +2193,16 @@ function ConversationView(props: ChatViewProps) {
       selectedProvider,
     ],
   );
+  const engineCards = useEngineRunCards(activeThreadRef);
+  const engineRuns = useMemo(
+    () => Object.values(engineCards).flatMap((card) => card.runs),
+    [engineCards],
+  );
   const mateStandUp = useMateStandUp({
     environmentId: activeThreadEnvironmentId,
     threadRef: isServerThread ? activeThreadRef : null,
     messageCount: activeThread?.messages.length ?? 0,
+    runs: engineRuns,
     // Held while it is read again (a reload): a conversation with messages gives the composer back
     // at once, and its room with it, rather than when the read settles and the end moves.
     live: threadSyncPhase === null,
@@ -2227,7 +2233,6 @@ function ConversationView(props: ChatViewProps) {
     () => ({ write: offeredWrite, ownerName: foreignOwnerName }),
     [offeredWrite, foreignOwnerName],
   );
-  const engineCards = useEngineRunCards(activeThreadRef);
   const wordsBack = useProjection(
     engineWordsBack,
     activeThreadRef === null
@@ -2316,7 +2321,7 @@ function ConversationView(props: ChatViewProps) {
         ? localServerErrorsByThreadKey[routeThreadKey]?.refusalSource
         : localDraftError !== null
           ? localDraftErrorsByDraftId[draftId ?? ""]?.refusalSource
-          : engineRunRefusal(Object.values(engineCards).flatMap((card) => card.runs)),
+          : engineRunRefusal(engineRuns),
     providers: serverConfig?.providers ?? EMPTY_PROVIDERS,
     mateName: admissionMate.kind === "mate" ? admissionMate.mate.name : "This Mate",
     // It runs on the organization's key: no sign-in, and with no agent to run, it says so.

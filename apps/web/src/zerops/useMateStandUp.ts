@@ -41,6 +41,7 @@ import {
   type MateSetupFailure,
   type MateSetupHandOver,
   type MateStandUpConversation,
+  type MateStandUpRun,
 } from "./mateStandUp";
 import { useZeropsMateDirectory } from "./useZeropsMates";
 import { useZeropsSessionOptional } from "./ZeropsSessionProvider";
@@ -91,6 +92,8 @@ export function useMateStandUp(input: {
   readonly threadRef: ScopedThreadRef | null;
   /** The messages it holds, as read so far. */
   readonly messageCount: number;
+  /** The runs it holds, as read so far. */
+  readonly runs: ReadonlyArray<MateStandUpRun>;
   /** It is read live from its Mate, not a copy being read again (`mateStandUpConversation`). */
   readonly live: boolean;
 }): {
@@ -122,7 +125,7 @@ export function useMateStandUp(input: {
     readonly answer: MateSetupHandOver | undefined;
   } | null;
 } {
-  const { environmentId, threadRef, messageCount, live } = input;
+  const { environmentId, threadRef, messageCount, runs, live } = input;
   const directory = useZeropsMateDirectory();
   const whoLivesHere = environmentId === null ? null : zeropsMateAt(directory, environmentId);
   const marker = whoLivesHere?.kind === "mate" ? whoLivesHere.mate.standUp : undefined;
@@ -162,12 +165,15 @@ export function useMateStandUp(input: {
   const conversation: MateStandUpConversation = mateStandUpConversation({
     main: threadRef === null ? null : main,
     messageCount,
+    runs,
     live,
   });
   const located = useMateOfEnvironment(environmentId);
   const origin = located?.origin ?? undefined;
   const own = marker !== undefined && marker.by === viewer;
-  const { setup } = useMateSetup(own && awaitedHere && messageCount === 0 ? located : undefined);
+  const { setup } = useMateSetup(
+    own && awaitedHere && conversation !== "started" ? located : undefined,
+  );
   const failed = own && awaitedHere && setup?.standup === "failed" && conversation !== "started";
   const sendFailed = failed && setup?.standupFailure === "send_failed";
   const actions = useAtomValue(mateActionsForEnvironmentAtom(environmentId ?? ""));

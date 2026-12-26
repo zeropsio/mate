@@ -38,21 +38,35 @@ type MateStandUpMarker = { readonly by: string } | undefined;
  */
 export type MateStandUpConversation = "empty" | "started" | "unknown";
 
+/** What a stand-up's verdicts read of a run. */
+export type MateStandUpRun = Pick<RunRecord, "principal" | "end" | "state" | "summary">;
+
+const WAITING_RUN_STATES: ReadonlySet<string> = new Set(["queued", "admitted", "sending"]);
+
+/** Whether a run got to work: neither waiting to start, nor ended failed before its first step. */
+const runBegan = (run: MateStandUpRun): boolean =>
+  run.summary.items > 0 ||
+  (run.end === null ? !WAITING_RUN_STATES.has(run.state) : run.end.kind !== "failed");
+
 /**
  * Where the Mate's main conversation stands for its stand-up: started once it holds a message —
- * a copy still being read again included, since messages read are never taken back — and empty
- * only as read live from its Mate. Any other conversation, or none, is not the stand-up's.
+ * a copy still being read again included, since messages read are never taken back — or once the
+ * stand-up's own run began, which its Mate works through without a word; empty only as read live
+ * from its Mate. Any other conversation, or none, is not the stand-up's.
  */
 export function mateStandUpConversation(input: {
   /** Whether it is the Mate's main conversation; null where there is no server conversation. */
   readonly main: boolean | null;
   /** Its messages as read so far. */
   readonly messageCount: number;
+  /** Its runs as read so far. */
+  readonly runs: ReadonlyArray<MateStandUpRun>;
   /** It is read live from its Mate, not a copy being read again. */
   readonly live: boolean;
 }): MateStandUpConversation {
   if (input.main !== true) return "unknown";
   if (input.messageCount > 0) return "started";
+  if (input.runs.some((run) => run.principal.kind === "standup" && runBegan(run))) return "started";
   return input.live ? "empty" : "unknown";
 }
 
@@ -234,7 +248,6 @@ export interface MateStandUpStopped {
   readonly waiting: boolean;
 }
 
-const WAITING_RUN_STATES: ReadonlySet<string> = new Set(["queued", "admitted", "sending"]);
 /** From its second failure on, a retry says it tries again. */
 const AGAIN_FROM_FAILURES = 2;
 
@@ -244,7 +257,7 @@ const AGAIN_FROM_FAILURES = 2;
  * way stays the timeline's).
  */
 export function mateStandUpStopped(
-  runs: ReadonlyArray<Pick<RunRecord, "principal" | "end" | "state" | "summary">>,
+  runs: ReadonlyArray<MateStandUpRun>,
   personWrote: boolean,
 ): MateStandUpStopped | null {
   if (personWrote) return null;
@@ -252,16 +265,10 @@ export function mateStandUpStopped(
   let failures = 0;
   let waiting = false;
   for (const run of runs) {
-    if (run.principal.kind !== "standup" || run.summary.items > 0) return null;
+    if (run.principal.kind !== "standup" || runBegan(run)) return null;
     by = run.principal.startedBy;
-    if (run.end === null) {
-      if (!WAITING_RUN_STATES.has(run.state)) return null;
-      waiting = true;
-    } else if (run.end.kind === "failed") {
-      failures += 1;
-    } else {
-      return null;
-    }
+    if (run.end === null) waiting = true;
+    else failures += 1;
   }
   return by === undefined || failures === 0 ? null : { by, failures, waiting };
 }

@@ -172,6 +172,9 @@ export interface MateEmptyState {
   readonly runtimes: ReadonlyArray<BirthRuntimeFact> | undefined;
 }
 
+/** An empty conversation holds no run that began. */
+const NO_RUNS: ReadonlyArray<never> = [];
+
 /** A sign-in not yet judged, HQ's entry not here: its region says what it says while it is read. */
 const ENTRY_READING = { state: "reading", sinceMs: 0, attempt: 0 } as const;
 
@@ -204,7 +207,13 @@ export function useMateEmptyState({
   const agentReady = standing.kind === "without-sign-in" && standing.agentReady;
   const viewerSubject = useZeropsSessionOptional()?.user?.id;
   const signedIn = agentReady || (standing.kind === "signed-in" && standing.viewerCanRun);
-  const standUp = useMateStandUp({ environmentId, threadRef, messageCount: 0, live: true });
+  const standUp = useMateStandUp({
+    environmentId,
+    threadRef,
+    messageCount: 0,
+    runs: NO_RUNS,
+    live: true,
+  });
   const phase = mateStandUpPhase({
     marker: mate.standUp,
     viewer: viewerSubject,
