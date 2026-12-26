@@ -96,8 +96,9 @@ export interface PageNow {
  * Of the texts a write may have been made on (oldest first), the one that explains it with the
  * fewest changes, with those changes: an agent that wrote a page whole from what it read takes away
  * nothing drawn since, brings back nothing deleted since, and where its own new thing looks like one
- * drawn since, both stand rather than one turned into the other. Of equals, the one that changes
- * fewer things not its own (a deletion of what a reader saw is no change of it), then the one that
+ * drawn since, both stand rather than one turned into the other. Of equals, a later one whose
+ * changes all fall on what the earlier held (a move of a thing it saw, never a twin put in), then
+ * the one that changes fewer things not its own (a deletion of what a reader saw is no change of it), then the one that
  * puts fewer in (what stands is not put in again), then the earliest. Where `seen` says what its
  * readers saw, a base whose changes would take away anything else is taken only where no other is:
  * nothing a reader never saw goes with a whole-page write.
@@ -131,11 +132,19 @@ export function fewestChanges(
   // moved (its old place's class out, the new one's in) costs no more than a box put in.
   const changes = (ops: ReadonlyArray<Op>) =>
     new Set(ops.map((op, at) => (op.op === "class" ? `class\n${op.id}` : at))).size;
+  // Of equal changes, a later page whose changes all fall on things the earlier one held is the
+  // base: the write saw those, so it moved one of them, never put in a twin beside it.
+  const knownMove = (ops: ReadonlyArray<Op>, { on }: Base) => {
+    if (on === null || ops.length === 0) return false;
+    const held = new Set(on.ids.values());
+    return ops.every((op) => op.op !== "insert" && "id" in op && held.has(String(op.id)));
+  };
   const better = ({ ops }: Base, than: Base | null) =>
     than === null ||
     changes(ops) < changes(than.ops) ||
     (changes(ops) === changes(than.ops) &&
-      (count(ops, others) < count(than.ops, others) ||
+      (knownMove(ops, than) ||
+        count(ops, others) < count(than.ops, others) ||
         (count(ops, others) === count(than.ops, others) &&
           count(ops, inserts) < count(than.ops, inserts))));
   const made = `s:${stamp.seat}:${String(stamp.clock)}:`;

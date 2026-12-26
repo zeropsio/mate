@@ -1557,6 +1557,58 @@ describe("a design's steps and saves, as ops on element ids", () => {
       ],
     );
   });
+  // witness: apps/server/src/zerops/design/designSteps.ts |       (knownMove(ops, than) || →       (false ||
+  it("DG-MOVEDOTHERS: An agent's command that moves a box another person drew, while Ana copies it in place, is said as that move on the page as it stands, never as a new box beside the two, though the page as its call began explains it with one put in; a box like hers that the agent writes where she drew one after its call began stands beside hers; breaks: Ben's box moved by Juno's agent leaves three boxes, and Ana's take-back of her copy leaves two", () => {
+    const box = (left: number) =>
+      `  <div class="absolute left-[${left}px] top-[108px] h-[90px] w-[216px] bg-[#d4d4d4]" data-name="Rectangle"></div>\n`;
+    const line = `  <p class="absolute left-[144px] top-[180px]">Our menu</p>\n`;
+    const pageOf = (...rest: ReadonlyArray<string>) =>
+      `<!doctype html>\n<title>Home</title>\n<body class="bg-page text-ink">\n${line}${rest.join("")}</body>\n`;
+    const [text, bens, copy] = ["s:juno.a:2:0", "s:mira.b:4:0", "s:juno.c:5:0"];
+    // As the call began: Ana's line and Ben's box; as it stands: Ana's copy right after his box.
+    const began = {
+      text: pageOf(box(432)),
+      ids: new Map([
+        [0, text],
+        [1, bens],
+      ]),
+    };
+    const now = {
+      text: pageOf(box(432), box(432)),
+      ids: new Map([
+        [0, text],
+        [1, bens],
+        [2, copy],
+      ]),
+    };
+    const said = (versions: ReadonlyArray<IdText>, page: IdText, after: string) =>
+      fewestChanges(HOME, versions, after, { seat: "juno", clock: 6 }, undefined, () => false, {
+        page: true,
+        has: (id) => [...page.ids.values()].includes(id),
+      }).ops.map((op) => [op.op, "id" in op ? op.id : null]);
+    // Ana draws her box after the call began; the agent writes one like it, moved.
+    const hers = {
+      text: pageOf(box(432)),
+      ids: new Map([
+        [0, text],
+        [1, copy],
+      ]),
+    };
+    const lineOnly = { text: pageOf(), ids: new Map([[0, text]]) };
+    assert.deepStrictEqual(
+      [
+        said([began, now], now, pageOf(box(900), box(432))),
+        said([lineOnly, hers], hers, pageOf(box(900))),
+      ],
+      [
+        [
+          ["class", bens],
+          ["class", bens],
+        ],
+        [["insert", "s:juno:6:0"]],
+      ],
+    );
+  });
   // witness: apps/server/src/zerops/design/designSteps.ts |     changes(ops) < changes(than.ops) || →     changes(ops) <= changes(than.ops) ||
   it("DG-AGENTBASE: An agent's whole-page write is read against the version, of those its reading may have seen, that explains it with the fewest changes, the earliest of equals, so a box a person drew meanwhile stays, one a person deleted meanwhile stays gone, and a card the agent adds that looks like hers stands beside it; breaks: the agent's old copy deletes what was drawn during its command, brings back what was deleted, or writes its words into her box", () => {
     const versionOf = (
