@@ -10,6 +10,7 @@
 import type { ScheduleAsk } from "@t3tools/shared/agentCards";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import type { HqScheduleRequest, HqScheduleView } from "@t3tools/shared/hqIntake";
+import { scheduleAskNotNowWords } from "@t3tools/shared/scheduleAsks";
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import { useNavigate } from "@tanstack/react-router";
 import { createContext, type ReactNode, use, useMemo, useState } from "react";
@@ -34,12 +35,7 @@ import { hostTimeZone } from "@t3tools/shared/dateWords";
 import { AppSchedulesView } from "../zerops/projectAutomation/sourceForms";
 import { AskCard, AskFooter } from "./AskCard";
 import type { AskState } from "./ask.logic";
-import {
-  scheduleAskMade,
-  scheduleAskNotNowWords,
-  scheduleAskRequest,
-  scheduleAsksSetAside,
-} from "./scheduleAsk.logic";
+import { scheduleAskMade, scheduleAskRequest, scheduleAsksSetAside } from "./scheduleAsk.logic";
 
 const NOBODY_SET_ASIDE: ReadonlySet<string> = new Set();
 

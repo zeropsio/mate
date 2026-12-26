@@ -40,10 +40,13 @@ import { userAskPreviewText } from "@t3tools/shared/userAsk";
 import {
   attributedLine,
   conversationRowOf,
+  NO_PROPOSALS,
   pauseOf,
   rowStateOf,
   type ConversationView,
   type MateEngineService,
+  type ScheduleProposal,
+  type ScheduleProposals,
   type SendCard,
   type SendCards,
   lastEndedSettled,
@@ -330,6 +333,8 @@ export interface EngineChat {
   readonly sends?: ReadonlyArray<SendCard>;
   /** Its open questions about a repository's GitHub, where the attention read them. */
   readonly repos?: ReadonlyArray<Omit<MateAttentionRepo, "threadId">>;
+  /** The schedules it proposes on cards nobody set aside, where the attention read them. */
+  readonly schedules?: ReadonlyArray<ScheduleProposal>;
 }
 
 /** The view's open questions about a repository's GitHub, which HQ asks whoever may answer. */
@@ -447,22 +452,30 @@ export const chatsSource = (
 
 /**
  * The attention's reads over the engine: its conversations as one project's chats, each read
- * again when its record moves; its cards to send from where they were last read, never whole again.
+ * again when its record moves; its cards to send and the schedules it proposes from where they were last read, never whole again.
  */
 export const engineAttentionReads = (engine: MateEngineService) => {
   const read = new Map<ConversationId, SendCards>();
+  const proposed = new Map<ConversationId, ScheduleProposals>();
   const chatOf = (view: ConversationView): Effect.Effect<EngineChat> => {
     const chat = { ...engineChatOf(view), ...reposOf(view) };
     // A crewmate speaks through the crew: its cards are not the person's chats'.
     if (view.archived || view.agent?.profile.kind === "crewmate") return Effect.succeed(chat);
     const id = view.conversationId;
     const held = read.get(id) ?? { cards: [], upTo: 0 };
-    return Effect.map(engine.sendCards(id, held.upTo), ({ cards, upTo }) => {
+    return Effect.gen(function* () {
+      const { cards, upTo } = yield* engine.sendCards(id, held.upTo);
       const sends = [
         ...new Map([...held.cards, ...cards].map((card) => [card.id, card])).values(),
       ].slice(-MATE_ATTENTION_IDS_MAX);
       read.set(id, { cards: sends, upTo });
-      return sends.length === 0 ? chat : { ...chat, sends };
+      const proposals = yield* engine.scheduleAsks(id, proposed.get(id) ?? NO_PROPOSALS);
+      proposed.set(id, proposals);
+      return {
+        ...chat,
+        ...(sends.length === 0 ? {} : { sends }),
+        ...(proposals.open.length === 0 ? {} : { schedules: proposals.open }),
+      };
     });
   };
   return {

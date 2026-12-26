@@ -143,6 +143,35 @@ export const MateAttentionRepo = Schema.Struct({
 });
 export type MateAttentionRepo = typeof MateAttentionRepo.Type;
 
+/**
+ * Recurring work a chat proposes on a card, which its person neither made nor set aside there. HQ
+ * knows whether the project holds a schedule by that name, so the Mate lists one that was made too.
+ */
+export const MateAttentionSchedule = Schema.Struct({
+  /** The card, by its key in the chat. */
+  id: TrimmedNonEmptyString,
+  threadId: ThreadId,
+  name: TrimmedNonEmptyString,
+  /** When it would repeat; no zone where the press gives the person's. */
+  rule: Schema.Struct({
+    every: Schema.Literals(["day", "weekday", "week"]),
+    /** 0 is Sunday. */
+    day: Schema.optionalKey(NonNegativeInt),
+    at: Schema.String,
+    timeZone: Schema.optionalKey(Schema.String),
+  }),
+  since: IsoDateTime,
+});
+export type MateAttentionSchedule = typeof MateAttentionSchedule.Type;
+
+/** A provider that refused the organization's API key at the last run of a chat, and when. */
+export const MateAttentionRefusedKey = Schema.Struct({
+  /** As `OPENCODE_KEY_PROVIDERS` names it. */
+  provider: TrimmedNonEmptyString,
+  since: IsoDateTime,
+});
+export type MateAttentionRefusedKey = typeof MateAttentionRefusedKey.Type;
+
 const atMostIds = Schema.isMaxLength(MATE_ATTENTION_IDS_MAX);
 
 export const MateAttention = Schema.Struct({
@@ -163,7 +192,11 @@ export const MateAttention = Schema.Struct({
   sends: Schema.optionalKey(Schema.Array(MateAttentionSend).check(atMostIds)),
   /** Open questions about a repository's GitHub, the newest first; absent where none. */
   repos: Schema.optionalKey(Schema.Array(MateAttentionRepo).check(atMostIds)),
-  /** Whether `results`, `questions`, `sends` or `repos` were cut at {@link MATE_ATTENTION_IDS_MAX}. */
+  /** Schedules proposed on cards, the newest first; absent where none. */
+  schedules: Schema.optionalKey(Schema.Array(MateAttentionSchedule).check(atMostIds)),
+  /** Providers that refuse the organization's key, each once; absent where none. */
+  refusedKeys: Schema.optionalKey(Schema.Array(MateAttentionRefusedKey).check(atMostIds)),
+  /** Whether a list was cut at {@link MATE_ATTENTION_IDS_MAX} or to fit the link's frame. */
   truncated: Schema.Boolean,
 });
 export type MateAttention = typeof MateAttention.Type;

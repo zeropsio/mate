@@ -7,6 +7,10 @@
       "types": "./src/agentCards.ts",
       "import": "./src/agentCards.ts"
     },
+    "./scheduleAsks": {
+      "types": "./src/scheduleAsks.ts",
+      "import": "./src/scheduleAsks.ts"
+    },
     "./changeHandover": {
       "types": "./src/changeHandover.ts",
       "import": "./src/changeHandover.ts"

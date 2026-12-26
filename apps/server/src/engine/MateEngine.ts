@@ -12,8 +12,11 @@ import type * as Option from "effect/Option";
 import type * as Scope from "effect/Scope";
 import type * as Stream from "effect/Stream";
 import type { RecordText } from "./read/recordTexts.ts";
+import type { ScheduleProposals } from "./read/scheduleAsks.ts";
 import type { SendCards } from "./read/sendCards.ts";
 export type { RecordText } from "./read/recordTexts.ts";
+export type { ScheduleProposal, ScheduleProposals } from "./read/scheduleAsks.ts";
+export { NO_PROPOSALS } from "./read/scheduleAsks.ts";
 export type { SendCard, SendCards } from "./read/sendCards.ts";
 
 import type {
@@ -323,6 +326,14 @@ export interface MateEngineService {
    * when it cannot be read, so the next read tries again.
    */
   readonly sendCards: (conversationId: ConversationId, after: number) => Effect.Effect<SendCards>;
+  /**
+   * The schedules the conversation proposes on cards nobody set aside: `held` brought to now
+   * (`NO_PROPOSALS` for all of it); `held` itself when the record cannot be read.
+   */
+  readonly scheduleAsks: (
+    conversationId: ConversationId,
+    held: ScheduleProposals,
+  ) => Effect.Effect<ScheduleProposals>;
   /**
    * The id the conversation draws its last person's message or note by (`drawnItemId`): the
    * item a crew run started from it stands after. None when it has neither, or it cannot be read.

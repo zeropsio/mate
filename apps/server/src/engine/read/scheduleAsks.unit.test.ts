@@ -1,0 +1,63 @@
+import { assert, it } from "@effect/vitest";
+import { ConversationId } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import * as SqlClient from "effect/sql/SqlClient";
+
+import { engineDatabase } from "../testing/fixtures.ts";
+import { NO_PROPOSALS, readScheduleAsks } from "./scheduleAsks.ts";
+
+const conversation = ConversationId.make("main");
+
+const said = (seq: number, kind: "note" | "person", text: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`
+      INSERT INTO engine_conversation (conversation_id, head_seq, updated_at)
+      VALUES (${conversation}, ${seq}, 1) ON CONFLICT DO UPDATE SET head_seq = ${seq}
+    `;
+    yield* sql`
+      INSERT INTO engine_item (item_id, conversation_id, run_id, kind, state, by_json, body_json,
+        opened_seq, rev, at)
+      VALUES (${`i-${seq}`}, ${conversation}, 'r', ${kind}, 'closed',
+        ${JSON.stringify({ kind: kind === "note" ? "mate" : "person" })},
+        ${JSON.stringify({ kind, text })}, ${seq}, ${seq}, ${seq * 1000})
+    `;
+  });
+
+const asks = (name: string) =>
+  `Here it is.\n\n\`\`\`schedule-ask\n${JSON.stringify({ title: name, name, brief: "Do it.", every: "week", day: "monday", at: "9:00" })}\n\`\`\`\n`;
+
+// witness: apps/server/src/engine/read/scheduleAsks.ts | AND rev > ${held.upTo} → AND rev > 0
+it.effect(
+  "RS-SCHEDULEASKS: A conversation's proposed schedules are read by name, rule and time, one stays open while the person writes of anything else and goes at their Not now, and a reader that names its place reads only what came after it; breaks: Needs you keeps a schedule the person refused, or loses one at the next message",
+  () =>
+    Effect.gen(function* () {
+      yield* said(1, "note", asks("Check the orders"));
+      yield* said(2, "note", asks("Tidy up"));
+      const first = yield* readScheduleAsks(conversation, NO_PROPOSALS);
+      assert.deepStrictEqual(
+        first.open.map(({ key: _key, ...ask }) => ask),
+        ["Check the orders", "Tidy up"].map((name, index) => ({
+          name,
+          rule: { every: "week" as const, day: 1, at: "09:00" },
+          since: `1970-01-01T00:00:0${index + 1}.000Z`,
+        })),
+      );
+      yield* said(3, "person", "What does the first one do?");
+      yield* said(4, "person", "Not now: no schedule for “Tidy up”.\nMaybe later.");
+      // Held without the first: a reader at its place does not see that one again.
+      const later = yield* readScheduleAsks(conversation, {
+        ...first,
+        open: first.open.slice(1),
+      });
+      assert.deepStrictEqual([later.open, later.upTo], [[], 4]);
+      yield* said(5, "note", asks("Tidy up"));
+      assert.deepStrictEqual((yield* readScheduleAsks(conversation, later)).open, []);
+      yield* said(6, "note", asks("Back up"));
+      const last = yield* readScheduleAsks(conversation, { ...later, open: first.open });
+      assert.deepStrictEqual(
+        last.open.map(({ name }) => name),
+        ["Check the orders", "Back up"],
+      );
+    }).pipe(Effect.provide(engineDatabase())),
+);

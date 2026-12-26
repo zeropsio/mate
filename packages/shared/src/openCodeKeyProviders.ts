@@ -125,12 +125,18 @@ export function openCodeKeyRefusedWords(provider: OpenCodeKeyProvider, automated
     : `${provider.name} refused this Mate's API key. Replace it in the Mate's settings, under Agents.`;
 }
 
-/** Whether a run's error says the organization's key was refused (`openCodeKeyRefusedWords`). */
-export function organizationKeyRefused(error: string | undefined): boolean {
-  return OPENCODE_KEY_PROVIDERS.some(
+/** The provider a run's error says refused the organization's key (`openCodeKeyRefusedWords`). */
+export function organizationKeyRefuser(
+  error: string | null | undefined,
+): OpenCodeKeyProvider | undefined {
+  return OPENCODE_KEY_PROVIDERS.find(
     (provider) => error?.startsWith(`${provider.name} ${ORGANIZATION_KEY_REFUSED}`) === true,
   );
 }
+
+/** Whether a run's error says the organization's key was refused. */
+export const organizationKeyRefused = (error: string | undefined): boolean =>
+  organizationKeyRefuser(error) !== undefined;
 
 /** The key-signed provider an OpenCode model slug (`provider/model`) runs on, if it is one. */
 export function openCodeKeyProviderOfModel(

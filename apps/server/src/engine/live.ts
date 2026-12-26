@@ -82,6 +82,7 @@ import { conversationCodeFolder } from "@t3tools/client-runtime/zerops/gitTab";
 import { readAskedIn } from "./read/askedIn.ts";
 import { readLastDrawn } from "./read/lastDrawn.ts";
 import { drawingItems } from "./read/drawingItems.ts";
+import { readScheduleAsks } from "./read/scheduleAsks.ts";
 import { readSendCards } from "./read/sendCards.ts";
 
 const ENGINE = { kind: "engine" } as const;
@@ -529,6 +530,16 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
         ),
       );
 
+    const scheduleAsks: MateEngineService["scheduleAsks"] = (conversationId, held) =>
+      readScheduleAsks(conversationId, held).pipe(
+        Effect.provideService(SqlClient.SqlClient, sql),
+        Effect.catch((cause) =>
+          Effect.logWarning("engine: the proposed schedules could not be read", cause).pipe(
+            Effect.as(held),
+          ),
+        ),
+      );
+
     const lastDrawn: MateEngineService["lastDrawn"] = (conversationId) =>
       readLastDrawn(conversationId).pipe(
         Effect.provideService(SqlClient.SqlClient, sql),
@@ -849,6 +860,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
       callData,
       askedIn,
       sendCards,
+      scheduleAsks,
       lastDrawn,
       runOf,
       followUpRuns,

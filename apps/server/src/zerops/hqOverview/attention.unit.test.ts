@@ -4,8 +4,13 @@ import {
   MATE_ATTENTION_IDS_MAX,
   MateAttention,
   OrchestrationThreadShell,
+  ThreadId,
 } from "@t3tools/contracts";
 import { linkFrameBytes, MATE_LINK_FRAME_MAX } from "@t3tools/shared/mateLink";
+import {
+  OPENCODE_KEY_PROVIDERS,
+  openCodeKeyRefusedWords,
+} from "@t3tools/shared/openCodeKeyProviders";
 import * as Schema from "effect/Schema";
 
 import type { EngineChat } from "../engineOverview.ts";
@@ -144,7 +149,7 @@ it("HO31: The attention's main chat is the one the person spoke to, and its last
   assert.strictEqual(stamped.lastThreadId, "b");
 });
 
-// witness: apps/server/src/zerops/zeropsAttentionValue.ts | truncated: [results, questions, sends, repos].some( → truncated: [results].some(
+// witness: apps/server/src/zerops/zeropsAttentionValue.ts | truncated: [results, questions, sends, repos, schedules].some( → truncated: [results].some(
 it("HO32: Each attention list holds at most its bound of entries and the value is marked cut when either list is longer, while the waiting count counts every one", () => {
   const rows: ReadonlyArray<readonly [number, number, boolean]> = [
     [MATE_ATTENTION_IDS_MAX, 0, false],
@@ -179,6 +184,39 @@ it("HO32: Each attention list holds at most its bound of entries and the value i
   }
 });
 
+// witness: apps/server/src/zerops/zeropsAttentionValue.ts | (refused.get(refuser)?.since ?? "") < refusedAt → (refused.get(refuser)?.since ?? "") > refusedAt
+it("HO-PROPOSED: The attention lists the schedules its chats propose, and each provider that refused the organization's key once, at the last refusal; breaks: Needs you says nothing of a proposed schedule, or the organization's dead key stands as good because an older refusal is older than the key", () => {
+  const rule = { every: "day" as const, at: "03:00" };
+  const refusedAt = (id: string, at: string, automated: boolean) =>
+    chat(id, {
+      latestTurn: turn("t-" + id, "error", at),
+      session: {
+        threadId: id,
+        providerName: "opencode",
+        runtimeMode: "full-access",
+        activeTurnId: null,
+        updatedAt: at,
+        status: "error",
+        lastError: openCodeKeyRefusedWords(OPENCODE_KEY_PROVIDERS[0]!, automated),
+      },
+    });
+  const { schedules, refusedKeys } = attentionOf([
+    refusedAt("newer", minute(5), true),
+    refusedAt("older", minute(3), true),
+    refusedAt("own-key", minute(9), false),
+    {
+      ...chat("proposes", {}),
+      schedules: [{ key: "k1", name: "Nightly", rule, since: minute(1) }],
+    },
+  ]);
+  assert.deepStrictEqual(refusedKeys, [
+    { provider: OPENCODE_KEY_PROVIDERS[0]!.id, since: minute(5) },
+  ]);
+  assert.deepStrictEqual(schedules, [
+    { id: "k1", threadId: ThreadId.make("proposes"), name: "Nightly", rule, since: minute(1) },
+  ]);
+});
+
 // witness: apps/server/src/zerops/zeropsAttentionValue.ts | if (JSON.stringify(heldBody) === JSON.stringify(body)) return previous; → if (JSON.stringify(heldBody) !== JSON.stringify(body)) return previous;
 it("HO33: An incarnation's attention starts at revision 0, keeps its revision while nothing the attention carries changed, and raises it by one when anything did", () => {
   assert.deepStrictEqual(attentionOf([]).source, { ...SOURCE, revision: 0 });
@@ -200,7 +238,7 @@ it("HO33: An incarnation's attention starts at revision 0, keeps its revision wh
   }
 });
 
-// witness: apps/server/src/zerops/zeropsAttentionValue.ts | ? { results: results.slice(0, -1) } → ? { results: results.slice(1) }
+// witness: apps/server/src/zerops/zeropsAttentionValue.ts | [longest]: list.slice(0, -1) → [longest]: list.slice(1)
 it("HO34: An attention over one frame of the link drops the oldest entries of its longer list, marked cut, until it fits", () => {
   const long = (prefix: string, n: number) => `${prefix}-${n}-${"x".repeat(1_500)}`;
   const attention = attentionOf([

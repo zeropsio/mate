@@ -9,14 +9,17 @@ import {
   type MateAttention,
   type MateAttentionQuestion,
   type MateAttentionQuestionKind,
+  type MateAttentionRefusedKey,
   type MateAttentionRepo,
   type MateAttentionResult,
+  type MateAttentionSchedule,
   type MateAttentionSend,
   type MateAttentionSource,
   type OrchestrationThreadShell,
 } from "@t3tools/contracts";
 import { rowKind } from "@t3tools/shared/conversationKind";
 import { linkFrameBytes, MATE_LINK_FRAME_MAX } from "@t3tools/shared/mateLink";
+import { organizationKeyRefuser } from "@t3tools/shared/openCodeKeyProviders";
 import { resolvePrimaryConversation } from "@t3tools/shared/primaryConversation";
 import type { EngineChat } from "./engineOverview.ts";
 
@@ -51,23 +54,18 @@ function fitted(source: Omit<MateAttentionSource, "revision">, body: AttentionBo
     );
   let candidate = body;
   while (bytes(candidate) > MATE_LINK_FRAME_MAX) {
-    const { results, questions, sends = [], repos = [] } = candidate;
-    const longest = Math.max(results.length, questions.length, sends.length, repos.length);
-    if (longest === 0) break;
-    candidate = {
-      ...candidate,
-      ...(results.length === longest
-        ? { results: results.slice(0, -1) }
-        : questions.length === longest
-          ? { questions: questions.slice(0, -1) }
-          : sends.length === longest
-            ? { sends: sends.slice(0, -1) }
-            : { repos: repos.slice(0, -1) }),
-      truncated: true,
-    };
+    const longest = LISTS.toSorted(
+      (left, right) => (candidate[right]?.length ?? 0) - (candidate[left]?.length ?? 0),
+    )[0]!;
+    const list = candidate[longest] ?? [];
+    if (list.length === 0) break;
+    candidate = { ...candidate, [longest]: list.slice(0, -1), truncated: true };
   }
   return candidate;
 }
+
+/** The lists the value may be cut in; of equally long ones, the first gives way. */
+const LISTS = ["results", "questions", "sends", "repos", "schedules", "refusedKeys"] as const;
 
 const newest = <A extends { readonly since: string }>(asked: ReadonlyArray<A>) =>
   asked
@@ -91,9 +89,18 @@ export function mateAttentionOf(
   const results: Array<MateAttentionResult> = [];
   const sends: Array<MateAttentionSend> = [];
   const repos: Array<MateAttentionRepo> = [];
-  for (const { shell: thread, state, ask, sends: cards = [], repos: asked = [] } of chats) {
+  const schedules: Array<MateAttentionSchedule> = [];
+  const refused = new Map<string, MateAttentionRefusedKey>();
+  for (const chat of chats) {
+    const { shell: thread, state, ask, sends: cards = [], repos: asked = [] } = chat;
     for (const card of cards) sends.push({ ...card, threadId: thread.id });
     for (const each of asked) repos.push({ ...each, threadId: thread.id });
+    for (const { key, ...proposal } of chat.schedules ?? [])
+      schedules.push({ id: key, threadId: thread.id, ...proposal });
+    const refuser = organizationKeyRefuser(thread.session?.lastError)?.id;
+    const refusedAt = thread.latestTurn?.completedAt ?? thread.updatedAt;
+    if (refuser !== undefined && (refused.get(refuser)?.since ?? "") < refusedAt)
+      refused.set(refuser, { provider: refuser, since: refusedAt });
     const kind = rowKind(state);
     if (kind === "working") working += 1;
     if (isQuestionKind(kind)) {
@@ -126,7 +133,9 @@ export function mateAttentionOf(
       .map(({ at: _at, ...question }) => question),
     ...(sends.length === 0 ? {} : { sends: newest(sends) }),
     ...(repos.length === 0 ? {} : { repos: newest(repos) }),
-    truncated: [results, questions, sends, repos].some(
+    ...(schedules.length === 0 ? {} : { schedules: newest(schedules) }),
+    ...(refused.size === 0 ? {} : { refusedKeys: [...refused.values()] }),
+    truncated: [results, questions, sends, repos, schedules].some(
       (list) => list.length > MATE_ATTENTION_IDS_MAX,
     ),
   });
