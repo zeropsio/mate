@@ -339,6 +339,12 @@ const get = async (target: Target, from: string, to: string | undefined): Promis
   const root = NodePath.basename(from.replace(/\/+$/, ""));
   let count = 0;
   let part: Awaited<ReturnType<typeof openWhole>> | undefined;
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+    process.once(signal, () => {
+      void part?.drop();
+      process.exit(130);
+    });
+  }
   await readFiles(asked as AsyncIterable<Uint8Array>, async (head) => {
     const rest = head.to === root ? "" : head.to.slice(root.length + 1);
     const base = into ? NodePath.join(place, root) : place;

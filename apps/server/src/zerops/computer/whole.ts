@@ -11,10 +11,14 @@ import * as NodePath from "node:path";
 
 /** Where a plain write to `path` goes: through links, also one whose file is not there now. */
 const written = (path: string): string => {
-  const link = NodeFS.lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() === true;
-  if (!link) return path;
-  const folder = NodeFS.realpathSync(NodePath.dirname(path));
-  return written(NodePath.resolve(folder, NodeFS.readlinkSync(path)));
+  // The system's own way through: `..` after a linked folder leaves the folder it names, not the link.
+  const place = NodePath.join(
+    NodeFS.realpathSync.native(NodePath.dirname(path)),
+    NodePath.basename(path),
+  );
+  if (NodeFS.lstatSync(place, { throwIfNoEntry: false })?.isSymbolicLink() !== true) return place;
+  const link = NodeFS.readlinkSync(place);
+  return written(NodePath.isAbsolute(link) ? link : `${NodePath.dirname(place)}/${link}`);
 };
 
 /** Opens a file that takes its place only at `end`; `drop` leaves all as it was. */
@@ -25,8 +29,8 @@ export const openWhole = async (path: string, at: number) => {
   const beside = `${place}.${NodeCrypto.randomBytes(6).toString("hex")}.part`;
   const file = await NodeFS.promises.open(beside, "wx");
   const drop = async () => {
-    await file.close().catch(() => {});
     NodeFS.rmSync(beside, { force: true });
+    await file.close().catch(() => {});
   };
   return {
     write: async (bytes: Uint8Array) => {

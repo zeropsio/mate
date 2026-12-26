@@ -63,22 +63,14 @@ import {
   whenItStops,
   writePid,
 } from "./service.ts";
+import {
+  keepAnswer,
+  readSettings,
+  type Settings,
+  settingsFile,
+  writeSettings,
+} from "./settings.ts";
 import { streamWindow } from "./window.ts";
-
-/** What the program keeps between starts, in `settings.json`. */
-interface Settings {
-  readonly project: string;
-  readonly host: string;
-  readonly id: string;
-  /** Pasted and not answered yet: the next link makes this the Mate's computer. */
-  readonly claim: boolean;
-  readonly workspace: string;
-  /** The person's own search path when they pasted the line: a service gets almost none. */
-  readonly path: string;
-  readonly apps: boolean;
-  /** In place of ssh; a try of the program on one machine. */
-  readonly through?: ReadonlyArray<string>;
-}
 
 const SYSTEM: ZeropsComputerSystem =
   NodeProcess.platform === "darwin"
@@ -94,16 +86,7 @@ const WAITING_EVERY_MS = 60_000;
 const LAST_WORD_MS = 300;
 const PROGRAM = NodePath.resolve(NodeProcess.argv[1] ?? "");
 
-const settingsFile = (root: string) => NodePath.join(root, "settings.json");
 const linkFile = (root: string) => NodePath.join(root, "link.json");
-const readSettings = (root: string): Settings =>
-  JSON.parse(NodeFS.readFileSync(settingsFile(root), "utf8")) as Settings;
-const writeSettings = (root: string, settings: Settings) => {
-  NodeFS.writeFileSync(`${settingsFile(root)}.new`, JSON.stringify(settings, null, 2), {
-    mode: 0o600,
-  });
-  NodeFS.renameSync(`${settingsFile(root)}.new`, settingsFile(root));
-};
 const serviceOf = (root: string, project: string): Service => ({
   system: SYSTEM,
   project,
@@ -335,6 +318,7 @@ const run = async (root: string): Promise<void> => {
   const leave = (code: number) => {
     runs.stopAll();
     apps?.stop();
+    keepAnswer(root, settings.apps);
     NodeProcess.exit(code);
   };
   setInterval(() => {

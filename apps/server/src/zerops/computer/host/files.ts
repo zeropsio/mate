@@ -148,13 +148,13 @@ export const plan = async (folder: string, name: string, sent: ReadonlyArray<Fil
   const old = new Set<string>();
   for (const { to } of await readList(list)) {
     if (now.has(to)) continue;
-    old.add(to);
+    old.add(to.toLowerCase());
     const mine = await look(to);
     if (mine !== undefined) goes.add(mine.file);
   }
   const underOld = (to: string): boolean => {
     for (let at = to.lastIndexOf("/"); at > 0; at = to.lastIndexOf("/", at - 1))
-      if (old.has(to.slice(0, at))) return true;
+      if (old.has(to.slice(0, at).toLowerCase())) return true;
     return false;
   };
   const here = new Map<string, NonNullable<Awaited<ReturnType<typeof standing>>>>();

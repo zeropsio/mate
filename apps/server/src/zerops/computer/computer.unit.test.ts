@@ -15,6 +15,7 @@ import { newestMade, plan, receive, wanted } from "./host/files.ts";
 import { labelOf, makeRuns } from "./host/runs.ts";
 import { makeScreen } from "./host/screen.ts";
 import { isFront, listOf, personWorking, pressRefused, withheldIn, workOver } from "./host/apps.ts";
+import { keepAnswer, readSettings, writeSettings } from "./host/settings.ts";
 import { pickWindow, streamedWindow } from "./host/window.ts";
 import {
   ATTACH_ELSEWHERE,
@@ -170,7 +171,7 @@ it("YC-COPYKEEPS: A copy that is cut changes nothing on the computer, and a whol
     expect(here()).toEqual({ "a.txt": "newer", "b.txt": "two", "built.txt": "made here" });
   }));
 
-// witness: apps/server/src/zerops/computer/host/files.ts | if (old.has(to.slice(0, at))) return true; → if (at < 0) return true;
+// witness: apps/server/src/zerops/computer/host/files.ts | if (old.has(to.slice(0, at).toLowerCase())) return true; → if (at < 0) return true;
 it("YC-COPYLINK: A folder that takes the place of a link comes whole; breaks: the copy says it is done and the folder is empty there", () =>
   withFolder(async (folder) => {
     const link: FileHead = { to: "current", size: 0, at: 5_000, mode: 0o777, link: "v1" };
@@ -186,6 +187,27 @@ it("YC-COPYLINK: A folder that takes the place of a link comes whole; breaks: th
     );
     const inCurrent = { ...inV1, to: "current/index.html" };
     expect(await plan(folder, "app", [inV1, inCurrent])).toEqual([inCurrent.to]);
+    // A Mac takes Current for current.
+    const cased = { ...inV1, to: "Current/index.html" };
+    expect(await plan(folder, "app", [inV1, cased])).toEqual([cased.to]);
+  }));
+
+// witness: apps/server/src/zerops/computer/host/settings.ts | if (kept.apps !== apps) writeSettings( → if (kept === undefined) writeSettings(
+it("YC-ANSWER: What the person switched off stays off when a line pasted at the same moment writes the old answer back; breaks: the program starts again after a render and the Mate uses their apps unasked", () =>
+  withFolder(async (folder) => {
+    const before = {
+      project: "P1",
+      host: "zcp",
+      id: kept.id,
+      claim: false,
+      workspace: folder,
+      path: "/bin",
+      apps: true,
+    };
+    // The program kept false, then the paste its own whole file.
+    writeSettings(folder, { ...before, path: "/bin:/new" });
+    keepAnswer(folder, false);
+    expect(readSettings(folder)).toEqual({ ...before, path: "/bin:/new", apps: false });
   }));
 
 // witness: apps/server/src/zerops/computer/client.ts | // A full disk: whoever takes the computer away must not wait for room. → throw new Error("no room");
@@ -198,7 +220,7 @@ it("YC-SHUTOUT: A computer taken away is shut out even when the Mate cannot writ
     expect(NodeFS.existsSync(paths.record(kept.id))).toBe(false);
   }));
 
-// witness: apps/server/src/zerops/computer/whole.ts | if (!link) return path; → return path;
+// witness: apps/server/src/zerops/computer/whole.ts | `${NodePath.dirname(place)}/${link}` → NodePath.resolve(NodePath.dirname(place), link)
 it("YC-GETWHOLE: A file brought back changes its own place only, and only once it came whole; breaks: a cut download destroys the old file or one beside it, or a link to the current render turns into a file", () =>
   withFolder(async (folder) => {
     const at = (name: string) => NodePath.join(folder, name);
@@ -224,6 +246,14 @@ it("YC-GETWHOLE: A file brought back changes its own place only, and only once i
     expect(NodeFS.readFileSync(at("film.mov"), "utf8")).toBe("new");
     expect(NodeFS.lstatSync(at("latest.png")).isSymbolicLink()).toBe(true);
     expect(NodeFS.readFileSync(at("renders/current.png"), "utf8")).toBe("new");
+    // The folder above is the one the linked folder is in, not the one the link is in.
+    NodeFS.mkdirSync(at("releases/v1"), { recursive: true });
+    NodeFS.symlinkSync("releases/v1", at("active"));
+    NodeFS.symlinkSync("active/../film.mov", at("last"));
+    NodeFS.writeFileSync(at("film.mov"), "mine");
+    await bring("last", true);
+    expect(NodeFS.readFileSync(at("film.mov"), "utf8")).toBe("mine");
+    expect(NodeFS.readFileSync(at("releases/film.mov"), "utf8")).toBe("new");
   }));
 
 // witness: apps/server/src/zerops/computer/wire.ts | read += size; → read += size - PIECE_HEADER;
