@@ -57,6 +57,28 @@ it("SW-BELL-RELEASE: A person's release request says who asks and for how many c
   expect(ringOf({ ...asked, appId: undefined }).path).toBe("/");
 });
 
+// witness: apps/web/src/appShell/bell.logic.ts | tag: `merge-ask:${appId}:${String(number)}`, → tag: `merge-ask:${appId}`,
+it("SW-BELL-MERGE: An ask to merge says who asks and for which change by its number, then the application, and its press leads to that change in its organization, one notification per change; breaks: a phone says a Mate is waiting, or a second change's ask hides the first.", () => {
+  const asked = {
+    kind: "mergeAsk",
+    orgId: "org-2",
+    appId: "app-1",
+    asker: "Dana Hale",
+    app: "Shop",
+    number: 12,
+  };
+  const ring = ringOf(asked);
+  expect(ring).toEqual({
+    title: "Dana asks you to merge #12",
+    body: "Shop",
+    tag: "merge-ask:app-1:12",
+    path: "/org/org-2/merge-ask/app-1/12",
+  });
+  expect(ringOf({ ...asked, asker: "" }).title).toBe("Somebody asks you to merge #12");
+  expect(organizationInPath(ring.path)).toBe("org-2");
+  expect(ringOf({ ...asked, number: undefined }).path).toBe("/");
+});
+
 // witness: apps/web/src/appShell/bell.logic.ts | const named = /^\/org\/([^/]+)(?:\/|$)/u.exec(pathname)?.[1]; → const named = /^\/org\/([^/]+)\//u.exec(pathname)?.[1];
 it("SW-ORGADDRESS: An organization's own address names it with or without its trailing slash, as a conversation's address in it does, and no other address names one; breaks: a link to an organization opens the one the browser had last.", () => {
   expect(organizationInPath("/org/org-2")).toBe("org-2");

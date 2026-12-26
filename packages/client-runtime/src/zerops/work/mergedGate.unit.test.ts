@@ -2,13 +2,13 @@ import type { HqWork } from "@t3tools/shared/hqWork";
 import { expect, it } from "vite-plus/test";
 
 import { mateBarRelease } from "../mateBar.ts";
+import { suggestedChoice } from "./mergeAsk.ts";
 import {
   mergedGateOf,
   mergedGateRuns,
   mergedGateView,
   releaseCardLine,
   releaseCardLineFor,
-  suggestedReleaser,
   type MergedGateReader,
   type MergedGateRelease,
 } from "./mergedGate.ts";
@@ -417,7 +417,7 @@ it("WSA-ASKRELEASE: One who can't release picks whom to ask, whoever released he
       line?.who,
       line?.then,
       choices.map(({ name }) => name).join(),
-      suggestedReleaser(choices)?.name,
+      suggestedChoice(choices)?.name,
     ];
   };
   const no = { declinedAt: "2026-12-02T14:05:00Z" };

@@ -86,6 +86,8 @@ export interface WaitingChange {
   readonly need?: HqWorkAsk["kind"] | undefined;
   /** Who asked the person for it by name, as the author of a change asks one merger. */
   readonly askedBy?: NeedsYouPerson | undefined;
+  /** When they asked: what Not now answers. */
+  readonly askedAt?: string | undefined;
   /** Its ask would wake its Mate, which needs the person's sign-in first: they Sign in. */
   readonly signIn?: true | undefined;
   /**

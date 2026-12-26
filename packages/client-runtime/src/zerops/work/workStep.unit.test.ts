@@ -397,23 +397,24 @@ it("WSA-CLASHNOTE: A running Accept whose Draft HQ notes clashes with main runs 
     );
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | { ...writesWith(undefined, write("take-back")), composer: "receipt" }, → { ...writesWith(undefined, undefined), composer: "receipt" },
-it("WSA26: C4 keeps the already recorded merger and the take-back offer", () => {
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | listWords(standingAsks.map( → listWords(standingAsks.slice(1).map(
+it("WSA26: C4 names everybody asked to merge it who hasn't answered, and never one who said not now; breaks: a change waits for somebody who already declined", () => {
   check(
     {
       ...change,
       detail: {
         ...accepted,
         ...standingLiterals.mergeableAuthorHasAsked,
-        asked: { userId: "ada", at },
+        mergeAsks: [
+          { userId: "ada", by: "dana", at },
+          { userId: "sam", by: "dana", at, declinedAt: at },
+        ],
       },
-      askedOf: "ada",
     },
     {
       cell: "C4",
       composer: "receipt",
       primary: null,
-      secondary: "take-back",
       menu: ["drop"],
       explains: "Ada",
     },
@@ -421,7 +422,7 @@ it("WSA26: C4 keeps the already recorded merger and the take-back offer", () => 
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("C4b", → return cell("C4",
-it("WSA27: C4b offers each named merger through its own pinned write", () => {
+it("WSA27: C4b waits for somebody to be asked, its ask on the card alone; breaks: a change nobody was asked about is told apart from none who may ask", () => {
   check(
     {
       ...change,
@@ -431,14 +432,18 @@ it("WSA27: C4b offers each named merger through its own pinned write", () => {
         mergeCandidates: ["ada", "sam"],
       },
     },
-    { cell: "C4b", primary: "ask:ada", menu: ["ask:sam", "drop"] },
+    { cell: "C4b", menu: ["drop"] },
   );
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("C5", → return cell("C3",
 it("WSA28: C5 puts Merge on the reader’s turn when they were asked", () => {
   check(
-    { ...change, detail: mergeable, ask: ask("merge"), acceptedByName: "Ada", askedOf: "dana" },
+    {
+      ...change,
+      detail: { ...mergeable, mergeAsks: [{ userId: "dana", by: "ada", at }] },
+      ask: ask("merge"),
+    },
     { cell: "C5", primary: "merge", menu: ["drop"], waits: true },
   );
 });

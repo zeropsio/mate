@@ -38,6 +38,7 @@ import {
   type WorkNextRelease,
 } from "./workCard.ts";
 import { workRevisionInProgress } from "./changeReviewOffers.ts";
+import { mergeAskOf } from "./mergeAsk.ts";
 import type { DraftWork } from "./turnSubject.ts";
 import {
   clashTurn,
@@ -71,6 +72,9 @@ export interface ChangeWorkRecord extends WorkChangeRecord {
   /** Why HQ refused its last Merge, and in which repository. */
   readonly mergeRefusal?: Pick<NonNullable<HqChange["mergeRefusal"]>, "repo"> | undefined;
   readonly mergedAt?: string | null | undefined;
+  /** Who is asked to merge it, and whom a reader who may not could ask. */
+  readonly mergeAsks?: HqChange["mergeAsks"] | undefined;
+  readonly mergeCandidates?: HqChange["mergeCandidates"] | undefined;
   readonly heldBy?: number | undefined;
   /** The Drafts HQ combined into it, among those it holds. */
   readonly holds?: HqChange["holds"] | undefined;
@@ -227,9 +231,12 @@ export const changeReach = (
 export function changeWorkProcess(
   change: ChangeWorkRecord,
   { step, people, presses }: ChangeWorkStanding,
-  reader: Pick<StandingReader, "mateName" | "person" | "picture"> & { readonly mate: ProcessMate },
+  reader: Pick<StandingReader, "mateName" | "userId" | "person" | "picture"> & {
+    readonly mate: ProcessMate;
+  },
   local: ChangeWorkLocal = {},
 ): ChangeWorkMoment {
+  const mergeAsk = mergeAskOf(change, presses, reader);
   const asked = workHold(step, change.work?.ask, {
     mateName: reader.mateName,
     who: people.holder,
@@ -336,6 +343,7 @@ export function changeWorkProcess(
     ...(copyStanding(change).clashes === true ? { clashes: clashTurn(change) } : {}),
     mayStop: presses.includes("stop"),
     mayMerge: presses.includes("merge"),
+    ...(mergeAsk === undefined ? {} : { mergeAsk }),
     changing,
     mateWait,
     ...(includes === undefined ? {} : { includes: includes.numbers.map(named) }),

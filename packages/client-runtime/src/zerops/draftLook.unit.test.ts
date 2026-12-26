@@ -107,7 +107,7 @@ it("ZV236: The review keeps the standing, versions and ordered presses HQ answer
     [L.mergeableOtherMerger, "C3", "quiet", ["review", "merge", "drop"]],
     [L.mergeableReader, "C3", "quiet", ["review"]],
     [L.mergeableAuthorWaitsForSoleMerger, "C4", "quiet", ["review", "drop"]],
-    [L.mergeableAuthorMayAsk, "C3", "quiet", ["review", "ask", "drop"]],
+    [L.mergeableAuthorMayAsk, "C4b", "quiet", ["review", "ask", "drop"]],
     [L.mergeableAuthorHasAsked, "C4", "quiet", ["review", "ask", "take-back", "drop"]],
     [L.mainMoved, "C10-main-moved", "asks", ["review", "rebuild", "drop"]],
     [L.mainMovedMerger, "C10-main-moved", "asks", ["review", "rebuild-merge", "rebuild", "drop"]],
@@ -160,7 +160,9 @@ it("ZV236: The review keeps the standing, versions and ordered presses HQ answer
         at,
       },
       mergeCandidates: ["ada", "sam"],
-      ...(answer === L.mergeableAuthorHasAsked ? { asked: { userId: "sam", at } } : {}),
+      ...(answer === L.mergeableAuthorHasAsked
+        ? { mergeAsks: [{ userId: "sam", by: "dana", at }] }
+        : {}),
     };
     const look = changeReviewLook(record, undefined);
     expect(changeWorkStep(record, unnamedStandingReader).cell).toBe(cell);

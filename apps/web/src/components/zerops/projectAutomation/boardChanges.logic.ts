@@ -73,6 +73,8 @@ export interface BoardChangeRow {
   readonly need?: HqWorkAsk["kind"];
   /** The reader's one press, where the move is theirs: their row says what it asks. */
   readonly button: ChangeStandingLine["button"];
+  /** The press that asks somebody for its merge, where it waits for whoever may (`askToMerge`). */
+  readonly askToMerge?: string | undefined;
   /**
    * Where its Work stands: an open Draft as its card stands it (its mark's rung),
    * a merged change as its card stands its step (`stepInks`): failed, the reader's turn, busy, or quiet.
@@ -222,6 +224,7 @@ export function overviewSections(input: {
             ? undefined
             : changeNextWords({ next: pull.next }, reader, who),
         button: asks ? line.button : undefined,
+        ...(line.askToMerge === undefined ? {} : { askToMerge: line.askToMerge }),
         tone: mark?.rung ?? "unknown",
         ...(ask === undefined ? {} : { need: ask.kind }),
       };

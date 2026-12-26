@@ -281,7 +281,12 @@ function ResultBox({
               sentence={action.sentence}
               size="sm"
               variant={action.label !== "View" ? "primary" : "secondary"}
-              onClick={(event) => openReview(action.target, { from: event.currentTarget })}
+              onClick={(event) =>
+                openReview(action.target, {
+                  from: event.currentTarget,
+                  asksMerge: action.asksMerge,
+                })
+              }
             />
           )}
         </span>

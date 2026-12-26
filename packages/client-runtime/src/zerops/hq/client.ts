@@ -69,7 +69,6 @@ import {
   AcceptChangeReceipt,
   SendBackReceipt,
   type SendBackNote,
-  AskMergeReceipt,
   AppReposGovernance,
   type HqRepoGovernance,
   changeQuerySuffix,
@@ -86,12 +85,13 @@ import {
   type HqRun,
   type ChangeLink,
   type MergeChangePin,
-  type MergeRecipientPin,
+  type MergeAskPin,
+  MergeAsksReceipt,
+  type MergeRecipientsPin,
   MergeVersionReceipt,
   RebuildChangeReceipt,
   type StopBuildPin,
   StopBuildReceipt,
-  TakeBackMergeReceipt,
 } from "@t3tools/shared/hqChanges";
 import { GitCredential, GitCredentialList, type GitCredentialRecord } from "@t3tools/shared/hqGit";
 import { type HqDeployAnswer, WithDeploys } from "@t3tools/shared/hqDeploys";
@@ -1563,12 +1563,17 @@ export interface HqApi {
   ) => Promise<CommittedAnswer<MergeVersionReceipt> | Asked<HqChange>>;
   readonly askVersionMerge: (
     link: ChangeLink,
-    request: ChangePressRequest<MergeRecipientPin>,
-  ) => Promise<CommittedAnswer<AskMergeReceipt>>;
+    request: ChangePressRequest<MergeRecipientsPin>,
+  ) => Promise<CommittedAnswer<MergeAsksReceipt>>;
   readonly takeBackVersionMergeAsk: (
     link: ChangeLink,
-    request: ChangePressRequest<ChangeVersionPin>,
-  ) => Promise<CommittedAnswer<TakeBackMergeReceipt>>;
+    request: ChangePressRequest<MergeChangePin>,
+  ) => Promise<CommittedAnswer<MergeAsksReceipt>>;
+  /** Not now, to the ask to merge made at `askedAt` of the person pressing. */
+  readonly declineVersionMergeAsk: (
+    link: ChangeLink,
+    request: ChangePressRequest<MergeAskPin>,
+  ) => Promise<CommittedAnswer<MergeAsksReceipt>>;
   /** Returns a ready Draft to its Mate with the person's note (`POST C/send-back`). */
   readonly sendBack: (
     link: ChangeLink,
@@ -2078,6 +2083,7 @@ const readGithubManifest = decoded(HqGithubManifestView, "a GitHub app's manifes
 const readGithubInstall = decoded(HqGithubInstallView, "a GitHub app's install link");
 const readRebuiltVersion = decodeChangeWrite(RebuildChangeReceipt, "a Rebuild receipt");
 const readMerged = decodedAsked(HqChange, "a merged change");
+const readMergeAsks = decodeChangeWrite(MergeAsksReceipt, "a merge ask receipt");
 
 const readGitCredential = decoded(GitCredential, "a Git password");
 const readGitCredentialList = decoded(GitCredentialList, "Git passwords");
@@ -2405,6 +2411,7 @@ export function makeHqApi(input: {
       | "rebuild"
       | "merge"
       | "merge-ask"
+      | "merge-ask/not-now"
       | "send-back"
       | "close",
     request: ChangePressRequest<Pin>,
@@ -3063,21 +3070,11 @@ export function makeHqApi(input: {
             decodeChangeWrite(MergeVersionReceipt, "a Merge receipt"),
           )
         : changePress(link, "merge", request, readMerged),
-    askVersionMerge: (link, request) =>
-      changePress(
-        link,
-        "merge-ask",
-        request,
-        decodeChangeWrite(AskMergeReceipt, "a merge ask receipt"),
-      ),
+    askVersionMerge: (link, request) => changePress(link, "merge-ask", request, readMergeAsks),
     takeBackVersionMergeAsk: (link, request) =>
-      changePress(
-        link,
-        "merge-ask",
-        request,
-        decodeChangeWrite(TakeBackMergeReceipt, "a take-back receipt"),
-        "DELETE",
-      ),
+      changePress(link, "merge-ask", request, readMergeAsks, "DELETE"),
+    declineVersionMergeAsk: (link, request) =>
+      changePress(link, "merge-ask/not-now", request, readMergeAsks),
     sendBack: (link, request) =>
       changePress(
         link,

@@ -3,7 +3,8 @@
  * it, with the press its entry owes (`needsYouAct`): a Mate's plan, question, reply or question to
  * another Mate opens under the row to be answered there, and every other press goes where its ask
  * is met (`useGoTo`), a change's to its sheet, where it is read before it is accepted or merged.
- * Somebody's ask for a release is answered on its row too: Not now beside the press that reads it;
+ * Somebody's ask for a release or a merge is answered on its row too: Not now beside the press that
+ * reads it;
  * and a handed-over Mate's old key is deleted there.
  */
 import { useNavigate } from "@tanstack/react-router";
@@ -21,13 +22,14 @@ import { rowAppId } from "~/zerops/mateRowFallback";
 import { useTakeGiven } from "~/zerops/useTaskSourceSettings";
 import { openCrewWait } from "~/zerops/waitingOpens";
 import { useOpenReview } from "~/zerops/review";
-import { useReleaseNotNow } from "~/zerops/useReleaseAsk";
+import { useMergeNotNow, useReleaseNotNow, type ReleaseAskAct } from "~/zerops/useReleaseAsk";
 import {
   isMateWait,
   needsYouAct,
   needsYouWords,
   projectWaitLabel,
   type NeedsYouEntry,
+  type WaitingChange,
   type WaitingMateItem,
   type WaitingReleaseAsk,
 } from "~/zerops/waiting.logic";
@@ -40,7 +42,7 @@ import { Spinner } from "../../ui/spinner";
 import { Text } from "../../ui/text";
 import { githubHoldLocation } from "../gitMirror.logic";
 import { namesOriginReturn } from "../github/githubReturn";
-import { ActButton, ActSaid } from "../review/ReleaseAsk";
+import { ActButton, ActSaid } from "../AskPeople";
 import { CardWaitFace } from "./CardWaitFace";
 import { OpenConversation } from "./OpenConversation";
 
@@ -156,6 +158,9 @@ export function NeedsYouWait({
   );
   if (entry.kind === "one" && entry.item.kind === "release-asked")
     return <ReleaseAskedWait asked={entry.item.asked} entry={entry} go={go} />;
+  const merge = entry.kind === "one" ? mergeAskedOf(entry.item) : undefined;
+  if (entry.kind === "one" && merge !== undefined)
+    return <MergeAskedWait change={merge} entry={entry} go={go} />;
   if (entry.kind === "one" && entry.item.kind === "old-key")
     return <OldKeyWait entry={entry} oldKey={entry.item.oldKey} />;
   return (
@@ -214,20 +219,55 @@ function OpenedInView({ children }: { readonly children: ReactNode }) {
   );
 }
 
-/**
- * Somebody asks the viewer for a release: Review opens it, and Not now answers everybody the row
- * stands for at once. HQ's refusal is said under both.
- */
+/** The change somebody asks the viewer by name to merge, where the row is that ask. */
+function mergeAskedOf(
+  item: Extract<NeedsYouEntry, { readonly kind: "one" }>["item"],
+): WaitingChange | undefined {
+  const change =
+    item.kind === "work" ? item.change : item.kind === "change" ? item.mate.change : undefined;
+  return change?.need === "merge" && change.askedAt !== undefined ? change : undefined;
+}
+
+/** Somebody asks the viewer to merge a change: its press opens it, and Not now answers them. */
+function MergeAskedWait({
+  entry,
+  change,
+  go,
+}: {
+  readonly entry: AskedEntry;
+  readonly change: WaitingChange;
+  readonly go: ReturnType<typeof useGoTo>;
+}) {
+  const notNow = useMergeNotNow(change.groupId, change.number, change.askedAt);
+  return <AskedWait entry={entry} go={go} notNow={notNow} />;
+}
+
+/** Somebody asks the viewer for a release: Not now answers everybody the row stands for at once. */
 function ReleaseAskedWait({
   entry,
   asked,
   go,
 }: {
-  readonly entry: Extract<NeedsYouEntry, { readonly kind: "one" }>;
+  readonly entry: AskedEntry;
   readonly asked: WaitingReleaseAsk;
   readonly go: ReturnType<typeof useGoTo>;
 }) {
   const notNow = useReleaseNotNow(asked.groupId, asked.requests);
+  return <AskedWait entry={entry} go={go} notNow={notNow} />;
+}
+
+type AskedEntry = Extract<NeedsYouEntry, { readonly kind: "one" }>;
+
+/** What a person asks the viewer for by name: the press that reads it, Not now, HQ's refusal under both. */
+function AskedWait({
+  entry,
+  notNow,
+  go,
+}: {
+  readonly entry: AskedEntry;
+  readonly notNow: ReleaseAskAct | undefined;
+  readonly go: ReturnType<typeof useGoTo>;
+}) {
   const said = notNow !== undefined && (notNow.view.failure !== null || notNow.view.line !== null);
   return (
     <WaitRow

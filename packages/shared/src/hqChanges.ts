@@ -433,7 +433,14 @@ const HqMergeAttempt = Schema.Struct({
 });
 export type HqMergeAttempt = typeof HqMergeAttempt.Type;
 
-const HqAsked = Schema.Struct({ userId: Schema.String, at: Instant });
+/** Somebody asked to merge the change: whom, who asked them and when, and when they said Not now. */
+const HqMergeAsk = Schema.Struct({
+  userId: Schema.String,
+  by: Schema.String,
+  at: Instant,
+  declinedAt: Schema.optionalKey(Instant),
+});
+export type HqMergeAsk = typeof HqMergeAsk.Type;
 
 /**
  * Why HQ did not merge the current Accepted version (HQ's protocol, Merge: `mergeRefusal`):
@@ -679,6 +686,8 @@ const HqChangePress = Schema.Literals([
   "merge",
   "ask",
   "take-back",
+  /** Not now, to whoever asked the reader to merge it. */
+  "decline-ask",
   "drop",
 ]);
 export type HqChangePress = typeof HqChangePress.Type;
@@ -1087,8 +1096,12 @@ export const HqChangeLifecycleFields = {
   previewBuild: Schema.optionalKey(HqPreviewBuild),
   merge: Schema.optionalKey(HqMergeAttempt),
   mergeRefusal: Schema.optionalKey(HqMergeRefusal),
-  asked: Schema.optionalKey(HqAsked),
+  /** Each person asked to merge it, answered or not. */
+  mergeAsks: Schema.optionalKey(Schema.Array(HqMergeAsk)),
+  /** Who may merge it, told to a reader who may not. */
   mergeCandidates: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** The one of them who merged a change of the application last; its own record says it alone. */
+  lastMerger: Schema.optionalKey(Schema.String),
   standing: HqChangeStanding,
   may: HqChangeOffers,
   asks: Schema.Boolean,
@@ -1906,7 +1919,10 @@ export type AcceptChangePin = ChangeRevisionPin & { readonly wish?: AcceptChange
 export type StopBuildPin = { readonly buildId: string } & (ChangeRevisionPin | ChangeVersionPin);
 /** A code change merges its Accepted version; a recipe change its reviewed head. */
 export type MergeChangePin = ChangeVersionPin | { readonly expectedHead: string };
-export type MergeRecipientPin = ChangeVersionPin & { readonly userId: string };
+/** An ask to merge what the reader sees, of each of `userIds`. */
+export type MergeRecipientsPin = MergeChangePin & { readonly userIds: ReadonlyArray<string> };
+/** Not now answers one ask: the `at` of the ask on screen. */
+export type MergeAskPin = { readonly askedAt: string };
 /**
  * Send back's note, the presser's comment HQ hands the change's Mate, and the revision it answers:
  * HQ refuses it (`revision_moved`) once another revision stands. With no note the person's next
@@ -1943,11 +1959,9 @@ export type RebuildChangeReceipt = typeof RebuildChangeReceipt.Type;
 export const MergeVersionReceipt = Schema.Struct({ merge: HqMergeAttempt });
 export type MergeVersionReceipt = typeof MergeVersionReceipt.Type;
 
-export const AskMergeReceipt = Schema.Struct({ asked: HqAsked });
-export type AskMergeReceipt = typeof AskMergeReceipt.Type;
-
-export const TakeBackMergeReceipt = Schema.Struct({ asked: Schema.Null });
-export type TakeBackMergeReceipt = typeof TakeBackMergeReceipt.Type;
+/** What an ask to merge, its take-back and its Not now each leave: every ask of the change. */
+export const MergeAsksReceipt = Schema.Struct({ mergeAsks: Schema.Array(HqMergeAsk) });
+export type MergeAsksReceipt = typeof MergeAsksReceipt.Type;
 
 export const SendBackReceipt = Schema.Struct({});
 export type SendBackReceipt = typeof SendBackReceipt.Type;

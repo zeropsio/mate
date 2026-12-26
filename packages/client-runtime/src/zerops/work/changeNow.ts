@@ -11,6 +11,7 @@ import {
   type WorkCellId,
   PROCESS_STEP_WORDS as PROCESS_STEP,
 } from "../phaseWords.ts";
+import type { ProcessMergeAsk } from "./mergeAsk.ts";
 import {
   draftAcceptor,
   whoIsReader,
@@ -102,6 +103,12 @@ export type ChangeNow =
   | {
       readonly is: "waits-for";
       readonly who: ProcessPerson | ProcessNamedDraft | string;
+      readonly trouble?: ChangeTrouble | undefined;
+    }
+  /** Its merge waits for somebody else: whom the reader may ask for it, and who is asked. */
+  | {
+      readonly is: "merge-ask";
+      readonly ask: ProcessMergeAsk;
       readonly trouble?: ChangeTrouble | undefined;
     }
   /** GitHub holds its merge until someone else frees it. */
@@ -280,6 +287,7 @@ function stepNow(work: Open, reader: ProcessReader, trouble: ChangeTrouble | und
         ? undefined
         : { is: "waits-for", draft: { number: work.setupWith } };
     if (work.mayMerge === true || setupDrop(work)) return { is: "yours", trouble, note };
+    if (work.mergeAsk !== undefined) return { is: "merge-ask", ask: work.mergeAsk, trouble };
     return work.by === "merger" || work.by === "review"
       ? waitsFor(work.merger, work, trouble)
       : { is: "said", ...saidBy(work), trouble };
@@ -290,7 +298,10 @@ function stepNow(work: Open, reader: ProcessReader, trouble: ChangeTrouble | und
       ? { is: "yours", trouble, note: { is: "nothing-to-merge" } }
       : { is: "said", words: PROCESS_STEP.nothingToMerge, trouble };
   const merger = work.at === "checked" ? work.merger : ({ kind: "mate" } as const);
-  return whoIsReader(merger, reader) ? { is: "yours", trouble } : waitsFor(merger, work, trouble);
+  if (whoIsReader(merger, reader)) return { is: "yours", trouble };
+  return work.at === "checked" && work.mergeAsk !== undefined
+    ? { is: "merge-ask", ask: work.mergeAsk, trouble }
+    : waitsFor(merger, work, trouble);
 }
 
 /** While HQ asks a review of a setup change, Drop stands where HQ offers it to the reader. */

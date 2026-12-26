@@ -1,3 +1,4 @@
+import type { MergeChangePin } from "@t3tools/shared/hqChanges";
 import type { HqDeliveryAnswer } from "@t3tools/shared/hqDeploys";
 import { hqOffer } from "@t3tools/shared/hqOffers";
 import { hqNavigation, hqEnvironmentOffers } from "../../projections/hqNavigation.ts";
@@ -70,6 +71,7 @@ type FlowWrites = Pick<
   | "mergeReviewedChange"
   | "askVersionMerge"
   | "takeBackVersionMergeAsk"
+  | "declineVersionMergeAsk"
   | "sendBack"
   | "closeReviewedChange"
   | "wakePreviews"
@@ -315,6 +317,12 @@ function flowWrite(
 
 const FLOW_KINDS: ReadonlySet<string> = new Set(FLOW_WRITE_KINDS.map(({ kind }) => kind));
 
+/** What a merge, an ask for it and its take-back pin: the version on screen, a recipe change's head. */
+const mergePin = (intent: MergeChangePin): MergeChangePin =>
+  "expectedVersion" in intent
+    ? { expectedVersion: intent.expectedVersion }
+    : { expectedHead: intent.expectedHead };
+
 function changePress(
   requestId: string,
   api: FlowWrites,
@@ -371,14 +379,7 @@ function changePress(
       );
     case "merge-reviewed-change":
       return Effect.map(
-        write(() =>
-          api.mergeReviewedChange(
-            link,
-            "expectedVersion" in intent
-              ? { requestId, expectedVersion: intent.expectedVersion }
-              : { requestId, expectedHead: intent.expectedHead },
-          ),
-        ),
+        write(() => api.mergeReviewedChange(link, { requestId, ...mergePin(intent) })),
         ({ committed, ...answer }) =>
           "merge" in answer
             ? receipt(requestId, answer.merge.id, answer, PENDING, committed)
@@ -388,14 +389,14 @@ function changePress(
       return result(() =>
         api.askVersionMerge(link, {
           requestId,
-          expectedVersion: intent.expectedVersion,
-          userId: intent.userId,
+          ...mergePin(intent),
+          userIds: intent.userIds,
         }),
       );
     case "take-back-version-merge-ask":
-      return result(() =>
-        api.takeBackVersionMergeAsk(link, { requestId, expectedVersion: intent.expectedVersion }),
-      );
+      return result(() => api.takeBackVersionMergeAsk(link, { requestId, ...mergePin(intent) }));
+    case "decline-version-merge-ask":
+      return result(() => api.declineVersionMergeAsk(link, { requestId, askedAt: intent.askedAt }));
     case "send-back-draft":
       return result(() =>
         api.sendBack(link, {

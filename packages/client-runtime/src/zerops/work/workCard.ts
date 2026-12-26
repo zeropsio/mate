@@ -26,6 +26,7 @@ import { crewOnTaskWords } from "../crew/phrases.ts";
 import { firstAcceptOf, offeredPressWords } from "./changeReviewOffers.ts";
 import { chatDraftlessWork, type MateWorkLine } from "../mateWork.ts";
 import type { StandingReader } from "../standingReader.ts";
+import type { ProcessMergeAsk } from "./mergeAsk.ts";
 import {
   WORK_ASK_PRESSES,
   previewCheckRuns,
@@ -645,6 +646,8 @@ export interface WorkChangeFacts {
   readonly mayStop?: boolean | undefined;
   /** HQ offers the reader Merge on it, pinned to the version read (`may`). */
   readonly mayMerge?: boolean | undefined;
+  /** Whom the reader may ask to merge it, and who is asked (`mergeAskOf`). */
+  readonly mergeAsk?: ProcessMergeAsk | undefined;
   /** Its Mate is pushing to its Draft now, as HQ's step says (D1, D10). */
   readonly changing?: boolean | undefined;
   /** It is changing only as far as its Mate's work waits on it (`ProcessMateWait`). */
@@ -785,6 +788,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
       ...(change.mayMerge === true ? { mayMerge: true } : {}),
       ...(change.mayDrop === true ? { mayDrop: true } : {}),
       ...(change.mergeSays === undefined ? {} : { mergeSays: change.mergeSays }),
+      ...(change.mergeAsk === undefined ? {} : { mergeAsk: change.mergeAsk }),
       // A merge under way is what holds it now; a hold returns if the merge does not go through.
       ...(merging ? { merging: true } : change.hold === undefined ? {} : { hold: change.hold }),
     };
@@ -864,6 +868,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
         mergeSays: change.mergeSays,
         ...(change.repoMerges === undefined ? {} : { repoMerges: change.repoMerges }),
         ...(change.mayMerge === true && !crewAtIt ? { mayMerge: true } : {}),
+        ...(change.mergeAsk === undefined || crewAtIt ? {} : { mergeAsk: change.mergeAsk }),
         // A merge under way is what holds it now; a hold returns if the merge does not go through.
         // One main already holds whole has nothing left to hold: another check of it leads nowhere.
         ...(merging

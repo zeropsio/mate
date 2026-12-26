@@ -310,7 +310,7 @@ function useChangePresses({
     const route = pressRoute(press, { hold, repo: change.repository });
     switch (route.to) {
       case "hq":
-        return operation.act([route.press]);
+        return operation.act([route.press], route.people);
       case "mate": {
         // HQ's Send back of the version on screen goes once the person's words are out.
         const back =
@@ -358,6 +358,8 @@ function useChangePresses({
     said:
       checkGithub.said ??
       (operation.outcome === undefined ? undefined : changePressSaid(operation.outcome)),
+    // Who merged here last is offered first to be asked.
+    lastMerger: detail?.lastMerger,
     // HQ offers the reader Drop.
     mayDrop: actions?.some((action) => action.press === "drop") === true,
     onAct,
@@ -626,11 +628,12 @@ function PressingChatChangeCard({
   const openReview = useOpenReview();
   const hqAddress = useHqAddress();
   const { copyToClipboard } = useCopyToClipboard({ target: "link" });
-  const { pressing, busy, standingOf, said, mayDrop, onAct, askNotes } = useChangePresses({
-    card,
-    change,
-    mateProjectId,
-  });
+  const { pressing, busy, standingOf, said, lastMerger, mayDrop, onAct, askNotes } =
+    useChangePresses({ card, change, mateProjectId });
+  const cardFacts = useMemo(
+    () => (lastMerger === undefined ? facts : { ...facts, lastMerger }),
+    [facts, lastMerger],
+  );
   const process = useMemo(
     () => acceptPressed(mergePressed(card.process, pressing), pressing),
     [card.process, pressing],
@@ -648,7 +651,7 @@ function PressingChatChangeCard({
       <ChangeCard
         crew={crew}
         crewActions={crewActions}
-        facts={facts}
+        facts={cardFacts}
         minimised={minimised}
         number={link.number}
         onDrop={mayDrop ? () => openReview(target, { confirmDrop: true }) : undefined}

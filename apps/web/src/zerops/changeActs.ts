@@ -13,6 +13,7 @@ import {
   type ReadAfreshOptions,
 } from "@t3tools/client-runtime/data";
 import {
+  askingPeople,
   changeReviewActions,
   changeReviewReceipt,
   type ReviewAction,
@@ -90,6 +91,8 @@ export function useChangeReviewPress(read: HqChangeMetadata, drawn?: ChangePress
   const [awaiting, setAwaiting] = useState<{
     readonly presses: ReadonlyArray<WritePress>;
     readonly asked: ReadAfresh | undefined;
+    /** Whom an ask to merge asks. */
+    readonly people?: ReadonlyArray<string> | undefined;
   } | null>(null);
   const progress = useProjection(operationProgress, request?.id ?? null, UNPRESSED);
   const merging = request?.action.press === "merge";
@@ -337,13 +340,17 @@ export function useChangeReviewPress(read: HqChangeMetadata, drawn?: ChangePress
       drawnByWork: true,
     });
   };
-  const act = (presses: ReadonlyArray<WritePress>) => {
+  /** `people`: whom an ask to merge asks; with nobody picked it asks nobody. */
+  const act = (presses: ReadonlyArray<WritePress>, people?: ReadonlyArray<string>) => {
     const state = stateOfAct(presses);
     const offer = offerAmong(presses);
-    if (state.kind === "ready" && offer !== undefined) return void press(offer);
+    if (state.kind === "ready" && offer !== undefined) {
+      const asking = askingPeople(offer, people);
+      return asking === undefined ? undefined : void press(asking);
+    }
     if (state.kind === "awaits-record") {
       setLast(undefined);
-      setAwaiting({ presses, asked: undefined });
+      setAwaiting({ presses, asked: undefined, people });
       return;
     }
     // Held: the press says why, in its outcome line.
@@ -375,7 +382,10 @@ export function useChangeReviewPress(read: HqChangeMetadata, drawn?: ChangePress
     if (awaiting === null || awaited === undefined || awaited.kind === "wait") return;
     setAwaiting(null);
     if (awaited.kind === "held") setLast({ outcome: awaited, press: awaiting.presses[0] });
-    else if (awaitedOffer !== undefined) void send(awaitedOffer);
+    else if (awaitedOffer !== undefined) {
+      const asking = askingPeople(awaitedOffer, awaiting.people);
+      if (asking !== undefined) void send(asking);
+    }
     // `send` is this render's; the press is decided by the awaited answer alone.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [awaiting, awaited?.kind, awaitedWhy, awaitedOffer]);

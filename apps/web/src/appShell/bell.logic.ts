@@ -40,10 +40,14 @@ const conversationPath = (orgId: string, environmentId: string, threadId: string
 const releaseAskPath = (orgId: string, appId: string) =>
   `/org/${encodeURIComponent(orgId)}/release-ask/${encodeURIComponent(appId)}`;
 
+/** A change somebody asks to be merged, in its organization: `routes/org.$orgId.merge-ask.$appId.$number.tsx`. */
+const mergeAskPath = (orgId: string, appId: string, number: number) =>
+  `/org/${encodeURIComponent(orgId)}/merge-ask/${encodeURIComponent(appId)}/${String(number)}`;
+
 /**
  * The organization an address under the app's root names, `null` for one that names none: the
  * organization's own (`routes/org.$orgId.index.tsx`, with or without its trailing slash), a
- * conversation or a release request in it.
+ * conversation, a release request or a change to merge in it.
  */
 export function organizationInPath(pathname: string): string | null {
   const named = /^\/org\/([^/]+)(?:\/|$)/u.exec(pathname)?.[1];
@@ -55,17 +59,32 @@ export function organizationInPath(pathname: string): string | null {
   }
 }
 
+const askerName = (asker: unknown): string =>
+  (typeof asker === "string" && asker.trim().split(/\s+/u)[0]) || "Somebody";
+
 /** Starts with the asker's first name and the count, because a locked phone cuts the end of a title. */
 function releaseAskRing(said: Readonly<Record<string, unknown>>): Ring {
   const { orgId, appId, asker, app, count } = said;
   if (typeof orgId !== "string" || typeof appId !== "string") return UNREAD;
-  const who = (typeof asker === "string" && asker.trim().split(/\s+/u)[0]) || "Somebody";
   const what = typeof count === "number" && count > 0 ? ` ${countWords(count, "change")}` : "";
   return {
-    title: `${who} asks you to release${what}`,
+    title: `${askerName(asker)} asks you to release${what}`,
     body: typeof app === "string" ? app : "",
     tag: `release-ask:${appId}`,
     path: releaseAskPath(orgId, appId),
+  };
+}
+
+/** As a release's: the asker first; the change by its number, never what it changes. */
+function mergeAskRing(said: Readonly<Record<string, unknown>>): Ring {
+  const { orgId, appId, asker, app, number } = said;
+  if (typeof orgId !== "string" || typeof appId !== "string" || typeof number !== "number")
+    return UNREAD;
+  return {
+    title: `${askerName(asker)} asks you to merge #${String(number)}`,
+    body: typeof app === "string" ? app : "",
+    tag: `merge-ask:${appId}:${String(number)}`,
+    path: mergeAskPath(orgId, appId, number),
   };
 }
 
@@ -74,6 +93,7 @@ export function ringOf(payload: unknown): Ring {
   const said = payload as Readonly<Record<string, unknown>>;
   const { mate, kind, orgId, environmentId, threadId } = said;
   if (kind === "releaseAsk") return releaseAskRing(said);
+  if (kind === "mergeAsk") return mergeAskRing(said);
   if (typeof orgId !== "string" || typeof environmentId !== "string") return UNREAD;
   if (typeof threadId !== "string") return UNREAD;
   return {

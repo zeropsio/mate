@@ -5,6 +5,7 @@ import {
   type HqMergeRoute,
 } from "@t3tools/shared/hqChanges";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
+import { listWords } from "@t3tools/shared/listWords";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { HqWorkAsk, HqWorkRow, HqWorkVerdict } from "@t3tools/shared/hqWork";
 
@@ -465,7 +466,7 @@ type TaskStanding = {
 
 export type WorkChangeEvidence = {
   readonly title?: string | undefined;
-  readonly asked?: HqChange["asked"] | undefined;
+  readonly mergeAsks?: HqChange["mergeAsks"] | undefined;
   readonly authorUserId?: HqChange["authorUserId"] | undefined;
 } & {
   readonly [
@@ -595,11 +596,7 @@ export function workRecoveryPress(
 function writingPress(action: ReturnType<typeof changeReviewWriteOffers>["writes"][number]) {
   const { press, write, label, sentence } = action;
   return {
-    ...offered(
-      press === "ask" && write.kind === "ask-version-merge" ? `ask:${write.userId}` : press,
-      press === "drop" ? `${label}…` : label,
-      { press, write } as ChangeWrite,
-    ),
+    ...offered(press, press === "drop" ? `${label}…` : label, { press, write } as ChangeWrite),
     sentence,
     ...(press === "drop" ? { destructive: true } : {}),
   };
@@ -694,7 +691,6 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       ? []
       : changeReviewWriteOffers(detail, look, {
           mateName: mate,
-          nameOf: reader.person,
         }).writes.map(writingPress);
   const writesWith = (primary?: WorkStepPress, secondary?: WorkStepPress): DecisionOffers => ({
     ...(primary === undefined ? {} : { primary }),
@@ -708,6 +704,13 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
   const failed = row.failed ?? [];
   const build = evidence?.previewBuild;
   const reason = row.reason ?? previewFailureReason(build);
+  // Whoever owes an answer to an ask to merge it, by name where the reader knows them.
+  const standingAsks =
+    evidence?.mergeAsks?.filter(({ declinedAt }) => declinedAt === undefined) ?? [];
+  const askedNames =
+    standingAsks.length === 0
+      ? undefined
+      : listWords(standingAsks.map(({ userId }) => reader.person(userId) ?? "someone"));
   const merge = evidence?.merge;
   // Each repository's landing: the detail's own, else the merged attempt's.
   const landings = repos.flatMap(({ repo, mergedSha }) => {
@@ -1146,15 +1149,10 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       assigned[0] !== reader.userId
         ? assigned[0]
         : undefined;
-    const askedOf = row.askedOf ?? evidence?.asked?.userId ?? namedMerger;
-    if (
-      askedOf !== undefined &&
-      askedOf === reader.userId &&
-      ask === "merge" &&
-      acceptedBy !== "you"
-    ) {
-      return cell("C5", { actor: acceptedBy }, writesWith(merge));
-    }
+    const mine = standingAsks.find(({ userId }) => userId === reader.userId);
+    if (mine !== undefined && ask === "merge")
+      return cell("C5", { actor: reader.person(mine.by) }, writesWith(merge));
+    const askedOf = askedNames === undefined ? (row.askedOf ?? namedMerger) : undefined;
     if (merge !== undefined || ask === "merge" || canMerge) {
       return cell(
         "C3",
@@ -1162,21 +1160,19 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
         writesWith(merge),
       );
     }
-    if (
-      askedOf !== undefined ||
-      row.askedOfName !== undefined ||
-      write("take-back") !== undefined
-    ) {
+    if (askedNames !== undefined || askedOf !== undefined || row.askedOfName !== undefined) {
       return cell(
         "C4",
         {
-          actor: row.askedOfName ?? (askedOf === undefined ? undefined : reader.person(askedOf)),
+          actor:
+            askedNames ??
+            row.askedOfName ??
+            (askedOf === undefined ? undefined : reader.person(askedOf)),
         },
-        { ...writesWith(undefined, write("take-back")), composer: "receipt" },
+        { ...writesWith(), composer: "receipt" },
       );
     }
-    const request = writes.find(({ id }) => id.startsWith("ask:"));
-    if (request !== undefined) return cell("C4b", {}, writesWith(request));
+    if (evidence?.may?.includes("ask") === true) return cell("C4b", {}, writesWith());
     return cell("C3", { actor: acceptedBy, at: row.acceptedMoment, canMerge: false }, writesWith());
   }
 
@@ -1206,7 +1202,8 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
           { canMerge: merge !== undefined, canDrop: drop !== undefined },
           writesWith(merge ?? drop, merge === undefined ? undefined : drop),
         );
-      const actor = row.askedOfName ?? (named === undefined ? undefined : reader.person(named));
+      const actor =
+        askedNames ?? row.askedOfName ?? (named === undefined ? undefined : reader.person(named));
       return cell("S7", { actor }, writesWith());
     }
     if (change?.kind === "conflict" || next?.move === "merge-main") return clash();
@@ -1231,7 +1228,8 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       return cell("S3", {}, writesWith(merge));
     if (next?.move === "merge") {
       const named = Array.isArray(next.who) && next.who.length === 1 ? next.who[0] : undefined;
-      const actor = row.askedOfName ?? (named === undefined ? undefined : reader.person(named));
+      const actor =
+        askedNames ?? row.askedOfName ?? (named === undefined ? undefined : reader.person(named));
       return cell("S4", { actor }, writesWith());
     }
     // HQ answered no next move: its Mate won't repair it and HQ lets nobody merge it.

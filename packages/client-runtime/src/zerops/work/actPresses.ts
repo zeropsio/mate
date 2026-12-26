@@ -24,6 +24,8 @@ const ACT_PRESSES = {
   "accept-merge": "accept-merge",
   "force-merge": "force-merge",
   merge: "merge",
+  "ask-merge": "ask",
+  "take-back-ask": "take-back",
   "stop-check": "stop",
   "try-again": "try-again",
   "update-preview": "rebuild",
@@ -69,7 +71,12 @@ const isWrite = (act: ProcessAct): act is WriteAct => ACT_PRESSES[act] !== null;
 /** What a press of a change does, whichever surface of it was pressed. */
 export type PressRoute =
   /** HQ's press, and no other in its place: where HQ offers it no more, nothing is sent. */
-  | { readonly to: "hq"; readonly press: ActPress }
+  | {
+      readonly to: "hq";
+      readonly press: ActPress;
+      /** Whom an ask to merge asks. */
+      readonly people?: ReadonlyArray<string> | undefined;
+    }
   /**
    * Its Mate's composer, aimed at the change: with the request to fix what holds it written there
    * (`ask`), or (`sendsBack`) with HQ's Send back once the person's message is out.
@@ -120,7 +127,7 @@ function fixAsk(hold: FixedHold | undefined): string {
  * does before either surface draws it.
  */
 export function pressRoute(
-  { act, target, url }: PressedAct,
+  { act, target, url, people }: PressedAct,
   change: {
     /** What holds it, where its work says. */
     readonly hold: FixedHold | undefined;
@@ -128,7 +135,12 @@ export function pressRoute(
     readonly repo: string | undefined;
   },
 ): PressRoute {
-  if (isWrite(act)) return { to: "hq", press: ACT_PRESSES[act] };
+  if (isWrite(act))
+    return {
+      to: "hq",
+      press: ACT_PRESSES[act],
+      ...(people === undefined ? {} : { people }),
+    };
   switch (act) {
     case "ask-to-change":
       return { to: "mate", sendsBack: true };

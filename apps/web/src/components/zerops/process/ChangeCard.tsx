@@ -50,6 +50,12 @@ import type {
   ProcessReader,
   WorkProcess,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
+import {
+  askConfirmWords,
+  MERGE_ASK_WORDS,
+  mergeAskLabel,
+  type ProcessMergeAsk,
+} from "@t3tools/client-runtime/zerops/work/mergeAsk";
 import type { DraftlessName } from "@t3tools/client-runtime/zerops/work/workTitle";
 import {
   ChevronDownIcon,
@@ -66,6 +72,7 @@ import {
   createContext,
   Fragment,
   use,
+  useCallback,
   useId,
   useMemo,
   useRef,
@@ -108,6 +115,7 @@ import {
   CrewWords,
   crewHasWords,
 } from "../../ask/CrewWorker";
+import { AskPeople, type AskPeopleWords } from "../AskPeople";
 import { MateFace, PersonAvatar } from "../primitives";
 import { QuotedRequest, type QuotedRequestPictures } from "./QuotedRequest";
 import { StopAtWork, type StopWorker } from "./StopAtWork";
@@ -227,13 +235,116 @@ const askPress = (mate: string, stop: PathStop, number: number | undefined): Dra
   ...(stop === 1 && number !== undefined ? { does: CHANGE_CARD_WORDS.tipAskBack(number) } : {}),
 });
 
-/** Its presses as the card and its sheet draw them: the stop's, then the quiet way back beside them. */
+/** Asking for its merge: whom to ask, by name or from the list; once asked, someone else, or take it back. */
+const mergeAskPresses = (
+  ask: ProcessMergeAsk | undefined,
+  listed: boolean,
+): ReadonlyArray<DrawnPress> => {
+  if (ask === undefined) return NO_PRESSES;
+  const [first, ...others] = ask.choices;
+  return [
+    ...(first === undefined || listed
+      ? []
+      : [
+          {
+            act: "ask-merge" as const,
+            label: mergeAskLabel(ask),
+            look: "quiet" as const,
+            ...(others.length === 0 ? { people: [first.id] } : {}),
+          },
+        ]),
+    ...(ask.mine === true
+      ? [{ act: "take-back-ask" as const, label: MERGE_ASK_WORDS.takeBack, look: "quiet" as const }]
+      : []),
+  ];
+};
+
+/** The folded row's ask, while nobody is asked: beside no press of the reader's, it is the row's one. */
+const rowAskOf = (model: ChangeCardModel): DrawnPress | undefined =>
+  model.mergeAsk === undefined || model.mergeAsk.asked.length > 0 || rowPressOf(model) !== undefined
+    ? undefined
+    : mergeAskPresses(model.mergeAsk, false).find(({ act }) => act === "ask-merge");
+
+/** The list of whom to ask for its merge: opened by its press, or with its sheet (`opened`). */
+interface MergeAskList {
+  /** The order it opened with (`AskPeople`); none while it is closed. */
+  readonly order: ReadonlyArray<string> | null;
+  /** Takes the card's presses: the ask that names nobody opens the list, every other goes on. */
+  readonly press: (press: CardPress) => void;
+  readonly close: () => void;
+}
+
+function useMergeAskList(
+  ask: ProcessMergeAsk | undefined,
+  onPress: (press: CardPress) => void,
+  opened = false,
+): MergeAskList {
+  const [order, setOrder] = useState<ReadonlyArray<string> | null>(null);
+  const [opens, setOpens] = useState(opened);
+  const open = () => setOrder(ask?.choices.map(({ id }) => id) ?? null);
+  if (opens && ask !== undefined) {
+    setOpens(false);
+    if (ask.choices.length > 1) open();
+  }
+  // Merged, gone or asked of everyone while it stood open: nobody is left to pick.
+  if (order !== null && (ask?.choices.length ?? 0) === 0) setOrder(null);
+  const close = useCallback(() => setOrder(null), []);
+  return {
+    order,
+    press: (press) =>
+      press.act === "ask-merge" && press.people === undefined ? open() : onPress(press),
+    close,
+  };
+}
+
+const MERGE_LIST_WORDS: AskPeopleWords = {
+  who: MERGE_ASK_WORDS.who,
+  last: MERGE_ASK_WORDS.last,
+  confirm: askConfirmWords,
+};
+
+/** Whom to ask for its merge, under its presses, in the row's place of the ask that opened it. */
+function MergeAskPeople({
+  ask,
+  list,
+  pressing,
+  standingOf,
+}: {
+  readonly ask: ProcessMergeAsk | undefined;
+  readonly list: MergeAskList;
+  readonly pressing: boolean;
+  readonly standingOf: ((act: ProcessAct) => PressStanding) | undefined;
+}) {
+  if (ask === undefined || list.order === null) return null;
+  return (
+    <AskPeople
+      key={list.order.join()}
+      onClose={list.close}
+      order={list.order}
+      pick={{
+        choices: ask.choices,
+        more: ask.asked.length > 0,
+        held: standingOf?.("ask-merge") === "waits",
+        view: (_, word) => ({ word, busy: pressing, cue: pressing, line: null, failure: null }),
+        onAsk: (people) => list.press({ act: "ask-merge", label: MERGE_ASK_WORDS.open, people }),
+      }}
+      words={MERGE_LIST_WORDS}
+    />
+  );
+}
+
+/** Its presses as the card and its sheet draw them: the stop's, the quiet way back beside them, then who to ask for its merge. */
 const seatPresses = (
   model: ChangeCardModel,
   mate: string,
   number: number | undefined,
-): ReadonlyArray<DrawnPress> =>
-  model.reply ? [...drawnPresses(model), askPress(mate, model.stop, number)] : drawnPresses(model);
+  /** The list of whom to ask stands open: the press that opened it is gone. */
+  listed: boolean,
+): ReadonlyArray<DrawnPress> => [
+  ...drawnPresses(model),
+  ...(model.reply ? [askPress(mate, model.stop, number)] : []),
+  ...mergeAskPresses(model.mergeAsk, listed),
+];
 
 /** The word of the press that runs in its seat (Accepting…, Merging…). */
 const runningOf = ({ press }: ChangeCardModel): string | undefined =>
@@ -308,7 +419,8 @@ export function ChangeCardActing({
   readonly settled: ReactNode;
 }) {
   const model = useChangeCard(process, reader, facts);
-  const chosen = minimised && (picked || rowPressOf(model) === undefined) ? settled : acting;
+  const presses = rowPressOf(model) !== undefined || rowAskOf(model) !== undefined;
+  const chosen = minimised && (picked || !presses) ? settled : acting;
   // Over with its crew, folded, it is the ended row, a box of its own.
   if (minimised && crewEnded) return chosen;
   // The box stands here, above the choice: a fold that turns one drawing into the other still
@@ -374,6 +486,8 @@ export function ChangeCard({ process, reader, facts, ...props }: ChangeCardProps
     setArriving(drawn === undefined);
   }
   const arrival = useMemo(() => ({ arriving, onArrived: () => setArriving(false) }), [arriving]);
+  // Held here, over both forms: the folded row's press unfolds the card with the list open.
+  const list = useMergeAskList(model.mergeAsk, props.onPress);
   if (props.minimised && props.crew !== undefined && props.crew.ended !== null)
     return (
       <EndedCrewTask
@@ -385,7 +499,15 @@ export function ChangeCard({ process, reader, facts, ...props }: ChangeCardProps
         title={props.title}
       />
     );
-  const drawing = { ...props, arrival, model, pathAt, tips, builder: process.part?.builder.name };
+  const drawing = {
+    ...props,
+    arrival,
+    list,
+    model,
+    pathAt,
+    tips,
+    builder: process.part?.builder.name,
+  };
   const form = props.minimised ? (
     <MinimisedCard {...drawing} />
   ) : (
@@ -414,6 +536,8 @@ type DrawnProps = Omit<ChangeCardProps, "process" | "reader" | "facts"> & {
   /** The builder whose own piece it carries, named after the title. */
   readonly builder: string | undefined;
   readonly arrival: HeadArrival;
+  /** Whom to ask for its merge (`MergeAskPeople`). */
+  readonly list: MergeAskList;
 };
 
 /** What arrives with a Draft fades in where it stands, once: nothing beside it moves. */
@@ -648,7 +772,7 @@ function MinimisedCard({
   arrival,
   onMinimised,
   onOpen,
-  onPress,
+  list,
   pressing = false,
   standingOf,
   said,
@@ -659,7 +783,7 @@ function MinimisedCard({
 }: DrawnProps) {
   // While its crew leads, the row says the crew's word and carries the crew's first press.
   const leads = crew?.leads === true;
-  const press = picked || leads ? undefined : rowPressOf(model);
+  const press = picked || leads ? undefined : (rowPressOf(model) ?? rowAskOf(model));
   const running = runningOf(model);
   const status = foldedStatus(model);
   const crewPress =
@@ -746,7 +870,11 @@ function MinimisedCard({
             <Button
               aria-disabled={typeof standing === "object" || undefined}
               disabled={pressing || standing === "waits"}
-              onClick={() => onPress(press)}
+              onClick={() => {
+                list.press(press);
+                // Whom to ask is picked on the open card.
+                if (press.act === "ask-merge" && press.people === undefined) onMinimised(false);
+              }}
               size="xs"
               variant={press.look === "quiet" ? "outline" : press.look}
             >
@@ -1083,6 +1211,7 @@ function OpenCard({
   onMinimised,
   onOpen,
   onPress,
+  list,
   onCopyLink,
   onDrop,
   onRelated,
@@ -1106,7 +1235,7 @@ function OpenCard({
   // While its crew leads, the crew's words, progress and presses stand where the change's would.
   const leads = crew?.leads === true;
   const running = runningOf(model);
-  const presses = seatPresses(model, builder ?? mate, number);
+  const presses = seatPresses(model, builder ?? mate, number, list.order !== null);
   const piecesShown = crew !== undefined && (pieces ?? crew.unfolds);
   // What waits on the reader stands as their own part under the crew's line, before its pieces:
   // their move, their answer and its presses, and what their last press said.
@@ -1285,7 +1414,7 @@ function OpenCard({
                     standingOf={standingOf}
                     number={number}
                     onHover={setHovered}
-                    onPress={onPress}
+                    onPress={list.press}
                     presses={presses}
                   />
                 )}
@@ -1293,6 +1422,14 @@ function OpenCard({
                   <StatusLine model={model} nowMs={nowMs} onRelated={onRelated} seated={seated} />
                 )}
               </div>
+            )}
+            {leads ? null : (
+              <MergeAskPeople
+                ask={model.mergeAsk}
+                list={list}
+                pressing={pressing}
+                standingOf={standingOf}
+              />
             )}
             {turn || pressSaid === undefined ? null : <PressAnswer said={pressSaid} />}
           </div>
@@ -1974,6 +2111,7 @@ export function ChangeCardExpanded({
   standingOf,
   note,
   onPress,
+  asksMerge = false,
   steps,
 }: {
   readonly process: WorkProcess;
@@ -1986,6 +2124,8 @@ export function ChangeCardExpanded({
   /** How each press stands, as on the card (`ChangeCardProps.standingOf`). */
   readonly standingOf?: ((act: ProcessAct) => PressStanding) | undefined;
   readonly note?: ReactNode;
+  /** It opens on the list of whom to ask for its merge. */
+  readonly asksMerge?: boolean | undefined;
   readonly onPress: (press: CardPress) => void;
   readonly steps: (run: ChangeCardRun | undefined, presses: ReactNode | null) => ReactNode;
 }) {
@@ -1994,18 +2134,31 @@ export function ChangeCardExpanded({
   const links = drawnLinks(model);
   // The press hovered or focused: the arrow and the band say where it takes the card.
   const [hovered, setHovered] = useState<CardPress | undefined>(undefined);
-  const offered = seatPresses(model, (process.part?.builder ?? process.mate).name, number);
+  const list = useMergeAskList(model.mergeAsk, onPress, asksMerge);
+  const listed = list.order !== null;
+  const mate = (process.part?.builder ?? process.mate).name;
+  const offered = seatPresses(model, mate, number, listed);
   const presses =
-    offered.length === 0 ? null : (
-      <CardPresses
-        at={model.stop}
-        disabled={pressing}
-        number={number}
-        onHover={setHovered}
-        onPress={onPress}
-        standingOf={standingOf}
-        presses={offered}
-      />
+    offered.length === 0 && !listed ? null : (
+      <>
+        {offered.length === 0 ? null : (
+          <CardPresses
+            at={model.stop}
+            disabled={pressing}
+            number={number}
+            onHover={setHovered}
+            onPress={list.press}
+            standingOf={standingOf}
+            presses={offered}
+          />
+        )}
+        <MergeAskPeople
+          ask={model.mergeAsk}
+          list={list}
+          pressing={pressing}
+          standingOf={standingOf}
+        />
+      </>
     );
   return (
     <>

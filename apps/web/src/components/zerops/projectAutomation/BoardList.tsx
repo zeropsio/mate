@@ -35,6 +35,7 @@ import {
 import { PRODUCTION_SLOT_WORDS } from "~/zerops/putLive.logic";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 import { useAskMateToFix, type FixProblem } from "~/zerops/fixRequest";
+import { useOpenReview } from "~/zerops/review";
 import { useMateConversationOffers } from "~/zerops/useMateReadOnly";
 import { useHqProjectPerson } from "~/zerops/useZeropsMateOwners";
 import { cn } from "~/lib/utils";
@@ -813,6 +814,7 @@ function ChangeItem({
   readonly changes: BoardChangesView;
   readonly option: RowOption;
 }) {
+  const openReview = useOpenReview();
   const { change, task } = item;
   const { pull } = change;
   const mate = changes.mateOf(pull.mateProjectId);
@@ -850,6 +852,20 @@ function ChangeItem({
             variant="secondary"
           >
             {REVIEW_LABEL}
+          </Button>
+        ) : change.askToMerge !== undefined && item.heldOnBoard !== true ? (
+          <Button
+            aria-label={`${change.askToMerge} ${change.numberLabel}`}
+            onClick={(event) =>
+              openReview(
+                { kind: "change", groupId: changes.appId, number: pull.number },
+                { from: event.currentTarget, asksMerge: true },
+              )
+            }
+            size="sm"
+            variant="outline"
+          >
+            {change.askToMerge}
           </Button>
         ) : null
       }

@@ -1,5 +1,6 @@
 import type { ChangeCardLinks, ChangePart } from "@t3tools/client-runtime/zerops/changeSites";
 import type { CardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
+import type { ProcessMergeAsk } from "@t3tools/client-runtime/zerops/work/mergeAsk";
 import type { WorkProcess } from "@t3tools/client-runtime/zerops/work/processSteps";
 import {
   noProductionGate,
@@ -107,6 +108,17 @@ const mergedWith: WorkProcess = {
 };
 /** A colleague who merges. */
 const jana = { id: "jana", name: "Jana" } as const;
+
+/** Whom Dana, who may not merge, may ask for the merge: Jana merged here last. */
+const mayAsk = (...names: ReadonlyArray<"Jana Dvorak" | "Kim Park" | "Ada Lind">) =>
+  names.map((name) => ({ id: name, name, picture: null, last: false, declined: false }));
+const waitsToAsk = (mergeAsk: ProcessMergeAsk): WorkProcess => ({
+  ...(checked as Extract<WorkProcess, { readonly at: "checked" }>),
+  step: hqStep("checked", "accepted by Dana Novak", { cell: "C4b" }),
+  merger: { kind: "role", words: "a merger" },
+  mayMerge: undefined,
+  mergeAsk,
+});
 /**
  * The card's links to a copy of the change: a tile per part, its changed parts, then those that
  * run as on main beside them (in the report's order, the entry part first).
@@ -907,8 +919,38 @@ export default defineFlow(states, {
         ...checked,
         step: hqStep("checked", "accepted by Dana Novak", { cell: "C3" }),
         merger: { kind: "role", words: "a merger" },
+        mayMerge: undefined,
       },
     },
+    "merge-ask": signedIn({
+      process: waitsToAsk({ choices: mayAsk("Jana Dvorak", "Kim Park", "Ada Lind"), asked: [] }),
+      facts: facts({ lastMerger: "Jana Dvorak" }),
+    }),
+    "merge-ask-one": signedIn({
+      process: waitsToAsk({ choices: mayAsk("Jana Dvorak"), asked: [] }),
+    }),
+    "merge-asked": signedIn({
+      process: waitsToAsk({
+        choices: mayAsk("Kim Park", "Ada Lind"),
+        asked: mayAsk("Jana Dvorak"),
+        mine: true,
+      }),
+    }),
+    "merge-asked-by-other": signedIn({
+      process: waitsToAsk({ choices: [], asked: mayAsk("Jana Dvorak") }),
+    }),
+    "merge-ask-row": signedIn({
+      process: waitsToAsk({ choices: mayAsk("Jana Dvorak", "Kim Park"), asked: [] }),
+      minimised: true,
+    }),
+    "merge-asked-row": signedIn({
+      process: waitsToAsk({
+        choices: mayAsk("Kim Park"),
+        asked: mayAsk("Jana Dvorak"),
+        mine: true,
+      }),
+      minimised: true,
+    }),
     "checked-nothing": {
       process: {
         ...checked,

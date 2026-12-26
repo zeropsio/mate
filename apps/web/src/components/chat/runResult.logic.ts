@@ -176,7 +176,9 @@ type ResultAction =
   | {
       readonly kind: "review";
       readonly target: ReviewTarget;
-      readonly label?: "View" | "Review" | `Ask ${string} to merge`;
+      readonly label?: string;
+      /** The press asks for its merge: the review opens on the list of whom to ask. */
+      readonly asksMerge?: true | undefined;
       readonly sentence?: string | undefined;
     }
   /** Ask the person's Mate to fix it, the problem written for it (S6). */
@@ -591,7 +593,7 @@ export function chatStandingRow(
   const carried = fold?.carried === true ? fold : undefined;
   const { step, ink, status, number, title, button, askToMerge } = line;
   const repository = changeHoldRepo(change) ?? "";
-  const label = askToMerge?.label ?? button;
+  const label = askToMerge ?? button;
   const review = status.press === "Review";
   // Ended, a change keeps its box: its line says where it went; nothing is left to press.
   const ended =
@@ -633,7 +635,7 @@ export function chatStandingRow(
         : {
             kind: "review",
             label: review && askToMerge === undefined ? "Review" : (label ?? "Review"),
-            sentence: askToMerge?.sentence,
+            ...(askToMerge === undefined ? {} : { asksMerge: true as const }),
             target: { kind: "change", groupId, number },
           },
   };

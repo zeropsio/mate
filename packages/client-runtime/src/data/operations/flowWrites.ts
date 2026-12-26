@@ -12,7 +12,6 @@ import { ProjectId } from "@t3tools/contracts";
 import type {
   AcceptChangeReceipt,
   AcceptChangeWish,
-  AskMergeReceipt,
   ChangeLink,
   ChangeRevisionPin,
   ChangeVersionPin,
@@ -21,14 +20,15 @@ import type {
   CloseChangeReceipt,
   HqChange,
   MergeChangePin,
-  MergeRecipientPin,
+  MergeAskPin,
+  MergeAsksReceipt,
+  MergeRecipientsPin,
   MergeVersionReceipt,
   RebuildChangeReceipt,
   SendBackNote,
   SendBackReceipt,
   StopBuildPin,
   StopBuildReceipt,
-  TakeBackMergeReceipt,
 } from "@t3tools/shared/hqChanges";
 import type { HqDeliveryAnswer, HqDeployAnswer } from "@t3tools/shared/hqDeploys";
 import {
@@ -129,8 +129,9 @@ declare module "../model.ts" {
     readonly "stop-preview-build": ChangePressTarget & StopBuildPin;
     readonly "rebuild-version": ChangePressTarget & RebuildChangePin;
     readonly "merge-reviewed-change": ChangePressTarget & MergeChangePin;
-    readonly "ask-version-merge": ChangePressTarget & MergeRecipientPin;
-    readonly "take-back-version-merge-ask": ChangePressTarget & ChangeVersionPin;
+    readonly "ask-version-merge": ChangePressTarget & MergeRecipientsPin;
+    readonly "take-back-version-merge-ask": ChangePressTarget & MergeChangePin;
+    readonly "decline-version-merge-ask": ChangePressTarget & MergeAskPin;
     readonly "send-back-draft": ChangePressTarget & SendBackNote;
     readonly "close-reviewed-change": ChangePressTarget & CloseChangePin;
     /**
@@ -151,8 +152,9 @@ declare module "../model.ts" {
     readonly "stop-preview-build": StopBuildReceipt;
     readonly "rebuild-version": RebuildChangeReceipt;
     readonly "merge-reviewed-change": MergeVersionReceipt | Asked<HqChange>;
-    readonly "ask-version-merge": AskMergeReceipt;
-    readonly "take-back-version-merge-ask": TakeBackMergeReceipt;
+    readonly "ask-version-merge": MergeAsksReceipt;
+    readonly "take-back-version-merge-ask": MergeAsksReceipt;
+    readonly "decline-version-merge-ask": MergeAsksReceipt;
     readonly "send-back-draft": SendBackReceipt;
     readonly "close-reviewed-change": CloseChangeReceipt;
   }
@@ -378,6 +380,7 @@ const CHANGE_PRESS_KINDS = [
   "merge-reviewed-change",
   "ask-version-merge",
   "take-back-version-merge-ask",
+  "decline-version-merge-ask",
   "send-back-draft",
   "close-reviewed-change",
 ] as const;
