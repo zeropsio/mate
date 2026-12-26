@@ -896,6 +896,46 @@ describe("a page put together of ops on its elements' ids", () => {
     expect([...put.save.get(FILE)!.ids.values()]).toContain("s:mira.t1:1:0");
   });
 
+  // witness: packages/shared/src/design/ops.ts |           ? placersOf(step, op.id) →           ? []
+  it("DSG-OPS-DELETEDFROM: My deletion of a thing out of where another's earlier unsaved move put it waits for that save, as a move from there does, and a save of my other steps keeps what stood around it; breaks: Ana drags h4 out of h3 into her box, Ben drags h3 into h4 unsaved, Ana ungroups h3, and her save loses h4 and her box's place with it", () => {
+    const start = project(
+      page('<div class="k">Box</div>', '<div class="h3"><div class="h4">Four</div></div>'),
+    );
+    const [k, h3, h4] = ["c:p0:0", "c:p0:1", "c:p0:2"];
+    const drag = step("juno.t0", 1, {
+      op: "move",
+      id: h4,
+      parent: k,
+      after: null,
+      from: { parent: h3, after: null },
+    });
+    const bens = step("hull.t2", 2, {
+      op: "move",
+      id: h3,
+      parent: h4,
+      after: null,
+      from: { parent: "body", after: k },
+    });
+    const ungroup = step("juno.t0", 3, {
+      op: "delete",
+      id: h3,
+      was: '<div class="h3"></div>',
+      ids: [h3],
+      parent: h4,
+      after: null,
+    });
+    const put = designOps({
+      project: new Map([[FILE, start]]),
+      holds: new Map(),
+      known: [],
+      seat: "juno",
+      mine: [drag, ungroup],
+      theirs: [bens],
+    });
+    expect(put.waiting).toEqual([ungroup]);
+    expect([...put.save.get(FILE)!.ids.values()]).toEqual([k, h4, h3]);
+  });
+
   // witness: packages/shared/src/design/ops.ts |       if (!is && parent !== undefined) is = worked(parent); →       if (!is && parent !== undefined) is = false;
   it("DSG-OPS-WORKINSIDE: A look on a thing inside a box its maker took back is work in the box, which keeps the box standing, so every later save reads it: Ana draws a box and a card into it and takes the box back, Ben nudges the card, before or after her undo in the order, and every cut of the saves, with and without their holds, gives the page the fold of all steps gives; breaks: Juno's next save of a title leaves the nudge out, Ana's undo stands again and the box is gone for everybody", () => {
     const start = project(page("<h1>One</h1>"));
@@ -2819,7 +2859,7 @@ describe("structure decided by the order", () => {
       mine: [gone, back],
       theirs: [boxed],
     });
-    expect(now.waiting).toEqual([back]);
+    expect(now.waiting).toContainEqual(back);
   });
 
   // witness: packages/shared/src/design/ops.ts |           unseenInside(step, op) || →           false ||

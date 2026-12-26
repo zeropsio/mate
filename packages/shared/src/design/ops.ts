@@ -3385,13 +3385,14 @@ export function designOps(input: {
   // The guarantee under the reasons above: a save never names a thing or a step that neither it
   // nor an earlier save holds, where it is known here unsaved (another seat's live step, or one of
   // mine this save does not take): what an op changes, moves or puts something into, where a move
-  // takes it from, the step an undo names. A deletion names nothing it rests on: what it takes
-  // that stands nowhere goes anyway. A step let go is no longer known unsaved: none waits on it.
+  // takes it from, the step an undo names. A deletion rests only on where it takes its thing
+  // from: what it takes that stands nowhere goes anyway. A step let go is no longer known
+  // unsaved: none waits on it.
   const inSave = new Set<string>();
   const ownUnsaved = new Set(mine.map(stepKey));
-  // Where a move takes a thing from is where the last step that moved it put it: another's
-  // earlier unsaved move of it is what my move's `from` rests on (a save folding without it reads
-  // the thing as standing there before).
+  // Where a move or a deletion takes a thing from is where the last step that moved it put it:
+  // another's earlier unsaved move of it is what my move's `from` or my deletion's place rests on
+  // (a save folding without it reads the thing as standing there before).
   const placersOf = (step: OpStep, id: Id): ReadonlyArray<Stamp> =>
     theirs.filter(
       (their) =>
@@ -3415,7 +3416,7 @@ export function designOps(input: {
       (op.op === "undo"
         ? [op.of]
         : op.op === "delete"
-          ? []
+          ? placersOf(step, op.id)
           : [
               ...[...needsOf(op), ...(op.op === "move" ? [op.from.parent] : [])].map(stampOf),
               ...(op.op === "move" ? placersOf(step, op.id) : []),
