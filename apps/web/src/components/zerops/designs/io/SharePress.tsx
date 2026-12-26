@@ -214,7 +214,7 @@ function PhonePages({
         `${countWords(count, "page")} have no phone page`,
       );
   return (
-    <div className="flex flex-wrap items-center gap-x-3">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <Text render={<p />} variant="note">
         {words}
       </Text>
