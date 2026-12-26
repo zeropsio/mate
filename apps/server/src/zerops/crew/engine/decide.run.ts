@@ -2497,18 +2497,6 @@ const mateConversationOf = (state: CrewState, task: TaskRecord): ConversationId 
 export const mateAskable = (state: CrewState, task: TaskRecord): boolean =>
   mateConversationOf(state, task) !== undefined;
 
-/** A service one of the crew's copies is on; `null` while none has one. */
-const aCopyHost = (state: CrewState): string | null =>
-  Object.values(state.members).find((member) => member.kind === "writer" && member.host !== null)
-    ?.host ?? null;
-
-/** Where a crewmate looks at a file its Mate copies: its own copy's service, else the one it reviews. */
-const looksOn = (state: CrewState, task: TaskRecord, member: MemberRecord): string | null => {
-  const reviewed = task.reviews === undefined ? undefined : state.tasks[task.reviews];
-  const owner = reviewed === undefined ? undefined : state.members[reviewed.owner];
-  return member.host ?? owner?.host ?? aCopyHost(state);
-};
-
 /**
  * A crewmate's question only its Mate can answer (a file or a tool closed to it, or what its copy
  * lacks of the platform) is told once to the Mate's conversation as a turn there, for whom the
@@ -2533,7 +2521,6 @@ export const askMate = (
     handle: member.handle,
     builder: member.displayName,
     host: member.host,
-    looksOn: looksOn(b.state, task, member),
     question,
   });
   tellMate(b, to, sent, principal);
@@ -2552,7 +2539,6 @@ export const leadAsksMate = (b: Builder, lead: MemberRecord, question: string): 
     ...crewNameOf(b.state),
     handle: lead.handle,
     lead: lead.displayName,
-    looksOn: aCopyHost(b.state),
     question,
   });
   tellMate(b, to, sent, crewAs(run.startedBy));

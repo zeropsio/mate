@@ -69,7 +69,7 @@ export interface CrewMateAsk {
   readonly taskId: string;
 }
 
-/** The Mate's answer as its crewmate reads it: what the Mate did, found or copied for it. */
+/** The Mate's answer as its crewmate reads it: what the Mate did or found for it. */
 const mateAnswered = (words: string): string => `From your Mate, to what you asked:\n\n${words}`;
 
 /** A fact of the Mate's own as the lead reads it: nobody asked for it, so it redirects nothing. */

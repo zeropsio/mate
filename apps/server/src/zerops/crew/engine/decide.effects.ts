@@ -17,10 +17,8 @@ import {
 import {
   isAtWork,
   openTaskOf,
-  questionKey,
   takingLanded,
   type AttentionRecord,
-  type DeliveryRecord,
   type MemberRecord,
   type OperationFacts,
   type PendingEffect,
@@ -697,54 +695,6 @@ const FAILED_WORDS: Readonly<Partial<Record<string, string>>> = {
   "crew.host.freeze": "Its service couldn't be held still for a deploy.",
 };
 
-/** The lead's own question that never reached the Mate is the person's, in its words. */
-const leadAskLost = (
-  b: Builder,
-  card: Pick<NonNullable<DeliveryRecord["card"]>, "links" | "why">,
-): boolean => {
-  const asker = card.links.find((link) => link.kind === "crewmate")?.handle;
-  if (asker === undefined || b.state.members[asker]?.kind !== "lead") return false;
-  // A stopped run shows no question, and its next one would open with it.
-  if (b.state.run?.state === "stopped") return false;
-  const { questions } = b.state.lead;
-  if (questions[asker] !== undefined) return false;
-  b.emit({
-    _tag: "LeadUpdated",
-    set: { questions: { ...questions, [asker]: { text: card.why, at: b.now } } },
-  });
-  return true;
-};
-
-/**
- * A crewmate's question that never reached its Mate's conversation (archived, say) is the lead's
- * to answer; one the lead had already passed on is the person's, and so is the lead's own. A piece
- * that asks something else by now keeps its newer question's way. False leaves the plain row.
- */
-const askLost = (b: Builder, pending: PendingEffect): boolean => {
-  const asked = pending.payload;
-  if (asked.kind !== "crew.deliver" || asked.handle !== null || asked.command._tag !== "Send") {
-    return false;
-  }
-  const { card } = asked.command;
-  if (card?.kind !== "question") return false;
-  if (card.taskId === null) return leadAskLost(b, card);
-  const task = b.state.tasks[card.taskId];
-  if (task?.state !== "blocked" || task.report?.needs !== "mate") return false;
-  const key = questionKey(task);
-  const passedOn = b.state.lead.woken[key] !== undefined;
-  // The lead passes a question on in its own words; the crewmate's own ask carries the piece's.
-  if (!passedOn && card.why !== task.report.question?.trim()) return false;
-  const { needs: _mate, ...report } = task.report;
-  b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { report } });
-  if (passedOn) {
-    b.emit({
-      _tag: "LeadUpdated",
-      set: { escalated: { ...b.state.lead.escalated, [key]: true } },
-    });
-  }
-  return true;
-};
-
 /**
  * An effect that failed for good: the work it held let go, and a row on Needs you. A task that
  * waited on it on its way stops, and its stopped row continues it from that step.
@@ -796,7 +746,6 @@ const failedForGood = (b: Builder, effectId: EffectId, pending: PendingEffect): 
   if (task?.checkpointing === true) {
     b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { checkpointing: false } });
   }
-  if (askLost(b, pending)) return;
   // Nothing else moves a task on from the step of its way this effect was: it stops, and goes on
   // from that step once the person continues it.
   const onItsWay = task === undefined ? undefined : stepOfItsWay(pending.kind, task);

@@ -265,7 +265,7 @@ const refusal = (ctx: LiveGateContext, path: string): string | undefined => {
   // What a writer's command left in /tmp is on its own service, where its commands reach it; any
   // other file there is on the Mate's machine.
   if (lane !== undefined && isWithin(path, "/tmp")) {
-    return `${path} is closed to you here. A file your own command wrote is on your service: read a log there with a command (tail), and copy a picture into .crew/ of your copy, then open it as ${lane.mountDir}/.crew/<name>. For any other file: ${MATE_CAN}`;
+    return `${path} is closed to you here. A file your own command wrote is on your service: read a log there with a command (tail). For any other file: ${MATE_CAN}`;
   }
   if (path === ctx.codeRoot || !isWithin(path, ctx.codeRoot)) {
     return `${path} is closed to you: you read inside a service's directory under ${ctx.codeRoot}/. ${MATE_CAN}`;
@@ -550,7 +550,7 @@ const gitRefusal = (payload: string, lane: CrewLane): string | undefined => {
     if (subcommand.startsWith("-"))
       return `git ${subcommand} changes how git runs, which is the engine's.`;
     if (!gitReads(subcommand, tokens.slice(index + 1))) {
-      return `This git ${subcommand} writes, and git is the engine's: it commits your files at the end of every turn, so move and delete them with mv and rm, and put a regular file back as it was with d=$(mktemp -d) && git show HEAD:./<file> > $d/f && mv -T $d/f <file> (then chmod +x a script). Read with status, log, diff, show, branch -a or remote -v.`;
+      return `This git ${subcommand} writes, and git is the engine's: it commits your files at the end of every turn, so move and delete them with mv and rm. Read with status, log, diff, show, branch -a or remote -v.`;
     }
   }
   return undefined;

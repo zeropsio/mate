@@ -356,16 +356,10 @@ export const builderDraftAsk = (piece: {
 const crewArg = (of: { readonly crewName?: string }): string =>
   of.crewName === undefined ? "" : ` crew=${JSON.stringify(of.crewName)}`;
 
-/**
- * How the Mate gives a crewmate what is closed to it. A file to look at goes beside the copies on
- * `host`, where every crewmate reads. Git leaves `.crew/` out only on a service a copy was made
- * on, so with no copy standing the Mate copies nothing and answers in words.
- */
-const mateGives = (host: string | null): string =>
-  `Give what it asks: with your platform tools (a variable, a service, a lease, a deploy or a dev server's setup), by reading what it cannot open, or with a tool the person connected for you, and say in words what you found. ` +
-  (host === null
-    ? "Copy no file for it: describe what a file or a picture shows. "
-    : `A file it only has to look at, such as a picture, copy to /var/www/${host}/.crew/from-mate/, which no commit takes, and name its path in your answer. First run git -C /var/www/${host} check-ignore -q .crew/from-mate/x: unless it exits 0, the repository's own rules would commit it, so copy nothing and describe it. Never put a key, a token or a login there. `);
+/** How the Mate gives a crewmate what is closed to it: in words, since git could take a copied file. */
+const MATE_GIVES =
+  "Give what it asks: with your platform tools (a variable, a service, a lease, a deploy or a dev server's setup), by reading what it cannot open, or with a tool the person connected for you. " +
+  "A file it only has to look at, such as a picture, never copy for it: open it yourself and say in your answer all its question needs, for a picture its colours, sizes, texts and where each thing sits. ";
 
 /**
  * The turn that asks the Mate for what is closed to a crewmate or its copy lacks: the Mate's duty,
@@ -382,8 +376,6 @@ export const crewMateAsk = (piece: {
   readonly builder: string;
   /** The service its copy is on (a lease's alias, or a dev service); `null` while it has none. */
   readonly host: string | null;
-  /** The service whose `.crew/` takes a file it only looks at; `null` while no copy stands. */
-  readonly looksOn: string | null;
   readonly question: string;
 }): { readonly text: string; readonly card: CrewCard } => {
   const why = piece.question.trim();
@@ -396,7 +388,7 @@ export const crewMateAsk = (piece: {
   return {
     text:
       `${CREW_REPORT_OPENER}\n${piece.builder} waits on you, at work on “${piece.title}” (piece ${piece.number}): ${why}\n` +
-      mateGives(piece.looksOn) +
+      MATE_GIVES +
       itsCopy +
       `Then tell ${piece.builder} what you did with crew_answer${crewArg(piece)} piece=${piece.number}; if you cannot give it, say why there. ` +
       `Never ask the person for it: it is your duty, and ${piece.builder} waits for your answer.`,
@@ -420,14 +412,13 @@ export const crewLeadMateAsk = (ask: {
   readonly crewName?: string;
   readonly handle: string;
   readonly lead: string;
-  readonly looksOn: string | null;
   readonly question: string;
 }): { readonly text: string; readonly card: CrewCard } => {
   const why = ask.question.trim();
   return {
     text:
       `${CREW_REPORT_OPENER}\n${ask.lead}, the lead of ${ask.crewName ?? "the crew"}, asks you: ${why}\n` +
-      mateGives(ask.looksOn) +
+      MATE_GIVES +
       `Then answer ${ask.lead} with crew_tell_lead${crewArg(ask)} and own; if you cannot, say why there. ` +
       `Never pass it to the person. If it would interrupt the crew or lose any of its work, leave it as it is and tell ${ask.lead} that.`,
     card: {

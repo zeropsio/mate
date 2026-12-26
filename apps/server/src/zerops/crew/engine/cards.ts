@@ -66,7 +66,7 @@ export interface ReviewedWork {
   readonly answers: boolean;
   /** Where a browser reaches that app inside the project (`appAddressOf`). */
   readonly app: string | null;
-  /** The writer's last answered question: a file its Mate gave it is there for its reviewer too. */
+  /** The writer's last answered question: what its Mate told it serves its reviewer too. */
   readonly answered: TaskRecord["answered"];
 }
 
@@ -93,7 +93,7 @@ const reviewLines = (work: ReviewedWork): ReadonlyArray<string> => [
     ? []
     : [
         `@${work.owner} asked: ${work.answered.question.trim()}`,
-        `It was answered, and you may open what the answer names: ${work.answered.answer.trim()}`,
+        `It was answered: ${work.answered.answer.trim()}`,
       ]),
 ];
 

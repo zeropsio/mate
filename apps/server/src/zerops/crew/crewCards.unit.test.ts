@@ -278,7 +278,6 @@ it("CM-COPYMOVES: What a crewmate asks of its Mate comes with what the Mate may 
     handle: "pax",
     builder: "Pax",
     host: "apppool-2",
-    looksOn: "apppool-2",
     question: "Rebase my copy on what landed.",
   });
   expect(text).toContain("never commit, merge, reset, check out or rebase in it, also when asked");
@@ -319,7 +318,6 @@ it("CM-ASKNAMESCREW: What a crew asks of its Mate, a builder's question, its lea
     handle: "pax",
     builder: "Pax",
     host: "appdev",
-    looksOn: "appdev",
     question: "Set the key.",
   };
   const crewName = "Build crew";
@@ -338,7 +336,6 @@ it("CM-ASKNAMESCREW: What a crew asks of its Mate, a builder's question, its lea
     crewLeadMateAsk({
       handle: "nell",
       lead: "Nell",
-      looksOn: null,
       question: "Which key?",
       crewName,
     }).text,
@@ -348,33 +345,31 @@ it("CM-ASKNAMESCREW: What a crew asks of its Mate, a builder's question, its lea
   );
 });
 
-// witness: apps/server/src/zerops/crew/crewCards.ts | /.crew/from-mate/, which no commit takes → /, which no commit takes
-it("CM-MATEGIVESFILE: An ask of the Mate lets it use the tools the person connected and names the folder a file to look at goes to, for a reviewer and a lead too, and with no copy standing asks for words alone, with a copy's rules only where the asker has a copy; breaks: the Mate copies a picture where the crew cannot read it, or into a commit", () => {
+// witness: apps/server/src/zerops/crew/crewCards.ts | such as a picture, never copy for it: → such as a picture, copy for it:
+it("CM-MATEGIVES: An ask of the Mate lets it use the tools the person connected and has it describe a file it opened and copy none, for a reviewer, a builder and a lead, with a copy's rules only where the asker has a copy; breaks: a picture meant only for looking at ends in a commit", () => {
   const ask = {
     taskId: "task-3",
     number: 3,
     title: "Review the grid",
     handle: "wren",
     builder: "Wren",
-    looksOn: "appdev",
-    question: "Copy the picture /var/www/.shots/grid.png for me.",
+    question: "What does the picture /var/www/.shots/grid.png show?",
   };
-  const reviewer = crewMateAsk({ ...ask, host: null }).text;
-  const builder = crewMateAsk({ ...ask, host: "appdev" }).text;
-  const asLead = crewLeadMateAsk({ ...ask, lead: "Nell" }).text;
-  const noCopy = crewLeadMateAsk({ ...ask, lead: "Nell", looksOn: null }).text;
-  expect(noCopy.includes("from-mate")).toBe(false);
+  const asks = [
+    crewMateAsk({ ...ask, host: null }),
+    crewMateAsk({ ...ask, host: "appdev" }),
+    crewLeadMateAsk({ ...ask, lead: "Nell" }),
+  ];
   expect(
-    [reviewer, builder, asLead].map((text) => [
-      text.includes("/var/www/appdev/.crew/from-mate/"),
-      text.includes("git -C /var/www/appdev check-ignore -q .crew/from-mate/x"),
+    asks.map(({ text }) => [
+      text.includes("such as a picture, never copy for it"),
       text.includes("a tool the person connected for you"),
       text.includes("rebase in it"),
     ]),
   ).toEqual([
-    [true, true, true, false],
-    [true, true, true, true],
-    [true, true, true, false],
+    [true, true, false],
+    [true, true, true],
+    [true, true, false],
   ]);
 });
 
