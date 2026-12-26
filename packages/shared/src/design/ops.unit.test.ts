@@ -3094,6 +3094,51 @@ describe("structure decided by the order", () => {
     expect(now.save.has("s7.html")).toBe(false);
   });
 
+  // witness: packages/shared/src/design/ops.ts |         !outdone.has(stepKey(one)), →         true,
+  it("DSG-OPS-WORKONFIRSTMAKE: Work on a page waits for another's unsaved make only where the page stands by that make in the fold: a make that loses to an earlier one of its name is nothing to wait for, while work on a page that stands by another's unsaved make still waits; breaks: Kai makes rect4 first, Juno makes rect4 too and names hers apart unheard, and Kai's shapes on his own page wait 45 s for Juno's make to be let go", () => {
+    const file = "rect4.html";
+    const make = (seat: string, clock: number, title: string): OpStep => ({
+      seat,
+      clock,
+      file,
+      ops: [{ op: "make", file, text: page(`<h1>${title}</h1>`) }],
+    });
+    const shape = (seat: string, clock: number): OpStep => ({
+      seat,
+      clock,
+      file,
+      ops: [
+        {
+          op: "insert",
+          id: `s:${seat}:${String(clock)}:0`,
+          parent: "body",
+          after: null,
+          html: '<div class="rect">K</div>',
+        },
+      ],
+    });
+    const kai = make("kai.n", 1, "Kai");
+    const juno = make("juno.n", 24, "Juno");
+    const onMine = designOps({
+      project: new Map(),
+      holds: new Map(),
+      known: [],
+      seat: "kai",
+      mine: [kai, shape("kai.n", 28)],
+      theirs: [juno],
+    });
+    expect(onMine.waiting).toEqual([]);
+    const onTheirs = designOps({
+      project: new Map(),
+      holds: new Map(),
+      known: [],
+      seat: "kai",
+      mine: [shape("kai.n", 28)],
+      theirs: [juno],
+    });
+    expect(onTheirs.waiting).toEqual([shape("kai.n", 28)]);
+  });
+
   // witness: packages/shared/src/design/ops.ts | if (op.op === "insert" && parentsIn(op.html, op).filter((holder) => holder < 0).length > 1) { → if (false) {
   it("DSG-OPS-ONEROOT: An insert holding several roots is refused whole and said, never laid as its first alone; breaks: Ana pastes three cards, one stands, two vanish without a word", () => {
     const base = project(page("<p>One</p>"));
