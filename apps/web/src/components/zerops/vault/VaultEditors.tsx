@@ -6,7 +6,12 @@
  * read held until the person says remove anyway. Their headings are their page's.
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
-import type { VaultImpact, VaultScope, VaultWrite } from "@t3tools/client-runtime/data";
+import {
+  hidesValue,
+  type VaultImpact,
+  type VaultScope,
+  type VaultWrite,
+} from "@t3tools/client-runtime/data";
 import { ChevronDownIcon, CircleAlertIcon, DicesIcon, LockIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -373,7 +378,7 @@ export function VaultReview(props: VaultReviewProps) {
                   <span className="min-w-0 truncate font-mono text-caption leading-5 text-muted-foreground">
                     {write.kind === "remove"
                       ? ""
-                      : write.sensitive
+                      : hidesValue(write)
                         ? write.kind === "add"
                           ? "hidden"
                           : "new value"

@@ -11,6 +11,7 @@
  */
 import type { EnvironmentId } from "@t3tools/contracts";
 import {
+  hidesValue,
   vaultImpact,
   vaultRestarts,
   type VaultChange,
@@ -97,7 +98,7 @@ export function useVaultWriter(project: VaultProject | undefined, view: VaultVie
           sensitive:
             write.kind === "remove"
               ? (held?.values.find((value) => value.id === write.id)?.sensitive ?? false)
-              : write.sensitive,
+              : hidesValue(write),
           at: new Date().toISOString(),
           impact,
         },

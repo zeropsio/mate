@@ -916,11 +916,13 @@ export function useReleaseSheetData({
       : {
           state: "known",
           steps: valueSteps,
-          onSave: valuesAsked
-            ? (id, value, hidden) => {
-                void saveValue(id, value, hidden);
-              }
-            : undefined,
+          // Until the vault is read, a value it holds empty would be added twice.
+          onSave:
+            valuesAsked && vault.status !== "unread"
+              ? (id, value, hidden) => {
+                  void saveValue(id, value, hidden);
+                }
+              : undefined,
         };
 
   // Whether it may release now: the one answer its slide is drawn by and `release` acts on. What
