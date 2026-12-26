@@ -8,6 +8,7 @@ import { EnvironmentId, ZeropsUserId } from "@t3tools/contracts";
 
 import type { DetailDemand } from "../demand.ts";
 import { fixtureOrganization, graceOver } from "../__fixtures__/account.ts";
+import { seedHqNavigation, seedMateComputers } from "../__fixtures__/hqNavigation.ts";
 import { fixtureWire, settle, type WireRequest } from "../__fixtures__/zeropsWire.ts";
 import { ROUTINGS_AHEAD } from "../families/publicRouting.ts";
 import { makeAccountRuntime } from "../accountRuntime/accountRuntime.ts";
@@ -192,7 +193,7 @@ it.effect(
       store.close();
       registry.dispose();
 
-      expect(fixture.requests.some(({ path }) => path === "/service-stack/search")).toBe(true);
+      expect(fixture.requests.some(({ path }) => path === PROJECT_SEARCH)).toBe(true);
       expect(door).toMatchObject({
         projectId: "v33",
         organizationId: ORG,
@@ -294,18 +295,36 @@ const loadedWith = (named: {
   readonly pressed?: true;
   /** The page before the Mate's conversation shows its project and lets it go as that one opens. */
   readonly shown?: true;
+  /** HQ says the Mate runs; its door refuses it or never answers. */
+  readonly runs?: "refused" | "unanswered";
 }) =>
   Effect.gen(function* () {
     const registry = AtomRegistry.make();
     const store = makeAccountStore(registry);
     const organization = fixtureOrganization(ORG);
     const fixture = fixtureWire(
-      platform(() => ({ items: [] })),
+      platform(
+        () => ({ items: [] }),
+        (path) =>
+          named.runs !== undefined && path === "/project/v33"
+            ? { status: 200, body: { id: "v33", name: "Shop", clientId: ORG, status: "ACTIVE" } }
+            : { status: 403, body: null },
+      ),
       {
         opening: Effect.never,
       },
     );
     const { fiber, link } = yield* running(store, fixture);
+    if (named.runs !== undefined) {
+      seedHqNavigation(store, ORG, {
+        structure: {
+          apps: [],
+          ungrouped: [{ projectId: "v33", name: "Shop", mate: { face: "" } }],
+        },
+        served: { v33: { serviceId: "zcp-v33", origin: SHOP.origin } },
+      });
+      seedMateComputers(store, ORG, { v33: "ACTIVE" });
+    }
     const held: Array<DetailDemand> = [];
     registry.set(accountReadsAtom, {
       data: store.data,
@@ -336,7 +355,12 @@ const loadedWith = (named: {
           exchange: (request) => {
             door = request;
             readsAtDoor = fixture.requests.map(({ path }) => path);
-            return new Promise(() => {});
+            if (named.runs !== "refused") return new Promise(() => {});
+            return Promise.resolve({
+              ok: false,
+              failure: { class: "refusal", reason: { kind: "version" } },
+              descriptor: null,
+            });
           },
           readDescriptor: () => new Promise(() => {}),
           retryLink: () => {},
@@ -368,14 +392,15 @@ const loadedWith = (named: {
     yield* TestClock.adjust(1_000);
     yield* settle;
     const readsBeforeClose = fixture.requests.map(({ path }) => path);
+    const listsServices = held.some(({ listing }) => listing === PROJECT_SERVICES);
     yield* account.close("application-close");
     yield* Fiber.interrupt(fiber);
     store.close();
     registry.dispose();
-    return { door, readsAtDoor, readsBeforeClose, heldAtPress };
+    return { door, readsAtDoor, readsBeforeClose, heldAtPress, listsServices };
   });
 
-// witness: packages/client-runtime/src/data/accountRuntime/environments.ts | (preview?.projectId === projectId || !previewWaits(projectId)) → true
+// witness: packages/client-runtime/src/data/accountRuntime/environments.ts | && !previewWaits(projectId))) → ))
 it.effect(
   "AD-TICKET-NAMES: A load finds its route's Mate from HQ's ticket answer — the project with the service it names, at the origin it names — and dials it before the platform's project and service reads, which wait for that Mate's socket; breaks: every load reads the project and its services from Zerops before the Mate's socket can open.",
   () =>
@@ -432,6 +457,20 @@ it.effect(
         pressed: true,
       });
       expect([...new Set(heldAtPress)].toSorted()).toEqual(["project v33", "service v33"]);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/accountRuntime/environments.ts | (detail.needed || linkFailed(projectId)) → detail.needed
+it.effect(
+  "AD-LISTED-ON-FAILURE: An opened Mate HQ says runs has its project's own listing held only once its link failed; breaks: opening a running Mate searches Zerops twice for what HQ said, or a Mate whose address is off never says so.",
+  () =>
+    Effect.gen(function* () {
+      const opened = { ticket: Promise.resolve(SHOP), atMenu: SHOP, pressed: true } as const;
+      const waiting = yield* loadedWith({ ...opened, runs: "unanswered" });
+      expect(waiting.door).toMatchObject({ projectId: "v33" });
+      expect(waiting.listsServices).toBe(false);
+      const refused = yield* loadedWith({ ...opened, runs: "refused" });
+      expect(refused.listsServices).toBe(true);
     }),
 );
 

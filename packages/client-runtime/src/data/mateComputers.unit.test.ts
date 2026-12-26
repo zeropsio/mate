@@ -3,19 +3,16 @@ import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
 
 import { graceOver, liveZerops, ORG, processValue, zeropsVersion } from "./__fixtures__/account.ts";
-import { seedHqNavigation } from "./__fixtures__/hqNavigation.ts";
+import { seedHqNavigation, seedMateComputers } from "./__fixtures__/hqNavigation.ts";
 import type { DetailDemand } from "./demand.ts";
 import { hqMateComputersScope } from "./families/hqMateComputers.ts";
 import { runningScope } from "./families/process.ts";
 import { projectServicesDemand, projectServicesScope } from "./families/service.ts";
 import { holdMateComputers } from "./mateComputers.ts";
-import type { ScopeKey } from "./model.ts";
 import { mateRow } from "./projections/mate/index.ts";
 import { hqToldComputers } from "./projections/mate/mateComputer.ts";
-import { projectContainers } from "./projections/mate/mateContainers.ts";
-import type { Row } from "./reducer.ts";
+import { ownListingNeeded, projectContainers } from "./projections/mate/mateContainers.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "./store.ts";
-import type { StreamEvent } from "./streamMachine.ts";
 
 const CONTAINER = {
   id: "zcp-m",
@@ -56,44 +53,13 @@ const listing = (subdomainAccess = true) =>
     services: [{ ...CONTAINER, subdomainAccess }],
   });
 
-function hqSays(store: AccountStore, scope: ScopeKey, rows: ReadonlyArray<Row>) {
-  const step = (event: StreamEvent) =>
-    store.dispatch({ kind: "stream", key: scope, now: 0, event });
-  if (store.state().streams.get(scope)?.phase !== "live") {
-    step({ kind: "demand", demanded: true });
-    step({ kind: "attempt" });
-    step({ kind: "handshake" });
-  }
-  const generation = store.state().streams.get(scope)?.generation ?? 0;
-  store.dispatch({
-    kind: "delivery",
-    scopes: [{ scope, generation }],
-    via: "hq-stream",
-    reset: false,
-    rows,
-    removals: [],
-  });
-  store.dispatch({ kind: "hq-ready", scopes: [{ scope, generation }] });
-  step({ kind: "baseline-committed" });
-}
-
-let revision = 1;
 const computers = (
   store: AccountStore,
   states: Readonly<Record<string, string>>,
   project = "ACTIVE",
-) =>
-  hqSays(
-    store,
-    hqMateComputersScope(ORG),
-    Object.entries(states).map(([id, status]) => ({
-      family: "hqMateComputers",
-      id,
-      value: { id, project, containers: [{ id: `zcp-${id}`, status }] },
-      revision: { kind: "hq", incarnation: "test", revision: ++revision },
-    })),
-  );
+) => seedMateComputers(store, ORG, states, project);
 
+let revision = 1;
 const row = (store: AccountStore, projectId: string) =>
   mateRow.derive(readsOfState(store.state()), { orgId: ORG, projectId });
 
@@ -285,4 +251,40 @@ it("ST-NEVER-LINKED-OUTSIDER: A Mate HQ does not let the reader into has its con
   expect(listed()).toEqual([]);
   expect(containers(store, "m").services).toMatchObject([{ id: "zcp-m", status: "ACTIVE" }]);
   release();
+});
+
+const needsOwnListing = (store: AccountStore) =>
+  ownListingNeeded.derive(readsOfState(store.state()), { orgId: ORG, projectId: "m" });
+
+// witness: packages/client-runtime/src/data/projections/mate/mateContainers.ts | || hqComputerOf(read, key)?.group !== "ready"; → || true;
+it("ST-OWN-LISTING-RUNS: An opened Mate HQ says runs needs no listing of its own, and one HQ says is stopped does; breaks: opening a running Mate's project searches Zerops twice for what HQ said, or a stopped one's page misses the row that starts it", () => {
+  const store = placed(LINKED);
+  computers(store, { m: "ACTIVE" });
+  expect(needsOwnListing(store)).toBe(false);
+  computers(store, { m: "STOPPED" });
+  expect(needsOwnListing(store)).toBe(true);
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/mateContainers.ts | if (!read.derived(hqComputersCurrent, key.orgId)) return !due(computers); →
+it("ST-OWN-LISTING-DUE: While HQ's first answer is due an opened project's own listing waits, and HQ lost asks for it; breaks: every opening asks Zerops ahead of HQ, or a Mate opened while HQ is away says nothing of its computer", () => {
+  const store = placed(LINKED);
+  expect(needsOwnListing(store)).toBe(false);
+  computers(store, { m: "ACTIVE" });
+  store.dispatch({
+    kind: "stream",
+    key: hqMateComputersScope(ORG),
+    now: 0,
+    event: { kind: "fault", jitter: 0, fault: { outcome: "transient", message: "unanswered" } },
+  });
+  for (const input of graceOver(store.state())) store.dispatch(input);
+  expect(needsOwnListing(store)).toBe(true);
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/mateContainers.ts | return read.coverage(placements) === "complete" || !due(placements); → return false;
+it("ST-OWN-LISTING-UNPLACED: An opened project HQ places no Mate in is told by its own listing; breaks: a project made outside Mate opens without its services", () => {
+  const store = placed(LINKED);
+  computers(store, { m: "ACTIVE" });
+  expect(
+    ownListingNeeded.derive(readsOfState(store.state()), { orgId: ORG, projectId: "other" }),
+  ).toBe(true);
 });

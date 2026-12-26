@@ -1,7 +1,7 @@
 /**
  * One project's Mate containers, by whoever says them with the least asked:
  *
- * - the project's own listing where it is read (an opened place): Zerops' rows, address included;
+ * - the project's own listing where it is read (`ownListingNeeded`): Zerops' rows, address included;
  * - a Mate HQ places: its computer as HQ tells it, at the address HQ names the reader;
  * - a Mate that never connected (`neverLinked`): HQ knows no address of it, so its own listing,
  *   which the account holds for it (`data/mateComputers.ts`), says the containers alone;
@@ -15,13 +15,14 @@ import type { ProjectContainers, ToldContainer } from "../../../zerops/projectSe
 import { hqMateComputersScope } from "../../families/hqMateComputers.ts";
 import { placementsScope } from "../../families/hqNavigation.ts";
 import { projectServicesScope } from "../../families/service.ts";
+import type { ScopeKey } from "../../model.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
 import { sameValue } from "../equal.ts";
-import { scopeFreshness } from "../freshness.ts";
+import { scopeFreshness, scopeSlow } from "../freshness.ts";
 import type { MateProjectKey } from "../mateAttention.ts";
 import type { ProjectKey } from "../processes.ts";
 import { projectListingCovers, projectServices } from "../services.ts";
-import { hqComputerOf, toldContainer } from "./mateComputer.ts";
+import { hqComputerOf, hqComputersCurrent, toldContainer } from "./mateComputer.ts";
 
 const placesMate = (read: ProjectionReads, { orgId, projectId }: MateProjectKey): boolean => {
   const placement = read.fact("placement", projectId);
@@ -64,6 +65,27 @@ function toldContainers(read: ProjectionReads, key: MateProjectKey) {
     };
   });
 }
+
+/**
+ * Whether an opened project's own listing must say its containers: HQ does not place it, is away or
+ * slow, or does not say that the Mate's computer runs. While HQ's first answer is due, not yet.
+ */
+export const ownListingNeeded: Projection<ProjectKey, boolean> = {
+  name: "ownListingNeeded",
+  keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
+  derive: (read, key) => {
+    const due = (scope: ScopeKey) => {
+      const { live, reconnecting, unavailableReason } = scopeFreshness(read, scope);
+      return !live && !reconnecting && unavailableReason === undefined && !scopeSlow(read, scope);
+    };
+    const placements = placementsScope(key.orgId);
+    if (!placesMate(read, key)) return read.coverage(placements) === "complete" || !due(placements);
+    const computers = hqMateComputersScope(key.orgId);
+    if (!read.derived(hqComputersCurrent, key.orgId)) return !due(computers);
+    return neverLinked(read, key) || hqComputerOf(read, key)?.group !== "ready";
+  },
+  equals: Object.is,
+};
 
 export const projectContainers: Projection<ProjectKey, ProjectContainers> = {
   name: "projectContainers",

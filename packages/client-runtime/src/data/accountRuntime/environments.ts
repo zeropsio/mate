@@ -43,6 +43,7 @@ import {
   holdRoutePreview,
   holdServiceRead,
   hqMateLinkAtom,
+  ownListingNeededAtom,
   projectProcessesAtom,
   projectServicesAtom,
   readMateFlagOnceLive,
@@ -73,6 +74,7 @@ import {
   type DescriptorIndex,
 } from "../../zerops/environments/descriptorIndex.ts";
 import {
+  listsProjectRows,
   mateListingsAtom,
   routePreviewAtom,
   withRoutePreview,
@@ -404,7 +406,11 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
    */
   const addressWatch = new Map<string, () => void>();
   let detailProjects: ReadonlySet<string> = new Set();
-  const details = new Map<string, () => void>();
+  /** Each detailed project's need of its own services listing, and the hold on it once needed. */
+  const details = new Map<
+    string,
+    { needed: boolean; stopFollowing: () => void; letGo: (() => void) | null }
+  >();
 
   const rowOf = (key: TargetKey) => rows.find((row) => row.key === key);
   const organizationRef = (organizationId: string): OrganizationRef => ({
@@ -754,12 +760,15 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
   };
 
   /**
-   * The route's project is read ahead for as long as it is the route's: its own listing takes the
-   * answer over (`projectServicesAtom`). Whether what the preview holds changed.
+   * The route's project is read ahead where the listing holds none of its rows, then for as long as
+   * it is the route's: its own listing takes the answer over (`projectServicesAtom`). Whether what
+   * the preview holds changed.
    */
   const updatePreview = (projectId: string | null): boolean => {
     const wanted =
-      projectId !== null && (preview?.projectId === projectId || !previewWaits(projectId))
+      projectId !== null &&
+      (preview?.projectId === projectId ||
+        (!listsProjectRows(listed, projectId) && !previewWaits(projectId)))
         ? projectId
         : null;
     if ((preview?.projectId ?? null) === wanted) return false;
@@ -842,21 +851,52 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
     return machine === undefined || !settledLink(machine);
   };
 
-  /** Each detailed project's own services listing, held while it is one. */
+  /**
+   * Each detailed project's own services listing, held once HQ's word does not do
+   * (`ownListingNeeded`) or its Mate's link failed: only Zerops' row says an address switched off.
+   */
   const holdDetails = () => {
-    for (const [projectId, stop] of details)
+    for (const [projectId, detail] of details)
       if (!detailProjects.has(projectId)) {
         details.delete(projectId);
-        stop();
+        detail.stopFollowing();
+        detail.letGo?.();
       }
-    for (const projectId of detailProjects)
-      if (!details.has(projectId))
-        details.set(
-          projectId,
-          atomRegistry.subscribe(projectServicesAtom(projectId), () => undefined, {
-            immediate: true,
-          }),
+    for (const projectId of detailProjects) {
+      const detail = details.get(projectId) ?? {
+        needed: false,
+        stopFollowing: () => undefined,
+        letGo: null,
+      };
+      if (!details.has(projectId)) {
+        details.set(projectId, detail);
+        detail.stopFollowing = atomRegistry.subscribe(
+          ownListingNeededAtom(projectId),
+          (needed) => {
+            detail.needed = needed;
+            if (needed) holdDetails();
+          },
+          { immediate: true },
         );
+      }
+      if (detail.letGo === null && (detail.needed || linkFailed(projectId)))
+        detail.letGo = atomRegistry.subscribe(projectServicesAtom(projectId), () => undefined, {
+          immediate: true,
+        });
+    }
+  };
+
+  /** Whether a Mate of the project, listed or named by the route's ticket, cannot be reached. */
+  const linkFailed = (projectId: string): boolean => {
+    const named = ticketed?.state === "named" ? [ticketed.key] : [];
+    return [...rows.map((row) => row.key), ...named].some((key) => {
+      if (targetProject(key) !== projectId) return false;
+      const machine = adapter?.machines(key)?.environment;
+      return (
+        machine !== undefined &&
+        (machine.link.phase === "blocked" || machine.failuresSinceConnect > 0)
+      );
+    });
   };
 
   /** Hold detail only for the route, the project on screen, or an explicit action. */
@@ -888,9 +928,9 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
       wanted.size !== detailProjects.size || [...wanted].some((id) => !detailProjects.has(id));
     if (detailMoved) {
       detailProjects = wanted;
-      holdDetails();
       updateAddressWatch();
     }
+    holdDetails();
     const shown = rows.flatMap((row) => (row.project.id === shownProject ? [row.key] : []));
     if (route === null) {
       routeKey = null;

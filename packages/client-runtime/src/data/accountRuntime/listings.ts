@@ -334,7 +334,7 @@ export const routePreviewAtom = Atom.family((projectId: string) =>
 );
 
 /** Whether a listing holds the project's rows as read: its services, not a placeholder. */
-const listsProjectRows = (
+export const listsProjectRows = (
   listings: ReadonlyArray<OrganizationListing>,
   projectId: string,
 ): boolean =>

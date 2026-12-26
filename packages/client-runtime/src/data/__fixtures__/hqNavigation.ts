@@ -11,6 +11,7 @@ import * as Schema from "effect/Schema";
 import type { HqStructure } from "../../zerops/hq/client.ts";
 import { navigationEnvironmentsOf } from "../../zerops/__fixtures__/navigationDeploys.ts";
 import { hqBellFamily } from "../families/hqBell.ts";
+import { hqMateComputersScope } from "../families/hqMateComputers.ts";
 import { hqMateFamily, hqMatesScope } from "../families/hqMate.ts";
 import {
   hqMateDetailFamily,
@@ -455,4 +456,38 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
     // Down, not blinking: past the reconnect's grace.
     for (const input of graceOver(store.state())) store.dispatch(input);
   }
+}
+
+let computersRevision = 1;
+/** What HQ says of each Mate's computer now, by project: its one container's status. */
+export function seedMateComputers(
+  store: AccountStore,
+  orgId: string,
+  states: Readonly<Record<string, string>>,
+  project = "ACTIVE",
+): void {
+  const scope = hqMateComputersScope(orgId);
+  const step = (event: StreamEvent) =>
+    store.dispatch({ kind: "stream", key: scope, now: 0, event });
+  if (store.state().streams.get(scope)?.phase !== "live") {
+    step({ kind: "demand", demanded: true });
+    step({ kind: "attempt" });
+    step({ kind: "handshake" });
+  }
+  const generation = store.state().streams.get(scope)?.generation ?? 0;
+  store.dispatch({
+    kind: "delivery",
+    scopes: [{ scope, generation }],
+    via: "hq-stream",
+    reset: false,
+    rows: Object.entries(states).map(([id, status]) => ({
+      family: "hqMateComputers",
+      id,
+      value: { id, project, containers: [{ id: `zcp-${id}`, status }] },
+      revision: { kind: "hq", incarnation: "test", revision: ++computersRevision },
+    })),
+    removals: [],
+  });
+  store.dispatch({ kind: "hq-ready", scopes: [{ scope, generation }] });
+  step({ kind: "baseline-committed" });
 }

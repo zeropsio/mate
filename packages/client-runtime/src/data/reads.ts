@@ -30,7 +30,11 @@ import { projectProcesses } from "./projections/processes.ts";
 import type { ProjectProcesses } from "../zerops/projectProcesses.ts";
 import { ROUTE_PROJECT, type ProjectValue } from "./families/project.ts";
 import { projectServicesDemand, ROUTE_SERVICES } from "./families/service.ts";
-import { projectContainers, projectsContainers } from "./projections/mate/mateContainers.ts";
+import {
+  ownListingNeeded,
+  projectContainers,
+  projectsContainers,
+} from "./projections/mate/mateContainers.ts";
 import { projectServices, projectsServices } from "./projections/services.ts";
 import type { ProjectContainers, ProjectServices } from "../zerops/projectServices.ts";
 import { addressesOfPlace } from "./projections/place/applicationPlaces.ts";
@@ -242,6 +246,15 @@ export const projectContainersAtom = Atom.family((projectId: string) =>
     if (account === null || account.orgId === null) return NOT_READ_SERVICES;
     return get(account.data.project(projectContainers, { orgId: account.orgId, projectId }));
   }).pipe(Atom.withLabel(`data:project-containers:${projectId}`)),
+);
+
+/** Whether an opened project's own listing must say its Mate containers (`ownListingNeeded`). */
+export const ownListingNeededAtom = Atom.family((projectId: string) =>
+  Atom.make((get): boolean => {
+    const account = get(accountReadsAtom);
+    if (account === null || account.orgId === null) return false;
+    return get(account.data.project(ownListingNeeded, { orgId: account.orgId, projectId }));
+  }).pipe(Atom.withLabel(`data:own-listing-needed:${projectId}`)),
 );
 
 /** One project's services as already held, demanding none: a listing of every Mate reads them so. */

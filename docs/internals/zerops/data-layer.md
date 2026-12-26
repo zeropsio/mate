@@ -168,8 +168,10 @@ person's, a deletion's, an effect's) is worded from that operation's kind and wh
 (`mateDeletionInFlightWords`), never as already being deleted unless a deletion runs.
 
 - No list of the organization's services is asked. A Mate's computer is what HQ says of it
-  (`mate-computers`) until its project's own listing is read, and that listing is asked for a project
-  a screen opens or a Mate that never connected, whose address HQ does not know. A project HQ does not
+  (`mate-computers`) until its project's own listing is read. That listing is asked for a Mate that
+  never connected, whose address HQ does not know, and for an opened project once HQ's word does not
+  do (`ownListingNeeded`): HQ does not place it, is away, or does not say its Mate runs, or the Mate's
+  link failed. A project HQ does not
   place has no word of a computer before it is opened (`projectContainers`).
 - The menu, Mate page and Projects page join the same arrival evidence through `mateComingInputOf`.
   HQ's complete navigation establishes whether it holds an open birth. For a Mate outside a birth,
