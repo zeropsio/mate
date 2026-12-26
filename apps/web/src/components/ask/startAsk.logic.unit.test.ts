@@ -126,6 +126,18 @@ it("AK-PLACE-GONE: A placement on a Draft that merged or closed since zcp asked 
   expect(unread?.gone).toEqual([]);
 });
 
+// witness: apps/web/src/components/ask/startAsk.logic.ts | startPlaceRows(ask.places, changes) → startPlaceRows(ask.places, here)
+it("AK-PLACE-ELSEWHERE: A placement card offers a Draft that is open in another repository of the application, while a starting version is offered only where its change touches the card's repository; breaks: work placed into a Draft from its second repository is told that Draft is no longer open", () => {
+  const { ask, changes } = startAskFixtures["P-set-to-merge"];
+  const elsewhere = changes.map((change) => ({ ...change, repos: [{ repo: "api" }] }));
+  const rows = startAskRows(ask, elsewhere);
+  expect(rows.places?.answers).toEqual(["into:42", "main"]);
+  expect(rows.places?.gone).toEqual([]);
+  expect(startAskRows(one.ask, elsewhere).answers).toEqual(["main"]);
+  const here = changes.map((change) => ({ ...change, repos: [{ repo: "api" }, { repo: "web" }] }));
+  expect(startAskRows(one.ask, here).answers).toEqual(["change:42@3", "main"]);
+});
+
 // witness: packages/client-runtime/src/zerops/startPlaces.ts | ? { kind: "into", number: into } → ? { kind: "on", number: into }
 it("AK-PLACE-DONE: A settled placement card names the place its answer took, by the places zcp offered; breaks: a card added to #42 reads as a Draft of its own", () => {
   const { ask } = startAskFixtures["P-same-files"];

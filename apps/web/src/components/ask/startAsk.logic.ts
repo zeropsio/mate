@@ -17,7 +17,9 @@ import {
   type TurnId,
 } from "@t3tools/contracts";
 
-type CurrentChange = StartPlaceChange;
+type CurrentChange = StartPlaceChange & {
+  readonly repos?: ReadonlyArray<{ readonly repo: string }>;
+};
 type Reason = NonNullable<StartAskValue["reason"]>;
 
 /** A change the Mate may build on: one zcp offered, at the accepted version HQ shows now. */
@@ -43,14 +45,17 @@ interface StartAskGone {
  * The choices of a start question as they stand now. zcp says which changes are offered and in
  * which order; HQ says where each stands: an open one is offered at its accepted version of now,
  * which may be newer than the one zcp listed, and one that merged or closed is a choice no more.
- * Main is always a choice. Before HQ is read the choices are as zcp listed them.
+ * Main is always a choice. Before HQ is read the choices are as zcp listed them. `changes` are the
+ * application's: a starting version is of the card's repository, a place may be a Draft in another.
  */
 export function startAskRows(
   ask: StartAskValue,
   changes: ReadonlyArray<CurrentChange> | undefined,
 ) {
-  const current =
-    changes === undefined ? undefined : new Map(changes.map((row) => [row.number, row]));
+  const here = changes?.filter(
+    ({ repos }) => repos === undefined || repos.some(({ repo }) => repo === ask.repo),
+  );
+  const current = here === undefined ? undefined : new Map(here.map((row) => [row.number, row]));
   const rows: Array<StartAskRow> = [];
   const gone: Array<StartAskGone> = [];
   for (const candidate of ask.candidates) {

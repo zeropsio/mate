@@ -37,14 +37,7 @@ export function useStartAnswer({
   const [dismissing, setDismissing] = useState(false);
   const [failed, setFailed] = useState<"answer" | "notNow">();
   const { changes } = reading;
-  const choices = useMemo(
-    () =>
-      startAskRows(
-        ask.start,
-        changes?.filter(({ repos }) => repos.some(({ repo }) => repo === ask.start.repo)),
-      ),
-    [ask.start, changes],
-  );
+  const choices = useMemo(() => startAskRows(ask.start, changes), [ask.start, changes]);
   const unavailable = watching ? "Waiting for a project operator" : reading.unavailable;
   const open = ask.state === "open";
   const requestId = ApprovalRequestId.make(ask.requestId);
