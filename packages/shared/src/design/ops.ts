@@ -1538,15 +1538,15 @@ function writeInner(
     }
     return false;
   };
-  // Where its ops said it stood first, then anywhere words stand beside things: never words that
-  // are an element's own (a box holding no box), which only share their text.
+  // Out of every place its ops said it stood (it stands once: the new holder's own html may hold it
+  // already), else anywhere words stand beside things: never words that are an element's own (a
+  // box holding no box), which only share their text.
   const named = places.flatMap((id) => {
     const el = id === "body" ? doc.root : elOf(doc, id);
     return el === undefined || el === holder ? [] : [el];
   });
   const stood =
-    takeOut(holder) ||
-    named.some(takeOut) ||
+    [holder, ...new Set(named)].map(takeOut).includes(true) ||
     [...doc.byId.values()].some(
       (el) =>
         el !== holder &&

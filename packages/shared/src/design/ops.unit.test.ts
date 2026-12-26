@@ -3696,3 +3696,11 @@ it("DSG-OPS-TYPEDONTEXT: A typing later in the order than an agent's words set w
       `<div class="a">${ofThree.get(order.join())!}</div>`,
     );
 });
+
+// witness: packages/shared/src/design/ops.ts |     [holder, ...new Set(named)].map(takeOut).includes(true) || →     takeOut(holder) || named.some(takeOut) ||
+it("DSG-OPS-LOOSEONCE: Words an agent's write puts into a new box with what stood beside them stand once, in the box: Mira's agent groups the heading with the words before it, and they are not left in the body too; breaks: the words stand twice, in the body and in the group (agents 40200167)", () => {
+  const start = project(page('a9h4<div class="a">h1</div>', '<div class="c">h2</div>'));
+  const wrote = page('<div class="g">a9h4<div class="a">h1</div></div>', '<div class="c">h2</div>');
+  const ops = fileOps(FILE, start, wrote, { seat: "mira", clock: 1 });
+  expect(bodyOf(pageNow(FILE, start, [step("mira", 1, ...ops)]).text)).toBe(bodyOf(wrote));
+});
