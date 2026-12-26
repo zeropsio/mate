@@ -376,8 +376,8 @@ function walkUnder(steps: FrameWalk["steps"]): { x: number; y: number } | null {
   return { x: left + 14, y: bottom + 28 };
 }
 
-/** The widest each hand's doing has been, by hand: its plate never narrows while it works. */
-const widestDoing = new Map<string, number>();
+/** How wide each hand's doing last stood, by hand: a plate that comes after another eases on from it. */
+const doingWidth = new Map<string, number>();
 
 /** How long one word of a hand's doing stays at least, so its plate never flickers. */
 const DOING_HELD_MS = 1500;
@@ -414,25 +414,42 @@ function useHeldDoing(words: string | null): string | null {
 
 /**
  * What a hand does, on its plate after its name in the quieter colour ("Juno reading your pages"),
- * as a pause is said ("thinking"): as wide as the
- * widest it said, so the plate never jumps narrower and back.
+ * as a pause is said ("thinking"): the plate fits its words, and eases to new words' width rather
+ * than jumping; the words keep their left edge. Its waiting pointer's plate hands its width on to
+ * its writing one.
  */
 function PlateDoing({ id, words }: { readonly id: string; readonly words: string }) {
-  const own = useRef<HTMLSpanElement>(null);
-  // Kept by the hand, not the plate: its waiting pointer's plate hands its width on to its writing one.
-  const [widest, setWidest] = useState(() => widestDoing.get(id) ?? 0);
+  const box = useRef<HTMLSpanElement>(null);
+  const text = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
-    const width = own.current?.offsetWidth ?? 0;
-    if (width <= widest) return;
-    widestDoing.set(id, width);
-    setWidest(width);
-  });
+    const outer = box.current;
+    const inner = text.current;
+    if (!outer || !inner) return;
+    const to = inner.offsetWidth;
+    const from = outer.style.width === "" ? doingWidth.get(id) : outer.offsetWidth;
+    doingWidth.set(id, to);
+    for (const easing of outer.getAnimations()) easing.cancel();
+    if (from === undefined || from === to || prefersReducedMotion()) {
+      outer.style.width = `${String(to)}px`;
+      return;
+    }
+    outer.animate([{ width: `${String(from)}px` }, { width: `${String(to)}px` }], {
+      duration: DOING_EASE_MS,
+      easing: "cubic-bezier(0.23, 1, 0.32, 1)",
+    });
+    outer.style.width = `${String(to)}px`;
+  }, [id, words]);
   return (
-    <span className="inline-flex" ref={own} style={widest > 0 ? { minWidth: widest } : undefined}>
-      <Text variant="meta">{words}</Text>
+    <span className="inline-flex overflow-hidden" ref={box}>
+      <span className="shrink-0 whitespace-nowrap" ref={text}>
+        <Text variant="meta">{words}</Text>
+      </span>
     </span>
   );
 }
+
+/** How long a plate eases to its new words' width. */
+const DOING_EASE_MS = 200;
 
 /** How long a writer rests between writes before its plate says it is thinking. */
 const IDLE_SAID_MS = 10_000;

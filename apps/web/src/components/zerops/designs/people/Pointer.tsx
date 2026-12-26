@@ -87,13 +87,30 @@ export function Pointer({
   // The chip stands where it was placed for where the pointer is going: it never moves on its own.
   const shiftX = Math.round(spot?.shift.x ?? 0);
   const shiftY = Math.round(spot?.shift.y ?? 0);
-  // Its size is said once per change, never measured per move: the plates are placed from it.
+  // Its size is said once per change, never measured per move: the plates are placed from it. A
+  // chip easing to new words says the size it ends at, once, never each frame it eases.
   useEffect(() => {
     const element = chip.current;
     if (!element || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() =>
-      sized.current?.({ width: element.offsetWidth, height: element.offsetHeight }),
-    );
+    let easing = false;
+    const say = () => {
+      const running = element
+        .getAnimations({ subtree: true })
+        .filter(
+          (one) => one.playState === "running" && one.effect?.getTiming().iterations !== Infinity,
+        );
+      if (running.length > 0) {
+        if (easing) return;
+        easing = true;
+        void Promise.allSettled(running.map((one) => one.finished)).then(() => {
+          easing = false;
+          say();
+        });
+        return;
+      }
+      sized.current?.({ width: element.offsetWidth, height: element.offsetHeight });
+    };
+    const observer = new ResizeObserver(say);
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
