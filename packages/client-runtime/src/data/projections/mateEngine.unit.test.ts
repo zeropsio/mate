@@ -641,7 +641,7 @@ it("PJ73: An engine conversation shows nothing it held while its Mate withholds 
   expect(engineThread.derive(readsOfState(state), key).data).toEqual(Option.none());
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts | return active !== undefined && rootOf(active).id === turnId ? active.id : turnId; → return active !== undefined && active.id === turnId ? active.id : turnId;
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | const onCard = (run: RunRecord) => rootOf(run).id === card; → const onCard = (run: RunRecord) => run.id === card;
 it("PJ74: Stop on a card that a continuing run shares ends the run that works", () => {
   const state = held({
     runs: [

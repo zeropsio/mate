@@ -548,8 +548,8 @@ export type EngineContinueInput = typeof EngineContinueInput.Type;
 /**
  * Stop the run on (or the named one). `withdraw`: the person takes back their message still
  * waiting in the named run; refused once an agent has it, never a Stop of the agent's work.
- * `expectTurnId`: the turn (its first run) the person saw when they pressed a conversation's Stop;
- * refused as `run-ended` once a turn begun after it ended is the one at work or the last to run,
+ * `expectTurnId`: the turn the person saw when they pressed a conversation's Stop (its first
+ * run; with `waiting`, the run itself); refused as `run-ended` once a turn begun after it ended is the one at work or the last to run,
  * never a Stop of a turn they did not see (a Stop delayed on the link while another device began
  * the next one). The engine reads the turn's runs by what they join.
  * `waiting`: the runs of the person's words the control drew waiting, and gives back: taken back

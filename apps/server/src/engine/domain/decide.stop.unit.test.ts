@@ -231,7 +231,7 @@ it("ED-STOP-HELD: A Stop of work a usage limit holds, of the conversation, the t
   ]);
 });
 
-// witness: apps/server/src/engine/domain/decide.send.ts | b.state.activeRunId !== null : drawn.includes(run.id) → true : drawn.includes(run.id)
+// witness: apps/server/src/engine/domain/decide.send.ts | ? b.state.activeRunId !== null → ? true
 it("ED-STOP-HELDWORDS: With no turn at work a Stop takes back only the waiting words its control drew: the others wait on for the reset and go then, the stopped work does not; breaks: a Stop delayed on the link, or of a control that gives no words back, loses a message", () => {
   const later = (command: Command) => ({ command, at: T0 + 1_000 });
   const held = [...running, send("while it ran"), limitedSignal(false), later(send("after it"))];
@@ -308,6 +308,31 @@ it("ED-STOP-TABLE: A Stop that lists the words its control drew takes back exact
     at(1, send("drawn")),
     at(2, send("not drawn"), ben),
   ];
+  // What waited behind a turn that ended unanswered goes on under the same card: its screen names
+  // the run it saw at work (ST-STOP-SEEN).
+  const wentOn = [
+    ...running,
+    heard,
+    at(1, send("behind")),
+    limitedSignal(false),
+    resumeOf(1),
+    prepared(2),
+    opened(2, { session: "s2" }),
+    sent(2),
+    at(2, send("not drawn"), ben),
+  ];
+  // The agent opened a turn of its own while the message seen at work was still being prepared.
+  const waitsAgain = [
+    send(),
+    prepared(1),
+    opened(1, { steer: false }),
+    sent(1),
+    ended(1),
+    at(1, send("seen")),
+    at(2, signal({ kind: "turn-started", turn: T(3), origin: "self", providerTurnId: "own" })),
+    at(3, send("not drawn"), ben),
+  ];
+  const sawNext = { _tag: "Stop", expectTurnId: r(2), waiting: [] } as Command;
   const nextLeftHelpers = [...nextPersons.slice(0, -2), at(2, helper(2)), at(3, ended(2))];
 
   type Cell = readonly [
@@ -324,6 +349,8 @@ it("ED-STOP-TABLE: A Stop that lists the words its control drew takes back exact
     ["the turn seen runs, none listed", twoWait, drew(), "taken", [1], [2, 3]],
     ["the turn seen runs, named", twoWait, named, "taken", [1, 2, 3], []],
     ["the turn seen runs, canvas", twoWait, canvas, "taken", [1, 2, 3], []],
+    ["the turn seen went on as the message behind it, listed", wentOn, sawNext, "taken", [2], [3]],
+    ["the message seen waits again, listed", waitsAgain, sawNext, "taken", [2], [4]],
     ["a limit holds it, listed", heldTurn, drew(2), "taken", [1, 2], [3]],
     ["a limit holds it, named", heldTurn, named, "taken", [1], [2, 3]],
     ["a limit holds it, canvas", heldTurn, canvas, "taken", [1], [2, 3]],

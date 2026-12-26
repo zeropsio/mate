@@ -287,8 +287,9 @@ const isOf =
 
 /**
  * A Stop that lists the words its control drew (`drawn`) finds another's turn when the run at
- * work, else the last one admitted, began after the turn its person saw (`seen`) and carries none
- * of those words. A turn the engine does not hold is never another's.
+ * work is not the one its person saw (`seen`), goes on with neither and carries none of those
+ * words; with none at work, when such a run was the last one admitted, after `seen` ended. A turn
+ * the engine does not hold is never another's.
  */
 const anothersTurn = (
   state: ConversationState,
@@ -297,13 +298,13 @@ const anothersTurn = (
 ): boolean => {
   if (state.runs[seen] === undefined) return false;
   const runs = Object.values(state.runs);
-  const last =
-    (state.activeRunId === null ? undefined : state.runs[state.activeRunId]) ??
-    runs.reduce<RunRecord | undefined>(
-      (latest, run) =>
-        run.admittedAt !== null && run.admittedAt >= (latest?.admittedAt ?? 0) ? run : latest,
-      undefined,
-    );
+  const active = state.activeRunId === null ? undefined : state.runs[state.activeRunId];
+  if (active !== undefined) return !goesOnWith(state, active, isOf([seen, ...drawn]));
+  const last = runs.reduce<RunRecord | undefined>(
+    (latest, run) =>
+      run.admittedAt !== null && run.admittedAt >= (latest?.admittedAt ?? 0) ? run : latest,
+    undefined,
+  );
   if (last === undefined || last.admittedAt === null) return false;
   if (goesOnWith(state, last, isOf([seen, ...drawn]))) return false;
   const over = Math.max(
@@ -341,7 +342,8 @@ const staleStop = (state: ConversationState, seen: RunId): boolean => {
 /**
  * `expect` is the turn the person saw and `drawn` the waiting words their control showed. A Stop
  * acts on what its screen showed: with a list it takes back exactly those words that still wait,
- * whether a turn runs or not, so a message nobody saw is never lost by it. With none it takes back
+ * and the message it saw at work if that waits again, whether a turn runs or not, so a message
+ * nobody saw is never lost by it. With none it takes back
  * all that waits behind the turn it stops, and nothing when no turn runs.
  */
 export const stop = (
@@ -351,7 +353,9 @@ export const stop = (
   drawn?: ReadonlyArray<RunId>,
 ): void => {
   const takesBack = (run: RunRecord): boolean =>
-    drawn === undefined ? b.state.activeRunId !== null : drawn.includes(run.id);
+    drawn === undefined
+      ? b.state.activeRunId !== null
+      : drawn.includes(run.id) || run.id === expect;
   const waiting = (target === undefined ? b.state.queue : []).flatMap((queued) => {
     const run = b.state.runs[queued];
     return run !== undefined && waitingWords(run) && takesBack(run) ? [run] : [];

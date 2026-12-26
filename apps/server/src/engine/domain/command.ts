@@ -340,7 +340,7 @@ export type Command =
   | {
       readonly _tag: "Stop";
       readonly runId?: RunId;
-      /** The turn the person saw (its first run): refused once a turn begun after it runs. */
+      /** The turn the person saw (its first run; with `waiting`, the run itself): refused once a turn begun after it runs. */
       readonly expectTurnId?: RunId;
       /** The person's words the control drew waiting: taken back with the Stop, turn or none. */
       readonly waiting?: ReadonlyArray<RunId>;

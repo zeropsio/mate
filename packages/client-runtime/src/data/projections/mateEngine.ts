@@ -1560,22 +1560,37 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
 }
 
 /**
+ * The run a person sees on a card: the one at work there, else the last that worked there; the card
+ * itself while the conversation's records are not held.
+ */
+export function engineRunSeen(
+  read: ProjectionReads,
+  key: EngineConversationKey,
+  card: string,
+): string {
+  const conversationKey = engineConversationId(key);
+  const conversation = read.fact("mateEngineConversation", conversationKey);
+  if (conversation.kind !== "known") return card;
+  const activeId = conversation.value.header.activeRunId;
+  const { runs, rootOf } = cardsOf(read, conversationKey);
+  const active = runs.find((run) => run.id === activeId);
+  const onCard = (run: RunRecord) => rootOf(run).id === card;
+  if (active !== undefined && onCard(active)) return active.id;
+  return runs.findLast((run) => run.startedAt !== null && onCard(run))?.id ?? card;
+}
+
+/**
  * The run a Stop on a turn ends: the live run drawn on that card (a run that continues another
- * draws on its root's, which ended), else the run the turn names.
+ * draws on its root's, which ended), else the last that worked there.
  */
 export function engineStopTarget(
   read: ProjectionReads,
   key: EngineConversationKey,
   turnId: string,
 ): string {
-  const conversationKey = engineConversationId(key);
-  const conversation = read.fact("mateEngineConversation", conversationKey);
-  if (conversation.kind !== "known")
+  if (read.fact("mateEngineConversation", engineConversationId(key)).kind !== "known")
     throw new Error("Open the conversation before stopping its run.");
-  const activeId = conversation.value.header.activeRunId;
-  const { runs, rootOf } = cardsOf(read, conversationKey);
-  const active = runs.find((run) => run.id === activeId);
-  return active !== undefined && rootOf(active).id === turnId ? active.id : turnId;
+  return engineRunSeen(read, key, turnId);
 }
 
 /**

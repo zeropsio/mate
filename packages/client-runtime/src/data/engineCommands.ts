@@ -42,6 +42,7 @@ import type { EngineAcceptance } from "./operations/mateEngine.ts";
 import {
   ENGINE_UPDATE_WORDS,
   engineSteerTarget,
+  engineRunSeen,
   engineStopTarget,
 } from "./projections/mateEngine.ts";
 import { fitContextLine } from "./projections/agentContext.ts";
@@ -282,29 +283,31 @@ export type InterruptConversationInput = Command<"thread.turn.interrupt"> & {
  * Stop names the turn the view draws (a card); the engine stops the run that works on it. A
  * conversation's Stop names the turn it drew as `expectTurnId`: the engine refuses it once a turn
  * begun after that one runs, so a Stop delayed on the link never stops the next turn another device
- * began. The engine reads the turn's runs itself: no view of the conversation is needed here.
+ * began. One that lists the waiting words names the very run its person saw on that card, as a
+ * message that waited may go on under it.
  */
 export const engineInterruptTurn =
-  (environmentId: string, input: InterruptConversationInput) => (host: MateEngineHost) =>
-    host.operations.stop({
-      environmentId,
-      conversationId: input.threadId,
+  (environmentId: string, input: InterruptConversationInput) => (host: MateEngineHost) => {
+    const key = { environmentId, conversationId: input.threadId };
+    const seen = (card: string) =>
+      input.waiting === undefined
+        ? card
+        : engineRunSeen(readsOfState(host.store.state()), key, card);
+    return host.operations.stop({
+      ...key,
       ...(input.expectTurnId === undefined || input.turnId !== undefined
         ? {}
-        : { expectTurnId: input.expectTurnId }),
+        : { expectTurnId: seen(input.expectTurnId) }),
       ...(input.waiting === undefined || input.turnId !== undefined
         ? {}
         : { waiting: input.waiting }),
       ...(input.turnId === undefined
         ? {}
         : {
-            runId: engineStopTarget(
-              readsOfState(host.store.state()),
-              { environmentId, conversationId: input.threadId },
-              input.turnId,
-            ),
+            runId: engineStopTarget(readsOfState(host.store.state()), key, input.turnId),
           }),
     });
+  };
 
 /** Stops one piece of the agent's work, by its item, where the item says it can (`stoppable`). */
 export const engineStopWork =

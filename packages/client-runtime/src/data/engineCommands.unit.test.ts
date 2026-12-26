@@ -610,7 +610,71 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/engineCommands.ts | : { expectTurnId: input.expectTurnId }), → : {}),
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | runs.findLast((run) => run.startedAt !== null && onCard(run))?.id ?? card; → card;
+it.effect(
+  "ST-STOP-SEEN: A Stop that lists the waiting words names the run at work, or the last that worked, on the card it was pressed on; breaks: a message that went on under the card of the turn it waited behind cannot be stopped",
+  () =>
+    Effect.gen(function* () {
+      const limited = engineRun("thread-ada", 1, {
+        end: { kind: "usage-limit" },
+        turnState: "error",
+      } as never);
+      const behind = { queuedAt: (limited.startedAt ?? 0) + 500, joins: null } as const;
+      const press = (runs: ReadonlyArray<ReturnType<typeof engineRun>>, active: boolean) =>
+        Effect.gen(function* () {
+          const r = rig(1);
+          r.runs(runs, SESSION(true, active));
+          yield* r.run(
+            viaEngine(
+              r.registry,
+              ENV,
+              engineInterruptTurn(ENV, {
+                threadId: ThreadId.make("thread-ada"),
+                expectTurnId: "thread-ada/r/1",
+                waiting: [],
+              }),
+            ),
+          );
+          return r.calls;
+        });
+      const next = { startedAt: (limited.endedAt ?? 0) + 3 } as const;
+      expect(
+        yield* press(
+          [
+            limited,
+            engineRun("thread-ada", 2, {
+              ...behind,
+              ...next,
+              state: "running",
+              end: null,
+              endedAt: null,
+            }),
+          ],
+          true,
+        ),
+      ).toMatchObject([{ kind: "stop", expectTurnId: "thread-ada/r/2" }]);
+      expect(
+        yield* press([limited, engineRun("thread-ada", 2, { ...behind, ...next })], false),
+      ).toMatchObject([{ kind: "stop", expectTurnId: "thread-ada/r/2" }]);
+      expect(
+        yield* press(
+          [
+            limited,
+            engineRun("thread-ada", 2, {
+              ...behind,
+              state: "queued",
+              startedAt: null,
+              end: null,
+              endedAt: null,
+            }),
+          ],
+          false,
+        ),
+      ).toMatchObject([{ kind: "stop", expectTurnId: "thread-ada/r/1" }]);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/engineCommands.ts | : { expectTurnId: seen(input.expectTurnId) }), → : {}),
 it.effect(
   "ST-STOP-EXPECT: A conversation's Stop names the turn its person saw and the words it drew waiting, open or not, and stays a Stop of the conversation; breaks: a Stop delayed on the link stops the next turn another device began",
   () =>
