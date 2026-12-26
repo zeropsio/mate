@@ -67,6 +67,8 @@ const INDEX_KINDS: ReadonlySet<CrewMemoryKind> = new Set(["decision", "lesson", 
 /** How many characters of the index, and of the unfiled lessons, a packet or a list shows. */
 const INDEX_SHOWN = 2_500;
 const UNFILED_SHOWN = 1_000;
+/** How many of the latest notes a packet names. */
+const NOTES_SHOWN = 10;
 /** Per entry, against a pasted file; an entry is a sentence or two. */
 export const TEXT_MAX: Readonly<Record<CrewMemoryKind, number>> = {
   decision: 2_000,
@@ -95,14 +97,15 @@ const unknownEntry = (id: string) =>
 
 const idNumber = (entry: CrewMemoryEntry): number => Number(entry.id.slice(1)) || 0;
 
+const byLatest = <Entry extends CrewMemoryEntry>(entries: ReadonlyArray<Entry>) =>
+  entries.toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt) || idNumber(b) - idNumber(a));
+
 /** The latest changed of `entries` first, as many as fit `max` characters and always one. */
 const latest = <Entry extends CrewMemoryEntry>(
   entries: ReadonlyArray<Entry>,
   max: number,
 ): ReadonlyArray<Entry> => {
-  const newestFirst = entries.toSorted(
-    (a, b) => b.updatedAt.localeCompare(a.updatedAt) || idNumber(b) - idNumber(a),
-  );
+  const newestFirst = byLatest(entries);
   let chars = 0;
   const past = newestFirst.findIndex((entry) => (chars += entry.text.length) > max);
   return past === -1 ? newestFirst : newestFirst.slice(0, Math.max(1, past));
@@ -110,6 +113,8 @@ const latest = <Entry extends CrewMemoryEntry>(
 
 const indexOf = <Entry extends CrewMemoryEntry>(entries: ReadonlyArray<Entry>) =>
   entries.filter((entry) => INDEX_KINDS.has(entry.kind));
+const notesOf = (entries: ReadonlyArray<CrewMemoryEntry>) =>
+  entries.filter((entry) => entry.kind === "note");
 const unfiledOf = (entries: ReadonlyArray<CrewMemoryEntry>) =>
   entries.filter((entry) => entry.kind === "unfiled");
 
@@ -198,7 +203,7 @@ const listed = (
   const index = indexOf(entries);
   const shownIndex = latest(index, INDEX_SHOWN);
   const olderIndex = index.filter((entry) => !shownIndex.includes(entry));
-  const notes = entries.filter((entry) => entry.kind === "note");
+  const notes = notesOf(entries);
   // A piece's handoff ends with it: those of earlier pieces would come in full with every list.
   const handoffs = entries.filter(
     (entry) =>
@@ -303,7 +308,7 @@ export const recordLessons = (
 /**
  * The state packet's input from the crewmate's memory: the latest of the index with its
  * `stale?` marks, the open task's handoff, and the latest unfiled lessons.
- * Notes stay out; they are read on demand.
+ * A note's text stays out, read on demand; the topics of the latest notes say what there is.
  */
 export const crewPacketInput = (input: {
   readonly seq: number;
@@ -331,6 +336,10 @@ export const crewPacketInput = (input: {
     stale: input.stale.has(entry.id),
   })),
   indexSize: indexOf(input.entries).length,
+  notes: byLatest(notesOf(input.entries))
+    .slice(0, NOTES_SHOWN)
+    .map((note) => note.topic ?? note.id),
+  notesSize: notesOf(input.entries).length,
   unfiled: latest(unfiledOf(input.entries), UNFILED_SHOWN).map((entry) => ({
     id: entry.id,
     text: entry.text,

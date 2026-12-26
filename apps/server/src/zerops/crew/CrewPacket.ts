@@ -36,6 +36,7 @@ const TASK_SHARE = 1_500;
 const GROUND_SHARE = 900;
 const HANDOFF_SHARE = 2_000;
 const UNFILED_SHARE = 1_000;
+const NOTES_SHARE = 500;
 
 export interface PacketTask {
   readonly number: number;
@@ -77,6 +78,9 @@ export interface PacketInput {
   readonly index: ReadonlyArray<PacketMemoryEntry>;
   /** How many index entries the crewmate keeps, shown here or not. */
   readonly indexSize: number;
+  /** The topics of the latest changed notes; a note's text is read on demand. */
+  readonly notes: ReadonlyArray<string>;
+  readonly notesSize: number;
   /** The latest first. */
   readonly unfiled: ReadonlyArray<{ readonly id: string; readonly text: string }>;
   readonly unfiledSize: number;
@@ -170,6 +174,16 @@ export const crewStatePacket = (input: PacketInput): string => {
             ? `… ${input.unfiledSize - input.unfiled.length} older: crew_memory list`
             : undefined,
         );
+  const notes =
+    input.notes.length === 0
+      ? undefined
+      : lines(
+          "## Notes",
+          `Read one with crew_memory list and its topic: ${clip(input.notes.join(", "), NOTES_SHARE)}`,
+          input.notes.length < input.notesSize
+            ? `… ${input.notesSize - input.notes.length} older: crew_memory list`
+            : undefined,
+        );
   const render = (indexShown: number, diffShown: number): string =>
     [
       head,
@@ -177,6 +191,7 @@ export const crewStatePacket = (input: PacketInput): string => {
       lines("## Your copy now", facts, diffstatPart(input.ground, diffShown)),
       handoff,
       indexPart(input.index, input.indexSize, indexShown),
+      notes,
       unfiled,
     ]
       .filter((part): part is string => part !== undefined)

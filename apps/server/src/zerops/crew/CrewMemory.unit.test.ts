@@ -65,6 +65,8 @@ const base: PacketInput = {
     { id: "f1", kind: "fact", text: "items.ts owns the query.", stale: true },
   ],
   indexSize: 2,
+  notes: [],
+  notesSize: 0,
   unfiled: [{ id: "u1", text: "The test db resets per file." }],
   unfiledSize: 1,
 };
@@ -301,7 +303,7 @@ it("CM42: A crewmate's packet carries its memory index with its stale marks, the
         entry({ id: "m9", kind: "unfiled", topic: null, text: "Newer lesson." }),
         entry({ id: "m1" }),
         entry({ id: "m2", kind: "fact", text: "Scores live in Redis.", paths: ["src/db.ts"] }),
-        entry({ id: "m3", kind: "note", text: "Notes stay out." }),
+        entry({ id: "m3", kind: "note", topic: "tides", text: "A note's text stays out." }),
         entry({ id: "m4", kind: "handoff", text: "Old task's handoff.", fromAssignment: "a-9" }),
         entry({ id: "m5", kind: "handoff", text: "Routes done.", fromAssignment: "a-12" }),
         entry({ id: "m8", kind: "unfiled", topic: null, text: "Older lesson." }),
@@ -318,6 +320,8 @@ it("CM42: A crewmate's packet carries its memory index with its stale marks, the
       { id: "m1", kind: "decision", text: "Scores are integers.", stale: false },
     ],
     indexSize: 2,
+    notes: ["tides"],
+    notesSize: 1,
     unfiled: [
       { id: "m9", text: "Newer lesson." },
       { id: "m8", text: "Older lesson." },
@@ -338,6 +342,27 @@ it("CM-HANDOFFOPEN: A crewmate's list of its memory carries the open piece's han
     "Handoff m5: Now.",
     "Your memory is empty.",
   ]);
+});
+
+// witness: apps/server/src/zerops/crew/CrewMemory.ts | notes: byLatest(notesOf(input.entries)) → notes: notesOf(input.entries)
+it("CM-PACKETNOTES: A crewmate with forty notes starts knowing the topics of the latest ten and how many older there are; breaks: a new conversation never learns that it kept notes, so it asks or works out again what they hold", () => {
+  const packet = crewStatePacket(
+    crewPacketInput({
+      seq: 7,
+      task: undefined,
+      assignment: undefined,
+      ground,
+      entries: forty.map((note) => ({ ...note, kind: "note" as const })),
+      stale: new Set(),
+    }),
+  );
+  expect(packet.slice(packet.indexOf("## Notes"))).toBe(
+    [
+      "## Notes",
+      "Read one with crew_memory list and its topic: t40, t39, t38, t37, t36, t35, t34, t33, t32, t31",
+      "… 30 older: crew_memory list",
+    ].join("\n"),
+  );
 });
 
 // witness: apps/server/src/zerops/crew/CrewMemory.ts | latest(indexOf(entries), INDEX_SHOWN), → indexOf(entries),
