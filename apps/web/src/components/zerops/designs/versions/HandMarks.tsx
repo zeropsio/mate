@@ -348,7 +348,8 @@ function useHeldDoing(words: string | null): string | null {
 }
 
 /**
- * What a hand does, on its plate after its name ("Juno · reading your pages"): as wide as the
+ * What a hand does, on its plate after its name in the quieter colour ("Juno reading your pages"),
+ * as a pause is said ("thinking"): as wide as the
  * widest it said, so the plate never jumps narrower and back.
  */
 function PlateDoing({ id, words }: { readonly id: string; readonly words: string }) {
@@ -363,7 +364,7 @@ function PlateDoing({ id, words }: { readonly id: string; readonly words: string
   });
   return (
     <span className="inline-flex" ref={own} style={widest > 0 ? { minWidth: widest } : undefined}>
-      <Text variant="meta">· {words}</Text>
+      <Text variant="meta">{words}</Text>
     </span>
   );
 }
@@ -832,7 +833,9 @@ function WaitingPointer({
               state="working"
               tint={plateFace?.tint ?? "sky"}
             />
-            <Text variant="meta">{plateName(hand)}</Text>
+            {/* As the plate of a hand that drew says it: the name as its press does, then what
+                it does, quieter. */}
+            <span className="text-2xs font-medium text-foreground">{plateName(hand)}</span>
             {waitingDoing === null ? null : <PlateDoing id={hand.id} words={waitingDoing} />}
           </span>
         </Toolbar>
