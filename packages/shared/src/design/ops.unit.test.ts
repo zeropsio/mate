@@ -1159,7 +1159,23 @@ describe("a page put together of ops on its elements' ids", () => {
             expect(`${key(step)} claims ${key(left)}`, `play ${String(play)}`).toBe(
               "nothing left out",
             );
-        // A move rests also on another's earlier unsaved move of the same thing: its `from`.
+        // A move rests also on another's earlier unsaved move of the same thing (its `from`), where
+        // that Mate's unsaved steps will be saved: they change the page my earlier steps leave.
+        const held = (one: OpStep) => (cut.get(one.seat)?.get(one.file) ?? -Infinity) >= one.clock;
+        const text = (file: string, folded: ReadonlyArray<OpStep>) =>
+          fileNow(file, saved.get(file) ?? null, folded, { holds: held }).file?.text ?? null;
+        const willSave = (on: OpStep, step: OpStep) => {
+          const before = [
+            ...known,
+            ...unsaved.filter(
+              (one) =>
+                one.seat === step.seat &&
+                (one.clock < step.clock || (one.clock === step.clock && one.seat < step.seat)),
+            ),
+          ];
+          const theirs = unsaved.filter((one) => one.seat === on.seat && one.file === on.file);
+          return text(on.file, [...before, ...theirs]) !== text(on.file, before);
+        };
         const placers = (step: OpStep, op: Op) =>
           op.op === "make"
             ? unsaved.filter(
@@ -1177,7 +1193,10 @@ describe("a page put together of ops on its elements' ids", () => {
                     one.file === step.file &&
                     (one.clock < step.clock ||
                       (one.clock === step.clock && one.seat < step.seat)) &&
-                    one.ops.some((x) => (x.op === "move" || x.op === "restore") && x.id === op.id),
+                    one.ops.some(
+                      (x) => (x.op === "move" || x.op === "restore") && x.id === op.id,
+                    ) &&
+                    willSave(one, step),
                 );
         for (const step of put.ready)
           for (const op of step.ops)

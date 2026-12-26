@@ -16,6 +16,7 @@ const step = (seat: string, clock: number, ...ops: ReadonlyArray<Op>): OpStep =>
 describe("the core's mends, against the orders that break them", () => {
   // A step that waits on another seat's steps is saved once that seat's Mate saves them; a Mate whose ready steps change
   // nothing of the project saves them only where another's live step needs them (`needsMadeBy`, ProjectDesigns `needed`).
+  // witness: packages/shared/src/design/ops.ts |         willSave(their, step), →         true,
   it("DSG-OPS-DELETENOTMOVED: My deletion of a thing another moved and moved back, unsaved, never waits on a save nobody makes: where it waits on his steps, his Mate is asked to save them though they change nothing; breaks: Ben drags h3 into h4 and back (or takes the drag back), Ana deletes h3, and her deletion is saved only 45 s later, when Ben's steps are let go", () => {
     const start = project(page('<div class="h3">Three</div>', '<div class="h4">Four</div>'));
     const [h3, h4] = ["c:p0:0", "c:p0:1"];

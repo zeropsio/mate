@@ -3402,6 +3402,28 @@ export function designOps(input: {
       return within ? [piece.ids.get(n)!] : [];
     });
   };
+  // Whether another Mate's unsaved steps in a file will be saved: whether they change the page
+  // that stands once my steps before mine here are saved, the question its Mate asks before it
+  // saves (`save` below; a save that changes nothing is made by nobody). A step that will never be
+  // saved is nothing to wait for (a drag and its undo, a move and the move back).
+  const saving = new Map<string, boolean>();
+  const willSave = (their: OpStep, step: OpStep) => {
+    const mate = their.seat.split(".")[0];
+    const key = `${mate}\n${their.file}\n${stepKey(step)}`;
+    let answer = saving.get(key);
+    if (answer === undefined) {
+      const before = [...known, ...mine.filter((own) => later(step, own))];
+      const steps = theirs.filter(
+        (one) =>
+          one.file === their.file && one.seat.split(".")[0] === mate && unsaved.has(stepKey(one)),
+      );
+      answer =
+        (fold(their.file, [...before, ...steps]).file?.text ?? null) !==
+        (fold(their.file, before).file?.text ?? null);
+      saving.set(key, answer);
+    }
+    return answer;
+  };
   const ownBefore = new Map<string, IdText | null>();
   /** The moves and deletions of another's unsaved steps earlier than mine in that file. */
   // What an op takes out of a holder: a move from where it was, a deletion from its parent; an
@@ -3432,7 +3454,10 @@ export function designOps(input: {
   };
   const theirTakings = (step: OpStep) =>
     theirs.flatMap((their) =>
-      their.file === step.file && unsaved.has(stepKey(their)) && later(step, their)
+      their.file === step.file &&
+      unsaved.has(stepKey(their)) &&
+      later(step, their) &&
+      willSave(their, step)
         ? their.ops.flatMap((one) => takingsOf(one))
         : [],
     );
@@ -3485,7 +3510,8 @@ export function designOps(input: {
         their.file === step.file &&
         unsaved.has(stepKey(their)) &&
         later(step, their) &&
-        their.ops.some((one) => (one.op === "move" || one.op === "restore") && one.id === id),
+        their.ops.some((one) => (one.op === "move" || one.op === "restore") && one.id === id) &&
+        willSave(their, step),
     );
   // A page made again under a name another's earlier unsaved drop freed rests on that drop: saved
   // before it, HQ would meet two pages of one name.
