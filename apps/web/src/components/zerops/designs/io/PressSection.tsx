@@ -28,6 +28,7 @@ import {
   type PlayOtherwise,
 } from "@t3tools/shared/design/io/conditions";
 import {
+  goneWayOf,
   pressEdits,
   pressOf,
   screenOf,
@@ -59,6 +60,9 @@ import { designFields, fieldOf } from "./conditionFields";
 import { screensInOrder } from "./playing";
 
 type PressKind = "none" | PlayPress["kind"];
+
+/** The Page row's choice for a page the design no longer has. */
+const GONE = "gone";
 
 const KINDS: ReadonlyArray<{ readonly value: PressKind; readonly label: string }> = [
   { value: "none", label: "Nothing" },
@@ -241,7 +245,11 @@ function PressRows({
     return after.find((file) => (desktopOf(file, held) !== null) === phone) ?? after[0];
   };
   const press = pressOf(node.tag, node.attributes, screens);
-  const kind: PressKind = press?.kind ?? "none";
+  // A way to a page the design no longer has stands as written, said gone as an otherwise is.
+  const gone = press === null ? goneWayOf(node.tag, node.attributes, screens) : null;
+  const kind: PressKind = press?.kind ?? (gone === null ? "none" : gone.over ? "open" : "go");
+  /** It leads somewhere, or did: its rows are a press's. */
+  const leads = press !== null || gone !== null;
   const target = press?.kind === "go" || press?.kind === "open" ? press.screen : null;
   const motion = press?.motion ?? "none";
   const titleOf = (file: string) => store.getState().screenName(file);
@@ -261,7 +269,7 @@ function PressRows({
   // What starts it: a page goes on by a delay or a key only; one with no way yet shows the delay
   // it would start by.
   const written = startOf(node.attributes);
-  const start: PlayStart = page && press === null ? chosenStart("delay") : written;
+  const start: PlayStart = page && !leads ? chosenStart("delay") : written;
   const starts = page
     ? STARTS.filter(
         (each) => each.value === "delay" || each.value === "key" || each.value === start.kind,
@@ -473,7 +481,7 @@ function PressRows({
         />
       </InspectorRow>
       {/* A page that goes nowhere waits on nothing: its delay shows once it leads somewhere. */}
-      {start.kind === "delay" && !(page && press === null) ? (
+      {start.kind === "delay" && !(page && !leads) ? (
         <InspectorRow>
           <DelayField
             disabled={!mayEdit}
@@ -491,26 +499,36 @@ function PressRows({
           />
         </InspectorRow>
       ) : null}
-      {press?.kind === "go" || press?.kind === "open" ? (
+      {press?.kind === "go" || press?.kind === "open" || gone !== null ? (
         <InspectorRow>
           <ChoiceSelect
-            choices={others.map((file) => ({ value: file, label: titleOf(file) }))}
+            choices={[
+              ...others.map((file) => ({ value: file, label: titleOf(file) })),
+              ...(gone === null
+                ? []
+                : [{ value: GONE, label: `“${gone.written}” is no longer in the design` }]),
+            ]}
             disabled={!mayEdit}
             name="Page"
             word="Page"
-            onChoose={(file) => set({ ...press, screen: file })}
-            value={target}
+            onChoose={(file) => {
+              if (file === GONE) return;
+              if (press?.kind === "go" || press?.kind === "open") set({ ...press, screen: file });
+              else if (gone?.over) set({ kind: "open", screen: file, motion, place, keep });
+              else set({ kind: "go", screen: file, motion });
+            }}
+            value={target ?? GONE}
           />
         </InspectorRow>
       ) : null}
       {press?.kind === "open" ? overRows : null}
       {/* A press goes when its condition holds; an element that is no press shows when it holds,
           a page always. */}
-      {page && press === null ? null : (
+      {page && !leads ? null : (
         <InspectorRow>
           <ChoiceSelect
             choices={
-              press === null
+              !leads
                 ? choices.map((each) =>
                     each.condition === null
                       ? each
@@ -519,8 +537,8 @@ function PressRows({
                 : choices
             }
             disabled={!mayEdit}
-            name={press === null ? "Shown" : "When"}
-            word={press === null ? "Shown" : "When"}
+            name={!leads ? "Shown" : "When"}
+            word={!leads ? "Shown" : "When"}
             onChoose={chooseWhen}
             rest={ALWAYS}
             value={whenValue}
@@ -528,7 +546,7 @@ function PressRows({
         </InspectorRow>
       )}
       {/* Nothing to wait on: said once, with the press that puts a field beside this element. */}
-      {choices.length === 1 && mayEdit && !(page && press === null) ? (
+      {choices.length === 1 && mayEdit && !(page && !leads) ? (
         <InspectorRow
           end={
             <Menu>

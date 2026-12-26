@@ -104,6 +104,25 @@ export function pressOf(
   return screen === null ? null : { kind: "go", screen, motion };
 }
 
+/**
+ * The way a press names to a screen the design no longer has (`data-open`, `data-go`, a link's
+ * own `href` to no other site), as it is written; null where it names one it has, or none.
+ */
+export function goneWayOf(
+  tag: string,
+  attributes: ReadonlyMap<string, string>,
+  screens: ReadonlyArray<string>,
+): { readonly written: string; readonly over: boolean } | null {
+  if (attributes.has("data-close")) return null;
+  const opened = attributes.get("data-open")?.trim();
+  if (opened) return screenOf(opened, screens) === null ? { written: opened, over: true } : null;
+  const go = attributes.get("data-go")?.trim();
+  const href = tag === "a" ? attributes.get("href")?.trim() : undefined;
+  const written = go || (href && !/^[a-z][a-z\d+.-]*:|^#|^\//iu.test(href) ? href : undefined);
+  if (!written || written.toLowerCase() === "back") return null;
+  return screenOf(written, screens) === null ? { written, over: false } : null;
+}
+
 /** A screen's elements that lead somewhere, in reading order: the canvas draws each as a line. */
 export function pressesOf(
   tree: ScreenTree,
