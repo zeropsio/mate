@@ -820,7 +820,12 @@ function NoteFace({
 function NoteAge({ at }: { readonly at: string }) {
   const now = useNowMs();
   const ago = agoWords(at, now, { style: "compact" });
-  return ago === undefined ? null : <Text variant="meta">{ago}</Text>;
+  // Whole on its line beside the writer's name, which gives way first.
+  return ago === undefined ? null : (
+    <Text className="shrink-0 whitespace-nowrap" variant="meta">
+      {ago}
+    </Text>
+  );
 }
 
 /**
