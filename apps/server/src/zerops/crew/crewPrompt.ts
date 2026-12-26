@@ -125,6 +125,7 @@ const writerRules = (
     ...(ownApp === undefined ? [] : [ownContainerRule(lane, ownApp)]),
     ...(database === "shared" ? [sharedDatabaseRule(done)] : []),
     "- Git is the engine's: it commits your work at the end of every turn. You may read history (git status, log, diff, show); never commit, reset, merge or push.",
+    "- That commit takes every file in your copy that git does not ignore, a throwaway test or script too. Delete yours before your turn ends: rm with each file's full name, no pattern or variable, as a command of its own. As part of a longer command it is often refused.",
     ...(crewTools
       ? [
           "- Your copy starts from the code your run works on. What other pieces land meanwhile is merged into your copy when you report done, before its check runs, and a turn the check or the review sends back starts from there. When your piece needs landed code sooner, or some landed before your last checks, take it in with crew_take_landed before you run them and stop your turn: your next turn starts with it in your copy. If code you expect has not landed, say so with crew_report.",
