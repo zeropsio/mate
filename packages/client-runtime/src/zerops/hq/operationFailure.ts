@@ -240,6 +240,14 @@ const HQ_STOPPED = new Map<string, string>([
     "Somebody changed their access meanwhile, so nothing was saved. Check it and change it again.",
   ],
   [
+    "role_gives_project",
+    "Their role opens every project, so none can be hidden from them and nothing was saved. To limit them, make them a Guest or Developer and choose their projects.",
+  ],
+  [
+    "project_stays_hidden",
+    "A project hidden before they became an Admin is still hidden, and Zerops takes no other change of their projects until it is shown. Nothing was saved. Show them every hidden project, then change the rest.",
+  ],
+  [
     "grant_lost",
     "Zerops still didn't show the read access after it was given several times. The request stays open, so an Owner or Admin can grant it again.",
   ],

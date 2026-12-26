@@ -30,6 +30,7 @@ import { TeamRoleEditor } from "./TeamRoleEditor";
 import {
   draftOf,
   editedAccess,
+  hiddenAsAdminLine,
   membershipChanged,
   NO_EDITS,
   pickerLevels,
@@ -65,7 +66,7 @@ interface TeamMemberActions {
   readonly updateMembership: (membership: OrgMembership) => Promise<void>;
   readonly saveAccess: (changes: ReturnType<typeof editedAccess>) => Promise<void>;
   readonly remove: () => Promise<void>;
-  /** Continue and Delete on the person's access change. */
+  /** Continue on the person's access change, and its *Dismiss* or *Cancel the change*. */
   readonly continueChange: (id: string) => Promise<void>;
   readonly deleteChange: (id: string) => Promise<void>;
 }
@@ -150,6 +151,12 @@ function TeamMemberView({
   const shownDraft = withAccessEdits(base, edits);
   const access = usePress();
   const changes = editedAccess(base, edits);
+  const staysHidden = hiddenAsAdminLine({
+    from: memberRole,
+    to: membership.roleCode,
+    held: base,
+    projects,
+  });
   const [askingSelf, setAskingSelf] = useState(false);
   const removal = usePress();
   const [askingRemove, setAskingRemove] = useState(false);
@@ -219,6 +226,11 @@ function TeamMemberView({
           onChange={setMembership}
           value={membership}
         />
+        {staysHidden === null ? null : (
+          <p className="text-callout text-muted-foreground" data-part="stays-hidden">
+            {staysHidden}
+          </p>
+        )}
         {roleEditable ? (
           <div className="flex items-center justify-end gap-2">
             {role.trouble === null ? null : (

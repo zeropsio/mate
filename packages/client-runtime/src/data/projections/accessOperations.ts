@@ -55,7 +55,10 @@ export interface AccessOperationRow {
   readonly endable?: true;
 }
 
-/** How the reader may withdraw a change: its maker's Delete, an Owner's or Admin's End, or not. */
+/**
+ * How the reader may take a change off HQ: *delete*, its maker calling a waiting one off or anyone
+ * closing a stopped one's notice; *end*, an Owner's or Admin's End of another's; or not.
+ */
 export function accessOperationWithdrawal(
   row: Pick<AccessOperationRow, "state" | "mine" | "endable">,
 ): "delete" | "end" | null {
@@ -119,7 +122,7 @@ export function accessOperationRows(
         ...(change.appId === undefined ? {} : { appId: change.appId }),
         phase: phaseWords(change.kind, operation),
       };
-      // A key without its operation is a change HQ holds no state of: only Delete helps.
+      // A key without its operation is a change HQ holds no state of: only closing it helps.
       if (operation === null)
         return {
           ...base,

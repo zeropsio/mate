@@ -45,7 +45,7 @@ export default defineKitSection({
                     Choose projects
                   </Button>
                 }
-                line="Owners and admins reach every project by their role. Set a different level on a project here."
+                line="They work on every project by their role. Set a different level on a project here."
                 title="Project access"
               />
             </div>

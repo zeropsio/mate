@@ -6,7 +6,7 @@ import { formatShortcutLabel } from "../../keybindings";
 import { activityFeed, type ActivityDays } from "./activitySettings.logic.ts";
 import { hostedKeybindings } from "./KeybindingsSettings.logic";
 import { taskLimitWrite } from "./taskSourcesSettings.logic.ts";
-import { invitationChange } from "./teamMember.logic.ts";
+import { hiddenAsAdminLine, invitationChange, projectAccessIntro } from "./teamMember.logic.ts";
 
 /** Every entry a feed shows, those many Mates' one entry holds among them. */
 const feedLines = (feed: ActivityDays) =>
@@ -298,4 +298,30 @@ it("TI-MANY-MATES: One command an operator runs on many Mates at one time is one
       each: ["restarted Mate a", "restarted Mate b", "restarted Mate c"],
     },
   ]);
+});
+
+// witness: apps/web/src/components/settings/teamMember.logic.ts | if (hidden.length === 0) return null; → return null;
+it("TI-HIDDEN-ADMIN: A person with a hidden project who is about to become an Admin has the project named before the save, and an Admin's page says only another role limits them; breaks: an owner hides a project from an Admin, or promotes someone without knowing that a project stays hidden", () => {
+  const projects = [
+    { projectId: "stage", label: "Brook · stage" },
+    { projectId: "prod", label: "Brook · production" },
+  ];
+  const line = (from: "BASIC_USER" | "ADMIN", to: "ADMIN" | "READ_ONLY", held: object) =>
+    hiddenAsAdminLine({ from, to, held: { ...held }, projects });
+
+  expect(line("BASIC_USER", "ADMIN", { stage: "NO_ACCESS", prod: "READ_ONLY" })).toContain(
+    "Brook · stage stays hidden",
+  );
+  expect(line("BASIC_USER", "ADMIN", { stage: "NO_ACCESS", prod: "NO_ACCESS" })).toContain(
+    "2 projects stay hidden",
+  );
+  expect(line("BASIC_USER", "ADMIN", { prod: "READ_ONLY" })).toBeNull();
+  expect(line("BASIC_USER", "READ_ONLY", { stage: "NO_ACCESS" })).toBeNull();
+  expect(line("ADMIN", "ADMIN", { stage: "NO_ACCESS" })).toBeNull();
+
+  const intro = (roleCode: "ADMIN" | "BASIC_USER", viewerGives: boolean) =>
+    projectAccessIntro({ roleCode, createsProjects: false, viewerGives });
+  expect(intro("ADMIN", true)).toContain("make them a Guest or Developer");
+  expect(intro("ADMIN", false)).toBe("Their role opens every project.");
+  expect(intro("BASIC_USER", true)).toContain("Set a different level");
 });

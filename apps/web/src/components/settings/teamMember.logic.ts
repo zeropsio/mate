@@ -10,6 +10,7 @@
  *
  * Pure: the member, the viewer's role and the projects arrive read.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type { AccessOperationRow } from "@t3tools/client-runtime/data";
 import type { MateRowFacts } from "@t3tools/client-runtime/data/projections/mate";
 import type { HqAccessChange } from "@t3tools/client-runtime/zerops/hq";
@@ -81,17 +82,17 @@ const ROLE_CODE_DESCRIPTIONS: Readonly<Record<OrgRoleCode, string>> = {
 };
 
 /** Who reaches every project by their role, by how far that role reaches. */
-const REACH_WHO: Readonly<Record<Exclude<ProjectReach, "none">, string>> = {
+const REACH_WHO: Readonly<Record<Exclude<ProjectReach, "none" | "administer">, string>> = {
   read: "They see",
   work: "They work on",
-  administer: "Owners and admins reach",
 };
 
 /**
  * What *Project access* says the chosen role reaches by itself, so an invitation never promises
  * what the role does not give: a Guest (`NO_ACCESS`) reaches only the projects given them, a
  * Developer those and the ones they create; every other role reaches every project, a level set
- * here differing on one. "You add" and "Set" are said only to a viewer who may change it.
+ * here differing on one, except an owner's or admin's, who are limited only by another role. "You
+ * add", "Set" and "make them" are said only to a viewer who may change it.
  */
 export function projectAccessIntro(input: {
   readonly roleCode: OrgRoleCode;
@@ -107,10 +108,41 @@ export function projectAccessIntro(input: {
       ? `This role reaches no project by itself: they get the projects they create and ${given}.`
       : `This role reaches no project by itself: they get only ${given}.`;
   }
+  // Zerops hides no project from an owner or admin: only another role limits them.
+  if (reach === "administer")
+    return input.viewerGives
+      ? "Their role opens every project. To limit them, make them a Guest or Developer and choose their projects."
+      : "Their role opens every project.";
   const who = REACH_WHO[reach];
   return input.viewerGives
     ? `${who} every project by their role. Set a different level on a project here.`
     : `${who} every project by their role, a project listed here at a different level.`;
+}
+
+/**
+ * What a role that opens every project does to the projects hidden from someone, said before the
+ * role is saved: Zerops keeps them hidden, and until they are shown it refuses every other change
+ * of that person's projects (measured 2026-12-27). `null` where nothing is hidden or the role is no
+ * step up to one.
+ */
+export function hiddenAsAdminLine(input: {
+  readonly from: OrgRoleCode;
+  readonly to: OrgRoleCode;
+  /** Their own level on each project, as saved. */
+  readonly held: AccessDraft;
+  readonly projects: ReadonlyArray<AccessProject>;
+}): string | null {
+  if (projectReach(input.to) !== "administer" || projectReach(input.from) === "administer")
+    return null;
+  const hidden = Object.keys(input.held).filter((id) => chipLevel(input.held[id]!) === "hidden");
+  if (hidden.length === 0) return null;
+  const only = hidden.length === 1 ? input.projects.find((p) => p.projectId === hidden[0]) : null;
+  const what = oneOrMany(hidden.length, only?.label ?? "One project", `${hidden.length} projects`);
+  return oneOrMany(
+    hidden.length,
+    `${what} stays hidden from them in this role too. If they should see it, show it under Project access and save that first.`,
+    `${what} stay hidden from them in this role too. If they should see them, show them under Project access and save that first.`,
+  );
 }
 
 const FLAG_WORDS: Readonly<Record<MembershipFlag, string>> = {

@@ -402,6 +402,10 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   admin_required: "Only an owner or admin of the organization changes who is on the team.",
   already_member: "That address is already on the team or invited.",
   not_invited: "They are no longer waiting on an invitation: they joined, or it was withdrawn.",
+  role_gives_project:
+    "An Owner's or Admin's role opens every project, so none can be hidden from them and nothing was sent. Invite them as a Guest or Developer to limit them.",
+  project_stays_hidden:
+    "This invitation hides a project, which Zerops refuses for an Admin, so nothing was sent again. Withdraw it and invite them again.",
   operation_in_flight: "Something else is still running here. Try again once it ends.",
   operation_running: "It's still running.",
   // An organization's persona templates (`@t3tools/shared/personaTemplates`).
@@ -524,6 +528,7 @@ const CHANGE_ACT_WORDS: Readonly<Record<string, string>> = {
   automatic_merge_not_waiting: "It is no longer waiting to merge automatically.",
   not_your_mate: "Only the person who owns its Mate can do this.",
   rule_not_stopped: "Its automatic merge has not stopped, so there is nothing to try again.",
+  ask_moved: "They asked you again since you opened this, or took the ask back. Look at it again.",
   ask_not_needed: "You can do this yourself, so there is nobody to ask.",
   recipient_cannot_merge: "The person you asked cannot merge it.",
   conflict_not_current: "It no longer conflicts with the merged code.",

@@ -80,7 +80,7 @@ type AccessTable = Extract<AccessTableView, { readonly kind: "table" }>;
  * Who opens each place of the app, as one chip editor per place (`projectPeople`), the same the
  * Stage's *Who can open it* draws: everyone who reaches it, by their role or by its own grant, each
  * with the level they have there. Menus stand only where the viewer may change access here
- * (`editor`); an owner or admin's chip offers Read as Zerops allows, never Hidden.
+ * (`editor`); an owner or admin's chip offers Read as Zerops allows and never offers Hidden.
  */
 function accessPlaces(
   table: AccessTable,

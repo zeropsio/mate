@@ -721,6 +721,11 @@
   },
   {
     "code": "invalid",
+    "reason": "muted",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
     "reason": "need",
     "expires": "refusal-words"
   },
