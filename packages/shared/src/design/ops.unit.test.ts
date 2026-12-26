@@ -490,6 +490,155 @@ describe("a page put together of ops on its elements' ids", () => {
     ).toBe(anew);
   });
 
+  // witness: packages/shared/src/design/ops.ts |         later(step, their), →         true,
+  it("DSG-OPS-EARLIESTGOES: Whatever steps three Mates took and whatever cut of them the saves hold, the earliest step in the order that no save holds never waits at its Mate, whatever else it heard: what a step waits on is always earlier, so no two Mates wait on each other; breaks: Ben makes a page, Ana drops it and her agent writes it anew, and both Mates say saving until the 45 s let-go", () => {
+    const S1 = "s1.html";
+    const base = new Map([
+      [FILE, project(page('<div class="k">A</div>', '<div class="k">B</div>'))],
+    ]);
+    let seed = 7;
+    const rand = (n: number) => {
+      seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+      return Math.floor((seed / 2_147_483_648) * n);
+    };
+    const pick = <T>(list: ReadonlyArray<T>): T => list[rand(list.length)]!;
+    const seats = ["ben", "juno", "mira"];
+    const order = (a: OpStep, b: OpStep) => a.clock - b.clock || (a.seat < b.seat ? -1 : 1);
+    const now = (file: string, steps: ReadonlyArray<OpStep>) =>
+      fileNow(
+        file,
+        base.get(file) ?? null,
+        steps.filter((one) => one.file === file),
+      ).file;
+    // A person's or an agent's act on what stands after every step before it in the order.
+    const act = (steps: ReadonlyArray<OpStep>, n: number): string | null | undefined => {
+      const text = now(FILE, steps)?.text ?? "";
+      const words = [...text.matchAll(/class="k"(?: data-x="\d+")?>(K?\w+)</gu)].map((m) => m[1]!);
+      const leaves = [...text.matchAll(/<div class="k"(?: data-x="\d+")?>(K?\w+)<\/div>/gu)];
+      // A box with what is in it, one deep.
+      const boxes = [
+        ...text.matchAll(
+          /<div class="k"(?: data-x="\d+")?>K?\w+(?:<div class="k"(?: data-x="\d+")?>K?\w+<\/div>)*<\/div>/gu,
+        ),
+      ];
+      const box = `<div class="k">K${String(n)}</div>`;
+      switch (rand(5)) {
+        case 0:
+          return text.replace("</body>", `  ${box}\n</body>`);
+        case 1:
+          if (words.length === 0) return undefined;
+          return text.replace(
+            new RegExp(`>${pick(words)}<`, "u"),
+            (m) => `${m.slice(0, -1)}${box}<`,
+          );
+        case 2: {
+          if (words.length === 0) return undefined;
+          const word = pick(words);
+          return text.replace(
+            new RegExp(`class="k"(?: data-x="\\d+")?>${word}<`, "u"),
+            `class="k" data-x="${String(n)}">${word}<`,
+          );
+        }
+        case 3: {
+          if (boxes.length === 0) return undefined;
+          return text.replace(pick(boxes)[0], "");
+        }
+        default: {
+          if (leaves.length === 0) return undefined;
+          const leaf = pick(leaves)[0];
+          return text.replace(leaf, "").replace("</body>", `  ${leaf}\n</body>`);
+        }
+      }
+    };
+    let checked = 0;
+    for (let play = 0; play < 1500; play++) {
+      const steps: Array<OpStep> = [];
+      let clock = 1;
+      let last = "";
+      // What each Mate heard of each other's steps, in their order: a part that only grows.
+      const heard = new Map(seats.map((seat) => [seat, new Map(seats.map((o) => [o, 0]))]));
+      for (let n = 0; n < 3 + rand(6); n++) {
+        const seat = pick(seats);
+        const ears = heard.get(seat)!;
+        for (const other of seats) {
+          const all = steps.filter((one) => one.seat === other).length;
+          const was = ears.get(other)!;
+          ears.set(other, other === seat ? all : was + rand(all - was + 1));
+        }
+        const seen = seats.flatMap((other) =>
+          steps.filter((one) => one.seat === other).slice(0, ears.get(other)),
+        );
+        // Each step later than the one before it in the order: a step names only what it saw.
+        if (seat <= last || rand(2) === 0) clock++;
+        last = seat;
+        const own = seen.filter((one) => one.seat === seat);
+        const roll = rand(10);
+        if (roll < 2 && own.length > 0) {
+          const of = pick(own);
+          steps.push({
+            seat,
+            clock,
+            file: of.file,
+            ops: [{ op: "undo", of: { seat: of.seat, clock: of.clock } }],
+          });
+          continue;
+        }
+        if (roll < 5) {
+          const page1 = now(S1, seen);
+          const ops = fileOps(S1, page1, page1 === null ? page('<div class="k">S</div>') : null, {
+            seat,
+            clock,
+          });
+          steps.push({ seat, clock, file: S1, ops });
+          continue;
+        }
+        const before = now(FILE, seen);
+        const after = act(seen, n);
+        if (before === null || after === undefined || after === before.text) continue;
+        steps.push({ seat, clock, file: FILE, ops: fileOps(FILE, before, after, { seat, clock }) });
+      }
+      // Each seat's saves hold a part of its steps in each file, in counter order.
+      const cut = new Map(
+        seats.map((seat) => [
+          seat,
+          new Map(
+            [FILE, S1].map((file) => {
+              const own = steps.filter((one) => one.seat === seat && one.file === file);
+              return [file, own.length === 0 ? 0 : pick([0, ...own.map(({ clock }) => clock)])];
+            }),
+          ),
+        ]),
+      );
+      const held = (one: OpStep) => (cut.get(one.seat)?.get(one.file) ?? 0) >= one.clock;
+      const known = steps.filter(held);
+      const unsaved = steps.filter((one) => !held(one)).toSorted(order);
+      const first = unsaved[0];
+      if (first === undefined) continue;
+      const saved = new Map(
+        [FILE, S1].flatMap((file) => {
+          const it = now(file, known);
+          return it === null ? [] : [[file, it] as const];
+        }),
+      );
+      // What its Mate heard of the others' unsaved steps: any part of them.
+      const theirs = unsaved.filter((one) => one.seat !== first.seat && rand(4) > 0);
+      const put = designOps({
+        project: saved,
+        holds: cut,
+        known,
+        seat: first.seat,
+        mine: unsaved.filter((one) => one.seat === first.seat),
+        theirs,
+      });
+      expect(
+        put.ready.some((one) => one.clock === first.clock && one.file === first.file),
+        `play ${String(play)}: ${JSON.stringify({ first, cut: [...cut], steps })}`,
+      ).toBe(true);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(1000);
+  });
+
   // witness: packages/shared/src/design/ops.ts |     latest(of.filter((one) => named.has(stepKey(one)))) ?? →     undefined ??
   it("DSG-OPS-WORKONMAKE: Work belongs to the make it was done on: a step on the things of a page made again, or on the page after that make, never keeps the page taken back before it standing; a step on the old page's things still does; breaks: Ben groups two of the agent's boxes on its new page and Ana's page she took back comes back instead, the agent's page and his group gone", () => {
     const S16 = "s16.html";
@@ -1987,7 +2136,7 @@ describe("structure decided by the order", () => {
     expect(after.lost).toEqual([]);
   });
 
-  // witness: packages/shared/src/design/ops.ts | madeUnsaved.has(step.file) || → false ||
+  // witness: packages/shared/src/design/ops.ts | madeUnsaved(step) || → false ||
   it("DSG-OPS-WAITPAGE: Ben deleting Ana's new page before her Mate saved it, and taking that back, waits for her save; breaks: Ben's Mate saves Ana's page as his, and her save makes it twice", () => {
     const made = {
       seat: "juno.a",

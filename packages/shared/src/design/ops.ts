@@ -3094,13 +3094,18 @@ export function designOps(input: {
     const by = back.get(id);
     return by !== undefined && later(step, by) && !standsHere(step, id);
   };
-  // A file another seat made in a step the project does not hold yet: a step of mine on it (its
-  // drop, its title, anything) waits for that save, else my save would write their page as mine.
-  const madeUnsaved = new Set(
-    theirs.flatMap((step) =>
-      step.seat !== input.seat && step.ops.some((op) => op.op === "make") ? [step.file] : [],
-    ),
-  );
+  // A file another seat made in a step the project does not hold yet, earlier than a step of mine
+  // on it (its drop, its title, anything): that step waits for the save, else my save would write
+  // their page as mine. One of mine earlier than their make goes: two makers never wait on each
+  // other.
+  const madeUnsaved = (step: OpStep) =>
+    theirs.some(
+      (their) =>
+        their.file === step.file &&
+        their.seat !== input.seat &&
+        their.ops.some((op) => op.op === "make") &&
+        later(step, their),
+    );
   const ready: Array<OpStep> = [];
   const waiting: Array<OpStep> = [];
   const behind = new Set<string>();
@@ -3210,7 +3215,7 @@ export function designOps(input: {
   for (const step of mine) {
     const waits =
       behind.has(step.file) ||
-      madeUnsaved.has(step.file) ||
+      madeUnsaved(step) ||
       step.ops.some(
         (op) =>
           unseenInside(step, op) ||
