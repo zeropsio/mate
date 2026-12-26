@@ -2032,6 +2032,11 @@ function frameRuntime(
       if (line !== "") document.execCommand("insertText", false, line);
     });
   };
+  // The browser's own bold, italic and underline (⌘B, ⌘I, ⌘U) make elements the file never keeps:
+  // the words would stand bold while written and plain once left.
+  const onEditFormat = (event: InputEvent) => {
+    if (event.inputType.startsWith("format")) event.preventDefault();
+  };
   const onEditInput = () => {
     // Its copies drawn for effect show the same words as they are typed, each in its own look.
     const lines: Node[] = [];
@@ -2113,6 +2118,7 @@ function frameRuntime(
       element.removeEventListener("keydown", onEditKey);
       element.removeEventListener("paste", onEditPaste);
       element.removeEventListener("input", onEditInput);
+      element.removeEventListener("beforeinput", onEditFormat);
       element.removeEventListener("blur", onEditBlur);
       element.removeAttribute("contenteditable");
       element.removeAttribute("spellcheck");
@@ -2163,6 +2169,7 @@ function frameRuntime(
       element.addEventListener("keydown", onEditKey);
       element.addEventListener("paste", onEditPaste);
       element.addEventListener("input", onEditInput);
+      element.addEventListener("beforeinput", onEditFormat);
       element.addEventListener("blur", onEditBlur);
       applyHeard();
     }
