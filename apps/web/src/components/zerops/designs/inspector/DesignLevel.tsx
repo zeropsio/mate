@@ -179,7 +179,11 @@ function DesignColour({
   readonly mayEdit: boolean;
   readonly onSet: (value: string) => void;
 }) {
+  const store = useDesignSessionStore();
   const [open, setOpen] = useState(false);
+  // While a thumb is dragged the value shows on every page that uses it; it is written, one step,
+  // once let go, and the picker closed without it (Escape) puts each page back as it was.
+  const preview = (next: string | null) => store.getState().previewToken(token.name, theme, next);
   const value = theme === null ? token.value : (token.themes[theme] ?? token.value);
   const name = tokenLabel(token.name);
   const swatch = <ColorSwatch size="md" value={value} />;
@@ -194,7 +198,13 @@ function DesignColour({
     );
   }
   return (
-    <Popover onOpenChange={setOpen} open={open}>
+    <Popover
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) preview(null);
+      }}
+      open={open}
+    >
       <Tooltip>
         <TooltipTrigger
           render={
@@ -214,7 +224,14 @@ function DesignColour({
         <TooltipPopup>{name}</TooltipPopup>
       </Tooltip>
       <PopoverPopup align="end" side="left" sideOffset={12}>
-        <ColorPicker onValueChange={() => undefined} onValueCommit={onSet} value={value} />
+        <ColorPicker
+          onValueChange={preview}
+          onValueCommit={(next) => {
+            onSet(next);
+            preview(null);
+          }}
+          value={value}
+        />
       </PopoverPopup>
     </Popover>
   );

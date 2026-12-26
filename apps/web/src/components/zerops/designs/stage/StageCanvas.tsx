@@ -118,13 +118,16 @@ function pagesOf(
       // colour, never over the canvas's.
       ground: groundOf(screen),
       // A frame that stands seen covers it; one let go of no longer does, gone or not yet. While a
-      // zoom holds the frames as a picture, or far out but for the page typed in, each page's own
-      // current picture stands over them.
+      // zoom holds the frames as a picture, or far out but for the page typed in and those a
+      // dragged colour shows on, each page's own current picture stands over them.
       covered:
         state.standing.has(screen) &&
         state.framed.includes(screen) &&
         !(
-          (state.zoomHeld || (farOut && state.editingText?.screen !== screen)) &&
+          (state.zoomHeld ||
+            (farOut &&
+              state.editingText?.screen !== screen &&
+              !state.previewing.includes(screen))) &&
           still !== undefined &&
           still.drawn >= (state.drawn.get(screen) ?? 0)
         ),
@@ -355,6 +358,7 @@ export function StageCanvas() {
         state.drag !== before.drag ||
         state.standing !== before.standing ||
         state.framed !== before.framed ||
+        state.previewing !== before.previewing ||
         state.zoomHeld !== before.zoomHeld ||
         (state.zoomHeld && state.drawn !== before.drawn)
       ) {

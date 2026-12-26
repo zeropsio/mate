@@ -95,29 +95,6 @@ import {
   styleRenameChanges,
 } from "./variables.logic";
 
-/**
- * Shows a value on every screen standing in that theme while it is dragged: set on each such
- * screen's body, everything under it takes it. A screen's own theme, else the canvas's, decides.
- */
-const previewVariable = (
-  store: DesignSessionStore,
-  name: string,
-  theme: string | null,
-  value: string | null,
-) => {
-  const state = store.getState();
-  for (const screen of state.screens) {
-    const tree = state.tree(screen);
-    if (tree === null) continue;
-    const shown = tree.nodes.get(tree.body)?.attributes.get("data-theme") ?? state.screenTheme;
-    if (value !== null && shown !== theme) continue;
-    state.preview(
-      screen,
-      value === null ? null : { kind: "style", nodes: [tree.body], set: { [name]: value } },
-    );
-  }
-};
-
 export function VariablesPage({
   onWidth,
 }: {
@@ -1055,7 +1032,7 @@ function VariableCell({
   const set = (next: string | null) =>
     store.getState().changeDesign({ files: [valueChange(token.name, theme, next)] });
   const name = `${variableWords(token.name)}, ${theme ?? "base"}`;
-  const preview = (next: string | null) => previewVariable(store, token.name, theme, next);
+  const preview = (next: string | null) => store.getState().previewToken(token.name, theme, next);
   const [open, setOpen] = useState(false);
   const target = aliasOf(value);
   const others = tokens.filter((each) => each.kind === token.kind && each.name !== token.name);

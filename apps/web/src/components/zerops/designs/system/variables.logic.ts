@@ -141,6 +141,46 @@ export function variableUses(
   });
 }
 
+/**
+ * The pages a variable's value shows on: those that use it by a class or its `var()`, through a
+ * component (inside another, at any depth), or through a variable that takes its value from it.
+ * A value shown while it is dragged goes to these and no others.
+ */
+export function pagesUsing(
+  name: string,
+  files: ReadonlyMap<string, DesignText>,
+): ReadonlyArray<string> {
+  const tokens = readTokens(files.get(THEME_FILE)?.text ?? "").tokens;
+  const names = new Set([name]);
+  const parts = new Set<string>();
+  const uses = (text: string) =>
+    [...names].some((one) => tokenUses(text, one) > 0) ||
+    [...parts].some((part) => new RegExp(`<x-${part}[\\s/>]`, "u").test(text));
+  // What follows from it, until nothing more does: variables that take its value, components that
+  // show it.
+  for (;;) {
+    let changed = false;
+    for (const token of tokens) {
+      if (names.has(token.name)) continue;
+      const values = [token.value, ...Object.values(token.themes)];
+      if (![...names].some((one) => values.some((value) => value.includes(`var(${one}`)))) continue;
+      names.add(token.name);
+      changed = true;
+    }
+    for (const file of files.values()) {
+      if (designFileKind(file.file) !== "part") continue;
+      const part = file.file.slice(file.file.lastIndexOf("/") + 1).replace(/\.html?$/u, "");
+      if (parts.has(part) || !uses(file.text)) continue;
+      parts.add(part);
+      changed = true;
+    }
+    if (!changed) break;
+  }
+  return [...files.values()].flatMap((file) =>
+    designFileKind(file.file) === "screen" && uses(file.text) ? [file.file] : [],
+  );
+}
+
 /** A variable renamed in `theme.css` and in every file that uses it: one change. */
 export function renameChanges(
   from: string,

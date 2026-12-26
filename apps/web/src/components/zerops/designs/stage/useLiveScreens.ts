@@ -32,7 +32,7 @@ function heldOf(state: DesignSessionState): ReadonlyArray<string> {
   if (selection.kind === "screens" && selection.screens.length <= CHOSEN_LIVE) {
     held.push(...selection.screens);
   }
-  held.push(...state.woken);
+  held.push(...state.woken, ...state.previewing);
   for (const hand of state.hands) held.push(hand.screen);
   return held.filter((screen) => state.screens.includes(screen));
 }
@@ -154,6 +154,7 @@ export function useLiveScreens(store: DesignSessionStore) {
         state.drag !== before.drag ||
         state.hands !== before.hands ||
         state.woken !== before.woken ||
+        state.previewing !== before.previewing ||
         state.moving !== before.moving ||
         state.screens !== before.screens
       ) {

@@ -79,6 +79,7 @@ import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { firstPageView, nothingDrawn } from "./canvas/firstSheet";
 import { lighterPicture } from "./io/lighterPicture";
 import { freeScreenFile } from "./screenFiles";
+import { pagesUsing } from "./system/variables.logic";
 import { keptViewOpens, READ_ZOOM, viewCause, viewMove, type ViewOwner } from "./canvas/viewOwner";
 import { innerEdits } from "./canvas/instanceSets";
 import { viewToSee } from "./canvas/undoSight";
@@ -534,6 +535,8 @@ export interface DesignSessionState {
   readonly moving: ReadonlySet<string>;
   /** Pages an act asked to be live (`wake`, `keepAwake`) and still works on, once for each ask. */
   readonly woken: ReadonlyArray<string>;
+  /** Pages in sight a dragged value of a variable shows on (`previewToken`): live while it is. */
+  readonly previewing: ReadonlyArray<string>;
   /**
    * The canvas stands, seen: from the moment what is in its view has drawn (`showCanvas`) until
    * it goes (a tab left). Before, nothing on it moves by itself and nothing glides.
@@ -908,6 +911,12 @@ export interface DesignSessionActions {
   }) => AppliedEdit | null;
   /** A value shown while it is dragged or scrubbed, never written; null takes it away. */
   readonly preview: (screen: string, edit: ScreenEdit | null) => void;
+  /**
+   * Shows a variable's value while it is dragged on every page that uses it (`pagesUsing`) and
+   * stands in `theme` (its own, else the canvas's): set on each such page's body, everything under
+   * it takes it; nothing is saved. Null puts each back.
+   */
+  readonly previewToken: (name: string, theme: string | null, value: string | null) => void;
   /** Moves screens on the canvas: their places go into `design.json`. */
   /**
    * Puts screens at places of their own (out of their rows), as one change. `glide`: they move
@@ -1072,6 +1081,11 @@ export const SCREENS_GLIDE_MS = 260;
 const REFIT_GLIDE_MS = 250;
 /** How soon edits the Mate could not take are sent again while it reads as live. */
 const SEND_AGAIN_MS = 4000;
+/** Pages a dragged value of a variable makes live, at most, and how wide one stands at least. */
+const PREVIEW_LIVE_MOST = 8;
+const PREVIEW_LIVE_WIDTH = 64;
+/** How many of them come live with one move of the drag. */
+const PREVIEW_LIVE_EACH = 1;
 const NO_PLACED_HANDS: ReadonlyArray<PlacedHand> = [];
 const NO_WAITING_HANDS: ReadonlyArray<DesignHand> = [];
 const NO_MATES: NonNullable<DesignSource["matesAtWork"]> = [];
@@ -1417,6 +1431,20 @@ export function createDesignSession(
     if (change.theirs === "" && !sameMake(made, file.ids)) return true;
     return asideStands(change, file.text);
   };
+  /** The pages a variable's dragged value shows on (`previewToken`), for the files they were read from. */
+  let tokenPages: {
+    readonly name: string;
+    readonly files: ReadonlyMap<string, DesignText>;
+    readonly pages: ReadonlyArray<string>;
+  } | null = null;
+  /** The pages showing a dragged value now: each is put back when the drag ends. */
+  let tokenShown = new Set<string>();
+  /** The variable's value dragged now: a page whose frame comes meanwhile shows it too. */
+  let tokenNow: {
+    readonly name: string;
+    readonly theme: string | null;
+    readonly value: string;
+  } | null = null;
   /** Pages a hand wrote while they had no frame, by the text they stood at (`drawnFrom`). */
   const unseen = new Map<string, string>();
   /** The pages other Mates wrote here while they work (`theirWrites`): their hands stand there. */
@@ -2772,6 +2800,17 @@ export function createDesignSession(
      * bars, nothing moves and the zoom stays; out of sight, it comes in by the shortest move at the
      * same zoom (`viewToSee`).
      */
+    /**
+     * A page's body where the variable dragged now shows on it: the page stands in that value's
+     * theme (its own, else the canvas's). Null for any other page.
+     */
+    const tokenBody = (screen: string): NodeId | null => {
+      const state = get();
+      const tree = state.tree(screen);
+      if (tree === null || tokenNow === null) return null;
+      const shown = tree.nodes.get(tree.body)?.attributes.get("data-theme") ?? state.screenTheme;
+      return shown === tokenNow.theme ? tree.body : null;
+    };
     const see = (box: Box) => {
       const { view, viewport, insetLeft, insetRight, insetBottom } = get();
       const to = viewToSee(
@@ -2879,6 +2918,7 @@ export function createDesignSession(
       moving: new Set(),
       standing: new Set(),
       woken: [],
+      previewing: [],
       shown: false,
       openAt: null,
       openLook: null,
@@ -3959,6 +3999,53 @@ export function createDesignSession(
         );
         return applied;
       },
+      previewToken: (name, theme, value) => {
+        const state = get();
+        if (value === null) {
+          for (const screen of tokenShown) state.preview(screen, null);
+          tokenShown = new Set();
+          tokenNow = null;
+          if (state.previewing.length > 0) set({ previewing: [] });
+          return;
+        }
+        if (tokenPages?.name !== name || tokenPages.files !== state.files)
+          tokenPages = { name, files: state.files, pages: pagesUsing(name, state.files) };
+        tokenNow = { name, theme, value };
+        const inSight: Array<{ screen: string; area: number }> = [];
+        for (const screen of tokenPages.pages) {
+          const body = tokenBody(screen);
+          if (body === null) continue;
+          const box = screenBox(state, screen);
+          if (box === null || box.width * state.view.zoom < PREVIEW_LIVE_WIDTH) continue;
+          // How much of it the stage shows: the most seen first.
+          const { view, viewport } = state;
+          const left = Math.max(0, view.x + box.x * view.zoom);
+          const top = Math.max(0, view.y + box.y * view.zoom);
+          const right = Math.min(viewport.width, view.x + (box.x + box.width) * view.zoom);
+          const bottom = Math.min(viewport.height, view.y + (box.y + box.height) * view.zoom);
+          if (right > left && bottom > top)
+            inSight.push({ screen, area: (right - left) * (bottom - top) });
+          tokenShown.add(screen);
+          state.preview(screen, { kind: "style", nodes: [body], set: { [name]: value } });
+        }
+        // A page in sight large enough to tell a colour on, shown as its picture, goes live while
+        // the value is dragged, the largest first, so many: a picture cannot follow it, and a frame
+        // for every speck of a design seen whole would cost the drag its pace. The rest take the
+        // value once it is let go.
+        const wanted = inSight
+          .toSorted((a, b) => b.area - a.area)
+          .slice(0, PREVIEW_LIVE_MOST)
+          .map(({ screen }) => screen);
+        // A few more with each move, never all at once: each new frame costs the move it comes in.
+        const { previewing } = state;
+        const kept = previewing.filter((screen) => wanted.includes(screen));
+        const seen = [
+          ...kept,
+          ...wanted.filter((screen) => !kept.includes(screen)).slice(0, PREVIEW_LIVE_EACH),
+        ];
+        if (seen.length !== previewing.length || seen.some((one, at) => previewing[at] !== one))
+          set({ previewing: seen });
+      },
       preview: (screen, edit) => {
         const port = frames.get(screen);
         if (!port) return;
@@ -4130,6 +4217,15 @@ export function createDesignSession(
       registerFrame: (screen, port) => {
         if (port) {
           frames.set(screen, port);
+          const body = tokenNow === null ? null : tokenBody(screen);
+          if (tokenNow !== null && body !== null && tokenPages?.pages.includes(screen) === true) {
+            tokenShown.add(screen);
+            port.post({
+              kind: "preview",
+              nodes: [body],
+              set: { [tokenNow.name]: tokenNow.value },
+            });
+          }
           return;
         }
         frames.delete(screen);
