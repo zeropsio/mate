@@ -111,10 +111,10 @@ export const limitGone = (state: ConversationState, usage: ProviderUsageReport):
 /**
  * The pause a usage limit holds lifts and the work tries the provider now: a message the limit left
  * unread first, then the held one, else the limited run's resume. A provider that still refuses ends that run as a usage limit
- * again, and the pause is back until the reset it names.
+ * again, and the pause is back until the reset it names. Without a pause, only what is queued goes.
  */
 export const tryPastLimit = (b: StepBuilder, reason: string): void => {
-  if (b.state.pausedUntil === null) return;
+  if (b.state.pausedUntil === null) return admitNext(b);
   const wake = Object.values(b.state.wakes).find((candidate) => isUsageWake(candidate.kind));
   b.emit({ _tag: "UsagePauseLifted", reason });
   if (wake === undefined) return admitNext(b);

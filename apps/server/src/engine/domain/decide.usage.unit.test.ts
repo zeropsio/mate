@@ -305,7 +305,7 @@ it.effect(
     }).pipe(Effect.provide(NodeServices.layer)),
 );
 
-// witness: apps/server/src/engine/domain/decide.usage.ts | if (b.state.pausedUntil === null) return; → if (b.state.pausedUntil !== null) return;
+// witness: apps/server/src/engine/domain/decide.usage.ts | if (b.state.pausedUntil === null) return admitNext(b); → if (b.state.pausedUntil !== null) return admitNext(b);
 it("ED57: Continue during a usage limit tries the provider now, sending a held message first", () => {
   expect(shape(play([...pausedOn, continued]).state)).toEqual({
     paused: null,
@@ -402,6 +402,33 @@ it("ED-LIMIT-PICKED: A message sent with another agent picked during a usage lim
   const picked = play([assigned, ...pausedOn, to("codex")]).state;
   expect([picked.agent?.instanceId, picked.pausedUntil]).toEqual(["codex", null]);
   expect(play([assigned, ...pausedOn, to("claude")]).state.pausedUntil).toBe(reset);
+});
+
+// witness: apps/server/src/engine/domain/decide.usage.ts | if (b.state.pausedUntil === null) return admitNext(b); → if (b.state.pausedUntil === null) return;
+it("ED-PICKED-GOES: A message sent with another agent picked goes at once when no usage limit holds the conversation; breaks: it stays queued behind nothing, until the server restarts or the person writes again", () => {
+  const assigned: Command = { _tag: "AssignAgent", agent: claude };
+  const picked: Command = {
+    _tag: "Send",
+    text: "go on here",
+    settings: { on: { instanceId: "codex", driver: "codex", model: "gpt", resumes: false } },
+  };
+  const at = (steps: Parameters<typeof play>[0], run: number) => {
+    const { state } = play([assigned, ...steps]);
+    return [state.agent?.instanceId, state.runs[r(run)]?.state, state.queue];
+  };
+  const goes = ["codex", "admitted", []];
+  const rested = [...proofRunning, ended(1)];
+  expect(at([picked], 1)).toEqual(goes);
+  expect(at([...rested, picked], 2)).toEqual(goes);
+  expect(at([...rested, fired("session-idle", "s1", T0 + 30 * MINUTE), closed, picked], 2)).toEqual(
+    goes,
+  );
+  // A limit of the agent they left, its reset known or not, holds nothing of it.
+  expect(at([...pausedOn, picked], 2)).toEqual(goes);
+  expect(at([...proofRunning, unknownLimit, picked], 2)).toEqual(goes);
+  // Behind a turn that runs it waits, and goes as that turn ends.
+  expect(at([...proofRunning, picked], 2)).toEqual(["codex", "queued", [r(2)]]);
+  expect(at([...proofRunning, picked, ended(1)], 2)).toEqual(goes);
 });
 
 // witness: apps/server/src/engine/domain/decide.send.ts | if (!isLive(run) || run.sessionId === null) { → if (!isLive(run) && run.sessionId !== null) {
