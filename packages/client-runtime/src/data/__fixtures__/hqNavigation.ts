@@ -6,7 +6,7 @@
 import type { MateAttention } from "@t3tools/contracts";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
 
-import { HqNavigationEnvironments } from "@t3tools/shared/hqStream";
+import { HqNavigationEnvironments, type HqWait } from "@t3tools/shared/hqStream";
 import * as Schema from "effect/Schema";
 import type { HqStructure } from "../../zerops/hq/client.ts";
 import { navigationEnvironmentsOf } from "../../zerops/__fixtures__/navigationDeploys.ts";
@@ -23,6 +23,7 @@ import { scopeOf } from "../families/spec.ts";
 import {
   hqAppChangesScope,
   hqAppReleasesScope,
+  hqAppWaitsScope,
   hqAppDeploysScope,
   hqAppBoardScope,
   hqAppsScope,
@@ -93,6 +94,8 @@ export interface SeededHq {
   readonly bell?: Readonly<Record<string, boolean>>;
   /** Each application's open changes as the menu draws them, by its id. */
   readonly changes?: Readonly<Record<string, HqAppChangesValue["changes"]>>;
+  /** What waits for the reader, by the application or the Mate that carries it. */
+  readonly waits?: Readonly<Record<string, ReadonlyArray<HqWait>>>;
 }
 
 type SeededApp = NonNullable<SeededHq["structure"]>["apps"][number];
@@ -161,6 +164,7 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
     hqStructuresScope(orgId),
     hqAppChangesScope(orgId),
     hqAppReleasesScope(orgId),
+    hqAppWaitsScope(orgId),
     hqAppDeploysScope(orgId),
     hqAppBoardScope(orgId),
     placementsScope(orgId),
@@ -241,6 +245,7 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
         : { stoppedBy: seed.stoppedBy[projectId] }),
       ...(waitsOnViewer === undefined ? {} : { waitsOnViewer }),
       ...(unseen === undefined ? {} : { unseen }),
+      ...(seed.waits?.[projectId] === undefined ? {} : { waits: seed.waits[projectId] }),
     },
   });
   // Each Mate whose runs the seed says, as its `mate-detail` carries them (wire 8).
@@ -330,6 +335,12 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
           releaseOffer: seed.releaseOffers?.[app.id] ?? null,
           problems: app.problems ?? [],
         },
+      },
+      {
+        family: "hqAppWaits",
+        id: app.id,
+        revision,
+        value: { id: app.id, rows: seed.waits?.[app.id] ?? [] },
       },
       {
         family: "hqAppChanges",

@@ -448,21 +448,17 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   supplies only commit evidence when the Navigation offer is absent.
 - Only the open application's surfaces demand its `hqAppWork` and `hqAppDetail` scopes; the menu
   and the overview demand none. A projection reads an application's Work rows only while its
-  scope is demanded, because a released scope's kept rows go stale. Otherwise Needs you
-  takes a waiting Work's Mate, phase and title from Navigation: the Mate's current Work, else
-  for a change only its Navigation record's Mate. HQ's compact Navigation change carries no Work
+  scope is demanded, because a released scope's kept rows go stale. HQ's compact Navigation change carries no Work
   verdict; a change's Work is its detail record's (`hqAppDetail`, or its own metadata read), and a
   surface that draws it holds that record.
-- The organization-wide Needs you projection indexes HQ's Work and Board asks, the Mate's
-  conversation questions and crew needs, the questions Mates put to other Mates that wait for a
-  Send this reader may press (Navigation's `asks`, a colleague's Mates too; HQ alone decides who
-  reads one and drops it with its decision), a Mate's questions about a repository's GitHub that its
-  own person may not answer (`asks` again, for an Owner or Admin; the person's own row says it waits
-  for them), the viewer's sign-in standing, and a failed release.
-  An application Work ask supplies the entry when Work and the Board name the same task. The organization and Mate counts follow their keyed lists, including when a Mate
-  reports more waiting conversations than its attention snapshot can name.
-  No screen reads HQ's own rows of what waits (`hqAppWaits` and a Mate's `waits`) yet. The client
-  compares them with this projection and sends HQ the difference in kinds and ids (`waits-compared`).
+- What waits for the reader is HQ's word alone (`zeropsio/mate-hq:spec/live.md`, What waits): each
+  application's rows (`hqAppWaits`) and each Mate's (`waits` of its parts). The Needs you projection
+  lists exactly those rows, so the number is the same in every tab. It takes a row's title, Mate and
+  people from the ask, the change, the crew's report or the question beside it in Navigation, and
+  decides nothing by them. A row of a kind or a need this build does not know is left out.
+  Until HQ has said the rows of every application, the number is not known (`whole`): the menu
+  draws none, and no screen says that nothing waits. A card may hide its press sooner, while this tab
+  hears the Mate's turn; the list and the number wait for HQ.
 - Navigation serves a Mate’s inventory in `inventoryWork` after its first report. The client
   reads it independently of the keyed `work` selection. The selection supplies the Work line's
   key, title, proved live tag, busy activities and failures. The menu's Mate row marks its title

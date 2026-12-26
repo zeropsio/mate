@@ -31,6 +31,7 @@ import {
   overviewMateActivity,
   overviewStop,
 } from "./project-home.fixtures";
+import { appWaits } from "./navigation-apps.fixtures";
 import { minutesAgo } from "./time.fixtures";
 import {
   answeredLater,
@@ -371,6 +372,16 @@ function askingOverview(
           ]
         : [],
   });
+  // HQ's word on what waits: a Take whose Mate is stopped or signed out says so.
+  const waits = appWaits(app).map((row) =>
+    row.need === "take"
+      ? {
+          ...row,
+          ...(wrenIs.stopped === true ? { stopped: true } : {}),
+          ...(wrenIs.signIn === true ? { signIn: true } : {}),
+        }
+      : row,
+  );
   const web = {
     ...projectFixtureWeb(teaProduction),
     activeAppVersion: { id: "tea-7", name: "v7 7c1f0aa", source: "GIT" },
@@ -378,7 +389,7 @@ function askingOverview(
   const fixture = overview(
     {
       ...listed,
-      apps: [app, postcards],
+      apps: [{ ...app, waits }, postcards],
       placements: [
         wrenIs.notBuilt === true
           ? failedWorker(placement as typeof base)
@@ -444,7 +455,14 @@ function askingOverview(
             family: "mateParts",
             id: "wren",
             revision: { kind: "hq", incarnation: "fixture", revision: 1 },
-            value: { everSignedIn: {}, waitsOnViewer: true },
+            value: {
+              everSignedIn: {},
+              waitsOnViewer: true,
+              waits:
+                wrenIs.question === undefined
+                  ? []
+                  : [{ kind: "mate", key: "wren-main", need: "input", mate: "wren" }],
+            },
           },
         ]),
         ...overviewMateActivity(

@@ -1977,7 +1977,7 @@ export function ZeropsProjectsContent({
         ownsMates={newProjectDoor.kind === "offered"}
         show={search.show}
         // The things that wait on the viewer, the menu's badge's number at the same moment.
-        waiting={waiting.count}
+        waiting={waiting.count ?? 0}
         working={flowGroups.filter((entry) => keeps("working", entry)).length}
         withCards={painted && (keptGroups.length > 0 || placementWaiting.reading)}
       />

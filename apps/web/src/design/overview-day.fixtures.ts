@@ -15,7 +15,7 @@ import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import type { CrewDigest, MateThreadKind } from "@t3tools/shared/mateLink";
 import type { HqChangeStanding } from "@t3tools/shared/hqChanges";
 import type { HqProblem } from "@t3tools/shared/hqProblems";
-import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+import type { HqNavigationChange, HqWait } from "@t3tools/shared/hqStream";
 
 import type { EvidenceFixture, FlowEvidence } from "./mount";
 import type { OverviewProps } from "./overview.fixtures";
@@ -32,6 +32,7 @@ import {
   zeropsProject,
 } from "./project-page.fixtures";
 import { overviewCandidate, overviewStop } from "./project-home.fixtures";
+import { appWaits } from "./navigation-apps.fixtures";
 import { minutesAgo } from "./time.fixtures";
 
 type ReleaseRequests = NonNullable<
@@ -276,6 +277,52 @@ function change(entry: DayChange, at: string): HqNavigationChange {
   };
 }
 
+/** What waits for the viewer through a Mate itself, as its `mate:` record says: its and its crew's. */
+const mateWaits = (mate: DayMate): ReadonlyArray<HqWait> =>
+  mate.colleague === true
+    ? []
+    : [
+        ...(mate.asks === undefined
+          ? []
+          : [{ kind: "mate", key: `${mate.id}-main`, need: mate.asks, mate: mate.id }]),
+        ...(mate.crew?.attention ?? []).map(({ id }) => ({
+          kind: "crew",
+          key: id,
+          need: "attention",
+          mate: mate.id,
+        })),
+        ...(mate.crew?.readyTasks ?? []).map(({ id }) => ({
+          kind: "crew",
+          key: id,
+          need: "ready",
+          mate: mate.id,
+        })),
+      ];
+
+/**
+ * What waits for the viewer in a project, as its `waits:` record says: what its asks say, its Mates'
+ * sign-ins, an old key, and the viewer's own failed release in place of the requests for one.
+ */
+const projectWaits = (
+  project: DayProject,
+  app: ReturnType<typeof projectApp>,
+): ReadonlyArray<HqWait> => [
+  ...appWaits(app).filter(
+    ({ kind }) => kind !== "release-asked" || project.releaseFailed === undefined,
+  ),
+  ...project.mates.flatMap((mate) =>
+    mate.signIn === true && mate.colleague !== true
+      ? [{ kind: "sign-in", key: mate.id, need: "first-sign-in", mate: mate.id }]
+      : [],
+  ),
+  ...(project.oldKeyOf === undefined
+    ? []
+    : [{ kind: "old-key", key: `${project.id}-old-key`, mate: project.oldKeyOf }]),
+  ...(project.releaseFailed === undefined
+    ? []
+    : [{ kind: "release-failed", key: `release:${project.releaseFailed}` }]),
+];
+
 /** HQ's word on each Mate: online, its last turn done, and what it asks its person. */
 function matesRow(mates: ReadonlyArray<DayMate>): ReadonlyArray<Commit> {
   const rows = mates.map((mate) => {
@@ -467,7 +514,7 @@ export function overviewDay(
             ] as const,
           ]),
     ]);
-    return projectApp(project.id, project.name, {
+    const app = projectApp(project.id, project.name, {
       projectIds: [
         ...project.mates.map((mate) => mate.id),
         ...(project.live === undefined ? [] : [`${project.id}-production`]),
@@ -559,6 +606,7 @@ export function overviewDay(
             project.releaseAsked[0]?.title,
           )),
     });
+    return { ...app, waits: projectWaits(project, app) };
   });
   const placements = projects.flatMap((project) =>
     project.mates.map((mate) => {
@@ -629,7 +677,7 @@ export function overviewDay(
             family: "mateParts" as const,
             id: mate.id,
             revision: { kind: "hq" as const, incarnation: "fixture", revision: 1 },
-            value: { waitsOnViewer: mate.colleague !== true },
+            value: { waitsOnViewer: mate.colleague !== true, waits: mateWaits(mate) },
           })),
       ),
       // Each project's Board as HQ answered it: the tasks a card's line counts.

@@ -78,7 +78,7 @@ export interface WaitingChange {
   readonly groupId: string;
   /** Its project's name. */
   readonly appName: string;
-  /** The repository its shared hold is about (`changeHoldRepo`), where its record is read. */
+  /** The repository whose one press frees every change held alike, as HQ's row says (`HqWait.repo`). */
   readonly repository?: string | undefined;
   readonly number: number;
   readonly title: string;

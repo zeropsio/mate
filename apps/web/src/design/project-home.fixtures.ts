@@ -887,6 +887,14 @@ function kettle(
           projectIds: [amos, production],
           environments: [projectFixtureEnvironment(production, "production", "Production")],
           asks: { [workKey]: { kind: held ? "reconnect" : "accept", since: liveAt } },
+          ...(held
+            ? {
+                waits: [
+                  { kind: "work", key: workKey, need: "reconnect", since: liveAt, mate: amos },
+                  { kind: "sign-in", key: amos, need: "first-sign-in", mate: amos },
+                ],
+              }
+            : {}),
           changes: [navigationChange(held ? { ...weatherDraft, standing } : weatherDraft)],
           // A place's own creation is its entry of HQ's `application.places`.
           ...(operation === undefined

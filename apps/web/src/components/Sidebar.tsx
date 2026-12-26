@@ -281,7 +281,8 @@ export default function Sidebar() {
   // count on Overview's grid, the head's and the rail's; ⌥↓ goes to the next.
   const zeropsWaiting = useViewerWaits(zeropsCandidates);
   // Overview's door, as its grid's press: on Needs you while anything waits, else on All.
-  const zeropsWaitingCount = zeropsWaiting.count;
+  // Not known yet draws no figure: only the page says that nothing waits (`useViewerWaits`).
+  const zeropsWaitingCount = zeropsWaiting.count ?? 0;
   const navigateToZeropsProjects = useCallback(() => {
     if (isMobile) {
       setOpenMobile(false);
@@ -442,10 +443,10 @@ export default function Sidebar() {
   // (`SidebarStage`) until they change, so its count never names what no longer waits.
   const zeropsRailWaits = useMemo(
     () =>
-      zeropsListHeld || zeropsWaiting.count === 0
+      zeropsListHeld || zeropsWaitingCount === 0
         ? ""
-        : waitingCountWords(needsYouList(zeropsWaiting.items), zeropsWaiting.count).label,
-    [zeropsListHeld, zeropsWaiting.count, zeropsWaiting.items],
+        : waitingCountWords(needsYouList(zeropsWaiting.items), zeropsWaitingCount).label,
+    [zeropsListHeld, zeropsWaitingCount, zeropsWaiting.items],
   );
   // A rail tile opens its Mate's conversation, closing the phone's menu first.
   const openZeropsMate = useCallback(
@@ -518,7 +519,7 @@ export default function Sidebar() {
   // Who may not start one still opens the page: it says who may.
   const onNewProject =
     newProjectDoor.kind === "offered" || newProjectDoor.kind === "off" ? openNewProject : undefined;
-  const zeropsWaits = zeropsFirstRun || zeropsListHeld ? 0 : zeropsWaiting.count;
+  const zeropsWaits = zeropsFirstRun || zeropsListHeld ? 0 : zeropsWaitingCount;
   // The closed menu on a desktop; the open one stays drawn under it (`SidebarStage`).
   const zeropsRail = isMobile ? null : (
     <SidebarRail

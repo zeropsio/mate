@@ -1,38 +1,26 @@
-import type { MateAttentionQuestion, ZeropsUserId } from "@t3tools/contracts";
+import { MateAttentionQuestion } from "@t3tools/contracts";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
-import type { HqNavigationChange } from "@t3tools/shared/hqStream";
-import { changeWorkKey, workReference, type HqWorkAsk } from "@t3tools/shared/hqWork";
-import { crewTaskReviewable } from "../../../zerops/crew/crewAccess.ts";
+import type { HqWait } from "@t3tools/shared/hqStream";
+import { changeWorkKey, HqWorkAsk, workReference } from "@t3tools/shared/hqWork";
+import * as Schema from "effect/Schema";
 import { crewRunStanding } from "../../../zerops/crew/crewRunStanding.ts";
-import {
-  mateSignInNeeded,
-  mateSignInWaitsOnViewer,
-  type MateSignInStanding,
-} from "../../../zerops/mateSignIn.ts";
-import { inMatesHands } from "../../../zerops/work/changeNow.ts";
-import { askInMatesHands } from "../../../zerops/work/changeWork.ts";
-import { changeHoldRepo, MATE_WAKING_ASKS } from "../../../zerops/work/workStep.ts";
-import { appWorkRecordId, hqAppWorkScope } from "../../families/hqAppWork.ts";
-import { hqMatesScope } from "../../families/hqMate.ts";
+import type { MateSignInStanding } from "../../../zerops/mateSignIn.ts";
 import {
   hqAppChangesScope,
   hqAppReleasesScope,
   hqAppsScope,
+  hqAppWaitsScope,
   knownAppChanges,
   knownAppReleases,
+  matePartsScope,
   placementsScope,
-  type PlacementValue,
 } from "../../families/hqNavigation.ts";
 import type { ScopeKey } from "../../model.ts";
-import type { Projection, ProjectionReads } from "../../store.ts";
+import type { Projection } from "../../store.ts";
 import { sameValue } from "../equal.ts";
-import { productionRollout, rolloutFailed } from "../place/productionRollout.ts";
 import { hqMateOverview } from "../hqMates.ts";
 import { matesAttention } from "../mateAttention.ts";
-import { mateSignIn } from "../mate/mateSignIn.ts";
-import { matesStopped } from "../mate/index.ts";
 import { zeropsPeople, zeropsViewerId, type ZeropsPerson } from "../zeropsPeople.ts";
-import { draftMark, draftReading } from "../work/index.ts";
 
 type CrewWait = {
   readonly kind: "crew";
@@ -70,15 +58,15 @@ export type NeedsYouItem = { readonly sourceKey: string } & (
       readonly projectId: string | null;
       readonly ask: HqWorkAsk;
       /**
-       * Its ask would wake its Mate (`MATE_WAKING_ASKS`), whose sign-in waits on the reader
-       * (`mateSignInWaitsOnViewer`): the reader's press is Sign in.
+       * Its ask would wake its Mate, whose sign-in waits on the reader: the reader's press is
+       * Sign in.
        */
       readonly signIn?: true;
-      /** The work's title, as HQ's ask names it (`HqNavigationAsk`), else its Work row. */
+      /** The work's title, as HQ's ask names it (`HqNavigationAsk`), else its change's own. */
       readonly title?: string;
       /**
-       * The repository a change's shared hold is about (`changeHoldRepo`), as navigation's record of
-       * the change names it: the changes one press frees together share it.
+       * The repository whose one press frees every change of the application asked alike
+       * (`HqWait.repo`).
        */
       readonly repo?: string;
       /** What waits on it is a Draft, as navigation's record of the change says. */
@@ -197,8 +185,8 @@ interface NeedsYouMate extends NeedsYouList {
 export interface NeedsYouRead extends NeedsYouList {
   readonly byMate: Readonly<Record<string, NeedsYouMate>>;
   /**
-   * Every read the count sums has answered: HQ's placements, applications and Mates' summaries,
-   * one navigation. Before then the count is a part of the whole.
+   * HQ has said what waits in every application and on every Mate, with what names it: one
+   * navigation. Before then the count is a part of the whole, not known.
    */
   readonly whole: boolean;
 }
@@ -215,63 +203,80 @@ const newestFirst = (left: NeedsYouItem, right: NeedsYouItem): number => {
   return a === b ? 0 : a < b ? 1 : -1;
 };
 
-function crewWaits(
-  projectId: string,
-  overview: MateLiveView | null,
-  viewer: ZeropsUserId | undefined,
-): ReadonlyArray<CrewWait> {
-  if (overview?.presence.overview !== "live" || overview.crew?.status !== "applied") return [];
-  const { crew } = overview;
-  const standing = crewRunStanding({ overview: crew, mine: true, current: true }, null);
-  const reviewable = crewTaskReviewable(crew, overview.logins ?? {}, viewer);
-  return (
-    standing?.waits.flatMap((wait): ReadonlyArray<CrewWait> => {
-      const base = { kind: "crew", projectId, handle: wait.seat.id, name: wait.seat.name } as const;
+/**
+ * What HQ's row of a crew's wait is about, by its need and key: whose it is and what it names. HQ
+ * decides that it waits; the crew's report beside the row, in the same navigation value, names it.
+ */
+function crewNames(overview: MateLiveView | null): ReadonlyMap<string, CrewName> {
+  if (overview?.crew?.status !== "applied") return new Map();
+  const standing = crewRunStanding({ overview: overview.crew, mine: true, current: true }, null);
+  return new Map(
+    standing?.waits.map((wait): readonly [string, CrewName] => {
+      const base = { handle: wait.seat.id, name: wait.seat.name };
       switch (wait.kind) {
         case "row":
           return [
+            crewNameKey("attention", wait.row.id),
             {
               ...base,
-              sourceKey: wait.row.id,
               title: wait.row.title,
-              need: "attention",
               code: wait.row.kind,
               ...(wait.row.crew === undefined ? {} : { crewId: wait.row.crew }),
               ...(wait.row.host === undefined ? {} : { host: wait.row.host }),
             },
           ];
         case "chat":
-          return [{ ...base, sourceKey: wait.seat.id, need: "chat", turnId: wait.seat.turnId }];
+          return [crewNameKey("chat", wait.seat.id), { ...base, turnId: wait.seat.turnId }];
         case "ready":
-          return reviewable(wait.task.id)
-            ? [{ ...base, sourceKey: wait.task.id, title: wait.task.title, need: "ready" }]
-            : [];
+          return [crewNameKey("ready", wait.task.id), { ...base, title: wait.task.title }];
       }
-    }) ?? []
+    }),
   );
 }
 
-/** A Mate's current Work as navigation carries it (`project:<id>.mate.work`). */
-type CurrentWork = NonNullable<NonNullable<PlacementValue["mate"]>["work"]>;
+interface CrewName {
+  readonly handle: string;
+  readonly name: string;
+  readonly title?: string | undefined;
+  readonly code?: string;
+  readonly crewId?: string;
+  readonly host?: string;
+  readonly turnId?: string | undefined;
+}
 
-/**
- * Each placed Mate's current Work by its Work row's id (`appWorkRecordId`), with the Mate: HQ's
- * selected `app-work` row as navigation carries it for every application, so what waits is named
- * and placed without holding any application's Work.
- */
-function currentWorkOf(
-  read: ProjectionReads,
-  orgId: string,
-): ReadonlyMap<string, { readonly projectId: string; readonly work: CurrentWork }> {
-  const current = new Map<string, { readonly projectId: string; readonly work: CurrentWork }>();
-  for (const projectId of read.members(placementsScope(orgId)).ids) {
-    const placement = read.fact("placement", projectId);
-    if (placement.kind !== "known") continue;
-    const { appId, mate } = placement.value;
-    if (appId == null || mate?.work == null) continue;
-    current.set(appWorkRecordId(appId, `work:${mate.work.key}`), { projectId, work: mate.work });
+const crewNameKey = (need: string, id: string): string => JSON.stringify([need, id]);
+
+/** A crew's wait as HQ says it; null for a need this build does not know. */
+function crewItem(
+  projectId: string,
+  row: HqWait,
+  names: ReadonlyMap<string, CrewName>,
+): NeedsYouItem | null {
+  const name = names.get(crewNameKey(row.need ?? "", row.key));
+  const base = {
+    kind: "crew",
+    projectId,
+    sourceKey: row.key,
+    handle: name?.handle ?? row.key,
+    name: name?.name ?? "Crew",
+    ...(name?.title === undefined ? {} : { title: name.title }),
+  } as const;
+  switch (row.need) {
+    case "attention":
+      return {
+        ...base,
+        need: "attention",
+        code: name?.code ?? "question",
+        ...(name?.crewId === undefined ? {} : { crewId: name.crewId }),
+        ...(name?.host === undefined ? {} : { host: name.host }),
+      };
+    case "chat":
+      return { ...base, need: "chat", turnId: name?.turnId };
+    case "ready":
+      return { ...base, need: "ready" };
+    default:
+      return null;
   }
-  return current;
 }
 
 /** Who asked, by Zerops user id; none for somebody the member list does not hold. */
@@ -283,242 +288,186 @@ function personOf(
   return person === undefined ? undefined : { called: person.called, avatarUrl: person.avatarUrl };
 }
 
-/** HQ's finding that a Mate's replaced key is still valid in Zerops, sent to an organisation Owner. */
-const REPLACED_KEY_OWED = "replaced_key_owed";
+const isQuestion = Schema.is(MateAttentionQuestion.fields.kind);
+const isAsk = Schema.is(HqWorkAsk.fields.kind);
 
-/** The current viewer's waits in one organization, indexed by the keys the owners publish. */
+/**
+ * What waits for the reader in one organization: HQ's rows (mate-hq `spec/live.md`, What waits), each
+ * with what navigation names beside it. Which rows there are is HQ's word alone, so the number is one
+ * in every tab; a row of a kind or need HQ added after this build is left out.
+ */
 export const needsOfViewer: Projection<string, NeedsYouRead> = {
   name: "needsYou",
   keyOf: (orgId) => orgId,
   derive: (read, orgId) => {
     const items: Array<NeedsYouItem> = [];
-    const viewer = zeropsViewerId(read, orgId);
     const attention = read.derived(matesAttention, orgId);
-    const currentWork = currentWorkOf(read, orgId);
-    const stopped = read.derived(matesStopped, orgId);
-    const signInOf = (projectId: string) => read.derived(mateSignIn, { orgId, projectId, viewer });
     const answered = (scope: ScopeKey) =>
       read.coverage(scope) !== "unknown" || read.phase(scope) === "refused";
+    const appIds = read.members(hqAppsScope(orgId)).ids;
     const whole =
       answered(placementsScope(orgId)) &&
+      answered(matePartsScope(orgId)) &&
       answered(hqAppsScope(orgId)) &&
       answered(hqAppChangesScope(orgId)) &&
       answered(hqAppReleasesScope(orgId)) &&
-      answered(hqMatesScope(orgId));
-    for (const projectId of read.members(placementsScope(orgId)).ids) {
-      const placement = read.fact("placement", projectId);
-      if (placement.kind !== "known" || placement.value.mate == null) continue;
+      answered(hqAppWaitsScope(orgId)) &&
+      appIds.every((appId) => read.fact("hqAppWaits", appId).kind === "known");
 
-      const { asks = {} } = read.derived(hqMateOverview, { orgId, projectId }) ?? {};
+    const signInOf = (row: HqWait): NeedsYouItem | null =>
+      row.need === "first-sign-in" || row.need === "sign-in-again"
+        ? { kind: "sign-in", projectId: row.key, sourceKey: row.key, need: row.need }
+        : null;
+
+    for (const projectId of read.members(matePartsScope(orgId)).ids) {
       const parts = read.fact("mateParts", projectId);
-      if (parts.kind === "known" && parts.value.waitsOnViewer === true) {
-        const current = attention[projectId];
-        if (current?.live === true && current.attention !== null) {
-          // The aggregate waiting count can include questions past the published keys.
-          for (const question of current.attention.questions) {
-            const origin = asks[`origin-held:${question.id}`];
-            const held = origin ?? asks[`mirror-held:${question.id}`];
-            items.push({
-              kind: "mate",
-              projectId,
-              sourceKey: question.threadId,
-              question: question.kind,
-              turnId: question.turnId,
-              ...(held === undefined
-                ? {}
-                : { held: { on: origin === undefined ? "mirror" : "origin", name: held.title } }),
-            });
+      const rows = parts.kind === "known" ? (parts.value.waits ?? []) : [];
+      if (rows.length === 0) continue;
+      const overview = read.derived(hqMateOverview, { orgId, projectId });
+      const asks = overview?.asks ?? {};
+      const crew = crewNames(overview);
+      for (const row of rows) {
+        const item = ((): NeedsYouItem | null => {
+          switch (row.kind) {
+            case "mate": {
+              if (!isQuestion(row.need)) return null;
+              const question = attention[projectId]?.attention?.questions.find(
+                ({ threadId, kind }) => threadId === row.key && kind === row.need,
+              );
+              const origin = question && asks[`origin-held:${question.id}`];
+              const held = origin ?? (question && asks[`mirror-held:${question.id}`]);
+              return {
+                kind: "mate",
+                projectId,
+                sourceKey: row.key,
+                question: row.need,
+                turnId: question?.turnId ?? null,
+                ...(held === undefined
+                  ? {}
+                  : { held: { on: origin === undefined ? "mirror" : "origin", name: held.title } }),
+              };
+            }
+            case "crew":
+              return crewItem(projectId, row, crew);
+            case "repo": {
+              if (row.need !== "origin" && row.need !== "mirror") return null;
+              const ask = asks[`${row.need}:${row.key}`];
+              return ask === undefined
+                ? null
+                : {
+                    kind: "repo",
+                    on: row.need,
+                    projectId,
+                    sourceKey: row.key,
+                    threadId: ask.conversation,
+                    since: row.since ?? ask.since,
+                    repository: ask.title,
+                  };
+            }
+            case "send": {
+              const ask = asks[`send:${row.key}`];
+              return ask === undefined
+                ? null
+                : {
+                    kind: "send",
+                    projectId,
+                    sourceKey: row.key,
+                    threadId: ask.conversation,
+                    since: row.since ?? ask.since,
+                    to: ask.title,
+                  };
+            }
+            case "sign-in":
+              return signInOf(row);
+            default:
+              return null;
           }
-        }
-        items.push(
-          ...crewWaits(projectId, read.derived(hqMateOverview, { orgId, projectId }), viewer),
-        );
+        })();
+        if (item !== null) items.push(item);
       }
-
-      // HQ names these for whoever may answer them, the Mate's own person or not. A stopped Mate's
-      // card cannot be read, and the answer reaches it only once it starts: it asks nobody till then.
-      const asked = new Set<string>();
-      for (const [key, ask] of stopped[projectId] === true ? [] : Object.entries(asks)) {
-        // Said on the question itself, above.
-        if (ask.kind === "origin-held" || ask.kind === "mirror-held") continue;
-        // One card asks once for every repository it brings in from one address.
-        const card = JSON.stringify([ask.kind, ask.conversation, ask.title]);
-        if (ask.kind === "origin" && asked.has(card)) continue;
-        asked.add(card);
-        const at = {
-          projectId,
-          sourceKey: key.slice(key.indexOf(":") + 1),
-          threadId: ask.conversation,
-          since: ask.since,
-        };
-        items.push(
-          ask.kind === "send"
-            ? { kind: "send", ...at, to: ask.title }
-            : { kind: "repo", on: ask.kind, ...at, repository: ask.title },
-        );
-      }
-
-      // The one verdict its row reads (`asksViewer`): a sign-in its container cannot take now asks
-      // nobody.
-      const signIn = signInOf(projectId);
-      if (mateSignInNeeded(signIn) && signIn.asksViewer === true)
-        items.push({ kind: "sign-in", projectId, sourceKey: projectId, need: signIn.need });
     }
 
-    // Which Mate the waiting work is with and what it is called: from its Work row while the open
-    // application's surfaces hold its `app-work` (a released scope's kept rows go stale), else from
-    // navigation, which says it for every application: the Mate whose current Work it is, else for a
-    // change only the change's own Mate.
-    const workOf = (
-      appId: string,
-      key: string,
-      told: HqNavigationChange | undefined,
-    ): { readonly projectId: string | null; readonly title?: string } => {
-      const rowId = appWorkRecordId(appId, `work:${key}`);
-      const fact = read.demanded(hqAppWorkScope(orgId, appId))
-        ? read.fact("hqAppWork", rowId)
-        : undefined;
-      const row = fact?.kind === "known" && fact.value.kind === "row" ? fact.value.value : null;
-      const current = currentWork.get(rowId);
-      const projectId =
-        row?.mate === undefined ? (current?.projectId ?? told?.mateProjectId ?? null) : row.mate;
-      const title = row?.title ?? current?.work.title ?? told?.title;
-      return { projectId, ...(title === undefined ? {} : { title }) };
-    };
-    // An application's asks are read from its changes:<appId>, its release offer from its
-    // releases:<appId>.
-    const appIds = new Set([
-      ...read.members(hqAppsScope(orgId)).ids,
-      ...read.members(hqAppChangesScope(orgId)).ids,
-      ...read.members(hqAppReleasesScope(orgId)).ids,
-    ]);
+    const viewer = zeropsViewerId(read, orgId);
+    const people = zeropsPeople(read, orgId);
     for (const appId of appIds) {
+      const waits = read.fact("hqAppWaits", appId);
+      const rows = waits.kind === "known" ? (waits.value.rows ?? []) : [];
+      if (rows.length === 0) continue;
       const listed = knownAppChanges(read, appId);
-      const people = zeropsPeople(read, orgId);
-      const app = read.fact("hqApp", appId);
-      for (const [sourceKey, ask] of Object.entries(listed?.asks ?? {})) {
-        const change = workReference(sourceKey).change;
-        // Merged work somebody wants live is asked under the release, never per change.
-        if (ask.kind === "release") continue;
-        const mark =
-          change === null ? undefined : read.derived(draftMark, { orgId, appId, number: change });
-        // A change in its Mate's hands asks nobody yet: its card offers no press until that stops.
-        if (mark !== undefined && inMatesHands(mark.now)) continue;
-        // With no detail of its application held it has no mark: its Mate's turns still tell.
-        const unmarked =
-          change === null || mark !== undefined
-            ? undefined
-            : read
-                .derived(draftReading, { orgId, appId, number: change })
-                ?.changes.find(({ number }) => number === change);
-        if (unmarked !== undefined && askInMatesHands(ask.kind, unmarked, unmarked)) continue;
-        const told =
-          change === null ? undefined : listed?.changes?.find((each) => each.number === change);
-        const { title: rowTitle, ...found } = workOf(appId, sourceKey, told);
-        // A task put for the reader's Mate is with that Mate before anybody took it: HQ's ask names it.
-        const work = ask.mate === undefined ? found : { ...found, projectId: ask.mate };
-        // An ask whose press asks its Mate to act (`MATE_WAKING_ASKS`) asks nobody while that Mate
-        // is stopped: nothing moves it until the Mate starts, which its row and page offer.
-        if (
-          work.projectId !== null &&
-          MATE_WAKING_ASKS.has(ask.kind) &&
-          stopped[work.projectId] === true
-        )
-          continue;
-        const title = ask.title ?? rowTitle;
-        const by = personOf(people, ask.by);
-        const repo = told === undefined ? undefined : changeHoldRepo(told);
-        // A task taken into a Mate the reader must sign in first waits there unworked: its press is
-        // Sign in, as an ask that wakes the Mate. A stopped Mate starts before either: its row offers
-        // Start (`waitingKinds` `given`), as the Board draws that Mate off.
-        const startsFirst =
-          ask.kind === "take" && work.projectId !== null && stopped[work.projectId] === true;
-        const mateSignIn =
-          work.projectId === null || !(MATE_WAKING_ASKS.has(ask.kind) || ask.kind === "take")
-            ? undefined
-            : signInOf(work.projectId);
-        items.push({
-          kind: "work",
-          appId,
-          sourceKey,
-          ask: { kind: ask.kind, since: ask.since },
-          ...work,
-          ...(title === undefined ? {} : { title }),
-          ...(repo === undefined ? {} : { repo }),
-          ...(told?.standing.draft != null ? { draft: true as const } : {}),
-          ...(ask.task === undefined ? {} : { task: ask.task }),
-          ...(by === undefined ? {} : { by }),
-          ...(startsFirst ? { stopped: true as const } : {}),
-          ...(!startsFirst && mateSignIn !== undefined && mateSignInWaitsOnViewer(mateSignIn)
-            ? { signIn: true as const }
-            : {}),
-        });
-      }
-
       const releases = knownAppReleases(read, appId);
-      for (const { code, where } of releases?.problems ?? [])
-        if (
-          code === REPLACED_KEY_OWED &&
-          where.projectId !== undefined &&
-          where.operationId !== undefined
-        )
-          items.push({
-            kind: "old-key",
-            appId,
-            projectId: where.projectId,
-            sourceKey: where.operationId,
-          });
-
-      // A failed release is read once its app:<appId> is, and asks whoever pressed it.
-      const release =
-        viewer === undefined || app.kind !== "known"
-          ? undefined
-          : read.derived(productionRollout, appId);
-      if (release !== undefined && rolloutFailed(release) && release.requestedBy === viewer) {
-        // It stands for what people asked too: releasing again answers both.
-        items.push({
-          kind: "release-failed",
-          appId,
-          sourceKey: `release:${release.tag}`,
-          tag: release.tag,
-        });
-        continue;
+      for (const row of rows) {
+        const item = ((): NeedsYouItem | null => {
+          switch (row.kind) {
+            case "work": {
+              if (!isAsk(row.need) || row.since === undefined) return null;
+              const ask = listed?.asks?.[row.key];
+              const { change } = workReference(row.key);
+              const told =
+                change === null
+                  ? undefined
+                  : listed?.changes?.find(({ number }) => number === change);
+              const title = ask?.title ?? told?.title;
+              const by = personOf(people, ask?.by);
+              return {
+                kind: "work",
+                appId,
+                sourceKey: row.key,
+                ask: { kind: row.need, since: row.since },
+                projectId: row.mate ?? told?.mateProjectId ?? null,
+                ...(title === undefined ? {} : { title }),
+                ...(row.repo === undefined ? {} : { repo: row.repo }),
+                ...(told?.standing.draft != null ? { draft: true as const } : {}),
+                ...(ask?.task === undefined ? {} : { task: ask.task }),
+                ...(by === undefined ? {} : { by }),
+                ...(row.stopped === true ? { stopped: true as const } : {}),
+                ...(row.signIn === true ? { signIn: true as const } : {}),
+              };
+            }
+            case "sign-in":
+              return signInOf(row);
+            case "old-key":
+              return row.mate === undefined
+                ? null
+                : { kind: "old-key", appId, projectId: row.mate, sourceKey: row.key };
+            case "release-failed":
+              return {
+                kind: "release-failed",
+                appId,
+                sourceKey: row.key,
+                tag: row.key.slice("release:".length),
+              };
+            case "release-asked": {
+              const asked = releases?.asks?.release;
+              const since = row.since ?? asked?.since;
+              if (since === undefined) return null;
+              // Who asks them, and for how much, stand in the requests.
+              const requests = (releases?.releaseOffer?.requests ?? []).flatMap((request) => {
+                const own = request.asked.find(({ id }) => id === viewer);
+                return own === undefined || own.declinedAt !== undefined
+                  ? []
+                  : [{ by: request.by, at: own.at, changes: request.changes }];
+              });
+              return {
+                kind: "release-asked",
+                appId,
+                sourceKey: row.key,
+                since,
+                by: requests.flatMap(({ by }) => personOf(people, by) ?? []),
+                requests: requests.map(({ by, at }) => ({ by, at })),
+                count: new Set(requests.flatMap(({ changes }) => changes)).size,
+                ...(asked?.title === undefined ? {} : { title: asked.title }),
+              };
+            }
+            default:
+              return null;
+          }
+        })();
+        if (item !== null) items.push(item);
       }
-      const asked = releases?.asks?.release;
-      if (asked === undefined) continue;
-      // HQ says that the reader is asked; who asks them, and for how much, stand in the requests.
-      const requests = (releases?.releaseOffer?.requests ?? []).flatMap((request) => {
-        const own = request.asked.find(({ id }) => id === viewer);
-        return own === undefined || own.declinedAt !== undefined
-          ? []
-          : [{ by: request.by, at: own.at, changes: request.changes }];
-      });
-      items.push({
-        kind: "release-asked",
-        appId,
-        sourceKey: "release",
-        since: asked.since,
-        by: requests.flatMap(({ by }) => personOf(people, by) ?? []),
-        requests: requests.map(({ by, at }) => ({ by, at })),
-        count: new Set(requests.flatMap(({ changes }) => changes)).size,
-        ...(asked.title === undefined ? {} : { title: asked.title }),
-      });
     }
-    // A Mate's sign-in is asked once: where a work's row already ends in its Sign in, or in the Start
-    // that comes before it, the Mate's own row is not asked again.
-    const ledByWork = new Set(
-      items.flatMap((item) =>
-        item.kind === "work" &&
-        (item.signIn === true || item.stopped === true) &&
-        item.projectId !== null
-          ? [item.projectId]
-          : [],
-      ),
-    );
-    const asked = items.filter((item) => item.kind !== "sign-in" || !ledByWork.has(item.projectId));
-    asked.sort(newestFirst);
+    items.sort(newestFirst);
     const byMate = new Map<string, Array<NeedsYouItem>>();
-    for (const item of asked) {
+    for (const item of items) {
       // Its replaced key asks nothing through the Mate, which works on its new one.
       if (!("projectId" in item) || item.projectId === null || item.kind === "old-key") continue;
       const waits = byMate.get(item.projectId) ?? [];
@@ -526,8 +475,8 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
       byMate.set(item.projectId, waits);
     }
     return {
-      items: asked,
-      count: asked.length,
+      items,
+      count: items.length,
       byMate: Object.fromEntries(
         [...byMate].map(([projectId, waits]) => [
           projectId,
@@ -545,8 +494,8 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
 };
 
 /**
- * Whether an application's release waits on the reader as HQ has it now: `unread` until its releases
- * are read on the open connection, so rows kept from before a phone slept decide nothing.
+ * Whether an application's release waits on the reader as HQ has it now: `unread` until what waits
+ * is read on the open connection, so rows kept from before a phone slept decide nothing.
  */
 export type ReleaseWait = "waits" | "none" | "unread";
 
@@ -558,7 +507,7 @@ export const releaseWaitOfViewer: Projection<
   keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
   derive: (read, { orgId, appId }) => {
     const { items, whole } = read.derived(needsOfViewer, orgId);
-    if (!whole || read.phase(hqAppReleasesScope(orgId)) !== "live") return "unread";
+    if (!whole || read.phase(hqAppWaitsScope(orgId)) !== "live") return "unread";
     return items.some(
       (item) =>
         (item.kind === "release-asked" || item.kind === "release-failed") && item.appId === appId,
@@ -645,7 +594,7 @@ export interface ReaderChangeKey {
 
 /**
  * The change waits on the reader: Needs you lists its Work, the reader's mark on the change's
- * phase glyph (`WaitsOnYou`). Read from Needs you's own answer, so a Draft it leaves out (its Mate
+ * phase glyph (`WaitsOnYou`). Read from Needs you's own answer, so a Draft HQ leaves out (its Mate
  * at work on it, or stopped) wears no mark either.
  */
 export const changeWaitsOnViewer: Projection<ReaderChangeKey, boolean> = {

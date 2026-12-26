@@ -36,7 +36,6 @@ import {
   type ReadAfresh,
   type ReadAfreshOptions,
 } from "./demand.ts";
-import { followWaitsCompared } from "./accountRuntime/waitsCompared.ts";
 import { familySpec } from "./families/index.ts";
 import { rereadOnAccessChangeEnds } from "./operations/accessChangeEnds.ts";
 import type { RegisteredOperationKind } from "./operations/kind.ts";
@@ -163,11 +162,6 @@ function startHqNavigation(options: {
   const link = hqNavigationLink(options);
   const supervisor = Effect.runSync(superviseLink({ ...link, store, repairSession: Effect.void }));
   const fiber = Effect.runFork(supervisor.run);
-  const unfollowWaits = followWaitsCompared({
-    store,
-    orgId: options.orgId,
-    compared: (comparison) => void Effect.runFork(link.waitsCompared(comparison)),
-  });
   return {
     signal: (signal) => void Effect.runFork(supervisor.signal(signal)),
     demandDetail: link.demandDetail,
@@ -194,7 +188,6 @@ function startHqNavigation(options: {
     accessChanged: link.accessChanged,
     rewire: link.rewire,
     stop: () => {
-      unfollowWaits();
       const kept = link.stop();
       Effect.runSync(supervisor.release);
       Effect.runFork(Fiber.interrupt(fiber));

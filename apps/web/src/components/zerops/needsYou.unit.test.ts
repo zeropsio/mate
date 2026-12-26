@@ -159,7 +159,7 @@ describe("Navigation Work asks", () => {
     });
   });
 
-  // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | const title = ask.title ?? rowTitle; → const title = rowTitle;
+  // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | const title = ask?.title ?? told?.title; → const title = told?.title;
   it("MN-ASKTITLE: Needs you names an asked change or task by the title HQ's ask carries, with no Work row of its application read; breaks: an asked change reads only its number, beside its number", () => {
     const registry = AtomRegistry.make();
     const store = makeAccountStore(registry);

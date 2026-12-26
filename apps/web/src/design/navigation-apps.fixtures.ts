@@ -1,4 +1,5 @@
 import { navigationEnvironmentsOf } from "@t3tools/client-runtime/zerops/__fixtures__/navigationDeploys";
+import type { HqWait } from "@t3tools/shared/hqStream";
 
 import type { FlowEvidence } from "./mount";
 
@@ -27,6 +28,8 @@ export type NavigationApp = AppRecord &
     readonly id: string;
     /** The `releases:` record's own asks, beside the `changes:` record's `asks`. */
     readonly releaseAsks?: ReleasesRecord["asks"];
+    /** What waits for the reader in it, as its `waits:` record says; else what its asks say. */
+    readonly waits?: ReadonlyArray<HqWait>;
   };
 
 // Every field of the `structure:` record, checked against it: a field it gains or loses fails here.
@@ -78,15 +81,36 @@ const boardRecordFields: Record<keyof BoardRecord, true> = {
 };
 const boardFields: ReadonlySet<string> = new Set(Object.keys(boardRecordFields));
 
+/** What waits for the reader in the application, as HQ reads its asks. */
+export function appWaits({ asks, releaseAsks, waits }: NavigationApp): ReadonlyArray<HqWait> {
+  return (
+    waits ?? [
+      ...Object.entries(asks ?? {}).map(([key, { kind, since, mate }]) => ({
+        kind: "work",
+        key,
+        need: kind,
+        since,
+        ...(mate === undefined ? {} : { mate }),
+      })),
+      ...Object.entries(releaseAsks ?? {}).map(([key, { since }]) => ({
+        kind: "release-asked",
+        key,
+        since,
+      })),
+    ]
+  );
+}
+
 /**
- * The application's six navigation records as HQ sends them, `app:<id>`, `structure:<id>`,
- * `changes:<id>`, `releases:<id>`, `deploys:<id>` (its environments' brief) and `tasks:<id>`; then
- * its `app-deploys` scope's `deploys:<id>` whole, as a screen that holds it reads it.
+ * The application's seven navigation records as HQ sends them, `app:<id>`, `structure:<id>`,
+ * `changes:<id>`, `releases:<id>`, `deploys:<id>` (its environments' brief), `tasks:<id>` and
+ * `waits:<id>`; then its `app-deploys` scope's `deploys:<id>` whole, as a screen that holds it
+ * reads it.
  */
 export function navigationAppRows(
   app: NavigationApp,
   revision: Row["revision"],
-): readonly [Row, Row, Row, Row, Row, Row, Row] {
+): readonly [Row, Row, Row, Row, Row, Row, Row, Row] {
   const own: Record<string, unknown> = { id: app.id };
   const structure: Record<string, unknown> = { id: app.id };
   const changes: Record<string, unknown> = { id: app.id };
@@ -94,7 +118,7 @@ export function navigationAppRows(
   const deploys: Record<string, unknown> = { id: app.id };
   const board: Record<string, unknown> = { id: app.id };
   for (const [field, value] of Object.entries(app)) {
-    if (field === "id") continue;
+    if (field === "id" || field === "waits") continue;
     if (field === "releaseAsks") {
       releases.asks = value;
       continue;
@@ -120,6 +144,7 @@ export function navigationAppRows(
     { family: "hqAppDeploys", id: app.id, value: briefOf(deploys as DeploysRecord), revision },
     { family: "hqAppBoard", id: app.id, value: board as BoardRecord, revision },
     { family: "hqAppDeliveries", id: app.id, value: deploys as DeploysRecord, revision },
+    { family: "hqAppWaits", id: app.id, value: { id: app.id, rows: appWaits(app) }, revision },
   ];
 }
 
@@ -135,7 +160,7 @@ function briefOf({
 
 /**
  * Navigation's application scopes, `hq-apps`, `hq-structures`, `hq-app-changes`,
- * `hq-app-releases`, `hq-app-deploys` and `hq-app-board`, baselined
+ * `hq-app-releases`, `hq-app-deploys`, `hq-app-board` and `hq-app-waits`, baselined
  * with these applications.
  */
 export function navigationApps(
@@ -176,6 +201,10 @@ export function navigationApps(
     baseline(
       `hq:${orgId}:hq-app-board`,
       rows.map(([, , , , , board]) => board),
+    ),
+    baseline(
+      `hq:${orgId}:hq-app-waits`,
+      rows.map(([, , , , , , , waits]) => waits),
     ),
     ...rows.map(([, , , , , , deliveries]) =>
       baseline(`hq:${orgId}:hq-app-deliveries:${deliveries.id}`, [deliveries]),

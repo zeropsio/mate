@@ -246,25 +246,6 @@ const HqRoomSeatGone = Schema.Struct({ userId: Schema.String, mate: Schema.NullO
 export type HqRoomPerson = typeof HqRoomPerson.Type;
 export type HqOpenKind = typeof HqOpenKind.Type;
 
-/** The bounds of a `waits-compared` frame (`zeropsio/mate-hq:spec/live.md`), past which HQ closes the socket. */
-export const HQ_WAITS_APART_MAX = 20;
-export const HQ_WAITS_MAX = 10_000;
-export const HQ_WAIT_WORD = /^[a-z-]{1,24}$/u;
-export const HQ_WAIT_NEED = /^[A-Za-z-]{1,24}$/u;
-export const HQ_WAIT_KEY = /^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/u;
-const HqWaitCount = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: HQ_WAITS_MAX }));
-/** A row that one side alone has, or a part of it in which the two differ. */
-const HqWaitApart = Schema.Struct({
-  kind: Schema.String.check(Schema.isPattern(HQ_WAIT_WORD)),
-  /** The application, or the Mate's project, whose value holds the row. */
-  place: Schema.String,
-  /** Absent where it would name something a person named. */
-  key: Schema.optionalKey(Schema.String.check(Schema.isPattern(HQ_WAIT_KEY))),
-  need: Schema.optionalKey(Schema.String.check(Schema.isPattern(HQ_WAIT_NEED))),
-  differs: Schema.Literals(["only-hq", "only-web", "mate", "repo", "sign-in", "stopped", "since"]),
-  /** The tab held the application's detail, whose Work verdict its own rows read. */
-  detail: Schema.optionalKey(Schema.Boolean),
-});
 /** HQ closes the socket (`1007`) on a frame outside these bounds. */
 export const HqStreamRequest = Schema.Union([
   Schema.Struct({
@@ -327,13 +308,6 @@ export const HqStreamRequest = Schema.Union([
     dialMs: Schema.optionalKey(Schema.Number),
     syncMs: Schema.optionalKey(Schema.Number),
   }),
-  Schema.Struct({
-    type: Schema.Literal("waits-compared"),
-    /** How many rows each side has. */
-    hq: HqWaitCount,
-    web: HqWaitCount,
-    apart: Schema.Array(HqWaitApart).check(Schema.isMaxLength(HQ_WAITS_APART_MAX)),
-  }),
   Schema.Struct({ type: Schema.Literal("pong") }),
   Schema.Struct({
     type: Schema.Literal("room-join"),
@@ -392,7 +366,7 @@ export const HqCoreProtocol = Schema.Struct({
   appWork: Schema.Literal(APP_WORK_PROTOCOL),
   /** Serves the `mate-computers` scope. */
   mateComputers: Schema.optionalKey(Schema.Literal(MATE_COMPUTERS_PROTOCOL)),
-  /** Says what waits for the reader ({@link HqWait}) and takes a `waits-compared` frame. */
+  /** Says what waits for the reader ({@link HqWait}). */
   waits: Schema.optionalKey(Schema.Literal(WAITS_PROTOCOL)),
   /** Serves the `other-waits` scope. */
   otherWaits: Schema.optionalKey(Schema.Literal(OTHER_WAITS_PROTOCOL)),

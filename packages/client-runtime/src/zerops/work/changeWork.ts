@@ -129,8 +129,8 @@ export interface ChangeWorkMoment {
 }
 
 /**
- * Whether its Mate is at work on a change, the one answer its card and Needs you read: its Mate's
- * turn is known to work on it (`draftAtWork`'s `changing`, or its `resumesAt`: a rework paused for
+ * Whether its Mate is at work on a change, as its card reads it, which may hold a press before HQ
+ * takes the change's row out of Needs you: its Mate's turn is known to work on it (`draftAtWork`'s `changing`, or its `resumesAt`: a rework paused for
  * a usage limit, which resumes on it), before any push, so nobody accepts what is still being
  * worked on, nor presses an ask the paused rework would be replaced by at its reset. Where HQ asks
  * someone (a failed check's fix, bringing main in), that ask stands until a turn of its Mate takes
@@ -158,26 +158,6 @@ export function changeBeingChanged(input: {
     (input.cell === "D9" && !input.readyDraft) ||
     (input.hold?.failed === true && input.revising)
   );
-}
-
-const ACCEPTS: ReadonlySet<HqWorkAsk["kind"]> = new Set(["accept", "accept-merge", "review"]);
-const REPAIRS: ReadonlySet<HqWorkAsk["kind"]> = new Set(["fix", "retry", "rebuild"]);
-
-/**
- * Whether its Mate has a change in hand while HQ asks somebody about it, where only navigation's
- * record of it is held: that record carries no Work verdict, so the change has no steps to read
- * (`changeWorkProcess`). HQ's own rule (`waits`): a crew at work on it, a turn known to be about
- * it, or its copy's conversation going on, which leaves a press that frees the change to the reader.
- */
-export function askInMatesHands(
-  ask: HqWorkAsk["kind"],
-  change: Parameters<typeof isRecipeChange>[0],
-  local: Pick<ChangeWorkLocal, "atWork" | "crew">,
-): boolean {
-  if (isRecipeChange(change)) return false;
-  if (local.crew !== undefined) return true;
-  if (local.atWork === undefined || local.atWork === null) return false;
-  return ACCEPTS.has(ask) || (local.atWork !== "waits" && REPAIRS.has(ask));
 }
 
 /**

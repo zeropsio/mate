@@ -27,7 +27,6 @@ import { readsOfState } from "../store.ts";
 import type { StreamEvent } from "../streamMachine.ts";
 import { liveProjects, pastGrace, projectValue } from "../__fixtures__/account.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
-import { needsYou } from "./viewer/index.ts";
 import { projectRelease, releaseWaits } from "./project/index.ts";
 import { sameValue } from "./equal.ts";
 import { hqAppChanges, hqAppMateWork, hqNavigation, hqNavigationAnswered } from "./hqNavigation.ts";
@@ -222,88 +221,6 @@ const readOf = (delivered: ReadonlyArray<Row>) =>
 const read = readOf(rows);
 
 const navigation = (state: AccountState) => hqNavigation.derive(readsOfState(state), ORG);
-
-// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | if (release !== undefined && rolloutFailed(release) && release.requestedBy === viewer) → if (release !== undefined && release.requestedBy === viewer)
-it("PJ198: A production release HQ says failed, refused or not known asks its requester even when it created no delivery jobs, and no colleague; breaks: the Board asks about a release still on its way or live", () => {
-  const failed = {
-    id: "rollout",
-    tag: "v1.0.0",
-    state: "failed",
-    endedAt: "2026-12-03T08:00:00Z",
-    leftOut: [],
-    requestedBy: "user",
-    failed: [],
-    steps: [],
-    jobs: [],
-  } satisfies ReleaseRollout;
-  const stands = (word: string, requestedBy = "user"): ReleaseRollout => ({
-    ...failed,
-    requestedBy,
-    standing: { word, at: null, why: null, parts: [] },
-  });
-  const cases: ReadonlyArray<readonly [ReleaseRollout, boolean]> = [
-    [stands("failed"), true],
-    [stands("refused"), true],
-    [stands("not_known"), true],
-    [stands("failed", "colleague"), false],
-    [stands("rolling"), false],
-    [stands("waiting"), false],
-    [stands("live"), false],
-    [failed, false],
-  ];
-  for (const [release, asksReader] of cases) {
-    const app = hqAppDeploysFamily.hq!.decode(
-      {
-        id: "shop",
-        name: "Shop",
-        asks: {},
-        environments: [
-          {
-            id: "prod",
-            tier: "production",
-            name: "Production",
-            target: { kind: "zerops", projectId: "prod" },
-            sources: ["release"],
-            order: 1,
-            keyHeld: true,
-            keyInvalid: false,
-            services: [],
-            inFlight: false,
-            creationsFailed: [],
-            release,
-            birth: null,
-          },
-        ],
-      },
-      "deploys:shop",
-    )!;
-    const state = apply(read, [
-      ...membershipInputs("BASIC_USER"),
-      {
-        kind: "delivery",
-        via: "hq-stream",
-        scopes: generations,
-        reset: false,
-        rows: [
-          {
-            family: "hqAppDeploys",
-            id: "shop",
-            value: app,
-            revision: { ...revision, revision: 2 },
-          },
-        ],
-        removals: [],
-      },
-    ]);
-    expect(
-      needsYou
-        .derive(readsOfState(state), ORG)
-        .items.flatMap((item) =>
-          item.kind === "release-failed" ? [[item.kind, item.appId, item.sourceKey]] : [],
-        ),
-    ).toEqual(asksReader ? [["release-failed", "shop", "release:v1.0.0"]] : []);
-  }
-});
 
 // witness: packages/client-runtime/src/data/projections/project/projectRelease.ts |       : { ...UNREAD, failed, ...failedUnknown, rolledOut, putLiveBy, hidden }; →       : { ...UNREAD, rolledOut, putLiveBy, hidden };
 it("PJ276: A failed release reads failed to everyone who sees the project, whoever pressed it and whether or not a next release is offered; breaks: the pill hides a failed release from a colleague, or once HQ offers nothing to release", () => {

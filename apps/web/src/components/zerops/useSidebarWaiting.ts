@@ -19,8 +19,9 @@ import { waitingRowOf, type WaitingRowFacts } from "~/zerops/waitingRow";
 
 /**
  * Give each owner item its web row without changing its membership, newest first within each Mate.
- * The count is the badge's number, the presses the list owes (`needsYouList`): none until every read
- * it sums answered (`NeedsYouRead.whole`), so it never counts up while the page loads.
+ * The count is the badge's number, the presses the list owes (`needsYouList`): null, not known, until
+ * every read it sums answered (`NeedsYouRead.whole`), so it never counts up while the page loads and
+ * nothing says that nothing waits.
  */
 export function useViewerWaits(
   /** The menu's rows (`useMenuRows`), as the surface drawing the list holds them. */
@@ -28,7 +29,7 @@ export function useViewerWaits(
   options?: { readonly text?: boolean },
 ): {
   readonly items: ReadonlyArray<WaitingItem>;
-  readonly count: number;
+  readonly count: number | null;
 } {
   const needs = useNeedsYou();
   const chief = useAtomValue(ownChiefCandidateAtom);
@@ -103,7 +104,7 @@ export function useViewerWaits(
       .map((item) => waitingRowOf(item, facts));
   }, [apps, crewViews, mateRows, needs.items, order, viewMates]);
   const count = useMemo(() => needsYouList(items).count, [items]);
-  return { items, count: needs.whole ? count : 0 };
+  return { items, count: needs.whole ? count : null };
 }
 
 /** A key typed into a field is the field's: ⌥↓ moves a caret there. */
