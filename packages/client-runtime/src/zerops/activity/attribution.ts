@@ -13,6 +13,15 @@
  * Once a card's result has named its own appVersion or processes
  * (`AttributionInput.exact`), those ids replace the window: the frozen steps
  * and the build log then belong to exactly that operation.
+ *
+ * Before that, a deploy is known only by its service and its start: nothing
+ * the platform lists names the call that started a build (zcp knows the id
+ * once Zerops lists the build, and tells it only in the call's result). So a
+ * service with two or more deploys in the window is `undecided`: its card
+ * shows none of them, never the newest, which is another deploy begun after
+ * it. One deploy in the window stays a guess: a deploy begun elsewhere just
+ * before this one's build appears is taken for it until the second shows,
+ * and then the service is undecided.
  */
 import type { ProcessStatus } from "../platformStatus.ts";
 import type { ActivityProcess } from "./dto.ts";
@@ -73,6 +82,12 @@ export interface AttributionResult {
   /** Every other attributed process — older matching actions and secondary actions. */
   readonly chips: ReadonlyArray<ActivityProcess>;
   /**
+   * A deploy known by its service and start only: the services on which two or more deploys
+   * began in its window, any of which may be its own. None of them is its step source, a chip
+   * or one of its `services`.
+   */
+  readonly undecided?: ReadonlyArray<string>;
+  /**
    * §3.2: the read came back with processes, but NONE belong to
    * `input.projectId` — wrong API host or wrong project entirely. The caller
    * must switch the overlay off for this project, not sit in `searching`
@@ -86,10 +101,10 @@ const EMPTY: AttributionResult = { chips: [], projectMismatch: false };
 
 /** The exact-key test when the card has one, else the time + service window. */
 function matchesFor(input: AttributionInput): (process: ActivityProcess) => boolean {
-  const appVersionIds = new Set(input.exact?.appVersionIds);
-  if (input.exact?.appVersionId !== undefined) appVersionIds.add(input.exact.appVersionId);
-  const processIds = new Set(input.exact?.processIds);
-  if (appVersionIds.size > 0 || processIds.size > 0) {
+  if (named(input)) {
+    const appVersionIds = new Set(input.exact?.appVersionIds);
+    if (input.exact?.appVersionId !== undefined) appVersionIds.add(input.exact.appVersionId);
+    const processIds = new Set(input.exact?.processIds);
     return (process) =>
       processIds.has(process.id) ||
       (process.appVersion?.id !== undefined && appVersionIds.has(process.appVersion.id));
@@ -138,24 +153,72 @@ export function attributeActivity(input: AttributionInput): AttributionResult {
   }
 
   const actionSet = ACTION_SETS[input.kind];
-  const stepCandidates = matches
+  const candidates = matches
     .filter((process) => actionSet.has(process.actionName))
     .sort((a, b) => Date.parse(b.created) - Date.parse(a.created));
+  const undecided =
+    input.kind === "deploy" && !named(input) ? severalDeploys(candidates, input.serviceIds) : [];
+  const onUndecided = (process: ActivityProcess) =>
+    process.serviceStackIds.some((id) => undecided.includes(id));
+  const stepCandidates = candidates.filter((process) => !onUndecided(process));
+  const told = undecided.length === 0 ? {} : { undecided };
 
   if (input.batch !== true) {
     const stepSource = stepCandidates[0];
-    const chips = matches.filter((process) => process !== stepSource);
-    return { ...(stepSource === undefined ? {} : { stepSource }), chips, projectMismatch: false };
+    const chips = matches.filter(
+      (process) =>
+        process !== stepSource && !(candidates.includes(process) && onUndecided(process)),
+    );
+    return {
+      ...(stepSource === undefined ? {} : { stepSource }),
+      chips,
+      ...told,
+      projectMismatch: false,
+    };
   }
   const stepSource = batchStepSource(stepCandidates);
   const services = serviceStepSources(stepCandidates, input.serviceIds);
-  const chips = matches.filter((process) => process !== stepSource && !services.includes(process));
+  const chips = matches.filter(
+    (process) =>
+      process !== stepSource &&
+      !services.includes(process) &&
+      !(candidates.includes(process) && onUndecided(process)),
+  );
   return {
     ...(stepSource === undefined ? {} : { stepSource }),
     services,
     chips,
+    ...told,
     projectMismatch: false,
   };
+}
+
+/** Whether the card's result named its own ids: then the window is never read. */
+function named(input: AttributionInput): boolean {
+  return (
+    input.exact?.appVersionId !== undefined ||
+    (input.exact?.appVersionIds?.length ?? 0) > 0 ||
+    (input.exact?.processIds?.length ?? 0) > 0
+  );
+}
+
+/**
+ * The operation's services on which two or more deploys began: each deploy counted once by the
+ * app version it builds, so a version's build and its deploy process are one deploy.
+ */
+function severalDeploys(
+  candidates: ReadonlyArray<ActivityProcess>,
+  serviceIds: ReadonlyArray<string>,
+): ReadonlyArray<string> {
+  const deploys = new Map<string, Set<string>>();
+  for (const process of candidates) {
+    for (const serviceId of process.serviceStackIds.filter((id) => serviceIds.includes(id))) {
+      const seen = deploys.get(serviceId) ?? new Set<string>();
+      seen.add(process.appVersion?.id ?? process.id);
+      deploys.set(serviceId, seen);
+    }
+  }
+  return [...deploys].flatMap(([serviceId, seen]) => (seen.size > 1 ? [serviceId] : []));
 }
 
 /**

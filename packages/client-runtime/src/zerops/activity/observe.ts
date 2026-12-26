@@ -40,6 +40,8 @@ export interface Observation {
   readonly serviceIds?: ReadonlyArray<string>;
   /** A batch deploy's: each service's own pipeline, one per service its processes name. */
   readonly services?: ReadonlyArray<ObservedService>;
+  /** The services where two or more deploys may be its own (`AttributionResult.undecided`). */
+  readonly undecided?: ReadonlyArray<string>;
 }
 
 /** One of a batch's services as the platform states it: which, its pipeline, how it ended. */
@@ -199,6 +201,7 @@ function observationFor(attribution: AttributionResult): Observation {
     ...(attribution.services === undefined
       ? {}
       : { services: attribution.services.map(observedService) }),
+    ...(attribution.undecided === undefined ? {} : { undecided: attribution.undecided }),
   };
 }
 

@@ -219,9 +219,14 @@ function feedNotObserving(state: ObservationState): boolean {
   return state.kind === "stale" || (state.kind === "off" && state.reason === "feed-error");
 }
 
-/** Nothing while the feed observes: a live card needs no word that it is live. */
-function provenanceFor(state: ObservationState): string {
-  return feedNotObserving(state) ? "Zerops isn't answering" : "";
+/**
+ * Nothing while the feed observes: a live card needs no word that it is live. A running deploy that
+ * cannot yet tell its own build from another's on the same service says so, naming the service.
+ */
+function provenanceFor(state: ObservationState, undecided: ReadonlyArray<string> = []): string {
+  if (feedNotObserving(state)) return "Zerops isn't answering";
+  if (undecided.length === 0) return "";
+  return `Another deploy runs on ${undecided.join(", ")} too: this one's steps show once it ends`;
 }
 
 /** The deployed service as a deploy step's sentence names it; any of it may not be known yet. */
@@ -287,6 +292,7 @@ function deriveObservedStepsRegion(
   state: ObservationState,
   nowMs: number,
   service: PipelineService = UNKNOWN_SERVICE,
+  undecided: ReadonlyArray<string> = [],
 ): ObservedStepsRegion | undefined {
   const regionOf = (observation: Observation, provenance: string): ObservedStepsRegion => {
     const pipeline = observation.pipeline;
@@ -327,12 +333,11 @@ function deriveObservedStepsRegion(
   }
 
   if (held === undefined || holdsNothing(held)) {
-    // Nothing held, and the feed catching up: it says so, never blank.
-    return feedNotObserving(state)
-      ? { steps: [], chips: [], provenance: "Zerops isn't answering" }
-      : undefined;
+    // Nothing held, and the feed catching up or the deploy undecided: it says so, never blank.
+    const provenance = provenanceFor(state, undecided);
+    return provenance === "" ? undefined : { steps: [], chips: [], provenance };
   }
-  return regionOf(held, provenanceFor(state));
+  return regionOf(held, provenanceFor(state, undecided));
 }
 
 /**
@@ -471,9 +476,13 @@ function batchServiceRows(
   services: ReadonlyArray<ObservedService> | undefined,
   topology: ZeropsTopologyView | undefined,
   nowMs: number,
+  undecided: ReadonlyArray<string>,
 ): ReadonlyArray<BatchServiceRow> | undefined {
   if (operation.kind !== "deploy" || operation.batch !== true) return undefined;
   return operation.steps.map((step): BatchServiceRow => {
+    // Another deploy runs on it too, and either may be this one's: it reads unknown, never Waiting.
+    if (operation.phase === "running" && undecided.includes(step.label))
+      return { name: step.label, ...ROW_STATE.unknown, steps: [] };
     const row = serviceRow(operation, step, services, topology, nowMs);
     // Why it failed, as the call's own entry for it says.
     return row.state === "failed" && step.note !== undefined ? { ...row, reason: step.note } : row;
@@ -555,6 +564,19 @@ function batchBuildLogs(
     if (query !== undefined) logs.set(step.label, query);
   }
   return logs;
+}
+
+/**
+ * The names of the services on which the card cannot yet tell its own deploy from another's, by
+ * the client's topology view, which named their ids.
+ */
+function undecidedNames(
+  observation: Observation | undefined,
+  topology: ZeropsTopologyView | undefined,
+): ReadonlyArray<string> {
+  return (observation?.undecided ?? []).flatMap(
+    (id) => topology?.services.find((service) => service.serviceId === id)?.hostname ?? [],
+  );
 }
 
 /** A batch's service the observation's step source names, by the client's topology view. */
@@ -641,6 +663,7 @@ function useReadOperationCard(
   const subjectHost = browserSubjectHostFor(operation, topology);
   const seen = state.kind === "off" ? undefined : state.observation;
   const service = batchServiceFor(operation, seen, topology);
+  const undecided = undecidedNames(seen, topology);
   const reading = operation.restartReading;
   const restartService =
     reading === undefined
@@ -710,11 +733,12 @@ function useReadOperationCard(
         service === undefined ? operation : { ...operation, target: { hostname: service } },
         topology,
       ),
+      undecided,
     ) ??
     (target !== null && !running
       ? settledRegionFor(operation.kind, settledRead, settledLogQuery)
       : undefined);
-  const rows = batchServiceRows(operation, region?.services, topology, nowMs);
+  const rows = batchServiceRows(operation, region?.services, topology, nowMs, undecided);
   const logs = batchBuildLogs(operation, region?.services, topology);
   // Each service's row has the way to its own build's log.
   const services = rows?.map((row) => {

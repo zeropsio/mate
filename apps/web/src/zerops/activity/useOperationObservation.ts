@@ -180,7 +180,11 @@ function deriveOperationObservation(
       ...(target.batch === true ? { batch: true } : {}),
     });
     if (attributed.projectMismatch) unavailableReason = "project-mismatch";
-    else if (attributed.stepSource !== undefined || attributed.chips.length > 0)
+    else if (
+      attributed.stepSource !== undefined ||
+      attributed.chips.length > 0 ||
+      attributed.undecided !== undefined
+    )
       attribution = attributed;
   }
 
