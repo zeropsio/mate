@@ -181,12 +181,17 @@ function DesignColour({
 }) {
   const store = useDesignSessionStore();
   const [open, setOpen] = useState(false);
-  // While a thumb is dragged the value shows on every page that uses it; it is written, one step,
-  // once let go, and the picker closed without it (Escape) puts each page back as it was.
-  const preview = (next: string | null) => store.getState().previewToken(token.name, theme, next);
+  // While a thumb is dragged the value shows on every page that uses it and on this swatch, the
+  // thing in hand; it is written, one step, once let go, and the picker closed without it (Escape)
+  // puts each back as it was.
+  const [dragged, setDragged] = useState<string | null>(null);
+  const preview = (next: string | null) => {
+    setDragged(next);
+    store.getState().previewToken(token.name, theme, next);
+  };
   const value = theme === null ? token.value : (token.themes[theme] ?? token.value);
   const name = tokenLabel(token.name);
-  const swatch = <ColorSwatch size="md" value={value} />;
+  const swatch = <ColorSwatch size="md" value={dragged ?? value} />;
   if (!mayEdit) {
     return (
       <Tooltip>
