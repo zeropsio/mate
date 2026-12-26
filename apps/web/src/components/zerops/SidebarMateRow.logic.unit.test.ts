@@ -197,7 +197,7 @@ it("MN-OFF: A Mate that is stopped or does not answer keeps its last message on 
   expect(line(said, { stop: "stopping" }).off).toBeUndefined();
 });
 
-// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | at: stoppedBy.at }; → at: "" };
+// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | (stoppedBy === undefined ? {} : { stoppedBy }) → {}
 it("MN-STOPPEDBY: A stopped Mate's row says who stopped it and since when in the words of its end mark, and in its line where no message is known, but not of a Mate starting again; breaks: the owner finds in the menu that the Mate is stopped and has to ask everybody who did it", () => {
   const at = "2026-12-26T13:14:00Z";
   const row = (stop: "stopped" | "starting") =>
@@ -213,7 +213,7 @@ it("MN-STOPPEDBY: A stopped Mate's row says who stopped it and since when in the
   expect(row("stopped")).toMatchObject({
     kind: "stop",
     text: "Stopped by Dispo",
-    off: { said: "Stopped by Dispo", at },
+    off: { said: "Stopped", stoppedBy: { by: "Dispo", at } },
   });
   expect(row("starting").off).toBeUndefined();
 });

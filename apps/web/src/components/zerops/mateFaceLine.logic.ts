@@ -30,6 +30,7 @@ import type { CrewRowSaid } from "./crew/SidebarCrewMinis.logic";
 import type { MateAwayWord } from "~/zerops/mateMoments.logic";
 
 import {
+  mateOffWords,
   mateAutomatedTitle,
   mateAutomation,
   mateDeletionLine,
@@ -326,7 +327,7 @@ export function mateLineOf(input: {
 function offLine(off: MateRowOff | undefined, line: MateRowSecond): MateRowSecond {
   if (off === undefined) return line;
   return line.kind === "none" || line.kind === "paused"
-    ? { kind: "stop", text: off.said, off }
+    ? { kind: "stop", text: mateOffWords(off), off }
     : { ...line, off };
 }
 
@@ -340,9 +341,11 @@ function mateOff({
   | undefined {
   const stopped = stop === "stopped" ? mateStopLine(stop) : undefined;
   if (stopped?.kind === "stop")
-    return stoppedBy === undefined
-      ? { kind: "stopped", said: stopped.text }
-      : { kind: "stopped", said: `${stopped.text} by ${stoppedBy.by}`, at: stoppedBy.at };
+    return {
+      kind: "stopped",
+      said: stopped.text,
+      ...(stoppedBy === undefined ? {} : { stoppedBy }),
+    };
   return notAnswering === true ? { kind: "not-answering", said: "Not answering" } : undefined;
 }
 

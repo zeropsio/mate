@@ -222,6 +222,7 @@ import {
   TITLE_END,
   TagsRoom,
   controlsCount,
+  OffMarkUnderControls,
   rowBoxStyle,
 } from "./MateRowBox";
 import { MateSlot } from "./MateSlot";
@@ -2110,8 +2111,14 @@ function GroupRowWords<T extends RosterCandidate>({
     reviewWaits: lead.reviewWaits,
     change: lead.change,
   });
+  const { slot: leads } = state.time;
+  // Several Mates are off, and who stopped them is each one's own.
   const slot: MateRowSlot =
-    state.time.slot.kind === "off" && !lead.allStopped ? { kind: "age" } : state.time.slot;
+    leads.kind !== "off"
+      ? leads
+      : lead.allStopped
+        ? { kind: "off", off: { kind: leads.off.kind, said: leads.off.said } }
+        : { kind: "age" };
   return (
     <Row
       lineInSubgrid
@@ -2789,7 +2796,7 @@ function MateRowView<T extends RosterCandidate>({
   const body = (tags: ReactNode) => (
     <div
       className={ROW_BOX}
-      style={rowBoxStyle(controls)}
+      style={rowBoxStyle(controls, time.slot.kind === "off")}
       data-menu-row-box=""
       data-zerops-mate-row={candidate.project.id}
       data-zerops-project-row={projectGroupId}
@@ -3110,6 +3117,9 @@ function MateRowView<T extends RosterCandidate>({
           {!marks.projectPage || onOpenProjectPage === undefined ? null : (
             <ProjectPageMark name={project ?? name} onOpen={onOpenProjectPage} />
           )}
+          {time.slot.kind === "off" ? (
+            <OffMarkUnderControls at={time.at} off={time.slot.off} />
+          ) : null}
         </span>
       )}
       {kid ? null : <ProjectReleasePress />}

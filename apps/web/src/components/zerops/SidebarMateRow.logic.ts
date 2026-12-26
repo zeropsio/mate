@@ -6,6 +6,7 @@ import { messagePreviewText } from "@t3tools/shared/messagePreview";
 import { mateAwaySettling } from "../../zerops/lastKnownMate.logic";
 import { pullRequestName } from "../../zerops/automatedMate.logic";
 import type { AutomatedKeyState } from "../../zerops/automatedMate.logic";
+import type { MateRowFacts } from "@t3tools/client-runtime/data/projections/mate";
 import type { WorkState } from "@t3tools/client-runtime/zerops";
 import { taskStatusWords, type TaskStatus } from "../../zerops/taskStatus";
 import {
@@ -190,8 +191,13 @@ export type MateRowState = "idle" | "working" | "needs" | "unread" | "failed" | 
 export interface MateRowOff {
   readonly kind: "stopped" | "not-answering";
   readonly said: string;
-  /** When it was stopped, where HQ names who stopped it. */
-  readonly at?: string;
+  /** Who stopped it and when, where HQ names them. */
+  readonly stoppedBy?: MateRowFacts["stoppedBy"];
+}
+
+/** That it is off in a sentence: "Stopped by Dispo". */
+export function mateOffWords(off: MateRowOff): string {
+  return off.stoppedBy === undefined ? off.said : `${off.said} by ${off.stoppedBy.by}`;
 }
 
 /**

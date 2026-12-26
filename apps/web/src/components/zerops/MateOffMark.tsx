@@ -5,7 +5,7 @@ import { cn } from "~/lib/utils";
 import { useNowMs } from "~/zerops/useNowMs";
 
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import type { MateRowOff } from "./SidebarMateRow.logic";
+import { mateOffWords, type MateRowOff } from "./SidebarMateRow.logic";
 
 const OFF_ICON = { stopped: PowerIcon, "not-answering": WifiOffIcon } as const;
 
@@ -26,8 +26,8 @@ export function MateOffMark({
 }) {
   const nowMs = useNowMs();
   const when = agoWords(at, nowMs, { style: "sentence" });
-  const since = agoWords(off.at, nowMs, { style: "sentence" });
-  const said = since === undefined ? off.said : `${off.said} ${since}`;
+  const since = agoWords(off.stoppedBy?.at, nowMs, { style: "sentence" });
+  const said = since === undefined ? mateOffWords(off) : `${mateOffWords(off)} ${since}`;
   const words = when === undefined ? said : `${said} · last message ${when}`;
   const Icon = OFF_ICON[off.kind];
   return (
