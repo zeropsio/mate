@@ -4,10 +4,9 @@
  * Two jobs, both from facts this container holds:
  *
  * - **It reports the setup** (`GET /setup.json`, `zeropsSetupSteps.ts`): the
- *   container is up; HQ sent the Mate its Git credential over the link, kept
- *   in the server's memory (`ZeropsGitCredential`) — or HQ refused the project's key
- *   (`ZeropsHqLink`); zcp's status file (`ZCP_STATUS_FILE`) for the runtimes;
- *   who asked for the
+ *   container is up; HQ admitted the project's key, which the Mate's Git
+ *   presents too, or refused it (`ZeropsHqLink`); zcp's status file
+ *   (`ZCP_STATUS_FILE`) for the runtimes; who asked for the
  *   stand-up (the Mate's birth record at its HQ, `ZeropsHqLink`) and who
  *   signed an agent in here (`ZeropsProjectSigners`, kept by HQ and sent on its
  *   link's `signers` frame) for the sign-in; the durable record for the stand-up.
@@ -74,7 +73,6 @@ import {
 } from "./ZeropsBootstrapModel.ts";
 import { overlayZeropsAgentAuth } from "./zeropsAgentProviderOverlay.ts";
 import { isZeropsEnvironment } from "./ZeropsEnvironment.ts";
-import { ZeropsGitCredential } from "./ZeropsGitCredential.ts";
 import { ZeropsHqLink, type HqStanding } from "./ZeropsHqLink.ts";
 import { ZeropsMateState } from "./ZeropsMateState.ts";
 import { ZeropsProjectSigners, type ProjectSigners } from "./ZeropsProjectSigners.ts";
@@ -95,7 +93,7 @@ import {
   verdictHandOver,
   standUpAgents,
   standUpWaitOf,
-  type GitAccess,
+  gitAccessOf,
   type SetupDocument,
   type StandUpCall,
 } from "./zeropsSetupSteps.ts";
@@ -123,8 +121,6 @@ export class ZeropsSetupReads extends Context.Service<
      * the stand-up needs it.
      */
     readonly mate: Effect.Effect<HqMateState | null>;
-    /** Whether the Mate holds HQ's Git credential (`ZeropsGitCredential`). */
-    readonly gitCredentialHeld: Effect.Effect<boolean>;
     /** Who this server saw sign each login in (`ZeropsProjectSigners`). */
     readonly signers: Effect.Effect<ProjectSigners>;
     /** The agents people sign in to, as the agent-auth feed says them (`ZeropsAgentAuth`). */
@@ -376,7 +372,7 @@ const makeZeropsSetup = Effect.gen(function* () {
     const standing = yield* reads.hq;
     const git = gitAccessOf(
       standing,
-      yield* latch(gitAt, yield* reads.gitCredentialHeld),
+      yield* latch(gitAt, standing.kind === "linked"),
       (yield* Clock.currentTimeMillis) - startedAtMs,
     );
     const marked = variables !== undefined && hasSetupMarker(variables);
@@ -899,25 +895,6 @@ const makeZeropsSetup = Effect.gen(function* () {
   });
 });
 
-/**
- * The Mate's Git access: granted since `at` once the Mate holds HQ's credential — and
- * still, once granted, whatever the standing says later (`at` is latched) — else failed where HQ
- * refused the project's key, its close reason the code. After 30 seconds without a credential,
- * report it unavailable; a later credential still completes the step.
- */
-const gitAccessOf = (
-  standing: HqStanding,
-  at: string | undefined,
-  elapsedMs: number,
-): GitAccess => {
-  if (at !== undefined) return { state: "done", at };
-  return standing.kind === "not-linked" && standing.refusal !== undefined
-    ? { state: "failed", reason: "refused", code: standing.refusal }
-    : elapsedMs >= 30_000
-      ? { state: "failed", reason: "credential_unavailable" }
-      : { state: "waiting" };
-};
-
 /* ------------------------------------------------------------ the live reads */
 
 /**
@@ -943,8 +920,7 @@ const zcpProcessGone = (fs: FileSystem.FileSystem, zcp: ZcpProcess) =>
   });
 
 /**
- * The live reads: who asked for the stand-up, from the link to HQ; whether the
- * Mate holds HQ's Git credential (`ZeropsGitCredential`); who signed
+ * The live reads: who asked for the stand-up, from the link to HQ; who signed
  * each login in, as this server saw it; the zcp service's variables from the
  * platform's live env store (`ZeropsEnvironment.envStorePath`, rewritten seconds
  * after a change, no restart) and this process's own environment; whether a
@@ -956,7 +932,6 @@ export const liveReadsLayer = Layer.effect(
     const fs = yield* FileSystem.FileSystem;
     const link = yield* ZeropsHqLink;
     const hqState = yield* ZeropsMateState;
-    const gitCredential = yield* ZeropsGitCredential;
     const projectSigners = yield* ZeropsProjectSigners;
     const instances = yield* ProviderInstances;
     const agentAuth = yield* ZeropsAgentAuth;
@@ -966,7 +941,6 @@ export const liveReadsLayer = Layer.effect(
     return ZeropsSetupReads.of({
       hq: link.standing,
       mate: hqState.current,
-      gitCredentialHeld: gitCredential.held,
       signers: projectSigners.signers,
       agents: Effect.map(agentAuth.latest, (snapshot) => snapshot.agents),
       serviceVariables: readServiceVariableKeys(zerops?.envStorePath).pipe(

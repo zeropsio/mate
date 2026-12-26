@@ -24,8 +24,8 @@
  *   what runs for the application as zcp composed it): each frame carries
  *   a `version` the Mate raises within its server run (`run`, in the hello); HQ's `acked` names, per
  *   kind, the version it holds of this run, and a new link sends only what HQ does not hold.
- * - **Down values** (`owner`, `chief`, `provider-keys`, `git-credential`, `observe-credential`):
- *   the latest of each kind with its `version`; the hello's `acked` names the version the Mate holds
+ * - **Down values** (`owner`, `chief`, `provider-keys`, `observe-credential`): the latest of each
+ *   kind with its `version`; the hello's `acked` names the version the Mate holds
  *   of each, and HQ sends only another one.
  * - **Down deliveries**: an automated task's `task`, `task-message` and `task-stop` carry `delivery`,
  *   which the Mate answers `delivery-ack` once it worked the frame; a `task-stop` once the crews let
@@ -97,13 +97,7 @@ export type LinkVersions = typeof LinkVersions.Type;
 /** A Mate server's run, one per process. */
 export const LinkRun = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9._+-]{1,64}$/u));
 /** The values HQ holds for the Mate and the Mate acknowledges by version. */
-export const DOWN_VALUE_KINDS = [
-  "owner",
-  "chief",
-  "provider-keys",
-  "git-credential",
-  "observe-credential",
-] as const;
+export const DOWN_VALUE_KINDS = ["owner", "chief", "provider-keys", "observe-credential"] as const;
 export type DownValueKind = (typeof DOWN_VALUE_KINDS)[number];
 /** The values the Mate holds for HQ, latest by kind. */
 export type UpValueKind = "summary" | "operator" | "health" | "attention" | "inventory" | "runs";
@@ -1197,11 +1191,6 @@ export const KeyLinkDown = Schema.Union([
     type: Schema.Literal("release"),
     component: Schema.String,
     version: Schema.String,
-  }),
-  Schema.Struct({
-    type: Schema.Literal("git-credential"),
-    credential: Schema.NullOr(Schema.String),
-    version: Schema.optionalKey(DownVersion),
   }),
   Schema.Struct({
     type: Schema.Literal("observe-credential"),

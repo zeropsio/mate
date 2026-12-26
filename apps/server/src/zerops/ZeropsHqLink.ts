@@ -43,9 +43,8 @@ import { ZeropsToldToStop, type StopCause } from "./ZeropsToldToStop.ts";
  *   person opening a change's asleep previews or its Draft's asleep dev copies (`wake`), named
  *   there by their deliveries, which wake zcp's preview pass; a session HQ ended
  *   (`close-session`), whose connections end.
- * - **Down:** the Mate's Git credential (`git-credential`), handed on to
- *   `ZeropsGitCredential`, never logged; an automated Mate's keys (`provider-keys`), handed on
- *   to `ZeropsAutomation`, never logged; and the tasks HQ hands an automated Mate (`task`), the
+ * - **Down:** an automated Mate's keys (`provider-keys`), handed on to `ZeropsAutomation`, never
+ *   logged; and the tasks HQ hands an automated Mate (`task`), the
  *   follow-ups people say on them (`task-message`) and their stops (`task-stop`), worked by
  *   `ZeropsTasks`, whose reports go up as `task-state` — the latest task's first on every link —
  *   each frame HQ sent as a delivery answered `delivery-ack` once worked (a follow-up's once
@@ -173,7 +172,6 @@ import { ZeropsMateUpdate } from "./ZeropsMateUpdate.ts";
 import { ZeropsZcpStatus } from "./ZeropsZcpStatus.ts";
 import { makeChiefRestart } from "./ZeropsChiefRestart.ts";
 import { makeMateStateFile, type MateLinkEnd, type MateStateFile } from "./ZeropsMateStateFile.ts";
-import { ZeropsGitCredential } from "./ZeropsGitCredential.ts";
 import { ZeropsObserveCredentialFile } from "./ZeropsObserveCredentialFile.ts";
 import { untilContainerKey, ZeropsMateKey, type ZeropsMateKeyReader } from "./ZeropsMateKey.ts";
 import type { ZeropsKeyRefusal } from "./ZeropsKeyRefusal.ts";
@@ -400,8 +398,6 @@ interface ZeropsHqLinkOptions {
   readonly signIns?: Pick<SignInStore, "lastSigners" | "signedAt" | "changes">;
   /** The attempts at a sign-in that ended, each a `sign-in-ended` delivery until HQ acknowledges it. */
   readonly signInAttempts?: Pick<SignInAttemptStore, "ended" | "told" | "changes">;
-  /** Hands on the Mate's Git credential, or HQ's revocation of it (`ZeropsGitCredential`). */
-  readonly gitCredential: (credential: string | null) => Effect.Effect<void>;
   /** Writes or removes the explicit personal Observe credential, returning its durable receipt. */
   readonly observeCredential?: (credential: string | null) => Effect.Effect<boolean>;
   /** The fingerprint of the Observe credential held now, read afresh for every dial; HQ mints none while it names a live one. */
@@ -1435,11 +1431,6 @@ export const makeZeropsHqLink = (
                   hq.set(kind as UpValueKind, version);
               return Deferred.succeed(hqAcked, undefined);
             });
-          case "git-credential":
-            // A revocation carries no version: the Mate holds none.
-            return options
-              .gitCredential(frame.credential)
-              .pipe(Effect.andThen(values.held("git-credential", frame.version)));
           case "observe-credential":
             return (options.observeCredential?.(frame.credential) ?? Effect.succeed(false)).pipe(
               Effect.tap((ok) => (ok ? heldAt("observe-credential", frame.version) : Effect.void)),
@@ -1862,7 +1853,6 @@ export const layer = (
       }
       const key = yield* ZeropsMateKey;
       const connections = yield* ZeropsConnections;
-      const credential = yield* ZeropsGitCredential;
       const observeCredential = yield* ZeropsObserveCredentialFile;
       const signIns = yield* ZeropsSignIns;
       const signInAttempts = yield* ZeropsSignInAttempts;
@@ -2015,7 +2005,6 @@ export const layer = (
         deliveryId: secureRandom.uuidV4().pipe(Effect.orDie),
         signIns,
         signInAttempts,
-        gitCredential: credential.write,
         observeCredential: observeCredential.write,
         ...(mateState === undefined ? {} : { mateState }),
         draftMerged,

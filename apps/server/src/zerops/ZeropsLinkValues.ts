@@ -6,9 +6,9 @@
  * names in every hello the version of each kind it holds (`acked`), so HQ sends only another one.
  * One file in the server's state directory, `link-values.json`, `{ [kind]: { version, … } }`,
  * replaced whole in one rename: `owner` and `chief` keep their value here; the Observe credential
- * keeps its own in its file, and only its version here. The Git credential and the provider keys
- * live in the server's memory only (`ZeropsGitCredential`, `ZeropsAutomation`), so their versions
- * do too, and a restart asks HQ for them again. A version is recorded after its value was kept, so
+ * keeps its own in its file, and only its version here. The provider keys live in the server's
+ * memory only (`ZeropsAutomation`), so their version does too, and a restart asks HQ for them
+ * again. A version is recorded after its value was kept, so
  * one the hello names is always held. One writer: the HQ link. A missing or unreadable file holds
  * nothing, and HQ sends every value again.
  *

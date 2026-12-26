@@ -4,7 +4,7 @@
  *
  * Pure. `ZeropsSetup` gathers the facts — zcp's status file
  * (`ZCP_STATUS_FILE`), who asked for the stand-up (HQ), who signed an agent in
- * here, the Mate's link to HQ and its Git credential, the durable stand-up record — and these
+ * here, the Mate's link to HQ, the durable stand-up record — and these
  * functions decide what they mean.
  *
  * The document is public, so it carries steps and times only: no names, no
@@ -244,12 +244,7 @@ interface SetupStep {
    * Why a waiting stand-up waits, where the server knows ({@link StandUpWait}); why the Git
    * access failed ({@link GitAccess}).
    */
-  readonly reason?:
-    | StandUpWait["reason"]
-    | StandUpShort
-    | "refused"
-    | "credential_unavailable"
-    | "send_failed";
+  readonly reason?: StandUpWait["reason"] | StandUpShort | "refused" | "send_failed";
   /** HQ's refusal of the project's key, its close reason, with `not_linked` or `refused`. */
   readonly code?: string;
 }
@@ -280,18 +275,34 @@ export const standUpWaitOf = (hq: HqStanding): StandUpWait | undefined => {
 };
 
 /**
- * The Mate's Git access: the credential HQ sends down the link, which reaches its application's
- * repositories there. Granted once the Mate holds it, since `at`; on its way until
- * then; failed where HQ refused the project's key, its close reason the code.
+ * The Mate's Git access. The Mate's Git presents the project's key, so access is granted since
+ * `at`, when HQ first admitted that key on the link, and failed where HQ refused it, its close
+ * reason the code.
  */
 export type GitAccess =
   | { readonly state: "done"; readonly at: string }
   | { readonly state: "waiting" }
   | {
       readonly state: "failed";
-      readonly reason: "refused" | "credential_unavailable";
+      readonly reason: "refused" | "not_linked";
       readonly code?: string;
     };
+
+/**
+ * The Mate's Git access from where it stands with its HQ. `at` is latched by the caller, so a link
+ * lost later takes nothing back. A Mate with no link 30 seconds after its server started reports
+ * `not_linked`; a later link still completes the step.
+ */
+export const gitAccessOf = (
+  standing: HqStanding,
+  at: string | undefined,
+  elapsedMs: number,
+): GitAccess => {
+  if (at !== undefined) return { state: "done", at };
+  if (standing.kind === "not-linked" && standing.refusal !== undefined)
+    return { state: "failed", reason: "refused", code: standing.refusal };
+  return elapsedMs >= 30_000 ? { state: "failed", reason: "not_linked" } : { state: "waiting" };
+};
 
 export interface SetupDocument {
   readonly version: 1;
@@ -303,7 +314,7 @@ interface SetupFacts {
   readonly now: string;
   /** When this server started: the container is up. */
   readonly startedAt: string;
-  /** The Mate's Git access, as HQ's credential and the link stand. */
+  /** The Mate's Git access, as the link stands ({@link gitAccessOf}). */
   readonly git: GitAccess;
   /** zcp's status file; `undefined` when absent (an older zcp) or unreadable. */
   readonly status: ZcpStatus | undefined;

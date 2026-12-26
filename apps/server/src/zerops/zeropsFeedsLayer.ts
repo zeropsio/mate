@@ -50,7 +50,6 @@ import * as ZeropsLifecycle from "./ZeropsLifecycle.ts";
 import { ZEROPS_WORKSPACE_ROOT } from "./ZeropsRepositorySource.ts";
 import * as ZeropsLoginsModule from "./ZeropsLogins.ts";
 import * as ZeropsMateAttentionModule from "./ZeropsMateAttention.ts";
-import * as ZeropsGitCredentialModule from "./ZeropsGitCredential.ts";
 import * as ZeropsObserveCredentialFileModule from "./ZeropsObserveCredentialFile.ts";
 import * as ZeropsProjectFeedModule from "./ZeropsProjectFeed.ts";
 import * as ZeropsMateStateModule from "./ZeropsMateState.ts";
@@ -495,9 +494,6 @@ const liveLayer = Layer.mergeAll(
   Layer.provideMerge(ZeropsRestartReadModule.layer),
   // Reuse the exact layer the auth boundary reads; a second instance would be a second list.
   Layer.provideMerge(ZeropsConnectionsLive),
-  // The Mate's Git credential, held in memory: one instance, written by the link and read by
-  // the setup's git step, so both see the same credential.
-  Layer.provide(ZeropsGitCredentialModule.layer),
   // The Mate's own state, asked of HQ by the crew's presses, the stand-up, the link and the
   // messages, each when it needs it.
   Layer.provide(ZeropsMateStateModule.layer),

@@ -12,7 +12,6 @@ import * as TestClock from "effect/testing/TestClock";
 
 import { layerTest, ServerConfig } from "../../config.ts";
 import { resolveZeropsEnvironment } from "../ZeropsEnvironment.ts";
-import { layer as gitCredentialLayer, ZeropsGitCredential } from "../ZeropsGitCredential.ts";
 import {
   extractApiKeyFromStore,
   make,
@@ -337,47 +336,6 @@ it.effect(
         Effect.scoped,
       );
     }).pipe(Effect.provide(NodeServices.layer)),
-);
-
-// witness: apps/server/src/zerops/ZeropsGitCredential.ts | write: (credential) => Ref.set(held, Option.fromNullOr(credential)), → write: (credential) => (credential === null ? Effect.void : Ref.set(held, Option.some(credential))),
-it.effect(
-  "CR12: HQ's Git credential is held in the server's memory only and never written to disk, and HQ's revocation drops it; breaks: the credential lands in a file the agent's shell can read",
-  () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const home = yield* fs.makeTempDirectoryScoped({ prefix: "mate-git-credential-" });
-      const files = fs.readDirectory(home, { recursive: true });
-      // The server's home and secrets live in `home`, where a keeper on disk would put its file.
-      yield* Effect.gen(function* () {
-        const before = yield* files;
-        const keeper = yield* ZeropsGitCredential;
-        assert.isFalse(yield* keeper.held);
-        yield* keeper.write("ORG.secret-1");
-        yield* keeper.write("ORG.secret-2");
-        assert.isTrue(yield* keeper.held);
-        assert.deepStrictEqual(yield* files, before);
-        yield* keeper.write(null);
-        assert.isFalse(yield* keeper.held);
-        assert.deepStrictEqual(yield* files, before);
-      }).pipe(
-        Effect.provide(
-          gitCredentialLayer.pipe(
-            Layer.provideMerge(
-              Layer.effect(
-                ServerConfig,
-                Effect.gen(function* () {
-                  const config = yield* ServerConfig;
-                  return {
-                    ...config,
-                    zerops: resolveZeropsEnvironment({ projectId: "project", apiHost: undefined }),
-                  };
-                }),
-              ).pipe(Layer.provide(layerTest(home, home))),
-            ),
-          ),
-        ),
-      );
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
 // witness: apps/server/src/zerops/ZeropsMateKey.ts | untilSource(reader, (source) => source === "store" || source === "snapshot"); → untilSource(reader, (source) => source !== undefined);

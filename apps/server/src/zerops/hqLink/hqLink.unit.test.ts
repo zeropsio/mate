@@ -326,8 +326,6 @@ const rig = (
     });
     const sockets: Array<FakeSocket> = [];
     const dials: Array<Readonly<Record<string, string>>> = [];
-    /** The Git credentials HQ sent, as the link handed them on. */
-    const credentials: Array<string | null> = [];
     let deliveries = 0;
     const taskLink = options.tasks;
     const link = yield* makeZeropsHqLink({
@@ -367,7 +365,6 @@ const rig = (
       ...(options.inventory === undefined ? {} : { inventory: options.inventory }),
       attention: options.attention ?? Stream.never,
       ...(options.health === undefined ? {} : { health: options.health }),
-      gitCredential: (credential) => Effect.sync(() => void credentials.push(credential)),
       ...(options.observeCredential === undefined
         ? {}
         : { observeCredential: options.observeCredential }),
@@ -387,7 +384,7 @@ const rig = (
       reconnectDelaysMs: options.reconnectDelaysMs ?? [20],
       ...(options.everyMs === undefined ? {} : { overviewEveryMs: options.everyMs }),
     });
-    return { link, key, values, changes, sockets, dials, reads, credentials, writeStore };
+    return { link, key, values, changes, sockets, dials, reads, writeStore };
   });
 
 /** Opens the newest socket the link made, on the test's clock. */
@@ -692,7 +689,6 @@ const keyRig = Effect.gen(function* () {
     deliveryId: Effect.die("no delivery on this link"),
     changes: Stream.never,
     attention: Stream.never,
-    gitCredential: () => Effect.void,
     run: RUN,
     reconnectDelaysMs: [20],
   });
@@ -855,7 +851,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | const acked = yield* values.acked; → const acked = {};
 it.effect(
-  "HL2: A link's hello names the server's run and the version of each down value the Mate holds, read at every dial: a value HQ sends is held at its version once its writer kept it, and named in the next hello; breaks: HQ sends every value again on each link, or names one the Mate never kept",
+  "HL2: A link's hello names the server's run and the version of each down value the Mate holds, read at every dial: a value HQ sends is held at its version once its writer kept it, and named in the next hello, and one of a kind it does not know is passed by; breaks: HQ sends every value again on each link, or names one the Mate never kept",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -866,13 +862,14 @@ it.effect(
         assert.deepStrictEqual(first.sent[0], hello("zk-1"));
         first.hear({ type: "owner", version: 3, userId: "jan" });
         first.hear({ type: "chief", version: 2, chief: { projectId: "chief-project" } });
+        // An HQ of an earlier release still sends it: this build does not know the kind.
         first.hear({ type: "git-credential", credential: "ORG.secret", version: 4 });
         first.hear({ type: "observe-credential", id: "o-1", credential: "refused", version: 5 });
         first.hear({ type: "provider-keys", keys: [], version: 0 });
         yield* TestClock.adjust(Duration.zero);
         first.emit("close");
         yield* TestClock.adjust(Duration.millis(30));
-        const acked = { owner: 3, chief: 2, "git-credential": 4, "provider-keys": 0 };
+        const acked = { owner: 3, chief: 2, "provider-keys": 0 };
         assert.deepStrictEqual((yield* opened(sockets, 1)).sent, [hello("zk-1", acked)]);
         assert.deepStrictEqual(yield* values.acked, acked);
       }),
@@ -1392,20 +1389,6 @@ it.effect(
         }),
       );
     }),
-);
-
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | .gitCredential(frame.credential) → .gitCredential(null)
-it.effect("HL6: The Git credential HQ sends is handed on, and so is HQ's revocation of it", () =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const { sockets, credentials } = yield* rig();
-      const socket = yield* linked(sockets, 0);
-      socket.hear({ type: "git-credential", credential: "ORG.secret" });
-      socket.hear({ type: "git-credential", credential: null });
-      yield* TestClock.adjust(Duration.zero);
-      assert.deepStrictEqual(credentials, ["ORG.secret", null]);
-    }),
-  ),
 );
 
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | return (options.observeCredential?.(frame.credential) ?? Effect.succeed(false)).pipe( → return (options.observeCredential?.(frame.credential) ?? Effect.succeed(true)).pipe(
@@ -3073,7 +3056,6 @@ it.effect(
           deliveryId: Effect.die("no delivery on this link"),
           changes: Stream.never,
           attention: Stream.never,
-          gitCredential: () => Effect.void,
           run: RUN,
           reconnectDelaysMs: [20],
         });
