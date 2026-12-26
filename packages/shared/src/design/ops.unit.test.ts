@@ -671,6 +671,39 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(checked).toBeGreaterThan(1000);
   });
 
+  // witness: packages/shared/src/design/ops.ts |         if (byKey.has(stepKey(op.of))) whole.add(stepKey(op.of)); →         if (false) whole.add(stepKey(op.of));
+  it("DSG-OPS-KNOWNWORK: A thing its maker took back, kept by another's later look on what it made, stays in every later save, also one whose own steps name nothing of it; breaks: Ana takes back her copy of a box after Ben nudged the copy's heading, and Juno's next save of something else takes the copy and all in it away for everybody", () => {
+    const start = project(page("<h1>One</h1>"));
+    const copy = step("ana", 1, {
+      op: "insert",
+      id: "s:ana:1:0",
+      parent: "body",
+      after: "c:p0:0",
+      html: '<div class="box"><p class="in">In</p></div>',
+    });
+    const back = step("ana", 2, { op: "undo", of: { seat: "ana", clock: 1 } });
+    const nudge = step("ben", 3, {
+      op: "attr",
+      id: "s:ana:1:1",
+      name: "data-x",
+      to: "1",
+      from: null,
+    });
+    const later = step("ana", 4, { op: "attr", id: "c:p0:0", name: "data-y", to: "1", from: null });
+    // Each save folds from the project before it, the earlier saves' steps read through knownFor.
+    let saved: IdText = start;
+    let known: ReadonlyArray<OpStep> = [];
+    for (const fresh of [[copy, back], [nudge], [later]]) {
+      const held = new Set(known);
+      saved = fileNow(FILE, saved, [...knownFor(known, fresh), ...fresh], {
+        holds: (one) => held.has(one),
+      }).file!;
+      known = [...known, ...fresh];
+    }
+    expect(saved.text).toContain('<p class="in" data-x="1">In</p>');
+    expect(saved.text).toBe(fileNow(FILE, start, [copy, back, nudge, later]).file?.text);
+  });
+
   // witness: packages/shared/src/design/ops.ts |         keep.has(at) ? [] : takingsOf(one, new Set([...seen, key]), !back), →         [],
   it("DSG-OPS-UNDOTAKES: My deletion of a thing that another's earlier unsaved undo takes something out of waits for that save: a drag into it taken back, a group's moves taken back with the group kept; saved after, the thing taken out stands; breaks: Ana drags h2 into h4 and takes it back, Ben deletes h3 around h4 before her undo is saved, and h2 is gone for everybody", () => {
     const start = project(

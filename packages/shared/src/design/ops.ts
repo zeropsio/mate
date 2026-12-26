@@ -3009,11 +3009,14 @@ export function knownFor(
   for (const step of fresh) reach(step);
   // A value taken back is written back from its first op's `from`, not left as it stands: every
   // look on what a taken-back step names is read too.
+  // And what it made: a change there is work that may keep it standing (D's rule, `heldOf`).
   for (const step of known)
     for (const op of step.ops)
-      if (op.op === "undo")
+      if (op.op === "undo") {
+        if (byKey.has(stepKey(op.of))) whole.add(stepKey(op.of));
         for (const one of byKey.get(stepKey(op.of))?.ops ?? [])
           for (const id of namedBy(one)) named.add(id);
+      }
   return known.flatMap((step) => {
     if (whole.has(stepKey(step)) || madeBack.has(step.file)) return [step];
     // A look on what a taken-back step made (inside a box, too) is read: a change there holds it.
