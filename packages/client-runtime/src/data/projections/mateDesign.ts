@@ -34,11 +34,14 @@ export interface MateDesignRead {
   readonly gone: DesignGone | null;
   /** The Mate's seat and the highest counter it has seen; null before the design is read. */
   readonly order: DesignOrder | null;
+  /** By file, the Mate's state it was last taken in (`MateDesignValue.versions`). */
+  readonly versions: ReadonlyMap<string, number>;
 }
 
 const NO_FILES: ReadonlyMap<string, DesignText> = new Map();
 const NO_ASSETS: ReadonlyMap<string, DesignAsset> = new Map();
 const NO_REMOVALS: ReadonlyMap<string, Omit<DesignRemoval, "file">> = new Map();
+const NO_VERSIONS: ReadonlyMap<string, number> = new Map();
 const nothing = (
   state: MateDesignRead["state"],
   gone: DesignGone | null = null,
@@ -50,6 +53,7 @@ const nothing = (
   removedBy: NO_REMOVALS,
   gone,
   order: null,
+  versions: NO_VERSIONS,
 });
 
 /** Its maps are the fact's own, so a screen whose file did not change keeps its entry object. */
@@ -63,7 +67,8 @@ export const mateDesign: Projection<MateDesignKey, MateDesignRead> = {
     left.clashes === right.clashes &&
     left.removedBy === right.removedBy &&
     left.gone === right.gone &&
-    left.order === right.order,
+    left.order === right.order &&
+    left.versions === right.versions,
   derive: (read, key) => {
     const stream = read.stream(mateDesignScope(key));
     const fact = read.fact("mateDesign", mateDesignId(key));
@@ -78,6 +83,7 @@ export const mateDesign: Projection<MateDesignKey, MateDesignRead> = {
       removedBy: fact.value.removedBy ?? NO_REMOVALS,
       gone: null,
       order: fact.value.order,
+      versions: fact.value.versions,
     };
   },
 };

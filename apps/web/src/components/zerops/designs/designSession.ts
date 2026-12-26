@@ -1287,6 +1287,8 @@ export function createDesignSession(
   let confirmed = new Map<string, DesignText>();
   /** The person's steps the Mate has not taken yet, in the order they were made. */
   let pending: PendingStep[] = [];
+  /** By file, the newest state of the Mate a write's answer gave it in. */
+  const answered = new Map<string, number>();
   /**
    * Per file the person's typed words wait in: the Mate's file the first of them was made on. The
    * waiting steps are shown on it, never on a newer one: every step it holds was seen before they
@@ -2520,6 +2522,14 @@ export function createDesignSession(
      * Sends the unsent steps, each file's with the text they make, until the Mate holds them
      * (`took`); kept in the browser meanwhile.
      */
+    /**
+     * The Mate's state this canvas had a file in, as it sends its steps: a page named apart in a
+     * later one takes them where it went (`DesignFileEdit.told`).
+     */
+    const told = (file: string): { told?: number } => {
+      const at = Math.max(answered.get(file) ?? -1, latest.versions?.get(file) ?? -1);
+      return at < 0 ? {} : { told: at };
+    };
     const flush = async (): Promise<void> => {
       if (writing || pending.length === 0) return;
       // The Mate is away: the edits wait, shown and undoable, until it is back (`sync`).
@@ -2543,11 +2553,15 @@ export function createDesignSession(
             steps: batch.flatMap(({ step }) =>
               step.file === file ? [{ seat: step.seat, clock: step.clock, ops: step.ops }] : [],
             ),
+            ...told(file),
           }));
           for (const { step } of batch)
             if (!everSent.has(stampKey(step)))
               everSent.set(stampKey(step), confirmed.get(step.file));
           const answer = await latest.write(edits);
+          if (answer.kind !== "failed")
+            for (const { file } of answer.files)
+              answered.set(file, Math.max(answered.get(file) ?? 0, answer.version));
           if (answer.kind === "failed") {
             // Not written, whatever the reason (a lost link, a Mate updating or starting): the
             // steps stand, kept, and wait quietly; they go again soon, or as the Mate speaks next.
@@ -3014,6 +3028,8 @@ export function createDesignSession(
         const back = get().sourceState !== "live" && next.state === "live";
         const told = confirmed.size === 0 ? NOTHING_TOLD : latest.files;
         latest = next;
+        // What the answers said is in the read now: a Mate started again numbers its states anew.
+        answered.clear();
         followNames(next.files.values());
         if (assetsKey(next.assets) !== assetsKey(get().assets)) {
           const coming = [...get().assetsComing].filter((file) => !next.assets.has(file));

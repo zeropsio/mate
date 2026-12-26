@@ -41,6 +41,11 @@ const Mine = Schema.Struct({
   step: OpStepSchema,
   by: Schema.optionalKey(DesignBy),
   conversation: Schema.optionalKey(Schema.String),
+  /**
+   * The make of this Mate's own whose page the step was taken on here, where it was one: what a
+   * page named apart takes along (`namedApart`). Absent: not known, the order says it.
+   */
+  on: Schema.optionalKey(Schema.Struct({ seat: Schema.String, clock: Schema.Number })),
 });
 export type Mine = typeof Mine.Type;
 

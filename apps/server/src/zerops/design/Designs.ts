@@ -75,7 +75,7 @@ import { FONT_FILE } from "@t3tools/shared/design/fonts";
 import { signFolderAddress } from "../../assets/AssetAccess.ts";
 import { readFontFile } from "./designFonts.ts";
 import type { NamedFiles } from "./designRecord.ts";
-import { seatTail, type StaleChange } from "./designSteps.ts";
+import { type PageMoved, seatTail, type StaleChange } from "./designSteps.ts";
 import { DesignWriteGuard } from "../../spi/designWriteGuard.ts";
 import {
   findOpenFonts,
@@ -170,6 +170,7 @@ interface DesignRowed {
   readonly by: "server";
 }
 const NO_FILES: ReadonlyArray<DesignRowed> = [];
+const NOTHING_MOVED: ReadonlyMap<string, ReadonlyArray<PageMoved>> = new Map();
 
 export interface DesignsOptions {
   /** What design paths are relative to; canonical. */
@@ -535,6 +536,10 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     string,
     {
       readonly changes: Queue.Queue<void>;
+      /** Pages named apart since it opened, by the name they had (`drawnOn`). */
+      readonly moved: ReadonlyMap<string, ReadonlyArray<PageMoved>>;
+      /** Reads the folder and tells what changed in it; asked under its lock. */
+      readonly told: Effect.Effect<void>;
       readonly wrote: (
         files: ReadonlyArray<DesignFile>,
         removed: ReadonlyArray<string>,
@@ -620,10 +625,17 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       const designPath = path.relative(root, folder);
       const lock = lockOf(folder);
       const events = yield* PubSub.unbounded<FolderEvent>();
+      /** Pages named apart here, by the name they had: where each went, in the state told. */
+      const moved = new Map<string, Array<PageMoved>>();
       const publish = (event: Unversioned) =>
-        Effect.suspend(() =>
-          PubSub.publish(events, { ...event, version: nextVersion() } as FolderEvent),
-        );
+        Effect.suspend(() => {
+          const version = nextVersion();
+          if (event._tag === "changed")
+            for (const { file, was } of event.files)
+              if (was !== undefined && moved.get(was)?.at(-1)?.to !== file)
+                moved.set(was, [...(moved.get(was) ?? []), { to: file, told: version }]);
+          return PubSub.publish(events, { ...event, version } as FolderEvent);
+        });
       const changes = yield* Queue.sliding<void>(1);
       const watches = makeWatches(() => {
         Queue.offerUnsafe(changes, undefined);
@@ -968,6 +980,8 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
 
       watched.set(folder, {
         changes,
+        moved,
+        told: refresh,
         clashed: (clashes, asides) =>
           Effect.asVoid(
             publish({
@@ -1499,7 +1513,23 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     if (stepped && project !== undefined && name !== null) yield* project.designs.settledOnce(name);
     const stepsTaken = Effect.gen(function* () {
       if (!stepped || project === undefined || name === null || by?.kind !== "person") return null;
-      const taken = yield* project.designs.takeSteps(name, by, input.edits);
+      // A page named apart that its viewers were not told of yet is told first: whose state was
+      // older than that is known only then (`drawnOn`).
+      const open = watched.get(folder);
+      if (
+        open !== undefined &&
+        input.edits.some(({ file }) => {
+          const now = disk.nameNow(folder, file);
+          return now !== undefined && open.moved.get(file)?.at(-1)?.to !== now;
+        })
+      )
+        yield* open.told;
+      const taken = yield* project.designs.takeSteps(
+        name,
+        by,
+        input.edits,
+        open?.moved ?? NOTHING_MOVED,
+      );
       if (taken === null) return yield* failure("unwritable", "The design is not read here yet");
       // What the record says the folder holds is the fold of the steps; the disk may lag behind it
       // (a write the record announced before a stop). A page the steps did not reach yet (the
@@ -1527,9 +1557,19 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
               : { file, revision: revisionOf(bytes.value), text: decoder.decode(bytes.value) };
           }),
       );
-      const files = read.flatMap((one) =>
-        "removed" in one ? [] : [{ file: one.file, revision: one.revision, text: one.text }],
-      );
+      // A page the take named apart says what it was called: its canvas follows it there.
+      const files = read.flatMap((one) => {
+        if ("removed" in one) return [];
+        const was = disk.handOf(folder, one.file, one.revision)?.was;
+        return [
+          {
+            file: one.file,
+            revision: one.revision,
+            text: one.text,
+            ...(was === undefined ? {} : { was }),
+          },
+        ];
+      });
       const removed = read.flatMap((one) => ("removed" in one ? [one.file] : []));
       const changed = new Set(taken.changed);
       yield* (

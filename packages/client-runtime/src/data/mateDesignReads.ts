@@ -18,6 +18,7 @@ const READING: MateDesignRead = {
   removedBy: new Map(),
   gone: null,
   order: null,
+  versions: new Map(),
 };
 
 const designAtoms = Atom.family((id: string) => {

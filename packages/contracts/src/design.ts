@@ -507,6 +507,12 @@ export const DesignFileEdit = Schema.Struct({
   base: Schema.NullOr(TrimmedNonEmptyString),
   text: Schema.NullOr(Schema.String),
   steps: Schema.optionalKey(Schema.Array(DesignOpStep)),
+  /**
+   * The Mate's state (`DesignSnapshot.version`) the canvas had taken the file in when it sent its
+   * steps: a page whose name went to another's page in a later state is the page they were drawn
+   * on, where it went. Absent (an older web): the steps go by the file's name.
+   */
+  told: Schema.optionalKey(DesignVersion),
 });
 export type DesignFileEdit = typeof DesignFileEdit.Type;
 

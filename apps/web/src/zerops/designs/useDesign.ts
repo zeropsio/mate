@@ -137,6 +137,11 @@ export interface DesignRead {
    */
   readonly order: MateDesignRead["order"];
   /**
+   * By file, the Mate's state it was last taken in: a canvas's steps say it, so a page named
+   * apart since takes them where it went. Absent: an in-memory design, whose steps go by name.
+   */
+  readonly versions?: MateDesignRead["versions"];
+  /**
    * Where the person's steps wait in this browser until the Mate holds them, and the mark a canvas
    * stamps them with. Absent: nothing is kept, and a canvas takes a mark of its own.
    */
@@ -212,6 +217,7 @@ const NOT_READ = Atom.make<MateDesignRead>({
   removedBy: new Map(),
   gone: null,
   order: null,
+  versions: new Map(),
 });
 const NO_ASSETS: ReadonlyMap<string, DesignAssetEntry> = new Map();
 /** Each asset the Mate sent, as loaded from one base: the same object while revision and url stand. */
@@ -593,6 +599,7 @@ export function useDesign(
       state: read.state,
       gone,
       order: read.order,
+      versions: read.versions,
       unsent: accountUnsentSteps,
       files,
       assets,
@@ -613,6 +620,7 @@ export function useDesign(
     }),
     [
       read.order,
+      read.versions,
       appFile,
       appFiles,
       appMatches,
