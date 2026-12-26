@@ -1251,6 +1251,13 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           ),
         );
         yield* project.designs.looking;
+        // A Mate new to the project tells no list before it knows the project's designs: never
+        // "none" while HQ is still asked.
+        yield* project.designs.known.pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning("The project's designs have no folder", { cause }),
+          ),
+        );
         listOpen = true;
         yield* sayOpen;
         yield* Effect.addFinalizer(() =>
