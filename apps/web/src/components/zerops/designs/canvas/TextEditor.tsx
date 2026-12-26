@@ -8,7 +8,7 @@
  * taken into it as it comes (`layWords`), the caret at the letter it stood at; the element
  * deleted under it, the field stands until it is left.
  */
-import { memo, useEffect, useRef, useState, type PointerEvent } from "react";
+import { memo, useEffect, useRef, useState, type MouseEvent } from "react";
 
 import { applyEdit, runsOf as wordsInText } from "@t3tools/shared/design/edit";
 import { THEME_FILE } from "@t3tools/shared/design/format";
@@ -582,8 +582,11 @@ function Field({ editing }: { readonly editing: EditingText }) {
 
   if (!stood) return null;
   const { place, box } = stood;
-  /** A press on the words, or its drag: the caret goes there in the frame, the keys stay there. */
-  const point = (phase: "down" | "move", event: PointerEvent<HTMLDivElement>) => {
+  /**
+   * A press on the words, or its drag: the caret goes there in the frame, the keys stay there. The
+   * press's count (two a word, three every word) is its click's: a pointer's press counts none.
+   */
+  const point = (phase: "down" | "move", event: MouseEvent<HTMLDivElement>) => {
     const at = screenPointOf(store, screen, { x: event.clientX, y: event.clientY });
     const port = store.getState().frame(screen);
     if (at === null || !port) return;
@@ -611,7 +614,10 @@ function Field({ editing }: { readonly editing: EditingText }) {
       onPointerMove={(event) => {
         if (event.currentTarget.hasPointerCapture(event.pointerId)) point("move", event);
       }}
-      onMouseDown={(event) => event.preventDefault()}
+      // The press's own preventDefault holds back the mouse's down; its click still counts.
+      onClick={(event) => {
+        if (event.detail >= 2) point("down", event);
+      }}
       style={{
         transform: `translate(calc(var(--vx) * 1px + ${place.x + box.x}px * var(--vz)), calc(var(--vy) * 1px + ${place.y + box.y}px * var(--vz))) scale(var(--vz))`,
         width: box.width,
