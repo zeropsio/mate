@@ -95,10 +95,12 @@ const sameFiles = {
   ],
 } as const satisfies StartAskValue;
 const firstOpen: Current = { ...current(layout), title: "Layout", startPlace: "accept_first" };
+const severalRepositories: Current = { ...firstOpen, startPlace: "multi_repository" };
 const nowAccepted: Current = { ...newer, title: "Layout and spacing", startPlace: "accepted" };
 
 export const startAskFixtures = {
   "P-accept-first": { ask: needsFirst, changes: [firstOpen] },
+  "P-several-repositories": { ask: needsFirst, changes: [severalRepositories] },
   "P-accepted-since": { ask: needsFirst, changes: [nowAccepted] },
   "P-set-to-merge": { ask: setToMerge, changes: [current(layout)] },
   "P-same-files": { ask: sameFiles, changes: [current(layout)] },

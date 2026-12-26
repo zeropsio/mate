@@ -42,8 +42,9 @@ export type StartPlaceRow =
  * zcp's places as they stand now (zcp decides which places HQ admits and their order; HQ says
  * where each change stands). A place on a change that merged or closed is a choice no more. A
  * Draft of its own on a change stands on the Accepted version HQ shows now, once HQ says new work
- * may stand on it (`startPlace` accepted); before that it waits. Where HQ does not say, it stands
- * where zcp put it: at a version zcp named, or waiting where zcp named none.
+ * may stand on it (`startPlace` accepted); before that it waits. On a Draft over several code
+ * repositories (`multi_repository`) no Accept makes one possible, so that place is no row. Where HQ
+ * does not say, it stands where zcp put it: at a version zcp named, or waiting where zcp named none.
  */
 export function startPlaceRows(
   places: ReadonlyArray<StartPlace>,
@@ -68,6 +69,7 @@ export function startPlaceRows(
       rows.push({ kind: "into", number: place.change, answer: `into:${place.change}` });
       continue;
     }
+    if (now?.startPlace === "multi_repository") continue;
     // HQ's word when it gives one; without one the place stands where zcp put it.
     const standsOnAccepted =
       now?.startPlace === undefined ? place.version !== undefined : now.startPlace === "accepted";

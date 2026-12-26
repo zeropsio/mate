@@ -874,7 +874,7 @@ const NavigationChangeRecord = Schema.Struct({
   /**
    * What new work may stand on, on an open change (spec/mate-link.md, startPlace): its latest
    * Accepted version (`accepted`), nothing until a person Accepts its current revision
-   * (`accept_first`), or nothing as it holds several repositories. Absent on any other.
+   * (`accept_first`), or nothing as it holds several code repositories. Absent on any other.
    */
   startPlace: Schema.optionalKey(Schema.Literals(["accepted", "accept_first", "multi_repository"])),
   number: HqChange.from.fields.number,

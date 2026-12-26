@@ -96,8 +96,8 @@ it("AK11: A start choice answers its existing request with the single value of t
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/startPlaces.ts | : now.startPlace === "accepted"; → : now.startPlace !== "accept_first";
-it("AK-PLACES: A placement card offers zcp's places in zcp's order, a Draft of its own on a change at the Accepted version HQ shows now, and waits on that change while HQ says it must be Accepted first or holds several repositories; breaks: a person presses a Draft on work nobody accepted, or a Draft accepted since zcp asked is offered at the old version", () => {
+// witness: packages/client-runtime/src/zerops/startPlaces.ts | if (now?.startPlace === "multi_repository") continue; → void 0;
+it("AK-PLACES: A placement card offers zcp's places in zcp's order, a Draft of its own on a change at the Accepted version HQ shows now, waits on that change while HQ says it must be Accepted first, and offers none on a Draft over several code repositories; breaks: a person presses a Draft on work nobody accepted, is told to Accept a Draft no work can ever start on, or a Draft accepted since zcp asked is offered at the old version", () => {
   const kinds = (key: keyof typeof startAskFixtures) => {
     const { ask, changes } = startAskFixtures[key];
     const places = startAskRows(ask, changes).places;
@@ -111,7 +111,8 @@ it("AK-PLACES: A placement card offers zcp's places in zcp's order, a Draft of i
   const multi = startAskRows(several.ask, [
     { ...several.changes[0]!, startPlace: "multi_repository" },
   ]);
-  expect(multi.places?.answers).toEqual(["into:42"]);
+  expect(multi.places?.rows).toEqual([{ kind: "into", number: 42, answer: "into:42" }]);
+  expect(multi.places?.gone).toEqual([]);
   expect(kinds("Q-one")).toBeUndefined();
 });
 
