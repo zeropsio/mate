@@ -64,6 +64,10 @@ export const VoiceRefusal = Schema.Literals([
   "openai-failed",
   /** The Mate could not keep or read the key. */
   "storage-failed",
+  /** The call it would go on with was taken up elsewhere since. */
+  "moved",
+  /** The call it would go on with has lasted as long as a call may. */
+  "longest",
 ]);
 export type VoiceRefusal = typeof VoiceRefusal.Type;
 
@@ -133,6 +137,8 @@ export const VoiceCallId = Schema.String.check(Schema.isPattern(/^[\w-]{1,200}$/
  */
 export const VoiceCallOpenInput = Schema.Struct({
   offer: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(VOICE_CALL_SDP_MAX_CHARS)),
+  /** The call this one goes on with, its line lost. */
+  takesOver: Schema.optionalKey(VoiceCallId),
   mateName: VoiceName,
   /** Absent where the page does not know what the person is called. */
   personName: Schema.optionalKey(VoiceName),

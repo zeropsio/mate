@@ -1,24 +1,27 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { callChannel } from "./callChannel";
+import { callChannel, type CallLeft } from "./callChannel";
 import { handClock } from "./callClock.testing";
-import type { CallEvent, CallHands } from "./callEngine";
+import type { CallEvent, CallHands, SendAnswer } from "./callEngine";
 
 type Sent = Readonly<Record<string, unknown>>;
 
 /** A call on the line: what OpenAI says goes in, what the page answers comes out. */
-function onTheLine(hands: Partial<CallHands> = {}) {
+function onTheLine(hands: Partial<CallHands> = {}, before: CallLeft | null = null) {
   const posted: Sent[] = [];
   const events: CallEvent[] = [];
   const orders: string[] = [];
   const { clock, pass } = handClock();
   /** The call's own time, in ms: a word takes half a second of it. */
   let said = 0;
+  let drops = 0;
   const channel = callChannel({
     clock,
     czech: true,
     on: (event) => events.push(event),
     post: (event) => posted.push(event),
+    dropped: () => (drops += 1),
+    before,
     hands: {
       send: async (text, _callId, heldBack) => {
         const instead = heldBack();
@@ -45,7 +48,14 @@ function onTheLine(hands: Partial<CallHands> = {}) {
     posted,
     events,
     orders,
+    drops: () => drops,
     says,
+    /** The session has begun, and its greeting is through. */
+    begins: async () => {
+      says({ type: "session.started" });
+      await pass(2500);
+      posted.length = 0;
+    },
     you: (words: string) => {
       const start_ms = said;
       said += 500;
@@ -157,12 +167,14 @@ describe("a call's line", () => {
   // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (handOver?.done === true) return; →
   it("VCH-BROKE: A hand-over that breaks is told, but never as nothing sent once something was", async () => {
     const broken = onTheLine();
+    await broken.begins();
     broken.thinks();
     broken.breaks();
     await broken.pass(3000);
     expect(broken.told()).toEqual([expect.stringMatching(/^Předání se nepovedlo/u)]);
 
     const sent = onTheLine();
+    await sent.begins();
     sent.thinks();
     sent.calls("send", { text: "Oprav to." }, "a");
     await sent.pass();
@@ -175,6 +187,7 @@ describe("a call's line", () => {
   // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (handOver.lost) → if (false)
   it("VCH-TOOLATE: What a lost hand-over asks for after they were told to say it again is not done", async () => {
     const line = onTheLine();
+    await line.begins();
     line.thinks();
     await line.pass(31_000);
     expect(line.told()).toHaveLength(1);
@@ -213,9 +226,10 @@ describe("a call's line", () => {
     expect(line.posted.filter(({ type }) => type === "response.create")).toHaveLength(1);
   });
 
-  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (thinks() || speaking || line !== null || audible) return again(250); →
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (!arrives() || thinks() || speaking || line !== null || audible) return again(250); →
   it("VCH-WAITS: What happened in the work is told once nobody speaks", async () => {
     const line = onTheLine();
+    await line.begins();
     line.you("a ještě");
     line.channel.tell({ kind: "say", text: "Hotovo." });
     await line.pass(600);
@@ -227,6 +241,7 @@ describe("a call's line", () => {
   // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (item.settled !== undefined) news = → if (false) news =
   it("VCH-SETTLED: A question answered on the screen before it was said is not asked any more", async () => {
     const line = onTheLine();
+    await line.begins();
     line.you("a ještě");
     line.channel.tell({ kind: "say", text: "Kam to mám dát?", waits: "request-1" });
     line.channel.tell({ kind: "know", text: "Už na nic nečeká.", settled: "request-1" });
@@ -239,6 +254,7 @@ describe("a call's line", () => {
   // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (item.over || (item.kind === "say" && !item.passing)) → if (item.over)
   it("VCH-ENDSAYSALL: A remark along the way is not told beside the end of the work", async () => {
     const line = onTheLine();
+    await line.begins();
     line.channel.tell({ kind: "say", passing: true, text: "Zkouším to." });
     line.channel.tell({ kind: "say", text: "Hotovo." });
     await line.pass(6000);
@@ -258,6 +274,7 @@ describe("a call's line", () => {
   // witness: apps/web/src/zerops/voice/call/callChannel.ts | kind: older ? "say" : item.kind → kind: item.kind
   it("VCH-NEWER: Of two remarks that came together the newer one is told, the older one is only known", async () => {
     const line = onTheLine();
+    await line.begins();
     line.channel.tell({ kind: "say", passing: true, text: "Čtu kód." });
     await line.pass(1_000);
     line.channel.tell({ kind: "know", passing: true, text: "Měním nadpis." });
@@ -544,7 +561,7 @@ describe("a call's line", () => {
     expect(line.orders).toHaveLength(2);
   });
 
-  // witness: apps/web/src/zerops/voice/call/callChannel.ts | went = [...went, { text, saidTo }] → went = [...went, { text, saidTo: lastWord() }]
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | went = [...went, { text, saidTo, sure → went = [...went, { text, saidTo: lastWord(), sure
   it("VCH-ONCEMORE: Asked for once more while the first is still on its way, an order goes again", async () => {
     const orders: string[] = [];
     let confirms: () => void = () => undefined;
@@ -647,6 +664,7 @@ describe("a call's line", () => {
   // witness: apps/web/src/zerops/voice/call/callChannel.ts | for (const handOver of given) { → for (const handOver of given.slice(-1)) {
   it("VCH-ALLTOOLATE: Of several lost hand-overs none sends after they were told to say it again", async () => {
     const line = onTheLine();
+    await line.begins();
     line.thinks("d1");
     line.thinks("d2");
     await line.pass(31_000);
@@ -727,6 +745,7 @@ describe("a call's line", () => {
   // witness: apps/web/src/zerops/voice/call/callChannel.ts | now - stepAt >= STEPS_APART_MS → true
   it("VCH-ONESTEP: What the work does now is known at once and never said; of the steps that follow quickly only the newest is made known, and none after the end", async () => {
     const line = onTheLine();
+    await line.begins();
     const known = () =>
       line.posted.flatMap(({ type, content }) =>
         type === "session.thinking.append" ? [content] : [],
@@ -745,5 +764,124 @@ describe("a call's line", () => {
     await line.pass(30_000);
     expect(known()).toEqual(["příkaz", "nasazuje"]);
     expect(line.told()).toHaveLength(1);
+  });
+
+  const known = (line: ReturnType<typeof onTheLine>) =>
+    line.posted.flatMap(({ type, content }) =>
+      type === "session.thinking.append" ? [String(content)] : [],
+    );
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (before === null) { → if (true) {
+  it("VCH-TAKESOVER: A session that takes a dropped line over greets nobody, says nothing, and knows what was said and which orders left", async () => {
+    const first = onTheLine();
+    await first.begins();
+    first.mate("Ahoj.");
+    first.you("zmenši nadpis");
+    first.thinks();
+    first.calls("send", { text: "Zmenši nadpis." }, "a");
+    await first.pass(1000);
+    const next = onTheLine({}, first.channel.left());
+    next.says({ type: "session.started" });
+    await next.pass(5000);
+    expect(next.told()).toEqual([]);
+    const words = known(next).join("\n");
+    expect(words).toContain('"Zmenši nadpis."');
+    expect(words).toContain("ty: Ahoj. / on: zmenši nadpis");
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (pieces.length === 0) return { sent: false, → if (false) return { sent: false,
+  it("VCH-LEFTBEFORE: An order that left on the dropped line does not leave again by itself, however often it is asked for", async () => {
+    const line = onTheLine(
+      {},
+      { talk: [], went: [{ text: "Zmenši nadpis.", sure: true }], asked: null },
+    );
+    line.thinks();
+    line.calls("send", { text: "zmenši nadpis" }, "a");
+    await line.pass();
+    line.calls("send", { text: "Zmenši nadpis." }, "b");
+    await line.pass();
+    expect(line.orders).toEqual([]);
+    const already = { sent: false, why: "already sent", it_was: "Zmenši nadpis." };
+    expect(line.results()).toEqual([already, already]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | why: ASKED_BEFORE, → why: "already sent",
+  it("VCH-ASKEDANEW: Asked for once more after they spoke on the new line, the head is told that it left before, and what it sends then goes, once", async () => {
+    const line = onTheLine(
+      {},
+      { talk: [], went: [{ text: "Nasaď to.", sure: true }], asked: null },
+    );
+    line.says({ type: "session.started" });
+    line.you("nasaď to znovu");
+    line.thinks();
+    line.calls("send", { text: "Nasaď to." }, "a");
+    line.calls("send", { text: "Nasaď to." }, "b");
+    await line.pass();
+    await line.pass(100);
+    expect(line.orders).toEqual([]);
+    expect(line.results()[0]).toMatchObject({
+      sent: false,
+      why: expect.stringMatching(/send it again$/u),
+    });
+    line.calls("send", { text: "Nasaď to." }, "c");
+    await line.pass();
+    line.calls("send", { text: "Nasaď to." }, "d");
+    await line.pass();
+    expect(line.orders).toEqual(["Nasaď to."]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (connectedMs === null) return; → if (false) return;
+  it("VCH-NOTBEFORE: What happens before the session has begun is told after its beginning", async () => {
+    const line = onTheLine({}, { talk: [], went: [], asked: null });
+    line.channel.tell({ kind: "say", text: "Hotovo." });
+    await line.pass(5000);
+    expect(line.posted).toEqual([]);
+    line.says({ type: "session.started" });
+    await line.pass(5000);
+    expect(line.told()).toEqual(["Hotovo."]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | event.reason === "connection_lost" → event.reason === "lost"
+  it("VCH-LOSTORCLOSED: A session OpenAI closed for a lost line is called back, one it closed for another reason is over with that reason written down", () => {
+    const lost = onTheLine();
+    lost.says({ type: "session.closed", reason: "connection_lost" });
+    expect([lost.drops(), lost.events]).toEqual([1, []]);
+    const refused = onTheLine();
+    refused.says({ type: "session.closed", reason: "content" });
+    expect([refused.drops(), refused.events]).toEqual([
+      0,
+      [{ kind: "ended", why: "openai-failed" }],
+    ]);
+    expect(refused.channel.counts().error).toEqual({ code: "closed:content" });
+    // An error the call went on after is not why it closed.
+    const later = onTheLine();
+    later.says({ type: "error", error: { code: "invalid_request_error" } });
+    later.says({ type: "session.closed", reason: "content" });
+    expect(later.channel.counts().error).toEqual({ code: "closed:content" });
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | [{ text: leavesNow, sure: false }] → []
+  it("VCH-NOTSURE: The next line hears of an order still on its way as of one nobody knows of yet", async () => {
+    let arrives: (answer: SendAnswer) => void = () => undefined;
+    const first = onTheLine({
+      send: (_text, _callId, heldBack) => {
+        heldBack();
+        return new Promise((resolve) => {
+          arrives = resolve;
+        });
+      },
+    });
+    await first.begins();
+    first.you("zmenši nadpis");
+    first.thinks();
+    first.calls("send", { text: "Zmenši nadpis." }, "a");
+    await first.pass();
+    expect(first.channel.left().went).toEqual([{ text: "Zmenši nadpis.", sure: false }]);
+    const next = onTheLine({}, first.channel.left());
+    next.says({ type: "session.started" });
+    expect(known(next)[0]).toContain('neví, jestli odešla: "Zmenši nadpis."');
+    arrives({ sent: true, goes: "starts now" });
+    await first.pass();
+    expect(first.channel.left().went).toEqual([{ text: "Zmenši nadpis.", sure: true }]);
   });
 });

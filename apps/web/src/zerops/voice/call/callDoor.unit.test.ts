@@ -51,6 +51,7 @@ it("VCH-DOOR: Everything a call sends to OpenAI goes out by one door, masked and
     clock,
     czech: false,
     on: () => undefined,
+    dropped: () => undefined,
     post: door.post,
     hands: {
       send: async (_text, _callId, heldBack) => {

@@ -202,7 +202,6 @@ const remarkIn = (work: WorkNow, card: string | null) =>
     ({ by, closed, card: of }) => by === "mate" && closed && (card === null || of === card),
   );
 
-/** How long ago, in words. */
 /** What the work does now, in our own words for each kind of step: nothing of the step itself. */
 export const DOES: Readonly<
   Record<EngineWorkStepKind, { readonly cs: string; readonly en: string }>

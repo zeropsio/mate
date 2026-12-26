@@ -8,12 +8,13 @@
  *
  * @module voice/VoiceCalls
  */
-import type {
-  VoiceCallEnd,
-  VoiceCallOpened,
-  VoiceCallState,
-  VoiceCallTrace,
+import {
+  type VoiceCallEnd,
+  type VoiceCallOpened,
+  type VoiceCallState,
+  type VoiceCallTrace,
   VoiceError,
+  type VoiceRefusal,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -31,7 +32,7 @@ import { VoiceKeys } from "./VoiceKeys.ts";
 
 /** A page listens as soon as it has the answer: by then it never got it, and nobody is on the line. */
 const TAKEN_UP_WITHIN = Duration.minutes(2);
-/** The longest a call lasts, whatever the page does. */
+/** The longest one session lasts, whatever the page does; the page ends the call by its own beginning. */
 const LONGEST = Duration.hours(2);
 /** How long the page of a call the server ended has to tell how it went. */
 const TELLS_WITHIN = Duration.seconds(15);
@@ -45,6 +46,8 @@ interface Call {
   readonly state: SubscriptionRef.SubscriptionRef<VoiceCallState>;
   /** How it went, once its page tells it. */
   readonly trace: Deferred.Deferred<VoiceCallTrace>;
+  /** The call it goes on with, its line lost. */
+  readonly takesOver: string | null;
   /** Its page has listened to it. */
   takenUp: boolean;
 }
@@ -74,11 +77,15 @@ const inLog = ({ error, ...trace }: VoiceCallTrace) => ({
 export class VoiceCalls extends Context.Service<
   VoiceCalls,
   {
-    /** Opens `subject`'s call by `ask` and ends the one before it, once the new one stands. */
+    /**
+     * Opens `subject`'s call by `ask` and ends the one before it, once the new one stands. A page
+     * that goes on with a call it lost (`takesOver`) does not take it from where it went since.
+     */
     readonly open: (
       subject: string,
       key: string,
       ask: Effect.Effect<VoiceCallOpened, VoiceError>,
+      takesOver?: string,
     ) => Effect.Effect<VoiceCallOpened, VoiceError>;
     /** Listens to a call: `ended: null`, then why it ended. */
     readonly watch: (subject: string, key: string, callId: string) => Stream.Stream<VoiceCallState>;
@@ -151,10 +158,20 @@ export const make = Effect.gen(function* () {
       return Effect.andThen(SubscriptionRef.set(call.state, { ended: why }), close(call, why));
     });
 
+  /** Why no page may go on with `callId`; `null` where it may, also when this server began anew. */
+  const overFor = (callId: string): VoiceRefusal | null => {
+    // It is on, or a try of its page is whose answer was lost.
+    if (current?.callId === callId || current?.takesOver === callId) return null;
+    const why = ended.get(callId)?.why;
+    if (why === "key-removed") return "no-key";
+    if (why === "longest" || why === "moved") return why;
+    return current === null ? null : "moved";
+  };
+
   const after = (wait: Duration.Duration, call: Call, why: VoiceCallEnd) =>
     Effect.forkIn(Effect.andThen(Effect.sleep(wait), end(call, why)), scope);
 
-  const callOf = (subject: string, key: string, callId: string) =>
+  const callOf = (subject: string, key: string, callId: string, takesOver: string | null = null) =>
     Effect.gen(function* () {
       const call: Call = {
         callId,
@@ -162,14 +179,15 @@ export const make = Effect.gen(function* () {
         key,
         state: yield* SubscriptionRef.make(ON),
         trace: yield* Deferred.make<VoiceCallTrace>(),
+        takesOver,
         takenUp: false,
       };
       return call;
     });
 
-  const hold = (subject: string, key: string, callId: string) =>
+  const hold = (subject: string, key: string, callId: string, takesOver: string | null = null) =>
     Effect.gen(function* () {
-      const call = yield* callOf(subject, key, callId);
+      const call = yield* callOf(subject, key, callId, takesOver);
       current = call;
       yield* after(LONGEST, call, "longest");
       return call;
@@ -189,14 +207,26 @@ export const make = Effect.gen(function* () {
   );
 
   return VoiceCalls.of({
-    open: (subject, key, ask) =>
+    open: (subject, key, ask, takesOver) =>
       oneAtATime.withPermits(1)(
         // Asked and written down as one: a page gone meanwhile leaves no session nobody knows of.
         Effect.uninterruptible(
           Effect.gen(function* () {
+            const refused = () => {
+              const refusal = takesOver === undefined ? null : overFor(takesOver);
+              return refusal && new VoiceError({ refusal, detail: "This call is over." });
+            };
+            const early = refused();
+            if (early !== null) return yield* early;
             const opened = yield* ask;
+            // Another window may have come back to its own call while OpenAI answered.
+            const late = refused();
+            if (late !== null) {
+              yield* Effect.forkIn(hangUp(key, opened.callId), scope);
+              return yield* late;
+            }
             const before = current;
-            const call = yield* hold(subject, key, opened.callId);
+            const call = yield* hold(subject, key, opened.callId, takesOver);
             if (before !== null) yield* end(before, "moved");
             // The key may have gone while OpenAI answered.
             const now = yield* keys.current;

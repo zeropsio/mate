@@ -41,7 +41,7 @@ const LANGUAGE_NAMES: Record<VoiceLanguage, string> = {
 };
 
 export interface CallFacts {
-  readonly input: Omit<VoiceCallOpenInput, "offer">;
+  readonly input: Omit<VoiceCallOpenInput, "offer" | "takesOver">;
   readonly language: VoiceLanguage;
   readonly sound: VoiceSound;
   /** The Mate's persona, where it has one. */

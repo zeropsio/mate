@@ -111,6 +111,7 @@ export function openingOf(
   { mateName, personName, projectName, known }: CallWho,
   work: WorkNow | undefined,
   now: number,
+  takesOver: string | null = null,
 ): VoiceCallOpenInput {
   const said = work?.messages.filter(({ closed }) => closed) ?? [];
   const names = {
@@ -127,6 +128,7 @@ export function openingOf(
   };
   return {
     offer,
+    ...(takesOver === null ? {} : { takesOver }),
     ...told(names, VOICE_NAME_MAX_CHARS),
     ...told(facts, VOICE_CALL_FACT_MAX_CHARS),
   };

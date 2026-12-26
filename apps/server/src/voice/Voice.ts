@@ -161,7 +161,7 @@ export const make = Effect.gen(function* () {
       }),
     setSpeech: (subject, speech) => Effect.andThen(usableKey(subject), keys.speaks(speech)),
     removeKey: (subject) => Effect.andThen(notAnothers(subject), keys.remove),
-    openCall: (subject, { offer, ...input }) =>
+    openCall: (subject, { offer, takesOver, ...input }) =>
       Effect.gen(function* () {
         const stored = yield* usableKey(subject);
         const { key, language } = stored;
@@ -177,7 +177,12 @@ export const make = Effect.gen(function* () {
           sound: soundOf(stored),
           persona,
         });
-        return yield* calls.open(subject, key, heard(key)(openai.openCall(key, session, offer)));
+        return yield* calls.open(
+          subject,
+          key,
+          heard(key)(openai.openCall(key, session, offer)),
+          takesOver,
+        );
       }),
     callEnded: (subject, callId, trace) =>
       Effect.flatMap(Effect.option(usableKey(subject)), (usable) =>

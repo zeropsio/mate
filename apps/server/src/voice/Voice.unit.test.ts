@@ -321,6 +321,45 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/voice/VoiceCalls.ts | if (why === "longest" || why === "moved") return why; → if (why === "longest") return why;
+it.effect(
+  "VC-TAKESOVER: A page whose line was lost goes on with its call, also after a try whose answer it never got, and not once the person called from another window, before or after that call ends",
+  () =>
+    Effect.gen(function* () {
+      const { voice } = yield* setUp(theosKey);
+      const goesOn = (takesOver: string) =>
+        Effect.match(voice.openCall(THEO, { ...calling, takesOver }), {
+          onFailure: ({ refusal }) => refusal as string,
+          onSuccess: ({ callId }) => callId as string,
+        });
+      const one = yield* voice.openCall(THEO, calling);
+      expect(yield* goesOn(one.callId)).toBe("call-2");
+      expect(yield* goesOn(one.callId)).toBe("call-3");
+      const elsewhere = yield* voice.openCall(THEO, calling);
+      expect(yield* goesOn("call-before")).toBe("moved");
+      expect(yield* goesOn("call-3")).toBe("moved");
+      yield* voice.callEnded(THEO, elsewhere.callId, TRACE);
+      expect(yield* goesOn("call-3")).toBe("moved");
+    }),
+);
+
+// witness: apps/server/src/voice/VoiceCalls.ts | if (why === "key-removed") return "no-key"; →
+it.effect("VC-SAMECALL: A call ended with its key does not begin anew on the next key", () =>
+  Effect.gen(function* () {
+    const { voice } = yield* setUp(theosKey);
+    const { callId } = yield* voice.openCall(THEO, calling);
+    yield* TestClock.adjust("1 second");
+    yield* voice.removeKey(THEO);
+    yield* TestClock.adjust("1 second");
+    yield* voice.setKey(THEO, { key: `${KEY}-next`, language: "cs" });
+    const after = yield* Effect.match(voice.openCall(THEO, { ...calling, takesOver: callId }), {
+      onFailure: ({ refusal }) => refusal as string,
+      onSuccess: () => "opened",
+    });
+    expect(after).toBe("no-key");
+  }),
+);
+
 // witness: apps/server/src/voice/VoiceCalls.ts | if (before !== null) yield* end(before, "moved"); → if (before !== null) yield* Effect.void;
 it.effect(
   "VC-ONE: A newer call ends the older once it stands, one OpenAI refuses leaves the older on, and a key removed ends the call",

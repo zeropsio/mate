@@ -46,6 +46,8 @@ const ENDINGS: Record<VoiceRefusal, CallEnding> = {
   "too-busy": "openai-busy",
   "openai-failed": "openai-failed",
   "storage-failed": "openai-failed",
+  moved: "moved",
+  longest: "longest",
 };
 
 export function useCallLine(environmentId: EnvironmentId, who: CallWho): ConnectCall {
@@ -58,14 +60,14 @@ export function useCallLine(environmentId: EnvironmentId, who: CallWho): Connect
   return useMemo(() => {
     const links = new Map<string, ReturnType<typeof callLink>>();
     return liveCall({
-      open: async (offer, conversation) => {
+      open: async (offer, conversation, takesOver) => {
         const until = Date.now() + READ_WITHIN_MS;
         while (conversation() === null && Date.now() < until)
           await new Promise((resolve) => setTimeout(resolve, 50));
         const work = conversation()?.now();
         const result = await openCall({
           environmentId,
-          input: openingOf(offer, whoRef.current, work, Date.now()),
+          input: openingOf(offer, whoRef.current, work, Date.now(), takesOver),
         });
         if (result._tag === "Success") return result.value;
         const cause = squashAtomCommandFailure(result);
