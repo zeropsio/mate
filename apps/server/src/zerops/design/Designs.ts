@@ -1372,7 +1372,9 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
 
   const lists = yield* RcMap.make({ lookup: () => openList() });
 
-  // An agent's tool call or turn ended: what it changed on a service fires no watch.
+  // An agent's tool call or turn ended: what it changed on a service fires no watch. Every open
+  // design is read again: `callEnded` takes only what a call with an id wrote in a design it named,
+  // never a call naming no design, a call without an id, a turn's end, or a folder whose watch never fires.
   yield* options.settled.pipe(
     Stream.runForEach(() =>
       Effect.sync(() => {
