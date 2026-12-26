@@ -745,14 +745,15 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
           };
         }).pipe(
           // The crew's own record cannot be read: whether a call is open is not known.
-          Effect.catchTag("EngineStoreError", () =>
-            Effect.succeed(
-              new SettledAtOnce({
-                _tag: "Done",
-                outcome: { kind: "ok", value: { phase: "unreadable" } },
-              }),
-            ),
-          ),
+          Effect.catchTags({
+            EngineStoreError: () =>
+              Effect.succeed(
+                new SettledAtOnce({
+                  _tag: "Done",
+                  outcome: { kind: "ok", value: { phase: "unreadable" } },
+                }),
+              ),
+          }),
         ),
       verdict: (value) =>
         Effect.succeed({
