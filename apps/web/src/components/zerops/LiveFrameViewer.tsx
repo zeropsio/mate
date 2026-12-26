@@ -108,6 +108,7 @@ export function LiveFrameViewer({
         onPointerLeave={resetPointerDown}
         onPointerMove={handlePointer("drag")}
         onPointerUp={handlePointer("release")}
+        role="application"
         style={{ cursor: inputDisabled ? "not-allowed" : "default" }}
         tabIndex={inputDisabled ? -1 : 0}
       />
