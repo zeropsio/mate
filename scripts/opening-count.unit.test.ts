@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import { ceilingOf, openingsGrowth } from "./opening-count/ledger.ts";
+import { nextAnswered, type Order } from "./opening-count/order.ts";
 import { publicForm } from "./opening-count/public-form.ts";
 import type { Recording } from "./opening-count/recording.ts";
 import { standIns } from "./opening-count/stand-ins.ts";
@@ -82,5 +83,85 @@ it("GA-OPENINGS-COPIES: Ten times as large an organisation answers with every co
   expect([whole.list.length, whole.total]).toEqual([10, 10]);
   expect(organisation.http(ask(`/projects/${project("04")}`), "")?.body).toEqual([
     { id: project("04") },
+  ]);
+});
+
+// witness: scripts/opening-count/order.ts | || one.rest - other.rest || → ||
+it("GA-OPENINGS-ORDER: Answers go out in the order of the questions, however the machine brings them, HQ's menu late in one order and Zerops last in the other; breaks: one commit is red in CI and green on a laptop", () => {
+  const held = [
+    { asked: "hq scope navigation", rest: 0 },
+    { asked: "zerops GET /user", rest: 0 },
+    { asked: "zerops POST /project/search", rest: 1 },
+    { asked: "hq GET /apps", rest: 2 },
+  ];
+  const answered = (brought: typeof held, order: Order) => {
+    const left = new Set(brought);
+    return held.map(() => {
+      const next = nextAnswered([...left], order)!;
+      left.delete(next);
+      return next.asked;
+    });
+  };
+  for (const brought of [held, held.toReversed()]) {
+    expect(answered(brought, "HQ's menu late")).toEqual([
+      "zerops GET /user",
+      "hq GET /apps",
+      "hq scope navigation",
+      "zerops POST /project/search",
+    ]);
+    expect(answered(brought, "Zerops last")).toEqual([
+      "hq scope navigation",
+      "hq GET /apps",
+      "zerops GET /user",
+      "zerops POST /project/search",
+    ]);
+  }
+});
+
+// witness: scripts/opening-count/stand-ins.ts | value["presence"] !== undefined → value["presence"] === undefined
+it("GA-OPENINGS-ADDRESS: A Mate that has linked has its project's address in HQ's menu, one that never linked has none, and a recorded address stays; breaks: the count reads every made-up Mate's services, which no real opening does", () => {
+  const [linked, never, told] = ["1", "2", "3"].map((one) => `Openings0000000000000${one}`);
+  const project = { publicZone: "x.prg1-zerops.zone", zeropsSubdomainHost: "4e2a" };
+  const scope = { kind: "navigation" };
+  const menu = standIns(
+    {
+      $provenance: { recordedAt: "2026-12-23T10:00:00Z" },
+      person: "p",
+      organisation: "Openingsff000000000001",
+      app: "",
+      mate: "",
+      answers: [
+        {
+          to: "zerops",
+          method: "GET",
+          path: "/projects",
+          status: 200,
+          answer: { items: [linked, never, told].map((id) => ({ id, ...project })) },
+        },
+      ],
+      scopes: [
+        {
+          scope,
+          frames: [
+            {
+              values: [
+                { key: `mate:${linked}`, value: { presence: {} } },
+                { key: `mate:${never}`, value: {} },
+                { key: `mate:${told}`, value: { presence: {}, origin: "https://told" } },
+              ],
+            },
+          ],
+        },
+      ],
+      calls: {},
+    },
+    1,
+  ).scope(scope, "Openingsff000000000001") as unknown as readonly {
+    readonly values: readonly { readonly value: { readonly origin?: string } }[];
+  }[];
+  expect(menu[0]!.values.map(({ value }) => value.origin)).toEqual([
+    "https://zcp-4e2a-8080.prg1.zerops.app",
+    undefined,
+    "https://told",
   ]);
 });

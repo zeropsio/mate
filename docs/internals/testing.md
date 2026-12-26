@@ -16,8 +16,8 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
 - The gate (`scripts/gate-changed.ts`) and CI's required jobs run the same stage table. The gate
   runs only the cheap checks scoped to its diff that catch what CI would otherwise turn red
   for everyone: the sentence check, the touched files, the owner map, guard ledgers,
-  the repository's static guards, typecheck of the touched packages and their dependents
-  and the replay of new or changed witnesses. T1, the runtime cycle ratchet, the data-path ledger, the web build, the server pack,
+  the repository's static guards, typecheck of the touched packages and their dependents,
+  the openings count for a diff of the web's sources, and the replay of new or changed witnesses. T1, the runtime cycle ratchet, the data-path ledger, the web build, the server pack,
   kit render, the lockfile policy and the resource monitor's checks run only in CI, on every pull request and push to `main` (the
   resource monitor's tests on a manual dispatch), and the change that broke one fixes it
   forward. On a push to `main` the runtime cycles and the data-path ledger compare with the push before and
@@ -54,11 +54,14 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   files and elements it may take. `scripts/opening-count.ts` opens the built app in CI (Check Openings), on
   recorded answers, in a made-up organization once and ten times as large. A count above its ceiling
   is red and holds back the web's release, and so is an opening that does not tell HQ its line.
-  After `vp build` in `apps/web`, `node scripts/opening-count.ts` counts on a laptop and `--write`
+  A ship whose diff changes a source of the web, or of a package it is made of, runs the same count
+  before it lands. `node scripts/opening-count.ts --build` builds the web and counts, and `--write`
   lowers the ceilings; `OPENING_SHOT=<path>` keeps a picture of each opening. `scripts/check-openings-ledger.ts`
   refuses a ceiling that rises without a `decision` of its own.
-  Answers come one at a time in one order, the one under which the pages ask the most
-  (`lateAnswers`), so one count is a proof: an opening above its ceiling is red at once.
+  The page's clock moves only once the page rests, and answers come one at a time by that clock, so
+  a count is the same on every machine and one count is a proof. Which answer comes first decides
+  what a page asks, so each opening is counted under two orders (`scripts/opening-count/order.ts`)
+  and the larger count is held.
   When a page asks a question the recording has no answer to, record again as the head of
   `scripts/opening-count/record.ts` says: the web built here opens against production's answers,
   and the recording keeps nine applications, so a real organization's growth moves no count.

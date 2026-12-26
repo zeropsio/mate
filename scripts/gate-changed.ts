@@ -790,6 +790,14 @@ function typecheckPackages(paths: ReadonlyArray<string>, packages: ReadonlyArray
   return packages.filter((pkg) => affected.has(pkg.name));
 }
 
+/** Whether the paths can change what an opening of the web asks or draws, or how that is counted. */
+const changesOpenings = (paths: ReadonlyArray<string>, packages: ReadonlyArray<GatePackage>) =>
+  paths.some((path) => path.startsWith("scripts/opening")) ||
+  typecheckPackages(
+    paths.filter((path) => sourceFile.test(path) && !testFile(path)),
+    packages,
+  ).some((pkg) => pkg.name === "@t3tools/web");
+
 // Each application and service owns the configuration used for its selected test files.
 export function relatedTestPackages(packages: ReadonlyArray<GatePackage>) {
   return packages.filter((pkg) => /^(?:apps|infra)\//u.test(pkg.directory));
@@ -1176,11 +1184,27 @@ const gateStageTable = {
     nodeCheck("test browser", "apps/web/test/testBrowser.ts"),
     nodeCheck(kitRenderName, kitRenderScript),
   ]),
-  "openings-count": ciOnly((c): GateStage[] => [
-    deployedBuild(c.root, buildStages[0]!.stage),
-    nodeCheck("test browser", "apps/web/test/testBrowser.ts"),
-    nodeCheck("openings count", "scripts/opening-count.ts"),
-  ]),
+  // A ship counts what its diff can change: the count's order is its own, so the laptop's verdict is
+  // CI's. The build beside it leaves out the design pages, which no opening loads, and keeps the
+  // React Compiler's output, so it takes seconds.
+  "openings-count": (c: StageContext): GateStage[] => {
+    const build = deployedBuild(c.root, buildStages[0]!.stage);
+    const count = nodeCheck("openings count", "scripts/opening-count.ts");
+    if (c.ci) return [build, nodeCheck("test browser", "apps/web/test/testBrowser.ts"), count];
+    return changesOpenings(c.paths, c.packages)
+      ? [
+          {
+            ...count,
+            args: [...count.args, "--build"],
+            env: {
+              ...build.env,
+              VITE_DESIGN_HARNESS: "",
+              MATE_REACT_COMPILER_CACHE: "build/react-compiler",
+            },
+          },
+        ]
+      : [];
+  },
   t1: ciOnly((): GateStage[] => [nodeCheck("t1", "scripts/t1.ts")]),
   "unit-witness-replay": (c: StageContext): GateStage[] =>
     c.ci

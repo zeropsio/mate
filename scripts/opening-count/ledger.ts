@@ -41,6 +41,12 @@ export function ceilingOf(counts: Counts, before: Ceiling | undefined): Ceiling 
   return { ...before, ...counts, files: size("files"), elements: size("elements") };
 }
 
+/** The most of each thing over several counts of one opening. */
+export const highest = (counts: readonly Counts[]) =>
+  Object.fromEntries(
+    counted.map((what) => [what, Math.max(...counts.map((one) => one[what]))]),
+  ) as Counts;
+
 /** What an opening counts above its ceiling. */
 export const above = (counts: Counts, ceiling: Ceiling) =>
   counted.filter((what) => counts[what] > ceiling[what]);

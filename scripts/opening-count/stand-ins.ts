@@ -78,6 +78,35 @@ function computersOf(
   };
 }
 
+/**
+ * The scope with each Mate's address, which HQ names since this recording was made: a Mate that has
+ * linked once has the address of its project. A recording that holds an address keeps it.
+ */
+function withOrigins(
+  { scope, frames }: Recording["scopes"][number],
+  rows: readonly Json[],
+): Recording["scopes"][number] {
+  const originOf = (id: string) => {
+    const project = rows.find((row) => row["id"] === id);
+    const region = /\.([\w-]+)-zerops\.zone$/u.exec(String(project?.["publicZone"]))?.[1];
+    return region === undefined
+      ? {}
+      : {
+          origin: `https://zcp-${String(project?.["zeropsSubdomainHost"])}-8080.${region}.zerops.app`,
+        };
+  };
+  const addressed = ({ key, value }: { readonly key: string; readonly value: Json }) =>
+    key.startsWith("mate:") && value["presence"] !== undefined
+      ? { key, value: { ...originOf(key.slice("mate:".length)), ...value } }
+      : { key, value };
+  return {
+    scope,
+    frames: frames.map((frame) =>
+      Array.isArray(frame["values"]) ? { ...frame, values: frame["values"].map(addressed) } : frame,
+    ),
+  };
+}
+
 export function standIns(recording: Recording, size: number) {
   const copies = Array.from({ length: size }, (_, index) => String(index).padStart(2, "0"));
   const answers = new Map(recording.answers.map((one) => [sameQuestion(one), one]));
@@ -123,10 +152,10 @@ export function standIns(recording: Recording, size: number) {
     );
   };
   const scopes = new Map(
-    [...recording.scopes, computersOf(recording.scopes, rows)].map(({ scope, frames }) => [
-      sameQuestion({ ask: scope }),
-      frames,
-    ]),
+    [
+      ...recording.scopes.map((one) => withOrigins(one, rows)),
+      computersOf(recording.scopes, rows),
+    ].map(({ scope, frames }) => [sameQuestion({ ask: scope }), frames]),
   );
   /**
    * A project's own list where only the whole organisation's was recorded: which of the two a page

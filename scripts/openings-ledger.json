@@ -1,7 +1,7 @@
 {
   "overview ×1": {
     "hq": 4,
-    "zerops": 24,
+    "zerops": 21,
     "mate": 0,
     "files": 18,
     "elements": 1210,
@@ -9,23 +9,23 @@
   },
   "overview ×10": {
     "hq": 3,
-    "zerops": 19,
+    "zerops": 17,
     "mate": 0,
     "files": 18,
     "elements": 2528,
     "decision": "d_ab65ae937102069fd9e086856bcb758e"
   },
   "project ×1": {
-    "hq": 14,
-    "zerops": 25,
+    "hq": 13,
+    "zerops": 22,
     "mate": 8,
     "files": 139,
     "elements": 1230,
     "decision": "d_da5524a2141542bb82ada844e6960692"
   },
   "project ×10": {
-    "hq": 14,
-    "zerops": 21,
+    "hq": 13,
+    "zerops": 19,
     "mate": 8,
     "files": 139,
     "elements": 2290,
@@ -33,7 +33,7 @@
   },
   "conversation ×1": {
     "hq": 11,
-    "zerops": 37,
+    "zerops": 34,
     "mate": 14,
     "files": 174,
     "elements": 1735,
@@ -41,7 +41,7 @@
   },
   "conversation ×10": {
     "hq": 11,
-    "zerops": 33,
+    "zerops": 31,
     "mate": 14,
     "files": 174,
     "elements": 2631,
@@ -49,7 +49,7 @@
   },
   "press on a Mate ×1": {
     "hq": 7,
-    "zerops": 12,
+    "zerops": 11,
     "mate": 14,
     "files": 160,
     "elements": 1432,
@@ -57,7 +57,7 @@
   },
   "press on a Mate ×10": {
     "hq": 7,
-    "zerops": 12,
+    "zerops": 11,
     "mate": 14,
     "files": 160,
     "elements": 2599,
@@ -65,7 +65,7 @@
   },
   "change of organisation ×1": {
     "hq": 4,
-    "zerops": 24,
+    "zerops": 21,
     "mate": 0,
     "files": 6,
     "elements": 1213,
@@ -73,23 +73,23 @@
   },
   "change of organisation ×10": {
     "hq": 3,
-    "zerops": 19,
+    "zerops": 17,
     "mate": 0,
     "files": 6,
     "elements": 2530,
     "decision": "d_ab65ae937102069fd9e086856bcb758e"
   },
   "git ×1": {
-    "hq": 8,
-    "zerops": 27,
+    "hq": 7,
+    "zerops": 24,
     "mate": 0,
     "files": 117,
     "elements": 1862,
     "decision": "d_da5524a2141542bb82ada844e6960692"
   },
   "git ×10": {
-    "hq": 6,
-    "zerops": 23,
+    "hq": 5,
+    "zerops": 21,
     "mate": 0,
     "files": 117,
     "elements": 9080,
@@ -97,7 +97,7 @@
   },
   "settings ×1": {
     "hq": 3,
-    "zerops": 23,
+    "zerops": 20,
     "mate": 0,
     "files": 119,
     "elements": 1133,
@@ -105,7 +105,7 @@
   },
   "settings ×10": {
     "hq": 3,
-    "zerops": 19,
+    "zerops": 17,
     "mate": 0,
     "files": 119,
     "elements": 2193,
@@ -113,7 +113,7 @@
   },
   "overview on a phone ×1": {
     "hq": 3,
-    "zerops": 17,
+    "zerops": 15,
     "mate": 0,
     "files": 16,
     "elements": 385,
@@ -121,7 +121,7 @@
   },
   "overview on a phone ×10": {
     "hq": 3,
-    "zerops": 17,
+    "zerops": 15,
     "mate": 0,
     "files": 16,
     "elements": 621,
