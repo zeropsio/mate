@@ -2970,30 +2970,32 @@ const namedBy = (op: Op): ReadonlyArray<Id> => [
 const VALUES = new Set(["style", "class", "attr"]);
 
 /**
- * The saved steps a fold of `fresh` reads: every one but the looks, classes and attributes of
- * elements no fresh step names and no undo took a saved step back on. The project holds those as
- * the saved steps left them, so writing them again changes no byte. A saved step a fresh undo
- * names, and what it names in turn, stays whole, with every look on what it names; a file whose
- * making an undo takes back keeps every saved step on it (a change there keeps the page standing).
+ * The saved steps a fold of `fresh` reads: every one but the looks, classes and attributes the
+ * fold takes from the project's page, of elements no fresh step names and no undo took a saved
+ * step back on: that page holds them as the saved steps left them, so writing them again changes
+ * no byte. It takes an element's bytes from the page only where the page holds it and the file's
+ * fold starts from it; any other element's bytes come from an op (a draw's or a copy's html, what a
+ * deletion kept, an earlier fold's piece, a make's text) as they were when it was made, so every
+ * saved look on it is read. A saved step a fresh undo names, and what it names in turn, stays
+ * whole, with every look on what it names.
  */
 export function knownFor(
   known: ReadonlyArray<OpStep>,
   fresh: ReadonlyArray<OpStep>,
+  project: ReadonlyMap<string, IdText>,
 ): ReadonlyArray<OpStep> {
   const byKey = new Map(known.map((step) => [stepKey(step), step]));
   const whole = new Set<string>();
   const named = new Set<Id>();
-  // Files whose making an undo takes back: a change there keeps the page standing (`fileNow`).
-  // And pages dropped: one made again may be folded from its make's own text, not the project.
-  const madeBack = new Set<string>();
-  const freshByKey = new Map(fresh.map((step) => [stepKey(step), step]));
+  // Files whose fold may start elsewhere than the project's page (`fileNow`): one dropped or made
+  // more than once, since a page made again starts from its make's text where the saves do not
+  // hold that make.
+  const elsewhere = new Set<string>();
+  const made = new Set<string>();
   for (const step of [...known, ...fresh])
-    for (const op of step.ops) {
-      if (op.op === "drop") madeBack.add(step.file);
-      if (op.op !== "undo") continue;
-      const undone = byKey.get(stepKey(op.of)) ?? freshByKey.get(stepKey(op.of));
-      if (undone?.ops.some((one) => one.op === "make")) madeBack.add(undone.file);
-    }
+    for (const op of step.ops)
+      if (op.op === "drop" || (op.op === "make" && made.has(step.file))) elsewhere.add(step.file);
+      else if (op.op === "make") made.add(step.file);
   const reach = (step: OpStep) => {
     for (const op of step.ops) {
       if (op.op !== "undo") {
@@ -3018,13 +3020,26 @@ export function knownFor(
         for (const one of byKey.get(stepKey(op.of))?.ops ?? [])
           for (const id of namedBy(one)) named.add(id);
       }
+  // Per file, the ids of the project's page where the fold starts from it, else none.
+  const pageIds = new Map<string, ReadonlySet<Id>>();
+  const fromProject = (file: string, id: Id) => {
+    let ids = pageIds.get(file);
+    if (ids === undefined) {
+      ids = new Set(elsewhere.has(file) ? [] : (project.get(file)?.ids.values() ?? []));
+      pageIds.set(file, ids);
+    }
+    return ids.has(id);
+  };
   return known.flatMap((step) => {
-    if (whole.has(stepKey(step)) || madeBack.has(step.file)) return [step];
+    if (whole.has(stepKey(step))) return [step];
     // A look on what a taken-back step made (inside a box, too) is read: a change there holds it.
     const ops = step.ops.filter(
       (op) =>
         !VALUES.has(op.op) ||
-        ("id" in op && (named.has(op.id) || whole.has(stepKey(stampOf(op.id))))),
+        ("id" in op &&
+          (!fromProject(step.file, op.id) ||
+            named.has(op.id) ||
+            whole.has(stepKey(stampOf(op.id))))),
     );
     return ops.length === step.ops.length ? [step] : ops.length === 0 ? [] : [{ ...step, ops }];
   });
@@ -3086,7 +3101,11 @@ export function designOps(input: {
   const mine = input.mine.filter((step) => !held(step)).toSorted((a, b) => a.clock - b.clock);
   const unsaved = new Set(theirs.filter(({ seat }) => seat !== input.seat).map(stepKey));
   const files = new Set([...mine, ...theirs, ...input.known].map(({ file }) => file));
-  const known = knownFor(input.known, [...input.mine, ...input.theirs, ...(input.dropped ?? [])]);
+  const known = knownFor(
+    input.known,
+    [...input.mine, ...input.theirs, ...(input.dropped ?? [])],
+    input.project,
+  );
   const fold = (file: string, steps: ReadonlyArray<OpStep>) =>
     fileNow(file, input.project.get(file) ?? null, steps, {
       holds: held,

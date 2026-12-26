@@ -371,7 +371,7 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(marks(blind.file?.text).toSorted()).toEqual(["Back again", "Later", "New"]);
   });
 
-  // witness: packages/shared/src/design/ops.ts |       if (op.op === "drop") madeBack.add(step.file); →       if (op.op === "drop" && op.ids === undefined) madeBack.add(step.file);
+  // witness: packages/shared/src/design/ops.ts |       if (op.op === "drop" || (op.op === "make" && made.has(step.file))) elsewhere.add(step.file); →       if (op.op === "make" && made.has(step.file)) elsewhere.add(step.file);
   it("DSG-OPS-ANEWSAVED: A page made again folds to the page the plain fold of all its steps gives, whatever its saves hold: from the project only where they hold that make and it stood in them, else from the make with every saved step; in every order and every cut of the saves; breaks: after a page went and an agent wrote it anew, a later save takes away its things or the looks set on them", () => {
     const P = "plans.html";
     const two = page("<p>p1</p>", "<p>p2</p>");
@@ -422,9 +422,11 @@ describe("a page put together of ops on its elements' ids", () => {
           const held = all.filter(holds);
           const fresh = all.filter((one) => !holds(one));
           const saved = fileNow(P, base, held).file;
-          expect(
-            fileNow(P, saved, [...knownFor(held, fresh), ...fresh], { holds }).file?.text,
-          ).toBe(want);
+          const atSave = new Map(saved === null ? [] : [[P, saved] as const]);
+          const read = [...knownFor(held, fresh, atSave), ...fresh];
+          // With the saves' holds, and without them, as a Mate's server folds.
+          expect(fileNow(P, saved, read, { holds }).file?.text).toBe(want);
+          expect(fileNow(P, saved, read).file?.text).toBe(want);
         }
       }
     };
@@ -477,6 +479,53 @@ describe("a page put together of ops on its elements' ids", () => {
       },
       { made: by("juno", () => [make(page("<p>third</p>"))]), after: [2] },
       { made: by("ben", (at) => [look(k25(at, 3))]), after: [3] },
+    ]);
+    // Ben's box, put into the old page unheard by Ana, stays in the page made again, with his nudge.
+    const box = (at: (n: number) => number) => `s:ben:${String(at(0))}:0`;
+    const nudge = (id: string): Op => ({
+      op: "style",
+      id,
+      prop: "left",
+      to: "30px",
+      from: "10px",
+      add: ["left-[30px]"],
+      drop: ["left-[10px]"],
+    });
+    each(two, [
+      {
+        made: by("ben", (at) => [
+          {
+            op: "insert",
+            id: box(at),
+            html: '<div class="b left-[10px]">Box</div>',
+            parent: "body",
+            after: "c:p0:1",
+          },
+        ]),
+        after: [],
+      },
+      { made: by("ben", (at) => [nudge(box(at))]), after: [0] },
+      { made: by("ana", () => [drop(two, ["c:p0:0", "c:p0:1"])]), after: [] },
+      { made: by("juno", () => [make(anew)]), after: [2] },
+    ]);
+    // Ana makes the page and takes it back, Ben makes it anew and nudges what he made in it.
+    each(null, [
+      { made: by("ana", () => [make(two)]), after: [] },
+      {
+        made: by("ana", (at) => [{ op: "undo", of: { seat: "ana", clock: at(0) } }]),
+        after: [0],
+      },
+      {
+        made: by("ben", () => [make(page('<div class="b left-[10px]">Box</div>'))]),
+        after: [1],
+      },
+      { made: by("ben", (at) => [nudge(`s:ben:${String(at(2))}:0`)]), after: [2] },
+      {
+        made: by("juno", () => [
+          { op: "head", to: { title: "Plans" }, from: { title: "Guestbook" } },
+        ]),
+        after: [2],
+      },
     ]);
     // A look of a day the log no longer holds lives in the project alone: kept where it holds the make.
     const drop0 = by("ana", () => [drop(two, ["c:p0:0", "c:p0:1"])])(1, () => 0);
@@ -1613,7 +1662,7 @@ describe("structure decided by the order", () => {
     expect(now.save.get(FILE)!.text).toBe(all);
   });
 
-  // witness: packages/shared/src/design/ops.ts |     if (whole.has(stepKey(step)) || madeBack.has(step.file)) return [step]; →     if (whole.has(stepKey(step))) return [step];
+  // witness: packages/shared/src/design/ops.ts |             whole.has(stepKey(stampOf(op.id))))), →             false)),
   it("DSG-OPS-MADEBACKSAVED: A page whose maker takes its making back after another seat's later change on it was saved stays, in what is shown and in the save, with that change; breaks: Ben takes back his new page after Ana's change of it was saved, his Mate saves the page away though he is told it stays", () => {
     const file = "s9.html";
     const made: OpStep = {
@@ -3897,13 +3946,92 @@ const foldedInEveryCut = (
     const held = all.filter(holds);
     const fresh = all.filter((one) => !holds(one));
     const saved = fileNow(FILE, start, held).file;
-    const got = fileNow(FILE, saved, [...knownFor(held, fresh), ...fresh], { holds }).file?.text;
+    const atSave = new Map(saved === null ? [] : [[FILE, saved] as const]);
+    const got = fileNow(FILE, saved, [...knownFor(held, fresh, atSave), ...fresh], {
+      holds,
+    }).file?.text;
     expect(meaningOf(got ?? "")).toBe(meaningOf(want ?? ""));
   }
   return want;
 };
 const bodyOf = (text: string | undefined) =>
   /<body>(.*)<\/body>/u.exec(meaningOf(text ?? ""))?.[1] ?? null;
+
+// witness: packages/shared/src/design/ops.ts |           (!fromProject(step.file, op.id) || →           (false ||
+it("DSG-OPS-WHOLEBYTES: A save reads every saved look of a thing the project's page does not hold, since its bytes then come from the op that made it: Ben copies a card into a box and nudges the copy, Ana drags the box into another copy of Ben's, Ben drags it on into a third, and every save in every order and every cut gives the page the fold of all steps gives, byte for byte; breaks: Ben's save, without Ana's move, loses the copy, Juno's save puts it back from the copy's html, the nudge left out: back at left 10px at HQ and at every Mate (vanish 40152398)", () => {
+  const start = project(
+    page(
+      '<div class="a">h1</div>',
+      '<div class="b">h2</div>',
+      '<div class="c"><div class="d left-[10px]">h4</div></div>',
+    ),
+  );
+  const [h1, h2, h3, h4] = ["c:p0:0", "c:p0:1", "c:p0:2", "c:p0:3"];
+  // 0: Ben copies h4 into h3; 1: he copies h1; 2: Ana drags h3 into his h1 copy; 3: Ben drags h3
+  // into h2 (from where he saw it); 4: he nudges his h4 copy.
+  for (const order of ordersOf(5, (n) => (n === 2 ? [1] : n === 4 ? [0] : []))) {
+    const clock = (n: number) => order.indexOf(n) + 1;
+    const made = (n: number) => `s:mira:${String(clock(n))}:0`;
+    const all = order.map((n): OpStep => {
+      if (n === 0)
+        return step("mira", clock(0), {
+          op: "insert",
+          id: made(0),
+          html: '<div class="d left-[10px]">h4</div>',
+          parent: h3,
+          after: h4,
+        });
+      if (n === 1)
+        return step("mira", clock(1), {
+          op: "insert",
+          id: made(1),
+          html: '<div class="a">h1</div>',
+          parent: "body",
+          after: h1,
+        });
+      if (n === 2)
+        return step("juno", clock(2), {
+          op: "move",
+          id: h3,
+          from: { parent: "body", after: h2 },
+          parent: made(1),
+          after: null,
+        });
+      if (n === 3)
+        return step("mira", clock(3), {
+          op: "move",
+          id: h3,
+          from:
+            clock(2) < clock(3) ? { parent: made(1), after: null } : { parent: "body", after: h2 },
+          parent: h2,
+          after: null,
+        });
+      return step("mira", clock(4), {
+        op: "style",
+        id: made(0),
+        prop: "left",
+        to: "30px",
+        from: "10px",
+        add: ["left-[30px]"],
+        drop: ["left-[10px]"],
+      });
+    });
+    const want = fileNow(FILE, start, all).file?.text;
+    expect(want).toContain('<div class="d left-[30px]">h4</div>');
+    const cuts = [0, ...all.filter(({ seat }) => seat === "mira").map(({ clock }) => clock)];
+    for (const mira of cuts)
+      for (const juno of [0, clock(2)]) {
+        const holds = (one: OpStep) => one.clock <= (one.seat === "mira" ? mira : juno);
+        const held = all.filter(holds);
+        const fresh = all.filter((one) => !holds(one));
+        const saved = fileNow(FILE, start, held).file;
+        const atSave = new Map(saved === null ? [] : [[FILE, saved] as const]);
+        expect(
+          fileNow(FILE, saved, [...knownFor(held, fresh, atSave), ...fresh], { holds }).file?.text,
+        ).toBe(want);
+      }
+  }
+});
 
 // witness: packages/shared/src/design/ops.ts |         el.kids.some((kid) => typeof kid !== "string") && →         true &&
 it("DSG-OPS-LOOSEWHERESTOOD: Words an agent's write takes out from beside a box's things are taken out where they stood, never out of an element whose own words share their text: Ben duplicates the heading and drags the copy into it, Mira's agent ungroups the heading, and the copy keeps its words, in every order of the steps and every cut of the saves; breaks: the copy is empty, its words lost (agents 40110343)", () => {
