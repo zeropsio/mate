@@ -120,6 +120,31 @@ it("MN-OFFERED-ORDER: A sign-in offers Claude, Codex, Antigravity, then Grok, th
   expect(order("grok")).toEqual(["grok", "claude-code", "codex", "antigravity"]);
 });
 
+// witness: apps/web/src/components/zerops/ZeropsAgentSignIn.logic.ts | needsSignIn(agent) || loginRunning(agent.login) || agent.login?.phase === "succeeded", → needsSignIn(agent) || loginRunning(agent.login),
+it("MN-ACCEPTEDSTAYS: An agent just signed in stays among those the sign-in shows while the page still shows it; breaks: its card falls back to the other agents' tiles for a moment before the conversation opens", () => {
+  const signedOut: ZeropsAgentAuth = {
+    agentId: "codex",
+    credPresent: false,
+    flagOAuth: false,
+    flagToken: false,
+    providerAuth: "unauthenticated",
+    state: "not-authorized",
+  };
+  const signedIn: ZeropsAgentAuth = {
+    agentId: "claude-code",
+    credPresent: true,
+    flagOAuth: true,
+    flagToken: false,
+    providerAuth: "authenticated",
+    state: "authorized",
+    login: login("succeeded", "2026-11-20T10:00:05Z"),
+  };
+  expect(signInAgents([signedOut, signedIn], null).map(({ agentId }) => agentId)).toEqual([
+    "claude-code",
+    "codex",
+  ]);
+});
+
 // witness: apps/web/src/components/zerops/ZeropsAgentSignIn.logic.ts | input.sent.attempt === DateTime.toEpochMillis(login.startedAt) → true
 it("MN-CODE-ATTEMPT: A code a card sent is shown checked or refused only while its own attempt is shown; a new attempt, from this tab or another, takes a code again", () => {
   const refused = { ...login("failed", "2026-11-20T10:00:05Z"), message: "invalid code" };

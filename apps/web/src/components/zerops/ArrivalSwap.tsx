@@ -140,22 +140,27 @@ export function ArrivalSwap({
       style={style}
       {...data}
     >
-      {shown.leaving.map((layer) => (
-        <div
-          aria-hidden="true"
-          className={cn(LEAVING_CLASS, MOTION[kind].leaving)}
-          inert
-          key={layer.id}
-        >
-          {layer.node}
-        </div>
-      ))}
-      <div
-        className={shown.swapped ? cn(LAYER_CLASS, MOTION[kind].entering) : LAYER_CLASS}
-        key={id}
-      >
-        {children}
-      </div>
+      {/* One list, the state in view last: a state leaving is the one that stood, with all it
+          holds (a sign-in's open card), never a copy mounted anew. */}
+      {[...shown.leaving, { id, node: children }].map((layer) => {
+        const leaves = layer.id !== id;
+        return (
+          <div
+            aria-hidden={leaves || undefined}
+            className={
+              leaves
+                ? cn(LEAVING_CLASS, MOTION[kind].leaving)
+                : shown.swapped
+                  ? cn(LAYER_CLASS, MOTION[kind].entering)
+                  : LAYER_CLASS
+            }
+            inert={leaves}
+            key={layer.id}
+          >
+            {layer.node}
+          </div>
+        );
+      })}
     </div>
   );
 }

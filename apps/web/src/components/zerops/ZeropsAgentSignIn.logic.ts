@@ -35,7 +35,9 @@ const OFFERED_ORDER = { "claude-code": 0, codex: 1, antigravity: 2, grok: 3 } as
 
 /**
  * The agents a sign-in offers, the usual one first: those that need a sign-in, and one whose login
- * is under way. Where every agent is signed in by someone else, all of them — signing one in with
+ * is under way or was accepted. The Mate says an agent is signed in before HQ says the Mate is,
+ * and the sign-in stands until HQ does: the accepted card stays, signed in, never the other agents
+ * offered alone, as if the sign-in had failed. Where every agent is signed in by someone else, all of them — signing one in with
  * the person's own account is what makes it theirs.
  */
 export function signInAgents(
@@ -43,7 +45,8 @@ export function signInAgents(
   usual: ZeropsAgentId | null,
 ): ReadonlyArray<ZeropsAgentAuth> {
   const needing = agents.filter(
-    (agent) => needsSignIn(agent) || loginRunning(agent.login) || acceptedNotReady(agent),
+    (agent) =>
+      needsSignIn(agent) || loginRunning(agent.login) || agent.login?.phase === "succeeded",
   );
   const offered = needing.length > 0 ? needing : agents;
   const place = ({ agentId }: (typeof offered)[number]) =>
@@ -55,15 +58,6 @@ export function signInAgents(
 function needsSignIn(agent: ZeropsAgentAuth): boolean {
   const { action } = agentSignInStanding(agent);
   return action === "sign-in" || action === "sign-in-again";
-}
-
-/**
- * A sign-in just accepted (its login succeeded) whose agent is not ready yet: Zerops is checking or
- * registering it. Its card stays, signed in, until it is: it never leaves the other agent offered
- * alone, as if the sign-in had failed.
- */
-function acceptedNotReady(agent: ZeropsAgentAuth): boolean {
-  return agent.login?.phase === "succeeded" && agentSignInStanding(agent).action === "registering";
 }
 
 /**
