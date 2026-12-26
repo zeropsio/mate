@@ -4772,6 +4772,27 @@ it("DSG-OPS-WHOLEBYTES: A save reads every saved look of a thing the project's p
   }
 });
 
+// witness: packages/shared/src/design/ops.ts |     if (value === null) spots?.toReversed().some(inGap); →     ;
+it("DSG-OPS-LOOSEFROMSAVE: Loose words an ungroup moved out and a later write takes away go from a page a save left them on too: Mira's agent ungroups a box, Juno's older page puts the box back with its words, and every cut of the saves gives the page the steps give; breaks: a Mate that folds from the save after the ungroup shows the box's words twice", () => {
+  const start = project(page('<div class="k">k1<div class="h">h2</div></div>'));
+  const ungroup = fileOps(FILE, start, page('k1<div class="h">h2</div>'), {
+    seat: "mira",
+    clock: 1,
+  });
+  const remade = fileOps(
+    FILE,
+    start,
+    page('<section class="k">k1<div class="h">h2</div></section>'),
+    {
+      seat: "juno",
+      clock: 2,
+    },
+  );
+  expect(
+    bodyOf(foldedInEveryCut(start, [step("mira", 1, ...ungroup), step("juno", 2, ...remade)])),
+  ).toBe(bodyOf(page('<section class="k">k1<div class="h">h2</div></section>')));
+});
+
 // witness: packages/shared/src/design/ops.ts |     return ((before === null || index >= 0) && takeOut(el, 2 * (index + 1))) || takeOut(el); →     return ((before === null || index >= 0) && takeOut(el, 2 * (index + 1))) || [...doc.byId.values()].some((one) => takeOut(one));
 it("DSG-OPS-LOOSEWHERESTOOD: Words an agent's write takes out from beside a box's things are taken out where they stood, never out of an element whose own words share their text: Ben duplicates the heading and drags the copy into it, Mira's agent ungroups the heading, and the copy keeps its words, in every order of the steps and every cut of the saves; breaks: the copy is empty, its words lost (agents 40110343)", () => {
   const start = project(
