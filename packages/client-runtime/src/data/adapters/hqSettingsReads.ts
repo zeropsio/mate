@@ -256,9 +256,20 @@ export function makeSettingsReads(store: AccountStore) {
     entry.wake?.();
   };
 
+  /**
+   * A page opens on a setting that may stand read since before: it is read again, unless a read of it
+   * is still to answer.
+   */
+  const opened = <F extends Family>(spec: SettingRead<F>) => {
+    const held = readings.get(keyOf(spec));
+    if (held === undefined || held.again) return;
+    if (["live", "refused"].includes(streamOf(store.state(), spec.scope).phase)) again(spec);
+  };
+
   return {
     demand,
     again,
+    opened,
     /** Reads again every setting of a family read now whose id `matches`. */
     againEvery: (family: Family, matches: (id: string) => boolean) => {
       for (const entry of readings.values())

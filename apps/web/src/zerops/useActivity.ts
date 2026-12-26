@@ -30,6 +30,18 @@ export function useApplicationName(): (id: string) => string | undefined {
   return useCallback((id) => apps?.find((app) => app.id === id)?.name, [apps]);
 }
 
+/**
+ * Reads the newest page again as Activity opens: settings hold it read ahead, from before what was
+ * done since. Called after `useActivityPages`, whose demand it asks again.
+ */
+export function useActivityOpened(): void {
+  const orgId = useAccountOrgId();
+  const host = useSettingsReadHost("activity");
+  useEffect(() => {
+    if (host !== null && orgId !== null) host.opened({ orgId, before: null });
+  }, [host, orgId]);
+}
+
 /** The pages requested by this view, newest first, read while it draws them. */
 export function useActivityPages(cursors: ReadonlyArray<string | null>) {
   const store = useAccountStoreForAdapters();

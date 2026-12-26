@@ -2,9 +2,9 @@ import { expect, it } from "@effect/vitest";
 import { AtomRegistry } from "effect/reactivity";
 import { makeHqApi, type HqApi } from "../../zerops/hq/client.ts";
 import { recorded } from "../__fixtures__/recorded.ts";
-import { activityLink } from "../families/hqActivity.ts";
+import { activityId, activityLink, activityScope } from "../families/hqActivity.ts";
 import { settingId, settingLink, settingScope } from "../families/hqTaskSources.ts";
-import type { LinkKey } from "../model.ts";
+import type { LinkKey, ScopeKey } from "../model.ts";
 import { streamOf } from "../reducer.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
 import { makeActivity } from "./hqActivity.ts";
@@ -30,7 +30,7 @@ const hqAnswering = (status: number, body: unknown) =>
     },
   });
 
-const settled = (store: AccountStore, link: LinkKey) =>
+const settled = (store: AccountStore, link: LinkKey | ScopeKey) =>
   new Promise<void>((resolve) => {
     const check = () => {
       const { phase } = streamOf(store.state(), link);
@@ -153,6 +153,42 @@ it("AD-TAKE-OVER: A read a page's stand-in lets go of, under way or answered, is
     moved();
   } finally {
     reads.close();
+    store.close();
+  }
+});
+
+// witness: packages/client-runtime/src/data/adapters/hqSettingsReads.ts | ["live", "refused"].includes(streamOf(store.state(), spec.scope).phase) → false
+it("AD-OPENED: Activity opened over the page settings read ahead asks HQ again and shows what was done since, and asks nothing more while the first read is still to answer; breaks: a person opens Activity after an act and does not find it", async () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  const key = { orgId: "org", before: null };
+  const answers = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  let asked = 0;
+  const activity = makeActivity({
+    store,
+    api: {
+      activity: async () => {
+        const nth = asked++;
+        await answers[nth]?.promise;
+        return { entries: [], next: String(nth) };
+      },
+    },
+  });
+  const held = () => readsOfState(store.state()).fact("hqActivity", activityId(key));
+  const ahead = activity.demand(key);
+  try {
+    activity.opened(key);
+    answers[0]!.resolve();
+    await settled(store, activityScope(key));
+    expect(held()).toMatchObject({ value: { next: "0" } });
+    const page = activity.demand(key);
+    activity.opened(key);
+    answers[1]!.resolve();
+    await settled(store, activityScope(key));
+    expect(held()).toMatchObject({ value: { next: "1" } });
+    page();
+  } finally {
+    ahead();
+    activity.close();
     store.close();
   }
 });

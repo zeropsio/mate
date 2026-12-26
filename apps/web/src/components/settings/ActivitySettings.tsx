@@ -21,7 +21,12 @@ import { useMemo, useState } from "react";
 import { useRecordedMateFaces } from "~/zerops/mateFaces";
 import { hqPlacementsAtom, hqPlacementStatusAtom } from "~/state/zerops";
 import { useAccountOrgId, useDetailDemand, useProjection } from "~/zerops/accountData";
-import { useActivityPages, useActivityWithheld, useApplicationName } from "~/zerops/useActivity";
+import {
+  useActivityOpened,
+  useActivityPages,
+  useActivityWithheld,
+  useApplicationName,
+} from "~/zerops/useActivity";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 
 import { GitHubIcon } from "../Icons";
@@ -304,6 +309,7 @@ function ActivityFeed() {
   const withheld = useActivityWithheld();
   const [cursors, setCursors] = useState<ReadonlyArray<string | null>>([null]);
   const { pages, again } = useActivityPages(withheld ? NO_PAGES : cursors);
+  useActivityOpened();
   return (
     <ActivityPagesView
       pages={withheld ? WITHHELD : pages}

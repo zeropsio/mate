@@ -31,6 +31,10 @@ export function makeActivity(options: {
     again: (key: ActivityKey) => {
       if (!closed) reads.again(pageRead(key));
     },
+    /** The page opens on what was read ahead: read again. */
+    opened: (key: ActivityKey) => {
+      if (!closed) reads.opened(pageRead(key));
+    },
     close: () => {
       closed = true;
       reads.close();
