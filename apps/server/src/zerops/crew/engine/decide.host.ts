@@ -292,7 +292,10 @@ const AFTER_TURN_STAGES: Readonly<Partial<Record<TaskRecord["state"], string>>> 
 export const recovered = (b: Builder): void => {
   renewLeadWakes(b);
   // A redeploy the restart cut off may still run: its host stays frozen until a read says it ended.
-  for (const host of frozenHosts(b.state)) if (!recovering(b, host)) readDeploy(b, host);
+  for (const host of frozenHosts(b.state)) {
+    if (recovering(b, host)) continue;
+    readDeploy(b, host);
+  }
   // A copy kept for its work is given back again once swept, should nothing need it now.
   for (const member of membersInOrder(b.state)) {
     if (member.lane?.state === "kept") {
