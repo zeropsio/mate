@@ -917,27 +917,13 @@ const layTyping = (
 
 /**
  * A line's standing typings laid in the order from the first one's `from` (`wordsBy`), with the
- * `rootOf` it was laid by. `keep`: from what a fold of this line laid before (`Laid`), walking it
- * while every input agrees and laying from the first that does not; a miss lays from the first
- * typing. Else every typing is laid now and nothing is kept.
+ * `rootOf` it was laid by, from what a fold of this line laid before (`Laid`): walked while every
+ * input agrees, laid from the first that does not. A miss lays from the first typing.
  */
-function laidLine(
-  typings: ReadonlyArray<Typing>,
-  keep: boolean,
-): { readonly words: ReadonlyArray<WordRun>; readonly rootOf: (word: string) => string } {
-  if (!keep) {
-    let table: Map<string, string> | null = null;
-    const rootOf = (word: string) => {
-      if (table === null) {
-        table = new Map();
-        for (const typing of typings) rootsBy(typing, table);
-      }
-      return table.get(word) ?? word;
-    };
-    let words = typings[0]!.op.from;
-    for (const typing of typings) if (typing.live) words = layTyping(typing, words, rootOf);
-    return { words, rootOf };
-  }
+function laidLine(typings: ReadonlyArray<Typing>): {
+  readonly words: ReadonlyArray<WordRun>;
+  readonly rootOf: (word: string) => string;
+} {
   // The kept line whose typings agree longest with these.
   let chain: (typeof LAID)[number] | undefined;
   let agreed = 0;
@@ -1037,7 +1023,7 @@ function wordsBy(
   if (typings.length === 0 || typings.length < all.length) return null;
   if (typings.findLast(({ live }) => live)?.whole === true) return null;
   const said = page === null ? null : own(page);
-  const { words: cur, rootOf } = laidLine(typings, true);
+  const { words: cur, rootOf } = laidLine(typings);
   const lay = (typing: Typing, on: ReadonlyArray<WordRun>) => layTyping(typing, on, rootOf);
   // Every word the page's line says was said by a typing: nothing came from outside. The newest
   // typings say most of them, so they are asked first.
