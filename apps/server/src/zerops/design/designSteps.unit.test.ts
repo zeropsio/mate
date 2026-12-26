@@ -5,6 +5,7 @@ import {
   fileNow,
   fileOps,
   idsOf,
+  type IdText,
   madeIds,
   type Op,
   type OpStep,
@@ -1854,7 +1855,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
   });
 });
 
-// witness: apps/server/src/zerops/design/designSteps.ts |       fileNow(file, seen, [step]).file?.text !== seen.text, →       true,
+// witness: apps/server/src/zerops/design/designSteps.ts | if (holdsOp(file, before, op) || !holdsOp(file, now, op)) continue; → if (!holdsOp(file, now, op)) continue;
 it("DG-STALEWRITE: A helper's whole write of a page a person changed since it, or the agent it came from, last read or wrote it is refused, naming her, the layer and her words; once it read the page again, or where the write leaves her change, where both stand, or where the change was an agent's, it goes through; breaks: the person's headline in Pots is gone at every Mate and she reads nothing, or a helper that read her words is refused again and again", () => {
   const POTS = "pots.html";
   const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
@@ -1875,7 +1876,17 @@ it("DG-STALEWRITE: A helper's whole write of a page a person changed since it, o
   const finished = (head: string, more = "Six bowls, one jug") =>
     `<!doctype html>\n<html>\n<body>\n  <h1 data-name="Headline">${head}</h1>\n  <p>${more}</p>\n</body>\n</html>\n`;
   const check = (from: typeof seen, steps: ReadonlyArray<CameStep>, after: string) =>
-    staleWrite({ file: POTS, seen: from, steps, after, now: 70_000 });
+    staleWrite({
+      file: POTS,
+      seen: from,
+      page: fileNow(
+        POTS,
+        seen,
+        steps.map(({ step }) => step),
+      ).file!,
+      steps,
+      after,
+    });
   // The helper never read it: it writes the finished page from the outline.
   const refused = check(seen, [typed], finished("Pots for every table"));
   assert.strictEqual(refused.length, 1);
@@ -1910,4 +1921,68 @@ it("DG-STALEWRITE: A helper's whole write of a page a person changed since it, o
     check(seen, [other], finished("Pots for every table", "Soon, by spring")),
     [],
   );
+});
+
+// witness: apps/server/src/zerops/design/designSteps.ts | if (!covered && holdsOp(file, then, op)) continue; → continue;
+it("DG-STALEPLACE: A helper's whole write that puts a box elsewhere than where a person moved it since the helper read the page is refused however long ago it read it, inline and in classes, as is one over her undo; the same place, another property, and words she took back go through; breaks: Ana moves a box to 90, the helper's older page puts it at 150 and she reads nothing", () => {
+  const FILE = "home.html";
+  const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
+  const pageOf = (box: string, words = "Pots") =>
+    `<!doctype html>\n<html>\n<body>\n  <div ${box}>A</div>\n  <h1>${words}</h1>\n  <p>Soon</p>\n</body>\n</html>\n`;
+  const inline = (left: number, top = 10) => `style="left: ${left}px; top: ${top}px"`;
+  const tailwind = (left: number, top = 10) => `class="absolute left-[${left}px] top-[${top}px]"`;
+  const by = (clock: number, ...ops: OpStep["ops"]) => ({
+    step: { seat: "juno.t1", clock, file: FILE, ops },
+    by: ana,
+  });
+  const move = (id: string, form: "style" | "class", from: number, to: number): Op => ({
+    op: "style",
+    id,
+    prop: "left",
+    to: `${to}px`,
+    from: `${from}px`,
+    add: [form === "style" ? "style:left" : `left-[${to}px]`],
+    drop: [form === "style" ? "style:left" : `left-[${from}px]`],
+  });
+  const undo = (clock: number): Op => ({ op: "undo", of: { seat: "juno.t1", clock } });
+  const [box, headline, para] = ["c:p0:0", "c:p0:1", "c:p0:2"];
+  const start = (text: string) => ({ text, ids: idsOf(text, "p0") });
+  const ask = (
+    seen: IdText,
+    page: IdText,
+    steps: ReadonlyArray<ReturnType<typeof by>>,
+    after: string,
+  ) => staleWrite({ file: FILE, seen, page, steps, after }).map(({ by: who }) => who);
+  for (const [form, at] of [
+    ["style", inline],
+    ["class", tailwind],
+  ] as const) {
+    const seen = start(pageOf(at(40)));
+    const moved = by(7, move(box, form, 40, 90));
+    const page = fileNow(FILE, seen, [moved.step]).file!;
+    assert.include(page.text, form === "style" ? "left: 90px" : "left-[90px]");
+    assert.deepStrictEqual(ask(seen, page, [moved], pageOf(at(150))), ["Ana"], form);
+    assert.deepStrictEqual(ask(seen, page, [moved], pageOf(at(90))), [], form);
+    assert.deepStrictEqual(ask(seen, page, [moved], pageOf(at(40, 30))), [], form);
+    // The helper read 90; Ana takes her move back, and its page would put the box at 150.
+    const back = by(9, undo(7));
+    const undone = start(pageOf(at(40)));
+    assert.deepStrictEqual(ask(page, undone, [moved, back], pageOf(at(150))), ["Ana"], form);
+  }
+  // Her class would stay, and the inline value beside it is what shows.
+  const seen = start(pageOf(tailwind(40)));
+  const moved = by(7, move(box, "class", 40, 90));
+  const page = fileNow(FILE, seen, [moved.step]).file!;
+  const both = pageOf(`${tailwind(40)} style="left: 150px"`);
+  assert.deepStrictEqual(ask(seen, page, [moved], both), ["Ana"]);
+  // Words typed and taken back are no change of hers any more.
+  const typed = by(7, { op: "text", id: headline, to: "Bowls", from: "Pots" });
+  const other = by(9, { op: "text", id: para, to: "By spring", from: "Soon" });
+  const steps = [typed, by(8, undo(7)), other];
+  const words = fileNow(
+    FILE,
+    seen,
+    steps.map(({ step }) => step),
+  ).file!;
+  assert.deepStrictEqual(ask(seen, words, steps, pageOf(tailwind(40), "Vases")), []);
 });

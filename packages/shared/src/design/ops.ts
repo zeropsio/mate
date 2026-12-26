@@ -2787,7 +2787,11 @@ function foldPage(
       case "style":
         // A look taken away is held where none of what it took stands.
         return op.add.length > 0
-          ? op.add.every((token) => hasToken(el, token))
+          ? op.add.every((token) =>
+              declared(token) === null
+                ? hasToken(el, token)
+                : attributeValue(el, token) === (op.to?.trim() ?? null),
+            )
           : op.drop.length > 0 && op.drop.every((token) => !hasToken(el, token));
       case "class":
         return (el.attributes.get("class") ?? "").split(/\s+/u).includes(op.name) === op.to;

@@ -4641,3 +4641,28 @@ it("DSG-OPS-LOOSEJOINED: Loose words on both sides of a box an agent's write mov
   });
   expect(words(pageNow(FILE, start, [gone, step("juno", 2, ...ops)]).text)).toBe(words(wrote));
 });
+
+// witness: packages/shared/src/design/ops.ts | : attributeValue(el, token) === (op.to?.trim() ?? null), → : attributeValue(el, token) !== null,
+it("DSG-OPS-UNDOVALUE: Ana moves a box to 90, a helper that read it writes it at 150, and her undo leaves the helper's 150, the same whether the page fell together from the start or from a save; breaks: her undo throws the box back to 40 over work done after hers", () => {
+  const at = (left: number) => page(`<div style="left: ${left}px">A</div>`);
+  const box = "c:p0:0";
+  const moved = step("juno", 1, {
+    op: "style",
+    id: box,
+    prop: "left",
+    to: "90px",
+    from: "40px",
+    add: ["style:left"],
+    drop: ["style:left"],
+  });
+  const wrote = step(
+    "mira",
+    2,
+    ...fileOps(FILE, project(at(90)), at(150), { seat: "mira", clock: 2 }),
+  );
+  const back = step("juno", 3, { op: "undo", of: { seat: "juno", clock: 1 } });
+  expect(pageNow(FILE, project(at(40)), [moved, back]).text).toBe(at(40));
+  expect(pageNow(FILE, project(at(90)), [moved, back]).text).toBe(at(40));
+  for (const from of [40, 90, 150])
+    expect(pageNow(FILE, project(at(from)), [moved, wrote, back]).text).toBe(at(150));
+});

@@ -3579,20 +3579,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           ...(readsOf(record).files[file] ?? []),
         ].find((one) => one?.id === id);
         if (held === undefined) return undefined;
-        const now = yield* Clock.currentTimeMillis;
-        const steps: Array<CameStep> = [
-          ...record.log.filter((one) => one.at > now - AFTER_MS),
-          ...record.theirs,
-          ...record.mine.map((one) => ({ ...one, at: now })),
-        ].flatMap(({ step, by, at }) =>
-          step.file === file ? [{ step, at, ...(by === undefined ? {} : { by }) }] : [],
-        );
+        const page = yield* idTextOf(file, record.folder[file]);
+        if (page === null) return undefined;
         const changes = staleWrite({
           file,
           seen: { text: seen, ids: idMapOf(held.ids) },
-          steps,
+          page,
+          steps: [...record.log, ...record.theirs, ...record.mine],
           after,
-          now,
         });
         return { file, changes };
       }).pipe(
