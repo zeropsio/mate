@@ -530,8 +530,13 @@ it("CT-PUTANSWER: A crew-files write is answered by the crew it wrote, or by not
 
 const decodeActed = Schema.decodeUnknownExit(Schema.toCodecJson(ZeropsComputerActed));
 
-// witness: packages/contracts/src/zerops.ts | Schema.Struct({ refused: Schema.String }), → Schema.Never,
+// witness: packages/contracts/src/zerops.ts | drop: Schema.optionalKey(Schema.Literal(true)), → drop: Schema.Literal(true),
 it("CT-COMPUTERACTED: A press on the person's computer is answered by why it was kept back, or by nothing where it went in and from an older Mate, and both are read; breaks: every click and word in an older Mate's window fails as unreadable", () => {
   const read = (answer: unknown) => Exit.isSuccess(decodeActed(answer));
-  expect([read({ refused: "Another Mate is using apps." }), read(null)]).toEqual([true, true]);
+  const refused = "Another Mate is using apps.";
+  expect([read({ refused }), read({ refused, drop: true }), read(null)]).toEqual([
+    true,
+    true,
+    true,
+  ]);
 });

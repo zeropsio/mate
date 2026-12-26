@@ -10,7 +10,6 @@
  *
  * @module ZeropsComputers
  */
-import * as NodeFS from "node:fs";
 import * as NodeUtil from "node:util";
 
 import type {
@@ -40,14 +39,28 @@ import * as Stream from "effect/Stream";
 
 import { ServerConfig } from "../config.ts";
 import { readComputerRecords } from "./computer/attach.ts";
-import { ask, askJson, openCurrentLink, openLink, type Session } from "./computer/client.ts";
+import {
+  ask,
+  askJson,
+  ComputerAnswer,
+  forgetComputer,
+  openCurrentLink,
+  openLink,
+  type Session,
+} from "./computer/client.ts";
 import {
   computerPaths,
   type ComputerRecord,
   connectLines,
   type KeptComputers,
 } from "./computer/record.ts";
-import { type HostMade, type HostState, keptBack, readFiles } from "./computer/wire.ts";
+import {
+  type HostMade,
+  type HostState,
+  type Press,
+  type Pressed,
+  readFiles,
+} from "./computer/wire.ts";
 import { makeWindowReader, type WindowMessage } from "./computer/windowWire.ts";
 import { watchFolder, type WatchFiles } from "./fileWatch.ts";
 
@@ -71,7 +84,8 @@ export interface ZeropsComputersOptions {
   readonly act: (
     id: string,
     act: ZeropsComputerAct,
-    frame: ZeropsComputerFrame | undefined,
+    /** The app whose window the tab shows, and its picture. */
+    seen: { readonly app: string; readonly frame: ZeropsComputerFrame } | undefined,
   ) => Effect.Effect<ZeropsComputerActed>;
   readonly picture: (input: ZeropsComputerPictureInput) => Effect.Effect<ZeropsComputerPicture>;
 }
@@ -131,10 +145,12 @@ export const make = (options: ZeropsComputersOptions) =>
     const heard = new Map<string, Heard>();
     const made = new Map<string, ZeropsComputerMadeEvent>();
     const frames = new Map<string, ZeropsComputerFrame>();
+    /** Computers whose app closed the window it showed: with no picture there is nothing to press. */
+    const windowless = new Set<string>();
     const forgetAll = () => {
       kept = undefined;
       said = undefined;
-      for (const known of [heard, made, frames]) known.clear();
+      for (const known of [heard, made, frames, windowless]) known.clear();
     };
 
     const say = Effect.suspend(() => {
@@ -153,13 +169,24 @@ export const make = (options: ZeropsComputersOptions) =>
       });
 
     /** The window of the app that is open, for as long as this app is. */
-    const showWindow = (id: string, link: ComputerLink) =>
-      Stream.runForEach(link.window, (message) => {
-        if (message.type !== "frame") return Effect.void;
-        const { bytes, size: _size, ...rest } = message;
-        frames.set(id, { ...rest, computer: id, data: Buffer.from(bytes).toString("base64") });
-        return Effect.asVoid(PubSub.publish(events, { kind: "frame", computer: id }));
-      }).pipe(Effect.andThen(Effect.sleep(WINDOW_RETRY)), Effect.forever);
+    const showWindow = (id: string, app: string, link: ComputerLink) =>
+      Stream.runForEach(link.window, (message) =>
+        Effect.gen(function* () {
+          const now = heard.get(id);
+          if (now === undefined || message.type === "tick") return;
+          if (message.type === "state") {
+            // An app that has shown nothing yet is still opening.
+            if (!frames.has(id)) return;
+            windowless.add(id);
+            const { app: _closed, ...rest } = now;
+            return yield* hear(id, rest);
+          }
+          if (windowless.delete(id)) yield* hear(id, { ...now, app });
+          const { bytes, size: _size, ...rest } = message;
+          frames.set(id, { ...rest, computer: id, data: Buffer.from(bytes).toString("base64") });
+          yield* PubSub.publish(events, { kind: "frame", computer: id });
+        }),
+      ).pipe(Effect.andThen(Effect.sleep(WINDOW_RETRY)), Effect.forever);
 
     const showMade = (id: string, link: ComputerLink, found: ReadonlyArray<HostMade>) =>
       Effect.forEach(
@@ -191,19 +218,22 @@ export const make = (options: ZeropsComputersOptions) =>
           yield* Stream.runForEach(link.states, (state) =>
             Effect.gen(function* () {
               const app = state.computer.apps === "on" ? state.app : undefined;
+              // First, so that no picture of the app before stands under this one.
+              const before = window;
+              if (before !== undefined && before.app !== app) {
+                yield* Fiber.interrupt(before.fiber);
+                window = undefined;
+                windowless.delete(id);
+              }
               yield* hear(id, {
                 computer: state.computer,
                 presence: "here",
                 runs: state.runs,
                 inUse: state.inUse,
-                ...(app === undefined ? {} : { app }),
+                ...(app === undefined || windowless.has(id) ? {} : { app }),
               });
-              if (window?.app !== app) {
-                if (window !== undefined) yield* Fiber.interrupt(window.fiber);
-                window =
-                  app === undefined
-                    ? undefined
-                    : { app, fiber: yield* Effect.forkScoped(showWindow(id, link)) };
+              if (window === undefined && app !== undefined) {
+                window = { app, fiber: yield* Effect.forkScoped(showWindow(id, app, link)) };
               }
               if (!NodeUtil.isDeepStrictEqual(shown?.items, state.made)) {
                 if (shown !== undefined) yield* Fiber.interrupt(shown.fiber);
@@ -227,6 +257,7 @@ export const make = (options: ZeropsComputersOptions) =>
               if (link !== undefined) yield* follow(id, link);
             }),
           );
+          windowless.delete(id);
           yield* hear(id, quiet(heard.get(id)?.computer ?? computer, "away"));
           yield* Queue.take(changed);
         }
@@ -250,7 +281,7 @@ export const make = (options: ZeropsComputersOptions) =>
             }
             yield* Fiber.interrupt(fiber);
             attended.delete(id);
-            for (const known of [heard, made, frames]) known.delete(id);
+            for (const known of [heard, made, frames, windowless]) known.delete(id);
           }
           yield* say;
           for (const record of now.computers) {
@@ -307,9 +338,13 @@ export const make = (options: ZeropsComputersOptions) =>
     return {
       subscribe,
       act: ({ computer, act, readsAnswer }) =>
-        order
-          .withPermits(1)(Effect.suspend(() => options.act(computer, act, frames.get(computer))))
-          .pipe(Effect.map((acted) => (readsAnswer === true ? acted : undefined))),
+        Effect.suspend(() => {
+          // The picture it was made on, before it waits for its turn.
+          const app = heard.get(computer)?.app;
+          const frame = frames.get(computer);
+          const seen = app === undefined || frame === undefined ? undefined : { app, frame };
+          return order.withPermits(1)(options.act(computer, act, seen));
+        }).pipe(Effect.map((acted) => (readsAnswer === true ? acted : undefined))),
       picture: options.picture,
     } satisfies ZeropsComputers["Service"];
   });
@@ -325,6 +360,16 @@ export const screenPoint = (
   x: Math.round(bounds.x + (pixel.x * bounds.width) / (width || bounds.width || 1)),
   y: Math.round(bounds.y + (pixel.y * bounds.height) / (height || bounds.height || 1)),
 });
+
+/** A connector from before presses went by their picture; it updates itself while nothing runs. */
+const OLD_CONNECTOR_WORDS =
+  "The connector on this computer updates once what runs there has ended, so nothing was pressed.";
+const JUST_UPDATED_WORDS =
+  "The connector on this computer has just updated, so nothing was pressed. Try again.";
+const NO_ANSWER: Pressed = {
+  refused: "The computer did not answer. Look at the window before you try again.",
+  drop: true,
+};
 
 const PREVIEW_SIDE = 640;
 const PICTURE_SIDE = 2400;
@@ -389,7 +434,10 @@ const readWindow = async function* (session: Session): AsyncGenerator<WindowMess
 
 /** A stream that ends where its source fails: the link is gone, and the feed says so. */
 const untilGone = <A>(read: () => AsyncIterable<A>): Stream.Stream<A> =>
-  Stream.fromAsyncIterable(read(), (cause) => cause).pipe(Stream.catch(() => Stream.empty));
+  // Read anew each time it runs: the window is asked for again after its picture ended.
+  Stream.suspend(() => Stream.fromAsyncIterable(read(), (cause) => cause)).pipe(
+    Stream.catch(() => Stream.empty),
+  );
 
 export const layer = Layer.effect(
   ZeropsComputers,
@@ -447,51 +495,56 @@ export const layer = Layer.effect(
             };
           }),
         ),
-      act: (id, act, frame) =>
+      act: (id, act, seen) =>
         whenKept<ZeropsComputerActed>(
           id,
           undefined,
           Effect.suspend((): Effect.Effect<ZeropsComputerActed> => {
             switch (act.kind) {
               case "forget":
-                return once(id, (session) => askJson(session, "POST", "/forget")).pipe(
-                  // Last: the computer's next attach is refused by the missing record.
-                  Effect.andThen(
-                    Effect.sync(() => NodeFS.rmSync(paths.record(id), { force: true })),
-                  ),
-                );
+                return Effect.asVoid(Effect.promise(() => forgetComputer(paths, id)));
               case "stop":
                 return Effect.asVoid(
                   once(id, (session) => askJson(session, "DELETE", `/runs/${act.run}`)),
                 );
               case "apps":
                 return Effect.asVoid(
-                  once(id, (session) => askJson(session, "POST", "/apps", { on: act.on })),
+                  once(id, (session) =>
+                    askJson(session, "POST", "/apps", { on: act.on, mate: act.mate }),
+                  ),
                 );
               case "click":
               case "text": {
-                // The tab takes no input without a window; a click that lost its frame is a race at worst.
-                if (act.kind === "click" && frame === undefined) return Effect.void;
-                const point =
-                  act.kind === "click" && frame !== undefined ? screenPoint(frame, act) : undefined;
-                // The person's own press is their go-ahead, so it does not wait for the computer to be free.
-                const words = [
-                  "--while-in-use",
-                  ...(point === undefined
-                    ? ["type", act.kind === "text" ? act.text : ""]
-                    : ["press", String(point.x), String(point.y)]),
-                ];
-                return once(id, async (session) => {
-                  const asked = await ask(session, "POST", "/device", (stream) =>
-                    stream.end(JSON.stringify({ words })),
-                  );
-                  return keptBack(asked as AsyncIterable<Uint8Array>);
-                }).pipe(
-                  Effect.map((read) =>
-                    read === "not-answered" || read.answer === undefined
-                      ? undefined
-                      : { refused: read.answer },
+                // No picture, no press: what stands there now is not what the person pressed on.
+                if (seen === undefined) {
+                  return Effect.succeed({
+                    refused: "No window is shown here now, so nothing was pressed.",
+                  });
+                }
+                const { app, frame } = seen;
+                const press: Press = {
+                  app,
+                  bounds: frame.bounds,
+                  ...(act.kind === "click" ? { at: screenPoint(frame, act) } : { text: act.text }),
+                };
+                return once(id, (session) =>
+                  askJson<Pressed>(session, "POST", "/press", press).catch(
+                    async (error: unknown): Promise<Pressed> => {
+                      if (!(error instanceof ComputerAnswer && error.status === 404))
+                        return NO_ANSWER;
+                      // The page stays on its link while a run ends, so the update is asked for here.
+                      const link = await openCurrentLink(paths.socket(id));
+                      link?.session.close();
+                      const updated = link !== undefined && link.state.runs.length === 0;
+                      return { refused: updated ? JUST_UPDATED_WORDS : OLD_CONNECTOR_WORDS };
+                    },
                   ),
+                ).pipe(
+                  Effect.map((read) => {
+                    const { refused, drop } = read === "not-answered" ? NO_ANSWER : read.answer;
+                    if (refused === undefined) return undefined;
+                    return drop === true ? { refused, drop } : { refused };
+                  }),
                 );
               }
             }

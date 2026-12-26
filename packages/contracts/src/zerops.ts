@@ -1284,7 +1284,12 @@ export const ZeropsComputerAct = Schema.Union([
     text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2000)),
   }),
   Schema.Struct({ kind: Schema.Literal("stop"), run: Schema.String }),
-  Schema.Struct({ kind: Schema.Literal("apps"), on: Schema.Boolean }),
+  Schema.Struct({
+    kind: Schema.Literal("apps"),
+    on: Schema.Boolean,
+    /** What the page calls this Mate, for the question on the computer. */
+    mate: Schema.optionalKey(Schema.String),
+  }),
   Schema.Struct({ kind: Schema.Literal("forget") }),
 ]);
 export type ZeropsComputerAct = typeof ZeropsComputerAct.Type;
@@ -1304,7 +1309,11 @@ export type ZeropsComputerActInput = typeof ZeropsComputerActInput.Type;
  * before this answer.
  */
 export const ZeropsComputerActed = Schema.Union([
-  Schema.Struct({ refused: Schema.String }),
+  Schema.Struct({
+    refused: Schema.String,
+    /** Words not to be sent again: their window is gone, or they may have gone in already. */
+    drop: Schema.optionalKey(Schema.Literal(true)),
+  }),
   Schema.Void,
 ]);
 export type ZeropsComputerActed = typeof ZeropsComputerActed.Type;

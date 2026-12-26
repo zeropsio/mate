@@ -19,9 +19,9 @@ const MATE = "Juno";
 
 /** The lines as a Mate words them: its project's name after the script. */
 const connect: ComputerLines = {
-  mac: "curl -fsSL https://mate.example/computer.sh | sh -s juno-shop",
-  windows: "& ([scriptblock]::Create((irm https://mate.example/computer.ps1))) juno-shop",
-  linux: "curl -fsSL https://mate.example/computer.sh | sh -s juno-shop",
+  mac: "curl -fsSL https://mate.example/computer.sh | sh -s -- juno-shop",
+  windows: "& ([scriptblock]::Create((irm https://mate.example/computer.ps1))) 'juno-shop'",
+  linux: "curl -fsSL https://mate.example/computer.sh | sh -s -- juno-shop",
 };
 
 const macBook: PersonsComputer = {

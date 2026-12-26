@@ -17,6 +17,7 @@ import * as NodePath from "node:path";
 import type { ZeropsComputerSystem } from "@t3tools/contracts";
 
 import { APP_ID, APP_NAME, launcher, placeApp, removeApp } from "./macApp.ts";
+import { anyRuns } from "./runs.ts";
 
 export interface Service {
   readonly system: ZeropsComputerSystem;
@@ -32,6 +33,10 @@ export const LEFT_FOR_GOOD = 78;
 /** Says which process runs here, and since when: after a restart its number is someone else's. */
 export const writePid = (root: string, name: "run" | "supervise") =>
   NodeFS.writeFileSync(NodePath.join(root, `${name}.pid`), `${process.pid} ${Date.now()}`);
+
+/** Whether a project's program runs here now, whatever keeps it running. */
+export const programRuns = (root: string): boolean =>
+  runningPid(NodePath.join(root, "run.pid")) !== undefined;
 
 const runningPid = (file: string): number | undefined => {
   if (!NodeFS.existsSync(file)) return undefined;
@@ -91,6 +96,58 @@ RestartPreventExitStatus=${LEFT_FOR_GOOD}
 [Install]
 WantedBy=default.target
 `;
+
+const starter = (service: Service) => NodePath.join(service.root, `${APP_NAME}.lnk`);
+
+/**
+ * Has Windows start the program at sign-in; false when it does not. Its Startup list shows a program by
+ * its own name, so this one is a file that bears the connector's, and a shortcut opens that without a
+ * window. Where no shortcut can be made, Windows starts it under the name of its own `conhost.exe`.
+ */
+const placeStarter = (service: Service): boolean => {
+  const command = NodePath.join(service.root, `${APP_NAME}.cmd`);
+  const node = NodePath.relative(service.root, service.node);
+  const program = NodePath.relative(service.root, service.program);
+  // Written from its own folder: cmd.exe misreads a person's name with letters outside ASCII.
+  NodeFS.writeFileSync(
+    command,
+    `@start "" conhost.exe --headless "%~dp0${node}" "%~dp0${program}" supervise "%~dp0."\r\n`,
+  );
+  NodeChildProcess.spawnSync(
+    "powershell.exe",
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-Command",
+      "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:STARTER); $s.TargetPath = $env:STARTS; $s.WindowStyle = 7; $s.Save()",
+    ],
+    {
+      stdio: "ignore",
+      windowsHide: true,
+      timeout: 30_000,
+      env: { ...process.env, STARTER: starter(service), STARTS: command },
+    },
+  );
+  return run("reg", [
+    "add",
+    RUN_KEY,
+    "/v",
+    label(service),
+    "/t",
+    "REG_SZ",
+    "/d",
+    NodeFS.existsSync(starter(service))
+      ? `"${starter(service)}"`
+      : `conhost.exe --headless "${service.node}" "${service.program}" supervise "${service.root}"`,
+    "/f",
+  ]);
+};
+
+/** Gives a program that Windows starts under the name of `conhost.exe` the connector's own. */
+export const nameStarter = (service: Service): void => {
+  if (service.system !== "windows" || NodeFS.existsSync(starter(service))) return;
+  if (run("reg", ["query", RUN_KEY, "/v", label(service)])) placeStarter(service);
+};
 
 /** Starts a copy that keeps the program running, on its own. */
 const supervise = (service: Service) =>
@@ -152,12 +209,44 @@ const placeKeeper = (service: Service): string => {
   return root;
 };
 
+/** In a project's folder while its Mate works with an app on this computer. */
+export const APP_IN_USE = "app-in-use";
+
+/** Whether any project here has something running, which a new start of the app would end. */
+export const anyWork = (folder: string): boolean =>
+  connectedIn(folder).some((project) => {
+    const root = NodePath.join(folder, project);
+    const pid = NodePath.join(root, "run.pid");
+    const lives =
+      programRuns(root) ||
+      (NodeFS.existsSync(pid) &&
+        Number(NodeFS.readFileSync(pid, "utf8").split(" ")[0]) === process.pid);
+    return (
+      lives &&
+      (NodeFS.existsSync(NodePath.join(root, APP_IN_USE)) || anyRuns(NodePath.join(root, "runs")))
+    );
+  });
+
+let appWaits = false;
+
 /** Brings what this project has newer than the Mac: the keeper's program, and the app itself. */
 const bringNewest = (service: Service): string => {
   const root = placeKeeper(service);
   // What runs was started by the app that stood there before, so it starts again, and all it keeps.
-  if (placeApp()) run("launchctl", ["kickstart", "-k", `${agentDomain()}/${APP_ID}`]);
+  const app = placeApp(() => anyWork(NodePath.dirname(service.root)));
+  appWaits = app === "waits";
+  if (app === "replaced") run("launchctl", ["kickstart", "-k", `${agentDomain()}/${APP_ID}`]);
   return root;
+};
+
+/** Brings the app that waited for what ran on this Mac to end. */
+export const bringWaiting = (service: Service): void => {
+  try {
+    if (appWaits && !anyWork(NodePath.dirname(service.root))) bringNewest(service);
+  } catch (error) {
+    // It waits on: what runs here is worth more than a newer app.
+    console.error(error);
+  }
 };
 
 /** Puts the keeper on this Mac, now and at every sign-in; false when it is there. */
@@ -267,18 +356,7 @@ export const install = (service: Service): boolean => {
     return false;
   }
   if (service.system === "windows") {
-    const command = `conhost.exe --headless "${service.node}" "${service.program}" supervise "${service.root}"`;
-    const kept = run("reg", [
-      "add",
-      RUN_KEY,
-      "/v",
-      label(service),
-      "/t",
-      "REG_SZ",
-      "/d",
-      command,
-      "/f",
-    ]);
+    const kept = placeStarter(service);
     supervise(service);
     return kept;
   }

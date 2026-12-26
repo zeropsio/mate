@@ -1,10 +1,13 @@
-# Lets your Zerops Mate use this Windows PC. Your Mate shows the whole line to paste in PowerShell:
-#   & ([scriptblock]::Create((irm https://mate.zerops.io/computer.ps1))) <project>
+# Installs the Zerops Mate Connector, which lets your Mate use this Windows PC. Your Mate shows the whole
+# line to paste in PowerShell:
+#   & ([scriptblock]::Create((irm https://mate.zerops.io/computer.ps1))) '<project>'
 #
 # It gets what is missing (zcli and WireGuard), signs you in to Zerops in your browser, connects this
-# PC to your project's VPN, and starts your Mate's program, which works in a folder of its own.
+# PC to your project's VPN, and starts the connector, which works in a folder of its own.
 param([string]$Project, [string]$Mate = 'zcp')
 $ErrorActionPreference = 'Stop'
+# Since this version signing in and a new VPN key are approved in the browser.
+$zcliOldest = [version]'1.1.4'
 
 # Windows PowerShell takes anything a program says on its error stream for a failure of the script.
 function Invoke-Program([scriptblock]$Do) {
@@ -23,15 +26,19 @@ function Invoke-Mate([string[]]$Words) {
   Invoke-Program { & ssh @options "zerops@$Mate.zerops" @Words 2>$null }
 }
 # Every project's Mate has the same name on its own VPN, so it is asked whose it is.
-function Test-Mate { ((Invoke-Mate 'printenv projectId') -join '') -eq $Project }
+function Test-Mate {
+  $script:answered = (Invoke-Mate 'printenv projectId') -join ''
+  $script:answered -eq $Project
+}
 
 function Get-Zcli {
-  # Signing in through the browser came with zcli 1.1.3; an older one is left alone and not used.
   $found = Get-Command zcli -ErrorAction SilentlyContinue
-  if ($found -and ((Invoke-Program { & $found.Source version 2>$null }) -join ' ') -match 'v(\d+\.\d+\.\d+)' -and [version]$Matches[1] -ge [version]'1.1.3') { return $found.Source }
+  if ($found -and ((Invoke-Program { & $found.Source version 2>$null }) -join ' ') -match 'v(\d+\.\d+\.\d+)' -and [version]$Matches[1] -ge $zcliOldest) { return $found.Source }
   Write-Host 'Getting zcli...'
   Invoke-RestMethod https://zerops.io/zcli/install.ps1 | Invoke-Expression | Out-Null
-  Join-Path $HOME '.zerops\bin\zcli.exe'
+  $installed = Join-Path $(if ($env:ZCLI_INSTALL) { $env:ZCLI_INSTALL } else { Join-Path $HOME '.zerops' }) 'bin\zcli.exe'
+  if (-not (Test-Path $installed)) { throw 'zcli could not be downloaded. Paste the line again.' }
+  $installed
 }
 
 function Connect-Project {
@@ -49,18 +56,27 @@ function Connect-Project {
     Invoke-Program { & $zcli login }
     if ($LASTEXITCODE -ne 0) { throw 'You are not signed in yet. Paste the line again.' }
   }
-  Write-Host 'Connecting this PC to your project. Windows asks you to allow it.'
-  Invoke-Program { & $zcli vpn up $Project }
+  if ($answered) { Write-Host "This PC is on another project's VPN and can be on one at a time. You are asked before it switches." }
+  Write-Host 'Connecting this PC to your project. Windows asks you to allow it, and your browser may open.'
+  # Named by the flag: a project saved with "zcli scope" wins over one named without it.
+  Invoke-Program { & $zcli vpn up "--project-id=$Project" }
   if ($LASTEXITCODE -ne 0) { throw 'The VPN did not connect. Paste the line again.' }
   for ($try = 0; -not (Test-Mate); $try++) {
-    if ($try -ge 10) { throw 'This PC is on the VPN, but your Mate does not answer. Is it running?' }
+    if ($answered) { return }
+    if ($try -ge 10) { throw "This project's Mate does not answer. If you kept another project's VPN on, nothing changed. Otherwise check that the Mate runs, then paste the line again." }
     Start-Sleep 1
   }
 }
 
 if (-not $Project) { throw 'The end of the line is missing. Copy it again from your Mate.' }
 if (-not (Test-Program ssh)) { throw 'This PC has no ssh. In Settings, under Optional features, add OpenSSH Client, then paste the line again.' }
+Write-Host 'Setting up the Zerops Mate Connector.'
 if (-not (Test-Mate)) { Connect-Project }
+if ($answered -ne $Project) {
+  Write-Host "Nothing changed. This PC stays on the other project's VPN."
+  return
+}
 $setup = (Invoke-Mate 'computer setup windows') -join "`n"
-if (-not $setup.Contains('program.mjs')) { throw 'Your Mate is too old for this. Update it in its settings, then paste the line again.' }
+if ($LASTEXITCODE -in 64, 127) { throw 'Your Mate is too old for this. Update it in its settings, then paste the line again.' }
+if ($LASTEXITCODE -ne 0 -or -not $setup.Contains('program.mjs')) { throw 'Your Mate did not send the Zerops Mate Connector. Paste the line again.' }
 & ([scriptblock]::Create($setup))

@@ -36,12 +36,17 @@
  * for a person HQ does not name the owner removes it, so one that failed is made up for, and so does
  * `left` or `no_access` for its person. Until HQ first sent an owner none is removed.
  *
+ * A connected computer is its person's too (`ComputerRecord.person`): with the permission it gave, it
+ * leaves with them, never on to whoever owns the Mate next. Any pass ends the connection of one whose
+ * person HQ no longer names the owner, or said `left` or `no_access` for. Only the record says whose
+ * one is: one that names nobody stays until it is connected again.
+ *
  * @module ZeropsOffboarding
  */
 import {
   type ZeropsAgentId,
   type ZeropsLogin,
-  type ZeropsUserId,
+  ZeropsUserId,
   SessionSubject,
   type VoiceError,
   zeropsUserIdOf,
@@ -54,6 +59,9 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
+import { readComputerRecords } from "./computer/attach.ts";
+import { forgetComputer } from "./computer/client.ts";
+import { computerPaths, type ComputerRecord } from "./computer/record.ts";
 import { KNOWN_AGENT_IDS, ZeropsAgentAuth } from "./ZeropsAgentAuth.ts";
 import { ZeropsAgentLogin } from "./ZeropsAgentLogin.ts";
 import { withLogins, ZeropsLogins } from "./ZeropsLogins.ts";
@@ -133,6 +141,11 @@ export const make = (options: {
   readonly endSignInsOf: ZeropsAgentLogin["Service"]["endSignInsOf"];
   /** Take the standings HQ answered since the last pass, the later heard winning per person. */
   readonly takeHeard?: Effect.Effect<SignerStandings>;
+  /** The computers connected here, whose each is, and the end of one's connection. */
+  readonly computers?: {
+    readonly kept: Effect.Effect<ReadonlyArray<ComputerRecord>>;
+    readonly leave: (id: string) => Effect.Effect<void>;
+  };
   /** Voice's key: the session subject of who added it, and its removal. */
   readonly voiceKey?: {
     readonly holder: Effect.Effect<string | undefined, VoiceError>;
@@ -223,6 +236,32 @@ export const make = (options: {
         // Record a transition after the sign-out pass so an interrupted pass can finish on boot.
         if (typeof owner === "string" && (previous === undefined || handOver))
           yield* options.signIns.rememberOffboardedOwner(owner);
+        if (options.computers !== undefined) {
+          // HQ may have named another while the logins were signed out.
+          const now = yield* options.owner;
+          // Started and not waited for: a computer slow to answer must not hide an owner from the logins.
+          for (const { id, person } of yield* options.computers.kept) {
+            // Whose one is, only its record says: one that names nobody is not judged.
+            const stays =
+              person === undefined ||
+              ((now === undefined || person === now) &&
+                !(person !== null && gone(ZeropsUserId.make(person))));
+            if (stays) continue;
+            yield* options.computers.leave(id).pipe(
+              Effect.andThen(
+                Effect.logInfo("zerops offboarding: a connected computer left with its person"),
+              ),
+              Effect.catchCause((why) =>
+                Effect.logWarning(
+                  "zerops offboarding: a connected computer may still be kept",
+                  { computer: id },
+                  why,
+                ),
+              ),
+              Effect.forkDetach,
+            );
+          }
+        }
         return signedOut;
       }).pipe(
         pass.withPermits(1),
@@ -245,6 +284,7 @@ export const layer = Layer.effect(
     const agentAuth = yield* ZeropsAgentAuth;
     const loginStore = yield* ZeropsLogins;
     const voiceKeys = yield* VoiceKeys;
+    const computers = computerPaths(config.baseDir);
     // Answers heard between passes, kept until a pass can act on them.
     const pending = yield* Ref.make<SignerStandings>({});
     const service = yield* make({
@@ -258,6 +298,10 @@ export const layer = Layer.effect(
       signOut: (yield* ZeropsSignOut).signOut,
       endSignInsOf: (yield* ZeropsAgentLogin).endSignInsOf,
       takeHeard: Ref.getAndSet(pending, {}),
+      computers: {
+        kept: Effect.sync(() => readComputerRecords(computers).computers),
+        leave: (id) => Effect.asVoid(Effect.promise(() => forgetComputer(computers, id))),
+      },
       voiceKey: {
         holder: voiceKeys.keptFor,
         remove: voiceKeys.remove,

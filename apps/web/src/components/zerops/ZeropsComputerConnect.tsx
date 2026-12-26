@@ -116,7 +116,11 @@ export function ConnectSteps({
         title={`Paste it in ${TERMINAL[system]} on ${where}`}
       >
         <Text render={<p />} variant="remark">
-          Sign in to Zerops if your browser opens. It may ask for the computer's password.
+          It installs the Zerops Mate Connector. If your browser opens, sign in to Zerops and
+          approve.{" "}
+          {system === "windows"
+            ? "Windows asks you to allow it."
+            : "It may ask for the computer's password."}
         </Text>
       </Step>
       <Step

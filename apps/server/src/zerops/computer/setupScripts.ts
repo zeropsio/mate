@@ -40,7 +40,7 @@ case "$(uname -s)-$(uname -m)" in
   Darwin-x86_64) build=darwin-x64 sum=${NODE_DIGESTS["darwin-x64"]} ;;
   Linux-aarch64 | Linux-arm64) build=linux-arm64 sum=${NODE_DIGESTS["linux-arm64"]} ;;
   Linux-x86_64) build=linux-x64 sum=${NODE_DIGESTS["linux-x64"]} ;;
-  *) fail "Your Mate can't work on this kind of computer yet: $(uname -s) $(uname -m)." ;;
+  *) fail "The Zerops Mate Connector does not run on this kind of computer yet: $(uname -s) $(uname -m)." ;;
 esac
 base="$HOME/.zerops-mate"
 node="$base/node-v${NODE_VERSION}"
@@ -48,7 +48,7 @@ root="$base/computer/${input.project}"
 mkdir -p "$root"
 chmod 700 "$base"
 if ! "$node/bin/node" --version >/dev/null 2>&1; then
-  echo "Getting what your Mate runs on..."
+  echo "Getting the Zerops Mate Connector..."
   work=$(mktemp -d "$base/.node.XXXXXX")
   trap 'rm -rf "$work"' EXIT
   curl -fL --progress-bar -o "$work/node.tar.gz" "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-$build.tar.gz" ||
@@ -59,7 +59,7 @@ if ! "$node/bin/node" --version >/dev/null 2>&1; then
   tar -xzf "$work/node.tar.gz" -C "$work/node" --strip-components 1
   rm -rf "$node"
   mv "$work/node" "$node"
-  "$node/bin/node" --version >/dev/null 2>&1 || fail "Your Mate can't work on this system yet: Node.js does not start on it."
+  "$node/bin/node" --version >/dev/null 2>&1 || fail "The Zerops Mate Connector does not run on this system yet: Node.js does not start on it."
 fi
 "$node/bin/node" -e 'require("fs").writeFileSync(process.argv[1],Buffer.from(require("fs").readFileSync(0,"utf8"),"base64"))' "$root/program.mjs" <<'PROGRAM'
 ${lines(input.program)}PROGRAM
@@ -75,7 +75,7 @@ $node = Join-Path $base 'node-v${NODE_VERSION}'
 $root = Join-Path $base 'computer\\${input.project}'
 New-Item -ItemType Directory -Force $root | Out-Null
 if (-not (Test-Path (Join-Path $node 'node.exe'))) {
-  Write-Host 'Getting what your Mate runs on...'
+  Write-Host 'Getting the Zerops Mate Connector...'
   $zip = Join-Path $base 'node.zip'
   $work = Join-Path $base 'node-new'
   Invoke-WebRequest -UseBasicParsing "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-$build.zip" -OutFile $zip
@@ -91,7 +91,7 @@ $program = @'
 ${lines(input.program)}'@
 [IO.File]::WriteAllBytes((Join-Path $root 'program.mjs'), [Convert]::FromBase64String($program))
 & (Join-Path $node 'node.exe') (Join-Path $root 'program.mjs') setup ${settingsWord(input)}
-if ($LASTEXITCODE -ne 0) { throw 'Your computer is not connected yet.' }
+if ($LASTEXITCODE -ne 0) { throw 'This PC is not connected yet.' }
 `;
 
 export const renderSetup = (system: ZeropsComputerSystem, input: SetupInput): string =>

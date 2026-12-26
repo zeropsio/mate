@@ -83,6 +83,19 @@ export const piece = (kind: number, bytes: Uint8Array): Buffer => {
   return Buffer.concat([header, bytes]);
 };
 
+/**
+ * Whether a run's output has its `END` piece. It is read from piece to piece, as what a program
+ * prints may have the bytes of one. `read` gives that many bytes from a place, fewer at the end.
+ */
+export const hasEnd = (read: (at: number, length: number) => Buffer): boolean => {
+  for (let at = 0; ;) {
+    const header = read(at, PIECE_HEADER);
+    if (header.length < PIECE_HEADER) return false;
+    if (header.readUInt8(0) === END) return true;
+    at += PIECE_HEADER + header.readUInt32BE(1);
+  }
+};
+
 export interface RunEnd {
   readonly code: number;
   readonly stopped?: boolean;
@@ -124,21 +137,26 @@ export const makePieceReader = () => {
 };
 
 /**
- * Why the computer kept a press back, in its own words, read off the press's whole answer: nothing
- * for one it made, or that failed in the app.
+ * What `POST /press` takes: a click or words for the pictured window of an app, with where it stood
+ * then. It goes into that window or nowhere.
  */
-export const keptBack = async (source: AsyncIterable<Uint8Array>): Promise<string | undefined> => {
-  const reader = makePieceReader();
-  const said: Buffer[] = [];
-  let code = 0;
-  for await (const chunk of source) {
-    for (const { kind, bytes } of reader.push(chunk)) {
-      if (kind === ERR) said.push(bytes);
-      if (kind === END) code = parseEnd(bytes).code;
-    }
-  }
-  return code === IN_USE_EXIT ? Buffer.concat(said).toString("utf8").trim() : undefined;
-};
+export interface Press {
+  readonly app: string;
+  readonly bounds: {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+  };
+  readonly at?: { readonly x: number; readonly y: number };
+  readonly text?: string;
+}
+
+/** Its answer: why it went nowhere, and `drop` when its words must not be sent again. */
+export interface Pressed {
+  readonly refused?: string;
+  readonly drop?: true;
+}
 
 /**
  * Files on the wire: a JSON line for each, then the bytes it announces. `to` is relative with forward

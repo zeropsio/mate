@@ -18,10 +18,11 @@ import type * as NodeStream from "node:stream";
 import type { ZeropsComputerApps } from "@t3tools/contracts";
 import { ADDED_BY_HAND, askToAllow } from "@t3tools/shared/macAccess";
 
-import { END, ERR, IN_USE_EXIT, OUT, piece } from "../wire.ts";
-import { APP_NAME } from "./macApp.ts";
+import { END, ERR, IN_USE_EXIT, OUT, piece, type Press, type Pressed } from "../wire.ts";
+import { APP_NAME, appIcon } from "./macApp.ts";
 import { toolsIn } from "./macTools.ts";
 import type { Screen } from "./screen.ts";
+import { appNow, type HostWindow, pickWindow } from "./window.ts";
 
 export const AGENT_DEVICE_VERSION = "0.21.24";
 /** Seconds since the last keyboard or mouse input after which the Mac counts as free. */
@@ -104,7 +105,8 @@ export const openScript = (cwd: string, app: string): string => {
       ? [`open -g -b "$app"`, "bundleid"]
       : [`open -g -a "$app"`, "name"];
   return [
-    `front() { lsappinfo info -only "$1" "$(lsappinfo front 2>/dev/null)" 2>/dev/null | sed -n 's/^"[^"]*"="\\(.*\\)"$/\\1/p'; }`,
+    // Newer macOS answers `-only` as a whole record with the other values left out.
+    `front() { lsappinfo info -only "$1" "$(lsappinfo front 2>/dev/null)" 2>/dev/null | sed -n -e 's/^"[^"]*"="\\(.*\\)"$/\\1/p' -e 's/^ *bundle[^=]*="\\(.*\\)" *$/\\1/p' -e 's/^"\\([^"]*\\)" ASN:.*/\\1/p'; }`,
     `app=${quote(app)}`,
     ...(isPath
       ? [
@@ -138,6 +140,51 @@ export const openedApp = (args: ReadonlyArray<string>): string | undefined => {
 
 const LENT_WORDS =
   "Another Zerops Mate is using apps on this Mac right now, and only one can at a time. Wait a minute, then try again.";
+
+/** How long after the Mate's last command an app the person works in stops being its work. */
+const LEFT_TO_PERSON_MS = 60_000;
+/** How long after its last command an app nobody touched stops being its work. */
+const WORK_ENDS_MS = 10 * 60_000;
+
+/**
+ * Whether the Mate's work with the app it opened is over, so its window is the person's own again:
+ * they went on in it, or no command came for long.
+ */
+export const workOver = (sinceCommand: number, personInIt: boolean): boolean =>
+  sinceCommand > WORK_ENDS_MS || (personInIt && sinceCommand > LEFT_TO_PERSON_MS);
+
+/** Whether `app`, by its name, id or path, is the one `lsappinfo info` describes. */
+export const isFront = (said: string, app: string): boolean => {
+  const path = /bundle path="([^"]*)"/.exec(said)?.[1];
+  return [
+    /^"([^"]*)" ASN:/m.exec(said)?.[1],
+    /bundleID="([^"]*)"/.exec(said)?.[1],
+    path,
+    path === undefined ? undefined : NodePath.basename(path, ".app"),
+  ].some((name) => name?.toLowerCase() === app.toLowerCase());
+};
+
+/**
+ * Why a press aimed at a picture is not made now; nothing when that window still stands there. `shown`
+ * is the one the picture was last of: another of the same app may stand in its very place.
+ */
+export const pressRefused = (
+  press: Pick<Press, "app" | "bounds">,
+  app: string | undefined,
+  window: Pick<HostWindow, "bounds" | "number"> | undefined,
+  shown: number | undefined,
+): string | undefined => {
+  if (app !== press.app || window === undefined) {
+    return "That window is closed or out of sight there now, so nothing was pressed.";
+  }
+  const { x, y, width, height } = window.bounds;
+  const seen = press.bounds;
+  const placed = [x - seen.x, y - seen.y, width - seen.width, height - seen.height].every(
+    (by) => Math.abs(by) <= 1,
+  );
+  const same = placed && (shown === undefined || window.number === shown);
+  return same ? undefined : "The window has just changed, so nothing was pressed. Try again.";
+};
 
 /** What macOS withholds, from what `permissions` prints. */
 export const withheldIn = (said: string): ReadonlyArray<Permission> =>
@@ -178,7 +225,10 @@ export const makeApps = (options: AppsOptions) => {
   let status: ZeropsComputerApps | "setting-up" = options.allowed ? "blocked" : "off";
   let missing: ReadonlyArray<Permission> = options.allowed ? PERMISSIONS : [];
   let daemon: NodeChildProcess.ChildProcess | undefined;
+  /** The app the Mate opened last, when it last did something in it, and whether that work goes on. */
   let app: string | undefined;
+  let workedAt = 0;
+  let working = false;
   /** One change of mind at a time: a newer one ends what an older one still waits for. */
   let turn = 0;
 
@@ -331,14 +381,19 @@ export const makeApps = (options: AppsOptions) => {
     say(up ? "on" : "off");
   };
 
-  const ask = async (): Promise<boolean> => {
-    const words =
-      "Let your Zerops Mate see and use apps on this Mac?\n\nIt can open apps, see their windows, and click and type in them. An app it opens can reach your files, as any app of yours can.";
+  const ask = async (mate: string | undefined): Promise<boolean> => {
+    // One short line: the name comes from the Mate's page, the question is the connector's.
+    const named = mate
+      ?.replaceAll(/[\p{C}\p{Z}]+/gu, " ")
+      .trim()
+      .slice(0, 40);
+    const words = `Let ${named || "your Zerops Mate"} see and use apps on this Mac?\n\nIt can open apps, see their windows, and click and type in them. An app it opens can reach your files, as any app of yours can.`;
+    const icon = appIcon();
     const answer = await output(
       "/usr/bin/osascript",
       [
         "-e",
-        `display dialog ${JSON.stringify(words)} with title "${APP_NAME}" buttons {"Don't Allow", "Allow"} default button "Don't Allow" giving up after 120`,
+        `display dialog ${JSON.stringify(words)} with title "${APP_NAME}"${icon === undefined ? "" : ` with icon POSIX file ${JSON.stringify(icon)}`} buttons {"Don't Allow", "Allow"} default button "Don't Allow" giving up after 120`,
       ],
       undefined,
       130_000,
@@ -346,12 +401,31 @@ export const makeApps = (options: AppsOptions) => {
     return answer.stdout.includes("button returned:Allow");
   };
 
-  const setAllowed = async (allowed: boolean) => {
+  /** The window the tab's picture is of, as last looked up. */
+  let picturedWindow: number | undefined;
+
+  /** The Mate works with `next`, or on with the app it opened last. */
+  const work = (next = app) => {
+    if (next === undefined) return;
+    const shown = working ? app : undefined;
+    app = next;
+    workedAt = Date.now();
+    working = true;
+    if (shown !== next) options.changed();
+  };
+  /** Its work ends for good: a later command names its app anew. */
+  const leaveApp = () => {
+    app = undefined;
+    if (working) options.changed();
+    working = false;
+  };
+
+  const setAllowed = async (allowed: boolean, mate?: string) => {
     turn += 1;
     const mine = turn;
     if (!allowed) {
       stopDaemon();
-      app = undefined;
+      leaveApp();
       options.keep(false);
       say("off");
       return;
@@ -359,7 +433,7 @@ export const makeApps = (options: AppsOptions) => {
     // Allowed already, macOS withholds something or it still gets ready: the press asks nothing.
     if (status !== "blocked" && status !== "setting-up") {
       say("asking");
-      const yes = await ask();
+      const yes = await ask(mate);
       if (mine !== turn) return;
       if (!yes) return say("off");
       options.keep(true);
@@ -417,9 +491,10 @@ export const makeApps = (options: AppsOptions) => {
     to.end(piece(END, Buffer.from(JSON.stringify({ code }))));
   };
 
-  const follow = (next: string) => {
-    app = next;
-    options.changed();
+  /** The person at the Mac has this app in front. */
+  const inFront = async (name: string): Promise<boolean> => {
+    const front = (await output("/usr/bin/lsappinfo", ["front"])).stdout.trim();
+    return isFront((await output("/usr/bin/lsappinfo", ["info", front])).stdout, name);
   };
 
   return {
@@ -428,10 +503,59 @@ export const makeApps = (options: AppsOptions) => {
         ? { apps: "asking" as const, settingUp: true }
         : { apps: status, settingUp: false }),
       missing: lists(),
-      app,
+      app: working ? app : undefined,
     }),
     setAllowed,
-    inUse,
+    /** Whether someone is at the Mac; ends the picture of an app the Mate is done with. */
+    look: async (): Promise<boolean> => {
+      const now = await inUse();
+      if (!working || app === undefined) return now;
+      const since = Date.now() - workedAt;
+      if (workOver(since, false) || (now && workOver(since, true) && (await inFront(app)))) {
+        // A command that came meanwhile goes on with it.
+        if (Date.now() - workedAt >= since) {
+          working = false;
+          options.changed();
+        }
+      }
+      return now;
+    },
+    work: () => work(),
+    /** A press in the tab: into the window its picture showed, or nowhere. */
+    press: async (press: Press): Promise<Pressed> => {
+      const no = refused();
+      if (no !== undefined) return { refused: no };
+      const shown = working ? app : undefined;
+      const { bundle, windows } =
+        shown === press.app ? await appNow(shown) : { bundle: undefined, windows: [] };
+      const window = pickWindow(windows.filter((one) => one.onscreen));
+      const gone = pressRefused(press, shown, window, picturedWindow);
+      if (gone !== undefined) return { refused: gone, drop: true };
+      if (bundle === undefined) {
+        return { refused: "Another copy of this app runs there too, so nothing was pressed." };
+      }
+      const words =
+        press.at === undefined
+          ? ["type", "--text", press.text ?? ""]
+          : ["press", "--x", String(press.at.x), "--y", String(press.at.y), "--surface", "app"];
+      if (!(await options.screen.take())) return { refused: LENT_WORDS };
+      const { ok } = await output(
+        NodePath.join(tools, "agent-device-macos-helper"),
+        [...words, "--bundle-id", bundle],
+        env,
+      );
+      options.screen.done(true);
+      work();
+      return ok
+        ? {}
+        : {
+            refused: "macOS did not take it. Look at the window before you try again.",
+            drop: true,
+          };
+    },
+    shows: (window: number) => {
+      picturedWindow = window;
+    },
     streamer: () => (NodeFS.existsSync(streamer) ? streamer : undefined),
     open: async (cwd: string, name: string, to: NodeStream.Writable) => {
       const no = refused();
@@ -440,7 +564,7 @@ export const makeApps = (options: AppsOptions) => {
       const { code, stdout } = await tell("/bin/sh", ["-c", openScript(cwd, name)], to, env);
       options.screen.done(false);
       const opened = stdout.trim().split("\n").at(-1);
-      if (code === 0 && opened) follow(opened);
+      if (code === 0 && opened) work(opened);
       finish(to, code);
     },
     device: async (words: ReadonlyArray<string>, to: NodeStream.Writable) => {
@@ -462,8 +586,9 @@ export const makeApps = (options: AppsOptions) => {
         : ["--platform", "macos"];
       const { code, stdout } = await tell(options.node, [cli, ...args, ...platform], to, env);
       if (moves) options.screen.done(true);
-      const opened = code === 0 ? openedApp(args) : undefined;
-      if (opened !== undefined) follow(opened);
+      // Also where nothing answered to it: the Mate is done with the app either way.
+      if (args[0] === "close") leaveApp();
+      else if (code === 0 && moves) work(openedApp(args));
       const unseen =
         listOf("control", options.version) === ADDED_BY_HAND &&
         stdout.includes("Snapshot: 0 nodes");
