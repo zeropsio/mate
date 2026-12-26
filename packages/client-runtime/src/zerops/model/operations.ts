@@ -348,6 +348,7 @@ function buildStandaloneOperation(
     ...anchorOf(call),
     ...(phase !== "running" && endedAt !== undefined ? { settledAt: endedAt } : {}),
     ...(call.settledAt !== undefined ? { returnedAt: call.settledAt } : {}),
+    ...(handed?.reportedAt === undefined ? {} : { reportedAt: handed.reportedAt }),
     ...(call.status === "inProgress" ? { openedAt: call.startedAt } : {}),
     ...(call.responseId !== undefined ? { responseId: call.responseId } : {}),
     turnId: call.turnId,

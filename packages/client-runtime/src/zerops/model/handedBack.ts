@@ -7,13 +7,19 @@ import { callCardSource, readRecordArray, readString } from "../cards/decode.ts"
 import type { DeployBuildRead } from "../activity/deployBuild.ts";
 import { processEnded, processStatusOf } from "../platformStatus.ts";
 import { NO_RESTARTS, readRestart, type RestartProcess, type RestartReading } from "../restart.ts";
-import { type OperationBuildContext, UNREPORTED_STEP_STATUS } from "./builders/shared.ts";
+import {
+  type OperationBuildContext,
+  type OwnResult,
+  UNREPORTED_STEP_STATUS,
+} from "./builders/shared.ts";
 import type { ZeropsCall } from "./types.ts";
 
 export interface HandedBack {
   /** The call as what it started stands: still running, or answered with its end. */
   readonly call: ZeropsCall;
   readonly processIds?: ReadonlyArray<string>;
+  /** When its own result came, brought by a wait. */
+  readonly reportedAt?: string;
   /** Nothing here can read what it started. */
   readonly uncertain?: true;
 }
@@ -59,6 +65,13 @@ function handedDocument(call: ZeropsCall): Record<string, unknown> | undefined {
   return document?.handedBack === true ? document : undefined;
 }
 
+/**
+ * What goes on after the processes it named, to parts it starts later or to the app's own start:
+ * its end is its own result. Any other call ends as its processes do, and a result written when a
+ * poll gave up says less than they.
+ */
+const GOES_PAST_ITS_PROCESSES = new Set(["zerops_standup", "zerops_deploy", "zerops_deploy_batch"]);
+
 const callKey = (processIds: ReadonlyArray<string>) => [...processIds].sort().join(" ");
 
 /**
@@ -69,15 +82,13 @@ const callKey = (processIds: ReadonlyArray<string>) => [...processIds].sort().jo
  */
 function ownResults(
   document: Record<string, unknown>,
-  calls: ReadonlyArray<ZeropsCall>,
+  started: ReadonlyArray<ReadonlyArray<string>>,
 ): ReadonlyArray<readonly [string, Record<string, unknown>]> {
   const answers: ReadonlyArray<unknown> = Array.isArray(document.results) ? document.results : [];
   if (answers.length === 0) return [];
   const waited = startedProcesses(document).map(({ processId }) => processId);
   const pending: ReadonlyArray<unknown> = Array.isArray(document.pending) ? document.pending : [];
-  const handed = calls
-    .map((call) => startedProcesses(handedDocument(call) ?? {}).map(({ processId }) => processId))
-    .filter((ids) => ids.length > 0 && ids.every((id) => waited.includes(id)));
+  const handed = started.filter((ids) => ids.length > 0 && ids.every((id) => waited.includes(id)));
   const answered = new Set(
     waited.flatMap((id) => {
       const ids = handed.findLast((candidate) => candidate.includes(id));
@@ -100,12 +111,16 @@ export function withWaitAnswers(
   context: OperationBuildContext,
 ): OperationBuildContext {
   const ends = new Map<string, Pick<RestartProcess, "status" | "failReason">>();
-  const results = new Map<string, Record<string, unknown>>();
+  const results = new Map<string, OwnResult>();
+  const handed = calls.map((call) => startedProcesses(handedDocument(call) ?? {}));
+  const started = handed.map((processes) => processes.map(({ processId }) => processId));
   for (const call of calls) {
     if (call.toolName !== "zerops_process" || call.status !== "completed") continue;
     const document = callCardSource(call)?.document;
     if (document === undefined) continue;
-    for (const [key, result] of ownResults(document, calls)) results.set(key, result);
+    for (const [key, result] of ownResults(document, started)) {
+      results.set(key, { result, at: call.settledAt ?? call.startedAt });
+    }
     // A wait lists its processes; a status or a cancel answers with the one it is about.
     const read =
       document.processes === undefined ? [document] : readRecordArray(document.processes);
@@ -120,8 +135,8 @@ export function withWaitAnswers(
   }
   if (ends.size === 0 && results.size === 0) return context;
   const builds = new Map<string, DeployBuildRead>();
-  for (const call of calls) {
-    for (const { processId, appVersionId } of startedProcesses(handedDocument(call) ?? {})) {
+  for (const processes of handed) {
+    for (const { processId, appVersionId } of processes) {
       const end = ends.get(processId);
       if (appVersionId !== undefined && end !== undefined) {
         builds.set(appVersionId, end.status === "FINISHED" ? "finished" : "failed");
@@ -154,10 +169,14 @@ export function readHandedBack(
   });
 
   const own = context.ownResult?.(processIds);
-  if (own !== undefined) {
+  if (own !== undefined && GOES_PAST_ITS_PROCESSES.has(call.toolName)) {
     // Its own answer, read as any call's: zcp's error is its failure.
-    const refused = readString(own.code) !== undefined && readString(own.error) !== undefined;
-    return { call: refused ? { ...answered(own), status: "failed" } : answered(own) };
+    const { result, at } = own;
+    const refused = readString(result.code) !== undefined && readString(result.error) !== undefined;
+    return {
+      call: refused ? { ...answered(result), status: "failed" } : answered(result),
+      reportedAt: at,
+    };
   }
 
   const builds = processes.map(({ service, appVersionId }) => ({
@@ -211,6 +230,8 @@ export function readHandedBack(
             status: UNREPORTED_STEP_STATUS[readings[index]?.phase ?? "uncertain"],
             failReason: readings[index]?.process.failReason,
           })),
+          // A service Zerops refused has no process: only the import's own result names it.
+          serviceErrors: own?.result.serviceErrors,
         })
       : undefined;
   if (phase === "running" || phase === "uncertain") {

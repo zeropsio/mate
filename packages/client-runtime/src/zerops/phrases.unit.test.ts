@@ -76,4 +76,5 @@ it("ZV-LINE-CUT: A check or a stand-up cut off before its end says so, never the
     });
   expect(cut("standup", "development")).toBe("Standing development up stopped");
   expect(cut("verify", "app")).toBe("app: stopped");
+  expect(cut("verify", "all services")).toBe("Checks stopped");
 });

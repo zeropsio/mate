@@ -1300,7 +1300,8 @@ export type ZeropsComputerActInput = typeof ZeropsComputerActInput.Type;
 
 /**
  * `zerops.computer.act`'s answer: why the computer took neither the click nor the words, in its own
- * sentence. Nothing for an act it took, and from a Mate from before this answer.
+ * sentence. Nothing says only that it was not kept back: the computer may be away, or the Mate from
+ * before this answer.
  */
 export const ZeropsComputerActed = Schema.Union([
   Schema.Struct({ refused: Schema.String }),

@@ -235,11 +235,20 @@ const asksOfAnswers = (answers: ReadonlyArray<unknown>) =>
 const requested = { key: "TEST_PASSWORD", scope: "shared", sensitive: true };
 
 /** Which record of the engine's each ask draws, by the minutes past noon the records were made. */
-const cardsOf = (answers: ReadonlyArray<unknown>, madeAt: ReadonlyArray<number>) => {
+const cardsOf = (
+  answers: ReadonlyArray<unknown>,
+  madeAt: ReadonlyArray<number>,
+  answeredAt?: string,
+) => {
   const records = madeAt.map((minute) => ({
     kind: "vault.requested",
     createdAt: `2026-10-07T12:0${minute}:01Z`,
-    payload: { requestId: `at-${minute}`, key: "TEST_PASSWORD", scope: { kind: "shared" } },
+    payload: {
+      requestId: `at-${minute}`,
+      key: "TEST_PASSWORD",
+      scope: { kind: "shared" },
+      answer: answeredAt === undefined ? null : { at: Date.parse(answeredAt) },
+    },
   })) as unknown as ReadonlyArray<OrchestrationThreadActivity>;
   return asksOfAnswers(answers).map((asked) =>
     asked === null ? null : (engineVaultAskFor(records, asked)?.requestId ?? null),
@@ -252,10 +261,15 @@ it("MN-ASK-DECLINED: A value asked for again after Not now stands on one card, n
   expect(cardsOf(answers, [0, 2])).toEqual(["at-0", null, "at-2"]);
 });
 
-// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | if (at >= first && at < since) return null; →
-it("MN-ASK-REPEATED: A call that repeats an open ask draws no card of a later one, and one whose first ask is another conversation's draws its own; breaks: one value waits on two cards at once, or on none", () => {
+// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | if (at >= first && at < since && !over) return null; →
+it("MN-ASK-REPEATED: A call that repeats an open ask draws no card of a later one, one that follows its answer draws its own, and one whose first ask is another conversation's draws its own; breaks: one value waits on two cards at once, or on none", () => {
   const repeated = { requested, alreadyAsked: "2026-10-07T12:00:00Z" };
   expect(cardsOf([{ requested }, repeated, { requested }], [0, 2])).toEqual(["at-0", null, "at-2"]);
+  // The first was answered before the repeat: the engine asks anew, and that ask has its card.
+  expect(cardsOf([{ requested }, repeated], [0, 1], "2026-10-07T12:00:30Z")).toEqual([
+    "at-0",
+    "at-1",
+  ]);
   const elsewhere = { requested, alreadyAsked: "2026-10-07T11:00:00Z" };
   expect(cardsOf([elsewhere], [0])).toEqual(["at-0"]);
 });

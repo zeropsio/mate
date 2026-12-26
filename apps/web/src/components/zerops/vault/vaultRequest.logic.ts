@@ -197,6 +197,8 @@ const sameScope = (left: VaultAsk["scope"], right: VaultAskActivityPayload["scop
 /** The value and vault an engine's record of an ask names. */
 type VaultAskNames = Pick<VaultAskActivityPayload, "key" | "scope"> & {
   readonly environment?: { readonly projectId: string } | undefined;
+  /** How the ask ended, once it has. */
+  readonly answer?: { readonly at: number } | null | undefined;
 };
 
 /** The same vault: the same scope, in the same project (the Mate's own, or one stage or production). */
@@ -208,8 +210,8 @@ const sameVault = (left: Pick<VaultAsk, "scope" | "environment">, right: VaultAs
  * The engine's record of the ask a call made, of the records with when each was made: the first
  * ask of that key and vault recorded since the call began. Every ask is the engine's (zcp only
  * answers the call), so a call with none has no card: the record is where what the person said
- * lives. A call that repeats an ask this conversation holds has none either: the first call's card
- * stands for both, and a record made later is a later call's.
+ * lives. A call that repeats an ask this conversation holds open has none either: the first call's
+ * card stands for both, and a record made later is a later call's.
  */
 function recordOfAsk<R extends VaultAskNames>(
   ask: VaultAsk,
@@ -221,7 +223,8 @@ function recordOfAsk<R extends VaultAskNames>(
   for (const { at: madeAt, record } of records) {
     const at = Date.parse(madeAt);
     if (record.key !== ask.key || !sameVault(ask, record)) continue;
-    if (at >= first && at < since) return null;
+    const over = record.answer != null && record.answer.at < since;
+    if (at >= first && at < since && !over) return null;
     if (at < since) continue;
     if (found === null || at < found.at) found = { at, record };
   }

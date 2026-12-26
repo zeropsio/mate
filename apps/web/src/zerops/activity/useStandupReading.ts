@@ -110,8 +110,8 @@ function stillBuilding(operation: ZeropsOperation): ReadonlyArray<string> {
 /**
  * A call that returned while its builds run on (`standupRunsOn`), read from
  * the project as it stands: the services its report said still build, and
- * what their builds have come to since. Only builds made before its call
- * returned are its own — a later deploy of the same turn is not. Null before
+ * what their builds have come to since. Only builds made before its report
+ * came are its own — a later deploy of the same turn is not. Null before
  * the project is read.
  */
 function ranOnReading(
@@ -123,7 +123,7 @@ function ranOnReading(
   },
 ): StandupReading | null {
   if (read.services === undefined || read.processes === undefined) return null;
-  const returnedMs = Date.parse(operation.returnedAt ?? "");
+  const returnedMs = Date.parse(operation.reportedAt ?? operation.returnedAt ?? "");
   const processes = Number.isFinite(returnedMs)
     ? read.processes.filter((process) => !(Date.parse(process.created) > returnedMs))
     : read.processes;

@@ -395,6 +395,8 @@ export interface ZeropsOperation {
    * operation still runs, but the Mate is no longer waiting on it.
    */
   readonly returnedAt?: string;
+  /** When a later wait brought the report of a call zcp had answered early. */
+  readonly reportedAt?: string;
   /**
    * When the call the Mate waits on now started — a session's open follow-up
    * call, not its founder's — absent while it waits on none.

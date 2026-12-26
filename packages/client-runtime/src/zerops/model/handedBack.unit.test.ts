@@ -474,3 +474,56 @@ it("ZM-HANDEDFILE: An import read from a file names the services it makes while 
     ["cache", "running"],
   ]);
 });
+
+// witness: packages/client-runtime/src/zerops/model/handedBack.ts | if (own !== undefined && GOES_PAST_ITS_PROCESSES.has(call.toolName)) { → if (own !== undefined) {
+it("ZM-HANDEDENDS: An import, a restart or a delete zcp answered early ends as its processes did, whatever its own result says beside it; breaks: a cancelled import reads Imported, and a failed restart has no Try again", () => {
+  const import_ = handed(
+    "zerops_import",
+    { content: "services:\n  - hostname: api" },
+    process("api", "stack.create"),
+  );
+  const imported = (status: string, more?: Record<string, unknown>) => ({
+    processes: [{ processId: "p-api", actionName: "stack.create", status, service: "api" }],
+    ...more,
+  });
+  for (const status of ["CANCELED", "RUNNING"]) {
+    expect(card(import_, { wait: waited("CANCELED", [imported(status)]) })).toMatchObject({
+      phase: "failed",
+      steps: ["failed"],
+    });
+  }
+  const refused = imported("FINISHED", {
+    serviceErrors: [{ service: "db", code: "INVALID", message: "db: unknown type" }],
+  });
+  const two = { ...import_, input: { content: "services:\n  - hostname: api\n  - hostname: db" } };
+  expect(card(two, { wait: waited("FINISHED", [refused]) }).steps).toEqual(["done", "failed"]);
+
+  const restart = handed(
+    "zerops_manage",
+    { serviceHostname: "api", action: "restart" },
+    process("api", "stack.restart"),
+  );
+  const [failed] = operations([restart], {
+    wait: waited("FAILED", [{ code: "PROCESS_FAILED", error: "the start command failed" }]),
+  });
+  expect([failed?.phase, failed?.restartReading?.phase]).toEqual(["failed", "failed"]);
+
+  const gone = handed("zerops_delete", { serviceHostname: "api" }, process("api", "stack.delete"));
+  const timedOut = { process: { id: "p-api", status: "RUNNING" }, timedOut: true };
+  expect(card(gone, { wait: waited("FAILED", [timedOut]) }).phase).toBe("failed");
+});
+
+// witness: packages/client-runtime/src/zerops/model/handedBack.ts | results.set(key, { result, at: call.settledAt ?? call.startedAt }); → results.set(key, { result, at: call.startedAt });
+it("ZM-HANDEDREPORT: A stand-up zcp answered early tells when its own report came, so a build it started after that answer counts as its own; breaks: a stand-up's last build ends and its line goes on building", () => {
+  const call = handed("zerops_standup", {}, process("api", "stack.build", "av-api"));
+  const [operation] = operations([call], {
+    wait: {
+      ...waited("FINISHED", [stood("dev", ["api", "deployed"], ["web", "still building"])]),
+      settledAt: "2026-12-24T03:09:00.000Z",
+    },
+  });
+  expect(operation).toMatchObject({
+    returnedAt: "2026-12-24T03:00:20.000Z",
+    reportedAt: "2026-12-24T03:09:00.000Z",
+  });
+});

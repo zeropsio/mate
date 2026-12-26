@@ -45,7 +45,13 @@ export interface OperationBuildContext {
   readonly runningTurnId?: string | null;
   readonly restarts?: (process: RestartProcess) => RestartReading;
   /** The result a wait of the thread brought for the call that started exactly these processes. */
-  readonly ownResult?: (processIds: ReadonlyArray<string>) => Record<string, unknown> | undefined;
+  readonly ownResult?: (processIds: ReadonlyArray<string>) => OwnResult | undefined;
+}
+
+/** A handed-back call's own result, and when the wait brought it. */
+export interface OwnResult {
+  readonly result: Record<string, unknown>;
+  readonly at: string;
 }
 
 /**

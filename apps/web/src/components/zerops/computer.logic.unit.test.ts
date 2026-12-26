@@ -7,6 +7,7 @@ import {
   makeWindowInput,
   shownComputer,
   systemHoldsFolder,
+  type ComputerActed,
   type WindowRefusal,
 } from "./computer.logic.ts";
 
@@ -57,15 +58,15 @@ it("MN-HOLDS: Before a computer is connected the page says what its system does 
   expect(systemHoldsFolder("linux")).toBe("where-it-can");
 });
 
-// witness: apps/web/src/components/zerops/computer.logic.ts | typed = text + typed; →
-it("MN-WINDOWINPUT: What the computer kept back waits in the window, said there, and goes in before what the person types or clicks next; breaks: words typed while another Mate uses the Mac are gone without a word, or land where a later click put them", async () => {
-  const busy = "Another Zerops Mate is using apps on this Mac right now.";
-  let lent = true;
+const busy = "Another Zerops Mate is using apps on this Mac right now.";
+
+// witness: apps/web/src/components/zerops/computer.logic.ts | if (refused !== undefined) return tell({ words: refused, typed: true }); → if (refused !== undefined) kept = "";
+it("MN-WINDOWINPUT: What the computer kept back, or never reached it, waits in the window and goes in before what the person types or clicks next; breaks: words typed while another Mate uses the Mac are gone without a word, or land where a later click put them", async () => {
+  let answer: ComputerActed = { took: true, refused: busy };
   const reached: ComputerPress[] = [];
   const act = async (press: ComputerPress) => {
-    if (lent) return { took: true, refused: busy };
-    reached.push(press);
-    return { took: true };
+    if (answer.took && answer.refused === undefined) reached.push(press);
+    return answer;
   };
   const said: Array<WindowRefusal | undefined> = [];
   const input = makeWindowInput((refusal) => said.push(refusal));
@@ -73,16 +74,39 @@ it("MN-WINDOWINPUT: What the computer kept back waits in the window, said there,
   await input.flush(act);
   input.type("lo");
   await input.click(act, 4, 5);
+  answer = { took: false };
+  await input.flush(act);
   expect(said).toEqual([
     { words: busy, typed: true },
     { words: busy, typed: true },
   ]);
   expect(reached).toEqual([]);
-  lent = false;
+  answer = { took: true };
   await input.click(act, 4, 5);
   expect(reached).toEqual([
     { kind: "text", text: "hello" },
     { kind: "click", x: 4, y: 5 },
   ]);
   expect(said.at(-1)).toBeUndefined();
+});
+
+// witness: apps/web/src/components/zerops/computer.logic.ts | const words = typed; → const words = "";
+it("MN-WINDOWORDER: What is typed after a click goes in after it, also while the words before it are still on their way; breaks: a word typed for the field just clicked lands in the one before it", async () => {
+  const reached: string[] = [];
+  let answerFirst = () => {};
+  const held = new Promise<void>((resolve) => (answerFirst = resolve));
+  const act = async (press: ComputerPress) => {
+    reached.push(press.kind === "text" ? press.text : press.kind);
+    if (reached.length === 1) await held;
+    return { took: true };
+  };
+  const input = makeWindowInput(() => {});
+  input.type("first");
+  void input.flush(act);
+  void input.click(act, 4, 5);
+  input.type("second");
+  const over = input.flush(act);
+  answerFirst();
+  await over;
+  expect(reached).toEqual(["first", "click", "second"]);
 });
