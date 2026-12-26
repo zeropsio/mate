@@ -1,10 +1,14 @@
 #!/bin/sh
-# Lets your Zerops Mate use this Mac or Linux machine. Your Mate shows the whole line to paste:
-#   curl -fsSL https://mate.zerops.io/computer.sh | sh -s <project>
+# Installs the Zerops Mate Connector, which lets your Mate use this Mac or Linux machine. Your Mate shows
+# the whole line to paste:
+#   curl -fsSL https://mate.zerops.io/computer.sh | sh -s -- <project>
 #
 # It gets what is missing (zcli and WireGuard), signs you in to Zerops in your browser, connects this
-# computer to your project's VPN, and starts your Mate's program, which works in a folder of its own.
+# computer to your project's VPN, and starts the connector, which works in a folder of its own.
 set -eu
+
+# Since this version signing in and a new VPN key are approved in the browser.
+zcli_oldest=1.1.4
 
 main() {
   project="${1:-}"
@@ -20,14 +24,17 @@ main() {
     Linux) system=linux ;;
     *) fail "This line is for a Mac or a Linux machine. Your Mate has another for Windows." ;;
   esac
+  echo "Setting up the Zerops Mate Connector."
   has ssh || install_linux openssh-client openssh-clients openssh openssh-client
   [ "$system" = mac ] || get_bubblewrap || true
 
   reached || connect
   work="$(mktemp -d)"
   trap 'rm -rf "$work"' EXIT
-  ask_mate computer setup "$system" >"$work/setup.sh" 2>/dev/null ||
-    fail "Your Mate is too old for this. Update it in its settings, then paste the line again."
+  ask_mate computer setup "$system" >"$work/setup.sh" 2>/dev/null || case $? in
+    64 | 127) fail "Your Mate is too old for this. Update it in its settings, then paste the line again." ;;
+    *) fail "Your Mate did not send the Zerops Mate Connector. Paste the line again." ;;
+  esac
   sh "$work/setup.sh"
 }
 
@@ -37,7 +44,10 @@ ask_mate() {
     -o IdentityFile=none -o ConnectTimeout=5 -o LogLevel=ERROR "zerops@$mate" "$@" </dev/null
 }
 # Every project's Mate has the same name on its own VPN, so it is asked whose it is.
-reached() { [ "$(ask_mate 'printf %s "$projectId"' 2>/dev/null || true)" = "$project" ]; }
+reached() {
+  answered="$(ask_mate 'printf %s "$projectId"' 2>/dev/null || true)"
+  [ "$answered" = "$project" ]
+}
 
 connect() {
   get_zcli
@@ -46,27 +56,35 @@ connect() {
     echo "Sign in to Zerops in your browser."
     "$zcli" login </dev/tty >/dev/tty || fail "You are not signed in yet. Paste the line again."
   fi
-  echo "Connecting this computer to your project. It may ask for this computer's password."
-  "$zcli" vpn up "$project" </dev/tty >/dev/tty || fail "The VPN did not connect. Paste the line again."
+  [ -z "$answered" ] || echo "This computer is on another project's VPN and can be on one at a time. You are asked before it switches."
+  echo "Connecting this computer to your project. It may ask for this computer's password and open your browser."
+  # Named by the flag: a project saved with "zcli scope" wins over one named without it.
+  "$zcli" vpn up --project-id="$project" </dev/tty >/dev/tty || fail "The VPN did not connect. Paste the line again."
   tries=0
   until reached; do
+    if [ -n "$answered" ]; then
+      echo "Nothing changed. This computer stays on the other project's VPN."
+      exit 0
+    fi
     tries=$((tries + 1))
-    [ "$tries" -lt 10 ] || fail "This computer is on the VPN, but your Mate does not answer. Is it running?"
+    if [ "$tries" -ge 10 ]; then
+      fail "This project's Mate does not answer. If you kept another project's VPN on, nothing changed. Otherwise check that the Mate runs, then paste the line again."
+    fi
     sleep 1
   done
 }
 
-# Signing in through the browser came with zcli 1.1.3; an older one is left alone and not used.
 get_zcli() {
   zcli="$(command -v zcli || true)"
   if [ -n "$zcli" ]; then
     version="$("$zcli" version 2>/dev/null | sed -n 's/^zcli version v\([0-9.]*\).*/\1/p' | head -1)"
-    oldest="$(printf '%s\n1.1.3\n' "${version:-0}" | sort -t . -k1,1n -k2,2n -k3,3n | head -1)"
-    [ "$oldest" != 1.1.3 ] || return 0
+    oldest="$(printf '%s\n%s\n' "${version:-0}" "$zcli_oldest" | sort -t . -k1,1n -k2,2n -k3,3n | head -1)"
+    [ "$oldest" != "$zcli_oldest" ] || return 0
   fi
   echo "Getting zcli..."
-  curl -fsSL https://zerops.io/zcli/install.sh | sh >/dev/null || fail "zcli could not be downloaded. Try again in a moment."
   zcli="$HOME/.local/bin/zcli"
+  installer="$(curl -fsSL https://zerops.io/zcli/install.sh)" && printf '%s\n' "$installer" | sh >/dev/null &&
+    "$zcli" version >/dev/null 2>&1 || fail "zcli could not be downloaded. Paste the line again."
 }
 
 # Keeps your Mate in its folder; where it can't be had, the end of the setup says so.

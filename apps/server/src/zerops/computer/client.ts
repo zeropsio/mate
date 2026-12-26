@@ -10,6 +10,7 @@ import * as NodeFS from "node:fs";
 import * as NodeHttp2 from "node:http2";
 import * as NodeNet from "node:net";
 
+import type { ComputerPaths } from "./record.ts";
 import type { HostState } from "./wire.ts";
 import { WINDOW } from "./wire.ts";
 
@@ -98,6 +99,29 @@ export const askJson = async <A>(
     body === undefined ? stream.end() : stream.end(JSON.stringify(body)),
   );
   return JSON.parse((await readAll(asked)).toString("utf8")) as A;
+};
+
+/** A computer that does not answer by then leaves when it next reaches the Mate. */
+const FORGET_WAIT_MS = 10_000;
+
+/**
+ * Ends a computer's connection from both sides: its record goes first, so whatever comes after finds
+ * it no longer this Mate's; one that is here removes its connector now. Says whether it was here.
+ */
+export const forgetComputer = async (paths: ComputerPaths, id: string): Promise<boolean> => {
+  NodeFS.rmSync(paths.record(id), { force: true });
+  const session = await openLink(paths.socket(id));
+  if (session === undefined) return false;
+  const late = setTimeout(() => session.destroy(), FORGET_WAIT_MS);
+  try {
+    await askJson(session, "POST", "/forget");
+    return true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(late);
+    session.close();
+  }
 };
 
 const UPDATE_WAIT_MS = 20_000;

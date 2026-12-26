@@ -15,7 +15,7 @@ import type * as NodeStream from "node:stream";
 
 import type { ZeropsComputerRun, ZeropsComputerSystem } from "@t3tools/contracts";
 
-import { END, ERR, OUT, piece } from "../wire.ts";
+import { END, ERR, hasEnd, OUT, piece } from "../wire.ts";
 import type { Command } from "./confine.ts";
 
 /** Finished runs whose output is kept, so a call that lost its connection still reads the end. */
@@ -92,6 +92,33 @@ exit $LASTEXITCODE
     file: "powershell.exe",
     args: ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", file],
   };
+};
+
+/**
+ * Whether a program that keeps its runs in `dir` has one that has not ended, read from outside it.
+ * What cannot be read just now, as a file that is being removed, counts as one.
+ */
+export const anyRuns = (dir: string): boolean => {
+  try {
+    return (
+      NodeFS.existsSync(dir) &&
+      NodeFS.readdirSync(dir)
+        .filter((name) => !name.includes("."))
+        .some((name) => {
+          const file = NodeFS.openSync(NodePath.join(dir, name), "r");
+          try {
+            return !hasEnd((at, length) => {
+              const bytes = Buffer.alloc(length);
+              return bytes.subarray(0, NodeFS.readSync(file, bytes, 0, length, at));
+            });
+          } finally {
+            NodeFS.closeSync(file);
+          }
+        })
+    );
+  } catch {
+    return true;
+  }
 };
 
 export const makeRuns = (options: RunsOptions) => {

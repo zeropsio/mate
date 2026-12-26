@@ -77,7 +77,11 @@ export function ZeropsComputerPanel({
       onAct={async (computer, act) => {
         const result = await actCommand({
           environmentId,
-          input: { computer, act, readsAnswer: true },
+          input: {
+            computer,
+            act: act.kind === "apps" && mateName !== undefined ? { ...act, mate: mateName } : act,
+            readsAnswer: true,
+          },
         });
         return AsyncResult.isSuccess(result) ? { took: true, ...result.value } : { took: false };
       }}
@@ -335,7 +339,7 @@ function Computers({
                   onClick={() => {
                     void askConfirm({
                       title: `Forget ${shown.computer.name}?`,
-                      description: `${mateName} leaves that computer. The files it made there stay in the ZeropsMate folder.`,
+                      description: `${mateName} can no longer work on it. ${shown.presence === "away" ? "Its connection is removed there once the computer is back on this project's VPN. " : ""}The files ${mateName} made there stay in the ZeropsMate folder.`,
                       confirm: "Forget it",
                       tone: "destructive",
                     }).then((yes) => {

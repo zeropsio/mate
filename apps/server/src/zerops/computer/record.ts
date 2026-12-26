@@ -10,11 +10,19 @@ import {
   type ZeropsComputerSystem,
 } from "@t3tools/contracts";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/hostedApp";
-import { askToAllow } from "@t3tools/shared/macAccess";
+import { askToAllow, listedName } from "@t3tools/shared/macAccess";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-export const ComputerRecord = Schema.Struct({ id: Schema.String, computer: ZeropsComputer });
+export const ComputerRecord = Schema.Struct({
+  id: Schema.String,
+  computer: ZeropsComputer,
+  /**
+   * Whose computer it is, by Zerops user id: the Mate's owner when it was connected, `null` when HQ
+   * named none; that one is no later owner's either. Absent until the Mate knows: `ZeropsOffboarding` writes it at its next pass.
+   */
+  person: Schema.optionalKey(Schema.NullOr(Schema.String)),
+});
 export type ComputerRecord = typeof ComputerRecord.Type;
 
 const decode = Schema.decodeUnknownOption(Schema.fromJsonString(ComputerRecord));
@@ -50,12 +58,13 @@ export type ComputerPaths = ReturnType<typeof computerPaths>;
 
 /** The one line that connects a computer to this Mate, for each system. */
 export const connectLines = (project: string, hostname: string): ZeropsComputerConnect => {
-  const words = hostname === "zcp" ? project : `${project} ${hostname}`;
-  const unix = `curl -fsSL ${DEFAULT_HOSTED_APP_URL}/computer.sh | sh -s ${words}`;
+  const named = (first: string) => (hostname === "zcp" ? first : `${first} ${hostname}`);
+  // A project's id may start with a dash, which either shell would take for an option.
+  const unix = `curl -fsSL ${DEFAULT_HOSTED_APP_URL}/computer.sh | sh -s -- ${named(project)}`;
   return {
     mac: unix,
     linux: unix,
-    windows: `& ([scriptblock]::Create((irm ${DEFAULT_HOSTED_APP_URL}/computer.ps1))) ${words}`,
+    windows: `& ([scriptblock]::Create((irm ${DEFAULT_HOSTED_APP_URL}/computer.ps1))) ${named(`'${project}'`)}`,
   };
 };
 
@@ -82,7 +91,7 @@ export const reported = (
   ...computer,
   here,
   ...(computer.apps === "blocked"
-    ? { allow: askToAllow(computer.listedAs ?? "node", computer.missing) }
+    ? { allow: askToAllow(listedName(computer.listedAs), computer.missing) }
     : {}),
 });
 
@@ -102,7 +111,7 @@ const noneText = (connect: ZeropsComputerConnect): string =>
     `  Mac or Linux, in Terminal:  ${connect.mac}`,
     `  Windows, in PowerShell:     ${connect.windows}`,
     "",
-    "It installs what is missing, asks them to sign in in the browser, and connects the project's VPN.",
+    "It installs the Zerops Mate Connector and what it needs, asks them to sign in in the browser, and connects the project's VPN.",
   ].join("\n");
 
 /** How a command names one of them: by its name, or by its id where another has the same name. */
@@ -152,7 +161,7 @@ export const describeComputer = (
 ): string => {
   const who = `${computer.name} (${SYSTEM_NAMES[computer.system]} ${computer.version})`;
   if (!computer.here) {
-    return `${who} is not here now: asleep, off, or off this project's VPN. It comes back by itself; if its VPN is off, the person pastes the line there again: ${connect[computer.system]}`;
+    return `${who} is not here now. It comes back by itself when it wakes. If it was restarted or its VPN is off, the person pastes the line there again: ${connect[computer.system]}`;
   }
   const apps = {
     none: "",

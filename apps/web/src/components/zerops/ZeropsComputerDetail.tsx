@@ -18,7 +18,7 @@ import type {
   ComputerSystem,
   ComputerView,
 } from "@t3tools/client-runtime/zerops/computers";
-import { allowWords } from "@t3tools/shared/macAccess";
+import { allowWords, listedName } from "@t3tools/shared/macAccess";
 import { agoWords, elapsedWords } from "@t3tools/shared/timeWords";
 import {
   AppWindowIcon,
@@ -73,6 +73,15 @@ const SYSTEM_NAME: Record<ComputerSystem, string> = {
   mac: "macOS",
   windows: "Windows",
   linux: "Linux",
+};
+
+/** When an away computer comes back by itself, and when it has to be connected again. */
+const COMES_BACK: Record<ComputerSystem, string> = {
+  mac: "It comes back by itself when it wakes. If it was restarted or its VPN is off, connect it again.",
+  windows:
+    "It comes back by itself when it wakes or you sign in. If its VPN is off, connect it again.",
+  linux:
+    "It comes back by itself when it wakes. If it was restarted or its VPN is off, connect it again.",
 };
 
 /** A key that types a character: one printable character, without a shortcut's modifier. */
@@ -375,7 +384,7 @@ function OpenApp({
 
 /**
  * What goes on there right now, in one card: each thing running with its Stop, then the open app,
- * live. With nothing going on its one row says so; for a computer that is away it says that it
+ * live. With nothing going on its one row says so; for a computer that is away it says when it
  * comes back, with the way to connect it again; while the Mate still looks for it, its shape.
  */
 function RightNow({
@@ -439,9 +448,9 @@ function RightNow({
                 <MoonIcon />
               </LogoTile>
             }
-            line={`It's asleep, off, or off this project's VPN. ${mateName} goes on when it's back.`}
+            line={COMES_BACK[one.computer.system]}
             lineWraps
-            title="It comes back by itself"
+            title="Wake it, or connect it again"
           />
           <Fold show={again}>
             <ConnectSteps again={name} lines={lines} system={one.computer.system} />
@@ -640,7 +649,7 @@ function AppsRow({ one, onAct }: { readonly one: ComputerView; readonly onAct: C
     setTurning(true);
     void onAct({ kind: "apps", on }).finally(() => setTurning(false));
   };
-  const { apps, settingUp = false, missing, system, listedAs = "node" } = one.computer;
+  const { apps, settingUp = false, missing, system, listedAs } = one.computer;
   const yours = YOURS[system];
   const here = one.presence === "here";
   const line =
@@ -654,7 +663,7 @@ function AppsRow({ one, onAct }: { readonly one: ComputerView; readonly onAct: C
             : `Answer the question on ${yours}.`
           : apps === "blocked"
             ? // The app is in none of the lists before the press has macOS ask for it.
-              `${turning ? "In" : "Press Check again, then in"} System Settings on ${yours}, ${allowWords(listedAs, missing)}`
+              `${turning ? "In" : "Press Check again, then in"} System Settings on ${yours}, ${allowWords(listedName(listedAs), missing)}`
             : "It can open apps, look at their windows, click and type.";
   // What the system still wants from the person wears the mark of what waits on them.
   const asks = here && ((apps === "asking" && !settingUp) || apps === "blocked");

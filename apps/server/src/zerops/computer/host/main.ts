@@ -20,6 +20,7 @@ import * as NodePath from "node:path";
 import * as NodeProcess from "node:process";
 
 import type { ZeropsComputerSystem } from "@t3tools/contracts";
+import { listedName } from "@t3tools/shared/macAccess";
 
 import {
   END,
@@ -28,6 +29,7 @@ import {
   type HostMade,
   type HostState,
   piece,
+  type Press,
   socketOf,
   WINDOW,
 } from "../wire.ts";
@@ -42,15 +44,19 @@ import {
 import { inside, serveFiles } from "./files.ts";
 import { keep } from "./keeper.ts";
 import { keepLink } from "./link.ts";
-import { makeRuns } from "./runs.ts";
+import { anyRuns, makeRuns } from "./runs.ts";
 import { APP_NAME } from "./macApp.ts";
 import { placeTools, toolsIn } from "./macTools.ts";
 import { screenOf } from "./screen.ts";
 import {
+  APP_IN_USE,
+  bringWaiting,
   install,
   joinKeeper,
   KEEPER,
   LEFT_FOR_GOOD,
+  nameStarter,
+  programRuns,
   startedByApp,
   type Service,
   uninstall,
@@ -81,6 +87,8 @@ const SYSTEM: ZeropsComputerSystem =
       : "linux";
 const MADE_EVERY_MS = 4_000;
 const IN_USE_EVERY_MS = 3_000;
+/** How often a new build of the app looks whether what it waits for has ended. */
+const WAITING_EVERY_MS = 60_000;
 /** An answer is on its way for a moment after its stream closed: the program ends after it. */
 const LAST_WORD_MS = 300;
 const PROGRAM = NodePath.resolve(NodeProcess.argv[1] ?? "");
@@ -127,7 +135,7 @@ const describe = (): { readonly name: string; readonly version: string } => {
     name: NodeOS.hostname(),
     version:
       SYSTEM === "windows"
-        ? NodeOS.version()
+        ? NodeOS.version().replace(/^Windows /, "")
         : (/^PRETTY_NAME="?([^"\n]+)/m.exec(release)?.[1] ?? NodeOS.release()),
   };
 };
@@ -192,6 +200,7 @@ const run = async (root: string): Promise<void> => {
   if (joinKeeper(serviceOf(root, settings.project))) NodeProcess.exit(LEFT_FOR_GOOD);
   const listedAs = startedByApp(root) ? APP_NAME : undefined;
   writePid(root, "run");
+  nameStarter(serviceOf(root, settings.project));
   const place = placeOf(root, settings);
   if (SYSTEM === "mac") placeTools(root);
   const held = canConfine(place, NodeProcess.execPath, settingsFile(root));
@@ -202,7 +211,15 @@ const run = async (root: string): Promise<void> => {
   let made: ReadonlyArray<HostMade> = [];
   let inUse = false;
   const watching = new Set<() => void>();
+  /** The tabs' pictures of the app's window. */
+  const pictures = new Set<NodeHttp2.ServerHttp2Stream>();
+  const appInUse = NodePath.join(root, APP_IN_USE);
+  NodeFS.rmSync(appInUse, { force: true });
   const changed = () => {
+    if (apps?.state().app === undefined) {
+      NodeFS.rmSync(appInUse, { force: true });
+      for (const picture of pictures) picture.close();
+    } else NodeFS.writeFileSync(appInUse, "");
     for (const tell of watching) tell();
   };
 
@@ -266,7 +283,7 @@ const run = async (root: string): Promise<void> => {
           root,
           node: NodeProcess.execPath,
           path: settings.path,
-          listedAs: listedAs ?? "node",
+          listedAs: listedName(listedAs),
           version: about.version,
           allowed: settings.apps,
           screen: screenOf(settings.project),
@@ -298,18 +315,21 @@ const run = async (root: string): Promise<void> => {
     };
   };
 
-  // What is made and whether someone is at the computer are looked at only while someone watches.
+  // What is made is looked at only while someone watches, whether someone is at the computer also
+  // while an app of the Mate's is open: its window is theirs again once its work there is over.
   setInterval(() => {
     if (watching.size > 0 && runs.running().length > 0) void lookForMade();
   }, MADE_EVERY_MS).unref();
   setInterval(() => {
-    if (watching.size === 0 || apps === undefined) return;
-    void apps.inUse().then((now) => {
+    if (apps === undefined || (watching.size === 0 && apps.state().app === undefined)) return;
+    void apps.look().then((now) => {
       if (now === inUse) return;
       inUse = now;
       changed();
     });
   }, IN_USE_EVERY_MS).unref();
+
+  setInterval(() => bringWaiting(serviceOf(root, settings.project)), WAITING_EVERY_MS).unref();
 
   const leave = (code: number) => {
     runs.stopAll();
@@ -401,8 +421,8 @@ const run = async (root: string): Promise<void> => {
       return;
     }
     if (route === "POST /apps") {
-      const { on } = await readJson<{ on: boolean }>(stream);
-      void apps?.setAllowed(on);
+      const { on, mate } = await readJson<{ on: boolean; mate?: string }>(stream);
+      void apps?.setAllowed(on, mate);
       return answer(stream, apps !== undefined);
     }
     if (route === "POST /open" || route === "POST /device") {
@@ -421,11 +441,22 @@ const run = async (root: string): Promise<void> => {
         ? apps.open(folderOf(asked.copy), asked.app ?? "", stream)
         : apps.device(asked.words ?? [], stream);
     }
+    if (route === "POST /press") {
+      const press = await readJson<Press>(stream);
+      return answer(stream, apps === undefined ? {} : await apps.press(press));
+    }
     if (route === "GET /window") {
+      // The Mate's own look at it is work with it.
+      const own = url.searchParams.has("own");
+      if (own) apps?.work();
       const app = apps?.state().apps === "on" ? apps.state().app : undefined;
       if (apps === undefined || app === undefined) return answer(stream, "No app is open.", 404);
       stream.respond({ ":status": 200 });
-      return streamWindow(app, apps.streamer(), stream);
+      if (!own) {
+        pictures.add(stream);
+        stream.on("close", () => pictures.delete(stream));
+      }
+      return streamWindow(app, apps.streamer(), own, stream, own ? undefined : apps.shows);
     }
     if (route === "POST /forget") {
       answer(stream, true);
@@ -516,7 +547,15 @@ const supervise = async (root: string): Promise<void> => {
 
 const SETUP_WAIT_MS = 45_000;
 
-/** Puts the settings in place, starts the program and waits until the Mate has this computer. */
+const linkOf = (root: string): { state: string; held: boolean } | undefined =>
+  NodeFS.existsSync(linkFile(root))
+    ? JSON.parse(NodeFS.readFileSync(linkFile(root), "utf8"))
+    : undefined;
+
+/**
+ * Puts the settings in place, starts the program and waits until the Mate has this computer. One that
+ * runs something already is left at it: starting it again would end that, and it finds the Mate itself.
+ */
 const setup = async (word: string): Promise<void> => {
   const given = JSON.parse(Buffer.from(word, "base64url").toString("utf8")) as Pick<
     Settings,
@@ -525,43 +564,46 @@ const setup = async (word: string): Promise<void> => {
   const root = NodePath.dirname(PROGRAM);
   const before = NodeFS.existsSync(settingsFile(root)) ? readSettings(root) : undefined;
   const workspace = NodePath.join(NodeOS.homedir(), "ZeropsMate", given.project);
-  NodeFS.mkdirSync(workspace, { recursive: true });
-  writeSettings(root, {
-    apps: false,
-    ...before,
-    ...given,
-    id: before?.id ?? NodeCrypto.randomBytes(12).toString("hex"),
-    claim: true,
-    workspace,
-    path: NodeProcess.env["PATH"] ?? NodeProcess.env["Path"] ?? "",
-  });
-  NodeFS.rmSync(linkFile(root), { force: true });
-  const kept = install(serviceOf(root, given.project));
+  const working =
+    before?.host === given.host &&
+    programRuns(root) &&
+    anyRuns(NodePath.join(root, "runs")) &&
+    // Another computer has its place at the Mate: only a new start claims it back.
+    linkOf(root)?.state !== "elsewhere";
+  let kept = true;
+  if (!working) {
+    NodeFS.mkdirSync(workspace, { recursive: true });
+    writeSettings(root, {
+      apps: false,
+      ...before,
+      ...given,
+      id: before?.id ?? NodeCrypto.randomBytes(12).toString("hex"),
+      claim: true,
+      workspace,
+      path: NodeProcess.env["PATH"] ?? NodeProcess.env["Path"] ?? "",
+    });
+    NodeFS.rmSync(linkFile(root), { force: true });
+    kept = install(serviceOf(root, given.project));
+  }
   for (const since = Date.now(); Date.now() - since < SETUP_WAIT_MS;) {
     await new Promise((resolve) => setTimeout(resolve, 300));
-    if (!NodeFS.existsSync(linkFile(root))) continue;
-    const link = JSON.parse(NodeFS.readFileSync(linkFile(root), "utf8")) as {
-      state: string;
-      held: boolean;
-    };
-    if (link.state !== "connected") continue;
-    console.log("\nConnected. You can close this window and go back to Mate.");
+    const link = linkOf(root);
+    if (link?.state !== "connected") continue;
+    console.log(`\nConnected. The ${APP_NAME} is running.`);
     console.log(
       link.held
         ? `Your Mate works in ${workspace} and can't open your other files.`
         : `Your Mate works in ${workspace}. This computer can't keep it there, so it can open your other files too.`,
     );
-    if (SYSTEM === "mac" && kept) {
-      console.log(`This Mac's settings list it as "${APP_NAME}".`);
+    if (!kept || SYSTEM !== "windows") {
+      console.log("After a restart, connect this computer again from Your computers in Mate.");
     }
-    if (!kept)
-      console.log(
-        "After a restart, paste the line again: this computer has nothing to start it by itself.",
-      );
+    console.log("You can close this window and go back to Mate.");
     return;
   }
-  const said = NodeFS.existsSync(linkFile(root)) ? NodeFS.readFileSync(linkFile(root), "utf8") : "";
-  console.error(`\nThis computer can't reach your Mate yet. It keeps trying. ${said}`);
+  console.error(
+    `\nThe ${APP_NAME} is set up, but your Mate does not answer it yet. It keeps trying. If Your computers in Mate does not show this computer in a minute, paste the line again.`,
+  );
   NodeProcess.exit(1);
 };
 
@@ -574,12 +616,15 @@ switch (word) {
     await run(argument);
     break;
   case "supervise":
-    await supervise(argument);
+    // Windows' own starter names the folder with a dot at its end.
+    await supervise(NodePath.resolve(argument));
     break;
   case "files":
     await serveFiles(argument);
     break;
   default:
-    console.error("This is Zerops Mate's program on your computer. Connect it from Mate.");
+    console.error(
+      "This is the Zerops Mate Connector. Connect this computer from Your computers in Mate.",
+    );
     NodeProcess.exit(64);
 }

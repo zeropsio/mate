@@ -23,12 +23,14 @@ import {
   attach,
   readComputerRecord,
   readComputerRecords,
+  ownerKept,
 } from "../zerops/computer/attach.ts";
 import {
   ask,
   askJson,
   type Asked,
   ComputerAnswer,
+  forgetComputer,
   openCurrentLink,
   openLink,
   readProgram,
@@ -356,7 +358,7 @@ const get = async (target: Target, from: string, to: string | undefined): Promis
 /** The open app's window as the tab shows it: silent, so it waits for nobody. */
 const screenshot = async (target: Target, out: string): Promise<number> => {
   const session = await connected(target);
-  const asked = await ask(session, "GET", "/window").catch(() => {
+  const asked = await ask(session, "GET", "/window?own").catch(() => {
     throw new ComputerFailure(
       "No app is open there. Open one with computer open <app>; a render or a headless browser makes its own pictures (computer get).",
       66,
@@ -433,17 +435,21 @@ const runComputer = async (args: ReadonlyArray<string>, baseDir: string): Promis
     case "screenshot":
       return screenshot(target(), command.out ?? `/tmp/computer-screenshots/${Date.now()}.jpg`);
     case "forget": {
-      const { record, file, socket } = target();
-      const session = await openLink(socket);
-      NodeFS.rmSync(file, { force: true });
-      if (session !== undefined) await askJson(session, "POST", "/forget").catch(() => {});
-      console.log(`${record.computer.name} is forgotten. The Mate's program leaves it by itself.`);
+      const { record } = target();
+      const wasHere = await forgetComputer(paths, record.id);
+      console.log(
+        wasHere
+          ? `${record.computer.name} is forgotten: this Mate's connection is removed from it.`
+          : `${record.computer.name} is forgotten. This Mate's connection is removed from it once it reaches this Mate again.`,
+      );
       return 0;
     }
     case "setup": {
       const program = readProgram();
       if (program === undefined) {
-        throw new ComputerFailure("This Mate was not packed with the computer's program.");
+        throw new ComputerFailure(
+          "This Mate has no Zerops Mate Connector to send. Update it in its settings.",
+        );
       }
       process.stdout.write(
         renderSetup(command.system as ZeropsComputerSystem, {
@@ -458,7 +464,15 @@ const runComputer = async (args: ReadonlyArray<string>, baseDir: string): Promis
       const hello = decodeHello(command.hello);
       if (hello === undefined) throw new ComputerFailure("Not a computer's word.", 64);
       const refused = admit(hello, projectId(), readComputerRecord(paths.record(hello.id)));
-      return refused === 0 ? attach(hello, paths, process.stdin, process.stdout) : refused;
+      return refused === 0
+        ? attach(
+            hello,
+            paths,
+            () => ownerKept(`${baseDir}/userdata`),
+            process.stdin,
+            process.stdout,
+          )
+        : refused;
     }
   }
 };

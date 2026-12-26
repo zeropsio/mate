@@ -23,6 +23,12 @@ const launcherIn = (app: string) => NodePath.join(app, "Contents", "MacOS", APP_
 /** The app's program, which macOS starts with the name of a folder. */
 export const launcher = (): string => launcherIn(bundle());
 
+/** The app's own picture, for a question asked in its name; none where the app is not there. */
+export const appIcon = (): string | undefined => {
+  const icon = NodePath.join(bundle(), "Contents", "Resources", "icon.icns");
+  return NodeFS.existsSync(icon) ? icon : undefined;
+};
+
 const run = (file: string, args: ReadonlyArray<string>, input?: Buffer) => {
   const { status, error, stderr } = NodeChildProcess.spawnSync(file, [...args], {
     timeout: 30_000,
@@ -44,25 +50,26 @@ const buildOf = (app: string): number => {
 };
 
 /**
- * Puts the app in place, unless as new a one is there: every project brings its own. True when
- * it took the place of another.
+ * Puts the app in place, unless as new a one is there: every project brings its own. It takes the
+ * place of another only while `busy` says nothing runs, and says when it did, or waits.
  */
-export const placeApp = (): boolean => {
+export const placeApp = (busy: () => boolean): "placed" | "replaced" | "waits" => {
   NodeFS.mkdirSync(applications(), { recursive: true });
   // Beside its place, so the last step is a rename.
   const work = NodeFS.mkdtempSync(NodePath.join(applications(), ".zerops-mate-"));
   try {
     run("/usr/bin/tar", ["-xzf", "-", "-C", work], Buffer.from(packed, "base64"));
     const next = NodePath.join(work, `${APP_NAME}.app`);
-    if (NodeFS.existsSync(launcher()) && buildOf(bundle()) >= buildOf(next)) return false;
+    if (NodeFS.existsSync(launcher()) && buildOf(bundle()) >= buildOf(next)) return "placed";
     const replaces = NodeFS.existsSync(bundle());
+    if (replaces && busy()) return "waits";
     if (replaces) {
       // While it is in its place: macOS refuses to reset an app it no longer finds.
       forgetPermissions();
       NodeFS.renameSync(bundle(), NodePath.join(work, "before.app"));
     }
     NodeFS.renameSync(next, bundle());
-    return replaces;
+    return replaces ? "replaced" : "placed";
   } finally {
     NodeFS.rmSync(work, { recursive: true, force: true });
   }

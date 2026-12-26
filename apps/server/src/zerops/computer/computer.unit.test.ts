@@ -1,21 +1,23 @@
-import { expect, it } from "vite-plus/test";
+import { expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Queue from "effect/Queue";
+import * as Stream from "effect/Stream";
 
 import { admit } from "./attach.ts";
 import { confine } from "./host/confine.ts";
 import { newestMade, wanted } from "./host/files.ts";
 import { labelOf } from "./host/runs.ts";
 import { makeScreen } from "./host/screen.ts";
-import { listOf, personWorking, withheldIn } from "./host/apps.ts";
+import { isFront, listOf, personWorking, pressRefused, withheldIn, workOver } from "./host/apps.ts";
+import { pickWindow, streamedWindow } from "./host/window.ts";
 import {
   ATTACH_ELSEWHERE,
   ATTACH_FORGOTTEN,
   END,
-  ERR,
   type FileHead,
   FilesCut,
+  hasEnd,
   headLine,
-  IN_USE_EXIT,
-  keptBack,
   makePieceReader,
   OUT,
   piece,
@@ -23,12 +25,14 @@ import {
 } from "./wire.ts";
 import {
   chooseComputer,
+  connectLines,
   type ComputerRecord,
   describeComputer,
   keptComputers,
   reported,
 } from "./record.ts";
-import { computersState, screenPoint } from "../ZeropsComputers.ts";
+import type { WindowMessage } from "./windowWire.ts";
+import { computersState, make, screenPoint } from "../ZeropsComputers.ts";
 
 const computer: ComputerRecord["computer"] = {
   name: "Studio",
@@ -64,6 +68,25 @@ it("YC-RESUME: A run's output read on after a dropped connection starts right af
   reader.restart();
   const rest = reader.push(all.subarray(reader.read));
   expect([...first, ...rest].map(({ bytes }) => bytes.toString())).toEqual(["one", "two", "three"]);
+});
+
+// witness: apps/server/src/zerops/computer/wire.ts | at += PIECE_HEADER + header.readUInt32BE(1); → at += PIECE_HEADER;
+it("YC-REPASTE: A run counts as ended only once its last piece says so; breaks: the line pasted again stops the render that is still going", () => {
+  const said = piece(OUT, Buffer.from('frame 12 {"code":0}'));
+  const end = piece(END, Buffer.from('{"code":0}'));
+  const ended = (bytes: Buffer) => hasEnd((at, length) => bytes.subarray(at, at + length));
+  expect(ended(said)).toBe(false);
+  expect(ended(Buffer.alloc(0))).toBe(false);
+  // A program that prints what reads as an end.
+  expect(ended(piece(OUT, end))).toBe(false);
+  expect(ended(Buffer.concat([said, end]))).toBe(true);
+});
+
+// witness: apps/server/src/zerops/computer/record.ts | | sh -s -- ${ → | sh -s ${
+it("YC-LINE: The line connects a project whose id starts with a dash; breaks: the shell takes the id for an option and the paste ends in an error", () => {
+  const { mac, windows } = connectLines("-abc", "zcp2");
+  expect(mac).toMatch(/ \| sh -s -- -abc zcp2$/);
+  expect(windows).toMatch(/ '-abc' zcp2$/);
 });
 
 // witness: apps/server/src/zerops/computer/wire.ts | throw new FilesCut("The files did not all arrive: the connection was cut."); → return;
@@ -216,10 +239,12 @@ it("YC-POINT: A click on the picture of a window lands on the same spot of the w
   expect(screenPoint(frame, { x: 400, y: 300 })).toEqual({ x: 300, y: 200 });
 });
 
-// witness: apps/server/src/zerops/computer/record.ts | askToAllow(computer.listedAs ?? "node", computer.missing) → askToAllow("Zerops Mate Connector", computer.missing)
+// witness: apps/server/src/zerops/computer/record.ts | askToAllow(listedName(computer.listedAs), computer.missing) → askToAllow("Zerops Mate Connector", computer.missing)
 it("YC-LISTED: The Mate names the entry the Mac's own settings show; breaks: a person whose Mac still lists node is sent to look for an app that is not there", () => {
   const blocked = { ...computer, apps: "blocked" as const, missing: ["Accessibility"] };
-  expect(reported(blocked, true).allow).toContain('turn on node under "Accessibility".');
+  expect(reported(blocked, true).allow).toContain(
+    'turn on node (the Zerops Mate Connector) under "Accessibility".',
+  );
   expect(reported({ ...blocked, listedAs: "Zerops Mate Connector" }, true).allow).toContain(
     'turn on Zerops Mate Connector under "Accessibility".',
   );
@@ -270,18 +295,114 @@ it("YC-SCREEN: One Mate at a time uses a computer's screen, and keeps it while i
   expect(screen.take("A")).toBe(true);
 });
 
-// witness: apps/server/src/zerops/computer/wire.ts | return code === IN_USE_EXIT ? Buffer.concat(said).toString("utf8").trim() : undefined; → return undefined;
-it("YC-KEPTBACK: A press the Mac kept back for another Mate comes back with the Mac's own reason, one it made with none; breaks: what a person types into the window is lost and nothing says so", async () => {
-  const answer = async function* (code: number, words: string) {
-    const told = Buffer.concat([
-      piece(ERR, Buffer.from(`${words}\n`)),
-      piece(END, Buffer.from(JSON.stringify({ code }))),
-    ]);
-    yield told.subarray(0, 9);
-    yield told.subarray(9);
-  };
-  expect(await keptBack(answer(IN_USE_EXIT, "Another Zerops Mate is using apps."))).toBe(
-    "Another Zerops Mate is using apps.",
-  );
-  expect(await keptBack(answer(0, "a warning"))).toBeUndefined();
+// witness: apps/server/src/zerops/computer/host/apps.ts | if (app !== press.app || window === undefined) { → if (window === undefined) {
+it("YC-PRESS: A press goes into the window its picture showed or nowhere; breaks: a click on the picture of a closed window presses whatever stands there now", () => {
+  const bounds = { x: 10, y: 20, width: 400, height: 300 };
+  const press = { app: "Mail", bounds };
+  const window = { bounds, number: 7 };
+  const moved = { ...window, bounds: { ...bounds, x: 60 } };
+  expect(pressRefused(press, "Mail", window, 7)).toBeUndefined();
+  expect(pressRefused(press, "Mail", undefined, 7)?.includes("closed")).toBe(true);
+  expect(pressRefused(press, "Notes", window, 7)?.includes("closed")).toBe(true);
+  expect(pressRefused(press, undefined, window, 7)?.includes("closed")).toBe(true);
+  expect(pressRefused(press, "Mail", moved, 7)?.includes("changed")).toBe(true);
+  // Another window of the app in the very same place.
+  expect(pressRefused(press, "Mail", { ...window, number: 8 }, 7)?.includes("changed")).toBe(true);
+  // The streamer's list is not sorted by what is in front, so it may show the window behind.
+  const listed = { layer: 0, onscreen: true, bounds };
+  const both = [
+    { ...listed, number: 8, listed: 1 },
+    { ...listed, number: 7, listed: 0 },
+  ];
+  expect([pickWindow(both)?.number, streamedWindow(both)?.number]).toEqual([8, 7]);
 });
+
+// witness: apps/server/src/zerops/computer/host/apps.ts | (personInIt && sinceCommand > LEFT_TO_PERSON_MS) → false
+it("YC-WORKOVER: The picture of an app ends with the Mate's work in it: a minute after its last command when the person goes on there, ten when nobody does; breaks: what a person does in the app later that day is shown live in the tab", () => {
+  expect(workOver(59_000, true)).toBe(false);
+  expect(workOver(61_000, true)).toBe(true);
+  expect(workOver(9 * 60_000, false)).toBe(false);
+  expect(workOver(11 * 60_000, false)).toBe(true);
+
+  const said = `"Calculator" ASN:0x0-0x43043: (in front) 
+    bundleID="com.apple.calculator"
+    bundle path="/System/Applications/Calculator.app"
+    executable path="/System/Applications/Calculator.app/Contents/MacOS/Calculator"`;
+  for (const app of ["Calculator", "com.apple.calculator", "/System/Applications/Calculator.app"]) {
+    expect(isFront(said, app), app).toBe(true);
+  }
+  expect(isFront(said, "TextEdit")).toBe(false);
+});
+
+// witness: apps/server/src/zerops/ZeropsComputers.ts | app === undefined || frame === undefined ? undefined : { app, frame }; → { app: "Mail", frame };
+it.effect(
+  "YC-NOPICTURE: The tab keeps no picture of a closed window and presses nothing without one, and shows the window again when it is back; breaks: a click on a window that is gone presses what stands there now",
+  () =>
+    Effect.gen(function* () {
+      const messages = yield* Queue.unbounded<WindowMessage>();
+      const pressed: Array<string | undefined> = [];
+      const here = { ...kept, computer: { ...computer, apps: "on" as const } };
+      const service = yield* make({
+        connect: connectLines("P1", "zcp"),
+        readKept: Effect.succeed({ computers: [here], unreadable: false }),
+        watch: Effect.succeed({ next: Effect.never }),
+        openLink: () =>
+          Effect.succeed({
+            states: Stream.concat(
+              Stream.make({
+                computer: here.computer,
+                runs: [],
+                made: [],
+                inUse: false,
+                app: "Mail",
+                program: "x",
+              }),
+              Stream.never,
+            ),
+            window: Stream.fromQueue(messages),
+            preview: () => Effect.succeed(undefined),
+          }),
+        act: (_id, _act, seen) =>
+          Effect.sync(() => {
+            pressed.push(seen?.app);
+            return undefined;
+          }),
+        picture: () => Effect.succeed({}),
+      });
+      const seen = yield* Queue.unbounded<string>();
+      yield* (yield* service.subscribe).pipe(
+        Stream.runForEach((event) =>
+          Queue.offer(
+            seen,
+            event.type === "state" ? `app ${event.computers[0]?.app ?? "none"}` : event.type,
+          ),
+        ),
+        Effect.forkScoped,
+      );
+      const until = (wanted: string): Effect.Effect<void> =>
+        Effect.flatMap(Queue.take(seen), (one) => (one === wanted ? Effect.void : until(wanted)));
+      const press = service.act({ computer: here.id, act: { kind: "text", text: "a" } });
+      const frame: WindowMessage = {
+        type: "frame",
+        size: 1,
+        mimeType: "image/jpeg",
+        width: 10,
+        height: 10,
+        bounds: { x: 0, y: 0, width: 10, height: 10 },
+        bytes: new Uint8Array([1]),
+      };
+      yield* until("app Mail");
+      yield* press;
+      yield* Queue.offer(messages, frame);
+      yield* until("frame");
+      yield* press;
+      yield* Queue.offer(messages, { type: "state", status: "no-window" });
+      yield* until("app none");
+      yield* press;
+      yield* Queue.offer(messages, frame);
+      yield* until("app Mail");
+      yield* until("frame");
+      yield* press;
+      expect(pressed).toEqual([undefined, "Mail", undefined, "Mail"]);
+    }).pipe(Effect.scoped),
+);
