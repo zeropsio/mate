@@ -5,7 +5,6 @@
  * glide to a new place, or a walk over a change as the frame draws it; it never moves by itself.
  */
 import {
-  useCallback,
   useEffect,
   useImperativeHandle,
   useRef,
@@ -17,10 +16,8 @@ import {
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 
+import type { PlatePlace } from "./placePlates";
 import { chase, walkTargetAt, type Motion, type WalkPoint } from "./walkPath";
-
-/** How far each lane steps a chip down: one chip's height and its gap. */
-const LANE_PX = 28;
 
 /** How long a glide to a new place takes. */
 const GLIDE_MS = 300;
@@ -53,9 +50,8 @@ export function Pointer({
   glideMs = GLIDE_MS,
   children,
   label,
-  roomRight,
-  chipFits,
-  lane = 0,
+  spot,
+  onPlateSize,
   ref,
 }: {
   /** A Mate's colour (`var(--zerops-mate-tint-*)`); absent for a person, who wears their hue. */
@@ -67,89 +63,40 @@ export function Pointer({
   /** The chip under the arrow: who it is, and the press to follow them. */
   readonly children: ReactNode;
   readonly label: string;
-  /** Whether the chip fits to the right of a world x; at the stage's edge it turns to the left. */
-  readonly roomRight: (x: number) => boolean;
   /**
-   * Where the chip may stand for a tip at a world point, given its size in the stage's pixels: to
-   * the right, and below. Absent: right where `roomRight` says, always below.
+   * Where its chip stands from the tip, as `placePlates` gives it among every plate on the stage;
+   * absent: to the right, below.
    */
-  readonly chipFits?:
-    | ((
-        tip: { readonly x: number; readonly y: number },
-        size: { readonly width: number; readonly height: number },
-      ) => {
-        readonly right: boolean;
-        readonly below: boolean;
-        /** Whether the left has the room; without it the chip never turns there. Absent: it has. */
-        readonly left?: boolean;
-        /** Off the tip altogether, in the stage's pixels from where it stands right and below. */
-        readonly shift?: { readonly x: number; readonly y: number };
-      })
+  readonly spot?: PlatePlace | undefined;
+  /** Its chip's size, in the stage's pixels, each time it changes (its words change). */
+  readonly onPlateSize?:
+    | ((size: { readonly width: number; readonly height: number }) => void)
     | undefined;
-  /**
-   * Among pointers standing close: 0 keeps its chip where it fits; 1 and more turn it to the left
-   * and step it down a chip's height each, so no two chips cover each other.
-   */
-  readonly lane?: number;
   readonly ref: Ref<PointerMotion>;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const pulse = useRef<HTMLSpanElement>(null);
   const chip = useRef<HTMLDivElement>(null);
-  const room = useRef(roomRight);
-  const fits = useRef(chipFits);
+  const sized = useRef(onPlateSize);
   useEffect(() => {
-    room.current = roomRight;
-    fits.current = chipFits;
-  }, [chipFits, roomRight]);
+    sized.current = onPlateSize;
+  }, [onPlateSize]);
   const position = useRef<{ x: number; y: number } | null>(null);
   const frame = useRef(0);
   const walkingNow = useRef(false);
-  const laneNow = useRef(lane);
-  // The chip's side is chosen where the pointer is going, never while it travels: it never flickers.
-  const sideFor = useCallback((x: number, y: number) => {
-    const element = chip.current;
-    if (!element) return;
-    const size = { width: element.offsetWidth, height: element.offsetHeight };
-    const fit = fits.current?.({ x, y }, size) ?? { right: room.current(x), below: true };
-    const shift = fit.shift ?? null;
-    const side =
-      shift === null && fit.left !== false && (laneNow.current > 0 || !fit.right)
-        ? "left"
-        : "right";
-    if (element.dataset.side !== side) element.dataset.side = side;
-    // Turned left it is clear of the first; kept at the right it steps down for each before it.
-    const lanes = side === "left" ? laneNow.current - 1 : laneNow.current;
-    const down = shift === null ? Math.max(0, lanes) * LANE_PX : 0;
-    const translate =
-      shift === null
-        ? down === 0
-          ? ""
-          : `0 ${String(down)}px`
-        : `${String(Math.round(shift.x))}px ${String(Math.round(shift.y))}px`;
-    if (element.style.translate !== translate) element.style.translate = translate;
-    const above = fit.below || shift !== null ? undefined : "";
-    if (element.dataset.above !== above) {
-      if (above === undefined) delete element.dataset.above;
-      else element.dataset.above = above;
-    }
-  }, []);
-  useEffect(() => {
-    laneNow.current = lane;
-    const at = position.current;
-    if (at) sideFor(at.x, at.y);
-  }, [lane, sideFor]);
-  // A chip that grows where it rests (a pause said on it) is placed again for its new size.
+  // The chip stands where it was placed for where the pointer is going: it never moves on its own.
+  const shiftX = Math.round(spot?.shift.x ?? 0);
+  const shiftY = Math.round(spot?.shift.y ?? 0);
+  // Its size is said once per change, never measured per move: the plates are placed from it.
   useEffect(() => {
     const element = chip.current;
     if (!element || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => {
-      const at = position.current;
-      if (at && !walkingNow.current) sideFor(at.x, at.y);
-    });
+    const observer = new ResizeObserver(() =>
+      sized.current?.({ width: element.offsetWidth, height: element.offsetHeight }),
+    );
     observer.observe(element);
     return () => observer.disconnect();
-  }, [sideFor]);
+  }, []);
 
   useImperativeHandle(ref, () => {
     const draw = (x: number, y: number) => {
@@ -237,13 +184,11 @@ export function Pointer({
       walking: () => walkingNow.current,
       set: (x, y) => {
         stop();
-        sideFor(x, y);
         motion.vx = 0;
         motion.vy = 0;
         draw(x, y);
       },
       glide: (x, y, ms = glideMs) => {
-        sideFor(x, y);
         if (!position.current || prefersReducedMotion()) {
           stop();
           draw(x, y);
@@ -263,7 +208,6 @@ export function Pointer({
         const end = path.at(-1);
         if (!end) return;
         const o = origin();
-        sideFor(o.x + end.x, o.y + end.y);
         const here = position.current ?? { x: o.x + path[0]!.x, y: o.y + path[0]!.y };
         if (!position.current) draw(here.x, here.y);
         // The path is the screen's; where it started from is too, so a screen moved meanwhile
@@ -285,7 +229,7 @@ export function Pointer({
         });
       },
     };
-  }, [glideMs, sideFor]);
+  }, [glideMs]);
 
   return (
     <div
@@ -322,8 +266,14 @@ export function Pointer({
           it would leave its page or the stage. */}
       <div
         className="absolute top-5 left-3.5 data-[side=left]:right-1.5 data-[side=left]:left-auto data-above:top-auto data-above:bottom-1"
-        data-side="right"
+        data-above={spot?.above || undefined}
+        data-side={spot?.side ?? "right"}
         ref={chip}
+        style={
+          shiftX === 0 && shiftY === 0
+            ? undefined
+            : { translate: `${String(shiftX)}px ${String(shiftY)}px` }
+        }
       >
         {children}
       </div>

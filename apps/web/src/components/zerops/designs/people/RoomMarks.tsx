@@ -42,7 +42,7 @@ import {
   type DesignSessionStore,
 } from "../designSession";
 import type { ToFrame } from "../frame/protocol";
-import { plateLanes } from "./plateLanes";
+import type { PlatePlace } from "./placePlates";
 import { Pointer, type PointerMotion } from "./Pointer";
 import { chase, type Motion } from "./walkPath";
 import { textMark, textsSeen, type TextsSeen } from "./roomNames";
@@ -72,8 +72,6 @@ const PERSON_GLIDE_MS = 110;
 const CLASH_WINDOW_MS = 1_500;
 /** When a change's moved elements stand where they go (the frame eases them 240 ms). */
 const SETTLED_MS = 320;
-/** The stage's pixels a chip needs to the right of its pointer. */
-const CHIP_ROOM = 180;
 
 /** The people in the room, for every part of the canvas that shows them: heard once, by the canvas. */
 export const RoomPeopleContext = createContext<ReadonlyArray<RoomPerson>>([]);
@@ -390,11 +388,6 @@ function tellerOf(room: DesignRoom) {
   };
 }
 
-const roomRightOf = (store: DesignSessionStore) => (x: number) => {
-  const { view, viewport, insetRight } = store.getState();
-  return view.x + x * view.zoom < viewport.width - insetRight - CHIP_ROOM;
-};
-
 /** The world point of a point on a screen, or null while that screen is not on the canvas. */
 const worldOf = (store: DesignSessionStore, point: RoomPoint) => {
   const place = store.getState().places.get(point.s);
@@ -404,11 +397,13 @@ const worldOf = (store: DesignSessionStore, point: RoomPoint) => {
 /** A person's pointer: it eases to each place they say, and leaves when they leave the screens. */
 const PersonPointer = memo(function PersonPointer({
   person,
-  lane,
+  spot,
+  onPlateSize,
 }: {
   readonly person: RoomPerson;
-  /** Its plate's lane among pointers close by (`plateLanes`). */
-  readonly lane: number;
+  /** Where its plate stands among every plate on the stage (`placePlates`). */
+  readonly spot: PlatePlace | undefined;
+  readonly onPlateSize: (plate: string, size: { width: number; height: number }) => void;
 }) {
   const store = useDesignSessionStore();
   const pointer = useRef<PointerMotion>(null);
@@ -428,9 +423,9 @@ const PersonPointer = memo(function PersonPointer({
       glideMs={PERSON_GLIDE_MS}
       hue={personHue(person)}
       label={person.name}
-      lane={lane}
+      onPlateSize={(size) => onPlateSize(personPlate(person.id), size)}
       ref={pointer}
-      roomRight={roomRightOf(store)}
+      spot={spot}
     >
       <Toolbar aria-label={person.name}>
         <span className="flex items-center gap-1 px-1 whitespace-nowrap">
@@ -775,7 +770,7 @@ function HeldBy({
   readonly person: RoomPerson;
   readonly words: string;
   readonly at: { readonly x: number; readonly y: number };
-  /** Its place among plates over the same element: each above the one before (`plateLanes`). */
+  /** Its place among plates over the same element: each above the one before (`heldLanes`). */
   readonly lane: number;
 }) {
   return (
@@ -855,29 +850,55 @@ const PersonElements = memo(function PersonElements({
   );
 });
 
+/** A person's pointer's plate among every plate on the stage (`placePlates`). */
+export const personPlate = (person: string) => `person:${person}`;
+
+/**
+ * Plates over one element (two people holding the same headline) stand one above the other, in
+ * the room's order: by person id, its lane, 0 for one that stands alone.
+ */
+function heldLanes(people: ReadonlyArray<RoomPerson>): ReadonlyMap<string, number> {
+  const held = new Map<string, number>();
+  const over = new Map<string, number>();
+  for (const person of people) {
+    const on = person.here.typing ?? person.here.sel ?? null;
+    const first = on?.n[0];
+    if (!on || first === undefined) continue;
+    const key = `${on.s}\u0000${first}`;
+    const lane = over.get(key) ?? 0;
+    over.set(key, lane + 1);
+    if (lane > 0) held.set(person.id, lane);
+  }
+  return held;
+}
+
 export const RoomMarks = memo(function RoomMarks({
   people,
+  spots,
+  onPlateSize,
 }: {
   readonly people: ReadonlyArray<RoomPerson>;
+  /** Where each pointer's plate stands, by plate (`personPlate`). */
+  readonly spots: ReadonlyMap<string, PlatePlace>;
+  readonly onPlateSize: (plate: string, size: { width: number; height: number }) => void;
 }) {
   useHeardLines(people);
-  // Plates at one place stand apart; the zoom says which pointers stand close on the stage.
-  const zoom = useDesignSession((s) => Math.round(s.view.zoom * 100) / 100);
-  const lanes = useMemo(() => plateLanes(people, zoom), [people, zoom]);
+  const held = useMemo(() => heldLanes(people), [people]);
   return (
     <>
       {people.map((person) => (
         <PersonElements
           key={`elements-${person.id}`}
-          lane={lanes.held.get(person.id) ?? 0}
+          lane={held.get(person.id) ?? 0}
           person={person}
         />
       ))}
       {people.map((person) => (
         <PersonPointer
           key={`pointer-${person.id}`}
-          lane={lanes.pointer.get(person.id) ?? 0}
+          onPlateSize={onPlateSize}
           person={person}
+          spot={spots.get(personPlate(person.id))}
         />
       ))}
     </>

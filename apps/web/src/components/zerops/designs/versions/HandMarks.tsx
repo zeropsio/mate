@@ -54,9 +54,11 @@ import {
 } from "../designSession";
 import { firstSheetPlace, nothingDrawn, waitingOnSheet } from "../canvas/firstSheet";
 import { Pointer, type PointerMotion } from "../people/Pointer";
+import { placePlates, type PlateIn, type PlatePlace } from "../people/placePlates";
 import type { DesignHand } from "../source";
 import type { DesignRoom, RoomPerson, RoomPoint } from "~/zerops/designs/designRoom";
 import {
+  personPlate,
   RoomFaces,
   RoomMarks,
   RoomPeopleContext,
@@ -116,19 +118,31 @@ export const HandMarks = memo(function HandMarks({
   // Where a waiting pointer stood when its hand began to draw: its pointer there goes on from it.
   const [handoff] = useState(() => new Map<string, { x: number; y: number }>());
   const walkers = useWalksToHands(store);
-  const lastWalk = useRef(new Map<string, number>()).current;
-  const recent = useRecentlyWalked(store, lastWalk);
-  // Where each pointer rests: close ones give way to each other (`lanes`), laid again as one moves.
+  const recent = useRecentlyWalked(store);
+  // Where each pointer rests, when it last set off, and how big its plate is: every plate on the
+  // stage is placed from these (`placePlates`), laid again as one moves or its words change.
   const rests = useRef<Map<string, RoomPoint>>(new Map()).current;
+  const moves = useRef<Map<string, number>>(new Map()).current;
+  const sizes = useRef<Map<string, { width: number; height: number }>>(new Map()).current;
   const [, layAgain] = useState(0);
   const onRest = useCallback(
     (hand: string, point: RoomPoint) => {
       const was = rests.get(hand);
       if (was && was.s === point.s && was.x === point.x && was.y === point.y) return;
       rests.set(hand, point);
+      moves.set(hand, moves.size === 0 ? 1 : Math.max(...moves.values()) + 1);
       layAgain((count) => count + 1);
     },
-    [rests],
+    [moves, rests],
+  );
+  const onPlateSize = useCallback(
+    (plate: string, size: { width: number; height: number }) => {
+      const was = sizes.get(plate);
+      if (was && was.width === size.width && was.height === size.height) return;
+      sizes.set(plate, size);
+      layAgain((count) => count + 1);
+    },
+    [sizes],
   );
   useSayHere(room, stage);
   const people = use(RoomPeopleContext);
@@ -143,54 +157,100 @@ export const HandMarks = memo(function HandMarks({
       !hand.screen.includes("/") &&
       !(hand.waiting && !writingNow(hand)),
   );
-  // Pointers near each other on one page give way (a plate stays over its own page, so those of two
-  // pages never touch): only the one writing latest keeps its name where it fits;
-  // each other one stands as its arrow and face, its plate turned left and stepped down a lane, so
-  // no two plates cover each other.
-  const lanesKey = useDesignSession((s) => {
-    const at = drawn.flatMap((hand) => {
-      const rest = rests.get(hand.id);
-      const place = s.places.get(hand.screen);
-      return rest && place
-        ? [
-            {
-              hand,
-              x: s.view.x + (place.x + rest.x) * s.view.zoom,
-              y: s.view.y + (place.y + rest.y) * s.view.zoom,
-            },
-          ]
-        : [];
+  // Every plate on the stage, a hand's, a waiting one's, a person's, placed together where none
+  // lies on another, from where each pointer goes. Asked as the view moves, it re-renders only
+  // when a plate's place changes; each keeps the place it had while that is free.
+  const placedBefore = useRef<ReadonlyMap<string, PlatePlace>>(new Map());
+  const spotsKey = useDesignSession((s) => {
+    const { view } = s;
+    const onStage = (x: number, y: number) => ({
+      x: view.x + x * view.zoom,
+      y: view.y + y * view.zoom,
     });
-    // Of pointers whose names would touch, the one writing latest keeps its name.
-    const rank = (hand: PlacedHand) => (hand.writing ? 1e12 : 0) + (lastWalk.get(hand.id) ?? 0);
-    return at
-      .map((one) => {
-        const above = at.filter(
-          (other) =>
-            other !== one &&
-            other.hand.screen === one.hand.screen &&
-            Math.abs(other.x - one.x) < CHIP_ROOM &&
-            Math.abs(other.y - one.y) < CHIP_CLEAR * 2 &&
-            (rank(other.hand) > rank(one.hand) ||
-              (rank(other.hand) === rank(one.hand) && other.hand.id < one.hand.id)),
-        ).length;
-        return `${one.hand.id}\u0000${String(above)}`;
-      })
+    const boxOnStage = (box: Box): Box => ({
+      ...onStage(box.x, box.y),
+      width: box.width * view.zoom,
+      height: box.height * view.zoom,
+    });
+    const sizeOf = (plate: string) => sizes.get(plate) ?? PLATE_GUESS;
+    const plates: Array<PlateIn> = [];
+    // Who stood longest keeps its plate's place: waiting ones, then hands by when they last set off.
+    for (const [index, hand] of waitingHands.entries()) {
+      const at = waitingSpot(s, hand, index);
+      plates.push({ id: hand.id, tip: onStage(at.x, at.y), size: sizeOf(hand.id), page: null });
+    }
+    const still = drawn.toSorted((a, b) => (moves.get(a.id) ?? 0) - (moves.get(b.id) ?? 0));
+    for (const hand of still) {
+      const rest = rests.get(hand.id);
+      const page = screenBox(s, hand.screen);
+      if (!rest || !page) continue;
+      plates.push({
+        id: hand.id,
+        tip: onStage(page.x + rest.x, page.y + rest.y),
+        size: sizeOf(hand.id),
+        page: boxOnStage(page),
+      });
+    }
+    for (const person of people) {
+      const at = person.here.p;
+      const place = at ? s.places.get(at.s) : undefined;
+      if (!at || !place) continue;
+      const plate = personPlate(person.id);
+      plates.push({
+        id: plate,
+        tip: onStage(place.x + at.x, place.y + at.y),
+        size: sizeOf(plate),
+        page: null,
+      });
+    }
+    if (plates.length === 0) return "";
+    const stage = {
+      x: s.insetLeft,
+      y: 0,
+      width: s.viewport.width - s.insetLeft - s.insetRight,
+      height: s.viewport.height - s.insetBottom,
+    };
+    const pages = s.screens.flatMap((screen) => {
+      const box = screenBox(s, screen);
+      return box === null ? [] : [boxOnStage(box)];
+    });
+    return [...placePlates(plates, { stage, pages }, placedBefore.current)]
+      .map(([plate, spot]) =>
+        [
+          plate,
+          spot.side,
+          spot.above ? "1" : "0",
+          String(spot.lane),
+          String(Math.round(spot.shift.x)),
+          String(Math.round(spot.shift.y)),
+        ].join("\u0000"),
+      )
       .join("\n");
   });
-  const lanes = useMemo(
+  const spots = useMemo(
     () =>
       new Map(
-        lanesKey
+        spotsKey
           .split("\n")
           .filter((line) => line !== "")
-          .map((line) => {
-            const [id = "", lane = "0"] = line.split("\u0000");
-            return [id, Number(lane)] as const;
+          .map((line): [string, PlatePlace] => {
+            const [plate = "", side, above, lane, x, y] = line.split("\u0000");
+            return [
+              plate,
+              {
+                side: side === "left" ? "left" : "right",
+                above: above === "1",
+                lane: Number(lane),
+                shift: { x: Number(x), y: Number(y) },
+              },
+            ];
           }),
       ),
-    [lanesKey],
+    [spotsKey],
   );
+  useEffect(() => {
+    placedBefore.current = spots;
+  }, [spots]);
   useFollowPerson(people);
   useWordsKept(people, room);
   // A turn that ended leaves nothing half drawn: what its screen still draws in stands at once.
@@ -224,16 +284,23 @@ export const HandMarks = memo(function HandMarks({
           : [<WritingRing hands={writing} key={screen} screen={screen} />];
       })}
       {waitingHands.map((hand, index) => (
-        <WaitingPointer hand={hand} handoff={handoff} index={index} key={hand.id} />
+        <WaitingPointer
+          hand={hand}
+          handoff={handoff}
+          index={index}
+          key={hand.id}
+          onPlateSize={onPlateSize}
+          spot={spots.get(hand.id)}
+        />
       ))}
       {drawn.map((hand) => (
         <HandPointer
-          compact={(lanes.get(hand.id) ?? 0) > 0}
           handoff={handoff}
           hand={hand}
           key={hand.id}
-          lane={lanes.get(hand.id) ?? 0}
+          onPlateSize={onPlateSize}
           onRest={onRest}
+          spot={spots.get(hand.id)}
           stop={
             onStop === undefined || hand.mate !== undefined
               ? null
@@ -242,7 +309,7 @@ export const HandMarks = memo(function HandMarks({
           walkers={walkers}
         />
       ))}
-      <RoomMarks people={people} />
+      <RoomMarks onPlateSize={onPlateSize} people={people} spots={spots} />
       <FollowFrame people={people} stage={stage} />
       <DrawingNow
         hands={hands}
@@ -289,10 +356,8 @@ type WalkTo = (screen: string, walk: FrameWalk) => void;
 
 /** The stage's pixels a writer's chip needs to the right of its pointer. */
 const CHIP_ROOM = 180;
-/** Where a chip stands from its pointer's tip, in the stage's pixels (`Pointer`'s chip). */
-const CHIP_OFFSET = { x: 14, y: 20 };
-/** How far apart, up and down, two pointers' chips stand clear of each other. */
-const CHIP_CLEAR = 30;
+/** A plate's size until it is first measured. */
+const PLATE_GUESS = { width: CHIP_ROOM, height: 24 };
 
 /** How long after a walk ends its pointer sets off for where the next thing will stand. */
 const NEXT_AFTER_MS = 1400;
@@ -379,17 +444,12 @@ const WRITTEN_LINGER_MS = 2400;
  * Screens whose file changed under a turn a moment ago: a writer whose calls do not name the file
  * (a shell write) is writing there all the same.
  */
-function useRecentlyWalked(
-  store: DesignSessionStore,
-  lastWalk: Map<string, number>,
-): ReadonlySet<string> {
+function useRecentlyWalked(store: DesignSessionStore): ReadonlySet<string> {
   const [recent, setRecent] = useState<ReadonlySet<string>>(() => new Set());
   useEffect(() => {
     const timers = new Map<string, ReturnType<typeof setTimeout>>();
     const off = store.getState().onWalk((screen) => {
-      const writer = store.getState().writerOf(screen);
-      if (writer === null) return;
-      lastWalk.set(writer, performance.now());
+      if (store.getState().writerOf(screen) === null) return;
       clearTimeout(timers.get(screen));
       setRecent((was) => (was.has(screen) ? was : new Set(was).add(screen)));
       timers.set(
@@ -408,7 +468,7 @@ function useRecentlyWalked(
       off();
       for (const timer of timers.values()) clearTimeout(timer);
     };
-  }, [lastWalk, store]);
+  }, [store]);
   return recent;
 }
 
@@ -479,17 +539,16 @@ function HandPointer({
   handoff,
   walkers,
   onRest,
-  compact,
-  lane,
+  spot,
+  onPlateSize,
   stop,
 }: {
   readonly hand: PlacedHand;
   /** Its turn's stop, with its subagents; null where nobody here may stop it. */
   readonly stop: { readonly words: string; readonly run: () => void } | null;
-  /** Among others close by: its arrow and face alone, its name under the hand. */
-  readonly compact: boolean;
-  /** Its chip's place among close pointers (`Pointer`'s lane). */
-  readonly lane: number;
+  /** Where its plate stands among every plate on the stage (`placePlates`). */
+  readonly spot: PlatePlace | undefined;
+  readonly onPlateSize: (plate: string, size: { width: number; height: number }) => void;
   /** Where its waiting pointer stood before it drew: it comes on from there. */
   readonly handoff: Map<string, { x: number; y: number }>;
   readonly walkers: Walkers;
@@ -597,66 +656,13 @@ function HandPointer({
   const plateFace = readMateFace(hand.ofFace ?? hand.face);
   // The turn's own hand says what its working card says it does, a word held long enough to read.
   const doing = useHeldDoing(useHandDoing(hand));
-  const roomRight = (x: number) => {
-    const { view, viewport, insetRight } = store.getState();
-    return view.x + x * view.zoom < viewport.width - insetRight - CHIP_ROOM;
-  };
-  // The plate stays over its own page: where it would cross the page's edge (or the stage's), it
-  // turns to the pointer's left, or stands above it.
-  const chipFits = (
-    tip: { readonly x: number; readonly y: number },
-    size: { readonly width: number; readonly height: number },
-  ) => {
-    const state = store.getState();
-    const { view, viewport, insetRight } = state;
-    const box = screenBox(state, hand.screen);
-    const x = view.x + tip.x * view.zoom;
-    const y = view.y + tip.y * view.zoom;
-    const right = Math.min(
-      box ? view.x + (box.x + box.width) * view.zoom : Number.POSITIVE_INFINITY,
-      viewport.width - insetRight,
-    );
-    const bottom = box ? view.y + (box.y + box.height) * view.zoom : Number.POSITIVE_INFINITY;
-    // A page narrower than its plate (a phone far out): the plate stands outside it on free
-    // ground, right of the page where no other page is, else under it.
-    if (box && box.width * view.zoom < size.width + CHIP_OFFSET.x * 2) {
-      const left = view.x + box.x * view.zoom;
-      const pageRight = left + box.width * view.zoom;
-      const free = (cx: number, cy: number) =>
-        cx + size.width <= viewport.width - insetRight &&
-        state.screens.every((file) => {
-          if (file === hand.screen) return true;
-          const other = screenBox(state, file);
-          if (!other) return true;
-          const ox = view.x + other.x * view.zoom;
-          const oy = view.y + other.y * view.zoom;
-          return (
-            cx + size.width <= ox ||
-            cx >= ox + other.width * view.zoom ||
-            cy + size.height <= oy ||
-            cy >= oy + other.height * view.zoom
-          );
-        });
-      const from = { x: x + CHIP_OFFSET.x, y: y + CHIP_OFFSET.y };
-      const beside = { x: pageRight + 8, y: from.y };
-      const under = { x: left, y: bottom + 8 };
-      const to = free(beside.x, beside.y) ? beside : under;
-      return { right: true, below: true, shift: { x: to.x - from.x, y: to.y - from.y } };
-    }
-    return {
-      left: x - CHIP_OFFSET.x - size.width >= state.insetLeft,
-      right: x + CHIP_OFFSET.x + size.width <= right,
-      below: y + CHIP_OFFSET.y + size.height <= bottom,
-    };
-  };
   return (
     <Pointer
-      chipFits={chipFits}
       colour={`var(--zerops-mate-tint-${tintOf(hand)})`}
       label={handWho(hand)}
-      lane={lane}
+      onPlateSize={(size) => onPlateSize(hand.id, size)}
       ref={pointer}
-      roomRight={roomRight}
+      spot={spot}
     >
       {/* At rest the plate is its face and name; its Stop shows under the pointer, on focus, on a tap. */}
       <div
@@ -687,8 +693,8 @@ function HandPointer({
                 state="working"
                 tint={plateFace?.tint ?? "sky"}
               />
-              {compact ? null : plateName(hand)}
-              {compact ? null : doing !== null ? (
+              {plateName(hand)}
+              {doing !== null ? (
                 <PlateDoing id={hand.id} words={doing} />
               ) : !idle || hand.writing ? null : (
                 <Text variant="meta">
@@ -782,24 +788,28 @@ function WaitingPointer({
   hand,
   index,
   handoff,
+  spot,
+  onPlateSize,
 }: {
   readonly hand: DesignHand;
   readonly index: number;
   readonly handoff: Map<string, { x: number; y: number }>;
+  /** Where its plate stands among every plate on the stage (`placePlates`). */
+  readonly spot: PlatePlace | undefined;
+  readonly onPlateSize: (plate: string, size: { width: number; height: number }) => void;
 }) {
-  const store = useDesignSessionStore();
   const pointer = useRef<PointerMotion>(null);
-  const spot = useDesignSession((s) => {
+  const waitsAt = useDesignSession((s) => {
     const at = waitingSpot(s, hand, index);
     return `${String(Math.round(at.x))} ${String(Math.round(at.y))} ${String(at.zoom)}`;
   });
   useEffect(() => {
     const motion = pointer.current;
     if (!motion) return;
-    const [x = 0, y = 0, zoom = 1] = spot.split(" ").map(Number);
+    const [x = 0, y = 0, zoom = 1] = waitsAt.split(" ").map(Number);
     if (motion.at() === null) motion.set(x + WAITING_FROM_PX / zoom, y);
     motion.glide(x, y, NEXT_GLIDE_MS);
-  }, [spot]);
+  }, [waitsAt]);
   useEffect(
     () => () => {
       const at = pointer.current?.at();
@@ -818,11 +828,9 @@ function WaitingPointer({
           ? `${hand.of}'s subagent ${hand.name}`
           : hand.name
       }
+      onPlateSize={(size) => onPlateSize(hand.id, size)}
       ref={pointer}
-      roomRight={(x) => {
-        const { view, viewport, insetRight } = store.getState();
-        return view.x + x * view.zoom < viewport.width - insetRight - CHIP_ROOM;
-      }}
+      spot={spot}
     >
       <div className="w-fit">
         <Toolbar aria-label={hand.name}>
