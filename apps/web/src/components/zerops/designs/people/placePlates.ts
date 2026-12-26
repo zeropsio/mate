@@ -33,6 +33,8 @@ export interface PlateSpot {
   readonly shift: Point;
   /** Where it lies on the stage. */
   readonly box: Box;
+  /** Not whole on the stage: out of sight, it takes no keys. */
+  readonly away: boolean;
 }
 
 /** Where a plate stands from its pointer's tip (`Pointer`'s chip): right of it, and below. */
@@ -78,7 +80,7 @@ const clip = (a: Box, b: Box): Box => {
 const sameBox = (a: Box, b: Box) =>
   a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 
-interface Candidate extends PlateSpot {
+interface Candidate extends Omit<PlateSpot, "away"> {
   /** 0 over its own page and on the stage, 1 on the stage, 2 off it. */
   readonly tier: number;
   /** Its order among the plate's places when nothing else stood near. */
@@ -138,7 +140,7 @@ function candidates(
 /** A plate's place without its box: what a pointer needs to stand its plate, and what it keeps. */
 export type PlatePlace = Omit<PlateSpot, "box">;
 
-const samePlace = (a: PlatePlace, b: PlatePlace) =>
+const samePlace = (a: Omit<PlatePlace, "away">, b: Omit<PlatePlace, "away">) =>
   a.side === b.side && a.above === b.above && a.lane === b.lane;
 
 export function placePlates(
@@ -170,6 +172,7 @@ export function placePlates(
       lane: chosen.lane,
       shift: chosen.shift,
       box: chosen.box,
+      away: !within(chosen.box, ground.stage),
     };
     placed.push(spot);
     out.set(plate.id, spot);

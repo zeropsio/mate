@@ -19,6 +19,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 
 import { Button } from "~/components/ui/button";
 import {
@@ -102,6 +103,7 @@ export function handWho(hand: DesignHand): string {
 
 export const HandMarks = memo(function HandMarks({
   barRef,
+  barSeat,
   onStop,
   room,
   stage,
@@ -109,6 +111,8 @@ export const HandMarks = memo(function HandMarks({
 }: {
   /** The view's bar as an element, for whoever lays out beside it. */
   readonly barRef?: (bar: HTMLElement | null) => void;
+  /** Where the view's bar stands among the canvas's elements: right after the corner bar. */
+  readonly barSeat: HTMLElement | null;
   /** Stops one subagent, or a turn with its subagents; what they wrote stays. Absent: no stop here. */
   readonly onStop?: ((stop: DesignHandStop) => void) | undefined;
   /** Everyone else who has the design open; absent: nobody is met here. */
@@ -229,6 +233,7 @@ export const HandMarks = memo(function HandMarks({
           String(spot.lane),
           String(Math.round(spot.shift.x)),
           String(Math.round(spot.shift.y)),
+          spot.away ? "1" : "0",
         ].join("\u0000"),
       )
       .join("\n");
@@ -240,7 +245,7 @@ export const HandMarks = memo(function HandMarks({
           .split("\n")
           .filter((line) => line !== "")
           .map((line): [string, PlatePlace] => {
-            const [plate = "", side, above, lane, x, y] = line.split("\u0000");
+            const [plate = "", side, above, lane, x, y, away] = line.split("\u0000");
             return [
               plate,
               {
@@ -248,6 +253,7 @@ export const HandMarks = memo(function HandMarks({
                 above: above === "1",
                 lane: Number(lane),
                 shift: { x: Number(x), y: Number(y) },
+                away: away === "1",
               },
             ];
           }),
@@ -323,6 +329,7 @@ export const HandMarks = memo(function HandMarks({
         onStop={onStop}
         people={people}
         barRef={barRef}
+        seat={barSeat}
         view={view}
       />
     </>
@@ -1079,6 +1086,7 @@ function DrawingNow({
   hands,
   onStop,
   people,
+  seat,
   view,
   waiting,
 }: {
@@ -1088,6 +1096,7 @@ function DrawingNow({
   readonly people: ReadonlyArray<RoomPerson>;
   readonly view: ReactNode;
   readonly barRef: ((bar: HTMLElement | null) => void) | undefined;
+  readonly seat: HTMLElement | null;
   /** Who is at work but has not written yet, each where its waiting pointer stands. */
   readonly waiting: ReadonlyArray<DesignHand>;
 }) {
@@ -1146,9 +1155,11 @@ function DrawingNow({
       zoom: at.zoom,
     });
   };
-  return (
+  // Drawn into its seat beside the corner bar, so the keys reach it right after that one.
+  if (seat === null) return null;
+  return createPortal(
     <div
-      className="pointer-events-auto absolute top-3"
+      className="pointer-events-auto absolute top-3 z-1"
       data-canvas-chrome
       ref={barRef}
       // Stacked, it stands a row lower, under the corner bar, which is as tall as it is.
@@ -1254,6 +1265,7 @@ function DrawingNow({
         ) : null}
         {view}
       </Toolbar>
-    </div>
+    </div>,
+    seat,
   );
 }

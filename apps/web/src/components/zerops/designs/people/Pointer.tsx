@@ -296,6 +296,8 @@ export function Pointer({
         className="absolute top-5 left-3.5 data-[side=left]:right-1.5 data-[side=left]:left-auto data-above:top-auto data-above:bottom-1"
         data-above={spot?.above || undefined}
         data-side={spot?.side ?? "right"}
+        // Out of sight, its presses take no keys: Tab never stops where nothing is seen.
+        inert={spot?.away === true}
         ref={chip}
         style={
           shiftX === 0 && shiftY === 0
