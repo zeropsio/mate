@@ -233,6 +233,36 @@ it("CD2: Show on dev: request, Allow sends the claim turn, dev serving the copy 
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.claims.ts |   b.cancel("claim-timeout", host, "the request was answered"); →   void host;
+it("CD-CLAIMANSWERED: Show on dev allowed late in its request's wait, while the builder still works, shows its copy until the builder reports or the person takes dev back, however long after the request; an Allow dev cannot act on waits for the person's answer again; breaks: dev goes back to the person's tree on its own ten minutes after the builder asked, a minute after an Allow given at minute nine", () => {
+  const w = new CrewWorld();
+  workingOnHud(w);
+  asksToShow(w);
+  w.advance(9 * 60_000);
+  w.press({ _tag: "claimGrant", host: "appdev" });
+  w.settle("crew.claim.read", "appdev", READ);
+  w.advance(3 * 60_000);
+  turnEnds(w);
+  w.run("backend");
+  turnEnds(w);
+  w.settle("crew.claim.read", "appdev", {
+    ...READ,
+    served: { by: "crewmate", handle: "backend" },
+  });
+  const shown = [claim(w), w.armed("claim-timeout")];
+
+  const refused = new CrewWorld();
+  workingOnHud(refused);
+  asksToShow(refused);
+  refused.press({ _tag: "claimGrant", host: "appdev" });
+  refused.settle("crew.claim.read", "appdev", { ...READ, devServer: null });
+  expect([shown, claim(refused), refused.armed("claim-timeout").length]).toEqual([
+    ["held", []],
+    "requested",
+    1,
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.claims.ts | workDir: read.workDir, grantWaiting: true → workDir: read.workDir, grantWaiting: b.member(claim.handle).active === null
 it("CD3: Allow pressed while the crewmate's turn runs is kept and sent when the turn ends", () => {
   const w = new CrewWorld();

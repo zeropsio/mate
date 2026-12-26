@@ -59,7 +59,6 @@ const CLAIM_TABLE: Readonly<
   held: {
     report: "releasing",
     press: "releasing",
-    timeout: "releasing",
     "person-dev-server": "none",
     "self-deploy": "none",
   },

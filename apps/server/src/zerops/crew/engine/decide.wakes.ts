@@ -8,7 +8,7 @@ import type { WakeId } from "@t3tools/contracts";
 import type { CrewState } from "./state.ts";
 import type { Builder } from "./decide.step.ts";
 import { startStillWaits, USAGE_RENEWS, usageRenewed } from "./decide.run.ts";
-import { endRequest, releaseClaim } from "./decide.claims.ts";
+import { endRequest } from "./decide.claims.ts";
 
 const wakeKey = (state: CrewState, wakeId: string, kind: string): string =>
   wakeId.slice(`${state.ownerId}/w/${kind}/`.length);
@@ -29,7 +29,6 @@ export const wakeFired = (b: Builder, wakeId: WakeId): void => {
     case "claim-timeout": {
       const claim = b.state.claims[key];
       if (claim?.state === "requested") endRequest(b, key, "timeout", "timed-out");
-      else if (claim?.state === "held") releaseClaim(b, key, { kind: "engine" }, "timeout");
       return;
     }
     case "thaw-offer":

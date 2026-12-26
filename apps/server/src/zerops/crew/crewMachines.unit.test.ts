@@ -322,10 +322,9 @@ it("CM16: A Show-on-dev claim is held only once the dev server is read serving t
 });
 
 // witness: apps/server/src/zerops/crew/crewMachines.ts | "turn-failed": "release-failed" → "turn-failed": "none"
-it("CM17: A held claim is released by the crewmate's report, the person's press or its timeout, and ends only when the dev server is read serving the person's tree again; a release whose turn failed stays failed until then", () => {
+it("CM17: A held claim is released by the crewmate's report or the person's press, and ends only when the dev server is read serving the person's tree again; a release whose turn failed stays failed until then", () => {
   expect(claimTransition("held", "report")).toEqual({ kind: "moved", to: "releasing" });
   expect(claimTransition("held", "press")).toEqual({ kind: "moved", to: "releasing" });
-  expect(claimTransition("held", "timeout")).toEqual({ kind: "moved", to: "releasing" });
   expect(claimTransition("releasing", "serves-tree")).toEqual({ kind: "moved", to: "none" });
   expect(claimTransition("releasing", "turn-failed")).toEqual({
     kind: "moved",

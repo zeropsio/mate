@@ -101,7 +101,11 @@ export const requestClaim = (b: Builder, member: MemberRecord, reason: string | 
   b.arm("claim-timeout", host, b.now + CLAIM_REQUEST_TIMEOUT_MS, b.envelope.principal);
 };
 
-/** *Allow*: the dev server's shape is read first; the claim turn goes when its crewmate is free. */
+/**
+ * *Allow*: the dev server's shape is read first; the claim turn goes when its crewmate is free.
+ * The request is answered, so its wait for an answer ends: what it then shows stays until the
+ * crewmate reports or the person takes dev back, however long either takes.
+ */
 export const grantClaim = (b: Builder, host: string, as: Principal, requestId?: string): void => {
   const claim = b.state.claims[host];
   if (claim?.state !== "requested" || (requestId !== undefined && requestId !== claim.requestId))
@@ -112,6 +116,7 @@ export const grantClaim = (b: Builder, host: string, as: Principal, requestId?: 
     host,
     claim: { ...claim, grantedBy: as, grantWaiting: true, refusal: undefined },
   });
+  b.cancel("claim-timeout", host, "the request was answered");
   readClaim(b, host, claim, "grant");
 };
 
@@ -139,7 +144,7 @@ export const releaseClaim = (
   b: Builder,
   host: string,
   as: Principal,
-  event: "press" | "report" | "timeout",
+  event: "press" | "report",
 ): void => {
   const claim = b.state.claims[host];
   if (claim === undefined || !moveClaim(b, host, event)) {
@@ -228,6 +233,8 @@ const refuseGrant = (
     host,
     claim: { ...claim, grantWaiting: false, grantedBy: null, refusal },
   });
+  // The person's answer could not be acted on: the request waits for theirs again.
+  b.arm("claim-timeout", host, b.now + CLAIM_REQUEST_TIMEOUT_MS, { kind: "engine" });
 };
 
 /**
