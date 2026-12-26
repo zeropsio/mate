@@ -32,6 +32,38 @@ export type DesignMoment<S extends Saved> =
 
 const madeAt = (change: DesignChange) => change.was?.at ?? change.at;
 
+/**
+ * Whose hand a step of the session is, by the name the session gives it: "You" for the person's
+ * own, a hand's name, the Mate's for what its own agent wrote; null when nobody known made it.
+ */
+export const stepHand = (change: DesignChange, mate: string): string | null => {
+  const first = change.was ?? change;
+  return first.by ?? (first.agent ? mate : null);
+};
+
+/**
+ * Whose work a step brought back takes along, by name, each once: whoever made a step standing
+ * after it (`step` null: after none), the person's own aside. As `drewSince` is for a saved state.
+ */
+export function handsSince(
+  undo: ReadonlyArray<DesignChange>,
+  step: number | null,
+  mate: string,
+): ReadonlyArray<string> {
+  const at = step === null ? -1 : undo.findIndex((change) => change.id === step);
+  if (step !== null && at === -1) return [];
+  return [
+    ...new Set(
+      undo.slice(at + 1).flatMap((change) => {
+        const first = change.was ?? change;
+        const hand = stepHand(change, mate);
+        if (hand === "You") return [];
+        return first.who?.map((one) => one.name) ?? (hand === null ? [] : [hand]);
+      }),
+    ),
+  ];
+}
+
 const STEP = "step:";
 /**
  * A look at the design right after a step of the session, null: before every step held. It is

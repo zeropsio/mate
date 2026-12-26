@@ -34,7 +34,14 @@ import {
 } from "../designSession";
 import type { DesignHistoryRead } from "../panel/designData";
 import { DesignDrawers } from "../panel/DesignDrawers";
-import { designMoments, groupWord, momentHere, stepLook, type DesignMoment } from "./historyRows";
+import {
+  designMoments,
+  groupWord,
+  momentHere,
+  stepHand,
+  stepLook,
+  type DesignMoment,
+} from "./historyRows";
 
 type DesignSitting = Extract<DesignHistoryRead, { readonly state: "known" }>["sittings"][number];
 type DesignBy = DesignSitting["by"][number];
@@ -425,7 +432,7 @@ function StepLine(props: {
   const { what, where } = stepWords(change, undone, props.nameOf);
   const first = change.was ?? change;
   // A hand the session names is whoever saved under that name before, else a Mate.
-  const called = first.by ?? (first.agent ? props.mate : null);
+  const called = stepHand(change, props.mate);
   // Whose hands the source named, from the first moment; else a hand found by its name among who
   // saved, else a Mate.
   const by =

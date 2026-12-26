@@ -21,7 +21,7 @@ import { backToNow } from "../canvas/canvasFocus";
 import type { DesignSessionStore, LookedView } from "../designSession";
 import { lookingAt } from "../people/RoomMarks";
 import { HistoryCard, HistoryStands, historyStanding } from "../history/HistoryCard";
-import { stepOfLook } from "../history/historyRows";
+import { handsSince, stepOfLook } from "../history/historyRows";
 import type { DesignLibrary, DesignSource } from "../source";
 import { PastLine, pastShortWords, pastWords } from "./DesignPast";
 import { DrawnDesign, type DrawnDesignProps } from "./DrawnDesign";
@@ -106,6 +106,16 @@ export function DesignLookedAt({
               : undefined,
         });
   const homeless = said !== null && isRead(said) ? notesWithoutPage(source, said.source) : 0;
+  // Whose work bringing it back takes along: a saved state's from the project, a step's from the
+  // session's own steps after it.
+  const sinceThen = (id: string) => {
+    const step = stepOfLook(id);
+    if (step === undefined) return since?.(id);
+    const steps = drawn.session?.getState().undo;
+    return steps === undefined || history === undefined
+      ? undefined
+      : handsSince(steps, step, history.mate);
+  };
   // While an earlier state is looked at the corner is its line, the sign inside it.
   const line =
     said === null || words === null ? undefined : (
@@ -116,7 +126,7 @@ export function DesignLookedAt({
         onBringBack={source.mayEdit ? () => onBringBack(said.state.id) : undefined}
         onNow={() => onLook(null)}
         reading={reading}
-        since={stepOfLook(said.state.id) === undefined ? since?.(said.state.id) : undefined}
+        since={sinceThen(said.state.id)}
         short={pastShortWords(said.state.at, now)}
         words={words}
       />
