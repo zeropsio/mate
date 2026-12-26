@@ -162,6 +162,30 @@ it("TI-ACTIVITY-SAID: Every act HQ records of a person has a sentence of its own
     discord_disconnected: "disconnected Discord",
     discord_channel_set: "chose a Discord channel",
     discord_channel_removed: "removed a Discord channel",
+    task_minutes_set: "changed how long one task may run",
+    task_cost_set: "changed what one task may cost",
+    monthly_budget_set: "changed the automated Mates' monthly budget",
+    automated_model_set: "changed the automated Mates' model",
+    issue_intake_set: "chose which GitHub issues become tasks",
+    issue_intake_removed: "stopped GitHub issues from becoming tasks",
+    schedule_added: "added a schedule",
+    schedule_removed: "removed a schedule",
+    webhook_added: "added a webhook",
+    webhook_removed: "removed a webhook",
+    mate_asks_set: "chose who can ask Lark",
+    chief_set: "made Lark their Chief",
+    after_accept_set: "changed After Accept for Lark",
+    after_merge_set: "changed After Merge for Lark",
+    stage_rule_set: "changed when Lark updates",
+    stage_source_set: "changed the branch Lark builds from",
+    branch_deletion_on: "let Drop also delete the GitHub branch in the project Lark",
+    branch_deletion_off: "made Drop keep the GitHub branch in the project Lark",
+    outside_production_set: "said the project Lark runs in production outside Zerops",
+    outside_production_removed: "took back that the project Lark runs in production outside Zerops",
+    repository_unfollowed: "stopped following a repository",
+    repository_deleted: "deleted a repository",
+    access_token_deleted: "deleted Ben's access token",
+    vault_changed: "changed values in the Vault",
     automatic_updates_on: "turned automatic updates on",
     automatic_updates_off: "turned automatic updates off",
     main_rewound: "moved the default branch back to an earlier commit",
@@ -204,6 +228,26 @@ it("TI-ACTIVITY-SENT: A release, a return, a repeated deploy, a chat channel and
   expect(said({ ...access, subjectLabel: "Shop", now: "READ_ONLY" })[1]).toBe("Shop: Read only");
   expect(said({ ...access, now: "ADMIN" })[1]).toBe("Admin");
   expect(said({ ...access, now: "developer" })[1]).toBe("Developer");
+});
+
+// witness: apps/web/src/components/settings/activitySettings.logic.ts | was ? words(was) : none → was ? words(was) : ""
+it("TI-ACTIVITY-SETTING: A changed setting says what it was and what it is in the words of its own page, also where it held nothing, and a rule at which level it was changed; breaks: an Owner reads that a limit was changed and not from what to what", () => {
+  expect(said({ action: "task_cost_set", was: null, now: "5" })[1]).toBe("No limit → $5");
+  expect(said({ action: "task_minutes_set", was: "60", now: "90" })[1]).toBe("60 min → 90 min");
+  const merge = { action: "after_merge_set", was: "every-push", now: null };
+  expect(said(merge)).toEqual([
+    "Nina changed After Merge for the organization",
+    "Every merge → Not set here",
+    null,
+  ]);
+  expect(said({ ...merge, appId: "app-shop", subjectLabel: "Shop" })[0]).toBe(
+    "Nina changed After Merge for the project Shop",
+  );
+  expect(said({ action: "stage_rule_set", was: null, now: "manual" })[1]).toBe(
+    "As the project → Only manually",
+  );
+  const hook = { action: "webhook_added", appId: "app-shop", subjectLabel: "Alerts", now: "all" };
+  expect(said(hook)[1]).toBe("Shop: Alerts · Hold every task for approval");
 });
 
 // witness: apps/web/src/components/settings/activitySettings.logic.ts | if (pages.some(({ read }) => read.state === "withheld")) → if (pages[0]?.read.state === "withheld")

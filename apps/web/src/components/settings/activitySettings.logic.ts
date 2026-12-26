@@ -8,6 +8,9 @@ import type { HqActivityActor, HqActivityEntry } from "@t3tools/shared/hqActivit
 import { listWords } from "@t3tools/shared/listWords";
 import { OPENCODE_KEY_PROVIDERS } from "@t3tools/shared/openCodeKeyProviders";
 
+import { FOLLOW_VALUE_WORDS } from "~/zerops/follow.logic";
+import { stageRuleChoiceWords } from "~/zerops/stage.logic";
+
 import { APPROVAL_CHOICES } from "./taskApproval";
 import { PRESET_WORDS } from "./teamMember.logic";
 import { ROLE_CODE_WORDS } from "./teamSettings.logic";
@@ -264,6 +267,103 @@ const PEOPLE_ACTS: Readonly<
     what: "removed a Discord channel",
     line: channelSaid(entry, names),
   }),
+  task_minutes_set: (entry) => ({
+    what: "changed how long one task may run",
+    line: fromTo(entry, (minutes) => `${minutes} min`, "No limit"),
+  }),
+  task_cost_set: (entry) => ({
+    what: "changed what one task may cost",
+    line: fromTo(entry, (dollars) => `$${dollars}`, "No limit"),
+  }),
+  monthly_budget_set: (entry) => ({
+    what: "changed the automated Mates' monthly budget",
+    line: fromTo(entry, (dollars) => `$${dollars}`, "No budget"),
+  }),
+  automated_model_set: (entry) => ({
+    what: "changed the automated Mates' model",
+    line: fromTo(entry, (model) => model.slice(model.lastIndexOf("/") + 1), "The default"),
+  }),
+  issue_intake_set: (entry, names) => ({
+    what: "chose which GitHub issues become tasks",
+    line: sourceSaid(entry, names, entry.subjectLabel),
+  }),
+  issue_intake_removed: (entry, names) => ({
+    what: "stopped GitHub issues from becoming tasks",
+    line: sourceSaid(entry, names, entry.subjectLabel),
+  }),
+  schedule_added: (entry, names) => ({
+    what: "added a schedule",
+    line: sourceSaid(entry, names, entry.subjectLabel),
+  }),
+  schedule_removed: (entry, names) => ({
+    what: "removed a schedule",
+    line: sourceSaid(entry, names, entry.subjectLabel),
+  }),
+  webhook_added: (entry, names) => ({
+    what: "added a webhook",
+    line: sourceSaid(entry, names, entry.subjectLabel),
+  }),
+  webhook_removed: (entry, names) => ({
+    what: "removed a webhook",
+    line: sourceSaid(entry, names, entry.subjectLabel),
+  }),
+  mate_asks_set: (entry, names) => ({
+    what: `chose who can ask ${mateSaid(entry, names)}`,
+    line: entry.now ? ASKS[entry.now] : null,
+  }),
+  chief_set: (entry, names) => ({ what: `made ${mateSaid(entry, names)} their Chief` }),
+  after_accept_set: (entry, names) => ({
+    what: `changed After Accept for ${levelSaid(entry, names)}`,
+    line: fromTo(entry, followSaid, "Not set here"),
+  }),
+  after_merge_set: (entry, names) => ({
+    what: `changed After Merge for ${levelSaid(entry, names)}`,
+    line: fromTo(entry, followSaid, "Not set here"),
+  }),
+  stage_rule_set: (entry) => ({
+    what: `changed when ${placeSaid(entry)} updates`,
+    line: fromTo(entry, stageRuleSaid, "As the project"),
+  }),
+  stage_source_set: (entry) => ({
+    what: `changed the branch ${placeSaid(entry)} builds from`,
+    line: fromTo(entry, (branch) => branch, "main"),
+  }),
+  branch_deletion_on: (entry) => ({
+    what: `let Drop also delete the GitHub branch in ${projectSaid(entry)}`,
+  }),
+  branch_deletion_off: (entry) => ({
+    what: `made Drop keep the GitHub branch in ${projectSaid(entry)}`,
+  }),
+  outside_production_set: (entry) => ({
+    what: `said ${projectSaid(entry)} runs in production outside Zerops`,
+    line: entry.was || entry.now ? fromTo(entry, (address) => address, "No address") : null,
+  }),
+  outside_production_removed: (entry) => ({
+    what: `took back that ${projectSaid(entry)} runs in production outside Zerops`,
+    line: entry.was,
+  }),
+  repository_unfollowed: (entry) => ({
+    what: "stopped following a repository",
+    line: [entry.repo, entry.subjectLabel].filter(Boolean).join(": "),
+  }),
+  repository_deleted: (entry, names) => ({
+    what: "deleted a repository",
+    line: sourceSaid(entry, names, entry.repo),
+  }),
+  access_token_deleted: (entry, names) => {
+    const whose = aboutSaid(entry, names);
+    return {
+      what: whose === null ? "deleted an access token" : `deleted ${whose}'s access token`,
+      line: entry.subjectLabel,
+    };
+  },
+  vault_changed: (entry, names) => ({
+    what: "changed values in the Vault",
+    line:
+      entry.subjectId === null
+        ? null
+        : activityReferenceLabel(projectReference(names, entry.subjectId, "project")),
+  }),
   automatic_updates_on: () => ({ what: "turned automatic updates on" }),
   automatic_updates_off: () => ({ what: "turned automatic updates off" }),
 };
@@ -280,9 +380,20 @@ const providerSaid = ({ subjectLabel }: HqActivityEntry): string | null =>
   OPENCODE_KEY_PROVIDERS.find(({ id }) => id === subjectLabel)?.name ?? subjectLabel;
 
 /** A project's chat channel, and whose tasks from it wait for approval where that changed. */
-function channelSaid(entry: HqActivityEntry, names: ActivityNames): string | null {
-  const channel = entry.subjectLabel === null ? null : `#${entry.subjectLabel.replace(/^#/, "")}`;
-  const where = [applicationSaid(entry, names), channel].filter(Boolean).join(": ");
+const channelSaid = (entry: HqActivityEntry, names: ActivityNames): string | null =>
+  sourceSaid(
+    entry,
+    names,
+    entry.subjectLabel === null ? null : `#${entry.subjectLabel.replace(/^#/, "")}`,
+  );
+
+/** What a project's tasks come from, in its project, and which of them wait for approval where that changed. */
+function sourceSaid(
+  entry: HqActivityEntry,
+  names: ActivityNames,
+  source: string | null,
+): string | null {
+  const where = [applicationSaid(entry, names), source].filter(Boolean).join(": ");
   const approval = APPROVAL_CHOICES.find(({ value }) => value === entry.now)?.label;
   return [where, approval].filter(Boolean).join(" · ") || null;
 }
@@ -290,6 +401,35 @@ function channelSaid(entry: HqActivityEntry, names: ActivityNames): string | nul
 /** What a rename or a switch changed, from and to; the thing's own name where HQ keeps no such pair. */
 const changeSaid = ({ was, now, subjectLabel }: HqActivityEntry): string | null =>
   was && now ? `${was} → ${now}` : subjectLabel;
+
+/** What a setting was and what it is, each in its own words, `none` where it held no value. */
+function fromTo(
+  { was, now }: HqActivityEntry,
+  words: (value: string) => string,
+  none: string,
+): string {
+  return `${was ? words(was) : none} → ${now ? words(now) : none}`;
+}
+
+/** Who can ask a Mate, by what HQ records of it. */
+const ASKS: Readonly<Record<string, string>> = {
+  people: "People with access",
+  owner: "Only its owner's Mates",
+};
+
+const followSaid = (value: string): string =>
+  (FOLLOW_VALUE_WORDS as Readonly<Record<string, string>>)[value] ?? value;
+
+const stageRuleSaid = (value: string): string =>
+  value === "every-push" || value === "manual"
+    ? stageRuleChoiceWords(value, "", "").title
+    : followSaid(value);
+
+/** The level a follow setting was changed at: a Mate, a project or the organization. */
+function levelSaid(entry: HqActivityEntry, names: ActivityNames): string {
+  if (entry.subjectId !== null) return mateSaid(entry, names);
+  return entry.appId === null ? "the organization" : projectSaid(entry);
+}
 
 /** The projects a move went between; `null` where HQ names neither. */
 function movedSaid({ was, now }: HqActivityEntry): string | null {
