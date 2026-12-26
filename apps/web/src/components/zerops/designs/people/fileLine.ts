@@ -116,6 +116,25 @@ function deletedOf(went: ReadonlyArray<Clash>): ReadonlyArray<string> | null {
 }
 
 /**
+ * The Mate's clashes that are this seat's to say: one that only took what the person did through
+ * another of her Mates is that seat's, told by its own Mate there, never here as hers.
+ */
+export function ofSeat<
+  C extends {
+    readonly lost: ReadonlyArray<{
+      readonly kind: string;
+      readonly id: string;
+      readonly mate?: string | undefined;
+    }>;
+  },
+>(clashes: ReadonlyArray<C>, person: string | null, mate: string | null): ReadonlyArray<C> {
+  const hers = (one: C["lost"][number]) => one.kind === "person" && one.id === person;
+  const here = (one: C["lost"][number]) =>
+    hers(one) && (one.mate === undefined || mate === null || one.mate === mate);
+  return clashes.filter((clash) => clash.lost.some(here) || !clash.lost.some(hers));
+}
+
+/**
  * A file's clashes split: what of the person's went with another's deletion (`gone`, `undone`)
  * or was set otherwise after her (`after`), which waits a moment for what the canvas holds to
  * bring it back, and the rest (both at once, kept, since, unplaced), said as they come.

@@ -10,7 +10,15 @@ import { runsOf } from "@t3tools/shared/design/edit";
 import type { Box, NodeId, WordRun } from "@t3tools/shared/design/model";
 import { elementOrder, readScreen } from "@t3tools/shared/design/tree";
 import { clashWords, names, takenWords } from "./clashLines";
-import { fileSaid, heardOf, mateSaid, momentSaid, wentApart, type FileHeard } from "./fileLine";
+import {
+  fileSaid,
+  heardOf,
+  mateSaid,
+  momentSaid,
+  ofSeat,
+  wentApart,
+  type FileHeard,
+} from "./fileLine";
 import {
   createContext,
   memo,
@@ -1210,7 +1218,8 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
         state.clashes !== before.clashes &&
         state.clashes.seq !== before.clashes?.seq
       ) {
-        const { list, asides } = state.clashes;
+        const { asides } = state.clashes;
+        const list = ofSeat(state.clashes.list, state.personId, mates.own);
         // What of the person's went with another's deletion waits a moment for the canvas's own
         // line of it, which can bring it back (`fileSaid`); the rest is said as it comes.
         const { went, rest } = wentApart(list, state.personId);

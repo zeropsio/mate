@@ -1,6 +1,14 @@
 import { expect, it } from "vite-plus/test";
 
-import { fileSaid, heardOf, mateSaid, momentSaid, wentApart, type FileHeard } from "./fileLine";
+import {
+  fileSaid,
+  heardOf,
+  mateSaid,
+  momentSaid,
+  ofSeat,
+  wentApart,
+  type FileHeard,
+} from "./fileLine";
 
 const ANA = { kind: "person", id: "ana", name: "Ana" } as const;
 const BEN = { kind: "person", id: "ben", name: "Ben" } as const;
@@ -87,6 +95,30 @@ it("PPL-FILELINESPLIT: Of a file's notes only what went of mine with another's d
   expect([went.map(({ kind }) => kind), rest.map(({ kind }) => kind)]).toEqual([
     ["gone", "both"],
     ["since", "both", "gone"],
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/designs/people/fileLine.ts |   return clashes.filter((clash) => clash.lost.some(here) || !clash.lost.some(hers)); →   return clashes.filter((clash) => clash.lost.some(hers) || !clash.lost.some(hers));
+it("PPL-SEATONLY: What the Mate tells of what Ana did through another of her Mates is said only there: her tab with Mira hears nothing of Fern's deletion of what she changed with Juno, her Juno tab does, and what she did here or anybody else lost is said as ever; breaks: her Mira tab reads that Fern deleted a heading she never touched there, beside the note of it at Juno", () => {
+  const ana = (mate?: string) => ({
+    kind: "person",
+    id: "ana",
+    ...(mate === undefined ? {} : { mate }),
+  });
+  const said = (mate: string) =>
+    ofSeat(
+      [
+        { kind: "gone", lost: [ana("juno")] },
+        { kind: "gone", lost: [ana("mira")] },
+        { kind: "gone", lost: [ana()] },
+        { kind: "gone", lost: [{ kind: "person", id: "ben", mate: "juno" }] },
+      ],
+      "ana",
+      mate,
+    ).map(({ lost }) => lost[0]!.mate ?? lost[0]!.id);
+  expect([said("mira"), said("juno")]).toEqual([
+    ["mira", "ana", "juno"],
+    ["juno", "ana", "juno"],
   ]);
 });
 
