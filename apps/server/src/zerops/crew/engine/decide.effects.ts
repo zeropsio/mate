@@ -704,6 +704,8 @@ const leadAskLost = (
 ): boolean => {
   const asker = card.links.find((link) => link.kind === "crewmate")?.handle;
   if (asker === undefined || b.state.members[asker]?.kind !== "lead") return false;
+  // A stopped run shows no question, and its next one would open with it.
+  if (b.state.run?.state === "stopped") return false;
   const { questions } = b.state.lead;
   if (questions[asker] !== undefined) return false;
   b.emit({
@@ -716,7 +718,7 @@ const leadAskLost = (
 /**
  * A crewmate's question that never reached its Mate's conversation (archived, say) is the lead's
  * to answer; one the lead had already passed on is the person's, and so is the lead's own. A piece
- * that asks something else by now keeps its newer question's way. True where nothing more is owed.
+ * that asks something else by now keeps its newer question's way. False leaves the plain row.
  */
 const askLost = (b: Builder, pending: PendingEffect): boolean => {
   const asked = pending.payload;
@@ -731,7 +733,7 @@ const askLost = (b: Builder, pending: PendingEffect): boolean => {
   const key = questionKey(task);
   const passedOn = b.state.lead.woken[key] !== undefined;
   // The lead passes a question on in its own words; the crewmate's own ask carries the piece's.
-  if (!passedOn && card.why !== task.report.question?.trim()) return true;
+  if (!passedOn && card.why !== task.report.question?.trim()) return false;
   const { needs: _mate, ...report } = task.report;
   b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { report } });
   if (passedOn) {

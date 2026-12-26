@@ -1268,7 +1268,7 @@ it("CD-ASKLOST: A builder's question that never reaches its Mate's conversation 
   expect(attention.map((row) => [row.kind, row.text])).toEqual([["question", question]]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | if (!passedOn && card.why !== task.report.question?.trim()) return true; → if (false) return true;
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | task.report.question?.trim()) return false; → task.report.question?.trim()) b.now;
 it("CD-ASKNEWER: A builder's question that never reached its Mate leaves the newer one it asked since with the Mate; breaks: the Mate reads the newer question and its answer is refused", () => {
   const w = new CrewWorld();
   asksMateFor(w, "mate");
@@ -1315,6 +1315,29 @@ it("CD-LEADASKSMATE: The lead's own question of the platform, with needs mate, g
   expect(lost.map((row) => [row.kind, row.text])).toEqual([
     ["question", "Do the builders' copies survive a redeploy?"],
   ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | if (b.state.run?.state === "stopped") return false; → if (b.state.run?.state === "stopped") return true;
+it("CD-LEADASKSTOPPED: A lead's question lost after its run stopped is a plain row and no question of the next run; breaks: nobody sees it, and the next goal waits for its answer", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  w.press({ _tag: "start", ...LEAD_LANDS, from: { conversationId: "mate-thread" } }, OTHER);
+  w.quiet();
+  w.run("lead");
+  w.tool("lead", {
+    tool: "report",
+    input: {
+      status: "blocked",
+      summary: "A redeploy would stop the builders.",
+      question: "Do the builders' copies survive a redeploy?",
+      needs: "mate",
+    },
+  });
+  w.end("lead");
+  w.press({ _tag: "stop", runId: w.state.run!.id });
+  loseAsk(w);
+  const { attention } = crewSnapshotOf(w.state, { ...VIEW, nowMs: w.now });
+  expect([attention.length, w.state.lead.questions]).toEqual([1, {}]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | const { run } = b.state; → const run = runOn(b.state) ?? null;

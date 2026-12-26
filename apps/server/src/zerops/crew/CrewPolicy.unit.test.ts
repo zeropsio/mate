@@ -792,19 +792,19 @@ it("CM-MATECAN: What is closed to a crewmate (a hidden folder, a path outside th
   ]).toEqual(["allow", "allow", "allow", "allow", "allow", "deny"]);
 });
 
-// witness: apps/server/src/zerops/crew/CrewPolicy.ts | with git show HEAD:./<file> > /tmp/<name> && mv -T /tmp/<name> <file> → with git show HEAD:./<file> > <file>
-it("CM-PUTBACK: A builder refused a checkout, a restore or a stash is told the command that puts a file back, and that command runs in its copy and writes through no link; breaks: a builder that wants a file as it was tries one refused git command after another, or empties the file a link points to", () => {
+// witness: apps/server/src/zerops/crew/CrewPolicy.ts | with d=$(mktemp -d) && git show HEAD:./<file> > $d/f && mv -T $d/f <file> → with git show HEAD:./<file> > <file>
+it("CM-PUTBACK: A builder refused a checkout, a restore or a stash is told the command that puts a file back, and that command runs in its copy, writes through no link and over no file of its own; breaks: a builder that wants a file as it was tries one refused git command after another, or loses the file a link points to", () => {
   const told = ["git checkout -- src/a.ts", "git restore src/a.ts", "git stash"].map((command) => {
     const answer = decision(writer, "Bash", { command });
     return (
       answer.kind === "deny" &&
-      answer.reason.includes("git show HEAD:./<file> > /tmp/<name> && mv -T /tmp/<name> <file>")
+      answer.reason.includes("d=$(mktemp -d) && git show HEAD:./<file> > $d/f && mv -T $d/f <file>")
     );
   });
   expect([
     told,
     decision(writer, "Bash", {
-      command: "git show HEAD:./src/a.ts > /tmp/a.ts && mv -T /tmp/a.ts src/a.ts",
+      command: "d=$(mktemp -d) && git show HEAD:./src/a.ts > $d/f && mv -T $d/f src/a.ts",
     }).kind,
   ]).toEqual([[true, true, true], "allow"]);
 });

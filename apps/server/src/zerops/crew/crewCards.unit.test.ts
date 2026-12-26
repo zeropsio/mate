@@ -367,13 +367,14 @@ it("CM-MATEGIVESFILE: An ask of the Mate lets it use the tools the person connec
   expect(
     [reviewer, builder, asLead].map((text) => [
       text.includes("/var/www/appdev/.crew/from-mate/"),
+      text.includes("git -C /var/www/appdev check-ignore -q .crew/from-mate/x"),
       text.includes("a tool the person connected for you"),
       text.includes("rebase in it"),
     ]),
   ).toEqual([
-    [true, true, false],
-    [true, true, true],
-    [true, true, false],
+    [true, true, true, false],
+    [true, true, true, true],
+    [true, true, true, false],
   ]);
 });
 

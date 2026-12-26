@@ -370,11 +370,14 @@ it("CM-PACKETNOTES: A crewmate with forty notes starts knowing the topics of the
     ].join("\n"),
   );
   const { text } = applyMemoryOp(notes, { op: "list" }, CTX).answer;
-  expect([text.length < 2_700, text.includes(topicOf(40)), / older$/.test(text)]).toEqual([
-    true,
-    true,
-    true,
-  ]);
+  const facts = notes.map((note) => ({ ...note, kind: "fact" as const, text: "It is so." }));
+  const index = applyMemoryOp(facts, { op: "list" }, CTX).answer.text;
+  expect([
+    text.length < 2_700,
+    text.includes(topicOf(40)),
+    / older$/.test(text),
+    index.length < 5_600,
+  ]).toEqual([true, true, true, true]);
 });
 
 // witness: apps/server/src/zerops/crew/CrewMemory.ts | latest(indexOf(entries), INDEX_SHOWN), → indexOf(entries),
@@ -425,9 +428,9 @@ it.effect(
       const checked = scripts.join("\n");
       expect([
         packet.match(/^- m\d+ \[[^\]]*\]/gm)?.slice(0, 2),
-        /28 older entries: crew_memory list/.test(packet),
+        /29 older entries: crew_memory list/.test(packet),
+        checked.includes("m30"),
         checked.includes("m29"),
-        checked.includes("m28"),
       ]).toEqual([["- m40 [fact, stale?]", "- m39 [fact]"], true, true, false]);
     }),
 );

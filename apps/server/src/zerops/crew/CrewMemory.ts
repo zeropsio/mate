@@ -106,7 +106,8 @@ const byLatest = <Entry extends CrewMemoryEntry>(entries: ReadonlyArray<Entry>) 
 const latest = <Entry extends CrewMemoryEntry>(
   entries: ReadonlyArray<Entry>,
   max: number,
-  size: (entry: Entry) => number = (entry) => entry.text.length,
+  size: (entry: Entry) => number = (entry) =>
+    [entry.text, entry.topic ?? "", ...entry.paths].join("").length,
 ): ReadonlyArray<Entry> => {
   const newestFirst = byLatest(entries);
   let chars = 0;

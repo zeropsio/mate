@@ -365,7 +365,7 @@ const mateGives = (host: string | null): string =>
   `Give what it asks: with your platform tools (a variable, a service, a lease, a deploy or a dev server's setup), by reading what it cannot open, or with a tool the person connected for you, and say in words what you found. ` +
   (host === null
     ? "Copy no file for it: describe what a file or a picture shows. "
-    : `A file it only has to look at, such as a picture, copy to /var/www/${host}/.crew/from-mate/, which no commit takes, and name its path in your answer; never put a key, a token or a login there. `);
+    : `A file it only has to look at, such as a picture, copy to /var/www/${host}/.crew/from-mate/, which no commit takes, and name its path in your answer. First run git -C /var/www/${host} check-ignore -q .crew/from-mate/x: unless it exits 0, the repository's own rules would commit it, so copy nothing and describe it. Never put a key, a token or a login there. `);
 
 /**
  * The turn that asks the Mate for what is closed to a crewmate or its copy lacks: the Mate's duty,
