@@ -1100,6 +1100,27 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.deepStrictEqual(both.step.ops, [{ op: "undo", of: { seat: "juno.a", clock: 41 } }]);
     assert.strictEqual(both.told.length, 2);
   });
+  // witness: apps/server/src/zerops/design/designSteps.ts |       told.push({ op }); →       ops.push(op);
+  it("DG-UNDOUNHELD: An undo a canvas sends of a step this Mate holds nowhere (older than its first read of the design or its log's day) is told as not taken and never kept as done, while one of a step it holds is made again; breaks: Fern's undo of her saved page drop, sent again after her Mate came anew, is saved as done and her page stays gone, nobody told", () => {
+    const drop = {
+      seat: "juno.t2",
+      clock: 1,
+      file: HOME,
+      ops: [{ op: "drop" as const, file: HOME, was: "<body></body>", ids: [] }],
+    };
+    const back = {
+      seat: "juno.t2",
+      clock: 2,
+      file: HOME,
+      ops: [{ op: "undo" as const, of: { seat: "juno.t2", clock: 1 } }],
+    };
+    const unheld = undoneAgain(back, [], new Map());
+    const held = undoneAgain(back, [drop], new Map());
+    assert.deepStrictEqual(
+      [unheld.step.ops, unheld.told, held.step.ops.length, held.told],
+      [[], [{ op: back.ops[0] }], 1, []],
+    );
+  });
   // witness: apps/server/src/zerops/design/designSteps.ts |     ops.length < than.ops.length || →     ops.length <= than.ops.length ||
   it("DG-AGENTBASE: An agent's whole-page write is read against the version, of those its reading may have seen, that explains it with the fewest changes, the earliest of equals, so a box a person drew meanwhile stays, one a person deleted meanwhile stays gone, and a card the agent adds that looks like hers stands beside it; breaks: the agent's old copy deletes what was drawn during its command, brings back what was deleted, or writes its words into her box", () => {
     const versionOf = (

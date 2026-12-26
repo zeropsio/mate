@@ -1274,8 +1274,8 @@ export function namedApart(
  * A canvas's step that takes steps back, made again on everything this Mate knows of its file
  * (`undoOf`): only here is it seen that somebody changed inside what an undone step added, which
  * then stays and is told. One press may take back several steps, one undo op each: each is made
- * again, none dropped; one that nothing of can be taken back (somebody built on it) stays, and
- * is told. Its stamp stays the canvas's.
+ * again; one that nothing of can be taken back (somebody built on it) stays, and is told; one
+ * naming a step this Mate holds nowhere goes, and is told. Its stamp stays the canvas's.
  */
 export const undoneAgain = (
   step: OpStep,
@@ -1294,8 +1294,10 @@ export const undoneAgain = (
       continue;
     }
     const named = all.find((one) => one.seat === op.of.seat && one.clock === op.of.clock);
+    // A canvas undoes only its own seat's steps: one this Mate holds nowhere is older than all it
+    // holds (past its first read or its log's day), and is told as not taken, never kept as done.
     if (named === undefined) {
-      ops.push(op);
+      told.push({ op });
       continue;
     }
     const made = undoOf(named, { steps: all, ids }, step.clock);

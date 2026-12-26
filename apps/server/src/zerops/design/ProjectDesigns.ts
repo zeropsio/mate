@@ -136,6 +136,7 @@ import {
   namedApart,
   putTogether,
   type CameStep,
+  AFTER_MS,
   changedAfter,
   lossKey,
   type LastSteps,
@@ -1398,6 +1399,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         ),
       );
       const now = yield* Clock.currentTimeMillis;
+      // Read at first sight, the saves are the design's past, not news: taken in longer than any
+      // while ago (`AFTER_MS`), so an undo finds what it names and nothing of it is told.
+      const takenAt = known ? now : now - AFTER_MS - 1;
       let { mine, theirs, log, clock } = record;
       for (const save of saves) {
         const said = readSave(save.message);
@@ -1416,7 +1420,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             steps: carried?.map(({ step }) => step),
           },
           steps: [...mine, ...theirs].map(({ step }) => step),
-          log: known ? log.map(({ step }) => step) : [],
+          log: log.map(({ step }) => step),
           clock: clock + 1,
         });
         project = new Map(took.project);
@@ -1440,20 +1444,19 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           ownMine.find((one) => stepFileKey(one.step) === stepFileKey(step))?.conversation;
         mine = mine.filter((one) => !held.has(one.step));
         theirs = theirs.filter((one) => !held.has(one.step));
-        if (known)
-          log = withLogged(
-            log,
-            took.logged.map((step) => {
-              const by = handOf(step);
-              const conversation = conversationOf(step);
-              return {
-                step,
-                at: now,
-                ...(by === undefined ? {} : { by }),
-                ...(conversation === undefined ? {} : { conversation }),
-              };
-            }),
-          );
+        log = withLogged(
+          log,
+          took.logged.map((step) => {
+            const by = handOf(step);
+            const conversation = conversationOf(step);
+            return {
+              step,
+              at: takenAt,
+              ...(by === undefined ? {} : { by }),
+              ...(conversation === undefined ? {} : { conversation }),
+            };
+          }),
+        );
         clock = Math.max(
           clock,
           ...Object.values(said.holds ?? {}).flatMap((files) => Object.values(files)),
