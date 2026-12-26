@@ -118,6 +118,10 @@ export type VaultAskState =
   /** The key is in that vault, written since it was asked; in a stage or production, whenever. */
   | { readonly kind: "filled"; readonly held: VaultValue; readonly since: boolean };
 
+/** Whether a row holds a value. A hidden one is never told to be empty: Zerops does not show it. */
+const isGiven = (held: VaultValue | null): held is VaultValue =>
+  held !== null && (held.sensitive || (held.value ?? "") !== "");
+
 /** Where the asked value stands, read off the vault. */
 export function vaultAskState(view: VaultView, ask: VaultAsk): VaultAskState {
   if (isMateOwned(ask.key)) return { kind: "reserved" };
@@ -136,9 +140,7 @@ export function vaultAskState(view: VaultView, ask: VaultAsk): VaultAskState {
     (ask.environment === undefined ? null : keyIn(view.scopes.find(({ id }) => id === "shared")));
   const written = held === null ? null : (held.changedAt ?? held.createdAt);
   const since = written !== null && Date.parse(written) >= Date.parse(ask.askedAt);
-  // A hidden value is never told to be empty: Zerops does not show it.
-  const given = held !== null && (held.sensitive || (held.value ?? "") !== "");
-  if (given && (since || ask.environment !== undefined)) {
+  if (isGiven(held) && (since || ask.environment !== undefined)) {
     return { kind: "filled", held, since };
   }
   return { kind: "open", ref: scope.ref, scope, held: own };
@@ -500,7 +502,8 @@ export function vaultAskView(source: VaultAskSource): VaultAskView {
       ? `${mateOnlyWords(mateName)} · goes to the vault, not the chat`
       : "Goes to the vault, not the chat",
     elsewhere: false,
-    mayLeaveEmpty: !matesOwn,
+    // Asked for a new value over one that stands, it would erase that one.
+    mayLeaveEmpty: !matesOwn && !(vault.kind === "open" && isGiven(vault.held)),
     made: null,
   } as const;
   // Answered, it names the value and no longer orders it.

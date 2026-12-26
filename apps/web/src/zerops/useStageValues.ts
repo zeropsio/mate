@@ -23,7 +23,8 @@ export interface StageValueSteps {
   readonly steps: ReadonlyArray<ReleaseValueStep>;
   /**
    * An empty value leaves it empty for good (`RELEASE_VALUE_WORDS.leaveEmpty`).
-   * None where the person may not write, and while the only value it missed is being taken in. */
+   * None where the person may not write, and while the only value it missed is being taken in.
+   */
   readonly onSave: ((id: string, value: string, hidden: boolean) => void) | undefined;
   /** The person may not change the Stage. */
   readonly readOnly: boolean;
@@ -67,14 +68,19 @@ export function useStageValues(projectId: string, lacks: StageLacks): StageValue
     );
     held({ kind: "saving" });
     setUnrestarted(undefined);
-    const leftEmpty = value === "";
+    // It has a value by now: added, and HQ hears so.
+    const leftEmpty = value === "" && write !== null;
     const ended = await restartAtHq(
       // Held empty before, nothing its readers run with changes.
-      leftEmpty && write.kind === "update"
+      write === null || (leftEmpty && write.kind === "update")
         ? null
         : vaultRestarts(view, [{ scope, write }], readers),
       { scope, keys: [gap.key], leftEmpty },
       async () => {
+        if (write === null) {
+          held({ kind: "saved" });
+          return "written";
+        }
         const outcome = await run({ kind: "vault-write", orgId, projectId, scope, write });
         if (outcome.ok) {
           held({ kind: "saved", ...(leftEmpty ? { empty: true } : {}) });

@@ -26,8 +26,10 @@ import type {
 } from "./state.ts";
 import { Rejected, type StepBuilder } from "./decide.step.ts";
 
-/** How a value asked of the person ended: put in the vault, or not given. */
-/** `leftEmpty`: declined for good; the person had the value written empty, and the code works without it. */
+/**
+ * How a value asked of the person ended: put in the vault, or not given. `leftEmpty`: declined for
+ * good; the person had the value written empty, and the code works without it.
+ */
 export type VaultOutcome = "saved" | "declined" | "leftEmpty";
 /**
  * Where the person keeps an origin's code: `connected`, on GitHub — HQ mounts it through the

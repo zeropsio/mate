@@ -94,6 +94,27 @@ it("CDS-VALUE-LEFT-EMPTY: A value the person leaves empty stands on the sheet as
   expect(valuesAdded([given, left])).toEqual(["SMTP_KEY"]);
 });
 
+// witness: apps/web/src/zerops/releaseSheet.logic.ts | if (value === "" && held !== undefined && → if (value !== value && held !== undefined &&
+it("CDS-EMPTYOVER: A value left empty is written where the place lacks it or holds it empty, and never over one that stands there by now, plain or hidden; breaks: a sheet opened before a colleague added the secret erases it, and nobody can read it back", () => {
+  const over = (row: object | undefined) =>
+    valueWriteOf(
+      {
+        scopes: [
+          { id: "shared", values: row === undefined ? [] : [{ id: "r", key: "K", ...row }] },
+        ],
+      } as unknown as VaultView,
+      { id: "x", key: "K", scope: "shared", holder: null, readers: ["api"] },
+      "",
+      false,
+    )?.kind ?? null;
+  expect([
+    over(undefined),
+    over({ sensitive: false, value: "" }),
+    over({ sensitive: false, value: "given" }),
+    over({ sensitive: true, value: null }),
+  ]).toEqual(["add", "update", null, null]);
+});
+
 // witness: apps/web/src/zerops/releaseSheet.logic.ts | .find(({ id }) => id === gap.scope) → .find(() => true)
 it("CDS-VALUEOVER: A value a place holds empty is written over in its own vault, whatever the key's case, and one it lacks is added; breaks: Zerops refuses the value as a key that is there already, and the release waits on it for good", () => {
   const scope = (id: string, key: string) => ({

@@ -119,7 +119,7 @@ it("MN-SHARED-THERE: A service's ask in a stage or production is met by a Shared
   expect(vaultAskState(shared, ask())).toMatchObject({ kind: "open", held: null });
 });
 
-// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | (held.sensitive || (held.value ?? "") !== "") → true
+// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | isGiven(held) && (since → held !== null && (since
 it("MN-EMPTY-UNGIVEN: A key that stands in the asked vault with nothing in it, in any case, is not given, whenever it was written, so the card asks on and its answer fills that row, while a Shared one that is empty is left alone and the service gets its own; breaks: a key pasted without its value closes the card as already set and the app runs without it", () => {
   const empty = { ...written.held, sensitive: false, value: "" };
   const holding = (own: ReadonlyArray<unknown>, inShared: ReadonlyArray<unknown>) =>
@@ -189,16 +189,34 @@ it("MN-FOUND-THERE: A card the Mate's server closed because the value is there s
   ]);
 });
 
-// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | mayLeaveEmpty: !matesOwn, → mayLeaveEmpty: true,
-it("MN-LEFT-EMPTY: A value the app's code or a place reads may be left empty from its card, one for the Mate's own use may not; left so, the card says who settled it, not that it was put off; breaks: a person whose app works without an optional value can only put the ask off, and it comes back", () => {
-  const offered = (asked: VaultAsk, matesOwn: boolean) =>
-    vaultAskView({ ...source(asked, null, matesOwn), vault: vaultAskState(VAULT, asked) })
-      .mayLeaveEmpty;
+// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | !(vault.kind === "open" && isGiven(vault.held)) → true
+it("MN-LEFT-EMPTY: A value the app's code or a place reads may be left empty from its card, one for the Mate's own use may not, nor one asked anew over a value that stands; left so, the card says who settled it, not that it was put off; breaks: a person whose app works without an optional value can only put the ask off, and it comes back, or the press erases a secret nobody can read back", () => {
+  const offered = (asked: VaultAsk, matesOwn: boolean, holds?: object) =>
+    vaultAskView({
+      ...source(asked, null, matesOwn),
+      vault: vaultAskState(
+        {
+          ...VAULT,
+          scopes: [
+            {
+              ...APP_SCOPE,
+              values: holds === undefined ? [] : [{ ...APP_SCOPE.values[0], ...holds }],
+            },
+          ],
+        } as unknown as VaultView,
+        asked,
+      ),
+    }).mayLeaveEmpty;
   expect([offered(ask(), true), offered(ask(), false), offered(PRODUCTION, false)]).toEqual([
     false,
     true,
     true,
   ]);
+  expect([
+    offered(ask(), false, { sensitive: false, value: "" }),
+    offered(ask(), false, { sensitive: false, value: "old" }),
+    offered(ask(), false, { sensitive: true, value: null }),
+  ]).toEqual([true, false, false]);
   const said = (asked: VaultAsk, empty: boolean) => {
     const { state } = vaultAskView({
       ...source(asked, null, false),

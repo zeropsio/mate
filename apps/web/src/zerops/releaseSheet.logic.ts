@@ -535,17 +535,21 @@ export function valueStepsOf(
 
 /**
  * The one write that fills a gap: over the empty variable its vault holds under that key, else an
- * add. HQ names a key held empty as lacking, and Zerops refuses to add a key twice.
+ * add. HQ names a key held empty as lacking, and Zerops refuses to add a key twice. Null where the
+ * value is left empty and one stands there by now (added elsewhere, or by a press whose answer was
+ * lost): it is never written over with nothing. A hidden one always counts as standing.
  */
 export function valueWriteOf(
   view: VaultView,
   gap: ValueGap,
   value: string,
   sensitive: boolean,
-): Extract<VaultWrite, { kind: "add" | "update" }> {
+): Extract<VaultWrite, { kind: "add" | "update" }> | null {
   const held = view.scopes
     .find(({ id }) => id === gap.scope)
     ?.values.find(({ key }) => key.toUpperCase() === gap.key.toUpperCase());
+  if (value === "" && held !== undefined && (held.sensitive || (held.value ?? "") !== ""))
+    return null;
   return held === undefined
     ? { kind: "add", key: gap.key, value, sensitive }
     : { kind: "update", id: held.id, key: held.key, value, sensitive: held.sensitive || sensitive };

@@ -896,19 +896,21 @@ export function useReleaseSheetData({
         vaultOutcome(await operations.untilEnd(requestId, intent.orgId)) ?? { ok: true as const }
       );
     };
+    const vaultWrite = valueWriteOf(vault, gap, value, hidden);
+    // It has a value by now: added.
+    if (vaultWrite === null) return held({ kind: "saved" });
     const write = async () => {
-      const ended = await run({
-        kind: "vault-write",
-        ...project,
-        scope,
-        write: valueWriteOf(vault, gap, value, hidden),
-      });
-      if (!ended.ok) held({ kind: "failed", words: ended.message ?? "Zerops did not take it" });
+      const ended = await run({ kind: "vault-write", ...project, scope, write: vaultWrite });
+      held(
+        ended.ok
+          ? { kind: "saved", ...(value === "" ? { empty: true } : {}) }
+          : { kind: "failed", words: ended.message ?? "Zerops did not take it" },
+      );
       return ended;
     };
     try {
       if (value !== "") {
-        if ((await write()).ok) held({ kind: "saved" });
+        await write();
         return;
       }
       // HQ hears that it stays empty, so neither this release nor a later one asks for it.
@@ -925,7 +927,6 @@ export function useReleaseSheetData({
         () => undefined,
       );
       if (told?.untold != null) held({ kind: "failed", words: untoldWords(told.untold) });
-      else if (told !== null) held({ kind: "saved", empty: true });
     } catch (cause) {
       held({
         kind: "failed",
