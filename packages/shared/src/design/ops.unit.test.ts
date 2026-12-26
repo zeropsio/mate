@@ -4041,7 +4041,7 @@ it("DSG-OPS-CHILDWORDS: The words of a bold word in a line are its own value: An
   ).toBe("bold");
 });
 
-// witness: packages/shared/src/design/ops.ts |             op: { ...op, from: own(op.from), to: own(op.to) }, →             op,
+// witness: packages/shared/src/design/ops.ts |           op: { ...op, from: own(op.from), to: own(op.to) }, →           op,
 it("DSG-OPS-LINEOWNWORDS: A line decides only its loose words and where its elements stand: Ana and Ben type in a line and in its bold word, Ben drags the bold word out, Ana types the line again from her page with the bold word changed and moved before the italic, and no word the bold word once held stands loose in the line; breaks: the bold word's old words stand glued after the italic (“<i>world</i>more”), which nobody typed there", () => {
   const start = project(page("<div>Hello <i>world</i> and <b>more</b> words</div>"));
   const line = (text: string) =>
