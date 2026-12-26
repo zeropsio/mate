@@ -187,6 +187,69 @@ it("ED-STOP-TURN: A Stop naming the turn its person saw stops the run that conti
   expect(takenBack.state.runs[r(1)]?.stopAsked).not.toBeNull();
 });
 
+const reset = T0 + 60_000;
+const resumeOf = (run: number) => fired("usage-resume", r(run), reset);
+const limitedTurn = ended(1, { kind: "usage-limited", resetsAt: "unknown" });
+const limitedSignal = (parks: boolean) =>
+  signal({ kind: "usage-limit", turn: T(1), resetsAt: reset, parks });
+const wakesOf = (scene: ReturnType<typeof play>) =>
+  Object.values(scene.state.wakes).map(({ kind }) => kind);
+
+// witness: apps/server/src/engine/domain/decide.signals.ts | if (run.stopAsked !== null) { → if (run.stopAsked === undefined) {
+it("ED-STOP-MEETS-LIMIT: A turn its person asked to stop that a usage limit ends first is stopped, arms no resume and pauses nothing, and a turn the limit parks still closes its session; breaks: work the person stopped starts again by itself when the limit resets", () => {
+  for (const [name, limit] of [
+    ["turn end", limitedTurn],
+    ["signal", limitedSignal(false)],
+    ["parked", limitedSignal(true)],
+  ] as const) {
+    const scene = play([...running, stop(), limit]);
+    expect(scene.state.runs[r(1)]?.end, name).toMatchObject({ kind: "stopped" });
+    expect(wakesOf(scene), name).not.toContain("usage-resume");
+    expect(wakesOf(scene), name).not.toContain("usage-probe");
+    expect(scene.state.pausedUntil, name).toBeNull();
+    expect(
+      scene.effects.map(({ kind }) => kind),
+      name,
+    ).toEqual(name === "parked" ? ["session.close"] : []);
+  }
+});
+
+// witness: apps/server/src/engine/domain/decide.send.ts | cancelUsageWakes(b, "the work it held was stopped"); → void 0;
+it("ED-STOP-HELD: A Stop of work a usage limit holds, of the conversation, the turn its person saw or that run, ends its wait: nothing resumes it at the reset or on Continue, their words waiting behind it are taken back, its helpers stop and a second Stop is refused; breaks: a Stop pressed as the limit struck is refused and the work starts again hours later", () => {
+  const held = [...running, limitedSignal(false)];
+  for (const command of [stop(), stop(1), { _tag: "Stop", expectTurnId: r(1) } as Command]) {
+    const stopped = play([...held, command]);
+    expect(stopped.decision).toMatchObject({ _tag: "Accept" });
+    expect(stopped.state.runs[r(1)]?.stopAsked).not.toBeNull();
+    expect(stopped.state.pausedUntil).toBeNull();
+    expect(wakesOf(stopped)).not.toContain("usage-resume");
+    expect(play([...held, command, { _tag: "Continue" }]).state.runs[r(2)]).toBeUndefined();
+    expect(play([...held, command, command]).decision).toMatchObject({ _tag: "Reject" });
+  }
+  const words = play([...held, send("also this"), stop()]);
+  expect(words.state.runs[r(2)]).toMatchObject({ state: "ended", end: { kind: "stopped" } });
+  expect(play([...running, helper(1), limitedSignal(false), stop()]).effects).toMatchObject([
+    { kind: "session.close", payload: { reason: "stop" } },
+  ]);
+});
+
+// witness: apps/server/src/engine/domain/decide.queue.ts | (wake.joins === null || state.runs[wake.joins]?.stopAsked == null) && → true &&
+it("ED-STOP-OLDWAKE: A resume armed for work its person had stopped starts nothing when it fires; breaks: a wake kept from an earlier version starts the stopped work", () => {
+  const { state } = play([...running, limitedSignal(false)]);
+  const kept = {
+    ...state,
+    runs: {
+      ...state.runs,
+      [r(1)]: {
+        ...state.runs[r(1)]!,
+        stopAsked: { by: { kind: "person", subject: "ana" }, at: T0 },
+      },
+    },
+  } as typeof state;
+  expect(play([resumeOf(1)], kept).state.runs[r(2)]).toBeUndefined();
+  expect(play([resumeOf(1)], state).state.runs[r(2)]).toMatchObject({ joins: r(1) });
+});
+
 const piece = (
   work: string,
   extra: Partial<Extract<ProviderSignal, { kind: "work-upserted" }>> = {},

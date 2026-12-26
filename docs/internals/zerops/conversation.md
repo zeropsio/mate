@@ -345,6 +345,11 @@ where a test sentence names that row, and updates the row in the same commit.
   a usage limit is unfinished on the plain face. A run that never started says so once. Stop on a
   shared card ends the run that works, never a queued message. _Why:_ A refused admission read as
   stopped after 1 s, twice and in red. _Held by:_ CS-STOPPED-FACE, CS-NEVER-STARTED, PJ74, PJ107
+- A Stop holds over a usage limit: a run its person asked to stop ends stopped also when the limit
+  ends it, and a Stop of work the limit holds ends its wait. Neither goes on at the reset, on
+  Continue or in the run that tried it meanwhile. _Why:_ Work a person stopped started again by
+  itself when the limit reset. _Held by:_ ED-STOP-MEETS-LIMIT, ED-STOP-HELD, ED-STOP-OLDWAKE,
+  ED-RELEASEHELD
 - A run's clock and its worked line count from its admission. A finished run's name line says what
   its time went to ("worked", "wrote"). _Why:_ Two origins made the clock hold and the worked line
   leave the session opening out. _Held by:_ CS37

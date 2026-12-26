@@ -284,8 +284,8 @@ export const resumesUnheard = (
 
 /**
  * A usage wake resumes the run it joins when it fires: never in an archived conversation or in a
- * crewmate's chat, whose crew decides, and never for work that a person message sent since
- * replaces. A message the agent never read is no such work: both are answered, in their order.
+ * crewmate's chat, whose crew decides, never once a Stop was asked of that run, and never for work
+ * that a person message sent since replaces. A message the agent never read is no such work: both are answered, in their order.
  */
 export const usageWakeResumes = (
   state: ConversationState,
@@ -293,7 +293,15 @@ export const usageWakeResumes = (
 ): boolean =>
   !state.archived &&
   !crewCarriesOn(state) &&
+  (wake.joins === null || state.runs[wake.joins]?.stopAsked == null) &&
   (!newerPersonMessage(state, wake) || resumesUnheard(state, wake));
+
+/** The run a usage limit ended that goes on by itself once the limit lets it: a Stop still ends it. */
+export const heldByLimit = (state: ConversationState): RunRecord | undefined => {
+  const wake = Object.values(state.wakes).find(({ kind }) => isUsageWake(kind));
+  if (wake === undefined || wake.joins === null || !usageWakeResumes(state, wake)) return undefined;
+  return state.runs[wake.joins];
+};
 
 /** A person's message steered into a turn and still followed: no Stop left it, and it moved nowhere. */
 const openSteer = (item: OpenItem): item is SteeredItem =>

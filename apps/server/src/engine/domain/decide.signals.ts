@@ -636,17 +636,21 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
         return limitBeside(b, signal.parks === true);
       }
       if (run !== undefined && isLive(run)) {
-        endRun(
-          b,
-          run,
-          limitEnd(signal.resetsAt, refusedBy(b, run), signal.window),
-          "agent",
-          undefined,
-          signal.credentialFingerprint
-            ? { credentialFingerprint: signal.credentialFingerprint }
-            : {},
-        );
-        limited(b, run, signal.resetsAt);
+        if (run.stopAsked !== null) {
+          endRun(b, run, { kind: "stopped", by: run.stopAsked.by }, "agent");
+        } else {
+          endRun(
+            b,
+            run,
+            limitEnd(signal.resetsAt, refusedBy(b, run), signal.window),
+            "agent",
+            undefined,
+            signal.credentialFingerprint
+              ? { credentialFingerprint: signal.credentialFingerprint }
+              : {},
+          );
+          limited(b, run, signal.resetsAt);
+        }
         // A parked turn (Claude) sits in its session until the reset: close it; the resume
         // reopens the session with its resume cursor and sends explicitly.
         if (signal.parks === true && b.state.session?.id === run.sessionId) {
@@ -752,7 +756,10 @@ const turnEnd = (run: RunRecord, outcome: TurnOutcome, driver: string | undefine
     case "undelivered":
       return { kind: "failed", reason: outcome.words, next: null };
     case "usage-limited":
-      return limitEnd(resetTime(outcome.resetsAt), driver, outcome.window);
+      // Work its person stopped waits for no reset.
+      return stoppedBy !== undefined
+        ? { kind: "stopped", by: stoppedBy }
+        : limitEnd(resetTime(outcome.resetsAt), driver, outcome.window);
     case "cut":
       return stoppedBy !== undefined
         ? { kind: "stopped", by: stoppedBy }

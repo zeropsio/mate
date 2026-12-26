@@ -592,6 +592,43 @@ it("ED-RELEASESTOPS: A taken task HQ stops or puts back while its Mate is at wor
   ).toEqual([runId(chat, 1)]);
 });
 
+// witness: apps/server/src/engine/domain/decide.send.ts | return next === undefined ? state.runs[id] : goneOnAs(state, next.id); → return state.runs[id];
+it("ED-RELEASEHELD: A taken task HQ stops or puts back while a usage limit holds its work, or once the limit's try goes on with it, starts no more; breaks: the Mate opens a Draft hours later for a task the person took from it", () => {
+  const chat = ConversationId.make("ana-chat");
+  const limited = (ordinal: number): Command => ({
+    _tag: "ProviderSignals",
+    sessionId: SessionId.make("s1"),
+    signals: [
+      {
+        kind: "usage-limit",
+        turn: runId(chat, ordinal) as string as TurnHandle,
+        resetsAt: null,
+        parks: false,
+      },
+    ],
+  });
+  const probe = (ordinal: number): Command => ({
+    _tag: "WakeFired",
+    wakeId: wakeId(chat, "usage-probe", runId(chat, ordinal)),
+  });
+  const release: Command = { _tag: "ReleaseTaskTake", taskId: "task-7", runId: runId(chat, 1) };
+  const held = atWork(chat, take("task-7"), [limited(1), release, probe(1)]);
+  expect(held.state.runs[runId(chat, 1)]?.stopAsked).not.toBeNull();
+  expect(held.state.runs[runId(chat, 2)]).toBeUndefined();
+  const tried = atWork(chat, take("task-7"), [limited(1), probe(1), ...started(chat, 2), release]);
+  expect(tried.state.runs[runId(chat, 2)]?.stopAsked).not.toBeNull();
+  const heldAgain = atWork(chat, take("task-7"), [
+    limited(1),
+    probe(1),
+    ...started(chat, 2),
+    limited(2),
+    release,
+    probe(2),
+  ]);
+  expect(heldAgain.state.runs[runId(chat, 2)]?.stopAsked).not.toBeNull();
+  expect(heldAgain.state.runs[runId(chat, 3)]).toBeUndefined();
+});
+
 // witness: apps/server/src/engine/domain/takeTable.ts | if (take === undefined || TAKE_MOVES.sent[take.state] !== "chapter") return takes; → if (take === undefined) return takes;
 it("ED-TAKE-TABLE: Every state of a take meets every event that befalls its task as the take table declares: its brief, a run of it reaching the agent, another task's run reaching the agent, and HQ releasing it; breaks: a rule outside the table moves a take, as a continuation of a released task's run naming that task to the agent again", () => {
   const chat = ConversationId.make("ana-chat");

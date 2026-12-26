@@ -18,12 +18,13 @@ import { calledWith, toldWith } from "./told.ts";
 import { ENGINE_ACTOR, Rejected, type StepBuilder, isLive } from "./decide.step.ts";
 import { workLives } from "./decide.lostWork.ts";
 import { turnDueWakeId, closeSession } from "./decide.sessions.ts";
-import { queueRun } from "./decide.queue.ts";
+import { heldByLimit, queueRun } from "./decide.queue.ts";
 import { admitNext, endRun, actsForSomeone } from "./decide.runs.ts";
 import { applyTurnSettings, refuseOverWork } from "./decide.settings.ts";
 import { steerInto } from "./decide.steer.ts";
 import { takenBrief } from "./decide.taskChange.ts";
-import { tryPastLimit } from "./decide.usage.ts";
+import { cancelUsageWakes, tryPastLimit } from "./decide.usage.ts";
+import { isUsageWake } from "./evolve.ts";
 import { steeredFrom, TYPED } from "./itemFrom.ts";
 
 export const send = (b: StepBuilder, command: Extract<Command, { _tag: "Send" }>): void => {
@@ -164,9 +165,22 @@ export const releaseTaskTake = (
 ): void => {
   const { taskId, runId } = command;
   b.emit({ _tag: "TaskTakeReleased", taskId, runId });
-  // The person took the task from its Mate: its run stops, queued or at work, as their Stop would.
-  const run = b.state.runs[runId];
-  if (run !== undefined && run.state !== "ended" && run.stopAsked === null) stop(b, runId);
+  // The person took the task from its Mate: its run stops, queued, at work or waiting for a limit
+  // to lift, as their Stop would.
+  const run = goneOnAs(b.state, runId);
+  if (run === undefined || run.stopAsked !== null) return;
+  if (run.state !== "ended" || heldByLimit(b.state)?.id === run.id) stop(b, run.id);
+};
+
+/** The run a run's work is in now: the last that a restart or a usage limit went on with it by itself. */
+const goneOnAs = (state: ConversationState, id: RunId): RunRecord | undefined => {
+  const next = Object.values(state.runs).find(
+    ({ joins, trigger }) =>
+      joins === id &&
+      trigger.kind === "wake" &&
+      (isUsageWake(trigger.cause) || trigger.cause === "restart-continuation"),
+  );
+  return next === undefined ? state.runs[id] : goneOnAs(state, next.id);
 };
 
 /**
@@ -185,6 +199,10 @@ const sleepingTurn = (
   return { run, sessionId: session.id };
 };
 
+/** Whether the session works on with no turn running, or its agent's own turn is still to come. */
+const worksOn = (b: StepBuilder): boolean =>
+  b.state.session !== null && (workLives(b.state) || b.state.wakes[turnDueWakeId(b)] !== undefined);
+
 /**
  * A Stop with no turn running stops what the Mate still does: the helpers and background work
  * living on in the session its turn ended in, and the turn its agent would open on its own to take
@@ -194,9 +212,7 @@ const sleepingTurn = (
  * new session.
  */
 const stopWork = (b: StepBuilder): void => {
-  const session = b.state.session;
-  const awaited = b.state.wakes[turnDueWakeId(b)] !== undefined;
-  if (session === null || !(workLives(b.state) || awaited)) throw new Rejected("run-not-running");
+  if (!worksOn(b)) throw new Rejected("run-not-running");
   if (b.state.closing !== null) {
     throw new Rejected(
       b.state.closing.reason === "stop" ? "stop-already-asked" : "run-not-running",
@@ -243,7 +259,8 @@ export const withdraw = (b: StepBuilder, target: RunId): void => {
  * A conversation's Stop is stale when the turn its person saw (`seen`, its first run) has ended and
  * the run it would stop — the one at work, else the last to run — began after that: another device
  * began the next turn while the Stop waited on the link. A run that joins the turn, or was queued
- * while it still ran, is the turn the person saw; a turn the engine does not hold is never stale.
+ * while it still ran, is the turn the person saw, and one a usage limit holds has not ended; a turn
+ * the engine does not hold is never stale.
  */
 const staleStop = (state: ConversationState, seen: RunId): boolean => {
   if (state.runs[seen] === undefined) return false;
@@ -256,7 +273,8 @@ const staleStop = (state: ConversationState, seen: RunId): boolean => {
   };
   const runs = Object.values(state.runs);
   const turn = runs.filter(ofTurn);
-  if (turn.some((run) => run.endedAt === null)) return false;
+  const held = heldByLimit(state)?.id;
+  if (turn.some((run) => run.endedAt === null || run.id === held)) return false;
   const endedAt = Math.max(...turn.map((run) => run.endedAt ?? 0));
   const latest =
     (state.activeRunId === null ? undefined : state.runs[state.activeRunId]) ??
@@ -272,19 +290,34 @@ export const stop = (b: StepBuilder, target: RunId | undefined, expect?: RunId):
   // another device began it): neither that turn, its helpers nor the words behind it are theirs.
   if (target === undefined && expect !== undefined && staleStop(b.state, expect))
     throw new Rejected("run-ended", "The turn it would stop has ended.");
+  // The person's Stop of the conversation stops it whole: their words still waiting behind the
+  // turn, or for a usage limit to lift, are taken back with it, before the next run could be
+  // admitted, never run after the Stop.
+  const waiting = (target === undefined ? b.state.queue : []).flatMap((queued) => {
+    const run = b.state.runs[queued];
+    return run !== undefined && waitingWords(run) ? [run] : [];
+  });
+  const held = heldByLimit(b.state);
+  const stopsHeld = held !== undefined && (target === undefined || target === held.id);
+  for (const run of waiting) withdrawRun(b, run);
+  if (stopsHeld) {
+    b.emit({ _tag: "RunStopAsked", runId: held.id, by: b.envelope.principal, effectId: null });
+    cancelUsageWakes(b, "the work it held was stopped");
+    b.emit({ _tag: "UsagePauseLifted", reason: "the work it held was stopped" });
+  }
   const id = target ?? b.state.activeRunId;
-  if (id === null) return stopWork(b);
+  if (id === null || (stopsHeld && id === held.id)) {
+    const stopped = stopsHeld ? held : waiting[0];
+    if (stopped === undefined) return stopWork(b);
+    b.result = { ...b.result, runId: stopped.id };
+    // What the held turn left running goes with it, unless a turn of the agent's own runs there.
+    if (b.state.activeRunId === null && b.state.closing === null && worksOn(b))
+      closeSession(b, "stop");
+    return admitNext(b);
+  }
   const run = b.state.runs[id];
   if (run === undefined) throw new Rejected("unknown-run");
   if (run.state === "ended") throw new Rejected("run-ended");
-  // The person's Stop of the conversation stops it whole: their words still waiting behind the
-  // turn are taken back with it, before the next run could be admitted, never run after the Stop.
-  if (target === undefined) {
-    for (const queued of b.state.queue) {
-      const waiting = b.state.runs[queued];
-      if (waiting !== undefined && waitingWords(waiting)) withdrawRun(b, waiting);
-    }
-  }
   if (run.stopAsked !== null) {
     // A second Stop on a turn whose first was not confirmed closes its session.
     const session = b.state.session;

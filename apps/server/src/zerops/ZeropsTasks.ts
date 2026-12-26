@@ -735,8 +735,8 @@ export const make = Effect.gen(function* () {
   const principalOf = (taskId: string): Principal => ({ kind: "task", taskId });
 
   /**
-   * Counts the task's ended run, sees its run on live, and holds it to its limits and its stop: every run of it on or
-   * queued is stopped once people stopped it or it spent its minutes or its cost, and a run on
+   * Counts the task's ended run, sees its run on live, and holds it to its limits and its stop: every run of it on,
+   * queued or held by a usage limit is stopped once people stopped it or it spent its minutes or its cost, and a run on
    * that has minutes left is read again when they run out.
    */
   const enforce = (taskId: string, view: ConversationView) =>
@@ -754,9 +754,13 @@ export const make = Effect.gen(function* () {
           seeInFlight(taskId);
         }
       }
-      const own = [view.activeRun, ...view.queued].filter((run): run is ViewRun =>
-        isTasks(run, taskId),
-      );
+      // One a usage limit ended that goes on by itself once it lifts is its work too.
+      const held = view.lastEnded;
+      const own = [
+        view.activeRun,
+        ...view.queued,
+        ...(held !== null && view.usageResumes?.includes(held.id) === true ? [held] : []),
+      ].filter((run): run is ViewRun => isTasks(run, taskId));
       const { reached, leftMs } = reachedLimit(
         taskId,
         entry,
