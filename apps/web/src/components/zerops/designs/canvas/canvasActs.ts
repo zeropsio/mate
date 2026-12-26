@@ -2113,7 +2113,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     // Every change the selected instances make inside them: they draw as their component again.
     id: "reset-instance",
     name: "Reset all changes",
-    words: "detach, reset instance",
+    words: "reset instance",
     group: "Edit",
     keys: null,
     can: (session) => instanceResets(session).length > 0,
