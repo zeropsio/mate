@@ -17,7 +17,7 @@
  * @module engine/domain/told
  */
 import type { ItemFrom } from "@t3tools/contracts";
-import { isSlashCommand } from "@t3tools/shared/userAsk";
+import { isSlashCommand, PUT_ON_BOARD_NOTE } from "@t3tools/shared/userAsk";
 
 /** The tag around the block, so the agent can tell it from the person. */
 const OPEN = "<zerops-update>";
@@ -136,6 +136,16 @@ const CALL_NOTE =
 /** The words as the agent hears them, with `CALL_NOTE` after them where they came from a call. */
 export const calledWith = (told: string, from: ItemFrom): string =>
   from.kind !== "aimed" || from.call !== true || isSlashCommand(told) ? told : saidOnCall(told);
+
+/**
+ * A message's words as the agent hears them when they go again in a turn of their own: with what
+ * its kind asks (`PUT_ON_BOARD_NOTE`, `CALL_NOTE`), since the context it was sent with is not kept.
+ */
+export const againWith = (text: string, from: ItemFrom): string =>
+  calledWith(
+    toldWith(text, from.kind === "aimed" && from.board === true ? [PUT_ON_BOARD_NOTE] : []),
+    from,
+  );
 
 /** An answer given on a call, its note after it: once, on the last of several. */
 export const saidOnCall = (words: string): string => `${words}\n\n${CALL_NOTE}`;

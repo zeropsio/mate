@@ -14,7 +14,7 @@ import {
 
 import type { Command } from "./command.ts";
 import type { ConversationState, RunRecord } from "./state.ts";
-import { calledWith, requeuedWith, steeredWith, toldWith } from "./told.ts";
+import { againWith, calledWith, requeuedWith, steeredWith, toldWith } from "./told.ts";
 import { Rejected, type StepBuilder, isLive } from "./decide.step.ts";
 import { isSteeredItem, queueSteered } from "./decide.queue.ts";
 import { actsForSomeone, admitNext, isAutoCompaction } from "./decide.runs.ts";
@@ -163,7 +163,7 @@ export const requeue = (b: StepBuilder, command: Extract<Command, { _tag: "Reque
       "The person stopped this turn: their message stays where they sent it and nothing runs after it.",
     );
   const queued = queueSteered(b, item, {
-    text: requeuedWith(calledWith(item.body.text, item.body.from)),
+    text: requeuedWith(againWith(item.body.text, item.body.from)),
     sendId: b.envelope.commandId,
   });
   b.result = { ...b.result, itemId: queued };

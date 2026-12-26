@@ -137,6 +137,31 @@ const askedQuestions = (
     return typeof id === "string" && typeof question === "string" ? [{ id, question }] : [];
   });
 
+/** The ends whose words or work a later run may still take up. */
+const BROKE_OFF: ReadonlySet<string | undefined> = new Set<RunEnd["kind"]>([
+  "failed",
+  "crashed",
+  "cut-by-restart",
+  "usage-limit",
+]);
+
+/** `ended`, and each run that it, a run not ended yet or an armed wake goes on with, back to the first. */
+const goneOnWith = (state: ConversationState, ended: RunId): ReadonlySet<RunId> => {
+  const found = new Set<RunId>();
+  const starts = [
+    ended,
+    ...Object.values(state.wakes).map((wake) => wake.joins),
+    ...Object.values(state.runs).map((run) => (run.state === "ended" ? null : run.joins)),
+  ];
+  for (let id of starts)
+    while (id !== null && !found.has(id)) {
+      found.add(id);
+      const run: RunRecord | undefined = state.runs[id];
+      id = BROKE_OFF.has(run?.end?.kind) ? (run?.joins ?? null) : null;
+    }
+  return found;
+};
+
 export const evolve = (previous: ConversationState, event: EngineEvent): ConversationState => {
   const state: ConversationState = { ...previous, headSeq: event.seq };
   if (event._tag === "Unknown") return state;
@@ -352,27 +377,31 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         waitingOn: null,
         awaitsMessage: false,
       }));
-      const kept = [...state.endedRuns.filter((id) => id !== event.runId), event.runId];
-      const dropped = kept.length > KEPT_ENDED_RUNS ? kept.shift() : undefined;
-      const prune = dropped !== undefined && dropped !== state.latestRunId;
-      const runs = prune ? without(ended.runs, dropped) : ended.runs;
-      const keep = <V>(record: Readonly<Record<string, V>>, runOf: (value: V) => RunId | null) =>
+      const all = [...state.endedRuns.filter((id) => id !== event.runId), event.runId];
+      const needed = goneOnWith(ended, event.runId);
+      const dropped = new Set(all.slice(0, -KEPT_ENDED_RUNS).filter((id) => !needed.has(id)));
+      const pruned = new Set<string | null>([...dropped].filter((id) => id !== state.latestRunId));
+      const prune = pruned.size > 0;
+      const keep = <V>(
+        record: Readonly<Record<string, V>>,
+        runOf: (value: V, key: string) => string | null,
+      ) =>
         prune
-          ? Object.fromEntries(Object.entries(record).filter(([, v]) => runOf(v) !== dropped))
+          ? Object.fromEntries(Object.entries(record).filter(([k, v]) => !pruned.has(runOf(v, k))))
           : record;
       return {
         ...ended,
-        runs,
+        runs: keep(ended.runs, (_, id) => id),
         turns: keep(ended.turns, (run) => run),
         items: keep(ended.items, (item) => item.runId),
-        closedItems: prune ? without(ended.closedItems, dropped) : ended.closedItems,
+        closedItems: keep(ended.closedItems, (_, run) => run),
         askedKeys: keep(ended.askedKeys, (run) => run),
         helpersDrew: prune
-          ? ended.helpersDrew.filter((drawn) => drawn.runId !== dropped)
+          ? ended.helpersDrew.filter((drawn) => !pruned.has(drawn.runId))
           : ended.helpersDrew,
         queue: state.queue.filter((id) => id !== event.runId),
         activeRunId: state.activeRunId === event.runId ? null : state.activeRunId,
-        endedRuns: kept,
+        endedRuns: all.filter((id) => !dropped.has(id)),
         context: event.context === undefined ? state.context : event.context,
         usageLimit:
           event.end.kind === "usage-limit"

@@ -348,14 +348,6 @@ export function withBoardCommand(text: string): string {
   return boardCommandWords(text) === null ? `/board ${text.trimStart()}` : text;
 }
 
-/**
- * What the agent hears in front of the person's words on a Put on board: the person asks to put
- * them on the Board (zcp's rule proposes asked work only then), so it proposes them as one
- * self-contained task through its tool and leaves the work to whoever takes it.
- */
-export const PUT_ON_BOARD_NOTE =
-  "The person asks to put this on the Board: propose it with zerops_board_propose as one task whose title and brief anyone can act on without this chat. Write the brief only into the proposal, never as words to the person: its card shows it. Then say so in one sentence, and do not start it.";
-
 /** A standalone `/mcp` opens the conversation's Tools without sending a message. */
 export function isStandaloneMcpCommand(text: string): boolean {
   return /^\/mcp$/i.test(text.trim());

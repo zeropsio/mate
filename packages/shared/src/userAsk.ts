@@ -35,6 +35,14 @@ export const IMAGE_ONLY_BOOTSTRAP_PROMPT =
 export const USAGE_LIMIT_RESUME_PROMPT =
   "[The usage limit has reset. Continue the work that was paused, and answer anything that arrived while you waited.]";
 
+/**
+ * What the agent hears in front of the person's words on a Put on board: the person asks to put
+ * them on the Board (zcp's rule proposes asked work only then), so it proposes them as one
+ * self-contained task through its tool and leaves the work to whoever takes it.
+ */
+export const PUT_ON_BOARD_NOTE =
+  "The person asks to put this on the Board: propose it with zerops_board_propose as one task whose title and brief anyone can act on without this chat. Write the brief only into the proposal, never as words to the person: its card shows it. Then say so in one sentence, and do not start it.";
+
 /** The ask sent by setup on the person's behalf. */
 export const MATE_STAND_UP_MESSAGE = "Stand up development of the project.";
 

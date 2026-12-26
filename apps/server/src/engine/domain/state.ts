@@ -42,7 +42,7 @@ import { isCardAsk, sameRunDraft } from "@t3tools/contracts";
 import type { AwaitedAnswer } from "./mateAsks.ts";
 import type { Take } from "./takeTable.ts";
 
-/** How many ended runs the state keeps. */
+/** How many ended runs the state keeps, beside those a run or a wake still goes on with. */
 export const KEPT_ENDED_RUNS = 16;
 
 /**
@@ -52,7 +52,7 @@ export const KEPT_ENDED_RUNS = 16;
  * nothing here; a change of meaning alone writes a new word. A word, never a counter: two changes in
  * flight write different words and meet as a conflict.
  */
-export const STATE_EPOCH = "hash-keyed";
+export const STATE_EPOCH = "kept-while-gone-on-with";
 
 /** A file of the Mate's designs a run's agent changed, and what became of it over the run. */
 export interface RunDrawn {
@@ -654,6 +654,10 @@ export const initialState = (conversationId: ConversationId): ConversationState 
 
 export const activeRun = (state: ConversationState): RunRecord | undefined =>
   state.activeRunId === null ? undefined : state.runs[state.activeRunId];
+
+/** The run that ended last; one queued before it may have. */
+export const lastEndedRun = (state: ConversationState): RunRecord | null =>
+  state.runs[state.endedRuns.at(-1) ?? ""] ?? null;
 
 /**
  * Every run in a crewmate's chat, whoever it ran for, is its crew's to carry on: the engine arms no

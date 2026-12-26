@@ -37,11 +37,10 @@ import {
 } from "@t3tools/client-runtime/state/threads";
 import { agentNotesFor } from "@t3tools/client-runtime/zerops";
 import { createModelSelection } from "@t3tools/shared/model";
-import { isSlashCommand } from "@t3tools/shared/userAsk";
+import { isSlashCommand, PUT_ON_BOARD_NOTE } from "@t3tools/shared/userAsk";
 import { conversationTitle } from "./conversationTitle";
 import {
   collapseExpandedComposerCursor,
-  PUT_ON_BOARD_NOTE,
   type ComposerSubmissionIntent,
 } from "../../composer-logic";
 import {

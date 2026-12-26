@@ -391,12 +391,17 @@ export const queueUnheard = (
   const how = ENDED_HOW[reason];
   if (how === null) return;
   const { result } = b;
+  const sentAt = new Map<RunId, number>();
   for (const item of unheard) {
     const { body } = item;
+    sentAt.set(
+      deriveRunId(b.state.conversationId, b.state.nextRunOrdinal),
+      body.delivery.at ?? b.now,
+    );
     const run = b.run(item.runId);
     const work = workOf(b.state, run);
     const queued = queueSteered(b, item, {
-      text: told.sentAgainWith(told.calledWith(body.text, body.from), how, work),
+      text: told.sentAgainWith(told.againWith(body.text, body.from), how, work),
       sendId: CommandId.make(`${item.id}/again`),
       // Joined to a crashed run, it also says what that run's agent never had (`wordsOf`).
       joins: work === "here" ? run.id : null,
@@ -410,6 +415,21 @@ export const queueUnheard = (
       body: { ...body, delivery: { state: "unknown", at: b.now }, movedTo: queued },
     });
   }
+  queueAsSent(b, sentAt);
   // The step's caller asked for none of these runs.
   b.result = result;
+};
+
+/** Puts queued runs before the first waiting run queued after their message was sent (`sentAt`). */
+const queueAsSent = (b: StepBuilder, sentAt: ReadonlyMap<RunId, number>): void => {
+  const { queue } = b.state;
+  const order = queue.filter((id) => !sentAt.has(id));
+  for (const [run, at] of sentAt) {
+    const next = order.findIndex((id) => (sentAt.get(id) ?? b.run(id).queuedAt) > at);
+    order.splice(next === -1 ? order.length : next, 0, run);
+  }
+  // Requeuing puts a run at the head, so the runs up to the last one out of place go in reverse.
+  const last = order.findLastIndex((id, index) => id !== queue[index]);
+  for (const runId of order.slice(0, last + 1).toReversed())
+    b.emit({ _tag: "RunRequeued", runId, reason: "its message came before those waiting" });
 };

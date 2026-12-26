@@ -3,9 +3,17 @@
  * having read, whatever happens to that agent meanwhile (a login changed, a restart, a limit).
  */
 import { expect, it } from "vite-plus/test";
-import type { ChatImageAttachment, KnownEngineEvent, TurnHandle } from "@t3tools/contracts";
+import type {
+  ChatImageAttachment,
+  ItemId,
+  KnownEngineEvent,
+  Principal,
+  TurnHandle,
+} from "@t3tools/contracts";
+import { PUT_ON_BOARD_NOTE } from "@t3tools/shared/userAsk";
 
 import type { Command } from "./command.ts";
+import { KEPT_ENDED_RUNS } from "./state.ts";
 import {
   admittedAgain,
   atWork,
@@ -165,6 +173,7 @@ const limitedUnread = (resetsAt: number | null) => [
   ),
 ];
 const bo = { kind: "person", subject: "bo" } as const;
+const ana = { kind: "person", subject: "ana" } as const;
 /** A signal of the session opened after the first. */
 const onSecond = (told: Command) => ({ ...told, sessionId: "s2" }) as Command;
 
@@ -467,4 +476,78 @@ it("ED-UNHEARD-RESUME-CUT: A limit's resume of an unread message that a restart 
   expect(heard(again).at(-1)).toBe(
     "(Sent again after a server restart; it may have reached you already.)\n\nfix the belts",
   );
+});
+
+// witness: apps/server/src/engine/domain/evolve.ts | const needed = goneOnWith(ended, event.runId); → const needed = new Set<RunId>();
+it("ED-UNHEARD-LONGLIMIT: A message unread as a usage limit came goes in its own words and files however many probes the limit refuses first, and is dropped with the other old runs once it was answered; breaks: a limit that lasts most of a day loses the message, and the agent hears only to carry on", () => {
+  const probes = KEPT_ENDED_RUNS + 2;
+  const refused = Array.from({ length: probes }, (_, index) => [
+    fired("usage-probe", r(index + 1), T0 + (index + 1) * 60 * MINUTE),
+    prepared(index + 2),
+    sent(index + 2),
+    signal({
+      kind: "usage-limit",
+      turn: T(index + 2),
+      resetsAt: null,
+      credentialFingerprint: "A",
+    }),
+  ]).flat();
+  const last = probes + 2;
+  const lifted = [
+    ...limitedUnread(null),
+    ...refused,
+    fired("usage-probe", r(last - 1), T0 + last * 60 * MINUTE),
+    prepared(last),
+  ];
+  expect(play(lifted).effects).toMatchObject([
+    {
+      kind: "provider.send",
+      payload: {
+        text: "(Sent again after a usage limit; it may have reached you already.)\n\nfix the belts",
+        attachments: [picture],
+      },
+    },
+  ]);
+  const answered = play([...lifted, sent(last), atWork(last), ended(last)]);
+  expect(answered.state.runs[r(1)]).toBeUndefined();
+  expect(Object.keys(answered.state.runs)).toHaveLength(KEPT_ENDED_RUNS);
+});
+
+// witness: apps/server/src/engine/domain/told.ts | from.board === true ? [PUT_ON_BOARD_NOTE] : [] → from.board === true ? [] : []
+it("ED-UNREAD-BOARD: A message sent to be put on the Board says so again in the turn of its own it goes to, whether its session ended before the agent took it or the agent moved it behind its turn; breaks: the agent starts work the person asked only to plan", () => {
+  const board = { ...steer, board: true, context: [PUT_ON_BOARD_NOTE] } as const;
+  const lost = play([...claude, board, steered, recovered]).state.runs[r(2)];
+  const moved = play([...claude, board, steered, { _tag: "Requeue", itemId: into as ItemId }]).state
+    .runs[r(2)];
+  for (const run of [lost, moved]) {
+    expect(run?.text.split(PUT_ON_BOARD_NOTE)).toHaveLength(2);
+    expect(run?.text.endsWith("\n\nand the docs")).toBe(true);
+  }
+  expect(play([...claude, steer, steered, recovered]).state.runs[r(2)]?.text).not.toContain(
+    PUT_ON_BOARD_NOTE,
+  );
+});
+
+// witness: apps/server/src/engine/domain/decide.queue.ts |   queueAsSent(b, sentAt); →   void sentAt;
+it("ED-UNREAD-PLACE: Messages sent into a turn whose session ends before the agent took them are answered in the order all were sent: after one that waited already, before one sent since; breaks: a colleague's later instruction runs first and the earlier one then undoes it", () => {
+  const at = (minutes: number, command: Command, by: Principal = ana): Step => ({
+    command,
+    by,
+    at: T0 + minutes * MINUTE,
+  });
+  const second = `${r(1)}/i/4`;
+  const cut = [
+    ...claude,
+    at(1, send("first in line"), bo),
+    at(2, steer),
+    steered,
+    at(3, { ...steer, text: "and the tests" }),
+    settled(second, "provider.steer", { kind: "ok" }),
+    at(4, send("last in line"), bo),
+    recovered,
+  ];
+  const { state } = play(cut);
+  expect(
+    [state.activeRunId!, ...state.queue].map((id) => state.runs[id]?.personBody?.text),
+  ).toEqual(["first in line", "and the docs", "and the tests", "last in line"]);
 });
