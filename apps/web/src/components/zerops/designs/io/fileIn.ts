@@ -5,6 +5,7 @@
  * stands. What is said while it reads and at its end is `bringFigma`'s and `bringPen`'s. A new
  * design whose file did not come is taken away again by the panel (`useStartsFromFile.failed`).
  */
+import { failureWords } from "@t3tools/shared/failureWords";
 import { useEffect } from "react";
 import { create } from "zustand";
 
@@ -14,22 +15,30 @@ import { bringPen } from "./bringPen";
 import { chooseDesignFile, designFileOf, NOT_A_DESIGN_FILE } from "./fileChoice";
 
 /**
- * Brings the file into the design; whether anything came (its words said either way). How far it
- * is goes to `howFar`: the canvas's notice, or for a new design the sheet that says it comes.
+ * Brings the file into the design, every way in alike (a drop, a press, a new design's file);
+ * whether anything came, its words said either way, a failure on the way too (a picture the Mate
+ * would not take). How far it is goes to `howFar`: the canvas's notice, or for a new design the
+ * sheet that says it comes. `place`: where a drop put loose layers.
  */
 export async function bringDesignFile(
   store: DesignSessionStore,
   file: File,
   howFar?: (words: string) => void,
+  place: Parameters<typeof bringFigma>[1] = null,
 ): Promise<boolean> {
   const kind = designFileOf(file);
   if (kind === null) {
     store.getState().say(NOT_A_DESIGN_FILE);
     return false;
   }
-  return kind === "pen"
-    ? bringPen(store, file, howFar)
-    : bringFigma(store, null, { kind: "file", bytes: await file.arrayBuffer() }, howFar);
+  try {
+    return kind === "pen"
+      ? await bringPen(store, file, howFar)
+      : await bringFigma(store, place, { kind: "file", bytes: await file.arrayBuffer() }, howFar);
+  } catch (error) {
+    store.getState().say(failureWords(error, "That could not be brought in."));
+    return false;
+  }
 }
 
 /** The design's More and ⌘P: a file chosen comes into the design open. */
@@ -122,15 +131,15 @@ export function StartFromFile() {
     if (!ready || !marked) return;
     const file = useStartsFromFile.getState().take(path);
     if (file === undefined) return;
-    void bringDesignFile(store, file, (words) => useStartsFromFile.getState().tell(path, words))
-      .catch(() => false)
-      .then((came) => {
-        useStartsFromFile.getState().done(path);
-        if (!came)
-          useStartsFromFile
-            .getState()
-            .fail(path, store.getState().notice?.text ?? "That file could not be read.");
-      });
+    void bringDesignFile(store, file, (words) =>
+      useStartsFromFile.getState().tell(path, words),
+    ).then((came) => {
+      useStartsFromFile.getState().done(path);
+      if (!came)
+        useStartsFromFile
+          .getState()
+          .fail(path, store.getState().notice?.text ?? "That file could not be read.");
+    });
   }, [marked, path, ready, store]);
   return null;
 }

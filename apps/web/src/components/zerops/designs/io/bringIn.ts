@@ -14,7 +14,7 @@ import { failureWords } from "@t3tools/shared/failureWords";
 
 import { screenBox, type DesignSessionStore, type FileChange } from "../designSession";
 import { bringFigma } from "./bringFigma";
-import { bringPen } from "./bringPen";
+import { bringDesignFile } from "./fileIn";
 import { designFileOf, fileStem } from "./fileChoice";
 import { openBringPage } from "./BringPage";
 import { cleanPastedHtml } from "./cleanHtml";
@@ -343,11 +343,10 @@ async function bringOne(
 
   switch (entry.kind) {
     case "figma-file":
-      return bringFigma(store, place, { kind: "file", bytes: await entry.file.arrayBuffer() });
+    case "pen-file":
+      return bringDesignFile(store, entry.file, undefined, place);
     case "figma":
       return bringFigma(store, place, { kind: "clipboard", html: entry.html });
-    case "pen-file":
-      return bringPen(store, entry.file);
     case "html-file":
       return bringOne(
         store,
