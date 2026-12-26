@@ -2297,6 +2297,21 @@ export function useCanvasHands(
         return;
       }
       done = { ...done, nodes: followed };
+      /**
+       * With ⌥ the copies are made and placed in one step, so one undo takes the copy back whole:
+       * the copies' names come from making them in today's text, and the next edits name them.
+       */
+      const copiedThen = (
+        place: (copies: ReadonlyArray<NodeId>) => ReadonlyArray<ScreenEdit>,
+      ): ReturnType<typeof session.edit> => {
+        const copy: ScreenEdit = { kind: "duplicate", nodes: done.nodes };
+        const text = session.files.get(done.screen)?.text;
+        const copies =
+          text === undefined
+            ? undefined
+            : applyEdit(text, copy, session.files.get(THEME_FILE)?.text ?? null)?.selection;
+        return copies ? session.edit(done.screen, [copy, ...place(copies)]) : null;
+      };
       if (done.joined) {
         session.preview(done.screen, null);
         const start = unionBoxes(done.looks.map((look) => look.box));
@@ -2326,18 +2341,14 @@ export function useCanvasHands(
             top: px((Number.isFinite(top) ? top : look.box.y - parentBox.y) + drag.by.y),
           };
         };
-        let nodes = done.nodes;
-        if (done.duplicate) {
-          const copies = session.edit(done.screen, { kind: "duplicate", nodes });
-          if (!copies) return;
-          nodes = copies.selection;
-        }
         session.preview(done.screen, null);
+        const placedBy = (place: (nodes: ReadonlyArray<NodeId>) => ReadonlyArray<ScreenEdit>) =>
+          done.duplicate ? copiedThen(place) : session.edit(done.screen, place(done.nodes));
         // Let go over a layout: it takes its place there, out of where it stood free.
         // Named in today's text: a copy, or an agent's write, renames what follows it.
         const into = followDrop(drag.drop, done.into);
         if (into && into.screen === done.screen) {
-          const joined = session.edit(done.screen, [
+          const joined = placedBy((nodes) => [
             {
               kind: "style",
               nodes,
@@ -2349,17 +2360,20 @@ export function useCanvasHands(
           return;
         }
         // One edit per element: each keeps its own offset.
-        const edits: ScreenEdit[] = nodes.map((node, i) => ({
-          kind: "style",
-          nodes: [node],
-          set: set(done.looks[i] ?? done.looks[0]!),
-        }));
-        const placed = session.edit(done.screen, edits);
+        let copies: ReadonlyArray<NodeId> = [];
+        const placed = placedBy((nodes) => {
+          copies = nodes;
+          return nodes.map((node, i) => ({
+            kind: "style",
+            nodes: [node],
+            set: set(done.looks[i] ?? done.looks[0]!),
+          }));
+        });
         if (done.duplicate && placed)
           rememberCopies(
             store,
             done.screen,
-            nodes,
+            copies,
             done.looks.map((look) => look.box),
           );
         return;
@@ -2436,18 +2450,18 @@ export function useCanvasHands(
       }
       // The copies come in after the originals, which stay; the copies move. A place after the
       // originals moves on by as many as were copied.
-      const nodes = done.duplicate
-        ? session.edit(done.screen, { kind: "duplicate", nodes: done.nodes })?.selection
-        : done.nodes;
-      if (!nodes) {
-        settleRoom();
-        return;
-      }
-      const index =
-        home && done.duplicate && drop.index >= currentIndex + done.nodes.length
-          ? drop.index + nodes.length
-          : drop.index;
-      if (!session.edit(done.screen, { kind: "move", nodes, parent: drop.parent, index })) {
+      const moveTo = (nodes: ReadonlyArray<NodeId>): ReadonlyArray<ScreenEdit> => [
+        {
+          kind: "move",
+          nodes,
+          parent: drop.parent,
+          index:
+            home && done.duplicate && drop.index >= currentIndex + done.nodes.length
+              ? drop.index + nodes.length
+              : drop.index,
+        },
+      ];
+      if (!(done.duplicate ? copiedThen(moveTo) : session.edit(done.screen, moveTo(done.nodes)))) {
         settleRoom();
         session.say("That element cannot go there.");
       }
