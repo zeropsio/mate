@@ -116,7 +116,7 @@ export type VaultAskState =
       readonly scope: VaultScope;
       readonly held: VaultValue | null;
       /** What reads the key there has a value now, its own or Shared's: left empty, it would lose it. */
-      readonly stands: boolean;
+      readonly hasValue: boolean;
     }
   /** The key is in that vault, written since it was asked; in a stage or production, whenever. */
   | { readonly kind: "filled"; readonly held: VaultValue; readonly since: boolean };
@@ -141,7 +141,7 @@ export function vaultAskState(view: VaultView, ask: VaultAsk): VaultAskState {
   if (holdsValue(held) && (since || ask.environment !== undefined)) {
     return { kind: "filled", held, since };
   }
-  return { kind: "open", ref: scope.ref, scope, held: own, stands: holdsValue(read) };
+  return { kind: "open", ref: scope.ref, scope, held: own, hasValue: holdsValue(read) };
 }
 
 /**
@@ -503,7 +503,7 @@ export function vaultAskView(source: VaultAskSource): VaultAskView {
       : "Goes to the vault, not the chat",
     elsewhere: false,
     // Asked for a new value over one that stands, it would erase that one.
-    mayLeaveEmpty: !matesOwn && !(vault.kind === "open" && vault.stands),
+    mayLeaveEmpty: !matesOwn && !(vault.kind === "open" && vault.hasValue),
     made: null,
   } as const;
   // Answered, it names the value and no longer orders it.

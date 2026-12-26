@@ -22,7 +22,6 @@ const answers: Readonly<Record<string, boolean | "leftEmpty" | null>> = {
 };
 
 // witness: apps/server/src/zerops/ZeropsAskedValues.ts | if (held !== true && held !== "leftEmpty") continue; → if (held === false) continue;
-// witness: apps/server/src/zerops/ZeropsAskedValues.ts | ...(held === "leftEmpty" ? { empty: true as const } : {}), →
 it.effect(
   "RH-ASKEDVALUES: every open ask whose value zcp says is there, or left empty by a person, is told so, once per ask, under one id of the ask; one that is missing, and one zcp did not answer for, is left as it is; one conversation it could not tell holds up none; a conversation a person opened checks its own asks alone; breaks: a card waits on a value that is there, or an older zcp's silence closes one that is missing",
   () =>

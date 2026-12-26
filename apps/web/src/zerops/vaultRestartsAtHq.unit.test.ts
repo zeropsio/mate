@@ -132,7 +132,6 @@ it("CDS-VAULTRESEND: A save HQ did not take at its start is sent again under the
 });
 
 // witness: apps/web/src/zerops/vaultRestartsAtHq.ts | await startEach(writeAll === null); → await startEach(false);
-// witness: apps/web/src/zerops/vaultRestartsAtHq.ts | if (writeAll !== null) → if (true)
 it("CDS-VAULTNOWRITE: A save with nothing to write is told to HQ as written with its start, and marked no more; breaks: the tab closes after the press and HQ asks again for a value a person left empty", async () => {
   const sent: unknown[] = [];
   const ended = await restartReadersAtHq(

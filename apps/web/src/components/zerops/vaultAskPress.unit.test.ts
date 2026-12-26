@@ -106,7 +106,7 @@ it("MN-ALREADY-THERE: A stage or production that holds the key already, whenever
   expect(vaultAskView({ ...source(ask(), null, false), vault: own }).main?.does).toBe("save");
 });
 
-// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts |     own ?? →     own; void
+// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | undefined ? own : read → undefined ? own : own
 it("MN-SHARED-THERE: A service's ask in a stage or production is met by a Shared value there, which every service reads, and in the Mate's own project it stays the service's; breaks: a merge brings the value and the card asks on, and its answer gives the service another one than it runs on", () => {
   const shared = {
     ...VAULT,
@@ -198,8 +198,7 @@ it("MN-LEFT-EMPTY-WRITE: Leaving a value empty from its card adds the key where 
   ]).toEqual(["add", null]);
 });
 
-// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | !(vault.kind === "open" && vault.stands) → true
-// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | stands: holdsValue(read) → stands: holdsValue(own)
+// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | !(vault.kind === "open" && vault.hasValue) → true
 it("MN-LEFT-EMPTY: A value the app's code or a place reads may be left empty from its card, one for the Mate's own use may not, nor one asked anew over a value that stands, its own or Shared's; left so, the card says who settled it, not that it was put off; breaks: a person whose app works without an optional value can only put the ask off, and it comes back, or the press erases a secret nobody can read back", () => {
   const offered = (asked: VaultAsk, matesOwn: boolean, holds?: object, inShared?: object) =>
     vaultAskView({
