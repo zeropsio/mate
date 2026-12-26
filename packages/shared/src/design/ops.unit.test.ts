@@ -4266,6 +4266,16 @@ it("DSG-OPS-LOOSECROSS: Words beside a box's child that become its own words whe
   }
 });
 
+// witness: packages/shared/src/design/ops.ts |     wentWith || →     false ||
+it("DSG-OPS-LOOSETWIN: Words a write takes out of a box it deletes never come out of another box that holds the same words: an agent ungroups a card holding its copy, and the copy keeps its words; breaks: the copy's words are gone and nobody is told (all 61000122)", () => {
+  const card = (words: string) => `<div class="b">${words}<div class="k">Box</div></div>`;
+  const start = project(page(`<div class="a">Hi Ben${card("Hi Ben")}</div>`));
+  const written = page(`Hi Ben${card("Hi Ben")}`);
+  const ops = fileOps(FILE, start, written, { seat: "mira", clock: 1 });
+  expect(ops.unsaid).toBeUndefined();
+  expect(meaningOf(pageNow(FILE, start, [step("mira", 1, ...ops)]).text)).toBe(meaningOf(written));
+});
+
 it("DSG-OPS-LOOSETHENTYPED: Words a write said whole puts beside a box in an element stand when a typing of that element later in the order is laid; breaks: Juno brings back a card that held a box and read “Old”; Ana, who had not heard it, types “ world” after “Hello”, and “Old” is gone on every Mate", () => {
   const start = project(page("<div>Hello</div>", "<div>Box</div>"));
   const card = "c:p0:0";

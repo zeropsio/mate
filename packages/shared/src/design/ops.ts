@@ -1704,8 +1704,12 @@ function writeInner(
     const el = id === "body" ? doc.root : elOf(doc, id);
     return el === undefined || el === holder ? [] : [el];
   });
+  // A place its ops named that is gone took the words with it: words of the same text elsewhere
+  // are another element's own.
+  const wentWith = places.some((id) => id !== "body" && elOf(doc, id) === undefined);
   const stood =
     [holder, ...new Set(named)].map(takeOut).includes(true) ||
+    wentWith ||
     [...doc.byId.values()].some(
       (el) =>
         el !== holder &&
