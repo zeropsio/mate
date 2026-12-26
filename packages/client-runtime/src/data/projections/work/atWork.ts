@@ -18,7 +18,7 @@ import {
   type TurnDraft,
 } from "../../../zerops/work/turnSubject.ts";
 import { knownAppChanges } from "../../families/hqNavigation.ts";
-import { engineFactId, engineRowsKey } from "../../families/mateEngine.ts";
+import { engineFactId, engineRowsKey, engineRowsScope } from "../../families/mateEngine.ts";
 import { mateFeedId } from "../../families/mateFeeds.ts";
 import type { ProjectionReads } from "../../store.ts";
 import { hqMateOverview } from "../hqMates.ts";
@@ -102,7 +102,7 @@ function draftsHeld(
  * its Drafts (`ConversationWork`): what its row says its runs are about, and, while its runs go on,
  * the Drafts whose copy HQ's report says it holds, as it says now, so a copy moved to another Draft
  * mid-turn takes its hold along; one waiting on the person or paused edits nothing meanwhile. Each
- * conversation's row is the one its Mate's own link holds, else HQ's relay of it, so a page that
+ * conversation's row is the one its Mate's own live link holds, else HQ's relay of it, so a page that
  * holds none of the Mate's conversations (the Board, the project's page, another Mate's
  * conversation) reads its turns as its conversation's page does. Each Draft a crew's run
  * works in (`mateCrewsAtWork`, from its feed or HQ's digest) is known: its next landing pushes to
@@ -116,10 +116,13 @@ export function mateTurnsAtWork(
   const overview = read.derived(hqMateOverview, { orgId, projectId: mateProjectId });
   const environmentId = overview?.identity?.environmentId;
   if (environmentId === undefined) return [];
-  // The rows its own link holds outrank HQ's relay, which may lag them.
+  // The rows its own live link holds outrank HQ's relay, which may lag them. A link cut or let go
+  // leaves its rows as they last were: the relay then outranks them.
+  const live = read.phase(engineRowsScope(environmentId)) === "live";
   const own = read.index("engineRowsOf", engineRowsKey(environmentId));
-  const relayed = (overview?.conversations ?? []).filter(
-    (row) => !own.has(engineFactId(environmentId, row.conversationId)),
+  const relay = overview?.conversations;
+  const relayed = (relay ?? []).filter(
+    (row) => !live || !own.has(engineFactId(environmentId, row.conversationId)),
   );
   // HQ's navigation lists the application's open changes: one merged or dropped leaves it, and a
   // Draft of another application (a run from before its Mate moved) is never one of them.
@@ -137,7 +140,9 @@ export function mateTurnsAtWork(
   }));
   return [
     ...[
-      ...read.derived(engineConversationsAtWork, environmentId),
+      ...(live || relay === undefined
+        ? read.derived(engineConversationsAtWork, environmentId)
+        : []),
       ...conversationsAtWork(relayed),
     ].map(({ conversationId, about, runsOn, resumesAt }) =>
       resumesAt !== undefined

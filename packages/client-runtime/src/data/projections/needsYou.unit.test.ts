@@ -51,6 +51,7 @@ import { crewFeedDelivery } from "../__fixtures__/mateCrew.ts";
 import { crewSnapshotFixture } from "../../zerops/crew/testing/fixtures.ts";
 import { makeAccountStore, readsOfState, type AccountStore, type Projection } from "../store.ts";
 import { changeWaitsOnYou, needsYou, releaseWait } from "./viewer/index.ts";
+import type { StreamEvent } from "../streamMachine.ts";
 import { mateTurnsAtWork } from "./work/atWork.ts";
 import { appsChangesNamed, draftMark, draftMarks, mateWorkMarks } from "./work/index.ts";
 
@@ -668,7 +669,12 @@ function wrenAsks() {
     store.dispatch({
       kind: "delivery",
       via: "mate-direct",
-      scopes: [{ scope: engineRowsScope(environmentId), generation: 0 }],
+      scopes: [
+        {
+          scope: engineRowsScope(environmentId),
+          generation: store.state().streams.get(engineRowsScope(environmentId))?.generation ?? 0,
+        },
+      ],
       reset: false,
       removals: [],
       rows: [
@@ -683,6 +689,20 @@ function wrenAsks() {
         },
       ],
     });
+  /** Wren's own link: a page holds it and it is live, it was cut, or no page holds it any more. */
+  const link = (now: "live" | "cut" | "let go") => {
+    for (const event of {
+      live: [
+        { kind: "demand", demanded: true },
+        { kind: "attempt" },
+        { kind: "handshake" },
+        { kind: "baseline-committed" },
+      ],
+      cut: [{ kind: "parent-lost" }],
+      "let go": [{ kind: "demand", demanded: false }],
+    }[now] as ReadonlyArray<StreamEvent>)
+      store.dispatch({ kind: "stream", key: engineRowsScope(environmentId), event, now: 0 });
+  };
   /** HQ's relay of Wren's main conversation's row, as navigation carries it off its own link. */
   const relay = (state: ConversationRow["state"]) => {
     const { conversationId, activeRunId, latestRun, subject, snippet, at, askedAt } = engineRow(
@@ -763,7 +783,7 @@ function wrenAsks() {
     [3, 4].filter((number) =>
       readsOfState(store.state()).derived(changeWaitsOnYou, { orgId, appId, number }),
     );
-  return { turn, relay, copies, waiting, atWork, marks, cardWaits };
+  return { turn, link, relay, copies, waiting, atWork, marks, cardWaits };
 }
 
 // witness: packages/client-runtime/src/data/projections/work/index.ts |             const atWork = draftAtWork({ appId, number: change.number }, turns); →             const atWork = null;
@@ -807,9 +827,9 @@ it("PJ-ATWORKROW: A Draft's Mate is at work on it while the run at work is about
   expect(waiting(), "about another application's #3").toEqual(["c:3", "c:4"]);
 });
 
-// witness: packages/client-runtime/src/data/projections/work/atWork.ts |     (row) => !own.has(engineFactId(environmentId, row.conversationId)), →     (row) => own.has(engineFactId(environmentId, row.conversationId)),
+// witness: packages/client-runtime/src/data/projections/work/atWork.ts |     (row) => !live || !own.has(engineFactId(environmentId, row.conversationId)), →     (row) => !live || own.has(engineFactId(environmentId, row.conversationId)),
 it("PJ-ATWORKRELAY: Where no surface holds its Mate's conversations (the Board, the project's page, another Mate's conversation), HQ's relay of their rows tells the Mate's turns as its own rows do: while it relays a turn about a Draft, or a turn going on in the conversation that holds the Draft's copy, Needs you and the app bar's rows leave the Draft out and its mark says its Mate works on it; once the Mate's own row is held it outranks the relay; breaks: the work sheet off the Mate's conversation offers Accept and merge on a Draft its card in the conversation holds while its Mate pushes to it", () => {
-  const { turn, relay, copies, waiting, marks } = wrenAsks();
+  const { turn, link, relay, copies, waiting, marks } = wrenAsks();
   const working = { kind: "working", since: 0, waitsOnHelpers: false } as const;
   relay({ ...working, about: [d(3)] });
   expect([waiting(), marks()[0]?.now], "relayed, about #3").toEqual([["c:4"], "worked-on"]);
@@ -819,8 +839,26 @@ it("PJ-ATWORKRELAY: Where no surface holds its Mate's conversations (the Board, 
     ["c:3"],
     "worked-on",
   ]);
+  link("live");
   turn({ kind: "idle" }, 1);
   expect(waiting(), "its own row says it is idle").toEqual(["c:3", "c:4"]);
+});
+
+// witness: packages/client-runtime/src/data/projections/work/atWork.ts | read.phase(engineRowsScope(environmentId)) === "live" → read.phase(engineRowsScope(environmentId)) !== "idle"
+it("PJ-ATWORKLETGO: Once a Mate's own link is cut or no page holds it, HQ's relay says whether its Mate is at work, over the rows the link left behind; while HQ relays none of its conversations those rows stand; breaks: after a visit to a Mate at work, Needs you leaves its Drafts out for as long as the tab stays open, though the turn ended", () => {
+  const { turn, link, relay, waiting } = wrenAsks();
+  const working = { kind: "working", since: 0, waitsOnHelpers: false, about: [d(3)] } as const;
+  link("live");
+  turn(working, 1);
+  expect(waiting(), "its own live row").toEqual(["c:4"]);
+  link("cut");
+  expect(waiting(), "cut, nothing relayed").toEqual(["c:4"]);
+  relay({ kind: "idle" });
+  expect(waiting(), "cut, relayed as ended").toEqual(["c:3", "c:4"]);
+  link("live");
+  expect(waiting(), "live again").toEqual(["c:4"]);
+  link("let go");
+  expect(waiting(), "let go, relayed as ended").toEqual(["c:3", "c:4"]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/turnSubject.ts |   return state?.kind === "queued" || conversationAtWork(state); →   return conversationAtWork(state);
