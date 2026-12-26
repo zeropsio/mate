@@ -3642,7 +3642,11 @@ const listEntries = (at: string, list: ReadonlyArray<unknown>): Array<readonly [
   return out;
 };
 
-/** The JSON a set of entries says (`entriesOf`), each list in its order, what is new at its end. */
+/**
+ * The JSON a set of entries says (`entriesOf`), each list in its order, what is new at its end in
+ * the order its entries came: the steps' own order, so a fold that starts before two adds and one
+ * that starts between them list them alike.
+ */
 interface EntryNode {
   value?: unknown;
   order?: ReadonlyArray<string>;
@@ -3686,10 +3690,7 @@ function jsonOfEntries(
     const named = new Set(node.order ?? []);
     const keys = [
       ...(node.order ?? []).map(pathPart).filter((key) => node.kids.get(key)?.value !== undefined),
-      ...here
-        .map(([key]) => key)
-        .filter((key) => !named.has(unPath(key)))
-        .toSorted(),
+      ...here.map(([key]) => key).filter((key) => !named.has(unPath(key))),
     ];
     // An item taken away whose own list still holds something somebody put there: that goes to
     // the item that holds what the taken one held (a group renamed), else to the first one.
@@ -4625,17 +4626,16 @@ export function fileOps(
     ops = [...new Set([...was.keys(), ...now.keys()])].flatMap((id): ReadonlyArray<Op> => {
       const [from, to] = [was.get(id) ?? null, now.get(id) ?? null];
       if (JSON.stringify(from) === JSON.stringify(to)) return [];
-      // An order says only what was moved: items put at the end or taken away move nothing,
-      // so a colleague's order at the same time stands beside them.
+      // An order says only what was moved: items put at the end (their entries come in that
+      // order) or taken away move nothing, so a colleague's order at the same time stands
+      // beside them.
       if (id.endsWith(ORDER) && Array.isArray(from) && Array.isArray(to)) {
         const kept = to.filter((key) => from.includes(key));
         const added = to.slice(kept.length);
         const same =
           JSON.stringify(kept) === JSON.stringify(from.filter((key) => to.includes(key)));
-        const sorted = JSON.stringify(added) === JSON.stringify(added.toSorted());
         if (
           same &&
-          sorted &&
           added.every((key) => !from.includes(key)) &&
           to.slice(0, kept.length).every((key) => from.includes(key))
         )

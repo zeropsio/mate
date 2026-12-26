@@ -2994,6 +2994,25 @@ describe("structure decided by the order", () => {
         ]);
     });
 
+    // witness: packages/shared/src/design/ops.ts | ...here.map(([key]) => key).filter((key) => !named.has(unPath(key))), → ...here.map(([key]) => key).filter((key) => !named.has(unPath(key))).toSorted(),
+    it("DSG-OPS-LIST-CUT: Mira's agent adds Booking, then Booking phone: every side lists them in that order, whether its fold starts before both adds or between them; breaks: Ben's canvas lists the two pages in another order than his Mate, the project and Ana for good", () => {
+      const first = manifest([
+        { name: "Main", screens: ["home.html", "plans.html", "booking.html"] },
+      ]);
+      const booking = wrote("mira", 1, base, [
+        { name: "Main", screens: ["home.html", "plans.html", "booking.html"] },
+      ]);
+      const phone = wrote("mira", 3, first, [
+        {
+          name: "Main",
+          screens: ["home.html", "plans.html", "booking.html", "booking-phone.html"],
+        },
+      ]);
+      const order = ["home.html", "plans.html", "booking.html", "booking-phone.html"];
+      expect(pagesOf([booking, phone])[0].screens).toEqual(order);
+      expect(pagesOf([phone], first)[0].screens).toEqual(order);
+    });
+
     // witness: packages/shared/src/design/ops.ts | value as ReadonlyArray<string>; → [] as ReadonlyArray<string>;
     it("DSG-OPS-LIST-ORDER: Ana reorders the pages while Ben adds one: her order, his page at the end; both reorder: the latest stands, none missing, none twice; breaks: Ana's order is undone by Ben's add", () => {
       const ana = wrote("juno.a", 5, base, [
