@@ -9,7 +9,7 @@ import { runsOf } from "@t3tools/shared/design/edit";
 import type { Box, NodeId, WordRun } from "@t3tools/shared/design/model";
 import { elementOrder, readScreen } from "@t3tools/shared/design/tree";
 import { clashWords, names, takenWords } from "./clashLines";
-import { heardOf, mateSaid, momentSaid, wentApart, type FileHeard } from "./fileLine";
+import { fileSaid, heardOf, mateSaid, momentSaid, wentApart, type FileHeard } from "./fileLine";
 import {
   createContext,
   memo,
@@ -1046,6 +1046,11 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
      * that came into it, at most two whiles.
      */
     const heard = new Map<string, { said: FileHeard; offer: (() => void) | null }>();
+    /**
+     * The Mate's line of a file said without its press, the canvas not yet holding what brings
+     * its things back: it takes the press in place once the canvas does, while it is shown.
+     */
+    const saidPlain = new Map<string, { readonly said: FileHeard; readonly line: string }>();
     let moment: { readonly began: number; timer: ReturnType<typeof setTimeout> } | null = null;
     /** Says the files' notes now, as `momentSaid` gives them: the offers first, then one note. */
     const tell = (files: ReadonlyMap<string, { said: FileHeard; offer: (() => void) | null }>) => {
@@ -1074,6 +1079,13 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
       }
       // What brings back a thing the Mate told of goes with its telling.
       for (const [file, { said }] of files) if (said.mate.length > 0) backs.delete(file);
+      for (const [file, { said }] of files) {
+        const line = mate.get(file)?.line;
+        const pressed = told.offers.some((one) => one.file === file && one.of === "mate");
+        if (said.mate.length > 0 && line !== undefined && !pressed)
+          saidPlain.set(file, { said, line });
+        else saidPlain.delete(file);
+      }
       if (told.note !== null) store.getState().say(told.note);
     };
     const endMoment = () => {
@@ -1181,6 +1193,18 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
           ...deleted.map(({ id }) => id),
         ];
         if (held.length > 0) backs.set(file, { ids: held, backable: stands, change });
+        // Known after the Mate's line was said (a slow canvas reads the files after its moment):
+        // the line, still shown, takes its press in place.
+        const plain = saidPlain.get(file);
+        if (plain !== undefined && held.length > 0) {
+          const said = { ...plain.said, back: { ids: held, backable: stands } };
+          const shown = store.getState().notice?.text.includes(plain.line) === true;
+          if (shown && fileSaid(said).some(({ of, press }) => of === "mate" && press)) {
+            saidPlain.delete(file);
+            tell(new Map([[file, { said, offer: null }]]));
+            continue;
+          }
+        }
         if (whole.length === 0 && broughtBack.length === 0) {
           if (heard.has(file)) hear(file, {});
           continue;
