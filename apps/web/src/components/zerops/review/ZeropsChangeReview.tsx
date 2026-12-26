@@ -28,12 +28,9 @@ import { useOpenNextRelease } from "~/zerops/putLive";
 import { useOpenReview } from "~/zerops/review";
 import { useCheckGithub, type CheckGithubSaid } from "~/zerops/useCheckGithub";
 import {
-  askingPeople,
   BASE_NOTE_WORDS,
-  changeReviewActions,
   type BaseNote,
   type ConversationReader,
-  type ReviewAction,
 } from "@t3tools/client-runtime/zerops";
 import { changeRepoWords } from "@t3tools/client-runtime/zerops/projectFlow";
 import type {
@@ -826,14 +823,9 @@ export function ChangeReviewView({
     const route = pressRoute(press, { hold, repo: changeHoldRepo(change) });
     switch (route.to) {
       case "hq": {
-        // An ask to merge is on its card alone, never among the sheet's writes, and asks who was picked.
-        const offer =
+        const write =
           writes.find(({ press }) => press === route.press) ??
-          changeReviewActions(change, look, props.viewerId).find(
-            (action): action is Extract<ReviewAction, { readonly write: unknown }> =>
-              "write" in action && action.press === route.press,
-          );
-        const write = offer && askingPeople(offer, route.people);
+          verdict.askWrite(route.press, route.people);
         if (!writeDisabled && write !== undefined) pressWrite(write);
         return;
       }

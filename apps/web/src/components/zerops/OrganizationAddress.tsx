@@ -1,8 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { changeWorkKey } from "@t3tools/shared/hqWork";
 import { useEffect } from "react";
 
-import { usePressedAsk } from "~/zerops/usePressedAsk";
+import { pressedMergeWork, usePressedAsk } from "~/zerops/usePressedAsk";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 
 import { Button } from "../ui/button";
@@ -62,7 +61,7 @@ export function OrganizationAddress({
         void navigate({
           to: "/group/$groupId/board",
           params: { groupId: mergeAppId },
-          search: { work: changeWorkKey(mergeNumber) },
+          search: { work: pressedMergeWork(mergeNumber) },
           replace: true,
         });
         return;

@@ -25,11 +25,11 @@ import { useOpenReview } from "~/zerops/review";
 import { useMergeNotNow, useReleaseNotNow, type ReleaseAskAct } from "~/zerops/useReleaseAsk";
 import {
   isMateWait,
+  mergeAskedOf,
   needsYouAct,
   needsYouWords,
   projectWaitLabel,
   type NeedsYouEntry,
-  type WaitingChange,
   type WaitingMateItem,
   type WaitingReleaseAsk,
 } from "~/zerops/waiting.logic";
@@ -219,15 +219,6 @@ function OpenedInView({ children }: { readonly children: ReactNode }) {
   );
 }
 
-/** The change somebody asks the viewer by name to merge, where the row is that ask. */
-function mergeAskedOf(
-  item: Extract<NeedsYouEntry, { readonly kind: "one" }>["item"],
-): WaitingChange | undefined {
-  const change =
-    item.kind === "work" ? item.change : item.kind === "change" ? item.mate.change : undefined;
-  return change?.need === "merge" && change.askedAt !== undefined ? change : undefined;
-}
-
 /** Somebody asks the viewer to merge a change: its press opens it, and Not now answers them. */
 function MergeAskedWait({
   entry,
@@ -235,7 +226,7 @@ function MergeAskedWait({
   go,
 }: {
   readonly entry: AskedEntry;
-  readonly change: WaitingChange;
+  readonly change: NonNullable<ReturnType<typeof mergeAskedOf>>;
   readonly go: ReturnType<typeof useGoTo>;
 }) {
   const notNow = useMergeNotNow(change.groupId, change.number, change.askedAt);

@@ -10,7 +10,12 @@
 import type { ChangeMetadataResponse } from "@t3tools/shared/hqChanges";
 import type { ZeropsOrganization } from "../../../zerops/api/account.ts";
 import { baseNote, mergeNotes } from "../../../zerops/baseNote.ts";
-import { actOnBasePress } from "../../../zerops/changeAct.ts";
+import {
+  actOnBasePress,
+  askingPeople,
+  changeReviewActions,
+  type ReviewAction,
+} from "../../../zerops/changeAct.ts";
 import type { ChangeBasePress } from "../../../zerops/standingTable.ts";
 import { changeReleaseHistory, type LandedRelease } from "../../../zerops/changeHistory.ts";
 import { changeReadoutOfRecord } from "../../../zerops/changeReadout.ts";
@@ -345,6 +350,17 @@ export function changeSheetOf(
         deletesBranch: sources.dropDeletesBranch,
         stage: dropStageOf(sources.delivery),
       }),
+    /**
+     * A press about asking for its merge, asking whom the reader picked: it stands on the card
+     * alone, never among the sheet's writes. None where HQ offers none, or nobody is picked.
+     */
+    askWrite: (press: string, people: ReadonlyArray<string> | undefined) => {
+      const offer = changeReviewActions(change, look, ask.viewerId).find(
+        (action): action is Extract<ReviewAction, { readonly write: unknown }> =>
+          "write" in action && action.press === press,
+      );
+      return offer && askingPeople(offer, people);
+    },
     /** Acts on a press under its path: opens the change it names, or asks its Mate to repair it. */
     actOnBase: (
       press: ChangeBasePress,

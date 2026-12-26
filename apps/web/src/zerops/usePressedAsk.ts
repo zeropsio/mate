@@ -1,4 +1,5 @@
 import { releaseWait, type ReadAfresh, type ReleaseWait } from "@t3tools/client-runtime/data";
+import { changeWorkKey } from "@t3tools/shared/hqWork";
 import { Atom } from "effect/reactivity";
 import { useEffect, useState } from "react";
 
@@ -11,6 +12,9 @@ const ANSWER_WAIT_MS = 8_000;
 
 /** Where a pressed release request opens. */
 export type PressedAskPlace = "needs-you" | "board";
+
+/** The work a pressed ask to merge opens on its application's Task Board: the change's own sheet. */
+export const pressedMergeWork = (number: number): string => changeWorkKey(number);
 
 /**
  * Needs you while the request waits on the person, the application's Task Board once it does not,

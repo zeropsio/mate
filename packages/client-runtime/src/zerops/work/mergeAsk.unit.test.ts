@@ -11,7 +11,7 @@ const reader = { userId: "sam", person: (id: string) => names.get(id) };
 const at = "2026-01-15T08:14:00.000Z";
 const candidates = ["kim", "ada", "jana", "gone", "sam"];
 
-// witness: packages/client-runtime/src/zerops/work/mergeAsk.ts | if (name === undefined || id === reader.userId) return []; → if (id === reader.userId) return [];
+// witness: packages/client-runtime/src/zerops/work/mergeAsk.ts | if (name === undefined || id === reader.userId) return []; → if (name === undefined) return [];
 it("WSA-MERGEASK-WHOM: The reader is offered everyone HQ says may merge it but themself, whoever already owes an answer and anybody without a name; breaks: they ask somebody nobody can name, or the same person twice", () => {
   const offered = (mergeAsks: Parameters<typeof mergeAskOf>[0]["mergeAsks"]) =>
     mergeAskOf({ mergeAsks, mergeCandidates: candidates }, ["ask"], reader);

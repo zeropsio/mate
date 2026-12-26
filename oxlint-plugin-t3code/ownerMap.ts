@@ -1032,7 +1032,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       fields: [
         "HqChange.state",
         "HqChange.adding",
-        "HqChange.mergeAsk",
         "HqChange.mergeRoute",
         "HqChange.checksGivenUp",
         // Which of a work's builds failed: its step and its card's mark say whether it failed.
@@ -1290,6 +1289,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "useOfferReviewRows",
       "useReleaseAsk",
       "useReleaseNotNow",
+      "useMergeNotNow",
       "useReleaseStandingAsk",
       "useReleaseDeployAnswer",
       "useReleaseSeat",
@@ -3121,6 +3121,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "needsYouList",
       // Where a pressed release request opens: Needs you, or its Task Board once it was answered.
       "usePressedAsk",
+      "pressedMergeWork",
       "PressedAskPlace",
       // Needs you's entries, and those in one project: what its overview card asks.
       "needsYouEntries",
@@ -3135,6 +3136,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "WaitingRowFacts",
       // Needs you's rows as a project's card draws and presses them: each row's press and what it opens to.
       "needsYouAct",
+      "mergeAskedOf",
       "needsYouWords",
       "NeedsYouAct",
       "NeedsYouEntry",

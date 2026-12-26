@@ -552,3 +552,10 @@ export const needsYouWords = (entry: NeedsYouEntry, said: string | undefined): s
     item.kind === "question" && item.mate.text === undefined && item.mate.held === undefined;
   return (unasked ? said : undefined) ?? row.title;
 };
+
+/** The change somebody asks the viewer by name to merge, where the row is that ask. */
+export function mergeAskedOf(item: WaitingItem): WaitingChange | undefined {
+  const change =
+    item.kind === "work" ? item.change : item.kind === "change" ? item.mate.change : undefined;
+  return change?.need === "merge" && change.askedAt !== undefined ? change : undefined;
+}
