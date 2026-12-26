@@ -96,6 +96,7 @@ import {
   shapePoints,
   snapBox,
   snapResize,
+  toScreen,
   toWorld,
   type ResizeHandle,
 } from "./geometry";
@@ -902,6 +903,17 @@ export function useCanvasHands(
     };
     const shownFor = new Map<string, string>();
     const unshowPlaces = store.subscribe((state, previous) => {
+      // The view moved under a gesture (a pinch, the wheel, Space held): its start stays on the
+      // point of the page it was pressed on, so what is dragged, drawn or chosen keeps to the
+      // pointer. A gesture that moves the view itself keeps its own start.
+      if (
+        state.view !== previous.view &&
+        gesture !== null &&
+        gesture.kind !== "pan" &&
+        gesture.kind !== "finger" &&
+        gesture.kind !== "pinch"
+      )
+        gesture.from = toScreen(state.view, toWorld(previous.view, gesture.from));
       // What is dragged is named anew at once, so its outline stays on it.
       if (state.files !== previous.files && gesture?.kind === "move" && followHeld(gesture)) {
         const drag = state.drag;
