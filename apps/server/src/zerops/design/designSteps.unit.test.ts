@@ -2108,6 +2108,73 @@ it("DG-COMMANDOVER: What a person set or typed since the agent read the page, an
   assert.deepStrictEqual(over([old], pageOf(90)), []);
 });
 
+// witness: apps/server/src/zerops/design/designSteps.ts | const ops = input.said ?? fileOps(file, seen, after, write); → const ops = fileOps(file, seen, after, write);
+it("DG-NOTESAID: What a person is told an agent's command put away is what that write's own step took or set: a thing it kept under its id, or one another's step took first, is never said gone; breaks: Ana types in a box, the agent's command restyles it and Ana reads that the agent deleted it, while her box and words stand", () => {
+  const FILE = "home.html";
+  const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
+  const ben = { kind: "person" as const, id: "u-ben", name: "Ben", mate: "mira" };
+  const pageOf = (box: string, para = "<p>Soon</p>") =>
+    `<!doctype html>\n<html>\n<body>\n${box}  ${para}\n</body>\n</html>\n`;
+  const boxOf = (words: string, look = "") => `  <div${look} style="left: 40px">${words}</div>\n`;
+  // The agent read the page; Ana typed in the box since.
+  const old = { text: pageOf(boxOf("A")), ids: idsOf(pageOf(boxOf("A")), "p0") };
+  const [box, para] = ["c:p0:0", "c:p0:1"];
+  const typed = {
+    step: {
+      seat: "juno.t1",
+      clock: 7,
+      file: FILE,
+      ops: [{ op: "text" as const, id: box, to: "Pots", from: "A" }],
+    },
+    by: ana,
+  };
+  const page = fileNow(FILE, old, [typed.step]).file!;
+  const taken = (on: ReadonlyArray<IdText>, after: string) =>
+    fewestChanges(FILE, on, after, { seat: "juno", clock: 9 }).ops;
+  const told = (
+    steps: Parameters<typeof unreadOverwritten>[0]["steps"],
+    folder: IdText,
+    on: IdText,
+    after: string,
+  ) =>
+    unreadOverwritten({
+      file: FILE,
+      read: [old],
+      page: folder,
+      steps,
+      after,
+      said: taken([old, on], after),
+    }).map(({ op, gone }) => [op.id, gone]);
+  // A command restyles the box as it stands: it keeps its id and her words.
+  const restyled = pageOf(boxOf("Pots", ' class="card"'));
+  assert.deepStrictEqual(told([typed], page, page, restyled), []);
+  // Ben deleted the box; the folder still held it when the command wrote the page as the steps leave it.
+  const deleted = {
+    step: {
+      seat: "mira.t2",
+      clock: 8,
+      file: FILE,
+      ops: [
+        {
+          op: "delete" as const,
+          id: box,
+          was: boxOf("Pots").trim(),
+          ids: [box],
+          parent: "body",
+          after: null,
+        },
+      ],
+    },
+    by: ben,
+  };
+  const standing = fileNow(FILE, old, [typed.step, deleted.step]).file!;
+  const without = pageOf("", '<p class="lead">Soon</p>');
+  assert.deepStrictEqual(told([typed, deleted], page, standing, without), []);
+  // A true one is still told: the command writes words of its own over hers.
+  assert.deepStrictEqual(told([typed], page, page, pageOf(boxOf("Bowls"))), [[box, false]]);
+  void para;
+});
+
 // witness: apps/server/src/zerops/design/designSteps.ts | if (!covered && holdsOp(file, then, op)) continue; → continue;
 it("DG-STALEPLACE: A helper's whole write that puts a box elsewhere than where a person moved it since the helper read the page is refused however long ago it read it, inline and in classes, as is one over her undo; the same place, another property, and words she took back go through; breaks: Ana moves a box to 90, the helper's older page puts it at 150 and she reads nothing", () => {
   const FILE = "home.html";

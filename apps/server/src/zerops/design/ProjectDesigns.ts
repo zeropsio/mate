@@ -1297,6 +1297,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                 page,
                 steps: [...record.log, ...record.theirs, ...record.mine],
                 after: now.text,
+                said: ops,
               }).flatMap(({ mine: hers, op, gone }): ReadonlyArray<LostHere> =>
                 // A person at another Mate is told there, by this step's coming (`changedAfter`).
                 hers.by?.mate === me

@@ -991,6 +991,8 @@ interface AgentWrite {
   readonly steps: ReadonlyArray<Mine>;
   /** The page as the agent wrote it. */
   readonly after: string;
+  /** The write as its take said it, once taken: what it takes away or sets is that step's alone. */
+  readonly said?: ReadonlyArray<Op>;
 }
 
 /**
@@ -1006,7 +1008,7 @@ const putAway = (input: AgentWrite, seen: IdText): ReadonlyMap<string, Overwritt
   const lost = new Map<string, Overwritten>();
   if (!known.some(({ by }) => by?.kind === "person")) return lost;
   const write = { seat: "write", clock: Math.max(...known.map(({ step }) => step.clock)) + 1 };
-  const ops = fileOps(file, seen, after, write);
+  const ops = input.said ?? fileOps(file, seen, after, write);
   if (ops.length === 0) return lost;
   const left = fileNow(file, page, [{ ...write, file, ops }]).file;
   if (left === null) return lost;
