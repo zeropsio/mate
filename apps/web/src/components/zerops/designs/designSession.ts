@@ -3050,8 +3050,12 @@ export function createDesignSession(
           const was = confirmed.get(file);
           if (text === undefined) confirmed.delete(file);
           else confirmed.set(file, text);
+          const made = pageMade.get(file);
           showMake(file, text?.ids);
           if ((was?.text ?? null) === now) continue;
+          // Another make under its name, heard in the same read as the page's going: the page the
+          // person worked on is gone, as if seen gone first.
+          const anew = made !== undefined && text !== undefined && !sameMake(made, text.ids);
           // Whose save or live steps it came in with; a file taken away, whose hand took it.
           const saved = (text === undefined ? next.removedBy?.get(file)?.who : text.who) ?? [];
           // The person at this Mate; their other seat is somebody else's work for the save.
@@ -3100,19 +3104,27 @@ export function createDesignSession(
             if (writer.screen !== file)
               claims.set(writer.id, { screen: file, over: writer.screen });
           }
-          const lost = work.changedBy(file, was?.text ?? null, text ?? null, Date.now(), (step) =>
-            heldSteps.has(step),
+          const lost = work.changedBy(
+            file,
+            was?.text ?? null,
+            anew ? null : (text ?? null),
+            Date.now(),
+            (step) => heldSteps.has(step),
           );
           // The Mate's own agent draws what it was asked to, and an earlier state is brought back whole.
           // A page taken away tells nobody: a person's doing while no turn of the Mate runs.
           const asked =
-            text === undefined
+            text === undefined || anew
               ? (next.doing ?? null) !== null || next.hands.length > 0
               : text.by === undefined || text.back !== undefined;
           // Offered only where the Mate names another hand than this person's here: a change it names
-          // nobody for may be this person's own told back otherwise, and is nobody's to offer.
-          const others = saved.filter((one) => !mine(one));
-          if (lost !== null && !asked && others.length > 0) taken.push({ ...lost, who: others });
+          // nobody for may be this person's own told back otherwise, and is nobody's to offer. A
+          // page another make took the name of went by somebody's hand, named or not.
+          const others = (anew ? (next.removedBy?.get(file)?.who ?? []) : saved).filter(
+            (one) => !mine(one),
+          );
+          if (lost !== null && !asked && (others.length > 0 || anew))
+            taken.push({ ...lost, who: others });
           byFile.set(file, writer?.name ?? (saved.length > 0 ? names(saved) : null));
           if (writer) whoFile.set(file, [{ kind: "mate", id: writer.name, name: writer.name }]);
           else if (saved.length > 0) whoFile.set(file, saved);

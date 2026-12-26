@@ -249,6 +249,7 @@ export function ownWork() {
     changedBy: (
       file: string,
       before: string | null,
+      /** Null: the page is gone, taken away or another make standing under its name. */
       after: DesignText | null,
       now: number,
       /**

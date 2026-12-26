@@ -546,3 +546,50 @@ it("PPL-WORKPAGEGONE: Ana deleting the whole page Ben worked on lately takes his
   expect(await takenBy([person("ben", "Ben", "juno")])).toEqual([[], "once"]);
   expect(await takenBy(null)).toEqual([[], "once"]);
 });
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts |             anew ? null : (text ?? null), →             text ?? null,
+it("PPL-WORKANEW: Ana deleting the page Ben worked on lately and a new page made under its name, heard in one read, is his page gone: he is offered it back, by the hand the Mate says took it, or by nobody named where the Mate no longer says; breaks: Ben reads only that his heading was taken away, with no way to bring his page back", async () => {
+  const takenBy = async (who: NonNullable<DesignText["who"]> | null) => {
+    const told = mateNamedFiles();
+    const source = (home: DesignText, removedBy?: DesignSource["removedBy"]): DesignSource => ({
+      path: "app/design/invite",
+      state: "live",
+      files: new Map([[HOME, home]]),
+      ...(removedBy === undefined ? {} : { removedBy }),
+      assets: new Map(),
+      mayEdit: true,
+      order: { seat: "juno", clock: 0 },
+      hands: [],
+      write: async (edits) => ({
+        kind: "written",
+        files: edits.map((edit) => told(edit.file, edit.text ?? "")),
+        took: edits.flatMap((edit) =>
+          (edit.steps ?? []).map(({ seat, clock }) => ({ seat, clock })),
+        ),
+        version: 1,
+      }),
+      putAsset: () => Promise.reject(new Error("no pictures here")),
+    });
+    const store = createDesignSession(source(told(HOME, start)));
+    store.getState().sync(source(told(HOME, start)));
+    store.getState().setPerson("Ben", "ben");
+    const heading = [...readScreen(start).nodes.values()].find((node) => node.tag === "h1")!.id;
+    store
+      .getState()
+      .edit(HOME, { kind: "attribute", nodes: [heading], name: "title", value: "Ben weekends" });
+    for (let tick = 0; tick < 5; tick += 1) await Promise.resolve();
+    const mine = { ...told(HOME, store.getState().files.get(HOME)!.text), by: "person" as const };
+    store.getState().sync(source(mine));
+    // The agent's page under the name: another make, none of its elements Ben's page's.
+    const agents = { ...mateNamedFiles()(HOME, page("Opening soon")), by: "project" as const };
+    const removedBy = new Map(who === null ? [] : [[HOME, { by: "project" as const, who }]]);
+    store.getState().sync(source(agents, removedBy));
+    return store
+      .getState()
+      .taken.map((one) => [one.file, one.theirs, one.who.map(({ name }) => name)]);
+  };
+  expect(await takenBy([{ kind: "person", id: "ana", name: "Ana" }])).toEqual([
+    [HOME, "", ["Ana"]],
+  ]);
+  expect(await takenBy(null)).toEqual([[HOME, "", []]]);
+});
