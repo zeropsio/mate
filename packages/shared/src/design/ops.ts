@@ -1859,7 +1859,8 @@ export function madeOn(
   return (
     latest(of.filter((one) => named.has(stepKey(one)))) ??
     // On the page itself, its make taken back: the latest later make of the name that stands.
-    (before === undefined || stands(before)
+    // An undo works on no page: it goes with what it takes back, on the page before it.
+    (before === undefined || stands(before) || step.ops.every((op) => op.op === "undo")
       ? before
       : (latest(of.filter((one) => later(one, before) && stands(one))) ?? before))
   );
