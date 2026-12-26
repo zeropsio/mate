@@ -282,10 +282,15 @@ export type VaultShow =
       readonly parts: ReadonlyArray<{ readonly ref: boolean; readonly text: string }>;
     };
 
+/** A plain key with nothing in it. A hidden one is never told, since Zerops does not show its value. */
+export function isUnset(value: VaultValue): boolean {
+  return !value.sensitive && (value.value ?? "") === "";
+}
+
 export function showOf(value: VaultValue): VaultShow {
   if (value.sensitive) return { kind: "secret" };
+  if (isUnset(value)) return { kind: "unset" };
   const text = value.value ?? "";
-  if (text === "") return { kind: "unset" };
   if (looksSecret(value.key)) return { kind: "masked", value: text };
   const parts: Array<{ readonly ref: boolean; readonly text: string }> = [];
   let at = 0;
@@ -479,7 +484,7 @@ interface VaultNeeds {
 export function vaultNeeds(groups: ReadonlyArray<VaultGroup>): VaultNeeds {
   const entries = groups.flatMap((group) => group.entries).filter((e) => e.scope.editable);
   return {
-    unset: entries.filter((entry) => showOf(entry.value).kind === "unset"),
+    unset: entries.filter((entry) => isUnset(entry.value)),
     readable: entries.filter((entry) => showOf(entry.value).kind === "masked"),
   };
 }
