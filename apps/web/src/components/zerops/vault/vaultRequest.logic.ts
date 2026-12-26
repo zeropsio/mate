@@ -3,7 +3,7 @@
  * into the card and written straight to the vault — it never crosses the conversation, and it is
  * held nowhere but the field and the write. Whether it was given is read off the vault itself, so
  * a reload draws the card as it stands: the key in that vault, written since it was asked, is
- * given. In a stage or production any value there is: what runs may live by it (an encryption
+ * given; a plain one with nothing in it never is, as the Vault shows it "Not set". In a stage or production any value there is: what runs may live by it (an encryption
  * key), so an ask only ever adds one, and a value is changed in Zerops by whoever may.
  */
 import {
@@ -20,6 +20,7 @@ import {
 import type { OrchestrationThreadActivity } from "@t3tools/contracts";
 import { type SecretRecipe, readSecretRecipe, secretRecipeWords } from "./secretGenerate";
 import { mateOnlyWords, mateVaultName } from "./vault.logic";
+import { showOf } from "./vaultGroups.logic";
 import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
 
 import {
@@ -130,15 +131,17 @@ export function vaultAskState(view: VaultView, ask: VaultAsk): VaultAskState {
     from?.values.find((value) => value.key === ask.key) ?? null;
   // A service of a stage or production reads its Shared variables too: one of its own over a Shared
   // one would change what it runs on.
+  const own = keyIn(scope);
   const held =
-    keyIn(scope) ??
+    own ??
     (ask.environment === undefined ? null : keyIn(view.scopes.find(({ id }) => id === "shared")));
   const written = held === null ? null : (held.changedAt ?? held.createdAt);
   const since = written !== null && Date.parse(written) >= Date.parse(ask.askedAt);
-  if (held !== null && (since || ask.environment !== undefined)) {
+  const given = held !== null && showOf(held).kind !== "unset";
+  if (given && (since || ask.environment !== undefined)) {
     return { kind: "filled", held, since };
   }
-  return { kind: "open", ref: scope.ref, scope, held };
+  return { kind: "open", ref: scope.ref, scope, held: own };
 }
 
 /**

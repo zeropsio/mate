@@ -12,6 +12,7 @@ import {
   vaultAskResult,
   vaultAskState,
   vaultAskView,
+  vaultAskWrite,
 } from "./vault/vaultRequest.logic";
 
 const ASKED_AT = "2026-10-07T11:55:00Z";
@@ -105,7 +106,7 @@ it("MN-ALREADY-THERE: A stage or production that holds the key already, whenever
   expect(vaultAskView({ ...source(ask(), null, false), vault: own }).main?.does).toBe("save");
 });
 
-// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | keyIn(scope) ?? → keyIn(scope); void
+// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts |     own ?? →     own; void
 it("MN-SHARED-THERE: A service's ask in a stage or production is met by a Shared value there, which every service reads, and in the Mate's own project it stays the service's; breaks: a merge brings the value and the card asks on, and its answer gives the service another one than it runs on", () => {
   const shared = {
     ...VAULT,
@@ -116,6 +117,34 @@ it("MN-SHARED-THERE: A service's ask in a stage or production is met by a Shared
   } as unknown as VaultView;
   expect(vaultAskState(shared, PRODUCTION).kind).toBe("filled");
   expect(vaultAskState(shared, ask())).toMatchObject({ kind: "open", held: null });
+});
+
+// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | held !== null && showOf(held).kind !== "unset" → held !== null
+it("MN-EMPTY-UNGIVEN: A key that stands in the asked vault with nothing in it is not given, whenever it was written, so the card asks on and its answer fills that row, while a Shared one that is empty is left alone and the service gets its own; breaks: a key pasted without its value closes the card as already set and the app runs without it", () => {
+  const empty = { ...written.held, sensitive: false, value: "" };
+  const holding = (own: ReadonlyArray<unknown>, inShared: ReadonlyArray<unknown>) =>
+    ({
+      ...VAULT,
+      scopes: [
+        { ...APP_SCOPE, values: own },
+        { ...APP_SCOPE, id: "shared", kind: "shared", hostname: null, values: inShared },
+      ],
+    }) as unknown as VaultView;
+  for (const asked of [PRODUCTION, ask()]) {
+    const state = vaultAskState(holding([empty], [written.held]), asked);
+    expect(state).toMatchObject({ kind: "open", held: { id: "env-1" } });
+    expect(vaultAskWrite(asked, empty, "typed", true)).toMatchObject({
+      kind: "update",
+      id: "env-1",
+      sensitive: true,
+    });
+  }
+  expect(vaultAskState(holding([], [empty]), PRODUCTION)).toMatchObject({
+    kind: "open",
+    held: null,
+  });
+  // A hidden value reads as none to the browser, and is given all the same.
+  expect(vaultAskState(holding([written.held], []), PRODUCTION).kind).toBe("filled");
 });
 
 // witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | vault.kind === "filled" && vault.since → false
