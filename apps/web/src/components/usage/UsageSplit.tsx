@@ -371,7 +371,7 @@ export function UsageWhoRows({
           line={facts(
             shareWords(share),
             project.owners.length === 0 ? undefined : (
-              <span className="inline-flex -space-x-1 align-[-3px]">
+              <span className="inline-flex -space-x-1 align-middle">
                 {project.owners.map((owner) => (
                   <OwnerFace key={owner.id} owner={owner} size={16} />
                 ))}
