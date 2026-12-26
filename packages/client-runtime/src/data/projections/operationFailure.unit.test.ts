@@ -49,6 +49,7 @@ it("PJ128: A stopped operation reads by who stopped it: Zerops' refusal as Zerop
     "ended",
     "several_containers",
     "isolation_blocked",
+    "maker_project_hidden",
     "another_persons_chief",
     "chief_already_registered",
     "token_delete_refused",
@@ -79,6 +80,8 @@ it("PJ128: A stopped operation reads by who stopped it: Zerops' refusal as Zerop
     "renames_left",
     "effect_failed",
     "grant_lost",
+    "role_gives_project",
+    "project_stays_hidden",
   ];
   const isolation = operationFailureWords(failure("hq", "isolation_blocked"), "birth");
   expect(isolation).toContain("sshIsolation or envIsolation");

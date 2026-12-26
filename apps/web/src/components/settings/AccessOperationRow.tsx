@@ -1,8 +1,10 @@
 /**
  * A person's access change as HQ runs it (`accessOperations`), on their team card and their page:
- * running, its step in words; waiting for the viewer's fresh sign-in, *Continue* and *Delete*;
+ * running, its step in words; waiting for the viewer's fresh sign-in, *Continue* and *Cancel the
+ * change*;
  * waiting for another maker, an Owner's or Admin's *End*; failed, the kit's failure line: what
- * stopped, why, *Delete*, and Zerops' answer under Details. A Send again that failed after
+ * stopped, why, *Dismiss*, and Zerops' answer under Details. Neither press touches the person:
+ * a stopped change is over, and only its notice goes. A Send again that failed after
  * withdrawing the invitation says the invitation was lost, by its address where the team still
  * names it. HQ ending the change takes the row away.
  */
@@ -27,6 +29,12 @@ function stoppedLead(operation: Row, address: string | null): string {
     return `The invitation${address === null ? "" : ` to ${address}`} was withdrawn, but Zerops didn't send it again.`;
   return `${operation.phase} stopped.`;
 }
+
+/** What the maker's own press does: closes a stopped change's notice, or calls a waiting one off. */
+const withdrawWords = (stopped: boolean, pressing: boolean): string => {
+  if (stopped) return pressing ? "Dismissing…" : "Dismiss";
+  return pressing ? "Cancelling…" : "Cancel the change";
+};
 
 export function AccessOperationRow({
   operation,
@@ -82,9 +90,8 @@ export function AccessOperationRow({
           aria-busy={pending === "delete" || undefined}
           disabled={pending !== null}
           onClick={() => press("delete")}
-          tone="destructive"
         >
-          {pending === "delete" ? "Deleting…" : "Delete"}
+          {withdrawWords(operation.state === "failed", pending === "delete")}
         </InlineButton>
       ) : null}
     </>

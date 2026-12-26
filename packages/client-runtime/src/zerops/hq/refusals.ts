@@ -402,6 +402,10 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   admin_required: "Only an owner or admin of the organization changes who is on the team.",
   already_member: "That address is already on the team or invited.",
   not_invited: "They are no longer waiting on an invitation: they joined, or it was withdrawn.",
+  role_gives_project:
+    "An Owner's or Admin's role opens every project, so none can be hidden from them and nothing was sent. Invite them as a Guest or Developer to limit them.",
+  project_stays_hidden:
+    "This invitation hides a project, which Zerops refuses for an Admin, so nothing was sent again. Withdraw it and invite them again.",
   operation_in_flight: "Something else is still running here. Try again once it ends.",
   operation_running: "It's still running.",
   // An organization's persona templates (`@t3tools/shared/personaTemplates`).

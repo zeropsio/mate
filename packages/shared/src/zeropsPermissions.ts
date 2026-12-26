@@ -96,10 +96,18 @@ const writer = (member: Member) => roleAtLeast(member.roleCode, "ADMIN");
 const developsIn = (facts: PermissionFacts, member: Member, projectIds: ReadonlyArray<string>) =>
   projectIds.some((id) => facts.project(id) !== undefined && works(roleOn(facts, member, id)));
 
-/** Read only or above in the organization, or on one of the application's projects. */
-const seesApp = (facts: PermissionFacts, member: Member, projectIds: ReadonlyArray<string>) =>
-  reads(member.roleCode) ||
-  projectIds.some((id) => facts.project(id) !== undefined && reads(roleOn(facts, member, id)));
+/**
+ * Read only or above on one of the application's projects, or in the organization while Zerops lists
+ * them none of those projects; an owner or admin sees every application. One whose every project is
+ * hidden from the person is hidden with them.
+ */
+const seesApp = (facts: PermissionFacts, member: Member, projectIds: ReadonlyArray<string>) => {
+  if (writer(member)) return true;
+  const listed = projectIds.filter((id) => facts.project(id) !== undefined);
+  return listed.length === 0
+    ? reads(member.roleCode)
+    : listed.some((id) => reads(roleOn(facts, member, id)));
+};
 
 /** Creating an application: Zerops' own *can create projects*. */
 export function createAppPermission(facts: PermissionFacts): Decision {

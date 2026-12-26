@@ -11,7 +11,7 @@
       "value.open names each place whose code or reason is not a constant (a formatted message, a stored row, a box's message, a person's id): its words are made at run time; a code whose every reason is made so is listed with none.",
       "internal/door's test of this file fails when the code refuses with a pair or an open place the file does not hold, or the file holds one the code no longer makes."
     ],
-    "recordedAt": "2026-12-26T21:24:18Z"
+    "recordedAt": "2026-12-26T23:39:37Z"
   },
   "value": {
     "refusals": {
@@ -239,6 +239,7 @@
         "production_preparing",
         "production_taken",
         "project_gone",
+        "project_stays_hidden",
         "project_write_in_flight",
         "protected_ref",
         "recipe_declares_zcp",
@@ -264,6 +265,7 @@
         "revision_conflict",
         "revision_moved",
         "revision_not_ready",
+        "role_gives_project",
         "room_full",
         "root_unavailable",
         "rule_not_stopped",

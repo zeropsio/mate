@@ -211,6 +211,10 @@ const HQ_STOPPED = new Map<string, string>([
     "isolation_blocked",
     "The project's sshIsolation or envIsolation variable blocks the Mate's service by name (a -service@ rule). Remove that rule from the project's variables in Platform, then set up the Mate again.",
   ],
+  [
+    "maker_project_hidden",
+    "A project here is still hidden from you, and Zerops takes no change of your access until it is shown. Ask another Owner or Admin to show it on your page under Team, then set up the Mate again.",
+  ],
   ["mate_service_unknown", "This Mate's service could not be found to give it a new key."],
   ["busy", "The Mate's service is busy in Platform. The restart stopped without another request."],
   [
@@ -238,6 +242,14 @@ const HQ_STOPPED = new Map<string, string>([
   [
     "changed_meanwhile",
     "Somebody changed their access meanwhile, so nothing was saved. Check it and change it again.",
+  ],
+  [
+    "role_gives_project",
+    "Their role opens every project, so none can be hidden from them and nothing was saved. To limit them, make them a Guest or Developer and choose their projects.",
+  ],
+  [
+    "project_stays_hidden",
+    "A project hidden before they became an Admin is still hidden, and Zerops takes no other change of their projects until it is shown. Nothing was saved. Show them every hidden project, then change the rest.",
   ],
   [
     "grant_lost",

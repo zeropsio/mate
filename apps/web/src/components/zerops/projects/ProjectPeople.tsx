@@ -13,7 +13,7 @@
  * per person it names, which HQ runs whatever becomes of this tab: a chip or row says it is saving
  * until HQ took the start and while that person's change runs, HQ's refusal of the start is said
  * under the people, and each changed person's change that waits or failed is said there with its
- * *Continue* or *Delete* (`AccessOperationRow`).
+ * *Continue* or *Dismiss* (`AccessOperationRow`).
  */
 import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
@@ -273,7 +273,7 @@ function placeChanges(
  * Access presses, each one start at HQ under a key (`start-access-changes`): saving until HQ took
  * it, its refusal said by its key until the next press under it. HQ runs what it took whatever
  * becomes of this tab; how each person's change goes is the viewer's own `access:` keys
- * (`accessOperations`), each waiting one's *Continue* and each stopped one's *Delete* here too.
+ * (`accessOperations`), each waiting one's *Continue* and each stopped one's *Dismiss* here too.
  */
 export function useAccessChanges() {
   const operations = useAccountOperationsOptional();
