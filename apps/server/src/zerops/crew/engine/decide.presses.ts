@@ -26,6 +26,7 @@ import {
 import {
   copyBusy,
   copyWriting,
+  hostFrozen,
   isDeliveryRow,
   isFree,
   runOn,
@@ -36,6 +37,7 @@ import {
   loginHold,
   membersInOrder,
   openTaskOf,
+  tasksInOrder,
   tasksOf,
   shownStateOf,
   type AttentionRecord,
@@ -103,6 +105,7 @@ const startPressed = (
     lead === undefined || press.goal === undefined
       ? undefined
       : { handle: lead.handle, text: press.goal };
+  if (goal !== undefined) leaveStoppedAsks(b);
   startRun(
     b,
     {
@@ -120,6 +123,23 @@ const startPressed = (
     },
   );
   if (goal !== undefined && b.state.starting === null) tellGoal(b, goal, as);
+};
+
+/**
+ * A new goal takes up nothing a stopped run left waiting on the person: its pieces that asked or
+ * stopped leave the plan, their work kept aside, so their builders are free for the new plan.
+ */
+const leaveStoppedAsks = (b: Builder): void => {
+  if (b.state.run?.state !== "stopped") return;
+  for (const task of tasksInOrder(b.state)) {
+    if (task.runId === null || (task.state !== "blocked" && task.state !== "parked")) continue;
+    // A copy still busy or frozen is let finish: the piece leaves once it is free (`advanceMember`).
+    if (isFree(b.state, task.owner) && !hostFrozen(b.state, b.member(task.owner).host)) {
+      discard(b, task);
+    } else {
+      b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { leaving: true } });
+    }
+  }
 };
 
 /** The crew's new task told to its lead, as the crew's card in its conversation. */

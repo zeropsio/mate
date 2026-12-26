@@ -4938,6 +4938,40 @@ it("CD-RUNOWNS: A stopped run drops the pieces it made that never started, so th
   expect([...stopped, w.reply()?.isError]).toEqual(["working", "discarded", "discarded", true]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (goal !== undefined) leaveStoppedAsks(b); → if (goal === undefined) leaveStoppedAsks(b);
+it("CD-NEWGOAL: A run started with a new goal after the person stopped one leaves the question its builder had asked behind, the piece's work kept aside before the piece leaves and its builder free for the new plan, while a run started again with no new goal still holds that question; breaks: the crew asks the person what they stopped, under a goal that has nothing to do with it, and the builder that asked takes no new piece", () => {
+  const stoppedAsking = () => {
+    const w = leadRun();
+    w.tool("backend", {
+      tool: "report",
+      input: { status: "blocked", summary: "?", question: "Which hint?" },
+    });
+    w.end("backend");
+    w.checkpoint("backend");
+    w.press({ _tag: "stop", runId: w.state.run!.id }, PERSON);
+    w.quiet();
+    return w;
+  };
+  const again = stoppedAsking();
+  again.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  const w = stoppedAsking();
+  w.press({ _tag: "start", ...LEAD_LANDS, goal: "Colour the header" }, OTHER);
+  const keeps = w.pending("crew.lane.keep", "backend") !== undefined;
+  if (keeps) w.settle("crew.lane.keep", "backend", { _tag: "kept" });
+  w.quiet();
+  w.tool("lead", {
+    tool: "propose",
+    plan: [{ owner: "backend", title: "Header", brief: "Colour it." }],
+  });
+  expect([
+    again.task(1).state,
+    keeps,
+    w.task(1).state,
+    w.state.members.backend!.active === null && w.task(2)?.starting !== null,
+    crewNeedsYou(w.state, w.now),
+  ]).toEqual(["blocked", true, "discarded", true, []]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.tools.ts | if (sendTurn(b, member, sent, principal, "message", open.id, [], member.active.runId)) { → if (sendTurn(b, member, sent, principal, "message", open.id, [], undefined)) {
 it("CD138: The lead's message reaches a crewmate on its open piece, into the turn it is running or as the next turn of a built piece, which stays waiting for its Accept; a crewmate with no open piece is refused; breaks: the lead reaches a builder only by asking the person to pass a note, or its note reopens a built piece", () => {
   const w = leadRun(reader("reviewer"));

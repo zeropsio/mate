@@ -90,7 +90,9 @@ compatibility boundary.
 A crew run owns the pieces made while it runs. A run that ends unfinished drops those still
 proposed or queued, so the next run starts with only its own plan. A started one stays its
 builder's open work for the person: a built one waits for their Accept, one stopped mid-way goes on
-once they start a run again. The lead's plan never has a piece wait on an earlier run's piece that
+once they start a run again. One that waits on the person's answer, or stopped, waits for that same
+start only while it brings no new goal: with one, the piece leaves the plan, its work kept aside, so
+a crew never asks again what the person stopped. The lead's plan never has a piece wait on an earlier run's piece that
 is not in the code.
 
 The crew owns the record of what its lead landed. Its end receipt names one Draft per integration
