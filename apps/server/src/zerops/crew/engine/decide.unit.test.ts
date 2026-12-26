@@ -7710,7 +7710,7 @@ const isQuestion = (payload: Extract<CrewEffectPayload, { kind: "crew.deliver" }
 const attentionOf = (w: CrewWorld) =>
   crewSnapshotOf(w.state, { ...VIEW, nowMs: w.now }).attention.map((row) => row.kind);
 
-// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | if (b.state.lead.woken[key] !== undefined) → if (b.state.lead.woken[key] === undefined)
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | if (b.state.lead.woken[key] !== undefined) → if (false)
 it("CD-QUESTIONLOST: A builder's question its Mate's conversation never took goes to the lead, and one the lead sends to the Mate again in vain is the person's; breaks: the piece waits for a Mate that never heard it", () => {
   const w = new CrewWorld();
   asksMateFor(w, "mate");
