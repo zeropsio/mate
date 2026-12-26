@@ -15,6 +15,7 @@ import * as NodeUtil from "node:util";
 
 import type {
   ZeropsComputerAct,
+  ZeropsComputerActed,
   ZeropsComputerActInput,
   ZeropsComputerConnect,
   ZeropsComputerEvent,
@@ -46,7 +47,7 @@ import {
   connectLines,
   type KeptComputers,
 } from "./computer/record.ts";
-import { type HostMade, type HostState, readFiles } from "./computer/wire.ts";
+import { type HostMade, type HostState, keptBack, readFiles } from "./computer/wire.ts";
 import { makeWindowReader, type WindowMessage } from "./computer/windowWire.ts";
 import { watchFolder, type WatchFiles } from "./fileWatch.ts";
 
@@ -71,7 +72,7 @@ export interface ZeropsComputersOptions {
     id: string,
     act: ZeropsComputerAct,
     frame: ZeropsComputerFrame | undefined,
-  ) => Effect.Effect<void>;
+  ) => Effect.Effect<ZeropsComputerActed>;
   readonly picture: (input: ZeropsComputerPictureInput) => Effect.Effect<ZeropsComputerPicture>;
 }
 
@@ -80,7 +81,7 @@ export class ZeropsComputers extends Context.Service<
   {
     readonly subscribe: Effect.Effect<Stream.Stream<ZeropsComputerEvent>, never, Scope.Scope>;
     /** What the person presses in the tab; a no-op while that computer is not here. */
-    readonly act: (input: ZeropsComputerActInput) => Effect.Effect<void>;
+    readonly act: (input: ZeropsComputerActInput) => Effect.Effect<ZeropsComputerActed>;
     readonly picture: (input: ZeropsComputerPictureInput) => Effect.Effect<ZeropsComputerPicture>;
   }
 >()("t3/zerops/ZeropsComputers") {}
@@ -305,10 +306,10 @@ export const make = (options: ZeropsComputersOptions) =>
     const order = yield* Semaphore.make(1);
     return {
       subscribe,
-      act: ({ computer, act }) =>
-        order.withPermits(1)(
-          Effect.suspend(() => options.act(computer, act, frames.get(computer))),
-        ),
+      act: ({ computer, act, readsAnswer }) =>
+        order
+          .withPermits(1)(Effect.suspend(() => options.act(computer, act, frames.get(computer))))
+          .pipe(Effect.map((acted) => (readsAnswer === true ? acted : undefined))),
       picture: options.picture,
     } satisfies ZeropsComputers["Service"];
   });
@@ -447,10 +448,10 @@ export const layer = Layer.effect(
           }),
         ),
       act: (id, act, frame) =>
-        whenKept(
+        whenKept<ZeropsComputerActed>(
           id,
           undefined,
-          Effect.suspend(() => {
+          Effect.suspend((): Effect.Effect<ZeropsComputerActed> => {
             switch (act.kind) {
               case "forget":
                 return once(id, (session) => askJson(session, "POST", "/forget")).pipe(
@@ -480,13 +481,17 @@ export const layer = Layer.effect(
                     ? ["type", act.kind === "text" ? act.text : ""]
                     : ["press", String(point.x), String(point.y)]),
                 ];
-                return Effect.asVoid(
-                  once(id, async (session) => {
-                    const asked = await ask(session, "POST", "/device", (stream) =>
-                      stream.end(JSON.stringify({ words })),
-                    );
-                    for await (const _ of asked as AsyncIterable<Uint8Array>);
-                  }),
+                return once(id, async (session) => {
+                  const asked = await ask(session, "POST", "/device", (stream) =>
+                    stream.end(JSON.stringify({ words })),
+                  );
+                  return keptBack(asked as AsyncIterable<Uint8Array>);
+                }).pipe(
+                  Effect.map((read) =>
+                    read === "not-answered" || read.answer === undefined
+                      ? undefined
+                      : { refused: read.answer },
+                  ),
                 );
               }
             }

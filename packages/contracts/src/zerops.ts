@@ -1293,8 +1293,20 @@ export type ZeropsComputerAct = typeof ZeropsComputerAct.Type;
 export const ZeropsComputerActInput = Schema.Struct({
   computer: Schema.String,
   act: ZeropsComputerAct,
+  /** The page reads `ZeropsComputerActed`. One from before it reads no answer and is sent none. */
+  readsAnswer: Schema.optionalKey(Schema.Literal(true)),
 });
 export type ZeropsComputerActInput = typeof ZeropsComputerActInput.Type;
+
+/**
+ * `zerops.computer.act`'s answer: why the computer took neither the click nor the words, in its own
+ * sentence. Nothing for an act it took, and from a Mate from before this answer.
+ */
+export const ZeropsComputerActed = Schema.Union([
+  Schema.Struct({ refused: Schema.String }),
+  Schema.Void,
+]);
+export type ZeropsComputerActed = typeof ZeropsComputerActed.Type;
 
 /** `zerops.computer.picture`: one picture made there, large enough to look at. */
 export const ZeropsComputerPictureInput = Schema.Struct({

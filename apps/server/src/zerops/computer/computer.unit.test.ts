@@ -9,9 +9,13 @@ import { listOf, personWorking, withheldIn } from "./host/apps.ts";
 import {
   ATTACH_ELSEWHERE,
   ATTACH_FORGOTTEN,
+  END,
+  ERR,
   type FileHead,
   FilesCut,
   headLine,
+  IN_USE_EXIT,
+  keptBack,
   makePieceReader,
   OUT,
   piece,
@@ -264,4 +268,20 @@ it("YC-SCREEN: One Mate at a time uses a computer's screen, and keeps it while i
   // Its program ended in the middle: the screen is free at once.
   screen.gone("B");
   expect(screen.take("A")).toBe(true);
+});
+
+// witness: apps/server/src/zerops/computer/wire.ts | return code === IN_USE_EXIT ? Buffer.concat(said).toString("utf8").trim() : undefined; → return undefined;
+it("YC-KEPTBACK: A press the Mac kept back for another Mate comes back with the Mac's own reason, one it made with none; breaks: what a person types into the window is lost and nothing says so", async () => {
+  const answer = async function* (code: number, words: string) {
+    const told = Buffer.concat([
+      piece(ERR, Buffer.from(`${words}\n`)),
+      piece(END, Buffer.from(JSON.stringify({ code }))),
+    ]);
+    yield told.subarray(0, 9);
+    yield told.subarray(9);
+  };
+  expect(await keptBack(answer(IN_USE_EXIT, "Another Zerops Mate is using apps."))).toBe(
+    "Another Zerops Mate is using apps.",
+  );
+  expect(await keptBack(answer(0, "a warning"))).toBeUndefined();
 });

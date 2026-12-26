@@ -62,3 +62,18 @@ it("ZV-PAGEID: A checked page is named by its path without the opaque ids in it,
   );
   expect(caption("https://shop.example.app/")).toBe("/");
 });
+
+// witness: packages/client-runtime/src/zerops/operations/phrases.ts | if (operation.phase !== "done") return `Standing ${subject} up ${statusWord.toLowerCase()}`; → if (operation.phase === "failed") return voice;
+it("ZV-LINE-CUT: A check or a stand-up cut off before its end says so, never the end it did not reach; breaks: a stand-up the person stopped reads Stood development up", () => {
+  const cut = (kind: "standup" | "verify", subject: string) =>
+    operationLineWords({
+      ...failedImport,
+      kind,
+      phase: "stopped",
+      statusWord: "Stopped",
+      subject,
+      steps: [],
+    });
+  expect(cut("standup", "development")).toBe("Standing development up stopped");
+  expect(cut("verify", "app")).toBe("app: stopped");
+});

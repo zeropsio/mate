@@ -15,6 +15,7 @@
  * card reads the project's builds (`activity/standupReading.ts`).
  */
 import { readString } from "../../cards/decode.ts";
+import { operationClosing, operationStatusWord } from "../../operations/phrases.ts";
 import { HELD_LABEL, standupStepRole } from "../../operations/standupStep.ts";
 import type { StandupHalf } from "../../activity/standupReading.ts";
 import type {
@@ -275,14 +276,14 @@ export function buildStandupFields(
       ? undefined
       : errorInfo !== undefined
         ? firstLine(readString(decoded.document?.message) ?? errorInfo.message)
-        : (message ?? (phase === "done" ? "Finished." : "Failed."));
+        : (message ?? operationClosing("standup", phase, {}));
 
   return {
     subject: half,
     kicker: `Stand-up · ${half}`,
     voice: `Standing ${half} up.`,
     voiceSource: "mate",
-    statusWord: phase === "running" ? "Standing up" : phase === "done" ? "Stood up" : "Failed",
+    statusWord: operationStatusWord("standup", phase),
     ...(closing === undefined ? {} : { closing }),
     steps,
     links,

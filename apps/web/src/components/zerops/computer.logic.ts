@@ -2,7 +2,11 @@
  * What the Your computers tab decides from plain values: which system it offers first, an app's
  * name, which computer it shows, and what a system promises before a computer of it is connected.
  */
-import type { ComputerSystem, ComputerView } from "@t3tools/client-runtime/zerops/computers";
+import type {
+  ComputerPress,
+  ComputerSystem,
+  ComputerView,
+} from "@t3tools/client-runtime/zerops/computers";
 
 /**
  * The system the line starts on: the one the person's browser runs on (`navigator.platform`),
@@ -27,6 +31,59 @@ export function appPlainName(app: string): string {
   if (!BUNDLE_ID.test(name)) return name;
   const last = name.slice(name.lastIndexOf(".") + 1);
   return last.charAt(0).toUpperCase() + last.slice(1);
+}
+
+/** What a press in the tab came to: whether the Mate took it, and why the computer kept it back. */
+export interface ComputerActed {
+  readonly took: boolean;
+  /** The computer's own sentence. */
+  readonly refused?: string;
+}
+
+/** What the Mate takes in one piece of text (`ZeropsComputerAct`). */
+const TEXT_MAX = 2000;
+
+/** How an app's window stands with what the person did in it last, once it was kept back. */
+export interface WindowRefusal {
+  readonly words: string;
+  /** Something typed waits here to be sent again. */
+  readonly typed: boolean;
+}
+
+/**
+ * What the person types and clicks in an app's window, sent in the order they made it. What the
+ * computer kept back stays here, with what is typed after it behind it, and goes again with the
+ * next press; a click goes only once the words before it are in, so they never land elsewhere.
+ * `tell` hears each refusal, and nothing once a press went in.
+ */
+export function makeWindowInput(tell: (refusal: WindowRefusal | undefined) => void) {
+  type Act = (act: ComputerPress) => Promise<ComputerActed>;
+  let typed = "";
+  let last: Promise<void> = Promise.resolve();
+  const send = async (act: Act, click?: Extract<ComputerPress, { kind: "click" }>) => {
+    while (typed !== "") {
+      const text = typed.slice(0, TEXT_MAX);
+      typed = typed.slice(TEXT_MAX);
+      const { refused } = await act({ kind: "text", text });
+      if (refused === undefined) continue;
+      typed = text + typed;
+      return tell({ words: refused, typed: true });
+    }
+    const refused = click === undefined ? undefined : (await act(click)).refused;
+    tell(refused === undefined ? undefined : { words: refused, typed: false });
+  };
+  const next = (act: Act, click?: Extract<ComputerPress, { kind: "click" }>) => {
+    const run = () => send(act, click);
+    last = last.then(run, run);
+    return last;
+  };
+  return {
+    type: (text: string) => {
+      typed += text;
+    },
+    flush: (act: Act) => next(act),
+    click: (act: Act, x: number, y: number) => next(act, { kind: "click", x, y }),
+  };
 }
 
 /** The Mate has work on it now: something running there, or an app open. */

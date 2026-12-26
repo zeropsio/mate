@@ -31,6 +31,11 @@ export default {
     { id: "app-waiting", label: "An app opened, its window on its way", group: "At work" },
     { id: "app-live", label: "An app open, live", group: "At work" },
     { id: "app-in-use", label: "An app open while the person uses the computer", group: "At work" },
+    {
+      id: "app-kept-back",
+      label: "An app open while another Mate uses the Mac: type in it",
+      group: "At work",
+    },
     { id: "app-tall", label: "An app whose window is taller than its room", group: "At work" },
     { id: "made-many", label: "Eight files made, some with no picture", group: "At work" },
     { id: "two-busy-away", label: "Two computers, one busy, one away", group: "Several" },

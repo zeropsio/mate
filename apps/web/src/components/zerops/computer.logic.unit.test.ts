@@ -1,7 +1,14 @@
-import type { ComputerView } from "@t3tools/client-runtime/zerops/computers";
+import type { ComputerPress, ComputerView } from "@t3tools/client-runtime/zerops/computers";
 import { expect, it } from "vite-plus/test";
 
-import { appPlainName, browserSystem, shownComputer, systemHoldsFolder } from "./computer.logic.ts";
+import {
+  appPlainName,
+  browserSystem,
+  makeWindowInput,
+  shownComputer,
+  systemHoldsFolder,
+  type WindowRefusal,
+} from "./computer.logic.ts";
 
 // witness: apps/web/src/components/zerops/computer.logic.ts | if (/^win/iu.test(platform)) return "windows"; → if (/^windows/iu.test(platform)) return "windows";
 it("MN-SYSTEMFIRST: The line to paste starts on the system the person's browser runs on, a Mac where it is neither Windows nor Linux; breaks: a person on a Windows PC is handed the Mac's line first.", () => {
@@ -48,4 +55,34 @@ it("MN-HOLDS: Before a computer is connected the page says what its system does 
   expect(systemHoldsFolder("mac")).toBe("always");
   expect(systemHoldsFolder("windows")).toBe("never");
   expect(systemHoldsFolder("linux")).toBe("where-it-can");
+});
+
+// witness: apps/web/src/components/zerops/computer.logic.ts | typed = text + typed; →
+it("MN-WINDOWINPUT: What the computer kept back waits in the window, said there, and goes in before what the person types or clicks next; breaks: words typed while another Mate uses the Mac are gone without a word, or land where a later click put them", async () => {
+  const busy = "Another Zerops Mate is using apps on this Mac right now.";
+  let lent = true;
+  const reached: ComputerPress[] = [];
+  const act = async (press: ComputerPress) => {
+    if (lent) return { took: true, refused: busy };
+    reached.push(press);
+    return { took: true };
+  };
+  const said: Array<WindowRefusal | undefined> = [];
+  const input = makeWindowInput((refusal) => said.push(refusal));
+  input.type("hel");
+  await input.flush(act);
+  input.type("lo");
+  await input.click(act, 4, 5);
+  expect(said).toEqual([
+    { words: busy, typed: true },
+    { words: busy, typed: true },
+  ]);
+  expect(reached).toEqual([]);
+  lent = false;
+  await input.click(act, 4, 5);
+  expect(reached).toEqual([
+    { kind: "text", text: "hello" },
+    { kind: "click", x: 4, y: 5 },
+  ]);
+  expect(said.at(-1)).toBeUndefined();
 });

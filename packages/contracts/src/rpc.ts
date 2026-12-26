@@ -158,6 +158,7 @@ import {
   ZeropsLoginAddResult,
   ZeropsLoginRemoveInput,
   ZeropsBrowserStreamEvent,
+  ZeropsComputerActed,
   ZeropsComputerActInput,
   ZeropsComputerEvent,
   ZeropsComputerPicture,
@@ -1023,6 +1024,7 @@ const WsVoiceCallEndedRpc = Rpc.make(WS_METHODS.voiceCallEnded, {
 /** What the person presses in the Your computers tab: their own go-ahead, so it does not wait for the computer to be free. */
 const WsZeropsComputerActRpc = Rpc.make(WS_METHODS.zeropsComputerAct, {
   payload: ZeropsComputerActInput,
+  success: ZeropsComputerActed,
   error: EnvironmentAuthorizationError,
 });
 

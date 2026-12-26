@@ -1,10 +1,14 @@
 import { expect, it } from "vite-plus/test";
+import type { OrchestrationThreadActivity } from "@t3tools/contracts";
 import type { VaultScope, VaultView } from "@t3tools/client-runtime/data";
+import { deriveZeropsThreadModel } from "@t3tools/client-runtime/zerops/model";
 import {
   type VaultAsk,
   type VaultAskPress,
   type VaultAskSource,
   type VaultAskState,
+  engineVaultAskFor,
+  vaultAskOf,
   vaultAskResult,
   vaultAskState,
   vaultAskView,
@@ -204,4 +208,54 @@ it("MN-RESTART-READS: A Shared value saved for an ask offers to restart only the
     scopes: [{ ...APP_SCOPE, running: true, reads: [], values: [kept("TEST_PASSWORD")] }],
   } as unknown as VaultView;
   expect(vaultAskResult(ask(), "saved", own)?.restart).toHaveLength(1);
+});
+
+/** The asks a conversation's `zerops_env` requests draw, by zcp's answers a minute apart from noon. */
+const asksOfAnswers = (answers: ReadonlyArray<unknown>) =>
+  deriveZeropsThreadModel({
+    activities: answers.map((answer, index) => ({
+      id: `ask-${index}`,
+      tone: "tool",
+      kind: "tool.completed",
+      summary: "Tool call",
+      turnId: "turn",
+      createdAt: `2026-10-07T12:0${index}:00Z`,
+      payload: {
+        toolCallId: `call-${index}`,
+        status: "completed",
+        data: {
+          toolName: "zerops_env",
+          input: { action: "request", project: true, key: "TEST_PASSWORD" },
+          zerops: { toolName: "zerops_env", resultText: JSON.stringify(answer) },
+        },
+      },
+    })) as unknown as ReadonlyArray<OrchestrationThreadActivity>,
+    runningTurnId: null,
+  }).entries.map((entry) => (entry.kind === "operation" ? vaultAskOf(entry.operation) : null));
+const requested = { key: "TEST_PASSWORD", scope: "shared", sensitive: true };
+
+/** Which record of the engine's each ask draws, by the minutes past noon the records were made. */
+const cardsOf = (answers: ReadonlyArray<unknown>, madeAt: ReadonlyArray<number>) => {
+  const records = madeAt.map((minute) => ({
+    kind: "vault.requested",
+    createdAt: `2026-10-07T12:0${minute}:01Z`,
+    payload: { requestId: `at-${minute}`, key: "TEST_PASSWORD", scope: { kind: "shared" } },
+  })) as unknown as ReadonlyArray<OrchestrationThreadActivity>;
+  return asksOfAnswers(answers).map((asked) =>
+    asked === null ? null : (engineVaultAskFor(records, asked)?.requestId ?? null),
+  );
+};
+
+// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | if (request.unasked !== undefined) return null; → if (request.unasked === "alreadySet") return null;
+it("MN-ASK-DECLINED: A value asked for again after Not now stands on one card, never on the refused call's too; breaks: one value waits on two cards at once", () => {
+  const answers = [{ requested }, { declined: "2026-10-07T12:00:30Z" }, { requested }];
+  expect(cardsOf(answers, [0, 2])).toEqual(["at-0", null, "at-2"]);
+});
+
+// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | if (at >= first && at < since) return null; →
+it("MN-ASK-REPEATED: A call that repeats an open ask draws no card of a later one, and one whose first ask is another conversation's draws its own; breaks: one value waits on two cards at once, or on none", () => {
+  const repeated = { requested, alreadyAsked: "2026-10-07T12:00:00Z" };
+  expect(cardsOf([{ requested }, repeated, { requested }], [0, 2])).toEqual(["at-0", null, "at-2"]);
+  const elsewhere = { requested, alreadyAsked: "2026-10-07T11:00:00Z" };
+  expect(cardsOf([elsewhere], [0])).toEqual(["at-0"]);
 });

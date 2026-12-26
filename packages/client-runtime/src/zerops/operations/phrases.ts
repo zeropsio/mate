@@ -603,8 +603,11 @@ export function envChangeWords(
   const verb = ENV_VERB[change.action];
   const dotenv = change.service === undefined ? "the .env" : `the .env for ${change.service}`;
   // A request names the value it asks for, never a value: there is none.
-  if (change.action === "request" && change.request?.alreadySet === true && tense === "done") {
-    return `${change.request.key} is in ${change.request.environment?.name ?? "the vault"} already`;
+  if (change.action === "request" && change.request !== undefined && tense === "done") {
+    const { key, environment, unasked, alreadyAsked } = change.request;
+    if (unasked === "alreadySet") return `${key} is in ${environment?.name ?? "the vault"} already`;
+    if (unasked === "declined") return `Didn't ask for ${key} again: it was declined`;
+    if (alreadyAsked !== undefined) return `${key} is asked for already`;
   }
   const what =
     change.action === "dotenv"
@@ -977,7 +980,9 @@ export function operationLineWords(operation: ZeropsOperation): string {
           ? `${total} ${services} healthy`
           : `${healthy} of ${total} ${services} healthy`;
       }
-      return failed ? `${subject}: ${statusWord.toLowerCase()}` : `${subject} is healthy`;
+      return operation.phase === "done"
+        ? `${subject} is healthy`
+        : `${subject}: ${statusWord.toLowerCase()}`;
     }
     case "deploy":
       return short === undefined || isGitPushOnly(operation)
@@ -1008,6 +1013,7 @@ export function operationLineWords(operation: ZeropsOperation): string {
         const up = own.filter((step) => step.state === "done").length;
         return `Stood up ${up} of ${own.length} · ${broke.label} failed`;
       }
+      if (operation.phase !== "done") return `Standing ${subject} up ${statusWord.toLowerCase()}`;
       const building = own.filter((step) => step.state === "running").map((step) => step.label);
       const next = operation.steps
         .filter((step) => standupStepRole(step) === "next")

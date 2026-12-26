@@ -93,6 +93,9 @@ export const parseEnd = (bytes: Uint8Array): RunEnd => {
   return { code: Number(value.code ?? 1), ...(value.stopped ? { stopped: true } : {}) };
 };
 
+/** How a command ends that another Mate's screen, or the person working, keeps back. */
+export const IN_USE_EXIT = 75;
+
 /** Takes whole pieces out of a byte stream; `read` counts the bytes of those, to go on from there. */
 export const makePieceReader = () => {
   let buffer: Buffer = Buffer.alloc(0);
@@ -118,6 +121,23 @@ export const makePieceReader = () => {
       return pieces;
     },
   };
+};
+
+/**
+ * Why the computer kept a press back, in its own words, read off the press's whole answer: nothing
+ * for one it made, or that failed in the app.
+ */
+export const keptBack = async (source: AsyncIterable<Uint8Array>): Promise<string | undefined> => {
+  const reader = makePieceReader();
+  const said: Buffer[] = [];
+  let code = 0;
+  for await (const chunk of source) {
+    for (const { kind, bytes } of reader.push(chunk)) {
+      if (kind === ERR) said.push(bytes);
+      if (kind === END) code = parseEnd(bytes).code;
+    }
+  }
+  return code === IN_USE_EXIT ? Buffer.concat(said).toString("utf8").trim() : undefined;
 };
 
 /**

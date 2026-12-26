@@ -5,6 +5,7 @@ import type { DeployBuildRead } from "../activity/deployBuild.ts";
 import type { ProcessStatusWord } from "../platformStatus.ts";
 import { NO_RESTARTS, readRestart, type RestartEvidence } from "../restart.ts";
 import { deriveZeropsThreadModel } from "./deriveThreadModel.ts";
+import { operationLineWords } from "../operations/phrases.ts";
 import { reduceZeropsOperations } from "./operations.ts";
 import type { ZeropsCall } from "./types.ts";
 
@@ -57,25 +58,24 @@ const waited = (
   }),
 });
 
-const card = (
-  call: ZeropsCall,
-  read: {
-    readonly wait?: ZeropsCall;
-    readonly build?: DeployBuildRead | ((appVersionId: string) => DeployBuildRead);
-    readonly evidence?: Partial<RestartEvidence>;
-  },
-) => {
-  const [operation] = reduceZeropsOperations(
-    [call, ...(read.wait === undefined ? [] : [read.wait])],
-    {
-      projectId: "project",
-      builds: (appVersionId) =>
-        typeof read.build === "function"
-          ? read.build(appVersionId)
-          : (read.build ?? "unobservable"),
-      restarts: (source) => readRestart({ ...NO_RESTARTS, ...read.evidence }, source),
-    },
-  ).operations;
+interface Read {
+  readonly wait?: ZeropsCall;
+  readonly build?: DeployBuildRead | ((appVersionId: string) => DeployBuildRead);
+  readonly evidence?: Partial<RestartEvidence>;
+  readonly turnRuns?: boolean;
+}
+
+const operations = (calls: ReadonlyArray<ZeropsCall>, read: Read) =>
+  reduceZeropsOperations([...calls, ...(read.wait === undefined ? [] : [read.wait])], {
+    projectId: "project",
+    builds: (appVersionId) =>
+      typeof read.build === "function" ? read.build(appVersionId) : (read.build ?? "unobservable"),
+    runningTurnId: read.turnRuns === true ? "turn" : null,
+    restarts: (source) => readRestart({ ...NO_RESTARTS, ...read.evidence }, source),
+  }).operations.filter((operation) => operation.kind !== "process");
+
+const card = (call: ZeropsCall, read: Read) => {
+  const [operation] = operations([call], read);
   return {
     phase: operation?.phase,
     word: operation?.statusWord,
@@ -337,4 +337,140 @@ it("ZM-HANDEDSETUP: A project setup says what its import made once that ended, a
     }).operations.map((operation) => operation.steps[0]?.note);
   expect(note("RUNNING")).toEqual([undefined]);
   expect(note("FINISHED")).toEqual(["db created"]);
+});
+
+/** A stand-up's own report, as the wait brings it. */
+const stood = (role: "dev" | "stage", ...states: ReadonlyArray<readonly [string, string]>) => ({
+  ...(role === "dev" ? { standUp: "development" } : {}),
+  services: states.map(([hostname, status]) => ({ hostname, role, deploy: { status } })),
+});
+
+const line = (calls: ReadonlyArray<ZeropsCall>, read: Read) =>
+  operations(calls, read).map((operation) => [operation.phase, operationLineWords(operation)]);
+
+// witness: packages/client-runtime/src/zerops/model/handedBack.ts | if (call.toolName === "zerops_standup" && phase === "done") { → if (call.toolName === "zerops_standup" && phase === "failed") {
+it("ZM-HANDEDSTANDUP: A stand-up zcp answered before its end is over only by its own report, which the Mate's wait brings, never because the first builds it named ended; breaks: the card says Stood up while the other parts still build or failed", () => {
+  const call = handed("zerops_standup", {}, process("api", "stack.build", "av-api"));
+  const own = (...states: ReadonlyArray<readonly [string, string]>) =>
+    line([call], { wait: waited("FINISHED", [stood("dev", ...states)]), turnRuns: true });
+
+  expect(line([call], { wait: waited("FINISHED"), turnRuns: true })).toEqual([
+    ["running", "Standing development up"],
+  ]);
+  expect(line([call], { wait: waited("FINISHED") })).toEqual([
+    ["uncertain", "Standing development up unconfirmed"],
+  ]);
+  expect(line([call], { wait: waited("FAILED") })).toEqual([
+    ["failed", "Standing development up failed"],
+  ]);
+  expect(own(["api", "deployed"], ["web", "deployed"])).toEqual([["done", "Stood development up"]]);
+  expect(own(["api", "deployed"], ["web", "still building"])).toEqual([
+    ["done", "Stood development up · web still building"],
+  ]);
+  expect(own(["api", "deployed"], ["web", "failed"])).toEqual([
+    ["failed", "Stood up 1 of 2 · web failed"],
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/model/operations.ts | ? [readHandedBack(standalone.call, context)?.call ?? standalone.call] → ? [standalone.call]
+it("ZM-HANDEDSTAGE: The stand-up after a development one zcp answered early is the stage's, and stays it where zcp answers it early too; breaks: the preview's stand-up reads as development standing up again", () => {
+  const first = handed("zerops_standup", {}, process("api", "stack.build", "av-api"));
+  const stage: ZeropsCall = {
+    ...handed("zerops_standup", {}, process("web", "stack.build", "av-web")),
+    id: "stage",
+    anchorActivityId: "stage",
+    startedAt: "2026-12-24T03:02:00.000Z",
+  };
+  expect(
+    line([first, stage], { wait: waited("FINISHED", [stood("dev", ["api", "deployed"])]) }),
+  ).toEqual([
+    ["done", "Stood development up"],
+    ["uncertain", "Standing stage up unconfirmed"],
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/model/handedBack.ts | if (answered.size !== answers.length) return []; → if (answered.size === answers.length) return [];
+it("ZM-HANDEDRESULTS: Each call of a wait takes its own result, by the order zcp gives them in, and none is guessed where they do not match; breaks: a failed deploy reads Deployed off the call beside it", () => {
+  const deploys = ["api", "web"].map((service, index) => ({
+    ...handed(
+      "zerops_deploy",
+      { targetService: service },
+      process(service, "stack.build", `av-${service}`),
+    ),
+    id: service,
+    anchorActivityId: service,
+    startedAt: `2026-12-24T03:00:0${index}.000Z`,
+  }));
+  const both = (ended: Record<string, unknown>) => {
+    const wait = {
+      ...waited("FINISHED"),
+      resultText: JSON.stringify({
+        processes: ["p-web", "p-api"].map((processId) => ({
+          processId,
+          actionName: "stack.build",
+          status: "FINISHED",
+        })),
+        ...ended,
+      }),
+    };
+    return line(deploys, { wait });
+  };
+  const refused = { code: "DEPLOY_FAILED", error: "web did not start" };
+  const live = { targetService: "api", status: "DEPLOYED" };
+  const eachItsOwn = [
+    ["done", "Deployed api"],
+    ["failed", "Deploy to web failed"],
+  ];
+  expect(both({ results: [refused, live] })).toEqual(eachItsOwn);
+  expect(both({ results: [refused, "Deployed."] })).toEqual(eachItsOwn);
+  expect(both({ results: [refused], pending: ["p-api"], settled: false })).toEqual(eachItsOwn);
+  expect(both({ results: [refused] })).toEqual([
+    ["done", "Deployed api"],
+    ["done", "Deployed web"],
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/model/handedBack.ts | document.processes === undefined ? [document] : → document.processes === undefined ? [] :
+it("ZM-HANDEDSTATUS: A call zcp answered early ends as a look at its one process answered too; breaks: the Mate saw the deploy fail and its card stays Unconfirmed", () => {
+  const deploy = handed(
+    "zerops_deploy",
+    { targetService: "api" },
+    process("api", "stack.build", "av-api"),
+  );
+  const status = (word: ProcessStatusWord): ZeropsCall => ({
+    ...waited(word),
+    input: { action: "status", processId: "p-api" },
+    resultText: JSON.stringify({ processId: "p-api", actionName: "stack.build", status: word }),
+  });
+  expect(card(deploy, { wait: status("RUNNING") }).phase).toBe("uncertain");
+  expect(card(deploy, { wait: status("FINISHED") }).word).toBe("Deployed");
+  expect(card(deploy, { wait: status("FAILED") }).phase).toBe("failed");
+});
+
+// witness: packages/client-runtime/src/zerops/model/handedBack.ts | call: { ...(standing ?? unanswered), status: "inProgress" }, → call: { ...unanswered, status: "inProgress" },
+it("ZM-HANDEDFILE: An import read from a file names the services it makes while they are made; breaks: its card runs for minutes with no service on it", () => {
+  const [operation] = operations(
+    [
+      handed(
+        "zerops_import",
+        { filePath: "import.yaml" },
+        process("db", "stack.create"),
+        process("cache", "stack.create"),
+      ),
+    ],
+    {
+      evidence: {
+        processes: {
+          "p-db": { id: "p-db", actionName: "stack.create", status: "FINISHED" },
+          "p-cache": { id: "p-cache", actionName: "stack.create", status: "RUNNING" },
+        },
+        running: ["p-cache"],
+      },
+    },
+  );
+  expect(operation?.phase).toBe("running");
+  expect(operation?.steps.map((step) => [step.label, step.state])).toEqual([
+    ["db", "done"],
+    ["cache", "running"],
+  ]);
 });

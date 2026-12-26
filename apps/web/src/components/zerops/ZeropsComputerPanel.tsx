@@ -31,7 +31,7 @@ import { Row } from "../ui/row";
 import { Skeleton } from "../ui/skeleton";
 import { Spinner } from "../ui/spinner";
 import { StateWord } from "../ui/state-word";
-import { appPlainName, browserSystem, shownComputer } from "./computer.logic";
+import { appPlainName, browserSystem, shownComputer, type ComputerActed } from "./computer.logic";
 import { ConnectSteps } from "./ZeropsComputerConnect";
 import {
   CanDo,
@@ -47,8 +47,8 @@ export interface ComputersPageProps {
   readonly mateName: string | undefined;
   /** The system the connecting line starts on: the one the person's browser runs on. */
   readonly firstSystem: ComputerSystem;
-  /** What a press asks of one computer, by its id; true once the Mate took it. */
-  readonly onAct: (computer: string, act: ComputerPress) => Promise<boolean>;
+  /** What a press asks of one computer, by its id. */
+  readonly onAct: (computer: string, act: ComputerPress) => Promise<ComputerActed>;
   /** One picture made on a computer, large enough to look at. */
   readonly readPicture: (computer: string, path: string) => ReturnType<ReadPicture>;
   /** The way to the Mate's settings, where an older Mate is updated. */
@@ -74,9 +74,13 @@ export function ZeropsComputerPanel({
     <ComputersPage
       firstSystem={firstSystem}
       mateName={mateName}
-      onAct={async (computer, act) =>
-        AsyncResult.isSuccess(await actCommand({ environmentId, input: { computer, act } }))
-      }
+      onAct={async (computer, act) => {
+        const result = await actCommand({
+          environmentId,
+          input: { computer, act, readsAnswer: true },
+        });
+        return AsyncResult.isSuccess(result) ? { took: true, ...result.value } : { took: false };
+      }}
       readPicture={async (computer, path) => {
         const result = await pictureCommand({ environmentId, input: { computer, path } });
         return AsyncResult.isSuccess(result)
@@ -285,7 +289,9 @@ function Computers({
           <Part>
             <CanDo
               mateName={mateName}
-              onAct={(act) => (shown === undefined ? Promise.resolve(false) : onAct(shown.id, act))}
+              onAct={(act) =>
+                shown === undefined ? Promise.resolve({ took: false }) : onAct(shown.id, act)
+              }
               one={shown}
               system={system}
             />

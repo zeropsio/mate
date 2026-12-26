@@ -266,8 +266,18 @@ function readVaultRequest(
     sensitive,
     ...(reason === undefined ? {} : { reason }),
     ...(label === undefined ? {} : { label }),
-    alreadySet: already !== undefined,
+    ...unaskedOf(document),
   };
+}
+
+/** What zcp's answer to a request says it did not ask anew, and why. */
+function unaskedOf(
+  document: Record<string, unknown> | undefined,
+): Pick<ZeropsVaultRequest, "unasked" | "alreadyAsked"> {
+  if (readObject(document?.alreadySet) !== undefined) return { unasked: "alreadySet" };
+  if (readString(document?.declined) !== undefined) return { unasked: "declined" };
+  const alreadyAsked = readString(document?.alreadyAsked);
+  return alreadyAsked === undefined ? {} : { alreadyAsked };
 }
 
 /**
@@ -313,7 +323,7 @@ function readEnvironmentSecretAsk(
             sensitive: true,
             ...(reason === undefined ? {} : { reason }),
             ...(label === undefined ? {} : { label }),
-            alreadySet: already !== undefined,
+            ...unaskedOf(document),
             ...(environment === undefined ? {} : { environment }),
             ...(restart.length === 0 ? {} : { restart }),
             ...(generate === undefined ? {} : { generate }),

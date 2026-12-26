@@ -62,6 +62,36 @@ function handedDocument(call: ZeropsCall): Record<string, unknown> | undefined {
 const callKey = (processIds: ReadonlyArray<string>) => [...processIds].sort().join(" ");
 
 /**
+ * A wait's results by the call each belongs to. zcp gives one per call it handed back whose
+ * processes this wait all saw end, in the order of the waited processes, and names in `pending`
+ * those of a call still at its last steps. A result that is no document stays in the count; where
+ * the thread's calls and the results do not come to the same number, none is taken.
+ */
+function ownResults(
+  document: Record<string, unknown>,
+  calls: ReadonlyArray<ZeropsCall>,
+): ReadonlyArray<readonly [string, Record<string, unknown>]> {
+  const answers: ReadonlyArray<unknown> = Array.isArray(document.results) ? document.results : [];
+  if (answers.length === 0) return [];
+  const waited = startedProcesses(document).map(({ processId }) => processId);
+  const pending: ReadonlyArray<unknown> = Array.isArray(document.pending) ? document.pending : [];
+  const handed = calls
+    .map((call) => startedProcesses(handedDocument(call) ?? {}).map(({ processId }) => processId))
+    .filter((ids) => ids.length > 0 && ids.every((id) => waited.includes(id)));
+  const answered = new Set(
+    waited.flatMap((id) => {
+      const ids = handed.findLast((candidate) => candidate.includes(id));
+      return ids === undefined || ids.some((own) => pending.includes(own)) ? [] : [callKey(ids)];
+    }),
+  );
+  if (answered.size !== answers.length) return [];
+  return [...answered].flatMap((key, index) => {
+    const [result] = readRecordArray([answers[index]]);
+    return result === undefined ? [] : [[key, result] as const];
+  });
+}
+
+/**
  * The context with what the thread's own waits answered (`zerops_process`): each process's end,
  * which stays known where the project's history no longer holds it, and a waited call's own result.
  */
@@ -74,11 +104,12 @@ export function withWaitAnswers(
   for (const call of calls) {
     if (call.toolName !== "zerops_process" || call.status !== "completed") continue;
     const document = callCardSource(call)?.document;
-    const [result, another] = readRecordArray(document?.results);
-    if (result !== undefined && another === undefined) {
-      results.set(callKey(startedProcesses(document ?? {}).map((p) => p.processId)), result);
-    }
-    for (const entry of readRecordArray(document?.processes)) {
+    if (document === undefined) continue;
+    for (const [key, result] of ownResults(document, calls)) results.set(key, result);
+    // A wait lists its processes; a status or a cancel answers with the one it is about.
+    const read =
+      document.processes === undefined ? [document] : readRecordArray(document.processes);
+    for (const entry of read) {
       const processId = readString(entry.processId);
       const status = processStatusOf(readString(entry.status) ?? "");
       const failReason = readString(entry.failReason);
@@ -87,7 +118,7 @@ export function withWaitAnswers(
       }
     }
   }
-  if (ends.size === 0) return context;
+  if (ends.size === 0 && results.size === 0) return context;
   const builds = new Map<string, DeployBuildRead>();
   for (const call of calls) {
     for (const { processId, appVersionId } of startedProcesses(handedDocument(call) ?? {})) {
@@ -122,14 +153,19 @@ export function readHandedBack(
     resultText: JSON.stringify(result),
   });
 
+  const own = context.ownResult?.(processIds);
+  if (own !== undefined) {
+    // Its own answer, read as any call's: zcp's error is its failure.
+    const refused = readString(own.code) !== undefined && readString(own.error) !== undefined;
+    return { call: refused ? { ...answered(own), status: "failed" } : answered(own) };
+  }
+
   const builds = processes.map(({ service, appVersionId }) => ({
     targetService: service,
     status: "BUILD_TRIGGERED",
     appVersionId,
   }));
   if (call.toolName === "zerops_deploy_batch") {
-    const own = context.ownResult?.(processIds);
-    if (own?.entries !== undefined) return { call: answered(own) };
     // A service zcp named no build for ended before the others' builds began: how, only the
     // batch's own result says.
     const unnamed = readRecordArray(call.input.targets)
@@ -164,25 +200,34 @@ export function readHandedBack(
   });
   const phase = processes.length === 0 ? "uncertain" : phaseOf(readings);
   const { resultText: _, ...unanswered } = call;
+  // An import's services are the processes it named: one read from a file names them nowhere else.
+  const standing =
+    call.toolName === "zerops_import"
+      ? answered({
+          processes: processes.map(({ processId, actionName, service }, index) => ({
+            processId,
+            actionName,
+            service,
+            status: UNREPORTED_STEP_STATUS[readings[index]?.phase ?? "uncertain"],
+            failReason: readings[index]?.process.failReason,
+          })),
+        })
+      : undefined;
   if (phase === "running" || phase === "uncertain") {
     return {
-      call: { ...unanswered, status: "inProgress" },
+      call: { ...(standing ?? unanswered), status: "inProgress" },
       processIds,
       ...(phase === "uncertain" ? { uncertain: true } : {}),
     };
   }
-  if (call.toolName === "zerops_import") {
+  if (standing !== undefined) return { call: standing, processIds };
+  if (call.toolName === "zerops_standup" && phase === "done") {
+    // It names only the first it starts: the parts it goes on to are in its own result alone,
+    // which the turn that waits for it can still bring.
+    const brings = call.turnId !== null && call.turnId === context.runningTurnId;
     return {
-      call: answered({
-        processes: processes.map(({ processId, actionName, service }, index) => ({
-          processId,
-          actionName,
-          service,
-          status: UNREPORTED_STEP_STATUS[readings[index]?.phase ?? "uncertain"],
-          failReason: readings[index]?.process.failReason,
-        })),
-      }),
-      processIds,
+      call: { ...unanswered, status: "inProgress" },
+      ...(brings ? {} : { uncertain: true }),
     };
   }
   if (phase === "failed") {

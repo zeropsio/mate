@@ -161,7 +161,14 @@ const frame = (svg: string, width: number, height: number): ZeropsComputerFrame 
 
 const blender = { app: "/Applications/Blender.app", frame: frame(WINDOW_SVG, 880, 550) };
 
-const took = () => Promise.resolve(true);
+const took = () => Promise.resolve({ took: true });
+/** Another Mate has the Mac's screen: the words are the Mac's own (`host/apps.ts`). */
+const keptBack = () =>
+  Promise.resolve({
+    took: true,
+    refused:
+      "Another Zerops Mate is using apps on this Mac right now, and only one can at a time. Wait a minute, then try again.",
+  });
 
 /** The large picture is the preview again here: nothing is read from a computer. */
 const readPicture: ComputersPageProps["readPicture"] = (_computer, path) =>
@@ -172,7 +179,7 @@ const readPicture: ComputersPageProps["readPicture"] = (_computer, path) =>
 
 const page = (
   shown: ComputersPageProps["view"],
-  rest: Partial<Pick<ComputersPageProps, "firstSystem" | "opened">> = {},
+  rest: Partial<Pick<ComputersPageProps, "firstSystem" | "onAct" | "opened">> = {},
 ): ComputersPageProps => ({
   view: shown,
   mateName: MATE,
@@ -240,6 +247,7 @@ export const yourComputerFixtures: Record<
   "app-waiting": page(view(mac({ app: blender.app }, "on"))),
   "app-live": page(view(mac({ ...blender, made }, "on"))),
   "app-in-use": page(view(mac({ ...blender, inUse: true }, "on"))),
+  "app-kept-back": page(view(mac(blender, "on")), { onAct: keptBack }),
   "app-tall": page(
     view(
       mac(

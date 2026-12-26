@@ -47,6 +47,8 @@ export interface VaultAsk {
   readonly reason: string | null;
   /** When it was asked: a write since then gives it. */
   readonly askedAt: string;
+  /** When it was first asked, where that ask was still open: this call only repeats it. */
+  readonly firstAskedAt?: string;
   /**
    * The application's stage or production it goes to (`zerops_propose_env secret=true`): written
    * with the person's own access to that project. Absent: the Mate's own vault.
@@ -69,13 +71,13 @@ interface VaultAskEnvironment {
   readonly name: string;
 }
 
-/** The ask an operation is: a request zcp took and found the key missing for; `null` otherwise. */
+/** The ask an operation is: a request zcp took (`unasked` says why it did not); `null` otherwise. */
 export function vaultAskOf(operation: ZeropsOperation): VaultAsk | null {
   const change = operation.envChange;
   const request = change?.request;
   if (operation.kind !== "env" || operation.phase !== "done") return null;
   if (change === undefined || change.action !== "request" || request === undefined) return null;
-  if (request.alreadySet) return null;
+  if (request.unasked !== undefined) return null;
   if (change.scope === "service" && change.service === undefined) return null;
   return {
     key: request.key,
@@ -87,6 +89,7 @@ export function vaultAskOf(operation: ZeropsOperation): VaultAsk | null {
     sensitive: request.sensitive,
     reason: request.reason ?? null,
     askedAt: operation.anchorAt,
+    ...(request.alreadyAsked === undefined ? {} : { firstAskedAt: request.alreadyAsked }),
     ...(request.environment === undefined ? {} : { environment: request.environment }),
     ...(request.restart === undefined || request.restart.length === 0
       ? {}
@@ -205,17 +208,21 @@ const sameVault = (left: Pick<VaultAsk, "scope" | "environment">, right: VaultAs
  * The engine's record of the ask a call made, of the records with when each was made: the first
  * ask of that key and vault recorded since the call began. Every ask is the engine's (zcp only
  * answers the call), so a call with none has no card: the record is where what the person said
- * lives.
+ * lives. A call that repeats an ask this conversation holds has none either: the first call's card
+ * stands for both, and a record made later is a later call's.
  */
 function recordOfAsk<R extends VaultAskNames>(
   ask: VaultAsk,
   records: Iterable<{ readonly at: string; readonly record: R }>,
 ): R | null {
   const since = Date.parse(ask.askedAt);
+  const first = ask.firstAskedAt === undefined ? since : Date.parse(ask.firstAskedAt);
   let found: { readonly at: number; readonly record: R } | null = null;
   for (const { at: madeAt, record } of records) {
     const at = Date.parse(madeAt);
-    if (record.key !== ask.key || !sameVault(ask, record) || at < since) continue;
+    if (record.key !== ask.key || !sameVault(ask, record)) continue;
+    if (at >= first && at < since) return null;
+    if (at < since) continue;
     if (found === null || at < found.at) found = { at, record };
   }
   return found?.record ?? null;

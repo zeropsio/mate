@@ -49,7 +49,13 @@ import { Spinner, SpinnerOver } from "../ui/spinner";
 import { Switch } from "../ui/switch";
 import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../ui/tooltip";
-import { appPlainName, systemHoldsFolder } from "./computer.logic";
+import {
+  appPlainName,
+  makeWindowInput,
+  systemHoldsFolder,
+  type ComputerActed,
+  type WindowRefusal,
+} from "./computer.logic";
 import { LiveFrameViewer, type LiveFrameKey } from "./LiveFrameViewer";
 import { ConnectSteps, YOURS } from "./ZeropsComputerConnect";
 
@@ -74,8 +80,8 @@ function typedText(key: LiveFrameKey): string | undefined {
   return key.key.length === 1 && !key.metaKey && !key.ctrlKey ? key.key : undefined;
 }
 
-/** What a press asks of one computer; true once the Mate took it. */
-export type ComputerAct = (act: ComputerPress) => Promise<boolean>;
+/** What a press asks of one computer. */
+export type ComputerAct = (act: ComputerPress) => Promise<ComputerActed>;
 
 /**
  * One picture made there, as the Mate answered (its `data` absent where the computer is away or the
@@ -218,10 +224,41 @@ function RunRow({
   );
 }
 
-/** The app the Mate opened there: its name, and what a click in its window does now. */
-function AppRow({ one, mateName }: { readonly one: ComputerView; readonly mateName: string }) {
+/**
+ * The app the Mate opened there: its name, and what a click in its window does now. Where the
+ * computer kept the last one back it says why, with the press that sends what was typed again.
+ */
+function AppRow({
+  one,
+  mateName,
+  refusal,
+  sending,
+  onAgain,
+}: {
+  readonly one: ComputerView;
+  readonly mateName: string;
+  readonly refusal: WindowRefusal | undefined;
+  /** What was typed is on its way again. */
+  readonly sending: boolean;
+  readonly onAgain: () => void;
+}) {
   return (
     <Row
+      control={
+        refusal?.typed === true ? (
+          <Button
+            aria-busy={sending || undefined}
+            disabled={sending}
+            onClick={onAgain}
+            size="sm"
+            variant="secondary"
+          >
+            <SpinnerOver waitsFor={sending ? "Sending what you typed" : undefined}>
+              Send what you typed
+            </SpinnerOver>
+          </Button>
+        ) : undefined
+      }
       data-zerops-computer-app=""
       lead={
         <LogoTile>
@@ -231,9 +268,11 @@ function AppRow({ one, mateName }: { readonly one: ComputerView; readonly mateNa
       line={
         one.frame === undefined
           ? `Opening on ${one.computer.name}`
-          : one.inUse
-            ? `${mateName}'s clicks wait while you use ${YOURS[one.computer.system]}. Yours here go through.`
-            : "Click or type in it to use it yourself."
+          : refusal !== undefined
+            ? refusal.words
+            : one.inUse
+              ? `${mateName}'s clicks wait while you use ${YOURS[one.computer.system]}. Yours here go through.`
+              : "Click or type in it to use it yourself."
       }
       lineWraps
       title={appPlainName(one.app ?? "")}
@@ -246,19 +285,22 @@ function AppRow({ one, mateName }: { readonly one: ComputerView; readonly mateNa
  * its middle, so nothing moves when its picture arrives, when it is resized there or when another
  * app takes its place.
  */
-function AppStage({ one, onAct }: { readonly one: ComputerView; readonly onAct: ComputerAct }) {
-  const typedRef = useRef("");
+function AppStage({
+  one,
+  onType,
+  onPause,
+  onClick,
+}: {
+  readonly one: ComputerView;
+  readonly onType: (text: string) => void;
+  /** The person paused: what they typed goes to the app. */
+  readonly onPause: () => void;
+  readonly onClick: (x: number, y: number) => void;
+}) {
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const { frame } = one;
   const name = appPlainName(one.app ?? "");
   const where = one.computer.name;
-  const flushTyped = () => {
-    clearTimeout(typingTimerRef.current);
-    typingTimerRef.current = undefined;
-    const text = typedRef.current;
-    typedRef.current = "";
-    if (text !== "") void onAct({ kind: "text", text });
-  };
   // A window narrower than the room stands in its middle, as tall as the room.
   const share =
     frame === undefined ? 100 : Math.min(100, (frame.width / frame.height / STAGE_ASPECT) * 100);
@@ -283,21 +325,51 @@ function AppStage({ one, onAct }: { readonly one: ComputerView; readonly onAct: 
               onKey={(kind, key) => {
                 const text = typedText(key);
                 if (kind !== "down" || text === undefined) return;
-                typedRef.current += text;
+                onType(text);
                 clearTimeout(typingTimerRef.current);
                 // Fires even once the panel closed, so what was typed last still reaches the app.
-                typingTimerRef.current = setTimeout(flushTyped, TYPING_PAUSE_MS);
+                typingTimerRef.current = setTimeout(onPause, TYPING_PAUSE_MS);
               }}
               onPointer={(kind, point) => {
                 if (kind !== "press") return;
-                flushTyped();
-                void onAct({ kind: "click", x: Math.round(point.x), y: Math.round(point.y) });
+                clearTimeout(typingTimerRef.current);
+                onClick(Math.round(point.x), Math.round(point.y));
               }}
             />
           </div>
         )}
       </PictureFrame>
     </div>
+  );
+}
+
+/** The open app: its row, and its window under it, which the person uses as their own. */
+function OpenApp({
+  one,
+  mateName,
+  onAct,
+}: {
+  readonly one: ComputerView;
+  readonly mateName: string;
+  readonly onAct: ComputerAct;
+}) {
+  const [refusal, setRefusal] = useState<WindowRefusal | undefined>(undefined);
+  const [sending, setSending] = useState(false);
+  const [input] = useState(() => makeWindowInput(setRefusal));
+  const again = () => {
+    setSending(true);
+    void input.flush(onAct).finally(() => setSending(false));
+  };
+  return (
+    <>
+      <AppRow mateName={mateName} onAgain={again} one={one} refusal={refusal} sending={sending} />
+      <AppStage
+        onClick={(x, y) => void input.click(onAct, x, y)}
+        onPause={() => void input.flush(onAct)}
+        onType={input.type}
+        one={one}
+      />
+    </>
   );
 }
 
@@ -324,7 +396,7 @@ function RightNow({
   const runs = useLingering(one.runs);
   const stop = (run: string) => {
     setStopping((held) => new Set(held).add(run));
-    void onAct({ kind: "stop", run }).then((took) => {
+    void onAct({ kind: "stop", run }).then(({ took }) => {
       if (took) return;
       setStopping((held) => {
         const next = new Set(held);
@@ -398,8 +470,8 @@ function RightNow({
           />
         </Fold>
         <Fold show={here && one.app !== undefined}>
-          <AppRow mateName={mateName} one={one} />
-          <AppStage onAct={onAct} one={one} />
+          {/* What was typed for one app never goes to the next. */}
+          <OpenApp key={one.app} mateName={mateName} onAct={onAct} one={one} />
         </Fold>
       </PanelRows>
     </PanelGroup>

@@ -303,11 +303,12 @@ function buildFieldsFor(
 
 /** A handed-back call's card, drawn from what it started: nothing it says can outrun that. */
 function handedBackFields(
-  kind: StandaloneCall["kind"],
+  standalone: StandaloneCall,
   handed: HandedBack,
   context: OperationBuildContext,
 ): BuiltCardFields {
-  const drawn = buildFieldsFor({ kind, call: handed.call }, context);
+  const { kind } = standalone;
+  const drawn = buildFieldsFor({ ...standalone, call: handed.call }, context);
   const fields =
     handed.processIds === undefined ? drawn : { ...drawn, processIds: handed.processIds };
   return handed.uncertain === undefined
@@ -334,7 +335,7 @@ function buildStandaloneOperation(
   const fields =
     handed === undefined
       ? buildFieldsFor(standalone, context)
-      : handedBackFields(kind, handed, context);
+      : handedBackFields(standalone, handed, context);
   const phase = fields.phaseOverride ?? phaseFor(handed?.call.status ?? call.status);
   // A handed-back call returned long before what it started ended: its return is no end.
   const endedAt =
@@ -691,7 +692,9 @@ export function reduceZeropsOperations(
 
     if (kind === "standup") {
       const earlier = standaloneCalls.flatMap((standalone) =>
-        standalone.kind === "standup" ? [standalone.call] : [],
+        standalone.kind === "standup"
+          ? [readHandedBack(standalone.call, context)?.call ?? standalone.call]
+          : [],
       );
       standaloneCalls.push({ kind, call, earlier });
       continue;

@@ -63,7 +63,7 @@ export function sourceWords(root: string) {
 const inCatalogue = (key: string, value: unknown) =>
   key === "base"
     ? typeof value === "string" && /^[a-z][\w/:.-]*@[\d.]+$/u.test(value)
-    : key === "os" || key === "serviceStackTypeName";
+    : typeof value === "string" && (key === "os" || key === "serviceStackTypeName");
 
 export interface PublicForm {
   /** The ids in it belong to the whole organisation: a copy of its projects keeps them. */

@@ -18,7 +18,7 @@ import type * as NodeStream from "node:stream";
 import type { ZeropsComputerApps } from "@t3tools/contracts";
 import { ADDED_BY_HAND, askToAllow } from "@t3tools/shared/macAccess";
 
-import { END, ERR, OUT, piece } from "../wire.ts";
+import { END, ERR, IN_USE_EXIT, OUT, piece } from "../wire.ts";
 import { APP_NAME } from "./macApp.ts";
 import { toolsIn } from "./macTools.ts";
 import type { Screen } from "./screen.ts";
@@ -26,7 +26,6 @@ import type { Screen } from "./screen.ts";
 export const AGENT_DEVICE_VERSION = "0.21.24";
 /** Seconds since the last keyboard or mouse input after which the Mac counts as free. */
 const IDLE_SECONDS = 60;
-const IN_USE_EXIT = 75;
 const NOT_ALLOWED_EXIT = 77;
 /** The word that goes ahead while the person works, with their say-so. */
 export const WHILE_IN_USE = "--while-in-use";

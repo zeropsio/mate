@@ -38,7 +38,7 @@ function callRead(
   return entry.operation;
 }
 
-// witness: packages/client-runtime/src/zerops/operations/phrases.ts | change.request.environment?.name ?? "the vault" → "the vault"
+// witness: packages/client-runtime/src/zerops/operations/phrases.ts | environment?.name ?? "the vault" → "the vault"
 it("ZV-ENV-ALREADY: a secret asked for in production that is there reads as there, and names where; breaks: the conversation says a person was asked for a value nobody waits for", () => {
   const input = { environment: "production", scope: "project", key: "MAIL_KEY", secret: true };
   const environment = { kind: "production", projectId: "p-prod", name: "Shop production" };
@@ -78,4 +78,20 @@ it("ZV-ASK-CLOSED: a request the Mate closes once the person said no reads as cl
       withdraw: true,
     }),
   ).toEqual(closed);
+});
+
+// witness: packages/client-runtime/src/zerops/model/builders/simple.ts | if (readString(document?.declined) !== undefined) return { unasked: "declined" }; →
+it("ZV-ASK-UNASKED: a request zcp answers without asking anybody says why, for a value the person declined and for one whose card still waits; breaks: the conversation says a value was asked for that nobody was asked", () => {
+  const words = (answer: Record<string, unknown>) =>
+    operationLineWords(
+      callRead("zerops_env", { action: "request", project: true, key: "MAIL_KEY" }, answer),
+    );
+  const requested = { key: "MAIL_KEY", scope: "shared", sensitive: true };
+  expect(words({ requested })).toBe("Asked for MAIL_KEY");
+  expect(words({ requested, alreadyAsked: "2026-12-24T07:00:00Z" })).toBe(
+    "MAIL_KEY is asked for already",
+  );
+  expect(words({ declined: "2026-12-24T07:00:00Z", nextActions: "Go on without it." })).toBe(
+    "Didn't ask for MAIL_KEY again: it was declined",
+  );
 });

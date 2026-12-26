@@ -27,6 +27,7 @@ import {
   CrewFilesPutAnswer,
   CrewTaskPageInput,
 } from "./zeropsCrew.ts";
+import { ZeropsComputerActed } from "./zerops.ts";
 
 /** A decode's value, or the case fails on an assertion (never a thrown parse error) when it failed. */
 const decoded = <A>(exit: Exit.Exit<A, unknown>): A => {
@@ -520,4 +521,12 @@ const decodePutAnswer = Schema.decodeUnknownExit(CrewFilesPutAnswer);
 it("CT-PUTANSWER: A crew-files write is answered by the crew it wrote, or by nothing from a Mate from before it named new crews, and both are read; breaks: every crew editor's save to an older Mate fails as unreadable", () => {
   const read = (answer: unknown) => Exit.isSuccess(decodePutAnswer(answer));
   expect([read({ crewId: "crew2" }), read(undefined)]).toEqual([true, true]);
+});
+
+const decodeActed = Schema.decodeUnknownExit(Schema.toCodecJson(ZeropsComputerActed));
+
+// witness: packages/contracts/src/zerops.ts | Schema.Struct({ refused: Schema.String }), → Schema.Never,
+it("CT-COMPUTERACTED: A press on the person's computer is answered by why it was kept back, or by nothing where it went in and from an older Mate, and both are read; breaks: every click and word in an older Mate's window fails as unreadable", () => {
+  const read = (answer: unknown) => Exit.isSuccess(decodeActed(answer));
+  expect([read({ refused: "Another Mate is using apps." }), read(null)]).toEqual([true, true]);
 });
