@@ -6,6 +6,7 @@ import { Failure } from "~/components/ui/failure";
 import { Text } from "~/components/ui/text";
 import { ReleaseValueRows } from "~/components/zerops/review/ZeropsReleasePlan";
 import { notRestartedWords, restartingWords } from "~/components/zerops/vault/readerRestarts";
+import { valueStands } from "~/zerops/releaseSheet.logic";
 import { useStageValues, type StageValueSteps } from "~/zerops/useStageValues";
 
 /**
@@ -35,7 +36,7 @@ export function StageValuesView({
   readonly values: StageValueSteps;
 }) {
   const readers = [...new Set(lacks.missing.flatMap((gap) => gap.readers))];
-  const taken = readers.length > 0 && values.steps.every(({ write }) => write.kind === "saved");
+  const taken = readers.length > 0 && values.steps.every(({ write }) => valueStands(write));
   // The last value was taken in; HQ says it restarts a moment later.
   const restarting = lacks.restarting || (taken && values.restarts);
   const note = values.readOnly

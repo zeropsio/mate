@@ -7,6 +7,8 @@ import { addedMateBirth, mateSetUpBirth } from "../../zerops/mateBirths.logic.ts
 import {
   editedAccess,
   NO_EDITS,
+  refusedAccess,
+  showsSent,
   withChoice,
   withEdits,
   withPicks,
@@ -205,6 +207,24 @@ it("MN-ACCESSEDITS: Saving a person's project access sends only the projects cha
   // A second choice keeps the first's; back at what it was, or somebody else's same choice, is no change.
   expect(withChoice(edits, now, "p2", "read")).toEqual({ p4: { from: null, to: "READ_ONLY" } });
   expect(editedAccess({ ...now, p2: "ADMIN", p4: "OWNER" }, edits)).toEqual([]);
+});
+
+// witness: apps/web/src/components/settings/teamMember.logic.ts | && refused.every((id) => sent.refused.includes(id)) → && refused.length >= 0
+it("MN-ACCESSREFUSED: The access a save sent leaves the person's page once HQ stops the change or their grants are read again, and an earlier stopped change does not take it down; breaks: the page draws a right the person does not have", () => {
+  const before = { p1: "ADMIN" };
+  const rows = (...ids: ReadonlyArray<string>) =>
+    refusedAccess(ids.map((id) => ({ id, kind: "projects" as const, state: "failed" as const })));
+  const sent = { draft: { p1: "READ_ONLY" }, before, refused: rows("old") };
+  expect(showsSent(sent, before, rows("old"))).toBe(true);
+  expect(showsSent(sent, before, rows("old", "new"))).toBe(false);
+  expect(showsSent(sent, { p1: "ADMIN" }, rows("old"))).toBe(false);
+  // A running change, or a stopped change of their role, takes nothing down.
+  expect(
+    refusedAccess([
+      { id: "a", kind: "projects", state: "running" },
+      { id: "b", kind: "role", state: "failed" },
+    ]),
+  ).toEqual([]);
 });
 
 // witness: apps/web/src/components/settings/teamSettings.logic.ts | const userId = person.userId; → const userId = person.key;

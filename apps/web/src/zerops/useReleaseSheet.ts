@@ -139,6 +139,8 @@ import {
   valuesLacking,
   type ReleaseProgress,
   type ReleaseSeatView,
+  type ReleaseValueStep,
+  type ReleaseValueWrite,
   type ReleaseSheetServicePlan,
   type StageTrouble,
   valueStepsOf,
@@ -182,20 +184,6 @@ type ReviewReleaseRow = ReleaseSheetChangeRow & {
   };
   readonly mate?: string;
   readonly sub: string;
-};
-
-type ReleaseValueWrite =
-  | { readonly kind: "none" }
-  | { readonly kind: "saving" }
-  | { readonly kind: "saved"; readonly empty?: true }
-  | { readonly kind: "failed"; readonly words: string };
-
-type ReleaseValueStep = {
-  readonly id: string;
-  readonly key: string;
-  readonly holder: string | null;
-  readonly readers: ReadonlyArray<string>;
-  readonly write: ReleaseValueWrite;
 };
 
 type ReleasePlanValues = {
@@ -902,7 +890,7 @@ export function useReleaseSheetData({
     if (vaultWrite.kind === "stands" && vaultWrite.given) {
       if (value === "") return held({ kind: "saved" });
       plan.vaultChanged();
-      return held({ kind: "failed", words: givenMeanwhile(gap.key) });
+      return held({ kind: "given", words: givenMeanwhile(gap.key) });
     }
     const write = async (): Promise<VaultSaved> => {
       if (vaultWrite.kind === "stands") return "written";

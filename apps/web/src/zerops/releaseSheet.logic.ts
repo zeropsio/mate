@@ -494,6 +494,8 @@ export type ReleaseValueWrite =
   | { readonly kind: "saving" }
   /** `empty`: the person said it stays empty. */
   | { readonly kind: "saved"; readonly empty?: true }
+  /** Somebody gave it a value meanwhile: it is there, and what the person typed was not saved. */
+  | { readonly kind: "given"; readonly words: string }
   | { readonly kind: "failed"; readonly words: string };
 
 /** A value the release reads that production's vault lacks, as its step stands. */
@@ -514,14 +516,18 @@ export interface ValueWriteHeld {
 }
 const NOT_WRITTEN: ReleaseValueWrite = { kind: "none" };
 
-/** The values a place lacks, by key; one written here stays said as added once its vault holds it. */
+/** Whether its place holds a value by now, whoever gave it, or it was left empty: nothing waits on it. */
+export const valueStands = (write: ReleaseValueWrite) =>
+  write.kind === "saved" || write.kind === "given";
+
+/** The values a place lacks, by key; one that stands stays said once its vault holds it. */
 export function valueStepsOf(
   gaps: ReadonlyArray<ValueGap>,
   writes: ReadonlyMap<string, ValueWriteHeld>,
 ): ReadonlyArray<ReleaseValueStep> {
   const lacking = new Map(gaps.map((gap) => [gap.id, gap]));
   for (const [id, { gap, write }] of writes)
-    if (write.kind === "saved" && !lacking.has(id)) lacking.set(id, gap);
+    if (valueStands(write) && !lacking.has(id)) lacking.set(id, gap);
   return [...lacking.values()]
     .sort((left, right) => left.key.localeCompare(right.key))
     .map(({ id, key, holder, readers }) => ({
@@ -575,7 +581,7 @@ export const givenMeanwhile = (key: string) =>
 
 /** The values the release still waits on: lacking, or written and not taken yet. */
 export const valuesLacking = (steps: ReadonlyArray<ReleaseValueStep>) =>
-  steps.filter((step) => step.write.kind !== "saved");
+  steps.filter((step) => !valueStands(step.write));
 
 /** Why the release waits on them: "Add AUTH_SECRET first"; past two, how many. */
 export function valuesHoldWords(lacking: ReadonlyArray<ReleaseValueStep>): string {
@@ -661,6 +667,8 @@ export function valueRowWords(
       said: step.write.empty === true ? "Left empty" : "Added",
       save: "Save",
     };
+  if (step.write.kind === "given")
+    return { vault, tip: `In ${place}.`, save: "Save", failed: step.write.words };
   const reads = `${listWords(step.readers)} ${oneOrMany(step.readers.length, "reads", "read")} it`;
   const tip = `${reads}. Saved in ${place}.`;
   return step.write.kind === "failed"

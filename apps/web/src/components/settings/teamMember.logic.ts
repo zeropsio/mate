@@ -10,6 +10,7 @@
  *
  * Pure: the member, the viewer's role and the projects arrive read.
  */
+import type { AccessOperationRow } from "@t3tools/client-runtime/data";
 import type { MateRowFacts } from "@t3tools/client-runtime/data/projections/mate";
 import type { HqAccessChange } from "@t3tools/client-runtime/zerops/hq";
 import { nameUnderApp, zeropsRoleWords } from "@t3tools/client-runtime/zerops";
@@ -438,6 +439,34 @@ export function editedAccess(
     return [{ projectId, roleCode: to, from: { roleCode: from } }];
   });
 }
+
+/** A person's project access changes HQ stopped, by id. */
+export const refusedAccess = (
+  operations: ReadonlyArray<Pick<AccessOperationRow, "id" | "kind" | "state">>,
+): ReadonlyArray<string> =>
+  operations.flatMap(({ id, kind, state }) =>
+    kind === "projects" && state === "failed" ? [id] : [],
+  );
+
+/** What a save sent, shown until their grants are read again. */
+export interface SentAccess {
+  readonly draft: AccessDraft;
+  /** Their grants as the save started from them. */
+  readonly before: AccessDraft | null;
+  /** The changes already stopped then (`refusedAccess`). */
+  readonly refused: ReadonlyArray<string>;
+}
+
+/**
+ * Whether the page still shows what it sent: until their grants are read again, and no longer once
+ * HQ stopped the change, or it would draw a level the person does not have.
+ */
+export const showsSent = (
+  sent: SentAccess,
+  grants: AccessDraft | null,
+  refused: ReadonlyArray<string>,
+): boolean =>
+  (grants === sent.before || grants === null) && refused.every((id) => sent.refused.includes(id));
 
 /** Something with one `@` and a dot after it; Zerops judges the rest. */
 const ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;

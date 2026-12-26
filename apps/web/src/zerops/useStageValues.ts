@@ -70,8 +70,6 @@ export function useStageValues(projectId: string, lacks: StageLacks): StageValue
         ? [{ serviceId: ref.serviceId, hostname }]
         : [],
     );
-    if (write.kind === "stands" && value !== "")
-      return held({ kind: "failed", words: givenMeanwhile(gap.key) });
     held({ kind: "saving" });
     setUnrestarted(undefined);
     // It has a value by now: added, and HQ hears so.
@@ -79,6 +77,8 @@ export function useStageValues(projectId: string, lacks: StageLacks): StageValue
     // Nothing its readers run with changes where nothing is written.
     const plan = write.kind === "stands" ? null : vaultRestarts(view, [{ scope, write }], readers);
     setRestarts(plan !== null && plan.restart.length > 0);
+    // Somebody gave it a value meanwhile: HQ hears that it has one, the person that theirs is not there.
+    const notSaved = write.kind === "stands" && value !== "" ? givenMeanwhile(gap.key) : undefined;
     const saved = () => held({ kind: "saved", ...(leftEmpty ? { empty: true } : {}) });
     const ended = await restartAtHq(
       plan,
@@ -96,11 +96,12 @@ export function useStageValues(projectId: string, lacks: StageLacks): StageValue
           },
       () => undefined,
     );
-    if (write.kind === "stands") saved();
+    if (notSaved !== undefined) held({ kind: "given", words: notSaved });
+    else if (write.kind === "stands") saved();
     setUnrestarted(ended?.failed ?? undefined);
     // Its step asks again: saving it once more is what tells HQ.
     if (ended !== null && ended.untold !== null)
-      held({ kind: "failed", words: untoldWords(ended.untold) });
+      held({ kind: "failed", words: notSaved ?? untoldWords(ended.untold) });
   };
 
   // The only value it missed was given: its readers restart, so nothing is asked for.

@@ -17,6 +17,7 @@ import { generateVaultValue, sensitiveWordIn } from "../vault/vault.logic";
 import {
   RELEASE_VALUE_WORDS,
   valueRowWords,
+  valueStands,
   type ReleaseValueStep,
 } from "~/zerops/releaseSheet.logic";
 import { Text } from "~/components/ui/text";
@@ -78,6 +79,8 @@ function ValueRow({
   const words = valueRowWords(step, stage);
   const saving = step.write.kind === "saving";
   const added = step.write.kind === "saved";
+  // It holds a value, the person's or somebody else's: nothing is asked for it.
+  const stands = valueStands(step.write);
   const save = () => {
     if (onSave === undefined || draft === "" || saving) return;
     onSave(step.id, draft, hidden);
@@ -103,7 +106,7 @@ function ValueRow({
             {step.key}
           </Text>
           {/* Once it is there, its key is enough. */}
-          {added ? null : (
+          {stands ? null : (
             <Text data-release-value-vault variant="meta">
               {words.vault}
             </Text>
@@ -118,7 +121,7 @@ function ValueRow({
           <CheckIcon aria-hidden="true" className="size-3.5 text-status-ok-text" />
           {words.said}
         </Text>
-      ) : onSave === undefined ? null : (
+      ) : onSave === undefined || stands ? null : (
         // Its field, whether it is hidden, Generate and Save on one row; on a phone the field and
         // its lock stand over the two presses.
         <div
@@ -182,7 +185,7 @@ function ValueRow({
           </Button>
         </div>
       )}
-      {words.said === undefined && onSave !== undefined && !hidden ? (
+      {!stands && onSave !== undefined && !hidden ? (
         <Text className="@md:col-start-2" render={<p />} variant="note">
           {RELEASE_VALUE_WORDS.open}
         </Text>

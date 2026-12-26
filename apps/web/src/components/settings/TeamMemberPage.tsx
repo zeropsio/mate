@@ -34,11 +34,14 @@ import {
   NO_EDITS,
   pickerLevels,
   projectChips,
+  refusedAccess,
+  showsSent,
   withChoice,
   withEdits,
   withPicks,
   type AccessDraft,
   type AccessProject,
+  type SentAccess,
 } from "./teamMember.logic";
 import {
   NO_ACCOUNT_LINE,
@@ -138,13 +141,12 @@ function TeamMemberView({
   const role = usePress();
   const [edits, setEdits] = useState(NO_EDITS);
   // What was saved, held on screen until their grants are read again: a page never paints a
-  // list it takes back. `before` is the read the save started from.
-  const [held, setHeld] = useState<{
-    readonly draft: AccessDraft;
-    readonly before: AccessDraft | null;
-  } | null>(null);
+  // list it takes back, unless HQ stopped the change.
+  const [sentAccess, setSentAccess] = useState<SentAccess | null>(null);
+  const refused = refusedAccess(operations);
+  const held = sentAccess !== null && showsSent(sentAccess, grants, refused) ? sentAccess : null;
   const saved = grants ?? {};
-  const base = held !== null && (grants === held.before || grants === null) ? held.draft : saved;
+  const base = held?.draft ?? saved;
   const shownDraft = withEdits(base, edits);
   const access = usePress();
   const changes = editedAccess(base, edits);
@@ -169,12 +171,11 @@ function TeamMemberView({
     person.you &&
     changes.some(({ roleCode }) => roleCode === "READ_ONLY" || roleCode === "NO_ACCESS");
   const saveAccess = () => {
-    const sent = shownDraft;
-    const before = grants;
+    const sent = { draft: shownDraft, before: grants, refused };
     access.press(
       () => actions?.saveAccess(changes) ?? Promise.resolve(),
       () => {
-        setHeld({ draft: sent, before });
+        setSentAccess(sent);
         setEdits(NO_EDITS);
       },
     );

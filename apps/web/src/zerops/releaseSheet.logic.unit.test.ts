@@ -2,10 +2,12 @@ import type { VaultView } from "@t3tools/client-runtime/data";
 import { expect, it } from "vite-plus/test";
 
 import {
+  givenMeanwhile,
   releasePlanFailure,
   releasePressState,
   valueRowWords,
   valuesAdded,
+  valuesLacking,
   valueStepsOf,
   valueWriteOf,
 } from "./releaseSheet.logic.ts";
@@ -56,7 +58,7 @@ it("CDS-RELEASE-VALUE-VAULT: A value Production lacks says whose vault it goes i
   ]).toEqual(["Shared vault", "api vault", "api vault, web reads it too"]);
 });
 
-// witness: apps/web/src/zerops/releaseSheet.logic.ts | if (write.kind === "saved" && !lacking.has(id)) lacking.set(id, gap); → if (!lacking.has(id)) lacking.set(id, gap);
+// witness: apps/web/src/zerops/releaseSheet.logic.ts | if (valueStands(write) && !lacking.has(id)) lacking.set(id, gap); → if (!lacking.has(id)) lacking.set(id, gap);
 it("CDS-VALUESTEPS: The values a place lacks stand by key; one saved here stays said as Added once its vault holds it, and one that failed goes with the gap it was for; a Stage's row names the Stage's vault; breaks: a saved value's row vanishes under the person's hands, or a Stage's field says production's vault", () => {
   const gap = (key: string) => ({
     id: key,
@@ -191,4 +193,18 @@ it("CDS-VALUEFILLED: A typed value never goes over one somebody gave the place m
     { kind: "stands", given: true },
   ]);
   expect(written("elsewhere").kind).toBe("add");
+});
+
+// witness: apps/web/src/zerops/releaseSheet.logic.ts | write.kind === "saved" || write.kind === "given" → write.kind === "saved"
+it("CDS-VALUESTANDS: A value somebody else gave meanwhile holds the release no more, its row says so without a field, and it is not told as added by this release; breaks: the release waits for a value that is there and nobody can add", () => {
+  const gap = { id: "x", key: "K", scope: "shared", holder: null, readers: ["api"] };
+  const words = givenMeanwhile("K");
+  const steps = valueStepsOf([gap], new Map([["x", { gap, write: { kind: "given", words } }]]));
+  expect(valuesLacking(steps)).toEqual([]);
+  expect(valuesAdded(steps)).toEqual([]);
+  // HQ names it no more: its row stays.
+  expect(valueStepsOf([], new Map([["x", { gap, write: { kind: "given", words } }]]))).toEqual(
+    steps,
+  );
+  expect(steps.map((step) => valueRowWords(step).failed)).toEqual([words]);
 });
