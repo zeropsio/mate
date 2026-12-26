@@ -1,7 +1,8 @@
 /**
  * How much waits for the person in their other organizations: the dot on their photo in the menu's
- * capsule and the counts in the account panel's list read this one answer. HQ pushes nothing of an
- * organization that is not shown, so it is asked with the menu's fill and as the person comes back.
+ * capsule and the counts in the account panel's list read this one answer. HQ says when a number
+ * changes. The tab also asks with the menu's fill and as the person comes back, for the role that
+ * they have by then.
  */
 import { otherWaits, otherWaitsDemand, type OtherWaits } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
@@ -35,7 +36,7 @@ export function useOtherOrganizationsAgain(): () => void {
   }, [orgId, retryDetail]);
 }
 
-/** A return to the tab this soon asks nothing: HQ reads each organization whole. */
+/** A return to the tab this soon asks nothing: HQ says what changed. */
 const FRESH_MS = 60_000;
 
 /** Asks again each time the person returns to the tab. The menu calls it, once. */

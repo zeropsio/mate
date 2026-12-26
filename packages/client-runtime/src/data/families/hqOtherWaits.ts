@@ -1,7 +1,6 @@
 /**
  * How much waits for the person in each of their other organizations, as HQ's `other-waits` scope of
- * the shown one says it (mate-hq spec/live.md). HQ pushes no change of it: the menu asks again as the
- * person comes back to it.
+ * the shown one says it (mate-hq spec/live.md). HQ says when a number changed, and the tab asks again.
  *
  * @module data/families/hqOtherWaits
  */
