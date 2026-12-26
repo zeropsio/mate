@@ -119,8 +119,9 @@ export type VaultAskState =
   | { readonly kind: "filled"; readonly held: VaultValue; readonly since: boolean };
 
 /** Whether a row holds a value. A hidden one is never told to be empty: Zerops does not show it. */
-const isGiven = (held: VaultValue | null): held is VaultValue =>
-  held !== null && (held.sensitive || (held.value ?? "") !== "");
+const isGiven = <Row extends { readonly sensitive: boolean; readonly value: string | null }>(
+  held: Row | null,
+): held is Row => held !== null && (held.sensitive || (held.value ?? "") !== "");
 
 /** Where the asked value stands, read off the vault. */
 export function vaultAskState(view: VaultView, ask: VaultAsk): VaultAskState {
