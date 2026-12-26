@@ -366,7 +366,7 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(marks(blind.file?.text).toSorted()).toEqual(["Back again", "Later", "New"]);
   });
 
-  // witness: packages/shared/src/design/ops.ts |         [...project.ids.values()].some((id) => id.startsWith(made)) || →         [...project.ids.values()].some((id) => id === made) ||
+  // witness: packages/shared/src/design/ops.ts |         held.some((id) => id.startsWith(made)) || →         held.some((id) => id === made) ||
   it("DSG-OPS-ANEWSAVED: A page made again and saved is folded on as the project holds it, so a look its saved steps set stands though the fold reads none of them, while a project that still holds the old page is left for the make; breaks: after an agent's rm and the page brought back, every later save takes away the colours and places Ana set since", () => {
     const old = page("<h1>Menu</h1>");
     const make = (seat: string, clock: number, text: string): OpStep => ({
@@ -386,6 +386,31 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(fileNow(FILE, saved, [first, drop, anew]).file?.text).toBe(saved.text);
     const unsaved = { text: old, ids: new Map([[0, "s:juno:1:0"]] as const) };
     expect(fileNow(FILE, unsaved, [first, drop, anew]).file?.text).toBe(page("<h1>Back</h1>"));
+    // Whose page the project holds decides, never what it lacks: an empty old page, another
+    // make's page of the name, the page of the make before a second drop.
+    const ided = (ids: ReadonlyArray<string>) => [
+      { op: "drop" as const, file: FILE, was: old, ids },
+    ];
+    const dropIds = step("juno", 2, ...ided([]));
+    const empty = { text: page(), ids: new Map<number, string>() };
+    expect(fileNow(FILE, empty, [make("juno", 1, page()), dropIds, anew]).file?.text).toBe(
+      page("<h1>Back</h1>"),
+    );
+    const other = make("mira", 3, page("<h2>Other</h2>"));
+    const hers = { text: page("<h2>Other</h2>"), ids: new Map([[0, "s:mira:3:0"]] as const) };
+    expect(
+      fileNow(FILE, hers, [first, step("juno", 2, ...ided(["s:juno:1:0"])), anew, other]).file
+        ?.text,
+    ).toBe(page("<h1>Back</h1>"));
+    const twice = [
+      first,
+      step("juno", 2, ...ided(["s:juno:1:0"])),
+      anew,
+      step("juno", 4, ...ided(["s:juno:3:0"])),
+      make("juno", 5, page("<h1>Third</h1>")),
+    ];
+    const second = { text: page("<h1>Back</h1>"), ids: new Map([[0, "s:juno:3:0"]] as const) };
+    expect(fileNow(FILE, second, twice).file?.text).toBe(page("<h1>Third</h1>"));
   });
 
   // witness: packages/shared/src/design/ops.ts |           later(one, step) && →           later(step, one) &&

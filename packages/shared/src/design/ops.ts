@@ -3549,12 +3549,21 @@ export function fileNow(
     // fold reads only in part (`knownFor`).
     const made = `s:${standing.stamp.seat}:${String(standing.stamp.clock)}:`;
     const gone = new Set(drops.flatMap(({ op }) => (op.op === "drop" ? (op.ids ?? []) : [])));
+    // Another make of the name (an earlier page, or one lost to this make): a page holding what
+    // it made is not this make's.
+    const others = lives.flatMap((one) =>
+      one !== standing && one.op.op === "make"
+        ? [`s:${one.stamp.seat}:${String(one.stamp.clock)}:`]
+        : [],
+    );
+    const held = project === null ? [] : [...project.ids.values()];
     const holdsIt =
       project !== null &&
       (standing === first ||
-        [...project.ids.values()].some((id) => id.startsWith(made)) ||
-        (drops.every(({ op }) => op.op === "drop" && op.ids !== undefined) &&
-          ![...project.ids.values()].some((id) => gone.has(id))));
+        held.some((id) => id.startsWith(made)) ||
+        (held.length > 0 &&
+          drops.every(({ op }) => op.op === "drop" && op.ids !== undefined) &&
+          !held.some((id) => gone.has(id) || others.some((other) => id.startsWith(other)))));
     base = holdsIt
       ? project
       : { text: standing.op.text, ids: madeIds(standing.op.text, standing.stamp) };
