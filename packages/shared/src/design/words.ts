@@ -319,7 +319,27 @@ export function layWords(
   let at = 0;
   // Where `before[at]` stands in `mine`.
   let mineAt = 0;
-  for (const { x, y, ones } of clusters) {
+  // One side's putting-in right beside the other's change that already ends (or begins) with
+  // those words: the same change made twice, it stands once (a typing laid again on a page
+  // that holds it, its `from` word changed there by another).
+  const heldBeside = (at: number): boolean => {
+    const { x, y, ones } = clusters[at]!;
+    const side = ones[0]!.mine;
+    if (x !== y || ones.some((one) => one.mine !== side || one.hunk.x !== one.hunk.y)) return false;
+    const put = said(versionOf(ones, x, y));
+    if (put === "") return false;
+    const other = (near: (typeof clusters)[number] | undefined, edge: boolean) => {
+      if (near === undefined || near.x === near.y || near.ones.some((one) => one.mine === side))
+        return false;
+      // Right beside it: only blanks between.
+      const [from, to] = edge ? [near.y, x] : [x, near.x];
+      if (from > to || !a.keys.slice(from, to).every(isBlank)) return false;
+      const theirs = said(versionOf(near.ones, near.x, near.y));
+      return theirs === put || (edge ? theirs.endsWith(` ${put}`) : theirs.startsWith(`${put} `));
+    };
+    return other(clusters[at - 1], true) || other(clusters[at + 1], false);
+  };
+  for (const [index, { x, y, ones }] of clusters.entries()) {
     emit(a.keys.slice(at, x), mineAt, mineAt + (x - at), true);
     const mineOnes = ones.filter((one) => one.mine);
     const theirOnes = ones.filter((one) => !one.mine);
@@ -329,7 +349,8 @@ export function layWords(
       mineFrom + (y - x),
     );
     mineAt = mineTo;
-    if (theirOnes.length === 0) emit(versionOf(mineOnes, x, y), mineFrom, mineTo, true);
+    if (heldBeside(index)) emit([], mineFrom, mineTo, theirOnes.length === 0);
+    else if (theirOnes.length === 0) emit(versionOf(mineOnes, x, y), mineFrom, mineTo, true);
     else if (mineOnes.length === 0) emit(versionOf(theirOnes, x, y), mineFrom, mineTo, false);
     else {
       const ours = versionOf(mineOnes, x, y);

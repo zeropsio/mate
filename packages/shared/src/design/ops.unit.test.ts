@@ -4235,3 +4235,56 @@ it("DSG-OPS-LOOSEONCE: Words an agent's write puts into a new box with what stoo
   const ops = fileOps(FILE, start, wrote, { seat: "mira", clock: 1 });
   expect(bodyOf(pageNow(FILE, start, [step("mira", 1, ...ops)]).text)).toBe(bodyOf(wrote));
 });
+
+// witness: packages/shared/src/design/words.ts |     if (heldBeside(index)) emit([], mineFrom, mineTo, theirOnes.length === 0); →     if (false) emit([], mineFrom, mineTo, theirOnes.length === 0);
+it("DSG-OPS-TYPEDONCE: A typing laid on words that do not hold its `from` word (an agent's words it was typed after, let go since) gives the same words from the project before it and from a page that already holds it, its word put in at the start, the middle or the end, alone or as two typings of one run, from every page between; breaks: Ana's word stands twice, “h1 w24 w24”, at HQ and every Mate (all 50200383)", () => {
+  const line = (words: string) => page(`<div class="a">${words}</div>`);
+  const wordsOf = (text: string | undefined) => /<div class="a">([^<]*)/u.exec(text ?? "")?.[1];
+  const typed = (clock: number, from: string, to: string) =>
+    step("juno", clock, { op: "runs", id: "c:p0:0", from: [from], to: [to] });
+  const rows: ReadonlyArray<readonly [string, ReadonlyArray<readonly [string, string]>, string]> = [
+    ["h1", [["a16h1", "a16h1 w24"]], "h1 w24"],
+    ["h1", [["a16h1", "w24 a16h1"]], "w24 h1"],
+    ["h1 x", [["a16h1 x", "a16h1 w24 x"]], "h1 w24 x"],
+    [
+      "h1",
+      [
+        ["a16h1", "a16h1 w2"],
+        ["a16h1 w2", "a16h1 w24"],
+      ],
+      "h1 w24",
+    ],
+    [
+      "h1",
+      [
+        ["a16h1", "a16h1 w24"],
+        ["a16h1 w24", "a16h1 w24 w25"],
+      ],
+      "h1 w24 w25",
+    ],
+    [
+      "h1",
+      [
+        ["a16h1", "w2 a16h1"],
+        ["w2 a16h1", "w24 a16h1"],
+      ],
+      "w24 h1",
+    ],
+    [
+      "h1 x",
+      [
+        ["a16h1 x", "a16h1 w2 x"],
+        ["a16h1 w2 x", "a16h1 w24 x"],
+      ],
+      "h1 w24 x",
+    ],
+  ];
+  for (const [start, typings, want] of rows) {
+    const base = project(line(start));
+    const steps = typings.map(([from, to], at) => typed(at + 1, from, to));
+    for (let held = 0; held <= steps.length; held++) {
+      const saved = fileNow(FILE, base, steps.slice(0, held)).file!;
+      expect(wordsOf(fileNow(FILE, saved, steps).file?.text)).toBe(want);
+    }
+  }
+});
