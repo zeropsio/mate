@@ -366,7 +366,7 @@ export function VaultAskHome({
   /** Writes into stage or production, which HQ hears of: why it was refused, or why HQ was not told. */
   const writeElsewhere = useCallback(
     async (
-      scope: VaultScopeRef,
+      scope: Parameters<typeof write>[0],
       vaultWrite: Parameters<typeof write>[1] | null,
       leftEmpty: boolean,
     ): Promise<{ readonly refused: string | null; readonly untold: string | null }> => {
@@ -399,7 +399,7 @@ export function VaultAskHome({
   );
   // Nothing restarts for it: what runs reads the empty value from its next restart or deploy.
   const onLeaveEmpty = useCallback(
-    (scope: VaultScopeRef, vaultWrite: Parameters<typeof write>[1] | null) =>
+    (scope: Parameters<typeof write>[0], vaultWrite: Parameters<typeof write>[1] | null) =>
       void press("leaveEmpty", async () => {
         const { refused, untold } =
           elsewhere !== undefined
