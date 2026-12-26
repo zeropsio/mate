@@ -953,6 +953,13 @@ export interface StaleChange {
   readonly words?: string;
 }
 
+/** What of a person's change a write puts away: her step, the op of it, and whether its thing goes. */
+export interface Overwritten {
+  readonly mine: Mine;
+  readonly op: Op & { readonly id: Id };
+  readonly gone: boolean;
+}
+
 /** An op said the other way round: what an undo of it leaves. Null for one that sets no value. */
 const turned = (op: Op): Op | null => {
   switch (op.op) {
@@ -968,37 +975,40 @@ const turned = (op: Op): Op | null => {
   }
 };
 
-/**
- * Whether an agent's write of a page (`after`), made from the page as that agent last read or wrote
- * it (`seen`), would put away something a person changed since. Judged by the pages: what a
- * person's step (or her undo) of `steps` set, which `seen` lacks and the page as it stands
- * (`page`) holds, and the page the write leaves does not. Empty: let it through.
- */
-export const staleWrite = (input: {
+/** An agent's write of a page, as it is held against what people changed. */
+interface AgentWrite {
   readonly file: string;
-  readonly seen: IdText;
+  /** The page as it stands before the write. */
   readonly page: IdText;
-  readonly steps: ReadonlyArray<{ readonly step: OpStep; readonly by?: DesignBy }>;
+  readonly steps: ReadonlyArray<Mine>;
+  /** The page as the agent wrote it. */
   readonly after: string;
-}): ReadonlyArray<StaleChange> => {
-  const { file, seen, page, after } = input;
+}
+
+/**
+ * What an agent's write of a page, made from the page as it read or wrote it (`seen`), puts away of
+ * what a person changed since. Judged by the pages: what a person's step (or her undo) of `steps`
+ * set, which `seen` lacks and the page as it stands holds, and the page the write leaves does not.
+ */
+const putAway = (input: AgentWrite, seen: IdText): ReadonlyMap<string, Overwritten> => {
+  const { file, page, after } = input;
   const known = input.steps
     .filter(({ step }) => step.file === file)
     .toSorted((a, b) => (later(a.step, b.step) ? 1 : -1));
-  if (!known.some(({ by }) => by?.kind === "person")) return [];
+  const lost = new Map<string, Overwritten>();
+  if (!known.some(({ by }) => by?.kind === "person")) return lost;
   const write = { seat: "write", clock: Math.max(...known.map(({ step }) => step.clock)) + 1 };
   const ops = fileOps(file, seen, after, write);
-  if (ops.length === 0) return [];
+  if (ops.length === 0) return lost;
   const left = fileNow(file, page, [{ ...write, file, ops }]).file;
-  if (left === null) return [];
+  if (left === null) return lost;
   const shown = (one: IdText): Shown => ({ page: one, ids: new Set(one.ids.values()) });
   const [before, now, then] = [shown(seen), shown(page), shown(left)];
   const written = new Set(ops.flatMap(thingsOf));
   const stands = standingOf(known.map(({ step }) => step));
-  /** One a thing and what was set on it, and one a thing the write takes away. */
-  const lost = new Map<string, StaleChange>();
-  for (const { step, by } of known) {
-    if (by?.kind !== "person") continue;
+  for (const mine of known) {
+    const { step } = mine;
+    if (mine.by?.kind !== "person") continue;
     const set = step.ops.flatMap((op, place): ReadonlyArray<Op> => {
       if (!stands(step, place)) return [];
       if (op.op !== "undo") return [op];
@@ -1023,15 +1033,39 @@ export const staleWrite = (input: {
           one.to !== op.to,
       );
       if (!covered && holdsOp(file, then, op)) continue;
-      const words = op.op === "text" ? op.to : op.op === "runs" ? wordsOf(op.to) : undefined;
-      lost.set(then.ids.has(op.id) ? `${op.id}\n${aspect}` : op.id, {
-        by: by.name,
-        thing: nameIn(page.text, [...page.ids.values()], op.id),
-        ...(words === undefined || words === "" ? {} : { words }),
-      });
+      // One a thing and what was set on it, and one a thing the write takes away.
+      const gone = !then.ids.has(op.id);
+      lost.set(gone ? op.id : `${op.id}\n${aspect}`, { mine, op, gone });
     }
   }
-  return [...lost.values()];
+  return lost;
+};
+
+/** What a write an agent is about to make from `seen` would put away. Empty: let it through. */
+export const staleWrite = (
+  input: AgentWrite & { readonly seen: IdText },
+): ReadonlyArray<StaleChange> =>
+  [...putAway(input, input.seen).values()].map(({ mine, op }) => {
+    const words = op.op === "text" ? op.to : op.op === "runs" ? wordsOf(op.to) : undefined;
+    return {
+      by: mine.by!.name,
+      thing: nameIn(input.page.text, [...input.page.ids.values()], op.id),
+      ...(words === undefined || words === "" ? {} : { words }),
+    };
+  });
+
+/**
+ * What a write an agent made put away that none of the versions it read held (`read`): a command's
+ * write is asked nothing before it is made, so whoever changed it is told. No version known: none,
+ * never on a guess.
+ */
+export const unreadOverwritten = (
+  input: AgentWrite & { readonly read: ReadonlyArray<IdText> },
+): ReadonlyArray<Overwritten> => {
+  const [first, ...rest] = input.read.map((seen) => putAway(input, seen));
+  return [...(first ?? [])].flatMap(([key, one]) =>
+    rest.every((other) => other.has(key)) ? [one] : [],
+  );
 };
 
 /** A page as `holdsOp` asks it. */

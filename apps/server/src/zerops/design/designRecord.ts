@@ -408,6 +408,12 @@ export const readSeen = (
   );
 };
 
+/** A version an agent's write may have been made on; `read`: a call that ended read it. */
+export interface ReadVersion extends Held {
+  readonly clock: number | undefined;
+  readonly read: boolean;
+}
+
 /**
  * The versions of a file an agent's write may have been made on, oldest first: each the folder held
  * while one of its readings ran, or since an open call began (`open`), and the page as it stands (a
@@ -418,17 +424,19 @@ export const readVersions = (
   reads: Reads,
   file: string,
   open: ReadonlyArray<number>,
-): ReadonlyArray<Held & { readonly clock?: number | undefined }> => {
+): ReadonlyArray<ReadVersion> => {
   const versions = reads.files[file] ?? [];
   const readings = allReadings(reads, file, open);
-  return versions
-    .filter((version, at) => {
-      // Held from its own change (the first: from before any kept) until the next.
-      const from = at === 0 ? -Infinity : version.at;
-      const until = versions[at + 1]?.at ?? Infinity;
-      return until === Infinity || readings.some(({ start, end }) => from <= end && until > start);
-    })
-    .map(({ id, ids, clock }) => ({ id, ids, clock }));
+  const ended = readingsOf(reads, file);
+  return versions.flatMap(({ id, ids, clock, at }, place) => {
+    // Held from its own change (the first: from before any kept) until the next.
+    const from = place === 0 ? -Infinity : at;
+    const until = versions[place + 1]?.at ?? Infinity;
+    const during = ({ start, end }: Reading) => from <= end && until > start;
+    return until === Infinity || readings.some(during)
+      ? [{ id, ids, clock, read: ended.some(during) }]
+      : [];
+  });
 };
 
 /**

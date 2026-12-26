@@ -154,6 +154,7 @@ import {
   type StaleChange,
   takeSave,
   undoneAgain,
+  unreadOverwritten,
   versionWithOwn,
 } from "./designSteps.ts";
 import { makeDesignHistory } from "./designHistory.ts";
@@ -500,6 +501,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   const recordedFiles = (name: string): DesignFiles => filesOf(recorded.get(name)?.folder ?? {});
   /** This Mate's own steps not told to the others yet, by design: the next change they hear carries them. */
   const untold = new Map<string, ReadonlyArray<OpStep>>();
+  /** By design, what this Mate's agent put away of a person's without having read it, not told yet. */
+  const untoldOver = new Map<string, ReadonlyArray<LostHere>>();
   /** The last change taken from each run of another Mate. */
   const heardFrom = new Map<string, number>();
   /** When another Mate's live step no save of theirs holds is due to go back here; null for none. */
@@ -1153,6 +1156,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         // What its readers saw, and its own steps' things, which it knows whatever it saw.
         const reads = readsOf(recorded.get(name) ?? record);
         const read: Array<IdText | null> = [];
+        /** Those a call that ended read: what is not in them its agent did not know. */
+        const looks: Array<IdText> = [];
         if (person === undefined)
           for (const held of readVersions(reads, file, openStarts(name, reads)).filter(
             ({ id }, _, all) => id !== null || all.every((one) => one.id === null),
@@ -1164,7 +1169,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               held.clock !== undefined && step.clock > held.clock ? [step] : [],
             );
             // A version its own later steps took the page away from holds no page.
-            read.push(versionWithOwn(file, text.value, later));
+            const version = versionWithOwn(file, text.value, later);
+            read.push(version);
+            if (held.read && version !== null) looks.push(version);
           }
         // A file the folder should not hold, written: a page made anew only where nothing of
         // that name is known; else a change of what is known of it (the project's, or as somebody
@@ -1268,6 +1275,23 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         if (ops.length > 0) {
           const step = { ...stamp, file, ops };
           made.push(step);
+          const page = yield* idTextOf(file, found.on[0]);
+          if (person === undefined && page !== null && now.text !== null && isDesignTextFile(file))
+            untoldOver.set(name, [
+              ...(untoldOver.get(name) ?? []),
+              ...unreadOverwritten({
+                file,
+                read: looks,
+                page,
+                steps: [...record.log, ...record.theirs, ...record.mine],
+                after: now.text,
+              }).flatMap(({ mine: hers, op, gone }): ReadonlyArray<LostHere> =>
+                // A person at another Mate is told there, by this step's coming (`changedAfter`).
+                hers.by?.mate === me
+                  ? [{ mine: hers, op, by: stamp, after: gone ? "gone" : "both" }]
+                  : [],
+              ),
+            ]);
           // Whose agent's it is, where that is one conversation alone.
           const [writer] = writers?.size === 1 ? writers : [];
           mine.push({
@@ -1827,7 +1851,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           if (op.op === "undo") told.add(lossKey(mine.step, place, false));
         });
       // Each lost op is told once: the step keeps it until a save holds it, and every fold sees it.
-      const fresh = [...untoldLost(put.lost, told), ...cameAfter(name, record, at, mate.id, told)];
+      const over = untoldOver.get(name) ?? [];
+      untoldOver.delete(name);
+      const fresh = [
+        ...untoldLost(put.lost, told),
+        ...cameAfter(name, record, at, mate.id, told),
+        ...over,
+      ];
       const names = new Map<LostHere, ThingName | null>();
       for (const one of [...fresh, ...builtOn]) {
         const now = yield* idTextOf(one.mine.step.file, record.folder[one.mine.step.file]);

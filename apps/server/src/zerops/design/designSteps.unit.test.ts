@@ -26,6 +26,7 @@ import {
   putTogether,
   seatTail,
   staleWrite,
+  unreadOverwritten,
   takeSave,
   undoneAgain,
   versionWithOwn,
@@ -1963,6 +1964,50 @@ it("DG-STALEWRITE: A helper's whole write of a page a person changed since it, o
     check(seen, [other], finished("Pots for every table", "Soon, by spring")),
     [],
   );
+});
+
+// witness: apps/server/src/zerops/design/designSteps.ts | rest.every((other) => other.has(key)) ? [one] : [] → []
+it("DG-COMMANDOVER: What a person set or typed since the agent read the page, and the agent's command then wrote over or left out, is hers to be told of; once any of its reads held her change, where none is known, or where the write leaves it, nobody is; breaks: Ana moves a box to 90, the agent's command writes the page from its older copy with the box at 150, and neither of them reads a word", () => {
+  const FILE = "home.html";
+  const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
+  const pageOf = (left: number, line = "  <p>Soon</p>\n") =>
+    `<!doctype html>\n<html>\n<body>\n  <div style="left: ${left}px">A</div>\n${line}</body>\n</html>\n`;
+  const old = { text: pageOf(40), ids: idsOf(pageOf(40), "p0") };
+  const [box, para] = ["c:p0:0", "c:p0:1"];
+  const mine = {
+    step: {
+      seat: "juno.t1",
+      clock: 7,
+      file: FILE,
+      ops: [
+        {
+          op: "style" as const,
+          id: box,
+          prop: "left",
+          to: "90px",
+          from: "40px",
+          add: ["style:left"],
+          drop: ["style:left"],
+        },
+        { op: "text" as const, id: para, to: "By spring", from: "Soon" },
+      ],
+    },
+    by: ana,
+  };
+  const page = fileNow(FILE, old, [mine.step]).file!;
+  const over = (read: ReadonlyArray<IdText>, after: string) =>
+    unreadOverwritten({ file: FILE, read, page, steps: [mine], after }).map(({ op, gone }) => [
+      op.id,
+      gone,
+    ]);
+  assert.deepStrictEqual(over([old], pageOf(150)), [[box, false]]);
+  assert.deepStrictEqual(over([old], pageOf(150, "")), [
+    [box, false],
+    [para, true],
+  ]);
+  assert.deepStrictEqual(over([old, page], pageOf(150)), []);
+  assert.deepStrictEqual(over([], pageOf(150)), []);
+  assert.deepStrictEqual(over([old], pageOf(90)), []);
 });
 
 // witness: apps/server/src/zerops/design/designSteps.ts | if (!covered && holdsOp(file, then, op)) continue; → continue;

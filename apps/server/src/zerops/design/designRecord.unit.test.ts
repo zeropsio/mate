@@ -214,7 +214,7 @@ describe("a design's record beside its folder", () => {
     });
     assert.deepStrictEqual(files.get("about.html"), { _tag: "same" });
   });
-  // witness: apps/server/src/zerops/design/designRecord.ts |       return until === Infinity || readings.some(({ start, end }) => from <= end && until > start); →       return true;
+  // witness: apps/server/src/zerops/design/designRecord.ts | return until === Infinity || readings.some(during) → return true
   it("DG-AGENTREADS: What an agent's write may be made on is what one of its conversation's readings of the turn held: the page as each call that named the file began and ended, a later reading beside an earlier one and never instead of it, the first and the newest seven of a file kept, or any version since a call still running began; the versions they name stay through any number of changes; breaks: the agent copies Home, reads it again, writes it from the first copy, and what Ana deleted between comes back", () => {
     const home = (n: number) => ({ "home.html": { id: `h${n}`, ids: [`c:1:${n}`] } });
     const versions = (reads: ReturnType<typeof readsOf>, open: ReadonlyArray<number> = []) =>
@@ -237,6 +237,13 @@ describe("a design's record beside its folder", () => {
     for (let n = 2; n < 22; n++) reads = change(reads, n);
     assert.deepStrictEqual(versions(reads), ["h0", "h1", "h2", "h22"]);
     assert.deepStrictEqual(versions(reads, [reads.at - 1]), ["h0", "h1", "h2", "h21", "h22"]);
+    // Only what an ended call read is known to be read, never what a running one may have.
+    assert.deepStrictEqual(
+      readVersions(reads, "home.html", [reads.at - 1]).flatMap(({ id, read }) =>
+        read ? [id] : [],
+      ),
+      ["h0", "h1", "h2"],
+    );
     // Mira's agent reads it too: hers stands beside Juno's.
     assert.deepStrictEqual(versions(readFrom(reads, "mira", reads.at, HOME, [])), [
       "h0",
