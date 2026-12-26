@@ -728,13 +728,13 @@ function ConversationView(props: ChatViewProps) {
     (store) => store.getComposerDraft(composerDraftTarget)?.pendingSends,
   );
   const pendingSend = savedSends?.findLast((send) => send.phase !== "failed");
-  const newestRecovered = useSavedSendRecovery(routeThreadRef, savedSends);
   const pendingSendNotice =
     pendingSend?.phase === "recovering"
       ? "Your draft is saved. Waiting for the conversation history to confirm whether your message arrived."
       : null;
   const threadShell = useShownThreadShell(routeKind === "server" ? routeThreadRef : null);
   const serverThread = useThread(routeThreadRef, { waitForShell: draftThread !== null });
+  const newestRecovered = useSavedSendRecovery(routeThreadRef, savedSends, serverThread?.messages);
   const loadingServerThread = useMemo(
     () => (threadDetailLoading && threadShell ? buildLoadingThreadFromShell(threadShell) : null),
     [threadShell, threadDetailLoading],

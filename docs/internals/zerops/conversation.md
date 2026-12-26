@@ -288,6 +288,9 @@ where a test sentence names that row, and updates the row in the same commit.
   bubble of their own beside a newer draft, until the person sends them. _Why:_ A guess from the
   loaded history joined taken words into a newer draft, and a late first send reached the agent
   twice. _Held by:_ CS-RELOAD-TAKEN, CS-RELOAD-APART, CS-RELOAD-ALONE, ST-ENDOFSENT, ES-IDCLOSED
+- Such a bubble goes under the same id from every tab that holds it, so the Mate takes it once, and
+  the other tabs let go of it once the conversation has it. _Why:_ Two tabs open on one conversation
+  each sent it under an id of its own. _Held by:_ CS-RELOAD-TWOTABS, ST-SENTAGAIN
 - A message that goes again after a restart keeps the place where it was first sent: in the
   conversation, the queue and the menu's latest ask. _Why:_ It stood after a message written later.
   _Held by:_ ED-UNREAD-PLACE, ED-UNREAD-FIRST, PJ-SENT-AGAIN-PLACE, RS-ASK-AGAIN

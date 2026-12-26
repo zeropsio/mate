@@ -20,7 +20,12 @@ import {
   type ComposerThreadDraftState,
 } from "../../composerDraftStore";
 import { sentIn } from "../../composerWordsBack";
-import { useQueuedMessageStore } from "../../queuedMessageStore";
+import {
+  queuedMessageId,
+  useQueuedMessageStore,
+  useQueuedMessages,
+  type QueuedComposerMessage,
+} from "../../queuedMessageStore";
 
 type SavedSend = NonNullable<ComposerThreadDraftState["pendingSends"]>[number];
 
@@ -67,13 +72,37 @@ export function settleRecoveredSends(
 }
 
 /**
+ * Lets go of the messages held here that the conversation has under the id they would go by:
+ * another tab sent them, or the Mate took the send it never answered.
+ */
+export function letGoOfSent(
+  threadRef: ScopedThreadRef,
+  held: ReadonlyArray<QueuedComposerMessage>,
+  drawn: ReadonlyArray<{ readonly id: string }>,
+): void {
+  for (const message of held) {
+    if (message.holdUntilUserAction !== true) continue;
+    const goesAs = queuedMessageId(message);
+    if (goesAs === undefined || !drawn.some(({ id }) => id === goesAs)) continue;
+    useQueuedMessageStore.getState().remove(scopedThreadKey(threadRef), message.id);
+    if (message.savedSend !== undefined)
+      useComposerDraftStore.getState().settleComposerSend(threadRef, message.savedSend, "accepted");
+  }
+}
+
+/**
  * Asks the Mate what became of the conversation's messages sent before this page, until it can say.
- * Returns the newest one it took.
+ * Returns the newest one it took. A message held here goes once the conversation has it.
  */
 export function useSavedSendRecovery(
   threadRef: ScopedThreadRef,
   sends: ReadonlyArray<SavedSend> | undefined,
+  drawn: ReadonlyArray<{ readonly id: string }> | undefined,
 ): string | null {
+  const held = useQueuedMessages(scopedThreadKey(threadRef));
+  useEffect(() => {
+    if (drawn !== undefined) letGoOfSent(threadRef, held, drawn);
+  }, [threadRef, held, drawn]);
   const [newestTaken, setNewestTaken] = useState<string | null>(null);
   const operations = useAtomValue(mateEngineHostAtom)?.operations;
   useEffect(() => {

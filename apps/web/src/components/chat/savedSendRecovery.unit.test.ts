@@ -1,11 +1,11 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
+import { CommandId, EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { sentIn } from "../../composerWordsBack";
-import { useQueuedMessageStore } from "../../queuedMessageStore";
-import { settleRecoveredSends } from "./savedSendRecovery";
+import { queuedSendAttemptIds, useQueuedMessageStore } from "../../queuedMessageStore";
+import { letGoOfSent, settleRecoveredSends } from "./savedSendRecovery";
 
 const words = (prompt: string) => ({
   prompt,
@@ -98,4 +98,34 @@ it("CS-RELOAD-NEWID: A saved message that goes again under another id is saved u
     .renameComposerSend(page.thread, MessageId.make("first-id"), MessageId.make("second-id"));
 
   expect(page.saved()).toEqual(["second-id", "beside"]);
+});
+
+// witness: apps/web/src/queuedMessageStore.ts | : engineAgainId(savedSend); → : undefined;
+it("CS-RELOAD-TWOTABS: A message two tabs hold goes under one id from either, and once the conversation has it the other tab lets go of it; breaks: each tab sent it under an id of its own and the Mate got it twice", () => {
+  const page = reloaded("two-tabs", "Newer words", ["first-id", "beside"]);
+  settleRecoveredSends(
+    page.thread,
+    page.sends.map((send) => ({ send, end: "refused" as const })),
+  );
+  let minted = 0;
+  const goesAs = () =>
+    queuedSendAttemptIds({
+      given: undefined,
+      message: page.waiting()[0]!,
+      mint: () => {
+        minted += 1;
+        return {
+          commandId: CommandId.make(`command-${minted}`),
+          messageId: MessageId.make(`minted-${minted}`),
+        };
+      },
+    }).messageId;
+  const id = goesAs();
+  expect(goesAs()).toBe(id);
+
+  letGoOfSent(page.thread, page.waiting(), [{ id: "first-id" }]);
+  expect(page.saved()).toEqual(["first-id", "beside"]);
+  letGoOfSent(page.thread, page.waiting(), [{ id }]);
+  expect(page.waiting().map(({ prompt }) => prompt)).toEqual(["beside"]);
+  expect(page.saved()).toEqual(["beside"]);
 });

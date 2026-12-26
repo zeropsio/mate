@@ -14,6 +14,12 @@ const RESENT = "#next";
  */
 export const engineResendId = (messageId: string) => `${messageId}${RESENT}`;
 
+/**
+ * The id a message its Mate did not take goes again under: made from the last one, so two tabs that
+ * both hold it send one message and the engine's receipt takes it once.
+ */
+export const engineAgainId = <Id extends string>(messageId: Id) => `${messageId}#again` as Id;
+
 /** The engine's refusals of a steer that mean its run no longer takes one: it goes as the next run. */
 const STEER_MISSED: ReadonlySet<string> = new Set(["run-not-running", "steer-unsupported"]);
 

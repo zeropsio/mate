@@ -1,4 +1,5 @@
 import type { MessageAbout } from "@t3tools/contracts";
+import { engineAgainId } from "@t3tools/shared/engineItems";
 import { create } from "zustand";
 import type { VaultChange } from "@t3tools/client-runtime/data";
 
@@ -266,9 +267,22 @@ export function isQueuedMessageDue(
 }
 
 /**
+ * The id a queued message goes under next: its unanswered attempt's, else the one after its last,
+ * the same in every tab that holds it. Undefined where it has neither.
+ */
+export function queuedMessageId({
+  sendIds,
+  savedSend,
+}: Pick<QueuedComposerMessage, "sendIds" | "savedSend">): QueuedComposerMessage["savedSend"] {
+  if (sendIds !== undefined) return sendIds.messageId;
+  return savedSend === undefined ? undefined : engineAgainId(savedSend);
+}
+
+/**
  * The ids a queued send goes with: the caller's own, else those its interrupted attempt went
  * with — the server may have taken that command, and its receipts take a retry of it once —
- * else fresh ones, minted here so a failure knows which ids it was. A page's ask stays the page's.
+ * else the id after its last one (`queuedMessageId`), else fresh ones, minted here so a failure
+ * knows which ids it was. A page's ask stays the page's.
  */
 export function queuedSendAttemptIds(input: {
   readonly given: QueuedComposerMessage["sendIds"];
@@ -278,12 +292,14 @@ export function queuedSendAttemptIds(input: {
    */
   readonly message: Pick<
     QueuedComposerMessage,
-    "sendIds" | "fromPanel" | "fromCall" | "about" | "continues"
+    "sendIds" | "savedSend" | "fromPanel" | "fromCall" | "about" | "continues"
   >;
   readonly mint: () => ComposerSendIds;
 }): NonNullable<QueuedComposerMessage["sendIds"]> {
   const { sendIds, fromPanel, fromCall, about, continues } = input.message;
-  const ids = input.given ?? sendIds ?? input.mint();
+  const minted = input.mint();
+  const messageId = queuedMessageId(input.message) ?? minted.messageId;
+  const ids = input.given ?? sendIds ?? { ...minted, messageId };
   const asked = fromPanel === true ? { ...ids, fromPanel: true as const } : ids;
   const called = fromCall === true ? { ...asked, fromCall: true as const } : asked;
   const aimed = about === undefined ? called : { ...called, about };

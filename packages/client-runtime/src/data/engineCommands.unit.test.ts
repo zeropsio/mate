@@ -4,6 +4,7 @@ import {
   RunId,
   ThreadId,
   type EngineCallResult,
+  type EngineReceiptResult,
 } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -51,6 +52,8 @@ function rig(
   mateEngine: number | undefined,
   /** How the Mate's engine answers each command: accepted unless said otherwise. */
   answer: (command: EngineCommand) => EngineCallResult = () => ACCEPTED,
+  /** What it has answered so far, by command id. */
+  answered: Readonly<Record<string, EngineCallResult>> = {},
 ) {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
@@ -63,7 +66,12 @@ function rig(
         calls.push(command);
         return Effect.succeed(answer(command));
       },
-      receipt: () => Effect.succeed({ _tag: "None" }),
+      receipt: (_environmentId, _conversationId, commandId) =>
+        Effect.succeed(
+          answered[commandId] === undefined
+            ? { _tag: "None" }
+            : ({ _tag: "Found", result: answered[commandId] } as EngineReceiptResult),
+        ),
     },
   });
   registry.set(mateEngineHostAtom, { store, operations } as unknown as MateEngineHost);
@@ -452,6 +460,30 @@ it.effect(
             withdraw: true,
           })),
         );
+      }
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/mateEngine.ts | if (sent._tag === "Accepted") return "taken"; → if (sent._tag === "Accepted") return "refused";
+it.effect(
+  "ST-SENTAGAIN: A message another tab sent again since is taken, read from that send's receipt and closing none of its ids; breaks: a reload put words the Mate had taken back into the composer, to be sent twice",
+  () =>
+    Effect.gen(function* () {
+      const refused = {
+        _tag: "Rejected",
+        rejection: { reason: "unknown-run" },
+      } as EngineCallResult;
+      for (const [answered, end] of [
+        [{}, "refused"],
+        [{ "message-7#again": refused }, "refused"],
+        [{ "message-7#again": ACCEPTED }, "taken"],
+        [{ "message-7#again": refused, "message-7#again#next": ACCEPTED }, "taken"],
+        [{ "message-7#again": refused, "message-7#again#again": ACCEPTED }, "taken"],
+      ] as const) {
+        const { operations, calls } = rig(1, () => refused, answered);
+        const target = { environmentId: ENV, conversationId: "thread-ada" };
+        expect(yield* operations.messageEnd({ ...target, messageId: "message-7" })).toBe(end);
+        expect(calls.map(({ commandId }) => commandId)).toEqual(["message-7", "message-7#next"]);
       }
     }),
 );
