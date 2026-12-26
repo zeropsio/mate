@@ -382,6 +382,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "DesignRead",
       "DesignAssetEntry",
       "useDesignList",
+      // The guide's address as the list last said it, read once at a send.
+      "designGuideNow",
       "useDesignSource",
       "useDesignFiles",
       "usePointedDesign",
@@ -473,6 +475,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "ReviewNote",
       "NotePlace",
     ],
+    derive: [],
+  },
+  {
+    // The design in sight beside a conversation, as every message from it tells the Mate.
+    concept: "the design a person has in sight",
+    owner: [`${WEB}/components/zerops/designs/panel/designInSight.ts`],
+    answer: ["designSeen", "designInSightNow", "designInSightNote"],
     derive: [],
   },
   {

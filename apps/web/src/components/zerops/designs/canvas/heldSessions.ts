@@ -14,6 +14,8 @@ interface Held {
   readonly thread: string;
   readonly surface: string;
   readonly session: DesignSessionStore;
+  /** The one page standing in its canvas's view, read when a message is sent (`designInSight.ts`). */
+  readonly pageInView: () => string | null;
 }
 
 const held = new Map<string, Held>();
@@ -39,12 +41,23 @@ export function heldSession(ref: ScopedThreadRef, path: string): DesignSessionSt
   return held.get(keyOf(ref, path))?.session;
 }
 
+/** The one page in view of the design's canvas, as its tab holds it; null for none or several. */
+export function heldPageInView(ref: ScopedThreadRef, path: string): string | null {
+  return held.get(keyOf(ref, path))?.pageInView() ?? null;
+}
+
 /** Keeps the design's session for as long as its tab stands. */
-export function holdSession(ref: ScopedThreadRef, path: string, session: DesignSessionStore) {
+export function holdSession(
+  ref: ScopedThreadRef,
+  path: string,
+  session: DesignSessionStore,
+  pageInView: () => string | null,
+) {
   held.set(keyOf(ref, path), {
     thread: scopedThreadKey(ref),
     surface: `design:${path}`,
     session,
+    pageInView,
   });
   watching ??= useRightPanelStore.subscribe(release);
 }

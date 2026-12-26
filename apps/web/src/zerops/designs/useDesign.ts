@@ -41,6 +41,7 @@ import type { MateTintId } from "@t3tools/shared/brand";
 import type { DesignAppWrites, DesignText } from "@t3tools/shared/design/model";
 import { Atom } from "effect/reactivity";
 import { useCallback, useMemo } from "react";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { usePreparedConnection } from "../../state/session";
 import { serverEnvironment } from "../../state/server";
 import { threadEnvironment } from "../../state/threads";
@@ -61,6 +62,12 @@ const NO_LIST = Atom.make<MateFeedReading<DesignList>>({
   state: "unread",
   waitingFor: "mate-session",
 });
+
+/** The guide's address as the Mate's design list last said it, read once at a send; null while unread. */
+export function designGuideNow(environmentId: EnvironmentId): string | null {
+  const list = designListView(appAtomRegistry.get(designLists(environmentId)));
+  return list.state === "known" ? list.guide : null;
+}
 
 /** The designs in the Mate's working copies, as a `Known` value; read while shown. */
 export function useDesigns(environmentId: EnvironmentId | null): MateFeedReading<DesignList> {

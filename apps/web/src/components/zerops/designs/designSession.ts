@@ -1241,6 +1241,12 @@ export function screenInView(state: DesignSessionState, screen: string): boolean
   );
 }
 
+/** The one page standing in the canvas's view, as a message says the person looks at it; null for none or several. */
+export function pageInView(state: DesignSessionState): string | null {
+  const seen = state.screens.filter((screen) => screenInView(state, screen));
+  return seen.length === 1 ? seen[0]! : null;
+}
+
 /**
  * How tall a screen stands from what its frame measured of what it holds: at the height it names,
  * what it holds cut there; naming none, as tall as it holds and at least its device's height, so

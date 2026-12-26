@@ -89,7 +89,7 @@ import { soleAppService } from "../app/livePage.logic";
 import { buildAsk, drawPageAsk, fixDifferencesAsk, type PreparedAsk } from "../asks";
 import { CompareView } from "../app/CompareView";
 import type { LiveScreen } from "@t3tools/shared/design/model";
-import type { DesignSessionStore } from "../designSession";
+import { pageInView, type DesignSessionStore } from "../designSession";
 import type { DesignLastSave, DesignSource } from "../source";
 import { useViewerCalled } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSession } from "~/zerops/sessionContext";
@@ -924,7 +924,9 @@ export function DesignPanel(props: DesignPanelProps) {
                     onSession={(store) => {
                       session.current = store;
                       setCanvas(store);
-                      holdSession(threadRef, source.path, store);
+                      holdSession(threadRef, source.path, store, () =>
+                        pageInView(store.getState()),
+                      );
                     }}
                     key={source.path}
                     // Where the Mate's hand is there, saying what it does, the card gives way to it.

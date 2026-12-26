@@ -186,6 +186,7 @@ import { CrewAskSignInContext } from "./ask/CrewAsk";
 import { PictureAskContext, usePictureAsks } from "./ask/PictureAsk";
 import { ScheduleAskContext, useScheduleAsksSetAside } from "./ask/ScheduleAsk";
 import { useExpressOn } from "./express/useExpressOn";
+import { designInSightNow, designSeen } from "./zerops/designs/panel/designInSight";
 import { useDesignTabs } from "./zerops/designs/panel/useDesignTabs";
 import { whenShown } from "../zerops/browserSignals";
 import { useThreadOnScreen } from "../zerops/threadOnScreen";
@@ -1950,10 +1951,19 @@ function ConversationView(props: ChatViewProps) {
     (activeThreadShell?.crew ?? null) === null,
     environmentId,
   );
-  // Fitted to the bound a send takes: the Mates the words name first, then a vault change a line,
-  // the rest counted and told later.
+  // The design in sight in this conversation's panel: every message says it to the Mate.
+  const designInView = useMemo(
+    () => designSeen(activeRightPanelSurface, panelAside),
+    [activeRightPanelSurface, panelAside],
+  );
+  // Fitted to the bound a send takes: the design in sight and the Mates the words name first, then
+  // a vault change a line, the rest counted and told later.
   const turnContextFor = useCallback(
     (text: string) => {
+      const seen =
+        activeThreadRef === null || designInView === null
+          ? null
+          : designInSightNow(activeThreadRef, designInView);
       const context = agentContext(
         [
           ...agentTurnNotes(changeLandedEvents, agentSpokeAt),
@@ -1961,14 +1971,16 @@ function ConversationView(props: ChatViewProps) {
           ...addressTurn.lines,
         ],
         vaultTurn.changes,
-        mateMentionNotes(text, mentionableMates, ownAppId),
+        [...(seen === null ? [] : [seen]), ...mateMentionNotes(text, mentionableMates, ownAppId)],
       );
       return { notes: context.lines, vaultChanges: context.told };
     },
     [
+      activeThreadRef,
       addressTurn.lines,
       agentSpokeAt,
       changeLandedEvents,
+      designInView,
       mentionableMates,
       ownAppId,
       productionLive,
