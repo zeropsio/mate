@@ -48,7 +48,7 @@ const items = [
 ] as unknown as ReadonlyArray<Item>;
 
 // witness: apps/server/src/zerops/design/designHandsTold.ts | helper: helper !== null, → helper: helper !== null, task: helper?.words ?? null,
-it("DSG-HANDSPRIVATE: The hands a Mate tells of a design say whose they are, where they draw and the kind of call they run, and no word of its conversations: not a subagent's task, not a call's text; breaks: everybody who opens the design reads what only the Mate's own people could read", () => {
+it("DG-HANDSPRIVATE: The hands a Mate tells of a design say whose they are, where they draw and the kind of call they run, and no word of its conversations: not a subagent's task, not a call's text; breaks: everybody who opens the design reads what only the Mate's own people could read", () => {
   const told = conversationHands({
     conversationId: "c1",
     row: { activeRunId: "r1", state: { kind: "working", waitsOnHelpers: true } } as never,
