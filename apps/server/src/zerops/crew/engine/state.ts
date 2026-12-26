@@ -1602,6 +1602,18 @@ export const isAtWork = (state: Pick<CrewState, "run" | "starting">): boolean =>
   state.starting !== null ||
   (state.run !== null && state.run.state !== "stopped" && state.run.state !== "finished");
 
+/**
+ * Whether the crew holds a crew-run card's start (`ask`, the card's key): up next, being started,
+ * or a run of it not finished. One card is one run: another crew of the Mate is refused it.
+ */
+export const holdsAsk = (
+  state: Pick<CrewState, "run" | "starting" | "upNext">,
+  ask: string,
+): boolean =>
+  state.upNext?.press.ask === ask ||
+  state.starting?.run.ask === ask ||
+  (state.run !== null && state.run.state !== "finished" && state.run.ask === ask);
+
 /** The crew a crewmate's conversation is of (a crew id has no dash); none for another's. */
 export const crewOfConversation = (conversationId: string): string | undefined =>
   conversationId.startsWith("crew-") ? conversationId.split("-")[1] : undefined;

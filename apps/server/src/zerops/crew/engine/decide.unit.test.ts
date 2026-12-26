@@ -67,6 +67,7 @@ import {
   appAddressOf,
   appToOpen,
   diffSourceOf,
+  holdsAsk,
   initialCrewState,
   type CrewState,
   type MemberRecord,
@@ -6646,6 +6647,29 @@ it("CD163: A start given while another of the Mate's crews works waits as the cr
     w.state.upNext?.as,
     second._tag,
   ]).toEqual(["Accept", null, "Remember the last address at checkout", OTHER, "Reject"]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/state.ts |   state.upNext?.press.ask === ask || →   false ||
+it("CD-ASKHELD: A crew holds a crew-run card's start while it waits up next or runs, and no other card's, so another crew of the Mate is refused that card; breaks: a card pressed again while its Mate's crews were still being read starts its task on a second crew", () => {
+  const up = new CrewWorld();
+  up.apply(home(lead(), writer("builder")));
+  up.tell(
+    {
+      _tag: "Press",
+      press: { _tag: "start", ...OPTIONS, goal: "Checkout", ask: "card-a" },
+      door: { refusal: null },
+      otherAtWork: true,
+    },
+    OTHER,
+  );
+  const running = new CrewWorld();
+  running.apply(home(lead(), writer("builder")));
+  running.press({ _tag: "start", ...OPTIONS, goal: "Checkout", ask: "card-a" }, OTHER);
+  expect([
+    holdsAsk(up.state, "card-a"),
+    holdsAsk(running.state, "card-a"),
+    holdsAsk(running.state, "card-b"),
+  ]).toEqual([true, true, false]);
 });
 
 const createWhileOtherWorks = (w: CrewWorld) => {

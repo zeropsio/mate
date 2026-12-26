@@ -169,6 +169,7 @@ import { crewEngineUpdateFacts } from "./updateIdle.ts";
 import {
   crewOfConversation,
   DEFAULT_CREW_TIMING,
+  holdsAsk,
   isAtWork,
   isOpenTask,
   mateAsksOf,
@@ -184,6 +185,10 @@ import {
 /** The press starts a run now, or waits for its turn: a start, and a new crew's first run. */
 const startsRun = (press: CrewCommand): boolean =>
   press._tag === "start" || (press._tag === "apply" && press.start !== undefined);
+
+/** The crew-run card a start comes from: its key; none for a start no card made. */
+const startAsk = (press: CrewCommand): string | undefined =>
+  press._tag === "start" ? press.ask : press._tag === "apply" ? press.start?.ask : undefined;
 
 /* ------------------------------------------------------------ the link */
 
@@ -1614,6 +1619,13 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                   endedCopies.push(member.handle);
               }
             }
+            // One card is one run: a card another crew of the Mate took is not started again here.
+            const ask = startAsk(press);
+            if (ask !== undefined && (yield* askHolder(crewId, ask)) !== undefined)
+              return yield* refuse(
+                "wrong-state",
+                "Another crew of this Mate already took this task.",
+              );
             const claimed = yield* claimAttachments(current, press);
             // Apply from a card can queue the lead's first turn in the same decision.
             if (press._tag === "apply") yield* activation.atApply;
@@ -2069,6 +2081,15 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
      * `crewId`'s own included); none while the Mate's crews are free. A start waits for it, and
      * its frame says behind whom (`turnHeldBy`).
      */
+    /** Another crew of the Mate that holds a crew-run card's start (`holdsAsk`). */
+    const askHolder = (crewId: string, ask: string): Effect.Effect<string | undefined> =>
+      Effect.gen(function* () {
+        for (const [id, front] of fronts) {
+          if (id !== crewId && holdsAsk(yield* front.state, ask)) return id;
+        }
+        return undefined;
+      });
+
     const turnHolder = (crewId?: string): Effect.Effect<string | undefined> =>
       Effect.gen(function* () {
         for (const [id, front] of fronts) {
