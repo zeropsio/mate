@@ -8,6 +8,8 @@
 import { sittingWords, whereWords } from "@t3tools/client-runtime/zerops/designSitting";
 import { changeWords } from "@t3tools/shared/design/changed";
 import { designFileKind } from "@t3tools/shared/design/format";
+import { fileWords } from "@t3tools/shared/design/naming";
+import { namesOfScreens } from "@t3tools/shared/design/tree";
 import { agoWords } from "@t3tools/shared/timeWords";
 import { createContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useStore } from "zustand";
@@ -520,7 +522,19 @@ function stepWords(
       }),
     );
   const files = change.files.map(({ file }) => file);
-  const names = Object.fromEntries(files.map((file) => [file, nameOf(file)]));
+  // A page the design no longer has is called by the title its text held, never its file in words.
+  const held = namesOfScreens(
+    change.files.flatMap(({ file, before, after }) => {
+      const text = after ?? before;
+      return text === null ? [] : [{ file, text }];
+    }),
+  );
+  const names = Object.fromEntries(
+    files.map((file) => {
+      const said = nameOf(file);
+      return [file, said === fileWords(file) ? (held.get(file) ?? said) : said];
+    }),
+  );
   const where = whereWords({ files, names });
   const words = { what: changeWords(side("before"), side("after"), files, names) ?? where, where };
   told.set(change, words);
