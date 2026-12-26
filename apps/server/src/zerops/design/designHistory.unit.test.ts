@@ -2,7 +2,7 @@ import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 
 import type { DesignGit } from "./designGit.ts";
-import { HISTORY_SAVES, makeDesignHistory } from "./designHistory.ts";
+import { makeDesignHistory } from "./designHistory.ts";
 import type { DesignTexts } from "./designTexts.ts";
 
 const page = (title: string, words: string) =>
@@ -41,7 +41,8 @@ it.effect(
       save(0, [{ file: "home.html", before: null, after: home }]);
       // The oldest save the history reads adds Cart: every file it touches is new.
       save(1, [{ file: "cart.html", before: null, after: id(page("Cart", "Your cart")) }]);
-      for (let n = 2; n <= HISTORY_SAVES; n++) {
+      // The history reads a design's newest 500 saves: here there are 501.
+      for (let n = 2; n <= 500; n++) {
         const next = id(page("Home", `Hello ${String(n)}`));
         save(n, [{ file: "home.html", before: home, after: next }]);
         home = next;
