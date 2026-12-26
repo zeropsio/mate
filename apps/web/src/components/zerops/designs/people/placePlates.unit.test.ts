@@ -66,7 +66,7 @@ it("PPL-PLATEINVIEW: A plate whose pointer stands at the stage's foot, over a pa
 });
 
 // witness: apps/web/src/components/zerops/designs/people/placePlates.ts | const FREE_PX = 24; → const FREE_PX = GAP_PX;
-it("PPL-LANEKEPT: A hand walking past a standing one, a pixel back and forth at each step, moves its plate only where the old place would lie on the other's and back only once they are clearly apart; breaks: a plate fluttering between two lanes as a hand walks", () => {
+it("PPL-LANEKEPT: A hand walking past a standing one, two pixels back and forth at each step, moves its plate only where the old place would lie on the other's and back only once they are clearly apart; breaks: a plate fluttering between two lanes as a hand walks", () => {
   const wide: Box = { x: 0, y: 0, width: 1200, height: 420 };
   const page = wide;
   const standing: PlateIn = { id: "mira", tip: { x: 500, y: 150 }, size: PLATE, page };
@@ -74,7 +74,7 @@ it("PPL-LANEKEPT: A hand walking past a standing one, a pixel back and forth at 
   const seen: Array<string> = [];
   let lying = 0;
   for (let x = 20; x <= 760; x += 4) {
-    for (const wiggle of [0, 1, -1, 0]) {
+    for (const wiggle of [0, 2, -2, 0]) {
       const walker: PlateIn = { id: "juno", tip: { x: x + wiggle, y: 152 }, size: PLATE, page };
       was = placePlates([standing, walker], { stage: wide, pages: [page] }, was);
       if (onEachOther(was).length > 0) lying += 1;
