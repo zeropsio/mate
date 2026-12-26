@@ -46,7 +46,7 @@ import {
 } from "../CrewWorkspace.ts";
 import { CrewDeliveryContext } from "./CrewDeliveryContext.ts";
 import { crewDomain } from "./CrewOwner.ts";
-import { deliveryWaitsOnSweep } from "./state.ts";
+import { deliveryWaitsOnSweep, mateConversations } from "./state.ts";
 import {
   deliveryUnderUpdate,
   reportAfterUpdate,
@@ -733,11 +733,27 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
     handlerOf(HANDLER_KINDS.deployPoll),
     {
       // The service by its id where the Mate knows it (a renamed service is still found).
-      payload: (asked) =>
-        Effect.map(Effect.option(shell.repository(asked.host)), (repository) => {
+      payload: (asked, row) =>
+        Effect.gen(function* () {
+          const repository = yield* Effect.option(shell.repository(asked.host));
           const serviceId = Option.getOrUndefined(repository)?.identity?.serviceId;
-          return serviceId === undefined ? { host: asked.host } : { host: asked.host, serviceId };
-        }),
+          const crew = yield* crewRecord.state(row.conversationId);
+          return {
+            host: asked.host,
+            ...(serviceId === undefined ? {} : { serviceId }),
+            conversations: mateConversations(crew),
+          };
+        }).pipe(
+          // The crew's own record cannot be read: whether a call is open is not known.
+          Effect.catchTag("EngineStoreError", () =>
+            Effect.succeed(
+              new SettledAtOnce({
+                _tag: "Done",
+                outcome: { kind: "ok", value: { phase: "unreadable" } },
+              }),
+            ),
+          ),
+        ),
       verdict: (value) =>
         Effect.succeed({
           phase:

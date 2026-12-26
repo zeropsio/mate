@@ -39,7 +39,7 @@ import { sendTurn, steerRefused, tellLanded } from "./decide.turns.ts";
 import { seam, mergeIn, checkPassed, closeWithNothing, handToMate } from "./decide.land.ts";
 import { claimRead, claimReadFailed } from "./decide.claims.ts";
 import { type Ending, midwayEnding, turnEnded } from "./decide.observed.ts";
-import { frozenWords, timingOf, recovering, recover, thaw } from "./decide.host.ts";
+import { frozenWords, timingOf, recovering, recover, reading, copiesBack } from "./decide.host.ts";
 import {
   draftEffectFailed,
   isRunReport,
@@ -527,7 +527,8 @@ export const settled = (
       // A read that was in flight when the recovery began must not hold the host it let go.
       if (record?.frozenSince == null || recovering(b, host)) return;
       const phase = valueOf("crew.deploy.poll", value).phase;
-      if (phase === "ended") return recover(b, host);
+      // One more read asked meanwhile saw what this one could not: it decides.
+      if (phase === "ended") return reading(b, host) ? undefined : recover(b, host);
       const unknownSince = phase === "unreadable" ? (record.unknownSince ?? b.now) : null;
       if (unknownSince !== (record.unknownSince ?? null)) {
         b.emit({ _tag: "HostUpdated", host, set: { unknownSince } });
@@ -550,7 +551,7 @@ export const settled = (
     }
     case "crew.recover": {
       const recovered = valueOf("crew.recover", value);
-      return thaw(b, pending.host!, recovered.lost, recovered.losses ?? []);
+      return copiesBack(b, pending.host!, recovered.lost, recovered.losses ?? []);
     }
     case "crew.taskProgress":
     case "crew.host.freeze":

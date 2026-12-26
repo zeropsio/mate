@@ -13,7 +13,7 @@ import {
   CREW_NO_CODE_TASK_STATES,
   crewIdOfOwner,
   type ChatAttachment,
-  type ConversationId,
+  ConversationId,
   type CrewApplyChoice,
   type CrewCard,
   type CrewCheckState,
@@ -1346,6 +1346,16 @@ export const crewHolds = (state: CrewState, member: MemberRecord): boolean =>
   state.run?.state === "paused" ||
   loginHold(state, member.login) !== null ||
   hostFrozen(state, member.host);
+
+/** The Mate's own conversations the crew reads: a deploy call in one of them freezes its host. */
+export const mateConversations = (state: CrewState): ReadonlyArray<ConversationId> => {
+  const crewmates = new Set<string>(
+    membersInOrder(state).map(({ conversationId }) => conversationId),
+  );
+  return Object.keys(state.cursors)
+    .filter((id) => !crewmates.has(id))
+    .map((id) => ConversationId.make(id));
+};
 
 /** The hosts a redeploy holds frozen. */
 export const frozenHosts = (state: CrewState): ReadonlyArray<string> =>

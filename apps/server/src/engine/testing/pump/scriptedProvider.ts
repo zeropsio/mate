@@ -433,8 +433,47 @@ export const makeScriptedProvider = (options: ScriptedProviderOptions) =>
       return session;
     };
 
+    /** A Zerops call starts (Claude's shape); what it gives back returns the call with `text`. */
+    const zeropsOpens = (
+      thread: string,
+      tool: string,
+      input: Record<string, unknown>,
+      line: string,
+    ) =>
+      Effect.gen(function* () {
+        const session = live(thread);
+        const itemId = `c${++items}`;
+        const turnId = session.open;
+        const toolName = `mcp__zerops__${tool}`;
+        const payload = {
+          itemType: "mcp_tool_call",
+          title: "MCP tool call",
+          detail: `${toolName}: ${line}`,
+        };
+        yield* emit("item.started", thread, {
+          turnId,
+          itemId,
+          payload: { ...payload, status: "inProgress", data: { toolName, input } },
+        });
+        return (text: string) =>
+          emit("item.completed", thread, {
+            turnId,
+            itemId,
+            payload: {
+              ...payload,
+              status: "completed",
+              data: {
+                toolName,
+                input,
+                result: { type: "tool_result", content: [{ type: "text", text }] },
+              },
+            },
+          }).pipe(Effect.as(itemId));
+      });
+
     /** The agent, played by the test: each acts on the thread's session and its open turn. */
     const agent = {
+      zeropsOpens,
       /** A reply in words: one text item, streamed in two parts. */
       say: (thread: string, text: string) =>
         Effect.gen(function* () {
@@ -618,36 +657,7 @@ export const makeScriptedProvider = (options: ScriptedProviderOptions) =>
         input: Record<string, unknown>,
         line: string,
         text: string,
-      ) =>
-        Effect.gen(function* () {
-          const session = live(thread);
-          const itemId = `c${++items}`;
-          const toolName = `mcp__zerops__${tool}`;
-          const payload = {
-            itemType: "mcp_tool_call",
-            title: "MCP tool call",
-            detail: `${toolName}: ${line}`,
-          };
-          yield* emit("item.started", thread, {
-            turnId: session.open,
-            itemId,
-            payload: { ...payload, status: "inProgress", data: { toolName, input } },
-          });
-          yield* emit("item.completed", thread, {
-            turnId: session.open,
-            itemId,
-            payload: {
-              ...payload,
-              status: "completed",
-              data: {
-                toolName,
-                input,
-                result: { type: "tool_result", content: [{ type: "text", text }] },
-              },
-            },
-          });
-          return itemId;
-        }),
+      ) => Effect.flatMap(zeropsOpens(thread, tool, input, line), (returns) => returns(text)),
       finish: (thread: string) => endTurn(live(thread), { state: "completed" }),
       /**
        * Claude's CLI killed between turns (SIGKILL): its stream dies with no turn open, the error

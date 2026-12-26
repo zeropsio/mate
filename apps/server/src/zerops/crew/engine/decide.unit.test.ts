@@ -552,6 +552,34 @@ it("CD-HANDEDBACK: A deploy call that returned while its deploy still runs keeps
   expect([running, recovers()]).toEqual([[false, true], true]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.host.ts | if (reading(b, host) || recovering(b, host)) readDeploy(b, host); → if (reading(b, host)) readDeploy(b, host);
+it("CD-NEXTDEPLOY: A deploy call that starts while the last one's end is read, or while its copies come back, keeps the host frozen until its own deploy ends; breaks: the copies thaw under the second deploy, and what a crewmate writes in them is lost", () => {
+  const frozen = (w: CrewWorld) => w.state.hosts.appdev?.frozenSince != null;
+  const during = (moment: "read" | "recovery") => {
+    const w = new CrewWorld();
+    w.apply(home(writer("backend")));
+    w.observe("mate-thread", [deployRow(1, "ItemOpened", "running")] as never);
+    w.observe("mate-thread", [deployRow(2, "ItemClosed", "done")] as never);
+    const next = () => w.observe("mate-thread", [deployRow(3, "ItemOpened", "running")] as never);
+    if (moment === "read") next();
+    w.settle("crew.deploy.poll", "appdev", { phase: "ended" });
+    if (moment === "recovery") {
+      next();
+      w.settle("crew.recover", "appdev", { lost: [] });
+    }
+    const held = [frozen(w), w.pending("crew.recover", "appdev") !== undefined];
+    if (w.pending("crew.deploy.poll", "appdev") === undefined) return [held, "never read again"];
+    w.settle("crew.deploy.poll", "appdev", { phase: "running" });
+    w.observe("mate-thread", [deployRow(4, "ItemClosed", "done")] as never);
+    w.settle("crew.deploy.poll", "appdev", { phase: "ended" });
+    const stands = frozen(w);
+    w.settle("crew.recover", "appdev", { lost: [] });
+    return [held, stands, frozen(w)];
+  };
+  const through = [[true, false], true, false];
+  expect([during("read"), during("recovery")]).toEqual([through, through]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.observed.ts | const targets = Array.isArray(input?.targets) ? input.targets : [input]; → const targets = [input];
 it("CD-DEPLOYHOSTS: A deploy freezes each dev service it names, in a batch's targets and in a Codex call's arguments too; breaks: the crew keeps writing on a service that a batch or a Codex Mate redeploys, and that work is lost", () => {
   const frozenBy = (name: string, shows: Readonly<Record<string, unknown>>) => {

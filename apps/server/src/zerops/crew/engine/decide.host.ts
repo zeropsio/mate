@@ -48,7 +48,11 @@ export const deploy = (b: Builder, host: string, phase: "started" | "returned"):
   const writers = membersInOrder(b.state).filter((member) => member.host === host);
   if (writers.length === 0) return;
   if (phase === "started") {
-    if (record?.frozenSince != null) return;
+    if (record?.frozenSince != null) {
+      // A read or a recovery under way may not have seen this call: the host is read again after it.
+      if (reading(b, host) || recovering(b, host)) readDeploy(b, host);
+      return;
+    }
     b.emit({ _tag: "HostUpdated", host, set: { frozenSince: b.now } });
     for (const member of writers) {
       if (member.active === null) continue;
@@ -100,11 +104,16 @@ export const timingOf = (state: CrewState): CrewTiming => state.timing ?? DEFAUL
  * lane; a third would read what the second does.
  */
 export const readDeploy = (b: Builder, host: string): void => {
-  const reads = Object.values(b.state.effects).filter(
+  if (readsOf(b, host) < 2) b.effect({ kind: "crew.deploy.poll", host }, host, { host });
+};
+
+const readsOf = (b: Builder, host: string): number =>
+  Object.values(b.state.effects).filter(
     (effect) => effect.kind === "crew.deploy.poll" && effect.host === host,
   ).length;
-  if (reads < 2) b.effect({ kind: "crew.deploy.poll", host }, host, { host });
-};
+
+/** A read of the host's redeploy is still to answer: only the last one asked lets the host go. */
+export const reading = (b: Builder, host: string): boolean => readsOf(b, host) > 0;
 
 /** A host whose copies are being recovered is no longer read for its redeploy. */
 export const recovering = (b: Builder, host: string): boolean =>
@@ -136,7 +145,25 @@ export const recover = (b: Builder, host: string): void => {
   );
 };
 
-export const thaw = (
+/** What a recovery of the host's copies found gone. */
+const noteLosses = (b: Builder, host: string, losses: ReadonlyArray<string>): void => {
+  if (losses.length === 0) return;
+  b.emit({
+    _tag: "ErrorNoted",
+    text: `${host} came back from its deploy without crew work: ${losses.join(", ")}`,
+    about: `host:${host}`,
+  });
+};
+
+/** The host's copies are back: it thaws, unless a deploy call started meanwhile asked for a read. */
+export const copiesBack = (
+  b: Builder,
+  host: string,
+  lost: ReadonlyArray<string>,
+  losses: ReadonlyArray<string>,
+): void => (reading(b, host) ? noteLosses(b, host, losses) : thaw(b, host, lost, losses));
+
+const thaw = (
   b: Builder,
   host: string,
   lost: ReadonlyArray<string>,
@@ -146,13 +173,7 @@ export const thaw = (
   if (b.state.attention.some((row) => row.id === `deploy-unreadable:${host}`)) {
     b.emit({ _tag: "AttentionCleared", id: `deploy-unreadable:${host}` });
   }
-  if (losses.length > 0) {
-    b.emit({
-      _tag: "ErrorNoted",
-      text: `${host} came back from its deploy without crew work: ${losses.join(", ")}`,
-      about: `host:${host}`,
-    });
-  }
+  noteLosses(b, host, losses);
   for (const handle of lost) {
     const member = b.state.members[handle];
     if (member?.lane == null) continue;
@@ -271,7 +292,7 @@ const AFTER_TURN_STAGES: Readonly<Partial<Record<TaskRecord["state"], string>>> 
 export const recovered = (b: Builder): void => {
   renewLeadWakes(b);
   // A redeploy the restart cut off may still run: its host stays frozen until a read says it ended.
-  for (const host of frozenHosts(b.state)) readDeploy(b, host);
+  for (const host of frozenHosts(b.state)) if (!recovering(b, host)) readDeploy(b, host);
   // A copy kept for its work is given back again once swept, should nothing need it now.
   for (const member of membersInOrder(b.state)) {
     if (member.lane?.state === "kept") {

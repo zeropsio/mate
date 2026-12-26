@@ -4,7 +4,7 @@
  *
  * @module crew/engine/decide.observed
  */
-import type { EffectId, KnownEngineEvent, RunId } from "@t3tools/contracts";
+import type { EffectId, ItemBody, KnownEngineEvent, RunId } from "@t3tools/contracts";
 import { shownCallInput } from "@t3tools/shared/changeHandover";
 import { firstLineWords } from "@t3tools/shared/messagePreview";
 import { brokeOffReason } from "@t3tools/shared/threadStatus";
@@ -261,6 +261,15 @@ const devServerHost = (shows: unknown, line: string | undefined): string | undef
   return line?.match(/hostname["':=\s]+([A-Za-z0-9-]+)/)?.[1];
 };
 
+/** The services a call deploys onto, by `zerops_deploy` or `zerops_deploy_batch`; none for any other item. */
+export const deployHostsOf = (body: ItemBody): ReadonlyArray<string> => {
+  if (body.kind !== "call") return [];
+  const tool = toolNameOf(body.tool.name);
+  return tool === "zerops_deploy" || tool === "zerops_deploy_batch"
+    ? deployTargets(body.shows, body.input)
+    : [];
+};
+
 /**
  * A deploy call in the Mate's conversation. A row opened or updated as running starts the deploy; a
  * closed row says that the call returned or was cut off, which is not the deploy's end: its process
@@ -276,9 +285,7 @@ const deployCallOf = (
   }
   const body = event.body;
   if (body.kind !== "call") return undefined;
-  const tool = toolNameOf(body.tool.name);
-  if (tool !== "zerops_deploy" && tool !== "zerops_deploy_batch") return undefined;
-  const hosts = deployTargets(body.shows, body.input);
+  const hosts = deployHostsOf(body);
   if (hosts.length === 0) return undefined;
   if (body.state === "running") {
     return event._tag === "ItemClosed" ? undefined : { hosts, phase: "started" };
