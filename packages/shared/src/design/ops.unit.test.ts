@@ -992,7 +992,7 @@ describe("a page put together of ops on its elements' ids", () => {
   });
 
   // witness: packages/shared/src/design/ops.ts |       restsOnUnsaved(step); →       false;
-  it("DSG-OPS-SAVEHOLDS: Whatever steps three Mates took and whatever cut of them the saves hold, what a Mate's save carries never rests on a step it knows unsaved and does not carry: no op of it changes, moves or puts something into a thing such a step made, takes a thing out of one, or takes such a step back; breaks: Ana moves her box inside Ben's group and takes that back, Ben takes his group back, and her save names a group no save holds", () => {
+  it("DSG-OPS-SAVEHOLDS: Whatever steps three Mates took and whatever cut of them the saves hold, what a Mate's save carries never rests on a step it knows unsaved and does not carry, and its book claims no step it does not carry: no op of it changes, moves or puts something into a thing such a step made, takes a thing out of one, or takes such a step back; breaks: Ana moves her box inside Ben's group and takes that back, Ben takes his group back, and her save names a group no save holds", () => {
     const key = (one: { readonly seat: string; readonly clock: number }) =>
       `${one.seat}:${String(one.clock)}`;
     // What an op rests on (a deletion: nothing; what it takes that stands nowhere goes anyway).
@@ -1066,6 +1066,18 @@ describe("a page put together of ops on its elements' ids", () => {
           theirs: unsaved.filter((one) => one.seat !== seat),
         });
         const carried = new Set(put.ready.map(key));
+        // Its book claims, per seat and file, every step up to the highest it carries.
+        for (const step of put.ready)
+          for (const left of unsaved.filter(
+            (one) =>
+              one.seat === step.seat &&
+              one.file === step.file &&
+              one.clock < step.clock &&
+              !carried.has(key(one)),
+          ))
+            expect(`${key(step)} claims ${key(left)}`, `play ${String(play)}`).toBe(
+              "nothing left out",
+            );
         // A move rests also on another's earlier unsaved move of the same thing: its `from`.
         const placers = (step: OpStep, op: Op) =>
           op.op !== "move"

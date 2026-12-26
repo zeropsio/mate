@@ -944,6 +944,47 @@ describe("a design's steps and saves, as ops on element ids", () => {
       0,
     );
   });
+  // witness: apps/server/src/zerops/design/designSteps.ts |   const logged = [...carried, ...held.filter((step) => !carriedKeys.has(stepFileKey(step)))].filter( →   const logged = [...carried].filter(
+  it("DG-BOOKLOGGED: A step known here that a save's book claims and the save does not carry (an earlier save carried it, unread here) goes into the log, never out of the record; breaks: Jade's group leaves its own record while its undo stays, and Ben's card in it is lost", () => {
+    const text = page("one");
+    const ids = idsOf(text, K1);
+    const group: OpStep = {
+      seat: "jade.ben",
+      clock: 2,
+      file: HOME,
+      ops: [
+        {
+          op: "insert",
+          id: "s:jade.ben:2:0",
+          parent: "body",
+          after: null,
+          html: '<div class="g"></div>',
+        },
+      ],
+    };
+    const undo: OpStep = {
+      seat: "jade.ben",
+      clock: 3,
+      file: HOME,
+      ops: [{ op: "undo", of: { seat: "jade.ben", clock: 2 } }],
+    };
+    const read = takeSave({
+      project: new Map([[HOME, { text, ids }]]),
+      save: {
+        sha: K2,
+        mate: "jade",
+        holds: { "jade.ben": { [HOME]: 3 } },
+        ids: { [HOME]: [...ids.values()] },
+        changed: new Map([[HOME, text]]),
+        steps: [undo],
+      },
+      steps: [group, undo],
+      log: [],
+      clock: 3,
+    });
+    assert.deepStrictEqual(read.held, [group, undo]);
+    assert.deepStrictEqual(read.logged.map(({ clock }) => clock).toSorted(), [2, 3]);
+  });
   // witness: apps/server/src/zerops/design/designSteps.ts |       holds: (step) => heldBefore.has(stepFileKey(step)), →       holds: () => false,
   it("DG-CHECKSAVER: A Mate reading another's save of a page made again folds its steps as their saver did, from what the saves before it hold, so the save's steps give its text; breaks: Ana's look on the agent's new page, earlier in the order than Ben's but saved after it, is said not to give its text at Mira, every save of it a warning", () => {
     const P = "plans.html";

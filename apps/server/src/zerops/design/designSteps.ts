@@ -276,7 +276,11 @@ const carriedSave = (
     .filter((step) => carriedKeys.has(stepFileKey(step)) || holds(step))
     .toSorted((a, b) => a.clock - b.clock);
   const logKeys = new Set(input.log.map(stepFileKey));
-  const logged = carried.filter((step) => !logKeys.has(stepFileKey(step)));
+  // What it holds is logged, carried or not: a step known here its book claims and an earlier save
+  // carried, unread here, is saved all the same, never dropped from the record.
+  const logged = [...carried, ...held.filter((step) => !carriedKeys.has(stepFileKey(step)))].filter(
+    (step) => !logKeys.has(stepFileKey(step)),
+  );
   const project = new Map(input.project);
   const unlike: Array<string> = [];
   for (const [file, after] of save.changed) {
