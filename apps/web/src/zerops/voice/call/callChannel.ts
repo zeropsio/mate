@@ -35,6 +35,8 @@ const PASSING_SETTLES_MS = 1500;
 const PASSING_FRESH_MS = 8000;
 /** After it was given something to tell, its voice is on its way. */
 const TELLS_WITHIN_MS = 2500;
+/** Between two steps of the work made known: a run changes them by the second. */
+const STEPS_APART_MS = 15_000;
 /** An order in the head's hand may still finish after the call's end. */
 const FINISHES_MS = 5000;
 /** OpenAI has the voice say by itself that it takes the order up, this long after a hand-over. */
@@ -243,6 +245,10 @@ export function callChannel({
 
   // What waits to be told.
   let news: Array<CallNews & { readonly at: number }> = [];
+  // What the work does now, until it is made known: the newest alone, never a queue.
+  let step: CallNews | null = null;
+  let stepKnown: string | null = null;
+  let stepAt = -Infinity;
   let tellTimer: (() => void) | undefined;
   let toldAt = -Infinity;
 
@@ -315,7 +321,8 @@ export function callChannel({
   /** Tells what waits, once nobody speaks and the head is through. */
   const flush = () => {
     tellTimer?.();
-    if (over || closing !== null || news.length === 0) return;
+    if (step?.text === stepKnown) step = null;
+    if (over || closing !== null || (news.length === 0 && step === null)) return;
     const now = clock.now();
     news = news.map((item) =>
       item.kind === "say" && item.passing && now - item.at > PASSING_FRESH_MS
@@ -331,20 +338,31 @@ export function callChannel({
       send({ type: "session.thinking.append", delegation_id: null, content: item.text });
     }
     news = news.filter(({ kind }) => kind === "say");
+    if (step !== null && now - stepAt >= STEPS_APART_MS) {
+      counted.known += 1;
+      send({ type: "session.thinking.append", delegation_id: null, content: step.text });
+      stepKnown = step.text;
+      stepAt = now;
+      step = null;
+    }
+    const stepWaits = step === null ? Infinity : stepAt + STEPS_APART_MS - now;
     const [next] = news;
-    if (next === undefined) return;
+    if (next === undefined) {
+      if (step !== null) again(stepWaits);
+      return;
+    }
     const wait = Math.max(
       toldAt + TELLS_WITHIN_MS - now,
       next.passing ? next.at + PASSING_SETTLES_MS - now : 0,
     );
-    if (wait > 0) return again(wait);
+    if (wait > 0) return again(Math.min(wait, stepWaits));
     news = news.slice(1);
     toldAt = now;
     counted.said += 1;
     const content = next.passing ? next.text + SAY_IN_PASSING[czech ? "cs" : "en"] : next.text;
     send({ type: "session.commentary.append", delegation_id: null, content });
     if (next.asks !== undefined) hands.told(next.asks);
-    if (news.length > 0) again(TELLS_WITHIN_MS);
+    if (news.length > 0 || step !== null) again(TELLS_WITHIN_MS);
   };
 
   /** The order went or was let be: the next one begins anew. */
@@ -831,6 +849,15 @@ export function callChannel({
     },
     tell: (item) => {
       if (over || closing !== null) return;
+      if (item.step) {
+        step = item;
+        flush();
+        return;
+      }
+      if (item.over) {
+        step = null;
+        stepKnown = null;
+      }
       // The work's end says it all: what was said along the way is not told beside it.
       if (item.over || (item.kind === "say" && !item.passing))
         news = news.filter(({ passing }) => !passing);

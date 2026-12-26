@@ -16,6 +16,7 @@ const said = (id: string, text: string, more: Partial<WorkMessage> = {}): WorkMe
   id,
   by: "mate",
   text,
+  at: 0,
   closed: true,
   card: "card-1",
   fromCall: false,
@@ -25,6 +26,7 @@ const said = (id: string, text: string, more: Partial<WorkMessage> = {}): WorkMe
 const work = (messages: ReadonlyArray<WorkMessage>, more: Partial<WorkNow> = {}): WorkNow => ({
   messages,
   runs: [RUN],
+  step: null,
   paused: null,
   waits: null,
   ...more,
@@ -46,6 +48,24 @@ function told(pictures: ReadonlyArray<readonly [seconds: number, now: WorkNow]>)
 const ENDED: WorkRun = { ...RUN, on: false, end: { kind: "completed" }, answerId: "result" };
 
 describe("what a call tells of the work", () => {
+  // witness: apps/web/src/zerops/voice/call/callNews.ts | before.step?.kind ?? "thinks" → before.step?.kind
+  it("VCH-STEPKNOWN: Each new kind of step is made known without a word aloud, a work's first thought is not", () => {
+    const does = (kind: "thinks" | "command", since: number | null = null) =>
+      work([ORDER], { step: { kind, since } });
+    const pictures = told([
+      [1, does("thinks")],
+      [2, does("command", 2000)],
+      [3, does("command", 3000)],
+      [4, does("thinks")],
+    ]);
+    expect(pictures).toEqual([
+      [],
+      ["know: The work now: running a command. This replaces what it did before."],
+      [],
+      ["know: The work now: thinking or writing. This replaces what it did before."],
+    ]);
+  });
+
   // witness: apps/web/src/zerops/voice/call/callNews.ts | from === -1 ? [] : now.messages.slice(from) → now.messages
   it("VCH-PAST: An older page read by a scroll up is no news", () => {
     const old = said("old", "Loňský výsledek.");

@@ -341,6 +341,7 @@ function openCalls(entries: ReadonlyArray<TimelineEntry>) {
             startedAt: entry.operation.anchorAt,
             words: null,
             toolName: "zerops_browser",
+            step: "tool",
           }))
         : [];
     }
@@ -356,6 +357,7 @@ function openCalls(entries: ReadonlyArray<TimelineEntry>) {
             ...(title === undefined ? {} : { title }),
             words: null,
             toolName: "Bash",
+            step: "command",
           },
         ];
   });

@@ -833,6 +833,15 @@ export {
   type EngineLiveCall,
   type EngineRunCard,
 } from "./projections/mateEngine.ts";
+export {
+  engineWork,
+  engineWorkOf,
+  NO_ENGINE_WORK,
+  type EngineWork,
+  type EngineWorkRun,
+  type EngineWorkStep,
+  type EngineWorkStepKind,
+} from "./projections/engineWork.ts";
 
 export {
   projectMateLimit,

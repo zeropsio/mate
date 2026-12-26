@@ -2,7 +2,12 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { MessageId, VOICE_CALL_FACT_MAX_CHARS } from "@t3tools/contracts";
 
-import type { EngineRunCard } from "@t3tools/client-runtime/data";
+import {
+  type EngineLiveCall,
+  type EngineRunCard,
+  engineWorkOf,
+  NO_ENGINE_WORK,
+} from "@t3tools/client-runtime/data";
 import type { PendingUserInput } from "@t3tools/client-runtime/pending-requests";
 
 import type { ChatMessage } from "~/types";
@@ -29,7 +34,7 @@ describe("what a call may be told of a result", () => {
         said("2", "reasoning", "He wants it smaller, I guess."),
         said("3", "assistant", "Zmenšuju ho."),
       ],
-      cards: {},
+      work: NO_ENGINE_WORK,
       approvals: [],
       userInputs: [],
     });
@@ -48,7 +53,7 @@ describe("what a call may be told of a result", () => {
         { ...said("2", "user", "Asked by a page."), fromPanel: {} as never },
         said("3", "user", "Zmenši nadpis."),
       ],
-      cards: {},
+      work: NO_ENGINE_WORK,
       approvals: [],
       userInputs: [],
     });
@@ -90,13 +95,13 @@ const stands = (
     messages = [],
     userInputs = [],
   }: Partial<Pick<Parameters<typeof workNow>[0], "messages" | "userInputs">> = {},
-) => workNow({ mateName: "Nova", messages, cards, approvals: [], userInputs });
+) => workNow({ mateName: "Nova", messages, work: engineWorkOf(cards), approvals: [], userInputs });
 
 describe("which work a call takes for the one that runs", () => {
   const A = run("a", 1, { state: "running" });
   const queued = run("b", 2, { state: "queued", startedAt: null });
 
-  // witness: apps/web/src/zerops/voice/call/callWork.ts | run.state === "queued" ? !busy : → run.state === "queued" ? true :
+  // witness: packages/client-runtime/src/data/projections/engineWork.ts | run.state === "queued" ? !busy : → run.state === "queued" ? true :
   it("VCH-QUEUED: A message waiting behind the running work is not the work that runs", () => {
     const messages = [note("n", "Kontroluju platbu.", "card-a")];
     const work = stands({ "card-a": card([A]), "card-b": card([queued]) }, { messages });
@@ -106,7 +111,7 @@ describe("which work a call takes for the one that runs", () => {
     expect(lastRun(stands({ "card-b": card([queued]) }))?.on).toBe(true);
   });
 
-  // witness: apps/web/src/zerops/voice/call/callWork.ts | run.startedAt !== null || run.end?.kind !== "stopped" → true
+  // witness: packages/client-runtime/src/data/projections/engineWork.ts | run.startedAt !== null || run.end?.kind !== "stopped" → true
   it("VCH-WITHDRAWN: A message taken back before its turn stops no work", () => {
     const back = run("b", 2, {
       state: "ended",
@@ -115,10 +120,10 @@ describe("which work a call takes for the one that runs", () => {
     });
     const work = stands({ "card-a": card([A]), "card-b": card([back]) });
     expect(lastRun(work)).toMatchObject({ card: "card-a", on: true });
-    expect(hereOf(work, 0).work).toBe("working");
+    expect(hereOf(work, 0).work).toMatch(/^working/u);
   });
 
-  // witness: apps/web/src/zerops/voice/call/callWork.ts | !on && end?.kind === "completed" ? → !on ?
+  // witness: packages/client-runtime/src/data/projections/engineWork.ts | !on && end?.kind === "completed" ? → !on ?
   it("VCH-NORESULT: What a stopped or failed work said last is a remark, never its result", () => {
     const messages = [note("n", "Teď nasazuju.", "card-a")];
     for (const end of [
@@ -149,7 +154,7 @@ describe("which work a call takes for the one that runs", () => {
     expect(hereOf(both, 0).work).toBe("waiting for them");
     const one = stands(cards, { userInputs: [asks("later", true)] });
     expect(hereOf(one, 0)).toMatchObject({
-      work: "working",
+      work: expect.stringMatching(/^working/u),
       question: { text: "later", work_goes_on_meanwhile: true },
     });
   });
@@ -157,6 +162,40 @@ describe("which work a call takes for the one that runs", () => {
   // witness: apps/web/src/zerops/voice/call/callWork.ts | unseenSince === null → true
   it("VCH-UNSEEN: With no word from the work, it is told how it stood and since when nobody knows", () => {
     const { work } = hereOf(stands({ "card-a": card([A]) }), 200_000, 20_000);
-    expect(work).toMatch(/^not known now.*3 min ago.*working$/u);
+    expect(work).toMatch(/^not known now.*3 min ago.*working/u);
+  });
+
+  const calls = (...steps: ReadonlyArray<readonly [step: string, toolName?: string]>) =>
+    steps.map(([step, toolName = "Bash"], index): EngineLiveCall => ({
+      id: `call-${index}`,
+      startedAt: "1970-01-01T00:01:00.000Z",
+      words: "cat /secret/path",
+      step,
+      toolName,
+    }));
+
+  // witness: packages/client-runtime/src/data/projections/engineWork.ts | stepOf(calls.at(-1)) → stepOf(calls.at(0))
+  it("VCH-DOESNOW: Asked in the middle of a silent work, the voice knows the kind of its newest step and since when, and nothing of the step itself", () => {
+    const at = (liveCalls: ReadonlyArray<EngineLiveCall>) =>
+      hereOf(stands({ "card-a": card([A], { liveCalls }) }), 100_000).work;
+    expect(at(calls(["edit"], ["command"]))).toBe(
+      "working; right now running a command, for 40 s already",
+    );
+    expect(at(calls(["tool", "mcp__zerops__zerops_deploy"]))).toContain("deploying");
+    expect(at(calls(["mcp", "secret_tool"]))).toContain("using a tool");
+    expect(at([])).toBe("working; right now thinking or writing");
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callWork.ts | step: held ? null : work.step → step: work.step
+  it("VCH-HELDNOSTEP: Work that waits for its person does nothing meanwhile", () => {
+    const asks = {
+      requestId: "now",
+      turnId: null,
+      createdAt: "",
+      dismissible: false,
+      questions: [{ id: "0", header: "", question: "Kam?", options: [] }],
+    } as never as PendingUserInput;
+    const cards = { "card-a": card([A], { liveCalls: calls(["tool"]) }) };
+    expect(stands(cards, { userInputs: [asks] }).step).toBeNull();
   });
 });

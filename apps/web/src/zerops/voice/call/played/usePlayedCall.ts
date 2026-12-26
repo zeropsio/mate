@@ -11,6 +11,7 @@ const WORKS_MS = 6000;
 const AT_REST: WorkNow = {
   messages: [],
   runs: [],
+  step: null,
   paused: null,
   waits: null,
 };
@@ -42,7 +43,7 @@ export function usePlayedCall(mate: Pick<CallPlace, "mateName" | "tint" | "shape
         const message = { id, by: "person", text, closed: true, card: "played" } as const;
         work.current = {
           ...AT_REST,
-          messages: [{ ...message, fromCall: true, heldBy: null }],
+          messages: [{ ...message, at: Date.now(), fromCall: true, heldBy: null }],
         };
         resolve({ kind: "sent" });
         const on = useCallStore.getState().session;

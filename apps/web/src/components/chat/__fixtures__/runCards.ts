@@ -211,6 +211,7 @@ function callsInProgress(
         startedAt: call.startedAt ?? entry.createdAt,
         words: null,
         toolName: call.toolName ?? namedToolCall(call) ?? "tool",
+        step: "tool",
       },
     ];
   });

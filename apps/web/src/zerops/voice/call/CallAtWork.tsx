@@ -3,11 +3,7 @@
  * which it acts here, and tells it what happens in the work.
  */
 import { useAtomValue } from "@effect/atom-react";
-import {
-  engineRunCards,
-  type EngineRunCard,
-  mateEngineHostAtom,
-} from "@t3tools/client-runtime/data";
+import { engineWork, mateEngineHostAtom, NO_ENGINE_WORK } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
 import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 
@@ -17,7 +13,7 @@ import type { CallConversation } from "~/zerops/voice/call/callHands";
 import type { CallSession } from "~/zerops/voice/call/callSession";
 import { NOT_BEGUN, type WorkNow, workNow } from "~/zerops/voice/call/callWork";
 
-const NO_RUNS = Atom.make<Readonly<Record<string, EngineRunCard>>>({});
+const NO_WORK = Atom.make(NO_ENGINE_WORK);
 
 export function CallAtWork({
   session,
@@ -36,10 +32,10 @@ export function CallAtWork({
     mateName,
   );
   const engine = useAtomValue(mateEngineHostAtom);
-  const cards = useAtomValue(
+  const held = useAtomValue(
     engine === null
-      ? NO_RUNS
-      : engine.store.data.project(engineRunCards, {
+      ? NO_WORK
+      : engine.store.data.project(engineWork, {
           environmentId: threadRef.environmentId,
           conversationId: threadRef.threadId,
         }),
@@ -53,11 +49,11 @@ export function CallAtWork({
           : workNow({
               mateName,
               messages: detail.messages as ReadonlyArray<ChatMessage>,
-              cards,
+              work: held,
               approvals: requests.approvals,
               userInputs: requests.userInputs,
             }),
-    [begun, cards, detail, live, mateName, requests],
+    [begun, detail, held, live, mateName, requests],
   );
 
   const last = useRef<WorkNow | null>(null);

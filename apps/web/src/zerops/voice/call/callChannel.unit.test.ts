@@ -723,4 +723,27 @@ describe("a call's line", () => {
     await line.pass();
     expect(line.channel.counts()).toMatchObject({ sent: 0, unknown: 1, orders: [] });
   });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | now - stepAt >= STEPS_APART_MS → true
+  it("VCH-ONESTEP: What the work does now is known at once and never said; of the steps that follow quickly only the newest is made known, and none after the end", async () => {
+    const line = onTheLine();
+    const known = () =>
+      line.posted.flatMap(({ type, content }) =>
+        type === "session.thinking.append" ? [content] : [],
+      );
+    const does = (text: string) => line.channel.tell({ kind: "know", step: true, text });
+    does("příkaz");
+    expect(known()).toEqual(["příkaz"]);
+    await line.pass(1000);
+    does("čte");
+    await line.pass(1000);
+    does("nasazuje");
+    await line.pass(16_000);
+    expect(known()).toEqual(["příkaz", "nasazuje"]);
+    does("čte");
+    line.channel.tell({ kind: "say", over: true, text: "Hotovo." });
+    await line.pass(30_000);
+    expect(known()).toEqual(["příkaz", "nasazuje"]);
+    expect(line.told()).toHaveLength(1);
+  });
 });

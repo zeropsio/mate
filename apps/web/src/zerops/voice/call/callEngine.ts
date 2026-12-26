@@ -77,6 +77,8 @@ export type GivenAnswer =
 export interface Here {
   readonly work: string;
   readonly last_remark: string | null;
+  /** How long ago it was said. */
+  readonly last_remark_said: string | null;
   readonly last_result: string | null;
   /** What it asks; a choice carries the number it is answered by. */
   readonly question: {
@@ -133,6 +135,8 @@ export interface CallNews {
   readonly passing?: true;
   /** A work ended: what it said along the way is no more to be told. */
   readonly over?: true;
+  /** What the work does now: it takes the place of the one before it. */
+  readonly step?: true;
   /** The question it tells. */
   readonly asks?: string;
   /** What the work waits on that it tells of. */

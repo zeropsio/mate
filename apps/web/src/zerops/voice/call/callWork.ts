@@ -1,10 +1,10 @@
 /**
- * The work as a call reads it: one picture of the conversation, taken from what the page already
- * holds, and what the head behind the voice is told of it (`hereOf`).
+ * The work as a call reads it: the one picture of it (`engineWork`) with what was said in the
+ * conversation, and what the head behind the voice is told of it (`hereOf`).
  */
-import type { EngineRunCard } from "@t3tools/client-runtime/data";
+import type { EngineWork, EngineWorkRun, EngineWorkStepKind } from "@t3tools/client-runtime/data";
 import type { PendingApproval, PendingUserInput } from "@t3tools/client-runtime/pending-requests";
-import { type RunEnd, VOICE_CALL_FACT_MAX_CHARS } from "@t3tools/contracts";
+import { VOICE_CALL_FACT_MAX_CHARS } from "@t3tools/contracts";
 import { maskSecrets } from "@t3tools/shared/messagePreview";
 
 import type { ChatMessage } from "~/types";
@@ -43,6 +43,8 @@ export interface WorkMessage {
   readonly id: string;
   readonly by: "person" | "mate";
   readonly text: string;
+  /** When it was written. */
+  readonly at: number;
   /** It is whole: nothing more is written to it. */
   readonly closed: boolean;
   readonly card: string | null;
@@ -51,25 +53,10 @@ export interface WorkMessage {
   readonly heldBy: string | null;
 }
 
-export interface WorkRun {
-  readonly id: string;
-  readonly card: string;
-  /** Its place among the conversation's runs. */
-  readonly ordinal: number;
-  /** The work goes on: the run, its helpers, or the run a restart hands it to. */
-  readonly on: boolean;
-  readonly since: number | null;
-  readonly end: RunEnd | null;
-  /** The message its result stands in, once it was done: what a work cut short said last is none. */
-  readonly answerId: string | null;
-}
+export type WorkRun = EngineWorkRun;
 
-export interface WorkNow {
+export interface WorkNow extends Omit<EngineWork, "holds"> {
   readonly messages: ReadonlyArray<WorkMessage>;
-  /** Oldest first. */
-  readonly runs: ReadonlyArray<WorkRun>;
-  /** A usage limit holds the work; until when, where it is known. */
-  readonly paused: { readonly until: number | null } | null;
   readonly waits: WorkWait | null;
 }
 
@@ -77,6 +64,7 @@ export interface WorkNow {
 export const NOT_BEGUN: WorkNow = {
   messages: [],
   runs: [],
+  step: null,
   paused: null,
   waits: null,
 };
@@ -129,7 +117,7 @@ function waitOf(
   name: string,
   approvals: ReadonlyArray<PendingApproval>,
   userInputs: ReadonlyArray<PendingUserInput>,
-  state: EngineRunCard["state"],
+  holds: EngineWork["holds"],
 ): WorkWait | null {
   const read = { name, read: true, approvals, userInputs, failure: undefined } as const;
   const approval = mateDecision({ ...read, kind: "approval" });
@@ -158,21 +146,20 @@ function waitOf(
     };
   if (asked?.kind === "questions")
     return { kind: "questions", id: request!.requestId, count: asked.count, optional };
-  if (state?.kind === "waiting" && state.on !== "question" && state.on !== "approval")
-    return { kind: "press", id: state.on, words: toldText(state.words ?? "") };
+  if (holds !== null) return { kind: "press", id: holds.on, words: toldText(holds.words) };
   return null;
 }
 
 export function workNow({
   mateName,
   messages,
-  cards,
+  work: { holds, ...work },
   approvals,
   userInputs,
 }: {
   readonly mateName: string;
   readonly messages: ReadonlyArray<ChatMessage>;
-  readonly cards: Readonly<Record<string, EngineRunCard>>;
+  readonly work: EngineWork;
   readonly approvals: ReadonlyArray<PendingApproval>;
   readonly userInputs: ReadonlyArray<PendingUserInput>;
 }): WorkNow {
@@ -188,6 +175,7 @@ export function workNow({
         id: message.id,
         by: message.role === "user" ? "person" : "mate",
         text,
+        at: Date.parse(message.createdAt),
         closed: !message.streaming,
         card: message.turnId ?? null,
         fromCall: message.fromCall === true,
@@ -195,52 +183,9 @@ export function workNow({
       },
     ];
   });
-  // The row's word on the conversation stands at one card alone.
-  const state = Object.values(cards).find((held) => held.state !== undefined)?.state;
-  const busy =
-    state?.kind === "paused" ||
-    Object.values(cards).some(
-      ({ runs: held, waitsOn }) =>
-        waitsOn !== undefined ||
-        held.some((run) => run.state !== "queued" && run.state !== "ended"),
-    );
-  /** A message that waits for its turn, or was taken back before it had one, is no work. */
-  const began = (run: EngineRunCard["runs"][number]) =>
-    run.state === "queued" ? !busy : run.startedAt !== null || run.end?.kind !== "stopped";
-  const runs = Object.entries(cards)
-    .flatMap(([card, held]) => {
-      return held.runs.filter(began).map((run, index, its): WorkRun => {
-        const { end } = run;
-        const goesOn =
-          index === its.length - 1 && (held.atWork === true || held.waitsOn !== undefined);
-        const on =
-          run.state !== "ended" ||
-          goesOn ||
-          end?.kind === "folded" ||
-          (end?.kind === "cut-by-restart" && end.continuedBy !== null);
-        return {
-          id: run.id,
-          card,
-          ordinal: run.ordinal,
-          on,
-          since: goesOn && held.state?.kind === "working" ? held.state.since : null,
-          end: on ? null : (end ?? null),
-          // While it runs, or where it was cut short, this names its newest remark, not its result.
-          answerId: !on && end?.kind === "completed" ? run.summary.answerItemId : null,
-        };
-      });
-    })
-    .toSorted((a, b) => a.ordinal - b.ordinal);
-  const end = runs.at(-1)?.end;
-  return {
-    messages: said,
-    runs,
-    paused:
-      state?.kind === "paused"
-        ? { until: end?.kind === "usage-limit" ? end.resetsAt : null }
-        : null,
-    waits: waitOf(mateName, approvals, userInputs, state),
-  };
+  const waits = waitOf(mateName, approvals, userInputs, holds);
+  const held = waits !== null && !(waits.kind === "question" && waits.optional);
+  return { ...work, step: held ? null : work.step, messages: said, waits };
 }
 
 /** "15:00", or the day too where it is another. */
@@ -258,10 +203,28 @@ const remarkIn = (work: WorkNow, card: string | null) =>
   );
 
 /** How long ago, in words. */
-const ago = (since: number, now: number) => {
-  const minutes = Math.floor((now - since) / 60_000);
-  return minutes < 1 ? "just now" : `${minutes} min ago`;
+/** What the work does now, in our own words for each kind of step: nothing of the step itself. */
+export const DOES: Readonly<
+  Record<EngineWorkStepKind, { readonly cs: string; readonly en: string }>
+> = {
+  command: { cs: "běží příkaz", en: "running a command" },
+  edit: { cs: "mění soubory", en: "changing files" },
+  read: { cs: "čte kód", en: "reading the code" },
+  search: { cs: "hledá v kódu", en: "searching the code" },
+  web: { cs: "hledá na webu", en: "looking something up on the web" },
+  look: { cs: "prohlíží obrázek", en: "looking at a picture" },
+  helper: { cs: "část dělá pomocník", en: "a helper is working on a part of it" },
+  deploy: { cs: "nasazuje", en: "deploying" },
+  tool: { cs: "používá nástroj", en: "using a tool" },
+  thinks: { cs: "přemýšlí nebo píše", en: "thinking or writing" },
 };
+
+/** How long something lasts, in words. */
+const lasts = (since: number, now: number) => {
+  const seconds = Math.max(0, Math.floor((now - since) / 1000));
+  return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min`;
+};
+const ago = (since: number, now: number) => `${lasts(since, now)} ago`;
 
 /**
  * How the work stands, for the head. `unseenSince`: since when the page has had no word of it, so
@@ -275,6 +238,11 @@ export function hereOf(work: WorkNow, now: number, unseenSince: number | null = 
   const unfinished = run !== null && (run.on || run.end?.kind !== "completed");
   const remark = unfinished ? remarkIn(work, run.card) : undefined;
   const minutes = run?.since == null ? null : Math.floor((now - run.since) / 60_000);
+  const { step } = work;
+  const does =
+    step === null
+      ? ""
+      : `; right now ${DOES[step.kind].en}${step.since === null ? "" : `, for ${lasts(step.since, now)} already`}`;
   const stands =
     paused !== null
       ? paused.until === null
@@ -286,7 +254,7 @@ export function hereOf(work: WorkNow, now: number, unseenSince: number | null = 
           : minutes === null
             ? "working"
             : minutes < 1
-              ? "working, began just now"
+              ? `working, began ${ago(run.since ?? now, now)}`
               : `working since ${minutes} min`
         : run?.end?.kind === "failed" || run?.end?.kind === "crashed"
           ? // Its reason may quote what a tool gave: it stands on their screen.
@@ -297,9 +265,10 @@ export function hereOf(work: WorkNow, now: number, unseenSince: number | null = 
   return {
     work:
       unseenSince === null
-        ? stands
-        : `not known now, the page lost touch with the work ${ago(unseenSince, now)}; then it was: ${stands}`,
+        ? `${stands}${does}`
+        : `not known now, the page lost touch with the work ${ago(unseenSince, now)}; then it was: ${stands}${does}`,
     last_remark: remark === undefined ? null : toldText(remark.text),
+    last_remark_said: remark === undefined ? null : ago(remark.at, now),
     last_result: result === undefined ? null : toldResult(result.text),
     question:
       waits?.kind === "question"

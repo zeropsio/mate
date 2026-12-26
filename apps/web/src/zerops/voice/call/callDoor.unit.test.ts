@@ -1,6 +1,8 @@
 import { VOICE_CALL_FACT_MAX_CHARS, VOICE_NAME_MAX_CHARS } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
+import { engineWorkOf } from "@t3tools/client-runtime/data";
+
 import { appendTerminalContextsToPrompt } from "~/lib/terminalContext";
 import { appendReviewCommentsToPrompt } from "~/reviewCommentContext";
 
@@ -65,6 +67,7 @@ it("VCH-DOOR: Everything a call sends to OpenAI goes out by one door, masked and
       here: () => ({
         work: LEAK,
         last_remark: LEAK,
+        last_remark_said: null,
         last_result: LONG,
         question: { text: LEAK, choices: [LEAK, JSON.stringify({ password: SECRET })] },
         needs_press: LEAK,
@@ -130,6 +133,7 @@ it("VCH-OPENING: What a call is opened with is masked and cut to what the Mate t
       id: `m${index}`,
       by: "mate",
       text,
+      at: 0,
       closed: true,
       card: "card-1",
       fromCall: false,
@@ -206,7 +210,7 @@ it("VCH-NEVEROUT: Terminal output, data, a file's lines, a tool's result, a comm
         message("m6", "system", PLAIN),
         message("m7", "tool", PLAIN),
       ] as unknown as Input["messages"],
-      cards: {
+      work: engineWorkOf({
         "card-1": {
           runs: [
             {
@@ -218,9 +222,9 @@ it("VCH-NEVEROUT: Terminal output, data, a file's lines, a tool's result, a comm
             },
           ],
           limitWaits: [],
-          liveCalls: [{ title: PLAIN, detail: PLAIN }],
+          liveCalls: [{ title: PLAIN, detail: PLAIN, words: PLAIN, toolName: PLAIN, step: PLAIN }],
         },
-      } as unknown as Input["cards"],
+      } as unknown as Parameters<typeof engineWorkOf>[0]),
       approvals: (over
         ? []
         : [

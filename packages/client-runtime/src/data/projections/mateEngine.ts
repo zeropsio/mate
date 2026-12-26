@@ -1898,6 +1898,8 @@ export interface EngineLiveCall {
   readonly title?: string;
   readonly words: string | null;
   readonly toolName: string;
+  /** What kind of step it is (`callStep`). */
+  readonly step: string;
 }
 
 /** A wait for a usage limit in a card: when the limit ended a run, and the run that went on. */
@@ -2111,6 +2113,7 @@ export const engineRunCards: Projection<
           ...(call.presentation?.title === undefined ? {} : { title: call.presentation.title }),
           words: call.words,
           toolName: call.tool.name,
+          step: call.step,
         }));
       if (card.runs.at(-1)?.state === "ended" && helpers > 0) card.waitsOn = { helpers };
       const ranOn = card.runs.findLast((run) => run.agent !== undefined)?.agent;

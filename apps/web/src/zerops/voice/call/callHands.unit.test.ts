@@ -11,6 +11,7 @@ import type { WorkMessage, WorkNow, WorkRun, WorkWait } from "./callWork";
 const AT_REST: WorkNow = {
   messages: [],
   runs: [],
+  step: null,
   paused: null,
   waits: null,
 };
@@ -57,7 +58,7 @@ function page({
   const shown: Array<CallMessage | null> = [];
   const told: CallNews[] = [];
   const arrives = (text: string, id: string) => {
-    const message = { id, by: "person", text, closed: true, fromCall: true } as const;
+    const message = { id, by: "person", text, at: 0, closed: true, fromCall: true } as const;
     held.work = {
       ...held.work,
       messages: [...held.work.messages, { ...message, card: "card-1", heldBy: null, ...placed }],

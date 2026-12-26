@@ -376,6 +376,7 @@ export function callHands({
       ? {
           work: "not read yet",
           last_remark: null,
+          last_remark_said: null,
           last_result: null,
           question: null,
           needs_press: null,

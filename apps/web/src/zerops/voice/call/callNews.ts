@@ -9,6 +9,7 @@ import type { CallNews } from "./callEngine";
 import {
   choicesOf,
   clock,
+  DOES,
   hereOf,
   lastRun,
   toldResult,
@@ -204,6 +205,17 @@ export function newsOf(
     });
     if (tells) next = { at };
   }
+
+  // Only known, never said: what is told of the work stays what its remarks and its end say. That a
+  // work just begun thinks first is no news.
+  if (now.step !== null && now.step.kind !== (before.step?.kind ?? "thinks"))
+    news.push({
+      kind: "know",
+      step: true,
+      text: czech
+        ? `Práce teď: ${DOES[now.step.kind].cs}. Platí místo toho, co dělala předtím.`
+        : `The work now: ${DOES[now.step.kind].en}. This replaces what it did before.`,
+    });
 
   const settledNow = before.waits !== null && before.waits.id !== now.waits?.id;
   const settled = settledNow ? { settled: before.waits!.id } : {};
