@@ -15,7 +15,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import { useAgentAdmissionPlacement } from "../zerops/AgentAdmissionComposition";
 import { AgentAdmissionExplanation } from "./chat/AgentAdmissionExplanation";
-import { conversationStillRead, queuedSentBy } from "./chat/conversationSend.logic";
+import { conversationStillRead, heldByQuestion, queuedSentBy } from "./chat/conversationSend.logic";
 import { RUN_END_PRESSES } from "./chat/runCard.logic";
 import {
   resolveZeropsProviderAvailability,
@@ -1680,6 +1680,7 @@ function ConversationView(props: ChatViewProps) {
     [agentPanelModel, workLogEntries],
   );
   const activePendingUserInput = pendingUserInputs[0] ?? null;
+  const questionStopsWork = pendingUserInputs.some(({ dismissible }) => !dismissible);
   const {
     pendingUserInputAnswersByRequestId,
     setPendingUserInputAnswersByRequestId,
@@ -4805,6 +4806,7 @@ function ConversationView(props: ChatViewProps) {
       readOnlyNotice: colleagueReadOnly?.notice ?? null,
       pageMateName,
       pendingQuestion: activePendingProgress !== null,
+      questionStopsWork,
       pendingSend: pendingSend !== undefined,
       conversationReading,
       activeEnvironmentUnavailable,
@@ -4914,6 +4916,13 @@ function ConversationView(props: ChatViewProps) {
   // user resolves them.
   const queueBlockedByPendingRequest =
     activePendingApproval !== null || pendingUserInputs.length > 0 || pendingStart;
+  // An order said on a call goes beside a question the work does not wait on.
+  const blockedByRequest = (fromCall: boolean) =>
+    activePendingApproval !== null ||
+    pendingStart ||
+    heldByQuestion(fromCall, pendingUserInputs.length > 0, questionStopsWork);
+  const nextBlockedByRequest =
+    nextQueuedMessage !== null && blockedByRequest(nextQueuedMessage.fromCall === true);
   // The Mate's engine goes on after a usage limit whatever stands open, as it does at the reset.
   const continueWaitsOnAnswer = queueBlockedByPendingRequest && !engineConversation && !inCrewChat;
   // A queued send in flight is waited for here: the next one never leaves on its boundary.
@@ -4924,7 +4933,7 @@ function ConversationView(props: ChatViewProps) {
     send: queuedSendInFlight,
     thread: activeThread ?? null,
     phase,
-    pendingRequest: queueBlockedByPendingRequest,
+    pendingRequest: nextBlockedByRequest,
   });
   // onSend bails early on transient gates (environment offline, checkpoint
   // rewinding, conversation still read, no provider yet, zerops D6 block) and
@@ -4939,10 +4948,10 @@ function ConversationView(props: ChatViewProps) {
     serverConfig === null ||
     !admission.canSend;
   useEffect(() => {
-    if (!nextQueuedMessage || isSendBusy || queueBlockedByPendingRequest || queueSendGate) return;
+    if (!nextQueuedMessage || isSendBusy || nextBlockedByRequest || queueSendGate) return;
     if (!isQueuedMessageDue(nextQueuedMessage)) return;
     sendQueuedMessage(nextQueuedMessage);
-  }, [isSendBusy, nextQueuedMessage, queueBlockedByPendingRequest, queueSendGate]);
+  }, [isSendBusy, nextQueuedMessage, nextBlockedByRequest, queueSendGate]);
 
   // The row handlers are read from refs at call-time so their identity stays
   // stable and does not bust the timeline's row context on every render.
@@ -4953,7 +4962,12 @@ function ConversationView(props: ChatViewProps) {
   queuedMessageActionsRef.current = {
     steer: (id) => {
       const message = queuedMessages.find((entry) => entry.id === id);
-      if (!message || sendFlights.has(routeThreadKey) || queueBlockedByPendingRequest) return;
+      if (
+        !message ||
+        sendFlights.has(routeThreadKey) ||
+        blockedByRequest(message.fromCall === true)
+      )
+        return;
       // Retry on a held send: its hold goes first, so a gate that turns it back
       // leaves it for the drain rather than held again with nothing to say.
       const released =

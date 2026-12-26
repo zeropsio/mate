@@ -67,6 +67,8 @@ export interface CallBox {
 /** The conversation the call belongs to, as the page has it. */
 export interface CallConversation {
   readonly now: () => WorkNow;
+  /** Since when the page has had no word of it; `null`: it is as the Mate has it. */
+  readonly unseenSince: () => number | null;
 }
 
 const LINE_GONE: SendAnswer = { sent: false, why: "the line is gone" };
@@ -123,11 +125,9 @@ const wentWords = (message: WorkMessage | undefined, before: WorkNow, now: numbe
     return before.paused?.until != null
       ? `when the limit ends at ${hourOf(before.paused.until, now)}`
       : "after the running work";
+  if (message?.card == null) return "it left; what it goes into is not shown yet";
   const run = lastRun(before);
-  if (run?.on !== true) return "starts now";
-  return message === undefined || message.card === run.card
-    ? "into the running work"
-    : "starts now";
+  return run?.on === true && message.card === run.card ? "into the running work" : "starts now";
 };
 
 export function callHands({
@@ -229,14 +229,15 @@ export function callHands({
     const page = await ready();
     if (page === null) return { sent: false, why: "the conversation is not read yet, try again" };
     const before = page.now();
-    if (before.waits?.kind === "question") {
-      asked = before.waits.id;
+    const { waits } = before;
+    if (waits?.kind === "question" && !waits.optional) {
+      asked = waits.id;
       return {
         sent: false,
-        why: `a question waits first, answer it with answer: ${numbered(before.waits)}`,
+        why: `a question waits first, answer it with answer: ${numbered(waits)}`,
       };
     }
-    if (before.waits?.kind === "questions")
+    if (waits?.kind === "questions" && !waits.optional)
       return { sent: false, why: "several questions wait first, on the screen" };
     // It may have left: said again it would be there twice.
     const open = [...unsettled].find(([words]) => sameWords(words, text));
@@ -253,7 +254,9 @@ export function callHands({
     };
     // The call's own words that could not go, asked for again: they go, never a copy beside them.
     const again = written !== null && stands(written) && sameWords(written, text) ? written : null;
-    if (box.taken() || box.holds(text) || (again === null && !stands(""))) return past();
+    // While a question is open the box takes its answer: an order never goes through it.
+    const answers = waits !== null && waits.kind !== "press";
+    if (answers || box.taken() || box.holds(text) || (again === null && !stands(""))) return past();
 
     const mine = again ?? text;
     if (again === null) {
@@ -366,9 +369,10 @@ export function callHands({
   };
 
   const here = (): Here => {
-    const work = conversation()?.now();
+    const page = conversation();
+    const work = page?.now();
     if (work?.waits?.kind === "question") asked = work.waits.id;
-    return work === undefined
+    return page === null || work === undefined
       ? {
           work: "not read yet",
           last_remark: null,
@@ -377,7 +381,7 @@ export function callHands({
           needs_press: null,
           waiting: 0,
         }
-      : hereOf(work, clock.now());
+      : hereOf(work, clock.now(), page.unseenSince());
   };
 
   return {

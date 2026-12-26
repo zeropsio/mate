@@ -20,7 +20,7 @@ import {
 import type { CallEnding, CallEngine, CallEvent, CallNews, ConnectCall } from "./callEngine";
 import { type CallLevels, SILENCE } from "./callFigure";
 import { callHands } from "./callHands";
-import { newsOf, NOTHING_TOLD } from "./callNews";
+import { newsOf, NOTHING_TOLD, standsNews } from "./callNews";
 import { playCallSound } from "./callSounds";
 import { asItStands, type CallStand } from "./callStand";
 import { lastRun, type WorkNow } from "./callWork";
@@ -101,6 +101,8 @@ export function startCall(start: CallStart): void {
   let stand: CallStand = start;
   let seen: WorkNow | null = null;
   let told = NOTHING_TOLD;
+  /** The work its opening told it of; `null`: the page had not read it by then. */
+  let openedWith: WorkNow | null = null;
   /** Until its last order has left: the link and the reading of the work go on in a hidden tab. */
   const wentAway = attend();
 
@@ -167,6 +169,7 @@ export function startCall(start: CallStart): void {
     switch (event.kind) {
       case "connected":
         clear("slow");
+        standsNow();
         return;
       case "mate-says":
         clear("said");
@@ -180,6 +183,13 @@ export function startCall(start: CallStart): void {
       default:
         return;
     }
+  };
+
+  /** Begun before the work was read, it is told how it stands once it is. */
+  const standsNow = () => {
+    if (openedWith !== null || seen === null) return;
+    openedWith = seen;
+    for (const news of standsNews(seen, { czech: start.czech, at: Date.now() })) engine?.tell(news);
   };
 
   let session: CallSession = {
@@ -210,7 +220,8 @@ export function startCall(start: CallStart): void {
       session.work(work.waits !== null ? "asks" : lastRun(work)?.on === true ? "works" : "none");
       // The first picture is what the call was told as it began, its question too.
       if (before === null) {
-        if (work.waits?.kind === "question") hands.told(work.waits.id);
+        if (openedWith !== null && work.waits?.kind === "question") hands.told(work.waits.id);
+        if (now().link === "live") standsNow();
         return;
       }
       const after = newsOf(before, work, told, { czech: start.czech, at: Date.now() });
@@ -235,7 +246,10 @@ export function startCall(start: CallStart): void {
     czech: start.czech,
   });
   try {
-    engine = start.connect(hear, hands, start.czech, stood.conversation);
+    engine = start.connect(hear, hands, start.czech, () => {
+      const page = stood.conversation();
+      return page === null ? null : { ...page, now: () => (openedWith = page.now()) };
+    });
   } catch (cause) {
     console.error("The call could not begin.", cause);
     over("unreachable");

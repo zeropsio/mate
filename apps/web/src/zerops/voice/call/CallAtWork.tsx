@@ -61,10 +61,15 @@ export function CallAtWork({
   );
 
   const last = useRef<WorkNow | null>(null);
+  const unseen = useRef<number | null>(null);
   useLayoutEffect(() => {
-    if (work === null) return;
+    if (work === null) {
+      unseen.current ??= Date.now();
+      return;
+    }
     last.current = work;
-    serves.current ??= { now: () => last.current ?? work };
+    unseen.current = null;
+    serves.current ??= { now: () => last.current ?? work, unseenSince: () => unseen.current };
   });
 
   // Left, it serves the call no more: the next view that does reads the conversation anew.

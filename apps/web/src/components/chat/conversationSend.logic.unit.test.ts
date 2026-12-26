@@ -21,6 +21,7 @@ import { callBoxOf } from "../../zerops/voice/call/callBox";
 import {
   composerSendIds,
   conversationStillRead,
+  heldByQuestion,
   queuedSentBy,
   savedSendOf,
   sendRoute,
@@ -303,4 +304,12 @@ it("CS-CALLASPRESS: An order of a call, through the box or past unfinished words
   // The store is one for every test file: nothing of this one stays in it.
   useQueuedMessageStore.setState({ queuesByThreadKey: {} });
   drafts.clearComposerContent(target);
+});
+
+// witness: apps/web/src/components/chat/conversationSend.logic.ts | questionStopsWork || !fromCall → true
+it("CS-CALLBESIDE: An order said on a call goes beside a question the work does not wait on; what is typed answers it first", () => {
+  expect(heldByQuestion(true, true, false)).toBe(false);
+  expect(heldByQuestion(true, true, true)).toBe(true);
+  expect(heldByQuestion(false, true, false)).toBe(true);
+  expect(heldByQuestion(false, false, false)).toBe(false);
 });

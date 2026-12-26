@@ -79,7 +79,11 @@ export interface Here {
   readonly last_remark: string | null;
   readonly last_result: string | null;
   /** What it asks; a choice carries the number it is answered by. */
-  readonly question: { readonly text: string; readonly choices: ReadonlyArray<string> } | null;
+  readonly question: {
+    readonly text: string;
+    readonly choices: ReadonlyArray<string>;
+    readonly work_goes_on_meanwhile?: true;
+  } | null;
   readonly needs_press: string | null;
   /** How many messages wait for their turn. */
   readonly waiting: number;
@@ -127,6 +131,8 @@ export interface CallNews {
   readonly text: string;
   /** Something said along the way: fresh or never told, and nothing beside the end of the work. */
   readonly passing?: true;
+  /** A work ended: what it said along the way is no more to be told. */
+  readonly over?: true;
   /** The question it tells. */
   readonly asks?: string;
   /** What the work waits on that it tells of. */

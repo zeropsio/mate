@@ -236,13 +236,33 @@ describe("a call's line", () => {
     expect(line.told()).toContain("Hotovo.");
   });
 
-  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (item.kind === "say" && !item.passing) news = news.filter(({ passing }) => !passing); →
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (item.over || (item.kind === "say" && !item.passing)) → if (item.over)
   it("VCH-ENDSAYSALL: A remark along the way is not told beside the end of the work", async () => {
     const line = onTheLine();
     line.channel.tell({ kind: "say", passing: true, text: "Zkouším to." });
     line.channel.tell({ kind: "say", text: "Hotovo." });
     await line.pass(6000);
     expect(line.told()).toEqual(["Hotovo."]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (item.over || → if (
+  it("VCH-OVER: Once a work was stopped, on the screen too, nothing it said on its way is told any more", async () => {
+    const line = onTheLine();
+    line.channel.tell({ kind: "say", passing: true, text: "Zkouším to." });
+    await line.pass(1_000);
+    line.channel.tell({ kind: "know", over: true, text: "Zastavená." });
+    await line.pass(20_000);
+    expect(line.told()).toEqual([]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | kind: older ? "say" : item.kind → kind: item.kind
+  it("VCH-NEWER: Of two remarks that came together the newer one is told, the older one is only known", async () => {
+    const line = onTheLine();
+    line.channel.tell({ kind: "say", passing: true, text: "Čtu kód." });
+    await line.pass(1_000);
+    line.channel.tell({ kind: "know", passing: true, text: "Měním nadpis." });
+    await line.pass(20_000);
+    expect(line.told()).toEqual([expect.stringMatching(/^Měním nadpis\./u)]);
   });
 
   // witness: apps/web/src/zerops/voice/call/callChannel.ts | news = news.filter(({ passing }) => passing !== true); →

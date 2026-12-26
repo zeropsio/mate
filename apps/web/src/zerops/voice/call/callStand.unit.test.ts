@@ -7,6 +7,7 @@ import { NOT_BEGUN } from "./callWork";
 const view = (name: string) => {
   const page: CallConversation = {
     now: () => ({ ...NOT_BEGUN, waits: { kind: "press", id: name, words: "" } }),
+    unseenSince: () => null,
   };
   const held: { read: boolean } = { read: false };
   const stand: CallStand = {

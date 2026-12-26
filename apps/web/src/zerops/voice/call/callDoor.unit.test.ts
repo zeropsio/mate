@@ -142,6 +142,7 @@ it("VCH-OPENING: What a call is opened with is masked and cut to what the Mate t
       text: LONG,
       choices: [{ label: LEAK, value: LEAK }],
       allowText: true,
+      optional: false,
     },
   };
   const offer = `v=0 password=${"o".repeat(3_000)}`;

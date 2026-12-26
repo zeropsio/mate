@@ -101,6 +101,9 @@ const factsOf = (here: Here): Pick<VoiceCallOpenInput, "work" | "lastResult" | "
   };
 };
 
+/** The page had not read the work in time: it is not told as resting. */
+const NOT_READ = "not read yet";
+
 /** What the session is opened with; `work` is absent where the page had not read it in time. */
 export function openingOf(
   /** The browser's own offer of a connection: no words, and masking would break it. */
@@ -117,7 +120,9 @@ export function openingOf(
     names: spokenNames({ first: known, messages: said.map(({ text }) => text) }),
   };
   const facts = {
-    ...(work === undefined ? {} : factsOf(hereOf(work, now))),
+    ...(work === undefined
+      ? { work: NOT_READ, lastResult: NOT_READ, waits: NOT_READ }
+      : factsOf(hereOf(work, now))),
     messages: said.slice(-MESSAGES_TOLD).map(({ by, text }) => ({ by, text: text.trim() })),
   };
   return {

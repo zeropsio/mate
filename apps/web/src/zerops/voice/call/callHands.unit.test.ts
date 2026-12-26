@@ -33,6 +33,7 @@ const QUESTION: Extract<WorkWait, { kind: "question" }> = {
     { label: "Dolů", value: "bottom" },
   ],
   allowText: false,
+  optional: false,
 };
 
 /** They said nothing more. */
@@ -51,7 +52,7 @@ function page({
   placed?: Partial<WorkMessage>;
   box?: Partial<CallBox>;
 } = {}) {
-  const held = { words: inBox, work };
+  const held = { words: inBox, work, unseenSince: null as number | null };
   const did: string[] = [];
   const shown: Array<CallMessage | null> = [];
   const told: CallNews[] = [];
@@ -64,6 +65,7 @@ function page({
   };
   const conversation: CallConversation = {
     now: () => held.work,
+    unseenSince: () => held.unseenSince,
   };
   const { clock, pass } = handClock();
   const hands = callHands({
@@ -237,7 +239,7 @@ describe("what a call does in its conversation", () => {
     expect(shown.at(-1)).toBeNull();
   });
 
-  // witness: apps/web/src/zerops/voice/call/callHands.ts | if (box.taken() || box.holds(text) → if (box.holds(text)
+  // witness: apps/web/src/zerops/voice/call/callHands.ts | if (answers || box.taken() || → if (answers ||
   it("VCH-BOARDBOX: While the box holds a task for the Board, an order goes past it as an ordinary message and nothing is written there; breaks: a spoken order lands on the Board, or in the task being written", async () => {
     let taken = true;
     const { hands, held, did, shown, done, pass } = page({ box: { taken: () => taken } });
@@ -396,5 +398,22 @@ describe("what a call does in its conversation", () => {
     });
     expect(did).toEqual([]);
     expect(held.words).toBe("Zmenši nadpis.");
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callHands.ts | waits?.kind === "question" && !waits.optional → waits?.kind === "question"
+  it("VCH-BESIDE: An order goes beside a question the work does not wait on, never through the box that takes its answer", async () => {
+    const waits = { ...QUESTION, optional: true };
+    const { hands, did, done } = page({ work: { ...AT_REST, runs: [RUNS], waits } });
+    expect(await done(hands.send("Zmenši nadpis.", "a", FINISHED))).toMatchObject({ sent: true });
+    expect(did).toEqual(["past Zmenši nadpis."]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callHands.ts | if (message?.card == null) return "it left; what it goes into is not shown yet"; →
+  it("VCH-NOTSHOWN: An order the chat has not placed yet is not said to go into the running work", async () => {
+    const { hands, done } = page({ work: { ...AT_REST, runs: [RUNS] }, placed: { card: null } });
+    expect(await done(hands.send("Zmenši nadpis.", "a", FINISHED))).toEqual({
+      sent: true,
+      goes: "it left; what it goes into is not shown yet",
+    });
   });
 });

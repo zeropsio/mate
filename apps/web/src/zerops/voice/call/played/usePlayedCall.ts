@@ -85,6 +85,7 @@ export function usePlayedCall(mate: Pick<CallPlace, "mateName" | "tint" | "shape
       },
       conversation: () => ({
         now: () => work.current,
+        unseenSince: () => null,
       }),
     });
   };

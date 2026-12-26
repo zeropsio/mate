@@ -27,8 +27,15 @@ export type WorkWait =
       readonly text: string;
       readonly choices: ReadonlyArray<{ readonly label: string; readonly value: string }>;
       readonly allowText: boolean;
+      /** The work goes on without the answer. */
+      readonly optional: boolean;
     }
-  | { readonly kind: "questions"; readonly id: string; readonly count: number }
+  | {
+      readonly kind: "questions";
+      readonly id: string;
+      readonly count: number;
+      readonly optional: boolean;
+    }
   /** Settled by a press on the screen, never by voice. */
   | { readonly kind: "press"; readonly id: string; readonly words: string };
 
@@ -53,7 +60,7 @@ export interface WorkRun {
   readonly on: boolean;
   readonly since: number | null;
   readonly end: RunEnd | null;
-  /** The message its result stands in, once it ended. */
+  /** The message its result stands in, once it was done: what a work cut short said last is none. */
   readonly answerId: string | null;
 }
 
@@ -117,7 +124,7 @@ export const numbered = (question: Extract<WorkWait, { kind: "question" }>): str
     ? question.text
     : `${question.text} (${choicesOf(question).join(" / ")})`;
 
-/** What the latest run waits on: its open request first, then what its row says. */
+/** What the latest run waits on: its open request first, what stops it before the rest. */
 function waitOf(
   name: string,
   approvals: ReadonlyArray<PendingApproval>,
@@ -133,7 +140,12 @@ function waitOf(
       // Its detail is the command itself: that is read on the screen.
       words: toldText(approval.title),
     };
-  const asked = mateDecision({ ...read, kind: "input" });
+  const request = userInputs.find(({ dismissible }) => !dismissible) ?? userInputs[0];
+  const asked =
+    request === undefined
+      ? undefined
+      : mateDecision({ ...read, userInputs: [request], kind: "input" });
+  const optional = request?.dismissible === true;
   if (asked?.kind === "question")
     return {
       kind: "question",
@@ -142,9 +154,10 @@ function waitOf(
       text: toldText(asked.question),
       choices: asked.choices,
       allowText: asked.allowText,
+      optional,
     };
   if (asked?.kind === "questions")
-    return { kind: "questions", id: userInputs[0]!.requestId, count: asked.count };
+    return { kind: "questions", id: request!.requestId, count: asked.count, optional };
   if (state?.kind === "waiting" && state.on !== "question" && state.on !== "approval")
     return { kind: "press", id: state.on, words: toldText(state.words ?? "") };
   return null;
@@ -182,12 +195,24 @@ export function workNow({
       },
     ];
   });
+  // The row's word on the conversation stands at one card alone.
+  const state = Object.values(cards).find((held) => held.state !== undefined)?.state;
+  const busy =
+    state?.kind === "paused" ||
+    Object.values(cards).some(
+      ({ runs: held, waitsOn }) =>
+        waitsOn !== undefined ||
+        held.some((run) => run.state !== "queued" && run.state !== "ended"),
+    );
+  /** A message that waits for its turn, or was taken back before it had one, is no work. */
+  const began = (run: EngineRunCard["runs"][number]) =>
+    run.state === "queued" ? !busy : run.startedAt !== null || run.end?.kind !== "stopped";
   const runs = Object.entries(cards)
     .flatMap(([card, held]) => {
-      return held.runs.map((run, index): WorkRun => {
+      return held.runs.filter(began).map((run, index, its): WorkRun => {
         const { end } = run;
         const goesOn =
-          index === held.runs.length - 1 && (held.atWork === true || held.waitsOn !== undefined);
+          index === its.length - 1 && (held.atWork === true || held.waitsOn !== undefined);
         const on =
           run.state !== "ended" ||
           goesOn ||
@@ -200,16 +225,13 @@ export function workNow({
           on,
           since: goesOn && held.state?.kind === "working" ? held.state.since : null,
           end: on ? null : (end ?? null),
-          // While it runs this names its newest remark, not its result.
-          answerId: on ? null : run.summary.answerItemId,
+          // While it runs, or where it was cut short, this names its newest remark, not its result.
+          answerId: !on && end?.kind === "completed" ? run.summary.answerItemId : null,
         };
       });
     })
     .toSorted((a, b) => a.ordinal - b.ordinal);
-  const last = runs.at(-1);
-  const held = last === undefined ? undefined : cards[last.card];
-  const end = held?.runs.at(-1)?.end;
-  const state = held?.state;
+  const end = runs.at(-1)?.end;
   return {
     messages: said,
     runs,
@@ -235,40 +257,61 @@ const remarkIn = (work: WorkNow, card: string | null) =>
     ({ by, closed, card: of }) => by === "mate" && closed && (card === null || of === card),
   );
 
-/** How the work stands, for the head. */
-export function hereOf(work: WorkNow, now: number): Here {
+/** How long ago, in words. */
+const ago = (since: number, now: number) => {
+  const minutes = Math.floor((now - since) / 60_000);
+  return minutes < 1 ? "just now" : `${minutes} min ago`;
+};
+
+/**
+ * How the work stands, for the head. `unseenSince`: since when the page has had no word of it, so
+ * that this is how it stood then.
+ */
+export function hereOf(work: WorkNow, now: number, unseenSince: number | null = null): Here {
   const { paused, waits } = work;
   const run = lastRun(work);
   const result =
     run === null || run.on ? undefined : work.messages.find((m) => m.id === run.answerId);
-  const remark = run?.on === true ? remarkIn(work, run.card) : undefined;
+  const unfinished = run !== null && (run.on || run.end?.kind !== "completed");
+  const remark = unfinished ? remarkIn(work, run.card) : undefined;
   const minutes = run?.since == null ? null : Math.floor((now - run.since) / 60_000);
+  const stands =
+    paused !== null
+      ? paused.until === null
+        ? "paused by the usage limit"
+        : `paused by the usage limit until ${clock(paused.until, now)}`
+      : run?.on === true
+        ? waits !== null && !(waits.kind !== "press" && waits.optional)
+          ? "waiting for them"
+          : minutes === null
+            ? "working"
+            : minutes < 1
+              ? "working, began just now"
+              : `working since ${minutes} min`
+        : run?.end?.kind === "failed" || run?.end?.kind === "crashed"
+          ? // Its reason may quote what a tool gave: it stands on their screen.
+            "resting, the last work failed; the reason stands on their screen"
+          : run?.end?.kind === "stopped"
+            ? "resting, the last work was stopped"
+            : "resting";
   return {
     work:
-      paused !== null
-        ? paused.until === null
-          ? "paused by the usage limit"
-          : `paused by the usage limit until ${clock(paused.until, now)}`
-        : run?.on === true
-          ? waits !== null
-            ? "waiting for them"
-            : minutes === null
-              ? "working"
-              : minutes < 1
-                ? "working, began just now"
-                : `working since ${minutes} min`
-          : run?.end?.kind === "failed" || run?.end?.kind === "crashed"
-            ? // Its reason may quote what a tool gave: it stands on their screen.
-              "resting, the last work failed; the reason stands on their screen"
-            : run?.end?.kind === "stopped"
-              ? "resting, the last work was stopped"
-              : "resting",
+      unseenSince === null
+        ? stands
+        : `not known now, the page lost touch with the work ${ago(unseenSince, now)}; then it was: ${stands}`,
     last_remark: remark === undefined ? null : toldText(remark.text),
     last_result: result === undefined ? null : toldResult(result.text),
-    question: waits?.kind === "question" ? { text: waits.text, choices: choicesOf(waits) } : null,
+    question:
+      waits?.kind === "question"
+        ? {
+            text: waits.text,
+            choices: choicesOf(waits),
+            ...(waits.optional ? { work_goes_on_meanwhile: true } : {}),
+          }
+        : null,
     needs_press:
       waits?.kind === "questions"
-        ? `${waits.count} questions, on the screen`
+        ? `${waits.count} questions, on the screen${waits.optional ? "; the work goes on meanwhile" : ""}`
         : waits?.kind === "press"
           ? waits.words
           : null,

@@ -71,6 +71,18 @@ export function queuedSentBy(
   return fromCall === true && retries === undefined && followUps === "steer" ? "person" : "queue";
 }
 
+/**
+ * Whether an open question holds a message back. What is typed answers it; an order said on a call
+ * goes beside one the work does not wait on, as the answer goes by itself there.
+ */
+export function heldByQuestion(
+  fromCall: boolean,
+  asked: boolean,
+  questionStopsWork: boolean,
+): boolean {
+  return asked && (questionStopsWork || !fromCall);
+}
+
 interface SendRouteInput {
   prompt: string;
   hasNonPromptContent: boolean;

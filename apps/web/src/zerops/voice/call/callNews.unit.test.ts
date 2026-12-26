@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { newsOf, NOTHING_TOLD, type ToldOfWork } from "./callNews";
+import { newsOf, NOTHING_TOLD, standsNews, type ToldOfWork } from "./callNews";
 import type { WorkMessage, WorkNow, WorkRun } from "./callWork";
 
 const RUN: WorkRun = {
@@ -72,7 +72,7 @@ describe("what a call tells of the work", () => {
     expect(later).toEqual([expect.stringMatching(/^say: .*Ještě to zkouším/u)]);
   });
 
-  // witness: apps/web/src/zerops/voice/call/callNews.ts | && !results.has(id) →
+  // witness: apps/web/src/zerops/voice/call/callNews.ts | (ran.get(id) ?? ordinal > latest) → true
   it("VCH-RESULT: The result is told once, as the end of the work", () => {
     const result = said("result", "Nadpis je menší.");
     const [, ended, after] = told([
@@ -121,8 +121,8 @@ describe("what a call tells of the work", () => {
     expect(news).toEqual([]);
   });
 
-  // witness: apps/web/src/zerops/voice/call/callNews.ts | case "stopped": → case "none" as never:
-  it("VCH-STOPPED: Work its person stopped is not told to them", () => {
+  // witness: apps/web/src/zerops/voice/call/callNews.ts | news.push({ kind: "know", over: true, → news.push({ kind: "say", over: true,
+  it("VCH-STOPPED: Work its person stopped is known to be over, and never said to them", () => {
     const [ended] = told([
       [
         1,
@@ -137,7 +137,7 @@ describe("what a call tells of the work", () => {
         }),
       ],
     ]);
-    expect(ended).toEqual([]);
+    expect(ended).toEqual([expect.stringMatching(/^know: The work was stopped/u)]);
   });
 
   // witness: apps/web/src/zerops/voice/call/callNews.ts | now.waits.id !== before.waits?.id → true
@@ -152,6 +152,7 @@ describe("what a call tells of the work", () => {
         { label: "Dolů", value: "bottom" },
       ],
       allowText: true,
+      optional: false,
     } as const;
     const [asked, still] = told([
       [1, work([ORDER], { waits })],
@@ -164,5 +165,46 @@ describe("what a call tells of the work", () => {
       at: 0,
     });
     expect(over.news).toContainEqual(expect.objectContaining({ settled: "request-1" }));
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callNews.ts | if (remark !== undefined && saidIn?.on !== false) { → if (remark !== undefined) {
+  it("VCH-LATEREMARK: What a work said before it ended is not told as going on, however late it is read", () => {
+    const [, stopped, late] = told([
+      [1, work([ORDER, FIRST])],
+      [70, work([ORDER, FIRST], { runs: [{ ...ENDED, answerId: null }] })],
+      [
+        71,
+        work([ORDER, FIRST, said("note", "Ještě to zkouším.")], {
+          runs: [{ ...ENDED, answerId: null }],
+        }),
+      ],
+    ]);
+    expect(stopped).toHaveLength(1);
+    expect(late).toEqual([]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callNews.ts | if (waits.optional) → if (false)
+  it("VCH-ASKSBESIDE: A question the work does not wait on is asked as one, never as what holds the work", () => {
+    const waits = {
+      kind: "question",
+      id: "request-1",
+      questionId: "0",
+      text: "Kam?",
+      choices: [],
+      allowText: true,
+      optional: true,
+    } as const;
+    const [asked] = told([[1, work([ORDER], { waits })]]);
+    expect(asked).toEqual([expect.stringMatching(/^say: .*goes on without the answer.*Kam\?/u)]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callNews.ts | ...(waits === null ? [] : [asking(waits, czech)]), →
+  it("VCH-READLATE: Work read only after the call began is known as it stands, and what it waits on is said", () => {
+    const waits = { kind: "press", id: "p", words: "Nova wants to run" } as const;
+    const news = standsNews(work([ORDER, FIRST], { waits }), { czech: false, at: 0 });
+    expect(news.map(({ kind, text }) => `${kind}: ${text}`)).toEqual([
+      expect.stringMatching(/^know: .*waiting for them.*Podívám se/u),
+      expect.stringMatching(/^say: .*Nova wants to run/u),
+    ]);
   });
 });

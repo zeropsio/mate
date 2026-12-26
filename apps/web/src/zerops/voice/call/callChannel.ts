@@ -53,6 +53,10 @@ const LOOK_AGAIN = {
 };
 /** Tells the voice that it has taken the order up already: it does not say so again. */
 const BEING_HANDED_OVER = { cs: "Předává se to.", en: "It is being handed over." };
+const SAY_IN_PASSING = {
+  cs: " Řekni z toho jednou větou jen to, co ještě neslyšel.",
+  en: " Say in one sentence only what they have not heard.",
+};
 /** Told in its opening alone, the voice waits for them to speak first. */
 const GREET = {
   cs: "Hovor začal. Hned ho krátce pozdrav, nejvýš šest slov; když na něj něco čeká, řekni to jednou větou. Pak poslouchej.",
@@ -337,7 +341,8 @@ export function callChannel({
     news = news.slice(1);
     toldAt = now;
     counted.said += 1;
-    send({ type: "session.commentary.append", delegation_id: null, content: next.text });
+    const content = next.passing ? next.text + SAY_IN_PASSING[czech ? "cs" : "en"] : next.text;
+    send({ type: "session.commentary.append", delegation_id: null, content });
     if (next.asks !== undefined) hands.told(next.asks);
     if (news.length > 0) again(TELLS_WITHIN_MS);
   };
@@ -827,10 +832,14 @@ export function callChannel({
     tell: (item) => {
       if (over || closing !== null) return;
       // The work's end says it all: what was said along the way is not told beside it.
-      if (item.kind === "say" && !item.passing) news = news.filter(({ passing }) => !passing);
+      if (item.over || (item.kind === "say" && !item.passing))
+        news = news.filter(({ passing }) => !passing);
       // Answered on the screen before it was said, a question is not asked any more.
       if (item.settled !== undefined) news = news.filter(({ waits }) => waits !== item.settled);
-      news.push({ ...item, at: clock.now() });
+      // Of two things said along the way only the newer one is told, the older one is known.
+      const older = item.passing && news.some(({ kind, passing }) => passing && kind === "say");
+      if (older) news = news.map((each) => (each.passing ? { ...each, kind: "know" } : each));
+      news.push({ ...item, kind: older ? "say" : item.kind, at: clock.now() });
       flush();
     },
     lost: () => {

@@ -9,6 +9,7 @@ import type { CallNews } from "./callEngine";
 import {
   choicesOf,
   clock,
+  hereOf,
   lastRun,
   toldResult,
   toldText,
@@ -34,14 +35,18 @@ const waitWords = (waits: WorkWait, czech: boolean): string => {
   switch (waits.kind) {
     case "question": {
       const choices = choicesOf(waits).join(" / ");
+      if (waits.optional)
+        return czech
+          ? `Práce se ho ptá, ale jede dál i bez odpovědi: ${quoted(waits.text)}${choices === "" ? "" : ` Může vybrat: ${choices}.`} Zeptej se ho na to jako ty.`
+          : `The work asks them, but goes on without the answer: ${quoted(waits.text)}${choices === "" ? "" : ` They may choose: ${choices}.`} Ask it as your own question.`;
       return czech
         ? `Práce se ho ptá a čeká na odpověď: ${quoted(waits.text)}${choices === "" ? "" : ` Může vybrat: ${choices}.`} Zeptej se ho na to jako ty.`
         : `The work asks them and waits for the answer: ${quoted(waits.text)}${choices === "" ? "" : ` They may choose: ${choices}.`} Ask it as your own question.`;
     }
     case "questions":
       return czech
-        ? `Práce má na něj otázky, počet: ${waits.count}. Jsou na obrazovce, po hlase je nejde zodpovědět. Řekni mu to.`
-        : `The work has ${waits.count} questions for them. They are on the screen and cannot be answered by voice. Tell them.`;
+        ? `Práce má na něj otázky, počet: ${waits.count}.${waits.optional ? " Zatím jede dál." : ""} Jsou na obrazovce, po hlase je nejde zodpovědět. Řekni mu to.`
+        : `The work has ${waits.count} questions for them.${waits.optional ? " It goes on meanwhile." : ""} They are on the screen and cannot be answered by voice. Tell them.`;
     case "press":
       return czech
         ? `Práce čeká, až něco sám potvrdí nebo napíše na obrazovce: ${quoted(waits.words)} Řekni mu, co od něj potřebuješ; po hlase to nejde.`
@@ -49,7 +54,14 @@ const waitWords = (waits: WorkWait, czech: boolean): string => {
   }
 };
 
-/** How a work ended; `null` where its person stopped it, and knows. */
+const asking = (waits: WorkWait, czech: boolean): CallNews => ({
+  kind: "say",
+  text: waitWords(waits, czech),
+  waits: waits.id,
+  ...(waits.kind === "question" ? { asks: waits.id } : {}),
+});
+
+/** How a work ended; `null` where it goes on in another run. */
 function endWords(
   { end, answerId }: WorkRun,
   now: WorkNow,
@@ -90,6 +102,38 @@ function endWords(
           ? `Práce skončila. Výsledek: "${toldResult(result.text)}" Řekni nejvýš dvěma krátkými větami, co je hotové a kde to uvidí nebo co má udělat on. Co už od tebe slyšel, neopakuj; celý text má na obrazovce.`
           : `The work ended. Its result: "${toldResult(result.text)}" Say in two short sentences at most what is done and where they see it or what they should do. Do not repeat what they heard from you already; the whole text is on their screen.`;
   }
+}
+
+const stoppedWords = (another: boolean, czech: boolean): string =>
+  czech
+    ? `${another ? "Práce před touhle byla zastavená" : "Práce byla zastavená"} a nepokračuje; co stihla změnit, zůstává.`
+    : `${another ? "The work before this one" : "The work"} was stopped and does not go on; what it had changed stays.`;
+
+/** The work a message was said in; the last one where nothing says which. */
+const workOf = (work: WorkNow, card: string | null): WorkRun | null =>
+  work.runs.findLast((run) => run.card === card) ?? lastRun(work);
+
+/**
+ * The work as it stands, for a call that began before the page had read it: known, and only what
+ * waits on its person is said.
+ */
+export function standsNews(
+  work: WorkNow,
+  { czech, at }: { readonly czech: boolean; readonly at: number },
+): ReadonlyArray<CallNews> {
+  const { work: stands, last_remark, last_result } = hereOf(work, at);
+  const now = last_remark === null ? stands : `${stands}; ${quoted(last_remark)}`;
+  const last = last_result === null ? null : quoted(last_result);
+  const { waits } = work;
+  return [
+    {
+      kind: "know",
+      text: czech
+        ? `Jak práce stojí, je známo až teď: ${now}. Naposledy hotové: ${last ?? "nic"}.`
+        : `How the work stands is known only now: ${now}. Last finished: ${last ?? "nothing"}.`,
+    },
+    ...(waits === null ? [] : [asking(waits, czech)]),
+  ];
 }
 
 /**
@@ -134,39 +178,37 @@ export function newsOf(
       });
   }
 
-  const ended = endedSince(before, now);
-  const over = ended.length > 0 && lastRun(now)?.on !== true;
-  const results = new Set(now.runs.map(({ answerId }) => answerId));
-  const remark = fresh.findLast(({ by, id }) => by === "mate" && !results.has(id));
-  if (remark !== undefined) {
-    const tells = !over && (next.at === null || at - next.at >= REMARKS_APART_MS);
+  for (const run of endedSince(before, now)) {
+    if (run.end?.kind === "stopped") {
+      // They know: it is not said aloud, and nothing it said on its way is any more.
+      news.push({ kind: "know", over: true, text: stoppedWords(lastRun(now)?.on === true, czech) });
+      continue;
+    }
+    const words = endWords(run, now, czech, at);
+    if (words === null) continue;
+    news.push({ kind: "say", over: true, text: words });
+    next = { at };
+  }
+
+  const remark = fresh.findLast(({ by }) => by === "mate");
+  const saidIn = remark === undefined ? undefined : workOf(now, remark.card);
+  // What a work said before it ended is told by its end alone.
+  if (remark !== undefined && saidIn?.on !== false) {
+    const tells = next.at === null || at - next.at >= REMARKS_APART_MS;
     news.push({
       kind: tells ? "say" : "know",
       passing: true,
       text: czech
-        ? `Z průběhu práce, ještě není hotová: ${quoted(remark.text)}${tells ? " Řekni z toho jednou větou jen to, co ještě neslyšel." : ""}`
-        : `From the work, which is not done yet: ${quoted(remark.text)}${tells ? " Say in one sentence only what they have not heard." : ""}`,
+        ? `Z průběhu práce, ještě není hotová: ${quoted(remark.text)}`
+        : `From the work, which is not done yet: ${quoted(remark.text)}`,
     });
     if (tells) next = { at };
-  }
-
-  for (const run of ended) {
-    const words = endWords(run, now, czech, at);
-    if (words === null) continue;
-    news.push({ kind: "say", text: words });
-    next = { at };
   }
 
   const settledNow = before.waits !== null && before.waits.id !== now.waits?.id;
   const settled = settledNow ? { settled: before.waits!.id } : {};
   if (now.waits !== null && now.waits.id !== before.waits?.id) {
-    news.push({
-      kind: "say",
-      text: waitWords(now.waits, czech),
-      waits: now.waits.id,
-      ...settled,
-      ...(now.waits.kind === "question" ? { asks: now.waits.id } : {}),
-    });
+    news.push({ ...asking(now.waits, czech), ...settled });
     next = { at };
   } else if (settledNow) {
     news.push({

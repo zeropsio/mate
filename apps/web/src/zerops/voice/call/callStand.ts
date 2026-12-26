@@ -18,6 +18,7 @@ export function asItStands(at: () => CallStand): CallStand {
   // Given out only once `here` has read it.
   const page: CallConversation = {
     now: () => here()!.now(),
+    unseenSince: () => here()!.unseenSince(),
   };
   return {
     box: {

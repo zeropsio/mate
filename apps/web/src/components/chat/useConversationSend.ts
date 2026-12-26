@@ -110,7 +110,13 @@ import {
 } from "../ChatView.logic";
 import type { useLocalDispatchState } from "../useLocalDispatchState";
 import { readComposerFileDataUrl, type ChatComposerHandle } from "./ChatComposer";
-import { composerSendIds, savedSendOf, sendRoute, type SendRoute } from "./conversationSend.logic";
+import {
+  composerSendIds,
+  heldByQuestion,
+  savedSendOf,
+  sendRoute,
+  type SendRoute,
+} from "./conversationSend.logic";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { noticeDoor } from "~/lib/notices";
 import { useWordsBackReading } from "../../composerWordsBack";
@@ -164,6 +170,8 @@ interface ConversationSendInput {
   readOnlyNotice: string | null;
   pageMateName: string | undefined;
   pendingQuestion: boolean;
+  /** The work itself waits on a question, not only the person's answer. */
+  questionStopsWork: boolean;
   pendingSend: boolean;
   /** What a send needs of the conversation is still read (`conversationStillRead`). */
   conversationReading: boolean;
@@ -575,7 +583,11 @@ export function useConversationSend(input: ConversationSendInput) {
       pendingSend: input.pendingSend,
       environmentUnavailable: input.activeEnvironmentUnavailable,
       linkNoticeSpeaks: input.linkNoticeSpeaks,
-      pendingQuestion: input.pendingQuestion,
+      pendingQuestion: heldByQuestion(
+        queuedMessage?.fromCall === true,
+        input.pendingQuestion,
+        input.questionStopsWork,
+      ),
       mateName: input.pageMateName,
       admission: input.admission,
       isServerThread,
