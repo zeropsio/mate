@@ -19,8 +19,8 @@ export interface StagePage {
   readonly still: PageStill | undefined;
   /** Its live page stands over it: only its edge is drawn here. */
   readonly covered: boolean;
-  /** Its own ground as its page says it; null: the stage's page ground. */
-  readonly ground: StageColour | null;
+  /** The ground its page paints (`groundOf`): what stands in its place until its picture comes. */
+  readonly ground: StageColour;
   /** Close up, the part in sight its live page drew sharp (`closePieces.ts`), over its frame. */
   readonly piece?: { readonly box: Box; readonly bitmap: ImageBitmap };
 }
@@ -31,8 +31,6 @@ export type StageColour = readonly [number, number, number, number];
 export interface StageLook {
   /** A page's edge, one canvas pixel outside it at any zoom (the frames' `ring-1`). */
   readonly edge: StageColour;
-  /** A page whose picture is not made yet and whose own ground is not known. */
-  readonly ground: StageColour;
 }
 
 export interface StageDrawing {
@@ -65,6 +63,8 @@ export interface StageDrawing {
 const TAKEN_PER_FRAME = 3_000_000;
 /** How long a page's first picture takes to come in over its ground. */
 const FADES_MS = 160;
+/** What a mark that paints no ground (an edge, a live page's hole) carries in its place. */
+const NO_GROUND: StageColour = [0, 0, 0, 0];
 /**
  * Bytes of pictures held at most, the ones drawn longest ago first to go: the pictures' budget
  * with their smaller levels (a third more), as every texture is of a picture the budget holds.
@@ -438,7 +438,7 @@ export function createStageDrawing(
         return [{ box: page.box, mode: 3 }, ...pieceMark(page)];
       }
       const one = page.still ? take(page.still, room, fades, moving) : undefined;
-      const ground = page.ground ?? look.ground;
+      const { ground } = page;
       if (!one || !page.still) return [{ box: page.box, mode: 1, ground }];
       one.used = frame;
       // Its fade starts as it is first drawn; its ground stands under it meanwhile.
@@ -485,7 +485,7 @@ export function createStageDrawing(
       boxData[at + 2] = box.width;
       boxData[at + 3] = box.height;
       boxData[at + 4] = mode;
-      boxData.set(ground ?? look.ground, at + 5);
+      boxData.set(ground ?? NO_GROUND, at + 5);
     }
     gl.bindVertexArray(parts.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, parts.boxes);

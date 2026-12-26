@@ -66,7 +66,7 @@ export function createStageDrawing2d(canvas: HTMLCanvasElement): StageDrawing | 
         if (fade < 1) fading = true;
       }
       if (!ready || fade < 1) {
-        pen.fillStyle = css(page.ground ?? look.ground);
+        pen.fillStyle = css(page.ground);
         pen.fillRect(x, y, w, h);
       }
       if (!ready) continue;
@@ -86,7 +86,7 @@ export function createStageDrawing2d(canvas: HTMLCanvasElement): StageDrawing | 
       );
       pen.globalAlpha = 1;
       if (shown < h) {
-        pen.fillStyle = css(page.ground ?? look.ground);
+        pen.fillStyle = css(page.ground);
         pen.fillRect(x, y + shown, w, h - shown);
       }
     }

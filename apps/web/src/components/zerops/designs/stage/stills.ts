@@ -26,7 +26,7 @@ import {
 } from "../frame/protocol";
 import { ownPictures } from "./ownPictures";
 import type { PageStill, PageStills } from "./pageStills";
-import { groundOf, themeColours } from "./ground";
+import { groundOf, pageTheme } from "./ground";
 import { FAILS_GIVEN_UP, PICTURE_BYTES, stillNeed, stillWidths } from "./stillNeed";
 import { watchViewMoving } from "./viewMoving";
 
@@ -374,10 +374,10 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     }
   };
 
-  const colours = { theme: undefined as string | null | undefined, of: themeColours(null) };
+  const colours = { theme: undefined as string | null | undefined, of: pageTheme(null) };
   const grounds = new Map<
     string,
-    { readonly text: string; readonly shown: string | null; readonly ground: string | null }
+    { readonly text: string; readonly shown: string | null; readonly ground: string }
   >();
 
   const tell = (screen: string) => {
@@ -701,13 +701,13 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       // The design's colours over its library's: a design on a system names the system's.
       const theme = `${state.library?.files.get("theme.css")?.text ?? ""}\n${state.files.get("theme.css")?.text ?? ""}`;
       if (colours.theme !== theme) {
-        colours.of = themeColours((colours.theme = theme));
+        colours.of = pageTheme((colours.theme = theme));
         grounds.clear();
       }
       // Read once a text: the stage asks every page still without a picture at each drawing.
       const known = grounds.get(screen);
       if (known && known.text === text && known.shown === state.screenTheme) return known.ground;
-      const ground = groundOf(state.tree(screen), colours.of, state.screenTheme);
+      const ground = groundOf({ tree: state.tree(screen), text }, colours.of, state.screenTheme);
       grounds.set(screen, { text, shown: state.screenTheme, ground });
       return ground;
     },

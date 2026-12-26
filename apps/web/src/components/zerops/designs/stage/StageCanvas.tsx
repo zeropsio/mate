@@ -22,6 +22,7 @@ import {
   type StagePage,
 } from "./stageDrawing";
 import { HandedFrames } from "../frame/ScreenFrame";
+import { BLANK } from "./ground";
 import { createStageDrawing2d } from "./stageDrawing2d";
 import { standOnStage } from "./stageStands";
 import { PageStillsContext } from "./stillsContext";
@@ -75,7 +76,7 @@ function pagesOf(
   stills: PageStills | null,
   glide: Glide | null,
   now: number,
-  groundOf: (screen: string) => StageColour | null,
+  groundOf: (screen: string) => StageColour,
   scale: number,
   pieces: ClosePieces | null,
 ): ReadonlyArray<StagePage> {
@@ -191,12 +192,11 @@ export function StageCanvas() {
       : createStageDrawing(canvas, () => draw());
     if (!drawing) return;
     const pixel = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
-    let look: StageLook = { edge: [0, 0, 0, 0], ground: [1, 1, 1, 1] };
+    let look: StageLook = { edge: [0, 0, 0, 0] };
     const readLook = () => {
       const styles = getComputedStyle(probe);
       look = {
         edge: colourOf(styles.color, pixel),
-        ground: colourOf(styles.backgroundColor, pixel),
       };
     };
     readLook();
@@ -221,9 +221,9 @@ export function StageCanvas() {
     // Each page's own ground as its words say it, until its picture comes (the store keeps it per
     // page and text); each colour read once.
     const colours = new Map<string, StageColour>();
-    const groundOf = (screen: string): StageColour | null => {
-      const css = stills?.ground(screen) ?? null;
-      if (css === null) return null;
+    const groundOf = (screen: string): StageColour => {
+      // Not said: white, as a browser paints a document that says nothing of its ground.
+      const css = stills?.ground(screen) ?? BLANK;
       let colour = colours.get(css);
       if (!colour) colours.set(css, (colour = colourOf(css, pixel)));
       return colour;
@@ -341,7 +341,7 @@ export function StageCanvas() {
       // A tidy glides the pages from where they stand now, as their frames' transition does.
       if (state.gliding && state.places !== before.places) {
         const now = performance.now();
-        const shown = pagesOf(before, null, glide, now, () => null, scale, null);
+        const shown = pagesOf(before, null, glide, now, groundOf, scale, null);
         glide = { from: new Map(shown.map((page) => [page.screen, page.box])), at: now };
       }
       // The theme shown on the pages gives them other grounds.
@@ -405,8 +405,8 @@ export function StageCanvas() {
         className="pointer-events-none absolute inset-0 size-full"
         ref={canvasRef}
       />
-      {/* The colours the stage draws with, as the page's own styles name them. */}
-      <span aria-hidden className="hidden bg-background text-foreground/10" ref={probeRef} />
+      {/* The pages' edge as the app's own styles name it; a page's ground is its own. */}
+      <span aria-hidden className="hidden text-foreground/10" ref={probeRef} />
     </>
   );
 }
