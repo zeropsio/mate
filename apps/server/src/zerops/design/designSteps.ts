@@ -504,6 +504,33 @@ export const lossKey = (
   both: boolean,
 ): string => `${stepFileKey(step)}\n${String(place)}${both ? "\nboth" : ""}`;
 
+/**
+ * A loss of a thing as it is told once to a person: the thing, her, the step that changed or
+ * deleted it, and how. However many of her ops on it went, and by whichever path it is found.
+ */
+export const thingLossKey = (
+  file: string,
+  thing: Id,
+  person: string,
+  by: { readonly seat: string; readonly clock: number },
+  after: "both" | "gone",
+): string => [file, thing, person, stepKey(by), after].join("\n");
+
+/**
+ * Of this Mate's own ops that found no place, those not told yet, each then told: one loss each,
+ * and one a thing, a person and the step that took it away, also when two of her ops on it went
+ * or `changedAfter` told it already.
+ */
+export const untoldLost = (lost: ReadonlyArray<LostHere>, told: Set<string>): Array<LostHere> =>
+  lost.filter(({ mine, op, by }) => {
+    const keys = [lossKey(mine.step, mine.step.ops.indexOf(op), false)];
+    if (by !== undefined && mine.by?.kind === "person" && "id" in op)
+      keys.push(thingLossKey(mine.step.file, op.id, mine.by.id, by, "gone"));
+    if (keys.some((key) => told.has(key))) return false;
+    for (const key of keys) told.add(key);
+    return true;
+  });
+
 /** Two ops in the order: by clock, seat and place in the step. */
 const inOrder = (one: Heard, other: Heard) =>
   one.mine.step.clock - other.mine.step.clock ||
@@ -593,7 +620,7 @@ const play = (thing: Thing, one: Heard, hearing: Hearing) => {
       },
       once: [
         `${lossKey(was.mine.step, was.place, after === "both")}${own ? "" : `\n${told}`}`,
-        [was.mine.step.file, thing.id, hers.id, stepKey(doer.mine.step), after].join("\n"),
+        thingLossKey(was.mine.step.file, thing.id, hers.id, doer.mine.step, after),
       ],
       doer,
     });

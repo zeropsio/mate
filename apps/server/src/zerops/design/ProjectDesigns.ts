@@ -143,6 +143,7 @@ import {
   type LostHere,
   lostName,
   lostNotes,
+  untoldLost,
   type ThingName,
   stepFileKey,
   takeSave,
@@ -1759,15 +1760,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           if (op.op === "undo") told.add(lossKey(mine.step, place, false));
         });
       // Each lost op is told once: the step keeps it until a save holds it, and every fold sees it.
-      const fresh = [
-        ...put.lost.filter(({ mine, op }) => {
-          const key = lossKey(mine.step, mine.step.ops.indexOf(op), false);
-          if (told.has(key)) return false;
-          told.add(key);
-          return true;
-        }),
-        ...cameAfter(name, record, at, mate.id, told),
-      ];
+      const fresh = [...untoldLost(put.lost, told), ...cameAfter(name, record, at, mate.id, told)];
       const names = new Map<LostHere, ThingName | null>();
       for (const one of [...fresh, ...builtOn]) {
         const now = yield* idTextOf(one.mine.step.file, record.folder[one.mine.step.file]);

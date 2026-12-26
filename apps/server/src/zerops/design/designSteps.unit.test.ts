@@ -14,6 +14,7 @@ import { readSave, saveMessage } from "./designSave.ts";
 import {
   type CameStep,
   changedAfter,
+  untoldLost,
   fewestChanges,
   idsAfter,
   lostName,
@@ -657,7 +658,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
       ],
     );
   });
-  // witness: apps/server/src/zerops/design/designSteps.ts |         [was.mine.step.file, thing.id, hers.id, stepKey(doer.mine.step), after].join("\n"), →         [was.mine.step.file, String(doer.place), hers.id, stepKey(doer.mine.step), after].join("\n"),
+  // witness: apps/server/src/zerops/design/designSteps.ts |         thingLossKey(was.mine.step.file, thing.id, hers.id, doer.mine.step, after), →         thingLossKey(was.mine.step.file, String(doer.place), hers.id, doer.mine.step, after),
   it("DG-GONEMANY: One deletion that takes several things of Ana's is one note naming each of them, the outermost only: Ben groups her copy of the heading with k24, whose look she set, and deletes the group, and she is told of both, never of what is inside her card besides the card; breaks: she is told of k24 and never of her copy", () => {
     const copy = "s:juno.a:1:0";
     const k24 = "c:1:5";
@@ -1119,6 +1120,51 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.deepStrictEqual(
       [unheld.step.ops, unheld.told, held.step.ops.length, held.told],
       [[], [{ op: back.ops[0] }], 1, []],
+    );
+  });
+  // witness: apps/server/src/zerops/design/designSteps.ts |     if (by !== undefined && mine.by?.kind === "person" && "id" in op) →     if (false)
+  it("DG-LOSSONCE: A thing of Ana's that one deletion took is told to her once, whichever of her ops on it a fold finds lost and whenever, and whether the fold or the hearing of the deletion finds it first; another thing the same deletion took is told beside it; breaks: Ana changed Text block twice after Ben deleted it unseen, and she reads that Ben deleted it once a fold, twice in one line", () => {
+    const block = "c:1:2";
+    const h1 = "c:1:0";
+    const left = (id: string, to: string) => ({
+      op: "style" as const,
+      id,
+      prop: "left",
+      to,
+      from: null,
+      add: [`left-[${to}]`],
+      drop: [],
+    });
+    const hers = (clock: number, id: string) => ({
+      step: { seat: "juno.a", clock, file: HOME, ops: [left(id, `${clock}px`)] },
+      by: anaAt,
+    });
+    const lostTo = (one: ReturnType<typeof hers>) => ({
+      mine: one,
+      op: one.step.ops[0]!,
+      by: { seat: "mira.b", clock: 8 },
+    });
+    const told = new Set<string>();
+    const heard = new Set<string>();
+    // The hearing of Ben's deletion told her of her change before it.
+    changedAfter(
+      new Map(),
+      [
+        { step: hers(7, block).step, by: anaAt, at: 0 },
+        heardStep("mira.b", 8, [{ ...deleted(block), ids: [block] }], benAt),
+      ],
+      "juno",
+      heard,
+      0,
+    );
+    assert.deepStrictEqual(
+      [
+        untoldLost([lostTo(hers(9, block))], told).length,
+        untoldLost([lostTo(hers(10, block)), lostTo(hers(9, block))], told).length,
+        untoldLost([lostTo(hers(11, h1))], told).length,
+        untoldLost([lostTo(hers(9, block)), lostTo(hers(10, block))], heard).length,
+      ],
+      [1, 0, 1, 0],
     );
   });
   // witness: apps/server/src/zerops/design/designSteps.ts |     ops.length < than.ops.length || →     ops.length <= than.ops.length ||
