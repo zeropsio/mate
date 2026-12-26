@@ -186,7 +186,11 @@ import { CrewAskSignInContext } from "./ask/CrewAsk";
 import { PictureAskContext, usePictureAsks } from "./ask/PictureAsk";
 import { ScheduleAskContext, useScheduleAsksSetAside } from "./ask/ScheduleAsk";
 import { useExpressOn } from "./express/useExpressOn";
-import { designInSightNow, designSeen } from "./zerops/designs/panel/designInSight";
+import {
+  DesignInSightContext,
+  designInSightNow,
+  designSeen,
+} from "./zerops/designs/panel/designInSight";
 import { useDesignTabs } from "./zerops/designs/panel/useDesignTabs";
 import { whenShown } from "../zerops/browserSignals";
 import { useThreadOnScreen } from "../zerops/threadOnScreen";
@@ -6664,7 +6668,10 @@ function ConversationView(props: ChatViewProps) {
           <CrewAskSignInContext value={zeropsSignInDialog.openFor}>
             <ScheduleAskContext value={scheduleAsksSetAside}>
               <TurnAppServiceContext value={designAppService}>
-                <LocalPreviewRelease value={releaseLocalPreview}>{page}</LocalPreviewRelease>
+                {/* A call from the box tells its voice the design in sight. */}
+                <DesignInSightContext value={designInView}>
+                  <LocalPreviewRelease value={releaseLocalPreview}>{page}</LocalPreviewRelease>
+                </DesignInSightContext>
               </TurnAppServiceContext>
             </ScheduleAskContext>
           </CrewAskSignInContext>

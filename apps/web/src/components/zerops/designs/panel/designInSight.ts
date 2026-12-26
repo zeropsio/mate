@@ -6,6 +6,7 @@
  */
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { folderInWords } from "@t3tools/shared/design/format";
+import { createContext } from "react";
 
 import type { RightPanelSurface } from "~/rightPanelStore";
 import { designGuideNow } from "~/zerops/designs/useDesign";
@@ -14,7 +15,7 @@ import { heldPageInView, heldSession } from "../canvas/heldSessions";
 import { designFolderName } from "./designPointing";
 
 /** A design's tab in the panel: its folder, and its name as the tab says it. */
-interface DesignTab {
+export interface DesignTab {
   readonly path: string;
   readonly name: string;
 }
@@ -44,13 +45,24 @@ export function designInSightNote(
   return `The person has the design "${design.name}" open in the Design tab: ${design.path}${page}.${guide}`;
 }
 
-/** The line for the design in sight, with the page in view on its canvas, read at the send. */
-export function designInSightNow(ref: ScopedThreadRef, design: DesignTab): string {
+/** The one page in view on the design's canvas as its tab holds it, read now; null for none or several. */
+export function pageInSight(
+  ref: ScopedThreadRef,
+  design: DesignTab,
+): { readonly title: string; readonly file: string } | null {
   const file = heldPageInView(ref, design.path);
   const session = file === null ? undefined : heldSession(ref, design.path)?.getState();
+  return file === null || session === undefined ? null : { title: session.screenName(file), file };
+}
+
+/** The line for the design in sight, with the page in view on its canvas, read at the send. */
+export function designInSightNow(ref: ScopedThreadRef, design: DesignTab): string {
   return designInSightNote({
     ...design,
-    page: file === null || session === undefined ? null : { title: session.screenName(file), file },
+    page: pageInSight(ref, design),
     guide: designGuideNow(ref.environmentId),
   });
 }
+
+/** The design in sight beside the conversation (`designSeen`), for a call from its box. */
+export const DesignInSightContext = createContext<DesignTab | null>(null);

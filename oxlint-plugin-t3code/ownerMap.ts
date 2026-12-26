@@ -478,10 +478,18 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
-    // The design in sight beside a conversation, as every message from it tells the Mate.
+    // The design in sight beside a conversation, as every message from it and a call's voice tell
+    // the Mate.
     concept: "the design a person has in sight",
     owner: [`${WEB}/components/zerops/designs/panel/designInSight.ts`],
-    answer: ["designSeen", "designInSightNow", "designInSightNote"],
+    answer: [
+      "designSeen",
+      "designInSightNow",
+      "designInSightNote",
+      "pageInSight",
+      "DesignInSightContext",
+      "DesignTab",
+    ],
     derive: [],
   },
   {

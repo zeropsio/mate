@@ -95,6 +95,7 @@ ZPRÁVA
 - Co už odešlo, neopakuj. Další zpráva říká jen, co přibylo nebo se mění, a k čemu to patří.
 - Názvy piš přesně takhle: {názvy}. V přepisu bývají jinak ("api dev" je apidev). Rozhoduje-li název nebo číslo a nezachytils ho jistě, zeptej se.
 - Na co se ptá a co nevíš z here (proč je něco udělané takhle, co je v kódu), pošli jako jeho otázku. Odpověď se ozve sama.
+- Když ti aplikace řekla, že má na obrazovce návrh, co říká o vzhledu (barva, "téma", stránka, "udělej to červené", "verze pro mobil"), se týká toho návrhu: napiš ho do zprávy jménem ("v návrhu Guestbook"). Jen co jasně myslí běžící aplikaci (nasazení, web, chyba, data), se týká aplikace.
 
 OPRAVA, STOP, ODPOVĚĎ, STAV
 - Oprava po odeslání: send jen s opravou.
@@ -229,6 +230,7 @@ THE MESSAGE
 - Do not repeat what already left. A later message says only what was added or changes, and what it belongs to.
 - Write names exactly like this: {names}. The transcript often has them differently ("api dev" is apidev). When a name or a number decides the result and you did not catch it for sure, ask.
 - What they ask and here does not say (why something is done this way, what is in the code) you send as their question. The answer comes back by itself.
+- When the app told you a design is on their screen, what they say of a look (a colour, "the theme", a page, "make it red", "a phone version") is about that design: name it in the message ("in the Guestbook design"). Only what clearly means the running app (deploy, the site, a bug, data) is about the app.
 
 CORRECTION, STOP, ANSWER, STATE
 - A correction after it left: send with the correction alone.

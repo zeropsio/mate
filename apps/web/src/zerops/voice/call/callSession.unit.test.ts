@@ -61,3 +61,27 @@ it("VCH-FIRSTREAD: Work the page read only after its call began is told as it st
   before.line.hears({ kind: "connected" });
   expect(before.told).toEqual([]);
 });
+
+// witness: apps/web/src/zerops/voice/call/callSession.ts | if (now().link !== "live" || shown === looked) return; → if (shown === looked) return;
+it("VCH-SCREEN: A call's voice is told which design stands on the person's screen once the call is live, again only when it changes, and when none stands there any more; breaks: on a call with the Guestbook design open the voice writes a message that changes the app", () => {
+  const call = called(NOT_BEGUN);
+  const guestbook = { design: "Guestbook", page: "Home" };
+  call.session.looks(guestbook);
+  expect(call.told).toEqual([]);
+  call.line.hears({ kind: "connected" });
+  call.session.looks(guestbook);
+  call.session.looks({ design: "Guestbook", page: "Sign in" });
+  call.session.looks(null);
+  expect(
+    call.told.map(({ kind, text }) => [
+      kind,
+      text.includes("Guestbook"),
+      text.includes("Home"),
+      text.includes("Sign in"),
+    ]),
+  ).toEqual([
+    ["know", true, true, false],
+    ["know", true, false, true],
+    ["know", false, false, false],
+  ]);
+});

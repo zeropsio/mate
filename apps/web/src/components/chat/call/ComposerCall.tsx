@@ -7,12 +7,13 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { use, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 
 import type { ComposerThreadTarget } from "~/composerDraftStore";
 import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMateSettingsLocation";
 import { mateTintStyle } from "~/components/zerops/mateTint";
+import { DesignInSightContext, pageInSight } from "~/components/zerops/designs/panel/designInSight";
 import { useAccountOrgId, useProjectServices } from "~/zerops/accountData";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useKnownMate } from "~/zerops/useZeropsMates";
@@ -78,6 +79,15 @@ export function ComposerCall(box: ComposerCallProps) {
   });
   const connect = useCallConnector((state) => state.connect) ?? line;
   const here = useCallAt(threadRef);
+  // The design in sight beside the conversation, with its page in view read when asked.
+  const design = use(DesignInSightContext);
+  const screen = useCallback(
+    () =>
+      design === null || threadRef === null
+        ? null
+        : { design: design.name, page: pageInSight(threadRef, design)?.title ?? null },
+    [design, threadRef],
+  );
   const link = here?.call.link ?? null;
   const message = here?.call.message ?? null;
   const running = link !== null && link !== "ended";
@@ -197,6 +207,7 @@ export function ComposerCall(box: ComposerCallProps) {
           session={atWork}
           begun={typeof target !== "string"}
           serves={serves}
+          screen={screen}
         />
       )}
       {here === null || lane === null

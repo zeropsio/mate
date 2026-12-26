@@ -20,7 +20,7 @@ import {
 import type { CallEnding, CallEngine, CallEvent, CallNews, ConnectCall } from "./callEngine";
 import { type CallLevels, SILENCE } from "./callFigure";
 import { callHands } from "./callHands";
-import { newsOf, NOTHING_TOLD, standsNews } from "./callNews";
+import { type CallScreen, newsOf, NOTHING_TOLD, screenNews, standsNews } from "./callNews";
 import { playCallSound } from "./callSounds";
 import { asItStands, type CallStand } from "./callStand";
 import { lastRun, type WorkNow } from "./callWork";
@@ -66,6 +66,8 @@ export interface CallSession extends CallStart {
   readonly work: (work: CallWork) => void;
   /** The conversation as the page has it now: what is new in it is told. */
   readonly sees: (work: WorkNow) => void;
+  /** What stands on their screen beside the conversation now: told where it changed. */
+  readonly looks: (screen: CallScreen | null) => void;
   /** Another view draws its conversation now. */
   readonly movesTo: (stand: CallStand) => void;
   /** What happened in the work: said or known once nobody speaks. */
@@ -101,6 +103,9 @@ export function startCall(start: CallStart): void {
   let stand: CallStand = start;
   let seen: WorkNow | null = null;
   let told = NOTHING_TOLD;
+  /** What stands on their screen, and what the voice was told of it: nothing at first. */
+  let screen: CallScreen | null = null;
+  let looked = JSON.stringify(null);
   /** The work its opening told it of; `null`: the page had not read it by then. */
   let openedWith: WorkNow | null = null;
   /** Until its last order has left: the link and the reading of the work go on in a hidden tab. */
@@ -170,6 +175,7 @@ export function startCall(start: CallStart): void {
       case "connected":
         clear("slow");
         standsNow();
+        tellScreen();
         return;
       case "mate-says":
         clear("said");
@@ -183,6 +189,14 @@ export function startCall(start: CallStart): void {
       default:
         return;
     }
+  };
+
+  /** Once it is live, the voice is told what stands on their screen where that changed. */
+  const tellScreen = () => {
+    const shown = JSON.stringify(screen);
+    if (now().link !== "live" || shown === looked) return;
+    looked = shown;
+    engine?.tell(screenNews(screen, start.czech));
   };
 
   /** Begun before the work was read, it is told how it stands once it is. */
@@ -227,6 +241,10 @@ export function startCall(start: CallStart): void {
       const after = newsOf(before, work, told, { czech: start.czech, at: Date.now() });
       told = after.told;
       for (const news of after.news) engine?.tell(news);
+    },
+    looks: (shows) => {
+      screen = shows;
+      tellScreen();
     },
     movesTo: (to) => {
       stand = to;
