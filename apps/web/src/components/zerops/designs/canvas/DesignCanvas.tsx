@@ -688,6 +688,9 @@ function CanvasStage({
   const [leftBar, setLeftBar] = useState<HTMLElement | null>(null);
   const [rightBar, setRightBar] = useState<HTMLElement | null>(null);
   const [rightSeat, setRightSeat] = useState<HTMLElement | null>(null);
+  // The bars over the stage, its corners' and its tools': a pointer under one is out of sight
+  // (`placePlates`).
+  const bars = useMemo(() => [leftBar, rightBar, tools], [leftBar, rightBar, tools]);
   const [noticeSlot, setNoticeSlot] = useState<HTMLElement | null>(null);
   // The notice of new pages has a place of its own in the top edge, decided with the bars.
   const stageRoom = useMemo(
@@ -1113,6 +1116,7 @@ function CanvasStage({
           <HandMarks
             barRef={setRightBar}
             barSeat={rightSeat}
+            bars={bars}
             onStop={onStopHand}
             room={room}
             stage={stage}

@@ -77,6 +77,53 @@ import {
   FACES_FOLDED,
 } from "../canvas/barGiveWay";
 
+/**
+ * Where the bars over the stage stand on it, in the stage's pixels, read again as they change size,
+ * as they give way (stacked, the view's bar stands a row lower), and as the tools ride on a sheet
+ * (at once with less motion, else once their glide ends).
+ */
+function useBarBoxes(
+  stage: HTMLElement | null,
+  bars: ReadonlyArray<HTMLElement | null>,
+): ReadonlyArray<Box> {
+  const level = use(BarGiveWay);
+  const foot = useDesignSession((s) => s.insetBottom);
+  const [boxes, setBoxes] = useState<ReadonlyArray<Box>>([]);
+  useLayoutEffect(() => {
+    if (!stage) return;
+    const read = () => {
+      const at = stage.getBoundingClientRect();
+      const next = bars.flatMap((bar) => {
+        const box = bar?.getBoundingClientRect();
+        return box === undefined || box.width === 0
+          ? []
+          : [{ x: box.left - at.left, y: box.top - at.top, width: box.width, height: box.height }];
+      });
+      setBoxes((was) =>
+        was.length === next.length &&
+        was.every(
+          (one, index) =>
+            Math.round(one.x) === Math.round(next[index]!.x) &&
+            Math.round(one.y) === Math.round(next[index]!.y) &&
+            Math.round(one.width) === Math.round(next[index]!.width) &&
+            Math.round(one.height) === Math.round(next[index]!.height),
+        )
+          ? was
+          : next,
+      );
+    };
+    read();
+    const observer = new ResizeObserver(read);
+    for (const each of [stage, ...bars]) if (each) observer.observe(each);
+    stage.addEventListener("transitionend", read);
+    return () => {
+      observer.disconnect();
+      stage.removeEventListener("transitionend", read);
+    };
+  }, [stage, bars, level, foot]);
+  return boxes;
+}
+
 /** How far the ring stands outside its screen, in the stage's pixels. */
 const RING_ROOM = 1;
 
@@ -104,6 +151,7 @@ export function handWho(hand: DesignHand): string {
 export const HandMarks = memo(function HandMarks({
   barRef,
   barSeat,
+  bars,
   onStop,
   room,
   stage,
@@ -113,6 +161,8 @@ export const HandMarks = memo(function HandMarks({
   readonly barRef?: (bar: HTMLElement | null) => void;
   /** Where the view's bar stands among the canvas's elements: right after the corner bar. */
   readonly barSeat: HTMLElement | null;
+  /** The bars over the stage: a pointer or a plate under one is out of sight. */
+  readonly bars: ReadonlyArray<HTMLElement | null>;
   /** Stops one subagent, or a turn with its subagents; what they wrote stays. Absent: no stop here. */
   readonly onStop?: ((stop: DesignHandStop) => void) | undefined;
   /** Everyone else who has the design open; absent: nobody is met here. */
@@ -171,6 +221,7 @@ export const HandMarks = memo(function HandMarks({
   // lies on another, from where each pointer goes. Asked as the view moves, it re-renders only
   // when a plate's place changes; each keeps the place it had while that is free.
   const placedBefore = useRef<ReadonlyMap<string, PlatePlace>>(new Map());
+  const barBoxes = useBarBoxes(stage, bars);
   const spotsKey = useDesignSession((s) => {
     const { view } = s;
     const onStage = (x: number, y: number) => ({
@@ -224,7 +275,7 @@ export const HandMarks = memo(function HandMarks({
       const box = screenBox(s, screen);
       return box === null ? [] : [boxOnStage(box)];
     });
-    return [...placePlates(plates, { stage, pages }, placedBefore.current)]
+    return [...placePlates(plates, { stage, pages, bars: barBoxes }, placedBefore.current)]
       .map(([plate, spot]) =>
         [
           plate,

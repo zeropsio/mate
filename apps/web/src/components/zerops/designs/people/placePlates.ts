@@ -33,7 +33,10 @@ export interface PlateSpot {
   readonly shift: Point;
   /** Where it lies on the stage. */
   readonly box: Box;
-  /** Not whole on the stage: out of sight, it takes no keys. */
+  /**
+   * Out of sight: its plate or its arrow is not whole on the stage, or lies under a bar over it.
+   * Such a pointer is not drawn and takes no keys until it is in sight again.
+   */
   readonly away: boolean;
 }
 
@@ -51,6 +54,8 @@ const LANES = 6;
 const GAP_PX = 2;
 /** How far apart a better place must be from every other plate before a plate goes back to it. */
 const FREE_PX = 24;
+/** The pointer's arrow from its tip, as `Pointer` draws it. */
+const ARROW = { width: 16, height: 18 } as const;
 /** How far from a narrow page a plate stands, on free ground beside it or under it. */
 const OFF_PAGE_PX = 8;
 
@@ -87,11 +92,19 @@ interface Candidate extends Omit<PlateSpot, "away"> {
   readonly rank: number;
 }
 
+/** Where plates stand: the stage, the pages on it, and the bars that lie over it. */
+interface Ground {
+  readonly stage: Box;
+  readonly pages: ReadonlyArray<Box>;
+  readonly bars?: ReadonlyArray<Box>;
+}
+
+/** Whole on the stage and under no bar: what is seen of it is all of it. */
+const inSight = (box: Box, ground: Ground) =>
+  within(box, ground.stage) && (ground.bars ?? []).every((bar) => !overlaps(box, bar, 0));
+
 /** Every place a plate may take, best first. */
-function candidates(
-  plate: PlateIn,
-  ground: { readonly stage: Box; readonly pages: ReadonlyArray<Box> },
-): ReadonlyArray<Candidate> {
+function candidates(plate: PlateIn, ground: Ground): ReadonlyArray<Candidate> {
   const { tip, size, page } = plate;
   const out: Array<Omit<Candidate, "rank">> = [];
   // A page narrower than its plate (a phone far out): the plate stands outside it on free
@@ -108,7 +121,7 @@ function candidates(
     for (const start of starts) {
       for (let lane = 0; lane <= LANES; lane += 1) {
         const box = { ...start, y: start.y + lane * LANE_PX, ...size };
-        const tier = free(box) ? 0 : within(box, ground.stage) ? 1 : 2;
+        const tier = !inSight(box, ground) ? 2 : free(box) ? 0 : 1;
         const shift = { x: box.x - anchor.x, y: box.y - anchor.y };
         out.push({ side: "right", above: false, lane, shift, box, tier });
       }
@@ -124,7 +137,7 @@ function candidates(
             y: (above ? tip.y - ABOVE_Y - size.height : tip.y + BELOW_Y) + step,
             ...size,
           };
-          const tier = within(box, bound) ? 0 : within(box, ground.stage) ? 1 : 2;
+          const tier = !inSight(box, ground) ? 2 : within(box, bound) ? 0 : 1;
           out.push({ side, above, lane, shift: { x: 0, y: step }, box, tier });
         }
       }
@@ -145,7 +158,7 @@ const samePlace = (a: Omit<PlatePlace, "away">, b: Omit<PlatePlace, "away">) =>
 
 export function placePlates(
   plates: ReadonlyArray<PlateIn>,
-  ground: { readonly stage: Box; readonly pages: ReadonlyArray<Box> },
+  ground: Ground,
   /** Where each plate stood when last placed: it keeps that place while it is free. */
   was: ReadonlyMap<string, PlatePlace>,
 ): ReadonlyMap<string, PlateSpot> {
@@ -172,7 +185,9 @@ export function placePlates(
       lane: chosen.lane,
       shift: chosen.shift,
       box: chosen.box,
-      away: !within(chosen.box, ground.stage),
+      away:
+        !inSight(chosen.box, ground) ||
+        !inSight({ x: plate.tip.x, y: plate.tip.y, ...ARROW }, ground),
     };
     placed.push(spot);
     out.set(plate.id, spot);

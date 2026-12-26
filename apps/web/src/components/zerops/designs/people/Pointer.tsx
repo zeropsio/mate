@@ -262,7 +262,11 @@ export function Pointer({
   return (
     <div
       aria-label={label}
-      className="pointer-events-none invisible absolute top-0 left-0"
+      className="pointer-events-none invisible absolute top-0 left-0 transition-opacity duration-150 ease-out-strong data-away:opacity-0 motion-reduce:transition-none"
+      // Out of sight (cut by the stage's edge, or under a bar): neither its arrow nor its plate is
+      // drawn, and it takes no keys; it comes back once it is in sight.
+      data-away={spot?.away === true || undefined}
+      inert={spot?.away === true}
       ref={root}
       role="group"
       style={hue === undefined ? undefined : ({ "--person-hue": hue } as CSSProperties)}
@@ -296,8 +300,6 @@ export function Pointer({
         className="absolute top-5 left-3.5 data-[side=left]:right-1.5 data-[side=left]:left-auto data-above:top-auto data-above:bottom-1"
         data-above={spot?.above || undefined}
         data-side={spot?.side ?? "right"}
-        // Out of sight, its presses take no keys: Tab never stops where nothing is seen.
-        inert={spot?.away === true}
         ref={chip}
         style={
           shiftX === 0 && shiftY === 0
