@@ -25,9 +25,12 @@ export function usageLimitHistoryWords(
 const NOBODY_ACTS = "Until then, nobody can act here.";
 /** Any other refusal leaves who acts as it was; only the link is down, so tickets wait. */
 const SIGN_INS_WAIT = "New sign-ins wait until the key is accepted.";
-/** A refused key is never tried again on a timer: the Mate asks HQ again only then. */
+/** A key only HQ refuses is not tried again on a timer: the Mate asks HQ again only then. */
 const ASKS_AGAIN =
   "The key is checked again when the Mate's variables change in Platform or it restarts.";
+/** After HQ's `4401` the Mate also asks Zerops on a timer and dials once Zerops takes the key. */
+const COMES_BACK =
+  "The Mate also checks its token on its own and connects once it is accepted again.";
 
 /**
  * What HQ's word on the Mate's key tells the people in it: which part said no or did not answer,
@@ -47,7 +50,7 @@ export function hqKeyWords(
     case "key_refused":
       return {
         headline: `${name}'s key was refused.`,
-        secondary: `Its access token is no longer accepted. Its owner can set a new one as ZCP_API_KEY on the Zerops Control Plane service. ${SIGN_INS_WAIT} ${ASKS_AGAIN}`,
+        secondary: `Its access token is no longer accepted. Its owner can set a new one as ZCP_API_KEY on the Zerops Control Plane service. ${SIGN_INS_WAIT} ${COMES_BACK}`,
       };
     case "key_too_wide":
       return {

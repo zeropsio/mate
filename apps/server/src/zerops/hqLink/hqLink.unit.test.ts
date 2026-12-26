@@ -26,6 +26,7 @@ import {
   type TaskStopAckUp,
 } from "@t3tools/shared/mateLink";
 import type { HqRun } from "@t3tools/shared/hqChanges";
+import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -297,6 +298,7 @@ const rig = (
     readonly loaderWake?: Parameters<typeof makeZeropsHqLink>[0]["loaderWake"];
     readonly loaderMissedHq?: Effect.Effect<boolean>;
     readonly valuesMoved?: Effect.Effect<void>;
+    readonly zeropsTakesKey?: Effect.Effect<boolean>;
   } = {},
 ) =>
   Effect.gen(function* () {
@@ -381,6 +383,7 @@ const rig = (
       ...(options.loaderWake === undefined ? {} : { loaderWake: options.loaderWake }),
       ...(options.loaderMissedHq === undefined ? {} : { loaderMissedHq: options.loaderMissedHq }),
       ...(options.valuesMoved === undefined ? {} : { valuesMoved: options.valuesMoved }),
+      ...(options.zeropsTakesKey === undefined ? {} : { zeropsTakesKey: options.zeropsTakesKey }),
       reconnectDelaysMs: options.reconnectDelaysMs ?? [20],
       ...(options.everyMs === undefined ? {} : { overviewEveryMs: options.everyMs }),
     });
@@ -1258,7 +1261,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (ended === "no_key" || (heard !== undefined && "refusal" in heard)) { → if (ended === "no_public_origin" || (heard !== undefined && "refusal" in heard)) {
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (ended === "no_key") { → if (ended === "no_public_origin") {
 it.effect(
   "HL45: A Mate whose container holds no key dials nothing, and dials the moment its env store changes to hold one, never after a timer; breaks: a claimed pool Mate links seconds after its key landed, its owner watching it come up",
   () =>
@@ -1471,13 +1474,13 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | yield* keyStore.changedSince(mark); → yield* Effect.sleep(Duration.minutes(15));
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (refused !== undefined || keyRefused(close)) → if (true)
 it.effect(
-  "HL8: HQ's refusal of the key, with HQ's reason, stands until HQ next sends a welcome, and a refused key is dialled again once its env store changes, never on a timer; breaks: a Mate HQ refused dials HQ every few minutes forever",
+  "HL8: HQ's refusal of the key, with HQ's reason, stands until HQ next sends a welcome, and a key HQ alone refuses is dialled again once its env store changes, never on a timer; breaks: containers that are no Mates dial HQ every hour forever",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
-        const { link, sockets, writeStore } = yield* rig();
+        const { link, sockets, writeStore } = yield* rig({ zeropsTakesKey: Effect.succeed(true) });
         const first = yield* opened(sockets, 0);
         first.closeWith(4403, "not_a_mate");
         yield* TestClock.adjust(Duration.zero);
@@ -1489,26 +1492,162 @@ it.effect(
         yield* TestClock.adjust(Duration.days(1));
         assert.lengthOf(sockets, 1);
         yield* writeStore;
-        const second = yield* opened(sockets, 1);
+        const second = yield* linked(sockets, 1);
         assert.lengthOf(sockets, 2);
-        second.closeWith(4401, "key_refused");
+        assert.deepStrictEqual(yield* link.standing, { kind: "linked" });
+        second.emit("close");
+      }),
+    ),
+);
+
+/** A Zerops that answers the refused Mate's question by `takes`, and the minutes it was asked at. */
+const askedZerops = (takes: () => boolean) => {
+  const askedAt: Array<number> = [];
+  return {
+    askedAt,
+    zeropsTakesKey: Effect.map(Clock.currentTimeMillis, (now) => {
+      askedAt.push(now / 60_000);
+      return takes();
+    }),
+  };
+};
+
+/** Each wait between two moments is at most its bound and at least three quarters of it. */
+const assertWaits = (at: ReadonlyArray<number>, bounds: ReadonlyArray<number>) => {
+  assert.lengthOf(at, bounds.length);
+  for (const [index, bound] of bounds.entries()) {
+    const waited = (at[index] ?? 0) - (at[index - 1] ?? 0);
+    assert.isAtMost(waited, bound);
+    assert.isAtLeast(waited, bound * 0.75);
+  }
+};
+
+/** Runs the clock to the dial after `sockets`' last, which comes within `bound` minutes and not before three quarters of it. */
+const nextDial = (sockets: ReadonlyArray<FakeSocket>, bound: number) =>
+  Effect.gen(function* () {
+    const before = sockets.length;
+    let seconds = 0;
+    while (sockets.length === before && seconds <= bound * 60) {
+      yield* TestClock.adjust(Duration.seconds(1));
+      seconds += 1;
+    }
+    assert.lengthOf(sockets, before + 1);
+    assert.isAtLeast(seconds, bound * 45);
+  });
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | wait = Math.min(wait * 2, REFUSED_ASK_BOUND_MS); → wait = wait * 2;
+it.effect(
+  "HL-REFUSED-BACK: A Mate whose key Zerops refused asks Zerops after 1, 2, 4, 8 and then every ten minutes, dials HQ on none of those refusals, and once Zerops takes the key dials HQ once and is linked within ten minutes; breaks: a Mate Zerops refused by mistake stays out until somebody hands it over",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        let takes = false;
+        const zerops = askedZerops(() => takes);
+        const { link, sockets } = yield* rig({ zeropsTakesKey: zerops.zeropsTakesKey });
+        (yield* linked(sockets, 0)).closeWith(4401, "key_refused");
+        yield* TestClock.adjust(Duration.minutes(35));
+        assert.lengthOf(sockets, 1);
+        const asked = zerops.askedAt.length;
+        assert.isAtLeast(asked, 6);
+        assertWaits(zerops.askedAt, [1, 2, 4, 8, 10, 10, 10, 10].slice(0, asked));
+        assert.deepStrictEqual(yield* link.standing, {
+          kind: "not-linked",
+          refusal: "key_refused",
+        });
+        takes = true;
+        let seconds = 0;
+        while (sockets.length === 1 && seconds < 600) {
+          yield* TestClock.adjust(Duration.seconds(1));
+          seconds += 1;
+        }
+        yield* linked(sockets, 1);
+        assert.deepStrictEqual(yield* link.standing, { kind: "linked" });
+        assert.lengthOf(sockets, 2);
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (yield* Effect.catchCause(takesKey, () => Effect.succeed(false))) return; → yield* takesKey; return;
+it.effect(
+  "HL-REFUSED-DEAD: A key Zerops never takes again, or never answers for, reaches HQ no second time in thirty hours; breaks: refused Mates dial HQ a hundred times a day",
+  () =>
+    Effect.gen(function* () {
+      for (const answer of [Effect.succeed(false), Effect.die("the read broke"), Effect.never]) {
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const { sockets } = yield* rig({ zeropsTakesKey: answer });
+            (yield* opened(sockets, 0)).closeWith(4401, "key_refused");
+            yield* TestClock.adjust(Duration.hours(30));
+            assert.lengthOf(sockets, 1);
+          }),
+        );
+      }
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | refused = { count: (refused?.count ?? 0) + 1, revision: mark }; → refused = { count: 1, revision: mark };
+it.effect(
+  "HL-REFUSED-HQ: Where Zerops takes the key and HQ refuses it, or admits it and refuses it soon after, HQ's own reason stands and the dials double to one an hour; breaks: a key only HQ refuses knocks on HQ every minute",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const zerops = askedZerops(() => true);
+        const { link, sockets } = yield* rig({ zeropsTakesKey: zerops.zeropsTakesKey });
+        (yield* opened(sockets, 0)).closeWith(4401, "key_refused");
+        yield* nextDial(sockets, 1);
+        (yield* opened(sockets, 1)).closeWith(4403, "key_not_sensitive");
+        yield* TestClock.adjust(Duration.zero);
+        assert.deepStrictEqual(yield* link.standing, {
+          kind: "not-linked",
+          refusal: "key_not_sensitive",
+        });
+        yield* nextDial(sockets, 2);
+        // Admitted for a minute, then refused: the count goes on.
+        const third = yield* linked(sockets, 2);
+        yield* TestClock.adjust(Duration.minutes(1));
+        third.closeWith(4401, "key_refused");
+        yield* nextDial(sockets, 4);
+        for (const [index, bound] of [8, 16, 32, 60, 60].entries()) {
+          (yield* opened(sockets, 3 + index)).closeWith(4401, "key_refused");
+          yield* nextDial(sockets, bound);
+        }
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (refused?.revision !== mark || lived >= REFUSED_DIAL_BOUND_MS) refused = undefined; → if (lived >= REFUSED_DIAL_BOUND_MS) refused = undefined;
+it.effect(
+  "HL-REFUSED-KEY: A changed key ends a refused Mate's wait at once and its waits start over, and a dial HQ does not answer leaves the refusal standing and is tried again as any other; breaks: a Mate handed over waits up to an hour for its new key's first dial",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const zerops = askedZerops(() => true);
+        const { link, sockets, writeStore } = yield* rig({
+          zeropsTakesKey: zerops.zeropsTakesKey,
+        });
+        for (const [index, bound] of [1, 2, 4].entries()) {
+          (yield* opened(sockets, index)).closeWith(4401, "key_refused");
+          yield* nextDial(sockets, bound);
+        }
+        (yield* opened(sockets, 3)).closeWith(4401, "key_refused");
+        yield* TestClock.adjust(Duration.zero);
+        yield* writeStore;
+        (yield* opened(sockets, 4)).closeWith(4401, "key_refused");
+        yield* nextDial(sockets, 1);
+        (yield* opened(sockets, 5)).emit("close");
         yield* TestClock.adjust(Duration.zero);
         assert.deepStrictEqual(yield* link.standing, {
           kind: "not-linked",
           refusal: "key_refused",
         });
-        yield* TestClock.adjust(Duration.days(1));
-        assert.lengthOf(sockets, 2);
-        yield* writeStore;
-        const third = yield* opened(sockets, 2);
-        admit(third);
-        yield* TestClock.adjust(Duration.zero);
+        yield* TestClock.adjust(Duration.millis(30));
+        yield* linked(sockets, 6);
         assert.deepStrictEqual(yield* link.standing, { kind: "linked" });
       }),
     ),
 );
 
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | close?.code === SUPERSEDED || (ran.opened && ran.stated && lived >= LINK_STABLE_MS) → (ran.opened && ran.stated && lived >= LINK_STABLE_MS)
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | close?.code === SUPERSEDED || lived >= LINK_STABLE_MS → lived >= LINK_STABLE_MS
 it.effect(
   "HL9: A link HQ superseded is followed by a new one after the shortest wait, while each link that closes right after it opened waits longer than the last",
   () =>

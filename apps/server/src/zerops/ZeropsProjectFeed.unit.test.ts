@@ -158,3 +158,25 @@ it.effect(
       }),
     ),
 );
+
+// witness: apps/server/src/zerops/ZeropsProjectFeed.ts | takesKey: Effect.map(readFresh, (read) => read.kind === "read"), → takesKey: Effect.map(reread, (project) => project !== undefined),
+it.effect(
+  "RH-TAKES-KEY: Zerops takes the Mate's key only when a fresh read of its own project lands, however well an earlier read is known; breaks: a refused Mate dials HQ on the project it read before Zerops refused its key",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const reads: Array<OwnProjectRead> = [
+          { kind: "read", project: { clientId: "org" } },
+          { kind: "failed", reason: "status 401" },
+          { kind: "read", project: { clientId: "org" } },
+        ];
+        const feed = yield* makeProjectFeed({
+          read: Effect.sync((): OwnProjectRead => reads.shift() ?? { kind: "failed", reason: "" }),
+        });
+        expect(Option.isSome(yield* feed.ownProject)).toBe(true);
+        expect(yield* feed.takesKey).toBe(false);
+        expect(yield* feed.takesKey).toBe(true);
+        expect(yield* (yield* makeProjectFeed()).takesKey).toBe(false);
+      }),
+    ),
+);

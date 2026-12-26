@@ -120,6 +120,11 @@ export class ZeropsProjectFeed extends Context.Service<
      */
     readonly ownProject: Effect.Effect<Option.Option<OwnProject>>;
     /**
+     * Whether Zerops takes the Mate's key now: a fresh read of the own project, or the one in
+     * flight, landed. A refusal, silence and an unreadable answer are all no.
+     */
+    readonly takesKey: Effect.Effect<boolean>;
+    /**
      * The project's processes as Zerops pushes them from the moment this runs: `connected` after
      * each (re)connect, then each frame's own-project processes. Nothing without an own project.
      */
@@ -163,40 +168,38 @@ export const make = (own?: {
     const reportOwnServiceProcess = yield* makeOwnServiceProcessReporter(own?.serviceId);
     const scope = yield* Effect.scope;
     /** The read in flight: whoever asks joins it rather than starting a read of its own. */
-    const inFlight = yield* Ref.make<Deferred.Deferred<OwnProject | undefined> | undefined>(
-      undefined,
-    );
+    const inFlight = yield* Ref.make<Deferred.Deferred<OwnProjectRead> | undefined>(undefined);
 
     // The store's revision is taken before the read, so a change during it reads again.
     const readOnce = (from: NonNullable<typeof own>) =>
       Effect.flatMap(revision, (mark) =>
         from.read.pipe(
-          Effect.flatMap((read) =>
+          Effect.tap((read) =>
             read.kind === "read"
-              ? Effect.as(Ref.set(held, { project: read.project, revision: mark }), read.project)
+              ? Ref.set(held, { project: read.project, revision: mark })
               : Effect.logWarning("zerops project feed: the own project read failed", {
                   reason: read.reason,
-                }).pipe(Effect.andThen(Effect.map(Ref.get(held), (last) => last?.project))),
+                }),
           ),
         ),
       );
 
     /**
-     * A fresh read, or the one in flight; the last landed project where it fails. The read runs in
-     * the feed's scope, so a waiter that goes away leaves it to the others.
+     * A fresh read, or the one in flight. The read runs in the feed's scope, so a waiter that goes
+     * away leaves it to the others.
      */
-    const reread =
+    const readFresh =
       own === undefined
-        ? Effect.succeed<OwnProject | undefined>(undefined)
+        ? Effect.succeed<OwnProjectRead>({ kind: "failed", reason: "no own project" })
         : Effect.gen(function* () {
-            const fresh = yield* Deferred.make<OwnProject | undefined>();
+            const fresh = yield* Deferred.make<OwnProjectRead>();
             const running = yield* Ref.modify(
               inFlight,
               (
                 current,
               ): [
-                Deferred.Deferred<OwnProject | undefined> | undefined,
-                Deferred.Deferred<OwnProject | undefined>,
+                Deferred.Deferred<OwnProjectRead> | undefined,
+                Deferred.Deferred<OwnProjectRead>,
               ] => (current === undefined ? [undefined, fresh] : [current, current]),
             );
             if (running !== undefined) return yield* Deferred.await(running);
@@ -207,6 +210,12 @@ export const make = (own?: {
             );
             return yield* Deferred.await(fresh);
           });
+    /** The project a fresh read names; the last landed one where it fails. */
+    const reread = Effect.flatMap(readFresh, (read) =>
+      read.kind === "read"
+        ? Effect.succeed<OwnProject | undefined>(read.project)
+        : Effect.map(Ref.get(held), (last) => last?.project),
+    );
 
     if (own?.live !== undefined) {
       yield* Effect.forkScoped(
@@ -217,6 +226,7 @@ export const make = (own?: {
     }
 
     return ZeropsProjectFeed.of({
+      takesKey: Effect.map(readFresh, (read) => read.kind === "read"),
       ownProject: Effect.gen(function* () {
         const known = yield* Ref.get(held);
         const current = known !== undefined && known.revision === (yield* revision);

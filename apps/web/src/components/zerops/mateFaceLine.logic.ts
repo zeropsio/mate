@@ -229,7 +229,7 @@ export function mateLineOf(input: {
   readonly stop?: MateStopStanding | undefined;
   /** Who stopped it (`mateRow.stoppedBy`); absent: nobody is named. */
   readonly stoppedBy?: MateRowFacts["stoppedBy"];
-  /** Zerops refused its key (`HqProjectPeople.keyRefused`): it connects again once handed over. */
+  /** Zerops refused its key (`HqProjectPeople.keyRefused`): it connects again once Zerops takes it or handed over. */
   readonly keyRefused?: boolean | undefined;
   /** HQ has not heard it for longer than a restart takes. */
   readonly notAnswering?: boolean | undefined;

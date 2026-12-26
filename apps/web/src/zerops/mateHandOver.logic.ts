@@ -99,8 +99,8 @@ export function mateKeyRefused(
   return {
     headline: mateKeyRefusedLine(name.length > 0 ? name : "This Mate"),
     sentence: handOver
-      ? "Hand it over to give it a new key. Whoever you pick becomes its owner."
-      : "It connects again once an owner or admin of the organization, or its owner, hands it over.",
+      ? "It connects again on its own if Zerops accepts its key. Hand it over to give it a new key; whoever you pick becomes its owner."
+      : "It connects again on its own if Zerops accepts its key, or once an owner or admin of the organization, or its owner, hands it over.",
     handOver,
   };
 }

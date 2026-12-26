@@ -1142,7 +1142,7 @@ function ExistingMateComingPage({
       <MateAppBarStandIn environmentId={barEnvironment} mate={barMate.mate} watching={watching} />
     ) : null;
 
-  // A Mate whose key Zerops refused cannot connect until somebody hands it over (HQ's
+  // A Mate whose key Zerops refused cannot connect until Zerops takes it or somebody hands it over (HQ's
   // `keyRefused`): its page says so, its hand-over the primary action for an owner or admin of the
   // organization (`handsOverMates`).
   const keyRefused =
