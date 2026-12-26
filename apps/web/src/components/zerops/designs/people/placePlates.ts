@@ -6,7 +6,8 @@
  * place it has while that place is free, and goes back to a better one only once it is clearly
  * free, so a plate never flutters as a hand walks past another.
  *
- * Pure: plates in the order they keep their places (who stood longest first), in the stage's
+ * Pure: plates in the order they keep their places (who stood longest first; one pushed off its
+ * page gives way to those over theirs), in the stage's
  * pixels; out, by plate id, its side, whether it stands above, its lane and its box.
  */
 import type { Box, Point } from "@t3tools/shared/design/model";
@@ -44,8 +45,8 @@ const ABOVE_Y = 4;
 export const LANE_PX = 28;
 /** The most lanes a plate steps before it lies on another anyway. */
 const LANES = 6;
-/** How far apart two plates stand at least. */
-const GAP_PX = 4;
+/** How far apart two plates stand at least: a lane's step clears a plate as tall as a 2xs press. */
+const GAP_PX = 2;
 /** How far apart a better place must be from every other plate before a plate goes back to it. */
 const FREE_PX = 24;
 /** How far from a narrow page a plate stands, on free ground beside it or under it. */
@@ -148,8 +149,12 @@ export function placePlates(
 ): ReadonlyMap<string, PlateSpot> {
   const placed: Array<PlateSpot> = [];
   const out = new Map<string, PlateSpot>();
-  for (const plate of plates) {
-    const all = candidates(plate, ground);
+  // A plate that has room over its own page goes before one pushed off its page by the stage's
+  // edge: the pushed one gives way, never one standing where it belongs.
+  const ways = plates
+    .map((plate) => ({ plate, all: candidates(plate, ground) }))
+    .toSorted((a, b) => a.all[0]!.tier - b.all[0]!.tier);
+  for (const { plate, all } of ways) {
     const clear = (box: Box, margin: number) =>
       placed.every((one) => !overlaps(box, one.box, margin));
     const first = all.find((one) => clear(one.box, GAP_PX)) ?? all[0]!;
