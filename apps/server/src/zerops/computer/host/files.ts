@@ -144,14 +144,23 @@ export const plan = async (folder: string, name: string, sent: ReadonlyArray<Fil
     return path === undefined ? undefined : standing(path);
   };
   const goes = new Set<number>();
-  for (const old of await readList(list)) {
-    const mine = now.has(old.to) ? undefined : await look(old.to);
+  /** Paths the last copy brought and this one does not: what is seen through a link of these goes too. */
+  const old = new Set<string>();
+  for (const { to } of await readList(list)) {
+    if (now.has(to)) continue;
+    old.add(to);
+    const mine = await look(to);
     if (mine !== undefined) goes.add(mine.file);
   }
+  const underOld = (to: string): boolean => {
+    for (let at = to.lastIndexOf("/"); at > 0; at = to.lastIndexOf("/", at - 1))
+      if (old.has(to.slice(0, at))) return true;
+    return false;
+  };
   const here = new Map<string, NonNullable<Awaited<ReturnType<typeof standing>>>>();
   await Promise.all(
     sent.map(async ({ to }) => {
-      const mine = await look(to);
+      const mine = underOld(to) ? undefined : await look(to);
       // A Mac takes a.txt for A.txt: renamed so, the one here is the one that goes.
       if (mine !== undefined && !mine.folder && !goes.has(mine.file)) here.set(to, mine);
     }),

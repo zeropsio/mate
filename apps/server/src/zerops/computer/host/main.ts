@@ -567,7 +567,8 @@ const setup = async (word: string): Promise<void> => {
     "project" | "host" | "through"
   >;
   const root = NodePath.dirname(PROGRAM);
-  const before = NodeFS.existsSync(settingsFile(root)) ? readSettings(root) : undefined;
+  const set = () => (NodeFS.existsSync(settingsFile(root)) ? readSettings(root) : undefined);
+  const before = set();
   const workspace = NodePath.join(NodeOS.homedir(), "ZeropsMate", given.project);
   const working =
     before?.host === given.host &&
@@ -577,13 +578,14 @@ const setup = async (word: string): Promise<void> => {
     linkOf(root)?.state !== "elsewhere";
   const path = NodeProcess.env["PATH"] ?? NodeProcess.env["Path"] ?? "";
   let kept = true;
+  // Read again right where it is written: the program goes on meanwhile and keeps what the person switches off.
   if (working) {
-    if (before.path !== path) writeSettings(root, { ...before, path });
+    if (before.path !== path) writeSettings(root, { ...before, ...set(), path });
   } else {
     NodeFS.mkdirSync(workspace, { recursive: true });
     writeSettings(root, {
       apps: false,
-      ...before,
+      ...set(),
       ...given,
       id: before?.id ?? NodeCrypto.randomBytes(12).toString("hex"),
       claim: true,

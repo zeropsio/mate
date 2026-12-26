@@ -104,10 +104,17 @@ export const askJson = async <A>(
 /** A computer that does not answer by then leaves when it next reaches the Mate. */
 const FORGET_WAIT_MS = 10_000;
 
-/** It is no longer this Mate's: said first, so that no moment has its record gone and no word why. */
+/**
+ * It is no longer this Mate's: said first, so that no moment has its record gone and no word why.
+ * Its record goes even when that word cannot be written: it is shut out then, and waits for a new line.
+ */
 export const endComputer = (paths: ComputerPaths, id: string) => {
-  NodeFS.mkdirSync(paths.dir, { recursive: true, mode: 0o700 });
-  NodeFS.writeFileSync(paths.ended(id), "", { mode: 0o600 });
+  try {
+    NodeFS.mkdirSync(paths.dir, { recursive: true, mode: 0o700 });
+    NodeFS.writeFileSync(paths.ended(id), "", { mode: 0o600 });
+  } catch {
+    // A full disk: whoever takes the computer away must not wait for room.
+  }
   NodeFS.rmSync(paths.record(id), { force: true });
 };
 

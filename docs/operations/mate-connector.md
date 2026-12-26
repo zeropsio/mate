@@ -22,9 +22,10 @@ because a Mate's container cannot build it.
   until the person ends its connection.
 - **An end is said, never guessed.** Forgetting a computer leaves `computers/<id>.ended` beside the records, and only
   that has it remove itself. A Mate in a new container has no records and no such file: its computers wait, and the
-  person pastes the line again.
+  person pastes the line again. The record goes even when a full disk takes no such file: shut out comes first.
 - **A copy never costs a person their work.** Files wait in `.zerops-copies` until all came. What was changed or made on
-  the computer in their way is moved to `Changed here/<folder> <time>` in the Mate's folder, and the Mate is told.
+  the computer in their way is moved to `Changed here/<folder> <time>` in the Mate's folder, and the Mate is told. An
+  edit that keeps a file's size and its second is not noticed.
 - **What a finished run said stays** in the program's `runs` for its next start, the newest 30.
 - **The person sees and presses one thing.** The tab shows a window only while it is open, on this desktop or another, and the Mate works
   with its app, and a press goes into that window or nowhere (`host/window.ts`, `host/apps.ts`).

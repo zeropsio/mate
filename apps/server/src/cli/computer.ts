@@ -65,6 +65,7 @@ import {
   readFiles,
   type RunEnd,
 } from "../zerops/computer/wire.ts";
+import { openWhole } from "../zerops/computer/whole.ts";
 import { makeWindowReader } from "../zerops/computer/windowWire.ts";
 
 class ComputerFailure extends Error {
@@ -310,6 +311,7 @@ const copy = async (target: Target): Promise<number> => {
     console.log(
       `Changed or made on the computer since the last copy, so the computer's own was moved to "${aside}" in the Mate's folder there: ${names}${more}`,
     );
+    console.log("If a run of yours made these there, delete them from it; the person's own stay.");
   }
   return 0;
 };
@@ -336,8 +338,7 @@ const get = async (target: Target, from: string, to: string | undefined): Promis
     NodeFS.statSync(place, { throwIfNoEntry: false })?.isDirectory() === true;
   const root = NodePath.basename(from.replace(/\/+$/, ""));
   let count = 0;
-  // Beside its place until it came whole: one that is cut leaves what was there.
-  let part: string | undefined;
+  let part: Awaited<ReturnType<typeof openWhole>> | undefined;
   await readFiles(asked as AsyncIterable<Uint8Array>, async (head) => {
     const rest = head.to === root ? "" : head.to.slice(root.length + 1);
     const base = into ? NodePath.join(place, root) : place;
@@ -351,26 +352,17 @@ const get = async (target: Target, from: string, to: string | undefined): Promis
       console.error(`[${head.to} is a link there and was left.]`);
       return { write: async () => {}, end: async () => {} };
     }
-    const before = NodeFS.statSync(path, { throwIfNoEntry: false });
-    // Through a link that stands there, as a plain write goes.
-    const whole = before === undefined ? path : NodeFS.realpathSync(path);
-    const beside = (part = `${whole}.zerops-part`);
-    const file = await NodeFS.promises.open(beside, "w");
+    const file = (part = await openWhole(path, head.at));
     return {
-      write: async (bytes) => {
-        await file.write(bytes);
-      },
+      write: file.write,
       end: async () => {
-        await file.close();
-        NodeFS.utimesSync(beside, head.at / 1000, head.at / 1000);
-        if (before !== undefined) NodeFS.chmodSync(beside, before.mode);
-        NodeFS.renameSync(beside, whole);
+        await file.end();
         part = undefined;
         if (count <= 20) console.log(path);
       },
     };
-  }).catch((error: unknown) => {
-    if (part !== undefined) NodeFS.rmSync(part, { force: true });
+  }).catch(async (error: unknown) => {
+    await part?.drop();
     throw error;
   });
   if (count > 20) console.log(`and ${count - 20} more`);
