@@ -95,14 +95,6 @@ const STOPPED = 409;
 const PROGRAM = NodePath.resolve(NodeProcess.argv[1] ?? "");
 
 const linkFile = (root: string) => NodePath.join(root, "link.json");
-/** A write the disk refuses ends nothing: the program goes on by what it knows. */
-const tryWrite = (write: () => void) => {
-  try {
-    write();
-  } catch (error) {
-    console.error(error);
-  }
-};
 const serviceOf = (root: string, project: string): Service => ({
   system: SYSTEM,
   project,
@@ -201,13 +193,13 @@ const run = async (root: string): Promise<void> => {
   /** Keeps what changed; a line pasted meanwhile may have changed the rest. */
   const change = (next: Partial<Settings>) => {
     settings = { ...settings, ...next };
-    tryWrite(() => writeSettings(root, { ...readSettings(root), ...next }));
+    writeSettings(root, { ...readSettings(root), ...next });
   };
   const listedAs = startedByApp(root) ? APP_NAME : undefined;
   writePid(root, "run");
   nameStarter(serviceOf(root, settings.project));
   const place = placeOf(root, settings);
-  const stopSharing = SYSTEM === "mac" && placeTools(root);
+  if (SYSTEM === "mac") placeTools(root);
   const held = canConfine(place, NodeProcess.execPath, settingsFile(root));
   const digest = NodeCrypto.createHash("sha256").update(NodeFS.readFileSync(PROGRAM)).digest("hex");
   const hold = (command: Command): Command => confine(place, command, held);
@@ -220,16 +212,13 @@ const run = async (root: string): Promise<void> => {
   const watching = new Set<() => void>();
   /** The tabs' pictures of the app's window. */
   const pictures = new Set<NodeHttp2.ServerHttp2Stream>();
-  /** The Mate's own looks at it. */
-  const looks = new Set<NodeHttp2.ServerHttp2Stream>();
   const appInUse = NodePath.join(root, APP_IN_USE);
   NodeFS.rmSync(appInUse, { force: true });
   const changed = () => {
     if (apps?.state().app === undefined) {
-      tryWrite(() => NodeFS.rmSync(appInUse, { force: true }));
+      NodeFS.rmSync(appInUse, { force: true });
       for (const picture of pictures) picture.close();
-    } else tryWrite(() => NodeFS.writeFileSync(appInUse, ""));
-    if (apps?.state().apps !== "on") for (const look of looks) look.close();
+    } else NodeFS.writeFileSync(appInUse, "");
     for (const tell of watching) tell();
   };
 
@@ -324,7 +313,6 @@ const run = async (root: string): Promise<void> => {
         ...(seen?.settingUp ? { settingUp: true } : {}),
         missing: seen?.missing ?? [],
         ...(settings.apps && macAsksAgain(root) ? { asksAgain: true } : {}),
-        ...(stopSharing ? { stopSharing } : {}),
         ...(listedAs === undefined ? {} : { listedAs }),
       },
       runs: runs.running(),
@@ -353,7 +341,7 @@ const run = async (root: string): Promise<void> => {
   const leave = (code: number) => {
     runs.stopAll();
     apps?.stop();
-    tryWrite(() => keepAnswer(root, settings.apps));
+    keepAnswer(root, settings.apps);
     NodeProcess.exit(code);
   };
   setInterval(() => {
@@ -501,13 +489,11 @@ const run = async (root: string): Promise<void> => {
       if (apps === undefined || app === undefined) return answer(stream, "No app is open.", 404);
       stream.respond({ ":status": 200 });
       if (own) stop.lend(stream);
-      const kind = own ? looks : pictures;
-      kind.add(stream);
-      stream.on("close", () => kind.delete(stream));
-      const seen = own ? undefined : apps.shows;
-      const ended = await streamWindow(app, apps.streamer(), own, stream, seen);
-      if (ended === "unshared") await apps.setAllowed(false);
-      return;
+      else {
+        pictures.add(stream);
+        stream.on("close", () => pictures.delete(stream));
+      }
+      return streamWindow(app, apps.streamer(), own, stream, own ? undefined : apps.shows);
     }
     if (route === "POST /forget") {
       answer(stream, true);
@@ -540,7 +526,7 @@ const run = async (root: string): Promise<void> => {
       if (link === "connected" && settings.claim) change({ claim: false });
       if (link === linked) return;
       linked = link;
-      tryWrite(() => NodeFS.writeFileSync(linkFile(root), JSON.stringify({ state: link, words })));
+      NodeFS.writeFileSync(linkFile(root), JSON.stringify({ state: link, words }));
     },
   });
   forget();

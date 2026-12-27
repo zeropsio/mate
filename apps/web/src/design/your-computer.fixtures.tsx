@@ -31,7 +31,6 @@ const macBook: PersonsComputer = {
   confined: true,
   apps: "off",
   missing: [],
-  stopSharing: true,
 };
 
 const studioPc: PersonsComputer = {

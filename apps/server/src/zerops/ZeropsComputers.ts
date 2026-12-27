@@ -45,6 +45,7 @@ import {
   ComputerAnswer,
   forgetComputer,
   openCurrentLink,
+  openForPerson,
   packedDigest,
   updateDue,
   updateWaits,
@@ -604,7 +605,7 @@ export const layer = Layer.effect(
                       if (!(error instanceof ComputerAnswer && error.status === 404))
                         return NO_ANSWER;
                       // The page stays on its link while a run ends, so the update is asked for here.
-                      const link = await openCurrentLink(paths.socket(id));
+                      const link = await openForPerson(paths.socket(id));
                       link?.session.close();
                       const updated = link !== undefined && link.state.runs.length === 0;
                       return { refused: updated ? JUST_UPDATED_WORDS : OLD_CONNECTOR_WORDS };

@@ -20,13 +20,12 @@ import { confine } from "./host/confine.ts";
 import { copyName } from "./copyName.ts";
 import { filesOf, newestMade, plan, receive, wanted } from "./host/files.ts";
 import { ruleIn } from "./host/macApp.ts";
-import { placeTools } from "./host/macTools.ts";
 import { labelOf, makeRuns } from "./host/runs.ts";
 import { makeScreen } from "./host/screen.ts";
 import { isFront, listOf, personWorking, pressRefused, withheldIn, workOver } from "./host/apps.ts";
 import { keepAnswer, readSettings, writeSettings } from "./host/settings.ts";
 import { makeStop } from "./host/stop.ts";
-import { makeWhole } from "./host/window.ts";
+import { makeNamedFrames, pickWindow, streamedWindow } from "./host/window.ts";
 import {
   ATTACH_ELSEWHERE,
   ATTACH_FORGOTTEN,
@@ -803,14 +802,6 @@ it("YC-UPDATEWAITS: A computer whose work keeps a newer connector waiting says s
   expect(updateWaits({ ...state, appWaits: true }, "old")).toBe(true);
 });
 
-// witness: apps/server/src/zerops/computer/host/macTools.ts | return status === 0 → return true
-it("YC-TOOLSPLACED: A connector whose tools did not get in place does not say they are there; breaks: the page promises that Stop Sharing turns apps off, and the older program there starts the picture again", () => {
-  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "computer-"));
-  const packed = NodeFS.readFileSync(NodePath.join(import.meta.dirname, "connector/tools.tgz"));
-  expect(placeTools(root, packed.subarray(0, 4_000).toString("base64"))).toBe(false);
-  expect(placeTools(root, packed.toString("base64"))).toBe(true);
-});
-
 // witness: apps/server/src/zerops/computer/host/macApp.ts | /^(?:# )?designated → /^designated
 it("YC-KNOWNAPP: What macOS knows an app by is read for a signed one and for one from before; breaks: an update takes back a permission it could keep, or leaves a dead entry in the Mac's lists", () => {
   const ours = `identifier "io.zerops.mate.connector" and certificate leaf = H"e9"`;
@@ -936,21 +927,28 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/computer/host/window.ts | if (rest.length < end) break; → if (rest.length < 0) break;
-it("YC-NAMED: Each picture reaches the page whole, and a press knows the window it was of; breaks: half a picture stands there, or words typed on one document go into another", () => {
-  const frame = (picture: string, window: number) =>
+// witness: apps/server/src/zerops/computer/host/window.ts | return last === undefined ? undefined : named(last); → return undefined;
+it("YC-NAMED: Each picture names the window it is of, a still one too once another took its place; breaks: words typed on one document go into another that stands in the same spot, or a still window never takes a word", () => {
+  const frame = (picture: string) =>
     Buffer.from(
-      `${JSON.stringify({ type: "frame", size: picture.length, bounds: { x: 1, window } })}\n${picture}`,
+      `${JSON.stringify({ type: "frame", size: picture.length, bounds: { x: 1 } })}\n${picture}`,
     );
-  const seen: Array<number | undefined> = [];
-  const whole = makeWhole(({ bounds }) => seen.push(bounds?.window));
-  const first = frame("letter", 7);
-  expect(whole(first.subarray(0, first.length - 2)).length).toBe(0);
-  expect(seen).toEqual([]);
-  const next = frame("budget", 8);
-  const both = whole(Buffer.concat([first.subarray(first.length - 2), next]));
-  expect(both.equals(Buffer.concat([first, next]))).toBe(true);
-  expect(seen).toEqual([7, 8]);
+  const read = (sent: Buffer | undefined) => {
+    const [head = "", picture] = (sent ?? "{}").toString().split("\n");
+    return [(JSON.parse(head) as { bounds?: object }).bounds, picture];
+  };
+  const frames = makeNamedFrames(() => {});
+  frames.seen(7);
+  const first = frame("letter");
+  expect(frames.push(first.subarray(0, 45)).length).toBe(0);
+  expect(read(frames.push(first.subarray(45)))).toEqual([{ x: 1, window: 7 }, "letter"]);
+  expect(frames.seen(7)).toBeUndefined();
+  // Another in its place, not looked at yet: named as the old one, so a press on it is refused.
+  expect(read(frames.push(frame("budget")))).toEqual([{ x: 1, window: 7 }, "budget"]);
+  expect(read(frames.seen(8))).toEqual([{ x: 1, window: 8 }, "budget"]);
+  // Closed: its picture never comes back as the next one's.
+  frames.push(Buffer.from('{"type":"state","status":"no-window"}\n'));
+  expect(frames.seen(9)).toBeUndefined();
 });
 
 // witness: apps/server/src/zerops/computer/host/apps.ts | if (app !== press.app || window === undefined) { → if (window === undefined) {
@@ -972,6 +970,13 @@ it("YC-PRESS: A press goes into the window its picture showed or nowhere; breaks
   expect(pressRefused(typed, "Mail", window, 7)).toBeUndefined();
   // The first is back, but the other was pictured between: its picture may have gone out under 7.
   expect(pressRefused(typed, "Mail", window, 8)?.includes("changed")).toBe(true);
+  // The streamer's list is not sorted by what is in front, so it may show the window behind.
+  const listed = { layer: 0, onscreen: true, bounds };
+  const both = [
+    { ...listed, number: 8, listed: 1 },
+    { ...listed, number: 7, listed: 0 },
+  ];
+  expect([pickWindow(both)?.number, streamedWindow(both)?.number]).toEqual([8, 7]);
 });
 
 // witness: apps/server/src/zerops/computer/host/apps.ts | (personInIt && sinceCommand > LEFT_TO_PERSON_MS) → false
