@@ -4,13 +4,14 @@
  * and the one press that moves between this level and the one above. Pure.
  */
 import type { FollowRead } from "@t3tools/client-runtime/data";
-import type {
-  HqFollowFrom,
-  HqFollowLevel,
-  HqFollowRequest,
-  HqFollowSetting,
-  HqFollowSettingName,
-  HqFollowValue,
+import {
+  FOLLOW_VALUE_WORDS,
+  type HqFollowFrom,
+  type HqFollowLevel,
+  type HqFollowRequest,
+  type HqFollowSetting,
+  type HqFollowSettingName,
+  type HqFollowValue,
 } from "@t3tools/shared/hqFollow";
 
 /** A level the settings are read at, a write to one of them and a value, as surfaces name them. */
@@ -22,14 +23,6 @@ export type FollowLevelName = HqFollowLevel["level"];
 export const FOLLOW_TITLES: { readonly [S in HqFollowSettingName]: string } = {
   afterAccept: "After Accept",
   afterMerge: "After Merge",
-};
-
-export const FOLLOW_VALUE_WORDS: { readonly [V in HqFollowValue]: string } = {
-  "build-once": "Check once",
-  "follow-main": "Check after every merge",
-  "every-push": "Every merge",
-  "own-merges": "Only its own merges",
-  manual: "Only by hand",
 };
 
 /** HQ's own default for each setting, where no level sets one. */

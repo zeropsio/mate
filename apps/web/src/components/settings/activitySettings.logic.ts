@@ -5,10 +5,10 @@
 import type { ActivityPageRead } from "@t3tools/client-runtime/data";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { HqActivityActor, HqActivityEntry } from "@t3tools/shared/hqActivity";
+import { FOLLOW_VALUE_WORDS } from "@t3tools/shared/hqFollow";
 import { listWords } from "@t3tools/shared/listWords";
 import { OPENCODE_KEY_PROVIDERS } from "@t3tools/shared/openCodeKeyProviders";
 
-import { FOLLOW_VALUE_WORDS } from "~/zerops/follow.logic";
 import { stageRuleChoiceWords } from "~/zerops/stage.logic";
 
 import { APPROVAL_CHOICES } from "./taskApproval";

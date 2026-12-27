@@ -20,6 +20,15 @@ export const HqFollowValue = Schema.Literals([
 ]);
 export type HqFollowValue = typeof HqFollowValue.Type;
 
+/** What each value is called where a person picks it and where Activity says it was picked. */
+export const FOLLOW_VALUE_WORDS: { readonly [V in HqFollowValue]: string } = {
+  "build-once": "Check once",
+  "follow-main": "Check after every merge",
+  "every-push": "Every merge",
+  "own-merges": "Only its own merges",
+  manual: "Only by hand",
+};
+
 /** Where a value comes from: a level holding one, or HQ's default. */
 export const HqFollowFrom = Schema.Literals([
   "default",
