@@ -3575,6 +3575,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           isResponding={respondingRequestIds.includes(activePendingApproval.requestId)}
           options={activePendingApproval.options}
           onRespondToApproval={onRespondToApproval}
+          onStop={
+            phase === "running" && stopHeld == null ? handleInterruptPrimaryAction : undefined
+          }
         />
       </>
     );
@@ -4104,6 +4107,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                           },
                           choices: signInFirst ? null : (
                             <ComposerModelChoices
+                              accessInToolbar={accessInToolbar}
                               traits={composerTraitsInput}
                               runtimeMode={runtimeMode}
                               onRuntimeModeChange={handleRuntimeModeChange}

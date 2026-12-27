@@ -655,7 +655,8 @@ function HeadPress({
     >
       <span
         className={cn(
-          "flex min-w-0 gap-2 text-start",
+          // Under a finger its room reaches over the head's own, the head as tall as before.
+          "flex min-w-0 gap-2 text-start pointer-coarse:-my-2 pointer-coarse:py-2",
           align === "start" ? "items-start" : "items-center",
         )}
       >
@@ -1302,7 +1303,7 @@ function OpenCard({
               </HeadPress>
             </Text>
             {/* Its presses keep to the title's first line: they never make the head taller. */}
-            <div className="-my-0.5 flex shrink-0 items-center gap-0.5">
+            <div className="-my-0.5 flex shrink-0 items-center gap-0.5 pointer-coarse:gap-4">
               <Tooltip>
                 <TooltipTrigger
                   render={
@@ -1859,6 +1860,7 @@ function PathStopMark({
       className={cn(
         "flex items-center gap-2 rounded-full px-1.5 py-0.5 @max-[22rem]:gap-1.5 @max-[22rem]:px-1 @max-[20rem]:px-0.5",
         size === "sheet" && "max-sm:gap-1.5 max-sm:px-1",
+        tip !== undefined && "tap-room",
         MOVE,
         BAND,
       )}
@@ -2175,8 +2177,8 @@ export function ChangeCardExpanded({
         worker={workerOf(model, undefined, pressing)}
         size="sheet"
         toward={model.toward ?? (pressing ? undefined : hovered?.toward)}
-        // The sheet says that the step is the reader's once: their face with its dot, beside the
-        // press their step offers (`ProcessLine`), never again on its path or at the path's end.
+        // The sheet says that the step is the reader's once: the press at its foot
+        // (`WorkSheetDock`), never again on its path or at the path's end.
         waits={false}
       />
       {links !== undefined ? (

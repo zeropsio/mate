@@ -251,7 +251,7 @@ export function AddressTile({
 }
 
 /**
- * One of a part's addresses in its caret's pop, 32 px: its host in mono, the whole line opening it
+ * One of a part's addresses in its caret's pop, 32 px (44 under a finger): its host in mono, the whole line opening it
  * as its tile does (beside the chat, or a new tab where the browser would not show it), then its ↗
  * to a new tab where the line opens it beside, and its copy.
  */
@@ -264,7 +264,7 @@ export function AddressLine({
 }) {
   const beside = useAddressOpening(address);
   return (
-    <div className="relative flex h-8 min-w-0 items-center gap-1 ps-1.5">
+    <div className="relative flex h-8 min-w-0 items-center gap-1 ps-1.5 pointer-coarse:h-11">
       {beside === null ? (
         <Button
           aria-label={tileLabel(ADDRESS_LINK_WORDS.window, host)}
@@ -285,7 +285,7 @@ export function AddressLine({
       <span className="pointer-events-none relative min-w-0 flex-1 truncate text-body">
         <RealName>{host}</RealName>
       </span>
-      <span className="relative flex items-center">
+      <span className="relative flex items-center pointer-coarse:gap-5 pointer-coarse:pe-2.5">
         {beside === null ? (
           <span className="flex size-6 items-center justify-center">
             <ArrowUpRightIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />

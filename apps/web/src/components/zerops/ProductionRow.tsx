@@ -243,7 +243,7 @@ export function ProductionRowView({
       <Button
         aria-label={`${view.words}: open its steps`}
         className={cn(
-          "static flex min-w-0 after:absolute after:inset-0",
+          "static flex min-w-0 after:absolute after:inset-0 pointer-coarse:after:-inset-y-2.5",
           // Its words keep their width beside a note at the end, which gives way instead.
           end === null ? "flex-1" : "flex-[1_0_auto]",
         )}

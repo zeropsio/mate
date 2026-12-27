@@ -259,7 +259,7 @@ export function MateBrowser({
           </ToggleGroup>
         )}
         {shownUrl === undefined ? null : (
-          <div className="flex shrink-0 items-center text-muted-foreground">
+          <div className="flex shrink-0 items-center text-muted-foreground pointer-coarse:gap-3">
             <Button
               aria-label="Reload"
               onClick={() => setRevision((count) => count + 1)}

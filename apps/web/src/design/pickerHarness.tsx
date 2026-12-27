@@ -457,6 +457,7 @@ function Harness() {
                   traits: { descriptors, ultrathinkPromptControlled },
                   choices: (
                     <ComposerModelChoices
+                      accessInToolbar={runtimeMode !== "full-access"}
                       traits={traits}
                       runtimeMode={runtimeMode}
                       onRuntimeModeChange={setRuntimeMode}
@@ -469,10 +470,12 @@ function Harness() {
                   setModel(nextModel);
                 }}
               />
-              <ComposerAccessControl
-                runtimeMode={runtimeMode}
-                onRuntimeModeChange={setRuntimeMode}
-              />
+              {runtimeMode === "full-access" ? null : (
+                <ComposerAccessControl
+                  runtimeMode={runtimeMode}
+                  onRuntimeModeChange={setRuntimeMode}
+                />
+              )}
               <TraitsPicker {...traits} />
             </div>
             {USAGE === null ? null : (

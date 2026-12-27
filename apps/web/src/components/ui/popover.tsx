@@ -3,6 +3,7 @@
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 
 import { cn } from "~/lib/utils";
+import { FOOT_PLACE, FOOT_SCRIM, FOOT_SURFACE, FootBar } from "~/components/ui/sheet";
 import { gatedPortal } from "~/components/ui/portal-gate";
 
 const PopoverPortal = gatedPortal(PopoverPrimitive.Portal);
@@ -160,6 +161,8 @@ function PopoverPopup({
   }) {
   const tooltip = variant === "tooltip";
   const over = variant === "over";
+  // One line stays beside its press, and what a stage holds stays on the stage.
+  const foot = variant === "default" && container === undefined;
   // The popup sizes itself in CSS, capped by the room Base UI measures
   // (`--available-height`), from its first painted frame. Base UI's Viewport
   // part is not used: it morphs one popup between several triggers' contents,
@@ -169,6 +172,9 @@ function PopoverPopup({
   // to its cap once its entrance ended, and was placed by the uncapped size.
   return (
     <PopoverPortal container={container} keepMounted={keepMounted}>
+      {foot ? (
+        <PopoverPrimitive.Backdrop className={FOOT_SCRIM} data-slot="popover-backdrop" />
+      ) : null}
       <PopoverPrimitive.Positioner
         align={align}
         alignOffset={alignOffset}
@@ -183,6 +189,7 @@ function PopoverPopup({
           over && "drop-shadow-xl",
           steady &&
             "pointer-events-none flex flex-col data-[side=top]:justify-end *:pointer-events-auto",
+          foot && FOOT_PLACE,
         )}
         data-slot="popover-positioner"
         ref={steady ? holdPlace : undefined}
@@ -198,14 +205,16 @@ function PopoverPopup({
             variant === "default" && "shadow-popup",
             variant === "default" &&
               width !== "auto" && ["max-w-[calc(100vw-2rem)]", popoverPopupWidthClassName[width]],
+            foot && FOOT_SURFACE,
             className,
           )}
           data-slot="popover-popup"
           {...props}
         >
+          {foot ? <FootBar /> : null}
           <div
             className={cn(
-              "relative size-full max-h-(--available-height) overflow-clip px-(--viewport-inline-padding) has-data-[slot=calendar]:p-2",
+              "relative size-full min-h-0 max-h-(--available-height) overflow-clip px-(--viewport-inline-padding) has-data-[slot=calendar]:p-2",
               tooltip
                 ? "py-1 [--viewport-inline-padding:--spacing(2)]"
                 : popoverViewportPaddingClassName[over ? "none" : padding],

@@ -654,7 +654,8 @@ export function AskDock(props: {
       <div className="grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 pt-3 pe-2 pb-3 ps-4 @max-xl:grid-cols-[28px_minmax(0,1fr)]">
         <div className="col-start-1 row-start-1 grid place-items-center">{props.face}</div>
         <div className="col-start-2 row-start-1 min-w-0">
-          <p className="line-clamp-3 min-w-0 font-medium text-foreground text-line leading-4.5 @md:block @md:truncate">
+          {/* A title that folds the ask keeps its finger's room inside the clamp's clip. */}
+          <p className="line-clamp-3 min-w-0 font-medium text-foreground text-line leading-4.5 @md:block @md:truncate pointer-coarse:has-data-[slot=collapsible-trigger]:-my-2.5 pointer-coarse:has-data-[slot=collapsible-trigger]:py-2.5">
             {props.title}
           </p>
           {props.detail === undefined ? null : (

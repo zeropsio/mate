@@ -205,7 +205,7 @@ export function OpensWhole({
           <Button
             aria-expanded={false}
             aria-label={`Show all of the ${what}`}
-            className="absolute inset-0"
+            className="absolute inset-0 after:absolute after:inset-0 pointer-coarse:after:-inset-y-1"
             data-chat-disclose
             onClick={() => disclosure.set(true)}
             variant="bare"

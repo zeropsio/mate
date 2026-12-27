@@ -92,7 +92,7 @@ export function ComposerBannerStack({ className, items, stackRef }: ComposerBann
               {hasStack && !expanded ? (
                 // The edge of the next notice peeks above the front one; a click opens the stack.
                 <Button
-                  className="absolute inset-x-0 -top-3 z-0 h-3 after:absolute after:inset-x-0 after:-top-2 after:h-5"
+                  className="absolute inset-x-0 -top-3 z-0 h-3 after:absolute after:inset-x-0 after:-top-2 after:h-5 pointer-coarse:after:-top-6 pointer-coarse:after:h-9"
                   aria-label={`Show ${items.length - 1} more ${items.length === 2 ? "notice" : "notices"}`}
                   aria-expanded={false}
                   aria-controls={detailsId}

@@ -92,6 +92,9 @@ const MODIFIER_CAPS = {
 } as const;
 
 /** A shortcut's keycaps, the key last: a "+" key is a keycap of its own. */
+/** Here the keys are what is read, on a phone too. */
+const KEY_READ = "max-sm:pointer-coarse:inline-flex";
+
 function KeybindingKeys({
   parts,
   upTo,
@@ -104,15 +107,21 @@ function KeybindingKeys({
   return (
     <KbdGroup>
       {parts.slice(0, -1).map((part) => (
-        <Kbd key={part} tone="plain">
+        <Kbd className={KEY_READ} key={part} tone="plain">
           {caps[part as keyof typeof caps] ?? part}
         </Kbd>
       ))}
-      {keyPart === undefined ? null : <Kbd tone="plain">{keyCap(keyPart)}</Kbd>}
+      {keyPart === undefined ? null : (
+        <Kbd className={KEY_READ} tone="plain">
+          {keyCap(keyPart)}
+        </Kbd>
+      )}
       {upTo === undefined ? null : (
         <>
           <Text variant="note">to</Text>
-          <Kbd tone="plain">{keyCap(upTo)}</Kbd>
+          <Kbd className={KEY_READ} tone="plain">
+            {keyCap(upTo)}
+          </Kbd>
         </>
       )}
     </KbdGroup>

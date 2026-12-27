@@ -60,6 +60,11 @@ A UI change that departs from a line of this guide edits that line in the same c
     under the pointer and says more than a name (a chart's figures, a state sign's words) opens under a tap too: the
     kit's `Popover` with `openOnHover`, one for both; what is wrong, why and its step never live in such a
     popover, they stand written in the view the press opens.
+  - **On a phone:** every menu, select and popover rises from the window's foot, as wide as it, under one bar
+    that pulls it shut (`FOOT_SURFACE`); its rows are 44 px tall and a menu's second level opens in the first's
+    place with _Back_ over it. What only says something more (a tooltip, a hover's popover) stays beside what it
+    explains. A press drawn smaller than 44 px takes the room around it (`tap-room`), and keys (`Kbd`, Shortcuts)
+    are not shown. An open release takes the lanes' place under the drawing, its slide at the foot.
 - A change's card keeps one height from the first request to its merge: its press never leaves its seat (dimmed
   while it is nobody's to press, turning once pressed), and its tiles keep their row in every state, through the
   merge. Live folds the tiles away, its one change of height. After the tiles one quiet sentence says how long their
@@ -224,7 +229,7 @@ One word for each thing:
 - A change's sheet draws its card's own tiles under its path, the same component and the same fold: no box,
   hostname or row per part of its own. Who asked stands in its title row, in the face its steps draw.
   What the reader may press (Accept, Merge) stands once, in the dock at the sheet's foot (`WorkSheetDock`),
-  in sight however far the sheet is scrolled; only the change's own page keeps it on its step.
+  without their face, in sight however far the sheet is scrolled; only the change's own page keeps it on its step.
 - A step is named by its act, in the past once done: Plan, Planned; Build, Built; Open a Draft, Draft opened.
 - **Side panel** — the app bar's last press opens pages for a conversation's work. The Mate's
   settings page owns its version, computer, agents and workspace.

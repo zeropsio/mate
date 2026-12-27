@@ -84,28 +84,35 @@ export const ModelListRow = memo(function ModelListRow(props: {
       )}
     >
       {props.showProvider && ProviderIcon ? <ProviderIcon className="size-3.5 shrink-0" /> : null}
-      <TooltipWhole render={<span className="min-w-24 truncate font-medium" />}>
-        {name}
-      </TooltipWhole>
-      {fact === null ? null : (
-        <span className="shrink-0">
-          <Text variant="meta">{fact}</Text>
-        </span>
-      )}
-      {line === whole ? (
-        <TooltipWhole render={<span className="min-w-0 flex-1 truncate" />}>
-          <Text variant="meta">{line}</Text>
+      {/* On a phone the name has the row's width, what the model is for under it. */}
+      <span className="flex min-w-0 flex-1 items-center gap-2 max-sm:pointer-coarse:flex-col max-sm:pointer-coarse:items-start max-sm:pointer-coarse:gap-0">
+        <TooltipWhole render={<span className="min-w-24 max-w-full truncate font-medium" />}>
+          {name}
         </TooltipWhole>
-      ) : (
-        <Tooltip>
-          <TooltipTrigger render={<span className="min-w-0 flex-1 truncate" />}>
-            <Text variant="meta">{line}</Text>
-          </TooltipTrigger>
-          <TooltipPopup>{whole}</TooltipPopup>
-        </Tooltip>
-      )}
+        {fact === null && line === "" ? null : (
+          <span className="contents max-sm:pointer-coarse:flex max-sm:pointer-coarse:max-w-full max-sm:pointer-coarse:gap-2">
+            {fact === null ? null : (
+              <span className="shrink-0">
+                <Text variant="meta">{fact}</Text>
+              </span>
+            )}
+            {line === "" ? null : line === whole ? (
+              <TooltipWhole render={<span className="min-w-0 flex-1 truncate" />}>
+                <Text variant="meta">{line}</Text>
+              </TooltipWhole>
+            ) : (
+              <Tooltip>
+                <TooltipTrigger render={<span className="min-w-0 flex-1 truncate" />}>
+                  <Text variant="meta">{line}</Text>
+                </TooltipTrigger>
+                <TooltipPopup>{whole}</TooltipPopup>
+              </Tooltip>
+            )}
+          </span>
+        )}
+      </span>
       {props.jumpLabel ? <Kbd>{props.jumpLabel}</Kbd> : null}
-      <span className="group/star relative -my-1 flex shrink-0 items-center gap-1">
+      <span className="group/star relative -my-1 flex shrink-0 items-center gap-1 pointer-coarse:order-last">
         {/* The star's own place says New until the star is wanted there; a finger sees both. */}
         {props.showNewBadge && !props.isFavorite ? (
           <span className="pointer-events-none absolute inset-0 flex items-center justify-center font-medium text-caption text-status-busy-text transition-opacity duration-150 ease-out-strong group-focus-within/star:opacity-0 group-hover:opacity-0 pointer-coarse:static pointer-coarse:opacity-100">
@@ -149,7 +156,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
           </Tooltip>
         </span>
       </span>
-      <span className="flex size-4 shrink-0 items-center justify-center">
+      <span className="flex size-4 shrink-0 items-center justify-center pointer-coarse:empty:hidden">
         {props.isSelected ? <CheckIcon aria-hidden className="size-4 text-foreground" /> : null}
       </span>
     </ComboboxItem>

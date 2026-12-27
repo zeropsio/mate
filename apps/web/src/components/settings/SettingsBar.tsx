@@ -31,6 +31,7 @@ import { OrganizationMark } from "../zerops/OrganizationMark";
 import { PersonAvatar } from "../zerops/primitives";
 import {
   settingsPlaceOf,
+  NO_KEYS_HERE,
   SETTINGS_ROOMS,
   settingsRoomPages,
   type SettingsPage,
@@ -177,7 +178,7 @@ export function SettingsBarView({
           viewportRef={pagesRef}
           viewportTabIndex={-1}
         >
-          <div className="w-max p-px">
+          <div className="w-max p-px pointer-coarse:py-1.25">
             <PlaceSwitch
               label={room === "organization" ? organization : "You"}
               name="settings-pages"
@@ -185,7 +186,10 @@ export function SettingsBarView({
               {pages.map((page) => (
                 <Button
                   aria-current={current === page.to ? "page" : undefined}
-                  className="group/place"
+                  className={cn(
+                    "group/place",
+                    page.keys === true && current !== page.to && NO_KEYS_HERE,
+                  )}
                   key={page.to}
                   onFocus={() => onPoint?.(page.to)}
                   onPointerEnter={() => onPoint?.(page.to)}

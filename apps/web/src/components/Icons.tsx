@@ -512,6 +512,13 @@ export const PiAgentIcon: Icon = ({ className, ...props }) => (
   </svg>
 );
 
+/** Stop: a filled square, the same on every press that stops a run. */
+export const StopIcon: Icon = (props) => (
+  <svg aria-hidden="true" fill="currentColor" viewBox="0 0 12 12" {...props}>
+    <rect height="8" rx="1.5" width="8" x="2" y="2" />
+  </svg>
+);
+
 /** Design: a pen's nib a Mate looks out of. */
 export const DesignIcon: Icon = ({ className, ...props }) => (
   <svg

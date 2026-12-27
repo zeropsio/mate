@@ -29,7 +29,7 @@ import { cn } from "~/lib/utils";
 import type { MenuAccountFacts } from "~/zerops/menuAccount";
 import type { OrganizationMutes } from "~/zerops/otherOrganizations";
 
-import type { SettingsPage, SettingsPagePath } from "../settings/settingsRooms";
+import { NO_KEYS_HERE, type SettingsPage, type SettingsPagePath } from "../settings/settingsRooms";
 import { SETTINGS_PAGE_ICONS } from "../settings/settingsSectionIcons";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
@@ -131,7 +131,7 @@ function PanelRow({
 }) {
   return (
     <div
-      className="relative flex h-10 items-center gap-3 rounded-control px-2.5 transition-colors duration-150 ease-out-strong hover:bg-item-hover data-current:bg-item-picked motion-reduce:transition-none"
+      className="relative flex h-10 pointer-coarse:h-11 items-center gap-3 rounded-control px-2.5 transition-colors duration-150 ease-out-strong hover:bg-item-hover data-current:bg-item-picked motion-reduce:transition-none"
       data-current={current ? "" : undefined}
     >
       <span className="grid size-5 flex-none place-items-center text-muted-foreground *:size-4.5">
@@ -371,7 +371,7 @@ export function AccountPanel({
 }: AccountPanelProps) {
   const page = (entry: SettingsPage, extra?: ReactNode) => {
     const Icon = SETTINGS_PAGE_ICONS[entry.to];
-    return (
+    const row = (
       <PanelRow
         current={current === entry.to}
         end={pageEnd(entry.to, facts)}
@@ -382,6 +382,13 @@ export function AccountPanel({
         onClick={onLeave}
         render={<Link to={entry.to} />}
       />
+    );
+    return entry.keys === true && current !== entry.to ? (
+      <div className={NO_KEYS_HERE} key={entry.to}>
+        {row}
+      </div>
+    ) : (
+      row
     );
   };
   return (

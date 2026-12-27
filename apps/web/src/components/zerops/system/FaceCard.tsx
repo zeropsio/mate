@@ -149,7 +149,7 @@ export function FaceCard({
     rest === "middle" && "content-center",
     ruled && "pb-4",
     phone === "rows" &&
-      "max-sm:min-h-14 max-sm:grid-cols-[40px_minmax(0,auto)_minmax(0,1fr)] max-sm:content-center max-sm:items-center max-sm:justify-items-start max-sm:gap-x-3 max-sm:gap-y-0 max-sm:px-3 max-sm:py-2 max-sm:text-left",
+      "max-sm:min-h-14 max-sm:grid-cols-[40px_minmax(0,auto)_1fr] max-sm:content-center max-sm:items-center max-sm:justify-items-start max-sm:gap-x-3 max-sm:gap-y-0 max-sm:px-3 max-sm:py-2 max-sm:text-left",
     phone === "lying" && (ruled ? "max-sm:pb-4" : "max-sm:pb-0"),
     phone === "lying" &&
       "max-sm:grid-cols-[48px_minmax(0,1fr)] max-sm:content-start max-sm:justify-items-start max-sm:gap-x-3 max-sm:gap-y-0 max-sm:pt-3 max-sm:pe-9 max-sm:ps-3 max-sm:text-start max-sm:[&>:not([data-face])]:col-start-2",

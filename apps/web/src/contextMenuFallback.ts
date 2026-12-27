@@ -273,6 +273,9 @@ export function showContextMenuFallback<T extends string>(
       }
     };
 
+    // A thumb's height under a finger.
+    const rowHeight = window.matchMedia("(pointer: coarse)").matches ? "2.75rem" : "1.75rem";
+
     const openMenu = (
       entries: readonly ContextMenuItem<T>[],
       preferredLeft: number,
@@ -325,14 +328,13 @@ export function showContextMenuFallback<T extends string>(
         const isDisabled = item.disabled === true;
         button.disabled = isDisabled;
         const rowBase =
-          "flex w-full cursor-default select-none items-center gap-2 rounded-control px-2 py-1 text-left outline-none transition-colors sm:min-h-7 min-h-8 text-body";
+          "flex w-full cursor-default select-none items-center gap-2 rounded-control px-2 py-1 text-left outline-none transition-colors text-body";
         button.className = isDisabled
           ? `${rowBase} pointer-events-none cursor-not-allowed text-muted-foreground opacity-64`
           : isLeafDestructive
             ? `${rowBase} text-destructive-foreground hover:bg-item-hover`
             : `${rowBase} text-foreground hover:bg-item-hover`;
-        button.style.cssText =
-          "display:flex;width:100%;min-height:1.75rem;align-items:center;gap:0.5rem;border:0;border-radius:var(--radius-control);background:transparent;padding:0.25rem 0.5rem;color:var(--contrast-foreground);font-family:var(--font-sans,system-ui,sans-serif);font-size:0.875rem;line-height:1.25rem;text-align:left;cursor:default;";
+        button.style.cssText = `display:flex;width:100%;min-height:${rowHeight};align-items:center;gap:0.5rem;border:0;border-radius:var(--radius-control);background:transparent;padding:0.25rem 0.5rem;color:var(--contrast-foreground);font-family:var(--font-sans,system-ui,sans-serif);font-size:0.875rem;line-height:1.25rem;text-align:left;cursor:default;`;
         if (isLeafDestructive) {
           button.style.color = "var(--destructive-foreground)";
         }

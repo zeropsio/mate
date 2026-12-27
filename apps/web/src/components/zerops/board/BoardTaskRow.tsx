@@ -54,7 +54,8 @@ export function BoardTaskRowView({
   return (
     <div className="grid min-w-0 gap-2" data-board-task={row.id} data-board-task-lane={row.lane}>
       <div className="grid min-w-0 gap-0.5">
-        <p className="m-0 min-w-0 truncate text-prose">
+        {/* The title's press keeps its finger's room inside the line's clip. */}
+        <p className="m-0 min-w-0 truncate text-prose pointer-coarse:-my-2 pointer-coarse:py-2">
           {onOpen === undefined ? (
             <span className="text-foreground">{row.title}</span>
           ) : (

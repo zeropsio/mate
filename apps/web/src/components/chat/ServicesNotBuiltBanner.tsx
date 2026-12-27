@@ -49,11 +49,10 @@ export function servicesNotBuiltBannerItem(
                 target="_blank"
               />
             }
-            className="max-w-full"
             size="sm"
             variant="secondary"
           >
-            <span className="truncate">Open {only?.name ?? "the project"} in Platform</span>
+            Open in Platform
             <ArrowUpRightIcon aria-hidden="true" />
           </Button>
         }

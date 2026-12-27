@@ -33,19 +33,13 @@ export function WorkSheetDock({ ref }: { readonly ref: (element: HTMLElement | n
 /** Stands `children` in the dock, at the sheet's foot. */
 export function WorkSheetDocked({
   dock,
-  lead,
   children,
 }: {
   readonly dock: HTMLElement;
-  /** Before them: whose they are, where no step over them says it. */
-  readonly lead?: ReactNode;
   readonly children: ReactNode;
 }) {
   return createPortal(
-    <div className="flex min-w-0 items-center gap-3">
-      {lead}
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{children}</div>
-    </div>,
+    <div className="flex min-w-0 flex-wrap items-center gap-2">{children}</div>,
     dock,
   );
 }

@@ -41,7 +41,7 @@ const rowVariants = cva("group/row relative flex min-w-0 gap-3 text-left outline
       lg: "min-h-15.75 rounded-card px-2.5 py-2.75 [--row-head-height:--spacing(5.5)] [--row-line-height:--spacing(5.5)]",
       "lg-line":
         "min-h-12 rounded-card px-2.5 py-1.5 [--row-head-height:--spacing(5.5)] [--row-line-height:--spacing(5.5)]",
-      bar: "min-h-8 w-full gap-2 rounded-control px-1.5",
+      bar: "min-h-8 pointer-coarse:min-h-11 w-full gap-2 rounded-control px-1.5",
     },
     /**
      * The whole row opens or picks something: `true` lights its own ground (`bg-item-hover`) under

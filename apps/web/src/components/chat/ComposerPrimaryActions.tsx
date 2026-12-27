@@ -8,6 +8,7 @@ import {
 import { memo, type PointerEventHandler } from "react";
 import { ChevronLeftIcon } from "lucide-react";
 import { cn } from "~/lib/utils";
+import { StopIcon } from "../Icons";
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -137,9 +138,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
       variant="primary"
       {...pointerFocusProps}
     >
-      <svg aria-hidden="true" className="size-3" fill="currentColor" viewBox="0 0 12 12">
-        <rect x="2" y="2" width="8" height="8" rx="1.5" />
-      </svg>
+      <StopIcon className="size-3" />
     </Button>
   );
 

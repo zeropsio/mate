@@ -7,6 +7,7 @@ import * as React from "react";
 import { cn } from "~/lib/utils";
 import { Input } from "~/components/ui/input";
 import { ScrollArea } from "~/components/ui/scroll-area";
+import { FOOT_PLACE, FOOT_SCRIM, FOOT_SURFACE, FootBar } from "~/components/ui/sheet";
 import { gatedPortal } from "~/components/ui/portal-gate";
 
 const ComboboxPortal = gatedPortal(ComboboxPrimitive.Portal);
@@ -159,11 +160,15 @@ function ComboboxPopup({
 
   return (
     <ComboboxPortal>
+      <ComboboxPrimitive.Backdrop className={FOOT_SCRIM} data-slot="combobox-backdrop" />
       <ComboboxPrimitive.Positioner
         align={align}
         alignOffset={alignOffset}
         anchor={anchor}
-        className="z-[130] select-none data-anchor-hidden:pointer-events-none data-anchor-hidden:opacity-0"
+        className={cn(
+          "z-[130] select-none data-anchor-hidden:pointer-events-none data-anchor-hidden:opacity-0",
+          FOOT_PLACE,
+        )}
         data-slot="combobox-positioner"
         side={side}
         sideOffset={sideOffset}
@@ -172,13 +177,18 @@ function ComboboxPopup({
           className={cn(
             "popup-surface relative flex max-h-full min-w-(--anchor-width) max-w-(--available-width) origin-(--transform-origin) rounded-card shadow-popup transition-[scale,opacity]",
             className,
+            "foot-frame",
           )}
         >
           <ComboboxPrimitive.Popup
-            className="flex max-h-[min(var(--available-height),23rem)] flex-1 flex-col text-foreground"
+            className={cn(
+              "flex max-h-[min(var(--available-height),23rem)] flex-1 flex-col text-foreground",
+              FOOT_SURFACE,
+            )}
             data-slot="combobox-popup"
             {...props}
           >
+            <FootBar silent />
             {children}
           </ComboboxPrimitive.Popup>
         </span>
@@ -203,7 +213,7 @@ function ComboboxItem({
   return (
     <ComboboxPrimitive.Item
       className={cn(
-        "flex min-h-10 in-data-[side=none]:min-w-[calc(var(--anchor-width)+1.25rem)] cursor-pointer items-center rounded-control px-2 py-1 text-body outline-none not-data-disabled:not-data-selected:[:hover,[data-highlighted]]:bg-item-hover data-disabled:pointer-events-none data-disabled:cursor-not-allowed data-selected:bg-item-picked data-disabled:opacity-64 sm:min-h-7 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+        "flex min-h-10 in-data-[side=none]:min-w-[calc(var(--anchor-width)+1.25rem)] cursor-pointer items-center rounded-control px-2 py-1 text-body outline-none not-data-disabled:not-data-selected:[:hover,[data-highlighted]]:bg-item-hover data-disabled:pointer-events-none data-disabled:cursor-not-allowed data-selected:bg-item-picked data-disabled:opacity-64 sm:min-h-7 pointer-coarse:min-h-11 sm:pointer-coarse:min-h-11 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
         className,
       )}
       data-slot="combobox-item"

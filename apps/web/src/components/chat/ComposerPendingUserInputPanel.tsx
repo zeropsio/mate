@@ -398,14 +398,17 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
         {/* The options' text lines up with the question's: each option's own inset is paid
             back to the left, and the panel's pixel keeps their focus rings from being shaved
             while its height animates. */}
-        <CollapsiblePanel className="-ms-[11px]">
+        <CollapsiblePanel className={cn("-ms-[11px]", answer !== null && "pointer-coarse:ms-0")}>
           <div className="p-px">
             {activeQuestion.multiSelect ? (
               <p className="ps-2.5 pb-1 text-secondary-label text-caption">
                 Select one or more options.
               </p>
             ) : null}
-            <div className="space-y-0.5" ref={optionsRef}>
+            <div
+              className={cn("space-y-0.5", answer !== null && "pointer-coarse:space-y-2")}
+              ref={optionsRef}
+            >
               {activeQuestion.options.map((option, index) => {
                 const optionValue = option.value ?? option.label;
                 // The Mate's recommendation is its pick, said beside the words it marks.
@@ -452,6 +455,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                     <Row
                       size="sm"
                       pressable
+                      // No pointer lights an answer under a finger: its edge says it is pressed.
+                      className="pointer-coarse:border pointer-coarse:border-border"
                       aria-disabled={isResponding || undefined}
                       data-highlighted={isHighlighted ? "" : undefined}
                       render={

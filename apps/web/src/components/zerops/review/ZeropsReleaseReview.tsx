@@ -80,6 +80,7 @@ import {
   ReleaseCardLineText,
   RELEASE_ROW,
   RELEASE_ROWS,
+  RELEASE_TITLE,
   ReleaseCardRows,
   ReleaseRowsSkeleton,
   ReleasersWhere,
@@ -571,17 +572,15 @@ function ReleaseChangeRow({
       )}
       <ReleaseRowMaker row={row} />
       <Text
-        className={cn(
-          "max-sm:line-clamp-2 max-sm:py-1 sm:truncate",
-          card && "font-normal",
-          !opens && "col-span-2",
-        )}
+        className={cn(RELEASE_TITLE, "truncate", card && "font-normal", !opens && "sm:col-span-2")}
         render={<span />}
         variant="heading"
       >
         {row.title}
       </Text>
-      {opens ? <OpensSign /> : null}
+      {opens ? (
+        <OpensSign className="max-sm:col-start-3 max-sm:row-span-2 max-sm:row-start-1" />
+      ) : null}
     </span>
   );
   if (onOpen === undefined) return parts;
@@ -1072,7 +1071,7 @@ function ReleaseSheet(props: {
       titleId={props.titleId}
     >
       {/* What goes out stays in the card's room, scrolling inside its list: the slide stays in reach. */}
-      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 pt-4 pb-5">
+      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 pt-4 pb-5 max-sm:grow">
         {props.seat === undefined ? null : <ReleaseSeat seat={props.seat} />}
         {props.alone === undefined ? null : (
           <div className="grid gap-2">

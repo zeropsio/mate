@@ -30,10 +30,12 @@ const toggleVariants = cva(
         lg: "h-10 min-w-10 px-[calc(--spacing(2.5)-1px)] sm:h-9 sm:min-w-9",
         /** A filter's pill: a face, then its words. */
         pill: "h-7.5 min-w-0 gap-1.5 px-2.5 text-line has-data-[zerops-primitive=mate-face]:ps-1.5 sm:text-line",
-        /** A choice on a track: caption words at every width, as its track is drawn for them. */
-        segmented: "h-6 min-w-0 rounded-control px-2.5 text-caption sm:text-caption",
+        /** A choice on a track: caption words at every width; a finger gets 40 px of track, here as on the two below. */
+        segmented:
+          "h-6 min-w-0 rounded-control px-2.5 text-caption pointer-coarse:h-9 sm:text-caption",
         /** A lone segment beside a head's small presses: their words and, on its track, their height. */
-        "segmented-body": "h-7 min-w-0 rounded-control px-2 sm:h-6",
+        "segmented-body":
+          "h-7 min-w-0 rounded-control px-2 pointer-coarse:h-9 sm:h-6 sm:pointer-coarse:h-9",
         /**
          * One of the nine places on a dense panel's 3 × 3 pad: three rows as tall as two fields;
          * under a finger each place is a whole target.
@@ -43,7 +45,8 @@ const toggleVariants = cva(
         dense:
           "h-6 min-w-0 rounded-control px-2.5 text-caption pointer-coarse:h-10 sm:text-caption",
         /** A segmented choice inside a dense row. */
-        "segmented-sm": "h-5.5 min-w-0 rounded-control px-2.5 text-caption sm:text-caption",
+        "segmented-sm":
+          "h-5.5 min-w-0 rounded-control px-2.5 text-caption pointer-coarse:h-9 sm:text-caption",
         sm: "h-8 min-w-8 px-[calc(--spacing(1.5)-1px)] sm:h-7 sm:min-w-7",
         xs: "h-7 min-w-7 px-[calc(--spacing(1)-1px)] sm:h-6 sm:min-w-6 rounded-control",
       },

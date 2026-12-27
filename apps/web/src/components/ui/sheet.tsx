@@ -153,7 +153,8 @@ const GRAB_SLOP_PX = 4;
 
 /** Where the finger has a sheet, or `null` for the sheet's own place. */
 function placeSheet(popup: HTMLElement, dy: number | null, glide: boolean) {
-  popup.style.transition = glide ? "" : "none";
+  // Over a popup's own important transition too (`foot-surface`).
+  popup.style.setProperty("transition", glide ? "" : "none", "important");
   popup.style.translate = dy === null ? "" : `0 ${String(dy)}px`;
 }
 
@@ -226,14 +227,17 @@ function pullToClose(popup: HTMLElement, grab: HTMLElement): () => void {
  * short of that it settles back. So does a pull anywhere on the sheet while its content stands at
  * its top. Pressed, or reached by keyboard, it closes too: it is the sheet's close control. With
  * reduced motion the sheet stays put under the finger and a long enough drag closes it. `onClose`
- * closes a sheet that is no dialog; without it the bar is its dialog's close.
+ * closes a sheet that is no dialog; without it the bar is its dialog's close. `silent` keeps it out
+ * of a menu's or a list's own roles, which Escape closes.
  */
 export function SheetGrab({
   className,
   onClose,
+  silent = false,
 }: {
   readonly className?: string | undefined;
-  readonly onClose?: (() => void) | undefined;
+  readonly onClose?: ((bar: HTMLElement) => void) | undefined;
+  readonly silent?: boolean;
 }) {
   const bar = useRef<HTMLSpanElement | null>(null);
   const drag = useRef<{
@@ -305,17 +309,18 @@ export function SheetGrab({
     return (
       <span
         {...props}
-        onClick={() => {
-          if (isPress()) onClose();
+        {...(silent
+          ? { "aria-hidden": true, "aria-label": undefined }
+          : { role: "button", tabIndex: 0 })}
+        onClick={(event) => {
+          if (isPress()) onClose(event.currentTarget);
         }}
         onKeyDown={(event) => {
           if (event.key !== "Enter" && event.key !== " ") return;
           event.preventDefault();
-          onClose();
+          onClose(event.currentTarget);
         }}
         ref={bar}
-        role="button"
-        tabIndex={0}
       >
         {line}
       </span>
@@ -332,6 +337,26 @@ export function SheetGrab({
       {line}
     </SheetPrimitive.Close>
   );
+}
+
+/**
+ * How a menu, a list of choices and a popover stand on a phone: at the window's foot, full width,
+ * over a scrim, under the bar every phone sheet has. `FOOT_PLACE` goes on the positioner,
+ * `FOOT_SURFACE` on the popup that moves, `FOOT_SCRIM` on its backdrop; the popup's first child is
+ * a `FootBar`. With a mouse or on a wider window none of them does anything.
+ */
+export const FOOT_PLACE = "foot-place";
+export const FOOT_SURFACE = "foot-surface";
+export const FOOT_SCRIM = "foot-scrim sheet-scrim z-[130]";
+
+/** Closes the popup it stands in as Escape does: the one way each of them closes, one level at a time. */
+export function escapeFrom(inside: HTMLElement) {
+  inside.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Escape" }));
+}
+
+/** The bar over a popup at a phone's foot; `silent` in a menu or a list of choices. */
+export function FootBar({ silent = false }: { readonly silent?: boolean }) {
+  return <SheetGrab className="foot-bar" onClose={escapeFrom} silent={silent} />;
 }
 
 function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {

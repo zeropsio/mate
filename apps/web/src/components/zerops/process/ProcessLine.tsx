@@ -361,10 +361,7 @@ function LineStep({
       // The sheet's dock holds their presses, and what they wait on, at its foot.
       const docked =
         dock === null || list === undefined ? null : (
-          <WorkSheetDocked
-            dock={dock}
-            lead={named || needs !== undefined ? undefined : <ReaderMark person={item.person} />}
-          >
+          <WorkSheetDocked dock={dock}>
             {list}
             <StepRemark remark={item.remark} />
             {under === undefined ? null : <div className="min-w-0 basis-full">{under}</div>}

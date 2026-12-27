@@ -896,14 +896,13 @@ export function mergedGateView(
       };
     case "failed":
       return {
-        head:
-          gate.runs === null
-            ? didntLandWords(gate)
-            : `${didntLandWords(gate)} · Production still runs ${gate.runs}`,
-        detail:
+        head: didntLandWords(gate),
+        detail: joined(
+          gate.runs === null ? null : `Production still runs ${gate.runs}`,
           gate.next === null
             ? askedWords(gate.request, { nowMs, clock })
             : withCarried(`You can release ${gate.next} once it's fixed`, gate),
+        ),
         tone: "danger",
         pill: {
           word: gate.unknown === true ? RELEASE_STATUS_UNKNOWN : `${gate.version} failed`,

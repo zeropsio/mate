@@ -108,8 +108,8 @@ it("WSA198: A release on its way outranks the last one that failed; a failed rel
   }).toEqual({
     going: "v0.4.3 is going to Production · 3 changes",
     failed: {
-      head: "v0.4.2 didn't go live · Production still runs v0.4.1",
-      detail: "You can release v0.4.3 once it's fixed · 3 changes",
+      head: "v0.4.2 didn't go live",
+      detail: "Production still runs v0.4.1 · You can release v0.4.3 once it's fixed · 3 changes",
       presses: ["See why", "Release v0.4.3…"],
     },
     noProduction: {
@@ -250,7 +250,7 @@ it("WSA-NOTKNOWNGATE: A release whose end HQ cannot tell reads as unknown on the
     pill: pill(unknown)?.word,
     card: releaseCardLine(mergedGateOf({ ...open, ...unknown }, work()), READS)?.who,
   }).toEqual({
-    head: "Deploy status unknown for v0.4.2 · Production still runs v0.4.1",
+    head: "Deploy status unknown for v0.4.2",
     pill: "Deploy status unknown",
     card: "Deploy status unknown for v0.4.2",
   });

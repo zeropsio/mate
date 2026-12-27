@@ -1,11 +1,13 @@
 "use client";
 
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
-import { ChevronRightIcon } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import type * as React from "react";
 
+import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
 import { buttonVariants } from "./button";
+import { FOOT_PLACE, FOOT_SCRIM, FOOT_SURFACE, FootBar, escapeFrom } from "./sheet";
 import { gatedPortal } from "./portal-gate";
 
 const Menu = MenuPrimitive.Root;
@@ -63,6 +65,7 @@ function MenuPopup({
   side = "bottom",
   anchor,
   keepMounted = false,
+  scrim = true,
   ...props
 }: MenuPrimitive.Popup.Props & {
   align?: MenuPrimitive.Positioner.Props["align"];
@@ -71,10 +74,13 @@ function MenuPopup({
   side?: MenuPrimitive.Positioner.Props["side"];
   anchor?: MenuPrimitive.Positioner.Props["anchor"];
   keepMounted?: boolean;
+  /** At a phone's foot, whether it dims the page: a menu a row opened stands over its parent's scrim. */
+  scrim?: boolean;
   width?: MenuWidth;
 }) {
   return (
     <MenuPortal keepMounted={keepMounted}>
+      {scrim ? <MenuPrimitive.Backdrop className={FOOT_SCRIM} data-slot="menu-backdrop" /> : null}
       <MenuPrimitive.Positioner
         align={align}
         alignOffset={alignOffset}
@@ -82,7 +88,10 @@ function MenuPopup({
         // A menu under or over its press stays there: short of room on both, it scrolls in what
         // room it has and is nudged along, never thrown beside its press over the next surface.
         collisionAvoidance={DROP_DOWN_AVOIDANCE[side] ?? undefined}
-        className="z-[130] data-anchor-hidden:pointer-events-none data-anchor-hidden:opacity-0"
+        className={cn(
+          "z-[130] data-anchor-hidden:pointer-events-none data-anchor-hidden:opacity-0",
+          FOOT_PLACE,
+        )}
         data-slot="menu-positioner"
         side={side}
         sideOffset={sideOffset}
@@ -96,12 +105,16 @@ function MenuPopup({
             "[-webkit-app-region:no-drag]",
             "max-w-[calc(100vw-2rem)]",
             MENU_WIDTH[width],
+            FOOT_SURFACE,
             className,
           )}
           data-slot="menu-popup"
           {...props}
         >
-          <div className="max-h-(--available-height) w-full overflow-y-auto p-1">{children}</div>
+          <FootBar silent />
+          <div className="max-h-(--available-height) w-full overflow-y-auto p-1 max-sm:pointer-coarse:px-2">
+            {children}
+          </div>
         </MenuPrimitive.Popup>
       </MenuPrimitive.Positioner>
     </MenuPortal>
@@ -133,7 +146,7 @@ function MenuItem({
   return (
     <MenuPrimitive.Item
       className={cn(
-        "[&>svg]:-mx-0.5 flex min-h-8 cursor-pointer select-none items-center gap-2 rounded-control px-2 py-1 text-body text-foreground outline-none data-disabled:pointer-events-none data-disabled:cursor-not-allowed aria-disabled:cursor-not-allowed data-highlighted:bg-item-hover data-inset:ps-8 data-[variant=destructive]:text-destructive-foreground data-disabled:opacity-64 aria-disabled:opacity-64 sm:min-h-7 pointer-coarse:min-h-10 sm:pointer-coarse:min-h-10 [&>svg:not([class*='opacity-'])]:opacity-80 [&>svg:not([class*='size-'])]:size-4.5 sm:[&>svg:not([class*='size-'])]:size-4 [&>svg:not([class*='text-'])]:text-muted-foreground data-[variant=destructive]:[&>svg:not([class*='text-'])]:text-current [&>svg]:pointer-events-none [&>svg]:shrink-0",
+        "[&>svg]:-mx-0.5 flex min-h-8 cursor-pointer select-none items-center gap-2 rounded-control px-2 py-1 text-body text-foreground outline-none data-disabled:pointer-events-none data-disabled:cursor-not-allowed aria-disabled:cursor-not-allowed data-highlighted:bg-item-hover data-inset:ps-8 data-[variant=destructive]:text-destructive-foreground data-disabled:opacity-64 aria-disabled:opacity-64 sm:min-h-7 pointer-coarse:min-h-11 sm:pointer-coarse:min-h-11 [&>svg:not([class*='opacity-'])]:opacity-80 [&>svg:not([class*='size-'])]:size-4.5 sm:[&>svg:not([class*='size-'])]:size-4 [&>svg:not([class*='text-'])]:text-muted-foreground data-[variant=destructive]:[&>svg:not([class*='text-'])]:text-current [&>svg]:pointer-events-none [&>svg]:shrink-0",
         variant === "ghost" &&
           buttonVariants({
             variant: "ghost",
@@ -229,7 +242,7 @@ function MenuCheckboxItem({
     <MenuPrimitive.CheckboxItem
       checked={checked}
       className={cn(
-        "grid min-h-8 in-data-[side=none]:min-w-[calc(var(--anchor-width)+1.25rem)] cursor-pointer items-center gap-2 rounded-control py-1 ps-2 text-body text-foreground outline-none data-disabled:pointer-events-none data-disabled:cursor-not-allowed data-highlighted:bg-item-hover data-disabled:opacity-64 sm:min-h-7 pointer-coarse:min-h-10 sm:pointer-coarse:min-h-10 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+        "grid min-h-8 in-data-[side=none]:min-w-[calc(var(--anchor-width)+1.25rem)] cursor-pointer items-center gap-2 rounded-control py-1 ps-2 text-body text-foreground outline-none data-disabled:pointer-events-none data-disabled:cursor-not-allowed data-highlighted:bg-item-hover data-disabled:opacity-64 sm:min-h-7 pointer-coarse:min-h-11 sm:pointer-coarse:min-h-11 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
         variant === "switch"
           ? "grid-cols-[1fr_auto] gap-4 pe-1.5"
           : "grid-cols-[1rem_minmax(0,1fr)] pe-4",
@@ -286,13 +299,13 @@ function MenuRadioGroup(props: MenuPrimitive.RadioGroup.Props) {
 type MenuRadioItemVariant = "fill" | "check" | "segment";
 
 const RADIO_ITEM_VARIANT: Record<MenuRadioItemVariant, string> = {
-  fill: "[&_svg]:-mx-0.5 flex min-h-8 in-data-[side=none]:min-w-[calc(var(--anchor-width)+1.25rem)] items-center rounded-control px-2 py-1 text-body text-foreground data-checked:bg-item-picked data-highlighted:not-data-checked:bg-item-hover sm:min-h-7 pointer-coarse:min-h-10 sm:pointer-coarse:min-h-10 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4",
+  fill: "[&_svg]:-mx-0.5 flex min-h-8 in-data-[side=none]:min-w-[calc(var(--anchor-width)+1.25rem)] items-center rounded-control px-2 py-1 text-body text-foreground data-checked:bg-item-picked data-highlighted:not-data-checked:bg-item-hover sm:min-h-7 pointer-coarse:min-h-11 sm:pointer-coarse:min-h-11 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4",
   check:
-    "grid min-h-8 in-data-[side=none]:min-w-[calc(var(--anchor-width)+1.25rem)] grid-cols-[1rem_minmax(0,1fr)] items-center gap-2 rounded-control py-1 ps-2 pe-4 text-body text-foreground data-highlighted:bg-item-hover sm:min-h-7 pointer-coarse:min-h-10 sm:pointer-coarse:min-h-10 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4",
+    "grid min-h-8 in-data-[side=none]:min-w-[calc(var(--anchor-width)+1.25rem)] grid-cols-[1rem_minmax(0,1fr)] items-center gap-2 rounded-control py-1 ps-2 pe-4 text-body text-foreground data-highlighted:bg-item-hover sm:min-h-7 pointer-coarse:min-h-11 sm:pointer-coarse:min-h-11 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4",
   segment:
-    // Half the track, two to a row (`MenuSwitch`): four choices keep their
-    // words whole within the menu's width, "Creation date" never cut.
-    "flex min-h-6 items-center justify-center whitespace-nowrap rounded-control px-2 font-medium text-muted-foreground text-caption pointer-coarse:min-h-8 data-checked:bg-popover data-checked:text-foreground data-checked:shadow-xs data-checked:ring-1 data-checked:ring-border data-highlighted:text-foreground",
+    // Three share one row of the track, more stand two to a row (`MenuSwitch`): four choices keep
+    // their words whole within the menu's width, "Creation date" never cut.
+    "flex min-h-6 items-center justify-center whitespace-nowrap rounded-control px-2 font-medium text-muted-foreground text-caption pointer-coarse:min-h-10 data-checked:bg-popover data-checked:text-foreground data-checked:shadow-xs data-checked:ring-1 data-checked:ring-border data-highlighted:text-foreground",
 };
 
 function MenuRadioItem({
@@ -342,7 +355,7 @@ function MenuRadioItem({
 
 /**
  * A radio group laid out as a switch: its label, then its choices on one
- * track, two to a row, the chosen one raised — for a setting a person sets
+ * track, three on one row or more two to a row, the chosen one raised — for a setting a person sets
  * once and leaves, where a list of rows would take a row a choice. The
  * columns line up from one switch to the next. Its items are
  * `MenuRadioItem`s with `variant="segment"`, still menu items to the keys and
@@ -357,14 +370,14 @@ function MenuSwitch({
 }) {
   return (
     <MenuPrimitive.RadioGroup
-      className="flex items-center gap-2 px-2 py-1"
+      className="flex items-center gap-2 px-2 py-1 pointer-coarse:flex-col pointer-coarse:items-stretch pointer-coarse:gap-1.5"
       data-slot="menu-switch"
       {...props}
     >
       <MenuPrimitive.GroupLabel className="w-11 shrink-0 text-muted-foreground text-caption">
         {label}
       </MenuPrimitive.GroupLabel>
-      <div className="grid min-w-0 flex-1 grid-cols-2 gap-0.5 rounded-control bg-foreground/6 p-0.5">
+      <div className="grid min-w-0 flex-1 grid-cols-2 gap-0.5 rounded-control bg-foreground/6 p-0.5 has-[>:nth-child(3):last-child]:grid-cols-3">
         {children}
       </div>
     </MenuPrimitive.RadioGroup>
@@ -438,7 +451,7 @@ function MenuSubTrigger({
         // with theirs. Scoped away from the last child because the chevron is
         // also a direct svg — on a sub-trigger with no leading icon it is the
         // only one, and these rules would take away its `ms-auto` alignment.
-        "[&>svg:not(:last-child)]:-mx-0.5 flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1 text-body text-foreground outline-none data-disabled:cursor-not-allowed data-disabled:pointer-events-none data-highlighted:bg-item-hover data-popup-open:bg-item-hover data-inset:ps-8 data-disabled:opacity-64 sm:min-h-7 pointer-coarse:min-h-10 sm:pointer-coarse:min-h-10 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-muted-foreground [&>svg:not(:last-child):not([class*='opacity-'])]:opacity-80 [&_svg]:pointer-events-none [&>svg]:shrink-0",
+        "[&>svg:not(:last-child)]:-mx-0.5 flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1 text-body text-foreground outline-none data-disabled:cursor-not-allowed data-disabled:pointer-events-none data-highlighted:bg-item-hover data-popup-open:bg-item-hover data-inset:ps-8 data-disabled:opacity-64 sm:min-h-7 pointer-coarse:min-h-11 sm:pointer-coarse:min-h-11 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-muted-foreground [&>svg:not(:last-child):not([class*='opacity-'])]:opacity-80 [&_svg]:pointer-events-none [&>svg]:shrink-0",
         density === "roomy" && "min-h-8 gap-3 sm:min-h-8",
         density === "touch" && "min-h-10 sm:min-h-10",
         className,
@@ -454,7 +467,9 @@ function MenuSubTrigger({
   );
 }
 
+/** What a row of the menu opened: beside that row; at a phone's foot in the menu's place, the way back first. */
 function MenuSubPopup({
+  children,
   className,
   sideOffset = 0,
   alignOffset,
@@ -466,6 +481,7 @@ function MenuSubPopup({
   alignOffset?: MenuPrimitive.Positioner.Props["alignOffset"];
   width?: MenuWidth;
 }) {
+  const atFoot = useMediaQuery({ max: "sm", pointer: "coarse" });
   const defaultAlignOffset = align !== "center" ? -5 : undefined;
 
   return (
@@ -474,10 +490,19 @@ function MenuSubPopup({
       alignOffset={alignOffset ?? defaultAlignOffset}
       className={className}
       data-slot="menu-sub-content"
+      scrim={false}
       side="inline-end"
       sideOffset={sideOffset}
       {...props}
-    />
+    >
+      {atFoot ? (
+        <MenuItem closeOnClick={false} onClick={(event) => escapeFrom(event.currentTarget)}>
+          <ChevronLeftIcon />
+          Back
+        </MenuItem>
+      ) : null}
+      {children}
+    </MenuPopup>
   );
 }
 

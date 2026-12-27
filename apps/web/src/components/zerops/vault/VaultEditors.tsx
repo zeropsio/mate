@@ -16,6 +16,8 @@ import {
 import { ChevronDownIcon, CircleAlertIcon, DicesIcon, LockIcon } from "lucide-react";
 import { useState } from "react";
 
+import { cn } from "~/lib/utils";
+
 import { Button } from "../../ui/button";
 import { Card } from "../../ui/card";
 import { Input } from "../../ui/input";
@@ -121,7 +123,7 @@ export function VaultAddCard(props: VaultAddCardProps) {
         </Menu>
       </Text>
       <div className="grid gap-2 px-4 pt-2.5 pb-3">
-        <div className="grid grid-cols-[156px_minmax(0,1fr)_auto] items-center gap-2">
+        <div className="grid grid-cols-[156px_minmax(0,1fr)_auto] items-center gap-2 max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:*:first:col-span-2">
           <Input
             aria-invalid={problem !== null}
             aria-label="Key"
@@ -200,11 +202,22 @@ export function VaultAddCard(props: VaultAddCardProps) {
             <LockIcon aria-hidden="true" className="size-3" />
             <span className={sensitive ? "text-foreground" : undefined}>Hidden</span>
           </Text>
-          <span className="grow" />
-          <Button onClick={props.onCancel} size="sm" variant="ghost">
+          <span className={cn("grow", props.framed === false && "max-sm:pointer-coarse:hidden")} />
+          {/* On a phone the popup that frames it closes by its bar. */}
+          <Button
+            className={props.framed === false ? "max-sm:pointer-coarse:hidden" : undefined}
+            onClick={props.onCancel}
+            size="sm"
+            variant="ghost"
+          >
             Cancel
           </Button>
-          <Button disabled={!canSave} onClick={save} size="sm">
+          <Button
+            className={props.framed === false ? "max-sm:pointer-coarse:flex-1" : undefined}
+            disabled={!canSave}
+            onClick={save}
+            size="sm"
+          >
             {props.busy ? <Spinner size="xs" /> : null}
             {props.forMessage === true ? "Add to message" : "Save"}
           </Button>

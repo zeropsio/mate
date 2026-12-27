@@ -62,6 +62,7 @@ const ASKS: ReadonlyArray<{ readonly name: string; readonly top: ReactNode }> = 
           <ComposerPendingApprovalActions
             isResponding={false}
             onRespondToApproval={async () => undefined}
+            onStop={() => undefined}
             requestId={ApprovalRequestId.make("approval-harness")}
           />
         }

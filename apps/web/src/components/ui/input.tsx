@@ -69,8 +69,8 @@ function Input({
     secret && "[-webkit-text-security:disc]",
     "h-8.5 w-full min-w-0 rounded-[inherit] px-[calc(--spacing(3)-1px)] leading-8.5 outline-none placeholder:text-placeholder sm:h-7.5 sm:leading-7.5 [transition:background-color_5000000s_ease-in-out_0s]",
     size === "compact" &&
-      "h-7 px-[calc(--spacing(2.5)-1px)] text-typed leading-7 sm:h-7 sm:text-caption sm:leading-7",
-    size === "sm" && "h-7.5 px-[calc(--spacing(2.5)-1px)] leading-7.5 sm:h-6.5 sm:leading-6.5",
+      "h-8.5 px-[calc(--spacing(2.5)-1px)] text-typed leading-8.5 sm:h-7 sm:text-caption sm:leading-7",
+    size === "sm" && "h-8.5 px-[calc(--spacing(2.5)-1px)] leading-8.5 sm:h-6.5 sm:leading-6.5",
     size === "lg" && "h-9.5 leading-9.5 sm:h-8.5 sm:leading-8.5",
     // A form that is the page's hero: a large button's height, typed at prose size.
     size === "xl" && "h-10 leading-10 sm:h-10 sm:text-body sm:leading-10",

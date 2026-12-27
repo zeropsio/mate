@@ -14,7 +14,12 @@ export interface SettingsPage {
   readonly adminsChange?: true;
   /** A page opened from this one, with an address beside it and no name in the bar. */
   readonly holds?: string;
+  /** What it lists needs a keyboard: a phone names it only while it is open. */
+  readonly keys?: true;
 }
+
+/** On a page's name in a list of pages, where the page is of no use to a phone. */
+export const NO_KEYS_HERE = "max-sm:pointer-coarse:hidden";
 
 export const SETTINGS_ROOMS: Readonly<Record<SettingsRoomId, ReadonlyArray<SettingsPage>>> = {
   organization: [
@@ -45,7 +50,11 @@ export const SETTINGS_ROOMS: Readonly<Record<SettingsRoomId, ReadonlyArray<Setti
     { to: "/settings/notifications", label: SETTINGS_SECTION_LABELS["/settings/notifications"] },
     { to: "/settings/providers", label: SETTINGS_SECTION_LABELS["/settings/providers"] },
     { to: "/settings/your-voice", label: SETTINGS_SECTION_LABELS["/settings/your-voice"] },
-    { to: "/settings/keybindings", label: SETTINGS_SECTION_LABELS["/settings/keybindings"] },
+    {
+      to: "/settings/keybindings",
+      label: SETTINGS_SECTION_LABELS["/settings/keybindings"],
+      keys: true,
+    },
     { to: "/settings/archived", label: SETTINGS_SECTION_LABELS["/settings/archived"] },
   ],
 };
