@@ -39,6 +39,8 @@ import {
   SidebarFooter,
   SidebarGroup,
   SidebarProvider,
+  SidebarTrigger,
+  useSidebar,
 } from "~/components/ui/sidebar";
 import { NoMateProjects } from "~/components/zerops/NoMateProjects";
 import { CreditForecastLine } from "~/components/zerops/ZeropsCreditForecast";
@@ -119,7 +121,16 @@ const menu = (
       <SidebarProjectsRow at="all" waiting={0} />
     </SidebarGroup>
     <SidebarContent className="min-h-full">
-      <SidebarFirstRunHint />
+      <SidebarFirstRunHint
+        onStart={
+          CREATES
+            ? () =>
+                document
+                  .querySelector<HTMLButtonElement>('[data-zerops-new-project="start"]')
+                  ?.click()
+            : undefined
+        }
+      />
     </SidebarContent>
     {PAID ? null : (
       <SidebarGroup className="shrink-0" variant="list">
@@ -139,6 +150,17 @@ const menu = (
     </SidebarFooter>
   </Sidebar>
 );
+
+/** A phone's way to the menu, as the app has it (`AppSidebarLayout`). */
+function MenuOpener() {
+  const { isMobile, state } = useSidebar();
+  if (!isMobile || state === "expanded") return null;
+  return (
+    <div className="fixed top-2 left-3 z-50">
+      <SidebarTrigger aria-label="Open main sidebar" />
+    </div>
+  );
+}
 
 function Harness() {
   const [locationId, setLocationId] = useState("prg1");
@@ -173,6 +195,7 @@ function Harness() {
         style={{ "--sidebar-width": "368px" } as CSSProperties}
       >
         {menu}
+        <MenuOpener />
         {landed !== null ? (
           <main className="h-screen min-w-0 flex-1 overflow-y-auto" data-slot="sidebar-inset">
             <HarnessPressPage birthId={landed} />

@@ -623,7 +623,11 @@ export default function Sidebar() {
             />
           ) : null}
         </SidebarGroup>
-        {zeropsFirstRun ? <SidebarFirstRunHint /> : null}
+        {zeropsFirstRun ? (
+          <SidebarFirstRunHint
+            onStart={newProjectDoor.kind === "offered" ? openNewProject : undefined}
+          />
+        ) : null}
       </SidebarContent>
       {/* At the first run the menu's foot says the free tier's room and what a top-up unlocks. */}
       {zeropsFirstRun ? <SidebarFreeTier /> : null}
