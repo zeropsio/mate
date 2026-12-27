@@ -22,6 +22,7 @@ import {
   admit,
   attach,
   readComputerRecord,
+  linkOut,
   readComputerRecords,
   ownerKept,
   wasEnded,
@@ -554,13 +555,7 @@ const runComputer = async (args: ReadonlyArray<string>, baseDir: string): Promis
         wasEnded(paths, hello.id),
       );
       return refused === 0
-        ? attach(
-            hello,
-            paths,
-            () => ownerKept(`${baseDir}/userdata`),
-            process.stdin,
-            process.stdout,
-          )
+        ? attach(hello, paths, () => ownerKept(`${baseDir}/userdata`), process.stdin, linkOut())
         : refused;
     }
   }

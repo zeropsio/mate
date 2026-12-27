@@ -120,6 +120,10 @@ export const STOPPED_CODE = 130;
 export const STOPPED_WORDS =
   "The person stopped your work on this computer. Do not try again: they let you go on in Your computers, in the side panel.";
 
+/** How the Mate is told that the person ended one thing there, and nothing more. */
+export const ENDED_HERE_WORDS =
+  "The person ended this on their computer. Ask them before you start it there again.";
+
 /** How the Mate is told that this computer lets it only exchange files. */
 export const FILES_ONLY_WORDS =
   "The person lets you only exchange files with this computer: computer copy and computer get work, and nothing can run or open there. Do not try again. If the work needs more, ask them: Your computers, in the side panel, shows how they allow it at that computer.";
@@ -310,7 +314,11 @@ export const socketOf = (
       readable.on("error", () => far.destroy());
       writable.on("error", () => far.destroy());
       readable.pipe(far);
-      far.pipe(writable);
+      // Always taken, never held back: Node's HTTP/2 reads nothing until what it writes is taken, so
+      // with a file on its way in each direction both ends would wait for good. No more than the
+      // other end's window (`SESSION_WINDOW`) ever waits here.
+      far.on("data", (bytes: Buffer) => writable.write(bytes));
+      far.on("end", () => writable.end());
       readable.on("close", () => far.destroy());
       writable.on("close", () => far.destroy());
       far.on("close", () => {

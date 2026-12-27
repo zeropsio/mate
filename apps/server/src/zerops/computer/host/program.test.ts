@@ -16,14 +16,17 @@ import { computerPaths } from "../record.ts";
 import {
   END,
   FILES_ONLY_WORDS,
+  headLine,
   type HostState,
   makePieceReader,
   MORE_THERE_WORDS,
   OUT,
   parseEnd,
+  STOPPED_WORDS,
 } from "../wire.ts";
 import { keepYes } from "./level.ts";
 import { writeSettings } from "./settings.ts";
+import { partsIn } from "./sign.ts";
 import { digestOf } from "./update.ts";
 
 const repository = NodeURL.fileURLToPath(new URL("../../../../../../", import.meta.url));
@@ -40,11 +43,11 @@ afterEach(() => {
 const ID = "0123456789abcdef";
 /** The Mate's end, as its `computer attach` runs it. */
 const MATE_END = (base: string) => `
-  import { attach } from ${JSON.stringify(new URL("../attach.ts", import.meta.url).href)};
+  import { attach, linkOut } from ${JSON.stringify(new URL("../attach.ts", import.meta.url).href)};
   import { computerPaths } from ${JSON.stringify(new URL("../record.ts", import.meta.url).href)};
   import { decodeHello } from ${JSON.stringify(new URL("../wire.ts", import.meta.url).href)};
   const hello = decodeHello(process.argv.at(-1));
-  process.exit(await attach(hello, computerPaths(${JSON.stringify(base)}), () => undefined, process.stdin, process.stdout));
+  process.exit(await attach(hello, computerPaths(${JSON.stringify(base)}), () => undefined, process.stdin, linkOut()));
 `;
 
 /** A computer of its own: a home nobody uses, the program there, and a Mate it reaches. */
@@ -232,9 +235,54 @@ it("YC-ASBEFORE: A computer connected before levels works as it did and takes it
   const home = await output(session, (await runs(session, 'echo "$HOME"')).id);
   expect(home.said).toBe(NodePath.join(NodeFS.realpathSync(mac.workspace), ".home"));
   const next = `${program}\n// next`;
-  await ask(session, "PUT", "/program", (asked) => asked.end(next));
+  await ask(session, "PUT", "/program", (asked) => asked.end(next)).catch(() => {});
+  const late = new Promise((resolve) => setTimeout(() => resolve("It goes on as it was."), 10_000));
+  expect(await Promise.race([ended, late])).toBe(0);
   expect(NodeFS.readFileSync(mac.file, "utf8")).toBe(next);
+});
+
+// witness: apps/server/src/zerops/computer/wire.ts | far.on("data", (bytes: Buffer) => writable.write(bytes)); → far.pipe(writable, { end: false });
+it("YC-BOTHWAYS: A file goes to the computer while another comes from it; breaks: both stop for good, and the link with everything on it is cut", async () => {
+  const mac = computer("files");
+  void mac.start();
+  const session = await mac.link();
+  const film = NodePath.join(mac.workspace, "film.mov");
+  NodeFS.writeFileSync(film, "");
+  NodeFS.truncateSync(film, 48 * 1024 * 1024);
+  await listed(session);
+  const coming = await ask(await mac.link(), "GET", `/get?path=${encodeURIComponent("film.mov")}`);
+  const mine = Buffer.alloc(48 * 1024 * 1024);
+  const head = { to: "photo.raw", size: mine.length, mode: 0o644, at: 1 };
+  const sent = ask(session, "PUT", "/copy/files?path=work", (asked) => {
+    asked.write(headLine(head));
+    asked.write(mine);
+    asked.end(headLine({ last: true, all: [head] }));
+  }).then(() => "sent");
+  const late = new Promise((resolve) => setTimeout(() => resolve("stuck"), 10_000));
+  expect(await Promise.race([sent, late])).toBe("sent");
+  expect((await readAll(coming)).length).toBeGreaterThanOrEqual(48 * 1024 * 1024);
+});
+
+// witness: apps/server/src/zerops/computer/host/main.ts | anyOpen() || busy.size > 0; → anyOpen();
+it("YC-UPDATEFILE: A next version waits for a file on its way, says so, and goes in once that came whole; breaks: an update cuts a long film the person waits for", async () => {
+  const mac = computer("before");
+  const ended = mac.start();
+  const session = await mac.link();
+  const film = NodePath.join(mac.workspace, "film.mov");
+  NodeFS.writeFileSync(film, "");
+  // More than the link holds before somebody reads it.
+  NodeFS.truncateSync(film, 48 * 1024 * 1024);
+  await listed(session);
+  // Each call of a Mate has a link of its own: one nobody reads holds no other up.
+  const coming = await ask(await mac.link(), "GET", `/get?path=${encodeURIComponent("film.mov")}`);
+  const next = `${program}\n// next`;
+  await ask(session, "PUT", "/program", (asked) => asked.end(next));
+  await new Promise((resolve) => setTimeout(resolve, 1_000));
+  expect(NodeFS.readFileSync(mac.file, "utf8")).toBe(program);
+  expect((await stateOf(session)).appWaits).toBe(true);
+  expect((await readAll(coming)).length).toBeGreaterThanOrEqual(48 * 1024 * 1024);
   expect(await ended).toBe(0);
+  expect(NodeFS.readFileSync(mac.file, "utf8")).toBe(next);
 });
 
 const address = async (next: string) => {
@@ -267,6 +315,34 @@ it("YC-UPDATES: With a level the connector fetches its next version itself, and 
   await new Promise((resolve) => setTimeout(resolve, 1_000));
   expect(NodeFS.readFileSync(broken.file, "utf8")).toBe(program);
   expect((await stateOf(await broken.link())).appWaits).toBeUndefined();
+});
+
+// witness: apps/server/src/zerops/computer/host/main.ts | if (pressed.act === "stop") await stopAll(); → if (pressed.act === "stop") changed();
+it("YC-HERE: Stop pressed on the computer itself ends what runs and holds, and only going on there or on the page ends it; breaks: the person at the computer can't stop a Mate they see working", async () => {
+  const mac = computer("programs");
+  void mac.start();
+  const session = await mac.link();
+  const { id } = await runs(session, "echo here; sleep 300");
+  const folder = NodePath.dirname(mac.root);
+  const shown = async (words: string) => {
+    for (let tries = 0; tries < 100; tries += 1) {
+      const [part] = partsIn(folder);
+      if (part !== undefined && `${part.title} ${part.line}`.includes(words)) return part;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    throw new Error(`The sign never said: ${words}`);
+  };
+  await shown("Now: echo");
+  const command = (act: string) =>
+    NodeChildProcess.spawnSync(process.execPath, [mac.file, "here", folder, act], {
+      encoding: "utf8",
+    });
+  expect(command("stop").status).toBe(0);
+  expect((await output(session, id)).end).toMatchObject({ code: 130 });
+  expect(await refusal(runs(session, "true"))).toMatchObject({ message: STOPPED_WORDS });
+  await shown("is running. What it changed or sent stays.");
+  expect(command("go-on").stdout).toContain("can use");
+  expect((await output(session, (await runs(session, "echo again")).id)).said).toBe("again");
 });
 
 // witness: apps/server/src/zerops/computer/host/connect.ts | return false; → return true;

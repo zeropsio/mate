@@ -199,22 +199,24 @@ const openStated = async (socket: string): Promise<CurrentLink | undefined> => {
 
 /**
  * The link with a program that is current behind it. One from before levels that runs another than
- * this release's is handed this one, unless it is busy: what runs there is worth more than the newest program, and the next call asks
- * again.
+ * this release's is handed this one, unless it is busy: what runs there, or a file on its way, is worth
+ * more than the newest program, and the next call asks again.
  */
 export const openCurrentLink = async (socket: string): Promise<CurrentLink | undefined> => {
   const link = await openStated(socket);
   const program = readProgram();
   if (link === undefined || program === undefined || !takesOurs(link.state)) return link;
   const digest = digestOf(program);
-  if (link.state.program === digest || link.state.runs.length > 0) return link;
+  if (link.state.program === digest || updateWaits(link.state, digest)) return link;
   // It ends to start again as the new one, and may take the link with it before it answers.
   await ask(link.session, "PUT", "/program", (stream) => stream.end(program)).catch(() => {});
   link.session.close();
   for (const since = Date.now(); Date.now() - since < UPDATE_WAIT_MS;) {
     await new Promise((resolve) => setTimeout(resolve, 500));
     const next = await openStated(socket);
-    if (next?.state.program === digest) return next;
+    if (next !== undefined && (next.state.program === digest || updateWaits(next.state, digest))) {
+      return next;
+    }
     next?.session.close();
   }
   return undefined;

@@ -21,9 +21,13 @@ xcrun --sdk macosx clang -Os -Wall -Wextra -Werror -arch arm64 -arch x86_64 -mma
 xcrun --sdk macosx clang -Os -Wall -Wextra -Werror -arch arm64 -arch x86_64 -mmacosx-version-min=13.5 \
   -o "$work/tools/own" "$here/own.c"
 for arch in arm64 x86_64; do
-  xcrun --sdk macosx swiftc -O -target "$arch-apple-macos13.5" -o "$work/window-stream-$arch" "$here/window-stream.swift"
+  for tool in window-stream sign; do
+    xcrun --sdk macosx swiftc -O -target "$arch-apple-macos13.5" -o "$work/$tool-$arch" "$here/$tool.swift"
+  done
 done
-lipo -create "$work/window-stream-arm64" "$work/window-stream-x86_64" -output "$work/tools/window-stream"
+for tool in window-stream sign; do
+  lipo -create "$work/$tool-arm64" "$work/$tool-x86_64" -output "$work/tools/$tool"
+done
 
 # agent-device's own helper, which it would otherwise compile on the person's Mac.
 (cd "$work" && npm pack --silent "agent-device@$version" >/dev/null && tar -xzf agent-device-*.tgz -C source)
@@ -40,7 +44,7 @@ security create-keychain -p "$pass" "$keys"
 security import "$key/key.pem" -k "$keys" -T /usr/bin/codesign >/dev/null
 security import "$key/certificate.pem" -k "$keys" >/dev/null
 security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pass" "$keys" >/dev/null
-for tool in permissions own window-stream agent-device-macos-helper; do
+for tool in permissions own window-stream sign agent-device-macos-helper; do
   strip -x "$work/tools/$tool"
   codesign --force --sign "$ours" --keychain "$keys" --options runtime --timestamp=none "$work/tools/$tool"
   codesign --verify --strict -R "=certificate leaf = H\"$ours\"" "$work/tools/$tool"

@@ -40,7 +40,7 @@ export const writePid = (root: string, name: "run" | "supervise") =>
 export const programRuns = (root: string): boolean =>
   runningPid(NodePath.join(root, "run.pid")) !== undefined;
 
-const runningPid = (file: string): number | undefined => {
+export const runningPid = (file: string): number | undefined => {
   if (!NodeFS.existsSync(file)) return undefined;
   const [pid = 0, since = 0] = NodeFS.readFileSync(file, "utf8").split(" ").map(Number);
   if (pid <= 0 || pid === process.pid || since <= Date.now() - NodeOS.uptime() * 1000)
@@ -388,6 +388,38 @@ export const joinKeeper = (service: Service): boolean => {
   return false;
 };
 
+const commandFile = () => NodePath.join(NodeOS.homedir(), ".local", "bin", "mate-connector");
+const COMMAND_MARK = "# Zerops Mate Connector";
+const commandIsOurs = () =>
+  NodeFS.readFileSync(commandFile(), "utf8").split("\n")[1] === COMMAND_MARK;
+
+/** Puts the command `mate-connector` on a Linux computer; one of another's by that name stays. */
+export const placeCommand = (service: Service): void => {
+  if (service.system !== "linux") return;
+  if (NodeFS.existsSync(commandFile()) && !commandIsOurs()) return;
+  const quoted = (word: string) => `'${word.replaceAll("'", "'\\''")}'`;
+  const [node, folder] = [quoted(service.node), quoted(NodePath.dirname(service.root))];
+  const lines = [
+    "#!/bin/sh",
+    COMMAND_MARK,
+    // Any project's program does: one of them may leave this computer meanwhile.
+    `for program in ${folder}/*/program.mjs; do`,
+    `  [ -f "$program" ] && exec ${node} "$program" here ${folder} "$@"`,
+    "done",
+    "echo 'This computer is connected to no Mate.' >&2",
+    "exit 1",
+    "",
+  ];
+  NodeFS.mkdirSync(NodePath.dirname(commandFile()), { recursive: true });
+  NodeFS.writeFileSync(commandFile(), lines.join("\n"), { mode: 0o755 });
+};
+
+/** Goes with the last project. */
+const removeCommand = (folder: string) => {
+  if (connectedIn(folder).length > 0 || !NodeFS.existsSync(commandFile())) return;
+  if (commandIsOurs()) NodeFS.rmSync(commandFile(), { force: true });
+};
+
 /** Starts it now and at every sign-in; false when it lasts only until the computer restarts. */
 export const install = (service: Service): boolean => {
   // First: the keeper starts a program again as soon as it ends.
@@ -447,6 +479,7 @@ export const whenItStops = (service: Service): string | undefined => {
  * program itself asks, once its settings are gone, and ends by itself after this.
  */
 export const uninstall = (service: Service, forgotten = false): void => {
+  if (service.system === "linux" && forgotten) removeCommand(NodePath.dirname(service.root));
   if (service.system === "windows") run("reg", ["delete", RUN_KEY, "/v", label(service), "/f"]);
   if (service.system === "linux" && NodeFS.existsSync(unitFile(service))) {
     run("systemctl", ["--user", "disable", unitName(service)]);

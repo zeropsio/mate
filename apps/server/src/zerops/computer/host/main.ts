@@ -27,6 +27,7 @@ import { listedName } from "@t3tools/shared/macAccess";
 import {
   END,
   ERR,
+  ENDED_HERE_WORDS,
   FILES_ONLY_WORDS,
   forward,
   type HostMade,
@@ -85,6 +86,7 @@ import {
   macAsksAgain,
   nameStarter,
   newAppWaits,
+  placeCommand,
   programRuns,
   startedByApp,
   type Service,
@@ -93,6 +95,7 @@ import {
   writePid,
 } from "./service.ts";
 import { readSettings, type Settings, settingsFile, writeSettings } from "./settings.ts";
+import { here, keepSign, type PressedHere, signPart, takePressed, writePart } from "./sign.ts";
 import { makeStop, stoppedIn } from "./stop.ts";
 import {
   addressOf,
@@ -110,6 +113,8 @@ const SYSTEM: ZeropsComputerSystem =
     : NodeProcess.platform === "win32"
       ? "windows"
       : "linux";
+/** How often it looks for what the person pressed on the computer itself. */
+const HERE_EVERY_MS = 1_000;
 const MADE_EVERY_MS = 4_000;
 const IN_USE_EVERY_MS = 3_000;
 /** How often a new build of the app, or a new PATH, looks whether what it waits for has ended. */
@@ -268,8 +273,9 @@ const run = async (root: string): Promise<void> => {
   const digest = digestOf(NodeFS.readFileSync(PROGRAM));
   /** What a Mate offered in place of this program: heard, so that an older one is content, never run. */
   let offered: string | undefined;
-  /** The next version is here and waits for what runs to end. */
+  /** The next version is here and waits for what runs to end; `handed` by the Mate, which knows its hour. */
   let next = false;
+  let handed = false;
   /** Under `programs` nothing is held: there the person lent the Mate their account. */
   const hold = (command: Command): Command =>
     confine(place, command, held && level.now() !== "programs");
@@ -438,6 +444,57 @@ const run = async (root: string): Promise<void> => {
     });
   }, IN_USE_EVERY_MS).unref();
 
+  /** The person's Stop, wherever they pressed it. */
+  const stopAll = async () => {
+    const kept = stop.press();
+    apps?.halt();
+    changed();
+    return { left: await runs.stopEach(STOPPED_WORDS), kept };
+  };
+  const goOn = (named: number): string | undefined => {
+    const refused = stop.goOn(named);
+    if (refused === undefined) apps?.goOn();
+    changed();
+    return refused;
+  };
+  /** What the person pressed on this computer itself. */
+  const pressedHere = async (pressed: PressedHere): Promise<void> => {
+    if (pressed.act === "stop") await stopAll();
+    if (pressed.act === "go-on") goOn(pressed.stopped);
+    if (pressed.act === "end-runs") {
+      apps?.halt();
+      await runs.stopEach(ENDED_HERE_WORDS);
+      if (stop.held() === undefined) apps?.goOn();
+    }
+    changed();
+  };
+  let part = "";
+  const tellSign = () => {
+    const { app } = apps?.state() ?? {};
+    const now = signPart({
+      who: settings.who ?? "your Mate",
+      system: SYSTEM,
+      level: level.now(),
+      apps: allowed.now(),
+      stopped: stop.held(),
+      runs: runs.running().map(({ label }) => label),
+      app: app && NodePath.basename(app, ".app"),
+    });
+    if (JSON.stringify(now) === part) return;
+    writePart(root, now);
+    part = JSON.stringify(now);
+  };
+  setInterval(() => {
+    tryWrite(tellSign);
+    const pressed = takePressed(root);
+    if (pressed !== undefined) void pressedHere(pressed).catch(console.error);
+  }, HERE_EVERY_MS).unref();
+  // A try of the program on one machine puts nothing on that machine's screen.
+  if (settings.through === undefined) {
+    keepSign({ system: SYSTEM, root, opens: addressOf(undefined) ?? "" });
+    tryWrite(() => placeCommand(serviceOf(root, settings.project)));
+  }
+
   const leave = (code: number) => {
     runs.stopAll();
     apps?.stop();
@@ -447,12 +504,13 @@ const run = async (root: string): Promise<void> => {
   };
   /** Answers on their way that a new start would cut. */
   const busy = new Set<NodeHttp2.ServerHttp2Stream>();
-  const works = () => runs.running().length > 0 || apps?.state().app !== undefined || busy.size > 0;
+  const anyOpen = () => runs.running().length > 0 || apps?.state().app !== undefined;
+  const works = () => anyOpen() || busy.size > 0;
   /** Puts the next version in place once nothing here would be cut by it. */
   const takeNext = () => {
     if (!next || works()) return;
     // Two versions that take turns on the web never have this computer start over and over.
-    if (Date.now() - NodeFS.statSync(PROGRAM).mtimeMs < NEXT_EVERY_MS) return;
+    if (!handed && Date.now() - NodeFS.statSync(PROGRAM).mtimeMs < NEXT_EVERY_MS) return;
     NodeFS.renameSync(NodePath.join(root, NEXT), PROGRAM);
     leave(0);
   };
@@ -526,7 +584,10 @@ const run = async (root: string): Promise<void> => {
     const refuse = () => answer(stream, goesOn() ? FILES_ONLY_WORDS : STOPPED_WORDS, STOPPED);
     if (CUT_BY_A_START.has(first)) {
       busy.add(stream);
-      stream.on("close", () => busy.delete(stream));
+      stream.on("close", () => {
+        busy.delete(stream);
+        if (next) setTimeout(() => tryWrite(takeNext), LAST_WORD_MS);
+      });
     }
     if (first === "copy" || first === "get" || first === "list") {
       if (hand === undefined) return answer(stream, "Not ready.", 503);
@@ -560,19 +621,16 @@ const run = async (root: string): Promise<void> => {
         answer(stream, true);
         return look();
       }
-      NodeFS.writeFileSync(`${PROGRAM}.new`, bytes);
-      NodeFS.renameSync(`${PROGRAM}.new`, PROGRAM);
+      NodeFS.writeFileSync(NodePath.join(root, NEXT), bytes);
+      next = true;
+      handed = true;
+      changed();
       answer(stream, true);
       // Started again by the system, or by the copy that keeps it running, as the new one.
-      stream.on("close", () => setTimeout(() => leave(0), LAST_WORD_MS));
+      stream.on("close", () => setTimeout(() => tryWrite(takeNext), LAST_WORD_MS));
       return;
     }
-    if (route === "POST /stop") {
-      const kept = stop.press();
-      apps?.halt();
-      changed();
-      return answer(stream, { left: await runs.stopEach(STOPPED_WORDS), kept });
-    }
+    if (route === "POST /stop") return answer(stream, await stopAll());
     if (route === "POST /files-only") {
       level.lower();
       endHand();
@@ -583,9 +641,7 @@ const run = async (root: string): Promise<void> => {
       return answer(stream, { left, kept: !level.unkept() });
     }
     if (route === "POST /go-on") {
-      const refused = stop.goOn((await readJson<{ stopped: number }>(stream)).stopped);
-      if (refused === undefined) apps?.goOn();
-      changed();
+      const refused = goOn((await readJson<{ stopped: number }>(stream)).stopped);
       return answer(stream, refused === undefined ? {} : { refused });
     }
     if (route === "POST /runs") {
@@ -763,7 +819,7 @@ const linkOf = (root: string): { state: string } | undefined =>
  */
 const setUp = async (
   root: string,
-  given: Pick<Settings, "project" | "host" | "through" | "levels" | "from">,
+  given: Pick<Settings, "project" | "host" | "through" | "levels" | "from" | "who">,
   chosen?: Chosen,
 ): Promise<void> => {
   const program = NodePath.join(root, "program.mjs");
@@ -808,7 +864,7 @@ const setUp = async (
     if (link?.state !== "connected") continue;
     console.log(`\nConnected. The ${APP_NAME} is running.`);
     console.log(allowedNow(root, workspace));
-    if (!kept || SYSTEM !== "windows") {
+    if (!kept) {
       console.log("After a restart, connect this computer again from Your computers in Mate.");
     }
     const stops = whenItStops(serviceOf(root, given.project));
@@ -817,6 +873,9 @@ const setUp = async (
       console.log(
         "You stopped your Mate here, and it stays stopped. Let it go on in Your computers in Mate.",
       );
+    }
+    if (SYSTEM === "linux") {
+      console.log("Here, ~/.local/bin/mate-connector shows what your Mate runs, and stops it.");
     }
     if (working && before.path !== path) {
       console.log("Your Mate runs something here now. Your new PATH is used once that ends.");
@@ -872,11 +931,11 @@ const connect = async (given: Connecting): Promise<void> => {
   } else if (chosen !== undefined && works) console.log("\nWhat your Mate runs here now ends.");
   NodeFS.mkdirSync(root, { recursive: true, mode: 0o700 });
   const from = NodeProcess.env["MATE_FROM"];
-  const { project, host } = given;
+  const { project, host, who } = given;
   await setUp(
     root,
     // One connected before levels stays as it was until its person chooses.
-    { project, host, from: addressOf(from) && from, ...(known ? {} : { levels: true }) },
+    { project, host, who, from: addressOf(from) && from, ...(known ? {} : { levels: true }) },
     chosen && (asks ? { ...chosen, yes: { by: account, at: Date.now() } } : chosen),
   );
 };
@@ -901,6 +960,9 @@ switch (word) {
   }
   case "check":
     console.log(CHECK_WORDS);
+    break;
+  case "here":
+    NodeProcess.exit(await here(argument, others));
     break;
   case "run":
     await run(argument);

@@ -8,6 +8,7 @@
  */
 import * as NodeFS from "node:fs";
 import * as NodeHttp2 from "node:http2";
+import * as NodeNet from "node:net";
 import type * as NodeStream from "node:stream";
 
 import { askJson, endComputer } from "./client.ts";
@@ -113,6 +114,13 @@ export const arrived = (
   }
   return before === undefined || before === "unreadable" ? undefined : { ...before, computer };
 };
+
+/**
+ * Where the link's bytes go out. Node writes to a piped `process.stdout` until it is all taken, and
+ * reads nothing meanwhile: with a big file on its way in each direction both ends would wait for the
+ * other for good.
+ */
+export const linkOut = (): NodeStream.Writable => new NodeNet.Socket({ fd: 1, readable: false });
 
 /**
  * Serves the link until it ends; resolves with how to exit. A claimed computer is `owner`'s, as HQ

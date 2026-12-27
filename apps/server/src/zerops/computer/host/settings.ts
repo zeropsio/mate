@@ -19,6 +19,8 @@ export interface Settings {
   readonly path: string;
   /** This computer asks its person what the Mate may do (`level.ts`); absent on one from before. */
   readonly levels?: boolean;
+  /** The Mate as the person knew it when they pasted the line; absent from before levels. */
+  readonly who?: string;
   /** Where the program came from and gets its next version, when that is not the live address. */
   readonly from?: string | undefined;
   /** From before `allowed.ts`, which takes it over. */
