@@ -101,7 +101,7 @@ a crew never asks again what the person stopped. The lead's plan never has a pie
 is not in the code.
 
 The crew says once what a run is made of and how each piece stands: its frame's `work` lists the
-run's pieces, how many count and how many are done, with the proposed ones counted apart, and each
+run's pieces, how many count and how many are done, with the proposed ones counted apart (a run started again also has the pieces the stopped one left open), and each
 piece carries its `standing`. The Mate's words, the crew's card, the Crew tab, the sheet, the menu
 and Needs you draw these, and none counts the pieces again.
 

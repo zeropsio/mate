@@ -675,7 +675,9 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
           end.verdict,
           end.tone === "added" ? "ok" : end.tone === "stopped" ? "held" : "quiet",
         ));
-  if (end !== null && (ownRun === null || standing.progress === null)) {
+  // Counted or not (an older Mate's stopped run says no count), what is left can be gone on with.
+  const onPlan = placed.filter((piece) => piece.lane !== "off");
+  if (end !== null && (ownRun === null || onPlan.length === 0)) {
     return {
       ...base,
       // The crew as it was called when the run ended: its report keeps the name.
@@ -725,7 +727,9 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
   function runCard(on: CrewRun): StandingCard {
     const finished = phase === "stopped" || phase === "ended";
     const left =
-      standing.progress === null ? 0 : standing.progress.total - standing.progress.inCode;
+      standing.progress === null
+        ? onPlan.filter((piece) => piece.lane !== "code").length
+        : standing.progress.total - standing.progress.inCode;
     const finish =
       finished && left > 0 && runs
         ? {

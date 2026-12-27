@@ -1093,6 +1093,25 @@ it("CD12: With I land everything, a run leaves a ready task for your Land", () =
   expect([w.task(1).state, w.pending("crew.land", "backend")]).toEqual(["ready", undefined]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/project.ts | if (isWorking(state, task.owner)) return undefined; → if (false) return undefined;
+it("CD-READYFOLLOWUP: A built piece whose builder works on a follow-up asks for its review once that turn ends, not before; breaks: the card offers Review and its Accept is refused", () => {
+  const w = new CrewWorld();
+  working(w);
+  run(w, "person");
+  finish(w, "backend");
+  const at = () => [
+    crewNeedsYou(w.state, w.now).map(({ kind }) => kind),
+    crewSnapshotOf(w.state, VIEW).board.tasks[0]!.standing,
+  ];
+  const built = at();
+  w.selfRun("backend");
+  expect([built, w.task(1).state, at()]).toEqual([
+    [["ready-to-land"], "review"],
+    "ready",
+    [[], "checking"],
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.effects.ts | park(b, task, MOVED_AFTER_CHECK); → if (task.check === null) park(b, task, MOVED_AFTER_CHECK);
 it("CD13: Land refuses a copy that moved after its check and lands nothing", () => {
   const w = new CrewWorld();
@@ -2162,6 +2181,9 @@ it("CD21: A copy kept at its crewmate's removal is one row naming whose it is, w
     unsaved: { files: 4, names: ["uploads/", "a", "b", "c"], commits: 1 },
   });
   expect(w.state.members.bob).toBeUndefined();
+  expect(w.state.lastError?.text).toBe(
+    "@bob's copy on tinypool-1 stays: it holds work saved nowhere else (uploads/, a, b, 1 more, 1 commit).",
+  );
   expect(keptCopiesOf(w)).toMatchObject([
     {
       handle: "bob",
@@ -2307,6 +2329,39 @@ it("CD-LANDSLATER: A piece that lands after its run was stopped is still that ru
   w.press({ _tag: "land", taskId: w.task(1).id });
   w.settle("crew.land", "backend", LANDED);
   expect([stopped, w.task(1).state, work()]).toEqual([[1, 1, 0, 0], "landed", [1, 1, 1, 0]]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/runWork.ts | task.runId === run.id || carriesOn(run, task) → task.runId === run.id
+it("CD-CARRIEDON: A run started again after a stop has the pieces the stopped one left open, asks the person to review a built one, and counts it once it lands, stopped again or not; breaks: Start again on what's left shows a run with nothing in it, and the built piece waits for a review no card offers", () => {
+  const w = new CrewWorld().apply(home(writer("backend")));
+  w.press({ _tag: "start", ...OPTIONS }, OTHER);
+  newTask(w, "backend", "Build it");
+  w.start("backend");
+  w.quiet();
+  finish(w, "backend");
+  w.press({ _tag: "stop", runId: w.state.run!.id });
+  w.now += 60_000;
+  w.press({ _tag: "start", ...OPTIONS }, OTHER);
+  w.quiet();
+  const at = () => {
+    const frame = crewSnapshotOf(w.state, VIEW);
+    const { run, tasks, counted, done } = frame.work!;
+    return [
+      run === frame.run!.id,
+      tasks.length,
+      counted.length,
+      done,
+      frame.board.tasks[0]!.standing,
+    ];
+  };
+  const again = at();
+  w.press({ _tag: "stop", runId: w.state.run!.id });
+  w.press({ _tag: "land", taskId: w.task(1).id });
+  w.settle("crew.land", "backend", LANDED);
+  expect([again, at()]).toEqual([
+    [true, 1, 1, 0, "review"],
+    [true, 1, 1, 1, "in"],
+  ]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/pieceStands.ts | return task.leftByStop === true ? "next" : "dropped"; → return "dropped";
@@ -2492,7 +2547,7 @@ const saidOf = (w: CrewWorld) => {
   };
 };
 
-// witness: apps/server/src/zerops/crew/engine/pieceStands.ts | if (row !== undefined) return ROW_STANDS[row.kind] ?? "broke"; → if (row === undefined) return "broke";
+// witness: apps/server/src/zerops/crew/engine/pieceStands.ts | ? "started" : "asks-lead"; → ? "started" : "asks";
 it("CD-ONEPIECE: One piece stays one piece of its run from its proposal to its landing, its review beside it never a second one, and only the question asked of the person is theirs; breaks: the card counts the review as a piece, or says the builder works while it waits for an answer", () => {
   const w = new CrewWorld();
   w.apply({

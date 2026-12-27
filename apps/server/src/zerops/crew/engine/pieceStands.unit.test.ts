@@ -55,8 +55,8 @@ it("CD-STANDS: Each state of a piece is one word of who acts on it, whether its 
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/pieceStands.ts | if (row !== undefined) return ROW_STANDS[row.kind] ?? "broke"; → if (row === undefined) return "broke";
-it("CD-ASKED: A piece's row on Needs you says its word, and one of another piece or one that is over says nothing of it; breaks: a piece waits for the person's answer while the card says its builder builds it", () => {
+// witness: apps/server/src/zerops/crew/engine/pieceStands.ts | "delivery-failed": null, → "delivery-failed": "broke",
+it("CD-ASKED: A piece's row on Needs you says its word, and one of another piece, one that is over or one about something else says nothing of it; breaks: a piece waits for the person's answer while the card says its builder builds it", () => {
   const { works, piece } = board();
   const at = (state: TaskRecord["state"], ...needs: ReadonlyArray<ReturnType<typeof row>>) =>
     pieceStands(works, { ...piece, state }, needs);
@@ -67,5 +67,32 @@ it("CD-ASKED: A piece's row on Needs you says its word, and one of another piece
     at("checking", row("check-failed", piece.id)),
     at("working", row("question", "another")),
     at("landed", row("question", piece.id)),
-  ]).toEqual(["asks", "review", "review", "broke", "building", "in"]);
+    at("rework", row("sent-back", piece.id)),
+    at("working", row("delivery-failed", piece.id), row("question", piece.id)),
+    at("working", row("delivery-failed", piece.id)),
+  ]).toEqual([
+    "asks",
+    "review",
+    "review",
+    "broke",
+    "building",
+    "in",
+    "building",
+    "asks",
+    "building",
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/state.ts | isTurnPurpose(delivery.purpose) && !held.includes(id), → isTurnPurpose(delivery.purpose),
+it("CD-HELDSTANDS: A piece whose builder's turn the Mate's update holds back is started, not being built; breaks: the card says a builder builds while nothing reaches it", () => {
+  const { idle, piece } = board();
+  const task: TaskRecord = { ...piece, state: "working" };
+  const state: CrewState = {
+    ...idle,
+    deliveries: { "e-1": { handle: "backend", purpose: "task" } as never },
+  };
+  expect([pieceStands(state, task, []), pieceStands(state, task, [], ["e-1"])]).toEqual([
+    "building",
+    "started",
+  ]);
 });

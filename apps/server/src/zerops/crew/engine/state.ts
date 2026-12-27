@@ -1545,9 +1545,10 @@ export const copyWriting = (state: CrewState, handle: string): boolean =>
  * A turn the crew sent the crewmate is on its way: asked, or queued as a run the crew has not seen
  * start yet (a delivery closes when its run ends).
  */
-const delivering = (state: CrewState, handle: string): boolean =>
-  Object.values(state.deliveries).some(
-    (delivery) => delivery.handle === handle && isTurnPurpose(delivery.purpose),
+const delivering = (state: CrewState, handle: string, held: ReadonlyArray<string>): boolean =>
+  Object.entries(state.deliveries).some(
+    ([id, delivery]) =>
+      delivery.handle === handle && isTurnPurpose(delivery.purpose) && !held.includes(id),
   );
 
 export const isTurnPurpose = (purpose: DeliveryRecord["purpose"]): purpose is DeliveryPurpose =>
@@ -1557,9 +1558,15 @@ export const isTurnPurpose = (purpose: DeliveryRecord["purpose"]): purpose is De
   purpose !== "archive" &&
   purpose !== "seam";
 
-/** The crewmate's conversation runs a turn, or one is on its way. */
-export const isWorking = (state: CrewState, handle: string): boolean =>
-  state.members[handle]?.active != null || delivering(state, handle);
+/**
+ * The crewmate's conversation runs a turn, or one is on its way; one the Mate's update holds back
+ * (`held`) is not.
+ */
+export const isWorking = (
+  state: CrewState,
+  handle: string,
+  held: ReadonlyArray<string> = [],
+): boolean => state.members[handle]?.active != null || delivering(state, handle, held);
 
 /**
  * A piece at work whose crewmate ended its turns with no report, also after its one nudge: it waits

@@ -12,6 +12,8 @@ import type {
   CrewTask,
 } from "@t3tools/contracts";
 
+import { crewOffPlan } from "@t3tools/shared/crewPieces";
+
 import { crewAcceptWaits, crewLeadJudges } from "./builderWork.ts";
 import { CREW_BROKE_WORDS } from "./phrases.ts";
 
@@ -100,9 +102,15 @@ export function crewRunWorkOf(
     };
   }
   const start = Date.parse(run.startedAt);
+  const since = (at: string | null) => at !== null && Date.parse(at) >= start;
   return {
+    // Made since the run began, or an earlier one it carries on.
     tasks: tasks
-      .filter((task) => Date.parse(task.createdAt) >= start)
+      .filter(
+        (task) =>
+          since(task.createdAt) ||
+          (!crewOffPlan(task) && (task.state !== "landed" || since(task.landedAt))),
+      )
       .sort((left, right) => left.number - right.number),
     count: progress === undefined ? null : { inCode: progress.done, total: progress.total },
     counted: [],

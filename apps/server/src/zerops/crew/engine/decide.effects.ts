@@ -682,7 +682,7 @@ const copyUnread = (b: Builder, member: MemberRecord, cause: CopyUnreadCause): v
 
 /**
  * A crewmate's copy stays though they left the crew: one row names it and what only it holds, and
- * its *Drop* lets it go. A handle seated again has that copy for its own, so nothing is left over.
+ * its *Drop* lets it go. The crew's note says it too, for a page that lists no kept copies. A handle seated again has that copy for its own, so nothing is left over.
  */
 const copyKept = (
   b: Builder,
@@ -700,6 +700,15 @@ const copyKept = (
       ? [answer.files, answer.commits]
       : [answer.unsaved?.names, answer.unsaved?.commits];
   const displayName = payload.displayName ?? handle;
+  const on = pending.host === null ? "" : ` on ${pending.host}`;
+  b.emit({
+    _tag: "ErrorNoted",
+    text:
+      answer._tag === "unlanded-commits"
+        ? `@${handle}'s copy kept: it has work not landed`
+        : `@${handle}'s copy${on} stays: ${leaseKeptWords(answer.unsaved)}`,
+    about: "crew",
+  });
   b.emit({
     _tag: "AttentionRaised",
     row: {

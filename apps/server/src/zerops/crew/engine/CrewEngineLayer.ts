@@ -1019,25 +1019,10 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             const members: CrewMemberSpec[] = [];
             for (const spec of parsed.definition.members) {
               const old = current.members[spec.handle];
-              const kept = current.attention.find(
-                (row) => row.kept !== undefined && row.handle === spec.handle,
-              )?.kept;
               if (old === undefined && copyBeingRemoved(current, spec.handle)) {
                 return yield* refuse(
                   "wrong-state",
                   `@${spec.handle}'s previous copy is still being removed.`,
-                );
-              }
-              // The same dev service gives them the kept copy back; anywhere else it would be left
-              // with nobody's name on it.
-              if (
-                old === undefined &&
-                kept !== undefined &&
-                (spec.host === undefined || spec.pool !== undefined || spec.host !== kept.host)
-              ) {
-                return yield* refuse(
-                  "wrong-state",
-                  `${kept.displayName}'s copy${kept.host === null ? "" : ` on ${kept.host}`} is kept. Drop it first, or give the new crewmate another handle.`,
                 );
               }
               if (old && (old.pool ?? null) !== (spec.pool ?? null)) {

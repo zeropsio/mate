@@ -196,6 +196,7 @@ const toTask = (
   state: CrewState,
   task: TaskRecord,
   needs: ReadonlyArray<CrewAttention>,
+  held?: ReadonlyArray<string>,
 ): CrewTask => {
   const stats = state.members[task.owner]?.lane?.stats ?? null;
   return {
@@ -204,7 +205,7 @@ const toTask = (
     title: task.title,
     owner: task.owner,
     state: shownStateOf(task),
-    standing: pieceStands(state, task, needs),
+    standing: pieceStands(state, task, needs, held),
     source: task.source,
     createdBy: task.createdBy,
     createdAt: iso(task.createdAt),
@@ -350,6 +351,8 @@ const taskAttention = (
             ...choicesOf(task.report?.choices),
           };
     case "ready": {
+      // What its builder changes now is reported again: an Accept is refused meanwhile (`landHold`).
+      if (isWorking(state, task.owner)) return undefined;
       // Its run lands it by itself once nothing holds it, unless only another press moves it on.
       const run = runningRun(state);
       return run !== undefined && runLands(run, task) && state.heldLandings[task.id] !== INDEX_LOCK
@@ -1006,7 +1009,7 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
           },
         };
       }),
-    board: { tasks: tasks.map((task) => toTask(state, task, needs)) },
+    board: { tasks: tasks.map((task) => toTask(state, task, needs, view.heldForUpdate)) },
     run: toRun(state),
     ...(state.run === null ? {} : { work: runWorkOf(state, state.run) }),
     ...(state.starting === null ? {} : { starting: startingOf(state, state.starting) }),

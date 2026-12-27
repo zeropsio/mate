@@ -846,6 +846,35 @@ it("AK-NEARLIMIT: A crew run under way comes up on its card with its plan's stop
   }).toEqual({ far: false, plan: true, over: false });
 });
 
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts | (ownRun === null || onPlan.length === 0) → (ownRun === null || standing.progress === null)
+it("AK-OLDERSTOP: A stopped run's card keeps its built piece and Start again on what's left where its Mate counts nothing, the piece planned before the run began; breaks: the stop's report takes the place of both, and the built piece has no way to its review", () => {
+  const report: CrewRunEndReceipt = {
+    run: RUN.id,
+    ask: KEY,
+    end: { kind: "not-finished", holding: [{ task: "Search: the box", copy: "Backend" }] },
+    landed: [],
+  };
+  const { standing: _standing, ...built } = {
+    ...taskOf("task-12"),
+    state: "ready" as const,
+    createdAt: new Date(Date.parse(RUN.startedAt) - 60_000).toISOString(),
+  };
+  const {
+    work: _work,
+    progress: _progress,
+    ...older
+  } = crewOn({
+    run: { ...RUN, state: "stopped" },
+    board: { tasks: [built] },
+    attention: [],
+  });
+  const card = crewRunCard(input(older, { report }));
+  expect([card?.pieces.map(({ id }) => id), card?.menu.map(({ action }) => action.kind)]).toEqual([
+    [built.id],
+    ["finish"],
+  ]);
+});
+
 // witness: apps/web/src/components/ask/crewRunCard.logic.ts |     meter: card.meter ?? crewReportRow(report).meter, →     meter: card.meter,
 it("AK-ROWMETER: A run's own card in the conversation whose feed no longer counts its pieces counts what its end report says, as the row of a run whose crew is gone does; breaks: the same stopped run reads as a row with no meter where its card stands and 0 of 1 where its crew is gone", () => {
   const {

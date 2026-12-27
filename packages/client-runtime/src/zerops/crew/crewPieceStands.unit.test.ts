@@ -37,12 +37,20 @@ it("CA-ORDINAL: A piece's sheet numbers it among the pieces its run's card count
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewPieceStands.ts | count: progress === undefined ? null : { inCode: progress.done, total: progress.total }, → count: { inCode: 0, total: tasks.length },
-it("CA-OLDERMATE: A Mate that does not say what its run is made of shows its pieces, and the count only where it sends one; breaks: the web counts by a rule of its own and says another number than the Mate", () => {
-  const board = { tasks: [piece("a"), piece("b", { createdAt: "2026-09-27T08:00:00.000Z" })] };
+it("CA-OLDERMATE: A Mate that does not say what its run is made of shows its pieces, those an earlier run left open too, and the count only where it sends one; breaks: a crew started again on what was left shows no piece, or the web counts by a rule of its own and says another number than the Mate", () => {
+  const before = { createdAt: "2026-09-27T08:00:00.000Z" };
+  const board = {
+    tasks: [
+      piece("a"),
+      piece("left", { ...before, state: "ready" }),
+      piece("in-before", { ...before, state: "landed", landedAt: "2026-09-27T08:30:00.000Z" }),
+      piece("dropped", { ...before, state: "discarded" }),
+    ],
+  };
   const silent = crewRunWorkOf({ board }, run);
   const says = crewRunWorkOf({ board, progress: { done: 1, total: 3 } }, run);
   expect([silent.tasks.map(({ id }) => id), silent.count, says.count]).toEqual([
-    ["a"],
+    ["a", "left"],
     null,
     { inCode: 1, total: 3 },
   ]);

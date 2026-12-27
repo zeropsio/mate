@@ -20,18 +20,42 @@ import {
   type TaskRecord,
 } from "./state.ts";
 
-/** What the person is asked for by a piece's row; any kind not here stopped it. */
-const ROW_STANDS: Partial<Record<CrewAttention["kind"], CrewPieceStands>> = {
+/** What a piece's row on *Needs you* says of it; `null`: nothing, its state tells. */
+const ROW_STANDS: Readonly<Record<CrewAttention["kind"], CrewPieceStands | null>> = {
   question: "asks",
-  "ready-to-land": "review",
-  "review-wait": "review",
   "landing-wait": "review",
+  "ready-to-land": "review",
+  plan: null,
+  "show-on-dev": null,
+  parked: "broke",
+  "cant-start": "broke",
+  conflict: "broke",
+  "check-failed": "broke",
+  stalled: "broke",
+  "review-wait": "review",
+  "sent-back": null,
+  "dependency-gone": "broke",
+  "dependency-elsewhere": "broke",
+  "copy-missing": null,
+  "conversation-copy": null,
+  interrupted: "broke",
+  "deploy-unreadable": null,
+  "draft-refused": null,
+  "draft-follow-refused": null,
+  "draft-copy-behind": null,
+  "delivery-failed": null,
+  "stands-still": null,
+  "nothing-planned": null,
+  "finish-left": null,
+  "usage-limit": null,
 };
 
 export const pieceStands = (
   state: CrewState,
   task: TaskRecord,
   needs: ReadonlyArray<Pick<CrewAttention, "kind" | "taskId">>,
+  /** The deliveries the Mate's update holds back (`CrewView.heldForUpdate`). */
+  held: ReadonlyArray<string> = [],
 ): CrewPieceStands => {
   const at = task.state;
   switch (at) {
@@ -44,9 +68,9 @@ export const pieceStands = (
     case "discarded":
       return task.leftByStop === true ? "next" : "dropped";
   }
-  const row = needs.find((need) => need.taskId === task.id);
-  if (row !== undefined) return ROW_STANDS[row.kind] ?? "broke";
-  const works = isWorking(state, task.owner);
+  const asked = needs.find((need) => need.taskId === task.id && ROW_STANDS[need.kind] !== null);
+  if (asked !== undefined) return ROW_STANDS[asked.kind]!;
+  const works = isWorking(state, task.owner, held);
   switch (at) {
     case "queued":
       return "next";

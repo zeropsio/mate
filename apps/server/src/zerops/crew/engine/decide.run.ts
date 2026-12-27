@@ -2496,7 +2496,8 @@ export const reportQueued = (b: Builder, to: ConversationId, runId: RunId | unde
  */
 export const reportLateLanding = (b: Builder, task: TaskRecord): void => {
   const run = b.state.run;
-  if (run === null || run.id !== task.runId || run.state !== "stopped") return;
+  if (run === null || run.state !== "stopped") return;
+  if (!runTasks(b.state, run).some(({ id }) => id === task.id)) return;
   const tasks = pieceTasks(b.state, run);
   reportRun(b, run, tasks, decidePieceEnd(tasks, [], true), "stopped");
 };

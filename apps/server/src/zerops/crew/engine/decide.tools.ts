@@ -52,6 +52,7 @@ import {
   requireApplied,
 } from "./decide.step.ts";
 import { reviewTask } from "./decide.land.ts";
+import { tasksOfRun } from "./runWork.ts";
 import {
   FINISH_UNVERIFIABLE,
   askMate,
@@ -781,7 +782,8 @@ const retry = (b: Builder, number: number, afresh: boolean): void => {
   if (run === undefined) return replyError(b, "No run is on.");
   const task = tasksInOrder(b.state).find((row) => row.number === number);
   if (task === undefined) return replyError(b, `There is no piece ${number} in the crew's plan.`);
-  if (task.runId !== run.id) return replyError(b, `Piece ${number} is not of this run.`);
+  if (!tasksOfRun(b.state, run).includes(task))
+    return replyError(b, `Piece ${number} is not of this run.`);
   if (personStopped(task)) return replyError(b, personStoppedWords(task));
   const as = dispatchPrincipal(b.state, task);
   if (afresh) startAfresh(b, task, as);

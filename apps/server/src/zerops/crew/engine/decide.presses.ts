@@ -1079,7 +1079,6 @@ const pageOutOfDate = (whose: string): Rejected =>
     `This page is out of date and didn't say whose work goes with ${whose}: reload it, then remove ${whose}`,
   );
 
-/** `drops`: the copies whose work the question named. */
 /**
  * *Drop* on a copy kept as its crewmate left: it lets go what its row named and no more, so a file
  * the copy holds since keeps it, and its row names that one too.
@@ -1117,6 +1116,7 @@ const dropKeptCopy = (
   );
 };
 
+/** `drops`: the copies whose work the question named. */
 const removeCrew = (
   b: Builder,
   discardUnlanded: boolean,
