@@ -1111,8 +1111,8 @@ function useCarried(
 /**
  * A hold of pages by another person's hand, played on this canvas as their hand goes: it rides
  * the played pointer from where it took them, as a carried thing does (`held` gives what is shown
- * for an offset, in the canvas's pixels). Let go, it stands as it was let go until `landed` says
- * this canvas holds the change, or a while, then the pages stand as they are: the same.
+ * for an offset, in the canvas's pixels). Let go, it stands as it was let go until what it moves
+ * (`stands`) stands otherwise here, the change in, or a while; then the pages stand as they are.
  */
 function useRidden(
   person: RoomPerson,
@@ -1120,7 +1120,8 @@ function useRidden(
   which: string,
   said: { readonly pages: ReadonlyArray<string>; readonly x: number; readonly y: number } | null,
   held: (pages: ReadonlyArray<string>, by: { x: number; y: number }) => PageHeld,
-  landed: (state: DesignSession, was: DesignSession, pages: ReadonlyArray<string>) => boolean,
+  /** What of the pages the change moves, as this canvas holds it: their places, their heights. */
+  stands: (state: DesignSession, page: string) => string,
 ) {
   const store = useDesignSessionStore();
   const hand = use(HandsContext)(person.id);
@@ -1153,9 +1154,13 @@ function useRidden(
   const land = (one: NonNullable<typeof ride.current>) => {
     unride(one);
     shows(one.pages, one.target);
-    const timer = setTimeout(end, LANDING_MS);
-    const stop = store.subscribe((state, was) => {
-      if (landed(state, was, one.pages)) end();
+    // As long as a thing made waits for the page that holds it: the same saves bring both.
+    const timer = setTimeout(end, MADE_STANDS_MS);
+    // The change is in once what it moves stands otherwise here, by value: places and heights are
+    // worked out anew at every change of the design, the same values in new objects.
+    const before = one.pages.map((page) => stands(store.getState(), page));
+    const stop = store.subscribe((state) => {
+      if (one.pages.some((page, at) => stands(state, page) !== before[at])) end();
     });
     one.landing = {
       stop: () => {
@@ -1239,9 +1244,10 @@ function usePulled(person: RoomPerson) {
     "pull",
     pull && { pages: pull.p, x: pull.x, y: pull.y },
     (_, by) => by,
-    (state, was, pages) =>
-      state.places !== was.places &&
-      pages.some((page) => state.places.get(page) !== was.places.get(page)),
+    (state, page) => {
+      const place = state.places.get(page);
+      return place ? `${String(place.x)},${String(place.y)}` : "";
+    },
   );
 }
 
@@ -1266,9 +1272,7 @@ function useSized(person: RoomPerson) {
     "size",
     size && start ? { pages: [size.s], x: 0, y: size.h - start.h } : null,
     (_, by) => ({ x: 0, y: 0, height: Math.max(1, Math.round((start?.h ?? 0) + by.y)) }),
-    (state, was, pages) =>
-      state.heights !== was.heights &&
-      pages.some((page) => state.heights.get(page) !== was.heights.get(page)),
+    (state, page) => String(state.heights.get(page) ?? ""),
   );
 }
 
