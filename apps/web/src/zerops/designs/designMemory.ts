@@ -33,9 +33,14 @@ interface Entry extends DesignMemory {
   readonly at: number;
 }
 
-const DATABASE = "mate-design-memory";
-/** What is kept: since 3 only pictures taken with every face and picture in, with their heights. */
-const KEPT_VERSION = 3;
+/**
+ * What is kept: pictures taken with every face and picture in, with their heights. A name of its
+ * own, not a new version of the old one: a tab of an older web holds that open and would keep it
+ * from this one until it closes.
+ */
+const DATABASE = "mate-design-pictures";
+/** Its forerunner kept pictures as taken, guesses among them: it goes. */
+const DATABASE_BEFORE = "mate-design-memory";
 const STORE = "designs";
 const PAGES = "pages";
 /** About the designs a person moves between, their views' pictures and their pages' together, at most. */
@@ -62,16 +67,11 @@ let opening: Promise<IDBDatabase | null> | null = null;
 function database(): Promise<IDBDatabase | null> {
   opening ??= new Promise((resolve) => {
     try {
-      const request = indexedDB.open(DATABASE, KEPT_VERSION);
-      request.addEventListener("upgradeneeded", (event) => {
-        const db = request.result;
-        // Before version 3 a picture was kept as taken, its faces and pictures in or not, and its
-        // height as it stood (a guess among them): none of those is kept on.
-        if (event.oldVersion < 3)
-          for (const name of [STORE, PAGES])
-            if (db.objectStoreNames.contains(name)) db.deleteObjectStore(name);
-        if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
-        if (!db.objectStoreNames.contains(PAGES)) db.createObjectStore(PAGES);
+      const request = indexedDB.open(DATABASE, 1);
+      request.addEventListener("upgradeneeded", () => {
+        request.result.createObjectStore(STORE);
+        request.result.createObjectStore(PAGES);
+        indexedDB.deleteDatabase(DATABASE_BEFORE);
       });
       request.addEventListener("success", () => resolve(request.result));
       request.addEventListener("error", () => resolve(null));
