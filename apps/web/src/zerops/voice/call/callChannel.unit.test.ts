@@ -342,7 +342,7 @@ describe("a call's line", () => {
   });
 
   // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (!gone && thinks()) → if (false)
-  it("VCH-ENDTHINKS: Ended while the head still makes an order, the order leaves first; one not made within five seconds is known as lost", async () => {
+  it("VCH-ENDTHINKS: Ended while the head still makes an order, the order leaves first; one not made within eight seconds is known as lost", async () => {
     const line = onTheLine();
     line.you("smaž ten nadpis");
     line.thinks();
@@ -354,14 +354,14 @@ describe("a call's line", () => {
     expect(line.orders).toEqual(["Smaž nadpis."]);
     line.through();
     line.through();
-    await line.pass(7100);
+    await line.pass(10_100);
     expect(await closed).toBe(false);
 
     const slow = onTheLine();
     slow.you("smaž ten nadpis");
     slow.thinks();
     const lost = slow.channel.close();
-    await slow.pass(7100);
+    await slow.pass(10_100);
     expect(await lost).toBe(true);
     slow.calls("send", { text: "Smaž nadpis." }, "a");
     await slow.pass();
@@ -543,7 +543,7 @@ describe("a call's line", () => {
         },
       },
     });
-    await line.pass(7100);
+    await line.pass(10_100);
     expect(line.orders).toEqual([]);
     expect(await lost).toBe(true);
   });
@@ -610,7 +610,7 @@ describe("a call's line", () => {
     line.calls("send", { text: "Oprav nadpis." }, "c", "d1");
     line.through("d1");
     line.through("d1");
-    await line.pass(7100);
+    await line.pass(10_100);
     expect(line.orders).toEqual(["Oprav nadpis."]);
     expect(await lost).toBe(false);
   });

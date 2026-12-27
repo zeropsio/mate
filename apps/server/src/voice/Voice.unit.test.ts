@@ -44,7 +44,7 @@ it("VC-FACTS: What the page tells a call stands in it on one line and without cr
 });
 
 // witness: apps/server/src/voice/callPrompts.ts | service_tier: "default", → service_tier: "priority",
-it("VC-CHEAP: The one behind the voice runs at the ordinary price, and what it is told begins the same whatever the work and its names; breaks: a call costs double, or nothing of it is reused", () => {
+it("VC-CHEAP: The one behind the voice runs at the ordinary price, and what it is told begins the same whatever the work and its names; breaks: a call's thinking costs double", () => {
   for (const language of ["cs", "en"] as const) {
     const told = (names: ReadonlyArray<string>, lastResult: string) =>
       callSessionBody({

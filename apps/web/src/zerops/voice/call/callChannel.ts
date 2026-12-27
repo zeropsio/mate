@@ -45,7 +45,7 @@ const TELLS_WITHIN_MS = 2500;
 /** Between two steps of the work made known: a run changes them by the second. */
 const STEPS_APART_MS = 15_000;
 /** An order in the head's hand may still finish after the call's end. */
-const FINISHES_MS = 5000;
+const FINISHES_MS = 8000;
 /** OpenAI has the voice say by itself that it takes the order up, this long after a hand-over. */
 const SAYS_IT_ITSELF_MS = 800;
 /** Its goodbye may still come before the call it was told to end ends. */
@@ -209,7 +209,6 @@ export interface CallLeft {
 /** `at`: when it came, where that was before this line. */
 export type ToldNews = CallNews & {
   readonly at?: number;
-  readonly quoteEnd?: true;
   /** OpenAI refused it at its full length: it is told once more, shorter. */
   readonly shorter?: true;
 };
@@ -1128,6 +1127,7 @@ export function callChannel({
     gone = true;
     over = true;
     stopTimers();
+    goneAt ??= clock.now();
     send({ type: "session.close" });
     await Promise.race([whenClosed, pause(2000)]);
     // One on its way out of the box still tells what became of it.

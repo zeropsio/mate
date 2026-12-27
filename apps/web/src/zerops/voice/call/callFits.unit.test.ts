@@ -54,5 +54,11 @@ it("VCH-GIVESWAY: Too long, the quoted result gives way; what to do with it and 
   expect(told).toMatch(/^Výsledek: "Příští týden/u);
   expect(told).toContain("Potvrď platbu na obrazovce.");
   expect(told).toMatch(/" Řekni to krátce\.$/u);
+  const choices = `${COUNTED[0]![1]} `.repeat(20) + "Kam to mám dát? Může vybrat: nahoru / dolů.";
+  const asked = fitted(
+    { text: `Ptá se: ${choices} Zeptej se.`, quote: choices, quoteEnd: true },
+    FITS,
+  );
+  expect(asked).toMatch(/Kam to mám dát\? Může vybrat: nahoru \/ dolů\. Zeptej se\.$/u);
   expect(fitted({ text: "Hotovo.", quote: "Hotovo" }, FITS)).toBe("Hotovo.");
 });

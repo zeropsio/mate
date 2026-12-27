@@ -2,7 +2,7 @@
  * The words a call is told to be, as they were tried on played talks: the voice, the head behind it,
  * how the call begins, and what each function says of itself. `{name}` is filled per call
  * (`callPrompts.ts`). A wording is changed only with its talks played again. In the head, what differs
- * per call stands last: OpenAI charges what repeats from the beginning a twentieth.
+ * per call stands last, so that its beginning is the same in every call of a Mate with its person.
  *
  * @module voice/callWords
  */

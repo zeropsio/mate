@@ -33,7 +33,7 @@ export const NOTHING_TOLD: ToldOfWork = { at: null };
 
 const quoted = (text: string) => `"${toldText(text)}"`;
 
-type Words = Pick<CallNews, "text" | "quote">;
+type Words = Pick<CallNews, "text" | "quote" | "quoteEnd">;
 
 const waitWords = (waits: WorkWait, czech: boolean): Words => {
   switch (waits.kind) {
@@ -44,12 +44,14 @@ const waitWords = (waits: WorkWait, czech: boolean): Words => {
       if (waits.optional)
         return {
           quote,
+          quoteEnd: true,
           text: czech
             ? `Práce se ho ptá, ale jede dál i bez odpovědi: ${quote} Zeptej se ho na to jako ty.`
             : `The work asks them, but goes on without the answer: ${quote} Ask it as your own question.`,
         };
       return {
         quote,
+        quoteEnd: true,
         text: czech
           ? `Práce se ho ptá a čeká na odpověď: ${quote} Zeptej se ho na to jako ty.`
           : `The work asks them and waits for the answer: ${quote} Ask it as your own question.`,

@@ -167,6 +167,8 @@ export interface CallNews {
   readonly text: string;
   /** What in it is quoted: where the whole is too long for one text, this gives way. */
   readonly quote?: string;
+  /** Of the quote its end matters: a question stands there, with what may be chosen. */
+  readonly quoteEnd?: true;
   /** Something said along the way: fresh or never told, and nothing beside the end of the work. */
   readonly passing?: true;
   /** A work ended: what it said along the way is no more to be told. */

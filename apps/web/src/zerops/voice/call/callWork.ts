@@ -86,7 +86,7 @@ export const asksAgain = ({ waits, ...work }: WorkNow): boolean => {
 export const toldText = (text: string): string =>
   maskSecrets(text).trim().slice(0, TOLD_CHARS).trim();
 
-/** A result, and what its person has to do where that stands past the cut: within what one text may hold. */
+/** A result, and what its person has to do where that stands past the cut. */
 export function toldResult(text: string): string {
   const whole = maskSecrets(text).trim();
   const asks = [...whole.matchAll(ASKED)].at(-1)?.index;
