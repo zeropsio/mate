@@ -50,6 +50,7 @@ import {
   screenBox,
   useDesignSession,
   useDesignSessionStore,
+  useScreenBox,
   followedPerson,
   followPersonId,
   type BringBackOffer,
@@ -70,6 +71,7 @@ import {
   laidOf,
   savedOf,
   CHOICE_IDS_MOST,
+  PULL_PAGES_MOST,
   laidSaid,
   MAX_TYPED,
   seatNames,
@@ -510,6 +512,7 @@ export function useSayHere(room: DesignRoom | undefined, stage: HTMLElement | nu
               ],
             },
             drag: null,
+            pull: null,
           });
           return;
         }
@@ -533,6 +536,14 @@ export function useSayHere(room: DesignRoom | undefined, stage: HTMLElement | nu
                 s: drag.screen,
                 n: drag.nodes.slice(0, 24),
                 ...markOf(store, drag.screen),
+                x: Math.round(drag.by.x),
+                y: Math.round(drag.by.y),
+              }
+            : null,
+        pull:
+          drag?.kind === "screens"
+            ? {
+                p: drag.screens.slice(0, PULL_PAGES_MOST),
                 x: Math.round(drag.by.x),
                 y: Math.round(drag.by.y),
               }
@@ -1085,6 +1096,123 @@ function useCarried(
 }
 
 /**
+ * Pages a person pulls by their names, travelling on this canvas as their hand goes, with all that
+ * stands on them (`shownBox`): they ride the played pointer from where it took them, as a carried
+ * thing does. Let go, they stand where they were let go until this canvas's places of them move
+ * (the move is in) or a while, then where they stand: the same place.
+ */
+function usePulled(person: RoomPerson) {
+  const store = useDesignSessionStore();
+  const hand = use(HandsContext)(person.id);
+  const pull = person.here.pull ?? null;
+  const held = useRef<{
+    pages: ReadonlyArray<string>;
+    /** Where the hand holds them, in the world: its place less the offset said with it. */
+    grab: { x: number; y: number } | null;
+    target: { x: number; y: number };
+    riding: (() => void) | null;
+    /** Let go: when, on the hand's clock; it rides until the hand's playback is there. */
+    dropAt: number | null;
+    /** Let go and standing: until its pages' places move, or the while is over. */
+    landing: { stop: () => void } | null;
+  } | null>(null);
+  const shows = (pages: ReadonlyArray<string>, by: { x: number; y: number } | null) =>
+    store.getState().pull(person.id, by === null ? null : { pages, by });
+  const unride = (one: NonNullable<typeof held.current>) => {
+    one.riding?.();
+    one.riding = null;
+  };
+  const end = () => {
+    const one = held.current;
+    if (!one) return;
+    unride(one);
+    one.landing?.stop();
+    held.current = null;
+    shows(one.pages, null);
+  };
+  const placesOf = (pages: ReadonlyArray<string>) =>
+    pages.map((page) => store.getState().places.get(page));
+  const land = (one: NonNullable<typeof held.current>) => {
+    unride(one);
+    shows(one.pages, one.target);
+    const places = placesOf(one.pages);
+    const timer = setTimeout(end, LANDING_MS);
+    const stop = store.subscribe((state, was) => {
+      if (state.places === was.places) return;
+      if (placesOf(one.pages).some((place, at) => place !== places[at])) end();
+    });
+    one.landing = {
+      stop: () => {
+        clearTimeout(timer);
+        stop();
+      },
+    };
+  };
+  const pages = pull?.p.join("\u0000") ?? "";
+  const x = pull?.x ?? 0;
+  const y = pull?.y ?? 0;
+  useEffect(() => {
+    let one = held.current;
+    if (!pull) {
+      if (!one || one.landing || one.dropAt !== null) return;
+      const clock = hand.clock();
+      if (!one.riding || !clock || clock.play >= clock.newest) land(one);
+      else one.dropAt = clock.newest;
+      return;
+    }
+    if (one && one.pages.join("\u0000") !== pages) {
+      end();
+      one = null;
+    }
+    if (!one) {
+      one = {
+        pages: pull.p,
+        grab: null,
+        target: { x: 0, y: 0 },
+        riding: null,
+        dropAt: null,
+        landing: null,
+      };
+      held.current = one;
+    }
+    if (one.landing) {
+      one.landing.stop();
+      one.landing = null;
+    }
+    one.dropAt = null;
+    one.target = { x, y };
+    // Where the hand took them, in the world: its pointer is said from where its page stands.
+    const pointer = person.here.p;
+    const place = pointer ? store.getState().places.get(pointer.s) : undefined;
+    one.grab = pointer && place ? { x: place.x + pointer.x - x, y: place.y + pointer.y - y } : null;
+    const current = one;
+    const ride = (at: { x: number; y: number } | null) => {
+      const clock = hand.clock();
+      if (current.dropAt !== null && (!clock || clock.play >= current.dropAt)) {
+        land(current);
+        return;
+      }
+      shows(
+        current.pages,
+        at && current.grab
+          ? { x: at.x - current.grab.x, y: at.y - current.grab.y }
+          : current.target,
+      );
+    };
+    if (!current.grab || prefersReducedMotion()) {
+      unride(current);
+      ride(null);
+      return;
+    }
+    current.riding ??= hand.listen(ride);
+    ride(hand.at());
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the pull is read by its pages and offset
+  }, [pages, x, y]);
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- once, as the person goes
+  useEffect(() => () => end(), []);
+}
+
+/**
  * Things others just made, standing on this canvas until its page holds them (`PersonMade`), by
  * id: a look on one this page does not hold yet plays on it (`useLooked`).
  */
@@ -1110,7 +1238,7 @@ function PersonMade({ person }: { readonly person: RoomPerson }) {
 function MadeOnce({ made, person }: { readonly made: RoomMade; readonly person: RoomPerson }) {
   const store = useDesignSessionStore();
   const standIns = use(StandInsContext);
-  const place = useDesignSession((s) => s.places.get(made.s));
+  const place = useScreenBox(made.s);
   const text = useDesignSession((s) => s.files.get(made.s));
   const drawn = useDesignSession((s) => s.drawn.get(made.s) ?? 0);
   /** Ids this page holds and has drawn in: their stand-in goes once the drawing in is done. */
@@ -1808,10 +1936,7 @@ const PersonElements = memo(function PersonElements({
   readonly person: RoomPerson;
   readonly lane: number;
 }) {
-  const place = useDesignSession((s) => {
-    const screen = person.here.typing?.s ?? person.here.sel?.s;
-    return screen === undefined ? undefined : s.places.get(screen);
-  });
+  const place = useScreenBox(person.here.typing?.s ?? person.here.sel?.s ?? null);
   const typing = person.here.typing ?? null;
   const words = typing?.t ?? "";
   // What they drag travels with their outline and name: the outline stands on what is carried.
@@ -1819,7 +1944,7 @@ const PersonElements = memo(function PersonElements({
   const outlined = carried ?? person.here.sel ?? null;
   const selected = useBoxes(outlined?.s ?? null, outlined?.n ?? [], words);
   const typed = useBoxes(typing?.s ?? null, typing?.n ?? [], words);
-  const selPlace = useDesignSession((s) => (outlined ? s.places.get(outlined.s) : undefined));
+  const selPlace = useScreenBox(outlined?.s ?? null);
   const hue = { "--person-hue": personHue(person) } as CSSProperties;
   const first = selected[0];
   const held = useRef<HTMLDivElement>(null);
@@ -1850,6 +1975,7 @@ const PersonElements = memo(function PersonElements({
     if (lastLooked.current.size > 0) outline(lastLooked.current);
   });
   useGone(person);
+  usePulled(person);
   return (
     <div className="pointer-events-none absolute inset-0" ref={held}>
       {selPlace

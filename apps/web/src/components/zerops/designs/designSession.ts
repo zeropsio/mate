@@ -674,6 +674,11 @@ export interface DesignSessionState {
   readonly selection: CanvasSelection;
   readonly hover: CanvasHover | null;
   readonly drag: CanvasDrag | null;
+  /**
+   * Pages others pull on the canvas by their names now, and how far, as their hands play it
+   * (`RoomPull`): shown there, with all that stands on them, until their places come (`shownBox`).
+   */
+  readonly pulled: ReadonlyMap<string, Point>;
   /** The element whose words are being typed in place. */
   readonly editingText: EditingText | null;
   /** The person's changes that did not stand, each until they bring it back or let it go. */
@@ -871,6 +876,8 @@ export interface DesignSessionActions {
   readonly select: (selection: CanvasSelection) => void;
   readonly setHover: (hover: CanvasHover | null) => void;
   readonly setDrag: (drag: CanvasDrag | null) => void;
+  /** Pages a person pulls by their names, by how far, as this canvas plays it; null: none now. */
+  readonly pull: (who: string, pull: { pages: ReadonlyArray<string>; by: Point } | null) => void;
   /**
    * What moves the screens next glides there, as a tidy does: a gap the layers open under a held
    * screen's row, and its closing.
@@ -1349,7 +1356,8 @@ export const followedPerson = (following: string): string | null =>
 /**
  * Where a page stands while a hand holds it: pulled with others (`screens`), a loose thing's page
  * at the box its thing is pulled to, or a loose text's as large as its words are drawn while she
- * writes them (written once she leaves them, `huggedSize`).
+ * writes them (written once she leaves them, `huggedSize`); else as far as another person's hand
+ * pulls it now (`pulled`).
  */
 export function heldPageBox(state: DesignSession, screen: string, box: Box): Box {
   const { drag, editingText } = state;
@@ -1364,13 +1372,23 @@ export function heldPageBox(state: DesignSession, screen: string, box: Box): Box
     if (words && tree && looseThingOf(tree, theme) === editingText.node)
       return { ...box, width: Math.ceil(words.width), height: Math.ceil(words.height) };
   }
-  return box;
+  const pulled = state.pulled.get(screen);
+  return pulled ? { ...box, x: box.x + pulled.x, y: box.y + pulled.y } : box;
 }
 
 export function screenBox(state: DesignSessionState, screen: string): Box | null {
   const place = state.places.get(screen);
   if (!place) return null;
   return { ...place, height: state.heights.get(screen) ?? place.height };
+}
+
+/**
+ * Where a page is shown now (`heldPageBox` over where it stands): whatever is drawn on a page
+ * (marks, plates, hands, notes, lines) stands by this, so it goes with the page in any hand.
+ */
+export function shownBox(state: DesignSession, screen: string): Box | null {
+  const box = screenBox(state, screen);
+  return box && heldPageBox(state, screen, box);
 }
 
 /** The view that looks where a look elsewhere did: its middle in this canvas's free room, its zoom. */
@@ -1468,6 +1486,8 @@ export function createDesignSession(
   let confirmed = new Map<string, DesignText>();
   /** The person's steps the Mate has not taken yet, in the order they were made. */
   let pending: PendingStep[] = [];
+  /** Pages others pull now, by who (`pull`). */
+  const pulls = new Map<string, { pages: ReadonlyArray<string>; by: Point }>();
   /** By file, the newest state of the Mate a write's answer gave it in. */
   const answered = new Map<string, number>();
   /**
@@ -3296,6 +3316,7 @@ export function createDesignSession(
       selection: NOTHING_SELECTED,
       hover: null,
       drag: null,
+      pulled: new Map(),
       editingText: null,
       offers: [],
       keysHeld: false,
@@ -3696,6 +3717,14 @@ export function createDesignSession(
         set({ hover });
       },
       glideScreens: () => glide(),
+      pull: (who, pull) => {
+        if (pull === null) {
+          if (!pulls.delete(who)) return;
+        } else pulls.set(who, pull);
+        const pulled = new Map<string, Point>();
+        for (const { pages, by } of pulls.values()) for (const page of pages) pulled.set(page, by);
+        set({ pulled });
+      },
       setDrag: (drag) => {
         const was = get().drag;
         set({ drag });
@@ -5009,9 +5038,10 @@ export function useDesignSession<T>(selector: (session: DesignSession) => T): T 
 }
 
 /** A screen's box with its measured height: compared by its figures, so it renders only on a move. */
+/** Where a page is shown now (`shownBox`): what is drawn on it stands by this. */
 export function useScreenBox(screen: string | null): Box | null {
   return useStore(
     useDesignSessionStore(),
-    useShallow((s: DesignSession) => (screen === null ? null : screenBox(s, screen))),
+    useShallow((s: DesignSession) => (screen === null ? null : shownBox(s, screen))),
   );
 }

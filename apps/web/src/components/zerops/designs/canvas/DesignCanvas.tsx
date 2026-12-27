@@ -1988,7 +1988,6 @@ const CanvasScreen = memo(function CanvasScreen({
   const text = from ?? now;
   const own = useDesignSession((s) => s.ownTexts.get(screen) === s.files.get(screen)?.text);
   const place = useDesignSession((s) => s.places.get(screen));
-  // Where it stands in hand: the drag itself, of this page only.
   // Where it stands in hand (`heldPageBox`): pulled, sized, or a loose text being written.
   const at = useDesignSession(
     useShallow((s) => {

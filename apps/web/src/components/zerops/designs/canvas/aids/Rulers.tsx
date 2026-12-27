@@ -70,7 +70,10 @@ function RulerStrips() {
         const start = axis === "x" ? state.insetLeft + RULER : RULER;
         const shift = axis === "x" ? view.x : view.y;
         const page = pageInHand(state);
-        const place = page === null ? null : state.places.get(page);
+        const stands = page === null ? undefined : state.places.get(page);
+        // Pulled by another person's hand, the page's origin goes with it.
+        const by = page === null ? undefined : state.pulled.get(page);
+        const place = stands && by ? { x: stands.x + by.x, y: stands.y + by.y } : stands;
         const origin = place ? (axis === "x" ? place.x : place.y) : 0;
         const along = (value: number) => (origin + value) * zoom + shift - start;
         const sharp = (at: number) => Math.round(at * scale) / scale;

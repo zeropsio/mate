@@ -360,6 +360,7 @@ export function StageCanvas() {
         state.places !== before.places ||
         state.heights !== before.heights ||
         state.drag !== before.drag ||
+        state.pulled !== before.pulled ||
         state.standing !== before.standing ||
         state.walkingIn !== before.walkingIn ||
         // A page's empty blocks are drawn by name in its frame while an agent is at work.

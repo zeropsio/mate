@@ -222,6 +222,16 @@ export interface RoomChoice extends RoomElements {
 /** The most elements of a choice said by their ids too. */
 export const CHOICE_IDS_MOST = 4;
 
+/** Pages a person pulls on the canvas by their names (`p`), and how far, in the canvas's pixels. */
+export interface RoomPull {
+  readonly p: ReadonlyArray<string>;
+  readonly x: number;
+  readonly y: number;
+}
+
+/** The most pages a pull names: the rest travel when it is let go. */
+export const PULL_PAGES_MOST = 12;
+
 /** Elements a person drags, and how far from where they stand, in their screen's own pixels. */
 export interface RoomCarry extends RoomElements {
   readonly x: number;
@@ -283,6 +293,8 @@ export interface RoomHere {
   readonly typing?: RoomTyping | null;
   /** What they drag while it goes: the others see it travel before the change arrives. */
   readonly drag?: RoomCarry | null;
+  /** The pages they pull while it goes: the others see them travel before the places arrive. */
+  readonly pull?: RoomPull | null;
   /** The box they draw out while they draw it. */
   readonly box?: RoomBox | null;
   /** What they change by hand while they do it. */
@@ -598,6 +610,14 @@ function readChoice(value: unknown): RoomChoice | null {
     : elements;
 }
 
+function readPull(value: unknown): RoomPull | null {
+  if (!isRecord(value) || !Array.isArray(value.p)) return null;
+  const p = value.p.slice(0, PULL_PAGES_MOST).flatMap((page) => short(page, 256) ?? []);
+  const x = number(value.x);
+  const y = number(value.y);
+  return p.length === 0 || x === null || y === null ? null : { p, x, y };
+}
+
 function readCarry(value: unknown): RoomCarry | null {
   const elements = readElements(value);
   const x = isRecord(value) ? number(value.x) : null;
@@ -655,6 +675,8 @@ export function readHere(value: Readonly<Record<string, unknown>>): RoomHere {
   if (typing) here.typing = typing;
   const drag = readCarry(value.drag);
   if (drag) here.drag = drag;
+  const pull = readPull(value.pull);
+  if (pull) here.pull = pull;
   const box = readBox(value.box);
   if (box) here.box = box;
   const look = readLook(value.look);

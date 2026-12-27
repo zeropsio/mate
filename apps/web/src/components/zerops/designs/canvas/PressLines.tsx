@@ -91,12 +91,22 @@ export function PressLines() {
   const boxes = useDesignSession((s) => s.boxes);
   const places = useDesignSession((s) => s.places);
   const heights = useDesignSession((s) => s.heights);
+  const pulledPages = useDesignSession((s) => s.pulled);
   const drag = useDesignSession((s) => s.drag);
   const editing = useDesignSession((s) => s.editingText !== null);
   if (editing || (drag !== null && drag.kind !== "link")) return null;
+  // Where a page is shown: pulled by another's hand, its lines go with it.
   const screenAt = (screen: string): Box | null => {
     const place = places.get(screen);
-    return place ? { ...place, height: heights.get(screen) ?? place.height } : null;
+    const by = pulledPages.get(screen);
+    return place
+      ? {
+          ...place,
+          x: place.x + (by?.x ?? 0),
+          y: place.y + (by?.y ?? 0),
+          height: heights.get(screen) ?? place.height,
+        }
+      : null;
   };
   const elementBox = (screen: string, node: string): Box | null => {
     const box = boxes.get(screen)?.[node];

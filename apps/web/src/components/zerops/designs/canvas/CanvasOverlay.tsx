@@ -138,12 +138,10 @@ function titleStands(state: DesignSession, screen: string): boolean {
     state.hover?.screen === screen ||
     (state.selection.kind === "nodes" && state.selection.screen === screen) ||
     (state.selection.kind === "screens" && state.selection.screens.includes(screen)) ||
-    (state.drag?.kind === "screens" && state.drag.screens.includes(screen));
+    (state.drag?.kind === "screens" && state.drag.screens.includes(screen)) ||
+    state.pulled.has(screen);
   if (!marked && LINE_GAP * view.zoom < NAME_LINE) return false;
-  const by =
-    state.drag?.kind === "screens" && state.drag.screens.includes(screen) ? state.drag.by : null;
-  const x = place.x + (by?.x ?? 0);
-  const y = place.y + (by?.y ?? 0);
+  const { x, y } = heldPageBox(state, screen, place);
   const left = view.x + x * view.zoom;
   const top = view.y + y * view.zoom - NAME_LINE;
   const height = (state.heights.get(screen) ?? place.height) * view.zoom + NAME_LINE;
@@ -469,12 +467,15 @@ function AlsoChosen() {
   );
   const boxes = useDesignSession((s) => s.boxes);
   const places = useDesignSession((s) => s.places);
+  const pulled = useDesignSession((s) => s.pulled);
   const dragging = useDesignSession((s) => s.drag !== null);
   if (!also || dragging) return null;
   return (
     <>
       {also.flatMap((page) => {
-        const place = places.get(page.screen);
+        const stands = places.get(page.screen);
+        const by = pulled.get(page.screen);
+        const place = stands && by ? { ...stands, x: stands.x + by.x, y: stands.y + by.y } : stands;
         const drawn = boxes.get(page.screen);
         if (!place || !drawn) return [];
         return page.nodes.flatMap((node) => {

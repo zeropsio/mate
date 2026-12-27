@@ -44,6 +44,7 @@ import type { DesignHandStop } from "../source";
 import { worldBox } from "../canvas/geometry";
 import {
   screenBox,
+  shownBox,
   useDesignSession,
   useDesignSessionStore,
   useScreenBox,
@@ -672,11 +673,12 @@ function HandPointer({
       if (!motion || !end) return;
       rest.current = { screen, ...end };
       onRest(hand.id, { s: screen, x: Math.round(end.x), y: Math.round(end.y) });
-      const origin = () => store.getState().places.get(screen) ?? { x: 0, y: 0 };
+      // The page as it is shown: pulled by a person's hand, the Mate's hand goes with it.
+      const origin = () => shownBox(store.getState(), screen) ?? { x: 0, y: 0 };
       // A pointer that comes with its write sets out from where it waited, else from the page's
       // far corner, as one that stood there.
       const from = handoff.get(hand.id);
-      const page = store.getState().places.get(screen);
+      const page = shownBox(store.getState(), screen);
       if (motion.at() === null && from) motion.set(from.x, from.y);
       else if (motion.at() === null && page) motion.set(page.x + page.width, page.y);
       // A frame asleep says its walk still: the pointer glides to where it ended, never jumps.
@@ -746,7 +748,7 @@ function HandPointer({
     const node = text === undefined || tree === null ? null : readNode(text, tree, reading);
     let gone = false;
     const restAt = (point: { x: number; y: number }) => {
-      const origin = store.getState().places.get(screen);
+      const origin = shownBox(store.getState(), screen);
       if (gone || !origin || motion.walking()) return;
       rest.current = { screen, ...point };
       onRest(hand.id, { s: screen, x: Math.round(point.x), y: Math.round(point.y) });

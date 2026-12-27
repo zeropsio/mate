@@ -51,7 +51,11 @@ export function extentInHand(state: DesignSessionState): Box | null {
     return { ...union, x: union.x + drag.by.x, y: union.y + drag.by.y };
   }
   if (selection.kind !== "nodes") return null;
-  const place = state.places.get(selection.screen);
+  // Pulled by another person's hand, what is chosen on its page goes with it.
+  const stands = state.places.get(selection.screen);
+  const pulled = state.pulled.get(selection.screen);
+  const place =
+    stands && pulled ? { ...stands, x: stands.x + pulled.x, y: stands.y + pulled.y } : stands;
   if (!place) return null;
   if (drag?.kind === "resize" && drag.screen === selection.screen) {
     return { ...drag.box, x: drag.box.x + place.x, y: drag.box.y + place.y };
