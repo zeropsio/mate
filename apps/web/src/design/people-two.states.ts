@@ -26,5 +26,6 @@ export default {
       group: together,
       label: "A bad link: words late, some lost, a stall every 3 s",
     },
+    { id: "free", group: together, label: "One page whose things stand free, nobody else at it" },
   ],
 } as const;

@@ -6,7 +6,8 @@
  * steps take seconds to reach the other Mate. In `seats` Ana draws through two Mates of hers,
  * Juno and Mira, beside Ben through his: three canvases, three seats. Over each canvas its Mate's
  * link can be lost and brought back. In `rewrite` Juno's agent, its plate on the page, writes Home whole every 0.3 s.
- * In `rough` the room's link is bad: words late, some lost, a stall every three seconds.
+ * In `rough` the room's link is bad: words late, some lost, a stall every three seconds. In
+ * `free` the page of `rewrite`, whose things stand free, with no agent at it.
  */
 
 import type { DesignCanvasProps } from "~/components/zerops/designs/canvas/DesignCanvas";
@@ -30,7 +31,8 @@ export type TwoPeopleKind =
   | "away"
   | "notes"
   | "rewrite"
-  | "rough";
+  | "rough"
+  | "free";
 
 interface SeatAt {
   readonly name: string;
@@ -163,7 +165,7 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
     return least + chance() * (most - least);
   };
   const mates = designMates(
-    kind === "rewrite" ? rewriteFiles() : DESIGN_FILES,
+    kind === "rewrite" || kind === "free" ? rewriteFiles() : DESIGN_FILES,
     seats.map(({ mate }) => mate.toLowerCase()),
     { later: (then, ms) => setTimeout(then, ms), lateMs, twice: () => chance() < TWICE },
   );

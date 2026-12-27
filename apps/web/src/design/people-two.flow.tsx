@@ -16,5 +16,6 @@ export default defineFlow(states, {
     notes: twoPeople("notes"),
     rewrite: twoPeople("rewrite"),
     rough: twoPeople("rough"),
+    free: twoPeople("free"),
   },
 });
