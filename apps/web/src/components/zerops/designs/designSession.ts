@@ -1803,6 +1803,11 @@ export function createDesignSession(
    */
   // The design was opened on what stood in it; one shown empty is opened by its first pages.
   let opened = true;
+  /**
+   * The opening stood, shown, with nobody drawing and no turn's new pages to take in: from then on
+   * the view moves only by the person (`viewCause`). Its one writer is `settle`.
+   */
+  let settled = false;
   const turnScreens: string[] = [];
   /** The screens that stood when the turns under way began: what they draw beside them is new. */
   let turnFound: ReadonlySet<string> | null = null;
@@ -2483,6 +2488,13 @@ export function createDesignSession(
       if (state.shown) glide();
       set({ heights, places, livePlaces });
       keepFit(changed);
+    };
+
+    /** The opening settles once it stood shown, opened, with nobody drawing and nothing to take in. */
+    const settle = () => {
+      const state = get();
+      if (settled || !state.shown || !opened) return;
+      settled = !(state.hands.length > 0 && turnScreens.length > 0) && turnMade === null;
     };
 
     /** The pages whose height nobody has measured yet. */
@@ -4319,6 +4331,7 @@ export function createDesignSession(
       },
       showCanvas: (shown) => {
         if (get().shown !== shown) set(shown ? { shown, openAt: null, openLook: null } : { shown });
+        if (shown) settle();
       },
       showLook: (look) => {
         const state = get();
@@ -4364,8 +4377,11 @@ export function createDesignSession(
         if (!state.shown || state.drag !== null || state.editingText !== null) return;
         // Every Mate's hands are here, another's too (`matesHands`): one's end waits for the rest.
         const drawing = state.hands.length > 0 && turnScreens.length > 0;
-        const cause = viewCause({ opened, newRoom, drawing, made: turnMade !== null });
-        if (cause === null) return;
+        const cause = viewCause({ opened, settled, newRoom, drawing, made: turnMade !== null });
+        if (cause === null) {
+          settle();
+          return;
+        }
         const made = turnMade ?? [];
         if (cause === "turnEnd") turnMade = null;
         const now = state.view;
@@ -4381,6 +4397,7 @@ export function createDesignSession(
         if (cause === "firstPages" && aims.length === 0) return;
         const view = viewMove({ owner: state.viewOwner, cause, aims, now });
         opened = true;
+        settle();
         if (!view) return;
         // The first page comes where the blank page stood: aimed at once, never flown to.
         if (cause === "firstPages") {

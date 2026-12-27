@@ -70,7 +70,7 @@ it("CNV-DRAWNINSIGHT: While anybody draws, the canvas's view widens to hold what
 
 // witness: apps/web/src/components/zerops/designs/canvas/viewOwner.ts | if (input.drawing) return "drawing"; → if (input.drawing && !input.made) return "drawing";
 it("CNV-ENDWAITS: The canvas's view goes to a turn's new pages only once nobody draws: while another Mate's hands are still at work it goes on following the drawing; breaks: one Mate's turn ends and the view flies close to its page while another Mate draws two pages out of sight", () => {
-  const base = { opened: true, newRoom: false, drawing: false, made: false };
+  const base = { opened: true, settled: false, newRoom: false, drawing: false, made: false };
   expect(viewCause({ ...base, made: true })).toBe("turnEnd");
   expect(viewCause({ ...base, made: true, drawing: true })).toBe("drawing");
   expect(viewCause(base)).toBe(null);
@@ -96,4 +96,14 @@ it("CNV-KEPT-VIEW-OPENS: A view kept from before opens only where a page stands 
   for (const [what, view, pages, opens] of cases) {
     expect([what, keptViewOpens({ view, room, pages }) !== "fit"]).toEqual([what, opens]);
   }
+});
+
+// witness: apps/web/src/components/zerops/designs/canvas/viewOwner.ts | if (input.settled) return null; → if (input.settled && !input.drawing) return null;
+it("CNV-VIEWMINE: Once the design's opening settled, nothing anybody else does moves the person's view: another Mate drawing, its turn's new pages, a page moved or grown by another person leave it where it stands; only its first pages open an empty design and a new room is fitted; breaks: a colleague's agent draws a page and the view the person had left untouched slides away to it", () => {
+  const settled = { opened: true, settled: true, newRoom: false, drawing: false, made: false };
+  expect(viewCause({ ...settled, drawing: true })).toBe(null);
+  expect(viewCause({ ...settled, made: true })).toBe(null);
+  expect(viewCause(settled)).toBe(null);
+  expect(viewCause({ ...settled, newRoom: true, drawing: true })).toBe("room");
+  expect(viewCause({ ...settled, opened: false })).toBe("firstPages");
 });
