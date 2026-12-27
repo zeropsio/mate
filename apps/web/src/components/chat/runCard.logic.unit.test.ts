@@ -17,8 +17,18 @@ import {
   workedMeta,
 } from "./runCard.logic";
 import type { ChatMessage } from "../../types";
+import type { Item } from "@t3tools/contracts";
 import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
-import { engineRun } from "@t3tools/client-runtime/data/fixtures";
+import {
+  callItem,
+  engineRun,
+  engineRunCardsOfRecords,
+  engineThreadOfRecords,
+  personItem,
+  workItem,
+} from "@t3tools/client-runtime/data/fixtures";
+import { deriveTimelineEntries, deriveWorkLogEntries } from "../../session-logic";
+import { deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
 
 const step = (key: string, state: WorkStep["state"]): RecordItem => ({
   kind: "step",
@@ -59,6 +69,94 @@ it("CS36: A failure in a run still at work stands quiet, its mark saying it fail
   );
   expect(recoveredFailures(items, failureStanding(status(false, "failed")))).toEqual(new Set());
   expect(recoveredFailures(items, failureStanding(status(true, "paused")))).toEqual(new Set());
+});
+
+type Attempt = Extract<Item, { kind: "call" }>["state"];
+type Job = Extract<Item, { kind: "work" }>["status"];
+
+function recovered(states: readonly Attempt[], job?: Job) {
+  const key = { environmentId: "e1", conversationId: "c1" };
+  const start = 1_760_000_000_000;
+  const live = states.includes("running") || job === "running";
+  const run = engineRun(
+    "c1",
+    1,
+    live
+      ? { state: "running", end: null, endedAt: null }
+      : { endedAt: start + 5000, end: { kind: "crashed", reason: "The agent's process exited." } },
+  );
+  const calls = states.map((state, index) =>
+    callItem(run.id, index + 2, {
+      state,
+      shows: {
+        command: "npm test",
+        ...(index === 1 && job !== undefined
+          ? { rawOutput: { content: "Command running in background with ID: job-suite" } }
+          : {}),
+      },
+      at: start + 100 + index * 300,
+      endedAt:
+        state === "running" || state === "unreturned" ? run.endedAt : start + 300 + index * 300,
+    }),
+  );
+  const items = [personItem(run.id, 1, "Run the tests"), ...calls];
+  if (job !== undefined) {
+    items.push(
+      workItem(run.id, 4, {
+        work: "job-suite",
+        workKind: "shell",
+        title: "Run the tests",
+        status: job,
+        call: calls[1]!.id,
+        at: start + 500,
+        ...(job === "running" ? {} : { endedAt: start + 5000 }),
+      }),
+    );
+  }
+  const records = { runs: [run], items };
+  const thread = engineThreadOfRecords(key, records)!;
+  const rows = deriveMessagesTimelineRows({
+    timelineEntries: deriveTimelineEntries(
+      thread.messages,
+      [],
+      deriveWorkLogEntries(thread.activities),
+    ),
+    runCards: engineRunCardsOfRecords(key, records),
+    isWorking: live,
+    provider: job === undefined ? "codex" : "claudeAgent",
+    activeTurnStartedAt: live ? (thread.latestTurn?.startedAt ?? null) : null,
+    latestTurn: thread.latestTurn,
+  });
+  const card = rows.find((row) => row.kind === "record")!;
+  const steps = card.items.filter((item) => item.kind === "step");
+  if (states.includes("running"))
+    expect(steps.some(({ step }) => step.noResult === "stale")).toBe(true);
+  if (states.includes("unreturned")) expect(steps[1]?.step.noResult).toBe("closed");
+  if (job !== undefined)
+    expect(steps[1]?.step.background?.state).toBe(job === "completed" ? "done" : job);
+  const failed = steps.find(({ step }) => step.state === "failed")!;
+  return recoveredFailures(card.items, failureStanding(card.status)).has(failed.key);
+}
+
+// witness: apps/web/src/zerops/runSteps/steps.ts | step.entries.every((entry) => entry.toolLifecycleStatus === "completed") → step.entries.every((entry) => entry.toolLifecycleStatus !== "failed")
+it("CS-RETRYRESULT: If a run breaks off, a failed command stays red unless a later attempt succeeded", () => {
+  expect(recovered(["failed", "unreturned"])).toBe(false);
+  expect(recovered(["failed", "running", "failed", "running"])).toBe(false);
+  expect(recovered(["failed", "done"])).toBe(true);
+  expect(recovered(["done", "failed"])).toBe(false);
+  expect(recovered(["failed", "stopped"])).toBe(false);
+  expect(recovered(["failed", "declined"])).toBe(false);
+  expect(recovered(["failed", "failed"])).toBe(false);
+});
+
+// witness: apps/web/src/zerops/runSteps/steps.ts | (step.background === undefined || step.background.state === "done") → step.background?.state !== "failed"
+it("CS-RETRYJOB: A background retry clears a failed command only when its job succeeds", () => {
+  const attempts = ["failed", "done"] as const;
+  expect(recovered(attempts, "lost")).toBe(false);
+  expect(recovered(attempts, "running")).toBe(false);
+  expect(recovered(attempts, "stopped")).toBe(false);
+  expect(recovered(attempts, "failed")).toBe(false);
+  expect(recovered(attempts, "completed")).toBe(true);
 });
 
 const DEPLOY_FAILED: ZeropsOperation = {

@@ -44,7 +44,7 @@ import {
   waitingWords,
   WRITING_WORDS,
 } from "~/zerops/runSteps/nowWords";
-import type { WorkStep } from "~/zerops/runSteps/steps";
+import { stepPassed, type WorkStep } from "~/zerops/runSteps/steps";
 import { STOPPING_WORDS } from "../../zerops/conversationStop.logic";
 
 /** Meaningful streamed text changes structure; its bytes remain a leaf read. */
@@ -1536,7 +1536,7 @@ export function recoveredFailures(
     if (item.step.state === "failed") {
       if (endedWell || signatures.some((signature) => passedLater.has(signature)))
         undone.add(item.key);
-    } else if (item.step.state === "done") {
+    } else if (stepPassed(item.step)) {
       for (const signature of signatures) passedLater.add(signature);
     }
   }

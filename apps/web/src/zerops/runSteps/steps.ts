@@ -863,6 +863,15 @@ function stepState(entry: WorkLogEntry, live: boolean): StepState {
   return live && entry.toolLifecycleStatus === "inProgress" ? "running" : "done";
 }
 
+/** A call can read as done without a result. A command can also finish before its background job. */
+export function stepPassed(step: WorkStep): boolean {
+  return (
+    step.state === "done" &&
+    step.entries.every((entry) => entry.toolLifecycleStatus === "completed") &&
+    (step.background === undefined || step.background.state === "done")
+  );
+}
+
 /**
  * One call as a step. `live`: the run is still going, so an unfinished call runs. `title`: the
  * live row's title for the call, its agent's, which it says where Mate has no words of its own.
