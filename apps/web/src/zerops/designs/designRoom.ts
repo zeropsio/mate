@@ -229,13 +229,19 @@ export interface RoomCarry extends RoomElements {
 }
 
 /**
- * The element whose words are being typed, and the words as they stand (`t`, when short). `f`:
- * the words the typer's field was laid from, said as what the typing changed of them: they are
- * `t`'s first `f[0]` letters, then `f[2]`, then `t`'s last `f[1]` (absent: not said).
+ * The element whose words are being typed, by its id too (`i`, as a choice says it: a thing just
+ * made is named before the other page holds it), and the words as they stand (`t`, when short).
+ * `f`: the words the typer's field was laid from, said as what the typing changed of them: they
+ * are `t`'s first `f[0]` letters, then `f[2]`, then `t`'s last `f[1]` (absent: not said).
  */
-export interface RoomTyping extends RoomElements {
+export interface RoomTyping extends RoomChoice {
   readonly t?: string;
   readonly f?: readonly [number, number, string];
+  /**
+   * The words the page held for the element since the field opened, oldest first, each said as `f`
+   * is, where its saves (or others' changes taken in) changed them: `f` is the newest.
+   */
+  readonly k?: ReadonlyArray<readonly [number, number, string]>;
 }
 
 /** The words a field was laid from, said as `RoomTyping.f` beside what it holds now. */
@@ -253,10 +259,16 @@ export function laidSaid(laid: string, now: string): readonly [number, number, s
 }
 
 /** The words a typer's field was laid from, as `RoomTyping.f` says them; undefined: not said. */
-export const laidOf = (typing: RoomTyping): string | undefined =>
-  typing.t === undefined || typing.f === undefined
+export const laidOf = (typing: RoomTyping): string | undefined => wordsOf(typing.t, typing.f);
+
+/** The page's words since a typer's field opened, as `RoomTyping.k` says them, oldest first. */
+export const savedOf = (typing: RoomTyping): ReadonlyArray<string> | undefined =>
+  typing.k?.flatMap((one) => wordsOf(typing.t, one) ?? []);
+
+const wordsOf = (t: string | undefined, said: RoomTyping["f"]): string | undefined =>
+  t === undefined || said === undefined
     ? undefined
-    : `${typing.t.slice(0, typing.f[0])}${typing.f[2]}${typing.t.slice(typing.t.length - typing.f[1])}`;
+    : `${t.slice(0, said[0])}${said[2]}${t.slice(t.length - said[1])}`;
 
 /**
  * What a person says of themselves. Each member replaces the one said before; null takes it away;
@@ -594,25 +606,37 @@ function readCarry(value: unknown): RoomCarry | null {
 }
 
 function readTyping(value: unknown): RoomTyping | null {
-  const elements = readElements(value);
+  const elements = readChoice(value);
   if (elements === null || !isRecord(value)) return elements;
   if (typeof value.t !== "string" || value.t.length > MAX_TYPED) return elements;
   const t = value.t;
-  const f = value.f;
   // What the typing changed, read whole or left out: its two places within `t`, its words short.
-  const laid =
-    Array.isArray(f) &&
-    f.length === 3 &&
-    Number.isInteger(f[0]) &&
-    Number.isInteger(f[1]) &&
-    f[0] >= 0 &&
-    f[1] >= 0 &&
-    f[0] + f[1] <= t.length &&
-    typeof f[2] === "string" &&
-    t.length + f[2].length <= MAX_TYPED
-      ? ([f[0], f[1], f[2]] as const)
+  const said = (one: unknown, room: number) =>
+    Array.isArray(one) &&
+    one.length === 3 &&
+    Number.isInteger(one[0]) &&
+    Number.isInteger(one[1]) &&
+    one[0] >= 0 &&
+    one[1] >= 0 &&
+    one[0] + one[1] <= t.length &&
+    typeof one[2] === "string" &&
+    room + one[2].length <= MAX_TYPED
+      ? ([one[0], one[1], one[2]] as const)
       : null;
-  return laid === null ? { ...elements, t } : { ...elements, t, f: laid };
+  const f = said(value.f, t.length);
+  if (f === null) return { ...elements, t };
+  // The words since the field opened, read whole or left out, within the same bound.
+  let room = t.length + f[2].length;
+  const k = Array.isArray(value.k)
+    ? value.k.map((one) => {
+        const read = said(one, room);
+        if (read !== null) room += read[2].length;
+        return read;
+      })
+    : [];
+  return k.length > 0 && k.every((one) => one !== null)
+    ? { ...elements, t, f, k: k as ReadonlyArray<readonly [number, number, string]> }
+    : { ...elements, t, f };
 }
 
 /**

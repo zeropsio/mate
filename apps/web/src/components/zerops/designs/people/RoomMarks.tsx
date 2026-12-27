@@ -68,11 +68,13 @@ import { wordsAfterOwn, wordsTakenLine, wordsTakenOver, type OwnWords } from "./
 import {
   hereChanges,
   laidOf,
+  savedOf,
   CHOICE_IDS_MOST,
   laidSaid,
   MAX_TYPED,
   seatNames,
   type DesignRoom,
+  type RoomChoice,
   type RoomElements,
   type RoomHere,
   type RoomPerson,
@@ -151,17 +153,20 @@ function namedHere(
     const named = n ?? (last && last.mark === mark && mark !== "" ? last.n : null);
     return named === null ? null : ({ ...elements, n: named } as T);
   };
-  // A choice said by ids is named by them: its text may not be here yet, its elements are.
-  const byIds = sel?.i?.map((id) => nodeOfId(store, sel.s, id));
-  const nowSel =
-    sel && byIds?.every((node) => node !== null)
-      ? { ...sel, n: byIds as ReadonlyArray<NodeId> }
-      : name("sel", sel);
-  // One not named here yet (a thing just made that this page does not hold) is kept without
-  // elements: its text is said, and what stands in for the thing wears the outline.
+  // A choice said by ids is named by them: its text may not be here yet, its elements are. One
+  // not named here yet (a thing just made that this page does not hold) is kept without elements:
+  // its text is said, and what stands in for the thing wears the outline and the words typed.
+  const byIds = <T extends RoomChoice>(member: string, chosen: T | null | undefined) => {
+    const nodes = chosen?.i?.map((id) => nodeOfId(store, chosen.s, id));
+    const named =
+      chosen && nodes?.every((node) => node !== null)
+        ? { ...chosen, n: nodes as ReadonlyArray<NodeId> }
+        : name(member, chosen);
+    return named ?? (chosen ? { ...chosen, n: [] } : null);
+  };
+  const nowSel = byIds("sel", sel);
   if (nowSel) here.sel = nowSel;
-  else if (sel) here.sel = { ...sel, n: [] };
-  const nowTyping = name("typing", typing);
+  const nowTyping = byIds("typing", typing);
   if (nowTyping) here.typing = nowTyping;
   const nowDrag = name("drag", drag);
   if (nowDrag) here.drag = nowDrag;
@@ -394,12 +399,22 @@ export function useSayHere(room: DesignRoom | undefined, stage: HTMLElement | nu
     let words: string | null = null;
     let typingId: number | null = null;
     let stopTyping: (() => void) | null = null;
+    /**
+     * The page's words for the element since the field opened, oldest first: its saves change this
+     * page before they reach the others', which lay the typing from the newest they hold.
+     */
+    let since: string[] = [];
     /** The words typed, with what the typing changed of the page's: within the room's bound. */
     const typedSaid = (screen: string, node: NodeId) => {
-      if (words === null || words.length > MAX_TYPED) return {};
       const laid = pageWordsOf(store, screen, node);
-      const f = laid === null ? null : laidSaid(laid, words);
-      return f === null || words.length + f[2].length > MAX_TYPED ? { t: words } : { t: words, f };
+      if (laid !== null && since.at(-1) !== laid) since = [...since, laid];
+      const t = words;
+      if (t === null || t.length > MAX_TYPED) return {};
+      const f = laid === null ? null : laidSaid(laid, t);
+      if (f === null || t.length + f[2].length > MAX_TYPED) return { t };
+      const k = since.slice(0, -1).map((one) => laidSaid(one, t));
+      const bytes = k.reduce((sum, one) => sum + one[2].length, t.length + f[2].length);
+      return k.length === 0 || bytes > MAX_TYPED ? { t, f } : { t, f, k };
     };
     const say = () => {
       const { selection, editingText } = store.getState();
@@ -419,6 +434,7 @@ export function useSayHere(room: DesignRoom | undefined, stage: HTMLElement | nu
                 s: editingText.screen,
                 n: [editingText.node],
                 ...markOf(store, editingText.screen),
+                ...idsOf(store, editingText.screen, [editingText.node]),
                 ...typedSaid(editingText.screen, editingText.node),
               }
             : null,
@@ -432,6 +448,7 @@ export function useSayHere(room: DesignRoom | undefined, stage: HTMLElement | nu
       stopTyping = null;
       words = null;
       typingId = id;
+      since = [];
       if (!editingText || id === null) return;
       stopTyping =
         store
@@ -1126,6 +1143,7 @@ function MadeOnce({ made, person }: { readonly made: RoomMade; readonly person: 
             one={one}
             place={place}
             standIns={standIns}
+            typed={typedIn(person, made.s, one.i)}
           />
         ),
       )}
@@ -1133,13 +1151,22 @@ function MadeOnce({ made, person }: { readonly made: RoomMade; readonly person: 
   );
 }
 
+/** The words a person types in a thing of theirs standing in here, as they type them. */
+const typedIn = (person: RoomPerson, screen: string, id: string): string | undefined => {
+  const typing = person.here.typing;
+  return typing?.s === screen && typing.i?.[0] === id ? typing.t : undefined;
+};
+
 function StandIn({
   one,
   place,
   standIns,
   hue,
   chosen,
+  typed,
 }: {
+  /** The words they type in it now: they stand for its first words, kept as they leave it. */
+  readonly typed: string | undefined;
   /** It is what the person has chosen: their outline is on it, moving with it. */
   readonly chosen: boolean;
   readonly one: RoomMade["m"][number];
@@ -1148,6 +1175,9 @@ function StandIn({
   readonly hue: number;
 }) {
   const element = useRef<HTMLDivElement>(null);
+  // Left, their last words stay in it until the page's own stands here.
+  const [kept, keep] = useState(typed);
+  if (typed !== undefined && typed !== kept) keep(typed);
   const [x, y, width, height] = one.b;
   useEffect(() => {
     const box = { x: place.x + x, y: place.y + y, width, height };
@@ -1203,7 +1233,7 @@ function StandIn({
         } as CSSProperties
       }
     >
-      {one.w}
+      {kept ?? one.w}
     </div>
   );
 }
@@ -1579,6 +1609,9 @@ function useHeardLines(people: ReadonlyArray<RoomPerson>) {
   // What is saved here meanwhile (somebody's words their field has not taken in yet) stands in the
   // line too: every line is laid again on the page as it is now.
   const files = useDesignSession((s) => s.files);
+  // A frame that drew a new page let go of every line heard on it (its elements are named anew):
+  // each is told again once it has.
+  const drawn = useDesignSession((s) => s.drawn);
   /** Each person's typing as last seen. */
   const last = useRef(new Map<string, HeardTyping>());
   /** Typing left (or gone on to another element), by person: it stands where it was until held, or a while. */
@@ -1593,6 +1626,8 @@ function useHeardLines(people: ReadonlyArray<RoomPerson>) {
         readonly s: string;
         readonly node: NodeId;
         readonly words: string;
+        /** The frame's drawing it was told on (`drawn`). */
+        readonly on: number;
       }
     >(),
   );
@@ -1601,13 +1636,18 @@ function useHeardLines(people: ReadonlyArray<RoomPerson>) {
     const now = new Map<string, HeardTyping>();
     for (const person of people) {
       const typing = person.here.typing;
-      const node = typing?.n[0];
-      if (!typing || node === undefined || typing.t === undefined) continue;
+      if (!typing || typing.t === undefined) continue;
+      const node = typing.n[0];
+      // A thing of theirs this page does not hold yet is kept by its id: their words stand in it
+      // as it comes, though they left it before.
+      const id = node === undefined ? (typing.i?.[0] ?? null) : idOfNode(store, typing.s, node);
+      if (node === undefined && id === null) continue;
       now.set(person.id, {
         s: typing.s,
-        node,
-        id: idOfNode(store, typing.s, node),
+        node: node ?? "",
+        id,
         laid: laidOf(typing) ?? null,
+        ...(typing.k === undefined ? {} : { saved: savedOf(typing) ?? [] }),
         typed: typing.t,
       });
     }
@@ -1628,11 +1668,16 @@ function useHeardLines(people: ReadonlyArray<RoomPerson>) {
     const lines = new Map<string, { s: string; node: NodeId; typing: Typist[]; left: Typist[] }>();
     const add = (who: string, one: HeardTyping, gone: boolean) => {
       const node = one.id === null ? one.node : nodeOfId(store, one.s, one.id);
-      // Its element gone: the words go with it, never left standing on another.
+      // Its element gone (or not here yet): the words go with it, never left standing on another.
       if (node === null) return;
       const key = `${one.s}\u0000${one.id ?? node}`;
       const line = lines.get(key) ?? { s: one.s, node, typing: [], left: [] };
-      (gone ? line.left : line.typing).push({ who, laid: one.laid, typed: one.typed });
+      (gone ? line.left : line.typing).push({
+        who,
+        laid: one.laid,
+        ...(one.saved === undefined ? {} : { saved: one.saved }),
+        typed: one.typed,
+      });
       lines.set(key, line);
     };
     for (const [who, one] of done.current) add(who, one, true);
@@ -1652,8 +1697,9 @@ function useHeardLines(people: ReadonlyArray<RoomPerson>) {
         told.current.delete(key);
         continue;
       }
-      if (was && was.node === line.node && was.words === words) continue;
-      told.current.set(key, { s: line.s, node: line.node, words });
+      const on = drawn.get(line.s) ?? 0;
+      if (was && was.node === line.node && was.words === words && was.on === on) continue;
+      told.current.set(key, { s: line.s, node: line.node, words, on });
       postTo(store, line.s, { kind: "heard", line: key, node: line.node, words });
     }
     for (const [key, was] of told.current) {
@@ -1661,8 +1707,9 @@ function useHeardLines(people: ReadonlyArray<RoomPerson>) {
       told.current.delete(key);
       postTo(store, was.s, { kind: "heard", line: key, node: null });
     }
-    // Also when a page changed (`files`) or a landing ended (`ended`): every line is laid again.
-  }, [people, files, ended, store]);
+    // Also when a page changed (`files`), a frame drew one (`drawn`) or a landing ended (`ended`):
+    // every line is laid again.
+  }, [people, files, drawn, ended, store]);
   useEffect(
     () => () => {
       for (const { timer } of done.current.values()) clearTimeout(timer);

@@ -2,7 +2,7 @@ import { expect, it } from "vite-plus/test";
 
 import { heardLine, lineNow, type Typist } from "./heardLine";
 
-// witness: apps/web/src/components/zerops/designs/people/heardLine.ts | laid === null || laid === line ? typed : textOf(layWords([laid], [typed], [line]).runs) → typed
+// witness: apps/web/src/components/zerops/designs/people/heardLine.ts | : textOf(layWords([laid], [typing.typed], [line]).runs); → : typing.typed;
 it("PPL-HEARD-TOGETHER: Ana types at the end of a line and Ben at its start, both at once: the line shown holds both their letters, the same line at every message, whoever spoke last; breaks: the line flickers between Ana's letters and Ben's, each covering the other's", () => {
   const page = "Fresh bread daily";
   const ana = { laid: page, typed: "Fresh bread daily a34" };
