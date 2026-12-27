@@ -241,8 +241,9 @@ function cardRuns(
       const run: CrewCardRun = {
         pieces: read ?? [],
         now,
+        // The last frame's working crewmates, reached or not: its line would only name them again.
         still:
-          line === null || line.upNext || atWork.size > 0
+          line === null || line.upNext || crewAtWorkNow({ ...crew, current: true }).size > 0
             ? null
             : { words: line.words, moves: crew.current && line.state === "works" },
         runsOn: crewRunsOnMarks(snapshot.crewmates, logins),
