@@ -163,10 +163,15 @@ const MAX_ZOOM_TOUCH = 64;
 /** How soon a second press counts as a double one. */
 const DOUBLE_PRESS_MS = 400;
 /**
- * Arrows pressed on this page: each press of one that is no repeat begins an act of its own, the
- * key's repeats while it is held go into it (`nudge`'s `hold`).
+ * Arrows pressed on this page: a press that comes a second or more after the last begins an act of
+ * its own; a key's repeats while it is held, and presses quicker than that, go into it (`nudge`'s
+ * `hold`), so one ⌘Z takes back a quick run of nudges whole, as in Figma. The session ends the run
+ * as well at an undo, at any other change of the person's, and after the same pause (`RUN_MS`).
  */
 let arrowHolds = 0;
+let arrowLast = -Infinity;
+const ARROWS_RUN_MS = 1000;
+const MODIFIER_KEYS: ReadonlySet<string> = new Set(["Shift", "Alt", "Meta", "Control"]);
 /** The tools whose thing Enter puts in where the keys are (`enterSpot`). */
 const MADE_BY_ENTER: ReadonlySet<CanvasTool> = new Set([
   "rectangle",
@@ -3191,6 +3196,8 @@ export function useCanvasHands(
     let walking = false;
     const onPressAnywhere = (event: PointerEvent) => {
       inHand = ofRoom(room, event.target);
+      // A press between two arrows (choosing something else, a field) ends their run.
+      arrowLast = -Infinity;
       // A lift taken is only that touch's: the next one, anywhere (the menu's own lines, a bar,
       // the sheet), presses as ever. Its own end would not do: it never reaches the stage when
       // what the finger rested on is gone.
@@ -3244,6 +3251,8 @@ export function useCanvasHands(
     const handleKey = (event: KeyboardEvent) => {
       const meta = event.metaKey || event.ctrlKey;
       const code = event.code;
+      // Any key between two arrows but a modifier (Tab to the next, an undo) ends their run.
+      if (!code.startsWith("Arrow") && !MODIFIER_KEYS.has(event.key)) arrowLast = -Infinity;
       const stop = () => {
         event.preventDefault();
         event.stopPropagation();
@@ -3385,7 +3394,8 @@ export function useCanvasHands(
           code === "ArrowLeft" ? -by : code === "ArrowRight" ? by : 0,
           code === "ArrowUp" ? -by : code === "ArrowDown" ? by : 0,
         ];
-        if (!event.repeat) arrowHolds += 1;
+        if (!event.repeat && event.timeStamp - arrowLast >= ARROWS_RUN_MS) arrowHolds += 1;
+        arrowLast = event.timeStamp;
         const hold = `hold:${String(arrowHolds)}`;
         s().inTurn(() => nudge(store, dx, dy, hold));
         return;

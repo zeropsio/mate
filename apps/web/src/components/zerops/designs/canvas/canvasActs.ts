@@ -473,7 +473,14 @@ export function goIn(store: DesignSessionStore) {
  * `places` along the parent's order (one, or a grid's line), or to its end; `index` is a gap
  * among the children.
  */
-export function order(store: DesignSessionStore, step: 1 | -1, toEnd: boolean, places = 1) {
+export function order(
+  store: DesignSessionStore,
+  step: 1 | -1,
+  toEnd: boolean,
+  places = 1,
+  /** The run of presses it is one of: one change with them (`nudge`'s `hold`). */
+  run?: string,
+) {
   const session = store.getState();
   const nodes = picked(session);
   const tree = nodes ? session.tree(nodes.screen) : null;
@@ -492,7 +499,7 @@ export function order(store: DesignSessionStore, step: 1 | -1, toEnd: boolean, p
       ? Math.min(children.length, last + 1 + places)
       : Math.max(0, first - places);
   if (!toEnd && (step > 0 ? last === children.length - 1 : first === 0)) return;
-  const done = session.edit(nodes.screen, { kind: "move", nodes: nodes.nodes, parent, index });
+  const done = session.edit(nodes.screen, { kind: "move", nodes: nodes.nodes, parent, index }, run);
   // A copy moved past the twin it was made from leaves the page's words as they were: what is
   // chosen still goes where it went, so the next arrow moves it on.
   if (done && done.selection.length > 0 && done.text === session.files.get(nodes.screen)?.text) {
@@ -654,11 +661,11 @@ export async function nudge(store: DesignSessionStore, dx: number, dy: number, h
     const top = siblings[0]?.box.y;
     const columns = siblings.filter((each) => each.box.y === top).length;
     if (columns > 0)
-      order(store, presses.down > 0 ? 1 : -1, false, columns * Math.abs(presses.down));
+      order(store, presses.down > 0 ? 1 : -1, false, columns * Math.abs(presses.down), hold);
     return;
   }
   const along = layout === "row" || layout === "grid" ? presses.across : presses.down;
-  if (along !== 0) order(store, along > 0 ? 1 : -1, false, Math.abs(along));
+  if (along !== 0) order(store, along > 0 ? 1 : -1, false, Math.abs(along), hold);
 }
 
 /** The last ⌘D's copies and where what they copy stood, while they are what is selected. */
