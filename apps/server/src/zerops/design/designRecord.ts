@@ -127,10 +127,18 @@ const Reads = Schema.Struct({
   /**
    * What each conversation's agent was last shown of a page (`designLooks`), by the conversation and
    * the file (`""`: every page): the record's counter its newest look at it in part, and whole, began
-   * at; a page it took and wrote back in one call is a look in part.
+   * at; a page it took and wrote back in one call is a look in part. `ended`: its newest
+   * `WHOLE_ENDS_KEPT` whole looks, the counter each began at and when it ended (its driver's stamp).
    */
   looks: Schema.optionalKey(
-    Schema.Record(Schema.String, Schema.Struct({ part: Schema.Number, whole: Schema.Number })),
+    Schema.Record(
+      Schema.String,
+      Schema.Struct({
+        part: Schema.Number,
+        whole: Schema.Number,
+        ended: Schema.optionalKey(Schema.Array(Schema.Tuple([Schema.Number, Schema.Number]))),
+      }),
+    ),
   ),
 });
 export type Reads = typeof Reads.Type;
@@ -527,8 +535,27 @@ export const clearedInWork = (
     : undefined;
 };
 
+/**
+ * The record's counter of the newest whole look at `file` by `writer`'s agent that ended before
+ * `time` (`Reads.looks`): the version a write that began then was made on. None: -1.
+ */
+export const shownWholeBefore = (
+  reads: Reads,
+  writer: string,
+  file: string,
+  time: number,
+): number =>
+  Math.max(
+    -1,
+    ...[`${writer}\n${file}`, `${writer}\n`].flatMap((key) =>
+      (reads.looks?.[key]?.ended ?? []).flatMap(([clock, ended]) => (ended < time ? [clock] : [])),
+    ),
+  );
+
 /** How many conversations' looks at pages a record keeps: the newest. */
 const LOOKS_KEPT = 64;
+/** How many whole looks at a page a conversation's look keeps with when each ended: the newest. */
+const WHOLE_ENDS_KEPT = 4;
 
 /**
  * Reads with a call's looks kept (`designLooks`): each at `clock`, the record's counter when the
@@ -539,16 +566,22 @@ export const withLooks = (
   conversation: string,
   clock: number,
   shown: { readonly whole: ReadonlyArray<string>; readonly part: ReadonlyArray<string> },
+  /** When the call ended, as its driver stamped it: none, a whole look of no known end. */
+  ended?: number,
 ): Reads => {
-  const looks: Record<string, { readonly part: number; readonly whole: number }> = {
-    ...reads.looks,
-  };
+  const looks: Record<string, NonNullable<Reads["looks"]>[string]> = { ...reads.looks };
   for (const file of new Set([...shown.part, ...shown.whole])) {
     const key = `${conversation}\n${file}`;
     const was = looks[key] ?? { part: -1, whole: -1 };
+    const whole = shown.whole.includes(file);
+    const ends =
+      whole && ended !== undefined
+        ? [...(was.ended ?? []), [clock, ended] as const].slice(-WHOLE_ENDS_KEPT)
+        : was.ended;
     looks[key] = {
       part: Math.max(was.part, clock),
-      whole: shown.whole.includes(file) ? Math.max(was.whole, clock) : was.whole,
+      whole: whole ? Math.max(was.whole, clock) : was.whole,
+      ...(ends === undefined ? {} : { ended: ends }),
     };
   }
   const newest = Object.entries(looks)
