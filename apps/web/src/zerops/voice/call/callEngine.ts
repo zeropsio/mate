@@ -165,6 +165,8 @@ export interface CallHands {
 export interface CallNews {
   readonly kind: "say" | "know";
   readonly text: string;
+  /** What in it is quoted: where the whole is too long for one text, this gives way. */
+  readonly quote?: string;
   /** Something said along the way: fresh or never told, and nothing beside the end of the work. */
   readonly passing?: true;
   /** A work ended: what it said along the way is no more to be told. */

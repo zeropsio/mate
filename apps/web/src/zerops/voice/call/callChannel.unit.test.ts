@@ -238,7 +238,7 @@ describe("a call's line", () => {
     expect(line.told()).toEqual(["Hotovo."]);
   });
 
-  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (item.settled !== undefined) news = → if (false) news =
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (item.settled !== undefined) letBe( → if (false) letBe(
   it("VCH-SETTLED: A question answered on the screen before it was said is not asked any more", async () => {
     const line = onTheLine();
     await line.begins();
@@ -282,7 +282,7 @@ describe("a call's line", () => {
     expect(line.told()).toEqual([expect.stringMatching(/^Měním nadpis\./u)]);
   });
 
-  // witness: apps/web/src/zerops/voice/call/callChannel.ts | news = news.filter(({ passing }) => passing !== true); →
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | letBe(({ passing }) => passing === true); →
   it("VCH-STOPSAYSNONE: What stopped work said along the way is not told after it", async () => {
     const line = onTheLine({
       stop: async () => ({ stopped: true, was: "stopped; what was already changed stays" }),
@@ -908,5 +908,140 @@ describe("a call's line", () => {
     arrives({ sent: true, goes: "starts now" });
     await first.pass();
     expect(first.channel.left().went).toEqual([{ text: "Zmenši nadpis.", sure: true }]);
+  });
+
+  const RESULT = "Příliš žluťoučký kůň úpěl ďábelské ódy. ".repeat(60).trim();
+  const refuses = (line: ReturnType<typeof onTheLine>, client_event_id: unknown) =>
+    line.says({
+      type: "error",
+      error: {
+        type: "invalid_request_error",
+        code: "invalid_value",
+        param: "content",
+        client_event_id,
+      },
+    });
+  const lastSaid = (line: ReturnType<typeof onTheLine>) =>
+    line.posted.findLast(({ type }) => type === "session.commentary.append")?.event_id;
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (item === null || again || over || closing !== null) return; → return;
+  it("VCH-TOLDSHORTER: The end of a work OpenAI refuses is told once more, shorter, and never a third time; breaks: a finished work stays unsaid", async () => {
+    const line = onTheLine();
+    await line.begins();
+    line.channel.tell({
+      kind: "say",
+      over: true,
+      text: `Výsledek: "${RESULT}" Řekni to krátce.`,
+      quote: RESULT,
+    });
+    await line.pass(3000);
+    expect(line.told()).toHaveLength(1);
+    refuses(line, lastSaid(line));
+    await line.pass(10_000);
+    const [first, second] = line.told().map(String);
+    expect(second!.length).toBeLessThan(first!.length * 0.6);
+    expect(second).toMatch(/^Výsledek: "Příliš .*" Řekni to krátce\.$/u);
+    refuses(line, lastSaid(line));
+    await line.pass(20_000);
+    expect(line.told()).toHaveLength(2);
+    expect(line.channel.counts()).toMatchObject({
+      said: 1,
+      refused: [
+        { kind: "end", length: first!.length },
+        { kind: "end", length: second!.length, again: true },
+      ],
+    });
+    expect(line.events.some(({ kind }) => kind === "ended")).toBe(false);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (text.item !== null && which(text.item)) → if (false)
+  it("VCH-NOTAGAIN: A refused question answered on the screen meanwhile, or one OpenAI took, is not told again; breaks: the Mate asks what was answered", async () => {
+    const line = onTheLine();
+    await line.begins();
+    line.channel.tell({ kind: "say", text: "Kam to mám dát?", waits: "request-1" });
+    await line.pass(3000);
+    const asked = lastSaid(line);
+    line.channel.tell({ kind: "know", text: "Už na nic nečeká.", settled: "request-1" });
+    refuses(line, asked);
+    await line.pass(20_000);
+    expect(line.told()).toHaveLength(1);
+
+    line.channel.tell({ kind: "say", text: "Hotovo." });
+    await line.pass(3000);
+    line.says({ type: "session.commentary.appended", client_event_id: lastSaid(line) });
+    refuses(line, lastSaid(line));
+    await line.pass(20_000);
+    expect(line.told()).toHaveLength(2);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (said !== "") comes( → if (false) comes(
+  it("VCH-CAMETO: Of each hand-over that sent nothing the log hears what came of it, never the sentence; breaks: a call that sends nothing cannot be told from one that was asked nothing", async () => {
+    const line = onTheLine();
+    await line.begins();
+    const says = (text: string, by: string) =>
+      line.says({
+        type: "response.event",
+        delegation_id: by,
+        event: {
+          type: "response.output_item.done",
+          item: { type: "message", content: [{ type: "output_text", text }] },
+        },
+      });
+    line.thinks("a");
+    says("(nic)", "a");
+    line.through("a");
+    line.thinks("b");
+    says("Který nadpis myslíš?", "b");
+    line.through("b");
+    line.thinks("c");
+    line.calls("answer", { choice: 1, text: null }, "c1", "c");
+    await line.pass();
+    says("(nic)", "c");
+    line.through("c");
+    line.you("oprav to");
+    line.thinks("d");
+    await line.pass(1500);
+    line.calls("send", { text: "Oprav to." }, "d1", "d");
+    await line.pass();
+    line.thinks("e");
+    const counts = line.channel.counts();
+    expect(counts.notSent).toEqual({ nothing: 1, said: 1, answered: 1, open: 1 });
+    expect(JSON.stringify(counts)).not.toContain("nadpis");
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (rightAfter(handOver)) counted.askedAgain += 1; →
+  it("VCH-RIGHTAFTER: An order stopped, or asked for again, within half a minute of its leaving is counted, a later one is not; breaks: nobody sees that the call sent something else than was meant", async () => {
+    const line = onTheLine({ stop: async () => ({ stopped: true, was: "stopped" }) });
+    await line.begins();
+    const orders = async (name: string, id: string, args: Sent = {}) => {
+      line.you(id);
+      line.thinks(id);
+      line.calls(name, args, id, id);
+      await line.pass(1500);
+      line.through(id);
+    };
+    await orders("send", "a", { text: "Smaž nadpis." });
+    await orders("send", "b", { text: "Smaž patičku." });
+    await orders("stop", "c");
+    await line.pass(40_000);
+    await orders("send", "d", { text: "Přidej logo." });
+    await line.pass(40_000);
+    await orders("stop", "e");
+    expect(line.channel.counts()).toMatchObject({ sent: 3, askedAgain: 1, takenBack: 1 });
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | const silent = connectedMs !== null && !speaking && !audible; → const silent = false;
+  it("VCH-SILENCE: The log hears for how long neither of them spoke, in all and at once; breaks: minutes paid for nothing are not seen", async () => {
+    const line = onTheLine();
+    line.says({ type: "session.started" });
+    await line.pass(10_000);
+    line.channel.heard(true);
+    await line.pass(5000);
+    line.channel.heard(false);
+    await line.pass(20_000);
+    line.you("smaž to");
+    await line.pass(1200);
+    await line.pass(6000);
+    expect(line.channel.counts()).toMatchObject({ silentSeconds: 36, longestSilentSeconds: 20 });
   });
 });

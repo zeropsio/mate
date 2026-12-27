@@ -43,6 +43,24 @@ it("VC-FACTS: What the page tells a call stands in it on one line and without cr
   expect(body.client.data_channel.allowed_client_events).not.toContain("session.update");
 });
 
+// witness: apps/server/src/voice/callPrompts.ts | service_tier: "default", → service_tier: "priority",
+it("VC-CHEAP: The one behind the voice runs at the ordinary price, and what it is told begins the same whatever the work and its names; breaks: a call costs double, or nothing of it is reused", () => {
+  for (const language of ["cs", "en"] as const) {
+    const told = (names: ReadonlyArray<string>, lastResult: string) =>
+      callSessionBody({
+        input: { ...calling, names, lastResult },
+        language,
+        sound: "marin",
+        persona: undefined,
+      }).delegation.responses;
+    const [one, other] = [told(["apidev"], "Form"), told(["webstage", "olddb"], "Logo")];
+    expect(one.service_tier).toBe("default");
+    expect(one.tools).toEqual(other.tools);
+    const differs = [...one.instructions].findIndex((sign, at) => sign !== other.instructions[at]);
+    expect(differs / one.instructions.length).toBeGreaterThan(0.9);
+  }
+});
+
 // witness: apps/server/src/voice/registerVoiceRpc.ts | sound: voiceSound ?? DEFAULT_VOICE_SOUND, → sound: DEFAULT_VOICE_SOUND,
 it.effect(
   "VC-SPEECH: A call is in its person's language, in the voice picked for the Mate, vesper while none is, and with the Mate's persona",

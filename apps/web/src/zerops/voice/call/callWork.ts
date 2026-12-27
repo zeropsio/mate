@@ -16,7 +16,7 @@ import type { Here } from "./callEngine";
 const TOLD_CHARS = VOICE_CALL_FACT_MAX_CHARS;
 /** What its person has to do stands at an answer's end, and is told even where the text is cut. */
 const ASKED_CHARS = 600;
-const ASKED = /^> ?\[!(?:IMPORTANT|WARNING|CAUTION)\]/gmu;
+export const ASKED = /^> ?\[!(?:IMPORTANT|WARNING|CAUTION)\]/gmu;
 
 /** What the work waits on from its person. */
 export type WorkWait =

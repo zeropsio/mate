@@ -152,6 +152,42 @@ export const VoiceCallTrace = Schema.Struct({
   /** News told, and news only known. */
   said: Count,
   known: Count,
+  /** What came of each hand-over that sent nothing; what none came to stands in no count. */
+  notSent: Schema.optionalKey(
+    Schema.Struct({
+      /** The head let it be. */
+      nothing: Schema.optionalKey(Count),
+      /** It gave a sentence to say instead. */
+      said: Schema.optionalKey(Count),
+      /** It asked how the work stands. */
+      looked: Schema.optionalKey(Count),
+      /** Its order was held back, and none left. */
+      held: Schema.optionalKey(Count),
+      answered: Schema.optionalKey(Count),
+      stopped: Schema.optionalKey(Count),
+      hungUp: Schema.optionalKey(Count),
+      failed: Schema.optionalKey(Count),
+      /** Not answered by the call's end. */
+      open: Schema.optionalKey(Count),
+    }),
+  ),
+  /** Orders they took back: on their way out, or by a Stop right after they left. */
+  takenBack: Schema.optionalKey(Count),
+  /** Orders that left on words said right after another order left. */
+  askedAgain: Schema.optionalKey(Count),
+  /** Texts for the voice OpenAI refused: what each told of and its characters; `again`: shorter too. */
+  refused: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        kind: Schema.String.check(Schema.isPattern(/^[a-z-]{1,40}$/)),
+        length: Count,
+        again: Schema.optionalKey(Schema.Boolean),
+      }),
+    ).check(Schema.isMaxLength(10)),
+  ),
+  /** While neither voice was heard: all of it, and the longest at once. */
+  silentSeconds: Schema.optionalKey(Count),
+  longestSilentSeconds: Schema.optionalKey(Count),
   tokensIn: Count,
   tokensCached: Count,
   tokensOut: Count,

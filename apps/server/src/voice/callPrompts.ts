@@ -193,7 +193,8 @@ export const callSessionBody = (facts: CallFacts) => {
       responses: {
         model: VOICE_HEAD_MODEL,
         reasoning: { effort: "low" },
-        service_tier: "priority",
+        // `auto` would follow the setting of the project the key belongs to, `priority` costs double.
+        service_tier: "default",
         instructions: filled(words.head, { ...by, start: start.split("\n")[0]! }),
         tools: callTools(words),
         tool_choice: "auto",
