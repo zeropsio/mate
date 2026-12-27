@@ -2108,10 +2108,7 @@ it("CD19: The crew's door lets a colleague who may run no login pause and stop a
 const bobOnPool = writer("bob", { pool: "tinypool", host: "tinypool-1", leaseId: "lease-1" });
 
 /** The kept copies a frame shows. */
-const keptRows = (w: CrewWorld) =>
-  crewSnapshotOf(w.state, VIEW).attention.flatMap(({ handle, host, kept }) =>
-    kept === undefined ? [] : [{ handle, host, kept }],
-  );
+const keptCopiesOf = (w: CrewWorld) => crewSnapshotOf(w.state, VIEW).copiesKept ?? [];
 
 /** Bob's pool copy kept after his crew's run: giving it back was refused for work not landed. */
 const keptOnPool = (...others: ReadonlyArray<CrewMemberSpec>): CrewWorld => {
@@ -2165,11 +2162,13 @@ it("CD21: A copy kept at its crewmate's removal is one row naming whose it is, w
     unsaved: { files: 4, names: ["uploads/", "a", "b", "c"], commits: 1 },
   });
   expect(w.state.members.bob).toBeUndefined();
-  expect(keptRows(w)).toEqual([
+  expect(keptCopiesOf(w)).toMatchObject([
     {
       handle: "bob",
+      displayName: "Bob",
       host: "tinypool-1",
-      kept: { displayName: "Bob", files: ["uploads/", "a", "b", "c"], commits: 1 },
+      files: ["uploads/", "a", "b", "c"],
+      commits: 1,
     },
   ]);
 });
@@ -2206,10 +2205,10 @@ const keptBehind = () => {
 };
 
 const dropShown = (w: CrewWorld): CrewCommand => {
-  const row = crewSnapshotOf(w.state, VIEW).attention.find(({ kept }) => kept !== undefined);
-  if (row?.kept === undefined) throw new Error("no kept copy is shown");
-  const { files, commits } = row.kept;
-  return { _tag: "copyDrop", handle: row.handle!, row: row.id, at: row.at, files, commits };
+  const [copy] = keptCopiesOf(w);
+  if (copy === undefined) throw new Error("no kept copy is shown");
+  const { id: row, handle, at, files, commits } = copy;
+  return { _tag: "copyDrop", handle, row, at, files, commits };
 };
 
 // witness: apps/server/src/zerops/crew/engine/decide.effects.ts | if (removed._tag === "unlanded-commits") return copyKept(b, pending, removed); → if (removed._tag === "unlanded-commits") return;
@@ -2218,12 +2217,12 @@ it("CD-KEPTDROP: A copy kept as its builder left is dropped by its row, naming w
   const drop = dropShown(w);
   w.press(drop);
   const asked = w.pending("crew.lane.remove", "bob")?.payload;
-  const meanwhile = keptRows(w);
+  const meanwhile = keptCopiesOf(w);
   w.press(drop);
   const twice = w.rejection();
   w.settle("crew.lane.remove", "bob", { _tag: "removed" });
   w.press(drop);
-  expect([asked, meanwhile, twice, keptRows(w), w.rejection()]).toEqual([
+  expect([asked, meanwhile, twice, keptCopiesOf(w), w.rejection()]).toEqual([
     {
       kind: "crew.lane.remove",
       handle: "bob",
@@ -2244,7 +2243,7 @@ it("CD-KEPTMORE: A kept copy found holding more than its Drop named stays, its r
   w.press(old);
   w.now += 1_000;
   w.settle("crew.lane.remove", "bob", { _tag: "unlanded-commits", commits: 2, files: ["b.ts"] });
-  const named = keptRows(w).map(({ kept }) => kept.files);
+  const named = keptCopiesOf(w).map(({ files }) => files);
   w.press(old);
   expect([named, w.rejection()]).toEqual([[["b.ts"]], "wrong-state"]);
 });
@@ -2255,7 +2254,7 @@ it("CD-KEPTBACK: A builder seated again on their service has the kept copy for t
   const old = dropShown(w);
   w.apply(home(lead(), writer("backend"), writer("bob")));
   w.press(old);
-  expect([keptRows(w), w.rejection(), w.pending("crew.lane.remove", "bob")]).toEqual([
+  expect([keptCopiesOf(w), w.rejection(), w.pending("crew.lane.remove", "bob")]).toEqual([
     [],
     "wrong-state",
     undefined,
@@ -2268,7 +2267,7 @@ it("CD-KEPTCREW: A kept copy outlives its crew: with the crew removed its row st
   w.press({ _tag: "removeCrew" });
   const frame = crewSnapshotOf(w.state, VIEW);
   w.press(dropShown(w));
-  expect([frame.status, frame.attention.map(({ handle }) => handle), w.rejection()]).toEqual([
+  expect([frame.status, frame.copiesKept?.map(({ handle }) => handle), w.rejection()]).toEqual([
     "none",
     ["bob"],
     undefined,
@@ -2276,9 +2275,55 @@ it("CD-KEPTCREW: A kept copy outlives its crew: with the crew removed its row st
 });
 
 // witness: apps/server/src/zerops/crew/engine/project.ts | entry.kept === undefined, → true,
-it("CD-KEPTASIDE: A kept copy is no need of the crew's run: it neither holds the run's progress as waiting nor stands among what its lead waits for; breaks: the run says it waits on the person for a copy no piece needs", () => {
+it("CD-KEPTASIDE: A kept copy is no need of the crew's run: its lead, left with nothing planned, is still woken to plan; breaks: the run says it waits on the person for a copy no piece needs, and its lead is never woken", () => {
   const w = keptBehind();
-  expect([keptRows(w).length, crewNeedsYou(w.state, w.now)]).toEqual([1, []]);
+  w.settle("crew.app.stop", "bob", { state: "stopped" });
+  w.press({ _tag: "start", ...OPTIONS, goal: "Ship it." }, OTHER);
+  w.quiet();
+  w.run("lead");
+  w.says("lead", COULD_NOT);
+  w.end("lead");
+  expect([
+    keptCopiesOf(w).length,
+    crewNeedsYou(w.state, w.now),
+    w.state.lead.serving?.kind,
+  ]).toEqual([1, [], "plan"]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/runWork.ts | const tasks = tasksOfRun(state, run); → const tasks = tasksOfRun(state, run).filter((task) => task.landedAt === null);
+it("CD-LATELAND: A piece that lands after its run was stopped is still that run's, in its count and on its plan; breaks: the stopped run's card counts fewer pieces than went into the code", () => {
+  const w = new CrewWorld().apply(home(writer("backend")));
+  w.press({ _tag: "start", ...OPTIONS }, OTHER);
+  newTask(w, "backend", "Build it");
+  w.start("backend");
+  w.quiet();
+  finish(w, "backend");
+  w.press({ _tag: "stop", runId: w.state.run!.id });
+  const work = () => {
+    const { tasks, counted, done, proposed } = crewSnapshotOf(w.state, VIEW).work!;
+    return [tasks.length, counted.length, done, proposed];
+  };
+  const stopped = work();
+  w.press({ _tag: "land", taskId: w.task(1).id });
+  w.settle("crew.land", "backend", LANDED);
+  expect([stopped, w.task(1).state, work()]).toEqual([[1, 1, 0, 0], "landed", [1, 1, 1, 0]]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/project.ts | (state.run !== null && task.runId === state.run.id) → state.run === null
+it("CD-LONGRUN: A run of more finished pieces than the Board keeps of old work carries every one of them, in its count and in the frame; breaks: a run's 21st finished piece drops the count to 20 of 20", () => {
+  const w = new CrewWorld().apply(home(writer("backend")));
+  w.press({ _tag: "start", ...OPTIONS }, OTHER);
+  newTask(w, "backend", "Build it");
+  const piece = w.task(1);
+  const tasks = Object.fromEntries(
+    Array.from({ length: 21 }, (_, index) => {
+      const id = `task-${index + 1}`;
+      const landed = { state: "landed", landedAt: w.now, landedCommit: COMMIT } as const;
+      return [id, { ...piece, ...landed, id, number: index + 1 }];
+    }),
+  );
+  const { board, work } = crewSnapshotOf({ ...w.state, tasks }, VIEW);
+  expect([board.tasks.length, work?.counted.length, work?.done]).toEqual([21, 21, 21]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.home.ts | leaseId: writer ? (spec.leaseId ?? null) : null → leaseId: writer && existing === undefined ? (spec.leaseId ?? null) : null
@@ -2394,7 +2439,7 @@ it("CD-REMOVEALL: Remove the crew with its unlanded work let go removes it in on
   expect([w.rejection(), w.state.applied]).toEqual([undefined, null]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.presses.ts |   if (press._tag !== "apply" && press._tag !== "removeCrew") requireApplied(b); →   if (press._tag !== "apply") requireApplied(b);
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (press._tag !== "apply" && press._tag !== "removeCrew" && press._tag !== "copyDrop") { → if (press._tag !== "apply" && press._tag !== "copyDrop") {
 it("CD179: Remove the crew is taken for a crew whose home was written and that was never made, and any other press on it is still refused; breaks: a crew a person named and did not create can never be discarded: Discard answers that no crew is set up yet", () => {
   const w = new CrewWorld();
   w.press({ _tag: "removeCrew" });

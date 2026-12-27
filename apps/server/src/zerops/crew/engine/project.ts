@@ -622,24 +622,24 @@ const crewAttention = (state: CrewState): ReadonlyArray<CrewAttention> => [
  * The copies kept as their crewmates left, applied or not: the crew waits for none of them, so
  * they are no need of its run (`crewNeedsYou`). One being dropped is not asked about again.
  */
-const keptCopies = (state: CrewState): ReadonlyArray<CrewAttention> =>
-  state.attention.flatMap(({ id, handle, text, at, kept }) =>
-    kept === undefined || copyBeingRemoved(state, handle)
+const keptCopies = (state: CrewState): Pick<CrewSnapshot, "copiesKept"> => {
+  const copies = state.attention.flatMap(({ id, handle, at, kept }) =>
+    kept === undefined || handle === null || copyBeingRemoved(state, handle)
       ? []
       : [
           {
             id,
-            kind: "interrupted" as const,
             handle,
-            taskId: null,
-            text,
-            kept: { displayName: kept.displayName, files: kept.files, commits: kept.commits },
-            paths: [],
+            displayName: kept.displayName,
             host: kept.host,
+            files: kept.files,
+            commits: kept.commits,
             at: iso(at),
           },
         ],
   );
+  return copies.length === 0 ? {} : { copiesKept: copies };
+};
 
 const toCrewmate = (
   state: CrewState,
@@ -954,7 +954,7 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
       seq: state.headSeq,
       revision,
       devHosts: devHostsOf(view),
-      attention: keptCopies(state),
+      ...keptCopies(state),
       ...crewsKept,
       lastError: state.lastError?.text ?? null,
     };
@@ -1010,7 +1010,8 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
     run: toRun(state),
     ...(state.run === null ? {} : { work: runWorkOf(state, state.run) }),
     ...(state.starting === null ? {} : { starting: startingOf(state, state.starting) }),
-    attention: [...needs, ...keptCopies(state)],
+    attention: needs,
+    ...keptCopies(state),
     ...crewsKept,
     ...pulseOf(state, view, needs),
     operations: state.attention.flatMap((entry) => operationOf(state, entry) ?? []),

@@ -30,13 +30,12 @@ export const recordedCrewIds = Effect.gen(function* () {
 export const copyKeptCrewIds = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const rows = yield* sql<{ readonly conversation_id: string }>`
-    SELECT conversation_id FROM engine_conversation
-    WHERE conversation_id LIKE ${"crew/%"} AND (
-      snapshot_json LIKE ${"%copy-kept:%"} OR conversation_id IN (
-        SELECT conversation_id FROM engine_event
-        WHERE type = 'AttentionRaised' AND payload_json LIKE ${"%copy-kept:%"}
-      )
-    )
+    SELECT owner_id AS conversation_id FROM engine_snapshot
+    WHERE owner_id LIKE ${"crew/%"} AND state_json LIKE ${"%copy-kept:%"}
+    UNION
+    SELECT conversation_id FROM engine_event
+    WHERE conversation_id LIKE ${"crew/%"} AND type = 'AttentionRaised'
+      AND payload_json LIKE ${"%copy-kept:%"}
   `;
   return rows.map((row) => crewIdOfOwner(row.conversation_id));
 });

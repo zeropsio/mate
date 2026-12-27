@@ -771,18 +771,6 @@ export const CrewAttention = Schema.Struct({
    */
   retry: Schema.optionalKey(Schema.Literal(true)),
   /**
-   * An `interrupted` row that is a copy kept as its crewmate left the crew: `handle` was theirs, and
-   * `copyDrop` lets it go. `files`: what only this copy holds, `null` where that couldn't be read;
-   * `commits`: how many commits are in no code of yours.
-   */
-  kept: Schema.optionalKey(
-    Schema.Struct({
-      displayName: TrimmedNonEmptyString,
-      files: Schema.NullOr(Schema.Array(Schema.String)),
-      commits: NonNegativeInt,
-    }),
-  ),
-  /**
    * Since when the row stands; for `stalled`, when the task's last turn ended;
    * for `review-wait`, when the task went into review.
    */
@@ -793,14 +781,26 @@ export type CrewAttention = typeof CrewAttention.Type;
 /**
  * A row's kind as every list of what waits names it (the crew's digest, its open vocabulary): a
  * `parked` row its crewmate's agent refused (`agentRefused`) is `agent-refused`, whose way on is
- * another model; a copy kept as its crewmate left is `copy-kept`; any other row its own kind.
+ * another model; any other row its own kind.
  */
-export const crewNeedKind = (row: Pick<CrewAttention, "kind" | "agentRefused" | "kept">): string =>
-  row.kept !== undefined
-    ? "copy-kept"
-    : row.kind === "parked" && row.agentRefused === true
-      ? "agent-refused"
-      : row.kind;
+export const crewNeedKind = (row: Pick<CrewAttention, "kind" | "agentRefused">): string =>
+  row.kind === "parked" && row.agentRefused === true ? "agent-refused" : row.kind;
+
+/**
+ * A copy of the code kept as its crewmate left the crew, which only a person's `copyDrop` lets go.
+ * No run waits for it, so it is no row of `attention`. `files`: what only this copy holds, `null`
+ * where that couldn't be read; `commits`: how many commits are in no code of yours.
+ */
+export const CrewKeptCopy = Schema.Struct({
+  id: TrimmedNonEmptyString,
+  handle: CrewHandle,
+  displayName: TrimmedNonEmptyString,
+  host: Schema.NullOr(TrimmedNonEmptyString),
+  files: Schema.NullOr(Schema.Array(Schema.String)),
+  commits: NonNegativeInt,
+  at: IsoDateTime,
+});
+export type CrewKeptCopy = typeof CrewKeptCopy.Type;
 
 /** The crew as a whole, for the section's header and brief row. */
 export const CrewSummary = Schema.Struct({
@@ -952,9 +952,11 @@ export const CrewSnapshot = Schema.Struct({
    * a feed of its own. Absent from a Mate of one crew.
    */
   crews: Schema.Array(CrewId).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+  /** The copies this crew keeps, a removed crew's too; absent where there is none. */
+  copiesKept: Schema.optionalKey(Schema.Array(CrewKeptCopy)),
   /**
-   * The Mate's removed crews that still keep a copy: each one's own feed says which (`kept`), and
-   * takes its `copyDrop`. Absent where there is none.
+   * The Mate's removed crews that still keep a copy: each one's own feed says which
+   * (`copiesKept`), and takes its `copyDrop`. Absent where there is none.
    */
   crewsKept: Schema.optionalKey(Schema.Array(CrewId)),
   status: CrewStatus,
@@ -1275,8 +1277,8 @@ const crewCommandVariants = {
     copy: Schema.optionalKey(CrewCopyShown),
   },
   /**
-   * *Drop* on a copy kept as its crewmate left the crew (`CrewAttention.kept`): `row` and `at` are
-   * the row's own, and `files` and `commits` what it named. Work the copy holds since is kept.
+   * *Drop* on a copy kept as its crewmate left the crew (`CrewKeptCopy`): `row` is its `id`, and
+   * `at`, `files` and `commits` are what it named. Work the copy holds since is kept.
    */
   copyDrop: {
     ...handleRef,

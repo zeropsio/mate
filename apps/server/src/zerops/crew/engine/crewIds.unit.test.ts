@@ -4,7 +4,13 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { sqliteWithEngineTables } from "../../../engine/testing/fixtures.ts";
 import { nextCrewId } from "../CrewHome.ts";
-import { crewOfVerb, crewWriteRefusal, shownCrewOf, takenCrewIds } from "./crewIds.ts";
+import {
+  copyKeptCrewIds,
+  crewOfVerb,
+  crewWriteRefusal,
+  shownCrewOf,
+  takenCrewIds,
+} from "./crewIds.ts";
 
 // witness: apps/server/src/zerops/crew/engine/crewIds.ts | SELECT conversation_id FROM engine_conversation WHERE conversation_id LIKE ${"crew/%"} → SELECT conversation_id FROM engine_event WHERE seq = 1 AND conversation_id LIKE ${"crew/%"}
 it.effect(
@@ -29,6 +35,31 @@ it.effect(
       }
       // The removed crew4 has no home; crew2 and crew3 have homes and no record yet.
       expect(nextCrewId(yield* takenCrewIds(["main", "crew2", "crew3"]))).toBe("crew6");
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
+// witness: apps/server/src/zerops/crew/engine/crewIds.ts | WHERE owner_id LIKE ${"crew/%"} AND state_json LIKE ${"%copy-kept:%"} → WHERE owner_id LIKE ${"crew/%"} AND state_json LIKE ${"%nothing%"}
+it.effect(
+  "CD-KEPTIDS: Every crew whose record names a kept copy is found at boot, in its events or only in the snapshot that replaced them, and no other crew; breaks: after a restart a removed crew's kept copy is shown to nobody",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const row = JSON.stringify({ row: { id: "copy-kept:bob" } });
+      for (const [crew, snapshot, event] of [
+        ["main", "{}", "{}"],
+        ["crew2", "{}", row],
+        ["crew3", row, "{}"],
+      ] as const) {
+        yield* sql`
+          INSERT INTO engine_snapshot (owner_id, key, seq, state_json)
+          VALUES (${`crew/${crew}`}, 'k', 1, ${snapshot})
+        `;
+        yield* sql`
+          INSERT INTO engine_event (conversation_id, seq, type, v, at, command_id, payload_json)
+          VALUES (${`crew/${crew}`}, 1, 'AttentionRaised', 1, 0, 'cmd', ${event})
+        `;
+      }
+      expect((yield* copyKeptCrewIds).toSorted()).toEqual(["crew2", "crew3"]);
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
