@@ -11,6 +11,7 @@
 // This reducer reads restart intent fields even in clients without the restart executor.
 import type { HqCommitCursor } from "@t3tools/shared/hqStream";
 import type {} from "./operations/mateRestart.ts";
+import type { MembershipVerification } from "./adapters/zerops.ts";
 import {
   aheadTakerOf,
   FAMILIES,
@@ -115,16 +116,7 @@ export type AccountInput =
       readonly generation: number;
       readonly delta: MembershipDelta;
     }
-  /**
-   * The owner places a member that left the scope elsewhere (another organization): it leaves the
-   * scope, its fact kept — neither deleted nor withheld.
-   */
-  | {
-      readonly kind: "left";
-      readonly scope: ScopeKey;
-      readonly generation: number;
-      readonly id: string;
-    }
+  | MembershipVerification
   /**
    * One delivery of a source's scopes: its records of every family they hold and its explicit
    * removals, committed together or — from a superseded registration — not at all. A `reset`
@@ -593,16 +585,16 @@ function readsAheadOf(state: AccountState, scope: ScopeKey): ReadonlyArray<Scope
   return [...scopes];
 }
 
-function leaveScope(
+function verifyMembership(
   state: AccountState,
-  scope: ScopeKey,
-  id: string,
+  { scope, id, word }: MembershipVerification,
   changed: Set<ReadKey>,
 ): AccountState {
   const membership = state.memberships.get(scope);
-  if (membership === undefined || !membership.members.has(id)) return state;
+  if (word === "unknown" || membership?.members.get(id) !== "absent-unverified") return state;
   const members = new Map(membership.members);
-  members.delete(id);
+  if (word === "member") members.set(id, "member");
+  else members.delete(id);
   changed.add(`members:${scope}`);
   return withMembership(state, scope, { ...membership, members });
 }
@@ -960,8 +952,8 @@ export function reduceAccount(state: AccountState, input: AccountInput): Reducti
           ? commitBaseline(state, input, changed, directives)
           : input.kind === "membership"
             ? reduceMembership(state, input.scope, input.delta, changed, directives)
-            : input.kind === "left"
-              ? leaveScope(state, input.scope, input.id, changed)
+            : input.kind === "membership-checked"
+              ? verifyMembership(state, input, changed)
               : reduceRows(state, input, changed, directives);
   return { state: reindex(state, next, changed), changed, directives };
 }

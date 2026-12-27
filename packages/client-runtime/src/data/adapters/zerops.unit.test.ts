@@ -8,9 +8,11 @@ import { EnvironmentId, ZeropsUserId } from "@t3tools/contracts";
 
 import type { DetailDemand } from "../demand.ts";
 import { fixtureOrganization, graceOver } from "../__fixtures__/account.ts";
+import { membershipInputs } from "../__fixtures__/membership.ts";
 import { seedHqNavigation, seedMateComputers } from "../__fixtures__/hqNavigation.ts";
 import { fixtureWire, settle, type WireRequest } from "../__fixtures__/zeropsWire.ts";
 import { ROUTINGS_AHEAD } from "../families/publicRouting.ts";
+import { followAccessChanges } from "../accountRuntime/accessChanges.ts";
 import { makeAccountRuntime } from "../accountRuntime/accountRuntime.ts";
 import type { DoorRequest } from "../accountRuntime/environments.ts";
 import { detailScopeOf } from "../demand.ts";
@@ -987,6 +989,100 @@ it.effect(
       expect(membership()).toMatchObject({ kind: "known", viewer: { roleCode: "NO_ACCESS" } });
       expect(reading()).toBe(false);
       yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/zerops.ts | return scope === projectsScope(orgId) ? "member" → return scope !== projectsScope(orgId) ? "member"
+it.effect(
+  "AD-VERIFY-ROSTER: If Zerops confirms a project that search missed, the account reports another project's role change once in either order",
+  () =>
+    Effect.gen(function* () {
+      for (const first of ["verification", "role"]) {
+        const registry = AtomRegistry.make();
+        const store = makeAccountStore(registry);
+        membershipInputs("BASIC_USER", false, 1, ORG).forEach(store.dispatch);
+        const login = yield* Deferred.make<void>();
+        const verified = yield* Deferred.make<void>();
+        const p = { id: "p", name: "P", status: "ACTIVE", clientId: ORG, userRoles: [] };
+        const q = { ...p, id: "q", name: "Q" };
+        const answer = platform(
+          (path) => ({ items: path === PROJECT_SEARCH ? [{ ...q, _version: 1 }] : [] }),
+          () => ({ status: 200, body: { list: [p, q], total: 2 } }),
+        );
+        const fixture = fixtureWire(
+          (request) =>
+            request.path === "/project/p"
+              ? Deferred.await(verified).pipe(Effect.as({ status: 200, body: p }))
+              : answer(request),
+          { opening: Deferred.await(login) },
+        );
+        const { fiber } = yield* running(store, fixture);
+        registry.set(accountReadsAtom, {
+          data: store.data,
+          organization: fixtureOrganization(ORG),
+          demandDetail: () => () => {},
+          renewHeld: () => {},
+        });
+        const moves: Array<ReadonlyArray<string>> = [];
+        const stop = followAccessChanges(registry, (projects) => void moves.push(projects));
+        yield* Deferred.succeed(login, undefined);
+        yield* settle;
+        const confirm = Deferred.succeed(verified, undefined);
+        const userRoles = [{ clientUserId: "member", roleCode: "READ_ONLY" }];
+        const change = fixture.push(fixture.subscription(PROJECT_SEARCH, "updateStream"), {
+          update: [{ ...q, _version: 2, userRoles }],
+        });
+        yield* first === "verification" ? confirm : change;
+        yield* settle;
+        expect(moves).toEqual([]);
+        yield* first === "verification" ? change : confirm;
+        yield* settle;
+        expect(moves, first).toEqual([["q"]]);
+        expect(organizationProjects.derive(readsOfState(store.state()), ORG).complete).toBe(true);
+        stop();
+        yield* Fiber.interrupt(fiber);
+      }
+    }),
+);
+
+// witness: packages/client-runtime/src/data/reducer.ts | membership?.members.get(id) !== "absent-unverified" → !membership?.members.has(id)
+it.effect(
+  "AD-ROSTER-PLACEMENT: A project's own read settles only its pending departure, so a late answer cannot remove a project listed again",
+  () =>
+    Effect.gen(function* () {
+      const p = { id: "p", name: "P", status: "ACTIVE", clientId: ORG };
+      const elsewhere = { ...p, clientId: "other" };
+      for (const [body, relisted, ids, unverified] of [
+        [p, false, ["p"], []],
+        [elsewhere, false, [], []],
+        [elsewhere, true, ["p"], []],
+        [{ ...p, clientId: null }, false, [], ["p"]],
+        [{ ...p, id: "q" }, false, [], ["p"]],
+      ] as const) {
+        const store = makeAccountStore(AtomRegistry.make());
+        const verified = yield* Deferred.make<void>();
+        const answer = platform((path) => ({ items: path === PROJECT_SEARCH ? [p] : [] }));
+        const fixture = fixtureWire((request) =>
+          request.path === "/project/p"
+            ? Deferred.await(verified).pipe(Effect.as({ status: 200, body }))
+            : answer(request),
+        );
+        const { fiber } = yield* running(store, fixture);
+        const list = fixture.subscription(PROJECT_SEARCH, "listStream");
+        yield* fixture.push(list, { delete: ["p"] });
+        yield* settle;
+        if (relisted) {
+          yield* fixture.push(list, { add: ["p"] });
+          yield* settle;
+        }
+        yield* Deferred.succeed(verified, undefined);
+        yield* settle;
+        expect(readsOfState(store.state()).members(projectsScope(ORG))).toMatchObject({
+          ids,
+          unverified,
+        });
+        yield* Fiber.interrupt(fiber);
+      }
     }),
 );
 

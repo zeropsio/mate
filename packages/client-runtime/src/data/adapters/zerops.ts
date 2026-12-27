@@ -106,6 +106,19 @@ interface ZeropsLink {
   ) => Effect.Effect<{ readonly status: number; readonly body: unknown }, StreamFault>;
 }
 
+declare const checked: unique symbol;
+type MembershipWord = "member" | "elsewhere" | "unknown";
+export type MembershipVerification = {
+  [W in MembershipWord]: {
+    readonly kind: "membership-checked";
+    readonly scope: ScopeKey;
+    readonly generation: number;
+    readonly id: string;
+    readonly word: W;
+    readonly [checked]: W;
+  };
+}[MembershipWord];
+
 /** Today's receiver (socket, web-socket login, REST client) behind the adapter, or a fixture. */
 export interface ZeropsWire {
   /** Opens a receiver. */
@@ -917,21 +930,34 @@ export function zeropsNavigationLink(options: {
           );
         });
 
-      /**
-       * A member gone from its scope: deleted, or no longer the viewer's — the owner says. Whether
-       * the viewer's access to it was taken.
-       */
+      const membershipAfterRead = (scope: ScopeKey, id: string, body: unknown): MembershipWord => {
+        const placed = scopeSpec(scope).zerops?.organizationOf?.(body);
+        if (placed == null || Option.getOrUndefined(decodeIdentified(body))?.id !== id)
+          return "unknown";
+        if (placed !== orgId) return "elsewhere";
+        // A service listing can cover only one project. Its organization alone proves less.
+        return scope === projectsScope(orgId) ? "member" : "unknown";
+      };
+
+      /** Whether the owner refused access to a member that left the listing. */
       const verifyAbsence = (scope: ScopeKey, id: string): Effect.Effect<boolean, StreamFault> =>
         Effect.gen(function* () {
           const family = familyOf(scope);
           const source = familySpec(family).zerops;
           const path = source?.verifyPath?.(id);
           if (path === undefined) return false;
+          const generation = generationOf(scope);
           const { status, body } = yield* getMember(link.get, scope, id, path);
-          const placed = status === 200 ? (source?.organizationOf?.(body) ?? null) : null;
-          // It exists, in another organization: it left this one, claiming nothing more.
-          if (placed !== null && placed !== orgId)
-            store.dispatch({ kind: "left", scope, generation: generationOf(scope), id });
+          if (status === 200) {
+            const word = membershipAfterRead(scope, id, body);
+            store.dispatch({
+              kind: "membership-checked",
+              scope,
+              generation,
+              id,
+              word,
+            } as MembershipVerification);
+          }
           // The viewer's access changed; what else it took, only a fresh baseline says.
           if (status === 403) store.dispatch({ kind: "access", family, id, access: "denied" });
           return status === 403;
