@@ -42,7 +42,9 @@ export type ChangePressHeld =
   /** HQ refused to read the change, or could not. */
   | "unreadable"
   /** HQ's record no longer offers the act: the change moved since the card was drawn. */
-  | "not-offered";
+  | "not-offered"
+  /** HQ has compared the change with a main that moved for longer than a press waits. */
+  | "judging";
 
 export type ChangePressState =
   | { readonly kind: "ready" }
@@ -71,8 +73,8 @@ export type ChangePressOutcome =
 
 /**
  * Whether the last press's outcome is still said. A held press's why stands while its hold does,
- * so "Reconnecting…" never outlives the reconnection; one HQ no longer offers says so until
- * the record offers that act again (`offered`).
+ * so "Reconnecting…" never outlives the reconnection; one HQ no longer offers, or still compares
+ * with main, says so until the record offers that act again (`offered`).
  */
 export function changePressOutcomeStands(
   outcome: ChangePressOutcome,
@@ -80,7 +82,7 @@ export function changePressOutcomeStands(
   offered: boolean,
 ): boolean {
   if (outcome.kind !== "held") return true;
-  if (outcome.cause === "not-offered") return !offered;
+  if (outcome.cause === "not-offered" || outcome.cause === "judging") return !offered;
   return hold.kind === "held";
 }
 
@@ -102,6 +104,7 @@ export const CHANGE_PRESS_WORDS = {
   gone: "This change is gone.",
   unreadable: (reason: string) => `Couldn't read it: ${reason}`,
   notOffered: "This is no longer offered: it changed since. Its new state is on its way.",
+  judging: "It's still being compared with the merged code. Try again in a moment.",
   refused: "It wasn't done.",
   noReason: "No reason was given.",
   notSent: "It didn't go through.",
@@ -191,23 +194,32 @@ export type ChangePressAwaited =
   | { readonly kind: "send" }
   | Extract<ChangePressState, { readonly kind: "held" }>;
 
+/**
+ * Where HQ's comparison of the change with main stands, by the record's next move (`wait-core`).
+ * Each time main moves HQ offers no Accept or Merge until it has compared the change again, about
+ * a second; `overdue`, it has for longer than a press waits.
+ */
+export type ChangeJudging = "judged" | "judging" | "overdue";
+
 const WAIT: ChangePressAwaited = { kind: "wait" };
 const SEND: ChangePressAwaited = { kind: "send" };
 
 /**
  * A press that awaits the record: sent the moment the record is read, settled and offers it;
  * once a read of it asked after the press has ended (`asked`, the data layer's `ReadAfresh`),
- * sent where that read offers it and held with its cause where it does not, never left waiting
- * past it.
+ * sent where that read offers it and held with its cause where it does not. Only a change HQ
+ * still compares with main (`judging`) is waited for past it, until that is overdue.
  */
 export function changePressAwaited(
   read: ChangePressRead,
   {
     offered,
     asked,
+    judging,
   }: {
     readonly offered: boolean;
     readonly asked: "answered" | "refused" | "unanswered" | undefined;
+    readonly judging: ChangeJudging;
   },
 ): ChangePressAwaited {
   if (asked === undefined)
@@ -223,7 +235,11 @@ export function changePressAwaited(
     case "read":
       if (asked === "unanswered" || read.unavailable)
         return heldAwaited("not-answering", CHANGE_PRESS_WORDS.notAnswering);
-      return offered ? SEND : heldAwaited("not-offered", CHANGE_PRESS_WORDS.notOffered);
+      if (offered) return SEND;
+      if (judging === "judging") return WAIT;
+      return judging === "overdue"
+        ? heldAwaited("judging", CHANGE_PRESS_WORDS.judging)
+        : heldAwaited("not-offered", CHANGE_PRESS_WORDS.notOffered);
   }
 }
 
