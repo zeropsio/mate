@@ -40,7 +40,8 @@ export function mainPreviewFailure(
  * How a Mate's main preview stands: its runs report still on its way (`reading`); nothing merged,
  * so nothing of it runs (`none`); held on an older main than main's head (`behind`, HQ's stage
  * `behind`), which Update moves on; a part that did not build (`failed`) or one building main
- * (`building`), each said on its tile; else it runs main (`current`).
+ * (`building`), each said on its tile; one nobody can tell runs (`unknown`); else it runs main
+ * (`current`).
  */
 export type MainPreviewStanding =
   | "reading"
@@ -49,6 +50,7 @@ export type MainPreviewStanding =
   | "behind"
   | "failed"
   | "building"
+  | "unknown"
   | "current";
 
 /** What the verdict reads, each from its one owner. */
@@ -61,6 +63,8 @@ export interface MainPreviewFacts {
   readonly failure: MainPreviewFailure | undefined;
   /** One of its parts builds main now (`mainPreviewBuilds`). */
   readonly builds: boolean;
+  /** Every one of its parts is known to run or to sleep; false where one is not known. */
+  readonly told: boolean;
   /** Zerops lists its Mate stopped (`matesStopped`): what its runs report says no longer runs. */
   readonly stopped: boolean;
 }
@@ -77,6 +81,7 @@ export function mainPreviewStanding(facts: MainPreviewFacts): MainPreviewStandin
   if (facts.behind) return "behind";
   if (facts.failure !== undefined) return "failed";
   if (facts.builds) return "building";
+  if (!facts.told) return "unknown";
   return "current";
 }
 
@@ -121,9 +126,11 @@ export const MAIN_PREVIEW_WORDS = {
    * What it runs and where, the same whatever its standing: how it stands is its badge's alone, so
    * a copy held behind main never claims every merged change beside it (#1214).
    */
-  is: (mate: string) => `Your app's merged code, running in ${mate}'s workspace.`,
+  is: (mate: string) => `Your app's merged code, in ${mate}'s workspace.`,
   current: "Up to date",
   behind: "Out of date",
+  /** A part of it is not known to run: never told as up to date. */
+  unknown: "Can't tell if it runs",
   /** Out of date, with the merged changes it lacks (`mainPreviewBehindBy`). */
   behindBy: (count: number) => `${countWords(count, "change")} behind`,
   update: "Update",

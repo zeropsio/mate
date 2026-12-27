@@ -42,8 +42,7 @@
  */
 import {
   platformTone,
-  serviceStatusIn,
-  type BareServiceWord,
+  serviceStands,
   type ProjectStatus,
   type ServiceStatus,
 } from "../platformStatus.ts";
@@ -356,18 +355,23 @@ export const hqReadsWayUp = (machine: ContainerMachine): boolean =>
 
 /**
  * The platform's own status says the Mate's server is not up: its project or its zcp service is
- * read and is not ACTIVE (restarting, upgrading, stopped…). Its address is then neither probed nor
+ * read and does not run (restarting, upgrading, stopped…: `serviceStands`). Its address is then neither probed nor
  * connected to — the balancer answers for a server that is down without CORS headers, so every
- * read is a console error and a wasted request — and the status push that says ACTIVE again reads
- * it. A status not read yet says nothing.
+ * read is a console error and a wasted request — and the status push that says it runs again reads
+ * it. A status not read yet, or one this build does not know, says nothing.
  */
 export const platformSaysDown = (machine: ContainerMachine): boolean => {
   const platform = platformHeard(machine);
   return platform !== null && !platformUp(platform);
 };
 
+const mayRun = (status: ServiceStatus | ProjectStatus | null): boolean => {
+  const stands = serviceStands(status ?? undefined);
+  return stands === "running" || stands === "not known";
+};
+
 const platformUp = ({ project, service }: PlatformStatus): boolean =>
-  project === "ACTIVE" && (service === null || service === "ACTIVE");
+  mayRun(project) && mayRun(service);
 
 const LINKED: PlatformStatus = { project: "ACTIVE", service: "ACTIVE" };
 
@@ -379,8 +383,6 @@ const platformHeard = (machine: ContainerMachine): PlatformStatus | null => {
     : platform;
 };
 
-const DELETING: ReadonlySet<BareServiceWord> = new Set(["DELETING", "DELETED"]);
-
 /**
  * Its Mate is linked, whatever status Zerops shows. HQ's word `live` is the Mate's own link, held
  * now, while Zerops pushes a status up to two minutes late: a RESTARTING or STOPPED may arrive once
@@ -390,7 +392,7 @@ const DELETING: ReadonlySet<BareServiceWord> = new Set(["DELETING", "DELETED"]);
  */
 const linkedDespite = (platform: PlatformStatus, machine: ContainerMachine): boolean => {
   const { project, service } = platform;
-  if (project === "DELETING" || (service !== null && serviceStatusIn(service, DELETING)))
+  if (serviceStands(project) === "gone" || serviceStands(service ?? undefined) === "gone")
     return false;
   if (machine.hq === "live" && !restartUnended(machine.state)) return true;
   return (
@@ -455,19 +457,13 @@ const PROJECT_CREATING: ReadonlySet<ProjectStatus> = new Set(["NEW", "CREATING"]
  * deployed by hand, so one with no app version yet waits for the build its import started — it is
  * coming up, never "not running" (measured 2026-10-02: 45 s of an Add read that way).
  */
-const SERVICE_PROVISIONING: ReadonlySet<BareServiceWord> = new Set([
-  "NEW",
-  "CREATING",
-  "STARTING",
-  "READY_TO_DEPLOY",
-]);
-const SERVICE_RESTARTING: ReadonlySet<BareServiceWord> = new Set([
-  "RESTARTING",
-  "UPGRADING",
-  "RELOADING",
-]);
+const provisioningNow = (status: ServiceStatus): boolean => {
+  const stands = serviceStands(status);
+  return stands === "starting" || stands === "empty";
+};
+/** The platform works on it and brings it back by itself: a restart, an upgrade, a repair, a move. */
 const restartingNow = (status: ServiceStatus | null | undefined): boolean =>
-  status != null && serviceStatusIn(status, SERVICE_RESTARTING);
+  serviceStands(status ?? undefined) === "changing";
 
 const after = (instant: Instant, ms: number): Instant => ({
   wall: instant.wall + ms,
@@ -704,11 +700,11 @@ const settleFacts = (machine: ContainerMachine, now: Instant): ContainerMachine 
         state.level === "provisioning" ? state : { level: "provisioning", since: now },
       );
     }
-    if (platform.project !== "ACTIVE") {
+    if (!mayRun(platform.project)) {
       return moveTo(machine, { level: "inactive", status: platform.project });
     }
     const service = platform.service;
-    if (service !== null && serviceStatusIn(service, SERVICE_PROVISIONING)) {
+    if (service !== null && provisioningNow(service)) {
       const since = state.level === "provisioning" ? state.since : now;
       const built = service === "READY_TO_DEPLOY" ? firstBuildSince(platform, now) : null;
       return moveTo(machine, {
@@ -737,10 +733,13 @@ const settleFacts = (machine: ContainerMachine, now: Instant): ContainerMachine 
         platformEnded: null,
       });
     }
-    if (service !== null && service !== "ACTIVE") {
+    if (service !== null && !mayRun(service)) {
       return moveTo(machine, { level: "inactive", status: service });
     }
-    if (service === null && (state.level === "creating" || state.level === "provisioning")) {
+    if (
+      serviceStands(service ?? undefined) === "not known" &&
+      (state.level === "creating" || state.level === "provisioning")
+    ) {
       return machine;
     }
     if (
@@ -882,7 +881,7 @@ const apply = (
         state.level === "restarting" &&
         state.platformEnded === null &&
         wasRestarting &&
-        event.status.service === "ACTIVE"
+        serviceStands(event.status.service ?? undefined) === "running"
       ) {
         return settleLevel(moveTo(next, { ...state, platformEnded: now }), now);
       }

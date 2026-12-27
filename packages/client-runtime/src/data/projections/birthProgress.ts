@@ -1,4 +1,4 @@
-import { platformTone } from "../../zerops/platformStatus.ts";
+import { serviceStands } from "../../zerops/platformStatus.ts";
 import type { ServiceStatus } from "../../zerops/platformStatus.ts";
 import { readBirthIntent } from "../../zerops/birthIntent.ts";
 import { mateContainerOf } from "../../zerops/containerAddress.ts";
@@ -578,12 +578,13 @@ export function birthProgressOf(evidence: BirthEvidence): BirthProgress {
   if (importFailure !== undefined)
     return { phase, next: { kind: "blocked" }, reason: importFailure };
   const build = firstBuildState(evidence.processes, service?.id);
+  const stands = serviceStands(service?.status);
   const containerReason =
     build.kind === "failed"
       ? build.why
-      : service != null && platformTone(service.status) === "failed"
+      : stands === "failed"
         ? "Container failed."
-        : service?.status === "STOPPED"
+        : stands === "stopped"
           ? "Container stopped."
           : null;
   return {
@@ -597,7 +598,7 @@ export function birthProgressOf(evidence: BirthEvidence): BirthProgress {
             ? "service-observation"
             : service === null
               ? "service"
-              : service.status === "ACTIVE"
+              : stands === "running"
                 ? "hello"
                 : "container",
     },

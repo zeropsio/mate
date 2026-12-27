@@ -1,3 +1,7 @@
+// @effect-diagnostics nodeBuiltinImport:off - reads the cases file beside it, whose bytes are pinned.
+import * as NodeCrypto from "node:crypto";
+import * as NodeFS from "node:fs";
+
 import { mateRestartIntent, restartWay } from "../data/operations/mateRestart.ts";
 import { expect, it } from "vite-plus/test";
 
@@ -14,6 +18,8 @@ import {
   processRunning,
   processStatusOf,
   projectStatusOf,
+  serviceRunsCode,
+  serviceStands,
   serviceStatusOf,
 } from "./platformStatus.ts";
 
@@ -36,7 +42,7 @@ it("ZV-STATUSWORDS: Every service status the platform's SDK lists reads as its o
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/platformStatus.ts |   SERVICE_REPAIR_FAILED: "failed", →   SERVICE_REPAIR_FAILED: "busy",
+// witness: packages/client-runtime/src/zerops/platformStatus.ts |   REPAIR_FAILED: "failed", →   REPAIR_FAILED: "changing",
 it("ZV-STATUSVIEW: A status shows the platform's word without its SERVICE_ prefix, red for each failure word, blue while the platform works on it, green while active, grey at rest and for a word Mate does not know; breaks: a failed repair spins as if the platform were still working on it", () => {
   const view = (word: string) => {
     const status = serviceStatusOf(word);
@@ -53,6 +59,43 @@ it("ZV-STATUSVIEW: A status shows the platform's word without its SERVICE_ prefi
     ["Ready to deploy", "off"],
     ["HIBERNATING", "off"],
   ]);
+});
+
+const RUNS_CASES = NodeFS.readFileSync(
+  new URL("./__fixtures__/runs-cases.json", import.meta.url),
+  "utf8",
+);
+
+// witness: packages/client-runtime/src/zerops/platformStatus.ts |   SCALING: "running", →   SCALING: "changing",
+it("ZV-RUNSCASES: Whether a service runs is one table, held to the recorded cases zcp and HQ hold theirs to, the same bytes in each: a scaling service runs, one with no version live never does, and a word or a version nobody read is not known; breaks: a Mate that only scales is told it isn't running while HQ says it runs", () => {
+  expect(NodeCrypto.createHash("sha256").update(RUNS_CASES).digest("hex")).toBe(
+    "c80b60cf5e7c07412c4853597cbcdf18ef8160dea4854772409389b11d7c11ef",
+  );
+  const VERSIONS = {
+    live: { source: "CLI" },
+    none: null,
+    "without-code": { source: "NONE" },
+    unread: undefined,
+  } as const;
+  const cases = JSON.parse(RUNS_CASES) as ReadonlyArray<{
+    readonly status: string;
+    readonly process: string;
+    readonly version: "not-needed" | keyof typeof VERSIONS;
+    readonly word: string;
+  }>;
+  // The web reads Zerops' word alone; what a process under way adds is zcp's and HQ's to hold.
+  const byWord = cases.filter(({ process }) => process === "none");
+  expect(
+    byWord.map(({ status, version }) => {
+      const word = serviceStatusOf(status);
+      return version === "not-needed"
+        ? serviceStands(word)
+        : serviceRunsCode(word, VERSIONS[version]);
+    }),
+  ).toEqual(byWord.map(({ word }) => word));
+  const told = new Set(byWord.map(({ status }) => status));
+  expect(SDK_SERVICE.filter((word) => !told.has(word))).toEqual([]);
+  expect(serviceStands(undefined)).toBe("not known");
 });
 
 // witness: packages/client-runtime/src/data/operations/mateRestart.ts | status !== undefined && platformTone(status) === "failed" ? "hq" → status !== undefined && platformTone(status) !== "ok" ? "hq"

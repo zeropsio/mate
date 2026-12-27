@@ -64,8 +64,9 @@ it("ZV177: A project Zerops is stopping, holds stopped or is starting again keep
 });
 
 // witness: packages/client-runtime/src/zerops/candidates.ts | reason: `container is ${platformWord(service.status)}`, → reason: `container is ${String(service.status)}`,
-it("ZV-UNKNOWNREASON: A Mate container or a project in a status this build does not know is unavailable for Zerops' own word, as Zerops sent it; breaks: the row's reason reads container is [object Object]", () => {
-  const container = { ...service("s1", "workspace", "zcp@1"), status: serviceStatusOf("PAUSED") };
+it("ZV-UNKNOWNREASON: A Mate container or a project in a status this build does not know, the container with no address of its own to ask, is unavailable for Zerops' own word, as Zerops sent it; breaks: the row's reason reads container is [object Object]", () => {
+  const told = { ...service("s1", "workspace", "zcp@1"), status: serviceStatusOf("PAUSED") };
+  const container = { ...told, subdomainAccess: false };
   const [row] = deriveZeropsCandidates(project, [container], new Map<string, EnvironmentId>());
   expect(row?.reason).toBe("container is PAUSED");
   const [held] = deriveZeropsCandidates(

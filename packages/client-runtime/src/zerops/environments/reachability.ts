@@ -10,6 +10,7 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 
 import type { AbsenceEvidence } from "../knowledge/known.ts";
+import { serviceStands, type ProjectStatus, type ServiceStatus } from "../platformStatus.ts";
 import { MINIMUM_MATE_SERVER_VERSION, mateServerCompatibility } from "../serverCompatibility.ts";
 import {
   identityRestartOffered,
@@ -344,6 +345,20 @@ const RESTARTING_BY: Record<
 const noticePhrase = (notice: ContainerNotice): string =>
   notice.level === "restarting" ? RESTARTING_BY[notice.by] : "Updating this Mate.";
 
+/** A container that is down, by how it stands: Start only where it is stopped. */
+const inactivePhrase = (status: ServiceStatus | ProjectStatus): ReachabilityPhrase => {
+  switch (serviceStands(status)) {
+    case "stopping":
+      return phrase("This Mate is stopping.");
+    case "failed":
+      return phrase("This Mate's container failed.", ["try-now", "restart"]);
+    case "gone":
+      return phrase("This Mate is being deleted.");
+    default:
+      return phrase("This Mate isn't running.", ["try-now", "start"]);
+  }
+};
+
 const containerPhrase = (
   container: ContainerReachability,
   mateName: string,
@@ -363,7 +378,7 @@ const containerPhrase = (
     case "updating":
       return phrase(noticePhrase(container));
     case "inactive":
-      return phrase("This Mate isn't running.", ["try-now", "start"]);
+      return inactivePhrase(container.status);
     // Asking again changes nothing while its flag reads off: Enable is the one way on.
     case "needs-enable":
       return phrase("Zerops Mate is not enabled on this container yet.", ["enable"]);

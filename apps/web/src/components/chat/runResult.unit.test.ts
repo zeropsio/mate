@@ -674,7 +674,7 @@ it("CS-CREWPIECE: A builder's finished piece in its own conversation offers Revi
   ]).toEqual(["docs", "docs"]);
 });
 
-// witness: apps/web/src/components/chat/runResult.logic.ts |   if (now?.pool === true && status !== null && serviceStatusIn(status, ASLEEP_STATUSES)) { →   if (false) {
+// witness: apps/web/src/components/chat/runResult.logic.ts |   if (now?.pool === true && (stands === "stopped" || stands === "stopping")) { →   if (false) {
 it("CS-POOLASLEEP: A dev pool a run left running that has since gone to sleep stands asleep in its report, with nothing to fix or open; breaks: every pool that sleeps reads Stopped in red with Ask its Mate to fix it", () => {
   const left: OutcomeModel["live"][number] = {
     hostname: "webpool",
@@ -709,7 +709,7 @@ it("CS-POOLASLEEP: A dev pool a run left running that has since gone to sleep st
   expect(asleep).toMatchObject({ mark: "asleep", words: "Asleep", action: null, url: null });
 });
 
-// witness: apps/web/src/components/chat/runResult.logic.ts | new Set(["STOPPED"]); → new Set([]);
+// witness: apps/web/src/components/chat/runResult.logic.ts | (stands === "failed" || stands === "stopped" || stands === "empty") → (stands === "failed" || stands === "stopped")
 it("CS-STOPPEDRESTS: A service a run left running that somebody has stopped since stands Stopped in grey with nothing to fix, while one that failed or holds nothing is broken with its fix; breaks: a service a person stopped on purpose alarms in red and asks its Mate to repair it", () => {
   const outcome: OutcomeModel = {
     key: "outcome:t1",

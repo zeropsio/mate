@@ -704,7 +704,6 @@ export {
   mateArrivalShown,
   mateConnectKey,
   asSentence,
-  RESTARTING_SERVICE_STATUSES,
   COMING_UP_LINE,
   ALMOST_THERE_LINE,
   TAKING_LONGER_LINE,

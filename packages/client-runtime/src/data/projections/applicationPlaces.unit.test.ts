@@ -387,7 +387,7 @@ it("PJ289: An address is open when it is routed live and its service serves: eve
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/place/addressAnswers.ts | if (version.source === "NONE") return "unknown"; → if (version.source === "NONE") return "empty";
+// witness: packages/client-runtime/src/zerops/platformStatus.ts | version.source === "NONE" ? "not known" : "running"; → version.source === "NONE" ? "empty" : "running";
 it("PJ290: A project's address on a runtime started without code is open while its route is live: what serves there is a process started in it, which the platform does not report; breaks: a Mate's page, its project menu or a crew try finds no address while its Draft's dev server answers", () => {
   const inputs = [
     ...liveZerops({

@@ -29,10 +29,9 @@
  * Pure: the caller reads the topology and the processes and hands them here.
  */
 import {
-  platformTone,
-  serviceStatusIn,
+  platformLabel,
+  serviceStands,
   unknownSaying,
-  type BareServiceWord,
   type ProcessStatus,
   type ServiceStatus,
 } from "../platformStatus.ts";
@@ -165,20 +164,22 @@ function rankOf(service: StandupService, half: StandupHalf, halves: Halves): Ran
   return half === "development" && !isStageHostname(service.hostname) ? 1 : null;
 }
 
-const STOPPED: ReadonlySet<BareServiceWord> = new Set(["STOPPED"]);
-
 /** A service no build of the call names, as its status says it stands. */
 function standing(service: StandupService): StandupServiceRow {
   const { hostname, status } = service;
-  if (platformTone(status) === "failed") return { hostname, state: "failed" };
+  const stands = serviceStands(status);
+  if (stands === "failed") return { hostname, state: "failed" };
   // A word this build does not know says neither up nor starting: it is named as Zerops said it.
   if (typeof status !== "string") {
     return { hostname, state: "waits", note: unknownSaying("service", status) };
   }
   // A runtime with no code yet has nothing to run: it waits for its build.
   if (service.group === "runtimes" && !service.runsCode) return { hostname, state: "waits" };
-  if (platformTone(status) === "ok") return { hostname, state: "up" };
-  if (serviceStatusIn(status, STOPPED)) return { hostname, state: "waits", note: "stopped" };
+  if (stands === "running") return { hostname, state: "up" };
+  if (stands === "stopped") return { hostname, state: "waits", note: "stopped" };
+  if (stands === "stopping" || stands === "gone") {
+    return { hostname, state: "waits", note: platformLabel(status).toLowerCase() };
+  }
   return { hostname, state: "building", sentence: "Starting" };
 }
 

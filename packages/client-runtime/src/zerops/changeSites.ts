@@ -841,7 +841,8 @@ export interface MergedCardMain {
  * it merged into runs main at or after its merge, those previews, at the addresses that stay: also
  * while main builds or failed a later merge, since what they serve still holds it. Until then its own
  * copies, which its Mate keeps answering until main runs it (zcp `docs/spec-mate.md` §2.8), beside
- * whether main builds or did not build. The copies are proof enough that main is on its way; without
+ * whether main builds or did not build, and also while nobody can tell whether main's preview runs.
+ * The copies are proof enough that main is on its way; without
  * one only a run that builds is, never a gap between commits (#1194). None while its stage is held,
  * and none where main's previews open nothing.
  */
@@ -882,10 +883,12 @@ export function mergedCardLinks(
   const since = (run: HqRun) =>
     runsMainSince(run, merges.get(run.repo), main.lines.get(run.repo) ?? []);
   const landed = mains.length > 0 && mains.every((run) => since(run) === true);
-  if (landed) {
-    const parts = tiles(main.runs, (run) => merges.has(run.repo), servedStanding);
-    if (parts.some(({ address }) => address !== undefined))
-      return { kind: "copy", place: "main", parts };
+  // A main preview nobody can tell runs never takes the place of a copy that works.
+  const told = mains.every((run) => run.state !== "unknown");
+  const atMain = landed ? tiles(main.runs, (run) => merges.has(run.repo), servedStanding) : [];
+  const opensMain = atMain.some(({ address }) => address !== undefined);
+  if (landed && told) {
+    if (opensMain) return { kind: "copy", place: "main", parts: atMain };
     // It runs before its address is there: main is still on its way.
     if (!mains.some((run) => run.state === "running" && awaitsAddress(run.host))) return NO_LINKS;
   }
@@ -913,6 +916,10 @@ export function mergedCardLinks(
     place: slot === "dev" ? "draft" : "preview",
     parts: answers ? kept : [],
   } as const;
+  if (landed && !told) {
+    if (kept.some(({ address, mark }) => address !== undefined && mark !== "unknown")) return copy;
+    return opensMain ? { kind: "copy", place: "main", parts: atMain } : NO_LINKS;
+  }
   if (main.standing === "failed") return { ...copy, main: "failed" };
   const builds = mains.some(
     (run) => run.state === "building" && (run.commit === null || since(run) === false),

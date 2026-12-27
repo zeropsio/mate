@@ -75,9 +75,14 @@ it("ZV424: An address whose service has not been read is unknown.", () => {
   }
 });
 
-// witness: packages/client-runtime/src/data/projections/place/addressAnswers.ts | return runtime.status === "ACTIVE" ? "serves" : "unknown"; → return "serves";
-it("ZV456: A deployed Preview, Stage or Production runtime serves when it is active.", () => {
+// witness: packages/client-runtime/src/data/projections/place/addressAnswers.ts | return version === null ? "empty" : "unknown"; → return "serves";
+it("ZV456: A deployed Preview, Stage or Production runtime serves when it runs, also while Zerops scales it; breaks: a page that scales offers no link.", () => {
   expect(runtimeAnswers((runtime) => runtime)).toEqual(["serves", "serves", "serves"]);
+  expect(runtimeAnswers((runtime) => ({ ...runtime, status: "SCALING" }))).toEqual([
+    "serves",
+    "serves",
+    "serves",
+  ]);
   expect(runtimeAnswers((runtime) => ({ ...runtime, status: "STARTING" }))).toEqual([
     "unknown",
     "unknown",
@@ -85,7 +90,7 @@ it("ZV456: A deployed Preview, Stage or Production runtime serves when it is act
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/place/addressAnswers.ts | if (runtime.status === "READY_TO_DEPLOY") return "empty"; → if (runtime.status === "READY_TO_DEPLOY") return "unknown";
+// witness: packages/client-runtime/src/zerops/platformStatus.ts |   READY_TO_DEPLOY: "empty", →   READY_TO_DEPLOY: "not known",
 it("ZV457: A Preview, Stage or Production runtime waiting for its first deploy is empty.", () => {
   expect(runtimeAnswers((runtime) => ({ ...runtime, status: "READY_TO_DEPLOY" }))).toEqual([
     "empty",
@@ -94,7 +99,7 @@ it("ZV457: A Preview, Stage or Production runtime waiting for its first deploy i
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/place/addressAnswers.ts | if (version == null) return "empty"; → if (version == null) return "unknown";
+// witness: packages/client-runtime/src/data/projections/place/addressAnswers.ts | runtime.activeAppVersion ?? null; → runtime.activeAppVersion ?? undefined;
 it("ZV458: An active runtime with no app version is empty.", () => {
   expect(runtimeAnswers((runtime) => ({ ...runtime, activeAppVersion: null }))).toEqual([
     "empty",
@@ -108,7 +113,7 @@ it("ZV458: An active runtime with no app version is empty.", () => {
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/place/addressAnswers.ts | if (runtime.status === "STOPPED") return "stopped"; → if (runtime.status === "STOPPED") return "empty";
+// witness: packages/client-runtime/src/zerops/platformStatus.ts |   STOPPED: "stopped", →   STOPPED: "empty",
 it("ZV459: A stopped runtime reports that it is stopped regardless of its version.", () => {
   expect(runtimeAnswers((runtime) => ({ ...runtime, status: "STOPPED" }))).toEqual([
     "stopped",

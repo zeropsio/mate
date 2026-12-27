@@ -32,18 +32,6 @@ import {
 
 // ── Region P: presence ────────────────────────────────────────────────────────────────────────
 
-/**
- * The platform statuses a service passes through on its way up (`candidates.ts`) — a Mate's
- * `READY_TO_DEPLOY` among them, its first build.
- */
-export type ServiceTransition =
-  | "NEW"
-  | "CREATING"
-  | "STARTING"
-  | "RESTARTING"
-  | "UPGRADING"
-  | "READY_TO_DEPLOY";
-
 export type NoOriginReason = "subdomain-off" | "no-port" | "no-subdomain";
 
 export type Presence =
@@ -55,7 +43,8 @@ export type Presence =
    * while that Mate's descriptor names the record's environment.
    */
   | { readonly kind: "remembered"; readonly origin: string }
-  | { readonly kind: "transitioning"; readonly status: ServiceTransition }
+  /** On its way up (`containerComing`), a Mate's first build among them. */
+  | { readonly kind: "transitioning"; readonly status: ServiceStatus | ProjectStatus }
   /**
    * ACTIVE and young, its address not landed yet (`ZeropsCandidate.addressAwaited`): on its way,
    * like a transition — never `no-origin` while the platform is still enabling it.

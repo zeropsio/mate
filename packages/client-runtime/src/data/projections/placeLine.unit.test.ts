@@ -144,17 +144,25 @@ const productionRuntime = (status: ServiceStatus) =>
     untold: [],
   }).production;
 
-// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | status === "ACTIVE" || status === "SERVICE_ACTIVE" → status !== "STOPPED"
-it("PJ-RUNTIMESTATE: Production reads healthy only while the runtime serving it is ACTIVE; one the platform is at work on says that work, and one with nothing deployed on it or named in a word Mate does not know reads unknown with that word; breaks: a Production being restarted reads Unknown · web Restarting, or one being deleted outside Mate wears a green healthy chip", () => {
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | return stands !== "running" && stands !== "stopped"; → return stands !== "running" && stands !== "stopped" && stands !== "changing";
+it("PJ-RUNTIMESTATE: Production reads healthy only while the runtime serving it runs, also while Zerops scales it; one the platform is at work on says that work, and one with nothing deployed on it or named in a word Mate does not know reads unknown with that word; breaks: a Production being restarted reads Unknown · web Restarting, or one being deleted outside Mate wears a green healthy chip", () => {
   const read = (status: string) => {
     const chip = productionRuntime(serviceStatusOf(status));
     return [chip?.state, chip === undefined ? undefined : chipWords(chip)];
   };
   expect(
-    ["ACTIVE", "RESTARTING", "STOPPING", "NEW", "DELETING", "READY_TO_DEPLOY", "HIBERNATING"].map(
-      read,
-    ),
+    [
+      "SCALING",
+      "ACTIVE",
+      "RESTARTING",
+      "STOPPING",
+      "NEW",
+      "DELETING",
+      "READY_TO_DEPLOY",
+      "HIBERNATING",
+    ].map(read),
   ).toEqual([
+    ["ok", "Production v0.1.1, healthy"],
     ["ok", "Production v0.1.1, healthy"],
     ["moving", "Production v0.1.1, restarting"],
     ["moving", "Production v0.1.1, stopping"],

@@ -53,10 +53,8 @@ import {
 } from "@t3tools/client-runtime/zerops/model";
 import {
   platformLabel,
-  platformTone,
-  serviceStatusIn,
-  type BareServiceWord,
   type ServiceStatus,
+  serviceStands,
 } from "@t3tools/client-runtime/zerops/platformStatus";
 
 import type { FixProblem } from "../../zerops/fixRequest";
@@ -365,13 +363,6 @@ function textSub(text: string | null): ResultSub | null {
   return text === null ? null : { kind: "text", text };
 }
 
-const NOT_RUNNING_STATUSES: ReadonlySet<BareServiceWord> = new Set(["STOPPED", "READY_TO_DEPLOY"]);
-const GONE_STATUSES: ReadonlySet<BareServiceWord> = new Set(["DELETED", "DELETING"]);
-const STOPPED_STATUSES: ReadonlySet<BareServiceWord> = new Set(["STOPPED"]);
-
-/** A pool stopped or on its way there: asleep until a press or a turn wakes it (§2.8f). */
-const ASLEEP_STATUSES: ReadonlySet<BareServiceWord> = new Set(["STOPPED", "STOPPING"]);
-
 /** Later than `than`, both read as times; false where either is unknown. */
 function after(at: string | null, than: string): boolean {
   if (at === null) return false;
@@ -401,7 +392,8 @@ function serviceRow(
   now: ResultServiceNow | undefined,
 ): ResultRow | null {
   const status = now === undefined ? null : now.status;
-  if (status !== null && serviceStatusIn(status, GONE_STATUSES)) return null;
+  const stands = status === null ? "not known" : serviceStands(status);
+  if (stands === "gone") return null;
   // Deployed past since, by someone else — fixed, or running because of them. One that runs main
   // stays the run's: a later merge builds it on.
   if (service.main !== true && now !== undefined && after(now.versionAt, service.at)) return null;
@@ -412,8 +404,9 @@ function serviceRow(
     ...(service.main === true ? { main: true as const } : {}),
     url: service.url ?? pages[0]?.url ?? null,
   };
-  // A dev pool asleep was put to sleep, unused for an hour: asleep, with nothing to fix or open.
-  if (now?.pool === true && status !== null && serviceStatusIn(status, ASLEEP_STATUSES)) {
+  // A dev pool stopped or on its way there was put to sleep, unused for an hour: asleep until a
+  // press or a turn wakes it (§2.8f), with nothing to fix or open.
+  if (now?.pool === true && (stands === "stopped" || stands === "stopping")) {
     return {
       ...base,
       group: "running",
@@ -431,13 +424,13 @@ function serviceRow(
   if (
     service.tone === "ok" &&
     status !== null &&
-    (platformTone(status) === "failed" || serviceStatusIn(status, NOT_RUNNING_STATUSES))
+    (stands === "failed" || stands === "stopped" || stands === "empty")
   ) {
     const word = platformLabel(status);
     const since = now?.since ?? null;
     const sub = since === null ? null : ({ kind: "since", at: since } as const);
     // Zerops stops a service only when it is asked to: it rests, with nothing to fix.
-    if (serviceStatusIn(status, STOPPED_STATUSES)) {
+    if (stands === "stopped") {
       return {
         ...base,
         group: "running",
@@ -461,10 +454,7 @@ function serviceRow(
       action: {
         kind: "fix",
         problem: {
-          ...PLATFORM_PROBLEM[platformTone(status) === "failed" ? "failed" : "empty"](
-            service.hostname,
-            word,
-          ),
+          ...PLATFORM_PROBLEM[stands](service.hostname, word),
           ...(since === null ? {} : { at: since }),
         },
       },
@@ -489,10 +479,7 @@ function serviceRow(
   }
   const ok = service.tone === "ok";
   // Not running where nothing is meant to run — stopped, holding nothing — says so, never amber.
-  const atRest =
-    service.tone === "attention" &&
-    status !== null &&
-    serviceStatusIn(status, NOT_RUNNING_STATUSES);
+  const atRest = service.tone === "attention" && (stands === "stopped" || stands === "empty");
   return {
     ...base,
     group: ok ? "running" : "waiting",

@@ -80,7 +80,7 @@ it("PJ267: A place's resources list each service it meters with its use, and the
   );
 });
 
-// witness: packages/client-runtime/src/zerops/serviceMap.ts |   status === "STOPPED" || status === "SERVICE_STOPPED"; →   status === "SERVICE_STOPPED";
+// witness: packages/client-runtime/src/zerops/serviceMap.ts |   serviceStands(status) === "stopped"; →   serviceStands(status) === "stopping";
 it("PJ-STOPPEDSCALES: A stopped service in a place's resources is stopped and runs no containers, where a running one says its containers; breaks: production's services list a stopped service as running one container", () => {
   const scaling = { containers: { min: 1, max: 1 } };
   const stopped = {

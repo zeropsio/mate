@@ -20,12 +20,7 @@
  *
  * Pure: the words and the face; the views draw them.
  */
-import {
-  platformTone,
-  serviceStatusIn,
-  type BareServiceWord,
-  type ServiceStatus,
-} from "@t3tools/client-runtime/zerops/platformStatus";
+import { type ServiceStatus, serviceStands } from "@t3tools/client-runtime/zerops/platformStatus";
 import type { BirthRuntimeFact } from "@t3tools/client-runtime/zerops/birthProgress";
 import type { MateSetupFailure } from "@t3tools/client-runtime/zerops/mateSetup";
 import { TAKING_LONGER_LINE, restartWay, type MateComing } from "@t3tools/client-runtime/data";
@@ -388,13 +383,6 @@ export function inFirstSeenOrder(
 
 // ── The runtimes while the person signs it in ────────────────────────────────────────────────
 
-/** The statuses of a runtime on its way up: made, being created, or a dev half awaiting its build. */
-const RUNTIME_COMING_STATUSES: ReadonlySet<BareServiceWord> = new Set([
-  "NEW",
-  "CREATING",
-  "READY_TO_DEPLOY",
-]);
-
 function runtimeDrawn(runtime: BirthRuntimeFact): {
   readonly state: ArrivalService["state"];
   readonly coming: boolean;
@@ -402,14 +390,22 @@ function runtimeDrawn(runtime: BirthRuntimeFact): {
   const status = runtime.service?.status;
   // Imported, not listed yet: it is on its way.
   if (status === undefined) return { state: "waiting", coming: true };
-  // A stage half rests at READY_TO_DEPLOY until its first deploy: it is up.
-  if (status === "ACTIVE" || (runtime.role === "stage" && status === "READY_TO_DEPLOY")) {
-    return { state: "ok", coming: false };
+  switch (serviceStands(status)) {
+    case "running":
+      return { state: "ok", coming: false };
+    // A stage half holds nothing until its first deploy: it is up. A dev half awaits its build.
+    case "empty":
+      return runtime.role === "stage"
+        ? { state: "ok", coming: false }
+        : { state: "busy", coming: true };
+    case "starting":
+      return { state: "busy", coming: true };
+    case "failed":
+      return { state: "failed", coming: false };
+    // Stopped, or anything else no import is bringing up.
+    default:
+      return { state: "waiting", coming: false };
   }
-  if (platformTone(status) === "failed") return { state: "failed", coming: false };
-  if (serviceStatusIn(status, RUNTIME_COMING_STATUSES)) return { state: "busy", coming: true };
-  // Stopped, or anything else no import is bringing up.
-  return { state: "waiting", coming: false };
 }
 
 /**

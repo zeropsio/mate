@@ -7,6 +7,7 @@ import {
 import {
   platformWord,
   projectStatusOf,
+  serviceStands,
   serviceStatusOf,
   type ProjectStatus,
 } from "../../../zerops/platformStatus.ts";
@@ -41,7 +42,8 @@ export const hqComputersCurrent: Projection<string, boolean> = {
 export const toldContainer = <Each extends { readonly status: string }>(
   containers: ReadonlyArray<Each>,
 ): Each | undefined =>
-  containers.find(({ status }) => serviceStatusOf(status) === "ACTIVE") ?? containers[0];
+  containers.find(({ status }) => serviceStands(serviceStatusOf(status)) === "running") ??
+  containers[0];
 
 /**
  * HQ's states of a placed Mate's computer, current or as last told; none for a project HQ's
@@ -62,7 +64,9 @@ export function hqComputerOf(read: ProjectionReads, key: MateProjectKey): MateCo
     (parts.kind === "known" && parts.value.origin !== undefined) ||
     read.derived(hqMateOverview, key)?.identity?.serverVersion !== undefined;
   const runs =
-    container === "ACTIVE" && projectReadsServices(status) && !projectStopsOrStarts(status);
+    serviceStands(container || undefined) === "running" &&
+    projectReadsServices(status) &&
+    !projectStopsOrStarts(status);
   return {
     group: runs ? "ready" : "unavailable",
     project: { status },
@@ -134,7 +138,7 @@ export function containersSaidTwice(
 
 /** The project's listing holds the container ACTIVE and without a public address: nobody opens it. */
 const lacksAddress = (listed: MateComputer): boolean =>
-  listed.service?.status === "ACTIVE" &&
+  serviceStands(listed.service?.status) === "running" &&
   projectReadsServices(listed.project.status) &&
   !projectStopsOrStarts(listed.project.status) &&
   !candidateContainerRuns(listed);

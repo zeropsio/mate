@@ -47,6 +47,7 @@ import {
 } from "../../../zerops/mainPreview.ts";
 import { changeStandingLine } from "../../../zerops/mateNextStep.ts";
 import { nextReleaseStanding, type NextReleaseStanding } from "../../../zerops/nextReleaseLinks.ts";
+import { serviceStands } from "../../../zerops/platformStatus.ts";
 import type { ChangePlacement } from "../../../zerops/changeStatus.ts";
 import type { ZeropsOrganization } from "../../../zerops/api/account.ts";
 import type { MateMessageAbout } from "@t3tools/contracts";
@@ -866,6 +867,7 @@ export const mateMainPreviewOf: Projection<MateMainPreviewKey, MateMainPreviewRe
       behind: behindRepos.length > 0,
       failure: main.part.failure,
       builds: mainPreviewBuilds(main.runs),
+      told: main.runs.every(({ slot, state }) => slot !== "main" || state !== "unknown"),
     });
     const unrun =
       standing === "none"
@@ -1018,7 +1020,9 @@ export const releaseEffectPartsOf: Projection<ReleaseEffectsKey, ReleaseEffectPa
     return releaseEffectParts({
       effects,
       active: new Map(
-        (services ?? []).map((service) => [service.name, service.status === "ACTIVE"] as const),
+        (services ?? []).map(
+          (service) => [service.name, serviceStands(service.status) === "running"] as const,
+        ),
       ),
     });
   },

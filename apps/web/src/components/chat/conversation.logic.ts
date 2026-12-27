@@ -14,9 +14,9 @@
  */
 import { designsDrawnIn, touchesDesigns } from "../zerops/designs/app/drawnFiles.logic";
 import {
-  bareStatus,
-  type BareServiceWord,
   type ServiceStatus as PlatformServiceStatus,
+  serviceStands,
+  type RunWord,
 } from "@t3tools/client-runtime/zerops/platformStatus";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { type VaultAsk, vaultAskOf } from "../zerops/vault/vaultRequest.logic";
@@ -1797,9 +1797,9 @@ export function incidentsStanding(
 }
 
 /** What a service the platform holds nothing running on says instead of "not running", by its status. */
-const AT_REST_WORDS: Partial<Record<BareServiceWord, string>> = {
-  READY_TO_DEPLOY: "nothing deployed yet",
-  STOPPED: "stopped",
+const AT_REST_WORDS: Partial<Record<RunWord, string>> = {
+  empty: "nothing deployed yet",
+  stopped: "stopped",
 };
 
 /** A service as the platform and zcp state it now: its status, and what zcp holds it for, if anything. */
@@ -1811,8 +1811,7 @@ type ServiceNow = {
 
 /** Why nothing is meant to run on a service now, by its status; undefined where something is. */
 function atRestWords(status: PlatformServiceStatus): string | undefined {
-  const bare = bareStatus(status);
-  return typeof bare === "string" ? AT_REST_WORDS[bare] : undefined;
+  return AT_REST_WORDS[serviceStands(status)];
 }
 
 /** What a stand-in is held for, in words, by what zcp names; a reason this build has no words for, as named. */

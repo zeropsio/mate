@@ -8,8 +8,7 @@
  *
  * @module data/projections/vault
  */
-import { processRunning } from "../../zerops/platformStatus.ts";
-import { serviceStatusIn, type BareServiceWord } from "../../zerops/platformStatus.ts";
+import { processRunning, serviceStands } from "../../zerops/platformStatus.ts";
 import { isZcpService, mateContainerOf } from "../../zerops/containerAddress.ts";
 import { isManagedDataService, isRuntimeService } from "../../zerops/topology.ts";
 import { placementsScope } from "../families/hqNavigation.ts";
@@ -53,9 +52,6 @@ const START_ACTIONS: ReadonlySet<string> = new Set([
   "stack.start",
 ]);
 const DEPLOY_ACTIONS: ReadonlySet<string> = new Set(["stack.build", "stack.deploy"]);
-
-/** The status of a service whose containers run now. */
-const RUNNING: ReadonlySet<BareServiceWord> = new Set(["ACTIVE"]);
 
 /** A managed service's platform rows that say who it is, not what an app connects with. */
 const isIdentityNoise = (key: string) =>
@@ -395,7 +391,7 @@ export const vault: Projection<VaultKey, VaultView> = {
           refs: refsOf(world, ref, key),
         })),
         startedAt: ref.kind === "runtime" ? (startedAt.get(ref.serviceId) ?? null) : null,
-        running: ref.kind === "runtime" && serviceStatusIn(service.status, RUNNING),
+        running: ref.kind === "runtime" && serviceStands(service.status) === "running",
         deploying: ref.kind === "runtime" && deploying.has(ref.serviceId),
       };
     };

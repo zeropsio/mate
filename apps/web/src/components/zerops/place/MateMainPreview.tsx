@@ -67,6 +67,14 @@ function MainPreviewState({
         </Badge>
       </Text>
     );
+  if (read.standing === "unknown")
+    return (
+      <Text variant="meta">
+        <Badge dot tone="neutral">
+          {MAIN_PREVIEW_WORDS.unknown}
+        </Badge>
+      </Text>
+    );
   if (read.standing !== "behind") return null;
   return (
     <span className="flex min-w-0 items-center gap-3">

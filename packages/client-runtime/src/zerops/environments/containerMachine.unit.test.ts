@@ -1,4 +1,4 @@
-import type { ServiceStatus } from "../platformStatus.ts";
+import { serviceStatusOf, type ServiceStatus } from "../platformStatus.ts";
 import { EnvironmentId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 import {
@@ -385,6 +385,43 @@ it("EN11: A container's level never changes on a timer; its time cap only marks 
   const later = at(capped, { type: "TICK" }, capped.nowMs + 10 * CONTAINER_CAPS_MS.creating, true);
   expect(containerVerdict(later.machine)).toEqual({ level: "creating", overdue: true });
   expect(kinds(later.effects)).toEqual([]);
+});
+
+// witness: packages/client-runtime/src/zerops/environments/containerMachine.ts |   return stands === "running" || stands === "not known"; →   return stands === "not known";
+it("EN-SCALES: A Mate whose service Zerops scales, or names in a word this build does not know, is asked at its address like any that runs and is never offered Start; one the platform repairs or moves comes back by itself; breaks: a Mate that only gets more memory isn't running and offers Start", () => {
+  for (const word of ["SCALING", "SERVICE_SCALING", "ASCENDING"]) {
+    const heard = feed([platform(serviceStatusOf(word))], true);
+    expect(platformSaysDown(heard.machine)).toBe(false);
+    expect(probeCadence(heard.machine, true).kind).not.toBe("none");
+    const read = feed([answered(heard.nowMs + 1)], true, heard);
+    expect(containerVerdict(read.machine)).toEqual({ level: "ready" });
+    // One that ran goes on running while it scales.
+    expect(
+      containerVerdict(feed([platform(serviceStatusOf(word))], true, connected(true)).machine),
+    ).toEqual({ level: "ready" });
+  }
+  for (const word of ["REPAIRING", "SERVICE_MOVING_CONTAINER", "UPGRADING"] as const)
+    expect(containerVerdict(feed([platform(word)], true).machine).level).toBe("restarting");
+});
+
+const downPhrase = (status: ServiceStatus) => {
+  const { text, actions } = reachabilityPhrase(
+    { kind: "container", container: { level: "inactive", status } },
+    { nowMs: START_MS, mateName: "Wren" },
+  );
+  return [text, actions];
+};
+
+// witness: packages/client-runtime/src/zerops/environments/reachability.ts |       return phrase("This Mate is stopping."); →       return phrase("This Mate is stopping.", ["start"]);
+it("EN-DOWNWORDS: A container that is down says how: only a stopped one offers Start, a failed one its restart, one stopping or being deleted nothing; breaks: a Mate on its way down, or one Zerops says failed, offers a Start that Zerops refuses", () => {
+  expect(
+    (["STOPPED", "SERVICE_STOPPING", "CONTAINER_FAILED", "DELETING"] as const).map(downPhrase),
+  ).toEqual([
+    ["This Mate isn't running.", ["try-now", "start"]],
+    ["This Mate is stopping.", []],
+    ["This Mate's container failed.", ["try-now", "restart"]],
+    ["This Mate is being deleted.", []],
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/environments/containerMachine.ts | platformTone(service) === "failed" → false

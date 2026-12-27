@@ -688,6 +688,21 @@ it("ZV-CARDMAIN: A merged change opens its Mate's main once main runs its merge 
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/changeSites.ts |   const told = mains.every((run) => run.state !== "unknown"); →   const told = true;
+it("ZV-MERGEDUNTOLD: While nobody can tell whether main's preview of a merged change runs, the change's own copy that works stays its door, with nothing told of a build; without one main's own tile stands, not told as running; breaks: a card swaps a working preview for a main that does not answer", () => {
+  const main = [mainRun(landing, "unknown")];
+  const preview = copyRun("preview", { change: 15 });
+  expect([
+    mergedLinks(main, [preview], undefined),
+    mergedLinks(main, [{ ...preview, state: "unknown" }], undefined),
+    mergedLinks(main, [], undefined),
+  ]).toEqual([
+    ["preview", undefined, [["running", "preview-a001-3000.prg1.zerops.app", undefined]]],
+    ["main", undefined, [["unknown", "appstage-a001-3000.prg1.zerops.app", undefined]]],
+    ["main", undefined, [["unknown", "appstage-a001-3000.prg1.zerops.app", undefined]]],
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/changeSites.ts |     if (!mains.some((run) => run.state === "running" && awaitsAddress(run.host))) return NO_LINKS; →     return NO_LINKS;
 it("ZV-MERGEDWAIT: A merged change with no copy left says main builds only while a build runs or main's address is on its way, says where main did not build it, and says nothing on a gap between commits, on a held stage or where main opens nothing; breaks: a merged card says Main is building for good, or drops its copy between main's build and its address", () => {
   const addressless = (({ address: _address, ...run }: HqRun): HqRun => run)(

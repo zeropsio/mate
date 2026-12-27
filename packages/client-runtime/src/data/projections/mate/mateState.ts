@@ -7,7 +7,12 @@
  * platform write the platform refuses from the person's role, or an HQ write HQ refuses, is never
  * drawn: an offer that fails afterwards turns a permission into an error message.
  */
-import type { ProjectStatus, ServiceStatus } from "../../../zerops/platformStatus.ts";
+import {
+  bareStatus,
+  serviceStands,
+  type ProjectStatus,
+  type ServiceStatus,
+} from "../../../zerops/platformStatus.ts";
 import { projectReach, type ZeropsOrgRole } from "@t3tools/shared/zeropsRoles";
 import type { HqOfferState } from "@t3tools/shared/hqOffers";
 
@@ -97,12 +102,18 @@ export const hqVerb = (state: HqOfferState): HqVerb =>
 
 /** The project, or its container while the project is ACTIVE, is STOPPED. */
 const isStopped = (candidate: ZeropsCandidate): boolean =>
-  candidate.project.status === "STOPPED" || candidate.service?.status === "STOPPED";
+  serviceStands(candidate.project.status) === "stopped" ||
+  serviceStands(candidate.service?.status) === "stopped";
+
+/** Its container starts, which one being created does not yet. */
+const isStarting = (status: ServiceStatus | ProjectStatus): boolean =>
+  bareStatus(status) === "STARTING";
 
 /** The project or its container is on its way to or from STOPPED: the platform is at work. */
 const inTransition = (candidate: ZeropsCandidate): boolean =>
   [candidate.project.status, candidate.service?.status].some(
-    (status) => status === "STARTING" || status === "STOPPING",
+    (status) =>
+      status !== undefined && (isStarting(status) || serviceStands(status) === "stopping"),
   );
 
 /** A Mate container's status, and whether it ran before: by its deploy, or by HQ's word. */
@@ -114,7 +125,8 @@ export interface MateContainerState {
 
 /** A container STARTING that ran before: it starts again, where one never deployed comes up. */
 export const startsAgain = (service: MateContainerState | undefined): boolean =>
-  service?.status === "STARTING" &&
+  service !== undefined &&
+  isStarting(service.status) &&
   (service.activeAppVersion != null || service.startedBefore === true);
 
 /**
@@ -126,17 +138,11 @@ export function mateStopStanding(candidate: {
   readonly service?: MateContainerState | undefined;
 }): MateStopStanding | undefined {
   const project = candidate.project?.status ?? "ACTIVE";
-  const status = project === "ACTIVE" ? candidate.service?.status : project;
-  switch (status) {
-    case "STOPPING":
-      return "stopping";
-    case "STOPPED":
-      return "stopped";
-    case "STARTING":
-      return project === "STARTING" || startsAgain(candidate.service) ? "starting" : undefined;
-    default:
-      return undefined;
-  }
+  const stands = serviceStands(project === "ACTIVE" ? candidate.service?.status : project);
+  if (stands === "stopping" || stands === "stopped") return stands;
+  return isStarting(project) || (project === "ACTIVE" && startsAgain(candidate.service))
+    ? "starting"
+    : undefined;
 }
 
 /** Whether a Mate is on its way off Zerops: HQ's deletion of it runs, or the platform says so. */
@@ -218,7 +224,7 @@ export function mateState(facts: MateFacts): MateState {
     restart:
       operates &&
       candidate.project.status === "ACTIVE" &&
-      candidate.service?.status === "ACTIVE" &&
+      serviceStands(candidate.service?.status) === "running" &&
       (level === undefined || !COMING_UP.has(level.level) || level.overdue),
     rename: operates && mate && reach === "administer",
     face: edits,

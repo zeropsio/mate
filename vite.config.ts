@@ -108,6 +108,8 @@ export default defineConfig({
       // formatter would reflow lines upstream's formatter left long.
       "packages/effect-codex-app-server/**",
       "packages/effect-acp/**",
+      // The recorded cases of whether a service runs: the same bytes zcp and HQ hold.
+      "packages/client-runtime/src/zerops/__fixtures__/runs-cases.json",
       // zcp's contract fixtures are zcp's bytes; scripts/sync-zcp-fixtures.ts is their only
       // writer and records each file's sha256 in their SOURCE.json.
       "packages/client-runtime/src/zerops/fixtures/zcp/**",

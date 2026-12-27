@@ -12,6 +12,7 @@ import type { Projection, ProjectionReads } from "../../store.ts";
 import { sameValue } from "../equal.ts";
 import { inventoryTopology } from "../inventoryTopology.ts";
 import type { PlatformAccessKey } from "../platformAccess.ts";
+import type { ServiceStatus } from "../../../zerops/platformStatus.ts";
 import type { ZeropsServiceUsage } from "../../../zerops/topology.ts";
 import { hqAppsScope } from "../../families/hqNavigation.ts";
 import { usageOwnerOf } from "../../families/usage.ts";
@@ -217,6 +218,8 @@ export interface MateService {
   readonly kind: string;
   /** The platform says it is stopped: it runs no container, and its row's mark says so. */
   readonly stopped: boolean;
+  /** Zerops' own word of it, which `serviceStands` reads. */
+  readonly status: ServiceStatus;
   /** How many containers it runs of what it may; none while it is stopped. */
   readonly scaling: string | undefined;
   /** Its CPU, RAM and Disk, `waiting` while they are read; none where nobody read them. */

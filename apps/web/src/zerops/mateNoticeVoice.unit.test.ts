@@ -27,6 +27,18 @@ it("CDS-CONVERSATION-NOTICE: A stopped Mate's notice over its conversation says 
   expect(said(true)).not.toContain("Last known");
 });
 
+// witness: apps/web/src/zerops/mateNoticeVoice.ts |             case "failed": →             case "empty":
+it("CDS-CONTAINERFAILED: A Mate whose container Zerops says failed is told so with its restart, never that it is stopped; breaks: a failed Mate reads stopped and offers a Start that Zerops refuses", () => {
+  const voice = mateNoticeVoice({
+    reachability: { kind: "container", container: { level: "inactive", status: "FAILED" } },
+    conversationShown: false,
+    mateName: "Wren",
+    nowMs: 0,
+    operates: true,
+  });
+  expect(voice.surface === "none" ? undefined : voice.headline).toBe("Wren's container failed.");
+});
+
 // witness: apps/web/src/timestampFormat.ts | day === "" || day === "yesterday" ? day : `on ${day}` → day
 it("CDS-STOPPED-BY: A stopped Mate's notice names who stopped it and when, today by the clock alone and earlier by its day, and says only that it is stopped where nobody is named; breaks: the owner reads that their Mate is stopped and never who did it", () => {
   const nowMs = new Date(2026, 11, 26, 16, 0).getTime();

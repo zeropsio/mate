@@ -28,6 +28,7 @@
  */
 import {
   platformTone,
+  serviceStands,
   serviceStatusIn,
   type BareServiceWord,
   type ProjectStatus,
@@ -179,7 +180,7 @@ export function stopComing(input: {
   if (input.services === undefined) return undefined;
   const runtimes = input.services.filter((service) => service.runtime);
   const others = input.services.filter((service) => !service.runtime);
-  const running = (status: ServiceStatus) => status === "ACTIVE";
+  const running = (status: ServiceStatus) => serviceStands(status) === "running";
   // The platform turns a stage's address on only after its first build: one serving has run a
   // deploy, read or not (a reload, a refused process demand). A deploy over it — a redeploy, a
   // release, its runtime UPGRADING — is that deploy's to say, never the place coming up again.
@@ -284,7 +285,11 @@ export function stopImport(input: {
     }
     return runtimes.some(({ status }) => making(status)) ? "app" : undefined;
   }
-  if (input.services.some((service) => !service.runtime && service.status !== "ACTIVE")) {
+  if (
+    input.services.some(
+      (service) => !service.runtime && serviceStands(service.status) !== "running",
+    )
+  ) {
     return "database";
   }
   if (runtimes.length === 0 || runtimes.some(({ status }) => making(status))) return "app";

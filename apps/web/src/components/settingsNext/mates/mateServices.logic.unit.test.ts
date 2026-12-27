@@ -41,8 +41,8 @@ it("SNM-ROLES: A Mate's services say first what each is for the Mate, its comput
       version: "v0.9.1",
       previews: [{ host: "weatherstage", change: undefined, mark: "running", words: "Running" }],
       roles: [
-        { serviceId: "id-weatherpool", mark: "pool" },
-        { serviceId: "id-zcp", mark: "computer" },
+        { serviceId: "id-weatherpool", mark: "pool", status: "STOPPED" },
+        { serviceId: "id-zcp", mark: "computer", status: "ACTIVE" },
       ],
     },
   );
@@ -62,11 +62,38 @@ it("SNM-UNREAD: Before its runs report is read a Mate's other services keep thei
     mate: "Theo",
     version: undefined,
     previews: undefined,
-    roles: [{ serviceId: "id-zcp", mark: "computer" }],
+    roles: [{ serviceId: "id-zcp", mark: "computer", status: "ACTIVE" }],
   });
   expect(lines.map(({ name, detail, standing }) => [name, detail, standing?.words])).toEqual([
     ["Theo's computer", "zcp", "Running"],
     ["db", undefined, "Stopped"],
+  ]);
+});
+
+// witness: apps/web/src/components/settingsNext/mates/mateServices.logic.ts |     return proven ? { mark: "running", words: CHANGE_SITES_WORDS.running } : undefined; →     return { mark: "running", words: CHANGE_SITES_WORDS.running };
+it("SNM-STANDING: A Mate's service says Running only where Zerops says it runs, scaling included, else the platform's own word; a preview whose run nobody can tell, and a service with a word this build does not know, say nothing; breaks: a database that starts, or a preview that never had a version, reads Running", () => {
+  const statuses = ["SCALING", "STARTING", "FAILED", { unknown: "PAUSED" }, "ACTIVE"] as const;
+  const lines = mateServiceLines(
+    statuses.map((_, index) => row(`s${index}`, "runtime")),
+    {
+      mate: "Theo",
+      version: undefined,
+      previews: [{ host: "s4", change: undefined, mark: "unknown", words: undefined }],
+      roles: statuses.map((status, index) => ({
+        serviceId: `id-s${index}`,
+        mark: "runtime",
+        status,
+      })),
+    },
+  );
+  expect(
+    lines.map(({ serviceId, standing }) => [serviceId, standing?.mark, standing?.words]),
+  ).toEqual([
+    ["id-s4", undefined, undefined],
+    ["id-s0", "running", "Running"],
+    ["id-s1", "busy", "Starting"],
+    ["id-s2", "failed", "Failed"],
+    ["id-s3", undefined, undefined],
   ]);
 });
 
@@ -96,7 +123,7 @@ it("SNM-PREVIEWS: A Mate's services name the one a change's Preview runs in by t
         run("main", "appstage"),
         run("dev", "apppool", 6),
       ]),
-      roles: [{ serviceId: "id-apppool", mark: "pool" }],
+      roles: [{ serviceId: "id-apppool", mark: "pool", status: "STOPPED" }],
     },
   );
   expect(lines.map(({ name, detail }) => [name, detail])).toEqual([

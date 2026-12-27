@@ -27,10 +27,10 @@ import type { EnvironmentId } from "@t3tools/contracts";
 
 import type { Known } from "../knowledge/known.ts";
 import { heldCandidates, type CandidateRow } from "../projections/candidates.ts";
-import { projectStopsOrStarts } from "../candidates.ts";
-import type { ProjectStatus, ServiceStatus } from "../platformStatus.ts";
+import { containerComing, projectStopsOrStarts } from "../candidates.ts";
+import { serviceStands, type ProjectStatus, type ServiceStatus } from "../platformStatus.ts";
 import type { PlatformStatus } from "./containerMachine.ts";
-import type { Presence, ServiceTransition } from "./environmentMachine.ts";
+import type { Presence } from "./environmentMachine.ts";
 import type { TargetKey } from "./exchange.ts";
 
 /**
@@ -52,15 +52,6 @@ export interface RememberedTarget {
   readonly orgId: string | null;
 }
 
-const SERVICE_TRANSITIONS: ReadonlySet<ServiceStatus | ProjectStatus> = new Set<ServiceTransition>([
-  "NEW",
-  "CREATING",
-  "STARTING",
-  "RESTARTING",
-  "UPGRADING",
-  "READY_TO_DEPLOY",
-]);
-
 /** Region P for a target a listing row names (§4.4). */
 export function candidatePresence(row: CandidateRow): Presence {
   if (row.presence !== "known") return { kind: "unknown" };
@@ -70,12 +61,12 @@ export function candidatePresence(row: CandidateRow): Presence {
   const status = projectStopsOrStarts(row.project.status)
     ? row.project.status
     : (row.service?.status ?? row.project.status);
-  if (SERVICE_TRANSITIONS.has(status)) {
-    return { kind: "transitioning", status: status as ServiceTransition };
-  }
+  if (containerComing(status)) return { kind: "transitioning", status };
   // It runs at an address HQ names not to the reader.
   if (row.group === "ready") return { kind: "unknown" };
-  if (status === "ACTIVE") return { kind: "no-origin", reason: "no-subdomain" };
+  const stands = serviceStands(status);
+  if (stands === "not known") return { kind: "unknown" };
+  if (stands === "running") return { kind: "no-origin", reason: "no-subdomain" };
   return { kind: "inactive", status };
 }
 
@@ -222,7 +213,7 @@ export function targetPlatform(
 export function rowAsTold(row: CandidateRow, told: ToldComputer | undefined): CandidateRow {
   if (row.containerOrigin !== undefined || row.originOnceUp === undefined) return row;
   const container = told?.containers.find(({ id }) => id === row.service?.id);
-  return told?.project === "ACTIVE" && container?.status === "ACTIVE"
+  return told?.project === "ACTIVE" && serviceStands(container?.status) === "running"
     ? { ...row, containerOrigin: row.originOnceUp }
     : row;
 }

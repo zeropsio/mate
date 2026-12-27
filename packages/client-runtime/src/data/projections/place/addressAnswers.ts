@@ -6,6 +6,7 @@
  */
 import type { ZeropsService } from "../../../zerops/api/service.ts";
 import { isBrowsableUrl } from "../../../zerops/mateParts.ts";
+import { serviceRunsCode } from "../../../zerops/platformStatus.ts";
 import type { HqRun } from "@t3tools/shared/hqChanges";
 
 import type {
@@ -76,14 +77,19 @@ export function serviceAnswers(
   runtime: Pick<ZeropsService, "status" | "activeAppVersion"> | undefined,
 ): Answers {
   if (runtime === undefined) return "unknown";
-  if (runtime.status === "STOPPED") return "stopped";
-  if (runtime.status === "READY_TO_DEPLOY") return "empty";
-  const version = runtime.activeAppVersion;
-  if (version == null) return "empty";
-  // A runtime imported `startWithoutCode` runs holding the platform's `NONE` stamp: what serves
-  // there is a process started in it (a Mate's dev server), which the platform does not report.
-  if (version.source === "NONE") return "unknown";
-  return runtime.status === "ACTIVE" ? "serves" : "unknown";
+  // A runtime imported `startWithoutCode` is not known here: what serves there is a process started
+  // in it (a Mate's dev server), which the platform does not report.
+  const version = runtime.activeAppVersion ?? null;
+  switch (serviceRunsCode(runtime.status, version)) {
+    case "running":
+      return "serves";
+    case "stopped":
+      return "stopped";
+    case "empty":
+      return "empty";
+    default:
+      return version === null ? "empty" : "unknown";
+  }
 }
 
 /**

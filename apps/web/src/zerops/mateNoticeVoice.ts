@@ -114,6 +114,7 @@ import type { MateRecovery, RecoveryNotice } from "@t3tools/client-runtime/data"
 import { mateUnreachableWords } from "./lastKnownMate.logic";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { mateNoticeDecision } from "@t3tools/client-runtime/data";
+import { serviceStands } from "@t3tools/client-runtime/zerops/platformStatus";
 import { restartLine, RESTART_LINES } from "./restartLine";
 
 import {
@@ -464,14 +465,26 @@ export function mateNoticeVoice(
             actions,
           );
         case "inactive":
-          return reachability.container.status === "STOPPING"
-            ? say(`${name} is stopping.`, "", "sleep", [])
-            : say(
+          switch (serviceStands(reachability.container.status)) {
+            case "stopping":
+              return say(`${name} is stopping.`, "", "sleep", []);
+            case "failed":
+              return say(
+                `${name}'s container failed.`,
+                "Restart it to bring it back.",
+                "sleep",
+                actions,
+              );
+            case "gone":
+              return say(`${name} is being deleted.`, "", "sleep", []);
+            default:
+              return say(
                 `${name} is stopped.`,
                 "Start it to pick up where it left off.",
                 "sleep",
                 actions,
               );
+          }
         case "needs-update":
           return say(
             `${name} needs an update before starting.`,

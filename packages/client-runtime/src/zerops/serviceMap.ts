@@ -55,7 +55,12 @@ import type {
   ZeropsTopologyView,
   ZeropsUsageSample,
 } from "./topology.ts";
-import { platformTone, platformLabel, type ZeropsServiceTone } from "./platformStatus.ts";
+import {
+  platformTone,
+  platformLabel,
+  serviceStands,
+  type ZeropsServiceTone,
+} from "./platformStatus.ts";
 
 /**
  * One figure of a service's live strip — what the Zerops dashboard shows as
@@ -215,7 +220,7 @@ const containers = (count: number) =>
 
 /** Whether the platform says a service is stopped: it runs no container, whatever its envelope. */
 export const serviceStopped = ({ status }: Pick<ZeropsTopologyService, "status">): boolean =>
-  status === "STOPPED" || status === "SERVICE_STOPPED";
+  serviceStands(status) === "stopped";
 
 /**
  * How a service scales, from its autoscaling envelope (`currentAutoscaling`): the containers it

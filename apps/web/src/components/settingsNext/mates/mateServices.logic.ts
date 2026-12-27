@@ -7,6 +7,7 @@ import type { PreviewHost } from "@t3tools/client-runtime/zerops/changeSites";
 import { CHANGE_SITES_WORDS } from "@t3tools/client-runtime/zerops/changeSites";
 import { MAIN_PREVIEW_WORDS } from "@t3tools/client-runtime/zerops/mainPreview";
 import { PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { platformLabel, serviceStands } from "@t3tools/client-runtime/zerops/platformStatus";
 
 import type { BandServiceRow } from "../places/places.logic";
 
@@ -22,7 +23,9 @@ export interface MateServiceFacts {
    * Its services by what they are (`mateServices`): which one is its computer, which its pools,
    * and each one's last day of use.
    */
-  readonly roles: ReadonlyArray<Pick<MateService, "serviceId" | "mark" | "trend">> | undefined;
+  readonly roles:
+    | ReadonlyArray<Pick<MateService, "serviceId" | "mark" | "status" | "trend">>
+    | undefined;
 }
 
 export const MATE_SERVICE_WORDS = {
@@ -35,11 +38,29 @@ export const MATE_SERVICE_WORDS = {
 } as const;
 
 /**
+ * How a service that is not stopped stands, by Zerops' word: running, the platform's own word while
+ * it is on its way or failed, and nothing where nobody knows. A container that is up is no proof a
+ * preview runs (`proven` false): it may hold none of its code, and only its run tells.
+ */
+function serviceStanding(
+  status: MateService["status"] | undefined,
+  proven: boolean,
+): BandServiceRow["standing"] {
+  const stands = serviceStands(status);
+  if (status === undefined || stands === "not known") return undefined;
+  if (stands === "running")
+    return proven ? { mark: "running", words: CHANGE_SITES_WORDS.running } : undefined;
+  const words = platformLabel(status);
+  if (stands === "failed") return { mark: "failed", words };
+  return { mark: stands === "empty" ? "unknown" : "busy", words };
+}
+
+/**
  * A Mate's services list (`bandServiceRows`) named by role: its computer (with "Mate <version>"
  * after its hostname), its Draft pools, its main's previews, its changes' own, then the rest as they were,
  * each with its hostname under the role. How each stands: a preview as its run says; a stopped
  * pool is asleep, since a Draft wakes it; any other stopped service is stopped; one that runs is
- * running. A row with nothing to run (the core, what no service holds) says nothing.
+ * running, and any other says what Zerops does to it (`serviceStanding`). A row with nothing to run (the core, what no service holds) says nothing.
  */
 export function mateServiceLines(
   rows: ReadonlyArray<BandServiceRow>,
@@ -70,7 +91,7 @@ export function mateServiceLines(
       preview !== undefined && preview.words !== undefined
         ? { mark: preview.mark, words: preview.words }
         : !row.stopped
-          ? { mark: "running" as const, words: CHANGE_SITES_WORDS.running }
+          ? serviceStanding(role?.status, preview === undefined)
           : mark === "pool"
             ? { mark: "asleep" as const, words: CHANGE_SITES_WORDS.asleep }
             : { mark: "stopped" as const, words: CHANGE_SITES_WORDS.stopped };

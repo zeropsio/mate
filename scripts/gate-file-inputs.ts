@@ -44,6 +44,9 @@ export const fileReadInputs: Readonly<Record<string, ReadonlyArray<string>>> = {
     "packages/client-runtime/src/data/__fixtures__/recordings/**/*.json",
   ],
   "packages/client-runtime/src/data/adapters/hq.unit.test.ts": ["scripts/data-paths-ledger.json"],
+  "packages/client-runtime/src/zerops/platformStatus.unit.test.ts": [
+    "packages/client-runtime/src/zerops/__fixtures__/runs-cases.json",
+  ],
   "packages/client-runtime/src/zerops/refusalWords.unit.test.ts": [
     "packages/client-runtime/src/data/__fixtures__/recordings/mate-hq/refusals.json",
     "packages/client-runtime/src/zerops/hq/refusals.ts",

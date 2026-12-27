@@ -25,6 +25,13 @@ other code compares a status string, prefix or substring.
   enum's own spelling.
 - Each decoder is proven by one literal test of its kind's SDK list at the pinned SDK version, a
   near-miss word and an unknown word. A word the SDK adds is unknown until its decoder has it.
+- **Does it run** is one reading per product: one table from the service's word, the process under way
+  and whether a version went live, in `platformStatus.ts` here (`serviceStands`, `serviceRunsCode`),
+  `internal/platform` in zcp and `internal/zerops` in HQ. "Runs" needs proof, and "not known" is a
+  word of its own, never told as running or as stopped. The three tables are held to one recorded
+  list of cases, `runs-cases.json`, the same bytes in each repository, its sum pinned by each test.
+  Whether it answers, and whether a person may start or stop it, are other questions with their own
+  readers.
 - **Unknown is neither running nor ended.** `running` and `ended` are each named positively; a
   waiter on an unknown word keeps waiting under its own bound and names the word when it gives up,
   and a later known word supersedes it.

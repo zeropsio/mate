@@ -63,7 +63,7 @@ it("EN-TOLD: A target's container stands as HQ says where HQ names it, and as th
   expect(targetPlatform(KEY, undefined, listed)).toEqual(listed);
 });
 
-// witness: packages/client-runtime/src/zerops/environments/targets.ts | container?.status === "ACTIVE" → container?.status === "STOPPED"
+// witness: packages/client-runtime/src/zerops/environments/targets.ts | serviceStands(container?.status) === "running" → serviceStands(container?.status) === "stopped"
 it("EN-TOLDUP: A container HQ tells is up is reached at its address while the listing still reads it as starting; breaks: a woken Mate waits for Zerops' later push of the word HQ already gave", () => {
   const project = {
     id: "project-1",

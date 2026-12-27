@@ -38,6 +38,7 @@ const facts = {
   behind: false,
   failure: undefined,
   builds: false,
+  told: true,
   stopped: false,
 } as const;
 
@@ -53,16 +54,17 @@ it("ZV-MAINSTOPPED: A stopped Mate's main preview says its Mate is stopped, ahea
 });
 
 // witness: packages/client-runtime/src/zerops/mainPreview.ts |   if (facts.behind) return "behind"; →   if (facts.behind && facts.builds) return "behind";
-it("ZV-MAINSTANDING: A Mate's main preview says Behind main whenever HQ holds it behind main, before a failed or building part, so its Update is offered; with nothing merged it says so, and only one that runs main, building nothing, says Up to date; breaks: a held copy reads Up to date and its Update is never offered", () => {
+it("ZV-MAINSTANDING: A Mate's main preview says Behind main whenever HQ holds it behind main, before a failed or building part, so its Update is offered; with nothing merged it says so, and only one that runs main, building nothing, says Up to date, never one nobody can tell runs; breaks: a held copy reads Up to date and its Update is never offered", () => {
   expect([
     mainPreviewStanding({ ...facts, reading: true }),
     mainPreviewStanding({ ...facts, runs: false }),
     mainPreviewStanding({ ...facts, behind: true }),
     mainPreviewStanding({ ...facts, behind: true, failure: { parts: ["api"] }, builds: true }),
     mainPreviewStanding({ ...facts, failure: { parts: ["api"] }, builds: true }),
-    mainPreviewStanding({ ...facts, builds: true }),
+    mainPreviewStanding({ ...facts, builds: true, told: false }),
+    mainPreviewStanding({ ...facts, told: false }),
     mainPreviewStanding(facts),
-  ]).toEqual(["reading", "none", "behind", "behind", "failed", "building", "current"]);
+  ]).toEqual(["reading", "none", "behind", "behind", "failed", "building", "unknown", "current"]);
 });
 
 const decodeRun = Schema.decodeUnknownSync(HqRun);
@@ -177,9 +179,9 @@ it("ZV-MAINBEHINDBY: A held main preview counts the changes merged after the one
   ]).toEqual([2, 2, undefined, undefined, undefined, undefined]);
 });
 
-// witness: packages/client-runtime/src/zerops/mainPreview.ts | running in ${mate}'s workspace.` → running in ${mate}'s project.`
+// witness: packages/client-runtime/src/zerops/mainPreview.ts | code, in ${mate}'s workspace.` → code, in ${mate}'s project.`
 it("ZV-MAINIS: A Mate's main preview says what it runs and where, the app's merged code in the Mate's workspace, and never how it stands, which its badge says (#1214); breaks: the line claims every merged change next to N changes behind", () => {
-  expect(MAIN_PREVIEW_WORDS.is("Kit")).toBe("Your app's merged code, running in Kit's workspace.");
+  expect(MAIN_PREVIEW_WORDS.is("Kit")).toBe("Your app's merged code, in Kit's workspace.");
 });
 
 // witness: packages/client-runtime/src/zerops/repoState.ts | mirror == null ? [] : [{ repo: name, branch: main.branch }] → mirror == null ? [] : [{ repo: name, branch: "main" }]

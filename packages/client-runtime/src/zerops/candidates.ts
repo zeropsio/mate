@@ -12,6 +12,7 @@
 export { isZcpService } from "./containerAddress.ts";
 import {
   platformWord,
+  serviceStands,
   serviceStatusIn,
   type BareServiceWord,
   type ProcessStatus,
@@ -238,20 +239,15 @@ export const KEY_REFUSED = "Zerops refused its key";
 /** A Mate whose key Zerops refused, as its menu row, its card and its page say it. */
 export const mateKeyRefusedLine = (name?: string): string =>
   `${name === undefined ? CANNOT_CONNECT : `${name} can't connect`}: ${KEY_REFUSED}.`;
-const SERVICE_PROVISIONING_STATUSES: ReadonlySet<BareServiceWord> = new Set([
-  "NEW",
-  "CREATING",
-  "STARTING",
-  "RESTARTING",
-  "UPGRADING",
-  // A Mate's container is never deployed by hand: one ready to deploy waits for the first build
-  // its import started.
-  "READY_TO_DEPLOY",
-]);
 
-/** The container is made or started and does not run yet. */
-export const containerComing = (status: ServiceStatus): boolean =>
-  serviceStatusIn(status, SERVICE_PROVISIONING_STATUSES);
+/**
+ * The container is made, started or worked on by the platform, and does not run yet. A Mate's
+ * container is never deployed by hand: an empty one waits for the first build its import started.
+ */
+export const containerComing = (status: ServiceStatus): boolean => {
+  const stands = serviceStands(status);
+  return stands === "starting" || stands === "changing" || stands === "empty";
+};
 
 /**
  * A project on its way up, read against the platform's verdict on its
@@ -532,9 +528,11 @@ export function deriveZeropsCandidates(
       };
     }
     const origin = "told" in service ? toldOrigin(service) : containerOrigin(project, service);
-    if (service.status !== "ACTIVE") {
+    const stands = serviceStands(service.status);
+    // A word this build does not know says nothing of it: at its address its Mate speaks.
+    if (stands !== "running" && !(stands === "not known" && origin.ok)) {
       const onceUp = origin.ok ? { originOnceUp: origin.origin } : {};
-      if (serviceStatusIn(service.status, SERVICE_PROVISIONING_STATUSES)) {
+      if (containerComing(service.status)) {
         return {
           key,
           project,

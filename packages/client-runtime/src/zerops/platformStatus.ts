@@ -184,47 +184,83 @@ export function platformLabel(status: PlatformStatusOfAnyKind): string {
 /** A service's tone: red failed, blue moving, green running, grey at rest or unknown. */
 export type ZeropsServiceTone = Extract<ServiceStatusToneId, "failed" | "busy" | "ok" | "off">;
 
-const SERVICE_TONE: Record<ServiceStatusWord, ZeropsServiceTone> = {
-  ACTIVE: "ok",
-  SERVICE_ACTIVE: "ok",
-  STOPPED: "off",
-  SERVICE_STOPPED: "off",
-  READY_TO_DEPLOY: "off",
-  DELETED: "off",
-  SERVICE_DELETED: "off",
+/**
+ * Whether a service runs, by Zerops' word alone. The one table of this product: every reader asks
+ * `serviceStands` or `serviceRunsCode` and compares no word itself. The cases it is held to
+ * (`runs-cases.json`) are the same bytes in zcp (`internal/platform`) and in HQ
+ * (`internal/zerops`). Not here: whether it answers, and whether a person may start or stop it.
+ */
+export type RunWord =
+  | "not known"
+  | "running"
+  | "starting"
+  /** It comes back by itself: a restart, a reload, an upgrade, a repair, a move. */
+  | "changing"
+  | "stopping"
+  | "stopped"
+  | "failed"
+  /** Nothing is deployed to it yet. */
+  | "empty"
+  | "gone";
+
+const STANDS: Record<BareServiceWord, RunWord> = {
+  NEW: "starting",
+  CREATING: "starting",
+  STARTING: "starting",
+  ACTIVE: "running",
+  // Zerops adds or takes resources while it runs.
+  SCALING: "running",
+  RESTARTING: "changing",
+  RELOADING: "changing",
+  UPGRADING: "changing",
+  REPAIRING: "changing",
+  MOVING_CONTAINER: "changing",
+  STOPPING: "stopping",
+  STOPPED: "stopped",
   FAILED: "failed",
-  SERVICE_FAILED: "failed",
   ACTION_FAILED: "failed",
-  SERVICE_ACTION_FAILED: "failed",
   CONTAINER_FAILED: "failed",
-  SERVICE_CONTAINER_FAILED: "failed",
   REPAIR_FAILED: "failed",
-  SERVICE_REPAIR_FAILED: "failed",
-  NEW: "busy",
-  CREATING: "busy",
-  SERVICE_CREATING: "busy",
-  STOPPING: "busy",
-  SERVICE_STOPPING: "busy",
-  STARTING: "busy",
-  SERVICE_STARTING: "busy",
-  RESTARTING: "busy",
-  SERVICE_RESTARTING: "busy",
-  RELOADING: "busy",
-  SERVICE_RELOADING: "busy",
-  DELETING: "busy",
-  SERVICE_DELETING: "busy",
-  UPGRADING: "busy",
-  SERVICE_UPGRADING: "busy",
-  REPAIRING: "busy",
-  SERVICE_REPAIRING: "busy",
-  MOVING_CONTAINER: "busy",
-  SERVICE_MOVING_CONTAINER: "busy",
-  SCALING: "busy",
-  SERVICE_SCALING: "busy",
+  READY_TO_DEPLOY: "empty",
+  DELETING: "gone",
+  DELETED: "gone",
+};
+
+/** How the service stands by its status; a word outside the list, or none read, is not known. */
+export function serviceStands(status: ServiceStatus | undefined): RunWord {
+  const bare = status === undefined ? undefined : bareStatus(status);
+  return typeof bare === "string" ? STANDS[bare] : "not known";
+}
+
+/**
+ * How a service that needs a deployed version stands: a container that is up runs code only once a
+ * version went live. One created to start without code (`NONE`) does not tell; `undefined` is a
+ * version nobody read.
+ */
+export function serviceRunsCode(
+  status: ServiceStatus | undefined,
+  version: { readonly source?: string | null | undefined } | null | undefined,
+): RunWord {
+  const stands = serviceStands(status);
+  if (stands !== "running") return stands;
+  if (version === null) return "empty";
+  return version === undefined || version.source === "NONE" ? "not known" : "running";
+}
+
+const TONE: Record<RunWord, ZeropsServiceTone> = {
+  "not known": "off",
+  running: "ok",
+  starting: "busy",
+  changing: "busy",
+  stopping: "busy",
+  stopped: "off",
+  failed: "failed",
+  empty: "off",
+  gone: "busy",
 };
 
 export function platformTone(status: ServiceStatus): ZeropsServiceTone {
-  return typeof status === "string" ? SERVICE_TONE[status] : "off";
+  return bareStatus(status) === "DELETED" ? "off" : TONE[serviceStands(status)];
 }
 
 /** The platform is at work on it: starting, stopping, restarting, creating, deleting or the like. */

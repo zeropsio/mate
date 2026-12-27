@@ -48,9 +48,8 @@ import {
 } from "@t3tools/client-runtime/zerops/dataConsole";
 import {
   platformLabel,
-  serviceStatusIn,
   serviceStatusOf,
-  type BareServiceWord,
+  serviceStands,
 } from "@t3tools/client-runtime/zerops/platformStatus";
 import { zeropsTypeShort } from "@t3tools/client-runtime/zerops/serviceMap";
 import type {
@@ -88,9 +87,6 @@ import { Loading } from "~/components/ui/loading";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
-
-/** A service stopped or stopping: nothing runs to browse. */
-const AT_REST_WORDS: ReadonlySet<BareServiceWord> = new Set(["STOPPED", "STOPPING"]);
 
 interface ZeropsDataPanelProps {
   readonly threadRef: ScopedThreadRef | null;
@@ -1255,8 +1251,9 @@ export function ZeropsDataPanel({
         This service can't be browsed yet.
       </Text>
     ) : null;
-  const serviceStopped =
-    platformStatus !== undefined && serviceStatusIn(platformStatus, AT_REST_WORDS);
+  // Stopped or stopping, nothing runs to browse.
+  const stands = serviceStands(platformStatus);
+  const serviceStopped = stands === "stopped" || stands === "stopping";
   const showBrowse =
     sessionLine === null && notBrowsableLine === null && !database.withheld && !serviceStopped;
 

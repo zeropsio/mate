@@ -149,6 +149,7 @@ export function mateServicesOf(
         kind: `${service.hostname} · ${type}`,
         mark,
         stopped: serviceStopped(service),
+        status: service.status,
         scaling: serviceScaling(service),
         usage: usageOf(service.serviceId),
         trend: trendOf(service),

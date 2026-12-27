@@ -137,7 +137,7 @@ One word for each thing:
   (`appstage`), standing at Merged; HQ calls it the Mate's stage. Never "main preview" or "app on main", which people
   did not understand, and never the next release, which only Stage runs. Where it appears (its card's door, **Open app**, the
   Mate's menu as a second level beside its settings, its page) it says in one plain line what it runs and where, the
-  same in every standing ("Your app's merged code, running in Lark's workspace"): how it stands is its
+  same in every standing ("Your app's merged code, in Lark's workspace"): how it stands is its
   badge's alone, **Up to date**, or **Out of date** (**N changes behind**) with **Update**. Then its tiles, and one
   press to its Mate's tasks. A part whose newest deploy failed **didn't build** on its tile there. A change's card
   carries only that change's own facts. From its merge until main runs it, its own copy keeps opening beside **Main is

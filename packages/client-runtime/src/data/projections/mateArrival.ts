@@ -1,9 +1,4 @@
-import {
-  platformTone,
-  serviceStatusIn,
-  type BareServiceWord,
-  type ServiceStatus,
-} from "../../zerops/platformStatus.ts";
+import { serviceStands, type ServiceStatus } from "../../zerops/platformStatus.ts";
 import type { EnvironmentId, MateHqKey } from "@t3tools/contracts";
 import {
   applyProjectCreationVerdict,
@@ -46,12 +41,6 @@ export const ALMOST_THERE_LINE = "Almost there.";
 export const TAKING_LONGER_LINE = "Taking longer than usual.";
 /** A creation this tab made stopped on a step, and says no more of why. */
 export const NOT_SET_UP_LINE = "Could not be set up.";
-/** Service statuses the inventory files under provisioning that restart a container it has. */
-const STOPPED: ReadonlySet<BareServiceWord> = new Set(["STOPPED"]);
-export const RESTARTING_SERVICE_STATUSES: ReadonlySet<BareServiceWord> = new Set([
-  "RESTARTING",
-  "UPGRADING",
-]);
 
 /** What the person can do about it, from the projects page's verbs. */
 type MateComingVerb =
@@ -208,12 +197,8 @@ export function asSentence(reason: string): string {
 
 /** A container that failed, stopped, or is restarting: its own state, never "Coming up". */
 function containerDown(status: ServiceStatus | undefined): boolean {
-  if (status === undefined) return false;
-  return (
-    platformTone(status) === "failed" ||
-    serviceStatusIn(status, STOPPED) ||
-    serviceStatusIn(status, RESTARTING_SERVICE_STATUSES)
-  );
+  const stands = serviceStands(status);
+  return stands === "failed" || stands === "stopped" || stands === "changing";
 }
 
 /**
@@ -350,10 +335,7 @@ function comingWords(input: MateComingInput): MateComing | undefined {
     press === undefined &&
     !answered &&
     candidate?.group === "provisioning" &&
-    !(
-      candidate.service !== undefined &&
-      serviceStatusIn(candidate.service.status, RESTARTING_SERVICE_STATUSES)
-    ) &&
+    serviceStands(candidate.service?.status) !== "changing" &&
     !startsAgain(candidate.service)
   ) {
     return { kind: "coming", line: COMING_UP_LINE };

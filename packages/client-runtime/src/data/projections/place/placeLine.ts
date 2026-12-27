@@ -38,13 +38,12 @@ import { UNTOLD_WORDS } from "../../../zerops/phaseWords.ts";
 import {
   platformMoves,
   platformWork,
-  SERVICE_DOWN_WORDS,
+  serviceStands,
   serviceStatusIn,
   unknownSaying,
   type BareServiceWord,
   type ProjectStatus,
   type ServiceStatus,
-  type ServiceStatusWord,
 } from "../../../zerops/platformStatus.ts";
 import { productionStanding } from "../../../zerops/work/placeLine.ts";
 import type { ProjectionReads } from "../../store.ts";
@@ -80,16 +79,12 @@ export type StopServing =
   /** Not read, or in a state that says neither: `blocked` names the word that says neither. */
   | { readonly kind: "unknown"; readonly blocked?: PlatformBlock };
 
-const DOWN: ReadonlySet<ServiceStatusWord> = new Set(SERVICE_DOWN_WORDS);
-const isActive = (status: ServiceStatus) => status === "ACTIVE" || status === "SERVICE_ACTIVE";
-const isStopped = (status: ServiceStatus) => status === "STOPPED" || status === "SERVICE_STOPPED";
-
 /**
  * How a stop stands, read off what serves it: the runtimes behind its public routes, or every
  * runtime where no route is public. A database whose upgrade failed, or a worker no route reaches,
  * takes no page down; a serving runtime the platform marks failed does. Stopped is the project
  * stopped, or every serving runtime stopped: one stopped beside another that serves still serves.
- * A runtime serves only while active: one the platform is at work on (being created, stopped,
+ * A runtime serves only while it runs: one the platform is at work on (being created, stopped,
  * restarted) says that work, and one in a word Mate does not know leaves the stop unknown, named
  * by it. A project's status other than active or stopped reads the same.
  */
@@ -117,11 +112,15 @@ function stopServing(input: {
   const serving = behindRoutes.length > 0 ? behindRoutes : runtimes;
   if (serving.length === 0) return { kind: "serving" };
   const failed = serving
-    .filter(({ status }) => typeof status === "string" && DOWN.has(status))
+    .filter(({ status }) => serviceStands(status) === "failed")
     .map(({ hostname }) => hostname);
   if (failed.length > 0) return { kind: "down", services: failed };
-  if (serving.every(({ status }) => isStopped(status))) return { kind: "stopped" };
-  const moving = serving.find(({ status }) => !isActive(status) && !isStopped(status));
+  if (serving.every(({ status }) => serviceStands(status) === "stopped"))
+    return { kind: "stopped" };
+  const moving = serving.find(({ status }) => {
+    const stands = serviceStands(status);
+    return stands !== "running" && stands !== "stopped";
+  });
   return moving === undefined
     ? { kind: "serving" }
     : notServing({ object: moving.hostname, status: moving.status });

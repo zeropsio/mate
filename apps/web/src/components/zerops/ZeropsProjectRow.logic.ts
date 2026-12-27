@@ -1,8 +1,7 @@
-import { serviceStatusIn } from "@t3tools/client-runtime/zerops/platformStatus";
+import { bareStatus, serviceStands } from "@t3tools/client-runtime/zerops/platformStatus";
 import {
   COMING_UP_LINE,
   ALMOST_THERE_LINE,
-  RESTARTING_SERVICE_STATUSES,
   mateProjectChangeOf,
 } from "@t3tools/client-runtime/data";
 /**
@@ -403,16 +402,18 @@ function hqRecordedProjects(structure: HqStructure): ReadonlySet<string> {
  * offering one would only race it.
  */
 function transitionalStatus(candidate: ZeropsRowCandidate): "starting" | "stopping" | undefined {
-  const projectStatus = candidate.project.status;
-  const serviceStatus = candidate.service?.status;
-  if (projectStatus === "STARTING" || serviceStatus === "STARTING") return "starting";
-  if (projectStatus === "STOPPING" || serviceStatus === "STOPPING") return "stopping";
-  return undefined;
+  const statuses = [candidate.project.status, candidate.service?.status];
+  if (statuses.some((status) => status !== undefined && bareStatus(status) === "STARTING"))
+    return "starting";
+  return statuses.some((status) => serviceStands(status) === "stopping") ? "stopping" : undefined;
 }
 
 /** The project, or its zcp service while the project is ACTIVE, is STOPPED. */
 function isStopped(candidate: ZeropsRowCandidate): boolean {
-  return candidate.project.status === "STOPPED" || candidate.service?.status === "STOPPED";
+  return (
+    serviceStands(candidate.project.status) === "stopped" ||
+    serviceStands(candidate.service?.status) === "stopped"
+  );
 }
 
 export function deriveZeropsRowPresentation(input: ZeropsRowInput): ZeropsRowPresentation {
@@ -458,10 +459,7 @@ export function deriveZeropsRowPresentation(input: ZeropsRowInput): ZeropsRowPre
     };
   }
   if (candidate.group === "provisioning") {
-    if (
-      candidate.service !== undefined &&
-      serviceStatusIn(candidate.service.status, RESTARTING_SERVICE_STATUSES)
-    ) {
+    if (serviceStands(candidate.service?.status) === "changing") {
       return {
         status: { label: "Restarting", pulse: true, tone: "busy" },
         // The container already exists; "Coming up" would say it is being made.
