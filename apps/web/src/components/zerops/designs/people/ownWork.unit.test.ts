@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 
 import { mateNamedFiles } from "@t3tools/client-runtime/data/fixtures";
 import { editOps } from "@t3tools/shared/design/editOps";
+import { joinFile } from "@t3tools/shared/design/join";
 import type { DesignText } from "@t3tools/shared/design/model";
 import { fileNow, fileOps, idsOf } from "@t3tools/shared/design/ops";
 import { elementOrder, readScreen } from "@t3tools/shared/design/tree";
@@ -593,4 +594,136 @@ it("PPL-WORKANEW: Ana deleting the page Ben worked on lately and a new page made
     [HOME, "", ["Ana"]],
   ]);
   expect(await takenBy(null)).toEqual([[HOME, "", []]]);
+});
+
+// witness: apps/web/src/components/zerops/designs/people/ownWork.ts |       const back = kept === null && gone.size > 0 ? putBack(file, after, gone) : null; →       const back = null;
+it("PPL-WORKWHOLEBACK: What an agent's whole rewrite of a page took of mine comes back at a press as the elements they were, under their own ids, all at once in their old order, one inside another of mine inside it, where they stood or at the page's end where their place went; where the rewrite keeps the page's own lines, the way back is what it always was; breaks: Ana is told the agent deleted her box and has no way to bring it back", () => {
+  const SKELETON = `<title>Book</title>\n<body>\n  <section data-name="Day"><h2>Day</h2></section>\n  <section data-name="Hours"><h2>Hours</h2></section>\n</body>\n`;
+  let page: DesignText = {
+    file: HOME,
+    revision: "r0",
+    text: SKELETON,
+    ids: [...idsOf(SKELETON, "c0").values()],
+  };
+  const work = ownWork();
+  let clock = 0;
+  const idText = () => ({
+    text: page.text,
+    ids: new Map(page.ids!.map((id, at) => [at, id] as const)),
+  });
+  const node = (name: string) =>
+    [...readScreen(page.text).nodes.values()].find(
+      (one) => one.attributes.get("data-name") === name,
+    )!.id;
+  /** A step of Ana's, as her canvas makes and holds it. */
+  const mine = (edit: Parameters<typeof editOps>[1]) => {
+    clock += 1;
+    const before = page.text;
+    const ops = editOps(idText(), edit, { seat: "juno.a", clock }, () => null);
+    if ("apart" in ops) throw new Error("the page's ids are apart");
+    const next = fileNow(HOME, idText(), [{ seat: "juno.a", clock, file: HOME, ops }]).file!;
+    page = {
+      file: HOME,
+      revision: `r${String(clock)}`,
+      text: next.text,
+      ids: [...next.ids.values()],
+    };
+    work.changed(HOME, before, page.text, MINUTE);
+    work.stepped(HOME, { key: `juno.a:${String(clock)}`, ops }, page, MINUTE);
+  };
+  /** The agent writes the page whole: what that takes of hers, and what a press would put back. */
+  const agentWrites = (text: string) => {
+    clock += 1;
+    const ops = fileOps(HOME, idText(), text, { seat: "juno", clock });
+    const before = page.text;
+    const next = fileNow(HOME, idText(), [{ seat: "juno", clock, file: HOME, ops }]).file!;
+    page = {
+      file: HOME,
+      revision: `r${String(clock)}`,
+      text: next.text,
+      ids: [...next.ids.values()],
+    };
+    return work.changedBy(HOME, before, page, 2 * MINUTE);
+  };
+  const day = node("Day");
+  mine({
+    kind: "insert",
+    parent: day,
+    index: 1,
+    html: `<div data-name="note" class="p-4"><p data-name="inner">Ana's note</p></div>`,
+  });
+  mine({
+    kind: "insert",
+    parent: readScreen(page.text).body,
+    index: 2,
+    html: `<div data-name="box" class="absolute left-[40px] top-[300px] p-4">Ana14 box</div>`,
+  });
+  const herIds = page.ids!.filter((id) => id.startsWith("s:juno.a:"));
+  // The generator writes the page whole: nothing of the old page's lines left to join on.
+  const rewrite = `<!doctype html>\n<title>Pick an hour</title>\n<body class="bg-paper">\n${Array.from({ length: 12 }, (_, at) => `  <section class="grid gap-4 px-${String(at)}"><h3>Hour ${String(at)}</h3><button>Book</button></section>\n`).join("")}</body>\n`;
+  const taken = agentWrites(rewrite)!;
+  expect(taken.deleted.map(({ label }) => label).toSorted()).toEqual(["box", "note"]);
+  expect(taken.backable).toBe(true);
+  // Under their own ids, the note whole with its line inside it, in their old order; the Day
+  // section gone, both at the page's end.
+  expect(
+    taken.restore?.map((op) => (op.op === "restore" ? [op.id, op.ids, op.parent] : [])),
+  ).toEqual([
+    [herIds[0], herIds.slice(0, 2), "body"],
+    [herIds[2], herIds.slice(2, 3), "body"],
+  ]);
+  const back = fileNow(HOME, idText(), [
+    { seat: "juno.a", clock: 99, file: HOME, ops: taken.restore! },
+  ]).file!;
+  expect(back.text).toBe(taken.mine);
+  expect(taken.mine.indexOf("Ana's note") < taken.mine.indexOf("Ana14 box")).toBe(true);
+  expect(taken.mine.lastIndexOf("</section>") < taken.mine.indexOf("Ana's note")).toBe(true);
+  expect(taken.mine).toContain(`class="absolute left-[40px] top-[300px] p-4"`);
+  // Pressed at two seats: her things stand once.
+  const twice = fileNow(HOME, idText(), [
+    { seat: "juno.a", clock: 99, file: HOME, ops: taken.restore! },
+    { seat: "mira.b", clock: 99, file: HOME, ops: taken.restore! },
+  ]).file!;
+  expect(twice.text).toBe(taken.mine);
+
+  // Where the agent's write keeps the page's lines, the way back is the join of texts, as before.
+  page = { file: HOME, revision: "s0", text: SKELETON, ids: [...idsOf(SKELETON, "c0").values()] };
+  const joined = ownWork();
+  const before = page.text;
+  clock += 1;
+  const ops = editOps(
+    idText(),
+    {
+      kind: "insert",
+      parent: readScreen(page.text).body,
+      index: 2,
+      html: `<p data-name="p">Ana's</p>`,
+    },
+    { seat: "juno.a", clock },
+    () => null,
+  );
+  if ("apart" in ops) throw new Error("the page's ids are apart");
+  page = {
+    ...page,
+    ...((next) => ({ text: next.text, ids: [...next.ids.values()] }))(
+      fileNow(HOME, idText(), [{ seat: "juno.a", clock, file: HOME, ops }]).file!,
+    ),
+  };
+  joined.changed(HOME, before, page.text, MINUTE);
+  joined.stepped(HOME, { key: `juno.a:${String(clock)}`, ops }, page, MINUTE);
+  const mineNow = page.text;
+  const small = page.text
+    .replace(`<p data-name="p">Ana's</p>\n`, "")
+    .replace("<h2>Hours</h2>", "<h2>Open hours</h2>");
+  clock += 1;
+  const agentOps = fileOps(HOME, idText(), small, { seat: "juno", clock });
+  const next = fileNow(HOME, idText(), [{ seat: "juno", clock, file: HOME, ops: agentOps }]).file!;
+  const kept = joined.changedBy(
+    HOME,
+    mineNow,
+    { file: HOME, revision: "s2", text: next.text, ids: [...next.ids.values()] },
+    2 * MINUTE,
+  )!;
+  expect(kept.restore).toBeUndefined();
+  expect(kept.mine).toBe(joinFile(HOME, before, next.text, mineNow)!.text);
 });

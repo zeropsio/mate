@@ -9,7 +9,7 @@
 import { designFileKind } from "@t3tools/shared/design/format";
 import { joinFile } from "@t3tools/shared/design/join";
 import type { DesignText } from "@t3tools/shared/design/model";
-import type { Op } from "@t3tools/shared/design/ops";
+import { applyOps, type Op } from "@t3tools/shared/design/ops";
 import { elementOrder, readScreen } from "@t3tools/shared/design/tree";
 
 import type { DesignSource } from "../source";
@@ -45,6 +45,11 @@ export interface WorkTaken {
   readonly broughtBack: ReadonlyArray<string>;
   /** Whether `mine` holds the person's own again: a press to bring it back does what it says. */
   readonly backable: boolean;
+  /**
+   * Where `mine` puts the person's things taken away back as the elements they were (the page
+   * rewritten whole, no join of texts placing them): those steps, which a press takes.
+   */
+  readonly restore?: ReadonlyArray<Op>;
 }
 
 /** One element of the person's, by its id: what they made, deleted, or set on it lately. */
@@ -64,6 +69,19 @@ interface Thing {
   at: number;
   /** The last step of the person's on it (`seat:clock`): judged only once the Mate holds it. */
   step: string;
+  /** The element as their steps last left it, where it stood: what puts it back as it was. */
+  stood: Stood | null;
+}
+
+/** An element as a page holds it: its text, its own and its descendants' ids, and its place. */
+interface Stood {
+  readonly html: string;
+  readonly ids: ReadonlyArray<string>;
+  readonly parent: string;
+  /** The element right before it in its parent; null: the first there. */
+  readonly after: string | null;
+  /** Its place in the page's document order. */
+  readonly order: number;
 }
 
 /** A page's elements by id, with what each holds: Layers' name, tag, class tokens, attributes. */
@@ -82,15 +100,24 @@ const byId = (file: DesignText) => {
       readonly words: string | null;
       /** All its words, its inline elements' too, as they read: what the person typed in it. */
       readonly plain: string;
+      readonly stood: Stood;
     }
   >();
   const ids = file.ids ?? [];
   const tree = readScreen(file.text);
   const order = elementOrder(tree);
   if (order.length !== ids.length) return elements;
+  const idOf = new Map(order.map((node, at) => [node, ids[at]!] as const));
+  /** An element and all it holds, by their ids in document order. */
+  const piece = (node: string): ReadonlyArray<string> => {
+    const one = tree.nodes.get(node);
+    return [idOf.get(node)!, ...(one?.children ?? []).flatMap(piece)];
+  };
   order.forEach((node, at) => {
     const one = tree.nodes.get(node);
     if (one === undefined) return;
+    const siblings = one.parent === null ? [] : (tree.nodes.get(one.parent)?.children ?? []);
+    const before = siblings[siblings.indexOf(node) - 1];
     elements.set(ids[at]!, {
       label: one.label,
       tag: one.tag,
@@ -108,6 +135,13 @@ const byId = (file: DesignText) => {
         .replace(/<[^>]*>/gu, "")
         .replace(/\s+/gu, " ")
         .trim(),
+      stood: {
+        html: file.text.slice(one.range[0], one.range[1]),
+        ids: piece(node),
+        parent: one.parent === null || one.parent === tree.body ? "body" : idOf.get(one.parent)!,
+        after: before === undefined ? null : idOf.get(before)!,
+        order: at,
+      },
     });
   });
   return elements;
@@ -133,6 +167,50 @@ const mark = (one: Thing, token: string, on: boolean) => {
 const hasIds = (file: string) =>
   designFileKind(file) === "screen" || designFileKind(file) === "part";
 
+/**
+ * The person's things taken away (`gone`), each put back on the page as it stands as the element
+ * it was, under its own ids: in their old order, one inside another of hers inside it; under its
+ * parent where that stands, right after the element before it where that stands, else at the end
+ * of its parent, the page's end where its parent went too (a box with its own place shows where it
+ * stood). Null where none goes back.
+ */
+const putBack = (
+  file: string,
+  page: DesignText,
+  gone: ReadonlyMap<string, Stood>,
+): { readonly text: string; readonly ops: ReadonlyArray<Op> } | null => {
+  const ids = new Map((page.ids ?? []).map((id, at) => [at, id] as const));
+  const standing = new Set(ids.values());
+  const tree = readScreen(page.text);
+  const order = elementOrder(tree);
+  if (order.length !== ids.size) return null;
+  const idOf = new Map(order.map((node, at) => [node, ids.get(at)!] as const));
+  /** The id of the last element in `parent` as the page stands, its own ones put back included. */
+  const lastIn = new Map<string, string>();
+  for (const node of order) {
+    const one = tree.nodes.get(node)!;
+    const parent = one.parent === null || one.parent === tree.body ? "body" : idOf.get(one.parent)!;
+    lastIn.set(parent, idOf.get(node)!);
+  }
+  const inside = new Set([...gone.values()].flatMap(({ ids: piece }) => piece.slice(1)));
+  const ops: Array<Op> = [];
+  for (const [id, stood] of [...gone].toSorted(([, a], [, b]) => a.order - b.order)) {
+    // One inside another of hers taken away comes back inside it, with it.
+    if (inside.has(id)) continue;
+    const parent = standing.has(stood.parent) ? stood.parent : "body";
+    const after =
+      stood.parent === parent && stood.after !== null && standing.has(stood.after)
+        ? stood.after
+        : (lastIn.get(parent) ?? null);
+    ops.push({ op: "restore", id, was: stood.html, ids: stood.ids, parent, after });
+    for (const one of stood.ids) standing.add(one);
+    lastIn.set(parent, id);
+  }
+  if (ops.length === 0) return null;
+  const done = applyOps(file, page.text, ids, ops);
+  return done.lost.length === ops.length ? null : { text: done.text, ops };
+};
+
 export function ownWork() {
   const files = new Map<string, { readonly without: string; readonly at: number }>();
   /** The person's things by file and id. */
@@ -152,6 +230,7 @@ export function ownWork() {
       tag: "",
       at: now,
       step: "",
+      stood: null,
     };
     one.at = now;
     here.set(id, one);
@@ -222,6 +301,7 @@ export function ownWork() {
         if (stands === undefined) continue;
         one.label = stands.label;
         one.tag = stands.tag;
+        one.stood = stands.stood;
         for (const token of one.put) if (!stands.looks.has(token)) one.put.delete(token);
         for (const token of one.took) if (stands.looks.has(token)) one.took.delete(token);
         for (const [name, value] of one.attrs)
@@ -291,6 +371,8 @@ export function ownWork() {
       const met: Array<WorkMet> = [];
       const deleted: Array<{ readonly id: string; readonly label: string }> = [];
       const broughtBack: Array<string> = [];
+      /** Her things taken away, each as it stood. */
+      const gone = new Map<string, Stood>();
       for (const [id, one] of here) {
         if (now - one.at > LATELY_MS) {
           here.delete(id);
@@ -313,8 +395,10 @@ export function ownWork() {
             one.put.size + one.took.size + one.attrs.size > 0 ||
             one.words !== null ||
             one.typed !== null
-          )
+          ) {
             deleted.push({ id, label: one.label });
+            if (one.stood !== null) gone.set(id, one.stood);
+          }
           here.delete(id);
           continue;
         }
@@ -347,15 +431,27 @@ export function ownWork() {
         held === undefined || before === null
           ? null
           : joinFile(file, held.without, after.text, before);
-      const mine = kept?.text ?? before ?? after.text;
+      // A page rewritten whole places nothing of hers by its text: what was taken away comes back
+      // as the elements it was, under their own ids, where it stood (`putBack`).
+      const back = kept === null && gone.size > 0 ? putBack(file, after, gone) : null;
+      const mine = back?.text ?? kept?.text ?? before ?? after.text;
       // A press brings back only what the text it writes holds again, and the page lacks now.
       const has = (text: string, label: string) =>
         [...readScreen(text).nodes.values()].filter((node) => node.label === label).length;
       const backable =
-        kept !== null &&
+        (kept !== null || back !== null) &&
         deleted.every(({ label }) => has(mine, label) > has(after.text, label)) &&
         broughtBack.every((label) => has(mine, label) < has(after.text, label));
-      return { file, theirs: after.text, mine, met, deleted, broughtBack, backable };
+      return {
+        file,
+        theirs: after.text,
+        mine,
+        met,
+        deleted,
+        broughtBack,
+        backable,
+        ...(back === null ? {} : { restore: back.ops }),
+      };
     },
   };
 }
