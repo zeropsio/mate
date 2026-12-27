@@ -381,7 +381,11 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     { readonly key: string; readonly drawn: number; readonly ended: number }
   >();
   const told = new Set<(screen: string) => void>();
-  let wants: ReadonlyArray<{ readonly screen: string; readonly width: number }> = [];
+  let wants: ReadonlyArray<{
+    readonly screen: string;
+    readonly width: number;
+    readonly enough?: number;
+  }> = [];
   let inputs: StillInputs | null = null;
   /** Each screen's page as last asked: what it is made from, a name of its own, composed once asked. */
   const pages = new Map<
@@ -668,7 +672,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
   /** What a wanted screen still needs: a picture at all, of what it shows now, and as sharp. */
   const needs = (
     state: DesignSession,
-    want: { readonly screen: string; readonly width: number },
+    want: { readonly screen: string; readonly width: number; readonly enough?: number },
   ) => {
     const page = pageOf(state, want.screen);
     if (!page) return null;
@@ -680,6 +684,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     const need = stillNeed({
       key: page.key,
       width: want.width,
+      ...(want.enough === undefined ? {} : { enough: want.enough }),
       live,
       drawn,
       missed: liveMissed.get(want.screen),
@@ -923,10 +928,13 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
         next.map((want) => ({ ...want, tall: tallOf(state, want.screen) })),
         budget(),
       );
-      wants = next.map((want) => ({
-        screen: want.screen,
-        width: widths.get(want.screen) ?? want.width,
-      }));
+      wants = next.map((want) => {
+        const width = widths.get(want.screen) ?? want.width;
+        // The budget may give less than is enough: then what it gives is.
+        return want.enough === undefined
+          ? { screen: want.screen, width }
+          : { screen: want.screen, width, enough: Math.min(want.enough, width) };
+      });
       const at = performance.now();
       for (const want of next) {
         const entry = kept.get(want.screen);

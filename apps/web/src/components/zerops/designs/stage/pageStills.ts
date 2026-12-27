@@ -21,7 +21,16 @@ export interface PageStills {
   readonly now: (screen: string) => PageStill | undefined;
   /** What the stage wants next, nearest first: made in that order, the rest let go of by age and size. */
   readonly want: (
-    wants: ReadonlyArray<{ readonly screen: string; readonly width: number }>,
+    wants: ReadonlyArray<{
+      readonly screen: string;
+      readonly width: number;
+      /**
+       * The narrowest picture that serves the view at rest: as many pixels as it stands on. Far out
+       * a page is asked twice as fine (`width`), and any picture this wide or wider is enough;
+       * absent, only one of `width` is.
+       */
+      readonly enough?: number;
+    }>,
   ) => void;
   /** Told when a still of a screen comes, is replaced or goes, or its page will not load. */
   readonly subscribe: (told: (screen: string) => void) => () => void;

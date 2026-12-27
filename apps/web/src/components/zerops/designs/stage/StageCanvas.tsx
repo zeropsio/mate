@@ -161,22 +161,23 @@ function wantsOf(state: DesignSessionState, scale: number) {
     // page's; far out twice as fine and halved, as the browser rasters a live page there. The
     // pictures' budget gives that to the pages nearest the view, the farther ones less
     // (`stillWidths`), so a page panned into sight is sharp already.
-    const width = Math.min(
-      Math.ceil(across) * (view.zoom * scale < FAR_OUT ? 2 : 1),
-      STILL_WIDEST,
-      Math.max(1, Math.floor(tallest)),
-    );
+    const far = view.zoom * scale < FAR_OUT;
+    const most = Math.min(STILL_WIDEST, Math.max(1, Math.floor(tallest)));
+    const width = Math.min(Math.ceil(across) * (far ? 2 : 1), most);
     const away = Math.hypot(
       box.x + box.width / 2 - middle.x,
       box.y + Math.min(box.height, viewport.height / view.zoom) / 2 - middle.y,
     );
-    return [{ screen, width, away }];
+    // Far out a picture from as many pixels as the page stands on serves (`stillNeed`).
+    return [{ screen, width, away, ...(far ? { enough: Math.min(Math.ceil(across), most) } : {}) }];
   });
   const leaving = (screen: string) =>
     state.framed.includes(screen) && !state.live.includes(screen) ? 0 : 1;
   return wants
     .toSorted((a, b) => leaving(a.screen) - leaving(b.screen) || a.away - b.away)
-    .map(({ screen, width }) => ({ screen, width }));
+    .map(({ screen, width, enough }) =>
+      enough === undefined ? { screen, width } : { screen, width, enough },
+    );
 }
 
 export function StageCanvas() {

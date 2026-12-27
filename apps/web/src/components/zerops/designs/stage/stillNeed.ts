@@ -84,6 +84,8 @@ export function stillNeed(input: {
   readonly key: string;
   /** The width it is wanted at. */
   readonly width: number;
+  /** The narrowest that serves the view at rest (`PageStills.want`); `width` where absent. */
+  readonly enough?: number;
   /** It has a live frame. */
   readonly live: boolean;
   /** The live frame's drawing now, and the drawing it last could not picture. */
@@ -118,7 +120,11 @@ export function stillNeed(input: {
     : kept.key !== input.key;
   if (stale || input.again) return { width: first, first: true, live };
   // At rest a picture stands at exactly the width it is shown at, from either side: a wider one
-  // made smaller blurs small words and thin lines. Another width waits for the view to rest.
+  // made smaller blurs small words and thin lines. Another width waits for the view to rest. Far
+  // out, where a page is asked twice as fine and made smaller by the stage anyway, any picture of
+  // as many pixels as it stands on or more serves: none is drawn again in a frame only to be finer
+  // than the view shows, and one wider than the budget allows is made smaller from itself.
   if (Math.abs(kept.width - widest(input.width, kept.page)) <= 1) return null;
+  if (input.enough !== undefined && kept.width >= widest(input.enough, kept.page)) return null;
   return { width: input.width, first: false, live };
 }
