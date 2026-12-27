@@ -45,6 +45,8 @@ export function designMates(
     readonly twice: () => boolean;
     /** How long a Mate takes to answer its canvas's write: a moment where not said. */
     readonly answerMs?: number;
+    /** Mates that never answer their canvas's writes (gone), by seat. */
+    readonly silent?: ReadonlySet<string>;
     /** Steps on their way to a Mate come to it together, as one fetch takes all that came. */
     readonly gathers?: boolean;
   },
@@ -97,11 +99,19 @@ export function designMates(
     shown.set(seat, next);
     return next;
   };
-  /** A Mate takes a step once, whoever's; true when it is new to it. */
+  /**
+   * A Mate takes a step once, whoever's; true when it is new to it. The same step said again with no
+   * ops is taken back: its maker let it go (what it stood on never came), as every Mate does.
+   */
   const hear = (seat: string, step: OpStep) => {
     const one = heard.get(seat)!;
     const key = keyOf(step);
-    if (one.keys.has(key)) return false;
+    if (one.keys.has(key)) {
+      const at = one.steps.findIndex((was) => keyOf(was) === key);
+      if (step.ops.length > 0 || at < 0 || one.steps[at]!.ops.length === 0) return false;
+      one.steps[at] = step;
+      return true;
+    }
     one.keys.add(key);
     one.steps.push(step);
     return true;
@@ -145,7 +155,8 @@ export function designMates(
         return () => set.delete(ear);
       },
       write: async (edits) => {
-        // A Mate answers over the network: never in the same task.
+        // A Mate answers over the network: never in the same task; a gone one never.
+        if (options.silent?.has(seat)) await new Promise<never>(() => {});
         await new Promise<void>((resolve) => options.later(resolve, options.answerMs ?? 40));
         const took: Array<{ seat: string; clock: number }> = [];
         const fresh: Array<OpStep> = [];

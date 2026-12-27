@@ -226,6 +226,9 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
       twice: () => chance() < TWICE,
       // `?writes=<ms>`: each Mate answers its canvas's writes that late (a busy or a gone Mate).
       ...(writes > 0 ? { answerMs: writes } : {}),
+      // `?mute=hearth`: that Mate never answers its canvas (its link cut): what it draws reaches
+      // the others over the room only.
+      silent: new Set((search.get("mute") ?? "").split(",").filter(Boolean)),
       // `?gather=1`: what reaches a Mate meanwhile comes to it together (a change and its undo).
       gathers: new URLSearchParams(globalThis.location?.search ?? "").get("gather") === "1",
     },
