@@ -656,6 +656,7 @@ export type CanvasSceneKind =
   | "gone"
   | "look-only"
   | "slow"
+  | "slow-writes"
   | "ledger"
   | "sixty-long"
   | "twelve-long"
@@ -1475,8 +1476,10 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
   /**
    * A Mate busy drawing: every frame answers its questions late, and Juno writes a line at the
    * top of Home again and again, so the elements a hand holds change their names meanwhile.
+   * `always` (`slow-writes`): Juno writes on her beat even while a question is out, so an answer
+   * comes about a page that has changed since.
    */
-  const slow = (store: DesignSessionStore) => {
+  const slow = (store: DesignSessionStore, always = false) => {
     const frame = store.getState().frame;
     // As a frame busy drawing: its answer comes late. The agent holds its writes while one is
     // on its way, so the answer still names today's page; it writes between them, during drags.
@@ -1504,7 +1507,7 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
     hands = [{ ...AGENT, screen: "home.html" }];
     let count = 0;
     setInterval(() => {
-      if (asking > 0) return;
+      if (asking > 0 && !always) return;
       count += 1;
       const home = files.get("home.html")!.text;
       const line = `    <p class="text-sm text-muted" data-name="Juno's note">Juno's note ${count}</p>\n`;
@@ -1572,6 +1575,7 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
       if (kind === "new-pages") drawPages();
       if (kind === "selected" || kind === "several" || kind === "words") select(store);
       if (kind === "slow") slow(store);
+      if (kind === "slow-writes") slow(store, true);
       if (kind === "opening" && !answered) {
         const asked = new URLSearchParams(globalThis.location?.search ?? "");
         const after = Number(asked.get("answer") ?? "900");

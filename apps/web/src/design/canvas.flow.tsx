@@ -25,6 +25,7 @@ export default defineFlow(states, {
     gone: canvasScene("gone"),
     "look-only": canvasScene("look-only"),
     slow: canvasScene("slow"),
+    "slow-writes": canvasScene("slow-writes"),
     ledger: canvasScene("ledger"),
     "sixty-long": canvasScene("sixty-long"),
     "twelve-long": canvasScene("twelve-long"),
