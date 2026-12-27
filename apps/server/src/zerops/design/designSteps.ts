@@ -1324,6 +1324,101 @@ export const theirsStand = (
       }),
     ];
   }
+  // A thing of hers the write takes away whole (one she made or moved in since it last saw the page)
+  // stays. Taken by itself, that deletion goes. Taken with what held it, the deletion names it no
+  // more: what stands in what a deletion takes, unseen by its deleter, goes where that stood (the
+  // fold's rule between two people); where the write puts an element of the holder's tag and name
+  // at its place, it goes into that one, at its own place there.
+  const where = (id: Id) => {
+    const tree = readScreen(input.page.text);
+    const order = [...tree.nodes.values()]
+      .filter((one) => one.id !== tree.body)
+      .toSorted((x, y) => x.range[0] - y.range[0]);
+    const at = order.findIndex((_, place) => input.page.ids.get(place) === id);
+    const node = order[at];
+    if (node === undefined) return undefined;
+    const idOf = (nodeId: string | null) =>
+      nodeId === null || nodeId === tree.body
+        ? "body"
+        : (input.page.ids.get(order.findIndex((one) => one.id === nodeId)) ?? "body");
+    const siblings = tree.nodes.get(node.parent ?? tree.body)!.children;
+    const place = siblings.indexOf(node.id);
+    const inside = new Set(
+      order.flatMap((one, n) =>
+        one.range[0] >= node.range[0] && one.range[1] <= node.range[1]
+          ? [input.page.ids.get(n)!]
+          : [],
+      ),
+    );
+    return {
+      source: input.page.text.slice(node.range[0], node.range[1]),
+      parent: idOf(node.parent),
+      after: place > 0 ? idOf(siblings[place - 1]!) : null,
+      place,
+      inside,
+    };
+  };
+  const startOf = (html: string) => {
+    const tree = readScreen(html);
+    const root = tree.nodes.get(tree.nodes.get(tree.body)!.children[0] ?? "");
+    return root === undefined
+      ? undefined
+      : {
+          tag: root.tag,
+          name: root.attributes.get("data-name") ?? null,
+          kids: root.children,
+          tree,
+        };
+  };
+  for (const [, { op: hers, gone }] of standing(ops)) {
+    const taking = ops.find(
+      (op) => op.op === "delete" && (op.id === hers.id || op.ids.includes(hers.id)),
+    );
+    const it = where(hers.id);
+    if (!gone || taking?.op !== "delete" || it === undefined) continue;
+    if (taking.id === hers.id) {
+      ops = ops.filter((op) => op !== taking);
+      continue;
+    }
+    const kept: Op = {
+      ...taking,
+      ids: taking.ids.filter((id) => !it.inside.has(id)),
+      was: taking.was.replace(it.source, ""),
+    };
+    const holder = startOf(taking.was);
+    const like = ops.find((op) => {
+      if (op.op !== "insert" || op.parent !== taking.parent || op.after !== taking.after)
+        return false;
+      const made = startOf(op.html);
+      return made !== undefined && made.tag === holder?.tag && made.name === holder.name;
+    });
+    const into = like?.op === "insert" ? like : undefined;
+    const kids =
+      into === undefined
+        ? []
+        : (() => {
+            const made = startOf(into.html)!;
+            const order = [...made.tree.nodes.values()]
+              .filter((one) => one.id !== made.tree.body)
+              .toSorted((x, y) => x.range[0] - y.range[0]);
+            const ids = insertedIds(into);
+            return made.kids.map((kid) => ids[order.findIndex((one) => one.id === kid)]!);
+          })();
+    ops = [
+      ...ops.map((op) => (op === taking ? kept : op)),
+      ...(into === undefined
+        ? []
+        : [
+            {
+              op: "move" as const,
+              id: hers.id,
+              parent: into.id,
+              after: it.place > 0 ? (kids[Math.min(it.place, kids.length) - 1] ?? null) : null,
+              from: { parent: it.parent, after: it.after },
+            },
+          ]),
+    ];
+  }
   for (const [key, { op: hers, gone }] of standing(ops)) {
     if (gone) continue;
     const less = (one: Op) => ops.filter((op) => op !== one);

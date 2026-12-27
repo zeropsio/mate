@@ -2713,6 +2713,61 @@ it("DG-OLDCOPY: A change of a person's that an agent read still stands against i
   assert.strictEqual(look(pageOf("card bg-[#0000ff]")), "card bg-[#0000ff]");
 });
 
+// witness: apps/server/src/zerops/design/designSteps.ts | ops = ops.filter((op) => op !== taking); → ops = [...ops];
+it("DG-DRAWNKEPT: A thing a person drew after an agent last saw the page is never taken away by that agent's whole write: drawn on the page or into a part the write keeps, it stands where she put it; an agent that saw it may take it away; breaks: a helper that never read the page writes it whole from its generator and the box Ana drew is gone, untold", () => {
+  const FILE = "book.html";
+  const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
+  const pageOf = (rooms: string, after = "") =>
+    `<!doctype html>\n<html>\n<body>\n  <section data-name="Rooms">${rooms}</section>\n  <footer>Foot</footer>\n${after}</body>\n</html>\n`;
+  const wrote = {
+    text: pageOf(""),
+    ids: new Map([
+      [0, "s:juno:9:0"],
+      [1, "s:juno:9:1"],
+    ]),
+  };
+  const drew = (clock: number, parent: string, after: string | null, mark: string) => ({
+    step: {
+      seat: "juno.t1",
+      clock,
+      file: FILE,
+      ops: [
+        {
+          op: "insert" as const,
+          id: `s:juno.t1:${String(clock)}:0`,
+          html: `<div class="box">${mark}</div>`,
+          parent,
+          after,
+        },
+      ],
+    },
+    by: ana,
+  });
+  const steps = [drew(17, "s:juno:9:0", null, "In"), drew(18, "body", "s:juno:9:1", "Out")];
+  const page = fileNow(
+    FILE,
+    wrote,
+    steps.map(({ step }) => step),
+  ).file!;
+  // Its generator: the rooms finished, nothing of hers.
+  const after = pageOf("<h2>Rooms</h2>");
+  const said = fewestChanges(FILE, [page], after, { seat: "juno", clock: 20 }).ops;
+  const left = (saw: number) =>
+    fileNow(FILE, page, [
+      {
+        seat: "juno",
+        clock: 20,
+        file: FILE,
+        ops: theirsStand({ file: FILE, page, steps, after, said, saw }),
+      },
+    ]).file!.text.replace(/\s+/gu, " ");
+  assert.match(left(9), /<section data-name="Rooms">[^§]*class="box">In<[^§]*<\/section>/u);
+  assert.include(left(9), "<h2>Rooms</h2>");
+  assert.include(left(9), '<div class="box">Out</div>');
+  // It read the page with her boxes and wrote it without them: they go.
+  assert.notInclude(left(18), "box");
+});
+
 // witness: apps/server/src/zerops/design/designSteps.ts | rest.every((other) => other.has(key)) ? [one] : [] → []
 it("DG-COMMANDOVER: What a person set or typed since the agent read the page, and the agent's command then wrote over or left out, is hers to be told of; once any of its reads held her change, where none is known, or where the write leaves it, nobody is; breaks: Ana moves a box to 90, the agent's command writes the page from its older copy with the box at 150, and neither of them reads a word", () => {
   const FILE = "home.html";
