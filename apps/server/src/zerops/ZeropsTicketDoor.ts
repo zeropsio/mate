@@ -65,8 +65,8 @@ export type RedeemedTicket =
       readonly kind: "admitted";
       readonly userId: ZeropsUserId;
       readonly sessionId: string;
-      /** The admission HQ read for the person; absent where Zerops left HQ unanswered: it only extends. */
-      readonly admission: TicketAdmission | undefined;
+      /** The admission HQ read for the person. */
+      readonly admission: TicketAdmission;
       /** How long a connection opened or extended with the ticket may stay open, from `askedAtMs`. */
       readonly grantSeconds: number;
       /** When the Mate asked HQ, before HQ counted the grant: a grant never outlasts HQ's own. */
@@ -129,12 +129,10 @@ type Asked =
   | { readonly kind: "refused" }
   | { readonly kind: "unanswered"; readonly why: string };
 
-const admissionOf = (answer: TicketRedeemed): TicketAdmission | undefined =>
-  answer.entry === undefined
-    ? undefined
-    : answer.entry === "operates"
-      ? { entry: "operates", role: answer.role }
-      : { entry: "watches", role: answer.role };
+const admissionOf = (answer: TicketRedeemed): TicketAdmission =>
+  answer.entry === "operates"
+    ? { entry: "operates", role: answer.role }
+    : { entry: "watches", role: answer.role };
 
 export const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;

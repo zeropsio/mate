@@ -1090,9 +1090,7 @@ const RedeemedClaims = {
 
 /**
  * HQ's `200` to the Mate's redeem of a presented ticket (mate-hq `spec/protocol.md`, "Mate link",
- * Ticket redeem): whose ticket it was, the admission HQ read for them at Zerops and the grant. An
- * answer with neither `entry` nor `role` is one Zerops left unanswered: it only extends a
- * connection already open.
+ * Ticket redeem): whose ticket it was, the admission HQ read for them at Zerops and the grant.
  */
 export const TicketRedeemed = Schema.Union([
   Schema.Struct({
@@ -1106,11 +1104,6 @@ export const TicketRedeemed = Schema.Union([
     entry: Schema.Literal("watches"),
     // The role the person reads the Mate at: what of its project and container they reach.
     role: MateProjectRole,
-  }),
-  Schema.Struct({
-    ...RedeemedClaims,
-    entry: Schema.optionalKey(Schema.Never),
-    role: Schema.optionalKey(Schema.Never),
   }),
 ]);
 export type TicketRedeemed = typeof TicketRedeemed.Type;

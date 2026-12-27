@@ -1,4 +1,5 @@
 import { type ConnectionSubject, ZeropsConnections } from "./ZeropsConnections.ts";
+import { ZeropsTicketDoor } from "./ZeropsTicketDoor.ts";
 import { awaitUpdateCommitted } from "../update/UpdateCandidate.ts";
 import { ZeropsToldToStop, type StopCause } from "./ZeropsToldToStop.ts";
 // @effect-diagnostics nodeBuiltinImport:off -- the link's socket resolves HQ through `node:dns`.
@@ -394,11 +395,8 @@ interface ZeropsHqLinkOptions {
   readonly attention: Stream.Stream<MateAttention>;
   /** Ends a session HQ closed, or everyone's once the key is dead (`ZeropsConnections.end`). */
   readonly end?: (subject: ConnectionSubject) => Effect.Effect<void>;
-  /**
-   * Hands on whether the link is up: from its welcome to its end (`ZeropsConnections.linked`,
-   * where connections end for their grant only while it is up).
-   */
-  readonly linked?: (up: boolean) => Effect.Effect<void>;
+  /** Runs at each welcome of HQ's, never waiting on HQ: it may bring new ticket keys (`ZeropsTicketDoor.refreshKeys`). */
+  readonly welcomed?: Effect.Effect<unknown>;
   /** Hands on whom HQ's `owner` value names, `null` for none (`ZeropsMateOwner.named`). */
   readonly owner?: (userId: ZeropsUserId | null) => Effect.Effect<void>;
   /** The down values the Mate holds, by HQ's version (`ZeropsLinkValues`); none: held in memory. */
@@ -1332,7 +1330,7 @@ export const makeZeropsHqLink = (
         }).pipe(
           Effect.flatMap((untold) => (untold ? send({ type: "key-refused" }) : Effect.void)),
           Effect.andThen(SubscriptionRef.set(up, true)),
-          Effect.andThen(options.linked?.(true) ?? Effect.void),
+          Effect.andThen(options.welcomed ?? Effect.void),
           Effect.andThen(SubscriptionRef.set(keyVerdict, undefined)),
           Effect.andThen(Deferred.succeed(answered, undefined)),
           // HQ's standing is readable again: a change's notice that waited for it while the link
@@ -1766,7 +1764,6 @@ export const makeZeropsHqLink = (
           const close = "close" in ran ? ran.close : undefined;
           const heard = verdictOf(close);
           yield* SubscriptionRef.set(up, false);
-          yield* options.linked?.(false) ?? Effect.void;
           if (keyRefused(close)) {
             yield* options.end?.({ everyone: true }) ?? Effect.void;
             yield* stopAsking;
@@ -2111,7 +2108,7 @@ export const layer = (
         connect: connectLinkSocket,
         toldToStop: (yield* ZeropsToldToStop).told,
         end: connections.end,
-        linked: connections.linked,
+        welcomed: (yield* ZeropsTicketDoor).refreshKeys,
         // HQ's `owner` value is where the Mate learns whose it is: the one source behind `ZeropsMateOwner`.
         owner: owner.named,
         values: linkValues,

@@ -57,10 +57,7 @@ const WATCHES: HqAnswer = {
     grantSeconds: 880,
   },
 };
-const EXTENDS: HqAnswer = {
-  status: 200,
-  body: { userId: "person", sessionId: "session", grantSeconds: 900 },
-};
+const WITHOUT_ADMISSION = { userId: "person", sessionId: "session", grantSeconds: 900 };
 const REFUSED: HqAnswer = { status: 409, body: { code: "conflict", reason: "ticket_refused" } };
 const NOT_FOUND: HqAnswer = { status: 404, body: { code: "not_found" } };
 
@@ -270,9 +267,10 @@ it.effect(
         { status: 409, body: {} },
         { status: 500, body: { code: "internal" } },
         { status: 503, body: { code: "unavailable", reason: "zerops_unanswered" } },
-        // A role the entry does not hold, an entry without its role, a grant of no seconds.
+        // A role the entry does not hold, neither entry nor role, an entry alone, a grant of no seconds.
         { status: 200, body: { ...(OPERATES.body as object), role: "READ_ONLY" } },
-        { status: 200, body: { ...(EXTENDS.body as object), entry: "watches" } },
+        { status: 200, body: WITHOUT_ADMISSION },
+        { status: 200, body: { ...WITHOUT_ADMISSION, entry: "watches" } },
         { status: 200, body: { ...(OPERATES.body as object), grantSeconds: 0 } },
         { status: 200, body: {} },
       ];
@@ -347,27 +345,6 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 
-// witness: apps/server/src/zerops/ZeropsConnections.ts | if (admission === undefined || ended(sessionId) || connections.has(id)) → if (ended(sessionId) || connections.has(id))
-it.effect(
-  "AU-REDEEM-ENTRY: A ticket HQ answers with a person and a grant but no entry and role, since Zerops left it unanswered, only extends a connection already open: presented as a first frame it opens none; breaks: a person whose role nobody read gets into a Mate",
-  () =>
-    Effect.gen(function* () {
-      const { connections } = yield* mate(
-        answers({ unread: EXTENDS, extension: EXTENDS, opener: WATCHES }),
-      );
-      expect(yield* connections.admit({ ticket: "unread" }, Effect.void)).toEqual({
-        kind: "refused",
-      });
-      expect(Option.isSome(yield* connections.current("unread"))).toBe(false);
-      const opened = yield* connections.admit({ ticket: "opener" }, Effect.void);
-      if (opened.kind !== "admitted") throw new Error("the opener's ticket opened no connection");
-      expect(yield* connections.extend(opened.connection.connectionId, "extension")).toEqual({
-        kind: "extended",
-        grantSeconds: 900,
-      });
-    }).pipe(Effect.scoped, Effect.provide(platform)),
-);
-
 // witness: apps/server/src/zerops/ZeropsConnections.ts | if (connection !== undefined && (answer.kind === "unanswered" || late)) { → if (connection !== undefined && late) {
 it.effect(
   "AU-EXTEND-UNANSWERED: An extension ticket HQ leaves unanswered is told apart from one HQ refuses, and after either the connection keeps the grant it has, so a fresh ticket still extends it; breaks: a moment of HQ's silence at an extension ends an open connection at its grant's end",
@@ -377,7 +354,7 @@ it.effect(
         answers({
           opener: OPERATES,
           silent: { status: 503, body: { code: "unavailable" } },
-          fresh: EXTENDS,
+          fresh: OPERATES,
         }),
       );
       const opened = yield* connections.admit({ ticket: "opener" }, Effect.void);
@@ -429,7 +406,6 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const { connections } = yield* mate(() => Effect.as(Effect.sleep("4 seconds"), OPERATES));
-      yield* connections.linked(true);
       const live = Effect.map(connections.current("opener"), Option.isSome);
       // Asked at 0 s and answered at 4 s: the grant of 900 s ends at 900 s.
       const opening = yield* connections
@@ -467,7 +443,6 @@ it.effect(
                 ? Effect.never
                 : Effect.as(Effect.sleep("8 seconds"), late),
           );
-          yield* connections.linked(true);
           const live = Effect.map(connections.current("opener"), Option.isSome);
           const opened = yield* connections.admit({ ticket: "opener" }, Effect.void);
           if (opened.kind !== "admitted")
@@ -516,7 +491,6 @@ it.effect(
         },
       );
       yield* Fiber.join(yield* door.refreshKeys);
-      yield* connections.linked(true);
       yield* TestClock.adjust(Duration.zero);
       const opened = yield* connections.admit({ ticket: opener }, Effect.void);
       if (opened.kind !== "admitted") throw new Error("the opener's ticket opened no connection");
@@ -576,7 +550,7 @@ it.effect(
       let rotated = hqSigner();
       while (rotated.kid === old.kid) rotated = hqSigner();
       let current = old;
-      const { asked, keysAsked, door, connections } = yield* mate(
+      const { asked, keysAsked, door } = yield* mate(
         answers({}),
         { key: MATE_KEY },
         { answer: () => Effect.succeed(current.keys()) },
@@ -595,8 +569,7 @@ it.effect(
       expect(yield* door.redeem(old.sign("project", 900))).toEqual({ kind: "refused" });
       expect(asked.length).toBe(1);
       expect(keysAsked.length).toBe(read + 1);
-      yield* connections.linked(true);
-      yield* Effect.yieldNow;
+      yield* Fiber.join(yield* door.refreshKeys);
       const welcomed = keysAsked.length;
       expect(yield* door.redeem(strangers[0]!)).toEqual({ kind: "refused" });
       expect(yield* door.redeem(strangers[1]!)).toEqual({ kind: "refused" });
@@ -651,10 +624,8 @@ it.effect(
       );
       yield* Fiber.join(yield* first.door.refreshKeys);
       expect(first.keysAsked).toEqual([`Project ${MATE_KEY}`, `Project ${MATE_KEY}`]);
-      yield* first.connections.linked(true);
-      yield* first.connections.linked(false);
-      yield* first.connections.linked(true);
-      yield* Effect.yieldNow;
+      yield* Fiber.join(yield* first.door.refreshKeys);
+      yield* Fiber.join(yield* first.door.refreshKeys);
       expect(first.keysAsked.length).toBe(4);
       const restarted = yield* mate(
         answers({}),

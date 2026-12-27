@@ -86,26 +86,28 @@ const each = (methods: ReadonlyArray<string>, verdict: string) =>
 const REFUSED = "EnvironmentAuthorizationError";
 
 /** A Mate's connections where HQ answers each ticket's redeem with the admission `answers` names. */
-const registry = (answers: Record<string, Tickets.TicketAdmission | undefined>) =>
+const registry = (answers: Record<string, Tickets.TicketAdmission>) =>
   Connections.make.pipe(
     Effect.provideService(
       Tickets.ZeropsTicketDoor,
       Tickets.ZeropsTicketDoor.of({
         refreshKeys: Effect.forkDetach(Effect.void),
         proofHolds: () => Effect.succeed(false),
-        redeem: (ticket) =>
-          Effect.succeed(
-            Object.hasOwn(answers, ticket)
-              ? {
+        redeem: (ticket) => {
+          const admission = answers[ticket];
+          return Effect.succeed(
+            admission === undefined
+              ? { kind: "refused" }
+              : {
                   kind: "admitted",
                   userId: ZeropsUserId.make("project-reader"),
                   sessionId: "hq-session",
-                  admission: answers[ticket],
+                  admission,
                   grantSeconds: 900,
                   askedAtMs: 0,
-                }
-              : { kind: "refused" },
-          ),
+                },
+          );
+        },
       }),
     ),
     Effect.provide(NodeCrypto.layer),
@@ -195,13 +197,12 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsConnections.ts | connection.admission = answer.admission; → connection.admission = connection.admission;
 it.effect(
-  "AU20: An explicit extension replaces admission and ends each open stream whose door the new admission shuts, the operate door's when operation ends and the container's when the role drops to Read only, while a ticket without standing keeps the current admission",
+  "AU20: An explicit extension replaces admission and ends each open stream whose door the new admission shuts, the operate door's when operation ends and the container's when the role drops to Read only",
   () =>
     Effect.gen(function* () {
       const connections = yield* registry({
         opener: { entry: "operates", role: "ADMIN" },
         watch: { entry: "watches", role: "ADMIN" },
-        "without-standing": undefined,
         "read-only": { entry: "watches", role: "READ_ONLY" },
         operator: { entry: "operates", role: "BASIC_USER" },
       });
@@ -236,11 +237,6 @@ it.effect(
       expect(refusal(yield* Fiber.join(computer))).toBe(REFUSED);
       expect(terminal.pollUnsafe()).toBeUndefined();
 
-      expect((yield* connections.extend(connectionId, "without-standing")).kind).toBe("extended");
-      expect(Option.getOrThrow(yield* connections.current(ticket)).admission).toEqual({
-        entry: "watches",
-        role: "ADMIN",
-      });
       expect((yield* connections.extend(connectionId, "read-only")).kind).toBe("extended");
       expect(refusal(yield* Fiber.join(terminal))).toBe(REFUSED);
       expect((yield* connections.extend(connectionId, "operator")).kind).toBe("extended");

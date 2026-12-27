@@ -81,7 +81,7 @@ const admissionLost = (
 export type ConnectionSubject = { readonly session: string } | { readonly everyone: true };
 /**
  * What a socket's first frame got: a connection, a refusal (no ticket's form, HQ's refusal, a
- * ticket that only extends, a session closed or a key refused meanwhile), or nothing HQ answered.
+ * session closed or a key refused meanwhile), or nothing HQ answered.
  */
 export type Admitted =
   | { readonly kind: "admitted"; readonly connection: ConnectionIdentity }
@@ -103,9 +103,6 @@ export interface ConnectionCounts {
     readonly lastAtMs: number;
   }>;
 }
-/** How long a grant that ran out, or runs out soon, still holds once the link to HQ returns. */
-const RELINK_GRACE_MS = 60_000;
-
 export class ZeropsConnections extends Context.Service<
   ZeropsConnections,
   {
@@ -126,20 +123,14 @@ export class ZeropsConnections extends Context.Service<
      * and HQ session and at least a second of its grant is left: the connection's deadline becomes
      * `grantSeconds` after the Mate asked HQ, and the answer counts from now to it. The same
      * session, not only the same person: a session's end closes its connections, and another's
-     * ticket would outlive it. An answer that names an admission sets the connection's admission;
-     * one without leaves it as it is. A ticket HQ refuses or leaves unanswered changes nothing:
-     * the connection keeps the grant it has.
+     * ticket would outlive it. The answer's admission becomes the connection's. A ticket HQ refuses
+     * or leaves unanswered changes nothing: the connection keeps the grant it has and ends with it,
+     * whether HQ is silent or not.
      */
     readonly extend: (connectionId: string, ticket: string) => Effect.Effect<Extended>;
     /** Open roles and refusals, read under the registry's lock, and when either changes. */
     readonly counts: Effect.Effect<ConnectionCounts>;
     readonly changes: Stream.Stream<void>;
-    /**
-     * Whether the Mate's link to HQ is up (`ZeropsHqLink`'s state), down until first told. A
-     * connection ends at its deadline only while it is up and no fresh ticket of it is out at HQ; when it comes back up, every deadline
-     * that passed or passes within a minute moves to a minute from then, never earlier.
-     */
-    readonly linked: (up: boolean) => Effect.Effect<void>;
     /**
      * The only way a connection ends for a reason of authority: one session's, or everyone's
      * where the key was refused. It holds for every redeem HQ has not answered yet too.
@@ -252,13 +243,11 @@ export const make = Effect.gen(function* () {
           return { kind: "refused" } as const;
         }
         connection.deadlineMs = deadlineMs;
-        if (answer.admission !== undefined) {
-          const moved = connection.admissionMoved;
-          connection.admission = answer.admission;
-          connection.admissionMoved = Deferred.makeUnsafe<void>();
-          yield* Deferred.succeed(moved, undefined);
-          yield* PubSub.publish(changed, undefined);
-        }
+        const moved = connection.admissionMoved;
+        connection.admission = answer.admission;
+        connection.admissionMoved = Deferred.makeUnsafe<void>();
+        yield* Deferred.succeed(moved, undefined);
+        yield* PubSub.publish(changed, undefined);
         yield* rearm;
         yield* Effect.logInfo("connection extended", {
           connectionId,
@@ -271,9 +260,7 @@ export const make = Effect.gen(function* () {
   };
   /** The connections whose extension waits on HQ, one at a time each, with when it was asked. */
   const extending = new Map<string, number>();
-  /** The HQ link's state as last told; down until the link first says otherwise. */
-  let linkUp = false;
-  /** Wakes the deadline fiber to re-read the deadlines and the link; one wake covers many. */
+  /** Wakes the deadline fiber to re-read the deadlines; one wake covers many. */
   const wake = yield* Queue.dropping<void>(1);
   const rearm = Queue.offer(wake, undefined);
   const identityOf = (connection: ConnectionInput): ConnectionIdentity => ({
@@ -310,11 +297,10 @@ export const make = Effect.gen(function* () {
     yield* removeWhere(() => true);
   });
   /**
-   * Under the lock: ends every connection whose deadline is due while the link is up, and gives
-   * the earliest deadline left then, none while the link is down or nothing is left.
+   * Under the lock: ends every connection whose deadline is due and has no fresh ticket out at HQ,
+   * and gives the earliest deadline left then, none where nothing is left.
    */
   const endDue = Effect.gen(function* () {
-    if (!linkUp) return undefined;
     const now = yield* Clock.currentTimeMillis;
     let earliest: number | undefined;
     for (const [id, connection] of connections) {
@@ -332,8 +318,8 @@ export const make = Effect.gen(function* () {
     }
     return earliest;
   });
-  // One fiber for the layer's life sleeps until the earliest deadline, or until a deadline is set or
-  // the link changes, then ends what is due; an extension that took the lock first keeps its own.
+  // One fiber for the layer's life sleeps until the earliest deadline, or until a deadline is set,
+  // then ends what is due; an extension that took the lock first keeps its own.
   yield* Effect.forkScoped(
     Effect.forever(
       Effect.gen(function* () {
@@ -356,10 +342,9 @@ export const make = Effect.gen(function* () {
               if (answer.kind === "unanswered") return { kind: "unanswered" } as const;
               if (answer.kind === "refused") return yield* refuseAdmission;
               const { admission, userId, sessionId } = answer;
-              // A ticket without an admission only extends; a session closed or a key refused
-              // while HQ was asked ended this admission before it opened anything.
-              if (admission === undefined || ended(sessionId) || connections.has(id))
-                return yield* refuseAdmission;
+              // A session closed or a key refused while HQ was asked ended this admission before
+              // it opened anything.
+              if (ended(sessionId) || connections.has(id)) return yield* refuseAdmission;
               const connectionId = yield* crypto.uuidV4().pipe(Effect.orDie);
               const connection: ConnectionInput = {
                 connectionId,
@@ -428,19 +413,6 @@ export const make = Effect.gen(function* () {
       })),
     ),
     changes: Stream.fromPubSub(changed),
-    linked: (up) =>
-      Effect.gen(function* () {
-        // Each welcome may bring HQ's new ticket keys: read beside the link, never waiting on HQ.
-        if (up) yield* tickets.refreshKeys;
-        if (up === linkUp) return;
-        if (up) {
-          const graceEndMs = (yield* Clock.currentTimeMillis) + RELINK_GRACE_MS;
-          for (const connection of connections.values())
-            if (connection.deadlineMs < graceEndMs) connection.deadlineMs = graceEndMs;
-        }
-        linkUp = up;
-        yield* rearm;
-      }).pipe(lock.withPermits(1)),
     end: (subject) =>
       ("session" in subject ? endSession(subject.session) : endEveryone).pipe(lock.withPermits(1)),
   });
