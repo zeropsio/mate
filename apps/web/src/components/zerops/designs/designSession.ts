@@ -40,6 +40,7 @@ import {
   THEME_FILE,
   keepStanding,
   layDesign,
+  LINE_GAP,
   rowArrivals,
   versionRows,
   designFileKind,
@@ -432,6 +433,44 @@ const WRITTEN_TOGETHER_MS = 1_000;
 const DRAWN_IN_HELD_MS = 30_000;
 /** A page kept live for its walk stays a moment after, as its writer's hand rests there. */
 const DRAWN_IN_REST_MS = 1_000;
+
+/**
+ * While an agent works, a screen laid for the first time stands under the rows above it as if each
+ * were this many times its width tall: a page still being written grows into that room.
+ */
+const WORKING_ROOM = 2;
+
+/**
+ * While an agent works, what stands keeps its place (`was`): nothing moves because a page above it
+ * grew. A screen not shown yet takes its new place. Only where one, as tall as it now is, would lie
+ * on another or on its name do all take their new places, in one glide.
+ */
+function standingStill(
+  fresh: ReadonlyMap<string, Box>,
+  was: ReadonlyMap<string, Box>,
+  heights: ReadonlyMap<string, number>,
+): ReadonlyMap<string, Box> {
+  const kept = new Map<string, Box>();
+  for (const [file, box] of fresh) {
+    const at = was.get(file);
+    kept.set(file, at === undefined ? box : { ...box, x: at.x, y: at.y });
+  }
+  // Each with the room under it its name above the next needs, as the rows leave it.
+  const tall = [...kept].map(([file, box]) => ({
+    ...box,
+    height: Math.max(box.height, heights.get(file) ?? 0) + LINE_GAP,
+  }));
+  for (const [index, a] of tall.entries())
+    for (const b of tall.slice(index + 1))
+      if (
+        a.x < b.x + b.width &&
+        b.x < a.x + a.width &&
+        a.y < b.y + b.height &&
+        b.y < a.y + a.height
+      )
+        return fresh;
+  return kept;
+}
 
 /** When a walk's last step is drawn in, from its start. */
 const walkLength = (walk: FrameWalk): number => {
@@ -2053,15 +2092,30 @@ export function createDesignSession(
       screens: ReadonlyArray<string>,
       manifest: DesignManifest,
       heights: ReadonlyMap<string, number>,
+      /** An agent works: what stands keeps its place, a screen laid now is laid with room. */
+      still: { readonly places: ReadonlyMap<string, Box> } | null = null,
     ) => {
-      const laid = layDesign({
-        screens: screens.map((file) => ({ file, head: headOf(file, files.get(file)!.text) })),
-        manifest,
-        held,
-        heights,
-      });
+      const heads = screens.map((file) => ({ file, head: headOf(file, files.get(file)!.text) }));
+      // With room: each screen as tall as it is, or as WORKING_ROOM times its width if taller, so
+      // a page still being written grows into its room and moves nothing under it.
+      const roomy =
+        still === null
+          ? heights
+          : new Map(
+              heads.map(({ file, head }) => {
+                const tall = heights.get(file) ?? 0;
+                // A screen that names its height stands that tall, room or not.
+                return [
+                  file,
+                  head.height === null ? Math.max(tall, head.width * WORKING_ROOM) : tall,
+                ] as const;
+              }),
+            );
+      const laid = layDesign({ screens: heads, manifest, held, heights: roomy });
+      const places =
+        still === null ? laid.screens : standingStill(laid.screens, still.places, heights);
       // Versions without a place follow their screen: the canvas never holds them.
-      return { places: laid.screens, livePlaces: laid.live, rows: versionRows(screens, manifest) };
+      return { places, livePlaces: laid.live, rows: versionRows(screens, manifest) };
     };
 
     /** A value shown on a page's frame while it is dragged, never written; null takes it away. */
@@ -2079,7 +2133,13 @@ export function createDesignSession(
      */
     const relayout = (heights: ReadonlyMap<string, number>) => {
       const state = get();
-      const { places, livePlaces } = placeAll(state.files, state.screens, state.manifest, heights);
+      const { places, livePlaces } = placeAll(
+        state.files,
+        state.screens,
+        state.manifest,
+        heights,
+        state.working ? state : null,
+      );
       const moved =
         [...places].some(([file, box]) => {
           const was = state.places.get(file);
@@ -2325,7 +2385,13 @@ export function createDesignSession(
           if (known !== undefined) heights.set(file, standingHeight(head, file, known));
         }
       }
-      const { places, livePlaces } = placeAll(files, screens, manifest, heights);
+      const { places, livePlaces } = placeAll(
+        files,
+        screens,
+        manifest,
+        heights,
+        (extra.working ?? before.working) ? before : null,
+      );
       // A place a person gave stays shown though a design.json comes without it; a screen in its
       // row moves as the rows above it grow.
       for (const [file, box] of places) {
@@ -2367,6 +2433,16 @@ export function createDesignSession(
         files.get(before.hover.screen)?.text !== before.files.get(before.hover.screen)?.text
           ? null
           : before.hover;
+      // The agent's turn ended: what stood still while it worked settles, in one glide.
+      const settles =
+        before.shown &&
+        before.working &&
+        !(extra.working ?? before.working) &&
+        [...places].some(([file, box]) => {
+          const was = before.places.get(file);
+          return was !== undefined && (was.x !== box.x || was.y !== box.y);
+        });
+      if (settles) glide();
       set({
         ...typing,
         offers,
