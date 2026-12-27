@@ -1,5 +1,5 @@
 /**
- * Owned SPI enrichment: what a completed tool call did with files, read once out of each driver's
+ * Owned SPI enrichment: what a tool call did with files, read once out of each driver's
  * own `payload.data` into one form (`SpiFileUse`), so owned code never learns a driver's keys.
  *
  * - Claude: `{toolName, input}`. `Bash` runs in one shell per thread, so a command that names no
@@ -112,13 +112,15 @@ const ranged = (input: Record<string, unknown>) =>
 const patchFiles = (patch: string) => {
   const edited: Array<string> = [];
   const written: Array<string> = [];
+  const removed: Array<string> = [];
   for (const [, verb, path] of patch.matchAll(
     /^\*\*\* (Add File|Update File|Delete File|Move to): (.+)$/gmu,
   )) {
-    if (verb === "Update File" || verb === "Delete File") edited.push(path!.trim());
+    if (verb === "Update File") edited.push(path!.trim());
+    else if (verb === "Delete File") removed.push(path!.trim());
     else written.push(path!.trim());
   }
-  return { edited, written };
+  return { edited, written, removed };
 };
 
 const readClaude = (payload: ItemLifecyclePayload): FileUseReadResult => {
@@ -195,16 +197,18 @@ const readCodex = (payload: ItemLifecyclePayload): FileUseReadResult => {
     const changes = Array.isArray(item.changes) ? item.changes.filter(isRecord) : [];
     const edited: Array<string> = [];
     const written: Array<string> = [];
+    const removed: Array<string> = [];
     for (const change of changes) {
       const path = text(change.path);
       const kind = isRecord(change.kind) ? change.kind : {};
-      if (path !== undefined) (kind.type === "add" ? written : edited).push(path);
+      if (path !== undefined)
+        (kind.type === "add" ? written : kind.type === "delete" ? removed : edited).push(path);
       const moved = text(kind.move_path);
       if (moved !== undefined) written.push(moved);
     }
-    return edited.length + written.length === 0
+    return edited.length + written.length + removed.length === 0
       ? unread(payload, "fileChange names no file")
-      : filesOf({ edited, written });
+      : filesOf({ edited, written, removed });
   }
   return NONE;
 };
@@ -249,7 +253,8 @@ const readOpenCodeCall = (
     case "apply_patch": {
       const patch = text(input.patchText);
       const files = patch === undefined ? undefined : patchFiles(patch);
-      return files === undefined || files.edited.length + files.written.length === 0
+      return files === undefined ||
+        files.edited.length + files.written.length + files.removed.length === 0
         ? unread(payload, "patch names no file")
         : filesOf(files);
     }
@@ -314,8 +319,11 @@ const readAcpCall = (
       return files.length === 0
         ? unread(payload, "read call names no file")
         : filesOf({ read: files.map((path) => ({ path, whole: !ranged(input) })) });
-    case "edit":
     case "delete":
+      return files.length === 0
+        ? unread(payload, "delete call names no file")
+        : filesOf({ removed: files });
+    case "edit":
     case "move": {
       const written = diffs.flatMap((block) => (block.oldText == null ? [text(block.path)!] : []));
       const edited = [
@@ -346,10 +354,17 @@ const READERS: Partial<Record<string, (payload: ItemLifecyclePayload) => FileUse
   antigravity: readAcp,
 };
 
-/** What a completed tool call did with files; any other event: none. */
+/**
+ * What a tool call did with files once it completed, or will do as it starts, from what it was
+ * given (a call that cannot be read yet at its start is none there: its end says). Any other
+ * event: none.
+ */
 export const readFileUse = (event: ProviderRuntimeEvent): FileUseReadResult => {
-  if (event.type !== "item.completed") return NONE;
+  if (event.type !== "item.completed" && event.type !== "item.started") return NONE;
   const reader = READERS[event.provider];
-  if (reader === undefined) return unread(event.payload, "no file-use reader for this driver");
-  return reader(event.payload);
+  const read =
+    reader === undefined
+      ? unread(event.payload, "no file-use reader for this driver")
+      : reader(event.payload);
+  return event.type === "item.started" && read.kind === "unrecognized" ? NONE : read;
 };

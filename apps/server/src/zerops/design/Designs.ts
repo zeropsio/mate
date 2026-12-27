@@ -86,7 +86,7 @@ import {
 } from "./openFonts.ts";
 import * as ProcessRunner from "../../processRunner.ts";
 import * as DesignBrowserModule from "./designBrowser.ts";
-import { type DesignLooks, designLooksIn } from "./designLooks.ts";
+import { type CallWorks, type DesignLooks, designLooksIn } from "./designLooks.ts";
 import { pageAddress, pageName, pageScreenText, type DesignBrowserShape } from "./designBrowser.ts";
 import { AssetSigningKey } from "../../assets/AssetSigningKey.ts";
 import { resolveListeningPort } from "../../startupAccess.ts";
@@ -2129,7 +2129,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     yield* options.drawing.pipe(
       Stream.runForEach((one) =>
         one._tag === "started"
-          ? project.designs.callStarted(one.conversation, one.call, one.write)
+          ? project.designs.callStarted(one.conversation, one.call, one.write, one.works)
           : one._tag === "turned"
             ? project.designs.turnEnded(one.conversation)
             : one._tag === "asked"
@@ -2581,6 +2581,11 @@ export type AgentCall =
       readonly conversation: string;
       readonly call: string;
       readonly write: boolean;
+      /**
+       * What it works on where it stands, by design, from what it was given: the files it changes in
+       * place (`DesignLooks.inPlace`) and the paths it takes away by name. Anything else: not known.
+       */
+      readonly works: ReadonlyMap<string, CallWorks>;
     }
   | {
       readonly _tag: "ended";
@@ -2639,17 +2644,24 @@ export const agentCall = (of: (thread: string) => string | undefined) => {
     if (asked) return [{ _tag: "asked", conversation }];
     const call = event.itemId === undefined ? undefined : `${event.threadId} ${event.itemId}`;
     const { itemType } = event.payload;
-    if (event.type === "item.started")
-      return call === undefined || !isToolLifecycleItemType(itemType)
-        ? []
-        : [
-            {
-              _tag: "started",
-              conversation,
-              call,
-              write: itemType === "command_execution" || itemType === "file_change",
-            },
-          ];
+    if (event.type === "item.started") {
+      if (call === undefined || !isToolLifecycleItemType(itemType)) return [];
+      const { looks: at } = designLooksIn(event.fileUse, shells.get(event.threadId), undefined);
+      const works = new Map(
+        [...at].flatMap(([name, { inPlace, removed }]) =>
+          inPlace.length + removed.length === 0 ? [] : [[name, { inPlace, removed }] as const],
+        ),
+      );
+      return [
+        {
+          _tag: "started",
+          conversation,
+          call,
+          write: itemType === "command_execution" || itemType === "file_change",
+          works,
+        },
+      ];
+    }
     const { looks, leftIn } = designLooksIn(
       event.fileUse,
       shells.get(event.threadId),

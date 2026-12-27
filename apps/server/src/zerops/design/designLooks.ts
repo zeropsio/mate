@@ -22,7 +22,18 @@ export interface DesignLooks {
   readonly part: ReadonlyArray<string>;
   readonly partAny: boolean;
   readonly edited: ReadonlyArray<string>;
+  /**
+   * The files it changed where they stand, nothing else of them touched: an edit tool, `sed -i`,
+   * `perl -i`, a patch. A script that reads a page and writes it back is not one: what it kept of
+   * the page is not known.
+   */
+  readonly inPlace: ReadonlyArray<string>;
+  /** The paths it took away by name (`rm`, `mv` from, a delete); `""`: the design itself. */
+  readonly removed: ReadonlyArray<string>;
 }
+
+/** What a call works on where it stands in one design, from what it was given (`DesignLooks`). */
+export type CallWorks = Pick<DesignLooks, "inPlace" | "removed">;
 
 interface Found {
   /** Every path of it the call named, read against its folder (`""`: the design itself). */
@@ -32,6 +43,8 @@ interface Found {
   part: Set<string>;
   partAny: boolean;
   edited: Set<string>;
+  inPlace: Set<string>;
+  removed: Set<string>;
 }
 
 const IN_DESIGN = new RegExp(`(?:^|/)${PROJECT_HOME}/${DESIGNS_FOLDER}/([^/]+)(?:/(.*))?$`, "u");
@@ -103,6 +116,8 @@ const note = (found: Map<string, Found>, design: string) => {
     part: new Set<string>(),
     partAny: false,
     edited: new Set<string>(),
+    inPlace: new Set<string>(),
+    removed: new Set<string>(),
   };
   found.set(design, one);
   return one;
@@ -232,16 +247,28 @@ const shellLooks = (text: string, began: string | undefined, found: Map<string, 
     } else if (verb === "for" && args[1] === "in") loops.set(args[0]!, args.slice(2));
     else if (args.some((arg) => arg.startsWith(">"))) continue;
     else if (verb === "cat") for (const file of files(args)) shown(file, true);
-    else if (verb === "sed") {
-      const script = args.find((arg) => !arg.startsWith("-"));
+    else if (verb === "sed" || verb === "perl") {
+      const script =
+        verb === "perl"
+          ? args[args.findIndex((arg) => /^-[a-zA-Z]*e$/u.test(arg)) + 1]
+          : args.find((arg) => !arg.startsWith("-"));
       const names = files(args.filter((arg) => arg !== script));
-      if (args.some((arg) => /^-[a-z]*i/u.test(arg)) && script !== undefined) {
+      if (args.some((arg) => /^-[a-zA-Z]*i/u.test(arg)) && script !== undefined) {
         for (const name of names) {
           const where = inDesign(cwd, unquote(name));
-          if (where !== null && where.file !== "") note(found, where.design).edited.add(where.file);
+          if (where === null || where.file === "") continue;
+          note(found, where.design).edited.add(where.file);
+          note(found, where.design).inPlace.add(where.file);
         }
-      } else if (args.includes("-n") && script !== undefined)
+      } else if (verb === "sed" && args.includes("-n") && script !== undefined)
         for (const name of names) shown(name, /^p$/u.test(unquote(script)));
+    } else if (verb === "rm" || verb === "unlink" || verb === "mv") {
+      // What goes by name: every path an `rm` names, every but the last an `mv` moves away.
+      const paths = files(args);
+      for (const name of verb === "mv" ? paths.slice(0, -1) : paths) {
+        const where = inDesign(cwd, unquote(name));
+        if (where !== null) note(found, where.design).removed.add(where.file);
+      }
     } else if (verb === "head" || verb === "tail")
       for (const file of files(args)) shown(file, false);
     else if (verb === "grep" && !args.some((arg) => /^-[a-zA-Z]*[clLq]/u.test(arg))) {
@@ -299,6 +326,7 @@ export const designLooksIn = (
     ...(use?.read ?? []).map(({ path }) => path),
     ...(use?.edited ?? []),
     ...(use?.written ?? []),
+    ...(use?.removed ?? []),
   ]) {
     const where = inDesign(cwd, file);
     if (where !== null) note(found, where.design).named.add(where.file);
@@ -315,7 +343,13 @@ export const designLooksIn = (
   // An edit or a patch takes the page as it stands and writes it back.
   for (const file of use?.edited ?? []) {
     const where = inDesign(cwd, file);
-    if (where !== null && where.file !== "") note(found, where.design).edited.add(where.file);
+    if (where === null || where.file === "") continue;
+    note(found, where.design).edited.add(where.file);
+    note(found, where.design).inPlace.add(where.file);
+  }
+  for (const file of use?.removed ?? []) {
+    const where = inDesign(cwd, file);
+    if (where !== null) note(found, where.design).removed.add(where.file);
   }
   for (const text of [...(use?.shell === undefined ? [] : [use.shell]), ...stringsOf(said)])
     for (const match of text.matchAll(SCREEN_ADDRESS)) {
@@ -335,6 +369,8 @@ export const designLooksIn = (
         part: [...one.part],
         partAny: one.partAny,
         edited: [...one.edited],
+        inPlace: [...one.inPlace],
+        removed: [...one.removed],
       },
     ]),
   );

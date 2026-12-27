@@ -1171,6 +1171,96 @@ it("DG-NAMEDCWD: A command that writes a page by a name relative to the folder i
   });
 });
 
+// witness: apps/server/src/zerops/design/designLooks.ts |           note(found, where.design).inPlace.add(where.file); →           note(found, where.design).edited.add(where.file);
+it("DG-WORKS: A call says as it starts which pages it changes where they stand, by an edit tool, sed -i, perl -i or a patch, and which it takes away by name, by rm, mv or a delete; a script that reads a page and writes it back, or a page written whole, says neither; breaks: a generator's re-run that leaves out a box she drew while it worked is taken as her asked removal of it, or an edit she asked for is taken as a page put down unread", () => {
+  const D = "/var/www/app-designs/design/shop";
+  const H = `${D}/home.html`;
+  const of = Designs.agentCall(() => "c1");
+  let n = 0;
+  const works = (provider: string, itemType: string, data: unknown) => {
+    const event = {
+      type: "item.started",
+      provider,
+      threadId: "t1",
+      itemId: `i${++n}`,
+      payload: { itemType, status: "inProgress", data },
+    } as unknown as Parameters<typeof enrichedEvent>[0];
+    const [started] = of(enrichedEvent(event).event);
+    const one = started?._tag === "started" ? started.works.get("shop") : undefined;
+    return one === undefined ? null : { inPlace: [...one.inPlace], removed: [...one.removed] };
+  };
+  const bash = (command: string) =>
+    works("claudeAgent", "command_execution", { toolName: "Bash", input: { command } });
+  const inPlace = { inPlace: ["home.html"], removed: [] };
+  const removed = { inPlace: [], removed: ["home.html"] };
+  const rows: ReadonlyArray<readonly [string, ReturnType<typeof works>, ReturnType<typeof works>]> =
+    [
+      [
+        "an edit tool",
+        works("claudeAgent", "file_change", {
+          toolName: "Edit",
+          input: { file_path: H, old_string: "a", new_string: "b" },
+        }),
+        inPlace,
+      ],
+      ["sed -i", bash(`cd ${D} && sed -i 's/a/b/' home.html`), inPlace],
+      ["perl -i", bash(`cd ${D} && perl -pi -e 's/a/b/' home.html`), inPlace],
+      [
+        "a patch",
+        works("opencode", "file_change", {
+          tool: "apply_patch",
+          state: {
+            status: "running",
+            input: {
+              patchText: `*** Begin Patch\n*** Update File: ${H}\n@@\n-a\n+b\n*** End Patch`,
+            },
+          },
+        }),
+        inPlace,
+      ],
+      [
+        "a script that reads and writes",
+        bash(`cd ${D}\npython3 - <<'E'\np='home.html'; s=open(p).read()\nopen(p,'w').write(s)\nE`),
+        null,
+      ],
+      [
+        "a page written whole",
+        works("claudeAgent", "file_change", {
+          toolName: "Write",
+          input: { file_path: H, content: "x" },
+        }),
+        null,
+      ],
+      ["rm by name", bash(`cd ${D} && rm home.html`), removed],
+      ["mv away", bash(`cd ${D} && mv home.html old.html`), removed],
+      ["the whole design", bash(`rm -rf ${D}`), { inPlace: [], removed: [""] }],
+      [
+        "a Codex delete",
+        works("codex", "file_change", {
+          item: {
+            type: "fileChange",
+            id: "x",
+            changes: [{ path: H, kind: { type: "delete" }, diff: "" }],
+            status: "inProgress",
+          },
+        }),
+        removed,
+      ],
+      [
+        "a patch's delete",
+        works("opencode", "file_change", {
+          tool: "apply_patch",
+          state: {
+            status: "running",
+            input: { patchText: `*** Begin Patch\n*** Delete File: ${H}\n*** End Patch` },
+          },
+        }),
+        removed,
+      ],
+    ];
+  for (const [label, got, want] of rows) assert.deepStrictEqual(got, want, label);
+});
+
 // witness: apps/server/src/zerops/design/Designs.ts |   event.type === "turn.started" || →   false ||
 it("DG-DRAFTMOVES: The Designs are looked at again when a turn starts or ends and after zcp's call on a Draft, by no other call; breaks: a returned Draft is handed over again without the newest saved Design", () => {
   const event = (type: string, name?: string) =>
