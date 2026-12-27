@@ -507,6 +507,8 @@ function CanvasStage({
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
   // What was seen last stands over the canvas while the design is read (`KeptPicture`).
   const [kept, setKept] = useState<KeptState>(keeps === undefined ? "none" : "asking");
+  // Read where the canvas decides it stands, as it is then.
+  const keptNow = useEffectEvent(() => kept);
   useKeepPicture(keeps, stage);
   const world = useRef<HTMLDivElement>(null);
   /** The layer the world stands in, under the names and the chrome: a zoom's picture is its own. */
@@ -867,12 +869,17 @@ function CanvasStage({
     if (!stage) return;
     const aims = !hadView && !aimed.current;
     // What stands in the view has drawn: each live page in its frame, each other as its picture.
+    // Opened anew with no kept picture over it, each page in view needs only its height: the
+    // boxes stand at their true sizes and each fills as its picture comes. Under a kept picture
+    // (`KeptPicture`), or taking another canvas's place, every one waits for its picture, so
+    // nothing stands emptier than what stood before.
     const drawn = (s: DesignSession) =>
       s.screens.every((f) =>
         !whole && !screenInView(s, f)
           ? true
           : s.heights.has(f) &&
-            (stills?.now(f) !== undefined ||
+            ((!waitsLong && keptNow() === "none") ||
+              stills?.now(f) !== undefined ||
               (s.live.includes(f) ? s.painted.has(f) : stills === null)),
       );
     const read = (s: DesignSession) => s.files.size > 0 || s.sourceState !== "reading";

@@ -223,7 +223,11 @@ function makeWorker(
       place(pageWidth, frameHeightOf(store.getState(), screen));
       version = 0;
       frame.srcdoc = composed.document;
-      const loaded = next((message) => (message.kind === "whole" ? true : null), left());
+      const loaded = next((message) => {
+        // Laid out with its fonts, it stands at its height while its pictures come and it is drawn.
+        if (message.kind === "laid") measured(screen, Math.max(1, message.height));
+        return message.kind === "whole" ? true : null;
+      }, left());
       document.body.append(frame);
       if ((await loaded) === null) return null;
     } else {

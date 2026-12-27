@@ -257,6 +257,11 @@ export type FromFrame =
   | { readonly kind: "drawn"; readonly version: number }
   /** The page's content height changed: a screen without a height in its viewport follows it. */
   | { readonly kind: "height"; readonly height: number }
+  /**
+   * The page is laid out with its fonts, its pictures maybe still loading: as tall as it holds then.
+   * Said once, so its box stands at its height before its picture is drawn.
+   */
+  | { readonly kind: "laid"; readonly height: number }
   /** Under the point, outermost to deepest; empty over the page's own ground. */
   | {
       readonly kind: "hit";
@@ -412,6 +417,10 @@ export function readFrameMessage(data: unknown): FromFrame | null {
     case "height":
       return isNumber(message.height) && message.height >= 0
         ? { kind: "height", height: message.height }
+        : null;
+    case "laid":
+      return isNumber(message.height) && message.height >= 0
+        ? { kind: "laid", height: message.height }
         : null;
     case "hit": {
       if (!isNumber(message.id) || !Array.isArray(message.chain)) return null;

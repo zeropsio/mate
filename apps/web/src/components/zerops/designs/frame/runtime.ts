@@ -3308,6 +3308,15 @@ function frameRuntime(
     // Laid out first, so every face the words ask for is asked for.
     void document.body?.offsetHeight;
     await document.fonts.ready;
+    // Its fonts in, it is as tall as it will stand unless a picture without a size changes it.
+    const body = document.body;
+    if (body)
+      post({
+        kind: "laid",
+        height: Math.ceil(
+          Math.max(body.scrollHeight, document.documentElement.getBoundingClientRect().height),
+        ),
+      });
     const grounds = new Set<string>();
     for (const element of document.querySelectorAll("*"))
       for (const found of getComputedStyle(element).backgroundImage.matchAll(/url\("([^"]+)"\)/gu))
