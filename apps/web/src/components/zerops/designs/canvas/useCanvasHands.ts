@@ -153,6 +153,10 @@ const DRAWN_BY_FINGER: ReadonlySet<CanvasTool> = new Set([
 export const MENU_HOLD_MS = 600;
 /** How far a press moves before it counts as a drag, in the stage's pixels. */
 const DRAG_START = 3;
+/** How near the canvas's edge a drag takes the view along, in the stage's pixels. */
+const EDGE_REACH = 32;
+/** How fast the view comes along at the edge or past it, in the stage's pixels a millisecond. */
+const EDGE_SPEED = 1;
 /** The closest two fingers zoom, as far as a press of the tools goes. */
 const MAX_ZOOM_TOUCH = 64;
 
@@ -1747,6 +1751,60 @@ export function useCanvasHands(
         return;
       }
       moveTo(local, keysOf(event));
+      edgeFollow(local, keysOf(event));
+    };
+
+    /**
+     * A drag held near the canvas's edge, or past it, takes the view along that way (as in Figma),
+     * the faster the nearer and the further past, at the same speed on any display; what is dragged
+     * keeps to the pointer. The edge is where the canvas is seen: beside what floats over it.
+     */
+    let edging: { local: Point; keys: Keys; at: number; frame: number } | null = null;
+    const edgeWay = (local: Point): Point => {
+      const { viewport, insetLeft, insetRight, insetBottom } = s();
+      // Half speed at the edge itself, whole as far past it as the reach.
+      const along = (at: number, low: number, high: number) =>
+        at < low + EDGE_REACH
+          ? -Math.min(1, (low + EDGE_REACH - at) / (EDGE_REACH * 2))
+          : at > high - EDGE_REACH
+            ? Math.min(1, (at - high + EDGE_REACH) / (EDGE_REACH * 2))
+            : 0;
+      return {
+        x: along(local.x, insetLeft, viewport.width - insetRight),
+        y: along(local.y, 0, viewport.height - insetBottom),
+      };
+    };
+    const edgeDrags = () =>
+      gesture?.kind === "move" ||
+      gesture?.kind === "resize" ||
+      gesture?.kind === "marquee" ||
+      gesture?.kind === "screens";
+    const edgeFollow = (local: Point, keys: Keys) => {
+      const way = edgeDrags() ? edgeWay(local) : { x: 0, y: 0 };
+      if (way.x === 0 && way.y === 0) {
+        if (edging) cancelAnimationFrame(edging.frame);
+        edging = null;
+        return;
+      }
+      if (edging) {
+        edging.local = local;
+        edging.keys = keys;
+        return;
+      }
+      const tick = (now: number) => {
+        if (!edging) return;
+        const step = edgeWay(edging.local);
+        if (!edgeDrags() || (step.x === 0 && step.y === 0)) {
+          edging = null;
+          return;
+        }
+        const ms = Math.min(50, now - edging.at);
+        edging.at = now;
+        s().panBy(-step.x * EDGE_SPEED * ms, -step.y * EDGE_SPEED * ms);
+        moveTo(edging.local, edging.keys);
+        edging.frame = requestAnimationFrame(tick);
+      };
+      edging = { local, keys, at: performance.now(), frame: requestAnimationFrame(tick) };
     };
 
     /** The gesture under way follows the pointer; a waiting one keeps the newest place. */
@@ -4067,6 +4125,7 @@ export function useCanvasHands(
     return () => {
       unshowPlaces();
       clearTimeout(holdTimer);
+      if (edging) cancelAnimationFrame(edging.frame);
       stage.removeEventListener("contextmenu", onContextMenu);
       stage.removeEventListener("touchend", onTouchEnd);
       stage.removeEventListener("dragover", onDragOver);
