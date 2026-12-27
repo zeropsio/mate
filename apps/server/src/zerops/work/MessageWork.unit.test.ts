@@ -1,11 +1,13 @@
 import { expect, it } from "@effect/vitest";
 import type { MateMessage, MateMessageItem } from "@t3tools/contracts";
 import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../../config.ts";
@@ -22,6 +24,7 @@ import { ZeropsMateState } from "../ZeropsMateState.ts";
 import { ZeropsProjectSigners } from "../ZeropsProjectSigners.ts";
 import { ZeropsStandUpReceipt } from "../ZeropsStandUpReceipt.ts";
 import { ZeropsTurnAdmission } from "../ZeropsTurnAdmission.ts";
+import { COMMENT_REPLY } from "./commentReply.ts";
 import { makeMessageWork, toldOf } from "./MessageWork.ts";
 
 const message = (kind: "ask" | "answer" | "follow-up") =>
@@ -36,6 +39,35 @@ const message = (kind: "ask" | "answer" | "follow-up") =>
   }) satisfies MateMessage;
 
 const OWNER = "u-ana";
+const changes = { changes: Stream.never };
+
+/** The worker over a fake engine and HQ: what it reads besides them stands still. */
+const workOn = (engine: unknown, http: HttpClient.HttpClient, linked: unknown) =>
+  makeMessageWork.pipe(
+    Effect.provideService(MateEngine, engine as never),
+    Effect.provideService(HttpClient.HttpClient, http),
+    Effect.provideService(ZeropsMateKey, snapshotOnlyReader("key")),
+    Effect.provideService(ZeropsMateState, { current: Effect.succeed(linked) } as never),
+    Effect.provideService(ServerConfig.ServerConfig, {
+      cwd: "/",
+      zerops: { hqOrigin: "https://hq.test" },
+    } as never),
+    Effect.provideService(SecureRandom.SecureRandom, {
+      uuidV4: () => Effect.succeed("step"),
+    } as never),
+    Effect.provideService(ZeropsMateOwner, { ...changes, owner: Effect.succeed(OWNER) } as never),
+    Effect.provideService(ZeropsAutomation, { automated: Effect.succeed(false) } as never),
+    Effect.provideService(ZeropsTurnAdmission, {} as never),
+    Effect.provideService(ZeropsProjectSigners, changes as never),
+    Effect.provideService(ZeropsAgentLogin, changes as never),
+    Effect.provideService(ZeropsAgentAuth, changes as never),
+    Effect.provideService(ZeropsLogins, changes as never),
+    Effect.provideService(ProviderInstances, { snapshots: Stream.never } as never),
+    Effect.provideService(ProjectionSnapshotQuery, {
+      getActiveProjectByWorkspaceRoot: () => Effect.succeed(Option.none()),
+    } as never),
+    Effect.provideService(ZeropsStandUpReceipt, { await: Effect.never } as never),
+  );
 
 // witness: apps/server/src/zerops/work/MessageWork.ts | end your answer with its preview address → end your answer
 it("WM-PREVIEW-ASK: a Mate asked by another ends its answer with its Draft's preview address", () => {
@@ -116,30 +148,7 @@ it.live(
         Effect.succeed(HttpClientResponse.fromWeb(request, Response.json({ change: null }))),
       );
       const merged = { appId: "app", changes: [{ number: 5, state: "merged" }] };
-      const changes = { changes: Stream.never };
-      const work = yield* makeMessageWork.pipe(
-        Effect.provideService(MateEngine, engine as never),
-        Effect.provideService(HttpClient.HttpClient, http),
-        Effect.provideService(ZeropsMateKey, snapshotOnlyReader("key")),
-        Effect.provideService(ZeropsMateState, { current: Effect.succeed(merged) } as never),
-        Effect.provideService(ServerConfig.ServerConfig, {
-          cwd: "/",
-          zerops: { hqOrigin: "https://hq.test" },
-        } as never),
-        Effect.provideService(SecureRandom.SecureRandom, {} as never),
-        Effect.provideService(ZeropsMateOwner, changes as never),
-        Effect.provideService(ZeropsAutomation, {} as never),
-        Effect.provideService(ZeropsTurnAdmission, {} as never),
-        Effect.provideService(ZeropsProjectSigners, changes as never),
-        Effect.provideService(ZeropsAgentLogin, changes as never),
-        Effect.provideService(ZeropsAgentAuth, changes as never),
-        Effect.provideService(ZeropsLogins, changes as never),
-        Effect.provideService(ProviderInstances, { snapshots: Stream.never } as never),
-        Effect.provideService(ProjectionSnapshotQuery, {
-          getActiveProjectByWorkspaceRoot: () => Effect.succeed(Option.none()),
-        } as never),
-        Effect.provideService(ZeropsStandUpReceipt, { await: Effect.never } as never),
-      );
+      const work = yield* workOn(engine, http, merged);
       yield* work.linkUp(Effect.succeed(true));
       yield* work.standingChanged;
       const told = yield* Deferred.await(settled).pipe(Effect.timeoutOption("3 seconds"));
@@ -151,4 +160,114 @@ it.live(
         },
       });
     }).pipe(Effect.scoped),
+);
+
+const comment = {
+  id: "notice-2",
+  chainId: "notice-2",
+  hop: 0,
+  kind: "notice",
+  about: {
+    appId: "app",
+    repo: "web",
+    number: 5,
+    branch: "lending",
+    head: "a".repeat(40),
+    commentId: "c-1",
+  },
+  words: "Rhea commented on your change #5: why two buttons?",
+  sentAt: "2026-12-27T06:00:00.000Z",
+} satisfies MateMessage;
+
+// witness: apps/server/src/zerops/work/MessageWork.ts | [message.words, COMMENT_REPLY].join → [message.words].join
+it("WM-COMMENTTOLD: A Mate told of a comment on its change hears that its last message goes under it, for everyone who may open the change; breaks: words meant for its person alone stand on the change", () => {
+  expect(toldOf(comment, OWNER)).toBe(`${comment.words}\n\n${COMMENT_REPLY}`);
+});
+
+// witness: apps/server/src/zerops/work/MessageWork.ts | === "open" && !late) return; → === "open" && late) return;
+it.live(
+  "WM-COMMENTREPLY: What a Mate answers a comment on its change stands under the comment before the message ends, posted again after HQ was unreachable; a turn its person wrote into, one they stopped and one their answer carried on post nothing; breaks: the comment stays unanswered on the change, or words for the Mate's person are read by everyone on it",
+  () =>
+    Effect.gen(function* () {
+      const principal = { kind: "mate", messageId: comment.id, ownerUserId: OWNER };
+      const completed = {
+        runId: "run-1",
+        end: { kind: "completed" },
+        principal,
+        message: { opened: true, reached: true, alone: true },
+        lastWords: { itemId: "i-1", text: "One saves, one sends." },
+      };
+      const walk = (run: object, statuses: ReadonlyArray<number>) =>
+        Effect.gen(function* () {
+          const steps: Array<string> = [];
+          const ended = yield* Deferred.make<void>();
+          const due = yield* Queue.unbounded<unknown>();
+          const messages = {
+            [comment.id]: {
+              phase: "sent",
+              message: comment,
+              ownerUserId: OWNER,
+              takenAt: yield* Clock.currentTimeMillis,
+              place: {},
+              attempt: 0,
+              sentTo: "chat",
+            },
+          };
+          const door = {
+            state: () => Effect.succeed({ headSeq: 0, messages, followUps: {} }),
+            subscribe: () => Stream.fromQueue(due),
+            tell: ({ command }: { readonly command: { readonly _tag: string; end?: string } }) =>
+              Effect.gen(function* () {
+                steps.push(`${command._tag} ${command.end}`);
+                yield* Deferred.succeed(ended, undefined);
+                return { _tag: "Accepted" };
+              }),
+          };
+          const engine = {
+            owner: () => Option.some(door),
+            changes: Stream.never,
+            conversation: () =>
+              Effect.succeed({ queued: [], lastEnded: null, background: null, activeRun: null }),
+            conversations: Effect.succeed({ views: [], unread: [], complete: true }),
+            runOf: () => Effect.succeed(run),
+          };
+          const answers = [...statuses];
+          const http = HttpClient.make((request) =>
+            Effect.gen(function* () {
+              const status = answers.shift() ?? 500;
+              const body =
+                request.body._tag === "Uint8Array"
+                  ? new TextDecoder().decode(request.body.body)
+                  : "";
+              steps.push(`${request.method} ${request.url} ${body} ${status}`);
+              // The next look comes as the owner names the message due.
+              if (status !== 204)
+                yield* Queue.offer(due, { _tag: "MessagesDue", messageIds: [comment.id] });
+              return HttpClientResponse.fromWeb(request, new Response(null, { status }));
+            }),
+          );
+          const work = yield* workOn(engine, http, undefined);
+          yield* work.linkUp(Effect.succeed(true));
+          yield* Queue.offer(due, { _tag: "MessagesDue", messageIds: [comment.id] });
+          yield* Deferred.await(ended).pipe(Effect.timeoutOption("3 seconds"));
+          return steps;
+        }).pipe(Effect.scoped);
+      const post =
+        'POST https://hq.test/api/mate/changes/5/comments/c-1/reply {"body":"One saves, one sends."}';
+      expect(yield* walk(completed, [503, 204])).toEqual([
+        `${post} 503`,
+        `${post} 204`,
+        "EndMessage answered",
+      ]);
+      expect(yield* walk(completed, [409])).toEqual([`${post} 409`, "EndMessage answered"]);
+      expect(
+        yield* walk({ ...completed, message: { ...completed.message, alone: false } }, []),
+      ).toEqual(["EndMessage answered"]);
+      expect(yield* walk({ ...completed, end: { kind: "stopped" } }, [])).toEqual([
+        "EndMessage stopped",
+      ]);
+      expect(
+        yield* walk({ ...completed, principal: { kind: "person", userId: OWNER } }, []),
+      ).toEqual(["EndMessage answered"]);
+    }),
 );

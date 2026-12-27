@@ -261,7 +261,10 @@ it.effect(
           notice,
           owner,
           view,
-          { runId: repair, message: { opened: true, reached: starts === "before-read" } },
+          {
+            runId: repair,
+            message: { opened: true, reached: starts === "before-read", alone: true },
+          },
           (message) =>
             (starts === "during-read" ? startRepair : Effect.void).pipe(
               Effect.as(conflictNoticeDelivery(message.id, notice.about, branch, linked)),
@@ -436,6 +439,50 @@ it("TA-CLASHMERGE: A conflict notice for an Accepted version whose Merge a clash
     unsaid: "run",
     another: "obsolete",
   });
+});
+
+// witness: apps/server/src/zerops/admission/conflictNotice.ts |   if (side === "accepted" && own.standing?.draft != null) return "wait"; →   if (side === "accepted" && own.next === null) return "wait";
+it("TA-CLASHTURN: A clash's notice starts a run only while HQ names the merge of main as the Mate's next move for the side it tells: a Draft's for its own heads, an Accepted version's while no Draft stands on it; it waits while HQ or the other side holds the change, is settled where people review it, and an older HQ that names no next move starts it; breaks: a Mate starts a repair while the card asks a person, or repairs the Accepted version's clash in the middle of a Draft", () => {
+  type Next = NonNullable<Parameters<typeof conflictNoticeDelivery>[2]>["next"];
+  const { id, about } = notice;
+  const mates: Next = { who: "mate", move: "merge-main" };
+  const said = (side: "draft" | "accepted", next: Next, draftToo = false) => {
+    const verdict = conflictNoticeDelivery(
+      id,
+      side === "draft" ? { ...about, conflict: { ...about.conflict, version: 0 } } : about,
+      {
+        appId: about.appId,
+        number: about.number,
+        acceptedVersion: { number: about.conflict.version },
+        repos: [{ repo: about.repo, head: about.head }],
+        standing: {
+          draft: side === "draft" || draftToo ? { kind: "ready", note: CLASHES_WITH_MAIN } : null,
+          change: side === "draft" ? null : { kind: "conflict" },
+        },
+        ...(next === undefined ? {} : { next }),
+      },
+      undefined,
+    );
+    return typeof verdict === "string" ? verdict : verdict.settled;
+  };
+  for (const side of ["draft", "accepted"] as const)
+    expect(
+      {
+        mates: said(side, mates),
+        describes: said(side, { who: "mate", move: "describe" }),
+        waits: said(side, { who: null, move: "wait-build" }),
+        people: said(side, { who: ["ann"], move: "review" }),
+        older: said(side, undefined),
+      },
+      side,
+    ).toEqual({
+      mates: "run",
+      describes: "wait",
+      waits: "wait",
+      people: "not-asked",
+      older: "run",
+    });
+  expect(said("accepted", mates, true)).toBe("wait");
 });
 
 // witness: apps/server/src/zerops/admission/conflictNotice.ts |       standing.kind === "rebuilding" || →       false ||

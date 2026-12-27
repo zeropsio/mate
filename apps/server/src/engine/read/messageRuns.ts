@@ -81,6 +81,26 @@ export const messageLastWords = (find: MessageFind, carriers: ReadonlyArray<stri
   });
 
 /**
+ * Whether the message alone was put into the runs it started: no person, task or other Mate wrote into them, so what
+ * the agent says at their end answers this message.
+ */
+export const messageRunsAlone = (find: MessageFind) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const [row] = yield* sql<{ readonly others: number }>`
+      SELECT EXISTS (
+        SELECT 1 FROM engine_item AS item
+        JOIN engine_run AS run ON run.run_id = item.run_id
+        WHERE item.conversation_id = ${find.conversationId} AND item.kind = 'person'
+          AND json_extract(run.principal_json, '$.kind') = 'mate'
+          AND json_extract(run.principal_json, '$.messageId') = ${find.messageId}
+          AND json_extract(item.body_json, '$.from.message.id') IS NOT ${find.messageId}
+      ) AS others
+    `;
+    return row?.others === 0;
+  });
+
+/**
  * The agent's own turns on the work a Mate's message started, ended, oldest first, each with its
  * last words said whole and the note that said them.
  */

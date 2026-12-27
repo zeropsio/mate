@@ -413,9 +413,13 @@ export interface MateEngineService {
         /**
          * A Mate message's runs only: whether this run is the one the message itself opened (its
          * trigger is the message), not a continuation of it; and whether any run of it reached
-         * the agent.
+         * the agent; and whether nobody else wrote into its runs, so their last words answer it.
          */
-        readonly message?: { readonly opened: boolean; readonly reached: boolean };
+        readonly message?: {
+          readonly opened: boolean;
+          readonly reached: boolean;
+          readonly alone: boolean;
+        };
         /**
          * A Mate message's runs only: a session's end cut it while it waited on a question, asked
          * again by message, that still waits for its person: their answer's run carries it on.

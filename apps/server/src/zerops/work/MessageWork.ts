@@ -46,7 +46,8 @@
  *   person's answer to that question starts (`runOf`), as without a restart the run waits on them
  *   and the sender with it. Background work the turn left running, and the agent's own turn on it,
  *   hold no end: an ask is answered when the turn that wrote its answer ends. An ask's end carries
- *   the agent's last words in those runs, cut to `MATE_MESSAGE_ANSWER_MAX`.
+ *   the agent's last words in those runs, cut to `MATE_MESSAGE_ANSWER_MAX`. A comment on the Mate's
+ *   change ends once HQ took those words as its reply (`commentReply`), or refused them for good.
  * - **Followed up:** an answered ask whose turn left work running (background work, the agent's own
  *   turn on it, a run on in its conversation) is watched for follow-ups (`messageLifecycle`'s
  *   `FollowUpWatch`): each of the agent's own turns on that work that ended says its last words
@@ -138,6 +139,12 @@ import {
   type StirMove,
   type WorkCommand,
 } from "./messageLifecycle.ts";
+import {
+  COMMENT_REPLY,
+  commentOf,
+  commentReplyWords,
+  makeCommentReplyPost,
+} from "./commentReply.ts";
 import { MATE_MESSAGES_OWNER, WORK_STEP_PREFIX, workDomain } from "./WorkOwner.ts";
 
 type OpenRecord = Exclude<MessageRecord, { readonly phase: "ended" }>;
@@ -165,12 +172,15 @@ const approvedWords = (by: string | undefined, ownerUserId: string): string =>
       : `A person other than your owner (Zerops user ${by}) approved sending this message.`;
 
 /**
- * What the agent hears: HQ's words alone for a notice; a peer's words with their sender and the
+ * What the agent hears: HQ's words alone for a notice, a comment's with where its reply goes; a peer's words with their sender and the
  * message's context otherwise. HQ's one name is split into a Mate and project where it gives no
  * project's; either can name the sender, "Another Mate" with neither.
  */
 export const toldOf = (message: MateMessage, ownerUserId: string): string => {
-  if (message.kind === "notice") return message.words;
+  if (message.kind === "notice")
+    return commentOf(message) === undefined
+      ? message.words
+      : [message.words, COMMENT_REPLY].join("\n\n");
   const name = mateMessageSenderName(message.from);
   // HQ's one name ("Notes App - Mavi") is the Mate and its project (`mateMessageNamesOf`).
   const { mate, project } = mateMessageNamesOf(message.from);
@@ -238,6 +248,12 @@ const FOR_GOOD: ReadonlySet<string> = new Set(["archived", "empty-message"]);
  * its run refused at admission before it began) may still be sent again: then it is declined.
  */
 const TAKEN_BACK_WAIT_MS = 24 * 60 * 60_000;
+
+/**
+ * How often what only HQ moves is looked at again: a notice waiting for its standing, as no message tells a clash
+ * judged anew, and a comment's reply HQ has not taken.
+ */
+const HQ_LOOK_AGAIN_MS = 60_000;
 
 /** A burst of conversation commits is one move: at most this many, gathered for this long. */
 const COMMIT_BURST_MAX = 256;
@@ -356,6 +372,7 @@ export const makeMessageWork = Effect.gen(function* () {
   const standUp = yield* ZeropsStandUpReceipt;
   const crypto = yield* SecureRandom.SecureRandom;
   const readNoticeChange = yield* makeNoticeChangeRead;
+  const postCommentReply = yield* makeCommentReplyPost;
   const hqState = yield* ZeropsMateState;
   let linkUp = Effect.succeed(false);
   /** Asks for the notices conversations broke off on to be read again; asks while one waits are one. */
@@ -915,6 +932,14 @@ export const makeMessageWork = Effect.gen(function* () {
       if (last !== undefined && view.runDue === true) return;
       const end = held ?? endOf(run.end);
       if (end === undefined) return;
+      // A comment's end waits until HQ took the reply, or refused it for good: once it is settled nothing posts it.
+      const comment = commentOf(record.message);
+      const reply = comment === undefined ? undefined : commentReplyWords(run);
+      if (comment !== undefined && reply !== undefined) {
+        const late = (yield* Clock.currentTimeMillis) - record.takenAt > TAKEN_BACK_WAIT_MS;
+        if (!(yield* linkUp) && !late) return;
+        if ((yield* postCommentReply(comment, answerWordsOf(reply))) === "open" && !late) return;
+      }
       // An ask's end carries what its agent last said, its note marked as gone to the asking Mate
       // first; an answer's carries nothing.
       const said = record.message.kind === "ask" ? run.lastWords : undefined;
@@ -1137,13 +1162,28 @@ export const makeMessageWork = Effect.gen(function* () {
       conversations: [...new Set(conversations)],
     })),
   );
+  const waitingOnHq = Stream.tick(HQ_LOOK_AGAIN_MS).pipe(
+    Stream.drop(1),
+    Stream.mapEffect(() => door.state(MATE_MESSAGES_OWNER)),
+    Stream.map((state): Look => ({
+      kind: "messages",
+      ids: Object.entries(state.messages).flatMap(([id, record]) =>
+        (record.phase === "waiting" && record.waits?.on === "standing") ||
+        (record.phase === "sent" && commentOf(record.message) !== undefined)
+          ? [id]
+          : [],
+      ),
+    })),
+  );
   const held: Look = {
     kind: "messages",
     ids: [...Object.keys(loaded.messages), ...Object.keys(loaded.followUps)],
   };
   yield* Effect.forkScoped(
     Stream.runForEach(
-      Stream.mergeAll([Stream.succeed(held), named, committed], { concurrency: "unbounded" }),
+      Stream.mergeAll([Stream.succeed(held), named, committed, waitingOnHq], {
+        concurrency: "unbounded",
+      }),
       work,
     ).pipe(
       Effect.catchTags({

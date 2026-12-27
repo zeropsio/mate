@@ -3,7 +3,12 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { engineDatabase } from "../testing/fixtures.ts";
-import { followUpRunsOf, latestMessageRun, messageLastWords } from "./messageRuns.ts";
+import {
+  followUpRunsOf,
+  latestMessageRun,
+  messageLastWords,
+  messageRunsAlone,
+} from "./messageRuns.ts";
 
 const find = { conversationId: "c", messageId: "m-1" };
 const principal = JSON.stringify({ kind: "mate", messageId: "m-1", ownerUserId: "u-1" });
@@ -68,5 +73,25 @@ it.effect(
           ["r-3", null],
         ],
       });
+    }).pipe(Effect.provide(engineDatabase())),
+);
+
+// witness: apps/server/src/engine/read/messageRuns.ts | AND json_extract(item.body_json, '$.from.message.id') IS NOT ${find.messageId} → AND json_extract(item.body_json, '$.from.message.id') = 'none'
+it.effect(
+  "RS-MESSAGE-ALONE: A Mate message's runs are its own alone until somebody else writes into one; breaks: what the agent answered its person is posted as its reply to another's comment",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const wrote = (id: string, from: unknown) => sql`
+        INSERT INTO engine_item (item_id, conversation_id, run_id, kind, state, by_json, body_json,
+          opened_seq, rev, at)
+        VALUES (${id}, 'c', 'r-1', 'person', 'closed', '{"kind":"person"}',
+          ${JSON.stringify({ kind: "person", text: "…", from })}, 12, 1, 1)
+      `;
+      yield* run(1, person(1), "pong");
+      yield* wrote("own", { kind: "mate", message: { id: "m-1", kind: "notice" } });
+      assert.isTrue(yield* messageRunsAlone(find));
+      yield* wrote("steer", { kind: "person" });
+      assert.isFalse(yield* messageRunsAlone(find));
     }).pipe(Effect.provide(engineDatabase())),
 );

@@ -31,11 +31,24 @@ type ChangeOutcome = Pick<LinkedMate, "appId"> & {
 };
 
 /**
- * Only the currently open, still conflicting Accepted version can start this notice's run: its
- * standing a clash with main. A Merge that stopped on one (`not-merged`, reason `conflict`) says
+ * Whose turn the clash of one side of the change is, by HQ's one next move: `run` where it is the Mate's
+ * `merge-main`, a wait's or the other side's `wait`, `not-asked` where people hold it. HQ names one move for the
+ * whole change and a Draft's comes first, so an Accepted version under a Draft waits. An older HQ names none: `run`.
+ */
+const clashTurn = (own: OpenChange, side: "draft" | "accepted"): "run" | "wait" | "not-asked" => {
+  if (own.next == null) return "run";
+  if (side === "accepted" && own.standing?.draft != null) return "wait";
+  if (own.next.who === null) return "wait";
+  if (own.next.who !== "mate") return "not-asked";
+  return own.next.move === "merge-main" ? "run" : "wait";
+};
+
+/**
+ * Only the currently open, still conflicting Accepted version can start this notice's run, and only while HQ names
+ * the merge of main as this Mate's next move (`clashTurn`): its standing a clash with main. A Merge that stopped on one (`not-merged`, reason `conflict`) says
  * only that it did, and HQ names a clash of now itself: once it has judged every repository of the
- * change clean the notice is over. Until then the run starts, since the clash is the last HQ judged
- * and no later message would wake a notice that waited. It waits while HQ cannot say of that version
+ * change clean the notice is over. Until then it waits while people hold the change, and runs under an
+ * older HQ, which names no next move. It waits while HQ cannot say of that version
  * (merging, sending or rebuilding it, waiting for GitHub to judge it, GitHub disconnected; all
  * ranked above conflict).
  * A Draft's own notice (`version` 0) starts its run while the Draft side still reads that it clashes
@@ -51,6 +64,7 @@ export function conflictNoticeDelivery(
   if (branch === undefined) return "wait";
   const own = branch?.appId === about.appId && branch.number === about.number ? branch : null;
   const standing = own?.standing?.change;
+  const notAsked = { id, kind: "notice", about, settled: "not-asked" } as const;
   if (own != null && about.conflict.version === 0) {
     const draft = own.standing?.draft;
     if (draft?.kind === "unknown") return "wait";
@@ -59,8 +73,10 @@ export function conflictNoticeDelivery(
     const stands = judged.every(
       ([repo, head]) => own.repos?.find((entry) => entry.repo === repo)?.head === head,
     );
-    if (draft != null && "note" in draft && draft.note === CLASHES_WITH_MAIN && stands)
-      return "run";
+    if (draft != null && "note" in draft && draft.note === CLASHES_WITH_MAIN && stands) {
+      const turn = clashTurn(own, "draft");
+      return turn === "not-asked" ? notAsked : turn;
+    }
   } else if (own?.acceptedVersion?.number === about.conflict.version) {
     if (
       standing == null ||
@@ -72,10 +88,12 @@ export function conflictNoticeDelivery(
       (standing.kind === "merge-waits" && standing.reason === "checks")
     )
       return "wait";
-    if (standing.kind === "conflict") return "run";
+    const turn = clashTurn(own, "accepted");
+    if (standing.kind === "conflict") return turn === "not-asked" ? notAsked : turn;
     if (standing.kind === "not-merged" && standing.reason === "conflict") {
       const repos = own.repos ?? [];
-      if (repos.length === 0 || repos.some((entry) => entry.mergeability !== "clean")) return "run";
+      if (repos.length === 0 || repos.some((entry) => entry.mergeability !== "clean"))
+        return turn === "run" ? "run" : "wait";
     }
   }
   return { id, kind: "notice", about, settled: settlementOf(about, standing, linked) };

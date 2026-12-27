@@ -38,6 +38,7 @@ import {
   followUpRunsOf,
   latestMessageRun,
   messageLastWords,
+  messageRunsAlone,
   type RunEndRow,
 } from "./read/messageRuns.ts";
 import { turnRun } from "./read/turnRun.ts";
@@ -561,10 +562,16 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
               AND started_at IS NOT NULL
           ) AS reached
       `.pipe(
-        Effect.map(([row]) => ({
-          opened: row?.trigger_kind === "person",
-          reached: row?.reached === 1,
-        })),
+        Effect.flatMap(([row]) =>
+          Effect.map(
+            Effect.provideService(messageRunsAlone(find), SqlClient.SqlClient, sql),
+            (alone) => ({
+              opened: row?.trigger_kind === "person",
+              reached: row?.reached === 1,
+              alone,
+            }),
+          ),
+        ),
       );
 
     /**
