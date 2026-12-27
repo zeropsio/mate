@@ -2315,9 +2315,18 @@ export function createDesignSession(
       const holds = (step: OpStep) => holdsStep(said, step.seat, step.clock);
       const atHand = new Map(kept);
       for (const step of all) if (holds(step)) atHand.set(stampKey(step), step);
+      // A heard drop of another make of the file (none of its elements is in this text: the file
+      // was made anew since) is known: the Mate's file stands.
+      const ids = new Set(on?.ids ?? []);
+      const anotherMake = (step: OpStep) =>
+        ids.size > 0 &&
+        step.ops.some(
+          (op) =>
+            op.op === "drop" && (op.ids ?? []).length > 0 && !op.ids!.some((id) => ids.has(id)),
+        );
       for (const step of others) {
         atHand.set(stampKey(step), step);
-        if (holds(step)) heardKnownNow(step);
+        if (holds(step) || anotherMake(step)) heardKnownNow(step);
       }
       // What the Mate knows of a heard step it no longer shows (the file it was on went, and a
       // file now stands under that name) is only at hand: the Mate's file stands.
