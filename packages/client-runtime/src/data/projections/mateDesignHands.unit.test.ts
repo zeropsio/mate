@@ -337,3 +337,39 @@ it("PJ-DESIGNSTEP: A subagent's hand says the kind of the call it runs now, wher
   expect(steps([...turn, read("running")])).toEqual([{ by: "subagent", step: "read" }]);
   expect(steps([...turn, read("done")])).toEqual([{ by: "subagent", step: null }]);
 });
+
+// witness: packages/client-runtime/src/zerops/designHands.ts | return WRITES.test(words) ? [...changed, ...designFoldersNamed(words)] : changed; → return [...changed, ...designFoldersNamed(words)];
+it("PJ-DESIGNSTAYS: A turn that wrote in a design stays at work in it until the turn ends, whatever it reads or thinks meanwhile, and in every design it wrote in; a design it only read shows no hand of it; breaks: the Mate's hand and the frames' calm blocks go the moment it rereads the guide and looks at other designs, and its pages stand white for a minute", () => {
+  const fern = { ...key, path: "app-designs/design/fern-frame" };
+  const polaris = { ...key, path: "app-designs/design/polaris" };
+  const cove = { ...key, path: "app-designs/design/cove" };
+  const command = (ordinal: number, words: string, output?: string): Row =>
+    itemRow(
+      callItem("mine/r/1", ordinal, {
+        state: "done",
+        shows: { command: words, ...(output === undefined ? {} : { output }) },
+      }),
+    );
+  const state = held([
+    rowOf("mine", "mine/r/1"),
+    itemRow(personItem("mine/r/1", 1, "Make a new design called Fern frame: three pages")),
+    // The frames, written from inside the folder.
+    command(
+      2,
+      "mkdir -p /var/www/app-designs/design/fern-frame && cd /var/www/app-designs/design/fern-frame && python3 - <<'E'",
+    ),
+    // The guide's steps read again, and the other designs looked through.
+    command(
+      3,
+      "sed -n '/Draw in steps/,/Layout grids/p' /var/www/app-designs/guide.md; grep -il fern /var/www/app-designs/design/*/design.json; ls /var/www/app-designs/design/polaris/parts",
+      "/var/www/app-designs/design/polaris/design.json",
+    ),
+    // Then the same turn writes in another design too.
+    command(4, "cd /var/www/app-designs/design/cove && cat > theme.css <<'E'"),
+  ]);
+  const names = (at: typeof key) =>
+    mateDesignHands.derive(readsOfState(state), at).map(({ name }) => name);
+  expect(names(fern)).toEqual(["Your Mate"]);
+  expect(names(cove)).toEqual(["Your Mate"]);
+  expect(names(polaris)).toEqual([]);
+});

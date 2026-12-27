@@ -79,30 +79,43 @@ export function designFoldersNamed(words: string): ReadonlyArray<string> {
 
 /** What says which design a hand works in, strongest first (`handIsIn`). */
 export interface HandClues {
-  /** The design its own calls named last. */
-  readonly wrote: string | null;
+  /** The designs its own calls wrote in so far: only growing while it works. */
+  readonly wrote: ReadonlySet<string>;
   /** A subagent's task, in its words ("Draw Night market Home"); null for a turn's own writer. */
   readonly task: string | null;
-  /** The design its turn's calls named last, whoever of the turn made them. */
-  readonly turnWrote: string | null;
+  /** The designs its turn's calls wrote in, whoever of the turn made them. */
+  readonly turnWrote: ReadonlySet<string>;
   /** The design the message its turn answers pointed at (its `Design:` line). */
   readonly pointed: string | null;
 }
 
 /**
  * Whether a hand works in this design: the one answer every mark of it reads (pointer, plate, the
- * corner's face and its Stop). Its own writes say; before its first, the task it was started for
- * where that names the design, else the design its turn wrote in, else the one its message pointed
- * at. Where none says, it works in no design a canvas shows.
+ * corner's face and its Stop). Its own writes say, every design it wrote in until it ends (a read
+ * elsewhere, a look at other designs, takes it out of none); before its first, the task it was
+ * started for where that names the design, else the designs its turn wrote in, else the one its
+ * message pointed at. Where none says, it works in no design a canvas shows.
  */
 export function handIsIn(path: string, clues: HandClues): boolean {
   const folder = designFolderOf(path);
   if (folder === null) return false;
-  if (clues.wrote !== null) return clues.wrote === folder;
+  if (clues.wrote.size > 0) return clues.wrote.has(folder);
   if (clues.task !== null && plainWords(clues.task).includes(` ${folderWords(folder)} `))
     return true;
-  if (clues.turnWrote !== null) return clues.turnWrote === folder;
+  if (clues.turnWrote.size > 0) return clues.turnWrote.has(folder);
   return clues.pointed === folder;
+}
+
+/** A shell command that writes: a redirect, a copy, a move, an edit in place, a script it runs. */
+const WRITES =
+  /(?:^|[\s;&|(])(?:tee|cp|mv|rm|mkdir|touch|python3?|node|perl\s+-i|sed\s+-i)\b|[^<>2&]>\s*[^\s&>]/u;
+
+/** The designs a call wrote in, as far as it says: the files it changed, a writing command's folders. */
+export function designFoldersWritten(item: Extract<Item, { kind: "call" }>): ReadonlyArray<string> {
+  const changed = extractChangedFiles({ data: item.shows ?? null }).flatMap(designFoldersNamed);
+  if (item.step !== "command") return changed;
+  const words = callWords(item);
+  return WRITES.test(words) ? [...changed, ...designFoldersNamed(words)] : changed;
 }
 
 /**
@@ -235,6 +248,7 @@ export interface DesignWriter {
 }
 
 const NO_WRITERS: ReadonlyArray<DesignWriter> = [];
+const NONE: ReadonlySet<string> = new Set();
 
 /**
  * The conversation's writers in the design: the running turn's own, there from its start, and
@@ -300,9 +314,11 @@ export function designWriters({
       last.set(item.work, { item: null, screen: null, own: true, look: false, reading: null });
     }
   }
-  // The design each writer's calls named last, and each run's (whoever of it wrote).
-  const wrote = new Map<string, string>();
-  const runWrote = new Map<string, string>();
+  // The designs each writer's calls wrote in, and each run's (whoever of it wrote): only growing.
+  const wrote = new Map<string, Set<string>>();
+  const runWrote = new Map<string, Set<string>>();
+  const add = (sets: Map<string, Set<string>>, key: string, folder: string) =>
+    sets.set(key, (sets.get(key) ?? new Set()).add(folder));
   /** The call each writer runs now, the latest where several do. */
   const running = new Map<string, string>();
   for (const item of items.toSorted((a, b) => a.seq - b.seq)) {
@@ -310,15 +326,11 @@ export function designWriters({
     const writer = item.by.kind === "helper" ? item.by.helperId : "";
     if (item.state === "running" && (writer !== "" || item.runId === row.activeRunId))
       running.set(writer, item.step);
-    const folders = [
-      ...extractChangedFiles({ data: item.shows ?? null }).flatMap(designFoldersNamed),
-      ...designFoldersNamed(callWords(item)),
-    ];
-    const folder = folders.at(-1);
-    if (folder !== undefined && item.runId !== null) {
-      runWrote.set(item.runId, folder);
-      if (writer !== "" || item.runId === row.activeRunId) wrote.set(writer, folder);
-    }
+    if (item.runId !== null)
+      for (const folder of designFoldersWritten(item)) {
+        add(runWrote, item.runId, folder);
+        if (writer !== "" || item.runId === row.activeRunId) add(wrote, writer, folder);
+      }
     if (writer !== "" && ended.has(writer)) continue;
     // The Mate's own writer is the running turn's alone; what it left at work goes on apart.
     if (writer === "" && item.runId !== row.activeRunId) continue;
@@ -352,9 +364,9 @@ export function designWriters({
     const helper = writer === "" ? null : subagentOf(writer);
     const run = writer === "" ? row.activeRunId : (helperRun.get(writer) ?? null);
     const here = handIsIn(path, {
-      wrote: wrote.get(writer) ?? null,
+      wrote: wrote.get(writer) ?? NONE,
       task: helper?.words ?? null,
-      turnWrote: run === null ? null : (runWrote.get(run) ?? null),
+      turnWrote: run === null ? NONE : (runWrote.get(run) ?? NONE),
       pointed: run === null ? null : (pointed.get(run) ?? null),
     });
     if (!here) continue;
