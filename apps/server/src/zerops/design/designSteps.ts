@@ -1240,8 +1240,11 @@ type JudgedWrite = AgentWrite & {
   readonly saw: number;
   /** When it was last shown the page whole: what it may take away; absent, `saw`. */
   readonly sawWhole?: number;
-  /** Her steps made while the work ran (`stepFileKey`): no whole write of it takes their things. */
-  readonly during?: ReadonlySet<string>;
+  /**
+   * Her steps made while the work ran (`stepFileKey`): no whole write of it takes their things;
+   * `true`, made after the writer's known ask, none sets their values otherwise either but in place.
+   */
+  readonly during?: ReadonlyMap<string, boolean>;
   /** The write was its call's own edit of the page in place: asked. */
   readonly inPlace?: boolean;
 };
@@ -1348,6 +1351,9 @@ export const theirsStand = (input: JudgedWrite): ReadonlyArray<Op> => {
         ([, one]) =>
           one.mine.step.clock > (one.gone ? (input.sawWhole ?? input.saw) : input.saw) ||
           (one.gone && !takesOnly && input.during?.has(stepFileKey(one.mine.step)) === true) ||
+          (!one.gone &&
+            input.inPlace !== true &&
+            input.during?.get(stepFileKey(one.mine.step)) === true) ||
           (!only && old.some(([, x]) => x === one)),
       ),
     );
@@ -1385,7 +1391,10 @@ export const theirsStand = (input: JudgedWrite): ReadonlyArray<Op> => {
       root.children.length === 0 && root.text !== null && mine.text !== null
         ? { to: root.text, from: mine.text }
         : null;
-    if (change.step.clock <= input.saw && words === null) continue;
+    const seen =
+      change.step.clock <= input.saw &&
+      (input.inPlace === true || input.during?.get(stepFileKey(change.step)) !== true);
+    if (seen && words === null) continue;
     const classes = (one: typeof root) =>
       new Set((one.attributes.get("class") ?? "").split(/\s+/u).filter(Boolean));
     const [was, now] = [classes(mine), classes(root)];
