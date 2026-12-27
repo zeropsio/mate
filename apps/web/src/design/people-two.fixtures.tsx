@@ -202,7 +202,12 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
   // `?late=<ms>`: every change that late at the other Mate, on any state (the everyday acts' too).
   const late = Number(new URLSearchParams(globalThis.location?.search ?? "").get("late"));
   const writes = Number(new URLSearchParams(globalThis.location?.search ?? "").get("writes"));
+  // `?lateMax=<ms>` / `?writesMax=<ms>`: each step reaches the other Mate, and each write is answered,
+  // anywhere from at once to that late (from the seed).
+  const lateMax = Number(search.get("lateMax")) || 0;
+  const writesMax = Number(search.get("writesMax")) || 0;
   const lateMs = () => {
+    if (lateMax > 0) return chance() * lateMax;
     if (late > 0) return late;
     if (kind === "free-late" || kind === "free-later") return FREE_LATE_MS[kind];
     if (kind === "free-back") return 1500;
@@ -225,7 +230,11 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
       lateMs,
       twice: () => chance() < TWICE,
       // `?writes=<ms>`: each Mate answers its canvas's writes that late (a busy or a gone Mate).
-      ...(writes > 0 ? { answerMs: writes } : {}),
+      ...(writesMax > 0
+        ? { answerMs: () => chance() * writesMax }
+        : writes > 0
+          ? { answerMs: writes }
+          : {}),
       // `?mute=hearth`: that Mate never answers its canvas (its link cut): what it draws reaches
       // the others over the room only.
       silent: new Set((search.get("mute") ?? "").split(",").filter(Boolean)),

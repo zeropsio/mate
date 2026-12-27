@@ -43,8 +43,8 @@ export function designMates(
     readonly later: (then: () => void, ms: number) => void;
     readonly lateMs: () => number;
     readonly twice: () => boolean;
-    /** How long a Mate takes to answer its canvas's write: a moment where not said. */
-    readonly answerMs?: number;
+    /** How long a Mate takes to answer its canvas's write, each time asked: a moment where not said. */
+    readonly answerMs?: number | (() => number);
     /** Mates that never answer their canvas's writes (gone), by seat. */
     readonly silent?: ReadonlySet<string>;
     /** Steps on their way to a Mate come to it together, as one fetch takes all that came. */
@@ -157,7 +157,10 @@ export function designMates(
       write: async (edits) => {
         // A Mate answers over the network: never in the same task; a gone one never.
         if (options.silent?.has(seat)) await new Promise<never>(() => {});
-        await new Promise<void>((resolve) => options.later(resolve, options.answerMs ?? 40));
+        const answerMs = options.answerMs ?? 40;
+        await new Promise<void>((resolve) =>
+          options.later(resolve, typeof answerMs === "number" ? answerMs : answerMs()),
+        );
         const took: Array<{ seat: string; clock: number }> = [];
         const fresh: Array<OpStep> = [];
         for (const edit of edits)
