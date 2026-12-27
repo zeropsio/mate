@@ -13,7 +13,7 @@ import {
 import { changeHoldRepo } from "./workStep.ts";
 
 // witness: packages/client-runtime/src/zerops/work/changeRepos.ts |     repos.find(({ landing }) => landing === "lands" || landing === "landed") ?? →
-it("R-REVIEW-REPO: Where nobody chose a repository a change's review is of the first one it lands or landed something in, else the first that holds its work, else its first, and stays the one it opened in while that holds work; breaks: a change with work only in its second repository opens on an empty one", () => {
+it("WSA-REVIEW-REPO: Where nobody chose a repository a change's review is of the first one it lands or landed something in, else the first that holds its work, else its first, and stays the one it opened in while that holds work; breaks: a change with work only in its second repository opens on an empty one", () => {
   const open = (...repos: Parameters<typeof reviewedRepo>[0]) => reviewedRepo(repos);
   expect([
     open(
@@ -54,7 +54,7 @@ it("R-REVIEW-REPO: Where nobody chose a repository a change's review is of the f
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeRepos.ts | reviewed === repos.at(0)?.repo ? undefined : reviewed → undefined
-it("R-REVIEW-ASK: A read of a change's review names the repository meant where that is not the change's first, which HQ answers a read that names none with; breaks: the files of the first repository are drawn under the second one's name", () => {
+it("WSA-REVIEW-ASK: A read of a change's review names the repository meant where that is not the change's first, which HQ answers a read that names none with; breaks: the files of the first repository are drawn under the second one's name", () => {
   const web = { repo: "web", head: "b" };
   expect([
     reviewAsk([{ repo: "api" }, web], "web"),
@@ -64,7 +64,7 @@ it("R-REVIEW-ASK: A read of a change's review names the repository meant where t
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeRepos.ts | answered.read.kind === "unavailable" → answered.read.kind === "unanswered"
-it("R-REVIEW-DRAWN: While a review moves to another repository, or HQ does not answer that one, the one read last stays drawn under its own repository, and a change gone or refused goes; breaks: a repository joining the change, or its first read failing, empties the sheet and takes a Send back note nobody sent yet", () => {
+it("WSA-REVIEW-DRAWN: While a review moves to another repository, or HQ does not answer that one, the one read last stays drawn under its own repository, and a change gone or refused goes; breaks: a repository joining the change, or its first read failing, empties the sheet and takes a Send back note nobody sent yet", () => {
   const answer = (kind: string, repo: string) => ({ read: { kind }, repo });
   const web = answer("read", "web");
   const reading = answer("reading", "api");
@@ -82,7 +82,7 @@ it("R-REVIEW-DRAWN: While a review moves to another repository, or HQ does not a
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeRepos.ts | (head == null && landedHead == null ? [] : [repo]) → [repo]
-it("R-READABLE: A change's files are offered in the repositories its work is or landed in, never in one it was only opened in; breaks: a change opened in one repository with its work in another offers an empty list of files", () => {
+it("WSA-READABLE: A change's files are offered in the repositories its work is or landed in, never in one it was only opened in; breaks: a change opened in one repository with its work in another offers an empty list of files", () => {
   expect(
     readableRepos([
       { repo: "api", head: "a" },
@@ -93,7 +93,7 @@ it("R-READABLE: A change's files are offered in the repositories its work is or 
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeRepos.ts |   side?.repos ?? (side?.repo →   (side?.repo
-it("R-SIDE-REPOS: A side of the standing is about every repository HQ lists, or the one an older HQ names, and only a change that touches several says them, the project's own as its files; breaks: a clash in two repositories names one, or a one-repository change names its only one", () => {
+it("WSA-SIDE-REPOS: A side of the standing is about every repository HQ lists, or the one an older HQ names, and only a change that touches several says them, the project's own as its files; breaks: a clash in two repositories names one, or a one-repository change names its only one", () => {
   const both = sideRepos({ kind: "conflict", repo: "api", repos: ["api", RECIPE_REPO] });
   expect(both).toEqual(["api", RECIPE_REPO]);
   expect(sideRepos({ kind: "conflict", repo: "api" })).toEqual(["api"]);
@@ -107,7 +107,7 @@ it("R-SIDE-REPOS: A side of the standing is about every repository HQ lists, or 
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | (side?.kind === "blocked" ? sideRepos(side).at(0) : publicationRefusalOf(repos)?.repo) → (publicationRefusalOf(repos)?.repo ?? sideRepos(side).at(0))
-it("R-HOLD-REPO: The press that frees a change on GitHub acts on the repository HQ says holds it, else, with the connection standing, the one GitHub refused, else the one that merges there, else its only one, and names none where several might be meant; breaks: Reconnect mends the first repository while the second is the one disconnected", () => {
+it("WSA-HOLD-REPO: The press that frees a change on GitHub acts on the repository HQ says holds it, else, with the connection standing, the one GitHub refused, else the one that merges there, else its only one, and names none where several might be meant; breaks: Reconnect mends the first repository while the second is the one disconnected", () => {
   const github = { via: "github" } as const;
   const blocked = (repos?: ReadonlyArray<string>) => ({
     change: { kind: "blocked", ...(repos === undefined ? {} : { repos }) },

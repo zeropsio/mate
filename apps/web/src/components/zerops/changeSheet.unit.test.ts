@@ -164,7 +164,7 @@ it("MN-HELD-ONE: A Draft holding work it was not started from names that problem
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | changeSide?.kind === "conflict" ? [] : [clashWords] → changeSide?.kind !== "conflict" ? [] : [clashWords]
-it("SHEET-DRAFT-CLASH: A Draft that clashes with the merged code says so in its sheet, in which repositories where it touches several, and a Draft that does not says nothing of it; breaks: a person opens a Draft that cannot land and reads only that it is ready to accept", () => {
+it("MN-SHEETCLASH: A Draft that clashes with the merged code says so in its sheet, in which repositories where it touches several, and a Draft that does not says nothing of it; breaks: a person opens a Draft that cannot land and reads only that it is ready to accept", () => {
   const {
     acceptedVersion: _accepted,
     versions: _versions,

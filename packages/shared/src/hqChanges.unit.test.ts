@@ -22,7 +22,7 @@ it("SH43: An HQ release offer includes its change count even while the summary i
   expect(decode({ ...offer, summary: { ...summary, changeCount: 0 } }).summary.changeCount).toBe(0);
 });
 
-// witness: packages/shared/src/hqChanges.ts | Schema.Struct({ kind: Schema.Literal("rebuilding"), repo: Schema.optionalKey(RepoName) }), → Schema.Struct({ kind: Schema.Literal("rebuilding"), repo: Schema.optionalKey(RepoName), reason: Schema.String }),
+// witness: packages/shared/src/hqChanges.ts | kind: Schema.Literal("rebuilding"), → kind: Schema.Literal("rebuilding"), reason: Schema.String,
 it("SH34: HQ can name an accepted change's running Rebuild without clearing its offered Stop", () => {
   const building = {
     repos: [{ repo: "web", hasHead: true }],
@@ -134,7 +134,7 @@ it("SH26: Change navigation keeps HQ's declared base, holdings, carrier and omis
   );
 });
 
-// witness: packages/shared/src/hqChanges.ts | Schema.Struct({ kind: Schema.Literal("main-moved"), repo: RepoName }), → Schema.Struct({ kind: Schema.Literal("main-moved") }),
+// witness: packages/shared/src/hqChanges.ts | Schema.Struct({ kind: Schema.Literal("main-moved"), repo: RepoName, repos: SideRepos }), → Schema.Struct({ kind: Schema.Literal("main-moved") }),
 it("SH58: Change standing keeps the repository HQ names on a recheck and on a version checked on a moved main; breaks: the words cannot say whose main moved", () => {
   const read = Schema.decodeUnknownSync(HqChangeStanding);
   for (const change of [

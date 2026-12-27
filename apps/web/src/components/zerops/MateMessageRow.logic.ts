@@ -81,7 +81,7 @@ export function mateNoticeLook(
  * The files of a conflict notice, each with its repository where the change touches several or the
  * notice clashes in several: the same path may stand in two.
  */
-export function conflictLines(
+export function conflictNoticeFiles(
   about: Extract<Extract<MateMessageItem, { kind: "notice" }>["about"], { conflict: unknown }>,
   touched: number,
 ): ReadonlyArray<{ readonly repo?: string; readonly path: string }> {

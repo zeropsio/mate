@@ -9,7 +9,7 @@ import {
 } from "../../design/mate-notice.fixtures.ts";
 import {
   approvedByWords,
-  conflictLines,
+  conflictNoticeFiles,
   mateNoticeLook,
   noticePersonSentence,
 } from "./MateMessageRow.logic.ts";
@@ -19,9 +19,11 @@ it("MN-CLASHREPOS: A conflict notice names the repository of each file where its
   const { about } = repairNotice.item;
   const clashes = [{ repo: "web", paths: ["src/nav.ts"] }];
   const conflict = { version: 0, paths: ["src/nav.ts"], clashes };
-  expect(conflictLines({ ...about, conflict }, 2)).toEqual([{ repo: "web", path: "src/nav.ts" }]);
-  expect(conflictLines({ ...about, conflict }, 1)).toEqual([{ path: "src/nav.ts" }]);
-  expect(conflictLines(about, 2)).toEqual(about.conflict.paths.map((path) => ({ path })));
+  expect(conflictNoticeFiles({ ...about, conflict }, 2)).toEqual([
+    { repo: "web", path: "src/nav.ts" },
+  ]);
+  expect(conflictNoticeFiles({ ...about, conflict }, 1)).toEqual([{ path: "src/nav.ts" }]);
+  expect(conflictNoticeFiles(about, 2)).toEqual(about.conflict.paths.map((path) => ({ path })));
 });
 
 // witness: packages/contracts/src/mateMessage.ts | if (previewBuild && github) → if (previewBuild || github)
@@ -104,7 +106,7 @@ it("MN319: A delivered repair notice reads failure details only from the build i
   expect(mateNoticeLook(notice, newer).heading).not.toContain(previewBuild.reason);
 });
 
-// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts |     ("refused" in about && moved != null && moved !== about.head) || noticeMoot(about, settled); →     noticeMoot(about, settled);
+// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts |     ("refused" in about && moved != null && moved !== about.head) || →
 it("MN-REFUSALHEAD: A refusal notice is drawn while its change stands at the head HQ refused, or is not read yet, and not once a push moved the change's branch on or the change merged; a conflict notice keeps its own settlement; breaks: the person reads that HQ couldn't merge a change whose new head HQ has not judged yet", () => {
   const head = "a".repeat(40);
   const refusal = {

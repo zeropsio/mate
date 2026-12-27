@@ -2769,6 +2769,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`noticeMoot` from `components/zerops/MateMessageRow.logic.ts`: such a notice draws no row",
   },
   {
+    concept: "Which files a conflict notice names, and in which repository",
+    owner: [`${WEB}/components/zerops/MateMessageRow.logic.ts`],
+    answer: ["conflictNoticeFiles"],
+    derive: [],
+    read: "`conflictNoticeFiles` from `components/zerops/MateMessageRow.logic.ts`: each file, with its repository where the change touches several or clashes in several",
+  },
+  {
     concept: "Whether a person sees Adobe Express",
     owner: [`${WEB}/components/express/useExpressOn.ts`],
     answer: ["useExpressOn"],

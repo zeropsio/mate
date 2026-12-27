@@ -68,7 +68,7 @@ import { useRecordedPerson } from "../../zerops/useZeropsMateOwners";
 import { MateFace } from "./primitives";
 import {
   approvedByWords,
-  conflictLines,
+  conflictNoticeFiles,
   mateNoticeLook,
   noticeCheckWord,
   noticePersonSentence,
@@ -161,20 +161,22 @@ function NoticeMessageRow({
     return (
       <SpeakerTurn face={<NoteMark />} name={heading} quiet surface="mate-message">
         <NoticeLines
-          lines={conflictLines(item.about, change?.repos.length ?? 0).map(({ repo, path }) => ({
-            key: `${repo ?? ""}:${path}`,
-            mark: <FileIcon className="text-muted-foreground" />,
-            label: (
-              <>
-                <span className="truncate font-mono text-line">{path}</span>
-                {repo === undefined ? null : (
-                  <Text className="shrink-0" render={<span />} variant="voice">
-                    in {repo}
-                  </Text>
-                )}
-              </>
-            ),
-          }))}
+          lines={conflictNoticeFiles(item.about, change?.repos.length ?? 0).map(
+            ({ repo, path }) => ({
+              key: `${repo ?? ""}:${path}`,
+              mark: <FileIcon className="text-muted-foreground" />,
+              label: (
+                <>
+                  <span className="truncate font-mono text-line">{path}</span>
+                  {repo === undefined ? null : (
+                    <Text className="shrink-0" render={<span />} variant="voice">
+                      in {repo}
+                    </Text>
+                  )}
+                </>
+              ),
+            }),
+          )}
           told={`${mateName} was asked to bring the merged code into it.`}
         />
       </SpeakerTurn>

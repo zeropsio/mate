@@ -600,7 +600,7 @@ it("WSA36: C10-unavailable promotes the pinned rebuild when the build service di
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("C11", { repo: several ? change.repo : undefined }); → return cell("C1");
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("C11", { repo: reposToldApart(sideRepos(change), repos) }); → return cell("C1");
 it("WSA37: C11 keeps a merge already running free of a second Merge press", () => {
   check(
     { ...change, detail: { ...accepted, ...standingLiterals.mergingClaimed } },
