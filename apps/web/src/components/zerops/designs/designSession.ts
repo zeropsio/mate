@@ -110,6 +110,7 @@ import type { DesignEdit, DesignHand, DesignLibrary, DesignSource } from "./sour
 import type { Piece } from "./stage/closePiece";
 import type { RoomView } from "~/zerops/designs/designRoom";
 
+import { holdsStep } from "@t3tools/shared/design/holds";
 import {
   foldFile,
   linesFrom,
@@ -2135,6 +2136,36 @@ export function createDesignSession(
     };
 
     /**
+     * The person's steps that go on a text of the Mate's: the ones it does not hold. A text that says
+     * the steps it holds (`holds`) is taken at its word, a step it holds staying at hand for an undo
+     * that names it; one that does not (an older Mate) is judged by what the Mate answered it took
+     * (`took`, only where `answered`) and, for a step sent but not answered, by `mayHold`.
+     */
+    const toFoldOn = (
+      on: DesignText | undefined,
+      all: ReadonlyArray<OpStep>,
+      file: string,
+      mayHold: (on: DesignText | undefined) => ReadonlySet<string>,
+      answered = true,
+    ): ReadonlyArray<OpStep> => {
+      const said = on?.holds;
+      if (said === undefined)
+        return stepsToFold(
+          file,
+          answered ? all.filter((step) => !heldSteps.has(stampKey(step))) : all,
+          kept,
+          mayHold(on),
+        );
+      const holds = (step: OpStep) => holdsStep(said, step.seat, step.clock);
+      const atHand = new Map(kept);
+      for (const step of all) if (holds(step)) atHand.set(stampKey(step), step);
+      return stepsToFold(
+        file,
+        all.filter((step) => !holds(step)),
+        atHand,
+      );
+    };
+    /**
      * Every file as shown: what the Mate shows with the person's steps it has not taken put on it
      * by every Mate's own fold (`foldFile`), so the canvas and the Mate cannot differ. What of a
      * step finds no place here is never told from here: only the Mate, which holds every step,
@@ -2166,12 +2197,7 @@ export function createDesignSession(
           );
         // On the Mate's newest page only what it has not taken: a step it took is in that page,
         // with what of others' this canvas cannot know.
-        const steps = stepsToFold(
-          file,
-          all.filter((step) => !heldSteps.has(stampKey(step))),
-          kept,
-          mayHold(base),
-        );
+        const steps = toFoldOn(base, all, file, mayHold);
         const folded = folds.get(file);
         let shown: IdText | null;
         if (folded !== undefined && folded.base === base && sameSteps(folded.steps, steps)) {
@@ -2191,7 +2217,7 @@ export function createDesignSession(
         );
         if (lines.size === 0) waitingOn.delete(file);
         else if (held !== base && shown !== null && held !== undefined) {
-          const typedOn = foldFile(file, idText(held), stepsToFold(file, all, kept, mayHold(held)));
+          const typedOn = foldFile(file, idText(held), toFoldOn(held, all, file, mayHold, false));
           if (typedOn !== null) shown = linesFrom(shown, typedOn, lines);
         }
         if (shown === null) files.delete(file);

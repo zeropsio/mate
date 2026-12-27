@@ -153,6 +153,47 @@ it("PPL-TWOTABS: Ana's second tab, its link lost, writes words in a heading and 
   expect(textOf(second.store)).toBe(now);
 });
 
+// witness: apps/web/src/components/zerops/designs/designSession.ts | const said = on?.holds; → const said = on?.holds && undefined;
+it("PPL-HELDNOTAGAIN: Ana's answer to her recolour of the heading is lost after her Mate took it, and Ben's later recolour of it stands there: her canvas shows Ben's colour as soon as her Mate's page says it holds her step, never hers laid over it again; breaks: until her step goes again she sees her colour where everybody else sees Ben's", async () => {
+  const juno = designMates({ [HOME]: PAGE }, ["juno"], {
+    later: (then) => void Promise.resolve().then(then),
+    lateMs: () => 1,
+    twice: () => false,
+  }).get("juno")!;
+  // Her Mate takes her first step and its answer is lost on the way back.
+  let lose = true;
+  const lossy: DesignMate = {
+    ...juno,
+    write: async (edits) => {
+      const answer = await juno.write(edits);
+      if (!lose) return answer;
+      lose = false;
+      return { kind: "failed", message: "The answer was lost.", again: true };
+    },
+  };
+  const ana = canvas(lossy);
+  const ben = canvas(juno);
+  ana.store.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [{ kind: "style", nodes: [nodeOf(ana.store, "Hello")], set: { color: "#e11d48" } }],
+    },
+  });
+  await until(juno, (text) => text.includes("e11d48"));
+  await answered(ana.store);
+  ben.store.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [{ kind: "style", nodes: [nodeOf(ben.store, "Hello")], set: { color: "#2563eb" } }],
+    },
+  });
+  await until(juno, (text) => text.includes("2563eb"));
+  expect(textOf(ana.store)).toContain("2563eb");
+  expect(textOf(ana.store)).not.toContain("e11d48");
+  ana.store.getState().leave();
+  ben.store.getState().leave();
+});
+
 // witness: apps/web/src/components/zerops/designs/designSession.ts | bySeat.set(step.seat, [...(bySeat.get(step.seat) ?? []), step]); → bySeat.set(step.seat, []);
 it("PPL-RELOAD: Ana puts a box in and recolours the heading while her link is lost, and reloads before it is back; the new page shows both on what her Mate shows, sends them once it is back, and keeps nothing after her Mate holds them; breaks: a reload while away loses what was drawn", async () => {
   const juno = designMates({ [HOME]: PAGE }, ["juno"], {
