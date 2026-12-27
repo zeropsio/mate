@@ -21,13 +21,44 @@ it("PJ332: Who merges and releases names the people HQ limits it to, and says ev
   expect(words(undefined)).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/data/projections/project/projectAccess.ts | count: reached.size, → count: places.reduce((sum, { view }) => sum + (view.kind === "people" ? view.people.length : 0), 0),
+// witness: packages/client-runtime/src/zerops/accessTable.ts | count: view.rows.length, → count: view.rows.flatMap(({ cells }) => cells.filter(({ level }) => level !== "none")).length,
 it("PJ333: The people count counts each person once, whether a role or grants on several places reach them; breaks: a person given two places is counted twice", () => {
   const access = projectAccessOf(harbor, presses);
   expect(access.people.kind).toBe("ready");
   if (access.people.kind !== "ready") return;
   // Rosa and seven Admins by role, and the 24 people given the Stage (some also Production and Finch).
   expect(access.people.count).toBe(32);
+});
+
+// witness: packages/client-runtime/src/zerops/accessTable.ts | atLeast: view.columns.some(({ unread }) => unread), → atLeast: false,
+it("PJ-PEOPLEATLEAST: The people count says it is a lower bound while who reaches one of the places is not known; breaks: a project whose production the reader cannot see says fewer people than reach it, as the whole count", () => {
+  const { people } = harbor;
+  const [first] = people.projects;
+  if (first === undefined) throw new Error("Harbor has places");
+  const cases = [
+    { people, atLeast: false },
+    {
+      people: {
+        ...people,
+        projects: people.projects.map((one) => (one === first ? { ...one, hidden: true } : one)),
+      },
+      atLeast: true,
+    },
+    {
+      people: {
+        ...people,
+        grants: {
+          ...people.grants,
+          [first.projectId]: { grants: undefined, status: "failed" as const },
+        },
+      },
+      atLeast: true,
+    },
+  ];
+  for (const one of cases) {
+    const access = projectAccessOf({ ...harbor, people: one.people }, presses);
+    expect(access.people).toMatchObject({ kind: "ready", atLeast: one.atLeast });
+  }
 });
 
 // witness: packages/client-runtime/src/data/projections/project/projectAccess.ts | changeConcerns(change, scope), → (changeConcerns(change, scope) || change.state === "waiting"),

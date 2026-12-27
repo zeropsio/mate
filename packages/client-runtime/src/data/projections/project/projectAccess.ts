@@ -10,7 +10,7 @@
  *
  * @module data/projections/project/projectAccess
  */
-import { accessTable, type AccessTableView } from "../../../zerops/accessTable.ts";
+import { accessTable, reachedPeople, type AccessTableView } from "../../../zerops/accessTable.ts";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import {
   changeConcerns,
@@ -95,13 +95,13 @@ function accessPlaces(
         : projectPeople({ ...people, projects: [project], viewer: editor });
     return { projectId: column.projectId, kind: column.kind, label: column.label, view };
   });
-  const reached = new Set(
-    places.flatMap(({ view }) => (view.kind === "people" ? view.people.map(({ key }) => key) : [])),
-  );
+  const { count, atLeast } = reachedPeople(table);
   return {
     kind: "ready" as const,
     /** Everybody who reaches one of its places, each once. */
-    count: reached.size,
+    count,
+    /** Who reaches one of its places is not known, so `count` is a lower bound. */
+    atLeast,
     places,
   };
 }

@@ -106,7 +106,9 @@ export function AccessView({
           ) : null
         }
         actionWraps
-        {...(people.kind === "ready" ? { count: people.count } : {})}
+        {...(people.kind === "ready"
+          ? { count: people.atLeast ? `at least ${String(people.count)}` : people.count }
+          : {})}
         line={GRANT_RULE}
         title="Who can open it"
       >

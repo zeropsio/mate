@@ -820,7 +820,9 @@ export function ProjectPeopleRow({
   readonly groupId: string;
   readonly onManage: (from: HTMLElement) => void;
 }) {
-  const projects = useGroupProjects(groupId);
+  const listed = useGroupProjects(groupId);
+  const hidden = useHiddenPlaces(groupId);
+  const projects = useMemo(() => [...listed, ...hidden], [hidden, listed]);
   const { base } = useAccessReads(projects, projectPeopleGrants);
   const view = useMemo(() => accessTable({ ...base, projects }), [base, projects]);
   return <ProjectPeopleRowView onManage={onManage} view={view} />;

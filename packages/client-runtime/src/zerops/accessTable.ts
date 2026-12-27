@@ -308,6 +308,22 @@ export function cellChoices(role: ZeropsOrgRole, level: CellLevel): ReadonlyArra
   ];
 }
 
+/**
+ * How many people reach at least one of the places, and how many of them are invited only. A lower
+ * bound where who reaches one of the places is not known: someone may reach that one alone.
+ */
+export function reachedPeople(view: Extract<AccessTableView, { readonly kind: "table" }>): {
+  readonly count: number;
+  readonly invited: number;
+  readonly atLeast: boolean;
+} {
+  return {
+    count: view.rows.length,
+    invited: view.rows.filter((row) => row.pending).length,
+    atLeast: view.columns.some(({ unread }) => unread),
+  };
+}
+
 /** Who reaches one place, with their level there: a place's page and a Mate's *Access*, read only. */
 export function columnPeople(
   view: AccessTableView,
