@@ -101,7 +101,9 @@ export function wordsAfterOwn(
 ): OwnWords {
   const now = readScreen(text);
   const kept =
-    before === undefined ? [] : wordsTakenOver(readScreen(before.text), before.words, now, "").kept;
+    before === undefined || before.words.size === 0
+      ? []
+      : wordsTakenOver(readScreen(before.text), before.words, now, "").kept;
   return new Map([...kept, ...wordsSet(prior === null ? null : readScreen(prior), now)]);
 }
 

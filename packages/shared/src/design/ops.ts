@@ -27,7 +27,6 @@ import {
   followNodes,
   INLINE_ELEMENTS,
   readScreen,
-  readScreenSource,
   UNDRAWN,
   VOID_ELEMENTS,
   writesWords,
@@ -226,7 +225,7 @@ const indentAt = (text: string, offset: number) =>
 
 const readPage = (text: string): Read =>
   recent(READS, text, () => {
-    const { tree } = readScreenSource(text);
+    const tree = readScreen(text);
     const body = tree.nodes.get(tree.body)!;
     // The file's own indentation step, as the canvas's writer finds it.
     let unit = "  ";
@@ -464,7 +463,7 @@ function shapesIn(
   const known = read.get(key);
   if (known !== undefined) return known;
   const made = (() => {
-    const { tree } = readScreenSource(text);
+    const tree = readScreen(text);
     let node = tree.nodes.get(tree.body)!;
     for (const one of chain) {
       const next = node.children
