@@ -106,6 +106,13 @@ export function builderPieceBuilds(task: CrewTask): boolean {
 }
 
 /**
+ * Whether a builder is at its piece, by its crew's one answer (`crewAtWorkNow`): its turn `runs`,
+ * `none` runs (it ended, or was stopped, whatever the piece's state still says), or `unseen`, its
+ * crew's frame not current.
+ */
+export type BuilderTurn = "runs" | "none" | "unseen";
+
+/**
  * A builder's own piece as its card's process: Build by the builder while it builds, its check on
  * its part (the dev service or pool it works in), and the Mate's Open a Draft once it is checked,
  * done where its landing already went out on a branch of the origin (the Mate's Draft holds it).
@@ -118,8 +125,9 @@ export function builderPieceProcess(input: {
   readonly mate: ProcessMate;
   readonly owner: ProcessPerson;
   readonly nowMs: number;
+  readonly turn: BuilderTurn;
 }): WorkProcess {
-  const { part, tookMs } = builderPiecePart(input.task, input.builder, input.nowMs);
+  const { part, tookMs } = builderPiecePart(input.task, input.builder, input.nowMs, input.turn);
   const frame = { process: "work", mate: input.mate, owner: input.owner, part } as const;
   return part.check === "done"
     ? { ...frame, at: "opening", tookMs }
@@ -137,6 +145,7 @@ export function builderPiecePart(
   task: CrewTask,
   builder: Pick<Crewmate, "handle" | "displayName" | "tint" | "host" | "part">,
   nowMs: number,
+  turn: BuilderTurn,
 ): { readonly part: ProcessPart; readonly tookMs: number | undefined } {
   const check = checkOf(task);
   const startedMs = task.startedAt === undefined ? undefined : Date.parse(task.startedAt);
@@ -150,6 +159,7 @@ export function builderPiecePart(
       place: builder.part ?? builder.host ?? "",
       check,
       ...(asksFirst(task) ? { asks: true as const } : {}),
+      ...(turn === "runs" ? {} : ({ rests: turn === "none" ? "no-turn" : "unseen" } as const)),
       ...(task.state === "landed" && task.delivered ? { drafted: true as const } : {}),
     },
     tookMs,

@@ -9,6 +9,7 @@ import type { CrewRunAsk } from "@t3tools/shared/agentCards";
 import { useNowMs } from "~/zerops/useNowMs";
 import type { CrewLineUpReader } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import { type CrewMeter, crewMetered } from "@t3tools/client-runtime/zerops/crew/crewMeter";
+import { crewAtWorkNow } from "@t3tools/client-runtime/zerops/crew/crewPulse";
 import {
   crewRunActive,
   crewStartOptions,
@@ -163,7 +164,7 @@ export function useCrewRunOffer({
 }): CrewRunOffer {
   const whoLivesHere = useZeropsMate(environmentId);
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
-  const { snapshot, view } = useCrew(environmentId, crewId);
+  const { snapshot, view, current } = useCrew(environmentId, crewId);
   const behind = useCrewAheadOf(environmentId, snapshot?.crewId ?? crewId);
   const commands = useCrewCommand(environmentId, mate?.tint, snapshot?.crewId ?? "");
   const access = useCrewAccess(environmentId, snapshot);
@@ -204,11 +205,7 @@ export function useCrewRunOffer({
           seats: crewProposalSeats({
             standing: {
               crewmates: snapshot.crewmates,
-              working: new Set(
-                view === null
-                  ? []
-                  : view.crewmates.flatMap((row) => (row.working ? [row.crewmate.handle] : [])),
-              ),
+              working: crewAtWorkNow({ snapshot, view, current }),
             },
             members: [],
             mateTint: mate?.tint,

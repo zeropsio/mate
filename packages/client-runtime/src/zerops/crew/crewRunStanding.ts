@@ -112,7 +112,10 @@ export interface CrewRunDetail {
   readonly nowMs: number;
   /** The reader's clock, which a time of day on the run is said on. */
   readonly clock: HourClock;
+  /** Whose turn runs, as the frame last said (`crewAtWorkNow`): where the pieces stand reads it. */
   readonly working: ReadonlySet<string>;
+  /** `false`: the frame is not current, so no face works on what it last said. */
+  readonly current?: boolean | undefined;
   /** Resolved thread faces, if the consumer has joined the crew's conversations. */
   readonly faces?: ReadonlyMap<string, MateMarkState>;
   readonly meter: CrewMeter;
@@ -1257,7 +1260,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       return at("coming", "Getting its copy of the code");
     // Its turn runs: it works, though its next piece waits its turn (a turn still ending holds it
     // back, `lane-busy`) or the run was just paused, which lets a turn under way end.
-    if (working.has(handle))
+    if (working.has(handle) && digest.current !== false)
       return at(
         "working",
         mate.kind === "writer" && building !== undefined

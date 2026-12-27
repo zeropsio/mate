@@ -458,13 +458,14 @@ function PieceFace({
   readonly leads: boolean;
 }) {
   const asks = leads && piece.tone === "attention" && !piece.built;
+  const works = (piece.busy || judges) && piece.unseen !== true;
   return (
     <span className="relative flex shrink-0">
       <span className={cn("flex", rests && FACE_GREY)}>
         <MateFace
-          ring={piece.busy || judges}
+          ring={works}
           size={16}
-          state={piece.busy || judges ? "working" : asks ? "needs" : "idle"}
+          state={works ? "working" : asks ? "needs" : "idle"}
           tint={builder.tint}
         />
       </span>

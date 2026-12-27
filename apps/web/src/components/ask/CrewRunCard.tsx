@@ -370,8 +370,9 @@ function useCrewRunSurface({
   const ownRun = crewRunOfCard(run, ask);
   const nowMs = useNowMs(ownRun !== null && crewRunPhase(ownRun) === "running");
   const clock = useHourClock();
-  // A piece's row and a face claim no work the crew denies, nor any while its frame is not current.
-  const workingKey = [...crewAtWorkNow({ snapshot, view, current })].join("\n");
+  // A piece's row and a face claim no work the crew denies. A frame that is not current keeps its
+  // words, as it last said them, and no face on it works (`current`).
+  const workingKey = [...crewAtWorkNow({ snapshot, view, current: true })].join("\n");
   const working = useMemo(
     () => new Set(workingKey === "" ? [] : workingKey.split("\n")),
     [workingKey],
@@ -392,6 +393,7 @@ function useCrewRunSurface({
     derive({
       crew: snapshot,
       working,
+      current,
       mateName,
       viewer,
       ready: current && !access.reading,

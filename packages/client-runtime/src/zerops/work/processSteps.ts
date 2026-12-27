@@ -427,6 +427,11 @@ export interface ProcessPart {
   readonly check: "waiting" | "running" | "done" | "failed";
   /** Its builder asked something and waits for the answer: nobody builds it meanwhile. */
   readonly asks?: true | undefined;
+  /**
+   * Nobody is seen building it: `no-turn`, its builder's turn ended or was stopped before it was
+   * built; `unseen`, its Mate is not reached, so it stands as it last said.
+   */
+  readonly rests?: "no-turn" | "unseen" | undefined;
   readonly checkTookMs?: number | undefined;
   /** The Mate's Draft holds it already: its landing went out on a branch of the origin. */
   readonly drafted?: true | undefined;
@@ -1233,7 +1238,10 @@ function partSteps(
   const built = part.check !== "waiting";
   const build = (tookMs: number | undefined, presses: ReadonlyArray<ProcessPress> = []) =>
     step("build", built ? "done" : "running", built ? PROCESS_STEP.built : PROCESS_STEP.build, {
-      actor: mateActor(part.builder, built || part.asks === true ? "idle" : "working"),
+      actor: mateActor(
+        part.builder,
+        built || part.asks === true || part.rests !== undefined ? "idle" : "working",
+      ),
       time: processTook(tookMs),
       presses,
     });

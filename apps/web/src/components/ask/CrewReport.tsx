@@ -29,6 +29,7 @@ import { Fragment, use, useMemo, useRef, useState, type ReactNode } from "react"
 import { cn } from "~/lib/utils";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import { openCrewTab } from "~/zerops/crew/crewTab";
+import { crewAtWorkNow } from "@t3tools/client-runtime/zerops/crew/crewPulse";
 import { useCrew, useCrewFeedKey, useCrewGone } from "~/zerops/crew/useCrew";
 import { useOpenCrewSeat } from "~/zerops/crew/useOpenCrewSeat";
 import { useNowMs } from "~/zerops/useNowMs";
@@ -87,22 +88,21 @@ export function useCrewReportFaces(
   /** A crewmate's face: its press where `crewSeatOpens` says, as the app bar's crews open it. */
   readonly faceOpens: ((handle: string) => (() => void) | null) | undefined;
 } {
-  const { view, snapshot } = useCrew(environmentId, crewId);
+  const { view, snapshot, current } = useCrew(environmentId, crewId);
   const opensCrew = usePanelDraws({ kind: "crew" });
   const navigate = useNavigate();
-  const faces = useMemo(
-    () =>
-      view === null
-        ? []
-        : view.crewmates.map((row) => ({
-            handle: row.crewmate.handle,
-            displayName: row.crewmate.displayName,
-            tint: row.crewmate.tint,
-            working: row.working,
-            chat: row.shell?.id ?? null,
-          })),
-    [view],
-  );
+  const faces = useMemo(() => {
+    const working = crewAtWorkNow({ snapshot, view, current });
+    return view === null
+      ? []
+      : view.crewmates.map((row) => ({
+          handle: row.crewmate.handle,
+          displayName: row.crewmate.displayName,
+          tint: row.crewmate.tint,
+          working: working.has(row.crewmate.handle),
+          chat: row.shell?.id ?? null,
+        }));
+  }, [current, snapshot, view]);
   const opens = threadRef !== null && opensCrew ? threadRef : null;
   const openSeat = useOpenCrewSeat(environmentId, opens);
   const faceOpens = useMemo(

@@ -15,6 +15,7 @@ import type { CrewAsk } from "@t3tools/shared/agentCards";
 import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import { resolveZeropsProviderAvailability } from "@t3tools/client-runtime/data";
 import { crewMetered } from "@t3tools/client-runtime/zerops/crew/crewMeter";
+import { crewAtWorkNow } from "@t3tools/client-runtime/zerops/crew/crewPulse";
 import {
   crewCreateHeld,
   crewRunActive,
@@ -303,11 +304,7 @@ function CrewAskCard({
       standingShown && snapshot !== null
         ? {
             crewmates: snapshot.crewmates,
-            working: new Set(
-              crew.view === null
-                ? []
-                : crew.view.crewmates.flatMap((row) => (row.working ? [row.crewmate.handle] : [])),
-            ),
+            working: crewAtWorkNow(crew),
           }
         : null,
     members: definition.members,

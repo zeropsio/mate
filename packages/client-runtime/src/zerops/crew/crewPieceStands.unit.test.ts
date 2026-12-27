@@ -71,7 +71,8 @@ it("CA-STANDS: A piece stands where its Mate says, whatever its state would tell
 it("CA-ASKSFIRST: A builder's own piece that asked something says so on its card, as its sheet does; breaks: the card says its builder is building it while it waits for the person's answer", () => {
   const builder = fixture.crewmates[1]!;
   const asks = (patch: Partial<CrewTask>) =>
-    builderPiecePart(piece("a", patch), builder, Date.parse(run.startedAt)).part.asks ?? false;
+    builderPiecePart(piece("a", patch), builder, Date.parse(run.startedAt), "runs").part.asks ??
+    false;
   expect([
     asks({ state: "blocked" }),
     asks({ state: "blocked", standing: "asks" }),

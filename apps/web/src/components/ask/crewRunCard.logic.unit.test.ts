@@ -1063,6 +1063,23 @@ it("AK-YOURFACE: A crew run card marks no crewmate for what waits on its reader:
   expect([corners(BUILT())[builder], corners(ASKED()).erik]).toEqual([null, "asks"]);
 });
 
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | if (working.has(handle) && digest.current !== false) → if (working.has(handle))
+it("AK-UNSEEN: A crew run card whose Mate is not reached keeps every piece's words as they last stood and draws nobody at work: no face in its line-up, no builder on a row, no turning stop; breaks: a sleeping Mate's crew keeps its working rings, or its rows change their words the moment the link drops", () => {
+  const at = (current: boolean) => {
+    const card = crewRunCard(input(crewOn(), { current }))!;
+    return {
+      words: card.pieces.map((piece) => [piece.title, piece.place, piece.busy]),
+      works: card.seats.flatMap((seat) => seat.faces).some((face) => face.corner === "working"),
+      builds: card.pieces.some((piece) => piece.busy && piece.unseen !== true),
+      judges: card.pieces.some((piece) => piece.judge?.now === true && piece.unseen !== true),
+    };
+  };
+  const [seen, unseen] = [at(true), at(false)];
+  expect(unseen.words).toEqual(seen.words);
+  expect([seen.works, seen.builds]).toEqual([true, true]);
+  expect([unseen.works, unseen.builds, unseen.judges]).toEqual([false, false, false]);
+});
+
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |         return CREW_YOUR_ROW.review; →         return "Ready";
 it("AK-YOURROW: A built piece's row on a crew run card says whose move it is to the reader who reviews it, and only that it is ready to a colleague who reads along; breaks: the row of the piece that holds the crew reads Ready to the one person who must act on it", () => {
   const place = (viewer: CrewRunViewer) =>

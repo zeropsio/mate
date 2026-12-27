@@ -7,6 +7,7 @@ import { DateTime } from "effect";
 import { changePressWords } from "../applicationLadder.ts";
 import { reasonLead } from "../changeNotices.ts";
 import type { ChangeCardLinks } from "../changeSites.ts";
+import { CREW_PROCESS_WORDS } from "../crew/phrases.ts";
 import {
   BUILDING_AGAIN_WORD,
   CHECKING_WORD,
@@ -196,7 +197,17 @@ const ROWS: {
                 says: `${part.builder.name} asked something first`,
               },
             }
-          : { moves: true, status: atWork(part.builder, "is building it") };
+          : part.rests === undefined
+            ? { moves: true, status: atWork(part.builder, "is building it") }
+            : {
+                status: {
+                  who: { face: part.builder, at: "rest" },
+                  says:
+                    part.rests === "no-turn"
+                      ? CREW_PROCESS_WORDS.pieceNextTurn
+                      : `${part.builder.name} is building it`,
+                },
+              };
       case "running":
         return { moves: true, status: { says: `Its check runs on ${part.place}` } };
       case "failed":

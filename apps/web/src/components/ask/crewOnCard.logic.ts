@@ -957,10 +957,11 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
     ...drawn,
     leads,
     pulse:
-      run.phase === "planning" ||
-      run.phase === "finishing" ||
-      run.phase === "starting" ||
-      (run.phase === "running" && !waits),
+      run.unseen !== true &&
+      (run.phase === "planning" ||
+        run.phase === "finishing" ||
+        run.phase === "starting" ||
+        (run.phase === "running" && !waits)),
     waits,
     failed: notice?.tone === "failed",
     notice: ended === null ? notice : said,

@@ -1,6 +1,7 @@
 import type { CrewRun, CrewTask } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
+import { changeCard } from "../work/changeCard.ts";
 import type { ProcessMate, ProcessPerson } from "../work/processSteps.ts";
 import {
   builderPieceProcess,
@@ -68,6 +69,7 @@ it("CA50: A builder's own piece is built by its builder while it builds, checked
       mate: lark,
       owner: dana,
       nowMs: 0,
+      turn: "runs",
     });
     return [work.at, work.part?.check, work.part?.builder.id, work.part?.place];
   };
@@ -75,6 +77,30 @@ it("CA50: A builder's own piece is built by its builder while it builds, checked
     ["building", "waiting", builder.handle, "storefront"],
     ["building", "running", builder.handle, "storefront"],
     ["opening", "done", builder.handle, "storefront"],
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/builderWork.ts | ...(turn === "runs" ? {} : ({ rests: turn === "none" ? "no-turn" : "unseen" } as const)), →
+it("CA-OWNRESTS: A builder's own piece shows its builder at work only while its turn runs: one whose turn was stopped or ended waits for its next turn, and one whose Mate is not reached stands as it last said, each with its builder at rest; breaks: a builder whose piece was stopped, or whose Mate sleeps, still reads as working", () => {
+  const seen = (turn: "runs" | "none" | "unseen") => {
+    const { status, moves } = changeCard(
+      builderPieceProcess({
+        task: piece("task-1", "working"),
+        builder,
+        mate: lark,
+        owner: dana,
+        nowMs: 0,
+        turn,
+      }),
+      { person: dana, now: 0, clock: (iso) => iso },
+    );
+    return [status?.who?.at, status?.says, moves];
+  };
+  const builds = `${builder.displayName} is building it`;
+  expect([seen("runs"), seen("none"), seen("unseen")]).toEqual([
+    ["work", builds, true],
+    ["rest", "Waits for its next turn", false],
+    ["rest", builds, false],
   ]);
 });
 

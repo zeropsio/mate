@@ -88,8 +88,10 @@ export interface CrewRunCardInput {
    * put its work (`crewTaskDraft`). Empty before the report, or where that run is not read.
    */
   readonly answered: ReadonlySet<number>;
-  /** The crewmates whose turn runs now, by handle (`CrewmateView.working`). */
+  /** The crewmates whose turn runs, by handle, as the frame last said (`crewAtWorkNow`). */
   readonly working: ReadonlySet<string>;
+  /** `false`: the frame is not current, so nothing on the card is drawn at work. */
+  readonly current?: boolean | undefined;
   readonly mateName: string;
   readonly viewer: CrewRunViewer;
   /** Presses act on what is shown: the crew is current here and whose its logins are is read. */
@@ -199,8 +201,10 @@ export interface CrewRunPiece {
   readonly title: string;
   /** Whom the row is about, by handle: its builder, or the reviewer whose review it draws. */
   readonly who: string;
-  /** Its builder is at it now: the face works. */
+  /** Its builder is at it now: the face works, unless the frame is `unseen`. */
   readonly busy: boolean;
+  /** Its frame is not current: its row says what it last said, and no face on it works. */
+  readonly unseen?: true | undefined;
   /**
    * Who judges it while it is checked: its reviewer, or the lead, and whether they are at it now
    * (`crewPieceReview`); `null` where nobody does.
@@ -304,6 +308,8 @@ interface CrewRunReply {
 
 export interface CrewRunCard {
   readonly phase: CrewRunPhase;
+  /** Its frame is not current: the card says what it last said, and nothing on it works. */
+  readonly unseen?: true | undefined;
   readonly phaseWords: string | null;
   readonly progressWords: string | null;
   /** The crew's own name, beside its faces; `null` while its feed names none. */
@@ -583,6 +589,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
       nowMs: input.nowMs,
       clock: input.clock,
       working: input.working,
+      current: input.current,
       acts: runs,
       meter: input.meter,
       plan: input.plan,
@@ -612,8 +619,10 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
       job,
     };
   });
+  const unseen = input.current === false ? ({ unseen: true } as const) : {};
   const base: StandingCard = {
     phase,
+    ...unseen,
     phaseWords,
     progressWords,
     crewName: crew?.crew?.name ?? null,
@@ -1076,6 +1085,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
           title,
           who: drawn.task.owner,
           busy: drawn.kind === "builds",
+          ...unseen,
           judge: review,
           place,
           words,
