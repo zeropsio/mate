@@ -1899,7 +1899,8 @@ export function useCanvasHands(
           const home = target !== null && origin !== null && target === origin;
           let drop: Extract<NonNullable<ReturnType<typeof s>["drag"]>, { kind: "move" }>["drop"] =
             null;
-          if (target && target.fits) {
+          // Over the empty ground it lands nowhere: let go there, it stays where it was.
+          if (over && target && target.fits) {
             const point = home
               ? (() => {
                   const start = gesture.looks[0]!.box;
