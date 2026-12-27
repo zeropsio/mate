@@ -2507,7 +2507,7 @@ it("DG-STALEWRITE: A helper's whole write of a page a person changed since it, o
   );
 });
 
-// witness: apps/server/src/zerops/design/designSteps.ts |     ({ step, by }) => by?.kind === "person" && step.file === input.file && step.clock > input.saw, →     ({ step, by }) => by?.kind === "person" && step.file === input.file && step.clock < input.saw,
+// witness: apps/server/src/zerops/design/designSteps.ts | one.mine.step.clock > input.saw || → one.mine.step.clock < input.saw ||
 it("DG-WORDSSTAND: What a person changed after an agent last saw the page (its own last write there, or its reading) stands against that agent's next whole write of the same thing, words included, also where it breaks them anew; its other changes are taken; an agent that saw her words may change them; breaks: a helper's script writes the page again from its generator and Ana's headline, typed since, is gone", () => {
   const FILE = "home.html";
   const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
