@@ -61,6 +61,10 @@ export const chosenBy = (
   };
 };
 
+/** What the key is called on that computer's own keyboard. */
+export const keyOf = (system: ZeropsComputerSystem): string =>
+  system === "mac" ? "Return" : "Enter";
+
 const CALLED = { mac: "Mac", windows: "PC", linux: "computer" } as const;
 
 /** What the person says yes to, in the words of the page they came from. */
@@ -76,7 +80,7 @@ export const questionFor = (input: {
     `\n${input.who} will be able to use this ${CALLED[input.system]}'s programs, files and accounts as ${input.account}, also while you're away.`,
     ...(input.apps ? ["It will also see and use apps: macOS asks you for that itself."] : []),
     ...(input.works ? ["What it runs here now ends."] : []),
-    "Press Return to allow it, or Ctrl+C to leave everything as it is.",
+    `Press ${keyOf(input.system)} to allow it, or Ctrl+C to leave everything as it is.`,
   ].join("\n");
 
 /** Whether the person at this terminal pressed Return and nothing else; a script or a pipe never did. */

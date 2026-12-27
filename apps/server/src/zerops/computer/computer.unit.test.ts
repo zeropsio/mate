@@ -22,7 +22,7 @@ import { filesOf, newestMade, plan, receive, wanted } from "./host/files.ts";
 import { allowedIn, makeAllowed } from "./host/allowed.ts";
 import { ruleIn } from "./host/macApp.ts";
 import { placeTools, toolsIn } from "./host/macTools.ts";
-import { labelOf, makeRuns } from "./host/runs.ts";
+import { labelOf, makeRuns, powershellFile } from "./host/runs.ts";
 import { makeScreen } from "./host/screen.ts";
 import {
   isFront,
@@ -1138,3 +1138,12 @@ it.effect(
       expect(pressed).toEqual([undefined, "Mail", undefined, "Mail"]);
     }).pipe(Effect.scoped),
 );
+
+// witness: apps/server/src/zerops/computer/host/runs.ts | $host.SetShouldExit($LASTEXITCODE) → exit $LASTEXITCODE
+it("YC-PRINTS: What a run on Windows lists is printed before it ends, and its exit code stays; breaks: Get-ChildItem or Get-Location comes back empty and the Mate takes a full folder for an empty one", () => {
+  // `exit` drops what PowerShell has yet to print, so the file never says it by itself.
+  const file = powershellFile("Get-ChildItem");
+  expect(file).toContain("\nGet-ChildItem\n");
+  expect(file).not.toMatch(/\bexit \S/);
+  expect(file.trimEnd().endsWith("$host.SetShouldExit($LASTEXITCODE)")).toBe(true);
+});

@@ -111,23 +111,27 @@ export const labelOf = (command: string): string => {
 };
 
 /**
+ * The mark at its start has Windows PowerShell read it as UTF-8. It ends by itself: `exit` drops
+ * what PowerShell has yet to print, so `Get-ChildItem` would show nothing.
+ */
+export const powershellFile = (
+  line: string,
+): string => `\uFEFF$ProgressPreference = 'SilentlyContinue'
+$OutputEncoding = [Console]::OutputEncoding = [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
+$global:LASTEXITCODE = 0
+${line}
+if (-not $? -and $LASTEXITCODE -eq 0) { $LASTEXITCODE = 1 }
+$host.SetShouldExit($LASTEXITCODE)
+`;
+
+/**
  * One command line, as the computer's own shell takes it. PowerShell gets it as a file: given on its
  * command line, it tells its errors as XML.
  */
 const shellCommand = (options: RunsOptions, id: string, line: string): Command => {
   if (options.system !== "windows") return { file: "/bin/bash", args: ["-c", line] };
   const file = NodePath.join(options.dir, `${id}.ps1`);
-  NodeFS.writeFileSync(
-    file,
-    // The mark at its start has Windows PowerShell read it as UTF-8.
-    `\uFEFF$ProgressPreference = 'SilentlyContinue'
-$OutputEncoding = [Console]::OutputEncoding = [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
-$global:LASTEXITCODE = 0
-${line}
-if (-not $? -and $LASTEXITCODE -eq 0) { exit 1 }
-exit $LASTEXITCODE
-`,
-  );
+  NodeFS.writeFileSync(file, powershellFile(line));
   return {
     file: "powershell.exe",
     args: ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", file],

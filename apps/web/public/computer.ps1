@@ -115,8 +115,8 @@ try {
   # Windows PowerShell drops an empty word, so one that is not there is not passed.
   $words = @($Project, $Mate)
   if ($Level) { $words += $Level; if ($Who) { $words += $Who } }
+  # It says itself why nothing was set up; its exit code stays in $LASTEXITCODE.
   Invoke-Program { & $node $program connect @words }
-  if ($LASTEXITCODE -ne 0) { throw 'Nothing more was set up on this PC.' }
 } finally {
   Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 }

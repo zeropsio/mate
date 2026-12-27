@@ -288,6 +288,8 @@ it("YC-LINEREAD: Only a line as the page writes it is taken, and the question na
   const question = questionFor({ who, system: "mac", account: "eva", apps: true, works: true });
   expect(question).toContain(`${who} will be able to use this Mac's programs, files and accounts`);
   expect(question).toContain("Press Return to allow it");
+  const onPc = questionFor({ who, system: "windows", account: "eva", apps: false, works: false });
+  expect(onPc).toContain("Press Enter to allow it");
 });
 
 // witness: apps/server/src/zerops/computer/host/confine.ts | : ["--asks"]; → : [];

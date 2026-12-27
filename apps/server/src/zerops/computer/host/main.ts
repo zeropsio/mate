@@ -54,6 +54,7 @@ import {
   type Allows,
   chosenBy,
   type Connecting,
+  keyOf,
   pressedReturn,
   questionFor,
   readConnecting,
@@ -924,7 +925,7 @@ const connect = async (given: Connecting): Promise<void> => {
     console.log(questionFor({ who: given.who, system: SYSTEM, account, apps, works }));
     if (!pressedReturn(SYSTEM)) {
       console.error(
-        "\nNothing changed: this has to be allowed with Return in this computer's own terminal.",
+        `\nNothing changed: this has to be allowed with ${keyOf(SYSTEM)} in this computer's own terminal.`,
       );
       NodeProcess.exit(1);
     }
