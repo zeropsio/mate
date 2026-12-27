@@ -1514,12 +1514,15 @@ describe("a design's steps and saves, as ops on element ids", () => {
     const P = "hp.html";
     const page = (body: string) => `<!doctype html>\n<title>Hp</title>\n<body>\n${body}</body>\n`;
     const empty = { text: page(""), ids: idsOf(page(""), K1) };
+    // The outline's top stays; its five empty sections give way to two finished ones. From the
+    // empty page that is three things put in; from the outline, five taken out and two put in.
+    const top = '  <header class="top">Shop</header>\n';
     const outlined = page(
-      '  <header class="ol">top</header>\n  <section class="ol">O1</section>\n  <section class="ol">O2</section>\n  <footer class="ol">foot</footer>\n',
+      `${top}${[1, 2, 3, 4, 5].map((n) => `  <section class="ol">O${String(n)}</section>\n`).join("")}`,
     );
     const outline = { text: outlined, ids: idsOf(outlined, K2) };
     const finished = page(
-      '  <header class="fin"><h1>Head</h1></header>\n  <section class="fin"><p>F1</p></section>\n  <section class="fin"><p>F2</p></section>\n  <footer class="fin">foot</footer>\n',
+      `${top}  <section class="fin"><p>F1</p></section>\n  <section class="fin"><p>F2</p></section>\n`,
     );
     const written = fewestChanges(P, [empty, outline], finished, { seat: "juno", clock: 7 });
     assert.strictEqual(written.on?.text, outlined);
