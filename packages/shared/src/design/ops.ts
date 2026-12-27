@@ -3510,7 +3510,10 @@ export function pageNow(
   return { ...folded, lost: folded.lost.map(({ op }) => op) };
 }
 
-/** By seat, by file: the highest counter of that seat's steps the project's saves hold. */
+/**
+ * By seat, by file: a counter every one of that seat's steps up to which the project's saves hold.
+ * A saved step above it is held by its own stamp, among the saves' steps known (`designOps`).
+ */
 export type OpHolds = ReadonlyMap<string, ReadonlyMap<string, number>>;
 
 /** The ids an op needs standing: its element, and where it puts a piece. */
@@ -3643,9 +3646,10 @@ export const needsMadeBy = (step: OpStep, made: ReadonlyArray<OpStep>): boolean 
  * A design at one Mate, of ops (SAVES-OPS.md §3, §7): `see`, the project with every step known
  * here, as a person here sees it; `save`, the project with this seat's steps that may go. A step
  * of mine waits whole when one of its ops needs an element that stands only by another seat's
- * step the project does not hold yet; every later step of mine in that file waits behind it, so
- * a save holds whole steps and its range stays true. `lost`: my ops that do not stand in what I
- * see, with who deleted what they needed.
+ * step the project does not hold yet, or one no step known here made (heard by my canvas alone);
+ * a later step of mine waits only where it rests on a waiting one, and every other goes, so a save
+ * may hold my steps with a gap: a step is held by its own stamp. `lost`: my ops that do not stand
+ * in what I see, with who deleted what they needed.
  */
 export function designOps(input: {
   readonly project: ReadonlyMap<string, IdText>;
@@ -3664,8 +3668,11 @@ export function designOps(input: {
   readonly waiting: ReadonlyArray<OpStep>;
   readonly lost: ReadonlyArray<LostOp>;
 } {
+  // Held by the saves: up to the counter every step of which they hold, and above it by its stamp.
+  const saved = new Set(input.known.map((step) => `${stepKey(step)}\n${step.file}`));
   const held = (step: OpStep) =>
-    (input.holds.get(step.seat)?.get(step.file) ?? -Infinity) >= step.clock;
+    (input.holds.get(step.seat)?.get(step.file) ?? -Infinity) >= step.clock ||
+    saved.has(`${stepKey(step)}\n${step.file}`);
   const out = new Set((input.dropped ?? []).map(stepKey));
   const theirs = input.theirs.filter((step) => !held(step) && !out.has(stepKey(step)));
   const mine = input.mine.filter((step) => !held(step)).toSorted((a, b) => a.clock - b.clock);
@@ -3716,6 +3723,18 @@ export function designOps(input: {
     const made = all.get(stepKey(stampOf(id)));
     return made !== undefined && made.ops.every((_, at) => cancelled(made, at));
   };
+  // A thing of another Mate's seat that no step known here made and the project does not hold:
+  // my canvas had it over the room before its maker's Mate told or saved it. What names it waits
+  // for that, a deletion too: saved before, it would delete nothing, and its undo make the thing
+  // from what the deletion saw, as mine.
+  const madeHere = new Set([...all.keys(), ...(input.dropped ?? []).map(stepKey)]);
+  const unheard = (step: OpStep, id: Id) => {
+    const maker = stampOf(id);
+    if (maker.seat === "" || maker.seat.split(".")[0] === step.seat.split(".")[0]) return false;
+    if (madeHere.has(stepKey(maker))) return false;
+    const page = input.project.get(step.file);
+    return page === undefined || ![...page.ids.values()].includes(id);
+  };
   const needsTheirs = (step: OpStep, id: Id) => {
     if (unsaved.has(stepKey(stampOf(id)))) return !takenBack(id);
     const by = back.get(id);
@@ -3757,7 +3776,6 @@ export function designOps(input: {
   };
   const ready: Array<OpStep> = [];
   const waiting: Array<OpStep> = [];
-  const behind = new Set<string>();
   // What an op needs standing; an undo, what the ops it takes back need where they go back to.
   const needs = (op: Op, seen: ReadonlySet<string> = new Set()): ReadonlyArray<Id> => {
     if (op.op !== "undo") return needsOf(op);
@@ -3956,24 +3974,23 @@ export function designOps(input: {
     );
   for (const step of mine) {
     const waits =
-      behind.has(step.file) ||
       madeUnsaved(step) ||
       step.ops.some(
         (op) =>
+          namedBy(op).some((id) => unheard(step, id)) ||
           unseenInside(step, op) ||
           placedByTheirs(step, op) ||
           needs(op).some((id) => needsTheirs(step, id)),
       ) ||
       restsOnUnsaved(step);
-    if (waits) {
-      behind.add(step.file);
-      waiting.push(step);
-    } else {
+    if (waits) waiting.push(step);
+    else {
       ready.push(step);
       inSave.add(stepKey(step));
     }
   }
   const ours = new Set(mine.map(stepKey));
+  const waitingIn = new Set(waiting.map(({ file }) => file));
   const see = new Map(input.project);
   const save = new Map(input.project);
   const lost: Array<LostOp> = [];
@@ -3987,7 +4004,7 @@ export function designOps(input: {
     else see.set(file, shown.file);
     lost.push(...shown.lost.filter(({ step }) => ours.has(stepKey(step))));
     // Nothing of another's and nothing waiting in this file: what is saved is what is seen.
-    const same = !behind.has(file) && !theirs.some((step) => step.file === file);
+    const same = !waitingIn.has(file) && !theirs.some((step) => step.file === file);
     const saved = (same ? shown : fold(file, [...known, ...ready])).file;
     if (saved === null) save.delete(file);
     else save.set(file, saved);

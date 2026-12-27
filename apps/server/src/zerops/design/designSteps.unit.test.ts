@@ -175,6 +175,61 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.deepStrictEqual(put.holds.get(HOME), [["juno.j", "1-7,9"]]);
   });
 
+  // witness: apps/server/src/zerops/design/designSteps.ts |     if (step.clock > (first.get(key(step)) ?? Infinity)) { →     if (step.clock > Infinity) {
+  it("DG-HELDBYSTAMP: A step of this Mate's that waits stays unsaved though a save holds a later step of the same seat in that page, and goes once what it waits for is saved; the page's text says it holds that later step and the waiting one, never the steps between them; breaks: a deletion waiting on another's box is counted as saved because a later edit was, and it never goes", () => {
+    const text = page("one");
+    const ids = idsOf(text, K1);
+    const [, card] = [...ids.values()];
+    const box = "s:mira.m:104:0";
+    const make: OpStep = {
+      seat: "mira.m",
+      clock: 104,
+      file: HOME,
+      ops: [{ op: "insert", id: box, parent: "body", after: card!, html: "<p>box</p>" }],
+    };
+    const gone: OpStep = {
+      seat: "juno.j",
+      clock: 113,
+      file: HOME,
+      ops: [{ op: "delete", id: box, was: "<p>box</p>", ids: [box], parent: "body", after: card! }],
+    };
+    const back: OpStep = {
+      seat: "juno.j",
+      clock: 164,
+      file: HOME,
+      ops: [{ op: "undo", of: { seat: "juno.j", clock: 113 } }],
+    };
+    const words: OpStep = {
+      seat: "juno.j",
+      clock: 170,
+      file: HOME,
+      ops: [{ op: "class", id: card!, name: "s170", to: true, from: false }],
+    };
+    const ask = (log: ReadonlyArray<OpStep>) => {
+      const saved = fileNow(HOME, { text, ids }, log).file!;
+      return putTogether({
+        seat: "juno.j",
+        project: new Map([[HOME, saved]]),
+        mine: [{ step: gone }, { step: back }],
+        theirs: [],
+        log,
+        now: 100_000,
+        within: 45_000,
+      });
+    };
+    // Juno's save holds the later step; Mira's make is not saved: the two wait.
+    const before = ask([words]);
+    assert.deepStrictEqual(before.ready, []);
+    assert.deepStrictEqual(before.holds.get(HOME), [["juno.j", "113,164,170"]]);
+    // Mira's save holds her box: Juno's two go, laid on it.
+    const after = ask([make, words]);
+    assert.deepStrictEqual(
+      after.ready.map(({ step }) => step.clock),
+      [113, 164],
+    );
+    assert.strictEqual(after.save.get(HOME)!.text.split("<p>box</p>").length, 2);
+  });
+
   // witness: apps/server/src/zerops/design/designSteps.ts | const late = (one: Theirs) => lastAt.get(key(one.step))! + input.within <= input.now; → const late = (one: Theirs) => one.at + input.within <= input.now;
   it("DG-OPSLATE: Another Mate's live steps in a file go back here together once its own save has not followed the last of them in time, and not before; breaks: a colleague's first shapes vanish while they still draw", () => {
     const text = page("one");

@@ -2368,14 +2368,17 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           yield* take(yield* git.lineSince(to, since, name));
       const { mine, theirs, log, clock } = standing;
       // A text of the project holds what its saves hold of it.
-      const book = logBook(laidOf(log));
+      const { book, above } = logBook(
+        laidOf(log),
+        [...mine, ...theirs].map(({ step }) => step),
+      );
       const said = saidLately(log, yield* Clock.currentTimeMillis);
       const files: Record<string, Held> = {};
       for (const [file, it] of standing.project)
         files[file] = {
           ...(yield* heldOf(file, it)),
           holds: holdsSaid(
-            [],
+            above.filter((step) => step.file === file),
             savedUpTo(book, file, (seat) => said(seat, file)),
           ),
         };

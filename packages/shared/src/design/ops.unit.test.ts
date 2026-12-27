@@ -168,8 +168,8 @@ describe("a page put together of ops on its elements' ids", () => {
     ).toBe(false);
   });
 
-  // witness: packages/shared/src/design/ops.ts | behind.has(step.file) || → false ||
-  it("DSG-OPS-WAITS: My step with an op on an element another seat made in a step the project does not hold waits whole, with every later step of mine in that file, and still shows; once their save holds it, mine goes; if theirs is taken out unsaved, my op is lost and told; breaks: a save counts a later step of mine as held while an earlier one still waits, and it is never saved", () => {
+  // witness: packages/shared/src/design/ops.ts |           needs(op).some((id) => needsTheirs(step, id)), →           false,
+  it("DSG-OPS-WAITS: My step with an op on an element another seat made in a step the project does not hold waits whole, and still shows, while a later step of mine that rests on nothing of it goes; once their save holds it, mine goes; if theirs is taken out unsaved, my op is lost and told; breaks: my save deletes the card another seat's Mate never saved, or all my later work in the page stays unsaved behind one step", () => {
     const k11: Op = {
       op: "insert",
       id: "s:juno:4:0",
@@ -204,9 +204,9 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(first.save.get(FILE)!.text).toContain("<p>Come</p>");
     expect(first.see.get(FILE)!.text).toContain("<p>Go</p>");
     expect(first.see.get(FILE)!.text).not.toContain("k11");
-    // A later step of mine in that file waits behind it, never saved ahead of it.
+    // A later step of mine that rests on nothing of it goes ahead of it.
     const later = step("mira", 6, { op: "attr", id: "c:p0:1", name: "title", to: "x", from: null });
-    const behind = designOps({
+    const ahead = designOps({
       project: new Map([[FILE, start]]),
       holds: new Map(),
       known: [],
@@ -214,7 +214,9 @@ describe("a page put together of ops on its elements' ids", () => {
       mine: [later, ben],
       theirs: [ana],
     });
-    expect(behind.waiting.map(({ clock }) => clock)).toEqual([5, 6]);
+    expect(ahead.waiting.map(({ clock }) => clock)).toEqual([5]);
+    expect(ahead.ready.map(({ clock }) => clock)).toEqual([6]);
+    expect(ahead.save.get(FILE)!.text).toContain('<p title="x">Come</p>');
     // Juno saved k11: Ben's deletion goes now, and k11 is gone everywhere.
     const saved = pageNow(FILE, start, [ana]);
     const after = designOps({
@@ -246,6 +248,53 @@ describe("a page put together of ops on its elements' ids", () => {
     });
     expect(dropped.lost.map(({ op }) => op.op)).toEqual(["attr"]);
     expect(dropped.ready.map(({ clock }) => clock)).toEqual([5]);
+  });
+
+  // witness: packages/shared/src/design/ops.ts |           namedBy(op).some((id) => unheard(step, id)) || →           false ||
+  it("DSG-OPS-HEARDONLY: My deletion of a thing my Mate has heard nothing of yet (another seat's, known to my canvas over the room alone) waits, its undo waits with it and makes nothing, my other steps go; once the maker's save holds the thing, my two are laid on it in their order; breaks: my undo brings the thing back from what my deletion saw, and my save carries another's unsaved thing as mine", () => {
+    const k116 = "s:mira:104:0";
+    const make = step("mira", 104, {
+      op: "insert",
+      id: k116,
+      parent: "body",
+      after: h3,
+      html: "<div>k116</div>",
+    });
+    const gone = step("juno", 113, {
+      op: "delete",
+      id: k116,
+      was: "<div>k116</div>",
+      ids: [k116],
+      parent: "body",
+      after: h3,
+    });
+    const back = step("juno", 164, { op: "undo", of: { seat: "juno", clock: 113 } });
+    const words = step("juno", 170, { op: "text", id: "c:p0:1", to: "Go", from: "Come" });
+    const now = designOps({
+      project: new Map([[FILE, start]]),
+      holds: new Map(),
+      known: [],
+      seat: "juno",
+      mine: [gone, back, words],
+      theirs: [],
+    });
+    expect(now.waiting.map(({ clock }) => clock)).toEqual([113, 164]);
+    expect(now.ready.map(({ clock }) => clock)).toEqual([170]);
+    expect(now.save.get(FILE)!.text).not.toContain("k116");
+    expect(now.save.get(FILE)!.text).toContain("<p>Go</p>");
+    // Mira's save holds her make, and Juno's holds the words: Juno's two are laid on Mira's thing.
+    const saved = pageNow(FILE, start, [make, words]);
+    const after = designOps({
+      project: new Map([[FILE, { text: saved.text, ids: saved.ids }]]),
+      holds: new Map(),
+      known: [make, words],
+      seat: "juno",
+      mine: [gone, back],
+      theirs: [],
+    });
+    expect(after.ready.map(({ clock }) => clock)).toEqual([113, 164]);
+    expect(after.save.get(FILE)!.text.match(/k116/gu)).toHaveLength(1);
+    expect(after.save.get(FILE)!.text).toContain("<p>Go</p>");
   });
 
   // witness: packages/shared/src/design/ops.ts | if (one.live && !life(one.op) && one.op.op !== "undo" && beforeIn(drop, one)) → if (one.live && !life(one.op) && one.op.op !== "undo" && beforeIn(one, drop))
@@ -1074,7 +1123,7 @@ describe("a page put together of ops on its elements' ids", () => {
   });
 
   // witness: packages/shared/src/design/ops.ts |       restsOnUnsaved(step); →       false;
-  it("DSG-OPS-SAVEHOLDS: Whatever steps three Mates took and whatever cut of them the saves hold, what a Mate's save carries never rests on a step it knows unsaved and does not carry, and its book claims no step it does not carry: no op of it changes, moves or puts something into a thing such a step made, takes a thing out of one, or takes such a step back; breaks: Ana moves her box inside Ben's group and takes that back, Ben takes his group back, and her save names a group no save holds", () => {
+  it("DSG-OPS-SAVEHOLDS: Whatever steps three Mates took and whatever cut of them the saves hold, what a Mate's save carries never rests on a step it knows unsaved and does not carry: no op of it changes, moves or puts something into a thing such a step made, takes a thing out of one, or takes such a step back; breaks: Ana moves her box inside Ben's group and takes that back, Ben takes his group back, and her save names a group no save holds", () => {
     const key = (one: { readonly seat: string; readonly clock: number }) =>
       `${one.seat}:${String(one.clock)}`;
     // What an op rests on (a deletion: nothing; what it takes that stands nowhere goes anyway).
@@ -1148,18 +1197,6 @@ describe("a page put together of ops on its elements' ids", () => {
           theirs: unsaved.filter((one) => one.seat !== seat),
         });
         const carried = new Set(put.ready.map(key));
-        // Its book claims, per seat and file, every step up to the highest it carries.
-        for (const step of put.ready)
-          for (const left of unsaved.filter(
-            (one) =>
-              one.seat === step.seat &&
-              one.file === step.file &&
-              one.clock < step.clock &&
-              !carried.has(key(one)),
-          ))
-            expect(`${key(step)} claims ${key(left)}`, `play ${String(play)}`).toBe(
-              "nothing left out",
-            );
         // A move rests also on another's earlier unsaved move of the same thing (its `from`), where
         // that Mate's unsaved steps will be saved: they change the page my earlier steps leave.
         const held = (one: OpStep) => (cut.get(one.seat)?.get(one.file) ?? -Infinity) >= one.clock;
@@ -4578,7 +4615,7 @@ it("DSG-OPS-ONEVALUE: Ana and Ben move one box at once: Ana's canvas shows her m
 });
 
 // witness: packages/shared/src/design/ops.ts |     if (unsaved.has(stepKey(stampOf(id)))) return !takenBack(id); →     if (unsaved.has(stepKey(stampOf(id)))) return true;
-it("DSG-OPS-MAKERUNDONE: Ben draws a box and takes it back before his Mate saves: Ana's typing in it keeps it standing, and her steps wait for his save as on any box of his; had she deleted it instead, her deletion waits for nothing and her save goes at once; breaks: her deletion of a box that stands nowhere waits until his steps are dropped 45 s later", () => {
+it("DSG-OPS-MAKERUNDONE: Ben draws a box and takes it back before his Mate saves: Ana's typing in it keeps it standing, and waits for his save as on any box of his; had she deleted it instead, her deletion waits for nothing and her save goes at once; breaks: her deletion of a box that stands nowhere waits until his steps are dropped 45 s later", () => {
   const start = project(page("<p>Come</p>"));
   const box = "s:mira:5:0";
   const draw = step("mira", 5, {
@@ -4600,9 +4637,9 @@ it("DSG-OPS-MAKERUNDONE: Ben draws a box and takes it back before his Mate saves
       mine,
       theirs,
     });
-  // Her typing keeps his box: it shows with her words, and her steps wait for his save.
+  // Her typing keeps his box: it shows with her words, and her typing waits for his save.
   const kept = ask([typed, after], [draw, back]);
-  expect(kept.waiting.map(({ clock }) => clock)).toEqual([6, 8]);
+  expect(kept.waiting.map(({ clock }) => clock)).toEqual([6]);
   expect(kept.see.get(FILE)!.text).toContain("k6 wa");
   // Her deletion of it instead: it stands nowhere, nothing to wait for, her save goes.
   const gone = step("juno", 6, {

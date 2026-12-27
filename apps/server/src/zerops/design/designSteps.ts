@@ -532,19 +532,34 @@ export const AFTER_MS = 10 * 60_000;
 export const HOLDS_SAID_MS = 10 * 60_000;
 
 /**
- * What the project's saves hold, by seat and file: the latest counter of their steps known here
- * (the log); every step of that seat on that file up to it is in the project's text.
+ * What the project's saves hold, by seat and file: a counter every step of that seat on that file
+ * up to which is in the project's text, the latest of their steps known here (the log) below the
+ * first of them known unsaved (`unsaved`: a step that waits, while a later one was saved). The
+ * log's steps above it (`above`) are held by their own stamp.
  */
 export const logBook = (
   log: ReadonlyArray<OpStep>,
-): ReadonlyMap<string, ReadonlyMap<string, number>> => {
+  unsaved: ReadonlyArray<OpStep> = [],
+): {
+  readonly book: ReadonlyMap<string, ReadonlyMap<string, number>>;
+  readonly above: ReadonlyArray<OpStep>;
+} => {
+  const key = (step: OpStep) => `${step.seat}\n${step.file}`;
+  const first = new Map<string, number>();
+  for (const step of unsaved)
+    first.set(key(step), Math.min(first.get(key(step)) ?? Infinity, step.clock));
   const book = new Map<string, Map<string, number>>();
+  const above: Array<OpStep> = [];
   for (const step of log) {
+    if (step.clock > (first.get(key(step)) ?? Infinity)) {
+      above.push(step);
+      continue;
+    }
     const files = book.get(step.seat) ?? new Map<string, number>();
     files.set(step.file, Math.max(files.get(step.file) ?? -Infinity, step.clock));
     book.set(step.seat, files);
   }
-  return book;
+  return { book, above };
 };
 
 /** Of `file`, per seat `said` names, the counter up to which the saves hold its steps. */
@@ -1769,7 +1784,10 @@ export function putTogether(input: {
   const dropped = input.theirs.filter(late);
   const theirs = input.theirs.filter((one) => !late(one));
   // A page made again folds from the project only where its saves hold its make (`fileNow`).
-  const holds = logBook(input.log);
+  const { book: holds, above } = logBook(input.log, [
+    ...input.mine.map(({ step }) => step),
+    ...input.theirs.map(({ step }) => step),
+  ]);
   const put = designOps({
     project: input.project,
     holds,
@@ -1804,7 +1822,10 @@ export function putTogether(input: {
       const liveSeats = new Set(live.map(({ seat }) => seat));
       const said = (seat: string) => liveSeats.has(seat) || (input.saidOf?.(seat, file) ?? true);
       const upTo = savedUpTo(holds, file, said);
-      return [file, holdsSaid(live, upTo)] as const;
+      return [
+        file,
+        holdsSaid([...live, ...above.filter((step) => step.file === file)], upTo),
+      ] as const;
     }),
   );
   return { save: put.save, see: put.see, holds: seeHolds, ready, mine, theirs, dropped, lost };
