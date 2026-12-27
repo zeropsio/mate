@@ -621,11 +621,23 @@ export function DesignsSceneView(scene: DesignsScene) {
  * A card's design held as the panel holds it, its files the fixture's: each held design stands on
  * the page as one `[data-design-hold]`, so a look counts the designs a list holds now.
  */
+/**
+ * The ninety looks: Checkout's pages, each its own page (its path in a comment), drawn apart as
+ * distinct designs' pages are, looking alike.
+ */
+const ownCopy = (files: ReadonlyMap<string, DesignText>, path: string) =>
+  new Map(
+    [...files].map(([name, file]) => [
+      name,
+      name.endsWith(".html") ? { ...file, text: `${file.text}\n<!-- ${path} -->\n` } : file,
+    ]),
+  );
+
 function FixtureReading(props: {
   readonly path: string;
   readonly onRead: (read: DesignCardRead) => void;
 }) {
-  const files = PANEL_DESIGN_FILES[props.path] ?? CHECKOUT;
+  const files = PANEL_DESIGN_FILES[props.path] ?? NINETY_LOOKS[props.path] ?? CHECKOUT;
   return (
     <span
       data-design-hold={props.path}
@@ -660,6 +672,12 @@ function Composer(props: { readonly chip: boolean; readonly at?: string }) {
 }
 
 const CHECKOUT = PANEL_DESIGN_FILES[CHECKOUT_PATH] ?? new Map<string, DesignText>();
+const NINETY_LOOKS: Readonly<Record<string, ReadonlyMap<string, DesignText>>> = Object.fromEntries(
+  Array.from({ length: 90 }, (_, at) => {
+    const path = `app/design/look-${String(at + 1)}`;
+    return [path, ownCopy(CHECKOUT, path)];
+  }),
+);
 const CHECKOUT_PARTS = new Map([
   ["parts/button.html", CHECKOUT.get("parts/button.html")?.text ?? ""],
 ]);
