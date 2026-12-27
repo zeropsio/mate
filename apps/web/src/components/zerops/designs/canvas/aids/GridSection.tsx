@@ -1,7 +1,7 @@
 /**
  * Layout grid in the properties of a page or a frame: its grids, each columns, rows or an even
  * grid, with their count, gutter and margin, written on the element's `data-grid`. One quiet ink
- * draws every grid; ⌃G shows and hides them.
+ * draws every grid; ⌃G shows and hides them, and writing one shows them.
  */
 import {
   GRID_ATTRIBUTE,
@@ -36,6 +36,7 @@ import {
   PlainValue,
   type InspectorHands,
 } from "../../inspector/InspectorParts";
+import { layoutGuidesShown } from "./aidsShown";
 
 const KINDS: ReadonlyArray<{ readonly value: GridKind; readonly label: string }> = [
   { value: "columns", label: "Columns" },
@@ -54,8 +55,11 @@ export function GridSection({ hands }: { readonly hands: InspectorHands }) {
   const grids = written === null ? [] : readGrids(written);
   const width = Number.parseFloat(first.computed.width ?? "") || 1440;
   const page = first.node.tag === "body";
-  const put = (next: ReadonlyArray<LayoutGrid>) =>
+  const put = (next: ReadonlyArray<LayoutGrid>) => {
+    // The grid this person writes is shown to them: the guides come on with it.
+    if (next.length > 0 && !layoutGuidesShown.read()) layoutGuidesShown.toggle();
     hands.edit(attributeEdit(elements, GRID_ATTRIBUTE, writeGrids(next)));
+  };
   const change = (index: number, grid: LayoutGrid) =>
     put(grids.map((each, at) => (at === index ? grid : each)));
   const number = (

@@ -45,11 +45,14 @@ export const rulersShownPreference = storedValue(
   false,
 );
 
-/** Whether the pages' guides and layout grids show (⌃G), and snap: on until the person hides them. */
+/**
+ * Whether the pages' guides and layout grids show (⌃G), and snap: off until the person shows them,
+ * pulls a guide or writes a grid; a grid an agent gives its pages lies over nobody's view unasked.
+ */
 export const layoutGuidesShownPreference = storedValue(
   "t3code:design-layout-guides-shown",
   Schema.Boolean,
-  true,
+  false,
 );
 
 const Seen = Schema.Struct({
