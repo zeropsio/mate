@@ -12,6 +12,7 @@ import { MOTION } from "@t3tools/shared/brand";
 import { use, useEffect, useState } from "react";
 
 import { prefersReducedMotion } from "~/lib/reducedMotion";
+import { accountMemory } from "~/zerops/accountMemory";
 import {
   forgetDesign,
   keepDesign,
@@ -33,6 +34,9 @@ const KEEP_AFTER_MS = 1000;
 /** The sharpest a kept picture is drawn: twice the page's pixels, as a sharp screen shows them. */
 const KEPT_SCALE = 2;
 
+/** The kept pictures standing over a canvas, by design, until a canvas has come in under them. */
+const standing = accountMemory<string, { readonly url: string; readonly memory: DesignMemory }>(4);
+
 /** Whether the kept picture stands: being looked for, standing, or none (the canvas waits as it does). */
 export type KeptState = "asking" | "stands" | "none";
 
@@ -46,13 +50,19 @@ export function KeptPicture(props: {
 }) {
   const { keeps, onKept } = props;
   const store = useDesignSessionStore();
-  const [kept, setKept] = useState<{ readonly url: string; readonly memory: DesignMemory } | null>(
-    null,
+  // A canvas mounted again over the same design (the conversation taking over from its stand-in)
+  // finds the picture standing already, in its first frame.
+  const [kept, setKept] = useState(() =>
+    keeps === undefined || store.getState().shown ? null : (standing.get(keeps) ?? null),
   );
   useEffect(() => {
     // A canvas that stood before (a tab come back to) shows its own at once.
     if (keeps === undefined || store.getState().shown) {
       onKept("none");
+      return;
+    }
+    if (standing.get(keeps) !== undefined) {
+      onKept("stands");
       return;
     }
     let left = false;
@@ -66,7 +76,10 @@ export function KeptPicture(props: {
         image.src = url;
         await image.decode();
         if (left || store.getState().shown) return false;
-        setKept({ url, memory });
+        const picture = { url, memory };
+        standing.set(keeps, picture);
+        url = null;
+        setKept(picture);
         return true;
       })
       .catch(() => false)
@@ -83,6 +96,8 @@ export function KeptPicture(props: {
     <KeptOver
       memory={kept.memory}
       onGone={() => {
+        if (keeps !== undefined && standing.get(keeps) === kept) standing.delete(keeps);
+        URL.revokeObjectURL(kept.url);
         setKept(null);
         onKept("none");
       }}
