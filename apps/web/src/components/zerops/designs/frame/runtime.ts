@@ -437,6 +437,21 @@ function frameRuntime(
     morphChildren(from, to, log);
   };
 
+  /**
+   * The page's elements by their design id as the page stood before this change (`data-id`): the
+   * morph pairs by them, so a thing that went elsewhere is the same node moved there, and only an
+   * id not there before enters, only one gone leaves. Pairing by look is for elements without ids.
+   */
+  let byId = new Map<string, Element>();
+  /** The ids the page holds after this change: one of them left over somewhere is moved later. */
+  let idsWanted = new Set<string>();
+  const idOf = (node: Node) => (node instanceof Element ? node.getAttribute("data-id") : null);
+  /** Dropped where it stands, unless it is wanted elsewhere in the page: then it is moved there. */
+  const letGo = (parent: Node, gone: Node, log: MorphLog | null) => {
+    const id = idOf(gone);
+    if (id !== null && idsWanted.has(id) && byId.get(id) === gone) return;
+    drop(parent, gone, log);
+  };
   const drop = (parent: Node, gone: Node, log: MorphLog | null) => {
     if (editing && (gone === editing.element || gone.contains(editing.element))) {
       orphans.add(gone);
@@ -478,11 +493,30 @@ function frameRuntime(
         orphans.add(cursor);
         cursor = skip(cursor.nextSibling);
       }
+      const id = idOf(next);
+      if (id !== null) {
+        const same = byId.get(id);
+        byId.delete(id);
+        if (same !== undefined && ownField(same, next) && !same.contains(fromParent)) {
+          if (same === cursor) cursor = skip(cursor.nextSibling);
+          else fromParent.insertBefore(same, cursor ?? (fromParent === document.body ? own : null));
+          morphNode(same, next, log);
+          continue;
+        }
+        // An id not there before: it enters, and what it holds is paired in turn (a thing put into
+        // it is moved in, never copied).
+        const added = document.importNode(next, false);
+        fromParent.insertBefore(added, cursor ?? (fromParent === document.body ? own : null));
+        if (log) log.added.push(added as Element);
+        morphChildren(added, next, null);
+        continue;
+      }
       // The same element further on: what stands before it went away.
       let exact: Node | null = null;
       let probe = cursor;
       for (let look = 0; probe && look < 24; look += 1) {
         if (
+          idOf(probe) === null &&
           ownField(probe, next) &&
           sameKind(probe, next) &&
           (signature(probe) === key || (probe === field && named(next)))
@@ -516,7 +550,7 @@ function frameRuntime(
         while (cursor && cursor !== exact) {
           const gone = cursor;
           cursor = skip(cursor.nextSibling);
-          if (gone !== own && gone !== hitStyle) drop(fromParent, gone, log);
+          if (gone !== own && gone !== hitStyle) letGo(fromParent, gone, log);
         }
         morphNode(exact, next, log);
         cursor = skip(exact.nextSibling);
@@ -524,6 +558,7 @@ function frameRuntime(
       }
       if (
         cursor &&
+        idOf(cursor) === null &&
         ownField(cursor, next) &&
         sameKind(cursor, next) &&
         signatures.indexOf(signature(cursor), index + 1) === -1
@@ -539,7 +574,7 @@ function frameRuntime(
     while (cursor) {
       const gone = cursor;
       cursor = skip(cursor.nextSibling);
-      if (gone !== own && gone !== hitStyle) drop(fromParent, gone, log);
+      if (gone !== own && gone !== hitStyle) letGo(fromParent, gone, log);
     }
   };
 
@@ -906,7 +941,6 @@ function frameRuntime(
       }
     }
     const heldWas = heldNow();
-    const landed = marked ? landedOf() : [];
     clearPreview();
     clearStandIns();
     clearArranged();
@@ -961,7 +995,20 @@ function frameRuntime(
     const template = document.createElement("template");
     template.innerHTML = message.body;
     const log: MorphLog | null = marked ? { added: [], changed: [], typed: [], gone: [] } : null;
+    byId = new Map(
+      Array.from(body.querySelectorAll("[data-id]"), (element) => [
+        element.getAttribute("data-id")!,
+        element,
+      ]),
+    );
+    idsWanted = new Set(
+      Array.from(template.content.querySelectorAll("[data-id]"), (element) =>
+        element.getAttribute("data-id")!,
+      ),
+    );
     morphChildren(body, template.content, log);
+    byId = new Map();
+    idsWanted = new Set();
     fieldAs = undefined;
     for (const { element, words } of stillHeard)
       if (element.isConnected) overHeard.lay(element, words);
@@ -969,39 +1016,6 @@ function frameRuntime(
     if (log && stillHeard.length > 0)
       for (let at = log.typed.length - 1; at >= 0; at -= 1)
         if (insideHeard(log.typed[at]!.text)) log.typed.splice(at, 1);
-    if (log) {
-      for (const one of landed) {
-        const index = log.added.findIndex(
-          (element) =>
-            element.tagName === one.tag &&
-            element.getAttribute("class") === one.look &&
-            (element.textContent ?? "") === one.words,
-        );
-        if (index < 0) continue;
-        before.set(log.added[index]!, one.rect);
-        log.added.splice(index, 1);
-      }
-      // A thing that went under another parent in the same change (a group made or dissolved) is
-      // dropped and drawn anew by the morph, which pairs siblings only: the same thing, it moves
-      // from where it stood and never enters as something new.
-      // Its place is said relative to its parent, so where it stands is left out of what it is.
-      const itself = (element: Element) =>
-        signature(element).replace(
-          /(?<=^|[\s|])(?:[\w-]+:)*-?(?:left|top|right|bottom|inset(?:-[xy])?|translate-[xy])-[^\s|]+/gu,
-          "",
-        );
-      const dropped = log.gone.filter((element) => before.has(element));
-      for (let at = log.added.length - 1; at >= 0; at -= 1) {
-        const element = log.added[at]!;
-        const key = itself(element);
-        const twin = dropped.findIndex((one) => itself(one) === key);
-        if (twin < 0) continue;
-        before.set(element, before.get(dropped[twin]!)!);
-        log.gone.splice(log.gone.indexOf(dropped[twin]!), 1);
-        dropped.splice(twin, 1);
-        log.added.splice(at, 1);
-      }
-    }
     // What a hand holds stays where it was shown.
     if (heldWas) holdAgain(heldWas, log, before);
     applyCarried();
@@ -1788,23 +1802,6 @@ function frameRuntime(
     Element,
     { style: string | null; by: readonly [number, number]; landing: boolean }
   >();
-  /**
-   * What was let go and stood where it was dropped, as a change comes: the element that change
-   * draws for it (the same kind, look and words) travels from there, never drawn in anew.
-   */
-  const landedOf = () =>
-    [...carriedStyle].flatMap(([element, { landing }]) =>
-      landing
-        ? [
-            {
-              tag: element.tagName,
-              look: element.getAttribute("class"),
-              words: element.textContent ?? "",
-              rect: element.getBoundingClientRect(),
-            },
-          ]
-        : [],
-    );
   const clearCarried = (landed: boolean) => {
     for (const [element, { style }] of carriedStyle) {
       if (style === null) element.removeAttribute("style");

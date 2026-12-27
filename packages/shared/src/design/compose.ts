@@ -36,6 +36,11 @@ type TextNode = DefaultTreeAdapterTypes.TextNode;
 
 /** Where a node of the file stands in the page: `<button data-node="n12">`. */
 export const NODE_ATTRIBUTE = "data-node";
+/**
+ * Which element of the design it is, by the id every Mate knows it by (`<button data-id="s:…">`):
+ * the same element in every text, wherever it went.
+ */
+export const ID_ATTRIBUTE = "data-id";
 /** Set on an instance whose part uses itself, at the place the drawing stopped: names that part. */
 export const PART_CYCLE_ATTRIBUTE = "data-part-cycle";
 
@@ -98,6 +103,8 @@ export interface ComposeInput {
   readonly built?: string | undefined;
   /** Marks each element with its node id, for the canvas; an export leaves them out. */
   readonly marked: boolean;
+  /** Marked, each element of the page also with its design id, where the canvas knows them. */
+  readonly ids?: ReadonlyMap<NodeId, string> | undefined;
   /**
    * What the page loads that its host read for it, written in as its bytes instead of its address:
    * a picture by its address (`data:`), asked of every place the page loads a picture from (an
@@ -308,7 +315,10 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
   const slottedIn = new Map<ChildNode, Context>();
 
   const mark = (element: Element, id: NodeId | null) => {
-    if (input.marked && id !== null) element.attrs.push({ name: NODE_ATTRIBUTE, value: id });
+    if (!input.marked || id === null) return;
+    element.attrs.push({ name: NODE_ATTRIBUTE, value: id });
+    const own = input.ids?.get(id);
+    if (own !== undefined) element.attrs.push({ name: ID_ATTRIBUTE, value: own });
   };
 
   const draw = (parent: ParentNode, context: Context) => {

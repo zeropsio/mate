@@ -198,9 +198,12 @@ export const composeFrame = (
   shown: ShownAs,
   /** What a worker's page loads that the app read for it, written in as bytes (`pageBytes`). */
   bytes?: ComposeInput["bytes"],
+  /** Each element's design id, where the text's are known: the frame pairs by them (`morph`). */
+  ids?: ComposeInput["ids"],
 ): ComposedScreen =>
   composeScreen({
     ...(bytes === undefined ? {} : { bytes }),
+    ...(ids === undefined ? {} : { ids }),
     text,
     design: inputs.design,
     library: inputs.library,

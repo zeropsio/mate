@@ -28,6 +28,7 @@ import { useShallow } from "zustand/react/shallow";
 
 import type { ComposeTailwind } from "@t3tools/shared/design/compose";
 import type { Box } from "@t3tools/shared/design/model";
+import { elementOrder } from "@t3tools/shared/design/tree";
 import { designFileKind, nextPageName } from "@t3tools/shared/design/format";
 
 import { Button } from "~/components/ui/button";
@@ -2008,9 +2009,20 @@ const CanvasScreen = memo(function CanvasScreen({
   const built = use(HandedFrames)?.rules.get(screen);
   // The frame keeps the page it first loaded; each later one (a theme shown too: a variant can
   // follow it) reaches it as a morph, never a reload.
+  // Each element's design id, for the text they belong to: the frame pairs elements by them.
+  const ids = useDesignSession((s) => (from === null ? s.files.get(screen)?.ids : undefined));
+  const named = useMemo(() => {
+    const tree = ids === undefined ? null : store.getState().tree(screen);
+    if (ids === undefined || tree === null) return undefined;
+    const order = elementOrder(tree);
+    return order.length === ids.length
+      ? new Map(order.map((node, at) => [node, ids[at]!] as const))
+      : undefined;
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the tree is the text's, read by it
+  }, [ids, text, screen, store]);
   const composed = useMemo(
-    () => composeFrame(text, inputs, tailwind, built, shown),
-    [text, inputs, tailwind, built, shown],
+    () => composeFrame(text, inputs, tailwind, built, shown, undefined, named),
+    [text, inputs, tailwind, built, shown, named],
   );
   if (!place || !at) return null;
   return (
