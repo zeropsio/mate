@@ -1029,6 +1029,9 @@ function frameRuntime(
     if (!fontsComing) leaveFonts();
     markMissing();
     if (editing && (!editing.element.isConnected || editing.drawn?.isConnected === false)) {
+      // The field's element went with this page: the field is over, and said so, as a field left
+      // is (what was typed is kept): the canvas takes the keys back.
+      sayTyped("left");
       if (editing.drawn) editing.element.remove();
       editing = null;
     }
