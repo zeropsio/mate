@@ -356,6 +356,40 @@ export const crewRunReport = (
 };
 
 /**
+ * The turn that has the Mate open the Draft of a run on main at its first landing: the person opens
+ * the crew's work there from then on, and the crew brings the Mate's copy to each landing. It stays
+ * a working note until the run's report.
+ */
+export const crewRunDraftAsk = (run: {
+  readonly crewName?: string;
+  readonly goal?: string | undefined;
+  readonly branch: string;
+  readonly head: string;
+  /** The pool the crew's builders have their copies from. */
+  readonly pool: string;
+  /** The Board task the run is for. */
+  readonly task?: string | undefined;
+}): { readonly text: string; readonly card: CrewCard } => {
+  const why = `The first work of ${run.crewName ?? "the crew"} is in${run.goal === undefined ? "" : ` for “${run.goal}”`}, and the crew goes on. Open its Draft now, so the person can open the work at any time of the run.`;
+  return {
+    text:
+      `${CREW_REPORT_OPENER}\n${why} ` +
+      `It is pushed as branch ${JSON.stringify(run.branch)} at ${run.head}: zerops_lease action="acquire" pool=${JSON.stringify(run.pool)} branch=${JSON.stringify(run.branch)}, run its app on that lease as for any Draft of yours, then zerops_workflow action="open-change" service="<the lease alias it returns>" branch=${JSON.stringify(run.branch)}${run.task === undefined ? "" : ` task=${run.task}`}, then action="describe-change" as its working note, without handover: the crew is not done. ` +
+      `The crew brings that copy to each landing itself: change nothing on the branch, take nothing in, and hand the Draft over only when the crew's report on this run asks for it. ` +
+      `Then tell the person in one sentence that they can follow the work there.`,
+    card: {
+      kind: "draft",
+      taskId: null,
+      number: null,
+      title: "The crew's Draft",
+      why,
+      doneWhen: null,
+      links: [],
+    },
+  };
+};
+
+/**
  * The turn that hands a builder's own piece to its Mate once it landed: the Draft is the Mate's to
  * open, at the landing, on a branch of its own, with a working note; the Mate hands it over once,
  * when the person's ask is done. A crewmate opens no Draft.

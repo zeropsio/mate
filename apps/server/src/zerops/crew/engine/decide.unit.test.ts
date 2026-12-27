@@ -4735,6 +4735,85 @@ it("CD-MAINSHARE: In a run on main two builders' pool trees share, a landing goe
   expect([w.turns("frontend"), heldUp()]).toEqual([["task"], []]);
 });
 
+/** A run on main, started from its Mate's card, whose two builders' pool trees share its branch. */
+const sharedOnMain = () => {
+  const w = new CrewWorld().apply(home(poolWriter("backend"), poolWriter("frontend", "apppool-2")));
+  w.press({ _tag: "start", ...OPTIONS, from: { conversationId: "mate-thread" } });
+  w.settle("crew.tree.start", "backend", { kind: "already-there" });
+  w.settle("crew.tree.start", "frontend", { kind: "already-there" });
+  /** `backend` lands its next piece, and its tree hands it to the run's branch. */
+  const landNext = (number: number, commit: string) => {
+    newTask(w, "backend", `Piece ${number}`);
+    w.start("backend");
+    finish(w, "backend");
+    w.press({ _tag: "land", taskId: w.task(number).id });
+    w.settle("crew.land", "backend", { _tag: "landed", commit });
+    const push = w.pending("crew.tree.handBack", "backend")?.payload;
+    w.settle("crew.tree.handBack", "backend", { kind: "pushed" });
+    return push?.kind === "crew.tree.handBack" ? push.branch : "";
+  };
+  const told = () =>
+    w.delivered.flatMap(({ handle, command }) =>
+      handle === null && command._tag === "Send" ? [command.text] : [],
+    );
+  const copies = () =>
+    w.effects.flatMap(({ payload }) => (payload.kind === "crew.draft.copy" ? [payload.head] : []));
+  let seq = 0;
+  /** The Mate's `open-change` on `branch` returned, naming the Draft it opened. */
+  const opens = (branch: string, number = 4) =>
+    w.observe("mate-thread", [
+      mateCall((seq += 1), "ItemClosed", seq, {
+        tool: { name: "mcp__zerops__zerops_workflow", server: "zerops" },
+        state: "done",
+        shows: { input: { action: "open-change", service: "apppool-9", branch } },
+        result: {
+          toolName: "zerops_workflow",
+          resultText: JSON.stringify({
+            branch,
+            pullRequest: number,
+            pullRequestUrl: `https://hq.example.test/changes/app/${number}`,
+          }),
+        },
+      }),
+    ] as never);
+  return { w, landNext, told, copies, opens };
+};
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (run.branch === undefined) askRunDraft(b, run, asked, head); → if (run.branch !== undefined) askRunDraft(b, run, asked, head);
+it("CD-EARLYDRAFT: The first landing of a run on main that reaches its branch has the Mate open the run's Draft there as a working note, once; breaks: nobody can open a crew's work before its run ends, or every landing asks the Mate for the Draft again", () => {
+  const { landNext, told } = sharedOnMain();
+  const branch = landNext(1, COMMIT);
+  const first = told();
+  landNext(2, "e".repeat(40));
+  expect([
+    first.map((text) => [
+      text.includes(`action="acquire" pool="apppool" branch="${branch}"`),
+      text.includes('action="open-change"'),
+      text.includes("without handover"),
+    ]),
+    told().length,
+  ]).toEqual([[[true, true, true]], 1]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (run.branch?.name !== opened.branch || !onBranchAlone(run)) return; → if (run.branch?.name === opened.branch || !onBranchAlone(run)) return;
+it("CD-DRAFTJOINED: A run on main works in the Draft its Mate opens on its branch, and in no other the Mate opens meanwhile: the Mate's copy follows each later landing; breaks: the Draft's address stays at the crew's first piece, or the crew's work is counted into another Draft", () => {
+  const { w, landNext, copies, opens } = sharedOnMain();
+  const branch = landNext(1, COMMIT);
+  opens("another-branch", 3);
+  const other = w.state.run?.draft;
+  opens(branch);
+  const joined = w.state.run?.draft;
+  const later = "e".repeat(40);
+  landNext(2, later);
+  expect([other, joined?.number, joined?.branch, copies(), w.state.run?.draft?.head]).toEqual([
+    undefined,
+    4,
+    branch,
+    [COMMIT, later],
+    later,
+  ]);
+});
+
 /** A run on main whose builder on apppool-1 landed one task, finished: its push and its report. */
 const shipPoolRunOnMain = () => {
   const w = new CrewWorld().apply(home(poolWriter("backend")));

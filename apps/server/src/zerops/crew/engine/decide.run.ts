@@ -27,6 +27,7 @@ import {
   crewLeadMateAsk,
   crewMateAsk,
   crewMateCopyBehind,
+  crewRunDraftAsk,
   crewRunReport,
   crewStartHeldAsk,
   type CrewFoundReview,
@@ -1464,6 +1465,7 @@ export const treeHandedBack = (
       _tag: "RunUpdated",
       set: { branch: { name: asked.branch, head, handed: [...handed] } },
     });
+    if (run.branch === undefined) askRunDraft(b, run, asked, head);
   } else {
     const draft = run.draft;
     b.emit({
@@ -1500,6 +1502,55 @@ export const treeHandedBack = (
     return;
   }
   endRun(b, run, tasks, inDraft(b.state, run, end));
+};
+
+/** Whether a run in no Draft has all its work on its branch of its own: no dev service's main. */
+const onBranchAlone = (run: RunRecord): boolean => (run.lands?.length ?? 0) === 0;
+
+/**
+ * The first landing of a run on main reached its branch of its own: its Mate opens the run's Draft
+ * from it now, and the run works in that Draft once it did (`runDraftOpened`). A run nobody is told
+ * of, or whose Mate opened none, gets its Draft at its finish.
+ */
+const askRunDraft = (
+  b: Builder,
+  run: RunRecord,
+  asked: ReturnType<typeof draftAsked<"crew.tree.handBack">>,
+  head: string,
+): void => {
+  const to = reportsTo(b.state, run);
+  const pool = poolOf(b.state, asked.host);
+  if (to === undefined || pool === null || !onBranchAlone(run)) return;
+  tellMate(
+    b,
+    to,
+    crewRunDraftAsk({
+      ...crewNameOf(b.state),
+      goal: goalOf(b.state).goal,
+      branch: asked.branch,
+      head,
+      pool,
+      task: run.from?.task,
+    }),
+    crewAs(run.startedBy),
+  );
+};
+
+/**
+ * The Mate opened a Draft on the branch of a run on main: the run works in it from here, as one
+ * started in an open Draft does, and the Mate's copy of it follows each landing.
+ */
+export const runDraftOpened = (
+  b: Builder,
+  opened: { readonly number: number; readonly branch: string },
+): void => {
+  const run = runningRun(b.state);
+  if (run === undefined || run.draft !== undefined || run.handBack != null) return;
+  if (run.branch?.name !== opened.branch || !onBranchAlone(run)) return;
+  const { head, handed } = run.branch;
+  const draft = { number: opened.number, branch: opened.branch, head, handed };
+  b.emit({ _tag: "RunUpdated", set: { draft } });
+  followMateCopy(b, run.id, draft);
 };
 
 /**

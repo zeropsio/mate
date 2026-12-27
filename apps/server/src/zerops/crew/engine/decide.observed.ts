@@ -6,6 +6,7 @@
  */
 import type { EffectId, ItemBody, KnownEngineEvent, RunId } from "@t3tools/contracts";
 import { shownCallInput } from "@t3tools/shared/changeHandover";
+import { changeOfZcpAnswer } from "@t3tools/shared/hqChanges";
 import { firstLineWords } from "@t3tools/shared/messagePreview";
 import { brokeOffReason } from "@t3tools/shared/threadStatus";
 import { AGENT_STOPPED_ITSELF } from "../../../engine/MateEngine.ts";
@@ -40,7 +41,14 @@ import {
   rotateSession,
 } from "./decide.turns.ts";
 import { answersMessage, mergeIn, unattended } from "./decide.land.ts";
-import { continueLimited, interruptCrew, planGave, settleLead, pauseRun } from "./decide.run.ts";
+import {
+  continueLimited,
+  interruptCrew,
+  pauseRun,
+  planGave,
+  runDraftOpened,
+  settleLead,
+} from "./decide.run.ts";
 import { deploy } from "./decide.host.ts";
 import { readClaim } from "./decide.claims.ts";
 
@@ -118,6 +126,8 @@ const mateReading = (event: KnownEngineEvent): MateReading | undefined => {
           deploy(b, migrated, "returned");
         };
       }
+      const opened = draftOpenedOf(event);
+      if (opened !== undefined) return (b) => runDraftOpened(b, opened);
       const call = deployCallOf(event);
       return call === undefined
         ? undefined
@@ -312,6 +322,25 @@ const supervisorMigrationOf = (event: KnownEngineEvent): string | undefined => {
   }
   if (!isRecord(result) || result.migratedToSupervisor !== true) return undefined;
   return devServerHost(body.shows, body.input);
+};
+
+/** The Draft a finished `open-change` of the Mate's opened, and the branch it is on. */
+const draftOpenedOf = (
+  event: KnownEngineEvent,
+): { readonly number: number; readonly branch: string } | undefined => {
+  if (event._tag !== "ItemClosed") return undefined;
+  const body = event.body;
+  if (body.kind !== "call" || toolNameOf(body.tool.name) !== "zerops_workflow") return undefined;
+  if (shownCallInput(body.shows)?.action !== "open-change") return undefined;
+  let answer: unknown;
+  try {
+    answer = JSON.parse(body.result?.resultText ?? "");
+  } catch {
+    return undefined;
+  }
+  if (!isRecord(answer) || typeof answer.branch !== "string") return undefined;
+  const change = changeOfZcpAnswer(answer);
+  return change === null ? undefined : { number: change.number, branch: answer.branch };
 };
 
 /**
