@@ -35,6 +35,7 @@ import { DEV_PROXIED_PATH_PREFIXES } from "@t3tools/shared/devProxy";
 
 import { checkReporters } from "../../scripts/lib/check-reporter.ts";
 import { buildComputerProgram } from "../../scripts/lib/computer-program.ts";
+import { packedComputerTunnels } from "../../scripts/lib/computer-tunnel.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config";
 import { buildDocumentTitle } from "./src/branding.logic";
 import { embedShellFiles } from "./src/appShell/appShell.logic";
@@ -459,12 +460,17 @@ function appShellWorkerPlugin(mode: string): Plugin {
 
 const COMPUTER_PROGRAM = "computer/program.mjs";
 const COMPUTER_DIGEST = "computer/program.sha256";
+const COMPUTER_TUNNEL = "computer/mate-tunnel-";
 
 /**
  * The connector a person runs on their own computer, and its digest: `/computer.sh` and
  * `/computer.ps1` download it, and each connector looks here for its next version
  * (`apps/server/src/zerops/computer/host/update.ts`). From this address and not from a Mate, since it
  * holds the Mate to what the person allowed.
+ *
+ * Its tunnel lies beside it. A deploy packs that after this build (`scripts/computer-tunnels.ts`), a
+ * process of its own since both would not fit the builder's memory; the dev server builds it when a
+ * connector first asks.
  */
 function computerProgramPlugin(): Plugin {
   const files = async () => {
@@ -483,8 +489,24 @@ function computerProgramPlugin(): Plugin {
       }
     },
     configureServer(server) {
+      let tunnels: ReturnType<typeof packedComputerTunnels> | undefined;
       server.middlewares.use((asked, answer, next) => {
         const name = asked.url?.slice(1) ?? "";
+        if (name.startsWith(COMPUTER_TUNNEL)) {
+          tunnels ??= packedComputerTunnels(NodePath.resolve(import.meta.dirname, "../.."));
+          tunnels.then(
+            (built) => {
+              const tunnel = built[name];
+              if (tunnel === undefined) answer.statusCode = 404;
+              answer.end(tunnel);
+            },
+            (failed) => {
+              tunnels = undefined;
+              next(failed);
+            },
+          );
+          return;
+        }
         if (name !== COMPUTER_PROGRAM && name !== COMPUTER_DIGEST) return next();
         files().then((built) => answer.end(built[name]), next);
       });

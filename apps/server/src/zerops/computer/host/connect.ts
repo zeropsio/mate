@@ -12,6 +12,7 @@ import * as NodeTty from "node:tty";
 import type { ZeropsComputerLevel, ZeropsComputerSystem } from "@t3tools/contracts";
 
 import type { Chosen } from "./level.ts";
+import { mateAddress } from "./way.ts";
 
 export interface Connecting {
   readonly project: string;
@@ -20,14 +21,26 @@ export interface Connecting {
   readonly choice: "files" | "programs" | "apps" | undefined;
   /** The Mate as the person knows it. */
   readonly who: string;
+  /** Where the Mate is asked to let this computer in, and the line's word; none in a line from before them. */
+  readonly asks?: { readonly mate: string; readonly word: string };
 }
 
 const CHOICES = ["files", "programs", "apps"] as const;
 const WHO = /^[\p{L}\p{N}][\p{L}\p{N} ().,_-]{0,79}$/u;
 
+/** `<address>/<word>`, known by its shape: any place after the host may be left out before it. */
+const readAsks = (said: string): Connecting["asks"] => {
+  const [, address, word = ""] = /^(https?:\/\/[\w.:/-]+)\/([\w-]{16,64})$/.exec(said) ?? [];
+  const mate = address === undefined ? undefined : mateAddress(address);
+  return mate === undefined ? undefined : { mate, word };
+};
+
 /** The words after `connect`; nothing where one is not what the page writes. */
 export const readConnecting = (words: ReadonlyArray<string>): Connecting | undefined => {
-  const [project = "", host = "", said = "", who = ""] = words;
+  const [project = "", host = "", ...rest] = words;
+  const asks = rest.map(readAsks).find((one) => one !== undefined);
+  const [said = "", who = ""] = rest.filter((one) => !/^https?:/.test(one));
+  if (asks === undefined && rest.some((one) => /^https?:/.test(one))) return undefined;
   // Both go into paths, and the host into a command.
   if (!/^[\w-]{1,64}$/.test(project) || !/^[a-z0-9][a-z0-9-]{0,62}$/.test(host)) return undefined;
   const choice = CHOICES.find((one) => one === said);
@@ -38,6 +51,7 @@ export const readConnecting = (words: ReadonlyArray<string>): Connecting | undef
     host: `${host}.zerops`,
     choice,
     who: WHO.test(who) ? who : "This project's Mate",
+    ...(asks === undefined ? {} : { asks }),
   };
 };
 

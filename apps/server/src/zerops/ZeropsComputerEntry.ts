@@ -1,3 +1,4 @@
+// @effect-diagnostics nodeBuiltinImport:off
 /**
  * Lets the person's computers into the project's private network, each with a key of its own
  * (`computer/entry.ts`): the words their lines carry, who asks, the way in once Zerops lists the key,
@@ -6,6 +7,8 @@
  *
  * @module ZeropsComputerEntry
  */
+import * as NodeUtil from "node:util";
+
 import type { ZeropsComputersState } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -83,15 +86,20 @@ export const make = (options: EntryOptions) =>
       Effect.gen(function* () {
         const { key } = asking;
         if (keyForgotten(paths, key)) return { answer: "forgotten" };
-        const before = asks.waiting().length;
+        const before = asks.waiting();
         const said = asks.ask(asking);
-        if (asks.waiting().length !== before) yield* PubSub.publish(changed, undefined);
         // A computer this Mate has may read its way again; a stranger's word costs Zerops no read.
         const ours = () =>
           readComputerRecords(paths).computers.some((record) => record.key === key);
         if (said !== "waits" && !ours()) return { answer: said };
         const way = yield* wayOf(key);
-        if (way === undefined || way === "unreadable") return { answer: said };
+        if (way === undefined || way === "unreadable") {
+          // Only now: one that is in already never stands before the person as one that asks.
+          if (!NodeUtil.isDeepStrictEqual(before, asks.waiting())) {
+            yield* PubSub.publish(changed, undefined);
+          }
+          return { answer: said };
+        }
         asks.stands(key, "in");
         yield* PubSub.publish(changed, undefined);
         return { answer: "way", way };

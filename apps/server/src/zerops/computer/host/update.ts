@@ -15,6 +15,7 @@ import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/hostedApp";
 /** What the program answers to `check`: a page served in its place, or half of it, does not say this. */
 export const CHECK_WORDS = "zerops-mate-connector";
 const CHECK_MS = 20_000;
+const READY_MS = 180_000;
 
 /** Whether a program saved at `file` starts on this computer, before it takes the place of one that does. */
 export const startsWell = (node: string, file: string): boolean => {
@@ -25,6 +26,17 @@ export const startsWell = (node: string, file: string): boolean => {
   });
   return said.status === 0 && said.stdout.trim() === CHECK_WORDS;
 };
+
+/** Whether a next program has all it needs here, its tunnel too, while this one still runs. */
+export const readyWell = (node: string, file: string, root: string): Promise<boolean> =>
+  new Promise((resolve) => {
+    NodeChildProcess.execFile(
+      node,
+      [file, "ready", root],
+      { timeout: READY_MS, windowsHide: true },
+      (error) => resolve(error === null),
+    );
+  });
 
 const DIGEST_PATH = "/computer/program.sha256";
 const PROGRAM_PATH = "/computer/program.mjs";
@@ -57,7 +69,8 @@ export const trustSystem = (): void => {
   }
 };
 
-const get = async (url: string): Promise<Buffer | undefined> => {
+/** What stands at the address, whole; nothing where it is not there. */
+export const getWhole = async (url: string): Promise<Buffer | undefined> => {
   const answer = await fetch(url, {
     // Another address is not the one the person trusted.
     redirect: "error",
@@ -83,9 +96,9 @@ export const nextProgram = async (
   const address = addressOf(from);
   if (address === undefined) return undefined;
   try {
-    const digest = (await get(`${address}${DIGEST_PATH}`))?.toString("utf8").trim() ?? "";
+    const digest = (await getWhole(`${address}${DIGEST_PATH}`))?.toString("utf8").trim() ?? "";
     if (!/^[0-9a-f]{64}$/.test(digest) || digest === runs) return undefined;
-    const program = await get(`${address}${PROGRAM_PATH}`);
+    const program = await getWhole(`${address}${PROGRAM_PATH}`);
     return program !== undefined && digestOf(program) === digest ? program : undefined;
   } catch {
     return undefined;

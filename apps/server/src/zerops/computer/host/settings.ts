@@ -23,6 +23,8 @@ export interface Settings {
   readonly who?: string;
   /** Where the program came from and gets its next version, when that is not the live address. */
   readonly from?: string | undefined;
+  /** The Mate's public address, asked when the project's network no longer lets this computer in. */
+  readonly mate?: string | undefined;
   /** From before `allowed.ts`, which takes it over. */
   readonly apps?: boolean;
   /** In place of ssh; a try of the program on one machine. */

@@ -4,11 +4,12 @@
  * Windows PC and a Linux machine. It comes from our own address, and so does its next version
  * (`update.ts`); one connected before levels has it from its Mate (`PUT /program`).
  *
- * `connect <project> <host> <level> <who> <from>` asks the person for what the line they pasted allows,
- * puts it in place and starts it (`setup <settings>` is the same as an older Mate sends it, asking
+ * `connect <project> <host> <level> <who> <address>/<word>` asks the person for what the line they pasted
+ * allows, has their Mate let this computer into the project's network, puts it in place and starts it (`setup <settings>` is the same as an older Mate sends it, asking
  * nothing); `run <root>` is it, or on a Mac what keeps one
  * for each project (`keeper.ts`); `supervise <root>` keeps it running where the system does not;
- * `files <folder> <reach>` is its hand in the Mate's folder; `check` says that this file starts.
+ * `files <folder> <reach>` is its hand in the Mate's folder; `check` says that this file starts, and
+ * `ready <root>` that it has all it needs to take over there.
  *
  * @module computer/host/main
  */
@@ -24,6 +25,7 @@ import * as NodeProcess from "node:process";
 import type { ZeropsComputerLevel, ZeropsComputerSystem } from "@t3tools/contracts";
 import { listedName } from "@t3tools/shared/macAccess";
 
+import type { Way } from "../entry.ts";
 import {
   END,
   ERR,
@@ -103,9 +105,11 @@ import {
   CHECK_WORDS,
   digestOf,
   nextProgram,
+  readyWell,
   startsWell,
   trustSystem,
 } from "./update.ts";
+import { type AskedAs, askOnce, makeWay, mateAddress, waitForWay } from "./way.ts";
 import { streamWindow } from "./window.ts";
 
 const SYSTEM: ZeropsComputerSystem =
@@ -124,6 +128,8 @@ const WAITING_EVERY_MS = 60_000;
 const NEXT_EVERY_MS = 3_600_000;
 /** A Mate that offers another program has it look sooner. */
 const OFFERED_EVERY_MS = 600_000;
+/** A computer that cannot reach its Mate inside asks outside whether it was forgotten, this often at most. */
+const FORGOTTEN_EVERY_MS = 600_000;
 /** An answer is on its way for a moment after its stream closed: the program ends after it. */
 const LAST_WORD_MS = 300;
 /** How the Mate is told that the person stopped it here, or does not let it do this. */
@@ -282,6 +288,7 @@ const run = async (root: string): Promise<void> => {
     confine(place, command, held && level.now() !== "programs");
   const env = () => (level.now() === "programs" ? ownEnv(settings) : runEnv(settings, place));
   const about = describe();
+  const way = makeWay({ root, system: SYSTEM, from: settings.from });
   const stop = makeStop(root);
   const screen = screenOf(settings.project);
   let made: ReadonlyArray<HostMade> = [];
@@ -427,6 +434,7 @@ const run = async (root: string): Promise<void> => {
       inUse,
       ...(seen?.app === undefined ? {} : { app: seen.app }),
       ...(newAppWaits() || next ? { appWaits: true } : {}),
+      ...(way.entry() === undefined ? {} : { entry: way.entry() }),
       program: offered ?? digest,
     };
   };
@@ -515,6 +523,38 @@ const run = async (root: string): Promise<void> => {
     NodeFS.renameSync(NodePath.join(root, NEXT), PROGRAM);
     leave(0);
   };
+  /** Whether a program at `file` may take over: with a way of its own here, only once it has its tunnel too. */
+  const mayTake = async (file: string) =>
+    !way.known() || (await readyWell(NodeProcess.execPath, file, root));
+  /** Gets the tunnel and this computer's key, so that the page can offer a way of its own to one without. */
+  const getReady = async () => {
+    if (settings.through !== undefined || way.key() !== undefined) return;
+    if (typeof (await way.ready()) !== "string") return;
+    if (!next) way.tidy();
+    changed();
+  };
+  let cutLink = () => {};
+  let moved = false;
+  /** Links again by the way it was just given, once no answer on its way is cut by that. */
+  const takeWay = () => {
+    if (!moved || busy.size > 0) return;
+    moved = false;
+    cutLink();
+  };
+  let askedAt = 0;
+  /** Asks the Mate from outside, by this computer's key alone, why its network does not let it in. */
+  const forgotten = async (): Promise<boolean> => {
+    const key = way.key();
+    const mate = mateAddress(settings.mate);
+    if (key === undefined || mate === undefined || !way.known()) return false;
+    if (Date.now() - askedAt < FORGOTTEN_EVERY_MS) return false;
+    askedAt = Date.now();
+    const said = await askOnce(mate, { key, name: about.name, system: SYSTEM });
+    if (said === undefined || said === "old") return false;
+    // The project's end of it may have moved.
+    if (said.answer === "way") way.keep(said.way);
+    return said.answer === "forgotten";
+  };
   let lookedAt = 0;
   const lookForNext = async () => {
     // One from before levels goes by its Mate's release, as it always did.
@@ -526,11 +566,11 @@ const run = async (root: string): Promise<void> => {
     // Cut short, it is no version to take, also where one waited there whole before.
     next = false;
     NodeFS.writeFileSync(file, bytes);
-    next = startsWell(NodeProcess.execPath, file);
+    next = startsWell(NodeProcess.execPath, file) && (await mayTake(file));
     takeNext();
     changed();
   };
-  const look = () => void lookForNext().catch(console.error);
+  const look = () => void getReady().then(lookForNext).catch(console.error);
   trustSystem();
   look();
   setInterval(look, NEXT_EVERY_MS).unref();
@@ -541,6 +581,7 @@ const run = async (root: string): Promise<void> => {
       changed();
     }
     tryWrite(takeNext);
+    takeWay();
     bringWaiting(serviceOf(root, settings.project));
     // A line pasted while something ran here left a new PATH: started again, the program has it.
     if (!works() && readSettings(root).path !== settings.path) leave(0);
@@ -554,8 +595,12 @@ const run = async (root: string): Promise<void> => {
     const service = serviceOf(root, settings.project);
     NodeFS.rmSync(place.temp, { recursive: true, force: true });
     NodeFS.rmSync(settingsFile(root), { force: true });
+    cutLink();
+    // Before the rest of the folder: this computer's key into the project.
+    tryWrite(way.forget);
     try {
-      NodeFS.rmSync(root, { recursive: true, force: true, maxRetries: 3 });
+      // The tunnel ends some seconds after its link, and Windows keeps a program that runs.
+      NodeFS.rmSync(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
     } catch {
       // Windows keeps a folder a program still stands in; it is empty of anything that starts this.
     }
@@ -590,6 +635,7 @@ const run = async (root: string): Promise<void> => {
       stream.on("close", () => {
         busy.delete(stream);
         if (next) setTimeout(() => tryWrite(takeNext), LAST_WORD_MS);
+        if (moved) setTimeout(takeWay, LAST_WORD_MS);
       });
     }
     if (first === "copy" || first === "get" || first === "list") {
@@ -624,15 +670,32 @@ const run = async (root: string): Promise<void> => {
         answer(stream, true);
         return look();
       }
+      const file = NodePath.join(root, NEXT);
       // As above: cut short, it is no version to take.
       next = false;
-      NodeFS.writeFileSync(NodePath.join(root, NEXT), bytes);
-      next = true;
-      handed = true;
+      NodeFS.writeFileSync(file, bytes);
+      next = await mayTake(file);
+      handed = next;
       changed();
       answer(stream, true);
       // Started again by the system, or by the copy that keeps it running, as the new one.
       stream.on("close", () => setTimeout(() => tryWrite(takeNext), LAST_WORD_MS));
+      return;
+    }
+    if (route === "PUT /way") {
+      const given = await readJson<{ way: Way; mate?: string }>(stream);
+      if (!(await way.take(given.way, settings.host))) {
+        return answer(stream, {
+          refused:
+            "This computer could not reach the Mate that way, so it stays connected as before.",
+        });
+      }
+      const mate = mateAddress(given.mate);
+      if (mate !== undefined) change({ mate });
+      moved = true;
+      changed();
+      answer(stream, {});
+      stream.on("close", () => setTimeout(takeWay, LAST_WORD_MS));
       return;
     }
     if (route === "POST /stop") return answer(stream, await stopAll());
@@ -753,6 +816,11 @@ const run = async (root: string): Promise<void> => {
     server,
     cwd: NodePath.dirname(root),
     through: settings.through,
+    proxy: way.proxy,
+    forgotten,
+    cuts: (cut) => {
+      cutLink = cut;
+    },
     said: (link, words) => {
       if (link === "connected" && settings.claim) change({ claim: false });
       if (link === linked) return;
@@ -824,7 +892,7 @@ const linkOf = (root: string): { state: string } | undefined =>
  */
 const setUp = async (
   root: string,
-  given: Pick<Settings, "project" | "host" | "through" | "levels" | "from" | "who">,
+  given: Pick<Settings, "project" | "host" | "through" | "levels" | "from" | "who" | "mate">,
   chosen?: Chosen,
 ): Promise<void> => {
   const program = NodePath.join(root, "program.mjs");
@@ -908,6 +976,41 @@ const allowedNow = (root: string, workspace: string, chosen: Chosen | undefined)
     : `Your Mate works in ${workspace}, with this computer's programs and graphics card. That's where it works, not a lock on your other files.`;
 };
 
+/** Has the Mate let this computer into the project's network, or ends with why not. */
+const getWay = async (
+  root: string,
+  from: string | undefined,
+  asks: NonNullable<Connecting["asks"]>,
+): Promise<void> => {
+  const end = (words: string): never => {
+    console.error(`\n${words}`);
+    NodeProcess.exit(1);
+  };
+  trustSystem();
+  const way = makeWay({ root, system: SYSTEM, from });
+  const { name } = describe();
+  while (true) {
+    const key = await way.ready();
+    if (typeof key !== "string") return end(key.words);
+    const got = await waitForWay({
+      asked: { key, name, system: SYSTEM, word: asks.word },
+      ask: (asked: AskedAs) => askOnce(asks.mate, asked),
+      say: (words) => console.log(words),
+    });
+    if (got === "again") {
+      // Forgotten in Mate since: it comes as a new computer.
+      way.forget();
+      continue;
+    }
+    if ("words" in got) {
+      if (!way.known()) way.forget();
+      return end(got.words);
+    }
+    way.keep(got);
+    return;
+  }
+};
+
 /** The line from the page: asks the person here for whatever is more than they allowed before. */
 const connect = async (given: Connecting): Promise<void> => {
   const root = NodePath.join(NodeOS.homedir(), ".zerops-mate", "computer", given.project);
@@ -936,11 +1039,25 @@ const connect = async (given: Connecting): Promise<void> => {
   } else if (chosen !== undefined && works) console.log("\nWhat your Mate runs here now ends.");
   NodeFS.mkdirSync(root, { recursive: true, mode: 0o700 });
   const from = NodeProcess.env["MATE_FROM"];
-  const { project, host, who } = given;
+  const { project, host, who, asks: line } = given;
+  if (line !== undefined) await getWay(root, addressOf(from) && from, line);
+  else if (!known) {
+    console.error(
+      "\nThis line has no code to connect a new computer with. Update your Mate, then copy the line again from Your computers in Mate.",
+    );
+    NodeProcess.exit(1);
+  }
   await setUp(
     root,
     // One connected before levels stays as it was until its person chooses.
-    { project, host, who, from: addressOf(from) && from, ...(known ? {} : { levels: true }) },
+    {
+      project,
+      host,
+      who,
+      from: addressOf(from) && from,
+      ...(line && { mate: line.mate }),
+      ...(known ? {} : { levels: true }),
+    },
     chosen && (asks ? { ...chosen, yes: { by: account, at: Date.now() } } : chosen),
   );
 };
@@ -966,6 +1083,13 @@ switch (word) {
   case "check":
     console.log(CHECK_WORDS);
     break;
+  case "ready": {
+    trustSystem();
+    const { from } = readSettings(argument);
+    const got = await makeWay({ root: argument, system: SYSTEM, from }).ready();
+    NodeProcess.exit(typeof got === "string" ? 0 : 1);
+    break;
+  }
   case "here":
     NodeProcess.exit(await here(argument, others));
     break;

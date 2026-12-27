@@ -299,7 +299,7 @@ const aged = (file: string) => {
   NodeFS.utimesSync(file, hours, hours);
 };
 
-// witness: apps/server/src/zerops/computer/host/main.ts | next = startsWell(NodeProcess.execPath, file); → next = true;
+// witness: apps/server/src/zerops/computer/host/main.ts | next = startsWell(NodeProcess.execPath, file) && (await mayTake(file)); → next = true;
 it("YC-UPDATES: With a level the connector fetches its next version itself, and takes only one that starts; breaks: a broken release takes the connector's place and the computer is gone", async () => {
   const next = `${program}\n// next`;
   const good = computer("files", await address(next));
@@ -316,6 +316,22 @@ it("YC-UPDATES: With a level the connector fetches its next version itself, and 
   await new Promise((resolve) => setTimeout(resolve, 1_000));
   expect(NodeFS.readFileSync(broken.file, "utf8")).toBe(program);
   expect((await stateOf(await broken.link())).appWaits).toBeUndefined();
+});
+
+// witness: apps/server/src/zerops/computer/host/main.ts | !way.known() || (await readyWell(NodeProcess.execPath, file, root)); → true;
+it("YC-UPDATEWAY: On a computer with a way of its own the next version goes in only once it has its tunnel there; breaks: an update the computer refuses to start cuts it off from its Mate for good", async () => {
+  const next = `if (process.argv[2] !== "check") process.exit(1);\nconsole.log("zerops-mate-connector");`;
+  const mac = computer("files", await address(next));
+  NodeFS.mkdirSync(NodePath.join(mac.root, "way"));
+  NodeFS.writeFileSync(NodePath.join(mac.root, "way/way.json"), "{}");
+  aged(mac.file);
+  void mac.start();
+  const brought = NodePath.join(mac.root, "program-next.mjs");
+  for (let tries = 0; tries < 100 && !NodeFS.existsSync(brought); tries += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  await new Promise((resolve) => setTimeout(resolve, 1_000));
+  expect(NodeFS.readFileSync(mac.file, "utf8")).toBe(program);
 });
 
 // witness: apps/server/src/zerops/computer/host/main.ts | if (pressed.act === "stop") await stopAll(); → if (pressed.act === "stop") changed();

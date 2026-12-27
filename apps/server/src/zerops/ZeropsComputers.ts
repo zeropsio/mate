@@ -40,7 +40,7 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import { ServerConfig } from "../config.ts";
-import { readComputerRecords } from "./computer/attach.ts";
+import { readComputerRecords, writeComputerRecord } from "./computer/attach.ts";
 import {
   ask,
   askJson,
@@ -83,7 +83,7 @@ export interface ComputerLink {
 
 export interface ZeropsComputersOptions {
   readonly connect: ZeropsComputerConnect;
-  readonly entry: Pick<ZeropsComputerEntry["Service"], "shown" | "changes">;
+  readonly entry: Pick<ZeropsComputerEntry["Service"], "shown" | "changes" | "refuse">;
   readonly readKept: Effect.Effect<KeptComputers>;
   /** One computer's link, or nothing while it is not connected. */
   readonly openLink: (id: string) => Effect.Effect<ComputerLink | undefined, never, Scope.Scope>;
@@ -400,7 +400,11 @@ export const make = (options: ZeropsComputersOptions) =>
           const app = heard.get(computer)?.app;
           const frame = frames.get(computer);
           const seen = app === undefined || frame === undefined ? undefined : { app, frame };
-          const acted = options.act(computer, act, seen);
+          // One that only asks is none of those kept.
+          const acted: Effect.Effect<ZeropsComputerActed> =
+            act.kind === "refuse"
+              ? options.entry.refuse(computer)
+              : options.act(computer, act, seen);
           const before = stops.get(computer) ?? 0;
           if (act.kind === "stop-all" || act.kind === "files-only") stops.set(computer, before + 1);
           // Only what the person does in the app waits: a Stop never does, behind anything.
@@ -601,122 +605,126 @@ export const layer = Layer.effect(
           }),
         ),
       act: (id, act, seen) =>
-        // One that only asks is none of those kept.
-        act.kind === "refuse"
-          ? entry.refuse(id)
-          : whenKept<ZeropsComputerActed>(
-              id,
-              { refused: "This computer is no longer connected.", drop: true },
-              Effect.suspend((): Effect.Effect<ZeropsComputerActed> => {
-                switch (act.kind) {
-                  case "forget":
-                    return Effect.asVoid(Effect.promise(() => forgetComputer(paths, id)));
-                  case "move":
-                    return Effect.gen(function* () {
-                      const read = yield* once(id, (session) =>
-                        askJson<HostState>(session, "GET", "/state"),
-                      );
-                      if (read === "not-answered") return { refused: MOVE_UNKNOWN };
-                      const waiting = read.answer.entry;
-                      if (!waiting?.waiting) return undefined;
-                      const way = yield* entry.wayOf(waiting.key);
-                      if (way === undefined || way === "unreadable")
-                        return { refused: MOVE_NOT_IN };
-                      const moved = yield* once(id, (session) =>
-                        askJson<Pressed>(session, "PUT", "/way", {
-                          way,
-                          ...(publicly === undefined ? {} : { mate: `${publicly}/mate` }),
-                        }),
-                      );
-                      if (moved === "not-answered") return { refused: MOVE_UNKNOWN };
-                      const { refused } = moved.answer;
-                      return refused === undefined ? undefined : { refused };
-                    });
-                  case "stop-all":
-                    return Effect.map(
-                      Effect.promise(() => stopComputer(paths.socket(id))),
-                      (came) => {
-                        if (came === undefined) return { refused: STOP_UNKNOWN };
-                        if (came.left > 0) return { refused: STOP_LEFT, stopHolds: true };
-                        return came.kept ? undefined : { refused: STOP_UNSAVED, stopHolds: true };
-                      },
-                    );
-                  case "files-only":
-                    return Effect.map(
-                      Effect.promise(() => filesOnly(paths.socket(id))),
-                      (came) => {
-                        if (came === undefined) return { refused: FILES_ONLY_UNKNOWN };
-                        if (came === "too old") return { refused: FILES_ONLY_OLD };
-                        if (came.left > 0) return { refused: FILES_ONLY_LEFT, stopHolds: true };
-                        return came.kept
-                          ? undefined
-                          : { refused: FILES_ONLY_UNSAVED, stopHolds: true };
-                      },
-                    );
-                  case "go-on":
-                    return Effect.map(
-                      once(id, (session) =>
-                        askJson<Pressed>(session, "POST", "/go-on", { stopped: act.stopped }),
-                      ),
-                      (read) => {
-                        const refused =
-                          read === "not-answered" ? GO_ON_UNKNOWN : read.answer.refused;
-                        return refused === undefined ? undefined : { refused };
-                      },
-                    );
-                  case "stop":
-                    return Effect.asVoid(
-                      once(id, (session) => askJson(session, "DELETE", `/runs/${act.run}`)),
-                    );
-                  case "apps":
-                    return Effect.map(
-                      once(id, (session) =>
-                        askJson(session, "POST", "/apps", { on: act.on, mate: act.mate }).then(
-                          () => undefined,
-                          // Allowed there and nowhere else: the page says so where it was pressed.
-                          (error: unknown) =>
-                            error instanceof ComputerAnswer && error.status === 409
-                              ? error.message
-                              : undefined,
-                        ),
-                      ),
-                      (read) =>
-                        read === "not-answered" || read.answer === undefined
-                          ? undefined
-                          : { refused: read.answer },
-                    );
-                  case "click":
-                  case "text": {
-                    // No picture, no press: what stands there now is not what the person pressed on.
-                    const press = pressOf(act, seen);
-                    if (press === undefined) {
-                      return Effect.succeed({
-                        refused: "No window is shown here now, so nothing was pressed.",
-                      });
+        whenKept<ZeropsComputerActed>(
+          id,
+          { refused: "This computer is no longer connected.", drop: true },
+          Effect.suspend((): Effect.Effect<ZeropsComputerActed> => {
+            switch (act.kind) {
+              case "forget":
+                return Effect.asVoid(Effect.promise(() => forgetComputer(paths, id)));
+              case "refuse":
+                // One that only asks is none of those kept: `make` answered it.
+                return Effect.void;
+              case "move":
+                return Effect.gen(function* () {
+                  const read = yield* once(id, (session) =>
+                    askJson<HostState>(session, "GET", "/state"),
+                  );
+                  if (read === "not-answered") return { refused: MOVE_UNKNOWN };
+                  const waiting = read.answer.entry;
+                  if (!waiting?.waiting) return undefined;
+                  const way = yield* entry.wayOf(waiting.key);
+                  if (way === undefined || way === "unreadable") return { refused: MOVE_NOT_IN };
+                  // From here on Forget takes this key off Zerops too, whether the move ends well or not.
+                  yield* Effect.sync(() => {
+                    const { computers } = readComputerRecords(paths);
+                    const record = computers.find((one) => one.id === id);
+                    if (record !== undefined) {
+                      writeComputerRecord(paths, { ...record, key: waiting.key });
                     }
-                    return once(id, (session) =>
-                      askJson<Pressed>(session, "POST", "/press", press).catch(
-                        async (error: unknown): Promise<Pressed> => {
-                          if (!(error instanceof ComputerAnswer && error.status === 404))
-                            return NO_ANSWER;
-                          // The page stays on its link while a run ends, so the update is asked for here.
-                          const link = await openCurrentLink(paths.socket(id));
-                          link?.session.close();
-                          const updated = link !== undefined && link.state.runs.length === 0;
-                          return { refused: updated ? JUST_UPDATED_WORDS : OLD_CONNECTOR_WORDS };
-                        },
-                      ),
-                    ).pipe(
-                      Effect.map((read) => {
-                        const { refused, drop } = read === "not-answered" ? NO_ANSWER : read.answer;
-                        if (refused === undefined) return undefined;
-                        return drop === true ? { refused, drop } : { refused };
-                      }),
-                    );
-                  }
+                  });
+                  const moved = yield* once(id, (session) =>
+                    askJson<Pressed>(session, "PUT", "/way", {
+                      way,
+                      ...(publicly === undefined ? {} : { mate: `${publicly}/mate` }),
+                    }),
+                  );
+                  if (moved === "not-answered") return { refused: MOVE_UNKNOWN };
+                  const { refused } = moved.answer;
+                  return refused === undefined ? undefined : { refused };
+                });
+              case "stop-all":
+                return Effect.map(
+                  Effect.promise(() => stopComputer(paths.socket(id))),
+                  (came) => {
+                    if (came === undefined) return { refused: STOP_UNKNOWN };
+                    if (came.left > 0) return { refused: STOP_LEFT, stopHolds: true };
+                    return came.kept ? undefined : { refused: STOP_UNSAVED, stopHolds: true };
+                  },
+                );
+              case "files-only":
+                return Effect.map(
+                  Effect.promise(() => filesOnly(paths.socket(id))),
+                  (came) => {
+                    if (came === undefined) return { refused: FILES_ONLY_UNKNOWN };
+                    if (came === "too old") return { refused: FILES_ONLY_OLD };
+                    if (came.left > 0) return { refused: FILES_ONLY_LEFT, stopHolds: true };
+                    return came.kept ? undefined : { refused: FILES_ONLY_UNSAVED, stopHolds: true };
+                  },
+                );
+              case "go-on":
+                return Effect.map(
+                  once(id, (session) =>
+                    askJson<Pressed>(session, "POST", "/go-on", { stopped: act.stopped }),
+                  ),
+                  (read) => {
+                    const refused = read === "not-answered" ? GO_ON_UNKNOWN : read.answer.refused;
+                    return refused === undefined ? undefined : { refused };
+                  },
+                );
+              case "stop":
+                return Effect.asVoid(
+                  once(id, (session) => askJson(session, "DELETE", `/runs/${act.run}`)),
+                );
+              case "apps":
+                return Effect.map(
+                  once(id, (session) =>
+                    askJson(session, "POST", "/apps", { on: act.on, mate: act.mate }).then(
+                      () => undefined,
+                      // Allowed there and nowhere else: the page says so where it was pressed.
+                      (error: unknown) =>
+                        error instanceof ComputerAnswer && error.status === 409
+                          ? error.message
+                          : undefined,
+                    ),
+                  ),
+                  (read) =>
+                    read === "not-answered" || read.answer === undefined
+                      ? undefined
+                      : { refused: read.answer },
+                );
+              case "click":
+              case "text": {
+                // No picture, no press: what stands there now is not what the person pressed on.
+                const press = pressOf(act, seen);
+                if (press === undefined) {
+                  return Effect.succeed({
+                    refused: "No window is shown here now, so nothing was pressed.",
+                  });
                 }
-              }),
-            ),
+                return once(id, (session) =>
+                  askJson<Pressed>(session, "POST", "/press", press).catch(
+                    async (error: unknown): Promise<Pressed> => {
+                      if (!(error instanceof ComputerAnswer && error.status === 404))
+                        return NO_ANSWER;
+                      // The page stays on its link while a run ends, so the update is asked for here.
+                      const link = await openCurrentLink(paths.socket(id));
+                      link?.session.close();
+                      const updated = link !== undefined && link.state.runs.length === 0;
+                      return { refused: updated ? JUST_UPDATED_WORDS : OLD_CONNECTOR_WORDS };
+                    },
+                  ),
+                ).pipe(
+                  Effect.map((read) => {
+                    const { refused, drop } = read === "not-answered" ? NO_ANSWER : read.answer;
+                    if (refused === undefined) return undefined;
+                    return drop === true ? { refused, drop } : { refused };
+                  }),
+                );
+              }
+            }
+          }),
+        ),
       picture: ({ computer, path }) =>
         whenKept(
           computer,
