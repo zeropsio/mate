@@ -122,9 +122,9 @@ export const COMPUTER_HELP = `computer - work on the person's own computers: a M
                              before the command names it for the person, who sees it and can stop it.
   computer get <path> [to]   Bring a file or a folder back from there.
   computer runs              What runs there now. computer wait <id> reads on, computer stop <id> ends it.
-                             What a run leaves going behind it stays in that list and ends when the
-                             connector restarts; on Windows it is not listed. Keep a server as a run
-                             of its own.
+                             What a run leaves going behind it stays in that list until it ends or is
+                             stopped, and an update of the connector waits for it; on Windows it is
+                             not listed. Keep a server as a run of its own.
 
   With more than one connected, each command says which it is for, right after its first word:
   computer run --on "Studio PC" --as "Building for Windows" <command>
