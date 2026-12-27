@@ -178,9 +178,12 @@ const LOST_MS = [4000, 40_000] as const;
  */
 export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<Side> } {
   // `?steps=0`: the room carries no steps (an HQ without them): the others wait for their Mates.
+  // `?lose=2,5`: the room loses those words of steps (the 2nd and the 5th said).
+  const search = new URLSearchParams(globalThis.location?.search ?? "");
   const room = loopRoom(
     kind === "rough",
-    new URLSearchParams(globalThis.location?.search ?? "").get("steps") !== "0",
+    search.get("steps") !== "0",
+    new Set((search.get("lose") ?? "").split(",").filter(Boolean).map(Number)),
   );
   const chance = chances(7);
   const seats: ReadonlyArray<SeatAt> =

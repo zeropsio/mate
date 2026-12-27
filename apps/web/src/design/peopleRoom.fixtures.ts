@@ -68,6 +68,8 @@ export function loopRoom(
   rough = false,
   /** It carries the seats' steps, as an HQ that offers them (`roomSteps`). */
   carriesSteps = true,
+  /** The words of steps it loses, by their place in the room's order (1: the first said). */
+  loses: ReadonlySet<number> = new Set(),
 ): LoopRoom {
   const seats = new Map<string, RoomSeat>();
   const mates = new Map<string, RoomMate>();
@@ -75,6 +77,8 @@ export function loopRoom(
   const drawing = new Map<string, RoomMateHands>();
   const handEars = new Set<(mates: ReadonlyArray<RoomMateHands>) => void>();
   /** Each seat's ears for the others' steps, by seat. */
+  /** How many words of steps were said in the room. */
+  let stepWords = 0;
   const stepEars = new Map<string, Set<(steps: ReadonlyArray<OpStep>, seat: string) => void>>();
   let queued: ReturnType<typeof setTimeout> | null = null;
   const others = (id: string) => [...seats.values()].filter((one) => one.id !== id);
@@ -136,7 +140,9 @@ export function loopRoom(
         // Steps pass at once, whole, to every other seat: before the next tick's moves. A rough
         // room loses one in twenty, as it loses words.
         saySteps: (steps) => {
-          if (left || !carriesSteps || (rough && chance() < ROUGH.lost)) return;
+          stepWords += 1;
+          if (left || !carriesSteps || loses.has(stepWords) || (rough && chance() < ROUGH.lost))
+            return;
           for (const [other, ears] of stepEars)
             if (other !== id) for (const ear of ears) setTimeout(() => ear(steps, id), 0);
         },
