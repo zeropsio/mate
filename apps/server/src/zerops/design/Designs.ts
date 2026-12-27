@@ -2617,8 +2617,9 @@ export type AgentCall = (
       readonly call: string;
       readonly write: boolean;
       /**
-       * What it works on where it stands, by design, from what it was given: the files it changes in
-       * place (`DesignLooks.inPlace`) and the paths it takes away by name. Anything else: not known.
+       * By each design its start names, what it works on there, from what it was given: the files it
+       * changes in place (`DesignLooks.inPlace`) and the paths it takes away by name (none: named
+       * only). Anything else: not known.
        */
       readonly works: ReadonlyMap<string, CallWorks>;
     }
@@ -2709,9 +2710,7 @@ export const agentCall = (of: (thread: string) => string | undefined) => {
       if (call === undefined || !isToolLifecycleItemType(itemType)) return [];
       const { looks: begun } = designLooksIn(event.fileUse, shells.get(event.threadId), undefined);
       const works = new Map(
-        [...begun].flatMap(([name, { inPlace, removed }]) =>
-          inPlace.length + removed.length === 0 ? [] : [[name, { inPlace, removed }] as const],
-        ),
+        [...begun].map(([name, { inPlace, removed }]) => [name, { inPlace, removed }] as const),
       );
       return [
         {

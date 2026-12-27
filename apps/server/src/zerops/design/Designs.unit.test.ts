@@ -1189,7 +1189,10 @@ it("DG-WORKS: A call says as it starts which pages it changes where they stand, 
     } as unknown as Parameters<typeof enrichedEvent>[0];
     const [started] = of(enrichedEvent(event).event);
     const one = started?._tag === "started" ? started.works.get("shop") : undefined;
-    return one === undefined ? null : { inPlace: [...one.inPlace], removed: [...one.removed] };
+    // A design it only names is said with nothing worked on: neither.
+    return one === undefined || one.inPlace.length + one.removed.length === 0
+      ? null
+      : { inPlace: [...one.inPlace], removed: [...one.removed] };
   };
   const bash = (command: string) =>
     works("claudeAgent", "command_execution", { toolName: "Bash", input: { command } });
