@@ -186,8 +186,21 @@ export const DesignFile = Schema.Struct({
    * it does not hold. Absent from an older Mate.
    */
   holds: Schema.optionalKey(Schema.Array(Schema.Tuple([Schema.String, Schema.String]))),
+  /**
+   * Which make a page or component is, as this Mate's record folds it: the step that made it, or
+   * `before` where it stood before every step the record holds. The same while its page is written
+   * over, renamed or brought back; another where it was taken away and made anew. Absent from an
+   * older Mate; an older canvas reads past it.
+   */
+  made: Schema.optionalKey(
+    Schema.Union([
+      Schema.Struct({ seat: DesignId, clock: NonNegativeInt }),
+      Schema.Literal("before"),
+    ]),
+  ),
 });
 export type DesignFile = typeof DesignFile.Type;
+export type DesignMade = NonNullable<DesignFile["made"]>;
 
 /**
  * A file as a Mate shows it in a snapshot, a change or a write's answer: with its ids, a page's and

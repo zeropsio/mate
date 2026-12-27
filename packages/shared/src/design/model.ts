@@ -39,6 +39,11 @@ export interface DesignText {
    * it does not hold. Absent from an older Mate.
    */
   readonly holds?: ReadonlyArray<readonly [string, string]> | undefined;
+  /**
+   * Which make a page is, as its Mate's record folds it: the step that made it, or `before` where
+   * it stood before every step the record holds. Absent from an older Mate.
+   */
+  readonly made?: { readonly seat: string; readonly clock: number } | "before" | undefined;
 }
 
 /**

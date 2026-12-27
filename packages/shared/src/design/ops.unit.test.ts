@@ -12,6 +12,7 @@ import {
   keptAfter,
   knownFor,
   madeIds,
+  pageMade,
   pageNow,
   undoOf,
   type Op,
@@ -5255,6 +5256,35 @@ it("DSG-OPS-ANEWENDS: Saying a write's misses anew ends for any page written, an
       const said = meaningOf(applyOps(FILE, from.text, from.ids, ops).text) === meaningOf(after);
       expect(said || ops.unsaid !== undefined).toBe(true);
     }
+});
+
+// witness: packages/shared/src/design/ops.ts |   return standing === null || standing === "before" ? standing : standing.stamp; →   return standing === null ? null : "before";
+it("DSG-OPS-PAGEMADE: Which make a page is, as the steps leave it: the same step while it is written over, even whole, and while a drop of it is taken back; another step where it was taken away and made anew, in one save or two; before every step known where the project held it; none where it stands nowhere; breaks: a page an agent rewrote whole reads as deleted at every canvas, and its press puts the old page beside the new one", () => {
+  const was = page("<p>One</p>");
+  const make = step("juno", 1, { op: "make", file: FILE, text: was });
+  const over = step(
+    "juno",
+    2,
+    ...fileOps(
+      FILE,
+      { text: was, ids: madeIds(was, { seat: "juno", clock: 1 }) },
+      page("<main><h1>New</h1></main>"),
+      { seat: "juno", clock: 2 },
+    ),
+  );
+  const drop = step("ana", 3, {
+    op: "drop",
+    file: FILE,
+    was,
+    ids: [...madeIds(was, { seat: "juno", clock: 1 }).values()],
+  });
+  const again = step("mira", 4, { op: "make", file: FILE, text: page("<p>Two</p>") });
+  const undone = step("ana", 5, { op: "undo", of: { seat: "ana", clock: 3 } });
+  expect(pageMade(FILE, null, [make, over])).toEqual({ seat: "juno", clock: 1 });
+  expect(pageMade(FILE, null, [make, drop, again])).toEqual({ seat: "mira", clock: 4 });
+  expect(pageMade(FILE, null, [make, drop, undone])).toEqual({ seat: "juno", clock: 1 });
+  expect(pageMade(FILE, project(was), [over])).toBe("before");
+  expect(pageMade(FILE, null, [make, drop])).toBeNull();
 });
 
 // witness: packages/shared/src/design/ops.ts |       const indent = emptied.get(parent) ?? lineIndentOf(doc, parent) + doc.unit; →       const indent = lineIndentOf(doc, parent) + doc.unit;

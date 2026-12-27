@@ -4320,6 +4320,22 @@ function lifeOf(
   return { standing, dropped, drops, outdone };
 }
 
+/**
+ * Which make a file's page is as its steps put together leave it (`lifeOf`): the step that made it,
+ * `before` where it stood before every step known, null where it stands nowhere. The same while
+ * the page is written over or a drop of it is taken back.
+ */
+export function pageMade(
+  file: string,
+  project: IdText | null,
+  steps: ReadonlyArray<OpStep>,
+  holds?: (step: OpStep) => boolean,
+): Stamp | "before" | null {
+  const lives = placedOf(file, steps).filter((one) => one.op.op === "make" || one.op.op === "drop");
+  const { standing } = lifeOf(lives, project, holds);
+  return standing === null || standing === "before" ? standing : standing.stamp;
+}
+
 export function fileNow(
   file: string,
   project: IdText | null,
