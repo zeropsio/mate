@@ -21,11 +21,9 @@ export interface DesignLooks {
   readonly wholeAny: boolean;
   readonly part: ReadonlyArray<string>;
   readonly partAny: boolean;
-  readonly edited: ReadonlyArray<string>;
   /**
-   * The files it changed where they stand, nothing else of them touched: an edit tool, `sed -i`,
-   * `perl -i`, a patch. A script that reads a page and writes it back is not one: what it kept of
-   * the page is not known.
+   * The files it took as they stood and wrote back: an edit tool, `sed -i`, `perl -i`, a patch, a
+   * script that reads a page and writes it back.
    */
   readonly inPlace: ReadonlyArray<string>;
   /** The paths it took away by name (`rm`, `mv` from, a delete); `""`: the design itself. */
@@ -42,7 +40,6 @@ interface Found {
   wholeAny: boolean;
   part: Set<string>;
   partAny: boolean;
-  edited: Set<string>;
   inPlace: Set<string>;
   removed: Set<string>;
 }
@@ -115,7 +112,6 @@ const note = (found: Map<string, Found>, design: string) => {
     wholeAny: false,
     part: new Set<string>(),
     partAny: false,
-    edited: new Set<string>(),
     inPlace: new Set<string>(),
     removed: new Set<string>(),
   };
@@ -257,7 +253,6 @@ const shellLooks = (text: string, began: string | undefined, found: Map<string, 
         for (const name of names) {
           const where = inDesign(cwd, unquote(name));
           if (where === null || where.file === "") continue;
-          note(found, where.design).edited.add(where.file);
           note(found, where.design).inPlace.add(where.file);
         }
       } else if (verb === "sed" && args.includes("-n") && script !== undefined)
@@ -285,7 +280,7 @@ const shellLooks = (text: string, began: string | undefined, found: Map<string, 
       for (const file of writes) {
         if (!reads.has(file)) continue;
         const where = inDesign(cwd, file);
-        if (where !== null && where.file !== "") note(found, where.design).edited.add(where.file);
+        if (where !== null && where.file !== "") note(found, where.design).inPlace.add(where.file);
       }
     }
   }
@@ -344,7 +339,6 @@ export const designLooksIn = (
   for (const file of use?.edited ?? []) {
     const where = inDesign(cwd, file);
     if (where === null || where.file === "") continue;
-    note(found, where.design).edited.add(where.file);
     note(found, where.design).inPlace.add(where.file);
   }
   for (const file of use?.removed ?? []) {
@@ -368,7 +362,6 @@ export const designLooksIn = (
         wholeAny: one.wholeAny,
         part: [...one.part],
         partAny: one.partAny,
-        edited: [...one.edited],
         inPlace: [...one.inPlace],
         removed: [...one.removed],
       },

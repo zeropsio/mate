@@ -788,9 +788,9 @@ it("DG-DRIVERS: Every driver's read of a page, read of some of its lines, edit, 
   const D = "/var/www/app-designs/design/shop";
   const H = `${D}/home.html`;
   const none: Array<string> = [];
-  const whole = { whole: ["home.html"], part: ["home.html"], edited: none };
-  const part = { whole: none, part: ["home.html"], edited: none };
-  const edited = { whole: none, part: none, edited: ["home.html"] };
+  const whole = { whole: ["home.html"], part: ["home.html"], inPlace: none };
+  const part = { whole: none, part: ["home.html"], inPlace: none };
+  const edited = { whole: none, part: none, inPlace: ["home.html"] };
   const of = Designs.agentCall(() => "c1");
   let n = 0;
   /** What one completed call of `provider` in `thread` showed of the design `shop`. */
@@ -805,11 +805,11 @@ it("DG-DRIVERS: Every driver's read of a page, read of some of its lines, edit, 
     const [ended] = of(enrichedEvent(event).event);
     const one = ended?._tag === "ended" ? ended.looks.get("shop") : undefined;
     return one === undefined ||
-      (one.whole.length + one.part.length + one.edited.length === 0 &&
+      (one.whole.length + one.part.length + one.inPlace.length === 0 &&
         !one.wholeAny &&
         !one.partAny)
       ? null
-      : { whole: [...one.whole], part: [...one.part], edited: [...one.edited] };
+      : { whole: [...one.whole], part: [...one.part], inPlace: [...one.inPlace] };
   };
   const rows: ReadonlyArray<readonly [string, ReturnType<typeof shown>, ReturnType<typeof shown>]> =
     [
@@ -1173,8 +1173,8 @@ it("DG-NAMEDCWD: A command that writes a page by a name relative to the folder i
   });
 });
 
-// witness: apps/server/src/zerops/design/designLooks.ts |           note(found, where.design).inPlace.add(where.file); →           note(found, where.design).edited.add(where.file);
-it("DG-WORKS: A call says as it starts which pages it changes where they stand, by an edit tool, sed -i, perl -i or a patch, and which it takes away by name, by rm, mv or a delete; a script that reads a page and writes it back, or a page written whole, says neither; breaks: a generator's re-run that leaves out a box she drew while it worked is taken as her asked removal of it, or an edit she asked for is taken as a page put down unread", () => {
+// witness: apps/server/src/zerops/design/Designs.ts |             [name, { inPlace, removed, written: writtenOf({ named, whole, part }) }] as const, →             [name, { inPlace: [], removed, written: writtenOf({ named, whole, part }) }] as const,
+it("DG-WORKS: A call says as it starts which pages it takes as they stand and writes back, by an edit tool, sed -i, perl -i, a patch or a script that reads the page and writes it back, and which it takes away by name, by rm, mv or a delete; a page written whole says neither; breaks: a generator's re-run that leaves out a box she drew while it worked is taken as her asked removal of it, or an edit she asked for is taken as a page put down unread", () => {
   const D = "/var/www/app-designs/design/shop";
   const H = `${D}/home.html`;
   const of = Designs.agentCall(() => "c1");
@@ -1226,7 +1226,7 @@ it("DG-WORKS: A call says as it starts which pages it changes where they stand, 
       [
         "a script that reads and writes",
         bash(`cd ${D}\npython3 - <<'E'\np='home.html'; s=open(p).read()\nopen(p,'w').write(s)\nE`),
-        null,
+        inPlace,
       ],
       [
         "a page written whole",

@@ -2712,6 +2712,13 @@ const HELPERS_TOLD: ReadonlySet<string> = new Set(["claudeAgent"]);
  * keeps one shell per thread, the folder each thread's shell was left in is kept here, from its
  * commands' `cd`s; its process gone, nothing is known of it.
  */
+/**
+ * Drivers that tell every call a helper makes by its helper (`agentId`, else the call that launched
+ * it), so a call that names none is the main agent's: Claude. Others tag a helper's items too, not
+ * known to be every one.
+ */
+const HELPERS_TOLD: ReadonlySet<string> = new Set(["claudeAgent"]);
+
 export const agentCall = (of: (thread: string) => string | undefined) => {
   const shells = new Map<string, string>();
   /** Threads with a call begun since their turn last ended or began. */
