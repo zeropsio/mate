@@ -124,6 +124,33 @@ describe("a design's steps and saves, as ops on element ids", () => {
     ]);
   });
 
+  // witness: apps/server/src/zerops/design/designSteps.ts | !(liveSeats.has(seat) || (input.saidOf?.(seat, file) ?? true)) → !(liveSeats.has(seat) || true)
+  it("DG-HOLDSLATELY: What a text holds names the saves of a seat only where that seat drew on the file lately, or has a live step on it, never every seat that ever drew; breaks: a design worked on for weeks sends hundreds of seats with every page", () => {
+    const text = page("one");
+    const ids = idsOf(text, K1);
+    const [, card] = [...ids.values()];
+    const shade = (seat: string, clock: number) => ({
+      seat,
+      clock,
+      file: HOME,
+      ops: [{ op: "class" as const, id: card!, name: `s${String(clock)}`, to: true, from: false }],
+    });
+    const put = putTogether({
+      seat: "juno.j",
+      project: new Map([[HOME, { text, ids }]]),
+      mine: [{ step: shade("juno.j", 9) }],
+      theirs: [],
+      log: [shade("old.o", 1), shade("juno.j", 2), shade("ben.b", 3)],
+      now: 0,
+      within: 45_000,
+      saidOf: (seat) => seat === "ben.b",
+    });
+    assert.deepStrictEqual(put.holds.get(HOME), [
+      ["ben.b", "1-3"],
+      ["juno.j", "1-2,9"],
+    ]);
+  });
+
   // witness: packages/shared/src/design/holds.ts |         if (last !== undefined && clock <= last[1] + 1) last[1] = Math.max(last[1], clock); → if (last !== undefined && clock <= last[1]) last[1] = Math.max(last[1], clock);
   it("DG-HOLDSRANGES: What a text holds is said per seat in ranges, a step right after the saves' counter or the step before joining its range; breaks: a canvas reads a held step as one apart and folds it again", () => {
     const text = page("one");

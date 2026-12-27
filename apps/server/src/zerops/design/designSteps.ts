@@ -523,6 +523,13 @@ export interface LostHere {
 
 /** How long a person's step on a thing stays hers to be told of: as long as a canvas held its work. */
 export const AFTER_MS = 10 * 60_000;
+/**
+ * How long after its last step on a file was logged here a seat's saved steps are still said in
+ * what a text holds: far past the longest a canvas keeps a step apart (its own until answered,
+ * seconds; another's until let go, 45 s), so every seat a canvas may still fold is named, and a
+ * design worked on for weeks names only its seats of late.
+ */
+export const HOLDS_SAID_MS = 10 * 60_000;
 
 /** A step as it comes to a Mate: whose hand, and when it was taken here. */
 export interface CameStep {
@@ -1532,6 +1539,11 @@ export function putTogether(input: {
   readonly log: ReadonlyArray<OpStep>;
   readonly now: number;
   readonly within: number;
+  /**
+   * Whether the saves' steps of a seat on a file are said in what a text holds (`holds`): those of
+   * a seat with nothing on it logged lately no canvas can still hold apart. Absent: every seat.
+   */
+  readonly saidOf?: (seat: string, file: string) => boolean;
 }): {
   readonly save: ReadonlyMap<string, IdText>;
   readonly see: ReadonlyMap<string, IdText>;
@@ -1589,14 +1601,17 @@ export function putTogether(input: {
   // this Mate's and the others' live ones on it that it folded (those let go are not).
   const seeHolds = new Map(
     [...put.see.keys()].map((file) => {
+      const live = [...input.mine, ...theirs].flatMap(({ step }) =>
+        step.file === file ? [step] : [],
+      );
+      const liveSeats = new Set(live.map(({ seat }) => seat));
       const upTo = new Map(
         [...holds].flatMap(([seat, files]) => {
           const to = files.get(file);
-          return to === undefined ? [] : [[seat, to] as const];
+          return to === undefined || !(liveSeats.has(seat) || (input.saidOf?.(seat, file) ?? true))
+            ? []
+            : [[seat, to] as const];
         }),
-      );
-      const live = [...input.mine, ...theirs].flatMap(({ step }) =>
-        step.file === file ? [step] : [],
       );
       return [file, holdsSaid(live, upTo)] as const;
     }),

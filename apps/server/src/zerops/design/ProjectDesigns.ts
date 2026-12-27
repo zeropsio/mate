@@ -163,6 +163,7 @@ import {
   type CameStep,
   AFTER_MS,
   changedAfter,
+  HOLDS_SAID_MS,
   lossKey,
   type LastSteps,
   type LostHere,
@@ -1920,14 +1921,22 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         [...apart.renamed].map(([was, file]) => [file, { was }] as const),
       );
       const { mine, theirs } = record;
+      const now = yield* Clock.currentTimeMillis;
+      // The seats whose steps on a file were logged here lately: whose saves a text's holds say.
+      const lately = new Set(
+        record.log.flatMap(({ step, at }) =>
+          at + HOLDS_SAID_MS > now ? [`${step.seat}\n${step.file}`] : [],
+        ),
+      );
       const put = putTogether({
         seat: (yield* options.mate).id,
         project,
         mine,
         theirs,
         log: laidOf(record.log),
-        now: yield* Clock.currentTimeMillis,
+        now,
         within: OTHERS_SAVE_WITHIN_MS,
+        saidOf: (seat, file) => lately.has(`${seat}\n${file}`),
       });
       const shown: Record<string, Held> = {};
       for (const [file, it] of put.see) {
