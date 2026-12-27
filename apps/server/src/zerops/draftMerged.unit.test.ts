@@ -488,6 +488,136 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/zerops/draftMerged.ts | if (fresh === "not-known") continue; → if (fresh === "not-known") { for (const commit of verdict.unnamed) seen.add(commit); continue; }
+it.effect(
+  "RH-MERGEDREFRESH: A repeated commit asks HQ again only if the previous read did not answer for that Draft",
+  () =>
+    Effect.gen(function* () {
+      const fake = engineOf([handed(lead, 12)]);
+      const merged = change(12, sha("c"));
+      let state: HqMateState | null = stateOf([merged]);
+      let commit = sha("b");
+      let asks = 0;
+      const observer = yield* makeDraftMerged({
+        engine: fake.engine,
+        mainBranches: onMain,
+        state: Effect.sync(() => {
+          asks += 1;
+          return state;
+        }),
+        runs: Effect.sync(() => [main("apistage", commit, "running")]),
+      });
+      yield* observer.merged(12);
+      yield* observer.runsChanged;
+      yield* observer.runsChanged;
+      assert.strictEqual(asks, 2);
+      commit = sha("d");
+      state = null;
+      yield* observer.runsChanged;
+      assert.strictEqual(fake.armings.length, 1);
+      state = stateOf([change(13, commit), merged]);
+      yield* observer.runsChanged;
+      yield* observer.runsChanged;
+      assert.deepStrictEqual(
+        fake.armings.map(({ dueAt }) => dueAt),
+        [MAIN_PREVIEW_BOUND_MS, 0],
+      );
+    }),
+);
+
+// witness: apps/server/src/zerops/draftMerged.ts | return kept === undefined → return true
+it.effect(
+  "RH-MERGEDUNLISTED: A Draft HQ no longer lists among a Mate's newest changes is asked about once for a commit, not at every runs event",
+  () =>
+    Effect.gen(function* () {
+      const fake = engineOf([handed(lead, 12)]);
+      let state = stateOf([change(12, sha("c"))]);
+      let asks = 0;
+      const observer = yield* makeDraftMerged({
+        engine: fake.engine,
+        mainBranches: onMain,
+        state: Effect.sync(() => {
+          asks += 1;
+          return state;
+        }),
+        runs: Effect.succeed([main("apistage", sha("b"), "running")]),
+      });
+      yield* observer.merged(12);
+      state = stateOf([change(13, sha("d"))]);
+      yield* observer.runsChanged;
+      yield* observer.runsChanged;
+      yield* observer.runsChanged;
+      assert.strictEqual(asks, 2);
+      assert.strictEqual(fake.armings.length, 1);
+    }),
+);
+
+// witness: apps/server/src/zerops/draftMerged.ts | if (entry === "not-known") continue; → if (entry === "not-known") { if (kept === undefined) continue; entry = kept; }
+it.effect(
+  "RH-MERGEDHELDREAD: If HQ cannot confirm a held stage, the wake waits for its current target before telling the agent",
+  () =>
+    Effect.gen(function* () {
+      const fake = engineOf([handed(lead, 12)]);
+      const following = stateOf([change(12, sha("c"))]);
+      let state: HqMateState | null = {
+        ...following,
+        repos: [{ name: "api", mainHead: sha("c"), stageHead: sha("b") }],
+      };
+      let runs: ReadonlyArray<HqRun> | undefined;
+      const observer = yield* makeDraftMerged({
+        engine: fake.engine,
+        mainBranches: onMain,
+        state: Effect.sync(() => state),
+        runs: Effect.sync(() => runs),
+      });
+      yield* observer.merged(12);
+      state = null;
+      runs = [main("apistage", sha("c"), "running")];
+      yield* observer.runsChanged;
+      assert.strictEqual(fake.armings.length, 1);
+      state = following;
+      yield* observer.runsChanged;
+      assert.deepStrictEqual(
+        fake.armings.map(({ dueAt }) => dueAt),
+        [MAIN_PREVIEW_BOUND_MS, 0],
+      );
+    }),
+);
+
+// witness: apps/server/src/zerops/draftMerged.ts | if (rearmed) known.set(wake.key, "settled"); → known.set(wake.key, "settled");
+it.effect(
+  "RH-MERGEDREARM: If the engine cannot record a wake, the next runs event moves only the wake that still needs it",
+  () =>
+    Effect.gen(function* () {
+      const fake = engineOf([handed(lead, 12), handed(other, 13)]);
+      let refuse = true;
+      let commit = sha("b");
+      const observer = yield* makeDraftMerged({
+        engine: {
+          ...fake.engine,
+          wake: (request) =>
+            refuse && request.rearm && request.key === "app/12"
+              ? Effect.fail(new WakeRefused({ message: "The engine could not record the wake." }))
+              : fake.engine.wake(request),
+        },
+        mainBranches: onMain,
+        state: Effect.succeed(stateOf([change(13, sha("d")), change(12, sha("c"))])),
+        runs: Effect.sync(() => [main("apistage", commit, "running")]),
+      });
+      yield* observer.merged(12);
+      yield* observer.merged(13);
+      commit = sha("d");
+      yield* observer.runsChanged;
+      refuse = false;
+      yield* observer.runsChanged;
+      yield* observer.runsChanged;
+      assert.deepStrictEqual(
+        fake.armings.slice(2).map(({ key }) => key),
+        ["app/13", "app/12"],
+      );
+    }),
+);
+
 // witness: apps/server/src/zerops/draftMerged.ts | if (yield* engine.wakeHeld(KIND, key)) return; → if ((yield* engine.wakesOf(KIND)).some((wake) => wake.key === key)) return;
 it.effect(
   "RH-MERGEDONCE: A merge HQ tells again after its wake fired arms no second wake; breaks: each reconnect that redelivers the merge wakes the conversation once more",

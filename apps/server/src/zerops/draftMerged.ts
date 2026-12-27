@@ -148,23 +148,19 @@ const namesChange = (resultText: string, appId: string, number: number): boolean
   return change?.appId === appId && change.number === number;
 };
 
-/** What an armed wake's Draft is, with the main heads HQ named, and whether it was moved to now. */
+/** The Draft, main heads and commits that HQ answered for a wake still at its bound. */
 interface KnownDraft {
   readonly draft: MergedDraft;
   readonly heads: ReadonlyMap<string, string | null>;
-  readonly settled?: true;
+  readonly answered: Set<string>;
 }
 
 export const makeDraftMerged = (options: DraftMergedOptions) =>
   Effect.gen(function* () {
     const { engine } = options;
     const one = yield* Semaphore.make(1);
-    // Kept only while this process lives, each rebuilt from HQ after a restart, by wake key: what
-    // each armed wake's Draft is with the main heads HQ named, and whether it was moved to now
-    // (`known`); and the commits a row named that HQ was asked about already (`asked`), so a row on
-    // a commit HQ never names asks once.
-    const known = new Map<string, KnownDraft>();
-    const asked = new Map<string, Set<string>>();
+    // After a restart the reader rebuilds each armed wake's Draft from HQ.
+    const known = new Map<string, KnownDraft | "settled">();
 
     /** HQ's state, asked again after each pause while it does not answer; `null` after the last. */
     const stateAnswered = Effect.gen(function* () {
@@ -221,7 +217,7 @@ export const makeDraftMerged = (options: DraftMergedOptions) =>
             dueAt: note === undefined ? now + MAIN_PREVIEW_BOUND_MS : now,
             about: { appId: state.appId, number },
           });
-          known.set(key, note === undefined ? { draft, heads } : { draft, heads, settled: true });
+          known.set(key, note === undefined ? { draft, heads, answered: new Set() } : "settled");
         }),
       );
 
@@ -249,52 +245,56 @@ export const makeDraftMerged = (options: DraftMergedOptions) =>
           if (runs === undefined) return;
           const armed = yield* engine.wakesOf(KIND);
           // A wake that fired at its bound is no longer the reader's.
-          for (const key of [...known.keys(), ...asked.keys()]) {
-            if (!armed.some((wake) => wake.key === key)) {
-              known.delete(key);
-              asked.delete(key);
-            }
+          for (const key of known.keys()) {
+            if (!armed.some((wake) => wake.key === key)) known.delete(key);
           }
           if (armed.length === 0) return;
           let state: HqMateState | null | undefined;
-          const fromHq = (appId: string, number: number, main: string | undefined) =>
+          const fromHq = (appId: string, number: number, kept: KnownDraft | undefined) =>
             Effect.gen(function* () {
               if (state === undefined) state = yield* options.state;
-              if (state === null || state.appId !== appId) return undefined;
+              if (state === null || state.appId !== appId) return "not-known" as const;
               const draft = mergedDraftOf(state.changes, number);
-              if (draft === undefined) return undefined;
+              // HQ lists a Mate's newest settled changes: a merge past them stays as it was known.
+              if (draft === undefined)
+                return kept === undefined
+                  ? ("not-known" as const)
+                  : { ...kept, heads: mainHeadsOf(state.repos) };
               // Read once for a Draft: what the armed wake knew is kept.
-              const name = main ?? mainNameOf(draft, yield* options.mainBranches(appId));
+              const name =
+                kept?.draft.main ?? mainNameOf(draft, yield* options.mainBranches(appId));
               return {
                 draft: { ...followedMergesOf(draft, state.repos), main: name },
                 heads: mainHeadsOf(state.repos),
+                answered: kept?.answered ?? new Set<string>(),
               };
             });
           for (const wake of armed) {
             const of = draftOfKey(wake.key);
             if (of === undefined) continue;
             const kept = known.get(wake.key);
+            if (kept === "settled") continue;
             // A held repository's stage may have moved since (an Update, a stage delivery that
             // changes its target): its wake reads HQ again rather than what it armed with.
-            let entry: KnownDraft | undefined =
-              kept !== undefined && (kept.draft.held === undefined || kept.settled === true)
+            let entry =
+              kept !== undefined && kept.draft.held === undefined
                 ? kept
-                : ((yield* fromHq(of.appId, of.number, kept?.draft.main)) ?? kept);
-            // Moved to now already: it fires at once.
-            if (entry === undefined || entry.settled === true) continue;
+                : yield* fromHq(of.appId, of.number, kept);
+            if (entry === "not-known") continue;
             let verdict = mainPreviewVerdict(entry.draft, entry.heads, runs);
-            const seen = asked.get(wake.key) ?? new Set<string>();
+            const seen = entry.answered;
             if (verdict.kind === "waiting" && verdict.unnamed.some((commit) => !seen.has(commit))) {
+              const fresh = yield* fromHq(of.appId, of.number, entry);
+              if (fresh === "not-known") continue;
               for (const commit of verdict.unnamed) seen.add(commit);
-              asked.set(wake.key, seen);
-              entry = (yield* fromHq(of.appId, of.number, entry.draft.main)) ?? entry;
+              entry = fresh;
               verdict = mainPreviewVerdict(entry.draft, entry.heads, runs);
             }
+            known.set(wake.key, entry);
             const note = settledNote(entry.draft, verdict);
-            known.set(wake.key, note === undefined ? entry : { ...entry, settled: true });
             if (note === undefined) continue;
             // `rearm`: a wake that fired at its bound meanwhile is never armed a second time.
-            yield* engine
+            const rearmed = yield* engine
               .wake({
                 conversationId: wake.conversationId,
                 kind: KIND,
@@ -305,8 +305,8 @@ export const makeDraftMerged = (options: DraftMergedOptions) =>
                 about: of,
                 rearm: true,
               })
-              .pipe(Effect.ignore);
-            asked.delete(wake.key);
+              .pipe(Effect.isSuccess);
+            if (rearmed) known.set(wake.key, "settled");
           }
         }),
       )
