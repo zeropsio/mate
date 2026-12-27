@@ -54,7 +54,8 @@ int main(int argc, char **argv) {
   snprintf(user, sizeof user, "USER=%s", person->pw_name);
   confstr(_CS_DARWIN_USER_TEMP_DIR, temp + strlen(temp), sizeof temp - strlen(temp));
   char *const environment[] = {home, user, temp, "PATH=/usr/bin:/bin:/usr/sbin:/sbin", NULL};
-  char *const arguments[] = {node, program, "run", root, NULL};
+  // The first keeps SIGUSR1 from opening a debugger in it (`NO_DEBUGGER` in host/confine.ts).
+  char *const arguments[] = {node, "--disable-sigusr1", program, "run", root, NULL};
 
   // Held back until there is a child to pass them to.
   const int ends[] = {SIGTERM, SIGINT, SIGHUP};

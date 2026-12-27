@@ -45,6 +45,8 @@ interface Run {
   last?: Buffer;
   over: boolean;
   stopped: boolean;
+  /** The disk refused its end, so only `last` has it. */
+  unsaved?: boolean;
   /** Said at its end, when it was stopped with everything else. */
   words?: string;
   readonly waiting: Set<() => void>;
@@ -76,6 +78,9 @@ const LOOK_EVERY_MS = 2_000;
 const NOTE_EVERY_MS = 60_000;
 const RESULT_LOST =
   "The connector on the computer started again while this ran, so its result is not known. What of it still runs there is in computer runs.\n";
+
+const OUTPUT_LOST =
+  "\n[The rest of this output is lost: the computer could not save it. Its disk may be full.]\n";
 
 /** Interpreters whose script says more than their own name. */
 const INTERPRETERS = new Set(["node", "python", "python3", "bun", "deno", "ruby", "sh", "bash"]);
@@ -220,6 +225,38 @@ const foundIn = (dir: string): ReadonlyArray<Run> =>
     })
     .sort((a, b) => a.startedAt - b.startedAt);
 
+/** Writes at `at`, the file's end, whole or not at all: after a piece cut in the middle nothing can be read. */
+const writeWhole = (file: number, bytes: Uint8Array, at: number): boolean => {
+  try {
+    for (let done = 0; done < bytes.length;) {
+      done += NodeFS.writeSync(file, bytes, done, bytes.length - done, at + done);
+    }
+    return true;
+  } catch (error) {
+    console.error(error);
+  }
+  try {
+    NodeFS.ftruncateSync(file, at);
+  } catch (error) {
+    console.error(error);
+  }
+  return false;
+};
+
+const saveEnd = (run: Run, last: Buffer): boolean => {
+  try {
+    const file = NodeFS.openSync(run.file, "r+");
+    try {
+      return writeWhole(file, last, run.size);
+    } finally {
+      NodeFS.closeSync(file);
+    }
+  } catch (error) {
+    console.error(error);
+    return false;
+  }
+};
+
 const endOf = (end: RunEnd, words: string | undefined): Buffer =>
   Buffer.concat([
     ...(words === undefined ? [] : [piece(ERR, Buffer.from(words))]),
@@ -230,12 +267,12 @@ export const makeRuns = (options: RunsOptions) => {
   NodeFS.mkdirSync(options.dir, { recursive: true });
   const runs = new Map(foundIn(options.dir).map((run) => [run.id, run]));
 
-  /** The one way a run becomes over: its file says so, and so does the computer. */
+  /** The one way a run becomes over: its file says so where the disk takes it, and so does the computer. */
   const finish = (run: Run) => {
     run.over = true;
     if (run.last !== undefined) {
-      NodeFS.appendFileSync(run.file, run.last);
-      run.size += run.last.length;
+      if (saveEnd(run, run.last)) run.size += run.last.length;
+      else run.unsaved = true;
     }
     NodeFS.rmSync(noteOf(run.file), { force: true });
     const over = [...runs.values()].filter((one) => one.over);
@@ -275,6 +312,9 @@ export const makeRuns = (options: RunsOptions) => {
   }): string => {
     const id = NodeCrypto.randomBytes(4).toString("hex");
     const { file, args } = options.held(shellCommand(options, id, input.line));
+    const output = NodePath.join(options.dir, id);
+    // Before it starts: a disk that takes no file refuses the run, and nothing goes on unseen.
+    const log = NodeFS.openSync(output, "w");
     const child = NodeChildProcess.spawn(file, [...args], {
       cwd: input.cwd,
       env: { ...options.env },
@@ -287,7 +327,7 @@ export const makeRuns = (options: RunsOptions) => {
       id,
       label: input.label?.trim().slice(0, 60) || labelOf(input.line),
       startedAt: Date.now(),
-      file: NodePath.join(options.dir, id),
+      file: output,
       child,
       group: options.system === "windows" ? undefined : child.pid,
       size: 0,
@@ -295,9 +335,10 @@ export const makeRuns = (options: RunsOptions) => {
       stopped: false,
       waiting: new Set(),
     };
-    const log = NodeFS.openSync(run.file, "w");
     let full = false;
+    let lost = false;
     const add = (kind: number, bytes: Uint8Array) => {
+      if (lost) return;
       if (kind !== END && run.size > KEPT_BYTES) {
         if (full) return;
         full = true;
@@ -305,7 +346,10 @@ export const makeRuns = (options: RunsOptions) => {
         return;
       }
       const written = piece(kind, bytes);
-      NodeFS.writeSync(log, written);
+      if (!writeWhole(log, written, run.size)) {
+        lost = true;
+        return;
+      }
       run.size += written.length;
       for (const wake of run.waiting) wake();
     };
@@ -313,7 +357,10 @@ export const makeRuns = (options: RunsOptions) => {
       if (run.last !== undefined) return;
       run.last = endOf(
         run.stopped ? { code: STOPPED_CODE, stopped: true } : { code },
-        run.words === undefined ? undefined : `${run.words}\n`,
+        [
+          ...(lost ? [OUTPUT_LOST] : []),
+          ...(run.words === undefined ? [] : [`${run.words}\n`]),
+        ].join("") || undefined,
       );
       NodeFS.closeSync(log);
       NodeFS.rmSync(`${run.file}.ps1`, { force: true });
@@ -397,7 +444,12 @@ export const makeRuns = (options: RunsOptions) => {
       let at = from;
       while (!gone) {
         if (at < run.size) {
-          const { bytesRead } = await file.read(buffer, 0, buffer.length, at);
+          const { bytesRead } = await file.read(
+            buffer,
+            0,
+            Math.min(buffer.length, run.size - at),
+            at,
+          );
           at += bytesRead;
           if (!to.write(Buffer.from(buffer.subarray(0, bytesRead)))) {
             await new Promise<void>((resolve) => {
@@ -407,7 +459,7 @@ export const makeRuns = (options: RunsOptions) => {
           }
           continue;
         }
-        if (run.over) break;
+        if (run.over && !run.unsaved) break;
         // What it left goes on: whoever waits for the run itself waits no longer.
         if (run.last !== undefined) {
           to.write(run.last.subarray(at - run.size));

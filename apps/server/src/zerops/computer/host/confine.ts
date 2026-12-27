@@ -6,7 +6,8 @@
  * macOS: a sandbox profile. It denies the person's folders and other disks, the keychain, and the
  * ways to have something else run outside it: opening apps, Apple events, new background jobs. It
  * starts without the connector's permissions too (`connector/own.c`): the screen and other apps' windows
- * are for `computer device` alone, which the person allows and one Mate has at a time.
+ * are for `computer device` alone, which the person allows and one Mate has at a time. It signals only
+ * what it started itself.
  * Linux: bubblewrap, with home folders and mounted disks replaced by empty ones. Windows has no such
  * tool a person need not install as an administrator, so there it is not held, and says so.
  *
@@ -17,6 +18,9 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
 import type { ZeropsComputerSystem } from "@t3tools/contracts";
+
+/** Every Node.js that has the connector's permissions starts with this: SIGUSR1 opens no debugger in it. */
+export const NO_DEBUGGER = "--disable-sigusr1";
 
 export interface Confinement {
   readonly system: ZeropsComputerSystem;
@@ -82,6 +86,8 @@ export const macProfile = ({ home, workspace, temp, reads }: Confinement): strin
     "(deny lsopen)",
     "(deny appleevent-send)",
     "(deny job-creation)",
+    "(deny signal)",
+    "(allow signal (target same-sandbox))",
     '(deny mach-lookup (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.xpc") (global-name "com.apple.pasteboard.1"))',
     // Nor does it ask for permissions of its own: the question would name some program, not a Mate.
     '(deny mach-lookup (global-name-regex #"^com[.]apple[.](tccd|replayd|universalaccessAuthWarn)"))',

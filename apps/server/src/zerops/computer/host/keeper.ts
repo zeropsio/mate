@@ -13,6 +13,7 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
+import { NO_DEBUGGER } from "./confine.ts";
 import { type Asks, lendScreen } from "./screen.ts";
 import { connectedIn, endKeeper, keptApart, KEEPER, writePid } from "./service.ts";
 
@@ -36,7 +37,7 @@ export const keep = (folder: string): void => {
     const since = Date.now();
     const child = NodeChildProcess.spawn(
       NodePath.join(root, "node"),
-      [NodePath.join(root, "program.mjs"), "run", root],
+      [NO_DEBUGGER, NodePath.join(root, "program.mjs"), "run", root],
       { cwd: folder, stdio: ["ignore", "ignore", log, "ipc"] },
     );
     NodeFS.closeSync(log);

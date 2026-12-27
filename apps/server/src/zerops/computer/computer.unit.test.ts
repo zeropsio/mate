@@ -16,15 +16,23 @@ import * as Stream from "effect/Stream";
 import { admit, arrived } from "./attach.ts";
 import { forgetComputer, saidWhy, updateWaits } from "./client.ts";
 import { misplaced } from "./host/beside.ts";
-import { confine } from "./host/confine.ts";
+import { confine, macProfile } from "./host/confine.ts";
 import { copyName } from "./copyName.ts";
 import { filesOf, newestMade, plan, receive, wanted } from "./host/files.ts";
 import { allowedIn, makeAllowed } from "./host/allowed.ts";
 import { ruleIn } from "./host/macApp.ts";
-import { placeTools } from "./host/macTools.ts";
+import { placeTools, toolsIn } from "./host/macTools.ts";
 import { labelOf, makeRuns } from "./host/runs.ts";
 import { makeScreen } from "./host/screen.ts";
-import { isFront, listOf, personWorking, pressRefused, withheldIn, workOver } from "./host/apps.ts";
+import {
+  isFront,
+  listOf,
+  makeApps,
+  personWorking,
+  pressRefused,
+  withheldIn,
+  workOver,
+} from "./host/apps.ts";
 import { readSettings, writeSettings } from "./host/settings.ts";
 import { makeStop } from "./host/stop.ts";
 import { makeWhole, throughStreamer } from "./host/window.ts";
@@ -557,6 +565,56 @@ it("YC-OWN: What the Mate runs on a Mac starts without the permissions its perso
     args: ["/bin/bash", "-c", "make"],
   });
 });
+
+// witness: apps/server/src/zerops/computer/host/confine.ts | "(allow signal (target same-sandbox))", → "(allow signal)",
+it("YC-OWNSIGNALS: What the Mate runs on a Mac signals only what it started; breaks: a command ends or takes over the connector, which has the person's permissions", () => {
+  const profile = macProfile({
+    system: "mac",
+    home: "/Users/eva",
+    workspace: "/Users/eva/ZeropsMate/shop",
+    temp: "/private/tmp/zerops-mate-1",
+    reads: [],
+    own: "/Users/eva/tools/own",
+    hidden: [],
+  });
+  // The last rule that matches decides.
+  expect(profile.split("\n").filter((rule) => rule.includes("signal"))).toEqual([
+    "(deny signal)",
+    "(allow signal (target same-sandbox))",
+  ]);
+});
+
+// witness: apps/server/src/zerops/computer/host/apps.ts | did not install or start."); → did not install or start."); return say("off");
+it("YC-NOTSTARTED: Apps that do not start on an allowed Mac are off until the person turns them on; breaks: the page says the Mac asks first, and the next start turns them on without asking", () =>
+  withFolder(async (root) => {
+    NodeFS.mkdirSync(toolsIn(root), { recursive: true });
+    NodeFS.writeFileSync(
+      NodePath.join(toolsIn(root), "permissions"),
+      "#!/bin/sh\necho 'control yes'\necho 'screen yes'\n",
+      { mode: 0o755 },
+    );
+    const answers: boolean[] = [];
+    await new Promise<void>((resolve) => {
+      const apps = makeApps({
+        root,
+        workspace: root,
+        // Neither installs nor starts anything.
+        node: "/usr/bin/false",
+        path: "/usr/bin:/bin",
+        listedAs: "Zerops Mate Connector",
+        version: "26.0",
+        allowed: true,
+        screen: { take: async () => true, done: () => {}, driven: () => 0 },
+        stopped: () => false,
+        keep: (allowed) => answers.push(allowed),
+        changed: () => {
+          if (apps.state().apps === "off") resolve();
+        },
+        granted: () => {},
+      });
+    });
+    expect(answers).toEqual([false]);
+  }));
 
 // witness: apps/server/src/zerops/computer/host/runs.ts | if (bundle !== undefined) return bundle; → if (bundle === "") return bundle;
 it("YC-LABEL: A run the Mate gave no name shows the program a person would name; breaks: the tab says bash, env or a path while Blender renders", () => {

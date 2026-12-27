@@ -8,7 +8,7 @@ import * as NodePath from "node:path";
 import * as NodeStream from "node:stream";
 
 import { anyRuns, makeRuns } from "./host/runs.ts";
-import { END, ERR, makePieceReader, parseEnd } from "./wire.ts";
+import { END, ERR, makePieceReader, OUT, parseEnd } from "./wire.ts";
 
 const alive = (pid: number) => {
   try {
@@ -152,5 +152,37 @@ it("YC-NUMBERAGAIN: A program that has the number of a run's group from before i
   expect(alive(other.pid!)).toBe(true);
   expect(NodeFS.readdirSync(dir)).toEqual([]);
   process.kill(-other.pid!, "SIGKILL");
+  NodeFS.rmSync(dir, { recursive: true, force: true });
+});
+
+// witness: apps/server/src/zerops/computer/host/runs.ts | ...(lost ? [OUTPUT_LOST] : []), → ...(lost ? [] : []),
+it("YC-DISKFULL: A disk that takes no more of a run's output ends neither the run nor the connector, and whoever reads it is told and has its end; breaks: one full disk cuts the computer off with everything that runs there", async () => {
+  const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "yc-full-"));
+  // A limit on a file's size stands for the full disk: it too takes the first part of a piece.
+  const script = `
+      import { makeRuns } from ${JSON.stringify(new URL("./host/runs.ts", import.meta.url).href)};
+      const runs = makeRuns({ system: "linux", dir: process.argv[1], env: { PATH: "/usr/bin:/bin", HOME: process.argv[1] }, held: (command) => command, changed: () => {} });
+      const id = runs.start({ line: "echo first; sleep 0.2; head -c 9000 /dev/zero; exit 7", cwd: process.argv[1] });
+      await runs.follow(id, 0, process.stdout);
+      if (runs.running().length > 0) process.exitCode = 1;
+      setTimeout(() => process.exit(), 50);
+    `;
+  const { status, stdout } = NodeChildProcess.spawnSync(
+    "/bin/bash",
+    [
+      "-c",
+      'ulimit -f 4; exec "$0" --input-type=module -e "$1" "$2"',
+      process.execPath,
+      script,
+      dir,
+    ],
+    { timeout: 20_000 },
+  );
+  expect(status).toBe(0);
+  const pieces = makePieceReader().push(stdout);
+  expect(pieces.map(({ kind }) => kind)).toEqual([OUT, ERR, END]);
+  expect(pieces[0]!.bytes.toString()).toBe("first\n");
+  expect(pieces[1]!.bytes.toString()).toContain("could not save it");
+  expect(parseEnd(pieces[2]!.bytes)).toEqual({ code: 7 });
   NodeFS.rmSync(dir, { recursive: true, force: true });
 });

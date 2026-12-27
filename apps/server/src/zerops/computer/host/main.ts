@@ -43,6 +43,7 @@ import {
   type Command,
   type Confinement,
   CONTAINER_SOCKETS,
+  NO_DEBUGGER,
 } from "./confine.ts";
 import { inside, serveFiles } from "./files.ts";
 import { keep } from "./keeper.ts";
@@ -586,7 +587,7 @@ const supervise = async (root: string): Promise<void> => {
     NodeProcess.exit(0);
   });
   const start = () => {
-    child = NodeChildProcess.spawn(NodeProcess.execPath, [PROGRAM, "run", root], {
+    child = NodeChildProcess.spawn(NodeProcess.execPath, [NO_DEBUGGER, PROGRAM, "run", root], {
       cwd: NodePath.dirname(root),
       stdio: "ignore",
       windowsHide: true,

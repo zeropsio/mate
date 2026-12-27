@@ -14,7 +14,9 @@ because a Mate's container cannot build it.
 - **Stop Sharing in the Mac's menu bar is a no to all of it**: it turns seeing and using apps off and ends what goes on
   in them, until the person turns it on again, which asks them on the Mac. The no holds first, and only then is anything
   written or told. The yes is a file `apps-allowed` beside the settings (`host/allowed.ts`), so no file means no. If
-  the disk refuses its removal, the page says so and the program tries again every minute.
+  the disk refuses its removal, the page says so and the program tries again every minute. Apps that do not start on
+  an allowed Mac (`agent-device` did not install or answer) are such a no too: a Mac never turns them on unasked after
+  the page said off.
 - **A Mac has one app and one service**, however many projects it is connected to. macOS starts the app, the app
   starts the keeper (`host/keeper.ts`, in `~/.zerops-mate/computer/keeper`), and that keeps a program running for each
   project. Every project brings its own copy of both as it updates, and the newest stays: `build.sh` stamps the app
@@ -25,6 +27,8 @@ because a Mate's container cannot build it.
   nobody. One of them, `own`, does the
   opposite: it starts what the Mate runs (`computer run`) without that permission, so only `computer device` sees
   the screen and other apps.
+- **Node.js with the permission takes no debugger.** Whatever starts one passes `NO_DEBUGGER` (`host/confine.ts`), and on
+  a Mac the sandbox lets a command signal only what it started itself.
 - **The Mate's folder is where it works, not a lock.** What it runs starts in `~/ZeropsMate/<project>` and uses the
   person's programs and graphics card. Linux keeps it there with bubblewrap where that works; on a Mac the
   sandbox is no wall to promise, and Windows has none. The page, the setup and the Mate's own instructions therefore
@@ -61,7 +65,8 @@ because a Mate's container cannot build it.
   one by one, then updates, and only then is the Stop confirmed.
 - **What the Mate runs keeps back while somebody is at the computer** (`host/beside.ts`): macOS's background class,
   taken off again five minutes after their last touch; a low priority on Windows and Linux.
-- **What a finished run said stays** in the program's `runs` for its next start, the newest 30.
+- **What a finished run said stays** in the program's `runs` for its next start, the newest 30. If the disk takes no more of
+  it, the run goes on, its reader is told that the rest is lost, and its end is known until the program starts again.
 - **The person sees and presses one thing.** The tab shows a window only while it is open, on this desktop or another, and the Mate works
   with its app, and a press goes into that window or nowhere (`host/window.ts`, `host/apps.ts`). Each picture names
   its window (`connector/window-stream.swift`), so of two in the very same spot a press never goes into the other one.

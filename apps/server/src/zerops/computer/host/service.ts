@@ -17,6 +17,7 @@ import * as NodePath from "node:path";
 import type { ZeropsComputerSystem } from "@t3tools/contracts";
 
 import { allowedIn } from "./allowed.ts";
+import { NO_DEBUGGER } from "./confine.ts";
 import { APP_ID, APP_NAME, forgetPermissions, launcher, placeApp, removeApp } from "./macApp.ts";
 import { anyRuns } from "./runs.ts";
 
@@ -152,7 +153,7 @@ export const nameStarter = (service: Service): void => {
 
 /** Starts a copy that keeps the program running, on its own. */
 const supervise = (service: Service) =>
-  NodeChildProcess.spawn(service.node, [service.program, "supervise", service.root], {
+  NodeChildProcess.spawn(service.node, [NO_DEBUGGER, service.program, "supervise", service.root], {
     // Not in its own folder: Windows would not let that go when the person stops.
     cwd: NodePath.dirname(service.root),
     detached: true,
@@ -181,7 +182,7 @@ export const KEEPER = "keeper";
  * this file and of `macApp.ts`. Each project updates on its own, so the keeper is the newest one that
  * any of them brought. It takes over at the next sign-in: a restart now would end what every Mate runs.
  */
-const KEEPER_VERSION = 2;
+const KEEPER_VERSION = 3;
 
 /** What the app starts in a folder (`connector/launcher.c`), whichever Node.js that is now. */
 const nodeLink = (root: string) => NodePath.join(root, "node");

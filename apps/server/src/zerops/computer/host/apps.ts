@@ -31,6 +31,7 @@ import {
   STOPPED_CODE,
   STOPPED_WORDS,
 } from "../wire.ts";
+import { NO_DEBUGGER } from "./confine.ts";
 import { APP_NAME, appIcon } from "./macApp.ts";
 import { toolsIn } from "./macTools.ts";
 import type { Screen } from "./screen.ts";
@@ -346,7 +347,7 @@ export const makeApps = (options: AppsOptions) => {
     if (daemon !== undefined || options.stopped()) return;
     stopDaemon();
     NodeFS.rmSync(NodePath.join(state, "daemon.json"), { force: true });
-    const child = NodeChildProcess.spawn(options.node, [daemonFile], {
+    const child = NodeChildProcess.spawn(options.node, [NO_DEBUGGER, daemonFile], {
       env: { ...env, AGENT_DEVICE_DAEMON_SERVER_MODE: "http" },
       stdio: "ignore",
       // A process group of its own, which ends as one.
@@ -364,7 +365,8 @@ export const makeApps = (options: AppsOptions) => {
   };
 
   const daemonUp = async (): Promise<boolean> => {
-    for (let tries = 0; tries < 30; tries++) {
+    // A Mac just started is slow, and giving up takes the person's yes back.
+    for (let tries = 0; tries < 120 && installed(); tries++) {
       if (NodeFS.existsSync(NodePath.join(state, "daemon.json"))) return true;
       await sleep(500);
     }
@@ -417,6 +419,7 @@ export const makeApps = (options: AppsOptions) => {
     installing ??= output(
       options.node,
       [
+        NO_DEBUGGER,
         npm,
         "install",
         "--silent",
@@ -478,11 +481,9 @@ export const makeApps = (options: AppsOptions) => {
     if (mine !== turn) return;
     if (options.stopped()) return say("on");
     if (up) return say("on");
-    // What drives the apps did not install or start. Nobody said no: the next start tries again, as does
-    // turning it on.
+    // The page now says that this Mac asks before it turns on, so no later start may turn it on unasked.
     console.error("agent-device did not install or start.");
-    stopDaemon();
-    say("off");
+    turnOff();
   };
 
   const ask = async (mate: string | undefined): Promise<boolean> => {
@@ -537,8 +538,9 @@ export const makeApps = (options: AppsOptions) => {
   };
 
   /**
-   * The person's no, wherever they said it: it holds at once, what acts ends, the yes is taken back, and only
-   * then is anyone told. Whatever of that fails, what stands before it holds.
+   * The person's no, wherever they said it, or apps that did not start. It holds at once, what acts
+   * ends, the yes is taken back, and only then is anyone told. Whatever of that fails, what stands
+   * before it holds.
    */
   const turnOff = () => {
     turn += 1;
@@ -774,7 +776,13 @@ export const makeApps = (options: AppsOptions) => {
       const platform = args.some((arg) => arg.startsWith("--platform"))
         ? []
         : ["--platform", "macos"];
-      const { code, stdout } = await tell(may, options.node, [cli, ...args, ...platform], to, env);
+      const { code, stdout } = await tell(
+        may,
+        options.node,
+        [NO_DEBUGGER, cli, ...args, ...platform],
+        to,
+        env,
+      );
       if (moves) options.screen.done(true);
       if (!notStopped()) return finish(to, STOPPED_CODE, STOPPED_WORDS);
       if (!may()) return finish(to, NOT_ALLOWED_EXIT, refused() ?? TURNED_OFF);
