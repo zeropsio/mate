@@ -1658,6 +1658,8 @@ export const makeZeropsHqLink = (
               attemptsEnded,
               ...(usage ? [onceAnswered(usage.run)] : []),
               learnAutomated,
+              // If HQ could not confirm a commit, unchanged runs give the Draft no further event.
+              onceAnswered(options.draftMerged?.runsChanged ?? Effect.void),
               reporting,
               // Ends HQ has not acknowledged, from its welcome. Ends that cannot be read end this
               // link: the next one tells them again.

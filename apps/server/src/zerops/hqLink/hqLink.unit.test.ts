@@ -22,6 +22,7 @@ import {
   MATE_INVENTORY_LINES_MAX,
   linkFrameBytes,
   MATE_LINK_FRAME_MAX,
+  type HqMateState,
   type MateOperator,
   type MateOverview,
   type TaskStopAckUp,
@@ -46,7 +47,9 @@ import * as TestClock from "effect/testing/TestClock";
 import * as Random from "effect/Random";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+import { inertMateEngine } from "../../engine/testing/inertEngine.ts";
 import { ProcessRunner } from "../../processRunner.ts";
+import { makeDraftMerged } from "../draftMerged.ts";
 import type { EngineChat } from "../engineOverview.ts";
 import type { InventoryWriters } from "../hqInventory/composeInventory.ts";
 import { mateOverviewFeed } from "../hqOverview/mateOverviewFeed.ts";
@@ -289,6 +292,7 @@ const rig = (
     readonly signIns?: Parameters<typeof makeZeropsHqLink>[0]["signIns"];
     readonly signInAttempts?: Parameters<typeof makeZeropsHqLink>[0]["signInAttempts"];
     readonly mateState?: Parameters<typeof makeZeropsHqLink>[0]["mateState"];
+    readonly draftMerged?: Parameters<typeof makeZeropsHqLink>[0]["draftMerged"];
     /** Where the key came from; none: the container's own. */
     readonly keySource?: () => "handed" | "store";
     readonly chief?: Parameters<typeof makeZeropsHqLink>[0]["chief"];
@@ -376,6 +380,7 @@ const rig = (
       ...(options.signIns === undefined ? {} : { signIns: options.signIns }),
       ...(options.signInAttempts === undefined ? {} : { signInAttempts: options.signInAttempts }),
       ...(options.mateState === undefined ? {} : { mateState: options.mateState }),
+      ...(options.draftMerged === undefined ? {} : { draftMerged: options.draftMerged }),
       ...(options.chief === undefined ? {} : { chief: options.chief }),
       ...(options.automation === undefined ? {} : { automation: options.automation }),
       ...(options.mateRecord === undefined ? {} : { mateRecord: options.mateRecord }),
@@ -2602,6 +2607,77 @@ it.effect(
         );
       }),
     ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | onceAnswered(options.draftMerged?.runsChanged ?? Effect.void) → options.draftMerged?.runsChanged ?? Effect.void
+it.effect(
+  "HL-DRAFTWAKE: A merged Draft wakes its conversation when HQ confirms the running commit, whether the run or the welcome comes first",
+  () =>
+    Effect.gen(function* () {
+      for (const runFirst of [true, false]) {
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const mergedSha = "b".repeat(40);
+            const later = "c".repeat(40);
+            let mainHead: string | null = mergedSha;
+            let run = mainRun;
+            const due: Array<number> = [];
+            const draftMerged = yield* makeDraftMerged({
+              engine: {
+                ...inertMateEngine,
+                wakesOf: () =>
+                  Effect.succeed([
+                    {
+                      conversationId: ConversationId.make("chat"),
+                      key: "app/12",
+                      principal: { kind: "person" as const, subject: "user" },
+                    },
+                  ]),
+                wake: ({ dueAt }) => Effect.sync(() => void due.push(dueAt)),
+              },
+              state: Effect.sync((): HqMateState | null => {
+                if (mainHead === null) return null;
+                return {
+                  appId: "app",
+                  standupRequestedBy: null,
+                  repos: [{ name: "app", mainHead }],
+                  changes: [
+                    {
+                      number: 12,
+                      title: "Navigation",
+                      state: "merged",
+                      repos: [{ repo: "app", head: null, mergedSha, landedHead: null }],
+                    },
+                  ],
+                };
+              }),
+              mainBranches: () => Effect.succeed(new Map<string, string>()),
+              runs: Effect.sync(() => [run]),
+            });
+            yield* draftMerged.runsChanged;
+            const { sockets } = yield* rig({ draftMerged });
+            const first = yield* linked(sockets, 0);
+            first.emit("close");
+            mainHead = null;
+            if (runFirst) {
+              run = { ...mainRun, commit: later };
+              yield* draftMerged.runsChanged;
+            }
+            yield* TestClock.adjust(Duration.millis(30));
+            const next = yield* opened(sockets, 1);
+            assert.deepStrictEqual(due, []);
+            mainHead = later;
+            admit(next);
+            yield* TestClock.adjust(Duration.zero);
+            const now = yield* Clock.currentTimeMillis;
+            assert.deepStrictEqual(due, runFirst ? [now] : []);
+            run = { ...mainRun, commit: later };
+            yield* draftMerged.runsChanged;
+            assert.deepStrictEqual(due, [now]);
+          }),
+        );
+      }
+    }),
 );
 
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | Effect.flatMap((missed) => (missed ? wakeLoader : Effect.void)), → Effect.asVoid,
