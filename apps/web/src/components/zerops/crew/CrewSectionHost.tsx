@@ -54,7 +54,6 @@ import {
   crewNameFor,
   crewSeatCandidates,
   crewmatesOnlyHere,
-  crewCopyShown,
   crewWorkDroppedWith,
   crewWorkDroppedWithCrew,
 } from "@t3tools/client-runtime/zerops/crew/crews";
@@ -66,8 +65,6 @@ import {
   crewNamingTheMate,
   crewPlannedWords,
   crewRemoveQuestion,
-  crewRemoveUnlandedConfirm,
-  crewRemoveUnreadConfirm,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { CrewView } from "@t3tools/client-runtime/zerops/projections/crew";
@@ -103,6 +100,7 @@ import { crewRunOpen } from "@t3tools/client-runtime/zerops/mateBar";
 import { crewRunsOnMarks } from "@t3tools/client-runtime/zerops/crew/crewRunsOn";
 
 import { askConfirm } from "../../../confirmDialog";
+import { removeCrewAsking, removeCrewmateAsking } from "../../../zerops/crew/crewRemoval";
 import type { CrewTabView } from "../../../zerops/crew/crewTab";
 import { crewmateSeated, withMember } from "../../../zerops/crew/crewHome";
 import { useCrewCommand } from "../../../zerops/crew/useCrewCommand";
@@ -473,25 +471,24 @@ export function CrewSectionHost({
     );
   };
 
+  const leaving = {
+    commands,
+    drops: crewDrops,
+    mateName,
+    nameOf: (handle: string) => seats.find((row) => row.handle === handle)?.name ?? handle,
+  };
+
   /**
    * Remove crew, answered on its line: the crew and its home go, its crewmates stay the Mate's. One
    * with a task up next is not removed: the line offers its Put back, and the Mate refuses.
    */
   const removeCrew = async () => {
-    // The question named the work that goes with it: its press drops that, and nobody else's.
-    const removed = await commands.send(
-      {
-        _tag: "removeCrew",
-        ...(crewDrops.length === 0
-          ? {}
-          : {
-              discardUnlanded: true,
-              drops: crewDrops.map((drop) => drop.copy),
-            }),
-      },
-      CREW_ORIGIN.run,
+    const removed = await removeCrewAsking(
+      { ...leaving, origin: CREW_ORIGIN.run },
+      snapshot?.crewmates ?? [],
     );
-    if (removed === null) return;
+    if (removed === "failed") return;
+    if (removed === "kept") return onMode("shown");
     onMode("shown");
     if (several) onGone();
     else await home.reload();
@@ -547,37 +544,13 @@ export function CrewSectionHost({
       if (saved) setView(null);
       return;
     }
-    const origin = CREW_ORIGIN.crewmate(handle);
-    const crewmate = snapshot?.crewmates.find((row) => row.handle === handle);
-    const copy = crewmate === undefined ? {} : { copy: crewCopyShown(crewmate) };
-    const unread = crewDrops.some((drop) => drop.copy.handle === handle && drop.unread === true);
-    // The confirm that named its work dropping it already decided its unlanded copy: one press. A
-    // copy nobody can read is no part of that work: it is asked about.
-    const dropsWork = dropped.length > 0 && !unread;
-    if (
-      (await commands.send(
-        { _tag: "removeCrewmate", handle, discardUnlanded: dropsWork, ...copy },
-        origin,
-      )) !== null
-    ) {
-      setView(null);
-      return;
-    }
-    if (dropsWork || commands.lastFailure()?.reason !== "unlanded-commits") return;
-    const drop = await askConfirm({
-      title: unread ? crewRemoveUnreadConfirm(name) : crewRemoveUnlandedConfirm(name, mateName),
-      confirm: "Drop and remove",
-      tone: "destructive",
-    });
-    if (!drop) return;
-    if (
-      (await commands.send(
-        { _tag: "removeCrewmate", handle, discardUnlanded: true, ...copy },
-        origin,
-      )) !== null
-    ) {
-      setView(null);
-    }
+    const removed = await removeCrewmateAsking(
+      { ...leaving, origin: CREW_ORIGIN.crewmate(handle) },
+      handle,
+      snapshot?.crewmates.find((row) => row.handle === handle),
+      dropped.length > 0,
+    );
+    if (removed) setView(null);
   };
 
   const { giving: give, newTask } = useCrewGiving({

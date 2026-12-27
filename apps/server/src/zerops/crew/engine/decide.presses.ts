@@ -1025,14 +1025,15 @@ export const queueAfresh = (b: Builder, task: TaskRecord, as: Principal): void =
   if (queued !== undefined) pump(b, queued.owner, { taskId: queued.id, principal: as });
 };
 
-const takeOffCrew = (b: Builder, member: MemberRecord, discardUnlanded: boolean): void => {
+/** `shown`: its copy as the question named it, its work let go. */
+const takeOffCrew = (b: Builder, member: MemberRecord, shown: CrewCopyShown | undefined): void => {
   for (const task of tasksOf(b.state, member.handle)) {
     if (!CREW_FINISHED_TASK_STATES.has(task.state)) step(b, task, { type: "discard" });
   }
   if (member.kind === "writer") {
     // Its app goes with it: no crew's port is held by a crewmate that left.
     stopApp(b, member);
-    removeLane(b, member, discardUnlanded);
+    removeLane(b, member, dropsUnlanded(shown), shown?.files);
   }
   deliver(
     b,
@@ -1048,12 +1049,16 @@ const takeOffCrew = (b: Builder, member: MemberRecord, discardUnlanded: boolean)
 };
 
 /** Whether `shown`, the copy a removal's question named, is the one `member` works on now. */
-const isCopyShown = (member: MemberRecord, shown: CrewCopyShown): boolean =>
+export const isCopyShown = (member: MemberRecord, shown: CrewCopyShown): boolean =>
   shown.handle === member.handle &&
   shown.conversationId === member.conversationId &&
   (shown.startedAt === undefined
     ? undefined
     : DateTime.toEpochMillis(DateTime.makeUnsafe(shown.startedAt))) === member.lane?.startedAt;
+
+/** Whether a copy let go lets its unlanded work go too: not where the question named files alone. */
+const dropsUnlanded = (shown: CrewCopyShown | undefined): boolean =>
+  shown !== undefined && shown.filesOnly !== true;
 
 /** A page from before removals named the copy: nobody knows what its question showed. */
 const pageOutOfDate = (whose: string): Rejected =>
@@ -1076,15 +1081,12 @@ const removeCrew = (
     throw wrongState("the crew has a task up next: put it back on the Board first");
   }
   const members = membersInOrder(b.state);
-  const dropped = new Set(
-    members
-      .filter((member) => discardUnlanded && drops?.some((shown) => isCopyShown(member, shown)))
-      .map((member) => member.handle),
-  );
+  const letGo = (member: MemberRecord): CrewCopyShown | undefined =>
+    discardUnlanded ? drops?.find((shown) => isCopyShown(member, shown)) : undefined;
   const unlanded: string[] = [];
   for (const member of members) {
     try {
-      requireRemovable(b, member, dropped.has(member.handle));
+      requireRemovable(b, member, dropsUnlanded(letGo(member)));
     } catch (error) {
       if (!(error instanceof Rejected) || error.reason !== "unlanded-commits") throw error;
       unlanded.push(
@@ -1095,7 +1097,7 @@ const removeCrew = (
   if (unlanded.length > 0 && discardUnlanded && drops === undefined)
     throw pageOutOfDate("the crew");
   if (unlanded.length > 0) throw new Rejected("unlanded-commits", unlanded.join(". "));
-  for (const member of members) takeOffCrew(b, member, dropped.has(member.handle));
+  for (const member of members) takeOffCrew(b, member, letGo(member));
   for (const id of Object.keys(b.state.wakes)) {
     b.emit({ _tag: "WakeCancelled", wakeId: WakeId.make(id), reason: "the crew was removed" });
   }
@@ -1108,15 +1110,16 @@ const removeCrewmate = (
   discardUnlanded: boolean,
   shown: CrewCopyShown | undefined,
 ): void => {
-  const dropped = discardUnlanded && shown !== undefined && isCopyShown(member, shown);
+  const letGo =
+    discardUnlanded && shown !== undefined && isCopyShown(member, shown) ? shown : undefined;
   try {
-    requireRemovable(b, member, dropped);
+    requireRemovable(b, member, dropsUnlanded(letGo));
   } catch (error) {
     if (!discardUnlanded || shown !== undefined) throw error;
     if (!(error instanceof Rejected) || error.reason !== "unlanded-commits") throw error;
     throw pageOutOfDate(member.displayName);
   }
-  takeOffCrew(b, member, dropped);
+  takeOffCrew(b, member, letGo);
   const applied = b.state.applied!;
   const definition = {
     ...applied.definition,

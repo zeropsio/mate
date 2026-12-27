@@ -30,7 +30,7 @@ import type {
   Crewmate,
 } from "@t3tools/contracts";
 import { quoteWords } from "@t3tools/shared/messagePreview";
-import { listWords, oneOrMany } from "@t3tools/shared/listWords";
+import { listSome, listWords, oneOrMany } from "@t3tools/shared/listWords";
 
 /* ------------------------------------------------------------ helpers */
 
@@ -1354,10 +1354,7 @@ export function crewOnTaskWords(
 const CREW_WORDS_UP_NEXT = "Up next";
 
 /** Names as a sentence lists them: "Ines", "Ines and Theo", "Ines, Theo and 2 others". */
-export function crewNamesWords(names: ReadonlyArray<string>): string {
-  if (names.length <= 3) return listWords(names);
-  return listWords([...names.slice(0, 2), `${String(names.length - 2)} others`]);
-}
+export const crewNamesWords = listSome;
 
 /**
  * Remove crew's question, asked on the crew's line beside Remove and Keep it: with the crewmates
@@ -1560,8 +1557,32 @@ export const crewRemoveQuestion = (input: {
   return input.last || input.from === "page" ? crewRemoveConfirm(input.name, input.last) : null;
 };
 
-export const crewRemoveUnreadConfirm = (name: string): string =>
-  `${crewPossessive(name)} copy of the code can't be read, so what it holds isn't known. Drop it and remove ${name}?`;
+/**
+ * What a removal deletes with the copies of the code that hold it, asked before anything goes: the
+ * files saved nowhere else, or that nobody could read them (`null`). `leaves`: who is removed.
+ */
+export function crewRemoveHeldConfirm(
+  copies: ReadonlyArray<{
+    readonly name: string;
+    readonly files: ReadonlyArray<string> | null;
+    readonly unlanded?: true;
+  }>,
+  leaves: string,
+  mateName: string,
+): string {
+  const held = copies.map(({ name, files, unlanded }) =>
+    files === null
+      ? `${crewPossessive(name)} copy of the code can't be read, so what it holds isn't known.`
+      : `${crewPossessive(name)} copy holds ${listSome(files)}, saved nowhere else${
+          unlanded === true ? `, and work that isn't in ${crewPossessive(mateName)} code` : ""
+        }.`,
+  );
+  const things = copies.reduce(
+    (sum, { files, unlanded }) => sum + (files?.length ?? 1) + (unlanded === true ? 1 : 0),
+    0,
+  );
+  return `${held.join(" ")} Drop ${oneOrMany(things, "it", "them")} and remove ${leaves}?`;
+}
 
 export const crewRemoveUnlandedConfirm = (name: string, mateName: string): string =>
   `Some of ${crewPossessive(name)} work isn't in ${crewPossessive(mateName)} code. Drop it and remove ${name}?`;

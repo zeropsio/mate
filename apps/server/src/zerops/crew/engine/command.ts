@@ -487,6 +487,11 @@ export type CrewEffectPayload =
       readonly kind: "crew.lane.remove";
       readonly handle: string;
       readonly discardUnlanded: boolean;
+      /**
+       * The files its person let go by name; `null`: told they couldn't be read, whatever it holds.
+       * Absent: nobody was asked, so a copy holding any stays.
+       */
+      readonly letGo?: ReadonlyArray<string> | null;
       readonly lease?: { readonly id: string };
       readonly host?: string;
       /** A pool writer whose lease id was never recorded: its lease goes by the seat's branch. */
@@ -616,13 +621,15 @@ export interface LaneStatsValue {
 type CopyGivenBackValue =
   | { readonly _tag: "removed" | "lease-ended" | "unlanded-commits" }
   /**
-   * zcp kept the copy's lease: `copyStands` when the copy is still on it; `unsaved`, the work it holds
-   * that nothing else does, when that is why; `reason`, zcp's own words, for diagnosis only.
+   * The copy, or its lease, stays: `copyStands` unless this side removed the copy; `unsaved`, the
+   * work it holds that nothing else does, when that is why; `unread`, when nobody could read what it
+   * holds; `reason`, for diagnosis only.
    */
   | {
       readonly _tag: "lease-kept";
       readonly reason: string;
       readonly copyStands?: boolean;
+      readonly unread?: true;
       readonly unsaved?: {
         readonly files: number;
         readonly names?: ReadonlyArray<string>;

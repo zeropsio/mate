@@ -31,6 +31,7 @@ import {
   type OriginAnsweredResult,
   type ValueDeclinedResult,
 } from "@t3tools/contracts";
+import { unquoteGitPath } from "@t3tools/shared/git";
 import { InventoryLine } from "@t3tools/shared/mateLink";
 
 import { ServerConfig } from "../config.ts";
@@ -62,6 +63,11 @@ const ZCP_LEASE_TASK_SINCE = "9.304.0";
 const ZCP_CONVERSATION_LEASES_SINCE = "9.320.1";
 /** First zcp release that releases the Mate's holding of a pool and branch without acquiring (DP-40). */
 const ZCP_LEASE_RELEASE_IF_HELD_SINCE = "9.429.0";
+/** First zcp releases that name what only a crew's copy holds: on a lease, on a dev service (DP-35). */
+const ZCP_LEASE_HOLDS_SINCE = "9.795.0";
+const ZCP_SERVICE_HOLDS_SINCE = "9.796.0";
+/** A person waits on it at a removal's press. */
+const LEASE_HOLDS_TIMEOUT = Duration.seconds(20);
 /**
  * `lease release` reads each lease's container over ssh for unsaved work (starting a parked one
  * first). Both `lease release` and `lease task` have an end-to-end budget in zcp.
@@ -192,6 +198,22 @@ const decodeLeaseTaskAnswer = Schema.decodeUnknownOption(
     ]),
   ),
 );
+
+const decodeHoldsAnswer = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ holds: Schema.Array(Schema.String) })),
+);
+
+/**
+ * A file `lease holds` names, by its path in the copy's `folder`. zcp writes a new or changed file
+ * after git's two status letters, a renamed one as `old -> new`, an ignored one bare.
+ */
+const heldFile = (line: string, folder: string): string => {
+  const at = line.indexOf(`${folder}/`);
+  if (at !== 0 && at !== 3) return line;
+  const named = line.slice(at + folder.length + 1);
+  const renamed = at === 3 && /^[RC]|^.[RC]/u.test(line) ? named.lastIndexOf(" -> ") : -1;
+  return unquoteGitPath(renamed < 0 ? named : named.slice(renamed + 4));
+};
 
 const decodeOriginAnsweredAnswer = Schema.decodeUnknownOption(
   Schema.fromJsonString(
@@ -457,6 +479,19 @@ export class ZeropsCli extends Context.Service<
       readonly pool: string;
       readonly branch: string;
     }) => Effect.Effect<CopyReleaseResult>;
+    /**
+     * DP-35: the files only one crew copy's folder holds, git-ignored ones included, each by its
+     * path in the folder; `path`, the folder's absolute path on `host`, a lease's alias or a dev service. `unread`, an older zcp's answer
+     * too: nobody knows what it holds, never that it holds nothing.
+     */
+    readonly leaseHolds: (input: {
+      readonly host: string;
+      readonly leased: boolean;
+      readonly path: string;
+    }) => Effect.Effect<
+      | { readonly outcome: "holds"; readonly files: ReadonlyArray<string> }
+      | { readonly outcome: "unread"; readonly reason: string }
+    >;
     /** Release the archive's exact holding, with zcp's refusal or failure kept as a result. */
     readonly leaseRelease: (input: { readonly leaseId: string }) => Effect.Effect<CliReleaseResult>;
   }
@@ -670,6 +705,8 @@ export const make = (options: ZeropsCliOptions) =>
     const ableToReadWhere = supports(ZCP_WHERE_SINCE, readableVersion);
     const ableToReadManyLeases = supports(ZCP_CONVERSATION_LEASES_SINCE, readableVersion);
     const ableToReleaseHeld = supports(ZCP_LEASE_RELEASE_IF_HELD_SINCE, readableVersion);
+    const ableToReadLeaseHolds = supports(ZCP_LEASE_HOLDS_SINCE, readableVersion);
+    const ableToReadServiceHolds = supports(ZCP_SERVICE_HOLDS_SINCE, readableVersion);
 
     const where: ZeropsCli["Service"]["where"] = (leases) =>
       Effect.gen(function* () {
@@ -1117,6 +1154,50 @@ export const make = (options: ZeropsCliOptions) =>
         "--if-held",
       ]);
 
+    const leaseHolds: ZeropsCli["Service"]["leaseHolds"] = ({ host, leased, path }) =>
+      Effect.gen(function* () {
+        const unread = (reason: string) => ({ outcome: "unread", reason }) as const;
+        const able = yield* Effect.result(leased ? ableToReadLeaseHolds : ableToReadServiceHolds);
+        if (able._tag !== "Success") return unread(VERSION_UNREAD);
+        if (!able.success) return unread("older zcp");
+        const result = yield* processRunner
+          .run({
+            command,
+            args: [
+              ...baseArgs,
+              "lease",
+              "holds",
+              leased ? "--lease" : "--service",
+              host,
+              "--path",
+              path,
+              "--json",
+            ],
+            cwd,
+            stdin: "",
+            timeout: LEASE_HOLDS_TIMEOUT,
+            maxOutputBytes: LEASE_MAX_OUTPUT_BYTES,
+            outputMode: "truncate",
+          })
+          .pipe(Effect.result);
+        if (result._tag === "Failure")
+          return unread(String(processFailure(command, result.failure)));
+        const { stdout, code } = result.success;
+        const answer = Option.getOrUndefined(lastAnswer(stdout, decodeHoldsAnswer));
+        return code === 0 && answer !== undefined
+          ? ({
+              outcome: "holds",
+              files: answer.holds.map((line) => heldFile(line, path)),
+            } as const)
+          : unread(`exit ${code}`);
+      }).pipe(
+        Effect.tap((read) =>
+          read.outcome === "unread"
+            ? Effect.logWarning("zcp lease holds gave no answer", { host, reason: read.reason })
+            : Effect.void,
+        ),
+      );
+
     const release = (leaseId: string): Effect.Effect<CliReleaseResult> =>
       runRelease(["--lease-id", leaseId]).pipe(
         Effect.flatMap(
@@ -1170,6 +1251,7 @@ export const make = (options: ZeropsCliOptions) =>
       askDeclined,
       leaseReleaseCopy,
       leaseReleaseHeld,
+      leaseHolds,
       leaseRelease,
     } satisfies ZeropsCli["Service"];
   });

@@ -12,6 +12,7 @@
 // - `lease task` (ZeropsCli.ts: tells zcp the task of a particular lease holding);
 // - `lease release` (ZeropsCli.ts: a removed writer or archived conversation
 //   gives its workspace back; zcp refuses while work is unsaved);
+// - `lease holds` (ZeropsCli.ts: the files only a crew copy's folder holds, before it is deleted);
 // - `origin answered` (ZeropsCli.ts: the person kept an address outside GitHub in Mate, which
 //   HQ records nowhere, so zcp ends its ask of it; The origin tell);
 // - `ask held` (ZeropsCli.ts: whether a value a card asks a person for is there by now) and
@@ -44,6 +45,7 @@ const ALLOWED_ARGV = [
   "lease acquire",
   "lease task",
   "lease release",
+  "lease holds",
   "origin answered",
   "ask held",
   "ask declined",

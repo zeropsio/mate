@@ -9,6 +9,7 @@
 import {
   CREW_FINISHED_TASK_STATES,
   type CrewAttention,
+  type CrewCopyHolds,
   type CrewCopyShown,
   type CrewMemberKind,
   type CrewRun,
@@ -484,6 +485,37 @@ export const crewCopyShown = (crewmate: {
   conversationId: crewmate.currentThreadId,
   ...(crewmate.lane?.startedAt === undefined ? {} : { startedAt: crewmate.lane.startedAt }),
 });
+
+/**
+ * The copies a removal's press lets go of once its person agreed to the Mate's own list: those the
+ * question named before, each refused one now with the files the Mate named. Work not landed goes
+ * only where a question named it.
+ */
+export function crewCopiesLetGo(
+  named: ReadonlyArray<CrewCopyShown>,
+  refused: ReadonlyArray<CrewCopyHolds>,
+  crewmates: ReadonlyArray<Parameters<typeof crewCopyShown>[0]>,
+): ReadonlyArray<CrewCopyShown> {
+  const asked = refused.flatMap(({ handle, files, unlanded }): ReadonlyArray<CrewCopyShown> => {
+    const before = named.find((copy) => copy.handle === handle);
+    const crewmate = crewmates.find((row) => row.handle === handle);
+    if (before === undefined && crewmate === undefined) return [];
+    const { filesOnly, ...copy } = before ?? { ...crewCopyShown(crewmate!), filesOnly: true };
+    const onlyFiles = filesOnly === true && files !== null && unlanded !== true;
+    return [{ ...copy, files, ...(onlyFiles ? { filesOnly: true as const } : {}) }];
+  });
+  return [...named.filter((copy) => !asked.some(({ handle }) => handle === copy.handle)), ...asked];
+}
+
+/** Each copy Remove crew's question named, once: what an unread one holds goes unknown. */
+export const crewDropsLetGo = (
+  drops: ReadonlyArray<CrewDroppedWork>,
+): ReadonlyArray<CrewCopyShown> =>
+  [...new Set(drops.map((drop) => drop.copy.handle))].map((handle) => {
+    const own = drops.filter((drop) => drop.copy.handle === handle);
+    const { copy } = own[0]!;
+    return own.some((drop) => drop.unread === true) ? { ...copy, files: null } : copy;
+  });
 
 /**
  * The work that goes with a removed crew: every crewmate's pieces not finished (`crewWorkDroppedWith`)

@@ -9,8 +9,17 @@ import { CrewStore } from "../../CrewStore.ts";
 import { CrewWorkspace } from "../../CrewWorkspace.ts";
 import { makeCopyGiveBack } from "./copyGiveBack.ts";
 
-/** One pool copy with a clean lane; every step that ends something is told in order. */
-const givingBack = (answer: unknown, discardUnlanded = false, mounted = true) =>
+/**
+ * One copy with a clean lane, on a lease unless `asked` says otherwise; every step that ends
+ * something is told in order. `holds`: the files zcp says it alone has, `null` for no answer.
+ */
+const givingBack = (
+  answer: unknown,
+  discardUnlanded = false,
+  mounted = true,
+  holds: ReadonlyArray<string> | null = [],
+  asked: { readonly letGo?: ReadonlyArray<string> | null; readonly onService?: true } = {},
+) =>
   Effect.gen(function* () {
     const steps: Array<string> = [];
     const giveBack = yield* makeCopyGiveBack.pipe(
@@ -19,6 +28,11 @@ const givingBack = (answer: unknown, discardUnlanded = false, mounted = true) =>
         deleteLane: () => Effect.sync(() => void steps.push("row")),
       } as never),
       Effect.provideService(CrewWorkspace, {
+        standsOn: (_key: unknown, options: { stop?: boolean }) =>
+          Effect.sync(() => {
+            if (options.stop) steps.push("stop");
+            return Option.some("tinypool-1");
+          }),
         cleanup: (_key: unknown, options: { goesWithLease?: boolean }) =>
           Effect.sync(() => {
             if (options.goesWithLease) return { _tag: "clear" };
@@ -27,6 +41,12 @@ const givingBack = (answer: unknown, discardUnlanded = false, mounted = true) =>
           }),
       } as never),
       Effect.provideService(ZeropsCli, {
+        leaseHolds: () =>
+          Effect.succeed(
+            holds === null
+              ? { outcome: "unread", reason: "older zcp" }
+              : { outcome: "holds", files: holds },
+          ),
         leaseReleaseCopy: () =>
           Effect.sync(() => {
             steps.push("zcp");
@@ -43,14 +63,14 @@ const givingBack = (answer: unknown, discardUnlanded = false, mounted = true) =>
     const result = yield* giveBack({ conversationId: crewOwnerId("main") } as never, {
       handle: "bob",
       discardUnlanded,
-      lease: { id: "lease-1" },
-      host: "tinypool-1",
+      ...(asked.letGo === undefined ? {} : { letGo: asked.letGo }),
+      ...(asked.onService ? {} : { lease: { id: "lease-1" }, host: "tinypool-1" }),
     });
     const outcome = result._tag === "Done" && result.outcome.kind === "ok" && result.outcome.value;
     return { steps, outcome };
   });
 
-// witness: apps/server/src/zerops/crew/engine/effects/copyGiveBack.ts | goesWithLease: leased && !asked.discardUnlanded → goesWithLease: false
+// witness: apps/server/src/zerops/crew/engine/effects/copyGiveBack.ts | const goesWithLease = leased && !asked.discardUnlanded && asked.letGo === undefined; → const goesWithLease = false;
 it.effect(
   "CE-ZCPFIRST: A copy on a lease goes only once zcp released the lease, and one zcp keeps stays whole with its files named; on Discard it goes at once; breaks: Mate deletes the copy before zcp reads what only it holds, and files git ignores are lost",
   () =>
@@ -79,6 +99,7 @@ it.effect(
       expect((yield* givingBack({ outcome: "released" })).steps).toEqual(["zcp", "row"]);
       expect((yield* givingBack({ outcome: "ended" })).steps).toEqual(["zcp", "row"]);
       expect((yield* givingBack({ outcome: "released" }, true)).steps).toEqual([
+        "stop",
         "files",
         "row",
         "zcp",
@@ -99,5 +120,43 @@ it.effect(
       ]).toEqual([["zcp"], ["zcp", "row"]]);
       const kept = yield* givingBack({ outcome: "failed", reason: "no answer" }, false, false);
       expect(kept.outcome).toMatchObject({ _tag: "lease-kept", copyStands: true });
+    }),
+);
+
+// witness: apps/server/src/zerops/crew/engine/effects/copyGiveBack.ts | if (!isLetGo(held, asked.letGo)) → if (false)
+it.effect(
+  "CE-HELDFILES: A copy that goes here, on a lease or on a dev service, is read once more with its processes stopped, and goes only with files its person let go by name; breaks: an upload written while the question stood, or one nobody was told of, is deleted",
+  () =>
+    Effect.gen(function* () {
+      const released = { outcome: "released" };
+      const uploads = ["uploads/a.png"];
+      for (const onService of [{}, { onService: true }] as const) {
+        const named = yield* givingBack(released, true, true, uploads, {
+          ...onService,
+          letGo: ["uploads/"],
+        });
+        expect(named.steps.slice(0, 3)).toEqual(["stop", "files", "row"]);
+        const unnamed = yield* givingBack(released, true, true, [...uploads, "dev.db"], {
+          ...onService,
+          letGo: ["uploads/"],
+        });
+        expect(unnamed.steps).toEqual(["stop"]);
+        expect(unnamed.outcome).toMatchObject({
+          _tag: "lease-kept",
+          copyStands: true,
+          unsaved: { files: 2, names: ["uploads/a.png", "dev.db"] },
+        });
+        const unread = yield* givingBack(released, true, true, null, onService);
+        expect(unread.steps).toEqual(["stop"]);
+        expect(unread.outcome).toMatchObject({ _tag: "lease-kept", unread: true });
+        const toldUnread = yield* givingBack(released, true, true, null, {
+          ...onService,
+          letGo: null,
+        });
+        expect(toldUnread.steps.slice(0, 2)).toEqual(["files", "row"]);
+      }
+      // Nobody was asked and nobody discards: on a dev service there is no zcp release to refuse it.
+      const quiet = yield* givingBack(released, false, true, uploads, { onService: true });
+      expect(quiet.steps).toEqual(["stop"]);
     }),
 );

@@ -1044,6 +1044,13 @@ export const CrewCopyShown = Schema.Struct({
   conversationId: Schema.NullOr(Schema.String),
   /** The copy's `startedAt`, as its `CrewLaneSummary` says it. */
   startedAt: Schema.optionalKey(IsoDateTime),
+  /**
+   * The files only this copy holds that the question named, as {@link CrewCopyHolds} gave them;
+   * `null` where it said they couldn't be read. Absent: the question named none.
+   */
+  files: Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.String))),
+  /** The question named those files and no work not landed: such work still refuses the removal. */
+  filesOnly: Schema.optionalKey(Schema.Literal(true)),
 });
 export type CrewCopyShown = typeof CrewCopyShown.Type;
 const runRef = { runId: CrewRunId } as const;
@@ -1599,9 +1606,21 @@ export const CrewRefusalReason = Schema.Literals([
 ]);
 export type CrewRefusalReason = typeof CrewRefusalReason.Type;
 
+/** What a removal would delete with one builder's copy, for the question that names it. */
+export const CrewCopyHolds = Schema.Struct({
+  handle: CrewHandle,
+  /** Files saved nowhere else, git-ignored ones included; `null`: they couldn't be read. */
+  files: Schema.NullOr(Schema.Array(Schema.String)),
+  /** It also has commits not landed. */
+  unlanded: Schema.optionalKey(Schema.Literal(true)),
+});
+export type CrewCopyHolds = typeof CrewCopyHolds.Type;
+
 export class CrewCommandError extends Schema.TaggedError<CrewCommandError>()("CrewCommandError", {
   reason: CrewRefusalReason,
   detail: Schema.NullOr(Schema.String),
+  /** On a removal's `unlanded-commits`: the copies whose files nobody was asked about. */
+  copies: Schema.optionalKey(Schema.Array(CrewCopyHolds)),
 }) {
   override get message(): string {
     return this.detail === null

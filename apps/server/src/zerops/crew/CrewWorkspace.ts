@@ -58,6 +58,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 
 import { shellQuote } from "../ZeropsWorkspaceAccess.ts";
 import { stopLaneProcesses } from "./CrewApp.ts";
@@ -390,13 +391,25 @@ export interface CrewWorkspaceService {
     checked?: ReadonlySet<string>,
   ) => Effect.Effect<SweepOutcome, CrewWorkspaceError>;
   /**
+   * The service or lease the copy's folder stands on, every process working in it stopped first
+   * where `stop` is set, so what is read of it next stays true; none without a folder or a record.
+   */
+  readonly standsOn: (
+    key: LaneKey,
+    options?: { readonly stop?: boolean },
+  ) => Effect.Effect<Option.Option<string>, CrewWorkspaceError>;
+  /**
    * Finish or *Remove from crew*: a clean lane goes ({@link removeCopy},
    * `branch -D`), or with `goesWithLease` only reads clear; one with unlanded work stays unless
-   * `discard` is set.
+   * `discard` is set. `filesLetGo`: its person let its files go by name, so only commits keep it.
    */
   readonly cleanup: (
     key: LaneKey,
-    options?: { readonly discard?: boolean | undefined; readonly goesWithLease?: boolean },
+    options?: {
+      readonly discard?: boolean | undefined;
+      readonly goesWithLease?: boolean;
+      readonly filesLetGo?: boolean;
+    },
   ) => Effect.Effect<CleanupOutcome, CrewWorkspaceError>;
   /** The explicit *Look for lost crew work* action; never run on its own. */
   readonly orphanScan: (
@@ -1093,6 +1106,21 @@ export const make = Effect.gen(function* () {
       return { lanes: swept, brokenRefs } satisfies SweepOutcome;
     });
 
+  const standsOn: CrewWorkspaceService["standsOn"] = (key, options) =>
+    Effect.gen(function* () {
+      const lane = yield* store.getLane(key.crew, key.handle);
+      if (Option.isNone(lane)) return Option.none();
+      const directory = laneDirectory(seatOfLane(lane.value));
+      const out = yield* runLane(
+        lane.value.host,
+        "standsOn",
+        `[ -e ${shellQuote(directory)} ] || { printf 'status\\tabsent\\n'; exit 0; }\n` +
+          (options?.stop === true ? stopLaneProcesses(directory) : "") +
+          `printf 'status\\tstands\\n'\n`,
+      );
+      return field(out, "status") === "absent" ? Option.none() : Option.some(lane.value.host);
+    });
+
   const cleanup: CrewWorkspaceService["cleanup"] = (key, options) =>
     Effect.gen(function* () {
       const row = yield* store.requireLane(key.crew, key.handle);
@@ -1109,7 +1137,7 @@ export const make = Effect.gen(function* () {
               `fi\n` +
               // No tip while the branch still has a ref: git can't read what it holds.
               `[ -n "$tip" ] || [ -z "$(${git("integration", ["for-each-ref", branch])} 2>&1)" ] || exit 1\n` +
-              `dirty=0; [ -z "$changes" ] || dirty=1\n` +
+              `dirty=0; ${options?.filesLetGo === true ? "" : `[ -z "$changes" ] || dirty=1`}\n` +
               `unlanded=0; [ -z "$tip" ] || unlanded=$(${git("integration", unlandedCount(seatOfLane(row)))}) || exit 1\n` +
               `if [ "$dirty" = 1 ] || [ "$unlanded" -gt 0 ]; then printf 'status\\tkept\\nunlanded\\t%s\\ndirty\\t%s\\n' "$unlanded" "$dirty"; exit 0; fi\n`) +
           (options?.goesWithLease === true
@@ -1228,6 +1256,7 @@ export const make = Effect.gen(function* () {
     unfreeze,
     recover,
     sweep,
+    standsOn,
     cleanup,
     orphanScan,
     commitTurn,

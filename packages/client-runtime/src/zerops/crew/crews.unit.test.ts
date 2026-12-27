@@ -15,8 +15,10 @@ import {
   crewWorkDroppedWithCrew,
   type CrewAskChoice,
   type CrewAskSeatOf,
+  crewCopiesLetGo,
+  crewDropsLetGo,
 } from "./crews.ts";
-import { crewNeedAct, crewRemoveQuestion } from "./phrases.ts";
+import { crewNeedAct, crewRemoveHeldConfirm, crewRemoveQuestion } from "./phrases.ts";
 import { crewSnapshotFixture } from "./testing/fixtures.ts";
 
 // witness: packages/client-runtime/src/zerops/crew/phrases.ts | return input.last || input.from === "page" ? → return input.from === "page" ?
@@ -222,6 +224,56 @@ it("CA-CREWDROPS: Removing a crew names the work that goes with it: each crewmat
     { kind: "piece", name: "Hint", copy: shown("pip") },
     { kind: "copy", name: "Pip", copy: shown("pip"), unread: true },
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crews.ts | const onlyFiles = filesOnly === true && files !== null && unlanded !== true; → const onlyFiles = files !== null && unlanded !== true;
+it("CA-LETGO: A removal's press lets go of what its questions named: the files of a refused copy by name, its unlanded work only where a question named it, an unread copy whole, each copy once; breaks: a yes to dropping uploads takes commits nobody was told of, or the same question comes back after each yes", () => {
+  const seat = (handle: string) => ({ handle, currentThreadId: `${handle}-1`, lane: null });
+  const shown = (handle: string) => ({ handle, conversationId: `${handle}-1` });
+  const drops = crewDropsLetGo([
+    { kind: "piece", name: "Hint", copy: shown("pip") },
+    { kind: "copy", name: "Pip", copy: shown("pip"), unread: true },
+    { kind: "copy", name: "Bram", copy: shown("bram") },
+  ]);
+  expect(drops).toEqual([{ ...shown("pip"), files: null }, shown("bram")]);
+  const letGo = crewCopiesLetGo(
+    drops,
+    [
+      { handle: "bram", files: ["uploads/"] },
+      { handle: "theo", files: ["dev.db"] },
+      { handle: "mira", files: ["dev.db"], unlanded: true },
+      { handle: "kip", files: null },
+    ],
+    ["bram", "theo", "mira", "kip"].map(seat),
+  );
+  expect(letGo).toEqual([
+    { ...shown("pip"), files: null },
+    { ...shown("bram"), files: ["uploads/"] },
+    { ...shown("theo"), files: ["dev.db"], filesOnly: true },
+    { ...shown("mira"), files: ["dev.db"] },
+    { ...shown("kip"), files: null },
+  ]);
+  const again = crewCopiesLetGo(letGo, [{ handle: "theo", files: ["dev.db", "a"] }], []);
+  expect(again.at(-1)).toEqual({ ...shown("theo"), files: ["dev.db", "a"], filesOnly: true });
+});
+
+// witness: packages/client-runtime/src/zerops/crew/phrases.ts | copy holds ${listSome(files)}, saved → copy holds files, saved
+it("CA-HELDCOPIES: The question of a removal names each copy's files, says which nobody could read, and names the work not in the Mate's code beside them; breaks: Drop is pressed without the uploads it deletes", () => {
+  expect(
+    crewRemoveHeldConfirm([{ name: "Uno", files: ["uploads/", "dev.db"] }], "Uno", "Opal"),
+  ).toBe("Uno's copy holds uploads/ and dev.db, saved nowhere else. Drop them and remove Uno?");
+  expect(
+    crewRemoveHeldConfirm(
+      [
+        { name: "Uno", files: ["uploads/"], unlanded: true },
+        { name: "Lea", files: null },
+      ],
+      "this crew",
+      "Opal",
+    ),
+  ).toBe(
+    "Uno's copy holds uploads/, saved nowhere else, and work that isn't in Opal's code. Lea's copy of the code can't be read, so what it holds isn't known. Drop them and remove this crew?",
+  );
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crews.ts |   if (shown === null) return null; →   if (shown === null) return false;

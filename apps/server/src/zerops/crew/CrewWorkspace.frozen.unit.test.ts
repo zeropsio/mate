@@ -80,6 +80,20 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/zerops/crew/CrewWorkspace.ts | ${options?.filesLetGo === true ? → ${options?.discard === true ?
+it.effect(
+  "CM-FILESLETGO: A copy whose files were let go by name still stays for commits that landed nowhere, and one nobody let go stays for its edits too; breaks: a yes to dropping uploads deletes a crewmate's saved work",
+  () =>
+    Effect.gen(function* () {
+      const key = { crew: "one", handle: "backend" } as never;
+      const { workspace, scripts } = yield* overOneCopy("status\tremoved\n");
+      yield* workspace.cleanup(key, { filesLetGo: true });
+      yield* workspace.cleanup(key);
+      expect(scripts.map((script) => script.includes("|| dirty=1"))).toEqual([false, true]);
+      for (const script of scripts) expect(script).toContain('[ "$unlanded" -gt 0 ]');
+    }),
+);
+
 // witness: apps/server/src/zerops/crew/CrewWorkspace.ts | if (state.dirty === "unread" || state.tracked === "unread") { → if (state.dirty === "no" && state.tracked === "unread") {
 it.effect(
   "CM-UNREADSWEEP: At a boot, a copy whose git status fails is parked as unread, checked or not, and stays as it stands; breaks: it is told clean, and its work is given up as if nothing were there",

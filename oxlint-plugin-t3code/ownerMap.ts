@@ -2603,10 +2603,19 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   },
   {
     concept: "work that goes with a removed crewmate",
-    owner: [`${RUNTIME}/crew/crews.ts`],
-    answer: ["crewWorkDroppedWith", "crewWorkDroppedWithCrew", "CrewDroppedWork", "crewCopyShown"],
+    owner: [`${RUNTIME}/crew/crews.ts`, `${WEB}/zerops/crew/crewRemoval.ts`],
+    answer: [
+      "crewWorkDroppedWith",
+      "crewWorkDroppedWithCrew",
+      "CrewDroppedWork",
+      "crewCopyShown",
+      "crewCopiesLetGo",
+      "crewDropsLetGo",
+      "removeCrewAsking",
+      "removeCrewmateAsking",
+    ],
     derive: [],
-    read: "`crewWorkDroppedWith` from `@t3tools/client-runtime/zerops/crew/crews`: a crewmate's removal names it before the press",
+    read: "`crewWorkDroppedWith` from `@t3tools/client-runtime/zerops/crew/crews`: a crewmate's removal names it before the press; `removeCrewmateAsking` and `removeCrewAsking` from `zerops/crew/crewRemoval.ts` press it, asking about the files the Mate names",
   },
   {
     concept: "a Mate that names its new crews",

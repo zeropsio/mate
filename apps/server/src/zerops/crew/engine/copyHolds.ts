@@ -1,0 +1,142 @@
+/**
+ * What a removal would delete with a builder's copy, and what its person was asked about. zcp reads
+ * the copy's folder (`zcp lease holds`, DP-35): git names nothing it ignores, so an upload or a
+ * local database would go without a word.
+ *
+ * @module crew/engine/copyHolds
+ */
+import type { CrewCommand, CrewCopyHolds, CrewCopyShown } from "@t3tools/contracts";
+import { CrewCommandError } from "@t3tools/contracts";
+import { listSome } from "@t3tools/shared/listWords";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+
+import { ZeropsCli } from "../../ZeropsCli.ts";
+import { laneDirectory, type CrewSeat } from "../crewLanes.ts";
+import { CrewWorkspace } from "../CrewWorkspace.ts";
+import { isCopyShown } from "./decide.presses.ts";
+import { runFrom } from "./decide.run.ts";
+import {
+  isCopyUnread,
+  isWorking,
+  membersInOrder,
+  type CrewState,
+  type MemberRecord,
+} from "./state.ts";
+
+/** The files only a copy's folder holds; `null`: they couldn't be read, so nobody knows. */
+export type HeldFiles = ReadonlyArray<string> | null;
+
+/** What a person let go: `null`, whatever it holds, told that nobody can read it; absent, nothing. */
+export type AgreedFiles = HeldFiles | undefined;
+
+/** Whether everything the copy holds was let go. A folder let go covers what is in it. */
+export const isLetGo = (held: HeldFiles, agreed: AgreedFiles): boolean => {
+  if (agreed === null) return true;
+  if (held === null) return false;
+  return held.every((file) =>
+    agreed?.some((named) => named === file || (named.endsWith("/") && file.startsWith(named))),
+  );
+};
+
+/** Reads what a copy's folder holds: nothing where there is none. `stop`: as its last read. */
+export const makeCopyHolds = Effect.gen(function* () {
+  const workspace = yield* CrewWorkspace;
+  const cli = yield* ZeropsCli;
+  return (seat: CrewSeat, options: { readonly leased: boolean; readonly stop?: boolean }) =>
+    Effect.gen(function* (): Effect.fn.Return<
+      HeldFiles,
+      Effect.Error<ReturnType<typeof workspace.standsOn>>
+    > {
+      const host = yield* workspace.standsOn(seat, { stop: options.stop === true });
+      if (Option.isNone(host)) return [];
+      const read = yield* cli.leaseHolds({
+        host: host.value,
+        leased: options.leased,
+        path: `/var/www/${laneDirectory(seat)}`,
+      });
+      return read.outcome === "holds" ? read.files : null;
+    });
+});
+
+type Removal = Extract<CrewCommand, { readonly _tag: "removeCrewmate" | "removeCrew" }>;
+
+export const isRemoval = (press: CrewCommand): press is Removal =>
+  press._tag === "removeCrewmate" || press._tag === "removeCrew";
+
+const holdsWords = ({ files }: CrewCopyHolds, member: MemberRecord): string =>
+  files === null
+    ? `${member.displayName}'s copy couldn't be read, so what only it holds isn't known`
+    : `${member.displayName}'s copy holds ${listSome(files)}, saved nowhere else`;
+
+/**
+ * The refusal of a removal whose question left out what a copy holds, naming it: before anything
+ * goes, the person is asked again with those names. A leased copy nobody lets go of, and nobody can
+ * read, is no reason: zcp reads it whole as it releases the lease, and keeps it.
+ */
+export const removalAsk = <E, R>(input: {
+  readonly state: CrewState;
+  readonly press: Removal;
+  /** The copies whose lease already ended: nothing of theirs is left. */
+  readonly ended: ReadonlyArray<string>;
+  readonly read: (member: MemberRecord) => Effect.Effect<HeldFiles, E, R>;
+}): Effect.Effect<CrewCommandError | undefined, E, R> =>
+  Effect.gen(function* () {
+    const { state, press } = input;
+    const leaving = membersInOrder(state).filter(
+      (member) => press._tag === "removeCrew" || press.handle === member.handle,
+    );
+    // Refused by the crew itself, in its own words.
+    if (
+      press._tag === "removeCrew" &&
+      (runFrom(state.run) !== "none" || state.upNext?.press.from?.task !== undefined)
+    )
+      return undefined;
+    if (leaving.some((member) => isWorking(state, member.handle))) return undefined;
+    const shown: ReadonlyArray<CrewCopyShown> =
+      press._tag === "removeCrew"
+        ? (press.drops ?? [])
+        : press.copy === undefined
+          ? []
+          : [press.copy];
+    const asked = yield* Effect.forEach(
+      leaving.filter(
+        (member) =>
+          member.kind === "writer" &&
+          member.host !== null &&
+          member.lane !== null &&
+          !input.ended.includes(member.handle),
+      ),
+      (member) =>
+        Effect.gen(function* () {
+          const copy = shown.find((each) => isCopyShown(member, each));
+          const files = isCopyUnread(state, member.handle) ? null : yield* input.read(member);
+          if (isLetGo(files, copy?.files)) return [];
+          const letGo = press.discardUnlanded === true && copy !== undefined;
+          if (
+            files === null &&
+            member.pool !== null &&
+            !letGo &&
+            !isCopyUnread(state, member.handle)
+          )
+            return [];
+          const holds: CrewCopyHolds = {
+            handle: member.handle,
+            files,
+            ...((member.lane?.stats?.ahead ?? 0) > 0 ? { unlanded: true as const } : {}),
+          };
+          return [{ holds, words: holdsWords(holds, member) }];
+        }),
+      { concurrency: "unbounded" },
+    );
+    const copies = asked.flat();
+    if (copies.length === 0) return undefined;
+    const words = copies.map((copy) => copy.words).join(". ");
+    return new CrewCommandError({
+      reason: "unlanded-commits",
+      // A page that can't ask with these names shows them, and how to be asked.
+      detail:
+        press.discardUnlanded === true ? `${words}. Reload this page to be asked about it` : words,
+      copies: copies.map((copy) => copy.holds),
+    });
+  });

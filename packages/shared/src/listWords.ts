@@ -20,3 +20,9 @@ export function oneOrMany(count: number, one: string, many: string): string {
 export function countWords(count: number, one: string, many: string = `${one}s`): string {
   return `${String(count)} ${oneOrMany(count, one, many)}`;
 }
+
+/** The first of many as a sentence lists them: "Ines, Theo and 2 others"; three or fewer, each. */
+export const listSome = (words: ReadonlyArray<string>): string =>
+  words.length <= 3
+    ? listWords(words)
+    : listWords([...words.slice(0, 2), `${words.length - 2} others`]);

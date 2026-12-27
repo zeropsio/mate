@@ -12,6 +12,7 @@ import { ZeropsRepositorySource } from "../../../ZeropsRepositorySource.ts";
 import { laneDirectory, leaseBranch, type CrewSeat } from "../../crewLanes.ts";
 import { CrewStore } from "../../CrewStore.ts";
 import { CrewWorkspace } from "../../CrewWorkspace.ts";
+import { isLetGo, makeCopyHolds } from "../copyHolds.ts";
 import { done, laneKey, settled } from "./shared.ts";
 
 /** The path a `git status` line of zcp's names, a file of the seat's own copy without the copy's folder. */
@@ -26,12 +27,14 @@ export const makeCopyGiveBack = Effect.gen(function* () {
   const workspace = yield* CrewWorkspace;
   const cli = yield* ZeropsCli;
   const repositories = yield* ZeropsRepositorySource;
+  const copyHolds = yield* makeCopyHolds;
 
   /**
    * A copy given back: one holding work not landed stays, unless `discardUnlanded` drops it. A copy
    * on a lease goes with the lease (zcp resets its container), so zcp reads it whole and
    * refuses while it alone holds anything, files git ignores included; one on a dev service goes
-   * here. Removal and a copy nothing needs any more (`crew.copy.release`, which never discards) both
+   * here, and only once zcp named the files it alone holds and its person let each go (`letGo`): the
+   * question's own read is old by now, so it is read again with its processes stopped. Removal and a copy nothing needs any more (`crew.copy.release`, which never discards) both
    * go this one way.
    */
   const giveBack = (
@@ -39,6 +42,7 @@ export const makeCopyGiveBack = Effect.gen(function* () {
     asked: {
       readonly handle: string;
       readonly discardUnlanded: boolean;
+      readonly letGo?: ReadonlyArray<string> | null;
       readonly lease?: { readonly id: string };
       readonly host?: string;
       readonly pool?: string;
@@ -50,6 +54,7 @@ export const makeCopyGiveBack = Effect.gen(function* () {
         const leased = asked.lease !== undefined || asked.pool !== undefined;
         // Its service is mounted no more: its record goes once zcp says the lease did.
         let unmounted = false;
+        let removedHere = false;
         let needsCleanup = Option.isSome(yield* store.getLane(seat.crew, seat.handle));
         if (needsCleanup && leased) {
           const mounts = yield* repositories.refresh;
@@ -63,12 +68,27 @@ export const makeCopyGiveBack = Effect.gen(function* () {
           }
         }
         if (needsCleanup) {
+          const goesWithLease = leased && !asked.discardUnlanded && asked.letGo === undefined;
+          if (!goesWithLease && asked.letGo !== null) {
+            const held = yield* copyHolds(seat, { leased, stop: true });
+            if (!isLetGo(held, asked.letGo))
+              return done({
+                _tag: "lease-kept",
+                reason: held === null ? "its files could not be read" : "files nobody let go",
+                copyStands: true,
+                ...(held === null
+                  ? { unread: true as const }
+                  : { unsaved: { files: held.length, names: held, commits: 0 } }),
+              });
+          }
           const cleaned = yield* workspace.cleanup(seat, {
             discard: asked.discardUnlanded,
-            goesWithLease: leased && !asked.discardUnlanded,
+            goesWithLease,
+            filesLetGo: asked.letGo !== undefined,
           });
           if (cleaned._tag === "kept") return done({ _tag: "unlanded-commits" });
           needsCleanup = cleaned._tag === "clear";
+          removedHere = !needsCleanup;
         }
         const releasing = asked.lease
           ? cli.leaseReleaseCopy({ leaseId: asked.lease.id })
@@ -81,7 +101,7 @@ export const makeCopyGiveBack = Effect.gen(function* () {
             return done({
               _tag: "lease-kept",
               reason: result.reason,
-              copyStands: needsCleanup || unmounted,
+              copyStands: !removedHere,
             });
           if (result.outcome === "refused") {
             const reason = result.leases
@@ -90,7 +110,7 @@ export const makeCopyGiveBack = Effect.gen(function* () {
             const files = result.leases.flatMap(({ unsaved }) => unsaved.files);
             return done({
               _tag: "lease-kept",
-              copyStands: needsCleanup || unmounted,
+              copyStands: !removedHere,
               reason: asked.lease ? reason.replaceAll(asked.lease.id, "[lease id]") : reason,
               unsaved: {
                 files: files.length,

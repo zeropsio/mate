@@ -1,0 +1,108 @@
+import { crewOwnerId, type CrewCommand, type CrewCopyShown } from "@t3tools/contracts";
+import { expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+
+import { isLetGo, removalAsk, type HeldFiles } from "./copyHolds.ts";
+import { copyUnreadRowId, initialCrewState, type CrewState, type MemberRecord } from "./state.ts";
+
+const writer = (handle: string, displayName: string, over: object = {}): MemberRecord =>
+  ({
+    handle,
+    displayName,
+    conversationId: `chat-${handle}`,
+    host: "appdev",
+    pool: null,
+    kind: "writer",
+    active: null,
+    lane: { state: "ready" },
+    ...over,
+  }) as unknown as MemberRecord;
+
+const crew = (...members: ReadonlyArray<MemberRecord>): CrewState => ({
+  ...initialCrewState(crewOwnerId("main")),
+  order: members.map((member) => member.handle),
+  members: Object.fromEntries(members.map((member) => [member.handle, member])),
+});
+
+const shown = (handle: string, more: Partial<CrewCopyShown> = {}): CrewCopyShown =>
+  ({ handle, conversationId: `chat-${handle}`, ...more }) as CrewCopyShown;
+
+const asking = (state: CrewState, press: unknown, held: Readonly<Record<string, HeldFiles>>) => {
+  const read: Array<string> = [];
+  return removalAsk({
+    state,
+    press: press as Extract<CrewCommand, { _tag: "removeCrew" | "removeCrewmate" }>,
+    ended: [],
+    read: (member) =>
+      Effect.sync(() => {
+        read.push(member.handle);
+        return held[member.handle] ?? null;
+      }),
+  }).pipe(Effect.map((ask) => ({ copies: ask?.copies, detail: ask?.detail, read })));
+};
+
+// witness: apps/server/src/zerops/crew/engine/copyHolds.ts | if (isLetGo(files, copy?.files)) return []; → if (isLetGo(files, copy?.files) || copy !== undefined) return [];
+it.effect(
+  "CD-HOLDSASKED: A removal names every file only a leaving copy holds before anything goes, is let through once those were let go, and asks again for one written since; breaks: Drop deletes an upload or a local database without a word",
+  () =>
+    Effect.gen(function* () {
+      const state = crew(
+        writer("uno", "Uno"),
+        writer("lea", "Lea", { kind: "reader", lane: null }),
+      );
+      const remove = (copy?: CrewCopyShown) => ({
+        _tag: "removeCrewmate",
+        handle: "uno",
+        discardUnlanded: copy !== undefined,
+        ...(copy === undefined ? {} : { copy }),
+      });
+      const held = { uno: ["uploads/", "dev.db"] };
+      const first = yield* asking(state, remove(), held);
+      expect(first.copies).toEqual([{ handle: "uno", files: ["uploads/", "dev.db"] }]);
+      expect(first.detail).toBe("Uno's copy holds uploads/ and dev.db, saved nowhere else");
+      expect((yield* asking(state, remove(shown("uno", { files: held.uno })), held)).copies).toBe(
+        undefined,
+      );
+      const since = yield* asking(state, remove(shown("uno", { files: ["uploads/"] })), held);
+      expect(since.copies).toEqual([{ handle: "uno", files: ["uploads/", "dev.db"] }]);
+      // A page from before the files were named lets go of none.
+      const older = yield* asking(state, remove(shown("uno")), held);
+      expect(older.detail).toContain("Reload this page");
+      const whole = yield* asking(state, { _tag: "removeCrew" }, held);
+      expect([whole.copies?.length, whole.read]).toEqual([1, ["uno"]]);
+      expect((yield* asking(state, remove(), { uno: [] })).copies).toBe(undefined);
+    }),
+);
+
+// witness: apps/server/src/zerops/crew/engine/copyHolds.ts | const files = isCopyUnread(state, member.handle) ? null : yield* input.read(member); → const files = yield* input.read(member);
+it.effect(
+  "CD-HOLDSUNREAD: A copy nobody could read is said to be unread, never empty; one on a lease nobody lets go of is left to zcp's own read; breaks: an older zcp's silence is taken for an empty copy",
+  () =>
+    Effect.gen(function* () {
+      const remove = { _tag: "removeCrewmate", handle: "uno", discardUnlanded: false };
+      const onService = yield* asking(crew(writer("uno", "Uno")), remove, { uno: null });
+      expect(onService.copies).toEqual([{ handle: "uno", files: null }]);
+      expect(onService.detail).toBe(
+        "Uno's copy couldn't be read, so what only it holds isn't known",
+      );
+      const leased = crew(writer("uno", "Uno", { pool: "apppool" }));
+      expect((yield* asking(leased, remove, { uno: null })).copies).toBe(undefined);
+      const standing = {
+        ...leased,
+        attention: [{ id: copyUnreadRowId("uno"), handle: "uno", taskId: null, text: "", at: 1 }],
+      } as CrewState;
+      expect((yield* asking(standing, remove, { uno: [] })).copies).toEqual([
+        { handle: "uno", files: null },
+      ]);
+      const told = { ...remove, discardUnlanded: true, copy: shown("uno", { files: null }) };
+      expect((yield* asking(standing, told, { uno: null })).copies).toBe(undefined);
+    }),
+);
+
+// witness: apps/server/src/zerops/crew/engine/copyHolds.ts | (named.endsWith("/") && file.startsWith(named)) → file.startsWith(named)
+it("CD-LETGO: A folder let go covers what is in it, a file only itself, and a copy that couldn't be read is covered only by a yes that was told so", () => {
+  expect(isLetGo(["uploads/a.png"], ["uploads/"])).toBe(true);
+  expect(isLetGo(["dev.db-wal"], ["dev.db"])).toBe(false);
+  expect(isLetGo(null, ["uploads/"])).toBe(false);
+  expect(isLetGo(["dev.db"], null)).toBe(true);
+});

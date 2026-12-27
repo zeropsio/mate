@@ -523,6 +523,60 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/zerops/ZeropsCli.ts | leased ? ableToReadLeaseHolds : ableToReadServiceHolds → ableToReadLeaseHolds
+it.effect(
+  "ZC-HOLDS: What only a crew's copy holds is read as `lease holds` on a lease or a dev service; an older zcp, an error and an answer that is none read as unread, never as nothing held; breaks: a copy with uploads in it is deleted as empty",
+  () =>
+    Effect.gen(function* () {
+      const path = "/var/www/.crew/main-bo";
+      const read = (version: string, answer: string, leased: boolean) =>
+        Effect.gen(function* () {
+          const zcp = heldAnswering(version, answer);
+          const got = yield* (yield* zcp.cli).leaseHolds({ host: "appdev", leased, path });
+          return { got, asked: zcp.calls.filter((args) => args[0] === "lease") };
+        });
+      const service = yield* read("9.796.0", `{"holds":["${path}/uploads/","dev.db"]}`, false);
+      expect(service.got).toEqual({ outcome: "holds", files: ["uploads/", "dev.db"] });
+      expect(service.asked).toEqual([
+        ["lease", "holds", "--service", "appdev", "--path", path, "--json"],
+      ]);
+      const lease = yield* read("9.795.0", '{"holds":[]}', true);
+      expect(lease.got).toEqual({ outcome: "holds", files: [] });
+      expect(lease.asked[0]).toContain("--lease");
+      for (const [version, leased] of [
+        ["9.794.0", true],
+        ["9.795.0", false],
+      ] as const) {
+        const old = yield* read(version, '{"holds":[]}', leased);
+        expect([old.got.outcome, old.asked]).toEqual(["unread", []]);
+      }
+      for (const answer of ['{"error":"no such checkout"}', ""])
+        expect((yield* read("9.796.0", answer, true)).got.outcome).toBe("unread");
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsCli.ts | if (at !== 0 && at !== 3) return line; → if (at !== 0) return line;
+it.effect(
+  "ZC-HELDNAMES: A file only a copy holds is named by its path in the copy, without git's status letters or quoting, a renamed one by its new name; breaks: a person is asked about ?? /var/www/.crew/main-bo/new.txt",
+  () =>
+    Effect.gen(function* () {
+      const path = "/var/www/.crew/main-bo";
+      const holds = [
+        `A  ${path}/k.yaml`,
+        ` M ${path}/zerops.yaml`,
+        `?? ${path}/"my dir/"`,
+        `?? ${path}/"\\305\\276lu\\305\\245.txt"`,
+        `R  ${path}/old.yaml -> new.yaml`,
+        `${path}/dev.db`,
+      ];
+      const zcp = heldAnswering("9.796.0", JSON.stringify({ holds }));
+      expect(yield* (yield* zcp.cli).leaseHolds({ host: "appdev", leased: false, path })).toEqual({
+        outcome: "holds",
+        files: ["k.yaml", "zerops.yaml", "my dir/", "žluť.txt", "new.yaml", "dev.db"],
+      });
+    }),
+);
+
 // witness: apps/server/src/zerops/ZeropsCli.ts | if ("refused" in read && result.code === LEASE_REFUSED_EXIT) { → if ("refused" in read && result.code === 1) {
 it.effect(
   "ZC12: A single holding's release reads released on exit 0, refused on exit 3 with its unsaved files and commits or other sessions, and failed with zcp's error otherwise",

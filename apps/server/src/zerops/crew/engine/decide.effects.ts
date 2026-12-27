@@ -279,7 +279,7 @@ export const settled = (
         const stays = removed.copyStands ? `copy${where} stays` : `copy is removed; ${lease} stays`;
         b.emit({
           _tag: "ErrorNoted",
-          text: `@${pending.handle}'s ${stays}: ${leaseKeptWords(removed.unsaved)}`,
+          text: `@${pending.handle}'s ${stays}: ${leaseKeptWords(removed)}`,
           about: "crew",
         });
       } else if (removed._tag === "lease-ended") {
@@ -705,7 +705,7 @@ const copyReleased = (
     return undefined;
   }
   const why =
-    answer._tag === "lease-kept" ? leaseKeptWords(answer.unsaved) : "it holds work not landed yet.";
+    answer._tag === "lease-kept" ? leaseKeptWords(answer) : "it holds work not landed yet.";
   const text = `@${member.handle} keeps its copy of the code: ${why}`;
   b.emit({ _tag: "ErrorNoted", text, about: `copy:${member.handle}` });
   if (atWork) {
@@ -728,9 +728,11 @@ const copyReleased = (
  * Why a copy's lease stays, in plain words: the work only it holds, its files by name, or that it
  * could not be given back now. zcp's own words stay with the effect.
  */
-const leaseKeptWords = (
-  unsaved: Extract<CrewEffectValues["crew.lane.remove"], { _tag: "lease-kept" }>["unsaved"],
-): string => {
+const leaseKeptWords = ({
+  unsaved,
+  unread,
+}: Extract<CrewEffectValues["crew.lane.remove"], { _tag: "lease-kept" }>): string => {
+  if (unread === true) return "it couldn't be read, so what only it holds isn't known.";
   if (unsaved === undefined) return "it couldn't be given back just now.";
   const named = unsaved.names?.slice(0, 3) ?? [];
   const more = unsaved.files - named.length;

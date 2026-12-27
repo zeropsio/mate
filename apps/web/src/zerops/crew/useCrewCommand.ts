@@ -26,6 +26,7 @@ import {
   type CrewCommand,
   type CrewCommandResult,
   type CrewCommandInput,
+  type CrewCopyHolds,
   type CrewFiles,
   type CrewRefusalReason,
   type EnvironmentId,
@@ -53,11 +54,17 @@ export function crewFailureSentence(cause: unknown): string {
 export interface CrewFailureCause {
   readonly reason: CrewRefusalReason | null;
   readonly detail: string | null;
+  /** On a removal: the copies whose files its question didn't name. */
+  readonly copies?: ReadonlyArray<CrewCopyHolds>;
 }
 
 export function crewFailureCauseOf(cause: unknown): CrewFailureCause {
   return isCrewCommandError(cause)
-    ? { reason: cause.reason, detail: cause.detail }
+    ? {
+        reason: cause.reason,
+        detail: cause.detail,
+        ...(cause.copies === undefined ? {} : { copies: cause.copies }),
+      }
     : { reason: null, detail: pressFailureWords(cause) };
 }
 

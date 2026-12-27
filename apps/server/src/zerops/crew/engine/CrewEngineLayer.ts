@@ -140,6 +140,7 @@ import type { CrewEffectValues, CrewInput, CrewPieceHead, HostRead, LandTree } f
 import { CrewDeliveryContext, type CrewDeliveryContextShape } from "./CrewDeliveryContext.ts";
 import { CrewPlatformProcesses } from "../crewDeployState.ts";
 import { CrewInputUnrecorded, observeCrew } from "./CrewObserver.ts";
+import { isRemoval, makeCopyHolds, removalAsk } from "./copyHolds.ts";
 import { lookAtUnreadCopies } from "./copyLook.ts";
 import { copyReads, sweepHostGone } from "./effects/sweep.ts";
 import { crewDomain, crewRefusalOf, type CrewAccepted } from "./CrewOwner.ts";
@@ -457,6 +458,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     const reads = yield* CrewReads;
     const integration = yield* CrewIntegration;
     const cli = yield* ZeropsCli;
+    const copyHolds = yield* makeCopyHolds;
     const hqState = yield* ZeropsMateState;
     // The crew's words for HQ's silence are `null`: HQ unreachable.
     const mateChanges = Effect.map(hqState.current, (state) => state?.changes ?? null);
@@ -1624,6 +1626,26 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                 )
                   endedCopies.push(member.handle);
               }
+            }
+            if (isRemoval(press)) {
+              const ask = yield* removalAsk({
+                state: current,
+                press,
+                ended: endedCopies,
+                read: (member) =>
+                  copyHolds(
+                    { crew: crewId, handle: member.handle },
+                    { leased: member.pool !== null },
+                  ).pipe(
+                    Effect.catch((error) =>
+                      Effect.logWarning("a crew copy could not be read before its removal", {
+                        handle: member.handle,
+                        error: error.message,
+                      }).pipe(Effect.as(null)),
+                    ),
+                  ),
+              });
+              if (ask !== undefined) return yield* ask;
             }
             // One card is one run: a card another crew of the Mate took is not started again here.
             const ask = startAsk(press);

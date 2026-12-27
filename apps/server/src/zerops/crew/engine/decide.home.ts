@@ -256,12 +256,19 @@ export const requireRemovable = (
   requireFreeCopy(b, member.handle);
 };
 
-export const removeLane = (b: Builder, member: MemberRecord, discardUnlanded: boolean): void => {
+/** `letGo`: the files its person let go by name (`crew.lane.remove`). */
+export const removeLane = (
+  b: Builder,
+  member: MemberRecord,
+  discardUnlanded: boolean,
+  letGo?: ReadonlyArray<string> | null,
+): void => {
   b.effect(
     {
       kind: "crew.lane.remove",
       handle: member.handle,
       discardUnlanded,
+      ...(letGo === undefined ? {} : { letGo }),
       ...(member.leaseId != null && member.host !== null
         ? { host: member.host, lease: { id: member.leaseId } }
         : member.pool !== null
