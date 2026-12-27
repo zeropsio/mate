@@ -87,6 +87,15 @@ export function useSettingsSearchTarget<T extends HTMLElement>(id: string | unde
   return targetRef;
 }
 
+export function SettingsSearchTarget({ id, children }: { id: string; children: ReactNode }) {
+  const targetRef = useSettingsSearchTarget<HTMLDivElement>(id);
+  return (
+    <div id={id} ref={targetRef} tabIndex={-1}>
+      {children}
+    </div>
+  );
+}
+
 export function SettingsSection({
   title,
   icon,

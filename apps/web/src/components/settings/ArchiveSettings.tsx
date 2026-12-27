@@ -35,7 +35,7 @@ import {
   SettingsLines,
   SettingsPageContainer,
   SettingsRow,
-  useSettingsSearchTarget,
+  SettingsSearchTarget,
 } from "./settingsLayout";
 import { searchableSetting } from "./settingsSearch";
 
@@ -164,8 +164,6 @@ export function ArchiveView({
   onBringBack,
   onReadAgain,
 }: ArchiveViewProps) {
-  const { id } = searchableSetting("archive");
-  const targetRef = useSettingsSearchTarget<HTMLDivElement>(id);
   const [placed, setPlaced] = useState<readonly string[]>([]);
   const lines = keepPlaced(
     placed,
@@ -194,7 +192,7 @@ export function ArchiveView({
   if (keys.join("\n") !== placed.join("\n")) setPlaced(keys);
   return (
     <SettingsPageContainer>
-      <div id={id} ref={targetRef} tabIndex={-1}>
+      <SettingsSearchTarget id={searchableSetting("archive").id}>
         <SettingsLines>
           {reading && lines.length === 0 ? (
             <div className="px-3 py-1">
@@ -223,7 +221,7 @@ export function ArchiveView({
             </Text>
           ) : null}
         </SettingsLines>
-      </div>
+      </SettingsSearchTarget>
     </SettingsPageContainer>
   );
 }
