@@ -17,5 +17,7 @@ export default defineFlow(states, {
     rewrite: twoPeople("rewrite"),
     rough: twoPeople("rough"),
     free: twoPeople("free"),
+    "free-late": twoPeople("free-late"),
+    "free-later": twoPeople("free-later"),
   },
 });

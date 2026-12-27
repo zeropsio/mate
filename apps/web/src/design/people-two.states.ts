@@ -27,5 +27,15 @@ export default {
       label: "A bad link: words late, some lost, a stall every 3 s",
     },
     { id: "free", group: together, label: "One page whose things stand free, nobody else at it" },
+    {
+      id: "free-late",
+      group: together,
+      label: "The same, each change 1.5 s late at the other Mate",
+    },
+    {
+      id: "free-later",
+      group: together,
+      label: "The same, each change 8 s late at the other Mate",
+    },
   ],
 } as const;

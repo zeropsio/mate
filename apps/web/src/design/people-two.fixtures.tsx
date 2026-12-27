@@ -7,7 +7,8 @@
  * Juno and Mira, beside Ben through his: three canvases, three seats. Over each canvas its Mate's
  * link can be lost and brought back. In `rewrite` Juno's agent, its plate on the page, writes Home whole every 0.3 s.
  * In `rough` the room's link is bad: words late, some lost, a stall every three seconds. In
- * `free` the page of `rewrite`, whose things stand free, with no agent at it.
+ * `free` the page of `rewrite`, whose things stand free, with no agent at it; in `free-late` and
+ * `free-later` there, every step reaches the other Mate 1.5 s and 8 s late.
  */
 
 import type { DesignCanvasProps } from "~/components/zerops/designs/canvas/DesignCanvas";
@@ -32,7 +33,9 @@ export type TwoPeopleKind =
   | "notes"
   | "rewrite"
   | "rough"
-  | "free";
+  | "free"
+  | "free-late"
+  | "free-later";
 
 interface SeatAt {
   readonly name: string;
@@ -90,6 +93,8 @@ const NOTES_MS = [2500, 9000] as const;
 
 /** How late a step reaches the other Mates, in ms (in `late`, slow), and how often it comes twice. */
 const LATE_MS = { usual: [120, 900], slow: [2500, 4000] } as const;
+/** In `free-late` and `free-later` every step reaches the other Mate this late, as a live play's did. */
+const FREE_LATE_MS = { "free-late": 1500, "free-later": 8000 } as const;
 const TWICE = 0.3;
 
 /** A repeatable chance, so every run of the page goes the same way. */
@@ -161,11 +166,12 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
             ? SEATS.away
             : SEATS.two;
   const lateMs = () => {
+    if (kind === "free-late" || kind === "free-later") return FREE_LATE_MS[kind];
     const [least, most] = kind === "late" ? LATE_MS.slow : LATE_MS.usual;
     return least + chance() * (most - least);
   };
   const mates = designMates(
-    kind === "rewrite" || kind === "free" ? rewriteFiles() : DESIGN_FILES,
+    kind === "rewrite" || kind.startsWith("free") ? rewriteFiles() : DESIGN_FILES,
     seats.map(({ mate }) => mate.toLowerCase()),
     { later: (then, ms) => setTimeout(then, ms), lateMs, twice: () => chance() < TWICE },
   );
