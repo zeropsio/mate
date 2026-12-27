@@ -98,11 +98,31 @@ export function useDesignsRead(
 }> {
   const reads = useAtomValue(designsRead(JSON.stringify([environmentId, paths])));
   const addresses = useDesignAssetUrls(environmentId);
-  return useMemo(
-    () => reads.map((read) => ({ ...read, assets: addresses([...read.assets.values()]) })),
-    [addresses, reads],
-  );
+  return useMemo(() => {
+    let kept = keptAddresses.get(addresses);
+    if (kept === undefined) {
+      kept = new WeakMap();
+      keptAddresses.set(addresses, kept);
+    }
+    return reads.map((read) => {
+      let assets = kept.get(read.assets);
+      if (assets === undefined) {
+        assets = addresses([...read.assets.values()]);
+        kept.set(read.assets, assets);
+      }
+      return { ...read, assets };
+    });
+  }, [addresses, reads]);
 }
+
+/**
+ * A design's addresses, by where they load from: they stand while its pictures do, so a design read
+ * beside it (the next one `@` reads) leaves its pictures as they are.
+ */
+const keptAddresses = new WeakMap<
+  (assets: ReadonlyArray<DesignAsset>) => ReadonlyMap<string, DesignAssetEntry>,
+  WeakMap<object, ReadonlyMap<string, DesignAssetEntry>>
+>();
 
 /** Where the Mate's design paths start (`app/design/checkout` is under it); null until read. */
 export function useDesignRoot(environmentId: EnvironmentId | null): string | null {

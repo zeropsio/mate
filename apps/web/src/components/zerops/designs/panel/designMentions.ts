@@ -6,11 +6,11 @@
 import type { DesignPageFiles } from "@t3tools/shared/design/compose";
 import type { DesignText } from "@t3tools/shared/design/model";
 import { designFileKind } from "@t3tools/shared/design/format";
-import { partWords, readPart } from "@t3tools/shared/design/parts";
+import { nameOfFile, partWords, readPart } from "@t3tools/shared/design/parts";
 
 import type { PointedDesign } from "../pointed";
 import { variantsScreen } from "../system/components.logic";
-import { assetUrlOf, designScreens } from "./designFiles";
+import { assetUrlOf, pageFilesOf } from "./designFiles";
 import { screenNameIn } from "../screenName";
 
 /** One thing `@` offers: what it is, its name, and the screen its picture draws. */
@@ -44,17 +44,24 @@ export interface MentionedDesign {
   readonly assets: ReadonlyMap<string, { readonly url: string }>;
 }
 
+/** A mention before it is shown: its picture is made only for the few that stand in the menu. */
+type Found = Omit<DesignMention, "picture"> & {
+  readonly rank: number;
+  readonly picture: () => DesignMention["picture"];
+};
+
 /**
  * What `@` offers for what is typed after it: with nothing typed, the designs themselves; else every
  * design, screen and component whose name starts a word with it, a name that starts with it first,
- * then designs before screens before components.
+ * then designs before screens before components. Only names are read to find them (a screen's from
+ * its head, once per text; a component's from its file); only the few shown get their pictures.
  */
 export function designMentions(
   designs: ReadonlyArray<MentionedDesign>,
   query: string,
 ): ReadonlyArray<DesignMention> {
   const typed = query.trim().toLowerCase();
-  const all: Array<DesignMention & { readonly rank: number }> = [];
+  const all: Array<Found> = [];
   const rankOf = (name: string): number | null => {
     if (typed === "") return 0;
     const words = name.toLowerCase();
@@ -62,62 +69,97 @@ export function designMentions(
     return words.split(/[\s·,/-]+/u).some((word) => word.startsWith(typed)) ? 1 : null;
   };
   designs.forEach((design) => {
-    const inputs = designScreens(design.files);
-    const assetUrl = assetUrlOf(design.assets);
-    const screens = [...design.files.values()]
-      .filter((each) => designFileKind(each.file) === "screen")
-      .toSorted((a, b) => a.file.localeCompare(b.file));
-    const first = screens[0];
+    const named = { design: design.path, designName: design.name };
     const designRank = rankOf(design.name);
     if (designRank !== null)
       all.push({
         id: `design:${design.path}`,
         kind: "design",
-        design: design.path,
-        designName: design.name,
+        ...named,
         file: null,
         name: design.name,
-        picture: first === undefined ? null : { text: first.text, design: inputs.page, assetUrl },
+        picture: () => {
+          const first = [...design.files.values()]
+            .filter((each) => designFileKind(each.file) === "screen")
+            .toSorted((a, b) => a.file.localeCompare(b.file))[0];
+          return first === undefined ? null : pictureOf(design, first.text);
+        },
         rank: designRank * 3,
       });
     if (typed === "") return;
-    for (const screen of screens) {
-      const name = screenNameIn(design.files, screen.file);
-      const rank = rankOf(name);
-      if (rank === null) continue;
-      all.push({
-        id: `design:${design.path}:${screen.file}`,
-        kind: "screen",
-        design: design.path,
-        designName: design.name,
-        file: screen.file,
-        name,
-        picture: { text: screen.text, design: inputs.page, assetUrl },
-        rank: rank * 3 + 1,
-      });
-    }
-    for (const each of design.files.values()) {
-      if (designFileKind(each.file) !== "part") continue;
-      const part = readPart(each.file, each.text);
-      const name = partWords(part.name);
-      const rank = rankOf(name);
-      if (rank === null) continue;
-      all.push({
-        id: `design:${design.path}:${each.file}`,
-        kind: "component",
-        design: design.path,
-        designName: design.name,
-        file: each.file,
-        name,
-        picture: { text: variantsScreen(part), design: inputs.page, assetUrl },
-        rank: rank * 3 + 2,
-      });
+    // Its screens by their files, as the design lists them.
+    const files = [...design.files.values()].toSorted((a, b) => a.file.localeCompare(b.file));
+    for (const each of files) {
+      const kind = designFileKind(each.file);
+      if (kind === "screen") {
+        const name = screenNameIn(design.files, each.file);
+        const rank = rankOf(name);
+        if (rank === null) continue;
+        all.push({
+          id: `design:${design.path}:${each.file}`,
+          kind: "screen",
+          ...named,
+          file: each.file,
+          name,
+          picture: () => pictureOf(design, each.text),
+          rank: rank * 3 + 1,
+        });
+      } else if (kind === "part") {
+        const name = partWords(nameOfFile(each.file));
+        const rank = rankOf(name);
+        if (rank === null) continue;
+        all.push({
+          id: `design:${design.path}:${each.file}`,
+          kind: "component",
+          ...named,
+          file: each.file,
+          name,
+          picture: () => pictureOf(design, variantsOf(each)),
+          rank: rank * 3 + 2,
+        });
+      }
     }
   });
   return all
     .toSorted((a, b) => a.rank - b.rank)
     .slice(0, MENTIONS_SHOWN)
-    .map(({ rank: _rank, ...mention }) => mention);
+    .map(({ rank: _rank, picture, ...mention }) => ({ ...mention, picture: picture() }));
+}
+
+/**
+ * A picture's inputs, made once per read of a design's files and pictures: a picture shown again,
+ * at the next letter or as another design arrives, is the same picture, never composed anew.
+ */
+const pageFiles = new WeakMap<ReadonlyMap<string, DesignText>, DesignPageFiles>();
+const addresses = new WeakMap<
+  ReadonlyMap<string, { readonly url: string }>,
+  (file: string) => string | null
+>();
+
+function pictureOf(design: MentionedDesign, text: string): NonNullable<DesignMention["picture"]> {
+  let page = pageFiles.get(design.files);
+  if (page === undefined) {
+    page = pageFilesOf(design.files);
+    pageFiles.set(design.files, page);
+  }
+  let assetUrl = addresses.get(design.assets);
+  if (assetUrl === undefined) {
+    assetUrl = assetUrlOf(design.assets);
+    addresses.set(design.assets, assetUrl);
+  }
+  return { text, design: page, assetUrl };
+}
+
+/** A component's picture, its variants side by side: its template read once per text of it. */
+const variants = new WeakMap<DesignText, string>();
+
+function variantsOf(part: DesignText): string {
+  let text = variants.get(part);
+  if (text === undefined) {
+    text = variantsScreen(readPart(part.file, part.text));
+    variants.set(part, text);
+  }
+  return text;
 }
 
 /** What a pick of a mention points at, as pointing at it on the canvas would. */

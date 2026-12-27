@@ -28,7 +28,8 @@ export const partNameOf = (tag: string): string | null =>
 
 export const partFileOf = (name: string): string => `${PARTS_FOLDER}${name}.html`;
 
-const nameOfFile = (file: string) =>
+/** A component's name, from its file alone (`parts/product-card.html` is `product-card`). */
+export const nameOfFile = (file: string): string =>
   file
     .slice(file.lastIndexOf("/") + 1)
     .replace(/\.html?$/i, "")
