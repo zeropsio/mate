@@ -2257,9 +2257,12 @@ export function createDesignSession(
         const taken = [...kept.values()].filter(
           (own) => own.file === file && heldSteps.has(stampKey(own)),
         );
+        // The person's own drop of the file, taken by her Mate, came past what was heard before it.
         const passed = (step: OpStep) =>
           taken.some(
-            (own) => own.clock > step.clock || (own.clock === step.clock && own.seat > step.seat),
+            (own) =>
+              own.ops.some((op) => op.op === "drop") &&
+              (own.clock > step.clock || (own.clock === step.clock && own.seat > step.seat)),
           );
         for (const step of others) if (passed(step)) heardKnownNow(step);
         if (others.every(knownToMate)) return stepsToFold(file, all, kept);
@@ -2280,9 +2283,11 @@ export function createDesignSession(
         atHand.set(stampKey(step), step);
         if (holds(step)) heardKnownNow(step);
       }
+      // What the Mate knows of a heard step it no longer shows (the file it was on went, and a
+      // file now stands under that name) is only at hand: the Mate's file stands.
       return stepsToFold(
         file,
-        [...all, ...others].filter((step) => !holds(step)),
+        [...all, ...others.filter((step) => !knownToMate(step))].filter((step) => !holds(step)),
         atHand,
       );
     };
@@ -3796,6 +3801,9 @@ export function createDesignSession(
           const was = confirmed.get(file);
           if (text === undefined) confirmed.delete(file);
           else confirmed.set(file, text);
+          // The Mate took the file away: what was heard of it is known to it.
+          if (text === undefined)
+            for (const one of heard.values()) if (one.step.file === file) heardKnownNow(one.step);
           const made = pageMade.get(file);
           showMake(file, text?.ids);
           if ((was?.text ?? null) === now) continue;
