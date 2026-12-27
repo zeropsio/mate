@@ -2597,6 +2597,26 @@ export type AgentCall =
   | { readonly _tag: "asked"; readonly conversation: string };
 
 /**
+ * The designs a call named in its words, with those its commands named against the folder they ran
+ * in (`DesignLooks.named`): a write by a name relative to its `cd` is the call's too.
+ */
+const namedWith = (
+  said: ReadonlyArray<{ readonly name: string } & NamedFiles>,
+  looks: ReadonlyMap<string, DesignLooks>,
+): ReadonlyArray<{ readonly name: string } & NamedFiles> => {
+  const all = new Map(said.map((one) => [one.name, { files: new Set(one.files), any: one.any }]));
+  for (const [name, { named }] of looks) {
+    if (named.length === 0) continue;
+    const one = all.get(name) ?? { files: new Set<string>(), any: false };
+    for (const file of named)
+      if (file === "") one.any = true;
+      else one.files.add(file);
+    all.set(name, one);
+  }
+  return [...all].map(([name, { files, any }]) => ({ name, files: [...files], any }));
+};
+
+/**
  * A provider's event as an agent's call, for the conversation `of` its thread names. Where a driver
  * keeps one shell per thread, the folder each thread's shell was left in is kept here, from its
  * commands' `cd`s; its process gone, nothing is known of it.
@@ -2644,7 +2664,7 @@ export const agentCall = (of: (thread: string) => string | undefined) => {
         _tag: "ended",
         conversation,
         call,
-        names: designsNamedIn(event.payload),
+        names: namedWith(designsNamedIn(event.payload), looks),
         wrote: itemType === "file_change",
         looks,
       },

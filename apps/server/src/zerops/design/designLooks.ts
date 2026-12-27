@@ -15,6 +15,8 @@ import { DESIGNS_FOLDER, PROJECT_HOME } from "@t3tools/shared/design/format";
 
 /** Of one design: the files shown whole, in part, and taken and written back; `any`: every page. */
 export interface DesignLooks {
+  /** The paths of it the call named, read against its folder; `""`: the design, a folder or a glob. */
+  readonly named: ReadonlyArray<string>;
   readonly whole: ReadonlyArray<string>;
   readonly wholeAny: boolean;
   readonly part: ReadonlyArray<string>;
@@ -23,6 +25,8 @@ export interface DesignLooks {
 }
 
 interface Found {
+  /** Every path of it the call named, read against its folder (`""`: the design itself). */
+  named: Set<string>;
   whole: Set<string>;
   wholeAny: boolean;
   part: Set<string>;
@@ -93,6 +97,7 @@ const pythonOpens = (body: string) => {
 
 const note = (found: Map<string, Found>, design: string) => {
   const one = found.get(design) ?? {
+    named: new Set<string>(),
     whole: new Set<string>(),
     wholeAny: false,
     part: new Set<string>(),
@@ -200,6 +205,17 @@ const shellLooks = (text: string, began: string | undefined, found: Map<string, 
     reach = its;
     const words = wordsOf(piece.trim().replace(/^(do|then|else)\s+/u, ""));
     const [verb, ...args] = words;
+    // Every word that is a path in a design names it, a redirect's file too: where it writes.
+    for (const [at, word] of args.entries()) {
+      // A heredoc's mark and the word after a bare `<<` name no file.
+      if (word.startsWith("<") || /^<<-?$/u.test(args[at - 1] ?? "")) continue;
+      const bare = unquote(word.replace(/^\d*>>?/u, ""));
+      // A path is one word of a file's letters: text, markup or a script names nothing.
+      if (!/^[\w./@{}*?[\]+-]+$/u.test(bare) || bare.startsWith("-")) continue;
+      const where = verb === "cd" ? null : inDesign(cwd, bare);
+      if (where !== null && !(GLOB.test(where.file) && where.file.includes("/")))
+        note(found, where.design).named.add(GLOB.test(where.file) ? "" : where.file);
+    }
     if (/<<-?\s*['"]?[A-Za-z_]/u.test(piece)) heredoc++;
     if (verb === undefined) continue;
     if (verb === "cd") {
@@ -235,6 +251,10 @@ const shellLooks = (text: string, began: string | undefined, found: Map<string, 
       // A script that reads a page and writes it back took the page as it stood.
       const body = bodies[heredoc] ?? "";
       const { reads, writes } = pythonOpens(body);
+      for (const file of [...reads, ...writes]) {
+        const where = inDesign(cwd, file);
+        if (where !== null) note(found, where.design).named.add(where.file);
+      }
       for (const file of writes) {
         if (!reads.has(file)) continue;
         const where = inDesign(cwd, file);
@@ -275,6 +295,14 @@ export const designLooksIn = (
   const found = new Map<string, Found>();
   const cwd = use?.cwd ?? (use?.carried === true ? began : undefined);
   const leftIn = use?.shell === undefined ? cwd : shellLooks(use.shell, cwd, found);
+  for (const file of [
+    ...(use?.read ?? []).map(({ path }) => path),
+    ...(use?.edited ?? []),
+    ...(use?.written ?? []),
+  ]) {
+    const where = inDesign(cwd, file);
+    if (where !== null) note(found, where.design).named.add(where.file);
+  }
   for (const { path: file, whole } of use?.read ?? []) {
     const where = inDesign(cwd, file);
     if (where === null || where.file === "") continue;
@@ -301,6 +329,7 @@ export const designLooksIn = (
     [...found].map(([design, one]) => [
       design,
       {
+        named: [...one.named],
         whole: [...one.whole],
         wholeAny: one.wholeAny,
         part: [...one.part],

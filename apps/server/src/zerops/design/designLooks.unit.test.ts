@@ -18,7 +18,8 @@ const shown = (tool: string | undefined, args: { readonly [key: string]: unknown
           }
         : undefined;
   const one = designLooksIn(use, undefined, args).looks.get("shop");
-  return one === undefined
+  return one === undefined ||
+    (one.whole.length + one.part.length + one.edited.length === 0 && !one.wholeAny && !one.partAny)
     ? null
     : {
         whole: [...one.whole, ...(one.wholeAny ? ["*"] : [])].toSorted(),
@@ -30,7 +31,8 @@ const shown = (tool: string | undefined, args: { readonly [key: string]: unknown
 /** What a call that did `use` with files showed of the design `shop`. */
 const shown2 = (use: Parameters<typeof designLooksIn>[0]) => {
   const one = designLooksIn(use, undefined, undefined).looks.get("shop");
-  return one === undefined
+  return one === undefined ||
+    (one.whole.length + one.part.length + one.edited.length === 0 && !one.wholeAny && !one.partAny)
     ? null
     : {
         whole: [...one.whole, ...(one.wholeAny ? ["*"] : [])].toSorted(),

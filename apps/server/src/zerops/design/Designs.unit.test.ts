@@ -802,7 +802,10 @@ it("DG-DRIVERS: Every driver's read of a page, read of some of its lines, edit, 
     } as unknown as Parameters<typeof enrichedEvent>[0];
     const [ended] = of(enrichedEvent(event).event);
     const one = ended?._tag === "ended" ? ended.looks.get("shop") : undefined;
-    return one === undefined
+    return one === undefined ||
+      (one.whole.length + one.part.length + one.edited.length === 0 &&
+        !one.wholeAny &&
+        !one.partAny)
       ? null
       : { whole: [...one.whole], part: [...one.part], edited: [...one.edited] };
   };
@@ -1134,6 +1137,38 @@ it("DG-DRIVERS: Every driver's read of a page, read of some of its lines, edit, 
     payload: { itemType: "command_execution", status: "completed", data: { cmd: "cat home.html" } },
   } as unknown as Parameters<typeof enrichedEvent>[0]);
   assert.isAbove(unknown.unread.length, 0);
+});
+
+// witness: apps/server/src/zerops/design/Designs.ts |         names: namedWith(designsNamedIn(event.payload), looks), →         names: designsNamedIn(event.payload),
+it("DG-NAMEDCWD: A command that writes a page by a name relative to the folder it runs in names that design and that page, its folder its own cd or where its thread's shell was left, so the write is taken as its agent's; breaks: an agent that cd's into a design and writes the headline a person asked for has no writer, her headline stands against it, and the change she asked for is dropped", () => {
+  const D = "/var/www/app-designs/design/shop";
+  const of = Designs.agentCall(() => "c1");
+  let n = 0;
+  const named = (command: string) => {
+    const event = {
+      type: "item.completed",
+      provider: "claudeAgent",
+      threadId: "t1",
+      itemId: `i${++n}`,
+      payload: {
+        itemType: "command_execution",
+        status: "completed",
+        data: { toolName: "Bash", input: { command } },
+      },
+    } as unknown as Parameters<typeof enrichedEvent>[0];
+    const [ended] = of(enrichedEvent(event).event);
+    return ended?._tag === "ended" ? ended.names.find((one) => one.name === "shop") : undefined;
+  };
+  assert.deepStrictEqual(named(`cd ${D} && cat > rest.html <<'E'\n<p>x</p>\nE`), {
+    name: "shop",
+    files: ["rest.html"],
+    any: false,
+  });
+  assert.deepStrictEqual(named("printf '<p>x</p>' > notes.html"), {
+    name: "shop",
+    files: ["notes.html"],
+    any: false,
+  });
 });
 
 // witness: apps/server/src/zerops/design/Designs.ts |   event.type === "turn.started" || →   false ||
