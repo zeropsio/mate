@@ -1757,7 +1757,11 @@ export function createDesignSession(
   const pageMade = new Map<string, Set<string>>();
   const pageWent = new Map<string, ReadonlySet<string>>();
   const elementsOf = (ids: ReadonlyArray<string>) => ids.filter((id) => id !== "body");
-  const showMake = (file: string, ids: ReadonlyArray<string> | undefined) => {
+  /**
+   * `unseen`: the read follows a time away and holds every text missed at once: a page whose
+   * elements all changed meanwhile is still its make (only a read seen whole can say otherwise).
+   */
+  const showMake = (file: string, ids: ReadonlyArray<string> | undefined, unseen = false) => {
     const was = pageMade.get(file);
     if (ids === undefined) {
       if (was !== undefined) pageWent.set(file, was);
@@ -1765,7 +1769,7 @@ export function createDesignSession(
       return;
     }
     const now = elementsOf(ids);
-    if (was !== undefined && sameMake(was, ids)) for (const id of now) was.add(id);
+    if (was !== undefined && (unseen || sameMake(was, ids))) for (const id of now) was.add(id);
     else {
       if (was !== undefined) pageWent.set(file, was);
       pageMade.set(file, new Set(now));
@@ -3852,10 +3856,10 @@ export function createDesignSession(
           if (text === undefined)
             for (const one of heard.values()) if (one.step.file === file) heardKnownNow(one.step);
           const made = pageMade.get(file);
-          showMake(file, text?.ids);
+          showMake(file, text?.ids, back);
           if ((was?.text ?? null) === now) continue;
           // Another make under its name, heard in the same read as the page's going: the page the
-          // person worked on is gone, as if seen gone first.
+          // person worked on is gone, as if seen gone first (`showMake` said so just now).
           const anew = made !== undefined && text !== undefined && !sameMake(made, text.ids);
           // Whose save or live steps it came in with; a file taken away, whose hand took it.
           const saved = (text === undefined ? next.removedBy?.get(file)?.who : text.who) ?? [];

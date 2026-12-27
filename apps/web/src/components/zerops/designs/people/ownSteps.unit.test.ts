@@ -611,6 +611,48 @@ it("PPL-TOLDWHILESENT: Ana's recolour of a heading is on its way, its answer lat
   await alike(ana, juno);
 });
 
+// witness: apps/web/src/components/zerops/designs/designSession.ts |     if (was !== undefined && (unseen || sameMake(was, ids))) for (const id of now) was.add(id); →     if (was !== undefined && sameMake(was, ids)) for (const id of now) was.add(id);
+it("PPL-AWAYMAKE: Ana recolours a line, her link is lost, and meanwhile Ben deletes every line of the page and puts a new one in: back, her canvas shows his page as her Mate does and never says the page was taken away whole; breaks: the first read after her link is back says the page went, which nobody did, and offers it back", async () => {
+  const mates = designMates({ [HOME]: PAGE }, ["juno", "mira"], {
+    later: (then) => void Promise.resolve().then(then),
+    lateMs: () => 1,
+    twice: () => false,
+  });
+  const juno = mates.get("juno")!;
+  const ana = canvas(juno);
+  const ben = canvas(mates.get("mira")!).store;
+  ana.store.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [{ kind: "style", nodes: [nodeOf(ana.store, "Spring")], set: { color: "#e11d48" } }],
+    },
+  });
+  await answered(ana.store);
+  await until(mates.get("mira")!, (text) => text.includes("e11d48"));
+  ana.link(true);
+  const lines = [...readScreen(textOf(ben)).nodes.values()].filter((one) => one.tag !== "body");
+  ben.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [
+        {
+          kind: "remove",
+          nodes: lines
+            .filter((one) => one.parent === readScreen(textOf(ben)).body)
+            .map((one) => one.id),
+        },
+        { kind: "insert", parent: readScreen(textOf(ben)).body, index: 0, html: `<p>Autumn</p>` },
+      ],
+    },
+  });
+  await answered(ben);
+  await until(juno, (text) => text.includes("Autumn") && !text.includes("Spring"));
+  ana.link(false);
+  expect(textOf(ana.store)).toBe(juno.files().get(HOME)?.text);
+  const taken = ana.store.getState().taken;
+  expect(taken.flatMap(({ met }) => met).filter((one) => one.of === "all")).toEqual([]);
+});
+
 // witness: apps/web/src/components/zerops/designs/ownSteps.ts |           (other.seat === step.seat →           (other.seat !== step.seat
 it("PPL-WORKEDON: Ben draws a box, Ana recolours it, and Ben takes his drawing back before either Mate answers: the box stands on both canvases with her colour, as every Mate keeps a thing somebody worked on since, and her undo of her colour is taken, the box going with it; breaks: both canvases drop the box with his undo and her undo is refused, the box being no longer there", () => {
   const mates = designMates({ [HOME]: PAGE }, ["juno", "mira"], {
