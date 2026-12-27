@@ -630,6 +630,58 @@ export function ProjectAccess({
 const NO_PROJECTS: AccessProjects = [];
 
 /**
+ * Who else can work in a Mate's project, by name: they are not its owner, so they give it no work,
+ * but its container is open to them. `undefined` while that is read.
+ */
+export function useOthersAtWork(
+  projectId: string | undefined,
+): ReadonlyArray<string> | "unreadable" | undefined {
+  const projects = useMemo(
+    () =>
+      projectId === undefined ? NO_PROJECTS : [{ projectId, kind: "mate" as const, mate: true }],
+    [projectId],
+  );
+  const { base } = useAccessReads(projects);
+  return useMemo(() => {
+    if (projectId === undefined) return undefined;
+    const view = projectPeople({ ...base, projects });
+    if (view.kind === "reading") return undefined;
+    if (view.kind === "unreadable") return "unreadable";
+    return view.people
+      .filter(
+        ({ you, pending, level }) => !you && !pending && (level === "full" || level === "basic"),
+      )
+      .map(({ short }) => short);
+  }, [base, projectId, projects]);
+}
+
+/** The way to a grouped Mate's column on its app's access, where Read only is given. */
+export function ProjectAccessButton({
+  groupId,
+  projectId,
+}: {
+  readonly groupId: string;
+  readonly projectId: string;
+}) {
+  return (
+    <Button
+      render={
+        <Link
+          hash={`access-${projectId}`}
+          params={{ groupId }}
+          search={{ tab: "access" }}
+          to="/group/$groupId/settings"
+        />
+      }
+      size="sm"
+      variant="secondary"
+    >
+      Open access
+    </Button>
+  );
+}
+
+/**
  * What a new project of the app starts from: whom HQ says would reach it, and the organization's
  * members — both read as it opens, so whoever joined since this session first read them is counted.
  */

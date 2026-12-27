@@ -1,9 +1,10 @@
 /**
  * The Your computers page: the person's own Macs, Windows PCs and Linux machines, which their Mate
- * works on, each in a folder of its own. It opens with the computers themselves, one row each, and
+ * uses as far as they allow (`MayDo`; a Mate from before levels has `CanDo`). It opens with the computers themselves, one row each, and
  * shows one computer's work under them (`ComputerActivity`, `CanDo`): the only one where there is
  * one, else the one the person stands on. With none connected the same card invites the first, by the steps
- * that connect it (`ConnectSteps`); another is connected from the page's foot.
+ * that connect it (`ConnectSteps`); another is connected under them. The page's foot
+ * never scrolls away: Stop and Forget stand there, one press each.
  */
 import type {
   ComputerPress,
@@ -12,11 +13,13 @@ import type {
   ComputerView,
 } from "@t3tools/client-runtime/zerops/computers";
 import type { ScopedThreadRef } from "@t3tools/contracts";
+import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/hostedApp";
 import { AsyncResult } from "effect/reactivity";
 import { CircleAlertIcon, LaptopIcon, PlusIcon, XIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
-import { askConfirm } from "../../confirmDialog";
+import { appBasePath } from "../../basePath";
+import { isElectron } from "../../env";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { zeropsCommands } from "../../state/zeropsCommands";
 import { usePersonComputers } from "../../zerops/computersLinks";
@@ -29,16 +32,27 @@ import { Loading } from "../ui/loading";
 import { LogoTile } from "../ui/logo-tile";
 import { Row } from "../ui/row";
 import { Skeleton } from "../ui/skeleton";
-import { Spinner } from "../ui/spinner";
+import { Spinner, SpinnerOver } from "../ui/spinner";
 import { StateWord } from "../ui/state-word";
+import { Text } from "../ui/text";
+import { ProjectAccessButton } from "./projects/ProjectPeople";
+import { useOthersNearComputers } from "./useOthersNearComputers";
 import {
   appPlainName,
   browserSystem,
   computerName,
   shownComputer,
   type ComputerActed,
+  type ComputerLevel,
+  connectLines,
+  computerLevelOf,
+  levelsOn,
+  type LineFrom,
+  atWork,
 } from "./computer.logic";
-import { ConnectSteps } from "./ZeropsComputerConnect";
+import { ConnectSteps, type Others, OthersRow } from "./ZeropsComputerConnect";
+import { type ComputerPurpose, LevelRows, PurposeChoice } from "./ZeropsComputerLevels";
+import { type LinesFor, MayDo } from "./ZeropsComputerMay";
 import {
   CanDo,
   ComputerActivity,
@@ -46,6 +60,7 @@ import {
   Part,
   systemWords,
   type ReadPicture,
+  useComputerPress,
 } from "./ZeropsComputerDetail";
 
 export interface ComputersPageProps {
@@ -59,23 +74,47 @@ export interface ComputersPageProps {
   readonly readPicture: (computer: string, path: string) => ReturnType<ReadPicture>;
   /** The way to the Mate's settings, where an older Mate is updated. */
   readonly settingsLink: ReactNode;
-  /** The page as a press left it: the computer stood on, the steps to connect another open. */
-  readonly opened?: { readonly computer?: string; readonly connecting?: boolean };
+  readonly others: Others;
+  /** Where the line to paste comes from, and the project it is for. */
+  readonly lineFrom: Omit<LineFrom, "mateName">;
+  /** The page as presses left it: the computer stood on, the steps to connect another open, and what was chosen in them. */
+  readonly opened?: {
+    readonly computer?: string;
+    readonly connecting?: boolean;
+    readonly purpose?: ComputerPurpose;
+    readonly level?: ComputerLevel;
+    readonly may?: { readonly changing?: boolean; readonly raising?: ComputerLevel };
+  };
 }
 
-export function ZeropsComputerPanel({
-  threadRef,
-  mateName,
-}: {
+interface PanelProps {
   readonly threadRef: ScopedThreadRef | null;
   readonly mateName: string | undefined;
+}
+
+export function ZeropsComputerPanel({ threadRef, mateName }: PanelProps) {
+  return threadRef === null ? null : (
+    <MatesComputers environmentId={threadRef.environmentId} mateName={mateName} />
+  );
+}
+
+/** Where this page came from; the desktop app is no address, so its line names the web's own. */
+const PAGE_ORIGIN = isElectron
+  ? DEFAULT_HOSTED_APP_URL
+  : `${window.location.origin}${appBasePath()}`;
+
+function MatesComputers({
+  environmentId,
+  mateName,
+}: {
+  readonly environmentId: NonNullable<PanelProps["threadRef"]>["environmentId"];
+  readonly mateName: string | undefined;
 }) {
-  const environmentId = threadRef?.environmentId ?? null;
   const view = usePersonComputers(environmentId);
   const actCommand = useAtomCommand(zeropsCommands.computerAct, "zerops computer act");
   const pictureCommand = useAtomCommand(zeropsCommands.computerPicture, "zerops computer picture");
+  const { names, access, projectId, projectName } = useOthersNearComputers(environmentId);
   const [firstSystem] = useState(() => browserSystem(navigator.platform));
-  if (environmentId === null) return null;
   return (
     <ComputersPage
       firstSystem={firstSystem}
@@ -96,6 +135,11 @@ export function ZeropsComputerPanel({
         return AsyncResult.isSuccess(result)
           ? { kind: "read", picture: result.value }
           : { kind: "failed" };
+      }}
+      lineFrom={{ origin: PAGE_ORIGIN, projectId, projectName }}
+      others={{
+        names,
+        access: access === undefined ? null : <ProjectAccessButton {...access} />,
       }}
       settingsLink={<MateSettingsLink environmentId={environmentId} />}
       view={view}
@@ -184,6 +228,59 @@ function Glance({ one }: { readonly one: ComputerView }) {
   return systemWords(one);
 }
 
+/**
+ * One press of the page's foot on one computer; why it did not go through, over the foot's buttons.
+ * Once it is `done` it leaves, unless the computer never said so itself: then it stays to press again.
+ */
+function FootButton({
+  id,
+  onAct,
+  act,
+  mark,
+  words,
+  doing,
+  unheard,
+  variant,
+  done = false,
+}: {
+  readonly id: string;
+  readonly onAct: ComputersPageProps["onAct"];
+  readonly act: ComputerPress;
+  readonly mark: "stop" | "forget";
+  readonly words: string;
+  readonly doing: string;
+  readonly unheard: string;
+  readonly variant: "outline" | "secondary";
+  readonly done?: boolean;
+}) {
+  const { busy, refused, press } = useComputerPress((now) => onAct(id, now), unheard);
+  if (done && refused === undefined) return null;
+  return (
+    <>
+      <Button
+        aria-busy={busy || undefined}
+        {...{ [`data-zerops-computer-${mark}`]: "" }}
+        disabled={busy}
+        onClick={() => press(act)}
+        size="sm"
+        variant={variant}
+      >
+        <SpinnerOver waitsFor={busy ? doing : undefined}>{words}</SpinnerOver>
+      </Button>
+      {refused === undefined ? null : (
+        <Text
+          className="order-first basis-full text-end"
+          data-zerops-computer-unsure=""
+          role="alert"
+          variant="error"
+        >
+          {refused}
+        </Text>
+      )}
+    </>
+  );
+}
+
 /** A view with its computers: their list, the one stood on, and the way to connect another. */
 function Computers({
   view,
@@ -191,6 +288,8 @@ function Computers({
   firstSystem,
   onAct,
   readPicture,
+  others,
+  lineFrom,
   opened,
 }: Omit<ComputersPageProps, "view" | "mateName" | "settingsLink"> & {
   readonly view: ComputersView;
@@ -200,6 +299,10 @@ function Computers({
   const [picked, setPicked] = useState(opened?.computer);
   const [connecting, setConnecting] = useState(opened?.connecting === true);
   const [system, setSystem] = useState(firstSystem);
+  const [purpose, setPurpose] = useState(opened?.purpose);
+  const [ticked, setTicked] = useState<ComputerLevel>(
+    opened?.level ?? (opened?.purpose === "files" ? "files" : "programs"),
+  );
   const shown = shownComputer(computers, picked);
   // The page stays on the computer it opened on: work starting elsewhere never moves it.
   if (shown !== undefined && shown.id !== picked) setPicked(shown.id);
@@ -219,151 +322,233 @@ function Computers({
   const several = computers.length > 1;
   // With none listed and more possible, the page invites nobody: there may be one already.
   const invites = none && !view.unreadable;
+  // A Mate from before levels has its own line and its own words for what it can do.
+  const levels = view.levels === true;
+  const linesFor: LinesFor = (allowed) =>
+    levels ? connectLines(connect, { ...lineFrom, mateName }, allowed) : connect;
+  // Apps ticked for a Mac are none on another system.
+  const level = levelsOn(system).includes(ticked) ? ticked : "programs";
+  const steps = levels ? (
+    <ConnectSteps
+      asks={level !== "files"}
+      choice={{
+        what: {
+          title: `What should ${mateName} do there?`,
+          rows: (
+            <PurposeChoice
+              mateName={mateName}
+              onPurpose={(next) => {
+                setPurpose(next);
+                setTicked(next === "files" ? "files" : "programs");
+              }}
+              purpose={purpose}
+            />
+          ),
+        },
+        note:
+          purpose === "files" ? (
+            <Text render={<p />} variant="remark">
+              Or drop files into the chat: that needs no setup.
+            </Text>
+          ) : undefined,
+        may:
+          purpose === undefined
+            ? undefined
+            : {
+                title: `Choose what ${mateName} may do`,
+                rows: (
+                  <>
+                    <LevelRows
+                      level={level}
+                      mateName={mateName}
+                      onLevel={(next) => {
+                        setTicked(next);
+                        if (next === "files") setPurpose("files");
+                        else if (purpose === "files") setPurpose("beside");
+                      }}
+                      system={system}
+                      tight
+                    />
+                    <OthersRow filesOnly={level === "files"} mateName={mateName} others={others} />
+                  </>
+                ),
+              },
+      }}
+      lines={linesFor(level)}
+      onSystem={setSystem}
+      system={system}
+    />
+  ) : (
+    <ConnectSteps lines={connect} onSystem={setSystem} system={system} />
+  );
+  // Others are stopped from here too while the Mate has work on them.
+  const stoppable =
+    view.stops === true
+      ? computers.filter((one) => one.presence === "here" && (one.id === shown?.id || atWork(one)))
+      : [];
   return (
-    <PanelPageBody>
-      <div className="flex flex-col">
-        <PanelRows data-zerops-computers={String(computers.length)}>
-          {invites ? (
-            <Row
-              data-zerops-computer-invite=""
-              lead={
+    <>
+      <PanelPageBody>
+        <div className="flex flex-col">
+          <PanelRows data-zerops-computers={String(computers.length)}>
+            {invites && !levels ? (
+              <Row
+                data-zerops-computer-invite=""
+                lead={
+                  <LogoTile>
+                    <LaptopIcon />
+                  </LogoTile>
+                }
+                line="With the programs you have there and its graphics card."
+                lineWraps
+                title={`Let ${mateName} work on your computer`}
+              />
+            ) : null}
+            {computers.map((one) => {
+              const stood = several && one.id === shown?.id;
+              const lead = (
                 <LogoTile>
                   <LaptopIcon />
                 </LogoTile>
-              }
-              line="Blender, native apps, a browser with a real graphics card."
-              lineWraps
-              title={`Let ${mateName} work on your computer`}
-            />
-          ) : null}
-          {computers.map((one) => {
-            const stood = several && one.id === shown?.id;
-            const lead = (
-              <LogoTile>
-                <LaptopIcon />
-              </LogoTile>
-            );
-            return several ? (
+              );
+              return several ? (
+                <Row
+                  aria-current={stood ? "true" : undefined}
+                  data-zerops-computer={one.presence}
+                  key={one.id}
+                  lead={lead}
+                  line={stood ? systemWords(one) : <Glance one={one} />}
+                  meta={<Presence one={one} />}
+                  picked={stood}
+                  pressable
+                  render={<button onClick={() => setPicked(one.id)} type="button" />}
+                  title={computerName(one, computers)}
+                />
+              ) : (
+                <Row
+                  data-zerops-computer={one.presence}
+                  key={one.id}
+                  lead={lead}
+                  line={systemWords(one)}
+                  meta={<Presence one={one} />}
+                  title={one.computer.name}
+                />
+              );
+            })}
+            {view.unreadable ? (
               <Row
-                aria-current={stood ? "true" : undefined}
-                data-zerops-computer={one.presence}
-                key={one.id}
-                lead={lead}
-                line={stood ? systemWords(one) : <Glance one={one} />}
-                meta={<Presence one={one} />}
-                picked={stood}
-                pressable
-                render={<button onClick={() => setPicked(one.id)} type="button" />}
-                title={computerName(one, computers)}
+                data-zerops-computer-more=""
+                lead={
+                  <LogoTile>
+                    <CircleAlertIcon />
+                  </LogoTile>
+                }
+                line={`${mateName} can't read all it keeps about your computers. If one is missing, connect it again.`}
+                lineWraps
+                title={none ? "There may be computers connected" : "There may be more"}
               />
-            ) : (
-              <Row
-                data-zerops-computer={one.presence}
-                key={one.id}
-                lead={lead}
-                line={systemWords(one)}
-                meta={<Presence one={one} />}
-                title={one.computer.name}
+            ) : null}
+            <Fold show={invites}>{steps}</Fold>
+          </PanelRows>
+          <Fold show={shown !== undefined}>
+            {shown === undefined ? null : (
+              <ComputerActivity
+                key={shown.id}
+                level={levels ? computerLevelOf(shown.computer) : undefined}
+                lines={linesFor()}
+                mateName={mateName}
+                onAct={(act) => onAct(shown.id, act)}
+                one={shown}
+                readPicture={(path) => readPicture(shown.id, path)}
               />
-            );
-          })}
-          {view.unreadable ? (
-            <Row
-              data-zerops-computer-more=""
-              lead={
-                <LogoTile>
-                  <CircleAlertIcon />
-                </LogoTile>
-              }
-              line={`${mateName} can't read all it keeps about your computers. If one is missing, connect it again.`}
-              lineWraps
-              title={none ? "There may be computers connected" : "There may be more"}
-            />
-          ) : null}
-          <Fold show={invites}>
-            <ConnectSteps lines={connect} onSystem={setSystem} system={system} />
+            )}
           </Fold>
-        </PanelRows>
-        <Fold show={shown !== undefined}>
-          {shown === undefined ? null : (
-            <ComputerActivity
-              key={shown.id}
-              lines={connect}
-              mateName={mateName}
-              onAct={(act) => onAct(shown.id, act)}
-              one={shown}
-              stops={view.stops === true}
-              readPicture={(path) => readPicture(shown.id, path)}
-            />
-          )}
-        </Fold>
-        <Fold show={shown !== undefined || invites}>
-          <Part>
-            <CanDo
-              mateName={mateName}
-              onAct={(act) =>
-                shown === undefined ? Promise.resolve({ took: false }) : onAct(shown.id, act)
-              }
-              one={shown}
-              system={system}
-            />
-          </Part>
-        </Fold>
-        <Fold show={!invites && connecting}>
-          <Part>
-            <PanelGroup
-              action={
-                <Button
-                  aria-label="Close the steps"
-                  onClick={() => setConnecting(false)}
-                  size="icon-sm"
-                  variant="ghost-muted"
-                >
-                  <XIcon />
-                </Button>
-              }
-              data-zerops-computer-another=""
-              title={none ? "Connect a computer" : "Connect another computer"}
-            >
-              <PanelRows>
-                <ConnectSteps lines={connect} onSystem={setSystem} system={system} />
-              </PanelRows>
-            </PanelGroup>
-          </Part>
-        </Fold>
-        <Fold show={!invites}>
-          <Part>
-            <div className="flex flex-wrap items-center gap-2" data-zerops-computer-foot="">
-              {connecting ? null : (
-                <Button onClick={() => setConnecting(true)} size="xs" variant="outline">
-                  <PlusIcon />
-                  {none ? "Connect a computer" : "Connect another"}
-                </Button>
+          <Fold show={shown !== undefined || (invites && !levels)}>
+            <Part>
+              {levels && shown !== undefined ? (
+                <MayDo
+                  key={shown.id}
+                  linesFor={linesFor}
+                  mateName={mateName}
+                  onAct={(act) => onAct(shown.id, act)}
+                  one={shown}
+                  opened={opened?.may}
+                  others={others}
+                />
+              ) : (
+                <CanDo
+                  mateName={mateName}
+                  onAct={(act) =>
+                    shown === undefined ? Promise.resolve({ took: false }) : onAct(shown.id, act)
+                  }
+                  one={shown}
+                  system={system}
+                />
               )}
-              {shown === undefined ? null : (
-                <Button
-                  className="ms-auto"
-                  data-zerops-computer-forget=""
-                  onClick={() => {
-                    void askConfirm({
-                      title: `Forget ${computerName(shown, computers)}?`,
-                      description: `${mateName} can no longer work on it. ${shown.presence === "away" ? "Its connection is removed there once the computer is back on this project's VPN. " : ""}The files ${mateName} made there stay in the ZeropsMate folder.`,
-                      confirm: "Forget it",
-                      tone: "destructive",
-                    }).then((yes) => {
-                      if (yes) void onAct(shown.id, { kind: "forget" });
-                    });
-                  }}
-                  size="xs"
-                  variant="outline"
-                >
-                  {several ? `Forget ${computerName(shown, computers)}` : "Forget this computer"}
-                </Button>
-              )}
-            </div>
-          </Part>
-        </Fold>
-      </div>
-    </PanelPageBody>
+            </Part>
+          </Fold>
+          <Fold show={!invites && connecting}>
+            <Part>
+              <PanelGroup
+                action={
+                  <Button
+                    aria-label="Close the steps"
+                    onClick={() => setConnecting(false)}
+                    size="icon-sm"
+                    variant="ghost-muted"
+                  >
+                    <XIcon />
+                  </Button>
+                }
+                data-zerops-computer-another=""
+                title={none ? "Connect a computer" : "Connect another computer"}
+              >
+                <PanelRows>{steps}</PanelRows>
+              </PanelGroup>
+            </Part>
+          </Fold>
+          <Fold show={!invites && !connecting}>
+            <Part>
+              <Button onClick={() => setConnecting(true)} size="xs" variant="outline">
+                <PlusIcon />
+                {none ? "Connect a computer" : "Connect another"}
+              </Button>
+            </Part>
+          </Fold>
+        </div>
+      </PanelPageBody>
+      {shown === undefined ? null : (
+        <div
+          className="flex flex-none flex-wrap items-center justify-end gap-2 border-t border-border px-5 py-3"
+          data-zerops-computer-foot=""
+        >
+          <FootButton
+            act={{ kind: "forget" }}
+            doing="Forgetting"
+            id={shown.id}
+            key={`forget-${shown.id}`}
+            mark="forget"
+            onAct={onAct}
+            unheard={`${mateName} did not answer, so it is still connected. Try again.`}
+            variant="outline"
+            words={several ? `Forget ${computerName(shown, computers)}` : "Forget this computer"}
+          />
+          {stoppable.map((one) => (
+            <FootButton
+              act={{ kind: "stop-all" }}
+              done={one.computer.stopped !== undefined}
+              doing={`Stopping ${mateName}`}
+              id={one.id}
+              key={`stop-${one.id}`}
+              mark="stop"
+              onAct={onAct}
+              unheard={`${mateName} did not answer, so it may still work there. Try again.`}
+              variant="secondary"
+              words={`Stop ${mateName} ${several ? `on ${computerName(one, computers)}` : "here"}`}
+            />
+          ))}
+        </div>
+      )}
+    </>
   );
 }

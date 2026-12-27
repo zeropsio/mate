@@ -1,0 +1,54 @@
+/**
+ * The Your computers page over made-up computers that answer: what a press changes shows at once.
+ * For its design page only; a real computer answers through its Mate.
+ */
+import type {
+  ComputerPress,
+  ComputersView,
+  PersonsComputer,
+} from "@t3tools/client-runtime/zerops/computers";
+import { useState } from "react";
+
+import { ComputersPage, type ComputersPageProps } from "./ZeropsComputerPanel";
+
+/** `onAct` is there where a state has an answer of its own to show. */
+export interface ComputersTried extends Omit<ComputersPageProps, "onAct"> {
+  /** When a press on this page happens. */
+  readonly now: number;
+  readonly onAct?: ComputersPageProps["onAct"] | undefined;
+}
+
+/** What a computer says of itself after a press, as its program would. */
+function after(act: ComputerPress, now: number): Partial<PersonsComputer> {
+  if (act.kind === "stop-all") return { stopped: now };
+  if (act.kind === "go-on") return { stopped: undefined };
+  if (act.kind === "files-only") return { level: "files", apps: "none", allowed: undefined };
+  return act.kind === "apps" ? { apps: act.on ? "on" : "off" } : {};
+}
+
+/** The page with its presses working on the made-up computers; more is allowed on a computer only. */
+export function ComputersTry(page: ComputersTried) {
+  const [view, setView] = useState(page.view);
+  const change = (next: (now: ComputersView) => ComputersView["computers"]) =>
+    setView((now) =>
+      now === undefined || now === "unavailable" ? now : { ...now, computers: next(now) },
+    );
+  const onAct: ComputersPageProps["onAct"] = (id, act) => {
+    if (page.onAct !== undefined) return page.onAct(id, act);
+    change((now) =>
+      act.kind === "forget"
+        ? now.computers.filter((one) => one.id !== id)
+        : now.computers.map((one) =>
+            one.id === id
+              ? {
+                  ...one,
+                  ...(act.kind === "apps" || act.kind === "go-on" ? {} : { runs: [] }),
+                  computer: { ...one.computer, ...after(act, page.now) },
+                }
+              : one,
+          ),
+    );
+    return Promise.resolve({ took: true });
+  };
+  return <ComputersPage {...page} onAct={onAct} view={view} />;
+}

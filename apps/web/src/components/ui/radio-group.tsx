@@ -119,7 +119,7 @@ type RadioRowProps = Omit<
 > &
   Pick<
     ComponentProps<typeof Row>,
-    "title" | "line" | "lineWraps" | "badges" | "meta" | "className"
+    "title" | "titleWraps" | "line" | "lineWraps" | "badges" | "meta" | "className"
   > & {
     /** `sm` for a list on a page or in a dialog; `xs` for a popup's dense list. */
     readonly size?: "xs" | "sm";
@@ -133,6 +133,7 @@ type RadioRowProps = Omit<
  */
 function RadioRow({
   title,
+  titleWraps = false,
   line,
   lineWraps = false,
   badges,
@@ -171,6 +172,7 @@ function RadioRow({
           pressable
           size={size}
           title={title}
+          titleWraps={titleWraps}
         />
       )}
     />

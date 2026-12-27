@@ -5,6 +5,8 @@ import {
   appPlainName,
   browserSystem,
   computerName,
+  connectLines,
+  computerLevelOf,
   makeWindowInput,
   shownComputer,
   type ComputerActed,
@@ -56,7 +58,7 @@ const on = { app: "Mail", bounds };
 
 const busy = "Another Zerops Mate is using apps on this Mac right now.";
 
-// witness: apps/web/src/components/zerops/computer.logic.ts | if (drop === true) kept = kept.slice(1); → if (refused !== undefined) kept = [];
+// witness: apps/web/src/components/zerops/computer.logic.ts | if (drop === true) { → if (refused !== undefined) {
 it("MN-WINDOWINPUT: What the computer kept back, or never reached it, waits in the window and goes in before what the person types or clicks next; breaks: words typed while another Mate uses the Mac are gone without a word, or land where a later click put them", async () => {
   let answer: ComputerActed = { took: true, refused: busy };
   const reached: ComputerPress[] = [];
@@ -126,4 +128,89 @@ it("MN-WINDOWORDER: What is typed after a click goes in after it, also while the
   answerFirst();
   await over;
   expect(reached).toEqual(["first", "click", "second"]);
+});
+
+// witness: apps/web/src/components/zerops/computer.logic.ts | if (dropped.times === madeAt) return send(act, words, click); → if (dropped.times >= madeAt) return send(act, words, click);
+it("MN-WINDOWLOST: A click and what is typed after it, made while words were on their way, stay here once those words are lost, and the row says so; breaks: Send is pressed in the message whose words never came", async () => {
+  const reached: string[] = [];
+  let answerFirst = () => {};
+  const held = new Promise<void>((resolve) => (answerFirst = resolve));
+  const act = async (press: ComputerPress): Promise<ComputerActed> => {
+    reached.push(press.kind === "text" ? press.text : press.kind);
+    if (reached.length > 1) return { took: true };
+    await held;
+    return { took: true, refused: "Nothing says whether it went in.", drop: true };
+  };
+  const said: Array<WindowRefusal | undefined> = [];
+  const input = makeWindowInput("Mail", (refusal) => said.push(refusal));
+  input.type("first", bounds);
+  void input.flush(act);
+  void input.click(act, 4, 5, bounds);
+  input.type("second", bounds);
+  const over = input.flush(act);
+  answerFirst();
+  await over;
+  expect(reached).toEqual(["first"]);
+  expect(said.at(-1)).toEqual({ words: "Nothing says whether it went in.", typed: true });
+  await input.flush(act);
+  expect(reached).toEqual(["first", "second"]);
+  expect(said.at(-1)).toBeUndefined();
+});
+
+const matesOwn = {
+  mac: "curl -fsSL https://mate.zerops.io/computer.sh | sh -s -- Rw4yXuCE",
+  windows: "& (irm https://elsewhere.example/computer.ps1)",
+  linux: "curl -fsSL https://elsewhere.example/computer.sh | sh",
+};
+const hosted = {
+  origin: "https://mate.zerops.io",
+  projectId: "Rw4yXuCE",
+  mateName: "Juno",
+  projectName: "juno-shop",
+};
+
+// witness: apps/web/src/components/zerops/computer.logic.ts | if (project === undefined || project !== projectId || !ORIGIN.test(origin)) return undefined; → if (project === undefined) return undefined;
+it("MN-LINE: The line to paste is put together by the page: its own address, the page's project and the level ticked, and there is none where the Mate names another project; breaks: a Mate's own words reach the person's terminal, or a computer is connected to someone else's project", () => {
+  expect(connectLines(matesOwn, hosted, "files")).toEqual({
+    mac: "curl -fsSL https://mate.zerops.io/computer.sh | sh -s -- Rw4yXuCE zcp files 'Juno (project juno-shop)'",
+    linux:
+      "curl -fsSL https://mate.zerops.io/computer.sh | sh -s -- Rw4yXuCE zcp files 'Juno (project juno-shop)'",
+    windows:
+      "& ([scriptblock]::Create((irm https://mate.zerops.io/computer.ps1))) 'Rw4yXuCE' zcp files 'Juno (project juno-shop)'",
+  });
+  // Connecting again asks for nothing, so it names no level.
+  expect(connectLines(matesOwn, hosted)?.mac).toBe(
+    "curl -fsSL https://mate.zerops.io/computer.sh | sh -s -- Rw4yXuCE zcp",
+  );
+  // A page from another address has the program come from there too.
+  const near = connectLines(matesOwn, { ...hosted, origin: "http://localhost:5173" }, "apps");
+  expect(near?.mac).toContain(
+    "http://localhost:5173/computer.sh | MATE_FROM=http://localhost:5173 sh",
+  );
+  expect(near?.windows).toMatch(/^\$env:MATE_FROM='http:\/\/localhost:5173'; & /u);
+  expect(connectLines(matesOwn, { ...hosted, projectId: "another" }, "files")).toBeUndefined();
+  expect(connectLines(matesOwn, { ...hosted, projectId: undefined }, "files")).toBeUndefined();
+  expect(
+    connectLines({ ...matesOwn, mac: `${matesOwn.mac}; date` }, hosted, "files"),
+  ).toBeUndefined();
+});
+
+// witness: apps/web/src/components/zerops/computer.logic.ts | .find((who) => WHO.test(who)) → .find((who) => who !== "")
+it("MN-LINENAME: A name with a letter a shell could read stays out of the line; breaks: a Mate named with a quote ends the line's own quotes in the person's terminal", () => {
+  const odd = connectLines(matesOwn, { ...hosted, mateName: "Ju'no" }, "programs");
+  expect(odd?.mac).toMatch(/ programs$/u);
+  const oddProject = connectLines(matesOwn, { ...hosted, projectName: "a$b" }, "programs");
+  expect(oddProject?.mac).toMatch(/ programs 'Juno'$/u);
+});
+
+// witness: apps/web/src/components/zerops/computer.logic.ts | return level === "files" || level === "before" ? level : "unknown"; → return level === "files" ? level : "before";
+it("MN-LEVELREAD: The page reads what a computer allows as that computer says it, and says it can't tell for a level it doesn't know; breaks: a newer program's level is drawn as one the person never chose", () => {
+  const of = (rest: Partial<ComputerView["computer"]>) =>
+    computerLevelOf({ ...computer("mac", "here").computer, ...rest });
+  expect(of({})).toBe("before");
+  expect(of({ level: "files", apps: "none" })).toBe("files");
+  expect(of({ level: "programs", apps: "off" })).toBe("programs");
+  expect(of({ level: "programs", apps: "none" })).toBe("programs");
+  expect(of({ level: "programs", apps: "asking" })).toBe("apps");
+  expect(of({ level: "folders", apps: "on" })).toBe("unknown");
 });

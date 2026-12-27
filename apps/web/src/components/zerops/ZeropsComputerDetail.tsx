@@ -18,12 +18,12 @@ import type {
   ComputerSystem,
   ComputerView,
 } from "@t3tools/client-runtime/zerops/computers";
+import { clockWords, dayWords, sameDay } from "@t3tools/shared/dateWords";
 import { allowWords, listedName } from "@t3tools/shared/macAccess";
 import { agoWords, elapsedWords } from "@t3tools/shared/timeWords";
 import {
   AppWindowIcon,
   BoxIcon,
-  CircleAlertIcon,
   CirclePauseIcon,
   CircleStopIcon,
   FileVideoIcon,
@@ -36,6 +36,7 @@ import {
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
 import { prefersReducedMotion } from "../../lib/reducedMotion";
+import { useHourClock } from "../../hooks/useHourClock";
 import { cn } from "../../lib/utils";
 import { useSecondsNowMs } from "../../zerops/useNowMs";
 import { ExpandedImageDialog } from "../chat/ExpandedImageDialog";
@@ -56,6 +57,7 @@ import {
   appPlainName,
   makeWindowInput,
   type ComputerActed,
+  type ComputerMay,
   type WindowRefusal,
 } from "./computer.logic";
 import { LiveFrameViewer, type LiveFrameKey } from "./LiveFrameViewer";
@@ -208,11 +210,14 @@ function RunRow({
   run,
   now,
   busy,
+  stop = "Stop",
   onStop,
 }: {
   readonly run: ComputerRun;
   readonly now: number;
   readonly busy: boolean;
+  /** What its press says: one of several ways to stop on a page that has them. */
+  readonly stop?: string | undefined;
   readonly onStop: () => void;
 }) {
   return (
@@ -226,7 +231,7 @@ function RunRow({
           size="sm"
           variant="secondary"
         >
-          <SpinnerOver waitsFor={busy ? `Stopping ${run.label}` : undefined}>Stop</SpinnerOver>
+          <SpinnerOver waitsFor={busy ? `Stopping ${run.label}` : undefined}>{stop}</SpinnerOver>
         </Button>
       }
       controlStays
@@ -395,30 +400,93 @@ function OpenApp({
   );
 }
 
-/** What the computer said of a Stop of everything, or of letting the Mate go on. */
-interface StopSaid {
-  readonly words: string;
-  /** The Mate is stopped there all the same; else nobody knows whether it is. */
-  readonly holds: boolean;
+/**
+ * A press its row or button waits for: busy until the Mate answered, then why it did not go through.
+ * `unheard` is said where the Mate itself did not take it.
+ */
+export function useComputerPress(onAct: ComputerAct, unheard: string) {
+  const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | undefined>(undefined);
+  const press = (act: ComputerPress) => {
+    setBusy(true);
+    setRefused(undefined);
+    void onAct(act)
+      .then((acted) => setRefused(acted.refused ?? (acted.took ? undefined : unheard)))
+      .finally(() => setBusy(false));
+  };
+  return { busy, refused, press };
+}
+
+/** The person stopped the Mate there: since when, and the press that lets it go on. */
+function StoppedRow({
+  stopped,
+  now,
+  system,
+  mateName,
+  onAct,
+}: {
+  /** The Stop, named by when it was pressed. */
+  readonly stopped: number;
+  readonly now: number;
+  readonly system: ComputerSystem;
+  readonly mateName: string;
+  readonly onAct: ComputerAct;
+}) {
+  const clock = useHourClock();
+  const { busy, refused, press } = useComputerPress(
+    onAct,
+    `${mateName} did not answer. Try again.`,
+  );
+  const at = sameDay(stopped, now)
+    ? `at ${clockWords(stopped, "time", clock)}`
+    : `on ${dayWords(stopped, "day")}`;
+  return (
+    <Row
+      control={
+        <Button
+          aria-busy={busy || undefined}
+          disabled={busy}
+          onClick={() => press({ kind: "go-on", stopped })}
+          size="sm"
+          variant="secondary"
+        >
+          <SpinnerOver waitsFor={busy ? `Letting ${mateName} go on` : undefined}>
+            {`Let ${mateName} go on`}
+          </SpinnerOver>
+        </Button>
+      }
+      data-zerops-computer-stopped=""
+      lead={
+        <LogoTile>
+          <CircleStopIcon />
+        </LogoTile>
+      }
+      line={
+        refused ??
+        `Nothing new starts there until you let it go on. What it changed or sent stays.${STAYS[system]}`
+      }
+      lineWraps
+      title={`Stopped ${at}`}
+    />
+  );
 }
 
 /**
  * What goes on there right now, in one card: each thing running with its Stop, then the open app,
- * live. The Stop at its head ends all of it and holds until the person lets the Mate go on, which
- * is then the card's first row. With nothing going on its one row says so; for a computer that is away it says when it
+ * live. Stopped by the person, it says so first, with the press that lets the Mate go on. With nothing going on its one row says so; for a computer that is away it says when it
  * comes back, with the way to connect it again; while the Mate still looks for it, its shape.
  */
 function RightNow({
   one,
   mateName,
   lines,
-  stops,
+  level,
   onAct,
 }: {
   readonly one: ComputerView;
   readonly mateName: string;
-  readonly lines: ComputerLines;
-  readonly stops: boolean;
+  readonly lines: ComputerLines | undefined;
+  readonly level: ComputerMay | undefined;
   readonly onAct: ComputerAct;
 }) {
   const now = useSecondsNowMs(one.runs.length > 0);
@@ -438,94 +506,23 @@ function RightNow({
     });
   };
   const { name, stopped } = one.computer;
-  const [pressed, setPressed] = useState<"stop-all" | "go-on" | undefined>(undefined);
-  const [said, setSaid] = useState<StopSaid | undefined>(undefined);
-  const press = (act: Extract<ComputerPress, { kind: "stop-all" | "go-on" }>) => {
-    setPressed(act.kind);
-    setSaid(undefined);
-    void onAct(act)
-      .then(({ took, refused, stopHolds }) => {
-        if (took && refused === undefined) return;
-        const unheard = act.kind === "go-on" ? "" : ", so it may still work there";
-        const words = refused ?? `${mateName} did not answer${unheard}. Try again.`;
-        setSaid({ words, holds: act.kind === "go-on" || stopHolds === true });
-      })
-      .finally(() => setPressed(undefined));
-  };
-  const unsure = stopped === undefined && said?.holds === false ? said.words : undefined;
-  const left = stopped !== undefined && said?.holds === true ? said.words : undefined;
   const away = one.presence === "away";
   const here = one.presence === "here";
   // Back and away again, it offers the way to connect it anew, folded.
   if (!away && again) setAgain(false);
   return (
-    <PanelGroup
-      action={
-        stops && here && (stopped === undefined || left !== undefined) ? (
-          <Button
-            aria-busy={pressed === "stop-all" || undefined}
-            data-zerops-computer-stop=""
-            disabled={pressed !== undefined}
-            onClick={() => press({ kind: "stop-all" })}
-            size="xs"
-            variant="outline"
-          >
-            <SpinnerOver waitsFor={pressed === "stop-all" ? `Stopping ${mateName}` : undefined}>
-              {`Stop ${mateName}`}
-            </SpinnerOver>
-          </Button>
-        ) : undefined
-      }
-      data-zerops-computer-now={one.presence}
-      title="Right now"
-    >
+    <PanelGroup data-zerops-computer-now={one.presence} title="Right now">
       <PanelRows>
         <Fold show={here && stopped !== undefined}>
-          <Row
-            control={
-              <Button
-                aria-busy={pressed === "go-on" || undefined}
-                disabled={pressed !== undefined}
-                onClick={() => {
-                  if (stopped !== undefined) press({ kind: "go-on", stopped });
-                }}
-                size="sm"
-                variant="secondary"
-              >
-                <SpinnerOver
-                  waitsFor={pressed === "go-on" ? `Letting ${mateName} go on` : undefined}
-                >
-                  {`Let ${mateName} go on`}
-                </SpinnerOver>
-              </Button>
-            }
-            data-zerops-computer-stopped=""
-            lead={
-              <LogoTile>
-                <CircleStopIcon />
-              </LogoTile>
-            }
-            line={
-              left ??
-              `Nothing new starts there until you let it go on.${STAYS[one.computer.system]}`
-            }
-            lineWraps
-            title={`You stopped ${mateName}`}
-          />
-        </Fold>
-        <Fold show={unsure !== undefined}>
-          <Row
-            data-zerops-computer-unsure=""
-            lead={
-              <LogoTile>
-                <CircleAlertIcon />
-              </LogoTile>
-            }
-            line={unsure}
-            lineWraps
-            role="alert"
-            title={`${mateName} may not be stopped`}
-          />
+          {stopped === undefined ? null : (
+            <StoppedRow
+              mateName={mateName}
+              now={now}
+              onAct={onAct}
+              stopped={stopped}
+              system={one.computer.system}
+            />
+          )}
         </Fold>
         {/* One of these rows stands at a time, or the rows of what runs: they trade places. */}
         <Fold show={one.presence === "asking"}>
@@ -564,10 +561,11 @@ function RightNow({
         {runs.rows.map(({ item: run, here: running, joined }) => (
           <Fold arrives={joined} key={run.id} onGone={() => runs.drop(run.id)} show={running}>
             <RunRow
-              busy={stopping.has(run.id) || pressed === "stop-all"}
+              busy={stopping.has(run.id)}
               now={now}
               onStop={() => stop(run.id)}
               run={run}
+              stop={level === undefined ? undefined : "Stop this"}
             />
           </Fold>
         ))}
@@ -595,12 +593,18 @@ function RightNow({
               </LogoTile>
             }
             line={
-              one.computer.apps === "on"
-                ? `Ask ${mateName} to render, build or open an app there.`
-                : `Ask ${mateName} to render or build something there.`
+              level === "unknown"
+                ? undefined
+                : level === "files"
+                  ? `Ask ${mateName} for a file, or leave it one in the folder.`
+                  : level !== undefined
+                    ? `Ask ${mateName} to work with the programs you have there.`
+                    : one.computer.apps === "on"
+                      ? `Ask ${mateName} to render, build or open an app there.`
+                      : `Ask ${mateName} to render or build something there.`
             }
             lineWraps
-            title="Nothing running"
+            title={level === "files" ? "Ready for files" : "Nothing running"}
           />
         </Fold>
         <Fold show={here && one.app !== undefined}>
@@ -778,8 +782,8 @@ function FolderRow() {
 const YOUR_APPS =
   "Opened apps are your own, with your files and accounts. Clicks wait while you use the Mac.";
 
-/** Seeing and using apps: its switch, and what the system still wants from the person. */
-function AppsRow({ one, onAct }: { readonly one: ComputerView; readonly onAct: ComputerAct }) {
+/** Seeing and using apps on a Mac: how it stands, what the system still wants, and the press for it. */
+export function useAppsAsk(one: ComputerView, onAct: ComputerAct) {
   // The switch waits from its press until the Mate took it; the state that follows says the rest.
   const [turning, setTurning] = useState(false);
   const setApps = (on: boolean) => {
@@ -816,42 +820,59 @@ function AppsRow({ one, onAct }: { readonly one: ComputerView; readonly onAct: C
   // What the system still wants from the person wears the mark of what waits on them.
   const asks = here && ((apps === "asking" && !settingUp) || apps === "blocked");
   const waiting = turning || (here && apps === "asking");
+  return {
+    line: asks ? (
+      <Badge dot tone="warning" wrap>
+        {line}
+      </Badge>
+    ) : (
+      line
+    ),
+    waiting,
+    again:
+      here && apps === "blocked" ? (
+        <Button disabled={turning} onClick={() => setApps(true)} size="sm" variant="secondary">
+          Check again
+        </Button>
+      ) : undefined,
+    setApps,
+  };
+}
+
+/** Seeing and using apps: its switch, and what the system still wants from the person. */
+export function AppsRow({
+  one,
+  onAct,
+}: {
+  readonly one: ComputerView;
+  readonly onAct: ComputerAct;
+}) {
+  const { line, waiting, again, setApps } = useAppsAsk(one, onAct);
+  const { apps } = one.computer;
   return (
     <Row
       control={
         <span className="flex items-center gap-3">
-          {here && apps === "blocked" ? (
-            <Button disabled={turning} onClick={() => setApps(true)} size="sm" variant="secondary">
-              Check again
-            </Button>
-          ) : null}
-          <SpinnerOver waitsFor={waiting ? line : undefined}>
+          {again}
+          <SpinnerOver waitsFor={waiting ? "Waiting for the computer" : undefined}>
             <Switch
               aria-label="See and use apps"
               checked={apps !== "off"}
-              disabled={waiting || !here}
+              disabled={waiting || one.presence !== "here"}
               onCheckedChange={setApps}
             />
           </SpinnerOver>
         </span>
       }
       // With two presses beside them the words would have no room: they stand under them.
-      controlStays={!(here && apps === "blocked")}
+      controlStays={again === undefined}
       data-zerops-computer-apps={apps}
       lead={
         <LogoTile>
           <AppWindowIcon />
         </LogoTile>
       }
-      line={
-        asks ? (
-          <Badge dot tone="warning" wrap>
-            {line}
-          </Badge>
-        ) : (
-          line
-        )
-      }
+      line={line}
       lineWraps
       title="See and use apps"
     />
@@ -863,22 +884,22 @@ export function ComputerActivity({
   one,
   mateName,
   lines,
-  stops,
+  level,
   onAct,
   readPicture,
 }: {
   readonly one: ComputerView;
   readonly mateName: string;
-  readonly lines: ComputerLines;
-  /** The Mate knows a Stop of everything; one from before it does not. */
-  readonly stops: boolean;
+  readonly lines: ComputerLines | undefined;
+  /** What its person allows, where the page says so. */
+  readonly level?: ComputerMay | undefined;
   readonly onAct: ComputerAct;
   readonly readPicture: ReadPicture;
 }) {
   return (
     <>
       <Part>
-        <RightNow lines={lines} mateName={mateName} onAct={onAct} one={one} stops={stops} />
+        <RightNow level={level} lines={lines} mateName={mateName} onAct={onAct} one={one} />
       </Part>
       <Fold show={one.made.length > 0}>
         <Part>
@@ -890,7 +911,7 @@ export function ComputerActivity({
 }
 
 /**
- * What the Mate can do on a computer: work in its own folder, and see and use apps where the system
+ * What the Mate can do on a computer, as a Mate from before levels has it: work in its own folder, and see and use apps where the system
  * has that; and who else in the project reaches the computer. Before any computer is connected the same rows say what one of
  * the chosen system starts with, so connecting one changes nothing the person was told.
  */

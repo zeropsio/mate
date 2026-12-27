@@ -1170,8 +1170,11 @@ export const ZeropsComputer = Schema.Struct({
   stopSharing: Schema.optional(Schema.Boolean),
   /** The program's name in the system's own lists; a Mac without it still lists `node`. */
   listedAs: Schema.optional(Schema.String),
-  /** Absent from a program from before levels, which is `before`. */
-  level: Schema.optional(ZeropsComputerLevel),
+  /**
+   * A `ZeropsComputerLevel`, absent from a program from before levels, which is `before`. Read as plain
+   * words, so a newer program's own level reaches the page, which says it can't tell.
+   */
+  level: Schema.optional(Schema.String),
   /** Who said yes to `programs` in the computer's terminal, by their name there, and when. */
   allowed: Schema.optional(Schema.Struct({ by: Schema.String, at: Schema.Number })),
   /** With `files`: the computer could not save it yet, so a restart may bring `programs` back. */

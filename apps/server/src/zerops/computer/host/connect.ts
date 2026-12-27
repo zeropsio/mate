@@ -7,7 +7,7 @@
  * @module computer/host/connect
  */
 import * as NodeFS from "node:fs";
-import * as NodeTTY from "node:tty";
+import * as NodeTty from "node:tty";
 
 import type { ZeropsComputerLevel, ZeropsComputerSystem } from "@t3tools/contracts";
 
@@ -77,7 +77,7 @@ export const questionFor = (input: {
 export const pressedReturn = (system: ZeropsComputerSystem): boolean => {
   const { O_RDONLY, O_NONBLOCK } = NodeFS.constants;
   try {
-    if (system === "windows") return NodeTTY.isatty(0) && readLine(0) === "";
+    if (system === "windows") return NodeTty.isatty(0) && readLine(0) === "";
     // A Return pasted with the line is no answer to a question nobody has read yet.
     const early = NodeFS.openSync("/dev/tty", O_RDONLY | O_NONBLOCK);
     try {

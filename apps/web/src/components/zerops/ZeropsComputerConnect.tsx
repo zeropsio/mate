@@ -1,12 +1,17 @@
 /**
- * How a computer gets connected: three steps the person follows, in order, with the one line to
- * paste in the first. Copying the line moves the steps on: the first is done, the second is theirs
- * now, and the third waits, turning, until the computer shows up in the page by itself.
+ * How a computer gets connected: what the person chooses, where the Mate knows levels, then three
+ * steps they follow, in order, with the one line to paste in the first. Copying the line moves the
+ * steps on: the first is done, the second is theirs now, and the third waits, turning, until the
+ * computer shows up in the page by itself.
  */
 import type { ComputerLines, ComputerSystem } from "@t3tools/client-runtime/zerops/computers";
+import { listSome } from "@t3tools/shared/listWords";
+import { UsersIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { CopyLine } from "../ui/copy-line";
+import { LogoTile } from "../ui/logo-tile";
+import { Row } from "../ui/row";
 import { StepNumber, type StepNumberState } from "../ui/step-number";
 import { Text } from "../ui/text";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
@@ -34,6 +39,51 @@ export const YOURS: Record<ComputerSystem, string> = {
   windows: "your PC",
   linux: "your computer",
 };
+
+/** The key that says yes on the computer itself. */
+const RETURN: Record<ComputerSystem, string> = { mac: "Return", windows: "Enter", linux: "Enter" };
+
+/** Who else can work in the Mate's project, and the way to where that is changed. */
+export interface Others {
+  /** Their names; `undefined` while they are read. */
+  readonly names: ReadonlyArray<string> | "unreadable" | undefined;
+  readonly access: ReactNode;
+}
+
+/** Whoever else can work in the project could reach the computer from there; nobody, no row. */
+export function OthersRow({
+  mateName,
+  others,
+  filesOnly = false,
+}: {
+  readonly mateName: string;
+  readonly others: Others;
+  /** Nothing runs on the computer: only the files exchanged with it can be reached. */
+  readonly filesOnly?: boolean;
+}) {
+  const { names, access } = others;
+  if (names === undefined || names.length === 0) return null;
+  const known = names !== "unreadable";
+  return (
+    <Row
+      control={access}
+      data-zerops-computer-others=""
+      lead={
+        <LogoTile>
+          <UsersIcon />
+        </LogoTile>
+      }
+      line={`Only you give ${mateName} work, but they could reach ${filesOnly ? "the files you exchange" : "your computer"} from the project's terminal. Read only on the project closes that.`}
+      lineWraps
+      title={
+        known
+          ? `${listSome(names)} can work in this project`
+          : "Others may be able to work in this project"
+      }
+      titleWraps
+    />
+  );
+}
 
 /** One step: its number in the column the page's marks stand in, its words, and what it holds. */
 function Step({
@@ -68,77 +118,128 @@ export function ConnectSteps({
   system,
   onSystem,
   again,
+  asks = false,
+  choice,
 }: {
-  readonly lines: ComputerLines;
+  /** None where the page can't make the line for this Mate. */
+  readonly lines: ComputerLines | undefined;
   readonly system: ComputerSystem;
   /** The person names their computer's system; none where the computer is known. */
   readonly onSystem?: ((system: ComputerSystem) => void) | undefined;
   /** A computer connected before, pasted on again: its name. */
   readonly again?: string | undefined;
+  /** The line has the computer itself ask for the person's yes. */
+  readonly asks?: boolean;
+  /**
+   * What the person chooses before the line: what for, then what the Mate may do on the system
+   * picked. The line and what follows wait for the second.
+   */
+  readonly choice?: {
+    readonly what: { readonly title: string; readonly rows: ReactNode };
+    readonly may?: { readonly title: string; readonly rows: ReactNode } | undefined;
+    /** Said under what the person chose. */
+    readonly note?: ReactNode;
+  };
 }) {
-  const line = lines[system];
+  const line = lines?.[system];
   // The line the person copied: once another is shown, nothing is copied yet.
   const [copied, setCopied] = useState<string | null>(null);
-  const waits = copied === line;
+  const waits = copied !== null && copied === line;
   const where = again ?? YOURS[system];
+  const chosen = choice !== undefined;
+  const first = chosen ? 3 : 1;
+  const systems =
+    onSystem === undefined ? null : (
+      <ToggleGroup
+        aria-label="Your computer's system"
+        onValueChange={([next]) => {
+          const picked = SYSTEMS.find((one) => one === next);
+          // Pressing the chosen one again keeps it: one is always chosen.
+          if (picked !== undefined) onSystem(picked);
+        }}
+        value={[system]}
+      >
+        {SYSTEMS.map((one) => (
+          <Toggle key={one} value={one}>
+            {SYSTEM_CHOICE[one]}
+          </Toggle>
+        ))}
+      </ToggleGroup>
+    );
   return (
     <ol className="m-0 flex list-none flex-col p-0" data-zerops-computer-steps={system}>
-      <Step
-        n={1}
-        state={waits ? "done" : "current"}
-        title={onSystem === undefined ? "Copy this line" : "Copy the line for your system"}
-      >
-        {again === undefined ? (
-          <Text render={<p />} variant="remark">
-            Connect a computer only to a Mate you trust.
-          </Text>
-        ) : null}
-        {onSystem === undefined ? null : (
-          <ToggleGroup
-            aria-label="Your computer's system"
-            onValueChange={([next]) => {
-              const picked = SYSTEMS.find((one) => one === next);
-              // Pressing the chosen one again keeps it: one is always chosen.
-              if (picked !== undefined) onSystem(picked);
-            }}
-            value={[system]}
+      {choice === undefined ? null : (
+        <Step n={1} state={choice.may === undefined ? "current" : "done"} title={choice.what.title}>
+          <div className="-mx-2.5 flex flex-col">{choice.what.rows}</div>
+          {choice.note}
+        </Step>
+      )}
+      {choice?.may === undefined ? null : (
+        <Step n={2} state={waits ? "done" : "current"} title={choice.may.title}>
+          {systems}
+          <div className="-mx-2.5 flex flex-col">{choice.may.rows}</div>
+        </Step>
+      )}
+      {chosen && choice.may === undefined ? null : (
+        <>
+          <Step
+            n={first}
+            state={waits ? "done" : chosen ? "todo" : "current"}
+            title={
+              onSystem === undefined || choice !== undefined
+                ? "Copy this line"
+                : "Copy the line for your system"
+            }
           >
-            {SYSTEMS.map((one) => (
-              <Toggle key={one} value={one}>
-                {SYSTEM_CHOICE[one]}
-              </Toggle>
-            ))}
-          </ToggleGroup>
-        )}
-        {/* Selecting the line and copying it by hand counts too. */}
-        <div onCopy={() => setCopied(line)}>
-          <CopyLine label="the line" onCopy={() => setCopied(line)} value={line} wrap />
-        </div>
-      </Step>
-      <Step
-        n={2}
-        state={waits ? "current" : "todo"}
-        title={`Paste it in ${TERMINAL[system]} on ${where}`}
-      >
-        <Text render={<p />} variant="remark">
-          It installs the Zerops Mate Connector. If your browser opens, sign in to Zerops and
-          approve.{" "}
-          {system === "windows"
-            ? "Windows asks you to allow it."
-            : "It may ask for the computer's password."}
-        </Text>
-      </Step>
-      <Step
-        n={3}
-        state={waits ? "busy" : "todo"}
-        title={again === undefined ? "It shows up here by itself" : "It comes back here by itself"}
-      >
-        {waits ? (
-          <span className="sr-only" role="status">
-            {`Waiting for ${where}`}
-          </span>
-        ) : null}
-      </Step>
+            {again === undefined ? (
+              <Text render={<p />} variant="remark">
+                Connect a computer only to a Mate you trust.
+              </Text>
+            ) : null}
+            {choice === undefined ? systems : null}
+            {line === undefined ? (
+              <Text data-zerops-computer-noline="" render={<p />} role="status" variant="error">
+                This page can't tell which project the line is for. Reload the page, then try again.
+              </Text>
+            ) : (
+              // Selecting the line and copying it by hand counts too.
+              <div onCopy={() => setCopied(line)}>
+                <CopyLine label="the line" onCopy={() => setCopied(line)} value={line} wrap />
+              </div>
+            )}
+          </Step>
+          <Step
+            n={first + 1}
+            state={waits ? "current" : "todo"}
+            title={`Paste it in ${TERMINAL[system]} on ${where}`}
+          >
+            <Text render={<p />} variant="remark">
+              It installs the Zerops Mate Connector. If your browser opens, sign in to Zerops and
+              approve.{" "}
+              {system === "windows"
+                ? "Windows asks you to allow it."
+                : "It may ask for the computer's password."}
+              {asks ? ` Then it says what you allow and waits for ${RETURN[system]}.` : null}
+              {system === "mac"
+                ? " macOS adds that the connector can run in the background: that's this."
+                : null}
+            </Text>
+          </Step>
+          <Step
+            n={first + 2}
+            state={waits ? "busy" : "todo"}
+            title={
+              again === undefined ? "It shows up here by itself" : "It comes back here by itself"
+            }
+          >
+            {waits ? (
+              <span className="sr-only" role="status">
+                {`Waiting for ${where}`}
+              </span>
+            ) : null}
+          </Step>
+        </>
+      )}
     </ol>
   );
 }

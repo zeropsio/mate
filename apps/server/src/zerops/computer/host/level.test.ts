@@ -154,7 +154,7 @@ it("YC-FILESPLAIN: With only files allowed a copy leaves plain files that start 
   const file = NodePath.join(folder, "shop/a/run.sh");
   expect(NodeFS.readFileSync(file, "utf8")).toBe("hi");
   expect(NodeFS.existsSync(NodePath.join(folder, "shop/out"))).toBe(false);
-  if (NodeOS.platform() !== "win32") expect(NodeFS.statSync(file).mode & 0o111).toBe(0);
+  expect(NodeFS.statSync(file).mode & 0o111).toBe(0);
   expect(
     await plan(folder, "shop", [head("a/run.sh", 2), head("out", 0, "/etc")], "plain"),
   ).toEqual([]);

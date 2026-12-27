@@ -662,7 +662,7 @@ it("YC-CHOSEN: With several computers a command runs only on the one it names; b
     [[kept], "Desk", 64],
   ] as const;
   for (const [all, on, answer] of cases) {
-    const chosen = chooseComputer(all, on, connect);
+    const chosen = chooseComputer(all, on);
     expect("refused" in chosen ? chosen.exitCode : chosen.id).toBe(answer);
   }
 });
@@ -926,11 +926,11 @@ it("YC-SAIDWHY: The Mate reads why the computer refused as a plain sentence; bre
 // witness: apps/server/src/zerops/computer/record.ts | on.length >= SHORT_ID && id.startsWith(on) → id === on
 it("YC-SAMENAME: Of two computers with one name each is named by the start of its id; breaks: a command cannot say which Mac it is for, or runs on the wrong one", () => {
   const records = ["aaaa1111", "aaaa2222"].map((id) => ({ id, computer }));
-  const refused = chooseComputer(records, computer.name, connect);
+  const refused = chooseComputer(records, computer.name);
   expect("refused" in refused && refused.refused).toContain("--on aaaa1 for");
-  expect(chooseComputer(records, "aaaa2", connect)).toBe(records[1]);
-  expect("refused" in chooseComputer(records, "aaaa", connect)).toBe(true);
-  expect("refused" in chooseComputer(records, "aa", connect)).toBe(true);
+  expect(chooseComputer(records, "aaaa2")).toBe(records[1]);
+  expect("refused" in chooseComputer(records, "aaaa")).toBe(true);
+  expect("refused" in chooseComputer(records, "aa")).toBe(true);
 });
 
 // witness: packages/shared/src/computerNames.ts | !names.includes(start.toLowerCase()) && → true &&
@@ -946,7 +946,7 @@ it("YC-NAMEDALIKE: What the Mate is told to name a computer by means that very o
   });
   const told = [...text.matchAll(/--on ([0-9a-f]+)\)/g)].map(([, on]) => on!);
   expect(told).toEqual(["a81f2", "5d03"]);
-  expect(told.map((on) => chooseComputer(records, on, connect))).toEqual(records.slice(0, 2));
+  expect(told.map((on) => chooseComputer(records, on))).toEqual(records.slice(0, 2));
 });
 
 // witness: apps/server/src/zerops/computer/record.ts | if (computer.stopped !== undefined) { → if (false) {

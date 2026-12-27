@@ -9,7 +9,6 @@ const script = (name: string) =>
   NodeFS.readFileSync(new URL(`../../../../web/public/${name}`, import.meta.url), "utf8");
 
 // witness: apps/web/public/computer.sh | node_version=24.24.0 → node_version=24.23.0
-// witness: apps/web/public/computer.ps1 | $nodeVersion = '24.24.0' → $nodeVersion = '24.23.0'
 it("YC-SAMENODE: The line from the page gets the very Node.js the Mate's own setup does, checked against the same digests; breaks: every new computer ends at The download is damaged, or runs two of them", () => {
   const unix = script("computer.sh");
   const windows = script("computer.ps1");

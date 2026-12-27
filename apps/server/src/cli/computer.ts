@@ -129,7 +129,7 @@ interface Target {
 }
 
 const targetOf = (paths: ComputerPaths, on: string | undefined): Target => {
-  const record = chooseComputer(keptOf(paths), on, connectWords());
+  const record = chooseComputer(keptOf(paths), on);
   if ("refused" in record) throw new ComputerFailure(record.refused, record.exitCode);
   return {
     record,

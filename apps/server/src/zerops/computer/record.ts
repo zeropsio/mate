@@ -136,7 +136,6 @@ const listed = (kept: ReadonlyArray<ComputerRecord>): string =>
 export const chooseComputer = (
   kept: ReadonlyArray<ComputerRecord>,
   on: string | undefined,
-  connect: ZeropsComputerConnect,
 ): ComputerRecord | { readonly refused: string; readonly exitCode: number } => {
   if (kept.length === 0) return { refused: NONE_TEXT, exitCode: NONE_EXIT };
   const byName = on === undefined ? kept : kept.filter(named(on));

@@ -1,13 +1,16 @@
 /**
  * What the Your computers tab decides from plain values: which system it offers first, an app's
- * name, and which computer it shows.
+ * name, which computer it shows, what its person allows and the line that carries it, and what is
+ * sent of the person's typing and clicks.
  */
 import type {
+  ComputerLines,
   ComputerPress,
   ComputerSystem,
   ComputerView,
 } from "@t3tools/client-runtime/zerops/computers";
 import { idWhereNamedAlike } from "@t3tools/shared/computerNames";
+import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/hostedApp";
 
 /**
  * The system the line starts on: the one the person's browser runs on (`navigator.platform`),
@@ -39,6 +42,66 @@ export function computerName(one: ComputerView, all: ReadonlyArray<ComputerView>
   const named = ({ id, computer }: ComputerView) => ({ id, name: computer.name });
   const id = idWhereNamedAlike(named(one), all.map(named));
   return id === undefined ? one.computer.name : `${one.computer.name} (${id})`;
+}
+
+/** What a person lets a Mate do on a computer; each holds the ones before it. */
+export type ComputerLevel = "files" | "programs" | "apps";
+
+/** The levels a system has: only a Mac lets a Mate see and use apps. */
+export const levelsOn = (system: ComputerSystem): ReadonlyArray<ComputerLevel> =>
+  system === "mac" ? ["files", "programs", "apps"] : ["files", "programs"];
+
+/** How a computer stands in the page: by its level, or outside them. */
+export type ComputerMay = ComputerLevel | "before" | "unknown";
+
+/**
+ * What the Mate may do on a computer, as that computer says itself. `before`: connected before anyone
+ * was asked. `unknown`: its program says something this page is too old for, so the page claims nothing.
+ */
+export function computerLevelOf({ level = "before", apps }: ComputerView["computer"]): ComputerMay {
+  if (level === "programs") return apps === "none" || apps === "off" ? "programs" : "apps";
+  return level === "files" || level === "before" ? level : "unknown";
+}
+
+/** Where the connecting line comes from and whose Mate it is for. */
+export interface LineFrom {
+  /** Where this page itself was loaded from: the program on the computer comes from there too. */
+  readonly origin: string;
+  /** The project the page stands on, as HQ names it. */
+  readonly projectId: string | undefined;
+  readonly mateName: string;
+  readonly projectName?: string | undefined;
+}
+
+/** A Mate's own line, of which only the project and the host are taken. */
+const MATES_LINE =
+  /^curl -fsSL https:\/\/[a-z0-9.-]+\/computer\.sh \| sh -s -- ([\w-]+)(?: ([a-z0-9][a-z0-9-]*))?$/u;
+const ORIGIN = /^(?:https:\/\/[a-z0-9.-]+|http:\/\/localhost)(?::\d+)?(?:\/[\w-]+)*$/u;
+/** The name the computer's question says; it stands in quotes in either shell. */
+const WHO = /^[\p{L}\p{N}][\p{L}\p{N} ().,_-]{0,79}$/u;
+
+/**
+ * The line to paste, put together here, so what a person allows is what this page showed them and never
+ * a Mate's own words. `level` is what the computer will ask them about; without one it keeps what it
+ * has. No line where the Mate names another project than the page's, or anything a shell could read.
+ */
+export function connectLines(
+  mates: ComputerLines,
+  { origin, projectId, mateName, projectName }: LineFrom,
+  level?: ComputerLevel,
+): ComputerLines | undefined {
+  const [, project, host = "zcp"] = MATES_LINE.exec(mates.mac) ?? [];
+  if (project === undefined || project !== projectId || !ORIGIN.test(origin)) return undefined;
+  const whole = projectName === undefined ? mateName : `${mateName} (project ${projectName})`;
+  const named = [whole, mateName].find((who) => WHO.test(who));
+  const allows = level === undefined ? "" : ` ${level}${named === undefined ? "" : ` '${named}'`}`;
+  const elsewhere = origin !== DEFAULT_HOSTED_APP_URL;
+  const unix = `curl -fsSL ${origin}/computer.sh | ${elsewhere ? `MATE_FROM=${origin} ` : ""}sh -s -- ${project} ${host}${allows}`;
+  return {
+    mac: unix,
+    linux: unix,
+    windows: `${elsewhere ? `$env:MATE_FROM='${origin}'; ` : ""}& ([scriptblock]::Create((irm ${origin}/computer.ps1))) '${project}' ${host}${allows}`,
+  };
 }
 
 /** What a press in the tab came to: whether the Mate took it, and why the computer kept it back. */
@@ -81,7 +144,9 @@ const withTyped = (before: ReadonlyArray<Typed>, more: Typed): ReadonlyArray<Typ
  * What the person types and clicks in an app's window, sent in the order they made it, each with
  * where the window stood in the picture they made it on. Words that did not go in stay here, with
  * what is typed after them behind them, and go again with the next press, unless the computer says to
- * `drop` them; a click goes only once the words before it are in, so they never land elsewhere.
+ * `drop` them; a click goes only once the words before it are in, so they never land elsewhere. What
+ * was made while dropped words were still on their way does not go by itself: it was meant for a
+ * window that had them.
  * `tell` hears each refusal, and nothing once a press went in.
  */
 export function makeWindowInput(app: string, tell: (refusal: WindowRefusal | undefined) => void) {
@@ -90,6 +155,7 @@ export function makeWindowInput(app: string, tell: (refusal: WindowRefusal | und
   let typed: ReadonlyArray<Typed> = [];
   let kept: ReadonlyArray<Typed> = [];
   let last: Promise<void> = Promise.resolve();
+  let dropped = { times: 0, words: "" };
   const send = async (act: Act, words: ReadonlyArray<Typed>, click?: Click) => {
     kept = words.reduce(withTyped, kept);
     for (let first = kept[0]; first !== undefined; first = kept[0]) {
@@ -97,7 +163,10 @@ export function makeWindowInput(app: string, tell: (refusal: WindowRefusal | und
       const text = first.text.slice(0, TEXT_MAX);
       const rest = first.text.slice(TEXT_MAX);
       const { took, refused, drop } = await act({ kind: "text", text, on: { app, bounds } });
-      if (drop === true) kept = kept.slice(1);
+      if (drop === true) {
+        kept = kept.slice(1);
+        dropped = { times: dropped.times + 1, words: refused ?? dropped.words };
+      }
       if (refused !== undefined) return tell({ words: refused, typed: kept.length > 0 });
       // A press the Mate did not take says so itself; what the row says of the words stands.
       if (!took) return;
@@ -112,7 +181,12 @@ export function makeWindowInput(app: string, tell: (refusal: WindowRefusal | und
     // Taken now: what is typed after this press goes after it.
     const words = typed;
     typed = [];
-    const run = () => send(act, words, click);
+    const madeAt = dropped.times;
+    const run = async () => {
+      if (dropped.times === madeAt) return send(act, words, click);
+      kept = words.reduce(withTyped, kept);
+      tell({ words: dropped.words, typed: kept.length > 0 });
+    };
     last = last.then(run, run);
     return last;
   };
@@ -127,7 +201,7 @@ export function makeWindowInput(app: string, tell: (refusal: WindowRefusal | und
 }
 
 /** The Mate has work on it now: something running there, or an app open. */
-const atWork = (one: ComputerView): boolean =>
+export const atWork = (one: ComputerView): boolean =>
   one.presence === "here" && (one.runs.length > 0 || one.app !== undefined);
 
 /**

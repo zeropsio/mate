@@ -1,0 +1,117 @@
+/** What a person allows on their computers, over the Your computers page's own made-up Mate and computers. */
+import type {
+  ComputersView,
+  ComputerView,
+  PersonsComputer,
+} from "@t3tools/client-runtime/zerops/computers";
+
+import type { ComputersTried } from "~/components/zerops/ZeropsComputersTry";
+
+import type states from "./computer-levels.states";
+import {
+  madeThere,
+  macBook,
+  one,
+  computersPage as fixed,
+  renderBox,
+  shared,
+  studioPc,
+  view,
+} from "./your-computer.fixtures";
+import { NOW } from "./time.fixtures";
+
+/** A state without an answer of its own is pressed for real, on made-up computers. */
+const page = (
+  shown: ComputersTried["view"],
+  rest: Parameters<typeof fixed>[1] = {},
+): ComputersTried => ({ ...fixed(shown, rest), onAct: rest.onAct, now: NOW });
+
+const allowed = { by: "sam", at: Date.UTC(2026, 10, 28, 9, 12) };
+const programs = { level: "programs", allowed, ran: true } as const;
+const files = { level: "files", apps: "none" } as const;
+const levels = (...computers: ReadonlyArray<ComputerView>): ComputersView => ({
+  ...view(...computers),
+  levels: true,
+});
+const mac = (has: Partial<PersonsComputer>, rest: Parameters<typeof one>[2] = {}) =>
+  one("mac", { ...macBook, confined: false, ...has }, rest);
+
+const PERMISSIONS = {
+  version: "27.2",
+  apps: "blocked",
+  missing: ["Device Control and Data Access", "Screen & System Audio Recording"],
+  listedAs: "Zerops Mate Connector",
+} as const;
+
+const run = (label: string, minutes: number) => ({
+  id: "run-1",
+  label,
+  startedAt: NOW - minutes * 60_000,
+});
+
+const TESTS = run("Testing the shop app · iPhone simulator", 3);
+const PLANS = run("Exporting the floor plans · AutoCAD", 2);
+const TRAINING = run("Training the model · graphics card", 47);
+const LAMP = run("Rendering the lamp · Blender", 3);
+
+const beside = { opened: { purpose: "beside" } } as const;
+const changing = { opened: { may: { changing: true } } } as const;
+
+export const computerLevelsFixtures: Record<(typeof states.states)[number]["id"], ComputersTried> =
+  {
+    new: page(levels()),
+    "new-files": page(levels(), { opened: { purpose: "files" } }),
+    "new-mac": page(levels(), beside),
+    "new-mac-apps": page(levels(), { opened: { purpose: "beside", level: "apps" } }),
+    "new-own": page(levels(), { opened: { purpose: "own" } }),
+    "new-windows": page(levels(), { ...beside, firstSystem: "windows" }),
+    "new-linux": page(levels(), { ...beside, firstSystem: "linux" }),
+    "new-shared": page(levels(), { ...beside, others: shared(["Petra N."]) }),
+    "new-no-line": {
+      ...page(levels(), beside),
+      lineFrom: { origin: "https://mate.zerops.io", projectId: undefined },
+    },
+    mac: page(levels(mac(programs, { runs: [TESTS] }))),
+    "mac-change": page(levels(mac(programs)), changing),
+    "mac-raising": page(levels(mac(programs)), { opened: { may: { raising: "apps" } } }),
+    "mac-asking": page(levels(mac({ ...programs, apps: "asking" }))),
+    "mac-blocked": page(levels(mac({ ...programs, ...PERMISSIONS }))),
+    "mac-apps": page(levels(mac({ ...programs, apps: "on" }, { runs: [LAMP], made: madeThere }))),
+    windows: page(levels(one("pc", { ...studioPc, ...programs }, { runs: [PLANS] }))),
+    linux: page(
+      levels(one("box", { ...renderBox, confined: false, ...programs }, { runs: [TRAINING] })),
+    ),
+    shared: page(levels(mac(programs)), { others: shared(["Petra N."]) }),
+    "mac-files": page(levels(mac(files)), changing),
+    "files-raising": page(levels(mac(files)), { opened: { may: { raising: "apps" } } }),
+    "files-ran": page(levels(mac({ ...files, ran: true })), changing),
+    "files-ending": page(levels(mac({ ...files, ran: true, levelEnding: true })), changing),
+    "files-unkept": page(levels(mac({ ...files, ran: true, levelUnkept: true })), changing),
+    "files-shared": page(levels(mac(files)), { others: shared(["Petra N."]) }),
+    stopped: page(levels(mac({ ...programs, stopped: NOW }, { made: madeThere }))),
+    "stop-unsure": page(levels(mac(programs, { runs: [LAMP] })), {
+      onAct: () =>
+        Promise.resolve({
+          took: true,
+          refused: "The computer did not answer, so your Mate may still work there. Try again.",
+        }),
+    }),
+    "less-unheard": page(levels(mac({ ...programs, apps: "on" })), {
+      ...changing,
+      onAct: () => Promise.resolve({ took: false }),
+    }),
+    away: page(levels(mac({ ...programs, name: "Mac mini" }, { presence: "away" })), changing),
+    two: page(
+      levels(
+        mac({ ...programs, apps: "on" }, { runs: [LAMP] }),
+        one("pc", { ...studioPc, ...files }),
+      ),
+      { opened: { computer: "pc" } },
+    ),
+    "before-mac": page(levels(mac({ level: "before", confined: true, apps: "on" }))),
+    "before-mac-allow": page(levels(mac({ level: "before", confined: true })), {
+      opened: { may: { raising: "programs" } },
+    }),
+    "before-windows": page(levels(one("pc", { ...studioPc, level: "before" }))),
+    unknown: page(levels(mac({ level: "folders" }))),
+  };

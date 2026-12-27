@@ -19,12 +19,12 @@ const MATE = "Juno";
 
 /** The lines as a Mate words them: its project's name after the script. */
 const connect: ComputerLines = {
-  mac: "curl -fsSL https://mate.example/computer.sh | sh -s -- juno-shop",
-  windows: "$MateLine = 'juno-shop'; irm https://mate.example/computer.ps1 | iex",
-  linux: "curl -fsSL https://mate.example/computer.sh | sh -s -- juno-shop",
+  mac: "curl -fsSL https://mate.zerops.io/computer.sh | sh -s -- juno-shop",
+  windows: "& ([scriptblock]::Create((irm https://mate.zerops.io/computer.ps1))) 'juno-shop'",
+  linux: "curl -fsSL https://mate.zerops.io/computer.sh | sh -s -- juno-shop",
 };
 
-const macBook: PersonsComputer = {
+export const macBook: PersonsComputer = {
   name: "MacBook Pro",
   system: "mac",
   version: "26.5.2",
@@ -34,7 +34,7 @@ const macBook: PersonsComputer = {
   stopSharing: true,
 };
 
-const studioPc: PersonsComputer = {
+export const studioPc: PersonsComputer = {
   name: "Studio PC",
   system: "windows",
   version: "11 24H2",
@@ -43,7 +43,7 @@ const studioPc: PersonsComputer = {
   missing: [],
 };
 
-const renderBox: PersonsComputer = {
+export const renderBox: PersonsComputer = {
   name: "render-box",
   system: "linux",
   version: "6.8",
@@ -53,7 +53,7 @@ const renderBox: PersonsComputer = {
 };
 
 /** A computer as it answers with nothing going on; `rest` is what a state adds. */
-const one = (
+export const one = (
   id: string,
   computer: PersonsComputer,
   rest: Partial<Omit<ComputerView, "id" | "computer">> = {},
@@ -73,14 +73,14 @@ const mac = (
   stopped?: number,
 ) => one("mac", { ...macBook, apps, ...(stopped === undefined ? {} : { stopped }) }, rest);
 
-const view = (...computers: ReadonlyArray<ComputerView>): ComputersView => ({
+export const view = (...computers: ReadonlyArray<ComputerView>): ComputersView => ({
   computers,
   connect,
   unreadable: false,
   stops: true,
 });
 
-const made: ReadonlyArray<ComputerMade> = [
+export const madeThere: ReadonlyArray<ComputerMade> = [
   {
     path: "renders/pose.png",
     name: "pose.png",
@@ -116,7 +116,7 @@ const made: ReadonlyArray<ComputerMade> = [
 
 /** Every file the Mate lists at once: only the first four pictures come with a preview. */
 const madeMany: ReadonlyArray<ComputerMade> = [
-  ...made,
+  ...madeThere,
   {
     path: "stills/texture.png",
     name: "texture.png",
@@ -182,15 +182,27 @@ const readPicture: ComputersPageProps["readPicture"] = (_computer, path) =>
     picture: { data: madeMany.find((item) => item.path === path)?.preview },
   });
 
-const page = (
+/** Other people who can work in the Mate's project, by name. */
+export const shared = (names: ReadonlyArray<string>): ComputersPageProps["others"] => ({
+  names,
+  access: (
+    <Button size="sm" variant="secondary">
+      Manage access
+    </Button>
+  ),
+});
+
+export const computersPage = (
   shown: ComputersPageProps["view"],
-  rest: Partial<Pick<ComputersPageProps, "firstSystem" | "onAct" | "opened">> = {},
+  rest: Partial<Pick<ComputersPageProps, "firstSystem" | "onAct" | "opened" | "others">> = {},
 ): ComputersPageProps => ({
   view: shown,
   mateName: MATE,
   firstSystem: "mac",
   onAct: took,
   readPicture,
+  others: { names: [], access: null },
+  lineFrom: { origin: "https://mate.zerops.io", projectId: "juno-shop", projectName: "juno-shop" },
   settingsLink: (
     <Button size="sm" variant="secondary">
       Open Mate settings
@@ -205,19 +217,21 @@ export const yourComputerFixtures: Record<
   (typeof states.states)[number]["id"],
   ComputersPageProps
 > = {
-  "none-mac": page(view()),
-  "none-windows": page(view(), { firstSystem: "windows" }),
-  "none-linux": page(view(), { firstSystem: "linux" }),
-  reading: page(undefined),
-  unavailable: page("unavailable"),
-  away: page(view(mac({ presence: "away", made }))),
-  asking: page(view(mac({ presence: "asking" }))),
-  unreadable: page({ ...view(mac()), unreadable: true }),
-  "unreadable-none": page({ ...view(), unreadable: true }),
-  "apps-off": page(view(mac())),
-  "apps-asking": page(view(mac({}, "asking"))),
-  "apps-setting-up": page(view(one("mac", { ...macBook, apps: "asking", settingUp: true }))),
-  "apps-blocked": page(
+  "none-mac": computersPage(view()),
+  "none-windows": computersPage(view(), { firstSystem: "windows" }),
+  "none-linux": computersPage(view(), { firstSystem: "linux" }),
+  reading: computersPage(undefined),
+  unavailable: computersPage("unavailable"),
+  away: computersPage(view(mac({ presence: "away", made: madeThere }))),
+  asking: computersPage(view(mac({ presence: "asking" }))),
+  unreadable: computersPage({ ...view(mac()), unreadable: true }),
+  "unreadable-none": computersPage({ ...view(), unreadable: true }),
+  "apps-off": computersPage(view(mac())),
+  "apps-asking": computersPage(view(mac({}, "asking"))),
+  "apps-setting-up": computersPage(
+    view(one("mac", { ...macBook, apps: "asking", settingUp: true })),
+  ),
+  "apps-blocked": computersPage(
     view(
       one("mac", {
         ...macBook,
@@ -228,7 +242,7 @@ export const yourComputerFixtures: Record<
       }),
     ),
   ),
-  "apps-blocked-added": page(
+  "apps-blocked-added": computersPage(
     view(
       one("mac", {
         ...macBook,
@@ -239,7 +253,7 @@ export const yourComputerFixtures: Record<
       }),
     ),
   ),
-  "apps-asks-again": page(
+  "apps-asks-again": computersPage(
     view(
       one("mac", {
         ...macBook,
@@ -251,11 +265,11 @@ export const yourComputerFixtures: Record<
       }),
     ),
   ),
-  "apps-off-unkept": page(view(one("mac", { ...macBook, appsOffUnkept: true }))),
-  "apps-on": page(view(mac({}, "on"))),
-  windows: page(view(one("pc", studioPc))),
-  "running-made": page(view(mac({ runs: [render], made }, "on"))),
-  "update-waits": page(
+  "apps-off-unkept": computersPage(view(one("mac", { ...macBook, appsOffUnkept: true }))),
+  "apps-on": computersPage(view(mac({}, "on"))),
+  windows: computersPage(view(one("pc", studioPc))),
+  "running-made": computersPage(view(mac({ runs: [render], made: madeThere }, "on"))),
+  "update-waits": computersPage(
     view(
       mac(
         {
@@ -266,7 +280,7 @@ export const yourComputerFixtures: Record<
       ),
     ),
   ),
-  "update-asks-again": page(
+  "update-asks-again": computersPage(
     view(
       one(
         "mac",
@@ -278,30 +292,30 @@ export const yourComputerFixtures: Record<
       ),
     ),
   ),
-  "two-runs": page(
+  "two-runs": computersPage(
     view(
       one("box", renderBox, {
         runs: [render, { id: "run-2", label: "cargo build", startedAt: NOW - 14_000 }],
       }),
     ),
   ),
-  stopped: page(view(mac({ made }, "on", NOW))),
-  "stop-unsure": page(view(mac({ runs: [render] }, "on")), {
+  stopped: computersPage(view(mac({ made: madeThere }, "on", NOW))),
+  "stop-unsure": computersPage(view(mac({ runs: [render] }, "on")), {
     onAct: () =>
       Promise.resolve({
         took: true,
         refused: "The computer did not answer, so your Mate may still work there. Try again.",
       }),
   }),
-  "stop-lost": page(view(mac({ runs: [render] }, "on")), {
+  "stop-lost": computersPage(view(mac({ runs: [render] }, "on")), {
     onAct: () => Promise.resolve({ took: false }),
   }),
-  "stopped-windows": page(view(one("pc", { ...studioPc, stopped: NOW }))),
-  "app-waiting": page(view(mac({ app: blender.app }, "on"))),
-  "app-live": page(view(mac({ ...blender, made }, "on"))),
-  "app-in-use": page(view(mac({ ...blender, inUse: true }, "on"))),
-  "app-kept-back": page(view(mac(blender, "on")), { onAct: keptBack }),
-  "app-tall": page(
+  "stopped-windows": computersPage(view(one("pc", { ...studioPc, stopped: NOW }))),
+  "app-waiting": computersPage(view(mac({ app: blender.app }, "on"))),
+  "app-live": computersPage(view(mac({ ...blender, made: madeThere }, "on"))),
+  "app-in-use": computersPage(view(mac({ ...blender, inUse: true }, "on"))),
+  "app-kept-back": computersPage(view(mac(blender, "on")), { onAct: keptBack }),
+  "app-tall": computersPage(
     view(
       mac(
         { app: "com.example.PhoneSimulator", frame: frame(PHONE_SVG, 420, 880), runs: [render] },
@@ -309,20 +323,23 @@ export const yourComputerFixtures: Record<
       ),
     ),
   ),
-  "made-many": page(view(mac({ made: madeMany }, "on"))),
-  "two-busy-away": page(
-    view(mac({ runs: [render], made }, "on"), one("pc", studioPc, { presence: "away" })),
+  "made-many": computersPage(view(mac({ made: madeMany }, "on"))),
+  "two-busy-away": computersPage(
+    view(mac({ runs: [render], made: madeThere }, "on"), one("pc", studioPc, { presence: "away" })),
   ),
-  "two-on-away": page(
-    view(mac({ runs: [render], made }, "on"), one("pc", studioPc, { presence: "away" })),
+  "two-on-away": computersPage(
+    view(mac({ runs: [render], made: madeThere }, "on"), one("pc", studioPc, { presence: "away" })),
     { opened: { computer: "pc" } },
   ),
-  "two-setting-up": page(
+  "two-setting-up": computersPage(
     view(one("pc", studioPc), one("mac", { ...macBook, apps: "asking", settingUp: true })),
     { opened: { computer: "pc" } },
   ),
-  adding: page(view(mac({}, "on")), { firstSystem: "windows", opened: { connecting: true } }),
-  three: page(
+  adding: computersPage(view(mac({}, "on")), {
+    firstSystem: "windows",
+    opened: { connecting: true },
+  }),
+  three: computersPage(
     view(
       one("box", renderBox, { runs: [render] }),
       mac({}, "asking"),
@@ -330,14 +347,14 @@ export const yourComputerFixtures: Record<
     ),
     { opened: { computer: "mac" } },
   ),
-  "two-same-name": page(
+  "two-same-name": computersPage(
     view(
       one("a81f20c4", { ...macBook, stopped: NOW }),
       one("5d03e7b9", macBook, { runs: [render] }),
     ),
     { opened: { computer: "5d03e7b9" } },
   ),
-  "long-names": page(
+  "long-names": computersPage(
     view(
       one(
         "mac",

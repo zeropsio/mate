@@ -372,10 +372,12 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${RUNTIME}/computers.ts`,
       `${WEB}/zerops/computersLinks.tsx`,
       `${WEB}/components/zerops/computer.logic.ts`,
+      `${WEB}/components/zerops/useOthersNearComputers.ts`,
     ],
     answer: [
       "usePersonComputers",
       "PersonComputers",
+      "useOthersNearComputers",
       "ComputersView",
       "ComputerView",
       "PersonsComputer",
