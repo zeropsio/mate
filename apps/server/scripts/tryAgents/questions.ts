@@ -11,6 +11,9 @@ import type { ThreadToolProfile } from "../../src/spi/threadToolPolicy.ts";
 import { crewWordAt, makeMate, type Mate } from "./mate.ts";
 import { type AgentProgram, type ModelRequest, SUMMARY } from "./scriptedModel.ts";
 
+/** All questions at this limit still fit the workflow step's own. */
+const QUESTION_TIMEOUT = "20 seconds";
+
 export interface Answer {
   readonly question: string;
   readonly expected: string;
@@ -306,7 +309,16 @@ export const askProgram = (
     const answers: Array<Answer> = [];
     const ask: Ask = (question, expected, came) =>
       Effect.gen(function* () {
-        const [took, exit] = yield* Effect.timed(Effect.exit(came));
+        const [took, exit] = yield* Effect.timed(
+          Effect.exit(
+            came.pipe(
+              Effect.timeoutOrElse({
+                duration: QUESTION_TIMEOUT,
+                orElse: () => Effect.succeed(`no answer in ${QUESTION_TIMEOUT}`),
+              }),
+            ),
+          ),
+        );
         answers.push({
           question,
           expected,

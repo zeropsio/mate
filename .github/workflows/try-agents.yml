@@ -28,9 +28,9 @@ jobs:
   try:
     name: Try
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
     outputs:
-      result: ${{ steps.try.outputs.result }}
+      result: ${{ steps.try.outputs.result || steps.try.outcome }}
       details: ${{ steps.try.outputs.details }}
     steps:
       - name: Checkout
@@ -58,6 +58,8 @@ jobs:
 
       - name: Try both programs
         id: try
+        # A step past its own limit fails and is reported; a job past its limit is only cancelled.
+        timeout-minutes: 30
         env:
           CLAUDE_VERSION: ${{ inputs.claude || 'latest' }}
           CODEX_VERSION: ${{ inputs.codex || 'latest' }}
@@ -81,5 +83,5 @@ jobs:
       - uses: ./.github/actions/red-issue
         with:
           title: Nightly try of Claude Code and Codex is red
-          result: ${{ needs.try.outputs.result || needs.try.result }}
+          result: ${{ needs.try.outputs.result }}
           details: ${{ needs.try.outputs.details }}

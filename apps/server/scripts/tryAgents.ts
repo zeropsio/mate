@@ -4,6 +4,7 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import * as NodeTimersPromises from "node:timers/promises";
 import * as NodeUtil from "node:util";
 
 import { HostProcessArchitecture, HostProcessPlatform } from "@t3tools/shared/hostProcess";
@@ -15,7 +16,9 @@ import type { AgentProgram } from "./tryAgents/scriptedModel.ts";
 
 const PACKAGES = { claude: "@anthropic-ai/claude-code", codex: "@openai/codex" } as const;
 const NAMES = { claude: "Claude Code", codex: "Codex" } as const;
-const DOWNLOAD_TRIES = 3;
+const ROLES = { named: "named by our release", newest: "the newest" } as const;
+/** Before each try of a download, in ms. */
+const DOWNLOAD_PAUSES = [0, 10_000, 60_000];
 const PLATFORM = Effect.runSync(HostProcessPlatform);
 const ARCHITECTURE = Effect.runSync(HostProcessArchitecture);
 
@@ -32,35 +35,31 @@ const NO_PROGRAM: Answer = {
   seconds: 0,
 };
 
+/** The package npm adds for this system, which holds the program itself. */
+const systemPackage = (folder: string, program: AgentProgram) =>
+  NodePath.join(folder, `node_modules/${PACKAGES[program]}-${PLATFORM}-${ARCHITECTURE}`);
+
 /** The program's own file: its npm launcher is a Node script, and a Mate starts the file itself. */
 const binaryIn = (folder: string, program: AgentProgram): string | undefined => {
-  const own = NodePath.join(
-    folder,
-    `node_modules/${PACKAGES[program]}-${PLATFORM}-${ARCHITECTURE}`,
-  );
+  const own = systemPackage(folder, program);
   const pattern = program === "claude" ? "claude" : "vendor/*/{bin,codex}/codex";
   const [found] = NodeFS.globSync(pattern, { cwd: own });
   return found === undefined ? undefined : NodePath.join(own, found);
 };
 
-/** Undefined when npm gave the version none of the times it was asked. */
-const download = (program: AgentProgram, version: string, folder: string) => {
+/** The version npm gave, or undefined when it gave none in any try. */
+const download = async (program: AgentProgram, version: string, folder: string) => {
   NodeFS.mkdirSync(folder, { recursive: true });
-  for (let attempt = 1; attempt <= DOWNLOAD_TRIES; attempt += 1) {
-    const npm = NodeChildProcess.spawnSync(
-      "npm",
-      [
-        "install",
-        "--prefix",
-        folder,
-        "--ignore-scripts",
-        "--no-audit",
-        "--no-fund",
-        `${PACKAGES[program]}@${version}`,
-      ],
-      { encoding: "utf8", timeout: 180_000 },
-    );
-    if (npm.status === 0) {
+  const what = `${PACKAGES[program]}@${version}`;
+  const quiet = ["--ignore-scripts", "--no-audit", "--no-fund"];
+  for (const pause of DOWNLOAD_PAUSES) {
+    await NodeTimersPromises.setTimeout(pause);
+    const npm = NodeChildProcess.spawnSync("npm", ["install", "--prefix", folder, ...quiet, what], {
+      encoding: "utf8",
+      timeout: 60_000,
+    });
+    // npm ends well also when it could not fetch the system's package, which is optional to it.
+    if (npm.status === 0 && NodeFS.existsSync(systemPackage(folder, program))) {
       const installed = JSON.parse(
         NodeFS.readFileSync(
           NodePath.join(folder, "node_modules", PACKAGES[program], "package.json"),
@@ -69,46 +68,51 @@ const download = (program: AgentProgram, version: string, folder: string) => {
       ) as { readonly version: string };
       return installed.version;
     }
-    console.log(`Download ${attempt} of ${NAMES[program]} ${version} failed: ${npm.stderr}`);
+    console.log(`npm did not give ${what}: ${npm.stderr || "no package for this system"}`);
   }
   return undefined;
 };
 
-const print = (program: AgentProgram, { version, answers }: Tried, role: "named" | "newest") => {
-  const which = role === "named" ? "named by our release" : "the newest";
-  console.log(`\n${NAMES[program]} ${version}, ${which}`);
+const print = (program: AgentProgram, { version, answers }: Tried, role: keyof typeof ROLES) => {
+  console.log(`\n${NAMES[program]} ${version}, ${ROLES[role]}`);
   for (const { question, came, expected, seconds } of answers) {
     console.log(`  ${came === undefined ? "ok " : "RED"} ${seconds.toFixed(1)} s  ${question}`);
     if (came !== undefined) console.log(`      expected: ${expected}\n      came: ${came}`);
   }
 };
 
-const redOf = (tried: Tried | undefined, question: string) =>
-  tried?.answers.find((answer) => answer.question === question)?.came !== undefined;
+const answerOf = (tried: Tried | undefined, question: string) =>
+  tried?.answers.find((answer) => answer.question === question);
 
-/** Whose change a red is, as far as the two versions tell. */
-const whose = (question: string, named: Tried, newest: Tried): string => {
-  if (named.version === newest.version) return "Our release names this same version.";
-  if (!redOf(named, question)) return `${named.version}, which our release names, is as expected.`;
-  return redOf(newest, question)
-    ? `Both ${named.version}, which our release names, and ${newest.version} fail, which points at our own code.`
-    : `Only ${named.version}, which our release names, fails; ${newest.version} is as expected.`;
+/** Whose change a red is, as far as the other version's answer to the same question tells. */
+const whose = (question: string, red: Tried, other: Tried | undefined): string => {
+  if (other === undefined) return "The other version could not be tried.";
+  const answer = answerOf(other, question);
+  if (answer === undefined) return `${other.version} was not asked this.`;
+  if (answer.came === undefined) return `${other.version} is as expected.`;
+  return other.version === red.version
+    ? "Our release names this same version."
+    : `${other.version} fails too, which points at our own code.`;
 };
 
-const reportOf = (program: AgentProgram, named: Tried, newest: Tried): ReadonlyArray<string> =>
-  [newest, ...(named.version === newest.version ? [] : [named])].flatMap((tried) =>
-    tried.answers.flatMap(({ question, expected, came }) =>
-      came === undefined || (tried === named && redOf(newest, question))
+/** Each red once, on the newest version when both have it. */
+const reportOf = (program: AgentProgram, named: Tried | undefined, newest: Tried | undefined) => {
+  const redOf = (tried: Tried | undefined, other: Tried | undefined, role: string) =>
+    (tried?.answers ?? []).flatMap(({ question, expected, came }) =>
+      tried === undefined ||
+      came === undefined ||
+      (tried === named && answerOf(newest, question)?.came !== undefined)
         ? []
         : [
-            `**${NAMES[program]} ${tried.version}: ${question}**`,
+            `**${NAMES[program]} ${tried.version}, ${role}: ${question}**`,
             `- Expected: ${expected}`,
             `- Came: \`${came.replaceAll("`", "'")}\``,
-            `- ${whose(question, named, newest)}`,
+            `- ${whose(question, tried, other)}`,
             "",
           ],
-    ),
-  );
+    );
+  return [...redOf(newest, named, ROLES.newest), ...redOf(named, newest, ROLES.named)];
+};
 
 const { values } = NodeUtil.parseArgs({
   options: {
@@ -135,10 +139,10 @@ const report: Array<string> = [];
 const untried: Array<string> = [];
 try {
   for (const program of ["claude", "codex"] as const) {
-    const run = async (version: string, role: "named" | "newest"): Promise<Tried | undefined> => {
+    const run = async (version: string, role: keyof typeof ROLES): Promise<Tried | undefined> => {
       const folder = NodePath.join(root, program, role);
       const npm = NodePath.join(folder, "npm");
-      const downloaded = download(program, version, npm);
+      const downloaded = await download(program, version, npm);
       if (downloaded === undefined) {
         untried.push(`${NAMES[program]} ${version}`);
         return undefined;
@@ -156,8 +160,7 @@ try {
     };
     const named = await run(namedVersions[program], "named");
     const newest = await run(values[program], "newest");
-    const one = newest ?? named;
-    if (one !== undefined) report.push(...reportOf(program, named ?? one, one));
+    report.push(...reportOf(program, named, newest));
   }
 } finally {
   NodeFS.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
@@ -165,11 +168,18 @@ try {
 
 for (const what of untried) {
   console.log(
-    `::warning::${what} could not be tried: npm did not give it in ${DOWNLOAD_TRIES} tries.`,
+    `::warning::${what} could not be tried: npm did not give it in ${DOWNLOAD_PAUSES.length} tries.`,
   );
 }
+const asNightly = values.claude === "latest" && values.codex === "latest";
 const result =
-  report.length > 0 ? "failure" : untried.length > 0 ? "could not be tried" : "success";
+  report.length > 0
+    ? "failure"
+    : untried.length > 0
+      ? "could not be tried"
+      : asNightly
+        ? "success"
+        : "success of the versions asked for";
 console.log(`\n${result}`);
 if (process.env.GITHUB_OUTPUT !== undefined) {
   NodeFS.appendFileSync(

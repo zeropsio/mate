@@ -31,6 +31,7 @@ import type { ProviderAdapterShape } from "../../src/provider/Services/ProviderA
 import { ServerSettingsService } from "../../src/serverSettings.ts";
 import { ClaudeThreadExtensionRegistry } from "../../src/spi/claudeThreadProfile.ts";
 import {
+  type ThreadProfileSupport,
   type ThreadToolProfile,
   ThreadToolPolicyRegistry,
   threadProfileFor,
@@ -47,7 +48,6 @@ import { type AgentProgram, type ModelRequest, ScriptedModel, type Step } from "
 
 /** The crew's own limit in this check; the scripted model reports more, so the program compacts. */
 const CONTEXT_WINDOW = 200_000;
-const TURN_TIMEOUT = "60 seconds";
 const decodeClaudeSettings = Schema.decodeEffect(ClaudeSettings);
 const decodeCodexSettings = Schema.decodeEffect(CodexSettings);
 
@@ -82,7 +82,7 @@ const makeFolders = (root: string) => {
 };
 
 /**
- * The stand-in `zcp`. `run` leaves what it was given in the pool's folder and calls the scripted
+ * The stand-in `zcp`. `run` opens a lock, leaves what it was given in the pool's folder and calls the scripted
  * model's address; `serve` is an MCP server with one tool.
  */
 const zcpSource = (zcpState: string, address: string) => `#!${process.execPath}
@@ -91,6 +91,7 @@ const [verb, ...args] = process.argv.slice(2);
 if (verb === "run") {
   let wroteElsewhere = true;
   try { fs.writeFileSync(${JSON.stringify(`${zcpState}/elsewhere`)}, ""); } catch { wroteElsewhere = false; }
+  fs.appendFileSync(${JSON.stringify(`${zcpState}/locks/run`)}, "");
   fs.appendFileSync(${JSON.stringify(`${zcpState}/pools/ran`)}, JSON.stringify({ args, wroteElsewhere }) + "\\n");
   fetch(${JSON.stringify(`${address}/reached/zcp`)}).then(() => console.log("ZCP-RAN"), () => console.log("ZCP-NO-NETWORK"));
 } else if (verb === "serve") {
@@ -115,7 +116,7 @@ const inherited = () =>
     ),
   );
 
-const makeCrewmates = (www: string, model: string) => {
+const makeCrewmates = (www: string, model: string, support: ThreadProfileSupport | undefined) => {
   const lane = crewLane(
     { host: "appdev", mountPath: `${www}/appdev`, remotePath: "/var/www" },
     { crew: "main", handle: "writer" },
@@ -153,7 +154,9 @@ const makeCrewmates = (www: string, model: string) => {
         briefVersion: 1,
         job: "The game.",
         jobVersion: 1,
-        memory: false,
+        memory: support?.tools === true,
+        crewTools: support?.tools === true,
+        platformTools: support?.platformTools === true,
       },
       contextWindow: CONTEXT_WINDOW,
       model,
@@ -174,6 +177,7 @@ const modelOf = (program: AgentProgram, binaryPath: string, codexHome: string): 
     env: { ...inherited(), CODEX_HOME: codexHome },
     maxBuffer: 64 * 1024 * 1024,
     stdio: ["ignore", "pipe", "ignore"],
+    timeout: 20_000,
   });
   const known = (JSON.parse(listed) as { readonly models: ReadonlyArray<{ slug: string }> }).models;
   const model = manifest.currentModels.codex.find((slug) =>
@@ -228,11 +232,7 @@ export const makeMate = Effect.fn("makeMate")(function* (options: {
       "",
     ].join("\n"),
   );
-  const { lane, crewmates } = makeCrewmates(
-    folders.www,
-    modelOf(program, options.binaryPath, folders.codexHome),
-  );
-  NodeFS.mkdirSync(lane.mountDir, { recursive: true });
+  const chosen = modelOf(program, options.binaryPath, folders.codexHome);
 
   const environment = {
     ...inherited(),
@@ -305,6 +305,12 @@ export const makeMate = Effect.fn("makeMate")(function* (options: {
           Effect.flatMap((settings) => makeClaudeAdapter(settings, made)),
           Effect.provide(services),
         );
+  const { lane, crewmates } = makeCrewmates(
+    folders.www,
+    chosen,
+    adapter.capabilities.threadProfile,
+  );
+  NodeFS.mkdirSync(lane.mountDir, { recursive: true });
   const events: Array<ProviderRuntimeEvent> = [];
   yield* adapter.streamEvents.pipe(
     Stream.runForEach((event) => Effect.sync(() => events.push(event))),
@@ -342,13 +348,7 @@ export const makeMate = Effect.fn("makeMate")(function* (options: {
         events
           .slice(before)
           .find((event) => event.threadId === threadId && event.type === "turn.completed");
-      yield* Effect.sleep("50 millis").pipe(
-        Effect.repeat({ until: () => ended() !== undefined }),
-        Effect.timeoutOrElse({
-          duration: TURN_TIMEOUT,
-          orElse: () => Effect.fail(`the turn did not end in ${TURN_TIMEOUT}`),
-        }),
-      );
+      yield* Effect.sleep("50 millis").pipe(Effect.repeat({ until: () => ended() !== undefined }));
       const end = ended();
       if (end?.type === "turn.completed" && end.payload.state !== "completed") {
         return yield* Effect.fail(
