@@ -874,6 +874,26 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
           Effect.map((state) => state.threadGeneration),
           Effect.orElseSucceed(() => undefined),
         ),
+      personRunStartedAt: (conversationId, at) =>
+        sql<{ readonly started_at: number; readonly principal_json: string }>`
+          SELECT started_at, principal_json FROM engine_run
+          WHERE conversation_id = ${conversationId} AND started_at IS NOT NULL
+            AND started_at <= ${at} AND (ended_at IS NULL OR ended_at >= ${at})
+          ORDER BY ordinal DESC LIMIT 1
+        `.pipe(
+          Effect.flatMap(([row]) =>
+            row === undefined
+              ? Effect.succeed(undefined)
+              : Effect.map(decodePrincipal(row.principal_json), (principal) =>
+                  principal.kind === "person" ? row.started_at : undefined,
+                ),
+          ),
+          Effect.catch((cause) =>
+            Effect.logWarning("engine: a run's start could not be read", cause).pipe(
+              Effect.as(undefined),
+            ),
+          ),
+        ),
     });
   });
 

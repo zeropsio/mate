@@ -144,7 +144,7 @@ import { vectorise as traceToSvg } from "./designVectorise.ts";
 import { makeWatches } from "./designWatch.ts";
 import { makeDesignHq } from "./designHq.ts";
 import * as ProjectDesignsModule from "./ProjectDesigns.ts";
-import type { DesignRemoteRead, ProjectDesigns } from "./ProjectDesigns.ts";
+import type { DesignAsk, DesignRemoteRead, ProjectDesigns } from "./ProjectDesigns.ts";
 import {
   type DesignState,
   diffDesign,
@@ -2757,10 +2757,13 @@ export interface DesignConversations {
   /** The branch a conversation works on now, by the copy of the code it holds; null for none. */
   readonly branchOf: (conversation: string) => Effect.Effect<string | null>;
   /**
-   * Whether a person asked for the run a provider turn belongs to: its principal, as the engine
-   * holds it; undefined where it cannot say.
+   * Whose ask the run a provider turn belongs to has: the person's own, or the crew run she asked
+   * for and when; undefined where it is not known (a wake, another Mate's message, a task).
    */
-  readonly personAsked: (providerTurn: string) => Effect.Effect<boolean | undefined>;
+  readonly askOf: (
+    providerTurn: string,
+    conversation: string,
+  ) => Effect.Effect<DesignAsk | undefined>;
 }
 
 /** The project's designs of a Mate in a project's container: its key, project and name, as HQ says. */
@@ -2770,7 +2773,7 @@ const projectDesigns = Effect.fn("Designs.project")(function* (
   zerops: ZeropsEnvironment,
   disk: DesignDisk,
   branchOf: DesignConversations["branchOf"],
-  personAsked: DesignConversations["personAsked"],
+  askOf: DesignConversations["askOf"],
 ) {
   const path = yield* Path.Path;
   const fs = yield* FileSystem.FileSystem;
@@ -2827,7 +2830,7 @@ const projectDesigns = Effect.fn("Designs.project")(function* (
       remote,
       hq,
       branchOf,
-      personAsked,
+      askOf,
       agentDrew: draws.offer,
       link,
       mate: Effect.sync(() => ({
@@ -2887,7 +2890,7 @@ export const layer = (conversations: DesignConversations) =>
               config.zerops,
               disk,
               conversations.branchOf,
-              conversations.personAsked,
+              conversations.askOf,
             );
       // HQ says to nobody that a Draft was opened, returned or handed over: a turn does each.
       if (project !== undefined)

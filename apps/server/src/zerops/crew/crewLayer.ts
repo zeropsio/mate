@@ -78,7 +78,10 @@ const notYet = (tool: string): Effect.Effect<CrewToolText> =>
  */
 const crewLayerInert = Layer.succeedContext(
   Context.make(CrewEngine, inertCrewEngine).pipe(
-    Context.add(CrewThreadDirectory, { memberFor: () => Effect.succeed(Option.none()) }),
+    Context.add(CrewThreadDirectory, {
+      memberFor: () => Effect.succeed(Option.none()),
+      runOf: () => Effect.succeed(undefined),
+    }),
     Context.add(CrewToolHost, {
       report: () => notYet("crew_report"),
       plan: () => notYet("crew_plan"),

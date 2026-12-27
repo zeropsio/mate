@@ -2238,6 +2238,12 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           ? Effect.succeed(Option.none<CrewThreadMember>())
           : front.directory.memberFor(threadId);
       },
+      runOf: (conversationId) => {
+        const front = frontOfConversation(conversationId);
+        return front === undefined
+          ? Effect.succeed(undefined)
+          : front.directory.runOf(conversationId);
+      },
     };
 
     const toolHost: CrewToolHost["Service"] = {

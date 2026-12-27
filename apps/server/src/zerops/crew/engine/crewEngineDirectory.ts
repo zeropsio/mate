@@ -36,6 +36,7 @@ import { CREW_PAYLOAD_TIMEOUT_SECONDS, type GateContext, type GateTurn } from ".
 import type { CrewPromptMember } from "../crewPrompt.ts";
 import type { CrewReadsService } from "../CrewReads.ts";
 import type {
+  CrewRunAsked,
   CrewSessionStart,
   CrewThreadMember,
   CrewToolHost,
@@ -420,8 +421,20 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
         .pipe(Effect.orElseSucceed(() => null));
     });
 
+  const runOf = (conversationId: string) =>
+    Effect.gen(function* (): Effect.fn.Return<CrewRunAsked | undefined> {
+      const state = yield* inputs.state;
+      const run = state.run;
+      if (memberOfConversation(state, conversationId) === undefined) return undefined;
+      if (run === null || run.state === "finished") return undefined;
+      return {
+        startedAt: run.startedAt,
+        ...(run.from === undefined ? {} : { from: run.from.conversationId }),
+      };
+    });
+
   return {
-    directory: { memberFor },
+    directory: { memberFor, runOf },
     sessionPacket,
     toolHost,
     /** The member a crewmate's conversation belongs to, for its workspace. */

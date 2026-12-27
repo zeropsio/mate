@@ -77,6 +77,7 @@ const makeDirectory = (members: Ref.Ref<ReadonlyMap<ThreadId, CrewThreadMember>>
   CrewThreadDirectory.of({
     memberFor: (threadId) =>
       Effect.map(Ref.get(members), (map) => Option.fromUndefinedOr(map.get(threadId))),
+    runOf: () => Effect.succeed(undefined),
   });
 
 type HostCall = readonly [method: string, handle: string, input?: unknown];

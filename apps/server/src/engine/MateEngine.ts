@@ -392,6 +392,15 @@ export interface MateEngineService {
    */
   readonly generation: (conversationId: ConversationId) => Effect.Effect<number | undefined>;
   /**
+   * When the run a person asked for was started in a conversation, of the one running there at
+   * `at` (a crew run's start, which that run's agent may have pressed): none where no run of a
+   * person's ran there then, or the engine cannot say.
+   */
+  readonly personRunStartedAt: (
+    conversationId: ConversationId,
+    at: number,
+  ) => Effect.Effect<number | undefined>;
+  /**
    * The latest run a wake started, the one a provider turn belongs to, a task's latest in its
    * conversation (a person may have run more there since), or the latest a Mate's message started
    * there (a continuation of it included), ended or not. A Mate message's work goes on past a run

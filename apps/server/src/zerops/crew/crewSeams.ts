@@ -55,8 +55,20 @@ export class CrewThreadDirectory extends Context.Service<
   CrewThreadDirectory,
   {
     readonly memberFor: (threadId: ThreadId) => Effect.Effect<Option.Option<CrewThreadMember>>;
+    /**
+     * The crew run a crewmate's conversation works in now: when it started and the conversation it
+     * was started from; none for another conversation, or with no run under way.
+     */
+    readonly runOf: (conversationId: string) => Effect.Effect<CrewRunAsked | undefined>;
   }
 >()("t3/zerops/crew/crewSeams/CrewThreadDirectory") {}
+
+/** A crew run's start, as a crewmate's turn takes it for the person's ask (`CrewThreadDirectory.runOf`). */
+export interface CrewRunAsked {
+  readonly startedAt: number;
+  /** The conversation its start was pressed or asked in. */
+  readonly from?: string;
+}
 
 /** `crew_report` (CONCEPT §5): done, a question for the lead or the person, or progress. */
 export interface CrewReportInput {
