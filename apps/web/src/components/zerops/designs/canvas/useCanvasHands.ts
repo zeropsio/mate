@@ -3333,19 +3333,60 @@ export function useCanvasHands(
       s().setDrag({ ...drag, points, hover: null });
       // A path whose points are edited: the page's own line goes with the hand, never an older
       // line under the new one.
-      if (drag.editing !== null && penEdit)
+      // Its svg fitted to the line as the hand has it, as the write will fit it: the outline and
+      // the side sheet's X, Y, W, H follow the point in the hand.
+      if (drag.editing !== null && penEdit) {
+        const fit = penFit(penEdit, points.map(ownOfPen(penEdit)), drag.closed);
         s()
           .frame(drag.screen)
           ?.post({
             kind: "preview",
-            nodes: [],
-            set: {},
+            nodes: fit.svg === null ? [] : [fit.svg.node],
+            set: fit.svg === null ? {} : { left: fit.svg.left, top: fit.svg.top },
             attributes: {
-              [drag.editing]: {
-                d: pathData(points.map(ownOfPen(penEdit)), drag.closed, { x: 0, y: 0 }),
-              },
+              [drag.editing]: { d: fit.d },
+              ...(fit.svg === null
+                ? {}
+                : {
+                    [fit.svg.node]: {
+                      width: fit.svg.width,
+                      height: fit.svg.height,
+                      viewBox: fit.svg.viewBox,
+                    },
+                  }),
             },
           });
+      }
+    };
+
+    /**
+     * An edited path's line and, standing free at its own scale, its svg as large as the line
+     * reaches, where it stands, the stroke's half beside: shown while the hand pulls and written
+     * as it ends, the same numbers.
+     */
+    const penFit = (
+      edit: NonNullable<typeof penEdit>,
+      points: ReadonlyArray<PathPoint>,
+      closed: boolean,
+    ) => {
+      const { refit } = edit;
+      if (refit === null) return { d: pathData(points, closed, { x: 0, y: 0 }), svg: null };
+      const bounds = pathBounds(points, closed);
+      const pad = 1;
+      const from = { x: Math.floor(bounds.x) - pad, y: Math.floor(bounds.y) - pad };
+      const width = String(Math.ceil(bounds.x + bounds.width) + pad - from.x);
+      const height = String(Math.ceil(bounds.y + bounds.height) + pad - from.y);
+      return {
+        d: pathData(points, closed, from),
+        svg: {
+          node: refit.svg,
+          width,
+          height,
+          viewBox: `0 0 ${width} ${height}`,
+          left: px(refit.at.x + from.x),
+          top: px(refit.at.y + from.y),
+        },
+      };
     };
 
     /** A pen point on the page, in the edited path's own pixels. */
@@ -3370,45 +3411,32 @@ export function useCanvasHands(
         const points = drag.points.map(ownOfPen(penEdit));
         // What the hand showed stands until the page that holds it comes.
         s().preview(drag.screen, null, true);
-        const { refit } = penEdit;
+        const fit = penFit(penEdit, points, drag.closed);
         penEdit = null;
-        if (refit === null) {
-          session.edit(drag.screen, {
-            kind: "attribute",
-            nodes: [drag.editing],
-            name: "d",
-            value: pathData(points, drag.closed, { x: 0, y: 0 }),
-          });
+        const line: ScreenEdit = {
+          kind: "attribute",
+          nodes: [drag.editing],
+          name: "d",
+          value: fit.d,
+        };
+        if (fit.svg === null) {
+          session.edit(drag.screen, line);
           return;
         }
-        // Its svg as large as its line now, where its line stands, the stroke's half beside: one
-        // change, its line standing where it was let go.
-        const bounds = pathBounds(points, drag.closed);
-        const pad = 1;
-        const from = { x: Math.floor(bounds.x) - pad, y: Math.floor(bounds.y) - pad };
-        const width = Math.ceil(bounds.x + bounds.width) + pad - from.x;
-        const height = Math.ceil(bounds.y + bounds.height) + pad - from.y;
+        const { node, width, height, viewBox, left, top } = fit.svg;
         const sized = (name: string, value: string): ScreenEdit => ({
           kind: "attribute",
-          nodes: [refit.svg],
+          nodes: [node],
           name,
           value,
         });
+        // One change: its line, and its svg as the hand last showed it.
         session.edit(drag.screen, [
-          {
-            kind: "attribute",
-            nodes: [drag.editing],
-            name: "d",
-            value: pathData(points, drag.closed, from),
-          },
-          sized("width", String(width)),
-          sized("height", String(height)),
-          sized("viewBox", `0 0 ${String(width)} ${String(height)}`),
-          {
-            kind: "style",
-            nodes: [refit.svg],
-            set: { left: px(refit.at.x + from.x), top: px(refit.at.y + from.y) },
-          },
+          line,
+          sized("width", width),
+          sized("height", height),
+          sized("viewBox", viewBox),
+          { kind: "style", nodes: [node], set: { left, top } },
         ]);
         return;
       }
