@@ -47,7 +47,14 @@ const RUNNING_RAWS: ReadonlySet<string> = new Set([
   "in_progress",
   "running",
 ]);
-const FAILED_RAWS: ReadonlySet<string> = new Set(["FAILED", "BUILD_FAILED", "fail", "error"]);
+const FAILED_RAWS: ReadonlySet<string> = new Set([
+  "FAILED",
+  "BUILD_FAILED",
+  "fail",
+  "error",
+  "degraded",
+  "unhealthy",
+]);
 
 /** A word for people, for a raw platform/tool status. Never render `raw` verbatim. */
 export function statusWord(raw: string): string {
@@ -992,13 +999,11 @@ export function operationLineWords(operation: ZeropsOperation): string {
         // Only a check that passed is healthy.
         const total = operation.steps.length;
         const healthy = operation.steps.filter((step) => step.state === "done").length;
-        const unhealthy = operation.steps.filter((step) => step.state === "failed").length;
         if (total === 0) {
           if (operation.phase === "done") return "All services healthy";
           return `Checks ${failed ? "failed" : statusWord.toLowerCase()}`;
         }
         const services = oneOrMany(total, "service", "services");
-        if (unhealthy > 0) return `${unhealthy} of ${total} ${services} unhealthy`;
         return healthy === total && !failed
           ? `${total} ${services} healthy`
           : `${healthy} of ${total} ${services} healthy`;

@@ -1,6 +1,7 @@
 import { operationClosing } from "../../operations/phrases.ts";
 import { humanizeCheckName } from "../../operations/phrases.ts";
-import type { ZeropsCall } from "../types.ts";
+import type { ZeropsCardPayload } from "../../cards/payloads.ts";
+import type { ZeropsCall, ZeropsOperationStep } from "../types.ts";
 import {
   type BuiltCardFields,
   KIND_LABEL,
@@ -13,6 +14,31 @@ import {
   phaseFor,
   readInputString,
 } from "./shared.ts";
+import { ALL_SERVICES } from "../verifyAll.ts";
+
+type CheckLine = Extract<ZeropsCardPayload, { readonly kind: "verify" }>["checks"][number];
+
+function checkStep(check: CheckLine): ZeropsOperationStep {
+  // The name already says HTTP ("HTTP internal"); the result is the code
+  // alone — and a failed check says why beside it, in its first line.
+  const code = check.httpStatus !== undefined ? String(check.httpStatus) : undefined;
+  const step = buildStep(check.name, humanizeCheckName(check.name), check.status, code);
+  const why = check.detail === undefined ? undefined : firstLine(check.detail).trim();
+  if (step.state !== "failed" || why === undefined || why.length === 0) return step;
+  return { ...step, note: code === undefined ? why : `${code} · ${why}` };
+}
+
+/** One service's verdict in a check of all, with the first of its failed checks as the reason. */
+function serviceStep(service: CheckLine): ZeropsOperationStep {
+  const checks = (service.checks ?? []).map(checkStep);
+  const first = checks[0];
+  const reason =
+    first === undefined || first.note === undefined
+      ? first?.label
+      : `${first.label}: ${first.note}`;
+  const step = buildStep(service.name, service.name, service.status, reason);
+  return checks.length === 0 ? step : { ...step, checks };
+}
 
 export function buildVerifyFields(call: ZeropsCall): BuiltCardFields {
   const decoded = decodeCall(call);
@@ -28,23 +54,12 @@ export function buildVerifyFields(call: ZeropsCall): BuiltCardFields {
   // zcp verifies a pair's stage when asked for its dev half (a push source,
   // `tools/verify.go`), so a settled card names the service its result
   // does: the checks were that service's, and so is the verdict.
-  const subject = isAllServices ? "all services" : (card?.hostname ?? inputHostname);
+  const subject = isAllServices ? ALL_SERVICES : (card?.hostname ?? inputHostname);
   const { voice, voiceSource } = mateVoiceFor("verify", subject);
 
-  const steps = (card?.checks ?? []).map((check) => {
-    // The name already says HTTP ("HTTP internal"); the result is the code
-    // alone — and a failed check says why beside it, in its first line.
-    const code = check.httpStatus !== undefined ? String(check.httpStatus) : undefined;
-    const step = buildStep(
-      check.name,
-      isAllServices ? check.name : humanizeCheckName(check.name),
-      check.status,
-      code,
-    );
-    const why = check.detail === undefined ? undefined : firstLine(check.detail).trim();
-    if (step.state !== "failed" || why === undefined || why.length === 0) return step;
-    return { ...step, note: code === undefined ? why : `${code} · ${why}` };
-  });
+  const steps = (card?.checks ?? []).map((check) =>
+    isAllServices ? serviceStep(check) : checkStep(check),
+  );
   const passed = steps.filter((s) => s.state === "done").length;
   const failedCount = steps.filter((s) => s.state === "failed").length;
   /**

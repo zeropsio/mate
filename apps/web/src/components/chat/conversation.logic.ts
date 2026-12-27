@@ -33,6 +33,7 @@ import {
   type RunRecord,
 } from "@t3tools/contracts";
 import {
+  ALL_SERVICES,
   browserCheckCaption,
   browserCheckPage,
   browserChecks,
@@ -44,6 +45,7 @@ import {
   isGitPushOnly,
   isReadOperationKind,
   madeLater,
+  NOT_HEALTHY,
   servicesNamed,
   standupStepRole,
   type LeftDraft,
@@ -1251,7 +1253,13 @@ export function unrecoveredFailures(
 ): ReadonlyArray<ZeropsOperation> {
   return operations.filter((operation, index) => {
     if (operation.phase !== "failed") return false;
-    const after = operations.slice(index + 1);
+    const rest = operations.slice(index + 1);
+    const after =
+      operation.kind === "verify" ? rest.flatMap((later) => later.services ?? [later]) : rest;
+    if (operation.services !== undefined)
+      return operation.services.some(
+        (service) => unrecoveredFailures([service, ...after]).length > 0,
+      );
     if (operation.kind === "import" || operation.kind === "bootstrap")
       return !madeLater(operation, after);
     const target = operationTargetKey(operation);
@@ -2130,7 +2138,7 @@ const STARTS_DEV_SERVER: ReadonlySet<string> = new Set(["start", "restart"]);
  * every step failed, and it never reached the build.
  */
 function brokenWord(operation: ZeropsOperation): string {
-  if (operation.kind === "verify") return "Not healthy";
+  if (operation.kind === "verify") return NOT_HEALTHY;
   if (operation.kind === "devServer") return "Dev server not running";
   if (operation.statusWord === DEPLOY_CANCELLED) return "Deploy cancelled";
   const failed = operation.steps.filter((step) => step.state === "failed");
@@ -2633,7 +2641,13 @@ export function deriveOutcome(input: {
   // Services whose dev server the run started, or found running: only there is one that does not
   // run at the end something the run came to.
   const devServerWasUp = new Set<string>();
-  for (const operation of settled) {
+  const standings = settled.flatMap((operation) => {
+    const whole = { operation, amongAll: false };
+    if (operation.services === undefined) return [whole];
+    const services = operation.services.map((service) => ({ operation: service, amongAll: true }));
+    return operation.phase === "failed" ? services : [...services, whole];
+  });
+  for (const { operation, amongAll } of standings) {
     if (
       operation.kind !== "deploy" &&
       operation.kind !== "verify" &&
@@ -2647,6 +2661,11 @@ export function deriveOutcome(input: {
     if (operation.kind === "deploy") placeholders.delete(host);
     if (placeholders.has(host)) continue;
     const known = services.get(host);
+    if (amongAll) {
+      services.delete(ALL_SERVICES);
+      // A service a check of all found well says nothing new, unless a check found it broken before.
+      if (standingPhase(operation) !== "failed" && known?.word !== NOT_HEALTHY) continue;
+    }
     if (operation.kind === "process") {
       if (known?.word !== DEPLOY_UNCONFIRMED || !waitedOn(operation)) continue;
       const at = lastToldAt(operation);

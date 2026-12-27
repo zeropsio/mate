@@ -32,6 +32,8 @@ interface ZeropsCheckLine {
   readonly status: string;
   readonly detail?: string;
   readonly httpStatus?: number;
+  /** The failed checks of one service, where the line is that service's verdict. */
+  readonly checks?: ReadonlyArray<ZeropsCheckLine>;
 }
 
 /** `internal/ops/deploy_common.go` `DeployResult` — one target's deploy. */
@@ -380,7 +382,9 @@ function decodeVerify(document: Record<string, unknown>): ZeropsCardPayload | un
     checks: services.flatMap((entry) => {
       const name = readString(entry.hostname);
       const entryStatus = readString(entry.status);
-      return name === undefined || entryStatus === undefined ? [] : [{ name, status: entryStatus }];
+      if (name === undefined || entryStatus === undefined) return [];
+      const failed = checkLines(entry.checks).filter((check) => check.status === "fail");
+      return [{ name, status: entryStatus, ...(failed.length === 0 ? {} : { checks: failed }) }];
     }),
   };
 }

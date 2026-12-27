@@ -72,6 +72,7 @@ import { buildSimpleFields } from "./builders/simple.ts";
 import { buildStandupFields } from "./builders/standup.ts";
 import { buildSubdomainFields } from "./builders/subdomain.ts";
 import { buildVerifyFields } from "./builders/verify.ts";
+import { withServiceChecks } from "./verifyAll.ts";
 
 const CARD_TOOL_KINDS: Readonly<Record<string, ZeropsOperationKind>> = {
   zerops_deploy: "deploy",
@@ -718,7 +719,7 @@ export function reduceZeropsOperations(
     ...standaloneCalls.flatMap((standalone) =>
       handoverTakenLater(standalone, handovers)
         ? []
-        : [buildStandaloneOperation(standalone, context, handovers)],
+        : [withServiceChecks(buildStandaloneOperation(standalone, context, handovers))],
     ),
   ].sort((a, b) => compareAnchors(a, b));
 

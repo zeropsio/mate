@@ -120,6 +120,8 @@ export interface ZeropsOperationStep {
   /** A word for people: "Done", "Running", "Failed", "Skipped", "Waiting". */
   readonly stateLabel: string;
   readonly note?: string;
+  /** The checks that failed at this service, where the step is its verdict in a check of all. */
+  readonly checks?: ReadonlyArray<ZeropsOperationStep>;
   /**
    * `"tail"` marks a `browser` step as the canonical reporting plumbing
    * (`screenshot`, `errors`, `console`, `network requests`, `close` —
@@ -448,6 +450,8 @@ export interface ZeropsOperation {
   /** `bootstrap` only: the services its imports made, however the setup itself ended. */
   readonly made?: ReadonlyArray<string>;
   readonly target?: { readonly hostname: string };
+  /** `verify` only: a settled check of every service as one check of each, with what failed there. */
+  readonly services?: ReadonlyArray<ZeropsOperation>;
   /** `deploy` only: a `zerops_deploy_batch` — one step per target, no single service to observe or name. */
   readonly batch?: true;
   /** `deploy` only: the call delivered by pushing to a git remote (zcp's git-push strategy). */
