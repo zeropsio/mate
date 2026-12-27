@@ -178,7 +178,7 @@ export function memoryMate(
   options: { readonly later: (then: () => void, ms: number) => void },
 ): (edits: ReadonlyArray<DesignFileEdit>) => Promise<MateDesignWriteAnswer> {
   /** Per file: the text it started from, its steps since, and what that made. */
-  const held = new Map<string, { from: IdText | null; steps: OpStep[]; made: string | null }>();
+  const held = new Map<string, { from: IdText | null; steps: OpStep[]; made: IdText | null }>();
   const keys = new Set<string>();
   let revision = 0;
   const idText = (file: DesignText): IdText => ({
@@ -220,9 +220,21 @@ export function memoryMate(
         continue;
       }
       let one = held.get(edit.file);
-      // Changed under it since it last showed it: what stands now is where its steps go on.
-      if (one === undefined || one.made !== (now?.text ?? null))
+      if (one === undefined || one.made === null || now === undefined)
         one = { from: now === undefined ? null : idText(now), steps: [], made: null };
+      else if (one.made.text !== now.text) {
+        // Changed under it from outside since (an agent's write): logged as a step of its own
+        // after the others, as a Mate logs it (SAVES-OPS.md §5), so an undo of a step before it
+        // still finds that step and takes back exactly it.
+        const outside = { seat: `outside~${now.revision}`, clock: 0 };
+        one = {
+          ...one,
+          steps: [
+            ...one.steps,
+            { ...outside, file: edit.file, ops: diffOps(one.made, now.text, outside) },
+          ],
+        };
+      }
       for (const step of edit.steps) {
         took.push({ seat: step.seat, clock: step.clock });
         const key = `${step.seat}:${String(step.clock)}:${edit.file}`;
@@ -231,7 +243,7 @@ export function memoryMate(
         one.steps.push({ ...step, file: edit.file });
       }
       const done = fileNow(edit.file, one.from, one.steps).file;
-      one.made = done?.text ?? null;
+      one.made = done;
       held.set(edit.file, one);
       if (done === null) next.delete(edit.file);
       else if (now?.text === done.text) written.push(now);
