@@ -154,6 +154,12 @@ ${[122, 504, 886].map((left, at) => `  <div class="absolute left-[${String(left)
 const BOX_TWO = `  <div class="absolute left-[504px]`;
 const BENCH_SECTION = `  <section class="absolute left-[40px] top-[700px] h-[60px] w-[300px] bg-neutral-400" data-name="Section">Agent</section>\n`;
 const BENCH_AGENT_MS = 2000;
+/** `bench&row=1`: a box that lays its things out in a row, below the three, for a drop into it. */
+const BENCH_ROW = `  <div class="absolute left-[122px] top-[660px] flex gap-6 p-6 h-[200px] w-[760px] bg-neutral-100" data-name="Row">
+    <div class="h-[150px] w-[180px] bg-neutral-300" data-name="Item 1"></div>
+    <div class="h-[150px] w-[180px] bg-neutral-300" data-name="Item 2"></div>
+  </div>
+`;
 const pageFiles = (home: string): Record<string, string> => ({
   ...Object.fromEntries(
     Object.entries(DESIGN_FILES).filter(([file]) => file.includes("/") || !file.endsWith(".html")),
@@ -195,7 +201,11 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
   };
   const mates = designMates(
     kind === "bench" || kind === "bench-agent"
-      ? pageFiles(BENCH_HOME)
+      ? pageFiles(
+          new URLSearchParams(globalThis.location?.search ?? "").get("row") === "1"
+            ? BENCH_HOME.replace("</body>", `${BENCH_ROW}</body>`)
+            : BENCH_HOME,
+        )
       : kind === "rewrite" || kind.startsWith("free")
         ? rewriteFiles()
         : DESIGN_FILES,
