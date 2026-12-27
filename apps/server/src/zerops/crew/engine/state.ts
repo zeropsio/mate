@@ -1257,9 +1257,16 @@ export const reviewRunOver = (state: CrewState, review: TaskRecord): boolean =>
     state.run.state === "stopped" ||
     state.run.state === "finished");
 
-/** A review done with, of a piece now at a version its reader was never asked about: it opens again. */
+/**
+ * A review done with, of a piece now at a version its reader was never asked about: it opens again.
+ * One its reader has a later review of that piece for stays done: the later one judges it.
+ */
 export const reviewOwed = (state: CrewState, review: TaskRecord, piece: TaskRecord): boolean =>
   review.state === "reviewed" &&
+  !reviewsOf(state, piece).some(
+    (later) =>
+      later.owner === review.owner && later.number > review.number && later.state !== "discarded",
+  ) &&
   piece.version !== undefined &&
   piece.version.number !== review.judges &&
   state.members[review.owner]?.kind === "reader" &&

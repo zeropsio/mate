@@ -317,7 +317,8 @@ const supervisorMigrationOf = (event: KnownEngineEvent): string | undefined => {
 /**
  * The crewmate's run got past admission: the engine's `RunAdmitted` only takes its slot, the
  * admission is `run.prepare`'s. A task its first turn starts is working from here; a refused one
- * stays queued with its Can't start row.
+ * stays queued with its Can't start row. Its lead's turn about a piece leaves its builder's wait as
+ * it stands.
  */
 const passedAdmission = (b: Builder, handle: string): void => {
   const active = b.state.members[handle]?.active;
@@ -333,7 +334,7 @@ const passedAdmission = (b: Builder, handle: string): void => {
       },
       { starting: null, cantStart: null, midway: null, wait: null },
     );
-  } else if (task !== undefined && task.midway !== null) {
+  } else if (task?.owner === handle && task.midway !== null) {
     b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { midway: null } });
   }
 };

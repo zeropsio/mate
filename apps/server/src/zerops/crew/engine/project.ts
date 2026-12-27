@@ -268,7 +268,7 @@ const toTask = (
           },
         }),
     ...(task.state === "review" && builtReviewOf(state, task) === "readers"
-      ? { reviewing: reviewsUnderWay(state, task).map((review) => review.owner) }
+      ? { reviewing: [...new Set(reviewsUnderWay(state, task).map((review) => review.owner))] }
       : {}),
   };
 };

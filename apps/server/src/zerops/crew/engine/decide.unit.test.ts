@@ -868,6 +868,24 @@ it("CD-WAITSWORD: A builder that ended its turns with its work held, naming no p
   expect([atWork, held, word()]).toEqual([undefined, true, undefined]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.observed.ts | task?.owner === handle && task.midway !== null → task !== undefined && task.midway !== null
+it("CD-WAITKEPT: A builder that waits goes on waiting while its lead has a turn about its piece; breaks: the lead's reminder of a long piece takes the wait off it, and the next landing no longer starts its builder", () => {
+  const w = leadRun();
+  w.run("lead");
+  w.end("lead");
+  for (const turn of ["task", "nudge"]) {
+    if (turn === "nudge") w.run("backend");
+    w.end("backend");
+    w.checkpoint("backend");
+  }
+  const before = w.turns("lead").length;
+  w.advance(2 * 60 * 60_000);
+  for (const wake of w.armed("piece-long")) w.fire("piece-long", wake.key);
+  const reminded = w.turns("lead").length - before;
+  w.run("lead");
+  expect([reminded, w.task(1).midway?.ending]).toEqual([1, "no-report"]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.turns.ts | !waitsForPiece(b.state, open) → !waitsForPiece(b.state, { ...open, dependsOn: [] })
 it("CD-WAITNAMED: A builder that names the piece it waits for ends its turn with no nudge, stands in the plan as waiting for that piece, and goes on once that one lands, not another; it can't name a piece that itself waits for its own; breaks: its piece reads only as begun, it is started for a landing that gives it nothing, or two builders wait for each other", () => {
   const w = new CrewWorld();
@@ -8317,6 +8335,21 @@ it("CD-ACCEPTVERSION: A piece its builder reports again after its reader accepte
   w.run("reviewer");
   readerAccepts(w);
   expect([w.task(1).state, w.task(1).review?.version]).toEqual(["ready", 2]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/state.ts | later.owner === review.owner && later.number > review.number → later.owner === review.owner && later.number < 0
+it("CD-LATERREVIEW: A piece reported again is asked once of a reader with several reviews of it planned, on the last of them, and names that reader once; breaks: each finished round of a review runs again beside the new one, and the reader plays the whole piece as many times as there were rounds", () => {
+  const w = builtOnce("person", reader("reviewer"));
+  w.run("reviewer");
+  readerAccepts(w);
+  reviewPlanned(w, "#1");
+  builtAgain(w);
+  const shown = crewSnapshotOf(w.state, VIEW).board.tasks.find((task) => task.number === 1);
+  expect([w.task(2).state, w.task(3).state, shown?.reviewing]).toEqual([
+    "reviewed",
+    "queued",
+    ["reviewer"],
+  ]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/state.ts | return now === seen → return now >= seen
