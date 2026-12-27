@@ -64,6 +64,7 @@ import {
   type EngineSubscribeRowsInput,
   type EngineUnserved,
   type EngineWindow,
+  type Item,
   type ItemId,
   type KnownEngineEvent,
   type Principal,
@@ -84,6 +85,7 @@ import {
   bytesOf,
   changesFrames,
   fitRecords,
+  fitWindowText,
   liveFrames,
   sliceUtf8,
   wholeOutcomeResults,
@@ -460,7 +462,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
 
     /**
      * The window an opening sends, within its budget: fewer older groups, then a shorter live
-     * tail. Its finished runs are read as they were encoded once (`sentRuns.ts`), the rest once
+     * tail, then shorter words of its messages, which the client reads whole. Its finished runs are read as they were encoded once (`sentRuns.ts`), the rest once
      * and narrowed in memory (`windowsOf`), each record cut, encoded and counted once.
      *
      * Each finished run whose closed card draws a result the window does not carry comes with that
@@ -489,7 +491,8 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
         const runs = new Map<string, SentRun>(finished);
         for (const run of moving.runs) runs.set(run.id, yield* sentRun(run));
         const items = new Map<string, SentItem>();
-        for (const item of moving.items) items.set(item.id, yield* sentItem(item));
+        for (const item of moving.items)
+          items.set(item.id, yield* sentItem(item, moving.membershipOf(item)));
         const requests = new Map<string, SentRecord>();
         for (const request of moving.requests)
           requests.set(request.id, yield* sentRequest(request));
@@ -535,8 +538,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
             count -= 1;
             continue;
           }
-          // The newest group alone is over: its oldest work goes, its messages, crew cards and asks
-          // stay (a crew card opens its run as a person's message does).
+          // If the newest group alone exceeds the budget, drop its oldest work first.
           while (bytes > snapshotBytes) {
             const index = list.items.findIndex((item) => !item.stays);
             if (index === -1) break;
@@ -558,13 +560,13 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
             .filter((run) => run.wantsCards && !whole(run))
             .sort((a, b) => b.ordinal - a.ordinal)) {
             // Too little left for a call's record: the runs after it are read after the snapshot.
-            if (left < ENGINE_WIRE_BUDGETS.itemBytes) {
-              cards.set(run.id, { items: [], more: true });
-              continue;
-            }
-            const read = yield* cardsOf(run, left);
+            const read =
+              left < ENGINE_WIRE_BUDGETS.itemBytes
+                ? { cards: { items: [], more: true }, bytes: 0 }
+                : yield* cardsOf(run, left);
             if (read === undefined) continue;
             left -= read.bytes;
+            bytes += ',"cards":'.length + (read.bytes || bytesOf(read.cards));
             cards.set(run.id, read.cards);
           }
           return new SentWindow({
@@ -575,7 +577,10 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
                 ? sent
                 : { ...sent, summary: { ...(sent as { summary: object }).summary, cards: card } };
             }),
-            items: list.items.map(({ sent }) => sent),
+            items: fitWindowText(
+              list.items.map(({ sent }) => sent as Item),
+              snapshotBytes - bytes,
+            ),
             requests: list.requests.map(({ sent }) => sent),
           });
         }
@@ -1025,6 +1030,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
             }),
           widest,
           ENGINE_WIRE_BUDGETS.earlierBytes,
+          (page, _raw, room) => ({ ...page, items: fitWindowText(page.items, room) }),
         );
       }).pipe(Effect.catch(wireError(UNREADABLE)));
     };

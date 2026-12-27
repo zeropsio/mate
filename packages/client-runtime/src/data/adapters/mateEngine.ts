@@ -614,13 +614,20 @@ export function makeMateEngineConversations(options: {
               reading: null,
             });
             if (run.end === null) {
-              // Held from its live tail: the newest items a window carries. A window also pins a
-              // run's person messages, requests and published pages however old: counting those
-              // claimed everything between them and the tail was held, and it was never read.
+              // Held from its live tail: the oldest work among the newest items a window carries. A
+              // window also pins messages, requests and published pages however old, and one over
+              // its budget drops tail work between them: a span from a pinned one would claim that
+              // work held, and it would never be read.
               const lines = [...held.values()]
                 .sort((a, b) => b.seq - a.seq)
                 .slice(0, ENGINE_WIRE_BUDGETS.liveTailItems)
-                .filter((item) => item.kind !== "person");
+                .filter(
+                  (item) =>
+                    item.kind !== "person" &&
+                    item.kind !== "note" &&
+                    item.kind !== "request" &&
+                    !(item.kind === "call" && item.result?.page !== undefined),
+                );
               const from =
                 lines.length === 0
                   ? (run.summary.lastItemSeq ?? 0) + 1

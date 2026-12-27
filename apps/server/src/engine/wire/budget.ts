@@ -115,19 +115,48 @@ const fitShows = (shows: Readonly<Record<string, unknown>>): Readonly<Record<str
   return fitted;
 };
 
+const fitMessage = (item: Extract<Item, { kind: "person" | "note" }>, limit: number) => {
+  const total = item.cut?.total ?? utf8Length(item.text);
+  if (total <= limit) return item;
+  return { ...item, text: cutUtf8(item.text, limit), cut: { part: "text", total } };
+};
+
+/**
+ * If one group exceeds the budget, keep each message by id for the client's text read.
+ * Shorten previews that already need a read first, then the longest messages.
+ */
+export const fitWindowText = (items: ReadonlyArray<Item>, room: number) => {
+  if (room >= 0) return items;
+  const fitted = [...items];
+  const messages = items.flatMap((item, index) =>
+    item.kind === "person" || item.kind === "note"
+      ? [{ item, index, bytes: bytesOf(item.text) }]
+      : [],
+  );
+  messages.sort(
+    (a, b) =>
+      Number(b.item.cut !== undefined) - Number(a.item.cut !== undefined) || b.bytes - a.bytes,
+  );
+  for (const limit of [SHORT, 0]) {
+    for (const { item, index } of messages) {
+      if (room >= 0) return fitted;
+      const preview = fitMessage(item, limit);
+      if (preview === item) continue;
+      const saved = bytesOf(fitted[index]) - bytesOf(preview);
+      if (saved <= 0) continue;
+      fitted[index] = preview;
+      room += saved;
+    }
+  }
+  return fitted;
+};
+
 /** An item within its budget: its words cut, the cut part named with its whole length. */
 export const fitItem = (item: Item): Item => {
   switch (item.kind) {
     case "person":
-    case "note": {
-      const total = utf8Length(item.text);
-      if (total <= ENGINE_WIRE_BUDGETS.itemTextBytes) return item;
-      return {
-        ...item,
-        text: cutUtf8(item.text, ENGINE_WIRE_BUDGETS.itemTextBytes),
-        cut: { part: "text", total },
-      };
-    }
+    case "note":
+      return fitMessage(item, ENGINE_WIRE_BUDGETS.itemTextBytes);
     case "thought":
       return item.preview.length <= SHORT ? item : { ...item, preview: short(item.preview) };
     case "call": {

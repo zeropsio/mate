@@ -3,6 +3,7 @@ import {
   type ConversationAgent,
   EngineConversationFrame,
   ENGINE_WIRE_BUDGETS,
+  type Item,
   MATE_ENGINE_PROTOCOLS,
   ProviderInstanceId,
   RequestId,
@@ -172,6 +173,70 @@ it.effect(
         "Yes, blue.",
         "The menu stands.",
       ]);
+    }),
+);
+
+// witness: apps/server/src/engine/wire/records.ts | membership: required, → membership: optionalWork,
+it.effect(
+  "EW-ANSWER-BUDGET: If one run exceeds the opening budget, every question and reply can still be read in full after reload",
+  () =>
+    Effect.gen(function* () {
+      const { world, opens } = yield* inWorld;
+      const { wire } = yield* world.engine;
+      const runId = RunId.make(`${mate}/r/1`);
+      const protocol = MATE_ENGINE_PROTOCOLS.at(-1)!;
+      const words = ["Check the notes."];
+      const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
+      const check = (items: ReadonlyArray<Item>) =>
+        Effect.gen(function* () {
+          const messages = items.filter((item) => item.kind === "person" || item.kind === "note");
+          expect(messages).toHaveLength(words.length);
+          for (const [index, item] of messages.entries()) {
+            const expected = words[index]!;
+            if (item.cut === undefined) expect(item.text).toBe(expected);
+            else {
+              expect(item.cut).toEqual({
+                part: "text",
+                total: new TextEncoder().encode(expected).length,
+              });
+              const detail = yield* wire.readDetail({
+                protocol,
+                conversationId: mate,
+                itemId: item.id,
+                part: item.cut.part,
+              });
+              expect(detail).toMatchObject({ _tag: "Detail", text: expected });
+            }
+          }
+        });
+      const reload = Effect.gen(function* () {
+        const snapshot = yield* opens;
+        const [frame] = yield* reads([snapshot]);
+        if (frame.type !== "snapshot") throw new Error(frame.type);
+        yield* check(frame.items);
+        expect(bytes(snapshot)).toBeLessThanOrEqual(ENGINE_WIRE_BUDGETS.snapshotBytes);
+      });
+      yield* world.tell({ _tag: "Send", text: words[0]! });
+      for (let i = 1; i <= 16; i++) {
+        const question = `Question ${i}?`.padEnd(16_384, "q");
+        const answer = `Answer ${i}.`.padEnd(16_384, i === 9 ? "é" : "a");
+        words.push(question, answer);
+        yield* world.tell({ _tag: "Steer", runId, text: question });
+        yield* world.agent((provider, thread) =>
+          Effect.andThen(provider.say(thread, answer), provider.write(thread, "notes.md", "ok")),
+        );
+        if (i === 8) yield* reload;
+      }
+      words.push("Done.");
+      yield* world.agent((provider, thread) =>
+        Effect.andThen(provider.say(thread, "Done."), provider.finish(thread)),
+      );
+      yield* reload;
+      yield* reload;
+      const page = yield* wire.readEarlier({ protocol, conversationId: mate, beforeOrdinal: 2 });
+      if (page._tag !== "Page") throw new Error(page._tag);
+      yield* check(page.items);
+      expect(bytes(page)).toBeLessThanOrEqual(ENGINE_WIRE_BUDGETS.earlierBytes);
     }),
 );
 

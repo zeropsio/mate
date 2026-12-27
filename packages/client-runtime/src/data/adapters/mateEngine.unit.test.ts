@@ -454,6 +454,36 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/adapters/mateEngine.ts | item.kind !== "note" && → true &&
+it.effect(
+  "AD-LIVE-GAP: When a working run's snapshot keeps an old reply but drops the work after it, the run is held only from its oldest work, so the dropped work is still read",
+  () =>
+    Effect.gen(function* () {
+      const r = rig();
+      r.conversations.hold(ada);
+      yield* settle;
+      const run = engineRun("thread-ada", 1, {
+        rev: 60,
+        state: "running",
+        end: null,
+        endedAt: null,
+        summary: { items: 60, calls: { Bash: 50 }, answerItemId: null, lastItemSeq: 60 },
+      });
+      const items = [
+        personItem(run1, 1, "Check the notes."),
+        noteItem(run1, 4, "They are fine.", { answer: false }),
+        callItem(run1, 58),
+        callItem(run1, 59),
+        callItem(run1, 60),
+      ];
+      yield* r.send(snapshot({ runs: [run], items }));
+      expect(r.read().fact("mateEngineSpan", engineFactId(ENV, run.id))).toMatchObject({
+        value: { from: 58, to: null },
+      });
+      r.close();
+    }),
+);
+
 // witness: packages/client-runtime/src/data/adapters/mateEngine.ts | deliver([spanRow(key, { ...span, failed: true })]) → deliver([spanRow(key, span)])
 it.effect(
   "AD-PAGEFAILED: A page of a run that does not come says so until one is asked again; breaks: a page that came and drew nothing reads as work that didn't load, or a failed one is asked forever",

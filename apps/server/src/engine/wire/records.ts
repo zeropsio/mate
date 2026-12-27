@@ -32,6 +32,14 @@ const decodeRun = Schema.decodeUnknownEffect(RunRecord);
 const decodeItem = Schema.decodeUnknownEffect(Item);
 const decodeRequest = Schema.decodeUnknownEffect(Request);
 
+declare const membership: unique symbol;
+export type WindowMembership =
+  | { readonly stays: true; readonly [membership]: true }
+  | { readonly stays: false; readonly [membership]: false };
+
+const required = { stays: true } as WindowMembership;
+const optionalWork = { stays: false } as WindowMembership;
+
 /** Ends that cut a run before it finished, to go on in its continuation: it has not answered. */
 const CUT_ENDS: ReadonlySet<string> = new Set(["usage-limit", "cut-by-restart"]);
 
@@ -671,8 +679,14 @@ export const makeRecords = Effect.gen(function* () {
           : [];
       // Why each item is there: for its run (shown, a live tail), for the run its end woke, a job
       // the band draws or the call that started it, an open request, or loose.
-      const ofRun = new Set([...shown, ...tails].map((row) => row.item_id));
+      const ofRun = new Map<string, WindowMembership>();
+      for (const row of tails) ofRun.set(row.item_id, optionalWork);
+      for (const row of shown) ofRun.set(row.item_id, required);
       const ofRequest = new Set([...asked, ...pins].map((row) => row.item_id));
+      const membershipOf = (item: Item) =>
+        ofRequest.has(item.id) || (item.runId === null && item.kind === "person")
+          ? required
+          : (ofRun.get(item.id) ?? optionalWork);
       const unique = new Map<string, ItemRow>();
       for (const row of [
         ...shown,
@@ -713,6 +727,7 @@ export const makeRecords = Effect.gen(function* () {
         return {
           runs: kept,
           items: keptItems,
+          membershipOf,
           requests: allRequests.filter(
             (request) => openIds.has(request.id) || holds.has(request.runId),
           ),
@@ -784,6 +799,7 @@ export const makeRecords = Effect.gen(function* () {
         return {
           runs,
           items: yield* items(yield* shownItems(conversation, runIds, runs)),
+          membership: required,
           requests: yield* requests(yield* settledRequests(conversation, runIds)),
         };
       }),

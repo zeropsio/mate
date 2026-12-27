@@ -22,7 +22,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { builtShape } from "../store/builtShapes.ts";
 import { keepSentCards, keepSentRun, readSentRuns } from "../store/runSent.ts";
 import { bytesOf, factsItem, fitItem, fitRequest, fitRun } from "./budget.ts";
-import type { Records } from "./records.ts";
+import type { Records, WindowMembership } from "./records.ts";
 import { encodeSentItem, encodeSentRequest, encodeSentRun } from "./sentWindow.ts";
 
 /**
@@ -43,10 +43,7 @@ export interface SentRecord {
   readonly sent: object;
 }
 
-export interface SentItem extends SentRecord {
-  /** A message, an ask or a crew card: it stays when a window over its budget gives up work. */
-  readonly stays: boolean;
-}
+export type SentItem = SentRecord & WindowMembership;
 
 export interface SentRun extends SentRecord {
   readonly ordinal: number;
@@ -86,13 +83,10 @@ export const sentRun = (run: RunRecord) =>
     ordinal: run.ordinal,
   }));
 
-export const sentItem = (item: Item) =>
+export const sentItem = (item: Item, membership: WindowMembership) =>
   Effect.map(sentOf(item, encodeSentItem(fitItem(item))), (record): SentItem => ({
     ...record,
-    stays:
-      item.kind === "person" ||
-      item.kind === "request" ||
-      (item.kind === "note" && item.card !== undefined),
+    ...membership,
   }));
 
 export const sentRequest = (request: Request) =>
@@ -119,7 +113,7 @@ export const makeSentRuns = (records: Records) =>
             Effect.gen(function* () {
               const items = yield* Effect.forEach(
                 own.items.filter((item) => item.runId === run.id),
-                sentItem,
+                (item) => sentItem(item, own.membership),
               );
               const finished: FinishedRun = {
                 ...(yield* sentRun(run)),
