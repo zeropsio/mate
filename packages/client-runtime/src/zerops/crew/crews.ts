@@ -524,8 +524,8 @@ export const crewCopiesNamed = (
   });
 
 /**
- * Each copy Remove crew's question named, once: what an unread one holds goes unknown, its work not
- * landed only where the question named some.
+ * Each copy a removal's question named, once: what an unread one holds goes unknown, and commits not
+ * landed only where the question named them beside its pieces.
  */
 export const crewDropsLetGo = (
   drops: ReadonlyArray<CrewDroppedWork>,
@@ -533,15 +533,20 @@ export const crewDropsLetGo = (
   [...new Set(drops.map((drop) => drop.copy.handle))].map((handle) => {
     const own = drops.filter((drop) => drop.copy.handle === handle);
     const { copy } = own[0]!;
-    if (!own.some((drop) => drop.unread === true)) return copy;
-    const work = own.some((drop) => drop.unread !== true);
-    return { ...copy, files: null, ...(work ? {} : { filesOnly: true as const }) };
+    const unread = own.some((drop) => drop.unread === true);
+    const commits = own.some((drop) => drop.kind === "copy" && drop.unread !== true);
+    return {
+      ...copy,
+      ...(unread ? { files: null } : {}),
+      ...(commits ? {} : { filesOnly: true as const }),
+    };
   });
 
 /**
  * The work that goes with a removed crew: every crewmate's pieces not finished (`crewWorkDroppedWith`)
- * and, by name, each builder with no such piece whose copy holds commits not in the Mate's code or
- * can't be read (its need stands in `attention`), so nobody knows what it holds, in the crew's order. Its Remove crew names it and drops it in the same press.
+ * and beside them, by name, each builder whose copy holds commits not in the Mate's code (a piece not
+ * started has none: they are older), or can't be read (its need stands in `attention`), so nobody
+ * knows what it holds, in the crew's order. A removal names it and drops it in the same press.
  */
 export function crewWorkDroppedWithCrew(
   crewmates: ReadonlyArray<{
@@ -566,10 +571,13 @@ export function crewWorkDroppedWithCrew(
       name: title,
       copy,
     }));
-    const work: ReadonlyArray<CrewDroppedWork> =
-      pieces.length === 0 && (lane?.ahead ?? 0) > 0 ? [{ kind: "copy", name, copy }] : pieces;
+    const commits: ReadonlyArray<CrewDroppedWork> =
+      (lane?.ahead ?? 0) > 0 ? [{ kind: "copy", name, copy }] : [];
     // What a copy nobody can read holds is no part of its work: it is named beside it.
-    return unread.has(handle) ? [...work, { kind: "copy", name, copy, unread: true }] : work;
+    const unknown: ReadonlyArray<CrewDroppedWork> = unread.has(handle)
+      ? [{ kind: "copy", name, copy, unread: true }]
+      : [];
+    return [...pieces, ...commits, ...unknown];
   });
 }
 

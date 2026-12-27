@@ -54,7 +54,6 @@ import {
   crewNameFor,
   crewSeatCandidates,
   crewmatesOnlyHere,
-  crewWorkDroppedWith,
   crewWorkDroppedWithCrew,
 } from "@t3tools/client-runtime/zerops/crew/crews";
 import {
@@ -515,24 +514,27 @@ export function CrewSectionHost({
 
   /**
    * A crewmate taken off (PRD §5.6): one the crew home lists but the crew lacks leaves the home; a
-   * copy whose work all went in goes with it; one with work not in the Mate's code is kept and the
-   * removal refused, and only then is dropping that work offered. Its page's Remove asks first;
-   * a remove mark on the edited card asks only where no other crew seats the crewmate, since its
+   * copy whose work all went in goes with it; work not in the Mate's code goes only where a question
+   * named it, and the Mate refuses what none did. Its page's Remove always asks; a remove mark on the
+   * edited card asks only where work goes with the crewmate, or no other crew seats it, since its
    * name, face and persona go from the Mate with its last seat.
    */
   const remove = async (handle: string, from: "page" | "card") => {
     const name = seats.find((row) => row.handle === handle)?.name ?? "";
     const last = onlyHere.includes(handle);
-    // Its work not finished goes with it: the removal names it and asks, from any press.
-    const dropped =
-      created && snapshot !== null ? crewWorkDroppedWith(snapshot.board.tasks, handle) : [];
-    const confirm = crewRemoveQuestion({ name, work: dropped, last, from });
+    // Its work not finished goes with it: the removal names it and asks, from any press. A copy
+    // nobody can read has its own question, which names its commits too.
+    const drops = crewDrops.filter((drop) => drop.copy.handle === handle);
+    const unread = drops.some((drop) => drop.unread === true);
+    const work = drops.filter((drop) => drop.kind === "piece").map((drop) => drop.name);
+    const unlanded = !unread && drops.some((drop) => drop.kind === "copy");
+    const confirm = crewRemoveQuestion({ name, work, unlanded, mateName, last, from });
     if (
       confirm !== null &&
       !(await askConfirm({
         title: confirm,
         confirm: "Remove",
-        tone: dropped.length > 0 ? "destructive" : "primary",
+        tone: work.length > 0 || unlanded ? "destructive" : "primary",
       }))
     )
       return;
@@ -548,7 +550,6 @@ export function CrewSectionHost({
       { ...leaving, origin: CREW_ORIGIN.crewmate(handle) },
       handle,
       snapshot?.crewmates.find((row) => row.handle === handle),
-      dropped.length > 0,
     );
     if (removed) setView(null);
   };

@@ -78,20 +78,20 @@ export async function removeCrewAsking(
   return "removed";
 }
 
-/** Whether the crewmate `handle` went. `dropsWork`: a confirm already named its work not finished. */
+/** Whether the crewmate `handle` went: a confirm already named its work among `leaving.drops`. */
 export async function removeCrewmateAsking(
   leaving: Leaving,
   handle: string,
   crewmate: Crewmate | undefined,
-  dropsWork: boolean,
 ): Promise<boolean> {
   const { commands, origin, mateName } = leaving;
   const name = leaving.nameOf(handle);
-  const unread = leaving.drops.some((drop) => drop.copy.handle === handle && drop.unread === true);
-  // The confirm that named its work dropping it already decided its unlanded copy: one press. A
-  // copy nobody can read is no part of that work: it is asked about.
-  let discardUnlanded = dropsWork && !unread;
-  let copy = discardUnlanded && crewmate !== undefined ? crewCopyShown(crewmate) : undefined;
+  const own = leaving.drops.filter((drop) => drop.copy.handle === handle);
+  const unread = own.some((drop) => drop.unread === true);
+  // The press lets go of what the confirm named, in one press. A copy nobody can read is no part of
+  // that work: it is asked about.
+  let copy = unread ? undefined : crewDropsLetGo(own)[0];
+  let discardUnlanded = copy !== undefined;
   while (
     (await commands.send(
       {

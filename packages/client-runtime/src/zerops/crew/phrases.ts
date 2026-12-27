@@ -1533,13 +1533,9 @@ export const crewRoleWord = (mateName: string, kind: Crewmate["kind"]): string =
 const crewRemoveConfirm = (name: string, last: boolean): string =>
   last ? `Remove ${name} for good? ${name} is in no other crew.` : `Remove ${name} from the crew?`;
 
-/** Removing a crewmate whose work not finished goes with it: "Pot size goes with Kip. Remove Kip from the crew?" */
-const crewRemoveDropsWorkConfirm = (
-  name: string,
-  work: ReadonlyArray<string>,
-  last: boolean,
-): string =>
-  `${listWords(work.map(crewTaskName))} ${oneOrMany(work.length, "goes", "go")} with ${name}. ${crewRemoveConfirm(name, last)}`;
+/** Work of a crewmate's copy that no landing took in, as a removal's question names it. */
+const crewWorkNotIn = (mateName: string): string =>
+  `work that isn't in ${crewPossessive(mateName)} code`;
 
 /**
  * What taking a crewmate off asks first, from its page or from the mark on its crew's card; `null`
@@ -1549,11 +1545,19 @@ export const crewRemoveQuestion = (input: {
   readonly name: string;
   /** Its work not finished, which goes with it. */
   readonly work: ReadonlyArray<string>;
+  /** Its copy holds commits not landed, which go too: named beside its pieces, never as theirs. */
+  readonly unlanded: boolean;
+  readonly mateName: string;
   /** No other crew seats it, so its name, face and persona go from the Mate. */
   readonly last: boolean;
   readonly from: "page" | "card";
 }): string | null => {
-  if (input.work.length > 0) return crewRemoveDropsWorkConfirm(input.name, input.work, input.last);
+  const goes = [
+    ...input.work.map(crewTaskName),
+    ...(input.unlanded ? [crewWorkNotIn(input.mateName)] : []),
+  ];
+  if (goes.length > 0)
+    return `${sentence(`${listWords(goes)} ${oneOrMany(goes.length, "goes", "go")} with ${input.name}`)} ${crewRemoveConfirm(input.name, input.last)}`;
   return input.last || input.from === "page" ? crewRemoveConfirm(input.name, input.last) : null;
 };
 
@@ -1572,7 +1576,7 @@ export function crewRemoveHeldConfirm(
   leaves: string,
   mateName: string,
 ): { readonly title: string; readonly description?: string } {
-  const theirs = `work that isn't in ${crewPossessive(mateName)} code`;
+  const theirs = crewWorkNotIn(mateName);
   const named = copies.flatMap(({ name, files, unlanded }) =>
     files === null ? [] : [{ whose: crewPossessive(name), files, unlanded }],
   );

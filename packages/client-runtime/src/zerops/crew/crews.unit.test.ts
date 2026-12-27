@@ -25,7 +25,14 @@ import { crewSnapshotFixture } from "./testing/fixtures.ts";
 // witness: packages/client-runtime/src/zerops/crew/phrases.ts | return input.last || input.from === "page" ? → return input.from === "page" ?
 it("CA-LASTSEAT: Taking a crewmate off the last crew that seats it asks first in the same words from its crew's card as from its page, and the card's mark takes one another crew still seats off at once; breaks: one press on the card loses the crewmate's name, face and persona without a question", () => {
   const ask = (last: boolean, from: "page" | "card") =>
-    crewRemoveQuestion({ name: "Ivy", work: [], last, from });
+    crewRemoveQuestion({
+      name: "Ivy",
+      work: [],
+      unlanded: false,
+      mateName: "Opal",
+      last,
+      from,
+    });
   expect(ask(true, "card")).toBe("Remove Ivy for good? Ivy is in no other crew.");
   expect(ask(true, "page")).toBe(ask(true, "card"));
   expect(ask(false, "card")).toBeNull();
@@ -196,8 +203,8 @@ it("CA-DROPPED: Taking a crewmate off its crew names its pieces not finished, a 
   ).toEqual(["Review pot size", "Hint"]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crews.ts | return unread.has(handle) ? [...work, → return pieces.length === 0 && unread.has(handle) ? [...work,
-it("CA-CREWDROPS: Removing a crew names the work that goes with it: each crewmate's pieces not finished, and a builder whose copy holds commits not landed, and no such piece, or can't be read beside any piece, by name, in the crew's order; breaks: Remove crew asks nothing of a builder's unlanded commits, then the Mate refuses the press", () => {
+// witness: packages/client-runtime/src/zerops/crew/crews.ts | (lane?.ahead ?? 0) > 0 ? [{ → pieces.length === 0 && (lane?.ahead ?? 0) > 0 ? [{
+it("CA-CREWDROPS: Removing a crew names the work that goes with it: each crewmate's pieces not finished, and beside them, by name, a builder whose copy holds commits not landed or can't be read, in the crew's order; breaks: a yes to a queued piece takes older commits nobody was told of", () => {
   const piece = (title: string, owner: string, state: CrewTask["state"]) => ({
     title,
     owner,
@@ -222,6 +229,7 @@ it("CA-CREWDROPS: Removing a crew names the work that goes with it: each crewmat
     ),
   ).toEqual([
     { kind: "piece", name: "Pot size", copy: shown("theo") },
+    { kind: "copy", name: "Theo", copy: shown("theo") },
     { kind: "copy", name: "Bram", copy: shown("bram") },
     { kind: "piece", name: "Hint", copy: shown("pip") },
     { kind: "copy", name: "Pip", copy: shown("pip"), unread: true },
@@ -230,7 +238,7 @@ it("CA-CREWDROPS: Removing a crew names the work that goes with it: each crewmat
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crews.ts | const onlyFiles = filesOnly === true && unlanded !== true; → const onlyFiles = unlanded !== true;
+// witness: packages/client-runtime/src/zerops/crew/crews.ts | drop.kind === "copy" && drop.unread !== true → drop.unread !== true
 it("CA-LETGO: A removal's press lets go of what its questions named: the files of a refused copy by name, its unlanded work only where a question named it, of an unread copy too, each copy once; breaks: a yes to dropping uploads takes commits nobody was told of, or the same question comes back after each yes", () => {
   const seat = (handle: string) => ({ handle, currentThreadId: `${handle}-1`, lane: null });
   const shown = (handle: string) => ({ handle, conversationId: `${handle}-1` });
@@ -239,9 +247,15 @@ it("CA-LETGO: A removal's press lets go of what its questions named: the files o
     { kind: "copy", name: "Pip", copy: shown("pip"), unread: true },
     { kind: "copy", name: "Bram", copy: shown("bram") },
     { kind: "copy", name: "Una", copy: shown("una"), unread: true },
+    { kind: "piece", name: "Review pot size", copy: shown("ada") },
+    { kind: "piece", name: "Tidy copy", copy: shown("lea") },
+    { kind: "copy", name: "Lea", copy: shown("lea") },
   ]);
   const una = { ...shown("una"), files: null, filesOnly: true };
-  expect(drops).toEqual([{ ...shown("pip"), files: null }, shown("bram"), una]);
+  const pip = { ...shown("pip"), files: null, filesOnly: true };
+  // A piece alone names no commits: those left from before it stay.
+  const ada = { ...shown("ada"), filesOnly: true };
+  expect(drops).toEqual([pip, shown("bram"), una, ada, shown("lea")]);
   const letGo = crewCopiesLetGo(
     drops,
     [
@@ -253,8 +267,10 @@ it("CA-LETGO: A removal's press lets go of what its questions named: the files o
     ["bram", "theo", "mira", "kip"].map(seat),
   );
   expect(letGo).toEqual([
-    { ...shown("pip"), files: null },
+    pip,
     una,
+    ada,
+    shown("lea"),
     { ...shown("bram"), files: ["uploads/"] },
     { ...shown("theo"), files: ["dev.db"], filesOnly: true },
     { ...shown("mira"), files: ["dev.db"] },
@@ -280,6 +296,30 @@ it("CA-ASKEDALREADY: A refusal that names only what the press let go is not aske
     crewCopiesNamed([{ ...copy, files: null }], refused(["dev.db"])),
     crewCopiesNamed([], refused(["dev.db"])),
   ]).toEqual([true, true, false, false, false, false, false]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/phrases.ts | ...(input.unlanded ? → ...(input.unlanded && input.work.length === 0 ?
+it("CA-REMOVENAMES: Taking a builder off names its work not landed beside its pieces, and alone where it has none; breaks: a yes to a queued piece takes older commits the question never named", () => {
+  const ask = (work: ReadonlyArray<string>, unlanded: boolean) =>
+    crewRemoveQuestion({
+      name: "Kip",
+      work,
+      unlanded,
+      mateName: "Opal",
+      last: false,
+      from: "card",
+    });
+  expect([
+    ask(["Review pot size"], true),
+    ask(["Review pot size"], false),
+    ask([], true),
+    ask([], false),
+  ]).toEqual([
+    "Review pot size and work that isn't in Opal's code go with Kip. Remove Kip from the crew?",
+    "Review pot size goes with Kip. Remove Kip from the crew?",
+    "Work that isn't in Opal's code goes with Kip. Remove Kip from the crew?",
+    null,
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/crew/phrases.ts | ...(many ? { description: lists.join("\n\n") } : {}), → ...{},
