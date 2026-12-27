@@ -213,9 +213,17 @@ export function takenWords(
 }
 
 /** Clashes by the thing each is of: one thing with two lost changes is one (file, name, tag). */
-const thingsOf = <T extends Pick<Met, "file" | "label" | "tag">>(clashes: ReadonlyArray<T>) => [
+const thingsOf = <T extends Pick<Met, "file" | "label" | "tag"> & { readonly id?: string }>(
+  clashes: ReadonlyArray<T>,
+) => [
   ...new Map(
-    clashes.map((one) => [`${one.file}\u0000${one.tag ?? ""}\u0000${one.label}`, one]),
+    clashes.map((one) => [
+      // A thing by what it is, where the Mate names its id; else by its name.
+      one.id === undefined
+        ? `${one.file}\u0000${one.tag ?? ""}\u0000${one.label}`
+        : `${one.file}\u0000\u0001${one.id}`,
+      one,
+    ]),
   ).values(),
 ];
 
@@ -390,10 +398,12 @@ export function clashWords(
         ...new Set(thingsOf(here).map(({ label }) => named(label, placeOf(file, nameOf)))),
       ];
       const things = thingsOf(here).length;
-      const thing = things > NAMED ? countWords(things, "thing") : listWords(labels);
+      // Counted past what a sentence holds, and where things share a name: never fewer than went.
+      const counted = things > NAMED || labels.length < things;
+      const thing = counted ? countWords(things, "thing") : listWords(labels);
       if (hand === null) {
         news.push(
-          `${names(here.flatMap((clash) => clash.who))} ${did} ${thing}${things > NAMED ? " you changed." : ", which you changed."}`,
+          `${names(here.flatMap((clash) => clash.who))} ${did} ${thing}${counted ? " you changed." : ", which you changed."}`,
         );
         continue;
       }

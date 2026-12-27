@@ -126,6 +126,16 @@ it('PPL-CLASHCOUNT: A thing whose two changes of mine both went is one thing in 
   ]);
 });
 
+// witness: apps/web/src/components/zerops/designs/people/clashLines.ts |       const counted = things > NAMED || labels.length < things; →       const counted = things > NAMED;
+it("PPL-THREEGONE: Three things of one name that went are three in the note, counted by what they are, never by their equal names; breaks: three boxes of hers called Rectangle go in one write and she reads that one Rectangle went", () => {
+  const box = (id: string) => ({ ...clash("gone", "Rectangle"), id });
+  expect(told(box("k1"), box("k2"), box("k3"))).toEqual(["Ben deleted 3 things you changed."]);
+  // The same thing twice (two of her changes on it) stays one.
+  expect(told(box("k1"), { ...box("k1"), of: "all" as const })).toEqual([
+    "Ben deleted “Rectangle”, which you changed.",
+  ]);
+});
+
 // witness: apps/web/src/components/zerops/designs/people/clashLines.ts | if (broughtBack.length > 0) { → if (false) {
 it("PPL-TAKENWORDS: What another's change did to my own work is said as what is known of it: a thing deleted, a thing I deleted brought back, else only that they changed the page after me; never took back unless somebody did; breaks: a deletion or a bring back is told as taken back", () => {
   const said = (
