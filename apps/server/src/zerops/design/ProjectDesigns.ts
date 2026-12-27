@@ -4594,25 +4594,20 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     ): ReadonlyArray<F & Shown> => {
       const record = settledHere(name);
       return files.flatMap((file): ReadonlyArray<F & Shown> => {
-        if (!["screen", "part"].includes(designFileKind(file.file))) return [{ ...file, ids: [] }];
-        if (record === undefined) return [];
+        const page = ["screen", "part"].includes(designFileKind(file.file));
+        if (record === undefined) return page ? [] : [{ ...file, ids: [] }];
         const id = contentId(encoder.encode(file.text));
         const held = [
           record.folder[file.file],
           record.before[file.file],
           record.project[file.file],
         ].find((one) => one !== undefined && one.id === id);
-        // What the text holds goes with it where this Mate knows it of that very text: put down by a
-        // fold, taken as a step on a version that said it, or a save brought in.
-        return held === undefined
-          ? []
-          : [
-              {
-                ...file,
-                ids: held.ids,
-                ...(held.holds === undefined ? {} : { holds: held.holds }),
-              },
-            ];
+        // What the text holds goes with every file whose text this Mate knows it of (a page, its
+        // design.json, its theme): put down by a fold, taken as a step on a version that said it,
+        // or a save brought in. Only pages and parts have ids.
+        const holds = held?.holds === undefined ? {} : { holds: held.holds };
+        if (!page) return [{ ...file, ids: [], ...holds }];
+        return held === undefined ? [] : [{ ...file, ids: held.ids, ...holds }];
       });
     },
     /**
