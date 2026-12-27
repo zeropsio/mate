@@ -21,6 +21,17 @@ const pixels = (value: string | null): number | null => {
  * page is a page, a frame with one smaller box in it included.
  */
 export function looseThingOf(tree: ScreenTree, theme: string | null): NodeId | null {
+  // Asked of every page at every change of the canvas: once per tree and theme.
+  const known = answered.get(tree);
+  if (known !== undefined && known.theme === theme) return known.thing;
+  const thing = readLooseThing(tree, theme);
+  answered.set(tree, { theme, thing });
+  return thing;
+}
+
+const answered = new WeakMap<ScreenTree, { theme: string | null; thing: NodeId | null }>();
+
+function readLooseThing(tree: ScreenTree, theme: string | null): NodeId | null {
   const body = tree.nodes.get(tree.body);
   const only = body?.children.length === 1 ? tree.nodes.get(body.children[0]!) : undefined;
   if (only === undefined || (body?.text ?? "").trim() !== "") return null;

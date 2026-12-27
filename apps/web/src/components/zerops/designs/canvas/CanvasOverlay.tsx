@@ -5,6 +5,7 @@
  * being drawn. It follows the view through three CSS variables the stage sets each frame
  * (`--vx`, `--vy`, `--vz`), so a pan re-renders nothing.
  */
+import { looseThingOf } from "@t3tools/shared/design/loose";
 import { memo, use, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 
@@ -14,6 +15,7 @@ import {
   deviceOfPage,
   LINE_GAP,
   ownVersionName,
+  THEME_FILE,
   versionSets,
 } from "@t3tools/shared/design/format";
 import { sessionPages } from "../sessionPages";
@@ -128,11 +130,14 @@ export const CanvasOverlay = memo(function CanvasOverlay() {
 /**
  * Whether a screen's name stands in the DOM: it is in view (its name's line too), and names are
  * readable at this zoom or this screen is in hand. A design of a thousand pages keeps only the
- * names it shows.
+ * names it shows. A thing lying loose is named by no line over it, as only frames are in Figma:
+ * the thing itself is what is pressed.
  */
 function titleStands(state: DesignSession, screen: string): boolean {
   const place = state.places.get(screen);
   if (!place) return false;
+  const tree = state.tree(screen);
+  if (tree && looseThingOf(tree, state.files.get(THEME_FILE)?.text ?? null) !== null) return false;
   const { view, viewport } = state;
   const marked =
     state.hover?.screen === screen ||

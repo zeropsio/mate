@@ -5,7 +5,13 @@
  */
 import { useSyncExternalStore } from "react";
 
-import { designFileKind, isStartPage, pagesInOrder } from "@t3tools/shared/design/format";
+import {
+  designFileKind,
+  isStartPage,
+  pagesInOrder,
+  THEME_FILE,
+} from "@t3tools/shared/design/format";
+import { looseThingOf } from "@t3tools/shared/design/loose";
 import { startPlay, type PlayState } from "@t3tools/shared/design/io/play";
 import { deckOf } from "@t3tools/shared/design/io/slides";
 
@@ -45,13 +51,23 @@ const watch = (listener: () => void) => {
 
 export const usePlaying = () => useSyncExternalStore(watch, readPlaying);
 
+/** The design's pages: its screens, never a thing lying loose on the canvas (`looseThingOf`). */
+export function pagesOfDesign(session: DesignSession): ReadonlyArray<string> {
+  const theme = session.files.get(THEME_FILE)?.text ?? null;
+  return session.screens.filter((screen) => {
+    if (designFileKind(screen) !== "screen") return false;
+    const tree = session.tree(screen);
+    return tree === null || looseThingOf(tree, theme) === null;
+  });
+}
+
 /**
- * The design's screens as a person reads its canvas: page by page in the design's order, and on a
+ * The design's pages as a person reads its canvas: page by page in the design's order, and on a
  * page in the one order of a design's pages (`pagesInOrder`). What the folder, the whole PDF, the
- * shared page, an export and a play follow.
+ * shared page, an export and a play follow; a thing lying loose is none of them.
  */
 export function screensInOrder(session: DesignSession): ReadonlyArray<string> {
-  const screens = session.screens.filter((screen) => designFileKind(screen) === "screen");
+  const screens = pagesOfDesign(session);
   const pages = session.manifest.pages;
   const pageOf = (screen: string) => {
     const at = pages.findIndex((page) => page.screens.includes(screen));

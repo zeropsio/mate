@@ -42,7 +42,7 @@ import {
   rasterize,
   type PictureType,
 } from "./exportFrame";
-import { screensInOrder, slidesOf } from "./playing";
+import { pagesOfDesign, screensInOrder, slidesOf } from "./playing";
 import { designFileAsData, type Drawn } from "./exportRuntime";
 
 export const EXPORT_FORMATS = [
@@ -158,7 +158,7 @@ export function exportedWords(session: DesignSession): string | null {
       : selection.kind === "screens"
         ? selection.screens.filter((screen) => ["screen", "part"].includes(designFileKind(screen)))
             .length
-        : session.screens.filter((screen) => designFileKind(screen) === "screen").length;
+        : pagesOfDesign(session).length;
   // One is named by the inspector's head already: the press says Export alone.
   if (count <= 1) return null;
   return countWords(count, selection.kind === "nodes" ? "element" : "page");
