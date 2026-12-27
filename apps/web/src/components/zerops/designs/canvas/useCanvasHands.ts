@@ -3217,7 +3217,6 @@ export function useCanvasHands(
     // ── The pen ───────────────────────────────────────────────────────────────────────────────
     /** How near a press must come to a point or handle to take it, in the stage's pixels. */
     const PEN_REACH = 7;
-    /** A path whose points are moved: its svg's place, for writing them back. */
     /**
      * The path whose points are edited, and its svg: where its own pixels start on the page, at
      * what scale, and, standing free at its own scale, where it stands in its parent (`refit`).
@@ -3451,7 +3450,8 @@ export function useCanvasHands(
         s().say("This path is drawn in a way the pen cannot edit.");
         return;
       }
-      // Standing free at its own scale, its svg fits its line anew once its points are changed.
+      // Standing free at its own scale and holding nothing else, its svg fits its line anew once its
+      // points are changed (what else it held would move with its pixels).
       // Where it stands as its own left and top say: its own pixels start there.
       const at = {
         x: Number.parseFloat(look.style.left ?? ""),
@@ -3459,6 +3459,7 @@ export function useCanvasHands(
       };
       const free =
         scale === 1 &&
+        svg.children.length === 1 &&
         (look.position === "absolute" || look.position === "fixed") &&
         vx === 0 &&
         vy === 0 &&
