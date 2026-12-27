@@ -1804,7 +1804,9 @@ function releaseStepViews(
       { figure: fact.name === "deploy" && fact.state !== "now" ? figure : undefined, time },
     );
   });
-  return [first, ...rest];
+  // HQ recorded no step of it: its unknown end stands alone.
+  const untold = release.unknown === true && rest.length === 0;
+  return untold ? [first, step("ended", "waiting", RELEASE_STATUS_UNKNOWN)] : [first, ...rest];
 }
 
 /** The words of a Put live's own steps: production set up, then live at its address. */

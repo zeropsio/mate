@@ -134,8 +134,8 @@ export function releaseFollows(input: {
    */
   readonly stalled: boolean;
   /**
-   * The newer release HQ did not refuse that sits above the followed one, and what production runs
-   * in full: the follow is over. `undefined` while the followed release is the newest, or live.
+   * The newer release HQ did not refuse that sits above the followed one once that one was live, and
+   * what production runs in full: the follow is over. `undefined` for any other end of the followed one.
    */
   readonly superseded: { readonly by: string; readonly live: string | undefined } | undefined;
   /** Whether the release's clock runs: on its way, and not yet live, failed, stalled or followed. */
@@ -153,13 +153,9 @@ export function releaseFollows(input: {
     onItsWay === tag ||
     pinned === tag;
   const at = input.releases.findIndex((entry) => entry.tag === tag);
-  // Where HQ says how it ended, or that it can't tell, the review says that and follows no newer one.
+  // Only one that was live is followed by a newer one: any other says itself how it stands.
   const newer =
-    releasing &&
-    at > 0 &&
-    tagged?.standing !== "live" &&
-    tagged?.standing !== "refused" &&
-    tagged?.standing !== "not_known"
+    releasing && at > 0 && tagged?.standing === "was_live"
       ? input.releases.slice(0, at).find((entry) => entry.verdict !== "refused")
       : undefined;
   const superseded =

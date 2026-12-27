@@ -1190,8 +1190,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       : props.started.by === "you"
         ? reader.person
         : props.started.by;
-  const stops =
-    outcome.kind === "failed" || outcome.kind === "stalled" || outcome.kind === "superseded";
+  const stops = outcome.kind === "failed" || outcome.kind === "stalled";
   // A release the reader pressed that stopped is theirs to take on: its failed step is their step.
   const theirsStopped = stops && presser !== undefined && presser.id === reader.person.id;
   const goOn = stoppedPressOf({ outcome: outcome.kind, theirs: theirsStopped, next: props.next });
@@ -2013,11 +2012,7 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
       }
       tag={tag}
       titleId={props.titleId}
-      why={
-        props.outcome.kind === "failed" || props.outcome.kind === "superseded"
-          ? model.verdict.why
-          : undefined
-      }
+      why={props.outcome.kind === "failed" ? model.verdict.why : undefined}
       writing={(model.primary?.enabled !== true && !asksMate) || press.kind === "running"}
     >
       {nothingRuns ? null : (

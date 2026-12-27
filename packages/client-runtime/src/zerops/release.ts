@@ -613,17 +613,18 @@ export function runsNewerParts(
 }
 
 /**
- * A release's row, given the release that is `live` and whether production runs parts of a newer
- * one beside it (`runsNewerParts`).
+ * A release's row, given the release that is `live`, whether production runs parts of a newer
+ * one beside it (`runsNewerParts`), and whether the release is `older` than the live one.
  *
- * A roll back is offered to a release that was live, and to the live one while production runs
- * such parts. It is not offered where the live one already lists all its commits, as after a roll
- * back to it: it would change nothing.
+ * A roll back is offered to a release that was live, to an older one nobody can tell the end of,
+ * since a roll back deploys its commits anew, and to the live one while production runs such parts.
+ * It is not offered where the live one already lists all its commits, as after a roll back to it:
+ * it would change nothing.
  */
 export function releaseRow(
   release: FlowRelease,
   live: Pick<FlowRelease, "entries"> | undefined,
-  mixed = false,
+  { mixed = false, older = false } = {},
 ): FlowReleaseRow {
   const missed = release.standing === "failed" || release.standing === "refused";
   const running =
@@ -635,7 +636,7 @@ export function releaseRow(
     word: releaseWord(release),
     rollBack:
       (release.standing === "live" && mixed) ||
-      (release.standing === "was_live" &&
+      ((release.standing === "was_live" || (release.standing === "not_known" && older)) &&
         !release.entries.every((entry) => listsCommit(live?.entries ?? NO_ENTRIES, entry))),
     failedEntries: missed ? entriesAt(release, "failed", "refused") : NO_ENTRIES,
     ...(running.length === 0 ? {} : { running }),
@@ -643,13 +644,17 @@ export function releaseRow(
 }
 
 /**
- * The release a Roll back takes production to: the newest one, from the release it runs down, that
- * may be rolled back to. None while nothing says which release production runs.
+ * The release a Roll back takes production to: of `rollBackTags`, the newest one known to have
+ * been live, else the newest. None while nothing says which release production runs.
  */
 export function rollBackTarget(
   releases: ReadonlyArray<Pick<FlowReleaseRow, "tag" | "standing" | "rollBack">>,
 ): string | undefined {
-  return rollBackTags(releases)[0];
+  const tags = rollBackTags(releases);
+  const ran = tags.find((tag) =>
+    releases.some((release) => release.tag === tag && releaseWentLive(release.standing)),
+  );
+  return ran ?? tags[0];
 }
 
 /**

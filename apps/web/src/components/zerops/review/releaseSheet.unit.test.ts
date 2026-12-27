@@ -442,6 +442,26 @@ it("RV-FAILED-WHOSE: A failed release's step is the reader's where they may act 
   });
 });
 
+// witness: apps/web/src/zerops/releaseSheet.logic.ts |         : wentOut(outcome) →         : outcome.kind === "released"
+it("RV-WAS-LIVE-SHEET: The sheet of a release that was live and a newer one followed says it went live, as one production runs does; breaks: once a newer release lands, the sheet of the one that did go live reads it failed", () => {
+  const process = (outcome: Parameters<typeof releaseProcessOf>[0]["outcome"]) =>
+    releaseProcessOf({
+      tag: "v0.4.2",
+      outcome,
+      replaces: { kind: "release", tag: "v0.4.1" },
+      steps: [],
+      released: { by: { id: "dana", name: "Dana" }, at: "2026-12-06T16:38:00Z" },
+      mayRelease: true,
+      failedPresses: [],
+      why: undefined,
+    }).at;
+  expect([
+    process({ kind: "superseded", by: "v0.4.3", live: "v0.4.3" }),
+    process({ kind: "released", at: "2026-12-06T16:40:00Z" }),
+    process({ kind: "stalled", at: undefined }),
+  ]).toEqual(["live", "live", "failed"]);
+});
+
 // witness: apps/web/src/zerops/releaseSheet.logic.ts |   if (!stopped || (!input.theirs && input.next === undefined)) return undefined; →   if (!stopped || !input.theirs) return undefined;
 it("RV-STOPPED-PRESS: A stopped release offers its press wherever HQ offers the reader the next release, the one the app bar names, Review vX where it carries more than the stopped one and Release again where it is the same, and Release again to the reader who pressed it whatever is offered; a release not stopped, or nothing offered to another reader, offers none; breaks: the app bar says v0.1.2 waits for your review and its failed pill opens a sheet with no press", () => {
   const more = { tag: "v0.1.2", more: true };
@@ -456,7 +476,7 @@ it("RV-STOPPED-PRESS: A stopped release offers its press wherever HQ offers the 
     press("failed", false, same),
     press("failed", true, undefined),
     press("stalled", true, more),
-    press("superseded", false, same),
+    press("superseded", true, same),
     press("failed", false, undefined),
     press("offered", true, more),
     press("released", false, more),
@@ -465,7 +485,7 @@ it("RV-STOPPED-PRESS: A stopped release offers its press wherever HQ offers the 
     "release-again",
     "release-again",
     "review-next",
-    "release-again",
+    undefined,
     undefined,
     undefined,
     undefined,

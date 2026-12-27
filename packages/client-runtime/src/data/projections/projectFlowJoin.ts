@@ -537,8 +537,9 @@ function projectFlow(
     stops === undefined
       ? undefined
       : environmentInputs.some((entry) => entry.tier === "production");
-  const releaseRows = releaseList.map((entry) => {
-    const row = releaseRow(entry, runs, mixed);
+  const releaseRows = releaseList.map((entry, at) => {
+    const older = runs !== undefined && at > releaseList.indexOf(runs);
+    const row = releaseRow(entry, runs, { mixed, older });
     return hasProduction === true && offered.rollbackBlocked === undefined
       ? row
       : { ...row, rollBack: false };

@@ -725,7 +725,7 @@ export function releaseProcessOf(input: {
       ? "ready"
       : outcome.kind === "releasing"
         ? "running"
-        : outcome.kind === "released"
+        : wentOut(outcome)
           ? "live"
           : "failed";
   return {
@@ -1016,8 +1016,7 @@ export function stoppedPressOf(input: {
   | { readonly kind: "review-next"; readonly tag: string }
   | { readonly kind: "release-again" }
   | undefined {
-  const stopped =
-    input.outcome === "failed" || input.outcome === "stalled" || input.outcome === "superseded";
+  const stopped = input.outcome === "failed" || input.outcome === "stalled";
   if (!stopped || (!input.theirs && input.next === undefined)) return undefined;
   return input.next?.more === true
     ? { kind: "review-next", tag: input.next.tag }

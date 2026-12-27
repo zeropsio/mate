@@ -493,6 +493,26 @@ it("WSA-NOTKNOWNSTEP: The step a release stopped on says the deploy status is un
   expect(step?.kind === "step" ? step.act : undefined).toBe("Deploy status unknown");
 });
 
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts | release.unknown === true && rest.length === 0 → false
+it("WSA-NOTKNOWN-NOSTEP: A release whose end HQ cannot tell and whose steps it never recorded says so after its start; breaks: the sheet of an old release says only that it started", () => {
+  const acts = (unknown: Pick<ReleaseProcess, "unknown">) =>
+    processSteps(
+      {
+        process: "release",
+        tag: "v0.4.2",
+        at: "failed",
+        released: { by: dana, at: minutesAgo(3) },
+        mayRelease: true,
+        steps: [],
+        failedYours: false,
+        ...unknown,
+      },
+      reader(dana),
+    ).steps.map((step) => (step.kind === "step" ? step.act : step.kind));
+  expect(acts({ unknown: true })).toEqual(["Release started", "Deploy status unknown"]);
+  expect(acts({})).toEqual(["Release started"]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts |   if (run.waitsOnReader !== true || !run.mayPress) return steps; →   return steps;
 it("WSA-PUTLIVE-WAITS: A Put live that stopped at its release's review or for the reader's Continue holds the reader's own step, where the run stopped, before the first step still ahead; breaks: the sheet says it waits for the person and offers nothing to press", () => {
   const ahead = (["build", "deploy", "check", "live"] as const).map((name) => ({

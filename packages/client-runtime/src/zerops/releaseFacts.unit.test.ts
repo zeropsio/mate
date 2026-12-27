@@ -49,7 +49,7 @@ const outcomeOf = (
   });
 
 // witness: packages/client-runtime/src/zerops/releaseFacts.ts | ? input.releases.slice(0, at).find((entry) => entry.verdict !== "refused") → ? input.releases.slice(0, at)[0]
-it("ZV148: A release HQ can't tell the end of reads unknown with its clock stopped, and a followed release ends when a newer, unrefused one sits above it", () => {
+it("ZV148: A release HQ can't tell the end of reads unknown with its clock stopped, and a followed release that was live ends when a newer, unrefused one sits above it, while one still on its way is followed on; breaks: a release that still deploys reads stopped once a newer one was made", () => {
   const stalled = releaseFollows({
     made: "v0.1.1",
     held: undefined,
@@ -61,26 +61,32 @@ it("ZV148: A release HQ can't tell the end of reads unknown with its clock stopp
   expect(stalled.ticking).toBe(false);
   expect(outcomeOf(stalled)).toEqual({ kind: "stalled", at: TAGGED, unknown: true });
 
-  const follow = (newer: FlowReleaseRow, inFlight: string | undefined) =>
+  const follow = (
+    newer: FlowReleaseRow,
+    standing: FlowReleaseRow["standing"],
+    inFlight: string | undefined,
+  ) =>
     releaseFollows({
       made: "v0.1.1",
       held: undefined,
       press: { kind: "done" },
       inFlight,
       suggestion: "v0.1.3",
-      releases: [newer, row("v0.1.1", "rolling"), row("v0.1.0", "live")],
+      releases: [newer, row("v0.1.1", standing), row("v0.1.0", "was_live")],
     });
-  const superseded = follow(row("v0.1.2", "rolling"), "v0.1.2");
-  expect(superseded.superseded).toEqual({ by: "v0.1.2", live: "v0.1.0" });
+  const superseded = follow(row("v0.1.2", "live"), "was_live", undefined);
+  expect(superseded.superseded).toEqual({ by: "v0.1.2", live: "v0.1.2" });
   expect(superseded.ticking).toBe(false);
-  expect(outcomeOf(superseded)).toEqual({ kind: "superseded", by: "v0.1.2", live: "v0.1.0" });
+  expect(outcomeOf(superseded)).toEqual({ kind: "superseded", by: "v0.1.2", live: "v0.1.2" });
 
-  const refused = follow(row("v0.1.2", "refused", "refused"), undefined);
-  expect(refused.superseded).toBeUndefined();
-  expect(refused.ticking).toBe(true);
+  expect(follow(row("v0.1.2", "refused", "refused"), "was_live", undefined).superseded).toBe(
+    undefined,
+  );
+  const going = follow(row("v0.1.2", "rolling"), "rolling", "v0.1.2");
+  expect([outcomeOf(going).kind, going.ticking]).toEqual(["releasing", true]);
 });
 
-// witness: packages/client-runtime/src/zerops/releaseFacts.ts |     tagged?.standing !== "not_known" →     true
+// witness: packages/client-runtime/src/zerops/releaseFacts.ts | tagged?.standing === "was_live" → tagged !== undefined
 it("ZV-END-BEFORE-NEWER: A release HQ refused, or can't tell the end of, says so in its sheet also once a newer one is live, as its row does; breaks: the row reads Deploy status unknown and its sheet Production runs v0.1.2", () => {
   const sheet = (standing: FlowReleaseRow["standing"]) =>
     outcomeOf(

@@ -195,8 +195,8 @@ export type ReleaseOutcome =
       readonly error?: string | undefined;
     }
   /**
-   * A newer release HQ did not refuse sits above it: the release it followed is over, and `live`
-   * is what production runs in full now.
+   * It was live, and a newer release HQ did not refuse sits above it: `live` is what production
+   * runs in full now.
    */
   | { readonly kind: "superseded"; readonly by: string; readonly live: string | undefined }
   | {
