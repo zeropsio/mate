@@ -65,9 +65,9 @@ import { ThreadTokenUsageSnapshot } from "./providerRuntime.ts";
 export const MATE_ENGINE_PROTOCOLS: ReadonlyArray<number> = [1];
 
 /**
- * What the server's encoder holds every record and frame to (UTF-8 bytes unless named): a record
- * over its budget is cut (`Item.cut` names the part), a frame over its budget is split, a snapshot
- * over its budget carries fewer older run groups.
+ * The encoder measures budgets in UTF-8 bytes unless stated otherwise.
+ * It sends requests whole because a person approves the original by id and cannot fetch omitted text.
+ * It splits changes between records and drops older groups from snapshots to save space.
  */
 export const ENGINE_WIRE_BUDGETS = {
   /** An item's body besides its text. */
@@ -75,7 +75,6 @@ export const ENGINE_WIRE_BUDGETS = {
   /** A person's or the agent's words inline; the rest is read on demand. */
   itemTextBytes: 16 * 1024,
   runBytes: 8 * 1024,
-  requestBytes: 8 * 1024,
   snapshotBytes: 256 * 1024,
   changesBytes: 256 * 1024,
   /** Run groups (a run and the wakes that join it) a snapshot opens with. */

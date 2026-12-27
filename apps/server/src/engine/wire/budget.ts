@@ -1,7 +1,5 @@
 /**
- * The wire's encoder budgets (`ENGINE_WIRE_BUDGETS`): every record is cut to its budget before it
- * leaves (an item names the part it cut, read whole on demand), a `changes` frame over its budget
- * is split, streamed text goes in frames no larger than a live frame's budget. Pure.
+ * The wire encoder fits runs, items and frames to `ENGINE_WIRE_BUDGETS`.
  *
  * @module engine/wire/budget
  */
@@ -245,15 +243,6 @@ export const fitRun = (run: RunRecord): RunRecord => {
   };
 };
 
-/** A request within its budget: what an approval shows cut to it. */
-export const fitRequest = (request: Request): Request => {
-  if (request.ask.kind !== "approval") return request;
-  return {
-    ...request,
-    ask: { ...request.ask, detail: cutUtf8(request.ask.detail, ENGINE_WIRE_BUDGETS.itemBytes) },
-  };
-};
-
 export interface Records {
   readonly runs: ReadonlyArray<RunRecord>;
   readonly items: ReadonlyArray<Item>;
@@ -263,7 +252,7 @@ export interface Records {
 export const fitRecords = (records: Records): Records => ({
   runs: records.runs.map(fitRun),
   items: records.items.map(fitItem),
-  requests: records.requests.map(fitRequest),
+  requests: records.requests,
 });
 
 /**
@@ -383,9 +372,10 @@ export const wholeOutcomeResults = (
 type Changes = Extract<EngineConversationFrame, { readonly type: "changes" }>;
 
 /**
- * The changes in `(from, to]` as frames within the budget: one when they fit, else parts that
- * share `from`, all but the last saying `to = from`, so a cursor moves only with the last part.
- * Runs go first, then requests, then items: a part never names a run a later part brings.
+ * If changes in `(from, to]` exceed the budget, split them between records.
+ * A request larger than the budget gets its own frame.
+ * The parts share `from`. Only the last advances `to` so the cursor moves once.
+ * Runs go before requests and items so each part refers only to runs the client already has.
  */
 export const changesFrames = (
   base: Omit<Changes, "type" | "runs" | "items" | "requests">,

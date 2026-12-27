@@ -2,9 +2,11 @@ import { expect, it } from "@effect/vitest";
 import {
   type ConversationAgent,
   EngineConversationFrame,
+  type EngineSubscribeInput,
   ENGINE_WIRE_BUDGETS,
   type Item,
   MATE_ENGINE_PROTOCOLS,
+  ProviderEvent,
   ProviderInstanceId,
   RequestId,
   RunId,
@@ -17,6 +19,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { mapToRuntimeEvents } from "../../provider/Layers/CodexAdapter.ts";
 import { makeEngineWorld, mate } from "../testing/pump/engineWorld.ts";
 import { ServedConversationFrame } from "./sentWindow.ts";
 
@@ -73,6 +76,79 @@ const inWorld = Effect.gen(function* () {
   );
   return { world, subscribe, opens, forget, kept };
 });
+
+// witness: apps/server/src/engine/wire/budget.ts | requests: records.requests, → requests: records.requests.map((r) => r.ask.kind === "approval" ? { ...r, ask: { ...r.ask, detail: cutUtf8(r.ask.detail, ENGINE_WIRE_BUDGETS.itemBytes) } } : r),
+it.effect(
+  "EW-APPROVAL: An approval carries the whole command whether the person opens the conversation before or after the agent asks",
+  () =>
+    Effect.gen(function* () {
+      const world = yield* makeEngineWorld({ driver: "codex" });
+      yield* world.boot;
+      const engine = yield* world.engine;
+      yield* engine.assignAgent(mate, {
+        ...agent,
+        instanceId: ProviderInstanceId.make("codex"),
+        driver: "codex",
+      });
+      yield* world.tell({
+        _tag: "Send",
+        text: "Check the branch.",
+        settings: { runtimeMode: "approval-required" },
+      });
+      const input = { conversationId: mate, protocol: MATE_ENGINE_PROTOCOLS.at(-1)! };
+      const open = (from: EngineSubscribeInput) =>
+        engine.wire.subscribe(from, caller).pipe(
+          Stream.takeUntil((frame) => frame.type === "synchronized"),
+          Stream.runCollect,
+          Effect.flatMap(leaves),
+          Effect.flatMap(reads),
+        );
+      const [before] = yield* open(input);
+      if (before.type !== "snapshot") throw new Error(before.type);
+      const commands = [
+        `echo ${"x".repeat(4_091)} && git push`,
+        `echo ${"é".repeat(4_091)} && git push`,
+      ];
+      for (const [index, command] of commands.entries()) {
+        const itemId = `call-${index}`;
+        const event = yield* Schema.decodeUnknownEffect(ProviderEvent)({
+          id: `ask-${index}`,
+          kind: "request",
+          provider: "codex",
+          threadId: world.thread,
+          createdAt: "2026-10-07T00:00:00.000Z",
+          method: "item/commandExecution/requestApproval",
+          turnId: "T1",
+          itemId,
+          requestId: `req-${index}`,
+          requestKind: "command",
+          payload: { threadId: world.thread, turnId: "T1", itemId, startedAtMs: 1, command },
+        });
+        const [ask] = mapToRuntimeEvents(event, event.threadId, undefined);
+        if (ask?.type !== "request.opened") throw new Error(ask?.type);
+        yield* world.agent((provider, thread) => provider.emit(ask.type, thread, { ...ask }));
+      }
+
+      const after = { epoch: before.epoch, origin: before.origin, seq: before.head };
+      const changes = yield* open({ ...input, after });
+      const [snapshot] = yield* open(input);
+      if (snapshot.type !== "snapshot") throw new Error(snapshot.type);
+      const expected = commands.map((detail) => ({
+        state: "open",
+        answerable: true,
+        ask: { kind: "approval", detail },
+      }));
+      expect(changes.flatMap((f) => (f.type === "changes" ? f.requests : []))).toMatchObject(
+        expected,
+      );
+      expect(snapshot.requests).toMatchObject(expected);
+      const runId = snapshot.runs[0]!.id;
+      expect(yield* engine.wire.readRun({ ...input, runId })).toMatchObject({ requests: expected });
+      expect(yield* engine.wire.readEarlier({ ...input, beforeOrdinal: 2 })).toMatchObject({
+        requests: expected,
+      });
+    }),
+);
 
 // witness: apps/server/src/engine/store/runTally.ts | yield* dropSentRun(sql, run); → yield* Effect.void;
 it.effect(

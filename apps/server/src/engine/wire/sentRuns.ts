@@ -21,7 +21,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { builtShape } from "../store/builtShapes.ts";
 import { keepSentCards, keepSentRun, readSentRuns } from "../store/runSent.ts";
-import { bytesOf, factsItem, fitItem, fitRequest, fitRun } from "./budget.ts";
+import { bytesOf, factsItem, fitItem, fitRun } from "./budget.ts";
 import type { Records, WindowMembership } from "./records.ts";
 import { encodeSentItem, encodeSentRequest, encodeSentRun } from "./sentWindow.ts";
 
@@ -89,8 +89,7 @@ export const sentItem = (item: Item, membership: WindowMembership) =>
     ...membership,
   }));
 
-export const sentRequest = (request: Request) =>
-  sentOf(request, encodeSentRequest(fitRequest(request)));
+export const sentRequest = (request: Request) => sentOf(request, encodeSentRequest(request));
 
 const sameTools = (a: ReadonlyArray<unknown>, b: ReadonlyArray<unknown>) =>
   a.length === b.length && a.every((tool) => b.includes(tool));
