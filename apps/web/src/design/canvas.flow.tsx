@@ -27,6 +27,7 @@ export default defineFlow(states, {
     slow: canvasScene("slow"),
     ledger: canvasScene("ledger"),
     "sixty-long": canvasScene("sixty-long"),
+    "twelve-long": canvasScene("twelve-long"),
     rows: canvasScene("rows"),
     opening: canvasScene("opening"),
     grain: canvasScene("grain"),

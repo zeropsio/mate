@@ -658,6 +658,7 @@ export type CanvasSceneKind =
   | "slow"
   | "ledger"
   | "sixty-long"
+  | "twelve-long"
   | "rows"
   | "words"
   | "use-words"
@@ -998,6 +999,8 @@ function initialFiles(kind: CanvasSceneKind): Record<string, string> {
       };
     case "sixty-long":
       return ledgerFiles(60);
+    case "twelve-long":
+      return ledgerFiles(12);
     case "grain":
       // A style's grain over the whole page, as Riso lays it: it lets every press through.
       return {
