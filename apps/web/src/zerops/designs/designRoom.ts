@@ -19,6 +19,52 @@ export interface RoomPoint {
   readonly y: number;
 }
 
+/**
+ * The pointer as a person says it: its newest point, and the path just before it on the hand's own
+ * clock, so the others play their hand as it went. `t`: the newest point's time (ms on the
+ * sender's clock); `q`: the path before it, from the newest back, each step as three whole numbers
+ * (ms earlier, x and y moved by). A tab that knows neither reads the point alone.
+ */
+export interface RoomPointer extends RoomPoint {
+  readonly t?: number;
+  readonly q?: ReadonlyArray<number>;
+}
+
+/** The most steps of path a pointer says: a little more than two words of a quick hand. */
+export const MOST_PATH_STEPS = 24;
+
+/** A pointer's path on its screen, oldest first, its newest point last; no `t`: the point alone. */
+export function pathOf(pointer: RoomPointer): ReadonlyArray<{ t: number; x: number; y: number }> {
+  if (pointer.t === undefined) return [];
+  const path = [{ t: pointer.t, x: pointer.x, y: pointer.y }];
+  const steps = pointer.q ?? [];
+  for (let index = 0; index + 2 < steps.length; index += 3) {
+    const newer = path.at(-1)!;
+    path.push({
+      t: newer.t - steps[index]!,
+      x: newer.x - steps[index + 1]!,
+      y: newer.y - steps[index + 2]!,
+    });
+  }
+  return path.toReversed();
+}
+
+/** A pointer said from its path on one screen (whole pixels and ms, oldest first). */
+export function pointerSaid(
+  s: string,
+  path: ReadonlyArray<{ readonly t: number; readonly x: number; readonly y: number }>,
+): RoomPointer | null {
+  const newest = path.at(-1);
+  if (newest === undefined) return null;
+  const q: Array<number> = [];
+  for (let index = path.length - 1; index > 0 && q.length < MOST_PATH_STEPS * 3; index -= 1) {
+    const newer = path[index]!;
+    const older = path[index - 1]!;
+    q.push(newer.t - older.t, newer.x - older.x, newer.y - older.y);
+  }
+  return { s, x: newest.x, y: newest.y, t: newest.t, ...(q.length === 0 ? {} : { q }) };
+}
+
 /** What a person looks at: the middle of their canvas's free room, on a screen, and their zoom. */
 export interface RoomView extends RoomPoint {
   readonly z: number;
@@ -74,7 +120,7 @@ export const laidOf = (typing: RoomTyping): string | undefined =>
  */
 export interface RoomHere {
   /** The pointer on the canvas, from the screen nearest it; null off the canvas. */
-  readonly p?: RoomPoint | null;
+  readonly p?: RoomPointer | null;
   /** Where they look, so that whoever follows them looks there too. */
   readonly v?: RoomView | null;
   readonly sel?: RoomElements | null;
@@ -250,6 +296,23 @@ function readPoint(value: unknown): RoomPoint | null {
   return s === null || x === null || y === null ? null : { s, x, y };
 }
 
+function readPointer(value: unknown): RoomPointer | null {
+  const point = readPoint(value);
+  if (point === null || !isRecord(value)) return point;
+  const t = number(value.t);
+  if (t === null) return point;
+  // The path read whole or left out: whole steps, forward in time, a short one.
+  const q = value.q;
+  const path =
+    Array.isArray(q) &&
+    q.length % 3 === 0 &&
+    q.length <= MOST_PATH_STEPS * 3 &&
+    q.every((step, index) => Number.isInteger(step) && (index % 3 !== 0 || step >= 0))
+      ? (q as ReadonlyArray<number>)
+      : null;
+  return path === null || path.length === 0 ? { ...point, t } : { ...point, t, q: path };
+}
+
 function readView(value: unknown): RoomView | null {
   const point = readPoint(value);
   const z = isRecord(value) ? number(value.z) : null;
@@ -299,7 +362,7 @@ function readTyping(value: unknown): RoomTyping | null {
  */
 export function readHere(value: Readonly<Record<string, unknown>>): RoomHere {
   const here: { -readonly [K in keyof RoomHere]: RoomHere[K] } = {};
-  const p = readPoint(value.p);
+  const p = readPointer(value.p);
   if (p) here.p = p;
   const v = readView(value.v);
   if (v) here.v = v;

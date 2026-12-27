@@ -22,6 +22,7 @@ import {
 import {
   createContext,
   memo,
+  use,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -38,6 +39,7 @@ import { Text } from "~/components/ui/text";
 import { Toolbar } from "~/components/ui/toolbar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { personMark } from "~/components/zerops/primitives/person.logic";
+import { prefersReducedMotion } from "~/lib/reducedMotion";
 
 import { BarGiveWay, FACES_FOLDED } from "../canvas/barGiveWay";
 import { toWorld, worldBox, worldPoint } from "../canvas/geometry";
@@ -53,7 +55,7 @@ import {
 import type { ToFrame } from "../frame/protocol";
 import type { PlatePlace } from "./placePlates";
 import { Pointer, type PointerMotion } from "./Pointer";
-import { chase, type Motion } from "./walkPath";
+import { personHand, type PersonHand } from "./personHand";
 import { textMark, textsSeen, type TextsSeen } from "./roomNames";
 import { lineNow, type Typing, type Typist } from "./heardLine";
 import { changedBy } from "./whoWrote";
@@ -68,6 +70,7 @@ import {
   type RoomElements,
   type RoomHere,
   type RoomPerson,
+  pointerSaid,
   type RoomPoint,
   type RoomView,
 } from "~/zerops/designs/designRoom";
@@ -78,8 +81,10 @@ import { SeatFace } from "./SeatFace";
 
 /** The least time between two of the person's own words to the room: about 20 a second. */
 const SAY_EVERY_MS = 50;
-/** A person's pointer follows their moves this closely: each word eases in over this. */
-const PERSON_GLIDE_MS = 110;
+/** The path a pointer says: a little more than two words, so one folded or lost loses none. */
+const PATH_MS = 120;
+/** The least time between two points of the path said: about one a frame. */
+const PATH_STEP_MS = 15;
 /** How far apart a server's clash and the files it is about may come: one line for both. */
 const CLASH_WINDOW_MS = 1_500;
 /** When a change's moved elements stand where they go (the frame eases them 240 ms). */
@@ -203,11 +208,8 @@ export function useMatesDrawing(room: DesignRoom | undefined): ReadonlyArray<Mat
 export const personHue = (person: RoomPerson) =>
   personMark({ name: person.called, picture: person.picture }).hue;
 
-/**
- * A world point as the room says it: from the screen it is on, else the nearest one, so a pointer
- * between pages stands where it is on every canvas.
- */
-function onScreen(store: DesignSessionStore, x: number, y: number): RoomPoint | null {
+/** The screen nearest a world point (the one it is on, else the closest), with its box. */
+function nearestScreen(store: DesignSessionStore, x: number, y: number) {
   const state = store.getState();
   let nearest: { s: string; box: Box; far: number } | null = null;
   for (const screen of state.screens) {
@@ -220,6 +222,15 @@ function onScreen(store: DesignSessionStore, x: number, y: number): RoomPoint | 
     if (nearest === null || far < nearest.far) nearest = { s: screen, box, far };
     if (far === 0) break;
   }
+  return nearest;
+}
+
+/**
+ * A world point as the room says it: from the screen it is on, else the nearest one, so a pointer
+ * between pages stands where it is on every canvas.
+ */
+function onScreen(store: DesignSessionStore, x: number, y: number): RoomPoint | null {
+  const nearest = nearestScreen(store, x, y);
   return nearest === null
     ? null
     : { s: nearest.s, x: Math.round(x - nearest.box.x), y: Math.round(y - nearest.box.y) };
@@ -245,29 +256,54 @@ export function useSayHere(room: DesignRoom | undefined, stage: HTMLElement | nu
   const tell = useMemo(() => (room === undefined ? null : tellerOf(room)), [room]);
   useEffect(() => (tell ? () => tell.stop() : undefined), [tell]);
 
-  // The pointer, in the screen's own pixels, while it moves over one, and where it rests on the
+  // The pointer, in the screen's own pixels, wherever it moves on the canvas (from the nearest
+  // screen), with the path it took since a little before the last word; and where it rests on the
   // page as the view moves under it (a zoom, a pan, following someone).
   useEffect(() => {
     if (!tell || !stage) return;
     let at: { x: number; y: number } | null = null;
-    const say = () => {
+    /** The hand's recent path in the world, oldest first, on this page's clock. */
+    let trail: Array<{ t: number; x: number; y: number }> = [];
+    const say = (time: number) => {
       if (at === null) return;
       const world = toWorld(store.getState().view, at);
-      tell.want({ p: onScreen(store, world.x, world.y) });
+      const point = { t: time, x: world.x, y: world.y };
+      // One point a frame or so: a later one in the same moment takes the newest's place.
+      const before = trail.at(-2);
+      if (before !== undefined && time - before.t < PATH_STEP_MS) trail[trail.length - 1] = point;
+      else trail.push(point);
+      // The path since a little more than two words ago, from the point just before it.
+      const from = trail.findIndex((one) => one.t >= time - PATH_MS);
+      if (from > 1) trail = trail.slice(from - 1);
+      const screen = nearestScreen(store, world.x, world.y);
+      tell.want({
+        p:
+          screen === null
+            ? null
+            : pointerSaid(
+                screen.s,
+                trail.map((one) => ({
+                  t: Math.round(one.t),
+                  x: Math.round(one.x - screen.box.x),
+                  y: Math.round(one.y - screen.box.y),
+                })),
+              ),
+      });
     };
     const move = (event: PointerEvent) => {
       const rect = stage.getBoundingClientRect();
       at = { x: event.clientX - rect.left, y: event.clientY - rect.top };
-      say();
+      say(event.timeStamp);
     };
     const leave = () => {
       at = null;
+      trail = [];
       tell.want({ p: null });
     };
     stage.addEventListener("pointermove", move);
     stage.addEventListener("pointerleave", leave);
     const unsubscribe = store.subscribe((state, previous) => {
-      if (state.view !== previous.view) say();
+      if (state.view !== previous.view) say(performance.now());
     });
     return () => {
       stage.removeEventListener("pointermove", move);
@@ -444,7 +480,47 @@ const worldOf = (store: DesignSessionStore, point: RoomPoint) => {
   return place ? { x: place.x + point.x, y: place.y + point.y } : null;
 };
 
-/** A person's pointer: it eases to each place they say, and leaves when they leave the screens. */
+/** Each person's hand on this canvas, by person, heard from what they say (`personHand`). */
+const HandsContext = createContext<(person: string) => PersonHand>(() => personHand());
+
+/**
+ * Each person's hand, fed their pointer as they say it, before anything that moves with it reads
+ * it; a person gone takes theirs along.
+ */
+function useHands(people: ReadonlyArray<RoomPerson>): (person: string) => PersonHand {
+  const store = useDesignSessionStore();
+  const [hands] = useState(() => new Map<string, PersonHand>());
+  // A person's hand is there from their first render on: what moves with it holds it at once.
+  const [handOf] = useState(() => (person: string) => {
+    let hand = hands.get(person);
+    if (!hand) {
+      hand = personHand();
+      hands.set(person, hand);
+    }
+    return hand;
+  });
+  useLayoutEffect(() => {
+    const placeOf = (screen: string) => store.getState().places.get(screen);
+    for (const person of people) handOf(person.id).hear(person.here.p ?? null, placeOf);
+    for (const [id, hand] of hands) {
+      if (people.some((person) => person.id === id)) continue;
+      hand.stop();
+      hands.delete(id);
+    }
+  }, [people, hands, handOf, store]);
+  useEffect(
+    () => () => {
+      for (const hand of hands.values()) hand.stop();
+    },
+    [hands],
+  );
+  return handOf;
+}
+
+/**
+ * A person's pointer: it plays their hand as it went, wherever it goes on the canvas; it fades
+ * out as they leave the canvas and in where they come back.
+ */
 const PersonPointer = memo(function PersonPointer({
   person,
   spot,
@@ -455,27 +531,26 @@ const PersonPointer = memo(function PersonPointer({
   readonly spot: PlatePlace | undefined;
   readonly onPlateSize: (plate: string, size: { width: number; height: number }) => void;
 }) {
-  const store = useDesignSessionStore();
+  const hand = use(HandsContext)(person.id);
   const pointer = useRef<PointerMotion>(null);
-  const at = person.here.p ?? null;
-  const shown = at !== null && store.getState().places.has(at.s);
   useEffect(() => {
-    const motion = pointer.current;
-    if (!motion || !at) return;
-    const world = worldOf(store, at);
-    if (!world) return;
-    if (motion.at() === null) motion.set(world.x, world.y);
-    else motion.glide(world.x, world.y);
-  }, [at, store]);
-  if (!shown) return null;
+    const draw = (at: { x: number; y: number } | null) => {
+      if (at) pointer.current?.set(at.x, at.y);
+    };
+    draw(hand.at());
+    return hand.listen(draw);
+  }, [hand]);
+  const here = person.here.p != null;
+  // Leaving, its plate fades where it stood.
+  const [kept, keep] = useState(spot);
+  if (spot && spot !== kept) keep(spot);
   return (
     <Pointer
-      glideMs={PERSON_GLIDE_MS}
       hue={personHue(person)}
       label={person.name}
       onPlateSize={(size) => onPlateSize(personPlate(person.id), size)}
       ref={pointer}
-      spot={spot}
+      spot={here ? spot : kept ? { ...kept, away: true } : GONE}
     >
       <Toolbar aria-label={person.name}>
         <span className="flex items-center gap-1 px-1 whitespace-nowrap">
@@ -486,6 +561,15 @@ const PersonPointer = memo(function PersonPointer({
     </Pointer>
   );
 });
+
+/** A pointer whose person left the canvas: out of sight where it was. */
+const GONE: PlatePlace = {
+  side: "right",
+  above: false,
+  lane: 0,
+  shift: { x: 0, y: 0 },
+  away: true,
+};
 
 /**
  * Boxes of elements on a screen, as this canvas's frame draws them (where they are written, never
@@ -531,8 +615,6 @@ function useBoxes(
 
 const NO_BOXES: ReadonlyArray<Box> = [];
 
-/** A dragged element follows the person as their pointer does: a spring settled in its glide. */
-const CARRY_STIFFNESS = 4500 / PERSON_GLIDE_MS;
 /** A drag let go stands where it was dropped until its change comes, at most this long. */
 const LANDING_MS = 5_000;
 /** Words typed stand as typed until their change comes, at most this long. */
@@ -562,8 +644,9 @@ interface Carried {
 
 /**
  * What a person drags, travelling on this canvas while it goes: the elements in their frame and
- * the person's outline (`held`) by the same eased offset. Let go, it stands where they dropped it
- * until the change that holds it is in (`landed`, the outline's measure, moves), or a while.
+ * the person's outline (`held`) ride their hand, frame by frame on its clock, held where they took
+ * hold of it. Let go, it rides on to where the hand let go, then stands there until the change
+ * that holds it is in (`landed`, the outline's measure, moves), or a while.
  */
 function useCarried(
   person: RoomPerson,
@@ -573,13 +656,19 @@ function useCarried(
   landed: string,
 ) {
   const store = useDesignSessionStore();
+  const hand = use(HandsContext)(person.id);
   const drag = person.here.drag ?? null;
   const carry = useRef<{
     s: string;
     n: ReadonlyArray<NodeId>;
-    motion: Motion;
+    /** Where the hand holds it, in the world: the hand's place less the offset said with it. */
+    grab: { x: number; y: number } | null;
+    /** The offset said last. */
     target: { x: number; y: number };
-    frame: number;
+    /** Riding the hand: how to stop. */
+    riding: (() => void) | null;
+    /** Let go: when, on the hand's clock; it rides until the hand's playback is there. */
+    dropAt: number | null;
     landing: { at: string; timer: ReturnType<typeof setTimeout> } | null;
   } | null>(null);
   const show = (x: number, y: number) => standOff(held, x, y);
@@ -590,15 +679,27 @@ function useCarried(
       moves: Object.fromEntries(one.n.map((node) => [node, [x, y] as const])),
       ...(landing ? { landing } : {}),
     });
+  const unride = (one: NonNullable<typeof carry.current>) => {
+    one.riding?.();
+    one.riding = null;
+  };
   const end = () => {
     const one = carry.current;
     if (!one) return;
-    cancelAnimationFrame(one.frame);
+    unride(one);
     if (one.landing) clearTimeout(one.landing.timer);
     postTo(store, one.s, { kind: "carried", who: person.id, moves: {} });
     show(0, 0);
     carry.current = null;
     setCarried(null);
+  };
+  /** Stands where it was let go until the page holds the move. */
+  const land = (one: NonNullable<typeof carry.current>) => {
+    unride(one);
+    const { target } = one;
+    say(one, target.x, target.y, true);
+    show(target.x, target.y);
+    one.landing = { at: landed, timer: setTimeout(end, LANDING_MS) };
   };
   const screen = drag?.s ?? null;
   const names = drag?.n.join(" ") ?? "";
@@ -609,19 +710,16 @@ function useCarried(
     if (!drag) {
       // Let go: it stands at the last place said until the page holds the move; a drop that
       // changed nothing (their text is this canvas's own) goes home at once, as on theirs.
-      if (!one || one.landing) return;
+      if (!one || one.landing || one.dropAt !== null) return;
       const text = store.getState().files.get(one.s)?.text;
       const mark = person.here.sel?.h;
       if (text !== undefined && mark !== undefined && mark === textMark(text)) {
         end();
         return;
       }
-      cancelAnimationFrame(one.frame);
-      one.frame = 0;
-      const { target } = one;
-      say(one, target.x, target.y, true);
-      show(target.x, target.y);
-      one.landing = { at: landed, timer: setTimeout(end, LANDING_MS) };
+      const clock = hand.clock();
+      if (!one.riding || !clock || clock.play >= clock.newest) land(one);
+      else one.dropAt = clock.newest;
       return;
     }
     if (one && one.s !== drag.s) {
@@ -632,9 +730,10 @@ function useCarried(
       one = {
         s: drag.s,
         n: drag.n,
-        motion: { x: 0, y: 0, vx: 0, vy: 0 },
+        grab: null,
         target: { x: 0, y: 0 },
-        frame: 0,
+        riding: null,
+        dropAt: null,
         landing: null,
       };
       carry.current = one;
@@ -643,25 +742,35 @@ function useCarried(
       clearTimeout(one.landing.timer);
       one.landing = null;
     }
+    one.dropAt = null;
     // The same elements named anew (a change of the text meanwhile) go on where they are.
     if (one.n.join(" ") !== names) one.n = drag.n;
     setCarried({ s: one.s, n: one.n });
     one.target = { x, y };
+    const pointer = person.here.p;
+    const place = pointer ? store.getState().places.get(pointer.s) : undefined;
+    one.grab = pointer && place ? { x: place.x + pointer.x - x, y: place.y + pointer.y - y } : null;
     const current = one;
-    if (current.frame) return;
-    let last = performance.now();
-    const tick = (now: number) => {
-      current.frame = 0;
-      chase(current.motion, current.target, CARRY_STIFFNESS, (now - last) / 1000, Infinity);
-      last = now;
-      const { motion, target } = current;
-      const near = Math.hypot(target.x - motion.x, target.y - motion.y) < 0.3;
-      const at = near ? target : motion;
-      say(current, at.x, at.y);
-      show(at.x, at.y);
-      if (!near) current.frame = requestAnimationFrame(tick);
+    const ride = (at: { x: number; y: number } | null) => {
+      const clock = hand.clock();
+      if (current.dropAt !== null && (!clock || clock.play >= current.dropAt)) {
+        land(current);
+        return;
+      }
+      const offset =
+        at && current.grab
+          ? { x: at.x - current.grab.x, y: at.y - current.grab.y }
+          : current.target;
+      say(current, offset.x, offset.y);
+      show(offset.x, offset.y);
     };
-    current.frame = requestAnimationFrame(tick);
+    if (!current.grab || prefersReducedMotion()) {
+      unride(current);
+      ride(null);
+      return;
+    }
+    current.riding ??= hand.listen(ride);
+    ride(hand.at());
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- the drag is read by its screen, names and offset
   }, [screen, names, x, y]);
   // The dropped change is in, measured: the elements and the outline stand where it put them,
@@ -933,9 +1042,10 @@ export const RoomMarks = memo(function RoomMarks({
   readonly onPlateSize: (plate: string, size: { width: number; height: number }) => void;
 }) {
   useHeardLines(people);
+  const hands = useHands(people);
   const held = useMemo(() => heldLanes(people), [people]);
   return (
-    <>
+    <HandsContext value={hands}>
       {people.map((person) => (
         <PersonElements
           key={`elements-${person.id}`}
@@ -951,7 +1061,7 @@ export const RoomMarks = memo(function RoomMarks({
           spot={spots.get(personPlate(person.id))}
         />
       ))}
-    </>
+    </HandsContext>
   );
 });
 
