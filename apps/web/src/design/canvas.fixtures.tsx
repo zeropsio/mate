@@ -904,7 +904,8 @@ const withPhoto = (files: Record<string, string>, photo: string | null): Record<
  * The design as one whose faces and pictures come late (`opening`): `?face=` the sheet its theme
  * imports its two faces from in place of theirs, every page's words set in them and Home's long
  * heading too; `?tall=` a picture on Home whose markup says it is far taller than it is;
- * `?screen=1` Home's body at least as tall as its viewport (`min-h-screen`).
+ * `?screen=1` Home's body at least as tall as its viewport (`min-h-screen`); `?theme=none` no theme
+ * at all, `?theme=plain` one that imports nothing.
  */
 const withLate = (
   files: Record<string, string>,
@@ -925,6 +926,14 @@ const withLate = (
       /(<body[^>]*>)/u,
       `$1\n  <h1 class="p-12 font-display text-7xl leading-tight">Every page stands at the height it holds once its faces and its pictures are in, and never at one it held before they came</h1>`,
     );
+  const theme = asked.get("theme");
+  if (theme === "none")
+    return {
+      ...Object.fromEntries(Object.entries(files).filter(([file]) => file !== "theme.css")),
+      "home.html": home,
+    };
+  if (theme === "plain")
+    return { ...files, "home.html": home, "theme.css": DESIGN_FILES["theme.css"]! };
   return {
     ...files,
     "home.html": home,
