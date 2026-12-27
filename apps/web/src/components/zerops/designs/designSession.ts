@@ -2617,6 +2617,18 @@ export function createDesignSession(
           return was !== undefined && (was.x !== box.x || was.y !== box.y);
         });
       if (settles) glide();
+      // A fit is the person's own of the pages as they stood: a page moved since, by anybody, ends
+      // it, and the view stays where it is (a view moves by its own person's hand only).
+      if (
+        fitKept !== null &&
+        [...places].some(([file, box]) => {
+          const was = before.places.get(file);
+          return was !== undefined && (was.x !== box.x || was.y !== box.y);
+        })
+      ) {
+        fitKept = null;
+        if (before.viewOwner === "fit") extra = { ...extra, viewOwner: "person" };
+      }
       set({
         ...typing,
         offers,
