@@ -11,6 +11,7 @@ export const fileReadInputs: Readonly<Record<string, ReadonlyArray<string>>> = {
   "apps/server/src/engine/pump/claudeSteerTaken.unit.test.ts": [],
   "apps/server/src/engine/read/runTiming.unit.test.ts": [],
   "apps/server/src/keybindings.unit.test.ts": [],
+  "apps/server/src/serverSettingsEdits.unit.test.ts": [],
   "apps/server/src/serverSettingsLegacyFile.unit.test.ts": [],
   "apps/server/src/mateServing.unit.test.ts": [],
   "apps/server/src/provider/adapters/unread.unit.test.ts": [],
