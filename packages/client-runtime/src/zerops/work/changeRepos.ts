@@ -40,25 +40,44 @@ interface Reviewed {
   readonly landing?: string | undefined;
 }
 
+const holdsWork = ({ head, hasHead, landing }: Reviewed): boolean =>
+  (hasHead ?? head != null) || landing === "landed";
+
 /**
  * The repository a change's review opens in where nobody chose one: the first it lands or landed
- * something in, else the first that holds its work, else its first.
+ * something in, else the first that holds its work, else its first. One already open stays in the
+ * repository it opened in (`opened`) while that holds work, whatever joins or lands beside it.
  */
-export const reviewedRepo = (repos: ReadonlyArray<Reviewed>): string | undefined =>
+export const reviewedRepo = (repos: ReadonlyArray<Reviewed>, opened?: string): string | undefined =>
   (
+    repos.find((entry) => entry.repo === opened && holdsWork(entry)) ??
     repos.find(({ landing }) => landing === "lands" || landing === "landed") ??
-    repos.find(({ head, hasHead }) => hasHead ?? head != null) ??
+    repos.find(holdsWork) ??
     repos.at(0)
   )?.repo;
 
 /**
- * The repository a read of a change's review names where nobody chose one (`reviewedRepo`): HQ answers a
- * read that names none with the change's first, so none where that is the one.
+ * How a read of a change's review names the repository meant: HQ answers a read that names none with
+ * the change's first, so none where that is the one.
  */
-export const reviewAsk = (repos: ReadonlyArray<Reviewed>): string | undefined => {
-  const reviewed = reviewedRepo(repos);
-  return reviewed === repos.at(0)?.repo ? undefined : reviewed;
-};
+export const reviewAsk = (
+  repos: ReadonlyArray<{ readonly repo: string }>,
+  reviewed: string | undefined,
+): string | undefined => (reviewed === repos.at(0)?.repo ? undefined : reviewed);
+
+/**
+ * The review drawn, with the repository it is of: the last one read while a move to another
+ * repository is still read, so a move never takes away what a person writes over it.
+ */
+export const reviewDrawn = <
+  Answered extends { readonly read: { readonly kind: string }; readonly repo: string | undefined },
+>(
+  answered: Answered,
+  last: Answered | undefined,
+): Answered =>
+  answered.read.kind === "reading" && last !== undefined && last.repo !== answered.repo
+    ? last
+    : answered;
 
 /**
  * The repositories of a change there is something to read in, in its own order: where its work is or landed. A

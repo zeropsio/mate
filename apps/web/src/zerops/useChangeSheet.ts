@@ -22,7 +22,11 @@ import {
   type ChangeSheetLink,
   type ChangeSheetRead,
 } from "@t3tools/client-runtime/data/changeSheet";
-import { reviewAsk } from "@t3tools/client-runtime/zerops/work/changeRepos";
+import {
+  reviewAsk,
+  reviewDrawn,
+  reviewedRepo,
+} from "@t3tools/client-runtime/zerops/work/changeRepos";
 import { changeCard } from "@t3tools/client-runtime/zerops/work/changeCard";
 import {
   changeSheet,
@@ -475,8 +479,9 @@ const UNREAD_CHANGE = Atom.make<HqChangeMetadata>({ kind: "reading" });
 
 /**
  * The held metadata read follows the change while the sheet is open: its review of `chosen`, else of
- * the repository its review opens in (`reviewAsk`), by the application's detail where that lists the
- * change, else by the record first read.
+ * the repository it opened in (`reviewedRepo`), by the application's detail where that lists the
+ * change, else by the record read. While a move to another repository is read, the review drawn stays
+ * with its own repository, so what a person writes over it stays too.
  */
 export function useChangeReviewRead(
   link: ChangeSheetLink,
@@ -487,17 +492,28 @@ export function useChangeReviewRead(
   const account = useAccountDataOptional();
   const app = useHqAppDetail(link.appId);
   const listed = app.changes?.find(({ number }) => number === link.number);
+  // The review whichever repository it is read in: what is drawn while another one is read.
+  const reviewKey = changeReadOwner({
+    link,
+    ...(version === undefined ? {} : { snapshot: { version } }),
+    ...(versionsAfter === undefined ? {} : { versionsAfter }),
+  });
+  const [drawn, setDrawn] = useState<{
+    readonly reviewKey: string;
+    readonly repo: string | undefined;
+    readonly read: HqChangeMetadata;
+  }>();
+  const kept = drawn?.reviewKey === reviewKey ? drawn : undefined;
   const linkKey = changeReadOwner({ link });
-  const [found, setFound] = useState<{ readonly linkKey: string; readonly repo: string }>();
-  const opensIn =
-    listed === undefined
-      ? found?.linkKey === linkKey
-        ? found.repo
-        : undefined
-      : reviewAsk(listed.repos);
-  const repo = chosen ?? opensIn;
+  const [opened, setOpened] = useState<{ readonly linkKey: string; readonly repo: string }>();
+  const openedIn = opened?.linkKey === linkKey ? opened.repo : undefined;
+  const touched =
+    listed?.repos ?? (kept?.read.kind === "read" ? kept.read.detail.change.repos : []);
+  const reviewed = reviewedRepo(touched, openedIn);
+  if (reviewed !== undefined && reviewed !== openedIn) setOpened({ linkKey, repo: reviewed });
+  const asked = chosen ?? reviewAsk(touched, reviewed);
   const snapshot = {
-    ...(repo === undefined ? {} : { repo }),
+    ...(asked === undefined ? {} : { repo: asked }),
     ...(version === undefined ? {} : { version }),
   };
   const owner = changeReadOwner({
@@ -506,15 +522,14 @@ export function useChangeReviewRead(
     ...(versionsAfter === undefined ? {} : { versionsAfter }),
   });
   useDetailDemand("hqChangeMetadata", undefined, owner);
-  const read = useProjection(
+  const answered = useProjection(
     hqChangeMetadata,
     account?.orgId == null ? null : { orgId: account.orgId, owner },
     UNREAD_CHANGE,
   );
-  if (listed === undefined && repo === undefined && read.kind === "read") {
-    const next = reviewAsk(read.detail.change.repos);
-    if (next !== undefined) setFound({ linkKey, repo: next });
-  }
+  if (answered.kind === "read" && (kept?.read !== answered || kept.repo !== asked))
+    setDrawn({ reviewKey, repo: asked, read: answered });
+  const { read, repo } = reviewDrawn({ reviewKey, read: answered, repo: asked }, kept);
   const retryDetail = account?.retryDetail;
   const readAgain = useCallback(
     () => retryDetail?.({ family: "hqChangeMetadata", ownerId: owner }),

@@ -166,6 +166,14 @@ function foldFailureRows(rows: MessagesTimelineRow[]): ReadonlySet<number> {
   return drops;
 }
 
+/** The notices of a person's comment no card quotes: the comment's own line says it, so its row would be a gap. */
+const commentNotices = (rows: ReadonlyArray<MessagesTimelineRow>): number[] =>
+  rows.flatMap((row, index) =>
+    row.kind === "mate-message" && row.item.kind === "notice" && "commentId" in row.item.about
+      ? [index]
+      : [],
+  );
+
 /** Folds what the rows say twice and takes out the rows that go; the cards' ranges move with them. */
 export function dropFolded(
   rows: MessagesTimelineRow[],
@@ -177,6 +185,7 @@ export function dropFolded(
     ...foldCrewNotes(rows),
     ...idleSeamDrops(rows),
     ...reportsUnderTheirRun(rows),
+    ...commentNotices(rows),
   ]);
   if (drops.size > 0) {
     const before = (index: number) => [...drops].filter((dropped) => dropped < index).length;

@@ -341,9 +341,9 @@ export function sharedHold(need: HqWorkAsk["kind"], repo: string): SharedHold | 
 }
 
 /**
- * The repository a press that frees a change on GitHub acts on: the one HQ says holds it (GitHub's
- * connection lost), else the one GitHub refused, else the one that merges there, else the only one
- * it touches. None where several might be meant and HQ names none. Several held are freed in turn.
+ * The repository a press that frees a change on GitHub acts on: the one HQ says holds it, GitHub's
+ * connection lost, never the one a push was refused in; else the one GitHub refused; else the one that
+ * merges there, else the only one it touches. None where several might be meant and HQ names none. Several held are freed in turn.
  */
 export function changeHoldRepo(change: {
   readonly standing?:
@@ -373,8 +373,7 @@ export function changeHoldRepo(change: {
   const { repos } = change;
   const side = change.standing?.change;
   return (
-    (side?.kind === "blocked" ? sideRepos(side).at(0) : undefined) ??
-    publicationRefusalOf(repos)?.repo ??
+    (side?.kind === "blocked" ? sideRepos(side).at(0) : publicationRefusalOf(repos)?.repo) ??
     repos.find(({ mergeRoute }) => mergeRoute?.via === "github")?.repo ??
     (repos.length === 1 ? repos.at(0)?.repo : undefined)
   );

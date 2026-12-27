@@ -6,13 +6,14 @@ import {
   reposRead,
   reposToldApart,
   reviewAsk,
+  reviewDrawn,
   reviewedRepo,
   sideRepos,
 } from "./changeRepos.ts";
 import { changeHoldRepo } from "./workStep.ts";
 
 // witness: packages/client-runtime/src/zerops/work/changeRepos.ts |     repos.find(({ landing }) => landing === "lands" || landing === "landed") ?? →
-it("R-REVIEW-REPO: Where nobody chose a repository a change's review is of the first one it lands or landed something in, else the first that holds its work, else its first; breaks: a change with work only in its second repository opens on an empty one", () => {
+it("R-REVIEW-REPO: Where nobody chose a repository a change's review is of the first one it lands or landed something in, else the first that holds its work, else its first, and stays the one it opened in while that holds work; breaks: a change with work only in its second repository opens on an empty one", () => {
   const open = (...repos: Parameters<typeof reviewedRepo>[0]) => reviewedRepo(repos);
   expect([
     open(
@@ -27,18 +28,43 @@ it("R-REVIEW-REPO: Where nobody chose a repository a change's review is of the f
     open({ repo: "api", hasHead: false }, { repo: "web", hasHead: true }),
     open({ repo: "api", head: null, landing: "none" }, { repo: "web", head: null }),
     open(),
-  ]).toEqual(["web", "web", "web", "web", "api", undefined]);
+    // One opened in web stays there once api joins before it, unless web holds nothing.
+    reviewedRepo(
+      [
+        { repo: "api", head: "a" },
+        { repo: "web", head: "b" },
+      ],
+      "web",
+    ),
+    reviewedRepo(
+      [
+        { repo: "api", head: "a" },
+        { repo: "web", head: null },
+      ],
+      "web",
+    ),
+  ]).toEqual(["web", "web", "web", "web", "api", undefined, "web", "api"]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeRepos.ts |   return reviewed === repos.at(0)?.repo ? undefined : reviewed; →   return undefined;
-it("R-REVIEW-ASK: A read of a change's review names the repository it opens in where that is not the change's first, which HQ answers a read that names none with; breaks: the files of the first repository are drawn under the second one's name", () => {
+// witness: packages/client-runtime/src/zerops/work/changeRepos.ts | reviewed === repos.at(0)?.repo ? undefined : reviewed → undefined
+it("R-REVIEW-ASK: A read of a change's review names the repository meant where that is not the change's first, which HQ answers a read that names none with; breaks: the files of the first repository are drawn under the second one's name", () => {
   const web = { repo: "web", head: "b" };
   expect([
-    reviewAsk([{ repo: "api", head: null }, web]),
-    reviewAsk([{ repo: "api", head: "a" }, web]),
-    reviewAsk([web]),
-    reviewAsk([]),
-  ]).toEqual(["web", undefined, undefined, undefined]);
+    reviewAsk([{ repo: "api" }, web], "web"),
+    reviewAsk([web, { repo: "api" }], "web"),
+    reviewAsk([web], undefined),
+  ]).toEqual(["web", undefined, undefined]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeRepos.ts | last !== undefined && last.repo !== answered.repo → last === undefined
+it("R-REVIEW-DRAWN: While a review moves to another repository the one read last stays drawn, under its own repository, and any other read is drawn as it stands; breaks: a repository joining the change empties the sheet and takes a Send back note nobody sent yet", () => {
+  const web = { read: { kind: "read" }, repo: "web" };
+  const reading = { read: { kind: "reading" }, repo: "api" };
+  const failed = { read: { kind: "failed" }, repo: "api" };
+  expect(reviewDrawn(reading, web)).toBe(web);
+  expect(reviewDrawn(failed, web)).toBe(failed);
+  expect(reviewDrawn(reading, undefined)).toBe(reading);
+  expect(reviewDrawn(reading, { ...web, repo: "api" })).toBe(reading);
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeRepos.ts | (head == null && landedHead == null ? [] : [repo]) → [repo]
@@ -66,8 +92,8 @@ it("R-SIDE-REPOS: A side of the standing is about every repository HQ lists, or 
   ]).toEqual(["api and project files", undefined, undefined, "api"]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts |     (side?.kind === "blocked" ? sideRepos(side).at(0) : undefined) ?? →
-it("R-HOLD-REPO: The press that frees a change on GitHub acts on the repository HQ says holds it, else the one GitHub refused, else the one that merges there, else its only one, and names none where several might be meant; breaks: Reconnect mends the first repository while the second is the one disconnected", () => {
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | (side?.kind === "blocked" ? sideRepos(side).at(0) : publicationRefusalOf(repos)?.repo) → (publicationRefusalOf(repos)?.repo ?? sideRepos(side).at(0))
+it("R-HOLD-REPO: The press that frees a change on GitHub acts on the repository HQ says holds it, else, with the connection standing, the one GitHub refused, else the one that merges there, else its only one, and names none where several might be meant; breaks: Reconnect mends the first repository while the second is the one disconnected", () => {
   const github = { via: "github" } as const;
   const blocked = (repos?: ReadonlyArray<string>) => ({
     change: { kind: "blocked", ...(repos === undefined ? {} : { repos }) },
@@ -84,8 +110,16 @@ it("R-HOLD-REPO: The press that frees a change on GitHub acts on the repository 
         { repo: "web", mergeRoute: { ...github, publicationRefusal: "github_refused" } },
       ],
     }),
+    // An older HQ names no repository on a lost connection: what GitHub refused in another is not it.
+    changeHoldRepo({
+      repos: [
+        { repo: "api", mergeRoute: github },
+        { repo: "web", mergeRoute: { ...github, publicationRefusal: "github_refused" } },
+      ],
+      standing: blocked(),
+    }),
     changeHoldRepo({ repos: [{ repo: "api" }, { repo: "web", mergeRoute: github }] }),
     changeHoldRepo({ repos: [{ repo: "api" }] }),
     changeHoldRepo({ repos: [{ repo: "api" }, { repo: "web" }] }),
-  ]).toEqual(["web", "web", "web", "api", undefined]);
+  ]).toEqual(["web", "web", "api", "web", "api", undefined]);
 });
