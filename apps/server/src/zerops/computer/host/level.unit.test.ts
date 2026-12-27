@@ -1,0 +1,289 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodeFS from "node:fs";
+import * as NodeHttp from "node:http";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+
+import { afterEach, expect, it } from "@effect/vitest";
+
+import { headLine, readFiles } from "../wire.ts";
+import { filesOf, listOf, plan, reached, receive } from "./files.ts";
+import { makeAllowed } from "./allowed.ts";
+import { chosenBy, questionFor, readConnecting } from "./connect.ts";
+import {
+  chosenWaits,
+  dropYes,
+  keepYes,
+  leaveChosen,
+  levelIn,
+  makeLevel,
+  ranIn,
+  takeChosen,
+} from "./level.ts";
+import { writeSettings } from "./settings.ts";
+import { addressOf, digestOf, nextProgram } from "./update.ts";
+
+const folders: string[] = [];
+const newFolder = () => {
+  const folder = NodeFS.realpathSync(NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "level-")));
+  folders.push(folder);
+  return folder;
+};
+afterEach(() => {
+  for (const folder of folders.splice(0)) {
+    NodeFS.chmodSync(folder, 0o700);
+    NodeFS.rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+const settings = {
+  project: "P1",
+  host: "zcp.zerops",
+  id: "0123456789abcdef",
+  claim: false,
+  workspace: "/work",
+  path: "/bin",
+};
+const asks = (root: string) => writeSettings(root, { ...settings, levels: true });
+const yes = { by: "eva", at: 1 };
+
+// witness: apps/server/src/zerops/computer/host/level.ts | return words !== undefined || asked(root) ? "files" : "before"; → return asked(root) ? "files" : "programs";
+it("YC-LEVELREAD: Without a whole yes on its disk a computer that asks lets the Mate exchange files only; breaks: a damaged file, or one computer connected long ago, gives a Mate the person's programs", () => {
+  const root = newFolder();
+  writeSettings(root, settings);
+  expect(levelIn(root)).toBe("before");
+  asks(root);
+  expect(levelIn(root)).toBe("files");
+  keepYes(root, yes);
+  expect(levelIn(root)).toBe("programs");
+  for (const damaged of ["", "{", "{}", '{"by":"eva"}', "true"]) {
+    NodeFS.writeFileSync(NodePath.join(root, "programs-allowed"), damaged);
+    expect(levelIn(root)).toBe("files");
+  }
+  writeSettings(root, settings);
+  expect(levelIn(root)).toBe("files");
+});
+
+// witness: apps/server/src/zerops/computer/host/level.ts | now: (): ZeropsComputerLevel => (holds() ? "files" : levelIn(root)), → now: (): ZeropsComputerLevel => levelIn(root),
+it("YC-LEVELLESS: Less holds at once, also while the disk refuses it, and only a new yes ends it; breaks: the person takes the programs back on a full disk and the Mate goes on running them", () => {
+  const root = newFolder();
+  asks(root);
+  keepYes(root, yes);
+  const level = makeLevel(root);
+  NodeFS.chmodSync(root, 0o500);
+  level.lower();
+  expect([level.now(), level.unkept(), level.yes()]).toEqual(["files", true, undefined]);
+  NodeFS.chmodSync(root, 0o700);
+  level.settle();
+  expect([levelIn(root), level.unkept()]).toEqual(["files", false]);
+  keepYes(root, { ...yes, at: 2 });
+  expect([level.now(), level.yes()]).toEqual(["programs", { by: "eva", at: 2 }]);
+});
+
+// witness: apps/server/src/zerops/computer/host/level.ts | if (taken === undefined) return; → return;
+it("YC-LEVELBEFORE: A computer from before that is set to files only stays so over a restart; breaks: it runs programs again after the next start", () => {
+  const root = newFolder();
+  writeSettings(root, settings);
+  makeLevel(root).lower();
+  expect(makeLevel(root).now()).toBe("files");
+  dropYes(root);
+  expect(levelIn(root)).toBe("files");
+});
+
+const serve = async (answers: Readonly<Record<string, string>>) => {
+  const server = NodeHttp.createServer((asked, answer) => {
+    const body = answers[asked.url ?? ""];
+    if (body === "away") return answer.writeHead(302, { location: "/other" }).end();
+    // As the live address answers a name it does not have: with its page.
+    return answer.end(body ?? "<!doctype html>");
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as { port: number };
+  return { from: `http://127.0.0.1:${port}`, close: () => server.close() };
+};
+
+// witness: apps/server/src/zerops/computer/host/update.ts | program !== undefined && digestOf(program) === digest ? program : undefined → program
+it("YC-NEXTPROGRAM: The connector takes its next version only whole, and only from its own address; breaks: a page or half a file takes the connector's place and the computer is gone", async () => {
+  const digest = digestOf(Buffer.from("next"));
+  const cases = [
+    [{ "/computer/program.sha256": `${digest}\n`, "/computer/program.mjs": "next" }, "next"],
+    [{ "/computer/program.sha256": digest, "/computer/program.mjs": "nex" }, undefined],
+    [{ "/computer/program.sha256": digest }, undefined],
+    [{ "/computer/program.sha256": digest, "/computer/program.mjs": "away" }, undefined],
+    [{}, undefined],
+  ] as const;
+  for (const [answers, got] of cases) {
+    const { from, close } = await serve(answers);
+    expect((await nextProgram(from, "0"))?.toString()).toBe(got);
+    expect(await nextProgram(from, digest)).toBeUndefined();
+    close();
+  }
+  expect(addressOf(undefined)).toBe("https://mate.zerops.io");
+  expect(addressOf("http://example.com")).toBeUndefined();
+  expect(addressOf("nonsense")).toBeUndefined();
+});
+
+const at = 1_700_000_000_000;
+const head = (to: string, size: number, link?: string) => ({
+  to,
+  size,
+  at,
+  mode: 0o755,
+  ...(link === undefined ? {} : { link }),
+});
+const sent = async function* (
+  files: Readonly<Record<string, string>>,
+  links: ReadonlyArray<string>,
+) {
+  const heads = Object.entries(files).map(([to, text]) => head(to, text.length));
+  const linked = links.map((to) => head(to, 0, "/etc"));
+  for (const one of linked) yield headLine(one);
+  for (const one of heads) {
+    yield headLine(one);
+    yield Buffer.from(files[one.to] ?? "");
+  }
+  yield headLine({ last: true, all: [...linked, ...heads] });
+};
+const never = () => false;
+
+// witness: apps/server/src/zerops/computer/host/files.ts | if (plain && head.link !== undefined) return nowhere; →
+it("YC-FILESPLAIN: With only files allowed a copy leaves plain files that start nothing, and no link; breaks: a link of the Mate's stands in the person's folder", async () => {
+  const folder = newFolder();
+  const got = await receive(folder, "shop", sent({ "a/run.sh": "hi" }, ["out"]), never, "plain");
+  expect(got.links).toBe(1);
+  const file = NodePath.join(folder, "shop/a/run.sh");
+  expect(NodeFS.readFileSync(file, "utf8")).toBe("hi");
+  expect(NodeFS.existsSync(NodePath.join(folder, "shop/out"))).toBe(false);
+  if (NodeOS.platform() !== "win32") expect(NodeFS.statSync(file).mode & 0o111).toBe(0);
+  expect(
+    await plan(folder, "shop", [head("a/run.sh", 2), head("out", 0, "/etc")], "plain"),
+  ).toEqual([]);
+});
+
+// witness: apps/server/src/zerops/computer/host/files.ts | if (reach === "plain" && !(await straight(folder, path))) { → if (reach !== "plain") {
+it("YC-FILESSTRAIGHT: With only files allowed nothing goes through a link the person has in the folder; breaks: their other files are read or changed", async () => {
+  const folder = newFolder();
+  const elsewhere = newFolder();
+  NodeFS.writeFileSync(NodePath.join(elsewhere, "mine.txt"), "mine");
+  NodeFS.mkdirSync(NodePath.join(folder, "shop"));
+  NodeFS.symlinkSync(elsewhere, NodePath.join(folder, "shop/out"), "junction");
+  const refused = await receive(
+    folder,
+    "shop",
+    sent({ "out/mine.txt": "yours" }, []),
+    never,
+    "plain",
+  ).then(() => "It was not refused.", String);
+  expect(refused).toContain("behind a link");
+  expect(NodeFS.readFileSync(NodePath.join(elsewhere, "mine.txt"), "utf8")).toBe("mine");
+  expect(await reached(folder, "shop/out/mine.txt", "plain")).toBeUndefined();
+  expect(await reached(folder, "shop/out", "plain")).toBeUndefined();
+  const names: string[] = [];
+  await readFiles(filesOf(NodePath.join(folder, "shop"), "plain"), async ({ to }) => {
+    names.push(to);
+    return { write: async () => {}, end: async () => {} };
+  });
+  expect(names).toEqual([]);
+  expect(await listOf(folder, "shop", "plain")).toEqual([]);
+});
+
+// witness: apps/server/src/zerops/computer/host/files.ts | const from = reach === "full" ? anywhere(folder, path) : inside(folder, path); → const from = anywhere(folder, path);
+it("YC-FILESREACH: A file from elsewhere on the computer comes only with the person's programs and files allowed; breaks: a computer set to files only gives away the person's documents", async () => {
+  const folder = newFolder();
+  const file = NodePath.join(newFolder(), "mine.txt");
+  NodeFS.writeFileSync(file, "mine");
+  expect(await reached(folder, file, "plain")).toBeUndefined();
+  expect(await reached(folder, file, "held")).toBeUndefined();
+  expect(await reached(folder, file, "full")).toBe(file);
+});
+
+// witness: apps/server/src/zerops/computer/host/level.ts | level.now() !== "files" && (chosen?.apps ?? before); → (chosen?.apps ?? before);
+it("YC-CHOICETAKEN: What the person chose at the computer is there after the start that takes it, from whatever was allowed before, and apps never without programs; breaks: a Mate that may only exchange files still sees the screen, or an old yes to apps comes back unasked", () => {
+  const starts = (["before", "files", "programs"] as const).flatMap((was) =>
+    [false, true].map((apps) => ({ was, apps })),
+  );
+  const chosen = [
+    [{ level: "files", apps: false }, "files", false],
+    [{ level: "programs", apps: false, yes }, "programs", false],
+    [{ level: "programs", apps: true, yes }, "programs", true],
+  ] as const;
+  for (const { was, apps } of starts) {
+    for (const [choice, level, sees] of chosen) {
+      const root = newFolder();
+      if (was === "before") writeSettings(root, settings);
+      else asks(root);
+      if (was === "programs") keepYes(root, { by: "eva", at: 0 });
+      if (apps) makeAllowed(root).set(true);
+      leaveChosen(root, choice);
+      const allowed = makeAllowed(root);
+      const asksMac = takeChosen(root, makeLevel(root), allowed);
+      expect([levelIn(root), allowed.now(), chosenWaits(root)]).toEqual([level, sees, false]);
+      expect(asksMac).toBe(sees && !apps);
+      // Once a Mate could run something here, that stays said.
+      expect(ranIn(root)).toBe(was !== "files" || level !== "files");
+    }
+  }
+  // A start with nothing chosen, where an old yes to apps outlived the programs.
+  const root = newFolder();
+  asks(root);
+  makeAllowed(root).set(true);
+  const allowed = makeAllowed(root);
+  expect([takeChosen(root, makeLevel(root), allowed), allowed.now()]).toEqual([false, false]);
+});
+
+// witness: apps/server/src/zerops/computer/host/level.ts | const LEAST: Chosen = { level: "files", apps: false }; → const LEAST: Chosen = { level: "programs", apps: false };
+it("YC-CHOICEGARBLED: A choice that cannot be read is taken for the least; breaks: a file cut by a full disk leaves the Mate what the person was just taking away", () => {
+  const root = newFolder();
+  asks(root);
+  keepYes(root, yes);
+  NodeFS.writeFileSync(NodePath.join(root, "chosen.json"), '{"level":"pro');
+  takeChosen(root, makeLevel(root), makeAllowed(root));
+  expect(levelIn(root)).toBe("files");
+});
+
+// witness: apps/server/src/zerops/computer/host/connect.ts | asks: now?.level !== "programs" || (apps && !now.apps), → asks: now === undefined,
+it("YC-LINEASKS: The line asks for whatever is more than the person allowed, and one that names nothing changes nothing; breaks: a line pasted again gives a Mate more without Return, or takes away what the person allowed", () => {
+  const at = (level: "before" | "files" | "programs", apps = false) => ({ level, apps });
+  const cases = [
+    [undefined, at("files"), undefined, false],
+    [undefined, at("programs", true), undefined, false],
+    [undefined, at("before"), undefined, false],
+    ["files", undefined, at("files"), false],
+    ["files", at("programs", true), at("files"), false],
+    ["programs", undefined, at("programs"), true],
+    ["programs", at("before"), at("programs"), true],
+    ["programs", at("files"), at("programs"), true],
+    ["programs", at("programs", true), at("programs"), false],
+    ["apps", at("programs"), at("programs", true), true],
+    ["apps", at("before", true), at("programs", true), true],
+    ["apps", at("programs", true), at("programs", true), false],
+  ] as const;
+  for (const [choice, now, chosen, asked] of cases) {
+    const got = chosenBy(choice, now);
+    expect([got.chosen, got.asks]).toEqual([chosen, asked]);
+  }
+});
+
+// witness: apps/server/src/zerops/computer/host/connect.ts | if (choice === undefined && said !== "") return undefined; →
+it("YC-LINEREAD: Only a line as the page writes it is taken, and the question names the Mate in plain words; breaks: a word of the line reaches a path or a command, or the terminal says something else than what is asked", () => {
+  const who = "Juno (project juno-shop)";
+  expect(readConnecting(["P-1_a", "zcp", "apps", who])).toEqual({
+    project: "P-1_a",
+    host: "zcp",
+    choice: "apps",
+    who,
+  });
+  expect(readConnecting(["P1", "zcp"])?.choice).toBeUndefined();
+  for (const words of [
+    [],
+    ["../P1", "zcp"],
+    ["P1", "-oProxyCommand"],
+    ["P1", "zcp", "everything"],
+  ]) {
+    expect(readConnecting(words)).toBeUndefined();
+  }
+  expect(readConnecting(["P1", "zcp", "files", "\u001b[2Jhi"])?.who).toBe("This project's Mate");
+  const question = questionFor({ who, system: "mac", account: "eva", apps: true, works: true });
+  expect(question).toContain(`${who} will be able to use this Mac's programs, files and accounts`);
+  expect(question).toContain("Press Return to allow it");
+});

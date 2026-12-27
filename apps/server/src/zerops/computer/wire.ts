@@ -8,8 +8,10 @@
  * each other up, and each is cancelled by itself. `attach` hands the same service to everything else
  * in the container on a socket (`<id>.sock`), stream by stream (`forward`).
  *
- * Both ends are one release but while something runs there: the Mate sends its own copy of the program
- * when the computer runs another (`PUT /program`), and one that is busy keeps its own until it is not.
+ * The two ends may be of different releases, either of them the older one, so what they say only grows:
+ * a field or a route is added, never given another meaning. A computer connected before levels
+ * (`host/level.ts`) takes the program of its Mate (`PUT /program`); every other one gets it from our own
+ * address (`host/update.ts`) and only says what the Mate offered, so that an older Mate is content.
  *
  * @module computer/wire
  */
@@ -33,9 +35,9 @@ export interface HostState {
   readonly inUse: boolean;
   /** The app the Mate opened last; `GET /window` follows it. */
   readonly app?: string | undefined;
-  /** A newer app of the connector is there and waits for what runs on that Mac to end. */
+  /** A newer connector is there and waits for what runs on that computer to end. */
   readonly appWaits?: true | undefined;
-  /** The digest of the program that runs there. */
+  /** The digest of the program that runs there, or of the one the Mate offered it and it did not take. */
   readonly program: string;
 }
 
@@ -117,6 +119,14 @@ export const NOT_ALLOWED_EXIT = 77;
 export const STOPPED_CODE = 130;
 export const STOPPED_WORDS =
   "The person stopped your work on this computer. Do not try again: they let you go on in Your computers, in the side panel.";
+
+/** How the Mate is told that this computer lets it only exchange files. */
+export const FILES_ONLY_WORDS =
+  "The person lets you only exchange files with this computer: computer copy and computer get work, and nothing can run or open there. Do not try again. If the work needs more, ask them: Your computers, in the side panel, shows how they allow it at that computer.";
+
+/** Said to the person's page where it asks for more than was allowed at that computer. */
+export const MORE_THERE_WORDS =
+  "More is allowed only at that computer: choose it here and paste the line there.";
 
 /** Takes whole pieces out of a byte stream; `read` counts the bytes of those, to go on from there. */
 export const makePieceReader = () => {

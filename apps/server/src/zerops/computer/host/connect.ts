@@ -1,0 +1,110 @@
+// @effect-diagnostics nodeBuiltinImport:off
+/**
+ * The line a person pastes in this computer's terminal says what their Mate may do here, and Return in
+ * that terminal is their yes: the one place where more is allowed. The program that listens to the Mate
+ * has no way to it. Less than before needs no question, and a line that names nothing changes nothing.
+ *
+ * @module computer/host/connect
+ */
+import * as NodeFS from "node:fs";
+import * as NodeTTY from "node:tty";
+
+import type { ZeropsComputerLevel, ZeropsComputerSystem } from "@t3tools/contracts";
+
+import type { Chosen } from "./level.ts";
+
+export interface Connecting {
+  readonly project: string;
+  readonly host: string;
+  /** `apps` is programs and apps; none leaves a computer that is connected already as it is. */
+  readonly choice: "files" | "programs" | "apps" | undefined;
+  /** The Mate as the person knows it. */
+  readonly who: string;
+}
+
+const CHOICES = ["files", "programs", "apps"] as const;
+const WHO = /^[\p{L}\p{N}][\p{L}\p{N} ().,_-]{0,79}$/u;
+
+/** The words after `connect`; nothing where one is not what the page writes. */
+export const readConnecting = (words: ReadonlyArray<string>): Connecting | undefined => {
+  const [project = "", host = "", said = "", who = ""] = words;
+  // Both go into paths, and the host into a command.
+  if (!/^[\w-]{1,64}$/.test(project) || !/^[a-z0-9][a-z0-9.-]{0,62}$/.test(host)) return undefined;
+  const choice = CHOICES.find((one) => one === said);
+  if (choice === undefined && said !== "") return undefined;
+  return { project, host, choice, who: WHO.test(who) ? who : "This project's Mate" };
+};
+
+/** What this computer allows before the line; nothing on one that is not connected. */
+export interface Allows {
+  readonly level: ZeropsComputerLevel;
+  readonly apps: boolean;
+}
+
+/** What the line chooses, and whether that is more than the person allowed here before. */
+export const chosenBy = (
+  choice: Connecting["choice"],
+  now: Allows | undefined,
+): { readonly chosen?: Omit<Chosen, "yes">; readonly asks: boolean } => {
+  if (choice === undefined && now !== undefined) return { asks: false };
+  if (choice === "files") return { chosen: { level: "files", apps: false }, asks: false };
+  const apps = choice === "apps";
+  return {
+    chosen: { level: "programs", apps },
+    asks: now?.level !== "programs" || (apps && !now.apps),
+  };
+};
+
+const CALLED = { mac: "Mac", windows: "PC", linux: "computer" } as const;
+
+/** What the person says yes to, in the words of the page they came from. */
+export const questionFor = (input: {
+  readonly who: string;
+  readonly system: ZeropsComputerSystem;
+  readonly account: string;
+  readonly apps: boolean;
+  /** Something of the Mate's runs there now. */
+  readonly works: boolean;
+}): string =>
+  [
+    `\n${input.who} will be able to use this ${CALLED[input.system]}'s programs, files and accounts as ${input.account}, also while you're away.`,
+    ...(input.apps ? ["It will also see and use apps: macOS asks you for that itself."] : []),
+    ...(input.works ? ["What it runs here now ends."] : []),
+    "Press Return to allow it, or Ctrl+C to leave everything as it is.",
+  ].join("\n");
+
+/** Whether the person at this terminal pressed Return and nothing else; a script or a pipe never did. */
+export const pressedReturn = (system: ZeropsComputerSystem): boolean => {
+  const { O_RDONLY, O_NONBLOCK } = NodeFS.constants;
+  try {
+    if (system === "windows") return NodeTTY.isatty(0) && readLine(0) === "";
+    // A Return pasted with the line is no answer to a question nobody has read yet.
+    const early = NodeFS.openSync("/dev/tty", O_RDONLY | O_NONBLOCK);
+    try {
+      while (NodeFS.readSync(early, Buffer.alloc(1024)) > 0);
+    } catch {
+      // Nothing more waits.
+    } finally {
+      NodeFS.closeSync(early);
+    }
+    const terminal = NodeFS.openSync("/dev/tty", "r");
+    try {
+      return readLine(terminal) === "";
+    } finally {
+      NodeFS.closeSync(terminal);
+    }
+  } catch {
+    return false;
+  }
+};
+
+/** One line; nothing where the terminal ended before it did. */
+const readLine = (from: number): string | undefined => {
+  const byte = Buffer.alloc(1);
+  let line = "";
+  while (NodeFS.readSync(from, byte, 0, 1, null) === 1) {
+    if (byte[0] === 0x0a) return line.replace(/\r$/, "");
+    line += byte.toString("latin1");
+  }
+  return undefined;
+};

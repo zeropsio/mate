@@ -1,12 +1,14 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off globalConsole:off globalTimers:off
 /**
  * The program on the person's computer: one file, run by a Node.js of its own, the same on a Mac, a
- * Windows PC and a Linux machine. The Mate hands it over (`computer setup`) and replaces it when it
- * has another (`PUT /program`).
+ * Windows PC and a Linux machine. It comes from our own address, and so does its next version
+ * (`update.ts`); one connected before levels has it from its Mate (`PUT /program`).
  *
- * `setup <settings>` puts it in place and starts it; `run <root>` is it, or on a Mac what keeps one
+ * `connect <project> <host> <level> <who> <from>` asks the person for what the line they pasted allows,
+ * puts it in place and starts it (`setup <settings>` is the same as an older Mate sends it, asking
+ * nothing); `run <root>` is it, or on a Mac what keeps one
  * for each project (`keeper.ts`); `supervise <root>` keeps it running where the system does not;
- * `files <folder>` is its hand in the Mate's folder.
+ * `files <folder> <reach>` is its hand in the Mate's folder; `check` says that this file starts.
  *
  * @module computer/host/main
  */
@@ -19,15 +21,17 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeProcess from "node:process";
 
-import type { ZeropsComputerSystem } from "@t3tools/contracts";
+import type { ZeropsComputerLevel, ZeropsComputerSystem } from "@t3tools/contracts";
 import { listedName } from "@t3tools/shared/macAccess";
 
 import {
   END,
   ERR,
+  FILES_ONLY_WORDS,
   forward,
   type HostMade,
   type HostState,
+  MORE_THERE_WORDS,
   piece,
   type Press,
   socketOf,
@@ -45,8 +49,26 @@ import {
   CONTAINER_SOCKETS,
   NO_DEBUGGER,
 } from "./confine.ts";
-import { inside, serveFiles } from "./files.ts";
+import {
+  type Allows,
+  chosenBy,
+  type Connecting,
+  pressedReturn,
+  questionFor,
+  readConnecting,
+} from "./connect.ts";
+import { inside, type Reach, serveFiles } from "./files.ts";
 import { keep } from "./keeper.ts";
+import {
+  chosenWaits,
+  type Chosen,
+  leaveChosen,
+  levelIn,
+  makeLevel,
+  noteRan,
+  ranIn,
+  takeChosen,
+} from "./level.ts";
 import { keepLink } from "./link.ts";
 import { anyRuns, makeRuns } from "./runs.ts";
 import { APP_NAME } from "./macApp.ts";
@@ -72,6 +94,14 @@ import {
 } from "./service.ts";
 import { readSettings, type Settings, settingsFile, writeSettings } from "./settings.ts";
 import { makeStop, stoppedIn } from "./stop.ts";
+import {
+  addressOf,
+  CHECK_WORDS,
+  digestOf,
+  nextProgram,
+  startsWell,
+  trustSystem,
+} from "./update.ts";
 import { streamWindow } from "./window.ts";
 
 const SYSTEM: ZeropsComputerSystem =
@@ -84,10 +114,24 @@ const MADE_EVERY_MS = 4_000;
 const IN_USE_EVERY_MS = 3_000;
 /** How often a new build of the app, or a new PATH, looks whether what it waits for has ended. */
 const WAITING_EVERY_MS = 60_000;
+/** How often it looks for its next version, and how long each one is kept at least. */
+const NEXT_EVERY_MS = 3_600_000;
+/** A Mate that offers another program has it look sooner. */
+const OFFERED_EVERY_MS = 600_000;
 /** An answer is on its way for a moment after its stream closed: the program ends after it. */
 const LAST_WORD_MS = 300;
-/** How the Mate is told that the person stopped it here. */
+/** How the Mate is told that the person stopped it here, or does not let it do this. */
 const STOPPED = 409;
+/** How far the hand in the Mate's folder reaches. */
+const REACH: Readonly<Record<ZeropsComputerLevel, Reach>> = {
+  before: "held",
+  files: "plain",
+  programs: "full",
+};
+/** The next version, until nothing runs that its start would end. */
+const NEXT = "program-next.mjs";
+/** Asks a new start of the program would cut before their answer. */
+const CUT_BY_A_START = new Set(["copy", "get", "list", "open", "device", "press", "files-only"]);
 const PROGRAM = NodePath.resolve(NodeProcess.argv[1] ?? "");
 
 const linkFile = (root: string) => NodePath.join(root, "link.json");
@@ -99,11 +143,11 @@ const tryWrite = (write: () => void) => {
     console.error(error);
   }
 };
-const serviceOf = (root: string, project: string): Service => ({
+const serviceOf = (root: string, project: string, program = PROGRAM): Service => ({
   system: SYSTEM,
   project,
   node: NodeProcess.execPath,
-  program: PROGRAM,
+  program,
   root,
 });
 
@@ -136,14 +180,17 @@ const describe = (): { readonly name: string; readonly version: string } => {
   };
 };
 
-const placeOf = (root: string, settings: Settings): Confinement => {
+const placeOf = (root: string, settings: Settings, level: ZeropsComputerLevel): Confinement => {
   // A socket's path has about a hundred characters, so the temporary folder's name is short.
   const temp = NodePath.join(
     SYSTEM === "windows" ? NodeOS.tmpdir() : "/tmp",
     `zerops-mate-${settings.id.slice(0, 8)}`,
   );
   NodeFS.mkdirSync(temp, { recursive: true, mode: 0o700 });
-  NodeFS.mkdirSync(NodePath.join(settings.workspace, ".home"), { recursive: true });
+  // Only a held run has a home of its own; the person's exchange folder stays theirs to read.
+  NodeFS.mkdirSync(NodePath.join(settings.workspace, ...(level === "before" ? [".home"] : [])), {
+    recursive: true,
+  });
   return {
     system: SYSTEM,
     home: NodeFS.realpathSync(NodeOS.homedir()),
@@ -156,18 +203,28 @@ const placeOf = (root: string, settings: Settings): Confinement => {
   };
 };
 
-/** What a run finds around it: the person's programs, and a home and a temporary folder of its own. */
+/** The program's own surroundings, with the search path of the person's terminal. */
+const ownEnv = (settings: Settings): Record<string, string> => ({
+  // A service on a Mac starts without one, and then programs take text for ASCII.
+  ...(SYSTEM === "windows" ? {} : { LANG: "en_US.UTF-8" }),
+  ...Object.fromEntries(
+    Object.entries(NodeProcess.env).filter(
+      (entry): entry is [string, string] =>
+        entry[1] !== undefined && entry[0].toLowerCase() !== "path",
+    ),
+  ),
+  [SYSTEM === "windows" ? "Path" : "PATH"]: [
+    settings.path,
+    NodePath.dirname(NodeProcess.execPath),
+  ].join(NodePath.delimiter),
+});
+
+/** What a held run finds around it: the person's programs, and a home and a temporary folder of its own. */
 const runEnv = (settings: Settings, place: Confinement): Record<string, string> => {
   const own = NodePath.join(place.workspace, ".home");
-  const path = [settings.path, NodePath.dirname(NodeProcess.execPath)].join(NodePath.delimiter);
+  const { PATH: path = "" } = ownEnv(settings);
   if (SYSTEM === "windows") {
-    const inherited = Object.fromEntries(
-      Object.entries(NodeProcess.env).filter(
-        (entry): entry is [string, string] =>
-          entry[1] !== undefined && entry[0].toLowerCase() !== "path",
-      ),
-    );
-    return { ...inherited, Path: path, TEMP: place.temp, TMP: place.temp };
+    return { ...ownEnv(settings), TEMP: place.temp, TMP: place.temp };
   }
   return {
     PATH: path,
@@ -203,12 +260,20 @@ const run = async (root: string): Promise<void> => {
   const listedAs = startedByApp(root) ? APP_NAME : undefined;
   writePid(root, "run");
   nameStarter(serviceOf(root, settings.project));
-  const place = placeOf(root, settings);
+  const level = makeLevel(root);
+  const asksMac = takeChosen(root, level, allowed);
+  const place = placeOf(root, settings, level.now());
   const stopSharing = SYSTEM === "mac" && placeTools(root);
   const held = canConfine(place, NodeProcess.execPath, settingsFile(root));
-  const digest = NodeCrypto.createHash("sha256").update(NodeFS.readFileSync(PROGRAM)).digest("hex");
-  const hold = (command: Command): Command => confine(place, command, held);
-  const env = runEnv(settings, place);
+  const digest = digestOf(NodeFS.readFileSync(PROGRAM));
+  /** What a Mate offered in place of this program: heard, so that an older one is content, never run. */
+  let offered: string | undefined;
+  /** The next version is here and waits for what runs to end. */
+  let next = false;
+  /** Under `programs` nothing is held: there the person lent the Mate their account. */
+  const hold = (command: Command): Command =>
+    confine(place, command, held && level.now() !== "programs");
+  const env = () => (level.now() === "programs" ? ownEnv(settings) : runEnv(settings, place));
   const about = describe();
   const stop = makeStop(root);
   const screen = screenOf(settings.project);
@@ -230,22 +295,33 @@ const run = async (root: string): Promise<void> => {
     for (const tell of watching) tell();
   };
 
-  // The hand in the Mate's folder, started again when it ends.
+  // The hand in the Mate's folder, started again when it ends: with the reach that is allowed then.
   let hand: NodeHttp2.ClientHttp2Session | undefined;
+  let endHand = () => {};
   const startHand = () => {
-    const { file, args } = hold({
+    const now = level.now();
+    const own = {
       file: NodeProcess.execPath,
-      args: [PROGRAM, "files", place.workspace],
-    });
+      args: [NO_DEBUGGER, PROGRAM, "files", place.workspace, REACH[now]],
+    };
+    const { file, args } = now === "programs" ? own : hold(own);
     const child = NodeChildProcess.spawn(file, [...args], {
       cwd: place.workspace,
-      env,
+      env: env(),
       stdio: ["pipe", "pipe", "ignore"],
       windowsHide: true,
     });
     child.on("error", () => {});
     let session: NodeHttp2.ClientHttp2Session | undefined;
+    let ended = false;
+    endHand = () => {
+      ended = true;
+      session?.destroy();
+      if (hand === session) hand = undefined;
+      child.kill("SIGKILL");
+    };
     void socketOf(child.stdout, child.stdin).then((pipes) => {
+      if (ended) return pipes.destroy();
       session = NodeHttp2.connect("http://files", {
         createConnection: () => pipes,
         settings: { initialWindowSize: WINDOW },
@@ -308,6 +384,19 @@ const run = async (root: string): Promise<void> => {
         })
       : undefined;
 
+  /** What the person allows here, as the page says it. */
+  const levelNow = () => {
+    const now = level.now();
+    const yes = level.yes();
+    const files = now === "files";
+    return {
+      level: now,
+      ...(yes === undefined ? {} : { allowed: yes }),
+      ...(level.unkept() ? { levelUnkept: true } : {}),
+      ...(files && runs.running().length > 0 ? { levelEnding: true } : {}),
+      ...(files && ranIn(root) ? { ran: true } : {}),
+    };
+  };
   const state = (): HostState => {
     const seen = apps?.state();
     const stopped = stop.held();
@@ -316,7 +405,7 @@ const run = async (root: string): Promise<void> => {
         ...about,
         ...(stopped === undefined ? {} : { stopped }),
         system: SYSTEM,
-        confined: held,
+        confined: held && level.now() !== "programs",
         apps: seen?.apps ?? "none",
         ...(seen?.settingUp ? { settingUp: true } : {}),
         missing: seen?.missing ?? [],
@@ -324,13 +413,14 @@ const run = async (root: string): Promise<void> => {
         ...(allowed.unkept() ? { appsOffUnkept: true } : {}),
         ...(stopSharing ? { stopSharing } : {}),
         ...(listedAs === undefined ? {} : { listedAs }),
+        ...levelNow(),
       },
       runs: runs.running(),
       made,
       inUse,
       ...(seen?.app === undefined ? {} : { app: seen.app }),
-      ...(newAppWaits() ? { appWaits: true } : {}),
-      program: digest,
+      ...(newAppWaits() || next ? { appWaits: true } : {}),
+      program: offered ?? digest,
     };
   };
 
@@ -352,23 +442,54 @@ const run = async (root: string): Promise<void> => {
     runs.stopAll();
     apps?.stop();
     allowed.settle();
+    if (level.unkept()) level.settle();
     NodeProcess.exit(code);
   };
+  /** Answers on their way that a new start would cut. */
+  const busy = new Set<NodeHttp2.ServerHttp2Stream>();
+  const works = () => runs.running().length > 0 || apps?.state().app !== undefined || busy.size > 0;
+  /** Puts the next version in place once nothing here would be cut by it. */
+  const takeNext = () => {
+    if (!next || works()) return;
+    // Two versions that take turns on the web never have this computer start over and over.
+    if (Date.now() - NodeFS.statSync(PROGRAM).mtimeMs < NEXT_EVERY_MS) return;
+    NodeFS.renameSync(NodePath.join(root, NEXT), PROGRAM);
+    leave(0);
+  };
+  let lookedAt = 0;
+  const lookForNext = async () => {
+    // One from before levels goes by its Mate's release, as it always did.
+    if (level.now() === "before" || Date.now() - lookedAt < OFFERED_EVERY_MS) return;
+    lookedAt = Date.now();
+    const bytes = await nextProgram(settings.from, digest);
+    if (bytes === undefined) return;
+    const file = NodePath.join(root, NEXT);
+    NodeFS.writeFileSync(file, bytes);
+    next = startsWell(NodeProcess.execPath, file);
+    takeNext();
+    changed();
+  };
+  const look = () => void lookForNext().catch(console.error);
+  trustSystem();
+  look();
+  setInterval(look, NEXT_EVERY_MS).unref();
   setInterval(() => {
-    if (allowed.unkept()) {
+    if (allowed.unkept() || level.unkept()) {
       allowed.settle();
+      level.settle();
       changed();
     }
+    tryWrite(takeNext);
     bringWaiting(serviceOf(root, settings.project));
     // A line pasted while something ran here left a new PATH: started again, the program has it.
-    const works = runs.running().length > 0 || apps?.state().app !== undefined;
-    if (!works && readSettings(root).path !== settings.path) leave(0);
+    if (!works() && readSettings(root).path !== settings.path) leave(0);
   }, WAITING_EVERY_MS).unref();
   const forget = () => {
     runs.stopAll();
     apps?.stop();
     // First: what the disk leaves of this folder may not hold a yes.
     allowed.set(false);
+    level.lower();
     const service = serviceOf(root, settings.project);
     NodeFS.rmSync(place.temp, { recursive: true, force: true });
     NodeFS.rmSync(settingsFile(root), { force: true });
@@ -399,13 +520,19 @@ const run = async (root: string): Promise<void> => {
     const url = new URL(headers[":path"] ?? "/", "http://computer");
     const [, first = "", id = "", part] = url.pathname.split("/");
     const route = `${headers[":method"]} /${first}`;
-    const may = stop.admit();
-    const refuse = () => answer(stream, STOPPED_WORDS, STOPPED);
-    if (first === "copy" || first === "get") {
+    const goesOn = stop.admit();
+    /** Whether the Mate may run or open something here, read from the disk each time it is asked. */
+    const may = () => goesOn() && level.now() !== "files";
+    const refuse = () => answer(stream, goesOn() ? FILES_ONLY_WORDS : STOPPED_WORDS, STOPPED);
+    if (CUT_BY_A_START.has(first)) {
+      busy.add(stream);
+      stream.on("close", () => busy.delete(stream));
+    }
+    if (first === "copy" || first === "get" || first === "list") {
       if (hand === undefined) return answer(stream, "Not ready.", 503);
       // The person's own page still shows them what was made.
-      if (first === "copy" || !url.searchParams.has("shown")) {
-        if (!may()) return refuse();
+      if (first !== "get" || !url.searchParams.has("shown")) {
+        if (!goesOn()) return refuse();
         stop.lend(stream);
       }
       return forward(hand, stream, headers);
@@ -428,6 +555,11 @@ const run = async (root: string): Promise<void> => {
     }
     if (route === "PUT /program") {
       const bytes = await readAll(stream);
+      if (level.now() !== "before") {
+        offered = digestOf(bytes);
+        answer(stream, true);
+        return look();
+      }
       NodeFS.writeFileSync(`${PROGRAM}.new`, bytes);
       NodeFS.renameSync(`${PROGRAM}.new`, PROGRAM);
       answer(stream, true);
@@ -440,6 +572,15 @@ const run = async (root: string): Promise<void> => {
       apps?.halt();
       changed();
       return answer(stream, { left: await runs.stopEach(STOPPED_WORDS), kept });
+    }
+    if (route === "POST /files-only") {
+      level.lower();
+      endHand();
+      void apps?.setAllowed(false);
+      changed();
+      const left = await runs.stopEach(FILES_ONLY_WORDS);
+      changed();
+      return answer(stream, { left, kept: !level.unkept() });
     }
     if (route === "POST /go-on") {
       const refused = stop.goOn((await readJson<{ stopped: number }>(stream)).stopped);
@@ -465,6 +606,7 @@ const run = async (root: string): Promise<void> => {
     }
     if (route === "DELETE /runs") return answer(stream, runs.stop(id));
     if (route === "PUT /runs" && part === "input") {
+      if (level.now() === "files") return refuse();
       const input = runs.input(id);
       if (input !== undefined) stream.pipe(input);
       stream.on("end", () => answer(stream, true));
@@ -472,6 +614,8 @@ const run = async (root: string): Promise<void> => {
     }
     if (route === "POST /apps") {
       const { on, mate } = await readJson<{ on: boolean; mate?: string }>(stream);
+      const more = level.now() === "files" || (level.now() === "programs" && !allowed.now());
+      if (on && more) return answer(stream, MORE_THERE_WORDS, STOPPED);
       void apps?.setAllowed(on, mate);
       return answer(stream, apps !== undefined);
     }
@@ -494,6 +638,7 @@ const run = async (root: string): Promise<void> => {
     }
     if (route === "POST /press") {
       const press = await readJson<Press>(stream);
+      if (level.now() === "files") return answer(stream, { refused: FILES_ONLY_WORDS });
       return answer(stream, apps === undefined ? {} : await apps.press(press, may));
     }
     if (route === "GET /window") {
@@ -534,6 +679,9 @@ const run = async (root: string): Promise<void> => {
   });
 
   startHand();
+  // What a Mate ran here before the person took that back, and outlived the program, ends now.
+  if (level.now() === "files") void runs.stopEach(FILES_ONLY_WORDS).then(changed);
+  if (asksMac) void apps?.setAllowed(true);
   for (const signal of ["SIGTERM", "SIGINT"] as const) process.on(signal, () => leave(0));
   // The keeper is gone, and the next one starts a program of its own.
   process.on("disconnect", () => leave(0));
@@ -613,16 +761,17 @@ const linkOf = (root: string): { state: string } | undefined =>
  * runs something already is left at it: starting it again would end that, and it finds the Mate itself.
  * It takes a new PATH once that ends.
  */
-const setup = async (word: string): Promise<void> => {
-  const given = JSON.parse(Buffer.from(word, "base64url").toString("utf8")) as Pick<
-    Settings,
-    "project" | "host" | "through"
-  >;
-  const root = NodePath.dirname(PROGRAM);
+const setUp = async (
+  root: string,
+  given: Pick<Settings, "project" | "host" | "through" | "levels" | "from">,
+  chosen?: Chosen,
+): Promise<void> => {
+  const program = NodePath.join(root, "program.mjs");
   const set = () => (NodeFS.existsSync(settingsFile(root)) ? readSettings(root) : undefined);
   const before = set();
   const workspace = NodePath.join(NodeOS.homedir(), "ZeropsMate", given.project);
   const working =
+    chosen === undefined &&
     before?.host === given.host &&
     programRuns(root) &&
     anyRuns(NodePath.join(root, "runs")) &&
@@ -634,7 +783,14 @@ const setup = async (word: string): Promise<void> => {
   if (working) {
     if (before.path !== path) writeSettings(root, { ...before, ...set(), path });
   } else {
+    // Files of an earlier connection, which this folder's program knows nothing more of.
+    if (before === undefined && NodeFS.existsSync(workspace)) noteRan(root);
     NodeFS.mkdirSync(workspace, { recursive: true });
+    if (program !== PROGRAM) {
+      NodeFS.copyFileSync(PROGRAM, `${program}.new`);
+      NodeFS.renameSync(`${program}.new`, program);
+    }
+    if (chosen !== undefined) leaveChosen(root, chosen);
     writeSettings(root, {
       ...set(),
       ...given,
@@ -644,16 +800,14 @@ const setup = async (word: string): Promise<void> => {
       path,
     });
     NodeFS.rmSync(linkFile(root), { force: true });
-    kept = install(serviceOf(root, given.project));
+    kept = install(serviceOf(root, given.project, program));
   }
   for (const since = Date.now(); Date.now() - since < SETUP_WAIT_MS;) {
     await new Promise((resolve) => setTimeout(resolve, 300));
     const link = linkOf(root);
     if (link?.state !== "connected") continue;
     console.log(`\nConnected. The ${APP_NAME} is running.`);
-    console.log(
-      `Your Mate works in ${workspace}, with this computer's programs and graphics card. That's where it works, not a lock on your other files.`,
-    );
+    console.log(allowedNow(root, workspace));
     if (!kept || SYSTEM !== "windows") {
       console.log("After a restart, connect this computer again from Your computers in Mate.");
     }
@@ -676,10 +830,77 @@ const setup = async (word: string): Promise<void> => {
   NodeProcess.exit(1);
 };
 
-const [, , word, argument = ""] = NodeProcess.argv;
+/** What the Mate may do here, told from what the program goes by, not from what was asked for. */
+const allowedNow = (root: string, workspace: string): string => {
+  if (chosenWaits(root)) {
+    return "This computer couldn't save what you chose, so nothing more is allowed than before. Its disk may be full. Paste the line again.";
+  }
+  const level = levelIn(root);
+  if (level === "files") {
+    return `Your Mate can only exchange files with this computer, in ${workspace}. It can't run anything here.${ranIn(root) ? " What a Mate started here before may still go on." : ""}`;
+  }
+  return level === "programs"
+    ? `Your Mate can use this computer's programs, files and accounts, and works in ${workspace}. Take that back any time in Your computers in Mate.`
+    : `Your Mate works in ${workspace}, with this computer's programs and graphics card. That's where it works, not a lock on your other files.`;
+};
+
+/** The line from the page: asks the person here for whatever is more than they allowed before. */
+const connect = async (given: Connecting): Promise<void> => {
+  const root = NodePath.join(NodeOS.homedir(), ".zerops-mate", "computer", given.project);
+  const known = NodeFS.existsSync(settingsFile(root));
+  const now: Allows | undefined = known
+    ? { level: levelIn(root), apps: makeAllowed(root).now() }
+    : undefined;
+  const { chosen, asks } = chosenBy(given.choice, now);
+  const works = known && programRuns(root) && anyRuns(NodePath.join(root, "runs"));
+  const account = NodeOS.userInfo().username;
+  if (asks) {
+    const apps = chosen?.apps === true;
+    if (apps && SYSTEM !== "mac") {
+      console.error(
+        "\nSeeing and using apps works on a Mac only, for now. Choose programs instead.",
+      );
+      NodeProcess.exit(64);
+    }
+    console.log(questionFor({ who: given.who, system: SYSTEM, account, apps, works }));
+    if (!pressedReturn(SYSTEM)) {
+      console.error(
+        "\nNothing changed: this has to be allowed with Return in this computer's own terminal.",
+      );
+      NodeProcess.exit(1);
+    }
+  } else if (chosen !== undefined && works) console.log("\nWhat your Mate runs here now ends.");
+  NodeFS.mkdirSync(root, { recursive: true, mode: 0o700 });
+  const from = NodeProcess.env["MATE_FROM"];
+  const { project, host } = given;
+  await setUp(
+    root,
+    // One connected before levels stays as it was until its person chooses.
+    { project, host, from: addressOf(from) && from, ...(known ? {} : { levels: true }) },
+    chosen && (asks ? { ...chosen, yes: { by: account, at: Date.now() } } : chosen),
+  );
+};
+
+const [, , word, argument = "", ...others] = NodeProcess.argv;
 switch (word) {
   case "setup":
-    await setup(argument);
+    // From a Mate that sends the program itself.
+    await setUp(
+      NodePath.dirname(PROGRAM),
+      JSON.parse(Buffer.from(argument, "base64url").toString("utf8")),
+    );
+    break;
+  case "connect": {
+    const given = readConnecting([argument, ...others]);
+    if (given === undefined) {
+      console.error("\nThe line is not whole. Copy it again from Your computers in Mate.");
+      NodeProcess.exit(64);
+    }
+    await connect(given);
+    break;
+  }
+  case "check":
+    console.log(CHECK_WORDS);
     break;
   case "run":
     await run(argument);
@@ -689,7 +910,7 @@ switch (word) {
     await supervise(NodePath.resolve(argument));
     break;
   case "files":
-    await serveFiles(argument);
+    await serveFiles(argument, others[0] === "full" || others[0] === "held" ? others[0] : "plain");
     break;
   default:
     console.error(

@@ -41,6 +41,7 @@
     "scripts/warm-dep-cache.ts",
     "../../scripts/lib/public-config.ts",
     "../../scripts/lib/check-reporter.ts",
+    "../../scripts/lib/computer-program.ts",
     "../../scripts/gate-log.ts"
   ]
 }

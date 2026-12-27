@@ -1,19 +1,23 @@
 #!/bin/sh
-# Installs the Zerops Mate Connector, which lets your Mate use this Mac or Linux machine. Your Mate shows
-# the whole line to paste:
-#   curl -fsSL https://mate.zerops.io/computer.sh | sh -s -- <project>
+# Installs the Zerops Mate Connector, which lets your Mate use this Mac or Linux machine as far as you
+# allow. Mate shows the whole line to paste, with what you chose there at its end:
+#   curl -fsSL https://mate.zerops.io/computer.sh | sh -s -- <project> <host> <files|programs|apps> '<Mate>'
 #
 # It gets what is missing (zcli and WireGuard), signs you in to Zerops in your browser, connects this
-# computer to your project's VPN, and starts the connector, which works in a folder of its own.
-# That folder is where it works, not a lock on your other files: connect a computer only to a Mate you trust.
+# computer to your project's VPN, and starts the connector. With "files" your Mate can only exchange files
+# with this computer, in one folder. Anything more asks you here first and waits for Return; it is no lock
+# on your files or accounts, so allow it only to a Mate you trust.
 set -eu
 
 # Since this version signing in and a new VPN key are approved in the browser.
 zcli_oldest=1.1.4
+# What the connector runs on, its own and checked against these: nodejs.org/dist/v24.24.0/SHASUMS256.txt.
+node_version=24.24.0
 
 main() {
   project="${1:-}"
   mate="${2:-zcp}.zerops"
+  from="${MATE_FROM:-https://mate.zerops.io}"
   [ -n "$project" ] || fail "The end of the line is missing. Copy it again from your Mate."
   # The script comes in through a pipe, so questions are asked and answered on the terminal itself.
   (: </dev/tty) 2>/dev/null || fail "Paste this in a terminal window: it may have to ask you something."
@@ -27,16 +31,16 @@ main() {
   esac
   echo "Setting up the Zerops Mate Connector. Connect this computer only to a Mate you trust."
   has ssh || install_linux openssh-client openssh-clients openssh openssh-client
-  [ "$system" = mac ] || get_bubblewrap || true
 
   reached || connect
   work="$(mktemp -d)"
   trap 'rm -rf "$work"' EXIT
-  ask_mate computer setup "$system" >"$work/setup.sh" 2>/dev/null || case $? in
-    64 | 127) fail "Your Mate is too old for this. Update it in its settings, then paste the line again." ;;
-    *) fail "Your Mate did not send the Zerops Mate Connector. Paste the line again." ;;
-  esac
-  sh "$work/setup.sh"
+  get_node
+  # From our own address, not from the Mate: what holds a Mate to what you allow is never the Mate's.
+  curl -fsSL -o "$work/program.mjs" "$from/computer/program.mjs" &&
+    [ "$("$node" "$work/program.mjs" check 2>/dev/null)" = zerops-mate-connector ] ||
+    fail "The Zerops Mate Connector could not be downloaded. Nothing changed. Paste the line again."
+  "$node" "$work/program.mjs" connect "$project" "${2:-zcp}" "${3:-}" "${4:-}"
 }
 
 # Talks to the Mate over the VPN, which is what lets this computer in; your own ssh keys take no part.
@@ -88,16 +92,29 @@ get_zcli() {
     "$zcli" version >/dev/null 2>&1 || fail "zcli could not be downloaded. Paste the line again."
 }
 
-# What your Mate runs starts in bubblewrap, in its folder. Where it can't be had, it starts without it.
-get_bubblewrap() {
-  has bwrap || install_linux bubblewrap bubblewrap bubblewrap bubblewrap || return 1
-  ! bwrap --ro-bind / / true 2>/dev/null || return 0
-  # Ubuntu since 24.04 lets a program do this only under a security profile, which it brings itself.
-  [ -x /usr/sbin/apparmor_parser ] || [ -x /sbin/apparmor_parser ] || return 1
-  echo "Setting up bubblewrap, which your Mate's commands run in. It may ask for this computer's password."
-  profile=/usr/share/apparmor/extra-profiles/bwrap-userns-restrict
-  [ -f "$profile" ] || install_linux apparmor-profiles apparmor-profiles apparmor apparmor-profiles || return 1
-  as_root cp "$profile" /etc/apparmor.d/ && as_root apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
+get_node() {
+  case "$(uname -s)-$(uname -m)" in
+    Darwin-arm64) build=darwin-arm64 sum=a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14 ;;
+    Darwin-x86_64) build=darwin-x64 sum=584e8ea7a28ae61bd74d550c23883026b6febf7c0def35588a0ff62128875272 ;;
+    Linux-aarch64 | Linux-arm64) build=linux-arm64 sum=b6f6681e3560e4d61ffbcd6686e25640624276f4b6b28015647bbeee0fb9a5a8 ;;
+    Linux-x86_64) build=linux-x64 sum=dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937 ;;
+    *) fail "The Zerops Mate Connector does not run on this kind of computer yet: $(uname -s) $(uname -m)." ;;
+  esac
+  folder="$HOME/.zerops-mate/node-v$node_version"
+  node="$folder/bin/node"
+  ! "$node" --version >/dev/null 2>&1 || return 0
+  echo "Getting the Zerops Mate Connector..."
+  curl -fL --progress-bar -o "$work/node.tar.gz" "https://nodejs.org/dist/v$node_version/node-v$node_version-$build.tar.gz" ||
+    fail "The download stopped. Paste the line again."
+  got="$( (shasum -a 256 "$work/node.tar.gz" 2>/dev/null || sha256sum "$work/node.tar.gz") | cut -d ' ' -f 1)"
+  [ "$got" = "$sum" ] || fail "The download is damaged. Paste the line again."
+  mkdir "$work/node"
+  tar -xzf "$work/node.tar.gz" -C "$work/node" --strip-components 1
+  "$work/node/bin/node" --version >/dev/null 2>&1 || fail "The Zerops Mate Connector does not run on this system yet: Node.js does not start on it."
+  mkdir -p "$HOME/.zerops-mate"
+  chmod 700 "$HOME/.zerops-mate"
+  rm -rf "$folder"
+  mv "$work/node" "$folder"
 }
 
 get_wireguard() {

@@ -1,0 +1,282 @@
+// @effect-diagnostics nodeBuiltinImport:off globalTimers:off globalDate:off globalFetch:off -- the real program runs.
+// The packed program itself, linked to a Mate's end of it on this machine, so it is the suite's.
+import * as NodeChildProcess from "node:child_process";
+import * as NodeFS from "node:fs";
+import * as NodeHttp from "node:http";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+import * as NodeURL from "node:url";
+
+import { afterEach, beforeAll, expect, it } from "@effect/vitest";
+import type { ZeropsComputerLevel } from "@t3tools/contracts";
+
+import { buildComputerProgram } from "../../../../../../scripts/lib/computer-program.ts";
+import { ask, askJson, filesOnly, openLink, readAll, type Session } from "../client.ts";
+import { computerPaths } from "../record.ts";
+import {
+  END,
+  FILES_ONLY_WORDS,
+  type HostState,
+  makePieceReader,
+  MORE_THERE_WORDS,
+  OUT,
+  parseEnd,
+} from "../wire.ts";
+import { keepYes } from "./level.ts";
+import { writeSettings } from "./settings.ts";
+import { digestOf } from "./update.ts";
+
+const repository = NodeURL.fileURLToPath(new URL("../../../../../../", import.meta.url));
+let program = "";
+beforeAll(async () => {
+  program = await buildComputerProgram(repository);
+});
+
+const ends: Array<() => void> = [];
+afterEach(() => {
+  for (const end of ends.splice(0).reverse()) end();
+});
+
+const ID = "0123456789abcdef";
+/** The Mate's end, as its `computer attach` runs it. */
+const MATE_END = (base: string) => `
+  import { attach } from ${JSON.stringify(new URL("../attach.ts", import.meta.url).href)};
+  import { computerPaths } from ${JSON.stringify(new URL("../record.ts", import.meta.url).href)};
+  import { decodeHello } from ${JSON.stringify(new URL("../wire.ts", import.meta.url).href)};
+  const hello = decodeHello(process.argv.at(-1));
+  process.exit(await attach(hello, computerPaths(${JSON.stringify(base)}), () => undefined, process.stdin, process.stdout));
+`;
+
+/** A computer of its own: a home nobody uses, the program there, and a Mate it reaches. */
+const computer = (level: ZeropsComputerLevel, from = "http://127.0.0.1:9") => {
+  // Short: a socket's path has about a hundred characters.
+  const base = NodeFS.realpathSync(NodeFS.mkdtempSync(NodePath.join("/tmp", "yc-")));
+  const home = NodePath.join(base, "home");
+  const root = NodePath.join(home, ".zerops-mate/computer/P1");
+  const file = NodePath.join(root, "program.mjs");
+  const workspace = NodePath.join(home, "ZeropsMate/P1");
+  NodeFS.mkdirSync(root, { recursive: true });
+  NodeFS.mkdirSync(workspace, { recursive: true });
+  NodeFS.writeFileSync(file, program);
+  writeSettings(root, {
+    project: "P1",
+    host: "zcp",
+    id: ID,
+    claim: true,
+    workspace,
+    path: process.env["PATH"] ?? "",
+    from,
+    ...(level === "before" ? {} : { levels: true }),
+    through: [process.execPath, "--input-type=module", "-e", MATE_END(base)],
+  });
+  if (level === "programs") keepYes(root, { by: "eva", at: 1 });
+  let child: NodeChildProcess.ChildProcess | undefined;
+  const socket = computerPaths(base).socket(ID);
+  const start = () => {
+    child = NodeChildProcess.spawn(process.execPath, [file, "run", root], {
+      env: { ...process.env, HOME: home },
+      stdio: "ignore",
+    });
+    return new Promise<number | null>((resolve) => child?.on("exit", resolve));
+  };
+  const stop = async () => {
+    const gone = new Promise((resolve) => child?.on("exit", resolve));
+    child?.kill();
+    await gone;
+    NodeFS.rmSync(socket, { force: true });
+  };
+  ends.push(() => {
+    child?.kill("SIGKILL");
+    NodeFS.rmSync(base, { recursive: true, force: true, maxRetries: 5 });
+  });
+  const link = async (): Promise<Session> => {
+    for (const since = Date.now(); Date.now() - since < 20_000;) {
+      const session = NodeFS.existsSync(socket) ? await openLink(socket) : undefined;
+      if (session !== undefined) {
+        ends.push(() => session.destroy());
+        return session;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    throw new Error("The program did not reach its Mate");
+  };
+  return { home, root, file, workspace, socket, start, stop, link };
+};
+const stateOf = (session: Session) => askJson<HostState>(session, "GET", "/state");
+const runs = (session: Session, line: string) =>
+  askJson<{ id: string }>(session, "POST", "/runs", { line });
+const output = async (session: Session, id: string) => {
+  const pieces = makePieceReader().push(await readAll(await ask(session, "GET", `/runs/${id}`)));
+  const said = pieces.filter(({ kind }) => kind === OUT).map(({ bytes }) => bytes.toString());
+  return {
+    said: said.join("").trim(),
+    end: parseEnd(pieces.find(({ kind }) => kind === END)!.bytes),
+  };
+};
+/** How it was refused, or that it was not. */
+const refusal = (asked: Promise<unknown>): Promise<unknown> =>
+  asked.then(
+    () => "It was not refused.",
+    ({ status, message }: { status: number; message: string }) => ({ status, message }),
+  );
+/** The hand in the Mate's folder starts a moment after the link. */
+const listed = async (session: Session): Promise<string> => {
+  for (let tries = 0; ; tries += 1) {
+    try {
+      return (await readAll(await ask(session, "GET", "/list"))).toString();
+    } catch (error) {
+      if (tries > 100) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  }
+};
+
+// witness: apps/server/src/zerops/computer/host/main.ts | const may = () => goesOn() && level.now() !== "files"; → const may = () => goesOn();
+it("YC-FILESONLY: A computer whose person allowed only files runs, opens and presses nothing, whatever its Mate asks; breaks: the Mate runs a command on a computer it may only exchange files with", async () => {
+  const mac = computer("files");
+  void mac.start();
+  const session = await mac.link();
+  const sign = NodePath.join(mac.home, "ran");
+  const refused = { status: 409, message: FILES_ONLY_WORDS };
+  expect(await refusal(runs(session, `touch ${sign}`))).toMatchObject(refused);
+  expect(await refusal(askJson(session, "POST", "/open", { app: "TextEdit" }))).toMatchObject(
+    refused,
+  );
+  expect(await refusal(askJson(session, "POST", "/device", { words: ["list"] }))).toMatchObject(
+    refused,
+  );
+  expect(await refusal(ask(session, "GET", "/window?own"))).toMatchObject(refused);
+  expect(await askJson(session, "POST", "/press", {})).toEqual({ refused: FILES_ONLY_WORDS });
+  expect(await refusal(askJson(session, "POST", "/apps", { on: true }))).toMatchObject({
+    status: 409,
+    message: MORE_THERE_WORDS,
+  });
+  const { computer: seen } = await stateOf(session);
+  expect([seen.level, seen.apps === "on", NodeFS.existsSync(sign)]).toEqual([
+    "files",
+    false,
+    false,
+  ]);
+  NodeFS.writeFileSync(NodePath.join(mac.workspace, "photo.txt"), "hi");
+  expect(await listed(session)).toContain("photo.txt");
+});
+
+// witness: apps/server/src/zerops/computer/host/main.ts | if (level.now() !== "before") { → if (level.now() === "files") {
+it.each(["files", "programs"] as const)(
+  "YC-NOTFROMMATE: With %s allowed, a program its Mate hands over is never written, and an older Mate still gets its link; breaks: a Mate replaces the program that holds it to what the person allowed",
+  async (level) => {
+    const mac = computer(level);
+    void mac.start();
+    const session = await mac.link();
+    const theirs = Buffer.from("process.exit(0)");
+    await ask(session, "PUT", "/program", (asked) => asked.end(theirs));
+    expect(NodeFS.readFileSync(mac.file, "utf8")).toBe(program);
+    // An older Mate waits until the computer names this very one.
+    expect((await stateOf(session)).program).toBe(digestOf(theirs));
+  },
+);
+
+// witness: apps/server/src/zerops/computer/host/main.ts | const left = await runs.stopEach(FILES_ONLY_WORDS); → const left = runs.running().length;
+it("YC-LESS: Taking the programs back ends what runs, refuses the rest and holds over a restart, and letting the Mate go on after a Stop gives nothing back; breaks: a Mate's program goes on after the person took that back", async () => {
+  const mac = computer("programs");
+  void mac.start();
+  const session = await mac.link();
+  const home = await output(session, (await runs(session, 'echo "$HOME"')).id);
+  expect(home).toEqual({ said: mac.home, end: { code: 0 } });
+  const { id } = await runs(session, "sleep 60");
+  expect((await stateOf(session)).computer).toMatchObject({
+    level: "programs",
+    allowed: { by: "eva", at: 1 },
+    confined: false,
+  });
+  expect(await filesOnly(mac.socket)).toEqual({ left: 0, kept: true });
+  expect((await output(session, id)).end.code).not.toBe(0);
+  await askJson(session, "POST", "/stop", {});
+  const { computer: stopped } = await stateOf(session);
+  await askJson(session, "POST", "/go-on", { stopped: stopped.stopped });
+  expect(await refusal(runs(session, "true"))).toMatchObject({ message: FILES_ONLY_WORDS });
+  await mac.stop();
+  void mac.start();
+  const again = await mac.link();
+  expect((await stateOf(again)).computer).toMatchObject({ level: "files", ran: true });
+  expect(await refusal(runs(again, "true"))).toMatchObject({ message: FILES_ONLY_WORDS });
+});
+
+// witness: apps/server/src/zerops/computer/host/main.ts | if (level.now() !== "before") { → if (level.now() !== undefined) {
+it("YC-ASBEFORE: A computer connected before levels works as it did and takes its Mate's program; breaks: an update takes a person's programs from their Mate, or leaves the old connector there for good", async () => {
+  const mac = computer("before");
+  const ended = mac.start();
+  const session = await mac.link();
+  expect((await stateOf(session)).computer.level).toBe("before");
+  const home = await output(session, (await runs(session, 'echo "$HOME"')).id);
+  expect(home.said).toBe(NodePath.join(NodeFS.realpathSync(mac.workspace), ".home"));
+  const next = `${program}\n// next`;
+  await ask(session, "PUT", "/program", (asked) => asked.end(next));
+  expect(NodeFS.readFileSync(mac.file, "utf8")).toBe(next);
+  expect(await ended).toBe(0);
+});
+
+const address = async (next: string) => {
+  const server = NodeHttp.createServer((asked, answer) =>
+    answer.end(asked.url?.endsWith(".sha256") ? digestOf(Buffer.from(next)) : next),
+  );
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  ends.push(() => server.close());
+  return `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+};
+const aged = (file: string) => {
+  const hours = Date.now() / 1000 - 7_200;
+  NodeFS.utimesSync(file, hours, hours);
+};
+
+// witness: apps/server/src/zerops/computer/host/main.ts | next = startsWell(NodeProcess.execPath, file); → next = true;
+it("YC-UPDATES: With a level the connector fetches its next version itself, and takes only one that starts; breaks: a broken release takes the connector's place and the computer is gone", async () => {
+  const next = `${program}\n// next`;
+  const good = computer("files", await address(next));
+  aged(good.file);
+  expect(await good.start()).toBe(0);
+  expect(NodeFS.readFileSync(good.file, "utf8")).toBe(next);
+  const broken = computer("files", await address("throw new Error('no')"));
+  aged(broken.file);
+  void broken.start();
+  const brought = NodePath.join(broken.root, "program-next.mjs");
+  for (let tries = 0; tries < 100 && !NodeFS.existsSync(brought); tries += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  await new Promise((resolve) => setTimeout(resolve, 1_000));
+  expect(NodeFS.readFileSync(broken.file, "utf8")).toBe(program);
+  expect((await stateOf(await broken.link())).appWaits).toBeUndefined();
+});
+
+// witness: apps/server/src/zerops/computer/host/connect.ts | return false; → return true;
+it("YC-RETURN: More is allowed only with Return in the computer's own terminal: without one the line changes nothing; breaks: a script pastes the line and allows a Mate the person's programs", () => {
+  const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "yc-line-"));
+  ends.push(() => NodeFS.rmSync(home, { recursive: true, force: true }));
+  const file = NodePath.join(home, "program.mjs");
+  NodeFS.writeFileSync(file, program);
+  // In the way of a connector: were the yes taken for given, this machine would still get none.
+  NodeFS.writeFileSync(NodePath.join(home, ".zerops-mate"), "");
+  const said = NodeChildProcess.spawnSync(
+    process.execPath,
+    [
+      "-e",
+      `
+      const { spawnSync } = require("node:child_process");
+      const got = spawnSync(process.execPath, process.argv.slice(1), { input: "\\n", encoding: "utf8", detached: true });
+      console.log(got.stdout + got.stderr);
+      process.exit(got.status);
+    `,
+      file,
+      "connect",
+      "P1",
+      "zcp",
+      "programs",
+      "Juno (project juno-shop)",
+    ],
+    { encoding: "utf8", env: { ...process.env, HOME: home } },
+  );
+  expect(said.status).toBe(1);
+  expect(said.stdout).toContain("Juno (project juno-shop) will be able to use this");
+  expect(said.stdout).toContain("Nothing changed");
+  expect(NodeFS.readdirSync(home)).toEqual([".zerops-mate", "program.mjs"]);
+});

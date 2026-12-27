@@ -113,15 +113,8 @@ const SYSTEM_NAMES: Readonly<Record<ZeropsComputerSystem, string>> = {
 /** Nothing of the sort is connected: worth telling the person how, not another try. */
 export const NONE_EXIT = 69;
 
-const noneText = (connect: ZeropsComputerConnect): string =>
-  [
-    "No computer is connected to this Mate. The person connects theirs by pasting one line:",
-    "",
-    `  Mac or Linux, in Terminal:  ${connect.mac}`,
-    `  Windows, in PowerShell:     ${connect.windows}`,
-    "",
-    "It installs the Zerops Mate Connector and what it needs, asks them to sign in in the browser, and connects the project's VPN.",
-  ].join("\n");
+const NONE_TEXT =
+  "No computer is connected to this Mate. The person connects theirs in Your computers, in the side panel: they choose there what you may do on it, only exchange files or also use its programs, and paste the line it shows on that computer.";
 
 const named = (name: string) => (record: ComputerRecord) =>
   record.computer.name.toLowerCase() === name.toLowerCase();
@@ -145,7 +138,7 @@ export const chooseComputer = (
   on: string | undefined,
   connect: ZeropsComputerConnect,
 ): ComputerRecord | { readonly refused: string; readonly exitCode: number } => {
-  if (kept.length === 0) return { refused: noneText(connect), exitCode: NONE_EXIT };
+  if (kept.length === 0) return { refused: NONE_TEXT, exitCode: NONE_EXIT };
   const byName = on === undefined ? kept : kept.filter(named(on));
   const meant =
     on === undefined || byName.length > 0
@@ -179,15 +172,25 @@ export const describeComputer = (
   if (computer.stopped !== undefined) {
     return `${who} is connected, but the person stopped you there. Do not try again: they let you go on in Your computers, in the side panel.`;
   }
+  if (computer.level === "files") {
+    const ending = computer.levelEnding ? " What ran there before still ends." : "";
+    return `${who} is connected, and the person lets you only exchange files with it: computer copy, computer get and computer list work, nothing can run or open there.${ending} If the work needs more, ask them: Your computers, in the side panel, shows how they allow it at that computer.`;
+  }
+  const programs = computer.level === "programs";
   const apps = {
     none: "",
-    off: " Seeing and using apps is not allowed there; the person turns it on in Your computers.",
+    off: programs
+      ? " Seeing and using apps is not allowed there; the person allows it at that computer, and Your computers shows how."
+      : " Seeing and using apps is not allowed there; the person turns it on in Your computers.",
     asking: computer.settingUp
       ? " The person allowed apps there; it still gets ready for them, which takes a minute."
       : " The person is being asked, on that computer, to allow apps.",
     blocked: ` macOS has not let the Mate use apps there yet. Ask the person to ${computer.allow}`,
     on: " Apps can be seen and used.",
   }[computer.apps];
+  if (programs) {
+    return `${who} is connected, and the person lets you use its programs, files and accounts. What runs there runs as them, in their own home: do only what they asked for, leave their other files as they are, and ask before anything that sends, buys, publishes or deletes in their name.${apps}`;
+  }
   return `${who} is connected. What runs there works in the Mate's folder, which is no lock on the person's other files: leave those alone.${apps}`;
 };
 
@@ -197,7 +200,7 @@ export const renderComputerStatus = ({
   computers,
 }: ComputerStatusReport): { readonly text: string; readonly exitCode: number } =>
   computers.length === 0
-    ? { exitCode: NONE_EXIT, text: noneText(connect) }
+    ? { exitCode: NONE_EXIT, text: NONE_TEXT }
     : {
         exitCode: computers.some(({ here }) => here) ? 0 : 1,
         text: [

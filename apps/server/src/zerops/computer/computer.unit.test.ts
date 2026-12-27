@@ -136,7 +136,7 @@ it("YC-RUNKEPT: What a finished run said is there after the program starts again
     const runs = makeRuns({
       system: "linux",
       dir,
-      env: {},
+      env: () => ({}),
       held: (command) => command,
       changed: () => {},
     });

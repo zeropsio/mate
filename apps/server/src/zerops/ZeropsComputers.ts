@@ -43,6 +43,7 @@ import {
   ask,
   askJson,
   ComputerAnswer,
+  filesOnly,
   forgetComputer,
   openCurrentLink,
   packedDigest,
@@ -135,6 +136,7 @@ export const computersState = (
   connect,
   unreadable: kept.unreadable,
   stops: true,
+  levels: true,
 });
 
 export const make = (options: ZeropsComputersOptions) =>
@@ -352,7 +354,7 @@ export const make = (options: ZeropsComputersOptions) =>
           const seen = app === undefined || frame === undefined ? undefined : { app, frame };
           const acted = options.act(computer, act, seen);
           const before = stops.get(computer) ?? 0;
-          if (act.kind === "stop-all") stops.set(computer, before + 1);
+          if (act.kind === "stop-all" || act.kind === "files-only") stops.set(computer, before + 1);
           // Only what the person does in the app waits: a Stop never does, behind anything.
           if (act.kind !== "click" && act.kind !== "text") return acted;
           return order.withPermits(1)(
@@ -406,6 +408,13 @@ const STOP_UNKNOWN = "The computer did not answer, so your Mate may still work t
 const STOP_LEFT = "Something there has not ended yet. Press Stop again.";
 const STOP_UNSAVED =
   "Stopped now, but the computer couldn't save that, so a restart may let your Mate go on. Its disk may be full.";
+/** Under a choice of only files. */
+const FILES_ONLY_UNKNOWN = "The computer did not answer, so nothing changed for sure. Try again.";
+const FILES_ONLY_OLD =
+  "The connector there can't do this yet. Paste the line on that computer again, with only files.";
+const FILES_ONLY_LEFT = "Your Mate can start nothing there now, but something has not ended yet.";
+const FILES_ONLY_UNSAVED =
+  "Only files now, but the computer couldn't save that, so a restart may bring programs back. Its disk may be full.";
 const GO_ON_UNKNOWN = "The computer did not answer. Try again.";
 const NO_ANSWER: Pressed = {
   refused: "The computer did not answer. Look at the window before you try again.",
@@ -553,6 +562,16 @@ export const layer = Layer.effect(
                     return came.kept ? undefined : { refused: STOP_UNSAVED, stopHolds: true };
                   },
                 );
+              case "files-only":
+                return Effect.map(
+                  Effect.promise(() => filesOnly(paths.socket(id))),
+                  (came) => {
+                    if (came === undefined) return { refused: FILES_ONLY_UNKNOWN };
+                    if (came === "too old") return { refused: FILES_ONLY_OLD };
+                    if (came.left > 0) return { refused: FILES_ONLY_LEFT, stopHolds: true };
+                    return came.kept ? undefined : { refused: FILES_ONLY_UNSAVED, stopHolds: true };
+                  },
+                );
               case "go-on":
                 return Effect.map(
                   once(id, (session) =>
@@ -568,10 +587,21 @@ export const layer = Layer.effect(
                   once(id, (session) => askJson(session, "DELETE", `/runs/${act.run}`)),
                 );
               case "apps":
-                return Effect.asVoid(
+                return Effect.map(
                   once(id, (session) =>
-                    askJson(session, "POST", "/apps", { on: act.on, mate: act.mate }),
+                    askJson(session, "POST", "/apps", { on: act.on, mate: act.mate }).then(
+                      () => undefined,
+                      // Allowed there and nowhere else: the page says so where it was pressed.
+                      (error: unknown) =>
+                        error instanceof ComputerAnswer && error.status === 409
+                          ? error.message
+                          : undefined,
+                    ),
                   ),
+                  (read) =>
+                    read === "not-answered" || read.answer === undefined
+                      ? undefined
+                      : { refused: read.answer },
                 );
               case "click":
               case "text": {

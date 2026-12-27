@@ -34,6 +34,7 @@ import { normalizeBasePath } from "@t3tools/shared/basePath";
 import { DEV_PROXIED_PATH_PREFIXES } from "@t3tools/shared/devProxy";
 
 import { checkReporters } from "../../scripts/lib/check-reporter.ts";
+import { buildComputerProgram } from "../../scripts/lib/computer-program.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config";
 import { buildDocumentTitle } from "./src/branding.logic";
 import { embedShellFiles } from "./src/appShell/appShell.logic";
@@ -452,6 +453,38 @@ function appShellWorkerPlugin(mode: string): Plugin {
         throw new Error("The app-shell worker build produced no script");
       }
       this.emitFile({ type: "asset", fileName: "sw.js", source: chunk.code });
+    },
+  };
+}
+
+const COMPUTER_PROGRAM = "computer/program.mjs";
+const COMPUTER_DIGEST = "computer/program.sha256";
+
+/**
+ * The connector a person runs on their own computer, and its digest: `/computer.sh` and
+ * `/computer.ps1` download it, and each connector looks here for its next version
+ * (`apps/server/src/zerops/computer/host/update.ts`). From this address and not from a Mate, since it
+ * holds the Mate to what the person allowed.
+ */
+function computerProgramPlugin(): Plugin {
+  const files = async () => {
+    const program = await buildComputerProgram(NodePath.resolve(import.meta.dirname, "../.."));
+    const digest = NodeCrypto.createHash("sha256").update(program).digest("hex");
+    return { [COMPUTER_PROGRAM]: program, [COMPUTER_DIGEST]: `${digest}\n` };
+  };
+  return {
+    name: "mate:computer-program",
+    async generateBundle() {
+      for (const [fileName, source] of Object.entries(await files())) {
+        this.emitFile({ type: "asset", fileName, source });
+      }
+    },
+    configureServer(server) {
+      server.middlewares.use((asked, answer, next) => {
+        const name = asked.url?.slice(1) ?? "";
+        if (name !== COMPUTER_PROGRAM && name !== COMPUTER_DIGEST) return next();
+        files().then((built) => answer.end(built[name]), next);
+      });
     },
   };
 }
@@ -877,6 +910,7 @@ export default defineConfig(({ command, mode }) => {
       ["app-shell", "retire"].includes(configuredAppShellWorker)
         ? [appShellWorkerPlugin(configuredAppShellWorker), appShellFilesPlugin()]
         : []),
+      ...(base === "/" && !harnessBuild ? [computerProgramPlugin()] : []),
       ...(base === "/" ? [bootEntryPlugin()] : []),
       ...(base === "/" && !harnessBuild ? [pageFilesPlugin(import.meta.dirname)] : []),
       // A design handed on carries the viewer: packed with the app, never with the harness alone.

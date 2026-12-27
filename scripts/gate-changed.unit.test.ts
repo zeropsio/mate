@@ -13,6 +13,7 @@ import {
   webBuildInputs,
 } from "./gate-changed.ts";
 import { failureSummary } from "./gate-log.ts";
+import { COMPUTER_PROGRAM_SOURCE } from "./lib/computer-program.ts";
 import { laptopRunWorkers } from "./lib/test-worker-budget.ts";
 import { stageCpuSeconds } from "./lib/worker-cpu.ts";
 
@@ -365,7 +366,7 @@ it("GA-WEBINPUTS: The web release's inputs are the web package's files, its work
     for (const directory of [
       "apps/web/src",
       "packages/kit/src",
-      "apps/server/src",
+      "apps/server/src/zerops/computer/host",
       "docs",
       "infra/web/nginx",
     ])
@@ -381,6 +382,9 @@ it("GA-WEBINPUTS: The web release's inputs are the web package's files, its work
       "apps/web/README.md": "# web\n",
       "packages/kit/src/button.ts": "export {};\n",
       "apps/server/src/main.ts": "export {};\n",
+      [COMPUTER_PROGRAM_SOURCE]: 'import tools from "../tools.tgz";\nimport "./link.ts";\n',
+      "apps/server/src/zerops/computer/host/link.ts": "export {};\n",
+      "apps/server/src/zerops/computer/tools.tgz": "",
       "docs/web.md": "# web\n",
       "infra/web/nginx/hosted.conf": "server {}\n",
       "zerops.yml": "zerops: []\n",
@@ -396,6 +400,9 @@ it("GA-WEBINPUTS: The web release's inputs are the web package's files, its work
     expect(inputs).not.toContain("apps/web/README.md");
     expect(inputs).not.toContain("docs/web.md");
     expect(inputs).not.toContain("apps/server/src/main.ts");
+    // The connector people download from the web's address is built with it.
+    expect(inputs).toContain("apps/server/src/zerops/computer/host/link.ts");
+    expect(inputs).toContain("apps/server/src/zerops/computer/tools.tgz");
   } finally {
     NodeFS.rmSync(root, { recursive: true, force: true });
   }

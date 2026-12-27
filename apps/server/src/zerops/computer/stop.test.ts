@@ -30,7 +30,7 @@ it("YC-STOPALL: Stop ends every run and what one left going behind it, and none 
   const runs = makeRuns({
     system: "linux",
     dir,
-    env: { PATH: "/usr/bin:/bin" },
+    env: () => ({ PATH: "/usr/bin:/bin" }),
     held: (command) => command,
     changed: () => {},
   });
@@ -65,7 +65,7 @@ it("YC-STOPASKS: What a run started is asked to end and has its time for it, als
   const runs = makeRuns({
     system: "linux",
     dir,
-    env: { PATH: "/usr/bin:/bin" },
+    env: () => ({ PATH: "/usr/bin:/bin" }),
     held: (command) => command,
     changed: () => {},
   });
@@ -103,7 +103,7 @@ it("YC-LEFTGOING: A server a run left on is work for everybody who asks, its run
     const runs = makeRuns({
       system: "linux",
       dir,
-      env: { PATH: "/usr/bin:/bin" },
+      env: () => ({ PATH: "/usr/bin:/bin" }),
       held: (command) => command,
       changed: () => published.push(runs.running().length),
     });
@@ -143,7 +143,7 @@ it("YC-NUMBERAGAIN: A program that has the number of a run's group from before i
   const runs = makeRuns({
     system: "linux",
     dir,
-    env: {},
+    env: () => ({}),
     held: (command) => command,
     changed: () => {},
   });
@@ -161,7 +161,7 @@ it("YC-DISKFULL: A disk that takes no more of a run's output ends neither the ru
   // A limit on a file's size stands for the full disk: it too takes the first part of a piece.
   const script = `
       import { makeRuns } from ${JSON.stringify(new URL("./host/runs.ts", import.meta.url).href)};
-      const runs = makeRuns({ system: "linux", dir: process.argv[1], env: { PATH: "/usr/bin:/bin", HOME: process.argv[1] }, held: (command) => command, changed: () => {} });
+      const runs = makeRuns({ system: "linux", dir: process.argv[1], env: () => ({ PATH: "/usr/bin:/bin", HOME: process.argv[1] }), held: (command) => command, changed: () => {} });
       const id = runs.start({ line: "echo first; sleep 0.2; head -c 9000 /dev/zero; exit 7", cwd: process.argv[1] });
       await runs.follow(id, 0, process.stdout);
       if (runs.running().length > 0) process.exitCode = 1;

@@ -63,7 +63,8 @@ const noteOf = (file: string) => `${file}.group`;
 export interface RunsOptions {
   readonly system: ZeropsComputerSystem;
   readonly dir: string;
-  readonly env: Readonly<Record<string, string>>;
+  /** What a run finds around it and how it is started: both follow what the person allows then. */
+  readonly env: () => Readonly<Record<string, string>>;
   readonly held: (command: Command) => Command;
   readonly changed: () => void;
   /** Told each run's process as it starts. */
@@ -317,7 +318,7 @@ export const makeRuns = (options: RunsOptions) => {
     const log = NodeFS.openSync(output, "w");
     const child = NodeChildProcess.spawn(file, [...args], {
       cwd: input.cwd,
-      env: { ...options.env },
+      env: options.env(),
       stdio: ["pipe", "pipe", "pipe"],
       // Its own process group, so stopping it stops what it started.
       detached: options.system !== "windows",

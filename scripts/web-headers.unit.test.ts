@@ -56,12 +56,15 @@ it("GA-FRAMING: The hosted web's page (production and the test targets' staging)
   expect(headers(location("/"))).toEqual({});
 });
 
-// witness: infra/web/nginx/files.conf | try_files $uri @gone; → try_files $uri /index.html;
+// witness: infra/web/nginx/files.conf | try_files $uri @asset; → try_files $uri /index.html;
 it("GA-GONE: A script the web no longer has is a 404 nothing keeps, and every static setup serves the build's packed scripts through that file; breaks: a browser keeps the page for a year under a script's address and the app never starts there", () => {
   expect(location("^~ /assets/")).toContain("try_files $uri @asset;");
   expect(location("@asset")).toContain("try_files $uri @gone;");
   expect(location("@gone")).toContain("return 404;");
   expect(headers(location("@gone"))["Cache-Control"]).toBe("no-store");
+  // Asked again each time, by the page's own headers: a connector finds the live version or none.
+  expect(location("^~ /computer/")).toContain("try_files $uri @gone;");
+  expect(headers(location("^~ /computer/"))).toEqual({});
   for (const name of ["prod", "staging", "dev", "preview", "harness"]) {
     const { build, run } = setup(name);
     expect(run.routing, name).toBeUndefined();

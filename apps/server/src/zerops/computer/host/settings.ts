@@ -17,6 +17,10 @@ export interface Settings {
   readonly workspace: string;
   /** The person's own search path when they pasted the line: a service gets almost none. */
   readonly path: string;
+  /** This computer asks its person what the Mate may do (`level.ts`); absent on one from before. */
+  readonly levels?: boolean;
+  /** Where the program came from and gets its next version, when that is not the live address. */
+  readonly from?: string | undefined;
   /** From before `allowed.ts`, which takes it over. */
   readonly apps?: boolean;
   /** In place of ssh; a try of the program on one machine. */

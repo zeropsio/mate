@@ -1,15 +1,19 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off
 /**
  * The Mate's folder on this computer: copies of its directories, files brought back, and what its
- * work made there. It runs as a process of its own under the same hold as the runs (`confine`), so
- * no path and no link in the folder leads it to a file of the person's; the system refuses it, not
- * a check here.
+ * work made there. It runs as a process of its own, in the reach the person gave (`level.ts`):
+ *
+ * - `plain`, only files: no link is made, sent or gone through, so nothing outside the folder is
+ *   read or changed, whatever system this is. The same hold as below stands behind that where it can.
+ * - `held`, connected before anyone was asked: the hold of the runs (`confine`), by the system.
+ * - `full`, with the person's programs and files: it also brings a file from elsewhere here.
  *
  * @module computer/host/files
  */
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeHttp2 from "node:http2";
+import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeProcess from "node:process";
 import * as NodeStreamPromises from "node:stream/promises";
@@ -58,6 +62,33 @@ const MADE_WALK = 80_000;
 export const inside = (folder: string, path: string): string | undefined => {
   const whole = NodePath.resolve(folder, path);
   return whole === folder || whole.startsWith(folder + NodePath.sep) ? whole : undefined;
+};
+
+export type Reach = "plain" | "held" | "full";
+
+/** With only files: a name Windows takes for something else than a file of its own is none here. */
+const plainName = (path: string): boolean =>
+  NodeProcess.platform !== "win32" || !path.includes(":");
+
+/** Whether no link stands on the way from `folder` down to `path`, itself included. */
+const straight = async (folder: string, path: string): Promise<boolean> => {
+  let at = folder;
+  for (const part of NodePath.relative(folder, path).split(NodePath.sep)) {
+    at = NodePath.join(at, part);
+    const stat = await fs.lstat(at).catch(absent);
+    if (stat === undefined) return true;
+    if (stat.isSymbolicLink()) return false;
+  }
+  return true;
+};
+
+const THROUGH_LINK =
+  "is behind a link on the computer. With only files allowed there, nothing goes through one.";
+/** With only files, refuses a way that leads through a link. */
+const onlyStraight = async (reach: Reach, folder: string, path: string): Promise<void> => {
+  if (reach === "plain" && !(await straight(folder, path))) {
+    throw new FilesCut(`${NodePath.relative(folder, path)} ${THROUGH_LINK}`);
+  }
 };
 
 /** A name that is not there: a run may take a file away between two looks. Anything else is thrown. */
@@ -136,12 +167,21 @@ const standing = async (path: string) => {
 };
 
 /** Which files of a copy the Mate still has to send; nothing changes here. */
-export const plan = async (folder: string, name: string, sent: ReadonlyArray<FileHead>) => {
+export const plan = async (
+  folder: string,
+  name: string,
+  every: ReadonlyArray<FileHead>,
+  reach: Reach = "held",
+) => {
   const { root, list } = copyOf(folder, name);
+  const sent = reach === "plain" ? every.filter((file) => file.link === undefined) : every;
   const now = new Set(sent.map((file) => file.to));
   const look = async (to: string) => {
     const path = inside(root, to);
-    return path === undefined ? undefined : standing(path);
+    if (path === undefined) return undefined;
+    return reach === "plain" && !(await straight(folder, NodePath.dirname(path)))
+      ? undefined
+      : standing(path);
   };
   const goes = new Set<number>();
   /** Paths the last copy brought and this one does not: what is seen through a link of these goes too. */
@@ -172,6 +212,8 @@ export const plan = async (folder: string, name: string, sent: ReadonlyArray<Fil
 export interface Received {
   readonly kept: ReadonlyArray<string>;
   readonly in: string;
+  /** Links the copy has and the computer does not take, with only files allowed there. */
+  readonly links?: number;
 }
 
 /**
@@ -186,11 +228,12 @@ const lay = async (
   came: ReadonlyMap<string, { path: string; staged: string; head: FileHead }>,
   all: ReadonlyArray<FileHead>,
   gone: () => boolean,
+  reach: Reach,
 ): Promise<Received> => {
   const { root, list } = copyOf(folder, name);
   const brought = new Map((await readList(list)).map((file) => [file.to, file]));
   const sent = new Map(all.map((file) => [file.to, came.get(file.to)?.head ?? file]));
-  if ((await plan(folder, name, [...sent.values()])).some((to) => !came.has(to))) {
+  if ((await plan(folder, name, [...sent.values()], reach)).some((to) => !came.has(to))) {
     throw new FilesCut(
       "The copy on the computer changed while this one was on its way, so nothing was replaced. Copy again.",
     );
@@ -211,6 +254,7 @@ const lay = async (
   };
   const asideOf = async (to: string) => {
     const away = NodePath.join(folder, aside, to);
+    await onlyStraight(reach, folder, NodePath.dirname(away));
     await fs.mkdir(NodePath.dirname(away), { recursive: true });
     return away;
   };
@@ -247,6 +291,7 @@ const lay = async (
     for (const to of brought.keys()) {
       const path = sent.has(to) ? undefined : inside(root, to);
       if (path === undefined) continue;
+      if (reach === "plain" && !(await straight(folder, NodePath.dirname(path)))) continue;
       const clear = await cleared(path, to);
       // Asked right before the first change to a file, and that file is then finished.
       cut = gone();
@@ -272,6 +317,7 @@ const lay = async (
       };
       // Somebody may save there again and again: each of theirs is kept.
       do {
+        await onlyStraight(reach, folder, NodePath.dirname(path));
         await fs.mkdir(NodePath.dirname(path), { recursive: true });
         const clear = await cleared(path, to);
         cut = !changing && gone();
@@ -307,6 +353,7 @@ export const receive = async (
   name: string,
   source: AsyncIterable<Uint8Array>,
   gone: () => boolean = () => false,
+  reach: Reach = "held",
 ): Promise<Received> => {
   const { root } = copyOf(folder, name);
   const staging = NodePath.join(
@@ -315,50 +362,66 @@ export const receive = async (
     `${name}.${NodeCrypto.randomBytes(4).toString("hex")}`,
   );
   const came = new Map<string, { path: string; staged: string; head: FileHead }>();
+  await onlyStraight(reach, folder, root);
+  await onlyStraight(reach, folder, staging);
   await fs.mkdir(staging, { recursive: true });
+  let links = 0;
+  const plain = reach === "plain";
   try {
-    const { all } = await readFiles(source, async (head) => {
+    const { all: every } = await readFiles(source, async (head) => {
       const path = inside(root, head.to);
       if (path === undefined || path === root)
         throw new Error(`Not a path in the copy: ${head.to}`);
+      if (plain && !plainName(head.to)) throw new Error(`Not a file's name here: ${head.to}`);
+      const nowhere = { write: async () => {}, end: async () => {} };
+      if (plain && head.link !== undefined) return nowhere;
       const staged = NodePath.join(staging, String(came.size));
       came.set(head.to, { path, staged, head });
-      if (head.link !== undefined) return { write: async () => {}, end: async () => {} };
-      const file = await fs.open(staged, "w", head.mode & 0o777);
+      if (head.link !== undefined) return nowhere;
+      // What only came as a file does not start by a click.
+      const mode = head.mode & (plain ? 0o666 : 0o777);
+      const file = await fs.open(staged, "w", mode);
       return {
         // The whole piece: a plain write may take only a part of it and say so in its answer.
         write: (bytes) => file.writeFile(bytes),
         end: async () => {
           await file.close();
           await fs.utimes(staged, head.at / 1000, head.at / 1000);
-          await fs.chmod(staged, head.mode & 0o777).catch(() => {});
+          await fs.chmod(staged, mode).catch(() => {});
         },
       };
     });
-    if (all === undefined)
+    if (every === undefined)
       throw new FilesCut("The Mate did not say what the copy has. Copy again.");
+    const all = plain ? every.filter((file) => file.link === undefined) : every;
+    links = every.length - all.length;
     const next = () => {
       if (gone()) throw new FilesCut("The copy was cut off, so nothing was replaced. Copy again.");
-      return lay(folder, name, staging, came, all, gone);
+      return lay(folder, name, staging, came, all, gone, reach);
     };
     const laid = laying.then(next, next);
     laying = laid;
-    return await laid;
+    return { ...(await laid), ...(links === 0 ? {} : { links }) };
   } finally {
     await fs.rm(staging, { recursive: true, force: true });
   }
 };
 /** The tree under `path` as heads, in the order it is walked; a file alone is itself. */
-async function* walk(path: string, to: string): AsyncGenerator<{ path: string; head: FileHead }> {
+async function* walk(
+  path: string,
+  to: string,
+  reach: Reach,
+): AsyncGenerator<{ path: string; head: FileHead }> {
   const stat = await fs.lstat(path);
   const at = stat.mtimeMs;
   if (stat.isSymbolicLink()) {
+    if (reach === "plain") return;
     yield { path, head: { to, size: 0, at, mode: 0o777, link: await fs.readlink(path) } };
   } else if (stat.isFile()) {
     yield { path, head: { to, size: stat.size, at, mode: stat.mode & 0o777 } };
   } else if (stat.isDirectory()) {
     for (const name of (await fs.readdir(path)).sort()) {
-      if (!SKIPPED.has(name)) yield* walk(NodePath.join(path, name), `${to}/${name}`);
+      if (!SKIPPED.has(name)) yield* walk(NodePath.join(path, name), `${to}/${name}`, reach);
     }
   }
 }
@@ -384,10 +447,10 @@ const stillSo = async (file: NodeFS.promises.FileHandle, head: FileHead, went: s
 };
 
 /** The files under `from` as they go over the link. */
-export async function* filesOf(from: string): AsyncGenerator<Buffer> {
+export async function* filesOf(from: string, reach: Reach = "held"): AsyncGenerator<Buffer> {
   let within = false;
   try {
-    for await (const { path: file, head: seen } of walk(from, NodePath.basename(from))) {
+    for await (const { path: file, head: seen } of walk(from, NodePath.basename(from), reach)) {
       // Opened before it is announced: one that cannot be read ends the files, with the reason.
       const handle = seen.link === undefined ? await fs.open(file, "r") : undefined;
       try {
@@ -423,15 +486,66 @@ export async function* filesOf(from: string): AsyncGenerator<Buffer> {
   }
 }
 
-const send = async (folder: string, path: string, to: NodeHttp2.ServerHttp2Stream) => {
-  const from = inside(folder, path);
-  if (from === undefined || !NodeFS.existsSync(from)) {
+/** `path` as the Mate names it with full reach: in its folder, from the person's home (`~`), or whole. */
+export const anywhere = (folder: string, path: string): string =>
+  /^~([/\\]|$)/.test(path)
+    ? NodePath.join(NodeOS.homedir(), path.slice(1))
+    : NodePath.resolve(folder, path);
+
+/** Where a file the Mate asks for is; nothing for one it does not reach. */
+export const reached = async (
+  folder: string,
+  path: string,
+  reach: Reach,
+): Promise<string | undefined> => {
+  const from = reach === "full" ? anywhere(folder, path) : inside(folder, path);
+  if (from === undefined || !NodeFS.existsSync(from)) return undefined;
+  if (reach !== "plain") return from;
+  return plainName(path) && (await straight(folder, from)) ? from : undefined;
+};
+
+const send = async (
+  folder: string,
+  path: string,
+  reach: Reach,
+  to: NodeHttp2.ServerHttp2Stream,
+) => {
+  const from = await reached(folder, path, reach);
+  if (from === undefined) {
     to.respond({ ":status": 404 });
-    to.end(`There is no ${path} in the Mate's folder.`);
+    to.end(
+      reach === "full" ? `There is no ${path} there.` : `There is no ${path} in the Mate's folder.`,
+    );
     return;
   }
   to.respond({ ":status": 200 });
-  await NodeStreamPromises.pipeline(filesOf(from), to);
+  await NodeStreamPromises.pipeline(filesOf(from, reach), to);
+};
+
+/** What lies in one folder of the Mate's, for it to choose from: names, sizes and times. */
+export interface Listed {
+  readonly name: string;
+  readonly folder?: true;
+  readonly size: number;
+  readonly at: number;
+}
+const LISTED = 1_000;
+export const listOf = async (
+  folder: string,
+  path: string,
+  reach: Reach,
+): Promise<ReadonlyArray<Listed> | undefined> => {
+  const from = await reached(folder, path, reach);
+  if (from === undefined || !(await fs.stat(from)).isDirectory()) return undefined;
+  const found: Listed[] = [];
+  for (const name of (await fs.readdir(from)).sort()) {
+    if (name.startsWith(".") || found.length === LISTED) continue;
+    const stat = await fs.lstat(NodePath.join(from, name)).catch(outOfReach);
+    if (stat === undefined || (!stat.isFile() && !stat.isDirectory())) continue;
+    const about = { name, size: stat.isFile() ? stat.size : 0, at: stat.mtimeMs };
+    found.push(stat.isDirectory() ? { ...about, folder: true } : about);
+  }
+  return found;
 };
 
 const made = async (folder: string): Promise<ReadonlyArray<HostMade>> => {
@@ -474,7 +588,7 @@ const readJson = async (source: AsyncIterable<Uint8Array>): Promise<unknown> => 
 };
 
 /** Serves the folder on its own stdin and stdout, until the program that started it is gone. */
-export const serveFiles = async (folder: string): Promise<void> => {
+export const serveFiles = async (folder: string, reach: Reach): Promise<void> => {
   // What a copy left that ended with the program.
   const lists = NodePath.join(folder, LISTS);
   for (const name of (await fs.readdir(lists).catch(absent)) ?? []) {
@@ -494,12 +608,24 @@ export const serveFiles = async (folder: string): Promise<void> => {
         case "POST /copy/plan":
           return answer(
             stream,
-            await plan(folder, path, (await readJson(stream)) as ReadonlyArray<FileHead>),
+            await plan(folder, path, (await readJson(stream)) as ReadonlyArray<FileHead>, reach),
           );
         case "PUT /copy/files":
-          return answer(stream, await receive(folder, path, stream, () => stream.destroyed));
+          return answer(stream, await receive(folder, path, stream, () => stream.destroyed, reach));
         case "GET /get":
-          return send(folder, path, stream);
+          // What the page draws is only what was made in the folder.
+          return send(
+            folder,
+            path,
+            reach === "full" && url.searchParams.has("shown") ? "held" : reach,
+            stream,
+          );
+        case "GET /list": {
+          const found = await listOf(folder, path, reach);
+          if (found !== undefined) return answer(stream, found);
+          stream.respond({ ":status": 404 });
+          return stream.end(`There is no folder ${path} there.`);
+        }
         case "GET /made":
           return answer(stream, await made(folder));
         default:

@@ -1,0 +1,184 @@
+// @effect-diagnostics nodeBuiltinImport:off globalConsole:off
+/**
+ * What the person lets the Mate do on this computer, read from its disk before each act. `files`: only
+ * exchange files in the Mate's folder, nothing runs. `programs`: what the person's own account can, by
+ * the yes in `programs-allowed`, which only Return in this computer's terminal writes. `before`:
+ * connected before anyone was asked, so it goes on as it was. No file is no yes, so a full disk still
+ * takes a no, and whatever cannot be read is the least of them.
+ *
+ * @module computer/host/level
+ */
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+
+import type { ZeropsComputerLevel } from "@t3tools/contracts";
+
+import { readSettings, writeSettings } from "./settings.ts";
+
+/** Who said yes, by their name on this computer, and when. */
+export interface Yes {
+  readonly by: string;
+  readonly at: number;
+}
+
+const fileOf = (root: string) => NodePath.join(root, "programs-allowed");
+
+/**
+ * There once a Mate could run programs here: what those left on the computer may go on, whatever it is
+ * allowed now, so nobody is told that nothing of it runs.
+ */
+const ranFile = (root: string) => NodePath.join(root, "programs-ran");
+export const ranIn = (root: string): boolean => NodeFS.existsSync(ranFile(root));
+export const noteRan = (root: string): void => {
+  try {
+    if (!ranIn(root)) NodeFS.writeFileSync(ranFile(root), "");
+  } catch (error) {
+    console.error(error);
+  }
+};
+
+const wordsIn = (root: string): string | undefined => {
+  try {
+    return NodeFS.readFileSync(fileOf(root), "utf8");
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT" ? undefined : "";
+  }
+};
+
+const yesOf = (words: string | undefined): Yes | undefined => {
+  try {
+    const { by, at } = JSON.parse(words ?? "") as Partial<Yes>;
+    return typeof by === "string" && typeof at === "number" ? { by, at } : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+const asked = (root: string): boolean => {
+  try {
+    return readSettings(root).levels === true;
+  } catch {
+    return true;
+  }
+};
+
+/** What the next start takes it for. */
+export const levelIn = (root: string): ZeropsComputerLevel => {
+  const words = wordsIn(root);
+  if (yesOf(words) !== undefined) return "programs";
+  return words !== undefined || asked(root) ? "files" : "before";
+};
+
+/** From now on this computer asks its person. First of all writes: cut short here, it is the least. */
+export const askFromNowOn = (root: string): void => {
+  const settings = readSettings(root);
+  if (settings.levels !== true) writeSettings(root, { ...settings, levels: true });
+};
+
+/** Keeps the yes said in this computer's terminal, whole or not at all. */
+export const keepYes = (root: string, yes: Yes): void => {
+  askFromNowOn(root);
+  NodeFS.writeFileSync(`${fileOf(root)}.new`, JSON.stringify(yes), { mode: 0o600 });
+  NodeFS.renameSync(`${fileOf(root)}.new`, fileOf(root));
+};
+
+/** Takes the yes off the disk. */
+export const dropYes = (root: string): void => {
+  NodeFS.rmSync(fileOf(root), { force: true });
+  askFromNowOn(root);
+};
+
+export const makeLevel = (root: string) => {
+  /** The yes the person took back while the disk still has it; one said later is another. */
+  let taken: { readonly words: string | undefined } | undefined;
+  const holds = () => taken !== undefined && wordsIn(root) === taken.words;
+  /** Tries the disk again; the no holds in memory until it takes it. */
+  const settle = () => {
+    if (!holds()) taken = undefined;
+    if (taken === undefined) return;
+    try {
+      dropYes(root);
+    } catch (error) {
+      console.error(error);
+    }
+    if (levelIn(root) === "files") taken = undefined;
+  };
+  return {
+    now: (): ZeropsComputerLevel => (holds() ? "files" : levelIn(root)),
+    yes: (): Yes | undefined => (holds() ? undefined : yesOf(wordsIn(root))),
+    /** The person's no holds, but the next start would not know it. */
+    unkept: () => holds(),
+    lower: () => {
+      taken = { words: wordsIn(root) };
+      settle();
+    },
+    settle,
+  };
+};
+export type Level = ReturnType<typeof makeLevel>;
+
+/**
+ * What the person chose with the line they pasted, left for the next start of the program: the one that
+ * runs meanwhile keeps files of its own, so only the program ever writes them.
+ */
+export interface Chosen {
+  readonly level: "files" | "programs";
+  readonly apps: boolean;
+  /** Said with Return just now; absent where nothing more was chosen than before. */
+  readonly yes?: Yes;
+}
+const chosenFile = (root: string) => NodePath.join(root, "chosen.json");
+
+export const leaveChosen = (root: string, chosen: Chosen): void => {
+  NodeFS.writeFileSync(`${chosenFile(root)}.new`, JSON.stringify(chosen), { mode: 0o600 });
+  NodeFS.renameSync(`${chosenFile(root)}.new`, chosenFile(root));
+};
+
+const LEAST: Chosen = { level: "files", apps: false };
+const readChosen = (root: string): Chosen | undefined => {
+  if (!NodeFS.existsSync(chosenFile(root))) return undefined;
+  try {
+    const { level, apps, yes } = JSON.parse(NodeFS.readFileSync(chosenFile(root), "utf8"));
+    if (level !== "programs") return LEAST;
+    const said = yesOf(JSON.stringify(yes ?? null));
+    return { level, apps: apps === true, ...(said === undefined ? {} : { yes: said }) };
+  } catch {
+    // As with everything that cannot be read.
+    return LEAST;
+  }
+};
+
+/** Whether what was chosen still waits for the program to take it. */
+export const chosenWaits = (root: string): boolean => NodeFS.existsSync(chosenFile(root));
+
+/**
+ * Takes what was chosen over, once; cut short, the next start does it again to the same end. Says
+ * whether the person just allowed apps, which macOS then has to be asked for.
+ */
+export const takeChosen = (
+  root: string,
+  level: Level,
+  allowed: { readonly now: () => boolean; readonly set: (apps: boolean) => void },
+): boolean => {
+  const chosen = readChosen(root);
+  // Ahead of a lowering: written then, a full disk could lose it.
+  if (level.now() !== "files") noteRan(root);
+  try {
+    if (chosen?.level === "files") level.lower();
+    if (chosen?.yes !== undefined) keepYes(root, chosen.yes);
+  } catch (error) {
+    console.error(error);
+  }
+  // Apps are a part of programs: alone they allow nothing, and an old yes never comes back with them.
+  const before = allowed.now();
+  const apps = level.now() !== "files" && (chosen?.apps ?? before);
+  if (apps !== before) allowed.set(apps);
+  if (level.now() !== "files") noteRan(root);
+  const taken = chosen?.level === level.now() && !level.unkept();
+  try {
+    if (taken) NodeFS.rmSync(chosenFile(root), { force: true });
+  } catch (error) {
+    console.error(error);
+  }
+  return apps && !before;
+};

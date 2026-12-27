@@ -8,6 +8,7 @@ export type ComputerCommand =
   | { readonly _tag: "status"; readonly json: boolean }
   | { readonly _tag: "copy" }
   | { readonly _tag: "get"; readonly from: string; readonly to: string | undefined }
+  | { readonly _tag: "list"; readonly path: string }
   | { readonly _tag: "run"; readonly line: string; readonly label: string | undefined }
   | { readonly _tag: "runs" }
   | { readonly _tag: "wait"; readonly id: string }
@@ -70,9 +71,7 @@ const parseCommand = (
     case "run":
       // One shell line, as ssh would take it.
       return rest.join(" ").trim() === ""
-        ? usage(
-            'computer run needs a command: computer run --as "Rendering the lamp" blender -b lamp.blend -a',
-          )
+        ? usage('computer run needs a command: computer run --as "Building the app" npm run build')
         : { _tag: "run", line: rest.join(" ").trim(), label };
     case "copy":
     case "runs":
@@ -82,6 +81,10 @@ const parseCommand = (
       return first === undefined || rest.length > 2
         ? usage("computer get takes a path there, and where to put it here.")
         : { _tag: "get", from: first, to: second };
+    case "list":
+      return rest.length > 1
+        ? usage("computer list takes at most one folder there.")
+        : { _tag: "list", path: first ?? "" };
     case "wait":
     case "stop":
       return first === undefined || rest.length > 1
@@ -121,6 +124,7 @@ export const COMPUTER_HELP = `computer - work on the person's own computers: a M
                              the connection drops, and this waits for it. --as "<a few words>"
                              before the command names it for the person, who sees it and can stop it.
   computer get <path> [to]   Bring a file or a folder back from there.
+  computer list [folder]     What the Mate's folder there holds: also what the person put in for you.
   computer runs              What runs there now. computer wait <id> reads on, computer stop <id> ends it.
                              What a run leaves going behind it stays in that list until it ends or is
                              stopped, and an update of the connector waits for it; on Windows it is
@@ -130,10 +134,14 @@ export const COMPUTER_HELP = `computer - work on the person's own computers: a M
   computer run --on "Studio PC" --as "Building for Windows" <command>
   Where two have one name, --on takes the start of the id that computer status shows.
 
-  What runs there works in a folder of its own, with the person's programs and graphics card. That
-  folder is no lock on their other files: leave those alone, and never promise the person that they
-  are out of reach. A path outside the folder may be refused. Renders, builds and a headless browser
-  need no permission from anyone. There:
+  The person chose what you may do there, and computer status says it. Where they let you only
+  exchange files, copy, get and list work and the rest is refused with 77: do not try again and do
+  not work around it. If the work needs more, tell them what for; they allow it at that computer.
+  Where they let you use its programs, what you run runs as them, with their files and accounts. Work
+  in the Mate's folder, leave their other files as they are, and ask before anything that sends, buys,
+  publishes or deletes in their name. That folder is no lock on their other files: never promise that
+  they are out of reach. On a computer connected before they could choose, a path outside the folder
+  may be refused. Renders, builds and a headless browser need no more permission. There:
   - Chrome: --headless=new --no-sandbox --mute-audio --use-mock-keychain --password-store=basic
     (Playwright passes all but --mute-audio by itself). On Windows name whole paths to it. A page that locks the mouse moves the
     person's own pointer: replace requestPointerLock in the page first.

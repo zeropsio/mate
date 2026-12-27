@@ -24,6 +24,7 @@ import { readUnits } from "./check-sentences.ts";
 import { checkJobIds } from "./ci-blame.ts";
 import { kitShardOpensApp } from "./kit-render.ts";
 import { unitReplaySelection } from "./t1.ts";
+import { COMPUTER_PROGRAM_SOURCE } from "./lib/computer-program.ts";
 import { laptopRunWorkers } from "./lib/test-worker-budget.ts";
 import { measuredCommand, stageCpuSeconds } from "./lib/worker-cpu.ts";
 import { parseSync, Visitor } from "oxc-parser";
@@ -1089,6 +1090,8 @@ export function webBuildInputs(
         .filter((arg) => sourceFile.test(arg))
         .map((arg) => NodePath.posix.join(stage.cwd!, arg)),
       kitRenderScript,
+      // Built by the web's configuration into a file the page's address serves, imported by nothing.
+      COMPUTER_PROGRAM_SOURCE,
       ...testReaders,
     ].filter((path) => present.has(path) || NodeFS.existsSync(NodePath.join(root, path))),
     universe,

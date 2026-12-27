@@ -69,6 +69,7 @@ import {
   STOPPED_CODE,
   STOPPED_WORDS,
 } from "../zerops/computer/wire.ts";
+import type { Listed } from "../zerops/computer/host/files.ts";
 import { copyName } from "../zerops/computer/copyName.ts";
 import { openWhole } from "../zerops/computer/whole.ts";
 import { makeWindowReader } from "../zerops/computer/windowWire.ts";
@@ -308,13 +309,20 @@ const copy = async (target: Target): Promise<number> => {
     void NodeStreamPromises.pipeline(source, stream).catch(() => {});
   });
   // A connector from before this, busy with a run, answers with a number.
-  const { kept = [], in: aside } = JSON.parse(
-    (await readAll(answered)).toString("utf8"),
-  ) as Partial<Received>;
+  const {
+    kept = [],
+    in: aside,
+    links = 0,
+  } = JSON.parse((await readAll(answered)).toString("utf8")) as Partial<Received>;
   session.close();
   console.log(
     `Copied ${name} to the computer: ${wanted.size} of ${files.length} files changed, ${(bytes / 1e6).toFixed(1)} MB.`,
   );
+  if (links > 0) {
+    console.log(
+      `${links} ${links === 1 ? "link was" : "links were"} left out: with only files allowed there, the computer takes none.`,
+    );
+  }
   if (kept.length > 0) {
     const names = kept.slice(0, 20).join(", ");
     const more = kept.length > 20 ? ` and ${kept.length - 20} more` : "";
@@ -323,6 +331,18 @@ const copy = async (target: Target): Promise<number> => {
     );
     console.log("If a run of yours made these there, delete them from it; the person's own stay.");
   }
+  return 0;
+};
+
+const list = async (target: Target, path: string): Promise<number> => {
+  const session = await connected(target);
+  const asked = `/list?path=${encodeURIComponent(path)}`;
+  const found = await askJson<ReadonlyArray<Listed>>(session, "GET", asked);
+  session.close();
+  for (const { name, folder, size } of found) {
+    console.log(folder ? `${name}/` : `${name}  ${size} B`);
+  }
+  if (found.length === 0) console.log("Nothing is there.");
   return 0;
 };
 
@@ -468,6 +488,8 @@ const runComputer = async (args: ReadonlyArray<string>, baseDir: string): Promis
       const meant = target();
       return unlessStopped(meant, get(meant, command.from, command.to));
     }
+    case "list":
+      return list(target(), command.path);
     case "run":
       return run(target(), command.line, command.label);
     case "runs": {

@@ -37,10 +37,16 @@ export const packedDigest = (): string | undefined => {
   return packed.digest;
 };
 
+/**
+ * Whether the computer takes its program from this Mate: one connected before levels does. Every other
+ * one gets it from our own address, so a Mate that may only exchange files never has it run anything.
+ */
+const takesOurs = ({ computer: { level = "before" } }: HostState): boolean => level === "before";
+
 /** Whether a newer connector waits there for what runs to end; `newest` is this release's program. */
 export const updateWaits = (state: HostState, newest: string | undefined): boolean =>
   state.appWaits === true ||
-  (newest !== undefined && state.program !== newest && state.runs.length > 0);
+  (takesOurs(state) && newest !== undefined && state.program !== newest && state.runs.length > 0);
 
 export type Session = NodeHttp2.ClientHttp2Session;
 
@@ -192,14 +198,14 @@ const openStated = async (socket: string): Promise<CurrentLink | undefined> => {
 };
 
 /**
- * The link with the program of this release behind it. One that runs another is handed this one,
- * unless it is busy: what runs there is worth more than the newest program, and the next call asks
+ * The link with a program that is current behind it. One from before levels that runs another than
+ * this release's is handed this one, unless it is busy: what runs there is worth more than the newest program, and the next call asks
  * again.
  */
 export const openCurrentLink = async (socket: string): Promise<CurrentLink | undefined> => {
   const link = await openStated(socket);
   const program = readProgram();
-  if (link === undefined || program === undefined) return link;
+  if (link === undefined || program === undefined || !takesOurs(link.state)) return link;
   const digest = digestOf(program);
   if (link.state.program === digest || link.state.runs.length > 0) return link;
   // It ends to start again as the new one, and may take the link with it before it answers.
@@ -212,6 +218,24 @@ export const openCurrentLink = async (socket: string): Promise<CurrentLink | und
     next?.session.close();
   }
   return undefined;
+};
+
+/**
+ * Leaves the Mate only its folder there and ends what it runs; nothing where that is not known to have
+ * happened, `"too old"` where the connector has no such level.
+ */
+export const filesOnly = async (socket: string): Promise<Stopped | "too old" | undefined> => {
+  const session = await openLink(socket);
+  if (session === undefined) return undefined;
+  const late = setTimeout(() => session.destroy(), STOP_WAIT_MS);
+  try {
+    return await askJson<Stopped>(session, "POST", "/files-only", {});
+  } catch (error) {
+    return error instanceof ComputerAnswer && error.status === 404 ? "too old" : undefined;
+  } finally {
+    clearTimeout(late);
+    session.close();
+  }
 };
 
 /** Longer than the computer itself waits for what it ends, and than an update takes. */
