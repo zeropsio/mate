@@ -37,17 +37,16 @@ export const packedDigest = (): string | undefined => {
   return packed.digest;
 };
 
-/** Whether a newer connector waits there for what runs to end; `newest` is this release's program. */
-export const updateWaits = (state: HostState, newest: string | undefined): boolean =>
-  state.appWaits === true ||
-  (newest !== undefined && state.program !== newest && state.runs.length > 0);
+/** What a newer connector waits for: a command there, or the Mate's work in an app. */
+const busy = (state: HostState): boolean => state.runs.length > 0 || state.app !== undefined;
 
-/** Whether what kept it waiting has ended, so it goes there now; not into the Mate's work in an app. */
+/** Whether a newer connector waits there; `newest` is this release's program. */
+export const updateWaits = (state: HostState, newest: string | undefined): boolean =>
+  state.appWaits === true || (newest !== undefined && state.program !== newest && busy(state));
+
+/** Whether what kept it waiting has ended, so it goes there now. */
 export const updateDue = (state: HostState, newest: string | undefined): boolean =>
-  newest !== undefined &&
-  state.program !== newest &&
-  state.runs.length === 0 &&
-  state.app === undefined;
+  newest !== undefined && state.program !== newest && !busy(state);
 
 export type Session = NodeHttp2.ClientHttp2Session;
 
@@ -208,7 +207,7 @@ export const openCurrentLink = async (socket: string): Promise<CurrentLink | und
   const program = readProgram();
   if (link === undefined || program === undefined) return link;
   const digest = digestOf(program);
-  if (link.state.program === digest || link.state.runs.length > 0) return link;
+  if (link.state.program === digest || busy(link.state)) return link;
   // It ends to start again as the new one, and may take the link with it before it answers.
   await ask(link.session, "PUT", "/program", (stream) => stream.end(program)).catch(() => {});
   link.session.close();

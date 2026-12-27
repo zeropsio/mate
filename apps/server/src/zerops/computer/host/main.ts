@@ -95,6 +95,14 @@ const STOPPED = 409;
 const PROGRAM = NodePath.resolve(NodeProcess.argv[1] ?? "");
 
 const linkFile = (root: string) => NodePath.join(root, "link.json");
+/** A write the disk refuses ends nothing: the program goes on by what it knows. */
+const tryWrite = (write: () => void) => {
+  try {
+    write();
+  } catch (error) {
+    console.error(error);
+  }
+};
 const serviceOf = (root: string, project: string): Service => ({
   system: SYSTEM,
   project,
@@ -193,13 +201,13 @@ const run = async (root: string): Promise<void> => {
   /** Keeps what changed; a line pasted meanwhile may have changed the rest. */
   const change = (next: Partial<Settings>) => {
     settings = { ...settings, ...next };
-    writeSettings(root, { ...readSettings(root), ...next });
+    tryWrite(() => writeSettings(root, { ...readSettings(root), ...next }));
   };
   const listedAs = startedByApp(root) ? APP_NAME : undefined;
   writePid(root, "run");
   nameStarter(serviceOf(root, settings.project));
   const place = placeOf(root, settings);
-  if (SYSTEM === "mac") placeTools(root);
+  const stopSharing = SYSTEM === "mac" && placeTools(root);
   const held = canConfine(place, NodeProcess.execPath, settingsFile(root));
   const digest = NodeCrypto.createHash("sha256").update(NodeFS.readFileSync(PROGRAM)).digest("hex");
   const hold = (command: Command): Command => confine(place, command, held);
@@ -218,9 +226,9 @@ const run = async (root: string): Promise<void> => {
   NodeFS.rmSync(appInUse, { force: true });
   const changed = () => {
     if (apps?.state().app === undefined) {
-      NodeFS.rmSync(appInUse, { force: true });
+      tryWrite(() => NodeFS.rmSync(appInUse, { force: true }));
       for (const picture of pictures) picture.close();
-    } else NodeFS.writeFileSync(appInUse, "");
+    } else tryWrite(() => NodeFS.writeFileSync(appInUse, ""));
     if (apps?.state().apps !== "on") for (const look of looks) look.close();
     for (const tell of watching) tell();
   };
@@ -316,7 +324,7 @@ const run = async (root: string): Promise<void> => {
         ...(seen?.settingUp ? { settingUp: true } : {}),
         missing: seen?.missing ?? [],
         ...(settings.apps && macAsksAgain(root) ? { asksAgain: true } : {}),
-        ...(apps === undefined ? {} : { stopSharing: true }),
+        ...(stopSharing ? { stopSharing } : {}),
         ...(listedAs === undefined ? {} : { listedAs }),
       },
       runs: runs.running(),
@@ -345,7 +353,7 @@ const run = async (root: string): Promise<void> => {
   const leave = (code: number) => {
     runs.stopAll();
     apps?.stop();
-    keepAnswer(root, settings.apps);
+    tryWrite(() => keepAnswer(root, settings.apps));
     NodeProcess.exit(code);
   };
   setInterval(() => {
@@ -532,7 +540,7 @@ const run = async (root: string): Promise<void> => {
       if (link === "connected" && settings.claim) change({ claim: false });
       if (link === linked) return;
       linked = link;
-      NodeFS.writeFileSync(linkFile(root), JSON.stringify({ state: link, words }));
+      tryWrite(() => NodeFS.writeFileSync(linkFile(root), JSON.stringify({ state: link, words })));
     },
   });
   forget();

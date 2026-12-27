@@ -20,6 +20,7 @@ import { confine } from "./host/confine.ts";
 import { copyName } from "./copyName.ts";
 import { filesOf, newestMade, plan, receive, wanted } from "./host/files.ts";
 import { ruleIn } from "./host/macApp.ts";
+import { placeTools } from "./host/macTools.ts";
 import { labelOf, makeRuns } from "./host/runs.ts";
 import { makeScreen } from "./host/screen.ts";
 import { isFront, listOf, personWorking, pressRefused, withheldIn, workOver } from "./host/apps.ts";
@@ -791,14 +792,23 @@ it("YC-COPYHALTED: A copy the person stops in the middle finishes the file it is
     expect(text("deep/e.txt")).toBeUndefined();
   }));
 
-// witness: apps/server/src/zerops/computer/client.ts | state.program !== newest && state.runs.length > 0 → state.program !== newest && state.runs.length > 1
+// witness: apps/server/src/zerops/computer/client.ts | state.program !== newest && busy(state) → state.program !== newest
 it("YC-UPDATEWAITS: A computer whose work keeps a newer connector waiting says so; breaks: a server left on there for days holds every update and nobody knows why", () => {
   const state = { computer, runs: [], made: [], inUse: false, program: "old" };
   const busy = { ...state, runs: [{ id: "1", label: "npm run dev", startedAt: 0 }] };
   expect(updateWaits(busy, "new")).toBe(true);
   expect(updateWaits(state, "new")).toBe(false);
+  expect(updateWaits({ ...state, app: "Mail" }, "new")).toBe(true);
   expect(updateWaits(busy, "old")).toBe(false);
   expect(updateWaits({ ...state, appWaits: true }, "old")).toBe(true);
+});
+
+// witness: apps/server/src/zerops/computer/host/macTools.ts | return status === 0 → return true
+it("YC-TOOLSPLACED: A connector whose tools did not get in place does not say they are there; breaks: the page promises that Stop Sharing turns apps off, and the older program there starts the picture again", () => {
+  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "computer-"));
+  const packed = NodeFS.readFileSync(NodePath.join(import.meta.dirname, "connector/tools.tgz"));
+  expect(placeTools(root, packed.subarray(0, 4_000).toString("base64"))).toBe(false);
+  expect(placeTools(root, packed.toString("base64"))).toBe(true);
 });
 
 // witness: apps/server/src/zerops/computer/host/macApp.ts | /^(?:# )?designated → /^designated
@@ -809,7 +819,7 @@ it("YC-KNOWNAPP: What macOS knows an app by is read for a signed one and for one
   expect(ruleIn("")).toBeUndefined();
 });
 
-// witness: apps/server/src/zerops/computer/client.ts | state.app === undefined → true
+// witness: apps/server/src/zerops/computer/client.ts | || state.app !== undefined →
 it("YC-UPDATEDUE: A newer connector goes to a computer as soon as its work there ends; breaks: the page says no update waits and none ever came", () => {
   const state = { computer, runs: [], made: [], inUse: false, program: "old" };
   const busy = { ...state, runs: [{ id: "1", label: "npm run dev", startedAt: 0 }] };
