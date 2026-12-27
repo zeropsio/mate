@@ -3,6 +3,7 @@
  * it was drawn, and a copy of a screen (⌘D, ⌘V, or a drag with ⌥) is a new file under its screen's name and the
  * next free number. Each is one change with its place in `design.json`: one undo takes back both.
  */
+import type { CarriedLook } from "@t3tools/shared/design/carry";
 import { applyEdit } from "@t3tools/shared/design/edit";
 import { readManifest, THEME_FILE, writeManifest } from "@t3tools/shared/design/format";
 import type { Box, DesignText, Point } from "@t3tools/shared/design/model";
@@ -10,6 +11,7 @@ import { copyName } from "@t3tools/shared/design/naming";
 import { readScreen } from "@t3tools/shared/design/tree";
 
 import type { DesignSession, DesignSessionStore, FileChange } from "../designSession";
+import { landedLook, lookChanges } from "./carriedLook";
 import { screenFile } from "../screenFiles";
 import { keepMeasured, measuredFor } from "../pageHeights";
 import { madeMeanwhileLine } from "../people/clashLines";
@@ -290,6 +292,7 @@ export function readCopiedScreens(words: string | undefined): ReadonlyArray<Copi
 export function pasteScreens(
   store: DesignSessionStore,
   copied: ReadonlyArray<CopiedScreen>,
+  look: CarriedLook | null = null,
 ): boolean {
   const session = store.getState();
   if (!session.mayEdit) return false;
@@ -302,15 +305,27 @@ export function pasteScreens(
       new Map(here.map((each) => [each.file, each.text])),
     ),
   ];
+  // From another design: as it was copied, with what it needs to look so here (`carriedLook.ts`),
+  // all of it one step.
   const taken = new Set(store.getState().files.keys());
+  const now = store.getState();
+  const landed = look === null ? null : landedLook(now, look, null);
+  const changes: FileChange[] = [];
   for (const each of copied) {
     if (here.includes(each)) continue;
     const title = /<title>([^<]*)<\/title>/u.exec(each.text)?.[1]?.trim();
-    const file = store.getState().newScreenFile(title || each.file.replace(/\.html?$/u, ""), taken);
+    const file = now.newScreenFile(title || each.file.replace(/\.html?$/u, ""), taken);
     taken.add(file);
-    store.getState().createFile(file, each.text);
+    changes.push(created(now.files, file, landed === null ? each.text : landed.markup(each.text)));
     made.push(file);
   }
+  if (changes.length > 0)
+    now.changeDesign({
+      files: [
+        ...(landed === null ? [] : lookChanges(landed, now.files.get(THEME_FILE)?.text ?? null)),
+        ...changes,
+      ],
+    });
   if (made.length > 0) store.getState().select({ kind: "screens", screens: made });
   return made.length > 0;
 }

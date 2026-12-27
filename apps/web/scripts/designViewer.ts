@@ -71,7 +71,9 @@ async function viewerSources(): Promise<ReadonlyArray<string>> {
       {
         name: "mate:design-viewer-no-styles",
         enforce: "pre",
-        load: (id) => (/\.css(?:\?|$)/u.test(id) ? "" : null),
+        // A stylesheet's text read as words (`?raw`) is a module that gives it: empty here too.
+        load: (id) =>
+          /\.css\?raw$/u.test(id) ? 'export default "";' : /\.css(?:\?|$)/u.test(id) ? "" : null,
       },
       react(),
     ],

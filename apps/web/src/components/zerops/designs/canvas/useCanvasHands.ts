@@ -3,6 +3,7 @@
  * belong to the stage, never to a screen's frame: a press asks the frame what lies under it. Keys
  * act only while the stage has the focus, never while typing elsewhere.
  */
+import type { CarriedLook } from "@t3tools/shared/design/carry";
 import { joinedDragOf, joinedEdits, joinedPreview, type JoinedDrag } from "../paint/joins";
 import { isJoinedOutline, joinKindOf, joinOfPart } from "@t3tools/shared/design/joined";
 import { spaceAmong, spacedEdits, spacedMoves, type SpaceAmong } from "./spaceAmong";
@@ -82,6 +83,7 @@ import {
   readCopiedScreens,
   SCREENS_TYPE,
 } from "./screenCopies";
+import { copiedLook, landedLook, lookChanges, LOOK_TYPE, readLook } from "./carriedLook";
 import {
   drawnCorners,
   heldToAngle,
@@ -4041,6 +4043,11 @@ export function useCanvasHands(
         const html = picked.nodes.map((node) => nodeSource(text, tree, node).trim()).join("\n");
         event.clipboardData?.setData("text/html", html);
         event.clipboardData?.setData("text/plain", html);
+        // What it needs to look as it looks here, wherever it is pasted (`carriedLook.ts`).
+        event.clipboardData?.setData(
+          LOOK_TYPE,
+          copiedLook(state, html, { screen: picked.screen, node: picked.nodes[0]! }),
+        );
         return true;
       }
       if (state.selection.kind === "screens") {
@@ -4051,6 +4058,10 @@ export function useCanvasHands(
         event.clipboardData?.setData("text/plain", copied.map((each) => each.text).join("\n"));
         // Named as screens, so a paste makes screens of them (`pasteScreens`).
         event.clipboardData?.setData(SCREENS_TYPE, JSON.stringify(copied));
+        event.clipboardData?.setData(
+          LOOK_TYPE,
+          copiedLook(state, copied.map((each) => each.text).join("\n"), null),
+        );
         return true;
       }
       return false;
@@ -4074,8 +4085,9 @@ export function useCanvasHands(
       s().inTurn(async () => {
         // Screens copied on a canvas become screens, whatever is selected.
         const screens = readCopiedScreens(transfer.words[SCREENS_TYPE]);
+        const look = readLook(transfer.words[LOOK_TYPE]);
         if (screens) {
-          pasteScreens(store, screens);
+          pasteScreens(store, screens, look);
           return;
         }
         const target = pasteTarget(s().selection, transfer.words["text/html"] ?? "");
@@ -4095,7 +4107,7 @@ export function useCanvasHands(
           s().say("Select a page or an element to paste into.");
           return;
         }
-        await putIn(place, transfer);
+        await putIn(place, transfer, look);
         const made = s().selection;
         if (carried && made.kind === "nodes")
           pickCarried(store, made.screen, made.nodes, carried.depths);
@@ -4322,7 +4334,11 @@ export function useCanvasHands(
         state.seeChosen();
       });
     };
-    const putIn = (target: IncomingPlace, transfer: IncomingTransfer) => {
+    const putIn = (
+      target: IncomingPlace,
+      transfer: IncomingTransfer,
+      look: CarriedLook | null = null,
+    ) => {
       const pictures = transfer.files.filter((file) => isPictureFile(file) || isVideoFile(file));
       if (pictures.length > 0) {
         void putPictures(target, pictures);
@@ -4339,9 +4355,16 @@ export function useCanvasHands(
               ? ""
               : `<p>${escapeText(text.trim()).replace(/\n/gu, "<br />")}</p>`;
       if (markup === "") return;
+      // Copied in another design, it brings what it needs to look as it looked there.
+      const themeNow = s().files.get(THEME_FILE)?.text ?? null;
+      const landed =
+        look === null
+          ? null
+          : landedLook(s(), look, { screen: target.screen, parent: target.parent });
+      const brought = landed === null ? [] : lookChanges(landed, themeNow);
       // Done once it is in: a paste chooses in what it made after.
       return (async () => {
-        const edits = [...landingEdits(target, markup)];
+        const edits = [...landingEdits(target, landed === null ? markup : landed.markup(markup))];
         // Into a layout, what stood free where it was copied takes its place in it (1.14).
         const parent =
           target.free === undefined ? await describeParent(target.screen, target.parent) : null;
@@ -4362,7 +4385,11 @@ export function useCanvasHands(
               set: { position: null, left: null, top: null, right: null, bottom: null },
             });
         }
-        if (!s().edit(target.screen, edits)) s().say("That cannot be put here.");
+        const done =
+          brought.length === 0
+            ? s().edit(target.screen, edits)
+            : s().changeDesign({ files: brought, screen: { file: target.screen, edits } }) !== null;
+        if (!done) s().say("That cannot be put here.");
         // What was put in is seen: out of sight (pasted beside or onto a thing scrolled away), the
         // view comes just far enough, at its zoom, as for an undo; in sight, nothing moves. Asked
         // once its page has measured it, never by the page's box meanwhile.
