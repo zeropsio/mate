@@ -1995,6 +1995,24 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // Whether a Mate is on its way off Zerops and, stopped, whose Continue it waits for: the row,
+    // the card, the conversation and the Stage say it in one wording.
+    concept: "a Mate's deletion on its way, and whom it waits for",
+    owner: [
+      `${PROJECTIONS}/mateDeletion.ts`,
+      `${WEB}/zerops/mateNoticeVoice.ts`,
+      `${WEB}/zerops/useZeropsMateOwners.ts`,
+    ],
+    answer: [
+      "mateGoing",
+      "mateDeletionWaitLine",
+      "mateDeletionWaitingText",
+      "deletionNotice",
+      "useDeletionWaitsOnName",
+    ],
+    derive: [],
+  },
+  {
     // A waiting ask's Mate as zcp names it ("Billing - Vera"): its own name and its project's.
     concept: "the Mate a waiting ask goes to, by name",
     owner: [`${RUNTIME}/model/mateMessage.ts`],

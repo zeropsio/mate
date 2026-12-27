@@ -83,7 +83,8 @@ import {
   useRouteGateInputs,
 } from "./-environmentTargets";
 import { useShownThreadShell } from "../zerops/aheadConversation";
-import { mateNoticeVoice, settlesQuietly } from "../zerops/mateNoticeVoice";
+import { deletionNotice, mateNoticeVoice, settlesQuietly } from "../zerops/mateNoticeVoice";
+import { useDeletionWaitsOnName } from "../zerops/useZeropsMateOwners";
 import { stageOpens } from "../zerops/mateOpeningStage";
 import { LazyLinkStage } from "../components/zerops/MateLinkStageLazy";
 import { RouteStandIn } from "../components/zerops/RouteStandIn";
@@ -248,13 +249,16 @@ function SignedInRootRouteView() {
   const projectUnavailable = mateProjectUnavailable(recovery.standing);
   const speakingProjectId =
     openMate.environmentId === null ? undefined : (openMate.projectId ?? undefined);
-  const speakingName = speakingMateName ?? seenGoing?.name ?? "The Mate";
+  const speakingName =
+    speakingMateName ?? ("name" in seenGoing ? seenGoing.name : undefined) ?? "The Mate";
+  const waitsOnName = useDeletionWaitsOnName(
+    seenGoing.kind === "waiting" ? seenGoing.continueBy : undefined,
+  );
+  const deletion = deletionNotice(seenGoing, speakingName, waitsOnName);
   // A deletion seen here outranks what its reads fail with on the way: a refused read of its
   // services is no trouble of the person's access.
   const recoveryPhrase =
-    seenGoing === null
-      ? recoveryNotice(recovery, speakingMateName ?? gateInputs.mateName)
-      : seenGoing.notice;
+    deletion ?? recoveryNotice(recovery, speakingMateName ?? gateInputs.mateName);
   const lastKnown = useLastKnownMateWords(speakingProjectId, speakingName);
   // Whether the viewer may operate the speaking Mate's project; unread claims nothing.
   const speakingCapabilities = useProjectCapabilities(speakingProjectId);
@@ -299,7 +303,7 @@ function SignedInRootRouteView() {
           linkHeld,
           linkSlow,
           hqKey,
-          deletion: seenGoing?.state,
+          deletion,
           nowMs,
           mateName: speakingName,
           operates: speakingCapabilities.projectAccessKnown

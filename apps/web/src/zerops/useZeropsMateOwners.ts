@@ -143,6 +143,16 @@ export function useRecordedPerson(subject: string | null): "you" | string | null
 }
 
 /**
+ * What the member list calls the person a stopped Mate deletion waits for (`continueBy`): that one
+ * person's name, never the rest of the navigation; nobody waited for looks nobody up.
+ */
+export function useDeletionWaitsOnName(userId: string | undefined): string | undefined {
+  return useAtomValue(hqPeopleAtom, (people) =>
+    userId === undefined ? undefined : people?.[userId]?.called,
+  );
+}
+
+/**
  * A Mate's owner (`HqMateOwner`), as a face in the corner of the Mate's own draws them: their name
  * and its initials, and the platform's picture of them.
  */

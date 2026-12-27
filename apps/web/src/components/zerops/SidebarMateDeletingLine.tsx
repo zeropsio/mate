@@ -1,7 +1,6 @@
 import { cn } from "~/lib/utils";
-import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
-import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
-import { mateDeletionWaitingText } from "./SidebarMateRow.logic";
+import { useDeletionWaitsOnName } from "~/zerops/useZeropsMateOwners";
+import { mateDeletionWaitingText } from "@t3tools/client-runtime/data";
 
 /**
  * The row's last line while its Mate is on its way off Zerops, or after HQ's deletion of it failed
@@ -36,6 +35,5 @@ export function MateDeletingLine({
  * reads no member list or navigation.
  */
 export function MateDeletionWaitingWords({ userId }: { readonly userId: string }) {
-  const personName = useHqPersonNames(useZeropsSessionOptional()?.activeOrganization?.id);
-  return mateDeletionWaitingText(personName(userId));
+  return mateDeletionWaitingText(useDeletionWaitsOnName(userId));
 }

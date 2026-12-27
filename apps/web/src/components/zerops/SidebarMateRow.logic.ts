@@ -39,6 +39,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import type { MateStopStanding } from "@t3tools/client-runtime/data/projections/mate";
 import {
+  mateDeletionWaitLine,
   operationFailureWords,
   type MateComing,
   type MateDeletion,
@@ -1314,14 +1315,6 @@ export function mateAutomation(
 }
 
 /**
- * A deletion stopped for someone else's Continue, in words: whom it waits for, as the member list
- * calls them, where known. The one wording of row and card.
- */
-export function mateDeletionWaitingText(name: string | undefined): string {
-  return `Deleting stopped: waiting for ${name ?? "the person who started it"}`;
-}
-
-/**
  * What a Mate's row and card say of its deletion (`mateDeletionOf`), where it says anything; one
  * waiting for someone else's Continue carries whom (`waitsOn`), whose name only the surface reads,
  * so no row or card subscribes to the member list for a deletion that waits for nobody.
@@ -1334,13 +1327,7 @@ export function mateDeletionLine(deletion: MateDeletion | undefined): MateRowSec
     case "deleting":
       return { kind: "deleting", text: MATE_DELETING_WORD };
     case "waiting":
-      return deletion.yours
-        ? { kind: "deleting", text: `Deleting stopped: ${deletion.why}` }
-        : {
-            kind: "deleting",
-            text: mateDeletionWaitingText(undefined),
-            waitsOn: deletion.continueBy,
-          };
+      return { kind: "deleting", ...mateDeletionWaitLine(deletion) };
     case "failed":
       return {
         kind: "deletion-failed",

@@ -1,11 +1,13 @@
 import type { MateHqKey } from "@t3tools/contracts";
-import type { OperationProgress } from "@t3tools/client-runtime/data";
 import { comingSentence, pressStopped, type ArrivalSubstep } from "./mateArrival";
 import {
   COMING_UP_LINE,
   NOT_SET_UP_LINE,
   TAKING_LONGER_LINE,
+  mateDeletionWaitLine,
   type MateComing,
+  type OperationProgress,
+  type SeenDeletion,
 } from "@t3tools/client-runtime/data";
 import { usageLimitWords } from "@t3tools/client-runtime/data/mateStatus";
 import { hqKeyWords } from "./noticeWords";
@@ -167,17 +169,29 @@ export function settlesQuietly(reachability: Reachability): boolean {
   );
 }
 
-/** A deletion this tab saw (`mateSeenGoing`), in the words every place that ends with it says. */
-export function deletionNotice(state: "deleting" | "deleted", mateName: string): RecoveryNotice {
+/**
+ * A deletion this tab saw (`seenDeletion`), in the words every place that ends with it says;
+ * `waitsOnName`: whose Continue it waits for, as the member list calls them.
+ */
+export function deletionNotice(
+  seen: SeenDeletion,
+  mateName: string,
+  waitsOnName?: string,
+): RecoveryNotice | null {
+  if (seen.kind === "none" || seen.kind === "not-known") return null;
+  if (seen.kind === "waiting") {
+    const { text } = mateDeletionWaitLine(seen, waitsOnName);
+    return { headline: text, secondary: "", text, actions: [], tone: "default" };
+  }
   const [headline, secondary] =
-    state === "deleting"
+    seen.kind === "deleting"
       ? [`${mateName} is being deleted.`, "Its conversations go with it."]
       : [`${mateName}'s project was deleted.`, "This conversation is no longer available."];
   return {
     headline,
     secondary,
     text: `${headline} ${secondary}`,
-    actions: state === "deleting" ? [] : ["go-to-projects"],
+    actions: seen.kind === "deleting" ? [] : ["go-to-projects"],
     tone: "default",
   };
 }
@@ -207,8 +221,8 @@ export function mateNoticeVoice(
     readonly hqKey?: MateHqKey | undefined;
     /** Whether the viewer may operate the Mate's project; undefined while unread. */
     readonly operates?: boolean | undefined;
-    /** The deletion this tab saw of it (`mateSeenGoing`): it outranks what its link says. */
-    readonly deletion?: "deleting" | "deleted" | undefined;
+    /** The deletion this tab saw of it (`deletionNotice`): it outranks what its link says. */
+    readonly deletion?: RecoveryNotice | null;
   },
 ): WebMateVoice {
   const { reachability } = input;
@@ -241,8 +255,8 @@ export function mateNoticeVoice(
       ),
       severity: "attention",
     };
-  if (input.deletion !== undefined) {
-    const words = deletionNotice(input.deletion, name);
+  if (input.deletion != null) {
+    const words = input.deletion;
     return {
       ...say(words.headline, words.secondary, "sleep", words.actions),
       severity: "info",

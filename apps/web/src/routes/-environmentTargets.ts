@@ -39,8 +39,8 @@ import {
   type HqIndexWord,
   type MateRecovery,
   type ProjectValue,
-  type RecoveryNotice,
   type RoutePreview,
+  type SeenDeletion,
 } from "@t3tools/client-runtime/data";
 import { EnvironmentId } from "@t3tools/contracts";
 import { useRouter, useRouterState } from "@tanstack/react-router";
@@ -61,8 +61,7 @@ import {
 } from "../threadRoutes";
 import { useClientSettings } from "../hooks/useSettings";
 import { useHqOutage, type hqOutage, type HqOutage } from "../zerops/hqNavigation";
-import { deletionNotice } from "../zerops/mateNoticeVoice";
-import { useMateSeenGoing, type MateSeenGoing } from "../zerops/mateSeenGoing";
+import { useMateSeenGoing } from "../zerops/mateSeenGoing";
 import { useMateRecovery } from "../zerops/useMateRecovery";
 import { useZeropsMate } from "../zerops/useZeropsMates";
 import { STILL_READING_PATIENCE_MS } from "@t3tools/client-runtime/zerops/projections";
@@ -248,7 +247,7 @@ export interface RouteGateInputs {
   /** The owner's verdict on the route's Mate (`mateRecovery`). */
   readonly recovery: MateRecovery;
   /** The deletion this tab saw of the route's Mate, kept once nothing read names it. */
-  readonly seenGoing: (MateSeenGoing & { readonly notice: RecoveryNotice }) | null;
+  readonly seenGoing: SeenDeletion;
   /** The page holds the route's conversation (`RouteTarget`'s `conversationHeld`). */
   readonly conversationHeld: boolean;
 }
@@ -414,14 +413,12 @@ export function useRouteGateInputs(
   const projectId = environmentId === null ? null : openMate.projectId;
   const serviceId = environmentId === null ? undefined : openMate.serviceId;
   const { recovery, stopped } = useRouteMate(projectId, serviceId);
-  const seen = useMateSeenGoing({
+  const seenGoing = useMateSeenGoing({
     environmentId,
     projectId: projectId ?? undefined,
     name: mate.kind === "mate" ? mate.mate.name : undefined,
     standing: recovery.standing,
   });
-  const seenGoing =
-    seen === null ? null : { ...seen, notice: deletionNotice(seen.state, seen.name ?? "The Mate") };
   // The route's one deadline, the listings' patience: it runs while, but for it, the route would
   // wait without end (`routeDeadlineRuns`) — on HQ to name its environment, on the environment to
   // be found, or on a Mate's quiet verdict over nothing to show. Past it HQ's waits say so and a

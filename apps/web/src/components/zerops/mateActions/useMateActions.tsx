@@ -6,6 +6,7 @@ import {
   type RepositoryPressRead,
   mateDeletionOfProject,
   mateGoing,
+  type MateDeletion,
   operationFailureDetails,
   type AppEnvironmentsRead,
 } from "@t3tools/client-runtime/data";
@@ -1562,13 +1563,13 @@ function definitiveRefusal(fault: unknown): boolean {
 /**
  * The own Mate of a project's Stage, for the Stage's Remove: HQ removes that Stage only with its
  * Mate (`mate_inside`), so the Stage's own delete dialog names the Mate and its press deletes it.
- * Its name as the menu names it, whether its deletion runs, the press (`undefined` where this
- * person may not delete it) and where that press stands. `undefined` where the project holds no Mate.
+ * Its name as the menu names it, its deletion, the press (`undefined` where this person may not
+ * delete it) and where that press stands. `undefined` where the project holds no Mate.
  */
 export function useOwnMateDelete(projectId: string):
   | {
       readonly name: string;
-      readonly going: boolean;
+      readonly deletion: MateDeletion;
       readonly remove: (() => void) | undefined;
       readonly pending: boolean;
       readonly refused: string | undefined;
@@ -1583,7 +1584,7 @@ export function useOwnMateDelete(projectId: string):
   const press = matePageOffers(actions.actionsFor(candidate).entries).delete;
   return {
     name: rowName(mateRows, candidate.project.id),
-    going: mateGoing(mateDeletionOfProject(candidate.project)),
+    deletion: mateDeletionOfProject(candidate.project),
     remove:
       press === undefined || press.disabled === true
         ? undefined

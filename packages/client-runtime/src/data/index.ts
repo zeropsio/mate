@@ -338,6 +338,10 @@ export {
   mateDeletionOf,
   mateDeletionOfProject,
   mateGoing,
+  mateDeletionWaitingText,
+  mateDeletionWaitLine,
+  seenDeletion,
+  type SeenDeletion,
   type MateDeletion,
 } from "./projections/mateDeletion.ts";
 export { projectMoveOf, type ProjectMove } from "./projections/projectMove.ts";

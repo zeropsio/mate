@@ -6,7 +6,11 @@
  *
  * Pure.
  */
-import type { HqOperationStanding } from "@t3tools/client-runtime/data";
+import {
+  mateDeletionWaitLine,
+  type HqOperationStanding,
+  type MateDeletion,
+} from "@t3tools/client-runtime/data";
 import type { StageOfRow } from "@t3tools/client-runtime/zerops";
 import { halfMergedWords } from "@t3tools/client-runtime/zerops/hq";
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
@@ -260,6 +264,9 @@ export function stageRemovalSaid(stage: {
   readonly deleteProject: boolean;
   /** The Mate this Stage holds as its own, which goes with it (HQ removes it only so). */
   readonly mate?: string | undefined;
+  /** That Mate's deletion, and whose Continue it waits for as the member list calls them. */
+  readonly mateDeletion?: MateDeletion;
+  readonly mateWaitsOnName?: string | undefined;
 }): {
   /** The row's line: what goes with it. */
   readonly line: string;
@@ -290,8 +297,12 @@ export function stageRemovalSaid(stage: {
       ? "Its Zerops project, services and data go with it"
       : "Its Zerops project stays in Zerops",
     open: `Remove ${title}…`,
-    // Its page's Remove row says the one word its head and its row on the project say (§1).
-    going: STAGE_BEING_REMOVED,
+    // Its page's Remove row says the one word its head and its row on the project say (§1), unless
+    // its Mate's deletion waits for a person.
+    going:
+      stage.mateDeletion?.kind === "waiting"
+        ? mateDeletionWaitLine(stage.mateDeletion, stage.mateWaitsOnName).text
+        : STAGE_BEING_REMOVED,
     name: title,
     words: {
       title: `Remove ${title}?`,
