@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { remotePageOf, repoState } from "./repoState.ts";
+import { remotePageOf, remoteSyncedAt, repoState } from "./repoState.ts";
 
 const NOW = Date.parse("2026-12-21T12:00:00.000Z");
 
@@ -63,4 +63,39 @@ it("ZV-PAUSED-CONTENT: A connected repository whose code HQ's Git refused says t
     "Paused · Mate can't take in the code on GitHub: a file there is too large or damaged",
   );
   expect(paused.fix).toBe("check");
+});
+
+// witness: packages/client-runtime/src/zerops/repoState.ts | remote != null && remote.via === "app" && remote.invalidSince === null → remote != null
+it("ZV-TOKEN-NOT-SYNCED: A repository connected with a token never reads in sync, for HQ keeps only an app's in step, and one an app connected reads Pushing main until HQ recorded a copy; breaks: a token's repository reads In sync for good while nothing is pushed there", () => {
+  const main = { branch: "main", head: null, movedAt: null, movedBy: null };
+  const app = { ...stoppedRemote, invalidSince: null } as const;
+  const token = { ...app, via: "token", githubAppId: null } as const;
+  const soon = "2026-12-24T12:00:00.000Z";
+  const synced = { syncedAt: "2026-12-21T11:56:00.000Z", divergedSince: null };
+  const said = (remote: object, mirror: typeof synced | null) => {
+    const repo = { remote: remote as never, mirror, main };
+    const { line, tone, fix } = repoState(repo, { apps: null, orgName: undefined, now: NOW });
+    return [line, tone, fix, remoteSyncedAt(repo)];
+  };
+  expect({
+    token: said(token, null),
+    expiring: said({ ...token, expiresAt: soon }, null),
+    fresh: said(app, null),
+    copied: said(app, synced),
+  }).toEqual({
+    token: [
+      "Connected with a token · only a Git Stage or Production pushes there",
+      "quiet",
+      null,
+      undefined,
+    ],
+    expiring: [
+      "Connected with a token that expires Dec 24 · only a Git Stage or Production pushes there",
+      "quiet",
+      "replace-token",
+      undefined,
+    ],
+    fresh: ["Pushing main…", "busy", null, null],
+    copied: ["In sync with main · pushed 4 minutes ago", "ok", null, synced.syncedAt],
+  });
 });

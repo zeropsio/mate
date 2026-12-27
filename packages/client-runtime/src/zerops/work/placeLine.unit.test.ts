@@ -289,6 +289,7 @@ function gitFlow(
     keyHeld: true,
     keyInvalid: false,
     jobs: [job],
+    remotes: [{ repo: "issues", url: remote.url }],
     birth: null,
     release: null,
   } satisfies HqGitNavigationEnvironment;

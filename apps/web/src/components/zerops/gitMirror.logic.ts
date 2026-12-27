@@ -3,6 +3,7 @@
  * protected, and the words of the connect dialog and the ask card. Where a repository's
  * code goes and whether it moves is `repoState`'s.
  */
+import { hqMirrors } from "@t3tools/client-runtime/zerops/repoState";
 import type { HqRepoGovernance, RepoListEntry } from "@t3tools/shared/hqChanges";
 
 /** What the person is told of an account installed but waiting. */
@@ -26,7 +27,7 @@ export function mirrorGateLine(
     | undefined,
   app: { readonly name: string; readonly appId: number } | null,
 ): string | undefined {
-  if (remote?.via !== "app" || remote.invalidSince !== null) return;
+  if (!hqMirrors(remote)) return;
   const name = app?.name ?? "the organization's GitHub app";
   const id = app === null ? undefined : `app ID ${String(app.appId)}`;
   const source = id ?? name;

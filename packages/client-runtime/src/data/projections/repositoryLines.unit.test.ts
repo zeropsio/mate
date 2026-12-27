@@ -11,8 +11,8 @@ const remote = {
   keptBy: "studio-viewer",
   expiresAt: null,
   invalidSince: null,
-  via: "token",
-  githubAppId: null,
+  via: "app",
+  githubAppId: 7,
 } as const;
 const kept = (name: string) =>
   ({
@@ -32,7 +32,10 @@ const synced = (name: string): RepoListEntry & { readonly github: string } => ({
 });
 const refused = (name: string) => {
   const repo = synced(name);
-  return { ...repo, remote: { ...repo.remote!, invalidSince: syncedAt } };
+  return {
+    ...repo,
+    remote: { ...repo.remote!, via: "token", githubAppId: null, invalidSince: syncedAt } as const,
+  };
 };
 const context = { now: NOW, apps: null, orgName: undefined, offered: true } as const;
 
@@ -62,7 +65,7 @@ it("PJ331: A project's repositories list one whose sync stopped before the healt
 
 const viaApp = (name: string, extra: Partial<NonNullable<RepoListEntry["remote"]>>) => {
   const repo = synced(name);
-  return { ...repo, remote: { ...repo.remote!, via: "app", githubAppId: 7, ...extra } } as const;
+  return { ...repo, remote: { ...repo.remote!, ...extra } } as const;
 };
 const healthy = (name: string) => repositoryLinesOf([synced(name)], context).lines[0]?.text;
 const said = (repo: RepoListEntry & { readonly github: string }) => {

@@ -384,6 +384,10 @@ export function deletionProjectOf(
   const app = structure?.apps.find(({ id }) => id === appId);
   if (app === undefined) return undefined;
   const named = new Map(app.projects.map((project) => [project.projectId, project.name]));
+  // A Stage a Mate works in is that Mate's own project: its row and its deletion are the Mate's.
+  const mates = new Set(
+    app.projects.flatMap(({ kind, projectId }) => (MATE_KINDS.has(kind) ? [projectId] : [])),
+  );
   const represented = new Set<string>(
     (app.environments ?? []).flatMap(({ target }) =>
       target.kind === "zerops" ? [target.projectId] : [],
@@ -412,7 +416,7 @@ export function deletionProjectOf(
     environments: [
       ...(app.environments ?? []).flatMap((environment): DeletionEnvironment[] => {
         const target = environment.target;
-        return target.kind === "git"
+        return target.kind === "git" || mates.has(target.projectId)
           ? []
           : [
               {

@@ -130,11 +130,23 @@ export const remoteGithubAppId = (remote: NonNullable<RepoListEntry["remote"]>):
   remote.githubAppId;
 
 /**
+ * Whether HQ keeps the remote's main in step with Mate's: only one a working app connected. To one
+ * a token connected, only a Git Stage or Production pushes.
+ */
+export const hqMirrors = <
+  Remote extends { readonly via: string; readonly invalidSince: string | null },
+>(
+  remote: Remote | null | undefined,
+): remote is Remote => remote != null && remote.via === "app" && remote.invalidSince === null;
+
+/**
  * When HQ last pushed the repository's main to its remote: `null` before it ever has, `undefined`
  * with no mirrored remote.
  */
-export const remoteSyncedAt = (repo: Pick<RepoListEntry, "mirror">): string | null | undefined =>
-  repo.mirror == null ? undefined : repo.mirror.syncedAt;
+export const remoteSyncedAt = (
+  repo: Pick<RepoListEntry, "remote" | "mirror">,
+): string | null | undefined =>
+  hqMirrors(repo.remote) ? (repo.mirror?.syncedAt ?? null) : undefined;
 
 /** Since when GitHub's main and Mate's split, as the remote or the mirror's record says it. */
 export const mirrorDivergedSince = (
@@ -236,7 +248,7 @@ export interface RepoState {
   /** Where its code goes; `null` while it goes nowhere. */
   readonly destination: { readonly label: string; readonly href: string } | null;
   readonly line: string;
-  /** The recorded push and any upcoming token expiry, for rows whose calm state is implicit. */
+  /** The recorded push, for rows whose calm state is implicit. */
   readonly syncDetail?: string | undefined;
   /** `busy`: a press is on its way; `ok`, `warn`, `bad`: the mark beside the line; `quiet`: none. */
   readonly tone: "ok" | "warn" | "bad" | "busy" | "quiet";
@@ -261,7 +273,7 @@ export interface RepoStateApps {
 /**
  * A repository's one line and its one fix: nothing on GitHub, a press on its way, in sync, paused
  * on diverged mains, stopped because its app left the organization or its account, or because the
- * remote refused its token, and a token that runs out soon. `apps` `null`: not read, so an app's
+ * remote refused its token, and one a token connected, which HQ does not keep in step. `apps` `null`: not read, so an app's
  * stop is said without naming why.
  */
 export function repoState(
@@ -377,22 +389,24 @@ export function repoState(
   const paused = pausedWords(remote.pauseReason);
   if (paused !== undefined) return { destination, ...paused };
   const synced = remoteSyncedAt(repo);
+  if (synced === undefined) {
+    const expires =
+      remote.expiresAt != null && Date.parse(remote.expiresAt) - now <= TWO_WEEKS
+        ? ` that expires ${shortDay(remote.expiresAt)}`
+        : "";
+    return {
+      destination,
+      line: `Connected with a token${expires} · only a Git Stage or Production pushes there`,
+      tone: "quiet",
+      fix: expires === "" ? null : "replace-token",
+    };
+  }
   const branch = repo.mirror == null ? undefined : repo.main.branch;
   const inSync = MAIN_BRANCH_WORDS.inSync(branch);
   const branchWords = branch === undefined ? undefined : `follows ${branch}`;
   if (synced === null) return { destination, line: "Pushing main…", tone: "busy", fix: null };
   const age = agoWords(synced, now, { style: "sentence" });
   const pushed = age === undefined ? undefined : `pushed ${age}`;
-  if (remote.expiresAt != null && Date.parse(remote.expiresAt) - now <= TWO_WEEKS) {
-    const expiry = `with a token that expires ${shortDay(remote.expiresAt)}`;
-    return {
-      destination,
-      line: `${inSync} · ${expiry}`,
-      syncDetail: [branchWords, pushed, expiry].filter(Boolean).join(" · "),
-      tone: "ok",
-      fix: "replace-token",
-    };
-  }
   return {
     destination,
     line: pushed === undefined ? inSync : `${inSync} · ${pushed}`,

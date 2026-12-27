@@ -79,7 +79,11 @@ export function GitDeliveryStatus({
 }) {
   const clock = useNowMs();
   const now = at ?? clock;
-  const connected = repos?.filter((repo) => repo.remote != null);
+  const connected = repos?.filter(
+    (repo) =>
+      repo.remote != null &&
+      (delivery === undefined || delivery.remotes.some((remote) => remote.repo === repo.name)),
+  );
   return (
     <div data-zerops-surface="git-delivery-status" data-standing={delivery?.standing ?? "checking"}>
       <p className="text-body leading-5.5 text-pretty">

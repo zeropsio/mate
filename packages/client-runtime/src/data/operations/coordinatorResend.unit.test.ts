@@ -1,4 +1,5 @@
 import { expect, it } from "@effect/vitest";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
@@ -99,5 +100,28 @@ it.effect(
       yield* TestClock.adjust(60_000);
       expect(once.sent).toEqual(["r1"]);
       expect(once.progress()).toEqual({ stage: "uncertain", next: "ask-owner-again" });
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/coordinator.ts | if ((yield* Clock.currentTimeMillis) - lostAt > RESEND_WITHIN_MS) break; → if (false) break;
+it.effect(
+  "OP-RESEND-SLEPT: A press whose wait outlasted the minute, on a laptop that slept, is not sent again and is the person's; breaks: a release pressed in the evening leaves again in the morning when the lid opens",
+  () =>
+    Effect.gen(function* () {
+      const real = yield* Clock.Clock;
+      let now = 0;
+      const slept: Clock.Clock = {
+        ...real,
+        currentTimeMillisUnsafe: () => now,
+        currentTimeMillis: Effect.sync(() => now),
+        sleep: () =>
+          Effect.sync(() => {
+            now += 8 * 3_600_000;
+          }),
+      };
+      const taken = press("press", [LOST, null]);
+      yield* taken.submit.pipe(Effect.provideService(Clock.Clock, slept));
+      expect(taken.sent).toEqual(["r1"]);
+      expect(taken.progress()).toEqual({ stage: "uncertain", next: "ask-owner-again" });
     }),
 );

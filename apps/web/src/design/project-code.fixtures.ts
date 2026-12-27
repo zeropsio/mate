@@ -20,8 +20,8 @@ const remote = {
   keptBy: "studio-viewer",
   expiresAt: null,
   invalidSince: null,
-  via: "token",
-  githubAppId: null,
+  via: "app",
+  githubAppId: 7,
 } as const;
 
 export const synced = {
@@ -34,7 +34,13 @@ export const synced = {
 export const tokenRefused = {
   ...synced,
   name: "harbor-api",
-  remote: { ...remote, url: "https://github.com/acme/harbor-api.git", invalidSince: syncedAt },
+  remote: {
+    ...remote,
+    url: "https://github.com/acme/harbor-api.git",
+    via: "token",
+    githubAppId: null,
+    invalidSince: syncedAt,
+  },
 } satisfies RepoListEntry;
 
 export const syncing = {
@@ -87,7 +93,7 @@ export const gitStageAccess = {
   ],
 } as const satisfies HqGitStageAccess;
 
-const lostRemote = { ...remote, via: "app", githubAppId: 7, invalidSince: syncedAt } as const;
+const lostRemote = { ...remote, invalidSince: syncedAt } as const;
 
 export const archived = {
   ...synced,

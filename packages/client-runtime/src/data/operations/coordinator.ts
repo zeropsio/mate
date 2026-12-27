@@ -178,6 +178,8 @@ export function makeOperations(options: {
       for (const wait of RESEND_AFTER_MS) {
         if ((yield* Clock.currentTimeMillis) - lostAt + wait > RESEND_WITHIN_MS) break;
         yield* Effect.sleep(wait);
+        // A laptop that slept wakes here hours later: the press is the person's to repeat by then.
+        if ((yield* Clock.currentTimeMillis) - lostAt > RESEND_WITHIN_MS) break;
         if (store.state().operations.get(requestId)?.receipt !== null) return;
         if (executor.isCurrent?.(intent) === false) break;
         const adopted = adoptable(requestId, intent, false);

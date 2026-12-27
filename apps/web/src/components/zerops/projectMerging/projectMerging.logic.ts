@@ -19,7 +19,7 @@ import type { HqRepoGovernance, RepoListEntry } from "@t3tools/shared/hqChanges"
 import { HQ_MERGERS_MAX } from "@t3tools/shared/hqMergers";
 import { activeMember } from "@t3tools/shared/zeropsRoles";
 
-import { githubName } from "@t3tools/client-runtime/zerops/repoState";
+import { githubName, hqMirrors } from "@t3tools/client-runtime/zerops/repoState";
 
 /** What the section is called, above its card and as its choice's name. */
 export const MERGING_TITLE = "Who can merge and release";
@@ -71,7 +71,7 @@ export function openMains(
   rules: RepoGovernanceProjection["of"],
 ): ReadonlyArray<OpenMain> {
   return (repos ?? []).flatMap(({ name, remote, main }): ReadonlyArray<OpenMain> => {
-    if (remote?.via !== "app" || remote.invalidSince !== null) return [];
+    if (!hqMirrors(remote)) return [];
     const read = rules[name];
     const governance = read?.kind === "read" ? (read.governance ?? undefined) : undefined;
     if (governance === undefined || governance === "governed") return [];

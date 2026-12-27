@@ -1,4 +1,5 @@
 import { HqEnvironmentId } from "@t3tools/contracts";
+import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import type { Release } from "@t3tools/shared/hqRelease";
 import type { HqPushNavigationJob } from "@t3tools/shared/hqStream";
 import { expect, it } from "vite-plus/test";
@@ -108,4 +109,22 @@ it("ZV136: A Git release reads pushed only once every repository it takes has co
     releases: [release],
   });
   expect([borrowed?.standing, borrowed?.pushed, borrowed?.total]).toEqual(["checking", 1, 2]);
+});
+
+// witness: packages/client-runtime/src/zerops/gitDelivery.ts |           ?.filter((repo) => delivers.has(repo.name)) →           ?.filter((repo) => repo.remote != null)
+it("ZV-GIT-STAGE-REMOTES: A Git Stage waits only for the repositories HQ says it delivers, and checks until HQ said which; breaks: a repository connected after the Stage was added leaves it on Checking for good, since HQ never pushes that one there", () => {
+  const repo = (name: string, more: object = {}) =>
+    ({ name, remote: { ...remote, ...more }, mainHead: SHA }) as unknown as RepoListEntry;
+  const read = (remotes: GitDeliveryEnvironment["remotes"]) => {
+    const { release: _, ...stage } = environment([pushed("api", "main")]);
+    const delivery = gitDeliveryOf(
+      { ...stage, tier: "stage", ...(remotes === undefined ? {} : { remotes }) },
+      { repos: [repo("api"), repo("later", { invalidSince: AT })] },
+    );
+    return [delivery?.standing, delivery?.pushed, delivery?.total, delivery?.blocked];
+  };
+  expect({
+    delivers: read([{ repo: "api", url: remote.url }]),
+    unread: read(undefined)[0],
+  }).toEqual({ delivers: ["pushed", 1, 1, false], unread: "checking" });
 });

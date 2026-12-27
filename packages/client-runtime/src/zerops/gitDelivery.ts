@@ -169,11 +169,17 @@ export function gitDeliveryOf(
     if (receipt !== undefined && !lastPushed.has(job.service))
       lastPushed.set(job.service, receipt.after);
   }
+  // HQ delivers the repositories it recorded for the place, not one connected later.
+  const delivers =
+    environment.remotes === undefined
+      ? undefined
+      : new Set(environment.remotes.map(({ repo }) => repo));
   const wanted =
     environment.tier === "production"
       ? accepted?.entries
-      : facts.repos
-          ?.filter((repo) => repo.remote != null)
+      : delivers &&
+        facts.repos
+          ?.filter((repo) => delivers.has(repo.name))
           .flatMap((repo) =>
             repo.mainHead === null ? [] : [{ service: repo.name, sha: repo.mainHead }],
           );
@@ -278,7 +284,9 @@ export function gitDeliveryOf(
               : standing === "unresolved"
                 ? `Mate couldn't confirm the push of ${active?.ref ?? label}. ${blocker?.evidence?.nextAction ?? "Check the remote branch."}`
                 : `${label} wasn't pushed: ${result}`;
-  const refusal = facts.repos?.find((repo) => repo.remote?.invalidSince != null);
+  const refusal = facts.repos?.find(
+    (repo) => repo.remote?.invalidSince != null && delivers?.has(repo.name) !== false,
+  );
   const preflights = Object.values(facts.preflight ?? {}).filter((entry) => {
     const repo = facts.repos?.find((repo) => repo.name === entry.repo);
     return (

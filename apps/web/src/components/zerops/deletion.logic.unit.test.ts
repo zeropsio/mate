@@ -2279,6 +2279,40 @@ it("MN521: A project's deletion page lists every Mate that works on the project 
   });
 });
 
+// witness: apps/web/src/components/zerops/deletion.logic.ts | target.kind === "git" || mates.has(target.projectId) → target.kind === "git"
+it("MN-STAGE-MATE-ONCE: A Stage that is its Mate's own project is one row of Delete project, the Mate's, and the press names it once; breaks: the press names it as a Mate and as a Stage, and HQ refuses it every time", () => {
+  const environment = (projectId: string) => ({
+    target: { kind: "zerops", projectId },
+    tier: "stage",
+    can: { delete_project: { allow: true } },
+  });
+  const structure = {
+    can: { delete_app: { allow: true } },
+    apps: [
+      {
+        id: "app-bakery",
+        name: "bakery",
+        projects: [
+          { projectId: "Z_SPELT", kind: "devstage", name: "Spelt" },
+          { projectId: "Z_STAGE", kind: "stage", name: "Stage" },
+        ],
+        environments: [environment("Z_SPELT"), environment("Z_STAGE")],
+      },
+    ],
+  } as unknown as Pick<HqStructure, "can" | "apps">;
+  const project = deletionProjectOf(
+    structure,
+    "app-bakery",
+    { kind: "none" },
+    NO_ENVIRONMENTS,
+    [],
+  )!;
+  const typed = review(project, undefined);
+  expect(typed.rows.filter((row) => row.id === "Z_SPELT").map((row) => row.kind)).toEqual(["mate"]);
+  expect(project.environments.map((each) => each.projectId)).toEqual(["Z_STAGE"]);
+  expect(typed.start).toMatchObject({ mates: ["Z_SPELT"] });
+});
+
 // witness: apps/web/src/components/zerops/deletion.logic.ts | badge: repo.role === "utility" ? "Utility copy" : "Repository", → badge: "Repository",
 it("MN537: Delete names every repository it removes, with its role; breaks: Delete removes a utility's copy without saying it, or loses the setup files", () => {
   const sha = "a".repeat(40);

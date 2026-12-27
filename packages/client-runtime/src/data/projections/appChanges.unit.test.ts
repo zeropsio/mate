@@ -25,6 +25,10 @@ const stageCreation = (name: string) => ({
   operation: operation("environment", { tier: "stage" }),
 });
 
+const SENT = { state: "building", endedAt: null };
+const QUEUED = { state: "queued", endedAt: null };
+const LIVE = { state: "live", endedAt: AT };
+
 const env = (id: string, tier: "stage" | "production", name: string, more: object = {}) => ({
   id,
   tier,
@@ -56,11 +60,8 @@ it("PJ-CHANGE-HELD: A place's removal is held only by the project's rename or de
     ownRun: changeHeldBy(read([removingStage]), stage),
     rename: changeHeldBy(read([], operation("app_rename")), stage),
     deletion: changeHeldBy(read([], operation("app_deletion")), production),
-    deploying: changeHeldBy(read([env("e-s", "stage", "Stage 4", { deploying: true })]), stage),
-    otherDeploying: changeHeldBy(
-      read([env("e-x", "stage", "Stage 4", { deploying: true })]),
-      stage,
-    ),
+    deploying: changeHeldBy(read([env("e-s", "stage", "Stage 4", { jobs: [SENT] })]), stage),
+    otherDeploying: changeHeldBy(read([env("e-x", "stage", "Stage 4", { jobs: [SENT] })]), stage),
   }).toEqual({
     stageBesideProduction: undefined,
     productionBesideStage: undefined,
@@ -69,6 +70,52 @@ it("PJ-CHANGE-HELD: A place's removal is held only by the project's rename or de
     deletion: "Deleting the project is under way on Sachy. Remove Production once it ends.",
     deploying: "Deploying to Stage 4 is under way on Sachy. Remove this Stage once it ends.",
     otherDeploying: undefined,
+  });
+});
+
+// witness: packages/client-runtime/src/data/projections/project/stagesBeingRemoved.ts |     const sent = open.some((job) => job.state !== "queued"); →     const sent = open.length > 0;
+it("PJ-CHANGE-HELD-DEPLOY: A deploy HQ sent to a Stage or Production holds Delete project and that place's removal; one still queued holds only the Stage's removal, as HQ admits them; breaks: Delete project and Remove Production are pressed into project_write_in_flight for as long as a deploy runs, or are held for one HQ would drop", () => {
+  const held = (tier: "stage" | "production", jobs: ReadonlyArray<object>) => {
+    const name = tier === "stage" ? "Stage" : "Production";
+    const read = {
+      appName: "Sachy",
+      changes: appChangesOf({
+        environments: [env("e", tier, name, { jobs }) as never],
+        places: [],
+        appOperation: undefined,
+      }),
+    };
+    const act = tier === "stage" ? "remove-stage" : "remove-production";
+    return {
+      deletion: changeHeldBy(read, { act: "delete-project" }),
+      removal: changeHeldBy(read, { act, environmentId: "e" }),
+      rename: changeHeldBy(read, { act: "rename-project" }),
+    };
+  };
+  const free = { deletion: undefined, removal: undefined, rename: undefined };
+  expect({
+    production: held("production", [LIVE, QUEUED, SENT]),
+    stage: held("stage", [SENT]),
+    productionQueued: held("production", [QUEUED, LIVE]),
+    stageQueued: held("stage", [QUEUED]),
+    ended: held("production", [LIVE]),
+  }).toEqual({
+    production: {
+      deletion: "Deploying to Production is under way on Sachy. Delete the project once it ends.",
+      removal: "Deploying to Production is under way on Sachy. Remove Production once it ends.",
+      rename: undefined,
+    },
+    stage: {
+      deletion: "Deploying to Stage is under way on Sachy. Delete the project once it ends.",
+      removal: "Deploying to Stage is under way on Sachy. Remove this Stage once it ends.",
+      rename: undefined,
+    },
+    productionQueued: free,
+    stageQueued: {
+      ...free,
+      removal: "Deploying to Stage is under way on Sachy. Remove this Stage once it ends.",
+    },
+    ended: free,
   });
 });
 
@@ -175,7 +222,7 @@ it("PJ-REMOVING-TILL-GONE: A Stage or Production is being removed from HQ's remo
   }).toEqual({ hq: true, zerops: true, calm: false, dev: false });
 });
 
-// witness: packages/client-runtime/src/data/projections/project/stagesBeingRemoved.ts |       return change.kind !== "deploy" && change.kind !== "app_deletion"; →       return true;
+// witness: packages/client-runtime/src/data/projections/project/stagesBeingRemoved.ts |       return change.queued !== true && change.kind !== "app_deletion"; →       return true;
 it("PJ-CHANGE-HELD-APP: The project's Delete and Rename name the change that runs on one of its places before anything is typed, a Stage's creation HQ carries in places included, and a deletion already running is its own page's run, never a hold; breaks: Delete the project says This project is already being deleted while a Stage is being created (Karel 12-20 17:02)", () => {
   const creating = {
     appName: "Sachy",

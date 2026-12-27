@@ -1,7 +1,7 @@
 /**
  * A code repository the Mate asked the person to connect to GitHub (`zerops_mirror
  * action=request`). The person connects it in HQ themselves, on the card's picker; the ask is done
- * when HQ shows the repository's remote, however it got there, and the engine hears only that it
+ * when HQ keeps the repository in step with GitHub, however it got there, and the engine hears only that it
  * was connected and where, or not now. Never a token.
  */
 import {
@@ -12,7 +12,7 @@ import type { OrchestrationThreadActivity, TurnId } from "@t3tools/contracts";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 
 import { type AskState, answeredWords, notNowWords } from "../../ask/ask.logic";
-import { githubName } from "@t3tools/client-runtime/zerops/repoState";
+import { githubName, hqMirrors } from "@t3tools/client-runtime/zerops/repoState";
 
 /** Where a mirror ask stands in the timeline: the run card it was asked in. */
 export interface MirrorAskPlace {
@@ -125,14 +125,15 @@ export function mirrorAskFromKey(key: string): MirrorAskRecord | null {
 }
 
 /**
- * The address HQ shows as the asked repository's remote, through the GitHub app or a token;
- * `null` while it has none, or HQ has not said.
+ * The address HQ shows as the asked repository's remote, kept in step through a working
+ * GitHub app; `null` while it has none, a token connected it, or HQ has not said.
  */
 export function mirrorRemote(
   repo: string,
   repos: ReadonlyArray<RepoListEntry> | undefined,
 ): string | null {
-  return repos?.find((entry) => entry.name === repo)?.remote?.url ?? null;
+  const remote = repos?.find((entry) => entry.name === repo)?.remote;
+  return hqMirrors(remote) ? remote.url : null;
 }
 
 /** Whether HQ found the repository's main and its remote's apart, and so moves neither. */
