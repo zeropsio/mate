@@ -504,7 +504,7 @@ const UnrecognizedStanding = Schema.Struct({ kind: Schema.String }).pipe(
 
 /**
  * A Draft whose head Git judges to clash with a `main` of its repositories, as HQ notes it on a
- * `working`, `accepting` or `ready` side (with `repo`, the first such repository in merge order).
+ * `working`, `accepting` or `ready` side (with `repos`, every such repository in merge order).
  * A handed-over Draft's clash is told to its Mate at once (`notice`, as on a failed build): Accept
  * waits while it brings `main` in. Where HQ tells it nothing, Accept stays possible.
  */
@@ -514,7 +514,13 @@ export const CLASHES_WITH_MAIN = "clashes with main";
 const AcceptanceNote = Schema.optionalKey(
   Schema.Literals(["then merges", "then puts live", CLASHES_WITH_MAIN]),
 );
+/** The first of `repos`, for a client that knows only one. */
 const ClashRepo = Schema.optionalKey(RepoName);
+/**
+ * Every repository a standing's side is about, in the change's merge order; absent from an HQ that
+ * names only one (`repo`), or none. Read with `sideRepos`.
+ */
+const SideRepos = Schema.optionalKey(Schema.Array(RepoName));
 const HqChangeNotice = Schema.Literals(["waiting", "taken"]);
 export type HqChangeNotice = typeof HqChangeNotice.Type;
 const Notice = Schema.optionalKey(HqChangeNotice);
@@ -530,6 +536,7 @@ export const HqDraftStanding = Schema.Union([
     kind: Schema.Literal("working"),
     note: Schema.optionalKey(Schema.Literal(CLASHES_WITH_MAIN)),
     repo: ClashRepo,
+    repos: SideRepos,
     notice: Notice,
     voidedAccept: VoidedAccept,
   }),
@@ -540,6 +547,7 @@ export const HqDraftStanding = Schema.Union([
     reason: Schema.Literal("building"),
     note: AcceptanceNote,
     repo: ClashRepo,
+    repos: SideRepos,
     notice: Notice,
   }),
   Schema.Struct({
@@ -548,6 +556,7 @@ export const HqDraftStanding = Schema.Union([
     wait: Schema.Literal("offline"),
     note: AcceptanceNote,
     repo: ClashRepo,
+    repos: SideRepos,
     notice: Notice,
   }),
   Schema.Struct({
@@ -556,6 +565,7 @@ export const HqDraftStanding = Schema.Union([
     retryAt: Instant,
     note: AcceptanceNote,
     repo: ClashRepo,
+    repos: SideRepos,
     notice: Notice,
   }),
   // HQ transfers open code changes with a personal Mate. Blocked describes included work.
@@ -568,6 +578,7 @@ export const HqDraftStanding = Schema.Union([
     /** One of {@link HqReadyNote} today; a note HQ adds later decodes and reads as a plain ready. */
     note: Schema.optionalKey(Schema.String),
     repo: ClashRepo,
+    repos: SideRepos,
     notice: Notice,
     voidedAccept: VoidedAccept,
   }),
@@ -604,19 +615,25 @@ export const HqAcceptedChangeStanding = Schema.Union([
     kind: Schema.Literal("dropped"),
     reason: Schema.Literals(["in Mate", "on GitHub"]),
   }),
-  // `repo` names the repository being merged.
+  // `repos` on a side: the repositories being merged, held, sent, in conflict, moved or waited for;
+  // `repo` is the first of them.
   Schema.Struct({
     kind: Schema.Literal("merging"),
     reason: Schema.Literals(["claimed", "unknown"]),
     repo: Schema.optionalKey(RepoName),
+    repos: SideRepos,
   }),
   Schema.Struct({
     kind: Schema.Literal("blocked"),
     reason: Schema.Literal("GitHub disconnected"),
+    repo: Schema.optionalKey(RepoName),
+    repos: SideRepos,
   }),
   Schema.Struct({
     kind: Schema.Literal("sending"),
     reason: Schema.Literals(["pending", "behind", "diverged"]),
+    repo: Schema.optionalKey(RepoName),
+    repos: SideRepos,
   }),
   Schema.Struct({
     kind: Schema.Literal("conflict"),
@@ -626,20 +643,26 @@ export const HqAcceptedChangeStanding = Schema.Union([
      * when that commit landed no change. Absent from an answer recorded before HQ said it.
      */
     with: Schema.optionalKey(Schema.NullOr(ChangeNumber)),
-    /** The first repository, in merge order, whose `main` it conflicts with. */
+    /** The repositories whose `main` it conflicts with. */
     repo: Schema.optionalKey(RepoName),
+    repos: SideRepos,
   }),
-  // `repo` names the repository whose `main` moved when HQ queued the recheck; a person's
-  // Rebuild carries none.
-  Schema.Struct({ kind: Schema.Literal("rebuilding"), repo: Schema.optionalKey(RepoName) }),
+  // The repositories whose `main` moved when HQ queued the recheck; a person's Rebuild carries none.
+  Schema.Struct({
+    kind: Schema.Literal("rebuilding"),
+    repo: Schema.optionalKey(RepoName),
+    repos: SideRepos,
+  }),
   Schema.Struct({ kind: Schema.Literal("rebuild-failed"), notice: Notice }),
-  // The latest build passed against an older `main` of `repo` (the change's own or a caller's)
+  // The latest build passed against an older `main` of these (the change's own or a caller's)
   // and no Rebuild is open: Merge refuses it until a Rebuild passes.
-  Schema.Struct({ kind: Schema.Literal("main-moved"), repo: RepoName }),
+  Schema.Struct({ kind: Schema.Literal("main-moved"), repo: RepoName, repos: SideRepos }),
   Schema.Struct({ kind: Schema.Literals(["base-dropped", "base-first", "newer-work"]) }),
   Schema.Struct({
     kind: Schema.Literal("github-wait"),
     reason: Schema.Literals(["checks", "review"]),
+    repo: Schema.optionalKey(RepoName),
+    repos: SideRepos,
     githubReview: Schema.optionalKey(HqGithubReview),
     requiredChecks: Schema.optionalKey(Schema.Array(HqRequiredCheck)),
   }),
@@ -653,6 +676,8 @@ export const HqAcceptedChangeStanding = Schema.Union([
      * change carries that setup, HQ could not read the heads, or that change is no longer open.
      */
     with: Schema.optionalKey(Schema.NullOr(ChangeNumber)),
+    repo: Schema.optionalKey(RepoName),
+    repos: SideRepos,
     githubReview: Schema.optionalKey(HqGithubReview),
     requiredChecks: Schema.optionalKey(Schema.Array(HqRequiredCheck)),
   }),
@@ -1158,6 +1183,12 @@ export const HqChangeRepo = Schema.Struct({
   mergeability: MergeabilityKind,
   /** Whether that `main` has moved past the change's merge base there, judged with `mergeability`. */
   behind: Schema.Boolean,
+  /**
+   * What the change does there, as HQ says it: `landed` (merged), `lands` (a Merge now would merge
+   * its work there), `nothing` (its work there is already in `main`) or `none` (no work there yet).
+   * Absent from an HQ that does not say it.
+   */
+  landing: Schema.optionalKey(Schema.String),
   /**
    * Once merged there: whether it was the first code change of its application to merge. Absent for
    * one not merged, a recipe repository's, and one merged before HQ recorded it.

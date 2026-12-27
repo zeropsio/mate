@@ -117,6 +117,12 @@ export default {
         "Checked, its preview clashes with the merged code: Lark is fixing it by itself, no press",
     },
     {
+      id: "clash-repos",
+      label:
+        "Checked, a change of several repositories that clashes with the merged code in two of them",
+    },
+    { id: "moved-repo", label: "Behind main in one of its repositories, which it names" },
+    {
       id: "clash-plain",
       label:
         "Checked, it clashes with the merged code and its Mate takes no notice: Merge dimmed, Ask to change",
@@ -252,6 +258,10 @@ export default {
     {
       id: "minimised-clash-draft",
       label: "Minimised, a Draft that clashes with the merged code: Lark is fixing it",
+    },
+    {
+      id: "minimised-clash-repos",
+      label: "Minimised, clashing with the merged code in two of its repositories",
     },
     {
       id: "minimised-clash-review",

@@ -7,7 +7,22 @@ import {
   noticeChanges,
   repairNotice,
 } from "../../design/mate-notice.fixtures.ts";
-import { approvedByWords, mateNoticeLook, noticePersonSentence } from "./MateMessageRow.logic.ts";
+import {
+  approvedByWords,
+  conflictLines,
+  mateNoticeLook,
+  noticePersonSentence,
+} from "./MateMessageRow.logic.ts";
+
+// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts | touched < 2 && →
+it("MN-CLASHREPOS: A conflict notice names the repository of each file where its change touches several or it clashes in several, and none where there is one; breaks: a file of the second repository reads as the first's", () => {
+  const { about } = repairNotice.item;
+  const clashes = [{ repo: "web", paths: ["src/nav.ts"] }];
+  const conflict = { version: 0, paths: ["src/nav.ts"], clashes };
+  expect(conflictLines({ ...about, conflict }, 2)).toEqual([{ repo: "web", path: "src/nav.ts" }]);
+  expect(conflictLines({ ...about, conflict }, 1)).toEqual([{ path: "src/nav.ts" }]);
+  expect(conflictLines(about, 2)).toEqual(about.conflict.paths.map((path) => ({ path })));
+});
 
 // witness: packages/contracts/src/mateMessage.ts | if (previewBuild && github) → if (previewBuild || github)
 it("MN116: A delivered check notice names which checks failed, whether the change has a title or only a number; breaks: a Preview build failure looks like a GitHub failure", () => {

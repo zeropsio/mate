@@ -92,7 +92,16 @@ const CheckNotice = Schema.Struct({
 });
 export const MateConflictNotice = Schema.Struct({
   ...noticeChangeFields,
-  conflict: Schema.Struct({ version: Schema.Int, paths: Schema.Array(Schema.String) }),
+  conflict: Schema.Struct({
+    version: Schema.Int,
+    paths: Schema.Array(Schema.String),
+    /** The change's head in each repository when HQ judged it; absent from an HQ that names `head` alone. */
+    heads: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+    /** Each repository it clashes in, in merge order, with the paths there; absent as `heads`. */
+    clashes: Schema.optionalKey(
+      Schema.Array(Schema.Struct({ repo: Schema.String, paths: Schema.Array(Schema.String) })),
+    ),
+  }),
 });
 export type MateConflictNotice = typeof MateConflictNotice.Type;
 /** Core's refusal to merge the Mate's setup change at its head, one its Mate repairs on the branch. */

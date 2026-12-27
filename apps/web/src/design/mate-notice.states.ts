@@ -3,6 +3,7 @@ export default {
   area: "Conversation",
   states: [
     { id: "N-mate", label: "Conflict repair notice" },
+    { id: "N-mate-repos", label: "Conflict repair notice of a change in two repositories" },
     { id: "N-checks", label: "GitHub's checks failed on a change" },
     { id: "N-checks-many", label: "Many of GitHub's checks failed, one with a long name" },
     { id: "N-checks-unread", label: "GitHub's checks failed, with none listed" },

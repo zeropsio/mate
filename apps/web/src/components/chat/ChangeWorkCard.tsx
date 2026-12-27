@@ -511,11 +511,13 @@ interface ChatCardProps {
  */
 function useChangeCardFacts(change: ChangeOfRow, mateProjectId: string | undefined): CardFacts {
   const { link } = change;
-  const app = useProjectName(link.appId) ?? change.repository;
+  const app = useProjectName(link.appId) ?? change.reviewed ?? "";
   const orgId = useAccountOrgId();
   const checkUsualMs = useProjection(
     previewCheckUsual,
-    orgId === null ? null : { orgId, appId: link.appId, repo: change.repository },
+    orgId === null || change.reviewed === undefined
+      ? null
+      : { orgId, appId: link.appId, repo: change.reviewed },
     NOT_TIMED,
   );
   const appProduction = useProjection(

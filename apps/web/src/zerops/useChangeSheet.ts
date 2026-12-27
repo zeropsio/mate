@@ -22,6 +22,7 @@ import {
   type ChangeSheetLink,
   type ChangeSheetRead,
 } from "@t3tools/client-runtime/data/changeSheet";
+import { reviewedRepo } from "@t3tools/client-runtime/zerops/work/changeRepos";
 import { changeCard } from "@t3tools/client-runtime/zerops/work/changeCard";
 import {
   changeSheet,
@@ -472,7 +473,7 @@ const UNREAD_CHANGE = Atom.make<HqChangeMetadata>({ kind: "reading" });
 
 /**
  * The held metadata read follows the change while the sheet is open: its review of `repo`, the
- * change's first repository where none is chosen.
+ * one HQ names (`reviewedRepo`) where none is chosen.
  */
 export function useChangeReviewRead(
   link: ChangeSheetLink,
@@ -527,7 +528,7 @@ export function useChangeReviewRead(
 
 /**
  * Files that HQ hasn't recorded can be compared at the displayed ref when asked, in the repository
- * the review reads (`shown`): the one asked for, else the change's first, with its head in the view
+ * the review reads (`shown`): the one asked for, else the one HQ answers with (`reviewedRepo`), with its head in the view
  * shown and the Accepted version's frozen refs there.
  */
 export function useReviewFiles(
@@ -536,7 +537,7 @@ export function useReviewFiles(
   askedRepo: string | undefined,
 ) {
   const { repos } = detail.change;
-  const repo = repos.find((entry) => entry.repo === askedRepo)?.repo ?? repos[0]?.repo ?? "";
+  const repo = repos.find((entry) => entry.repo === askedRepo)?.repo ?? reviewedRepo(repos) ?? "";
   const version = look.version?.repos.find((entry) => entry.repo === repo);
   const head = look.heads[repo] ?? null;
   const shown = { repo, head, version, ref: version?.headRef ?? head };

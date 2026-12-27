@@ -10,6 +10,7 @@ import {
   mergedRepair,
   noticeChanges,
   noticeWithChange,
+  reposNotice,
   serviceNotice,
   steeredIntoCompaction,
   wokenByNotice,
@@ -30,6 +31,7 @@ export default defineFlow(states, {
   frame: "page",
   states: {
     "N-mate": noticeWithChange(noticeChanges.conflict),
+    "N-mate-repos": noticeWithChange(noticeChanges.conflict, undefined, reposNotice),
     "N-checks": noticeWithChange(noticeChanges.checksFailed, undefined, checkNotices.github),
     "N-checks-many": noticeWithChange(noticeChanges.checksFailed, undefined, checkNotices.many),
     "N-checks-unread": noticeWithChange(noticeChanges.checksFailed, undefined, checkNotices.unread),

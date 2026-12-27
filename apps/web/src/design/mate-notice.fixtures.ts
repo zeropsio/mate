@@ -58,6 +58,27 @@ export const repairNotice = {
   skills: [],
 } satisfies NoticeProps;
 
+/** The same notice of a change that clashes in two of its repositories: each file says which. */
+export const reposNotice = {
+  ...repairNotice,
+  item: {
+    ...repairNotice.item,
+    id: "colours-conflict-repos",
+    about: {
+      ...repairNotice.item.about,
+      conflict: {
+        version: 2,
+        paths: ["src/index.ts", "src/theme.ts"],
+        heads: { api: "b".repeat(40), web: "a".repeat(40) },
+        clashes: [
+          { repo: "api", paths: ["src/index.ts"] },
+          { repo: "web", paths: ["src/index.ts", "src/theme.ts"] },
+        ],
+      },
+    },
+  },
+} satisfies NoticeProps;
+
 const { appId, repo, number, branch, head } = repairNotice.item.about;
 
 /** HQ's words for a GitHub check notice: the Mate's to read, never drawn. */

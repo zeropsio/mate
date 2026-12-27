@@ -23,7 +23,7 @@ import {
 import { WAIT_FOR_GITHUB } from "../standingTable.ts";
 import {
   changeNow,
-  MAIN_MOVED,
+  mainMovedWords,
   setupDrop,
   type ChangeNote,
   type ChangeNow,
@@ -752,7 +752,10 @@ function wrongWords(
 ): { readonly whole?: string; readonly lead?: string | undefined } {
   switch (trouble.is) {
     case "clash":
-      return { whole: "Clashes with the merged code" };
+      return {
+        whole: `Clashes with the merged code${trouble.repo === undefined ? "" : ` in ${trouble.repo}`}`,
+        ...(trouble.repo === undefined ? {} : { lead: `Clashes in ${trouble.repo}` }),
+      };
     case "not-merged":
       return trouble.repo === undefined
         ? {
@@ -807,7 +810,7 @@ function noteOf(note: ChangeNote, { mate, reader }: Reading): CardStatus {
     case "update-mate":
       return { says: `Update ${mate.name} first` };
     case "main-moved":
-      return { says: MAIN_MOVED };
+      return { says: mainMovedWords(note.repo) };
     case "nothing-to-merge":
       return { says: PROCESS_STEP.nothingToMerge, short: { says: "Nothing to merge" } };
     case "waits-for":

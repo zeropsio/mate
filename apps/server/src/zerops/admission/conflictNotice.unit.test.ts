@@ -460,7 +460,7 @@ it("TA-UNSAID: While HQ cannot say whether an Accepted version still clashes (re
   expect(said({ kind: "merge-waits", reason: "review" })).toMatchObject({ settled: "obsolete" });
 });
 
-// witness: apps/server/src/zerops/admission/conflictNotice.ts |     if (draft != null && "note" in draft && draft.note === CLASHES_WITH_MAIN && head === about.head) →     if (draft != null && "note" in draft && draft.note === CLASHES_WITH_MAIN)
+// witness: apps/server/src/zerops/admission/conflictNotice.ts |     if (draft != null && "note" in draft && draft.note === CLASHES_WITH_MAIN && stands) →     if (draft != null && "note" in draft && draft.note === CLASHES_WITH_MAIN)
 it("TA-DRAFTCLASH: A handed-over Draft's own conflict notice (version 0) runs while its Draft side still reads that it clashes with main at the notice's head; once a push moved that head, or the clash is gone, it settles without a run; breaks: a Mate spends a turn merging main into a Draft it already repaired", () => {
   const { id } = notice;
   const about = { ...notice.about, conflict: { version: 0, paths: ["nav.ts"] } };
@@ -485,6 +485,42 @@ it("TA-DRAFTCLASH: A handed-over Draft's own conflict notice (version 0) runs wh
   expect(conflictNoticeDelivery(id, about, at(about.head), undefined)).toMatchObject({
     settled: "obsolete",
   });
+});
+
+// witness: apps/server/src/zerops/admission/conflictNotice.ts | about.conflict.heads ?? → false ||
+it("TA-DRAFTCLASHREPOS: A Draft's conflict notice across repositories runs while the change stands at every head it was judged at, also where its opening repository holds none; a push to any of them settles it; breaks: a clash in the second repository alone never starts its Mate, or a Mate repairs a clash its push already ended", () => {
+  const [api, web] = ["a".repeat(40), "c".repeat(40)];
+  const about = {
+    ...notice.about,
+    repo: "web",
+    head: web,
+    conflict: {
+      version: 0,
+      paths: ["nav.ts"],
+      heads: { api, web },
+      clashes: [{ repo: "web", paths: ["nav.ts"] }],
+    },
+  };
+  const at = (heads: Readonly<Record<string, string>>) =>
+    conflictNoticeDelivery(
+      notice.id,
+      about,
+      {
+        appId: about.appId,
+        number: about.number,
+        repos: [
+          { repo: "code", head: null },
+          ...Object.entries(heads).map(([repo, head]) => ({ repo, head })),
+        ],
+        standing: {
+          draft: { kind: "ready", note: CLASHES_WITH_MAIN, repo: "web", notice: "taken" },
+          change: null,
+        },
+      },
+      undefined,
+    );
+  expect(at({ api, web })).toBe("run");
+  expect(at({ api: "b".repeat(40), web })).toMatchObject({ settled: "obsolete" });
 });
 
 // witness: apps/server/src/zerops/admission/conflictNotice.ts |   if (head === about.head) { →   if (head !== undefined) {

@@ -40,6 +40,7 @@ import type {
 import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { changeWorkProcess } from "@t3tools/client-runtime/zerops/work/changeWork";
 import { foldedStop, foldLead } from "@t3tools/client-runtime/zerops/work/changeFold";
+import { reviewedRepo } from "@t3tools/client-runtime/zerops/work/changeRepos";
 import { changeHoldRepo } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { ChangeLink } from "@t3tools/shared/hqChanges";
 import type { WorkChange, WorkReading } from "@t3tools/client-runtime/data/projections/work";
@@ -231,7 +232,9 @@ export interface ResultRow {
     readonly status: ChangeStatus;
     readonly link: ChangeLink;
     /** The repository its GitHub connection is mended in, of those it touches (`changeHoldRepo`). */
-    readonly repository: string;
+    readonly repository: string | undefined;
+    /** The repository its review opens in, whose checks time its own (`reviewedRepo`). */
+    readonly reviewed: string | undefined;
     /** Its work's moment, the one its card and its task's head draw (`changeWork`). */
     readonly work: ChangeWork;
     /**
@@ -579,7 +582,7 @@ export function chatStandingRow(
   // that change.
   const carried = fold?.carried === true ? fold : undefined;
   const { step, ink, status, number, title, button, askToMerge } = line;
-  const repository = changeHoldRepo(change) ?? "";
+  const repository = changeHoldRepo(change);
   const label = askToMerge ?? button;
   const review = status.press === "Review";
   // Ended, a change keeps its box: its line says where it went; nothing is left to press.
@@ -600,6 +603,7 @@ export function chatStandingRow(
       status,
       link: { appId: groupId, number },
       repository,
+      reviewed: reviewedRepo(change.repos),
       work: changeWork(change, line, reader, builtMs, placement?.ladder),
       ...(carried !== undefined
         ? {

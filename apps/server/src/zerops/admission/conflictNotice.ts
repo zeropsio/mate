@@ -39,7 +39,7 @@ type ChangeOutcome = Pick<LinkedMate, "appId"> & {
  * (merging, sending or rebuilding it, waiting for GitHub to judge it, GitHub disconnected; all
  * ranked above conflict).
  * A Draft's own notice (`version` 0) starts its run while the Draft side still reads that it clashes
- * with main and the change stands at the notice's head in its repository. The branch read admits
+ * with main and the change stands at the notice's heads, in every repository it names. The branch read admits
  * work. The link can name how a change that left the branch ended.
  */
 export function conflictNoticeDelivery(
@@ -54,8 +54,12 @@ export function conflictNoticeDelivery(
   if (own != null && about.conflict.version === 0) {
     const draft = own.standing?.draft;
     if (draft?.kind === "unknown") return "wait";
-    const head = own.repos?.find((entry) => entry.repo === about.repo)?.head;
-    if (draft != null && "note" in draft && draft.note === CLASHES_WITH_MAIN && head === about.head)
+    // Every repository it was judged in: a push to any of them is a head HQ judges anew.
+    const judged = Object.entries(about.conflict.heads ?? { [about.repo]: about.head });
+    const stands = judged.every(
+      ([repo, head]) => own.repos?.find((entry) => entry.repo === repo)?.head === head,
+    );
+    if (draft != null && "note" in draft && draft.note === CLASHES_WITH_MAIN && stands)
       return "run";
   } else if (own?.acceptedVersion?.number === about.conflict.version) {
     if (

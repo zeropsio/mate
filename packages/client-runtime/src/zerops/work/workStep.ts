@@ -33,6 +33,7 @@ import {
 } from "../standingTable.ts";
 import { mergedInWords } from "../mergeRefusal.ts";
 import { isDesignChange, isRecipeChange } from "../projectFlow.ts";
+import { reposRead, reposToldApart, sideRepos } from "./changeRepos.ts";
 import { requestedChangesOf, requiredChecksOf } from "../githubWait.ts";
 import { changeReviewWriteOffers, workRevisionInProgress } from "./changeReviewOffers.ts";
 import { gitStageForMerge, stageLine, type StageStanding } from "./stageLine.ts";
@@ -84,7 +85,7 @@ export function previewFailureKept(change: {
 /**
  * How an accepted change's Preview and Draft stand, as the address menu, the Browser and its card's
  * links say them: its Draft is newer than the accepted version where HQ stands it again, its Accept
- * is being taken while HQ stands it accepting, its Preview is behind main in the repository whose
+ * is being taken while HQ stands it accepting, its Preview is behind main in the repositories whose
  * main moved since it was built, and it is settled once merged or closed.
  */
 export function copyStanding(change: {
@@ -94,21 +95,27 @@ export function copyStanding(change: {
   readonly ahead: boolean;
   readonly accepting: boolean;
   readonly settled: boolean;
-  readonly behind?: string | undefined;
-  /** Git judges its head clashes with main: on its Draft's side (HQ's note), or its accepted version's. */
-  readonly clashes?: true | undefined;
+  readonly behind?: ReadonlyArray<string> | undefined;
+  /**
+   * The repositories whose main Git judges its head to clash with: its accepted version's, else its
+   * Draft's (HQ's note). Empty where HQ names none.
+   */
+  readonly clashes?: ReadonlyArray<string> | undefined;
 } {
   const moved = change.standing?.change;
   const draft = change.standing?.draft;
-  const clashes =
-    (draft != null && "note" in draft && draft.note === CLASHES_WITH_MAIN) ||
-    moved?.kind === "conflict";
+  const clashing =
+    moved?.kind === "conflict"
+      ? moved
+      : draft != null && "note" in draft && draft.note === CLASHES_WITH_MAIN
+        ? draft
+        : undefined;
   return {
-    ...(clashes ? { clashes: true } : {}),
+    ...(clashing === undefined ? {} : { clashes: sideRepos(clashing) }),
     ahead: change.standing?.draft != null,
     accepting: change.standing?.draft?.kind === "accepting",
     settled: change.state !== undefined && change.state !== "open",
-    ...(moved?.kind === "main-moved" ? { behind: moved.repo } : {}),
+    ...(moved?.kind === "main-moved" ? { behind: sideRepos(moved) } : {}),
   };
 }
 
@@ -334,17 +341,43 @@ export function sharedHold(need: HqWorkAsk["kind"], repo: string): SharedHold | 
 }
 
 /**
- * The repository a change's shared hold is about: the one that merges on GitHub, whose lost
- * connection holds it, else its first.
+ * The repository a press that frees a change on GitHub acts on: the one HQ says holds it (GitHub's
+ * connection lost), else the one GitHub refused, else the one that merges there, else the only one
+ * it touches. None where several might be meant and HQ names none. Several held are freed in turn.
  */
 export function changeHoldRepo(change: {
+  readonly standing?:
+    | {
+        readonly change?:
+          | {
+              readonly kind: string;
+              readonly repos?: ReadonlyArray<string> | undefined;
+              readonly repo?: string | undefined;
+            }
+          | null
+          | undefined;
+      }
+    | null
+    | undefined;
   readonly repos: ReadonlyArray<{
     readonly repo: string;
-    readonly mergeRoute?: { readonly via: string } | undefined;
+    readonly mergeRoute?:
+      | {
+          readonly via: string;
+          readonly publicationRefusal?: string | undefined;
+          readonly githubSaid?: string | undefined;
+        }
+      | undefined;
   }>;
 }): string | undefined {
-  return (change.repos.find(({ mergeRoute }) => mergeRoute?.via === "github") ?? change.repos[0])
-    ?.repo;
+  const { repos } = change;
+  const side = change.standing?.change;
+  return (
+    (side?.kind === "blocked" ? sideRepos(side).at(0) : undefined) ??
+    publicationRefusalOf(repos)?.repo ??
+    repos.find(({ mergeRoute }) => mergeRoute?.via === "github")?.repo ??
+    (repos.length === 1 ? repos.at(0)?.repo : undefined)
+  );
 }
 
 /** Whether HQ stands a change at its Draft, which its reader tries before Accept. */
@@ -363,7 +396,10 @@ export function publicationRefusalOf(
   repos: ReadonlyArray<{
     readonly repo: string;
     readonly mergeRoute?:
-      | { readonly publicationRefusal?: string; readonly githubSaid?: string }
+      | {
+          readonly publicationRefusal?: string | undefined;
+          readonly githubSaid?: string | undefined;
+        }
       | undefined;
   }>,
 ):
@@ -828,11 +864,9 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
         canReconnect && move === "unarchive"
           ? offered("disconnect", WORK_ASK_PRESSES.disconnect.label(), { kind: "disconnect" })
           : undefined;
-      // The repository that merges on GitHub, where HQ's route says one does.
-      const github = repos.find((entry) => entry.mergeRoute?.via === "github") ?? repos[0];
       return cell(
         "C13",
-        { canReconnect, move, repo: github?.repo },
+        { canReconnect, move, repo: changeHoldRepo({ repos, standing: evidence?.standing }) },
         {
           ...primary(press),
           ...(secondary === undefined ? {} : { secondary }),
@@ -851,7 +885,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       const both = write("rebuild-merge");
       return cell(
         "C10-main-moved",
-        { moved: change.repo },
+        { moved: reposRead(sideRepos(change)) },
         writesWith(both ?? write("rebuild"), both === undefined ? undefined : write("rebuild")),
       );
     }
@@ -889,13 +923,14 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
         automatic ? "C2" : "C1",
         {
           rebuilding: change?.kind === "rebuilding",
-          moved: change?.kind === "rebuilding" ? change.repo : undefined,
+          moved: change?.kind === "rebuilding" ? reposRead(sideRepos(change)) : undefined,
           goesLive: goesOn === "live",
         },
         writesWith(undefined, write("stop")),
       );
     }
-    if (change?.kind === "merging") return cell("C11", { repo: several ? change.repo : undefined });
+    if (change?.kind === "merging")
+      return cell("C11", { repo: reposToldApart(sideRepos(change), repos) });
     if (draft?.kind === "rule-stopped" || ask === "try-again") {
       return cell(
         "D7",
@@ -1029,6 +1064,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
    */
   function clash(): WorkStepDecision {
     const clashWith = change?.kind === "conflict" ? (change.with ?? undefined) : undefined;
+    const clashIn = reposToldApart(copyStanding(evidence ?? {}).clashes ?? [], repos);
     return cell(
       "C8",
       {
@@ -1036,6 +1072,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
         watcher: watcher || (!own && ask === undefined),
         owner: row.holderOwner,
         ...(clashWith === undefined ? {} : { clashWith }),
+        ...(clashIn === undefined ? {} : { clashIn }),
       },
       writesWith(),
     );

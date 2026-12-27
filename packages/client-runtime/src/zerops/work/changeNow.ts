@@ -28,8 +28,8 @@ import {
 
 /** What is wrong with it, said after one cross. */
 export type ChangeTrouble =
-  /** Git judges its head clashes with the merged code. */
-  | { readonly is: "clash" }
+  /** Git judges its head clashes with the merged code, and in which repositories of several. */
+  | { readonly is: "clash"; readonly repo?: string | undefined }
   /** Its check failed: why, and in which repository of several, where HQ says. */
   | {
       readonly is: "failed";
@@ -50,7 +50,7 @@ export type ChangeNote =
   | { readonly is: "changed-since"; readonly by?: ProcessPerson | undefined }
   | { readonly is: "rule-stopped" }
   | { readonly is: "update-mate" }
-  | { readonly is: "main-moved" }
+  | { readonly is: "main-moved"; readonly repo?: string | undefined }
   | { readonly is: "nothing-to-merge" }
   | { readonly is: "waits-for"; readonly draft: ProcessNamedDraft }
   | { readonly is: "github" };
@@ -244,10 +244,10 @@ function openNow(work: Open, reader: ProcessReader): ChangeNow {
   const cell = work.step.cell;
   if (hold !== undefined) {
     if (hold.press !== undefined && (OFFERED.has(hold.press.act) || whoIsReader(hold.who, reader)))
-      return { is: "yours", hold, trouble, note: holdNote(cell) };
+      return { is: "yours", hold, trouble, note: holdNote(cell, work.movedIn) };
     if (cell === "C13") return { is: "github", hold };
     return cell === "C10-main-moved"
-      ? { is: "said", words: MAIN_MOVED }
+      ? { is: "said", words: mainMovedWords(work.movedIn) }
       : { is: "said", ...(trouble === undefined ? saidBy(work) : { trouble }) };
   }
   if (work.at === "checked" && work.waitsOn !== undefined)
@@ -257,7 +257,8 @@ function openNow(work: Open, reader: ProcessReader): ChangeNow {
   return stepNow(work, reader, trouble);
 }
 
-export const MAIN_MOVED = "Other changes merged since its check";
+export const mainMovedWords = (repo: string | undefined): string =>
+  `Other changes merged${repo === undefined ? "" : ` into ${repo}`} since its check`;
 
 /** A hold's presses HQ offers the reader whoever's step it is; an ask of its Mate is only theirs. */
 const OFFERED: ReadonlySet<ProcessAct> = new Set([
@@ -266,8 +267,15 @@ const OFFERED: ReadonlySet<ProcessAct> = new Set([
   "check-github",
 ]);
 
-const holdNote = (cell: WorkCellId | undefined): ChangeNote | undefined =>
-  cell === "C10-main-moved" ? { is: "main-moved" } : cell === "C13" ? { is: "github" } : undefined;
+const holdNote = (
+  cell: WorkCellId | undefined,
+  movedIn: string | undefined,
+): ChangeNote | undefined =>
+  cell === "C10-main-moved"
+    ? { is: "main-moved", ...(movedIn === undefined ? {} : { repo: movedIn }) }
+    : cell === "C13"
+      ? { is: "github" }
+      : undefined;
 
 /** Whose step it is where nothing holds it: the reader's, someone else's, or as HQ says it. */
 function stepNow(work: Open, reader: ProcessReader, trouble: ChangeTrouble | undefined): ChangeNow {
@@ -319,7 +327,8 @@ function waitsFor(who: ProcessWho, work: Open, trouble: ChangeTrouble | undefine
 /** What is wrong with it: its clash with the merged code, else why its check or merge did not pass. */
 function troubleOf(work: Open): ChangeTrouble | undefined {
   const { hold } = work;
-  if (work.clashes !== undefined || work.step.cell === "C8") return { is: "clash" };
+  if (work.clashes !== undefined || work.step.cell === "C8")
+    return { is: "clash", ...(work.clashIn === undefined ? {} : { repo: work.clashIn }) };
   if (hold?.failed !== true) return undefined;
   if (hold.merge === true) return { is: "not-merged", why: hold.reason, repo: hold.repo };
   return {

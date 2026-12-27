@@ -946,7 +946,7 @@ interface CellEvidence {
   readonly rebuilding?: boolean | undefined;
   /** A running Accept that merges and then releases (HQ's note "then puts live", Merge and release). */
   readonly goesLive?: boolean | undefined;
-  /** The repository whose `main` moved under the accepted version's check (HQ's standing `repo`). */
+  /** The repositories whose `main` moved under the accepted version's check: "api", "api and web". */
   readonly moved?: string | undefined;
   readonly taken?: boolean | undefined;
   /** Whose turn a clash with main is (`clashTurn`). */
@@ -961,6 +961,8 @@ interface CellEvidence {
   readonly baseDropped?: boolean | undefined;
   /** The merged change a conflicting change clashes with (HQ's `standing.change.with`). */
   readonly clashWith?: number | undefined;
+  /** Where it clashes, for a change of several repositories: "api", "api and web". */
+  readonly clashIn?: string | undefined;
   /** The open change whose merge brings the setup a change waits for (C6d: HQ's `with`). */
   readonly setupWith?: number | undefined;
   /** A design's own change (`isDesignChange`): it has no setup files (S0, S1, S5). */
@@ -1183,8 +1185,9 @@ export const WORK_CELLS = {
               `Someone pushed to its branch on GitHub. Ask ${mate} to bring that work in; it comes back as a new version to accept.`,
             )
           : running("sending to GitHub", "Mate brings GitHub in step before merging."),
-  C8: ({ mate, owner, clashTurn, watcher, clashWith }) => {
-    const clash = clashWith === undefined ? "the merged code" : `#${String(clashWith)}`;
+  C8: ({ mate, owner, clashTurn, watcher, clashWith, clashIn }) => {
+    const place = clashIn === undefined ? "" : ` in ${clashIn}`;
+    const clash = `${clashWith === undefined ? "the merged code" : `#${String(clashWith)}`}${place}`;
     const word = `clashes with ${clash}`;
     switch (clashTurn) {
       case "mate":

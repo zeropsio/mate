@@ -38,6 +38,7 @@ import {
   type WorkNextRelease,
 } from "./workCard.ts";
 import { workRevisionInProgress } from "./changeReviewOffers.ts";
+import { reposToldApart } from "./changeRepos.ts";
 import { mergeAskOf } from "./mergeAsk.ts";
 import type { DraftWork } from "./turnSubject.ts";
 import {
@@ -237,6 +238,9 @@ export function changeWorkProcess(
   local: ChangeWorkLocal = {},
 ): ChangeWorkMoment {
   const mergeAsking = mergeAskOf(change, presses, reader);
+  const { clashes: clashing, behind } = copyStanding(change);
+  const clashIn = reposToldApart(clashing ?? [], change.repos);
+  const movedIn = reposToldApart(behind ?? [], change.repos);
   const asked = workHold(step, change.work?.ask, {
     mateName: reader.mateName,
     who: people.holder,
@@ -245,6 +249,7 @@ export function changeWorkProcess(
     told:
       standingFacts({ standing: change.standing, may: change.may, asks: change.asks })?.notice ===
       "taken",
+    clashIn,
     newer: newerWorkOf(change, reader),
     offers: presses,
   });
@@ -340,7 +345,9 @@ export function changeWorkProcess(
     nothingToMerge: repos.length > 0 && repos.every(({ mergeability }) => mergeability === "empty"),
     mayTryAgain: presses.includes("try-again"),
     maySendBack: presses.includes("send-back"),
-    ...(copyStanding(change).clashes === true ? { clashes: clashTurn(change) } : {}),
+    ...(clashing === undefined ? {} : { clashes: clashTurn(change) }),
+    ...(clashIn === undefined ? {} : { clashIn }),
+    ...(movedIn === undefined ? {} : { movedIn }),
     mayStop: presses.includes("stop"),
     mayMerge: presses.includes("merge"),
     ...(mergeAsking === undefined ? {} : { mergeAsking }),

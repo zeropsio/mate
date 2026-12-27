@@ -51,7 +51,8 @@ import {
   WAIT_FOR_GITHUB,
 } from "../standingTable.ts";
 import { changeReviewWriteOffers, workRevisionInProgress } from "./changeReviewOffers.ts";
-import { changeHoldRepo, publicationRefusalOf } from "./workStep.ts";
+import { reposToldApart } from "./changeRepos.ts";
+import { changeHoldRepo, copyStanding, publicationRefusalOf } from "./workStep.ts";
 
 /** Reconciliation brings both histories into one change on Mate. */
 export function reconcileMirrorAsk(repo: string): string {
@@ -718,14 +719,18 @@ export function changeSheetVerdict(
         tone: "failed",
       });
     case "C8": {
+      // Several repositories: where it clashes, since the count is of the one the review reads.
+      const clashIn = reposToldApart(copyStanding(change).clashes ?? [], change.repos);
       const files =
-        conflictCount === 0
-          ? ""
-          : oneOrMany(
-              conflictCount,
-              "1 file conflicts with the merged code.",
-              `${conflictCount} files conflict with the merged code.`,
-            );
+        clashIn !== undefined
+          ? `It clashes with the merged code in ${clashIn}.`
+          : conflictCount === 0
+            ? ""
+            : oneOrMany(
+                conflictCount,
+                "1 file conflicts with the merged code.",
+                `${conflictCount} files conflict with the merged code.`,
+              );
       return sheet({ body: files, tone: "attention" });
     }
     case "C10-not-yet": {

@@ -219,6 +219,10 @@
       "types": "./src/zerops/work/workTitle.ts",
       "default": "./src/zerops/work/workTitle.ts"
     },
+    "./zerops/work/changeRepos": {
+      "types": "./src/zerops/work/changeRepos.ts",
+      "default": "./src/zerops/work/changeRepos.ts"
+    },
     "./zerops/work/workStep": {
       "types": "./src/zerops/work/workStep.ts",
       "default": "./src/zerops/work/workStep.ts"

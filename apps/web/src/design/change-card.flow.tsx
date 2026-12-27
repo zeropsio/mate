@@ -791,6 +791,19 @@ export default defineFlow(states, {
         links: placedSites("preview", [part("api", API_PREVIEW)], [part("app", APP_PREVIEW)]),
       }),
     }),
+    // The same clash of a change across repositories: it says in which ones.
+    "clash-repos": signedIn({
+      process: { ...clashInReview, clashIn: "api and web" },
+      facts: facts({
+        links: placedSites("preview", [part("api", API_PREVIEW)], [part("app", APP_PREVIEW)]),
+      }),
+    }),
+    "moved-repo": signedIn({
+      process: { ...behindMain(true), movedIn: "web" },
+      facts: facts({
+        links: placedSites("preview", [part("api", API_PREVIEW)], [part("app", APP_PREVIEW)]),
+      }),
+    }),
     // Its accepted version clashes with main and its Mate takes no notice of it (gone, or the notice
     // ended without a repair): HQ hands it to Dana's review, the clash said plainly,
     // and Ask Lark to change it the way on.
@@ -1190,6 +1203,10 @@ export default defineFlow(states, {
       minimised: true,
     }),
     "minimised-clash-draft": { process: { ...clashFixing, clashes: "mate" }, minimised: true },
+    "minimised-clash-repos": {
+      process: { ...clashInReview, clashIn: "api and web" },
+      minimised: true,
+    },
     "minimised-clash-review": {
       process: clashInReview,
       minimised: true,

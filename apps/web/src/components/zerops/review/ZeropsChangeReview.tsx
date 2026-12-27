@@ -92,6 +92,7 @@ import { githubConnectLocation, githubSettingsOf, repoPageLocation } from "../gi
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+import { reviewedRepo } from "@t3tools/client-runtime/zerops/work/changeRepos";
 import { changeHoldRepo, standsAtDraft } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { ReviewFrame } from "./ZeropsReview.logic";
 import { useReviewWide, WorkSheetChecksPassed } from "./WorkSheet";
@@ -569,7 +570,7 @@ export function ChangeReviewView({
   // What its card's path says of its application, as its card in the conversation says it.
   const cardFacts = useMemo(
     () => ({
-      app: appName ?? detail?.change.repos[0]?.repo ?? "",
+      app: appName ?? (detail === undefined ? "" : (reviewedRepo(detail.change.repos) ?? "")),
       ...(sources.appProduction === undefined ? {} : { appProduction: sources.appProduction }),
       ...(sources.mainBuilding === true ? { mainBuilding: true as const } : {}),
       ...(sources.checkUsualMs === undefined ? {} : { checkUsualMs: sources.checkUsualMs }),

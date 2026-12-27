@@ -461,6 +461,10 @@ export type WorkProcess = {
    * nobody, where its Mate takes no notice.
    */
   readonly clashes?: ClashTurn | undefined;
+  /** Where it clashes with main, for a change of several repositories: "api and web". */
+  readonly clashIn?: string | undefined;
+  /** Where main moved since its check, for a change of several repositories. */
+  readonly movedIn?: string | undefined;
 } & WorkMoment;
 
 /** An application's release: offered, running, failed or live. */
@@ -691,6 +695,8 @@ export interface ProcessHold {
   readonly merge?: true | undefined;
   /** Its accepted version clashes with main (C8): what its Mate is asked to settle. */
   readonly clash?: true | undefined;
+  /** Where it clashes, for a change of several repositories: "api and web". */
+  readonly clashIn?: string | undefined;
   /** Its Mate took HQ's notice of the failure: it knows and is on it. */
   readonly told?: true | undefined;
   /** A quiet line after whose step it is: newer work its Mate has not handed over, and the version the press takes. */

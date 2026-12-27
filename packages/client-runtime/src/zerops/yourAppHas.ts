@@ -3,6 +3,7 @@ import type { HqChange, HqRun } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
 import { COPY_WORDS } from "./phaseWords.ts";
+import { reposRead } from "./work/changeRepos.ts";
 import { copyStanding } from "./work/workStep.ts";
 
 /** The Accepted version a change's preview runs, with its title and acceptance time where read. */
@@ -40,7 +41,8 @@ export function yourAppHas(
   const version = record?.acceptedVersion;
   if (record === undefined || version === undefined) return undefined;
   const { behind } = copyStanding(record);
-  const main = behind === undefined ? undefined : COPY_WORDS.onMainBefore(behind);
+  const moved = behind === undefined ? undefined : reposRead(behind);
+  const main = moved === undefined ? undefined : COPY_WORDS.onMainBefore(moved);
   return {
     version: version.number,
     title: version.title,

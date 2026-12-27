@@ -107,7 +107,7 @@ export type PressRoute =
     };
 
 /** What the request to fix a held change says of its hold. */
-type FixedHold = Pick<ProcessHold, "reason" | "merge" | "clash">;
+type FixedHold = Pick<ProcessHold, "reason" | "merge" | "clash" | "clashIn">;
 
 /**
  * What "Ask <Mate> to fix it" leaves in the composer aimed at the change: what went wrong, as HQ says
@@ -116,7 +116,9 @@ type FixedHold = Pick<ProcessHold, "reason" | "merge" | "clash">;
  */
 function fixAsk(hold: FixedHold | undefined): string {
   if (hold?.clash === true)
-    return "It clashes with main. Bring main in and settle only the clash; change nothing else.";
+    return hold.clashIn === undefined
+      ? "It clashes with main. Bring main in and settle only the clash; change nothing else."
+      : `It clashes with main in ${hold.clashIn}. Bring main in there and settle only the clash; change nothing else.`;
   const why = hold?.reason === undefined ? "" : `: ${hold.reason.trim().replace(/[.:]$/u, "")}`;
   return `Its ${hold?.merge === true ? "merge didn’t go through" : "check failed"}${why}. Find out why and fix it.`;
 }

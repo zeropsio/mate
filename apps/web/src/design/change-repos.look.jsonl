@@ -1,0 +1,8 @@
+["/design-change-card.html?state=clash-repos&bare=1",".logs/look/change-card-clash-repos-1440.png","--width","1440","--wait","[data-kit-state=\"clash-repos\"]","--within","60s"]
+["/design-change-card.html?state=clash-repos&bare=1",".logs/look/change-card-clash-repos-390.png","--width","390","--wait","[data-kit-state=\"clash-repos\"]","--within","60s"]
+["/design-change-card.html?state=moved-repo&bare=1",".logs/look/change-card-moved-repo-1440.png","--width","1440","--wait","[data-kit-state=\"moved-repo\"]","--within","60s"]
+["/design-change-card.html?state=moved-repo&bare=1",".logs/look/change-card-moved-repo-390.png","--width","390","--wait","[data-kit-state=\"moved-repo\"]","--within","60s"]
+["/design-change-card.html?state=minimised-clash-repos&bare=1",".logs/look/change-card-minimised-clash-repos-1440.png","--width","1440","--wait","[data-kit-state=\"minimised-clash-repos\"]","--within","60s"]
+["/design-change-card.html?state=minimised-clash-repos&bare=1",".logs/look/change-card-minimised-clash-repos-390.png","--width","390","--wait","[data-kit-state=\"minimised-clash-repos\"]","--within","60s"]
+["/design-mate-notice.html?state=N-mate-repos&bare=1",".logs/look/mate-notice-N-mate-repos-1440.png","--width","1440","--wait","[data-kit-state=\"N-mate-repos\"]","--within","60s"]
+["/design-mate-notice.html?state=N-mate-repos&bare=1",".logs/look/mate-notice-N-mate-repos-390.png","--width","390","--wait","[data-kit-state=\"N-mate-repos\"]","--within","60s"]

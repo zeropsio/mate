@@ -1,5 +1,6 @@
 import { mateMessageNoticeHeading, type MateMessageItem } from "@t3tools/contracts";
 import { buildWords, previewBuildFailure } from "@t3tools/client-runtime/zerops";
+import { changeRepoWords } from "@t3tools/client-runtime/zerops/projectFlow";
 import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
@@ -71,6 +72,22 @@ export function mateNoticeLook(
     return { heading, settled, hidden };
   }
   return { heading: mateMessageNoticeHeading(about, title, settled), settled, hidden };
+}
+
+/**
+ * The files of a conflict notice, each with its repository where the change touches several or the
+ * notice clashes in several: the same path may stand in two.
+ */
+export function conflictLines(
+  about: Extract<Extract<MateMessageItem, { kind: "notice" }>["about"], { conflict: unknown }>,
+  touched: number,
+): ReadonlyArray<{ readonly repo?: string; readonly path: string }> {
+  const { clashes, paths } = about.conflict;
+  if (clashes === undefined || (touched < 2 && clashes.length < 2))
+    return paths.map((path) => ({ path }));
+  return clashes.flatMap((clash) =>
+    clash.paths.map((path) => ({ repo: changeRepoWords(clash.repo), path })),
+  );
 }
 
 /** How a check ended, where its mark alone does not say it: none for a plain failure. */

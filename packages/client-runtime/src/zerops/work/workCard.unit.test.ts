@@ -2698,6 +2698,53 @@ it("WSA-CLASHFIX: An accepted version that clashes with main, its Mate taking no
   });
 });
 
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |     ...(change.clashIn === undefined ? {} : { clashIn: change.clashIn }), →
+it("WSA-CLASHREPOS: A change of several repositories says in which ones it clashes with the merged code, or main moved, on its Draft and its accepted version alike, and the ask to its Mate names them; one of a single repository says none; breaks: work only in the second repository clashes and nothing says where", () => {
+  const repos = [{ repo: "api" }, { repo: "code" }, { repo: "web" }];
+  const clashing = (...names: ReadonlyArray<string>) =>
+    ({
+      ...standingLiterals.conflictAuthor,
+      standing: { draft: null, change: { kind: "conflict", repo: names[0]!, repos: names } },
+      next: { who: ["dana"], move: "review" },
+    }) as const;
+  const draft = {
+    ...standingLiterals.ready,
+    standing: {
+      draft: { kind: "ready", note: CLASHES_WITH_MAIN, repo: "web", repos: ["web"] },
+      change: null,
+    },
+    next: { who: ["dana"], move: "accept" },
+  } as const;
+  const moved = {
+    ...standingLiterals.mainMovedMerger,
+    standing: { draft: null, change: { kind: "main-moved", repo: "api", repos: ["api", "web"] } },
+  } as const;
+  expect([
+    cardFrom(clashing("web"), "dana", undefined, repos).wrong,
+    cardFrom(clashing("api", "web"), "dana", undefined, repos).wrong,
+    cardFrom(draft, "dana", undefined, repos).wrong,
+    cardFrom(clashing("web"), "dana", undefined, [{ repo: "web" }]).wrong,
+    cardFrom(moved, "dana", undefined, repos).says,
+  ]).toEqual([
+    `${CLASHES} in web`,
+    `${CLASHES} in api and web`,
+    `${CLASHES} in web`,
+    CLASHES,
+    "Other changes merged into api and web since its check",
+  ]);
+  expect(
+    pressRoute(
+      { act: "ask-to-fix" },
+      {
+        hold: { clash: true, clashIn: "api and web" },
+        repo: undefined,
+      },
+    ),
+  ).toMatchObject({
+    ask: "It clashes with main in api and web. Bring main in there and settle only the clash; change nothing else.",
+  });
+});
+
 // witness: packages/client-runtime/src/zerops/work/workStep.ts |           ? draft.notice →           ? undefined
 it("WSA-CLASHDRAFT: A handed-over Draft that clashes with main, while HQ's next move is its Mate's merge-main, says its Mate is fixing it, its face working, with nothing to press and nobody asked; while HQ's notice still waits for the Mate it says the Mate hasn't picked it up yet, at rest; breaks: a Draft whose Mate never heard of its clash reads as being fixed, or one being fixed asks its person to Accept it", () => {
   const told = (notice: "waiting" | "taken") =>

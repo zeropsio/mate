@@ -1,0 +1,62 @@
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
+import { expect, it } from "vite-plus/test";
+
+import { reposRead, reposToldApart, reviewedRepo, sideRepos } from "./changeRepos.ts";
+import { changeHoldRepo } from "./workStep.ts";
+
+// witness: packages/client-runtime/src/zerops/work/changeRepos.ts |     repos.find(({ landing }) => landing === "lands" || landing === "landed") ?? →
+it("R-REVIEW-REPO: Where nobody chose a repository a change's review is of the first one it lands or landed something in, else the first that holds its work, else its first, as HQ answers a read that names none; breaks: a change with work only in its second repository opens on an empty one", () => {
+  const open = (...repos: Parameters<typeof reviewedRepo>[0]) => reviewedRepo(repos);
+  expect([
+    open(
+      { repo: "api", head: null, landing: "none" },
+      { repo: "web", head: "b", landing: "lands" },
+    ),
+    open(
+      { repo: "api", head: "a", landing: "nothing" },
+      { repo: "web", head: "b", landing: "landed" },
+    ),
+    open({ repo: "api", head: null }, { repo: "web", head: "b" }),
+    open({ repo: "api", hasHead: false }, { repo: "web", hasHead: true }),
+    open({ repo: "api", head: null, landing: "none" }, { repo: "web", head: null }),
+    open(),
+  ]).toEqual(["web", "web", "web", "web", "api", undefined]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeRepos.ts |   side?.repos ?? (side?.repo →   (side?.repo
+it("R-SIDE-REPOS: A side of the standing is about every repository HQ lists, or the one an older HQ names, and only a change that touches several says them, the project's own as its files; breaks: a clash in two repositories names one, or a one-repository change names its only one", () => {
+  const both = sideRepos({ kind: "conflict", repo: "api", repos: ["api", RECIPE_REPO] });
+  expect(both).toEqual(["api", RECIPE_REPO]);
+  expect(sideRepos({ kind: "conflict", repo: "api" })).toEqual(["api"]);
+  expect(sideRepos(null)).toEqual([]);
+  expect([
+    reposToldApart(both, [{ repo: "api" }, { repo: RECIPE_REPO }]),
+    reposToldApart(["api"], [{ repo: "api" }]),
+    reposToldApart([], [{ repo: "api" }, { repo: "web" }]),
+    reposRead(["api"]),
+  ]).toEqual(["api and project files", undefined, undefined, "api"]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/workStep.ts |     (side?.kind === "blocked" ? sideRepos(side).at(0) : undefined) ?? →
+it("R-HOLD-REPO: The press that frees a change on GitHub acts on the repository HQ says holds it, else the one GitHub refused, else the one that merges there, else its only one, and names none where several might be meant; breaks: Reconnect mends the first repository while the second is the one disconnected", () => {
+  const github = { via: "github" } as const;
+  const blocked = (repos?: ReadonlyArray<string>) => ({
+    change: { kind: "blocked", ...(repos === undefined ? {} : { repos }) },
+  });
+  const both = [
+    { repo: "api", mergeRoute: github },
+    { repo: "web", mergeRoute: github },
+  ];
+  expect([
+    changeHoldRepo({ repos: both, standing: blocked(["web"]) }),
+    changeHoldRepo({
+      repos: [
+        { repo: "api", mergeRoute: github },
+        { repo: "web", mergeRoute: { ...github, publicationRefusal: "github_refused" } },
+      ],
+    }),
+    changeHoldRepo({ repos: [{ repo: "api" }, { repo: "web", mergeRoute: github }] }),
+    changeHoldRepo({ repos: [{ repo: "api" }] }),
+    changeHoldRepo({ repos: [{ repo: "api" }, { repo: "web" }] }),
+  ]).toEqual(["web", "web", "web", "api", undefined]);
+});

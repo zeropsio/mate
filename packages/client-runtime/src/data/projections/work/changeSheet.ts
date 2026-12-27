@@ -24,6 +24,7 @@ import type { ChangeCardLinks } from "../../../zerops/changeSites.ts";
 import type { AppProduction } from "../../../zerops/phaseWords.ts";
 import { appProductionOf } from "../project/projectProduction.ts";
 import { previewBuildParts, previewCheckUsualMs } from "../../../zerops/partLook.ts";
+import { reviewedRepo } from "../../../zerops/work/changeRepos.ts";
 import { mirrorDivergedSince } from "../../../zerops/repoState.ts";
 import { changeByline } from "../../../zerops/work/changeByline.ts";
 import { changeReach, changeWorkProcess } from "../../../zerops/work/changeWork.ts";
@@ -447,7 +448,9 @@ export function changeSheetSourcesOf(
     ? read.fact("hqStructure", appId)
     : undefined;
   const crew = mateCrewsInDrafts(read, { orgId, mateProjectId }).get(number);
-  const repo = detail.changes?.find((change) => change.number === number)?.repos[0]?.repo;
+  const repo = reviewedRepo(
+    detail.changes?.find((change) => change.number === number)?.repos ?? [],
+  );
   const checkUsualMs = repo === undefined ? undefined : previewCheckUsualMs(detail.changes, repo);
   const related = [...(detail.changes ?? []), ...listed].map((change) => ({
     number: change.number,

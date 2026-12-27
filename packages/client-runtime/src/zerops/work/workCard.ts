@@ -279,6 +279,7 @@ export function workHold(
     who,
     reason,
     repo,
+    clashIn,
     told,
     newer,
     offers = [],
@@ -296,6 +297,8 @@ export function workHold(
     readonly reason?: string | undefined;
     /** The repository whose check failed (`previewFailedRepo`), or, on C9, whose Merge HQ refused, where there are several. */
     readonly repo?: string | undefined;
+    /** Where it clashes with main, for a change of several repositories. */
+    readonly clashIn?: string | undefined;
     /** Its Mate took HQ's notice of the failure. */
     readonly told?: boolean | undefined;
   },
@@ -355,6 +358,7 @@ export function workHold(
     ...(review === undefined ? {} : { also: review }),
     ...(merge ? { merge: true } : {}),
     ...(step.cell === "C8" ? { clash: true } : {}),
+    ...(step.cell === "C8" && clashIn !== undefined ? { clashIn } : {}),
     ...(failed && why !== undefined ? { reason: why } : {}),
     ...(failed && repo !== undefined ? { repo } : {}),
     ...(failed && told === true ? { told: true } : {}),
@@ -642,6 +646,9 @@ export interface WorkChangeFacts {
   readonly maySendBack?: boolean | undefined;
   /** Its head clashes with main (`copyStanding`), and whose turn it is (`clashTurn`). */
   readonly clashes?: ClashTurn | undefined;
+  /** Where it clashes, and where main moved since its check, told apart among several repositories. */
+  readonly clashIn?: string | undefined;
+  readonly movedIn?: string | undefined;
   /** HQ offers the reader Stop on its open build (`may`). */
   readonly mayStop?: boolean | undefined;
   /** HQ offers the reader Merge on it, pinned to the version read (`may`). */
@@ -738,6 +745,8 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
       ? { maySendBack: true as const }
       : {}),
     ...(change.clashes === undefined ? {} : { clashes: change.clashes }),
+    ...(change.clashIn === undefined ? {} : { clashIn: change.clashIn }),
+    ...(change.movedIn === undefined ? {} : { movedIn: change.movedIn }),
     ...(change.setup === true ? { setup: true as const } : {}),
     ...(change.design === true ? { design: true as const } : {}),
     ...(change.setup === true
