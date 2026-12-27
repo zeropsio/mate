@@ -39,6 +39,7 @@ const OWNER: MateViewerFacts = {
 
 const facts = (over: Partial<MateFacts> = {}): MateFacts => ({
   candidate: RUNNING,
+  link: null,
   level: { level: "ready", overdue: false },
   coming: undefined,
   deletionGoing: false,

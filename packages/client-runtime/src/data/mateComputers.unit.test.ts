@@ -2,6 +2,7 @@ import type { ServiceStatus } from "../zerops/platformStatus.ts";
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
 
+import { deriveZeropsCandidates } from "../zerops/candidates.ts";
 import { graceOver, liveZerops, ORG, processValue, zeropsVersion } from "./__fixtures__/account.ts";
 import { seedHqNavigation, seedMateComputers } from "./__fixtures__/hqNavigation.ts";
 import type { DetailDemand } from "./demand.ts";
@@ -9,7 +10,8 @@ import { hqMateComputersScope } from "./families/hqMateComputers.ts";
 import { runningScope } from "./families/process.ts";
 import { projectServicesDemand, projectServicesScope } from "./families/service.ts";
 import { holdMateComputers } from "./mateComputers.ts";
-import { mateContainerVerbs, mateRow } from "./projections/mate/index.ts";
+import { hqMateLinks, mateContainerVerbs, mateRow } from "./projections/mate/index.ts";
+import { mateState } from "./projections/mate/mateState.ts";
 import { hqToldComputers } from "./projections/mate/mateComputer.ts";
 import { ownListingNeeded, projectContainers } from "./projections/mate/mateContainers.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "./store.ts";
@@ -210,6 +212,46 @@ function rowSays(store: AccountStore, status: ServiceStatus, version: number) {
     ],
   });
 }
+
+// witness: packages/client-runtime/src/data/projections/mate/mateState.ts | computerPower(candidate, facts.link) → computerPower(candidate, null)
+it("ST-LIVE-START: A Mate listed as stopped offers Start only while HQ has no live link, whichever answer arrives first", () => {
+  for (const liveFirst of [true, false]) {
+    const store = account();
+    const link = (online: boolean) =>
+      seedHqNavigation(store, ORG, {
+        structure: { apps: [], ungrouped: [{ projectId: "m", name: "M", mate: { face: "" } }] },
+        mates: { m: { presence: { online, since: "2026-11-20T20:04:30Z", overview: "none" } } },
+      });
+    const read = () => {
+      const facts = readsOfState(store.state());
+      const key = { orgId: ORG, projectId: "m" };
+      const project = facts.fact("project", "m");
+      if (project.kind !== "known") throw new Error("Missing project m");
+      const [candidate] = deriveZeropsCandidates(
+        { ...project.value, hq: { appId: null, appName: null, kind: "mate", mate: {} } },
+        projectContainers.derive(facts, key).services!,
+        new Map(),
+      );
+      const state = mateState({
+        candidate: candidate!,
+        link: hqMateLinks.derive(facts, ORG).m ?? null,
+        level: undefined,
+        coming: undefined,
+        deletionGoing: false,
+        placementKnown: true,
+        taken: [],
+        viewer: { role: "OWNER", visibility: "open", offers: undefined, handsOver: true },
+      });
+      return { stop: row(store, "m").stop, start: state.verbs.start };
+    };
+    if (liveFirst) link(true);
+    rowSays(store, "STOPPED", 2);
+    if (!liveFirst) link(true);
+    expect(read()).toEqual({ stop: undefined, start: false });
+    link(false);
+    expect(read()).toEqual({ stop: "stopped", start: true });
+  }
+});
 
 // witness: packages/client-runtime/src/data/mateComputers.ts | if (before !== undefined && before !== row && row !== hq) moved = true; → if (before !== row && row !== hq) moved = true;
 it("ST-COMPUTERS-ONCE: A project's own listing arriving asks HQ nothing, and its container's row changing away from HQ asks once; breaks: every place opened costs HQ and Zerops a second question, or a Mate stopped in Zerops' own app stays running in the menu", () => {

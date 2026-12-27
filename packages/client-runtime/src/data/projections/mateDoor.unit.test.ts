@@ -474,7 +474,7 @@ it("PJ-CREWMOMENT: A Mate's lists order it by the latest of its own moment, its 
   registry.dispose();
 });
 
-// witness: packages/client-runtime/src/data/projections/mate/index.ts | mateStopStanding(container ?? {}); → mateStopStanding({ project: container?.project });
+// witness: packages/client-runtime/src/data/projections/mate/index.ts | computerPower(container ?? {}, → computerPower({ project: container?.project },
 it("PJ278: A Mate's row says its computer starts again only where its container ran before, and stopped where Zerops stopped its project, so its card, menu row and Add a Mate say it alike; breaks: a Mate starting again after a stop reads Coming up on its card beside a menu row that says Starting…", () => {
   const stop = (
     project: ProjectStatus,

@@ -49,11 +49,34 @@ const failedBirth: ZeropsRowCandidate = {
   creationFailed: { message: undefined },
 };
 
+const stateOf = (
+  candidate: ZeropsRowCandidate,
+  link: "live" | "offline" | null = null,
+  role: "OWNER" | "READ_ONLY" = "OWNER",
+) =>
+  mateState({
+    candidate,
+    link,
+    level: undefined,
+    coming: undefined,
+    deletionGoing: false,
+    placementKnown: true,
+    taken: [],
+    viewer: { role, visibility: "open", offers: undefined, handsOver: false },
+  });
+
 const row = (
   candidate: ZeropsRowCandidate,
   can: ZeropsRowInput["can"],
   visibility: ZeropsRowInput["visibility"],
-): ZeropsRowInput => ({ candidate, health: "ready", nowMs: 0, can, visibility });
+): ZeropsRowInput => ({
+  candidate,
+  power: stateOf(candidate).power,
+  health: "ready",
+  nowMs: 0,
+  can,
+  visibility,
+});
 
 // witness: apps/web/src/components/zerops/ZeropsProjectRow.logic.ts | offers?.held === true && offers.edit.kind === "allowed"; → true;
 it("MN39: Remove of a setup that failed is offered only where HQ offers the person the Mate's record; breaks: a person HQ would refuse, or a project HQ does not hold, is offered a Remove that cannot work", () => {
@@ -68,7 +91,7 @@ it("MN39: Remove of a setup that failed is offered only where HQ offers the pers
     [undefined, false],
   ] as const;
   for (const [offers, remove] of cases) {
-    expect(mateRowCan(offers, true).remove).toBe(remove);
+    expect(mateRowCan(offers, stateOf(running)).remove).toBe(remove);
   }
 });
 
@@ -79,6 +102,7 @@ it("MN10: A Mate the person may see but not open offers no verb, not even a rest
   // Its menu and its page: the same Mate, seen but not opened, offers no restart either.
   const { verbs } = mateState({
     candidate: running,
+    link: null,
     level: { level: "ready", overdue: false },
     coming: undefined,
     deletionGoing: false,
@@ -98,7 +122,33 @@ it("MN10: A Mate the person may see but not open offers no verb, not even a rest
     "none",
   );
   expect(deriveZeropsRowAction({ ...readyToRemove, visibility: "listed" }).kind).toBe("none");
-  expect(deriveZeropsRowAction(row(failedBirth, every, "open")).kind).toBe("none");
+  const failed = row(failedBirth, { ...every, start: stateOf(failedBirth).verbs.start }, "open");
+  expect(deriveZeropsRowAction(failed).kind).toBe("none");
+});
+
+// witness: apps/web/src/components/zerops/ZeropsProjectRow.logic.ts | start: verbs.start, → start: operates,
+it("MN-LIVE-START: The Projects card drops Start when HQ hears the Mate again, even before the listing catches up", () => {
+  const candidate: ZeropsRowCandidate = {
+    ...running,
+    group: "unavailable",
+    project: {
+      ...running.project,
+      hq: { appId: "bakery", appName: "Bakery", kind: "mate", mate: {} },
+    },
+    service: { id: "s-zcp", name: "zcp", status: "STOPPED" },
+    reason: "container is STOPPED",
+  };
+  const action = (link: "offline" | "live") => {
+    const state = stateOf(candidate, link);
+    const input = {
+      ...row(candidate, mateRowCan(undefined, state), "open"),
+      power: state.power,
+      stop: state.power.stop,
+    };
+    return [deriveZeropsRowAction(input).kind, deriveZeropsRowPresentation(input).detail];
+  };
+  expect(action("offline")).toEqual(["start", "Stopped"]);
+  expect(action("live")).toEqual(["none", undefined]);
 });
 
 // witness: apps/web/src/components/zerops/ZeropsProjectRow.logic.ts | can.start && → true &&
@@ -113,15 +163,11 @@ it("MN66: A stopped project's row offers Start only to a person who operates it;
     },
     service: { id: "s-zcp", name: "zcp", status: "STOPPED" },
   };
-  const action = (operates: boolean) =>
-    deriveZeropsRowAction({
-      candidate: stopped,
-      health: "ready",
-      nowMs: 0,
-      can: mateRowCan(undefined, operates),
-    }).kind;
-  expect(action(true)).toBe("start");
-  expect(action(false)).toBe("none");
+  const action = (role: "OWNER" | "READ_ONLY") =>
+    deriveZeropsRowAction(row(stopped, mateRowCan(undefined, stateOf(stopped, null, role)), "open"))
+      .kind;
+  expect(action("OWNER")).toBe("start");
+  expect(action("READ_ONLY")).toBe("none");
 });
 
 // witness: apps/web/src/components/zerops/ZeropsProjectRow.logic.ts | if (input.stop === "starting") { → if (false) {
@@ -155,6 +201,7 @@ it("MN13: A coming Mate's row on its project's card in the overview holds its me
 it("MN21: A Mate whose container has Zerops Mate off offers Enable on its line, connected or with activity, to a viewer who may enable it; breaks: its card says it is not enabled and offers no Enable (whole check, 2026-11-22)", () => {
   const mateOff = (candidate: ZeropsRowCandidate): ZeropsRowInput => ({
     candidate,
+    power: stateOf(candidate).power,
     health: "predates-mate",
     nowMs: 0,
     mateFlag: false,
@@ -487,6 +534,7 @@ it("MN42: A Mate's row offers Set up Mate exactly where HQ offers it, whatever i
   for (const [group, offered, kind] of cases) {
     const said = deriveZeropsRowAction({
       candidate: withHq(group, offered),
+      power: stateOf(withHq(group, offered)).power,
       health: "ready",
       nowMs: 0,
       can: every,
@@ -503,10 +551,11 @@ it("MN254: A Mate container on a project HQ holds no record of offers Set up Mat
   const plain = { hqRecords: new Set<string>(), local: new Set<string>() };
   const row = (over: Partial<ZeropsRowInput> = {}): ZeropsRowInput => ({
     candidate: running,
+    power: stateOf(running).power,
     outsideHq: true,
     health: "ready",
     nowMs: 0,
-    can: mateRowCan({ held: false, createRecord: allowed }, true),
+    can: mateRowCan({ held: false, createRecord: allowed }, stateOf(running)),
     plainEvidence: plain,
     ...over,
   });
@@ -520,11 +569,11 @@ it("MN254: A Mate container on a project HQ holds no record of offers Set up Mat
       (createRecord) =>
         [
           `record ${createRecord.kind}`,
-          row({ can: mateRowCan({ held: false, createRecord }, true) }),
+          row({ can: mateRowCan({ held: false, createRecord }, stateOf(running)) }),
           "not-in-hq",
         ] as const,
     ),
-    ["no offers", row({ can: mateRowCan(undefined, true) }), "not-in-hq"],
+    ["no offers", row({ can: mateRowCan(undefined, stateOf(running)) }), "not-in-hq"],
     ["structure unknown", row({ plainEvidence: undefined }), "not-in-hq"],
     [
       "HQ's record",
@@ -553,6 +602,7 @@ it("MN254: A Mate container on a project HQ holds no record of offers Set up Mat
   expect(
     mateState({
       candidate: running,
+      link: null,
       level: { level: "ready", overdue: false },
       coming: undefined,
       deletionGoing: false,
@@ -660,6 +710,7 @@ it("MN49: HQ's Set up Mate offer is drawn on a Mate the person may only see list
   const hq = { appId: "app", appName: "Shop", kind: "mate", mate: { face: "" } } as const;
   const listed = (setUpOffered: boolean) =>
     deriveZeropsRowAction({
+      power: stateOf(running).power,
       candidate: {
         ...running,
         project: { ...running.project, hq: setUpOffered ? { ...hq, setUpOffered } : hq },

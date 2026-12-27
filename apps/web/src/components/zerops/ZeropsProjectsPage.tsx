@@ -857,6 +857,7 @@ export function ZeropsProjectsContent({
     const state = stateOf(candidate);
     return {
       outsideHq: state.outsideHq,
+      power: state.power,
       deleting: mateFacts[candidate.project.id]?.deleting === true,
       stop: mateFacts[candidate.project.id]?.stop,
       candidate,
@@ -865,7 +866,7 @@ export function ZeropsProjectsContent({
       health: candidateHealth.get(candidate.key),
       ...(mateFlag === undefined ? {} : { mateFlag }),
       waiting,
-      can: mateRowCan(mateOffersOf(candidate.project.id), state.operates),
+      can: mateRowCan(mateOffersOf(candidate.project.id), state),
       plainEvidence,
       ...(role === undefined ? {} : { role }),
       ...(visibility === undefined ? {} : { visibility }),

@@ -143,6 +143,7 @@ export function useMateFaceLine<T extends CandidateRow>({
   const placedKnown = useAtomValue(hqPlacementKnownAtom);
   const { outsideHq } = mateState({
     candidate,
+    link: null,
     level: undefined,
     coming,
     deletionGoing: deleting,

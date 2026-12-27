@@ -14,7 +14,7 @@ import { sameValue } from "./equal.ts";
 import { projectProcesses, type ProjectKey } from "./processes.ts";
 import { projectStanding, type ProjectStanding } from "./projects.ts";
 import type { MateStopStanding } from "./mate/index.ts";
-import { mateStopStanding } from "./mate/mateState.ts";
+import { computerPower } from "./mate/mateState.ts";
 import { mateStoppedBy, type MateStoppedBy } from "./mate/mateStoppedBy.ts";
 
 export interface MateRecovery {
@@ -23,7 +23,7 @@ export interface MateRecovery {
   readonly process: ActivityProcess | undefined;
   readonly diskFull?: boolean;
   readonly lifecycle?: RestartRecovery | undefined;
-  /** Where its computer stands in a stop and a start (`mateStopStanding`); absent while it runs. */
+  /** Where its computer stands in a stop and a start (`computerPower`); absent while it runs. */
   readonly stop?: MateStopStanding | undefined;
   /**
    * Who stopped it, for its owner while `stop` is `stopped` (`mateStoppedBy`). `when` is its moment in a
@@ -64,14 +64,13 @@ export const mateRecovery: Projection<
           ? service.value.status
           : undefined;
     const linked = read.derived(hqMatePresence, key)?.online === true;
-    // Zerops says a status late: never of a Mate HQ holds linked now.
-    const stop =
-      read.derived(hqMateLink, key) === "live"
-        ? undefined
-        : mateStopStanding({
-            project: standing.kind === "listed" ? standing.project : undefined,
-            service: service?.kind === "known" ? service.value : undefined,
-          });
+    const { stop } = computerPower(
+      {
+        project: standing.kind === "listed" ? standing.project : undefined,
+        service: service?.kind === "known" ? service.value : undefined,
+      },
+      read.derived(hqMateLink, key),
+    );
     return {
       standing,
       status,

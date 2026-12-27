@@ -333,6 +333,7 @@ it("SNM3: The tab and Mate page show only the actions offered to the viewer at t
                 orgId,
                 state: mateState({
                   candidate,
+                  link: null,
                   level: undefined,
                   coming: undefined,
                   deletionGoing: false,

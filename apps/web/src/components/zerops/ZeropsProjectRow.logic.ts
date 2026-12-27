@@ -1,4 +1,4 @@
-import { bareStatus, serviceStands } from "@t3tools/client-runtime/zerops/platformStatus";
+import { serviceStands } from "@t3tools/client-runtime/zerops/platformStatus";
 import {
   COMING_UP_LINE,
   ALMOST_THERE_LINE,
@@ -40,8 +40,11 @@ import {
   type MateVisibility,
 } from "@t3tools/client-runtime/zerops/mateAccess";
 import type { ZeropsContainerHealth } from "@t3tools/client-runtime/zerops/containerHealth";
-import type { MateRowFacts, MateStopStanding } from "@t3tools/client-runtime/data/projections/mate";
-import { mateStartOwner } from "@t3tools/client-runtime/data/mateState";
+import type {
+  MateRowFacts,
+  MateState,
+  MateStopStanding,
+} from "@t3tools/client-runtime/data/projections/mate";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import { MATE_STOP_WORDS } from "@t3tools/client-runtime/data/mateStatus";
 import { mateProjectChangeLine } from "./SidebarMateRow.logic";
@@ -68,6 +71,7 @@ const awaitsEnable = (input: ZeropsRowInput): boolean =>
 export const NOT_IN_HQ_LINE = "Not set up here";
 
 export interface ZeropsRowInput {
+  readonly power: MateState["power"];
   readonly coming?: import("@t3tools/client-runtime/data").MateComing | undefined;
   /** What says a project is its person's own (`plainZeropsProject`); none, and nothing is. */
   readonly plainEvidence?: PlainProjectEvidence | undefined;
@@ -144,14 +148,14 @@ export const mayRemoveMate = (offers: HqMateOfferStates | undefined): boolean =>
  */
 export function mateRowCan(
   offers: HqMateOfferStates | undefined,
-  operates: boolean,
+  { operates, verbs }: Pick<MateState, "operates" | "verbs">,
 ): ZeropsRowInput["can"] {
   return {
     open: true,
     enable: operates,
     setUpMate:
       offers !== undefined && (offers.held ? offers.setUp : offers.createRecord).kind === "allowed",
-    start: operates,
+    start: verbs.start,
     restart: operates,
     remove: mayRemoveMate(offers),
     setUpPlainProject: offers?.held === false && offers.createRecord.kind === "allowed",
@@ -398,26 +402,6 @@ function hqRecordedProjects(structure: HqStructure): ReadonlySet<string> {
   return recorded;
 }
 
-/**
- * Platform transition — the project or its zcp service is on its way to or
- * from STOPPED. Neither has a verb: the platform is already doing the work,
- * offering one would only race it.
- */
-function transitionalStatus(candidate: ZeropsRowCandidate): "starting" | "stopping" | undefined {
-  const statuses = [candidate.project.status, candidate.service?.status];
-  if (statuses.some((status) => status !== undefined && bareStatus(status) === "STARTING"))
-    return "starting";
-  return statuses.some((status) => serviceStands(status) === "stopping") ? "stopping" : undefined;
-}
-
-/** The project, or its zcp service while the project is ACTIVE, is STOPPED. */
-function isStopped(candidate: ZeropsRowCandidate): boolean {
-  return (
-    serviceStands(candidate.project.status) === "stopped" ||
-    serviceStands(candidate.service?.status) === "stopped"
-  );
-}
-
 export function deriveZeropsRowPresentation(input: ZeropsRowInput): ZeropsRowPresentation {
   const { candidate, health, runningProcessKind } = input;
   if (input.outsideHq && !awaitsEnable(input)) {
@@ -483,7 +467,7 @@ export function deriveZeropsRowPresentation(input: ZeropsRowInput): ZeropsRowPre
       detail: COMING_UP_LINE,
     };
   }
-  if (candidate.group === "unavailable") {
+  if (candidate.group === "unavailable" && input.power.word !== "late stop") {
     // Deleted on Zerops while HQ still holds its Mate: said as it is, nothing offered.
     if (candidate.projectGone === true) {
       return { status: { label: "Gone", tone: "off" }, detail: MATE_PROJECT_GONE_LINE };
@@ -496,7 +480,7 @@ export function deriveZeropsRowPresentation(input: ZeropsRowInput): ZeropsRowPre
     if (mateHasNoContainer(candidate)) {
       return { status: { label: "No computer", tone: "off" }, detail: NO_CONTAINER_LINE };
     }
-    const transitional = transitionalStatus(candidate);
+    const transitional = input.power.transition;
     if (transitional !== undefined) {
       return {
         status: {
@@ -506,7 +490,7 @@ export function deriveZeropsRowPresentation(input: ZeropsRowInput): ZeropsRowPre
         },
       };
     }
-    if (isStopped(candidate)) {
+    if (input.power.word === "stopped") {
       return { status: { label: "Stopped", tone: "off" }, detail: "Stopped" };
     }
     // A container still being made answers with whatever it is busy with —
@@ -707,11 +691,7 @@ export function deriveZeropsRowAction(input: ZeropsRowInput): ZeropsRowAction {
       ) {
         return { kind: "set-up-mate", label: "Set up Mate" };
       }
-      if (transitionalStatus(candidate) !== undefined) return { kind: "none" };
-      return can.start &&
-        change?.open !== true &&
-        mateStartOwner(candidate) !== null &&
-        isStopped(candidate)
+      return can.start && change?.open !== true
         ? { kind: "start", label: "Start" }
         : { kind: "none" };
     case "ready":

@@ -54,7 +54,7 @@ it("PJ112: A Mate HQ says is linked is never said to have failed because Zerops 
   registry.dispose();
 });
 
-// witness: packages/client-runtime/src/data/projections/mateRecovery.ts | read.derived(hqMateLink, key) === "live" → false
+// witness: packages/client-runtime/src/data/projections/mateRecovery.ts | read.derived(hqMateLink, key), → null,
 it("PJ-LATESTOP: A Mate HQ says is linked is not said to be stopped while Zerops still lists its container stopped, and one with no link is; breaks: the page of a Mate somebody just started offers its Start for a minute more", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);

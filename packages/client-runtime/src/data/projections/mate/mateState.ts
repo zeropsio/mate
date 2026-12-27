@@ -11,13 +11,14 @@ import {
   bareStatus,
   serviceStands,
   type ProjectStatus,
+  type RunWord,
   type ServiceStatus,
 } from "../../../zerops/platformStatus.ts";
 import { projectReach, type ZeropsOrgRole } from "@t3tools/shared/zeropsRoles";
 import type { HqOfferState } from "@t3tools/shared/hqOffers";
 
 import type { ZeropsCandidate } from "../../../zerops/candidates.ts";
-import type { ContainerLevel } from "../../../zerops/environments/containerMachine.ts";
+import type { ContainerLevel, HqPresence } from "../../../zerops/environments/containerMachine.ts";
 import type { MateContainerLevel } from "../../../zerops/environments/containerRows.ts";
 import type { HqMateOfferStates } from "../../../zerops/hq/placement.ts";
 import type { MateVisibility } from "../../../zerops/mateAccess.ts";
@@ -63,6 +64,7 @@ function mateArrivalOf(coming: MateComingStep): MateArrival {
 export interface MateFacts {
   /** Its row in the listing: group, platform statuses, its project's placement and tags. */
   readonly candidate: ZeropsCandidate;
+  readonly link: HqPresence | null;
   /** Its container machine's level; absent while no machine reads its target. */
   readonly level: MateContainerLevel | undefined;
   readonly coming: MateComingStep;
@@ -102,21 +104,9 @@ const COMING_UP: ReadonlySet<ContainerLevel["level"]> = new Set([
 export const hqVerb = (state: HqOfferState): HqVerb =>
   state.kind === "allowed" ? "offered" : state.kind === "refused" ? "no" : "held";
 
-/** The project, or its container while the project is ACTIVE, is STOPPED. */
-const isStopped = (candidate: ZeropsCandidate): boolean =>
-  serviceStands(candidate.project.status) === "stopped" ||
-  serviceStands(candidate.service?.status) === "stopped";
-
 /** Its container starts, which one being created does not yet. */
 const isStarting = (status: ServiceStatus | ProjectStatus): boolean =>
   bareStatus(status) === "STARTING";
-
-/** The project or its container is on its way to or from STOPPED: the platform is at work. */
-const inTransition = (candidate: ZeropsCandidate): boolean =>
-  [candidate.project.status, candidate.service?.status].some(
-    (status) =>
-      status !== undefined && (isStarting(status) || serviceStands(status) === "stopping"),
-  );
 
 /** A Mate container's status, and whether it ran before: by its deploy, or by HQ's word. */
 export interface MateContainerState {
@@ -131,20 +121,44 @@ export const startsAgain = (service: MateContainerState | undefined): boolean =>
   isStarting(service.status) &&
   (service.activeAppVersion != null || service.startedBefore === true);
 
-/**
- * Its project on its way to STOPPED, at it or on its way back — or, in a running project or one not
- * read, its container: undefined while it runs, or comes up the first time (`startsAgain`).
- */
-export function mateStopStanding(candidate: {
-  readonly project?: { readonly status: ProjectStatus } | undefined;
-  readonly service?: MateContainerState | undefined;
-}): MateStopStanding | undefined {
+declare const readPower: unique symbol;
+type PowerWord = RunWord | "late stop";
+type ComputerPower = {
+  [W in PowerWord]: {
+    readonly word: W;
+    readonly [readPower]: W;
+    readonly stop: MateStopStanding | undefined;
+    readonly transition: "starting" | "stopping" | undefined;
+  };
+}[PowerWord];
+
+/** Zerops can still report a stop after HQ hears the Mate again. */
+export function computerPower(
+  candidate: {
+    readonly project?: { readonly status: ProjectStatus } | undefined;
+    readonly service?: MateContainerState | undefined;
+  },
+  link: HqPresence | null,
+): ComputerPower {
   const project = candidate.project?.status ?? "ACTIVE";
-  const stands = serviceStands(project === "ACTIVE" ? candidate.service?.status : project);
-  if (stands === "stopping" || stands === "stopped") return stands;
-  return isStarting(project) || (project === "ACTIVE" && startsAgain(candidate.service))
-    ? "starting"
-    : undefined;
+  const service = candidate.service?.status;
+  const listed = serviceStands(project === "ACTIVE" ? service : project);
+  const transition =
+    isStarting(project) || (service !== undefined && isStarting(service))
+      ? "starting"
+      : serviceStands(project) === "stopping" || serviceStands(service) === "stopping"
+        ? "stopping"
+        : undefined;
+  const word =
+    link !== "live" || listed === "gone" ? listed : listed === "stopped" ? "late stop" : "running";
+  const stop =
+    word === "stopping" || word === "stopped"
+      ? word
+      : word === "starting" &&
+          (isStarting(project) || (project === "ACTIVE" && startsAgain(candidate.service)))
+        ? "starting"
+        : undefined;
+  return { word, stop, transition } as ComputerPower;
 }
 
 /** Whether a Mate is on its way off Zerops: HQ's deletion of it runs, or the platform says so. */
@@ -166,6 +180,7 @@ export function mateStartOwner(candidate: ZeropsCandidate): "hq" | "zerops" | nu
 
 export function mateState(facts: MateFacts): MateState {
   const { candidate, viewer } = facts;
+  const power = computerPower(candidate, facts.link);
   const arrival = mateArrivalOf(facts.coming);
   const deleting = mateDeleting(candidate.project.status, facts.deletionGoing);
   // A project HQ holds no record of is no Mate by HQ's word (`hasMate`); its Mate container standing
@@ -186,6 +201,7 @@ export function mateState(facts: MateFacts): MateState {
       ? facts.placementKnown && mayWork
       : mayWork && viewer.visibility === "open");
   const state = (menu: MateState["menu"], verbs: MateVerbs = NO_VERBS): MateState => ({
+    power,
     deleting,
     outsideHq,
     operates,
@@ -212,8 +228,8 @@ export function mateState(facts: MateFacts): MateState {
       candidate.group === "unavailable" &&
       candidate.creationFailed === undefined &&
       candidate.missingContainer !== true &&
-      !inTransition(candidate) &&
-      isStopped(candidate),
+      power.transition === undefined &&
+      power.word === "stopped",
     stop: operates && mate && facts.taken.includes("stop"),
     // Never while the platform or our verb already brings it up: a restart would race it.
     restart:
