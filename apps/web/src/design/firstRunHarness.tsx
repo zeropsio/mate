@@ -18,7 +18,11 @@
  * Fixtures only. Nothing here ships — `design-firstrun.html` is not `index.html`, and no route
  * imports this module.
  */
-import { newMateTint, zeropsAccountDisplay } from "@t3tools/client-runtime/zerops";
+import {
+  newMateTint,
+  zeropsAccountDisplay,
+  type ZeropsMateFace,
+} from "@t3tools/client-runtime/zerops";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -42,6 +46,8 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "~/components/ui/sidebar";
+import { Row } from "~/components/ui/row";
+import { MateFace } from "~/components/zerops/primitives";
 import { NoMateProjects } from "~/components/zerops/NoMateProjects";
 import { CreditForecastLine } from "~/components/zerops/ZeropsCreditForecast";
 import { FirstRunView } from "~/components/zerops/projects/FirstRun";
@@ -85,6 +91,13 @@ const ORGANIZATION = {
   roleCode: NEW_PROJECT_WHY === undefined ? "OWNER" : "BASIC_USER",
 };
 
+/** The project and Mate a fake Create made, for their row in the menu. */
+interface Born {
+  readonly name: string;
+  readonly botName: string;
+  readonly face?: ZeropsMateFace;
+}
+
 /** Create's landing as the router's `mate-birth` transition plays it in the app. */
 function birthTransition(update: () => void): void {
   if (!("startViewTransition" in document) || prefersReducedMotion()) return update();
@@ -99,8 +112,8 @@ function birthTransition(update: () => void): void {
   });
 }
 
-/** The menu as the app draws it at a first run (`Sidebar`). */
-const menu = (
+/** The menu as the app draws it at a first run (`Sidebar`), and once Create landed: its Mate's row. */
+const menuOf = (born: Born | null) => (
   <Sidebar aria-label="Mates" role="navigation">
     <SidebarChromeHeader
       actions={<SidebarJumpButton onJump={() => {}} shortcut="⌘K" />}
@@ -118,21 +131,45 @@ const menu = (
       isElectron={false}
     />
     <SidebarGroup className="shrink-0" variant="list">
-      <SidebarProjectsRow at="all" waiting={0} />
+      <SidebarProjectsRow at={born === null ? "all" : null} waiting={0} />
     </SidebarGroup>
     <SidebarContent className="min-h-full">
-      <SidebarFirstRunHint
-        onStart={
-          CREATES
-            ? () =>
-                document
-                  .querySelector<HTMLButtonElement>('[data-zerops-new-project="start"]')
-                  ?.click()
-            : undefined
-        }
-      />
+      {born === null ? (
+        <SidebarFirstRunHint
+          onStart={
+            CREATES
+              ? () =>
+                  document
+                    .querySelector<HTMLButtonElement>('[data-zerops-new-project="start"]')
+                    ?.click()
+              : undefined
+          }
+        />
+      ) : (
+        <SidebarGroup variant="list">
+          <Row
+            aria-current="true"
+            lead={
+              <MateFace
+                shape={born.face?.shape}
+                size={32}
+                state="idle"
+                tint={born.face?.tint ?? "slate"}
+              />
+            }
+            line="Nothing asked yet"
+            size="lg"
+            title={
+              <>
+                {born.name}{" "}
+                <span className="font-normal text-muted-foreground">· {born.botName}</span>
+              </>
+            }
+          />
+        </SidebarGroup>
+      )}
     </SidebarContent>
-    {PAID ? null : (
+    {PAID || born !== null ? null : (
       <SidebarGroup className="shrink-0" variant="list">
         <FreeTierCard
           tier={{ projects: USED, limit: 2 }}
@@ -166,6 +203,7 @@ function Harness() {
   const [locationId, setLocationId] = useState("prg1");
   const [creating, setCreating] = useState(false);
   const [landed, setLanded] = useState<string | null>(null);
+  const [born, setBorn] = useState<Born | null>(null);
   useEffect(() => {
     (window as unknown as { __firstRunHarness: unknown }).__firstRunHarness = {
       create: () => {
@@ -194,10 +232,13 @@ function Harness() {
         className="flex h-screen"
         style={{ "--sidebar-width": "368px" } as CSSProperties}
       >
-        {menu}
+        {menuOf(born)}
         <MenuOpener />
         {landed !== null ? (
-          <main className="h-screen min-w-0 flex-1 overflow-y-auto" data-slot="sidebar-inset">
+          <main
+            className="relative h-screen min-w-0 flex-1 overflow-y-auto"
+            data-slot="sidebar-inset"
+          >
             <HarnessPressPage birthId={landed} />
           </main>
         ) : CREATES ? (
@@ -223,7 +264,8 @@ function Harness() {
               locations: PLACES,
               onCreate: (choice) => {
                 setCreating(true);
-                birthTransition(() =>
+                birthTransition(() => {
+                  setBorn(choice);
                   setLanded(
                     beginHarnessPress({
                       flow: "new-project",
@@ -231,8 +273,8 @@ function Harness() {
                       botName: choice.botName,
                       face: choice.face,
                     }),
-                  ),
-                );
+                  );
+                });
               },
               onLocation: setLocationId,
               proposeAnotherName: (current) =>

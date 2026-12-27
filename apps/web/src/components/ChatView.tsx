@@ -359,9 +359,11 @@ import {
 import { environmentShell } from "../state/shell";
 import { ChatComposer, type ChatComposerHandle } from "./chat/ChatComposer";
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
+import { TourHint } from "./chat/TourHint";
 import { mateSignInNeeded } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { useMateSignIn } from "~/zerops/useMateSignIn";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+import { useFirstMateUnasked } from "~/zerops/firstRun";
 import {
   engineCompacting,
   engineSendWaiting,
@@ -1128,6 +1130,10 @@ function ConversationView(props: ChatViewProps) {
   const zeropsMates = useZeropsMateDirectory();
   const openingMate = zeropsMateAt(zeropsMates, environmentId);
   const chiefConversation = openingMate.kind === "mate" && openingMate.mate.chief === true;
+  const firstMateUnasked = useFirstMateUnasked(
+    environmentId,
+    openingMate.kind === "mate" ? openingMate.mate.projectId : undefined,
+  );
   const toolsRequest = useConversationToolsStore((state) =>
     state.request?.threadKey === activeThreadKey ? state.request : null,
   );
@@ -3083,6 +3089,8 @@ function ConversationView(props: ChatViewProps) {
     mate: mateHereName,
     zeropsAvailable: zeropsChrome.projectAvailability === "available",
     chief: chiefConversation,
+    first: firstMateUnasked,
+    phone: isMobileViewport,
     ...(composerAimed ? { aimed: { mate: mateHereName } } : {}),
     ...(activeThreadTask === null ? {} : { task: { mate: mateHereName } }),
   });
@@ -6626,6 +6634,11 @@ function ConversationView(props: ChatViewProps) {
                       aria-hidden
                       className="h-[calc(env(safe-area-inset-bottom)+1rem)] sm:h-[calc(env(safe-area-inset-bottom)+1.25rem)]"
                     />
+                    {isDraftHeroState && composerShown && firstMateUnasked ? (
+                      <div className="absolute inset-x-0 top-full">
+                        <TourHint />
+                      </div>
+                    ) : null}
                   </div>
                 </div>
               </div>

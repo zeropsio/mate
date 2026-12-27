@@ -374,6 +374,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // What decides that the tour of Mate is offered under an empty conversation.
+    concept: "whether a Mate is the person's first, with nothing asked yet",
+    owner: [`${WEB}/zerops/firstRun.ts`],
+    answer: ["useFirstMateUnasked"],
+    derive: [],
+  },
+  {
     // The order a person has the menu's projects in, as the menu's head and Settings offer it: the
     // one chosen, the ones there are, and the choice of one from what the menu stands.
     concept: "the order the menu's list goes by",

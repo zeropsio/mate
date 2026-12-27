@@ -20,9 +20,12 @@ import { create } from "zustand";
 
 import { ArrowUpIcon, ChevronDownIcon } from "lucide-react";
 import { ComposerAccessControl } from "~/components/chat/ComposerModelControl";
+import { resolveComposerPlaceholders } from "~/composerPlaceholder";
 import { ClaudeAI } from "~/components/Icons";
+import { TourHint } from "~/components/chat/TourHint";
 import { Button } from "~/components/ui/button";
 import { MateFace } from "~/components/zerops/primitives";
+import { useMediaQuery } from "~/hooks/useMediaQuery";
 import type { ZeropsMateIdentity } from "~/zerops/mateIdentities";
 import { ComingBelow, type ArrivalProgress } from "~/components/zerops/ZeropsMateComingPage";
 import { MateEmptyStateView } from "~/components/zerops/ZeropsMateEmptyState";
@@ -231,7 +234,7 @@ function HarnessMatePage({
   // A Mate added to a project stands up its development; a new project's is asked none, so its
   // sign-in has no phase and its conversation opens after it.
   const standsUp = made.adds !== undefined;
-  if (at === "signed-in" && !standsUp) return <NewChatStandIn mate={mate} />;
+  if (at === "signed-in" && !standsUp) return <NewChatStandIn first mate={mate} />;
   return (
     <div className="h-full" data-harness-page={projectId}>
       <MateEmptyStateView
@@ -392,15 +395,19 @@ export function useFixtureSignIn(initial: Logins, onSignedIn: () => void, fail: 
 }
 
 /** The composer as a Mate's conversation draws it: its words, the model, the access, Send. */
-export function ComposerStandIn() {
+export function ComposerStandIn({ first = false }: { readonly first?: boolean }) {
   const [runtimeMode, setRuntimeMode] = useState<RuntimeMode>("full-access");
+  const phone = useMediaQuery("max-sm");
   return (
     <div
       className="w-full rounded-sheet border border-border bg-card"
       data-chat-composer-main-surface="true"
     >
       <p className="px-5 pt-4 pb-2 text-muted-foreground text-prose">
-        Describe what you want to build or change…
+        {
+          resolveComposerPlaceholders({ whoLivesHere: "mate", zeropsAvailable: true, first, phone })
+            .idle
+        }
       </p>
       <div className="flex items-center gap-2 pt-1.5 pe-3 pb-3 ps-3.5">
         {/* The model's picker as it reads at rest (`ProviderModelPicker`). */}
@@ -422,8 +429,11 @@ export function ComposerStandIn() {
 /** A Mate's draft conversation, measured as `ChatView` and `DraftHeroHeadline` draw it. */
 export function NewChatStandIn({
   mate,
+  first = false,
 }: {
   readonly mate: Pick<ZeropsMateIdentity, "name" | "shape" | "tint">;
+  /** It is the person's first Mate, nothing written with it yet (`useFirstMateUnasked`). */
+  readonly first?: boolean;
 }) {
   return (
     <div
@@ -443,7 +453,12 @@ export function NewChatStandIn({
             What do you want to build with {mate.name}?
           </h1>
         </div>
-        <ComposerStandIn />
+        <ComposerStandIn first={first} />
+        {first ? (
+          <div className="absolute inset-x-0 top-full pt-4 sm:pt-5">
+            <TourHint />
+          </div>
+        ) : null}
       </div>
     </div>
   );
