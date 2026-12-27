@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { useTheme } from "~/hooks/useTheme";
 import { cn } from "~/lib/utils";
-import { ZEROPS_DOCS_URL } from "~/zerops/zeropsDocs";
+import { MATE_DOCS_URL, ZEROPS_DOCS_URL } from "~/zerops/zeropsDocs";
 
 import { Button } from "../ui/button";
 import { Dialog, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "../ui/dialog";
@@ -118,13 +118,7 @@ function TourFrame({
                     Try again
                   </Button>
                   <Button
-                    render={
-                      <a
-                        href={`${ZEROPS_DOCS_URL}/mate/overview`}
-                        rel="noreferrer"
-                        target="_blank"
-                      />
-                    }
+                    render={<a href={MATE_DOCS_URL} rel="noreferrer" target="_blank" />}
                     size="sm"
                     variant="ghost-muted"
                   >

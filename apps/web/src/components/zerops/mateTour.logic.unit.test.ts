@@ -11,7 +11,8 @@ describe("tourWord", () => {
     data: { mateTour: "ready" },
   };
 
-  it("T1: hears the tour's own page and nobody else", () => {
+  // witness: apps/web/src/components/zerops/mateTour.logic.ts | if (message.origin !== new URL(frame.url).origin) return null; → if (message.origin === "") return null;
+  it("MN-TOURFRAME: The tour's dialog heeds ready and close only from the docs' page in its own frame; breaks: another site's page closes the dialog or passes for the running tour", () => {
     expect(tourWord(ready, frame)).toBe("ready");
     expect(tourWord({ ...ready, data: { mateTour: "close" } }, frame)).toBe("close");
     expect(tourWord({ ...ready, origin: "https://evil.example.com" }, frame)).toBeNull();

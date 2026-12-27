@@ -2,7 +2,7 @@ import { MATE_SHAPE_OF_TINT, type MateTintId } from "@t3tools/shared/brand";
 import { ExternalLinkIcon, PlayIcon } from "lucide-react";
 import { useState } from "react";
 
-import { ZEROPS_DOCS_URL } from "~/zerops/zeropsDocs";
+import { MATE_DOCS_URL } from "~/zerops/zeropsDocs";
 
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
@@ -16,7 +16,7 @@ import { MateFace } from "./primitives";
  * The menu at an account's first run (`useAccountFirstRun`): nothing to list yet, said in the
  * middle of the empty menu as an empty place says it (`EmptyState`): its drawing, its name, one
  * line of what will stand there. The press that fills it is the page's own, beside it; the menu
- * offers what helps before it: the tour of Mate, and the documentation for the rest.
+ * offers what helps before it: the tour of Mate, and Mate's documentation for the rest.
  */
 export function SidebarFirstRunHint({
   onStart,
@@ -36,7 +36,7 @@ export function SidebarFirstRunHint({
               <span className="font-normal text-muted-foreground">3 min</span>
             </Button>
             <Button
-              render={<a href={ZEROPS_DOCS_URL} rel="noreferrer" target="_blank" />}
+              render={<a href={MATE_DOCS_URL} rel="noreferrer" target="_blank" />}
               variant="ghost-muted"
             >
               Read the documentation
