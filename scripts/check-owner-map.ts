@@ -237,20 +237,32 @@ const askedByASheet: ReadonlyMap<string, string> = new Map([
   ],
 ]);
 
-/** An address's text, each interpolation as `{}`; undefined for an expression. */
-function addressText(address: Node): string | undefined {
+/** An address's text, each interpolation as `shown` gives it; undefined for an expression. */
+function addressText(address: Node, shown: (part: Node) => string): string | undefined {
   if (address.type === "TemplateLiteral")
-    return address.quasis.map(({ value }) => value.cooked ?? "").join("{}");
+    return address.quasis
+      .map(({ value }, at) => {
+        const part = address.expressions[at];
+        return (value.cooked ?? "") + (part === undefined ? "" : shown(part));
+      })
+      .join("");
   return address.type === "Literal" ? String(address.value) : undefined;
 }
 
+const hole = () => "{}";
+
 /** The path an address asks, without its query; undefined where its text or its two choices name no one path. */
-function addressPath(address: Node): string | undefined {
+function addressPath(address: Node, source: string): string | undefined {
   if (address.type === "ConditionalExpression") {
-    const path = addressPath(address.consequent);
-    return path === addressPath(address.alternate) ? path : undefined;
+    const { consequent, alternate } = address;
+    // Two choices are one path only when their interpolations are the same too.
+    const written = (part: Node) => `{${source.slice(part.start, part.end).replaceAll("?", "")}}`;
+    const [one, other] = [consequent, alternate].map(
+      (choice) => addressText(choice, written)?.split("?")[0],
+    );
+    return one !== undefined && one === other ? addressPath(consequent, source) : undefined;
   }
-  const named = addressText(address);
+  const named = addressText(address, hole);
   if (named === undefined) return undefined;
   const path = named.split("?")[0]!;
   return /\w/u.test(path) ? path : undefined;
@@ -264,7 +276,9 @@ function hqReadsIn(path: string, source: string, program: Program): ReadonlyArra
       if (callee.type !== "Identifier" || callee.name !== "authorized" || !address) return;
       if (init !== undefined && /\bmethod\b/u.test(source.slice(init.start, init.end))) return;
       const named =
-        addressPath(address) ?? addressText(address) ?? source.slice(address.start, address.end);
+        addressPath(address, source) ??
+        addressText(address, hole) ??
+        source.slice(address.start, address.end);
       reads.push(`GET ${named}`);
     },
   }).visit(program);

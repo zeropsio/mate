@@ -445,10 +445,15 @@ it("GA-HQ-READ-PATH: A question the client asks HQ is named by its method and pa
   const base = baselineOf(asks(before));
   expect(Object.keys(base.hqReads)).toEqual([`${client} GET /api/activity`]);
   expect(checkOwnerMap(asks(now), base)).toEqual([]);
+  expect(checkOwnerMap(asks("authorized(`/api/activity?${query}`);"), base)).toEqual([]);
   expect(checkOwnerMap(asks(now, 'authorized("/api/activity?by=people");'), base)).toHaveLength(1);
   expect(
     checkOwnerMap(asks('authorized(people ? "/api/activity" : "/api/people");'), base),
   ).toEqual([expect.stringContaining('GET people ? "/api/activity" : "/api/people",')]);
+  const named = baselineOf(asks("authorized(`/api/${activity}`);"));
+  expect(
+    checkOwnerMap(asks("authorized(people ? `/api/${people}` : `/api/${activity}`);"), named),
+  ).toHaveLength(1);
   const held = baselineOf(asks("authorized(`${changes}?by=people`);"));
   expect(Object.keys(held.hqReads)).toEqual([`${client} GET {}?by=people`]);
   expect(checkOwnerMap(asks("authorized(`${mates}?by=mate`);"), held)).toHaveLength(1);
