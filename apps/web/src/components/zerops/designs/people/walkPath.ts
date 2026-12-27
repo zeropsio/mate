@@ -79,38 +79,82 @@ function thin(points: ReadonlyArray<WalkPoint>): WalkPoint[] {
   return kept;
 }
 
-/** A leg longer than this, in the screen's pixels, bends in a slight arc, as a hand's travel does. */
-const ARC_FROM = 160;
-/** How far a long leg bows out of its straight line, as a share of its length. */
-const ARC_BOW = 0.07;
+/** A point this close after the one before, in pixels and ms, is let go: the curve rounds it. */
+const NEAR_PX = 20;
+const NEAR_MS = 250;
+/** Each moment of the walk is the curve's mean over this much on either side: no sharp turn. */
+const SMOOTH_MS = 30;
 
 /**
- * Where the walk's target stands `t` ms into it, coming from `from`: it moves at an even pace from
- * point to point, each reached at its time, a long leg bowed slightly to its right. The pointer
- * chases it (`chase`), so the corners are rounded and its speed rises and falls once per stroke.
+ * The walk as the pointer plays it, coming from `from`: where it is `t` ms in. It passes each point
+ * at its time (within a few pixels: a point close after another is rounded, each moment a little
+ * averaged), its speed changing smoothly between them, and it stops where the hand rests. The
+ * whole path is known as the walk begins, so nothing chases or lags behind it.
  */
-export function walkTargetAt(
+export function walkCurve(
   path: ReadonlyArray<WalkPoint>,
   from: { x: number; y: number },
-  t: number,
-): { x: number; y: number } {
-  let previous = { t: 0, x: from.x, y: from.y };
-  for (const point of path) {
-    if (t < point.t) {
-      const span = point.t - previous.t;
-      const share = span <= 0 ? 1 : Math.max(0, (t - previous.t) / span);
-      const dx = point.x - previous.x;
-      const dy = point.y - previous.y;
-      const length = Math.hypot(dx, dy);
-      const bow = length > ARC_FROM && !point.even ? Math.sin(Math.PI * share) * ARC_BOW : 0;
+): (t: number) => { x: number; y: number } {
+  const points: Array<{ t: number; x: number; y: number }> = [{ t: 0, x: from.x, y: from.y }];
+  for (const [index, point] of path.entries()) {
+    const last = points.at(-1)!;
+    const resting = point.x === last.x && point.y === last.y;
+    const near = Math.hypot(point.x - last.x, point.y - last.y) < NEAR_PX;
+    if (index < path.length - 1 && near && !resting && point.t - last.t < NEAR_MS) continue;
+    if (point.t > last.t) points.push({ t: point.t, x: point.x, y: point.y });
+  }
+  // Each point's velocity: its two legs' weighted by the other's time; none where it starts, ends
+  // or rests.
+  const speeds = points.map((point, index) => {
+    const before = points[index - 1];
+    const after = points[index + 1];
+    if (!before || !after) return { x: 0, y: 0 };
+    if (
+      (before.x === point.x && before.y === point.y) ||
+      (after.x === point.x && after.y === point.y)
+    )
+      return { x: 0, y: 0 };
+    const into = point.t - before.t;
+    const out = after.t - point.t;
+    return {
+      x: (((point.x - before.x) / into) * out + ((after.x - point.x) / out) * into) / (into + out),
+      y: (((point.y - before.y) / into) * out + ((after.y - point.y) / out) * into) / (into + out),
+    };
+  });
+  const at = (t: number) => {
+    if (t <= 0) return points[0]!;
+    for (let index = 1; index < points.length; index += 1) {
+      const a = points[index - 1]!;
+      const b = points[index]!;
+      if (t > b.t) continue;
+      const span = b.t - a.t;
+      const u = (t - a.t) / span;
+      const va = speeds[index - 1]!;
+      const vb = speeds[index]!;
+      const h00 = 2 * u ** 3 - 3 * u ** 2 + 1;
+      const h10 = u ** 3 - 2 * u ** 2 + u;
+      const h01 = -2 * u ** 3 + 3 * u ** 2;
+      const h11 = u ** 3 - u ** 2;
       return {
-        x: previous.x + dx * share - dy * bow,
-        y: previous.y + dy * share + dx * bow,
+        x: h00 * a.x + h10 * span * va.x + h01 * b.x + h11 * span * vb.x,
+        y: h00 * a.y + h10 * span * va.y + h01 * b.y + h11 * span * vb.y,
       };
     }
-    previous = point;
-  }
-  return { x: previous.x, y: previous.y };
+    return points.at(-1)!;
+  };
+  return (t) => {
+    let x = 0;
+    let y = 0;
+    let weights = 0;
+    for (let k = -4; k <= 4; k += 1) {
+      const weight = 5 - Math.abs(k);
+      const point = at(t + (k * SMOOTH_MS) / 4);
+      x += point.x * weight;
+      y += point.y * weight;
+      weights += weight;
+    }
+    return { x: x / weights, y: y / weights };
+  };
 }
 
 /** A pointer in motion: where it stands and how fast it goes, in the world's pixels per second. */

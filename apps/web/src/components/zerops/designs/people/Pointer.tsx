@@ -17,7 +17,7 @@ import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 
 import { plateSizeNow, type PlatePlace } from "./placePlates";
-import { chase, walkTargetAt, type Motion, type WalkPoint } from "./walkPath";
+import { chase, walkCurve, type Motion, type WalkPoint } from "./walkPath";
 
 /** How long a glide to a new place takes. */
 const GLIDE_MS = 300;
@@ -35,10 +35,6 @@ export interface PointerMotion {
   readonly walking: () => boolean;
 }
 
-/** How stiffly a walking pointer chases its target (rad/s): calm, and close behind it. */
-const WALK_STIFFNESS = 13;
-/** How far ahead its target runs, so the pointer reaches each step as it draws in (2 / stiffness). */
-const WALK_LEAD_MS = 2000 / WALK_STIFFNESS;
 /** A glide settles in about its time: a critically damped spring is there in some 4.5 / stiffness. */
 const GLIDE_SETTLE = 4500;
 /** The fastest a pointer travels, in the stage's pixels a second. */
@@ -150,7 +146,8 @@ export function Pointer({
     let goal: {
       readonly at: (now: number) => { x: number; y: number };
       readonly until: number;
-      readonly stiffness: number;
+      /** Null: it is where `at` says, a walk played back; else it chases it. */
+      readonly stiffness: number | null;
       readonly pulses: Array<number>;
       readonly start: number;
     } | null = null;
@@ -174,7 +171,16 @@ export function Pointer({
       const aim = goal;
       if (!aim) return;
       const target = aim.at(now);
-      chase(motion, target, aim.stiffness, Math.max(0, (now - last) / 1000), fastest);
+      const seconds = Math.max(0, (now - last) / 1000);
+      if (aim.stiffness === null) {
+        // Played back: its speed is kept, so a glide that takes over goes on from it.
+        if (seconds > 0) {
+          motion.vx = (target.x - motion.x) / seconds;
+          motion.vy = (target.y - motion.y) / seconds;
+        }
+        motion.x = target.x;
+        motion.y = target.y;
+      } else chase(motion, target, aim.stiffness, seconds, fastest);
       last = now;
       draw(motion.x, motion.y);
       while (aim.pulses.length > 0 && aim.pulses[0]! <= now - aim.start) {
@@ -239,19 +245,18 @@ export function Pointer({
         const here = position.current ?? { x: o.x + path[0]!.x, y: o.y + path[0]!.y };
         if (!position.current) draw(here.x, here.y);
         // The path is the screen's; where it started from is too, so a screen moved meanwhile
-        // carries the whole walk. The target runs a little ahead, so the pointer chasing it is
-        // at each step as the frame draws it in.
-        const from = { x: here.x - o.x, y: here.y - o.y };
+        // carries the whole walk. It plays the walk back, at each step as the frame draws it in.
+        const curve = walkCurve(path, { x: here.x - o.x, y: here.y - o.y });
         const start = performance.now();
         walkingNow.current = true;
         go({
           at: (now) => {
             const shift = origin();
-            const point = walkTargetAt(path, from, now - start + WALK_LEAD_MS);
+            const point = curve(now - start);
             return { x: shift.x + point.x, y: shift.y + point.y };
           },
           until: start + end.t,
-          stiffness: WALK_STIFFNESS,
+          stiffness: null,
           pulses: path.filter((point) => point.pulse).map((point) => point.t),
           start,
         });
