@@ -177,7 +177,7 @@ it("DG-SAVEUNDO: An undo of what a save holds gives the same page with the same 
   }
 });
 
-// witness: apps/server/src/zerops/design/designOneSave.ts | at: here === undefined ? at.pastAt : at.now, → at: at.pastAt,
+// witness: apps/server/src/zerops/design/designOneSave.ts | at: here === undefined ? at.pastAt : (here.at ?? at.now), → at: at.pastAt,
 it("DG-SAVEPAST: A design read for the first time takes its saves as its past, and a step that stood here unsaved as taken now; breaks: after her first save a person is no longer told that somebody changed what she just drew", () => {
   assert.deepStrictEqual([...new Set(later().log.map((one) => one.at))], [at.pastAt]);
   assert.deepStrictEqual([...new Set(saver().log.map((one) => one.at))], [at.now]);
