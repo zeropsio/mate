@@ -521,10 +521,9 @@ function BoardItemRow({
               <span className={LEAD}>{mark}</span>
               {after === null ? (
                 <Text
-                  className={cn(TITLE, "font-normal")}
+                  className={cn(TITLE, "font-normal max-sm:line-clamp-2 sm:truncate")}
                   ref={titleRef}
                   render={<span />}
-                  truncate
                   variant="heading"
                 >
                   {title}
@@ -537,10 +536,9 @@ function BoardItemRow({
               ) : (
                 <span className={cn(TITLE, "flex items-center gap-3")}>
                   <Text
-                    className="min-w-0 font-normal"
+                    className="min-w-0 font-normal max-sm:line-clamp-2 sm:truncate"
                     ref={titleRef}
                     render={<span />}
-                    truncate
                     variant="heading"
                   >
                     {title}

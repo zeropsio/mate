@@ -55,7 +55,7 @@ export function PiecesMeter({
 }: {
   readonly meter: CrewRunMeter;
   /** The width of its container under which its words stand alone, and say the same. */
-  readonly barGoes?: "@max-sm:hidden" | "@max-md:hidden" | undefined;
+  readonly barGoes?: "max-sm:hidden" | "@max-sm:hidden" | "@max-md:hidden" | undefined;
   /** Where the second fact gives way, so what its row is about stays whole. */
   readonly reviewGoes?: "max-sm:hidden @max-lg:hidden" | "@max-[40rem]:hidden" | "hidden";
 }) {

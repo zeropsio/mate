@@ -4,6 +4,7 @@ import { useRender } from "@base-ui/react/use-render";
 import { cva, type VariantProps } from "class-variance-authority";
 import { PanelLeftCloseIcon, PanelLeftIcon } from "lucide-react";
 import * as React from "react";
+import { ownsDrag } from "~/lib/fingerOwner";
 import { cn } from "~/lib/utils";
 import { Button } from "~/components/ui/button";
 import { Input, type InputProps } from "~/components/ui/input";
@@ -165,6 +166,9 @@ function SidebarProvider({
     return isMobile ? setOpenMobile((open) => !open) : setOpen((open) => !open);
   }, [isMobile, setOpen]);
 
+  const openMenu = React.useCallback(() => setOpenMobile(true), []);
+  const swipeOpen = useSwipeOpen(isMobile && !openMobile, openMenu);
+
   // We add a state so that we can do data-state="expanded" or "collapsed".
   // This makes it easier to style the sidebar with Tailwind classes.
   const state = resolveSidebarState({ isMobile, open, openMobile });
@@ -201,6 +205,7 @@ function SidebarProvider({
             ...style,
           } as React.CSSProperties
         }
+        {...swipeOpen}
         {...props}
       >
         {children}
@@ -301,6 +306,54 @@ function useSheetSwipeClose(side: "left" | "right", open: boolean, onClose: () =
       onTouchCancel: (event: React.TouchEvent<HTMLElement>) => finish(event, true),
     };
   }, [onClose, side]);
+}
+
+/** A finger this near the screen's edge is the browser's own way back. */
+const EDGE_BACK_PX = 24;
+/** A push this far in from the left brings the menu out. */
+const SWIPE_OPEN_PX = 48;
+
+/**
+ * On a phone a finger pushed right anywhere on the page brings the menu out, as a push left puts it
+ * back (`useSheetSwipeClose`). What scrolls or drags sideways under the finger keeps it (`ownsDrag`),
+ * and so does a selection being drawn.
+ */
+function useSwipeOpen(enabled: boolean, onOpen: () => void) {
+  const from = React.useRef<{ id: number; x: number; y: number } | null>(null);
+  return React.useMemo(() => {
+    if (!enabled) return {};
+    const drop = () => {
+      from.current = null;
+    };
+    return {
+      onTouchStart: (event: React.TouchEvent<HTMLElement>) => {
+        drop();
+        const [touch] = Array.from(event.touches);
+        const { target, currentTarget: page } = event;
+        // React hands a portal's touches to the tree that rendered it: a dialog's are its own.
+        if (touch === undefined || event.touches.length !== 1) return;
+        if (!(target instanceof Element) || !page.contains(target)) return;
+        if (touch.clientX < EDGE_BACK_PX || ownsDrag(target, page, "across")) return;
+        from.current = { id: touch.identifier, x: touch.clientX, y: touch.clientY };
+      },
+      onTouchMove: (event: React.TouchEvent<HTMLElement>) => {
+        const start = from.current;
+        if (start === null) return;
+        const touch = Array.from(event.touches).find((each) => each.identifier === start.id);
+        if (touch === undefined || event.touches.length !== 1) return drop();
+        const pushed = touch.clientX - start.x;
+        const across = Math.abs(touch.clientY - start.y);
+        // Up and down is the page's scroll, never this.
+        if (pushed < -10 || (across > 10 && across > pushed / 2)) return drop();
+        if (pushed < SWIPE_OPEN_PX) return;
+        drop();
+        if (window.getSelection()?.isCollapsed === false) return;
+        onOpen();
+      },
+      onTouchEnd: drop,
+      onTouchCancel: drop,
+    };
+  }, [enabled, onOpen]);
 }
 
 /** Whether a phone's sheet is built: after the first screen, or from its first opening on. */

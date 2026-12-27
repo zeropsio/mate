@@ -1,5 +1,5 @@
 /**
- * The message box's key: a value for the vault, given where the person would otherwise paste it
+ * The message box's secret: a value for the vault, given where the person would otherwise paste it
  * into a message. It opens the Vault's add card over the box, the Mate's own vault first, every app
  * and each app one choice away. The value goes from the card to the vault write as the person and
  * nowhere else; the message gets the key's `$NAME` at the caret, drawn as the key, and the Mate
@@ -8,17 +8,14 @@
  */
 import type { VaultScope, VaultView, VaultWrite } from "@t3tools/client-runtime/data";
 import type { EnvironmentId } from "@t3tools/contracts";
-import { KeyRoundIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type RefObject } from "react";
 
 import { recordVaultWrite } from "~/zerops/vaultTurnNotes";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
-import { Button } from "../../ui/button";
-import { Popover, PopoverPopup, PopoverTrigger } from "../../ui/popover";
+import { Popover, PopoverPopup } from "../../ui/popover";
 import { Spinner } from "../../ui/spinner";
 import { Text } from "../../ui/text";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { VaultAddCard } from "./VaultEditors";
 import { useProjectVault } from "~/zerops/useProjectVault";
 import { useVaultWriter } from "./VaultPanelContainer";
@@ -42,50 +39,46 @@ function vaultKeys(view: VaultView, mateName: string | null): ReadonlyMap<string
   );
 }
 
-export function ComposerVaultAddButton({
-  environmentId,
+/** Whose vault a conversation's values go to first, and its project's; none outside a Mate's own. */
+export interface VaultToAddTo {
+  readonly mateName: string;
+  readonly project: { readonly orgId: string; readonly projectId: string };
+}
+
+export function useVaultToAddTo(environmentId: EnvironmentId): VaultToAddTo | undefined {
+  const mateName = useKnownMate(environmentId)?.name;
+  const project = useZeropsEnvironmentProject(environmentId);
+  return useMemo(
+    () => (mateName === undefined || project === undefined ? undefined : { mateName, project }),
+    [mateName, project],
+  );
+}
+
+/** The add card over the message box, on the press that asked for it (`ComposerAddButton`). */
+export function ComposerVaultAddPopup({
+  vault: { mateName, project },
+  anchor,
+  open,
+  onOpenChange,
   onAdded,
 }: {
-  readonly environmentId: EnvironmentId;
+  readonly vault: VaultToAddTo;
+  readonly anchor: RefObject<HTMLElement | null>;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
   /** The key is in the vault: its `$NAME` goes into the message; false where it could not. */
   readonly onAdded: (key: string) => boolean;
 }) {
-  const mate = useKnownMate(environmentId);
-  const project = useZeropsEnvironmentProject(environmentId);
-  const [open, setOpen] = useState(false);
-  if (mate === undefined || project === undefined) return null;
   return (
-    <Popover onOpenChange={setOpen} open={open}>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <PopoverTrigger
-              render={
-                <Button
-                  aria-label="Add a value to the vault"
-                  data-chat-composer-vault=""
-                  // The caret stays where it was in the text.
-                  onPointerDown={(event) => event.preventDefault()}
-                  size="icon-sm"
-                  type="button"
-                  variant="ghost"
-                />
-              }
-            />
-          }
-        >
-          <KeyRoundIcon aria-hidden="true" />
-        </TooltipTrigger>
-        <TooltipPopup side="top">Add a value to the vault</TooltipPopup>
-      </Tooltip>
-      <PopoverPopup align="end" padding="none" side="top" sideOffset={8} width="lg">
+    <Popover onOpenChange={onOpenChange} open={open}>
+      <PopoverPopup align="end" anchor={anchor} padding="none" side="top" sideOffset={8} width="lg">
         <ComposerVaultAdd
-          mateName={mate.name}
+          mateName={mateName}
           onAdded={(key) => {
-            setOpen(false);
+            onOpenChange(false);
             return onAdded(key);
           }}
-          onCancel={() => setOpen(false)}
+          onCancel={() => onOpenChange(false)}
           project={project}
         />
       </PopoverPopup>

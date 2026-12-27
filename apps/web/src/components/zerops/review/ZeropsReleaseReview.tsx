@@ -571,9 +571,12 @@ function ReleaseChangeRow({
       )}
       <ReleaseRowMaker row={row} />
       <Text
-        className={cn(card && "font-normal", !opens && "col-span-2")}
+        className={cn(
+          "max-sm:line-clamp-2 max-sm:py-1 sm:truncate",
+          card && "font-normal",
+          !opens && "col-span-2",
+        )}
         render={<span />}
-        truncate
         variant="heading"
       >
         {row.title}

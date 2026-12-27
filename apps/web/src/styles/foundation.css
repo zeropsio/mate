@@ -369,6 +369,9 @@ html[data-mobile-composer-route-transition]::view-transition-old(t3-mobile-draft
      full screen, none in a browser). `#root` stands below it; what is fixed to the screen steps
      below it by this one name. */
   --safe-area-top: max(env(safe-area-inset-top, 0px), var(--window-bar, 0px));
+  /* The screen the app has: all of it, or down to a phone's keyboard where that is laid over the
+     page (`--keyboard-inset`, `lib/phoneKeyboard.ts`). */
+  --app-height: calc(100dvh - var(--keyboard-inset, 0px));
   --workspace-controls-top: 0px;
   --workspace-controls-left: calc(env(safe-area-inset-left) + 0.75rem);
   --workspace-controls-right: calc(env(safe-area-inset-right) + 0.75rem);

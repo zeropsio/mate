@@ -243,7 +243,11 @@ function TaskRow({
           ) : (
             <WorkLead row={row} />
           )}
-          <Text className="min-w-0 flex-1 font-normal" render={<span />} truncate variant="heading">
+          <Text
+            className="min-w-0 flex-1 font-normal max-sm:line-clamp-2 max-sm:py-1 sm:truncate"
+            render={<span />}
+            variant="heading"
+          >
             {row.title}
           </Text>
           {press === null ? (
@@ -257,7 +261,8 @@ function TaskRow({
         // Its press keeps the row's own line, what came of it takes the next one.
         <RowWayContext value={way}>{press}</RowWayContext>
       )}
-      <OpensSign />
+      {/* One thing at a row's end: its press, else the sign that the row opens. */}
+      {press === null || waiting ? <OpensSign /> : null}
     </li>
   );
 }
@@ -550,19 +555,19 @@ export function TasksList({
   );
   return (
     <div className="relative flex min-h-0 flex-auto flex-col">
-      {/* Over the drawing's corner, where a sheet's close stands, cut out of the drawing's well in
+      {/* A phone's sheet closes by its bar. Over the drawing's corner, where a sheet's close stands, cut out of the drawing's well in
           the panel's own ground: a 36 px notch whose inner corner and both joins to the well's
           edges run on the card radius (12 px). */}
       <svg
         aria-hidden="true"
-        className="pointer-events-none absolute end-3 top-3 z-10 size-12 fill-popover"
+        className="pointer-events-none absolute end-3 top-3 z-10 size-12 fill-popover max-sm:hidden"
         viewBox="0 0 48 48"
       >
         <path d="M0 0H48V48Q48 36 36 36H24Q12 36 12 24V12Q12 0 0 0Z" />
       </svg>
       <Button
         aria-label="Close"
-        className="absolute end-3 top-3 z-10"
+        className="absolute end-3 top-3 z-10 max-sm:hidden"
         onClick={onClose}
         size="icon-md"
         variant="ghost-muted"
@@ -571,7 +576,7 @@ export function TasksList({
       </Button>
       {/* Past the window's height the list gives way first, down to the drawing; then the release. */}
       <div
-        className="flex min-h-40 flex-[0_999_auto] flex-col overflow-y-auto px-3 pt-3 pb-4 *:shrink-0"
+        className="flex min-h-40 flex-[0_999_auto] flex-col overflow-y-auto overscroll-contain px-3 pt-3 pb-4 *:shrink-0 max-sm:flex-[1_999_auto] max-sm:pt-1"
         data-review-body=""
       >
         {content.places((places) => (

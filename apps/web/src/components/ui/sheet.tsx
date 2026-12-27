@@ -2,7 +2,8 @@
 
 import { Dialog as SheetPrimitive } from "@base-ui/react/dialog";
 import { XIcon } from "lucide-react";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
+import { ownsDrag } from "~/lib/fingerOwner";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 import { Button } from "~/components/ui/button";
@@ -119,7 +120,7 @@ function SheetPopup({
             variant === "inset" &&
               "before:hidden sm:rounded-sheet sm:border sm:before:rounded-[calc(var(--radius-sheet)-1px)] sm:**:data-[slot=sheet-footer]:rounded-b-[calc(var(--radius-sheet)-1px)]",
             grabs &&
-              "max-h-[82dvh] rounded-t-sheet border-t-0 bg-card pt-0 pb-5.5 text-card-foreground shadow-popup before:hidden",
+              "mb-(--keyboard-inset,0px) max-h-[calc(var(--app-height)*0.82)] rounded-t-sheet border-t-0 bg-card pt-0 pb-5.5 text-card-foreground shadow-popup before:hidden",
             className,
           )}
           data-slot="sheet-popup"
@@ -150,13 +151,91 @@ const GRAB_FLICK = 0.6;
 /** Less than this is a press, not a drag. */
 const GRAB_SLOP_PX = 4;
 
+/** Where the finger has a sheet, or `null` for the sheet's own place. */
+function placeSheet(popup: HTMLElement, dy: number | null, glide: boolean) {
+  popup.style.transition = glide ? "" : "none";
+  popup.style.translate = dy === null ? "" : `0 ${String(dy)}px`;
+}
+
+/** Let go `dy` down after `ms`, whether the sheet closes: a quarter of its height, or a flick. */
+function letGoCloses(popup: HTMLElement, dy: number, ms: number) {
+  return (
+    dy > Math.min(GRAB_CLOSE_PX, popup.offsetHeight / 4) ||
+    (dy > GRAB_SLOP_PX * 4 && dy / Math.max(1, ms) > GRAB_FLICK)
+  );
+}
+
 /**
- * A grabbing sheet's bar. Dragged down, the sheet follows the finger and, let go past a quarter of
- * its height (at most `GRAB_CLOSE_PX`) or flicked, slides away closed; short of that it settles
- * back. Pressed, or reached by keyboard, it closes too: it is the sheet's close control. With
- * reduced motion the sheet stays put under the finger and a long enough drag closes it.
+ * A finger pulling down anywhere on the sheet, its content at its top, takes the sheet with it as
+ * the bar does and closes it by pressing the bar (`grab`). Only while the bar is drawn.
  */
-function SheetGrab() {
+function pullToClose(popup: HTMLElement, grab: HTMLElement): () => void {
+  let pull: { x: number; y: number; at: number; dy: number; taken: boolean } | null = null;
+  const start = (event: TouchEvent) => {
+    if (pull?.taken === true) placeSheet(popup, null, true);
+    pull = null;
+    const [touch] = event.touches;
+    if (touch === undefined || event.touches.length !== 1 || grab.offsetParent === null) return;
+    const { target } = event;
+    if (!(target instanceof Element) || grab.contains(target)) return;
+    if (ownsDrag(target, popup, "down")) return;
+    pull = { x: touch.clientX, y: touch.clientY, at: event.timeStamp, dy: 0, taken: false };
+  };
+  const move = (event: TouchEvent) => {
+    const [touch] = event.touches;
+    if (pull === null || touch === undefined) return;
+    const dy = touch.clientY - pull.y;
+    if (!pull.taken) {
+      if (dy <= 0 || Math.abs(touch.clientX - pull.x) > dy) {
+        pull = null;
+        return;
+      }
+      // Held from the first move on: once the browser starts a scroll it keeps the finger.
+      if (event.cancelable) event.preventDefault();
+      if (dy < GRAB_SLOP_PX * 2) return;
+      pull.taken = true;
+    }
+    if (event.cancelable) event.preventDefault();
+    pull.dy = Math.max(0, dy);
+    if (!prefersReducedMotion()) placeSheet(popup, pull.dy, false);
+  };
+  const end = (event: TouchEvent) => {
+    const held = pull;
+    pull = null;
+    if (held === null || !held.taken) return;
+    const closes =
+      event.type !== "touchcancel" && letGoCloses(popup, held.dy, event.timeStamp - held.at);
+    if (!prefersReducedMotion()) placeSheet(popup, closes ? popup.offsetHeight : null, true);
+    if (closes) grab.click();
+  };
+  popup.addEventListener("touchstart", start, { passive: true });
+  popup.addEventListener("touchmove", move, { passive: false });
+  popup.addEventListener("touchend", end);
+  popup.addEventListener("touchcancel", end);
+  return () => {
+    popup.removeEventListener("touchstart", start);
+    popup.removeEventListener("touchmove", move);
+    popup.removeEventListener("touchend", end);
+    popup.removeEventListener("touchcancel", end);
+  };
+}
+
+/**
+ * A bottom sheet's bar, its popup's first child. Dragged down, the sheet follows the finger and,
+ * let go past a quarter of its height (at most `GRAB_CLOSE_PX`) or flicked, slides away closed;
+ * short of that it settles back. So does a pull anywhere on the sheet while its content stands at
+ * its top. Pressed, or reached by keyboard, it closes too: it is the sheet's close control. With
+ * reduced motion the sheet stays put under the finger and a long enough drag closes it. `onClose`
+ * closes a sheet that is no dialog; without it the bar is its dialog's close.
+ */
+export function SheetGrab({
+  className,
+  onClose,
+}: {
+  readonly className?: string | undefined;
+  readonly onClose?: (() => void) | undefined;
+}) {
+  const bar = useRef<HTMLSpanElement | null>(null);
   const drag = useRef<{
     readonly startY: number;
     readonly startAt: number;
@@ -165,67 +244,92 @@ function SheetGrab() {
     moved: boolean;
     closes: boolean;
   } | null>(null);
-  const place = (popup: HTMLElement, dy: number | null, glide: boolean) => {
-    popup.style.transition = glide ? "" : "none";
-    popup.style.translate = dy === null ? "" : `0 ${String(dy)}px`;
-  };
-  const release = (event: React.PointerEvent<HTMLElement>) => {
+  useEffect(() => {
+    const grab = bar.current;
+    const popup = grab?.parentElement;
+    return grab === null || popup == null ? undefined : pullToClose(popup, grab);
+  }, []);
+  /** A drag let go short of closing is no press; one past it presses once. */
+  const isPress = () => {
     const held = drag.current;
-    if (held === null) return;
-    const ms = Math.max(1, event.timeStamp - held.startAt);
-    held.closes =
-      held.moved &&
-      (held.dy > Math.min(GRAB_CLOSE_PX, held.popup.offsetHeight / 4) ||
-        (held.dy > GRAB_SLOP_PX * 4 && held.dy / ms > GRAB_FLICK));
-    // Away, closed: from where the finger left it on down; else back where it stood.
-    if (!prefersReducedMotion())
-      place(held.popup, held.closes ? held.popup.offsetHeight : null, true);
-    // A touch that travelled is no click, so the drag presses the bar itself.
-    if (held.closes) event.currentTarget.click();
+    if (held === null || !held.moved) return true;
+    drag.current = null;
+    return held.closes;
   };
+  const props = {
+    "aria-label": "Close",
+    className: cn(
+      "flex h-5 w-full flex-none cursor-grab touch-none items-center justify-center rounded-t-sheet outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset active:cursor-grabbing",
+      className,
+    ),
+    "data-slot": "sheet-grab",
+    onPointerCancel: (event: React.PointerEvent<HTMLElement>) => {
+      const held = drag.current;
+      drag.current = null;
+      if (held !== null && !prefersReducedMotion()) placeSheet(held.popup, null, true);
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    },
+    onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
+      const popup = event.currentTarget.parentElement;
+      if (popup === null || event.button !== 0) return;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      drag.current = {
+        startY: event.clientY,
+        startAt: event.timeStamp,
+        popup,
+        dy: 0,
+        moved: false,
+        closes: false,
+      };
+    },
+    onPointerMove: (event: React.PointerEvent<HTMLElement>) => {
+      const held = drag.current;
+      if (held === null || held.closes) return;
+      held.dy = Math.max(0, event.clientY - held.startY);
+      if (held.dy > GRAB_SLOP_PX) held.moved = true;
+      if (held.moved && !prefersReducedMotion()) placeSheet(held.popup, held.dy, false);
+    },
+    onPointerUp: (event: React.PointerEvent<HTMLElement>) => {
+      const held = drag.current;
+      if (held === null) return;
+      held.closes = held.moved && letGoCloses(held.popup, held.dy, event.timeStamp - held.startAt);
+      // Away, closed: from where the finger left it on down; else back where it stood.
+      if (!prefersReducedMotion())
+        placeSheet(held.popup, held.closes ? held.popup.offsetHeight : null, true);
+      // A touch that travelled is no click, so the drag presses the bar itself.
+      if (held.closes) event.currentTarget.click();
+    },
+  };
+  const line = <span aria-hidden="true" className="h-1 w-9 rounded-full bg-foreground/18" />;
+  if (onClose !== undefined)
+    return (
+      <span
+        {...props}
+        onClick={() => {
+          if (isPress()) onClose();
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          onClose();
+        }}
+        ref={bar}
+        role="button"
+        tabIndex={0}
+      >
+        {line}
+      </span>
+    );
   return (
     <SheetPrimitive.Close
-      aria-label="Close"
-      className="flex h-5 w-16 flex-none cursor-grab touch-none items-center justify-center self-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
-      data-slot="sheet-grab"
+      {...props}
       nativeButton={false}
       onClick={(event) => {
-        const held = drag.current;
-        if (held === null || !held.moved) return;
-        // A drag let go short of closing is no press; one past it presses once.
-        if (!held.closes) event.preventBaseUIHandler();
-        drag.current = null;
+        if (!isPress()) event.preventBaseUIHandler();
       }}
-      onPointerCancel={(event) => {
-        const held = drag.current;
-        drag.current = null;
-        if (held !== null && !prefersReducedMotion()) place(held.popup, null, true);
-        event.currentTarget.releasePointerCapture(event.pointerId);
-      }}
-      onPointerDown={(event) => {
-        const popup = event.currentTarget.closest<HTMLElement>("[data-slot=sheet-popup]");
-        if (popup === null || event.button !== 0) return;
-        event.currentTarget.setPointerCapture(event.pointerId);
-        drag.current = {
-          startY: event.clientY,
-          startAt: event.timeStamp,
-          popup,
-          dy: 0,
-          moved: false,
-          closes: false,
-        };
-      }}
-      onPointerMove={(event) => {
-        const held = drag.current;
-        if (held === null || held.closes) return;
-        held.dy = Math.max(0, event.clientY - held.startY);
-        if (held.dy > GRAB_SLOP_PX) held.moved = true;
-        if (held.moved && !prefersReducedMotion()) place(held.popup, held.dy, false);
-      }}
-      onPointerUp={release}
-      render={<span />}
+      render={<span ref={bar} />}
     >
-      <span aria-hidden="true" className="h-1 w-9 rounded-full bg-foreground/18" />
+      {line}
     </SheetPrimitive.Close>
   );
 }

@@ -5,6 +5,7 @@ import type {
 } from "@t3tools/contracts";
 import { memo, useState } from "react";
 import { EllipsisIcon } from "lucide-react";
+import { cn } from "~/lib/utils";
 import { NOT_NOW } from "../ask/ask.logic";
 import { CautionMark } from "./ApprovalCautions";
 import { Button } from "../ui/button";
@@ -79,7 +80,13 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
             key={option.decision}
             size="sm"
             variant={variant}
-            className="max-w-full"
+            // On a phone Approve takes the first row whole, the rest share the next.
+            className={cn(
+              "max-w-full",
+              actionTone === "primary"
+                ? "@max-md:order-first @max-md:basis-full"
+                : "@max-md:flex-1",
+            )}
             data-approval-decision={option.decision}
             data-approval-action-tone={actionTone}
             disabled={isResponding}

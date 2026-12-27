@@ -24,7 +24,7 @@ function WorkSheetStage(props: WorkSheetStageProps) {
 function TaskOverPage(props: ComponentProps<typeof TaskReview>) {
   const wide = useWorkSheetWide(props.target.taskId);
   return (
-    <WorkSheetCard label="Task" wide={wide}>
+    <WorkSheetCard label="Task" onClose={() => {}} wide={wide}>
       <TaskReview {...props} />
     </WorkSheetCard>
   );
@@ -33,7 +33,7 @@ function TaskOverPage(props: ComponentProps<typeof TaskReview>) {
 function SheetCard({ sheet, label, opensWide, kit }: WorkSheetStateProps) {
   const wide = useWorkSheetWide(label, opensWide);
   const card = (
-    <WorkSheetCard label={label} wide={wide}>
+    <WorkSheetCard label={label} onClose={() => {}} wide={wide}>
       {sheet}
     </WorkSheetCard>
   );

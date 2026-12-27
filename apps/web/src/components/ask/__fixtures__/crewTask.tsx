@@ -461,7 +461,7 @@ function Panel({
   const wide = useWorkSheetWide(title);
   const run = card.run === undefined ? null : runOf(card.run, frame);
   return (
-    <WorkSheetCard label={title} wide={wide}>
+    <WorkSheetCard label={title} onClose={() => {}} wide={wide}>
       <CrewChangeSheet
         actions={{
           onPress: () => {},

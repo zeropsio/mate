@@ -38,6 +38,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { MateFace, PersonAvatar, WordsOf } from "../primitives";
+import { useWorkSheetDock, WorkSheetDocked } from "../review/workSheetDock";
 
 /** Runs a press; `press.target` names what it acts on. */
 type OnPress = ((press: ProcessPress) => void) | undefined;
@@ -345,6 +346,8 @@ function LineStep({
 }) {
   const stepClass = flat ? CARD_STEP : LINE_STEP;
   const markClass = flat ? CARD_MARK : LINE_MARK;
+  const sheetDock = useWorkSheetDock();
+  const dock = flat ? null : sheetDock;
   switch (item.kind) {
     case "person": {
       // The reader's own step: their face, what the step needs first, and the card's presses. Its
@@ -355,17 +358,30 @@ function LineStep({
       const named = item.tone === "failed" || item.title !== PROCESS_STEP_WORDS.you;
       const list = yours ?? undefined;
       if (!named && list === undefined) return null;
+      // The sheet's dock holds their presses, and what they wait on, at its foot.
+      const docked =
+        dock === null || list === undefined ? null : (
+          <WorkSheetDocked
+            dock={dock}
+            lead={named || needs !== undefined ? undefined : <ReaderMark person={item.person} />}
+          >
+            {list}
+            <StepRemark remark={item.remark} />
+            {under === undefined ? null : <div className="min-w-0 basis-full">{under}</div>}
+          </WorkSheetDocked>
+        );
+      if (docked !== null && !named && needs === undefined) return docked;
       const theirs =
-        needs === undefined && list === undefined ? null : (
+        needs === undefined && (list === undefined || docked !== null) ? null : (
           <>
             {needs}
-            {list === undefined ? null : (
+            {list === undefined || docked !== null ? null : (
               <span className="flex min-w-0 flex-wrap items-center gap-2">
                 {list}
                 <StepRemark remark={item.remark} />
               </span>
             )}
-            {under}
+            {docked === null ? under : null}
           </>
         );
       const failedOnly = item.tone === "failed" && theirs === null;
@@ -419,9 +435,10 @@ function LineStep({
               {theirs}
             </span>
           )}
+          {docked}
         </>
       );
-      return flat || failedOnly ? (
+      return flat || theirs === null ? (
         <li
           aria-current={current ? "step" : undefined}
           className={stepClass}
@@ -607,7 +624,9 @@ function LineStep({
           {acts === undefined ? null : (
             <span className={cn(LINE_UNDER, "flex flex-wrap items-center gap-2")}>{acts}</span>
           )}
-          {item.asks !== true || yours === null ? null : (
+          {item.asks !== true || yours === null ? null : dock !== null ? (
+            <WorkSheetDocked dock={dock}>{yours}</WorkSheetDocked>
+          ) : (
             <div className={cn(LINE_UNDER, "flex flex-wrap items-center gap-2")}>{yours}</div>
           )}
           {under === undefined || acts !== undefined ? null : (

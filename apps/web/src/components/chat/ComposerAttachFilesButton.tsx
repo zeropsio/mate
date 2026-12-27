@@ -21,15 +21,6 @@ export function ComposerAttachFilesButton({
   readonly onFiles: (files: File[]) => void;
   readonly onPicking?: (open: boolean) => void;
 }) {
-  // React wires no `cancel` on an input: the picker closed without files is heard here.
-  useEffect(() => {
-    const picker = pickerRef.current;
-    if (!picker || !onPicking) return;
-    const closed = () => onPicking(false);
-    picker.addEventListener("cancel", closed);
-    return () => picker.removeEventListener("cancel", closed);
-  }, [pickerRef, onPicking]);
-
   return (
     <>
       <Tooltip>
@@ -60,21 +51,52 @@ export function ComposerAttachFilesButton({
           {pictures ? "Attach pictures" : "Attach files or pictures"}
         </TooltipPopup>
       </Tooltip>
-      <input
-        ref={pickerRef}
-        type="file"
-        multiple
-        {...(pictures ? { accept: "image/*" } : {})}
-        hidden
-        tabIndex={-1}
-        onChange={(event) => {
-          const files = Array.from(event.currentTarget.files ?? []);
-          // Cleared, so the same file picked again is a change again.
-          event.currentTarget.value = "";
-          onPicking?.(false);
-          if (files.length > 0) onFiles(files);
-        }}
+      <ComposerFilePicker
+        onFiles={onFiles}
+        pickerRef={pickerRef}
+        pictures={pictures}
+        {...(onPicking === undefined ? {} : { onPicking })}
       />
     </>
+  );
+}
+
+/** The browser's own file picker, opened by a press on `pickerRef`. */
+export function ComposerFilePicker({
+  pictures = false,
+  pickerRef,
+  onFiles,
+  onPicking,
+}: {
+  readonly pictures?: boolean;
+  readonly pickerRef: RefObject<HTMLInputElement | null>;
+  readonly onFiles: (files: File[]) => void;
+  readonly onPicking?: (open: boolean) => void;
+}) {
+  // React wires no `cancel` on an input: the picker closed without files is heard here.
+  useEffect(() => {
+    const picker = pickerRef.current;
+    if (!picker || !onPicking) return;
+    const closed = () => onPicking(false);
+    picker.addEventListener("cancel", closed);
+    return () => picker.removeEventListener("cancel", closed);
+  }, [pickerRef, onPicking]);
+
+  return (
+    <input
+      ref={pickerRef}
+      type="file"
+      multiple
+      {...(pictures ? { accept: "image/*" } : {})}
+      hidden
+      tabIndex={-1}
+      onChange={(event) => {
+        const files = Array.from(event.currentTarget.files ?? []);
+        // Cleared, so the same file picked again is a change again.
+        event.currentTarget.value = "";
+        onPicking?.(false);
+        if (files.length > 0) onFiles(files);
+      }}
+    />
   );
 }

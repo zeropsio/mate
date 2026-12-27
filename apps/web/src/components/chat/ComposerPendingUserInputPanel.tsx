@@ -472,7 +472,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                         isSelected ? (
                           <CheckIcon className="size-3.5 text-primary" />
                         ) : shortcutKey !== null ? (
-                          <Kbd>{shortcutKey}</Kbd>
+                          <Kbd className="pointer-coarse:hidden">{shortcutKey}</Kbd>
                         ) : undefined
                       }
                     />

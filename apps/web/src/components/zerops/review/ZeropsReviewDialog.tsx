@@ -42,11 +42,14 @@ import {
 } from "react";
 
 import { gatedPortal } from "~/components/ui/portal-gate";
+import { SheetGrab } from "~/components/ui/sheet";
 
 import {
   conversationLeft,
   ReviewWideContext,
   WORK_SHEET_CARD,
+  WORK_SHEET_PHONE,
+  WORK_SHEET_PHONE_TALL,
   WORK_SHEET_PLACE,
   type ReviewWide,
 } from "./WorkSheet";
@@ -63,21 +66,24 @@ const ReviewPortal = gatedPortal(DialogPrimitive.Portal);
  * tall as what it says and scrolling inside past the window's height; wide, over the whole
  * conversation. Nothing behind it dims: the card it was opened from keeps its full look. Held while
  * what it shows is read (`useReviewHold`), it slides in once, whole, from what opened it: a few
- * pixels and a fade, transitions a press can turn back mid-way; reduced motion keeps the fade.
+ * pixels and a fade, transitions a press can turn back mid-way; reduced motion keeps the fade. On a
+ * phone every one of them rises from the window's foot under a scrim and is dragged back down
+ * (`WORK_SHEET_PHONE`, `SheetGrab`).
  */
 const SHEET_MOTION =
-  "absolute origin-right transition-[opacity,scale,translate,width] duration-260 ease-out-strong data-holding:opacity-0 data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-150 motion-safe:data-holding:translate-x-3 motion-safe:data-holding:scale-99 motion-safe:data-starting-style:translate-x-3 motion-safe:data-starting-style:scale-99 motion-safe:data-ending-style:translate-x-2 motion-safe:data-ending-style:scale-99";
+  "absolute origin-right transition-[opacity,scale,translate,width] duration-260 ease-out-strong data-holding:opacity-0 data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-150 max-sm:motion-safe:data-holding:translate-y-full max-sm:motion-safe:data-starting-style:translate-y-full max-sm:motion-safe:data-ending-style:translate-y-full max-sm:data-ending-style:duration-200 sm:motion-safe:data-holding:translate-x-3 sm:motion-safe:data-holding:scale-99 sm:motion-safe:data-starting-style:translate-x-3 sm:motion-safe:data-starting-style:scale-99 sm:motion-safe:data-ending-style:translate-x-2 sm:motion-safe:data-ending-style:scale-99";
+const PHONE_TALL = `${WORK_SHEET_PHONE} ${WORK_SHEET_PHONE_TALL}`;
 const SHEET = {
-  beside: `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} ${WORK_SHEET_PLACE.beside}`,
-  wide: `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} ${WORK_SHEET_PLACE.wide}`,
+  beside: `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} ${WORK_SHEET_PLACE.beside} ${PHONE_TALL}`,
+  wide: `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} ${WORK_SHEET_PLACE.wide} ${PHONE_TALL}`,
   // A list that opens its reviews in place: at the window's right edge, over the bar too, as
   // tall as what it says up to the window's height inside one even margin below the safe area, and
   // wider while it shows one.
-  panel: `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} shadow-(--zerops-shadow-panel) top-[calc(var(--safe-area-top)+12px)] right-3 max-h-[calc(100dvh-24px-var(--safe-area-top))] w-120 max-w-[calc(100%-24px)]`,
-  "panel-detail": `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} shadow-(--zerops-shadow-panel) top-[calc(var(--safe-area-top)+12px)] right-3 max-h-[calc(100dvh-24px-var(--safe-area-top))] w-140 max-w-[calc(100%-24px)]`,
+  panel: `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} shadow-(--zerops-shadow-panel) top-[calc(var(--safe-area-top)+12px)] right-3 max-h-[calc(100dvh-24px-var(--safe-area-top))] w-120 max-w-[calc(100%-24px)] ${PHONE_TALL}`,
+  "panel-detail": `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} shadow-(--zerops-shadow-panel) top-[calc(var(--safe-area-top)+12px)] right-3 max-h-[calc(100dvh-24px-var(--safe-area-top))] w-140 max-w-[calc(100%-24px)] ${PHONE_TALL}`,
   // A release, wherever it is opened: the card the head's Release opens, at its width and under
   // the bar at the right edge, where that card stands.
-  card: `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} top-[calc(var(--safe-area-top)+56px)] right-3 max-h-[calc(100dvh-68px-var(--safe-area-top))] w-96 max-w-[calc(100%-24px)] max-sm:top-[max(8px,var(--safe-area-top))] max-sm:right-2 max-sm:max-w-[calc(100%-16px)]`,
+  card: `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} top-[calc(var(--safe-area-top)+56px)] right-3 max-h-[calc(100dvh-68px-var(--safe-area-top))] w-96 max-w-[calc(100%-24px)] ${WORK_SHEET_PHONE}`,
 } as const;
 
 /** The one button, as the surface marks it: whether it is safe, and whether it can be pressed. */
@@ -295,6 +301,11 @@ export function ZeropsReviewDialog({
       open={open}
     >
       <ReviewPortal>
+        {/* Only a phone's sheet covers the page, so only there does the page dim. */}
+        <DialogPrimitive.Backdrop
+          className="sheet-scrim fixed inset-0 z-50 transition-opacity duration-260 ease-out-strong data-closed:pointer-events-none data-ending-style:opacity-0 data-starting-style:opacity-0 sm:hidden"
+          forceRender
+        />
         <DialogPrimitive.Viewport className="pointer-events-none fixed inset-0 z-50">
           <DialogPrimitive.Popup
             aria-labelledby={labelledBy}
@@ -318,6 +329,7 @@ export function ZeropsReviewDialog({
             onKeyDown={onKeyDown}
             ref={place}
           >
+            <SheetGrab className="sm:hidden" />
             <ReviewEscapeContext.Provider value={takeEscape}>
               <ReviewHoldContext.Provider value={takeHold}>
                 <ReviewWideContext.Provider value={wide}>

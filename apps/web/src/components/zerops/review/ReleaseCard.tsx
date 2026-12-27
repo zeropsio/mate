@@ -154,8 +154,11 @@ export function ReleaseCardFrame({
     );
   }
   return (
-    <div className="flex max-h-(--available-height) w-full min-w-0 flex-col" data-release-card="">
-      <div className="flex shrink-0 items-center gap-3 px-5 py-4">
+    <div
+      className="flex max-h-(--available-height) min-h-0 w-full min-w-0 flex-col"
+      data-release-card=""
+    >
+      <div className="flex shrink-0 items-center gap-3 px-5 py-4 max-sm:in-[[data-slot=sheet-grab]~*]:pt-1">
         <div className="grid min-w-0 flex-1 gap-1">
           <Text
             className="flex items-center gap-2 font-medium"

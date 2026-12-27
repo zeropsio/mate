@@ -23,7 +23,7 @@
  * route imports this module.
  */
 import type { VaultView } from "@t3tools/client-runtime/data";
-import { KeyRoundIcon } from "lucide-react";
+
 import { StrictMode, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -36,8 +36,9 @@ import { ConfirmDialogHost } from "~/components/ConfirmDialogHost";
 import { RightPanelPage } from "~/components/RightPanelPage";
 import { RightPanelTabs } from "~/components/RightPanelTabs";
 import type { RightPanelSurface } from "~/rightPanelStore";
-import { Button } from "~/components/ui/button";
-import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
+
+import { ComposerAddMenu } from "~/components/chat/ComposerAddButton";
+import { Popover, PopoverPopup } from "~/components/ui/popover";
 import { VaultAddCard } from "~/components/zerops/vault/VaultEditors";
 import { VaultPanelBody, type VaultPanelStart } from "~/components/zerops/vault/VaultPanel";
 import { vaultName } from "~/components/zerops/vault/vault.logic";
@@ -127,6 +128,7 @@ const TYPED = "Here is the key for the checkout's payments: ";
 /** The message box with its key card open, as the person's key button opens it in Fen's conversation. */
 function ComposerKeyHarness() {
   const editorRef = useRef<ComposerPromptEditorHandle>(null);
+  const press = useRef<HTMLButtonElement | null>(null);
   const [value, setValue] = useState(TYPED);
   const [cursor, setCursor] = useState(TYPED.length);
   const [open, setOpen] = useState(true);
@@ -169,15 +171,16 @@ function ComposerKeyHarness() {
           />
         </ComposerVaultKeysContext>
         <div className="flex justify-end">
+          <ComposerAddMenu onFiles={noop} onSecret={() => setOpen(true)} ref={press} />
           <Popover onOpenChange={setOpen} open={open}>
-            <PopoverTrigger
-              render={
-                <Button aria-label="Add a value to the vault" size="icon-sm" variant="ghost" />
-              }
+            <PopoverPopup
+              align="end"
+              anchor={press}
+              padding="none"
+              side="top"
+              sideOffset={8}
+              width="lg"
             >
-              <KeyRoundIcon aria-hidden="true" />
-            </PopoverTrigger>
-            <PopoverPopup align="end" padding="none" side="top" sideOffset={8} width="lg">
               <VaultAddCard
                 busy={false}
                 forMessage

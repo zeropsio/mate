@@ -223,6 +223,8 @@ One word for each thing:
   it asks.
 - A change's sheet draws its card's own tiles under its path, the same component and the same fold: no box,
   hostname or row per part of its own. Who asked stands in its title row, in the face its steps draw.
+  What the reader may press (Accept, Merge) stands once, in the dock at the sheet's foot (`WorkSheetDock`),
+  in sight however far the sheet is scrolled; only the change's own page keeps it on its step.
 - A step is named by its act, in the past once done: Plan, Planned; Build, Built; Open a Draft, Draft opened.
 - **Side panel** — the app bar's last press opens pages for a conversation's work. The Mate's
   settings page owns its version, computer, agents and workspace.
@@ -631,6 +633,11 @@ shows the change the moment it lands.
     opens its steps.
   - Configuration opened from a conversation (a tool's sign-in, a vault ask, `/mcp`) is a sheet over
     the chat, holding the same component its sub-page draws.
+  - A piece of work, a release or the Mate's work stands over the page at the window's right edge; on a phone
+    it rises from the window's foot (`WORK_SHEET_PHONE`), the page dimmed behind it. A phone's sheet closes by
+    its bar, by a pull down on content at its top or by a press beside it (`SheetGrab`), and draws no ×.
+  - A phone's menu comes out under a finger pushed right anywhere on the page, and goes back under one pushed
+    left. A drag belongs first to what it starts on (`ownsDrag`): a field, a slider, what scrolls that way.
 
   A list never opens as a sheet or modal from a page's column, a popover never leads to a page (the
   app bar's cards do), and one choice never takes a modal.

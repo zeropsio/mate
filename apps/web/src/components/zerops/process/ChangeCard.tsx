@@ -89,6 +89,7 @@ import { Dot } from "~/components/ui/dot";
 import { Group } from "~/components/ui/group";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "~/components/ui/menu";
 import { Progress } from "~/components/ui/progress";
+import { Skeleton } from "~/components/ui/skeleton";
 import { Spinner } from "~/components/ui/spinner";
 import { StopGlyph, type StopIndex, type StopStanding } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
@@ -1857,6 +1858,7 @@ function PathStopMark({
     <span
       className={cn(
         "flex items-center gap-2 rounded-full px-1.5 py-0.5 @max-[22rem]:gap-1.5 @max-[22rem]:px-1 @max-[20rem]:px-0.5",
+        size === "sheet" && "max-sm:gap-1.5 max-sm:px-1",
         MOVE,
         BAND,
       )}
@@ -1892,7 +1894,7 @@ function PathStopMark({
       </span>
       <span
         className={cn(
-          size === "sheet" ? "text-line" : "text-caption",
+          size === "sheet" ? "text-line max-sm:text-caption" : "text-caption",
           "whitespace-nowrap",
           i === at ? "font-medium text-foreground" : "text-muted-foreground",
         )}
@@ -1984,7 +1986,10 @@ function Connector({
   );
 }
 
-/** The card's own size, or its sheet's: names at 13 px, glyphs at 16 px, wrapped rows 6 px apart. */
+/**
+ * The card's own size, or its sheet's: names at 13 px, glyphs at 16 px, wrapped rows 6 px apart; on
+ * a phone the sheet's names are the card's, so the whole path stands on one line.
+ */
 type PathSize = "card" | "sheet";
 
 /**
@@ -2036,8 +2041,8 @@ function Path({
     <div
       className={cn(
         "-ms-1.5 flex min-w-0 items-center @max-[22rem]:-ms-1 @max-[20rem]:-ms-0.5",
-        // The card's stops keep one line, a phone's included: their connectors give way.
-        size === "sheet" ? "flex-wrap gap-y-1.5" : "flex-nowrap",
+        // The stops keep one line, a phone's included: their connectors give way.
+        size === "sheet" ? "sm:flex-wrap sm:gap-y-1.5" : "flex-nowrap",
       )}
       data-slot="path"
     >
@@ -2177,8 +2182,11 @@ export function ChangeCardExpanded({
       {links !== undefined ? (
         <ChangeTiles links={links} />
       ) : model.links === "reading" ? (
-        // While its tiles are read, their row's room: they fill it, nothing moves.
-        <div className="h-7" />
+        // While its tiles are read, their places: they fill them, nothing moves.
+        <div aria-hidden="true" className="flex h-7 gap-2">
+          <Skeleton className="h-full w-20" surface="card" />
+          <Skeleton className="h-full w-16" surface="card" />
+        </div>
       ) : null}
       {note}
       <div className="min-w-0 pt-4">{steps(cardRun(model), presses)}</div>

@@ -69,7 +69,7 @@ export default defineKitSection({
         />
       </SpecimenBlock>
       <SpecimenBlock
-        note="A phone's bottom sheet: rounded top, the card's ground over a dark scrim, and a grab bar that closes it, dragged down or pressed."
+        note="A phone's bottom sheet: rounded top, the card's ground over a dark scrim, and a grab bar that closes it, dragged down or pressed, as a pull down on its content does."
         title="grab"
       >
         <Sheet>

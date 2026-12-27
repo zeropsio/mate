@@ -16,6 +16,7 @@ import {
 import { AppRoot } from "./AppRoot";
 import { keepBootFrame, rememberBootPageOnLeave } from "./zerops/bootFrame";
 import { appBasePath } from "./basePath";
+import { followPhoneKeyboard } from "./lib/phoneKeyboard";
 import { keepChatLinkCode } from "./zerops/chatLinkCode";
 import { githubReturn } from "./components/zerops/github/githubReturn";
 import { markOpens } from "./zerops/openMarks";
@@ -70,6 +71,8 @@ if ("serviceWorker" in navigator)
     const path = pathToOpen(data);
     if (path !== null) router.history.push(path);
   });
+
+followPhoneKeyboard();
 
 const root = document.getElementById("root") as HTMLElement;
 // index.html's first frame stands until the app draws into #root.
