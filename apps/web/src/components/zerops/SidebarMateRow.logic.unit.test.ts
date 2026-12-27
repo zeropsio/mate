@@ -28,6 +28,7 @@ import {
   mateRowTime,
   mateAutomation,
   mateAutomatedLine,
+  mateProjectChangeLine,
   type MateRowView,
 } from "./SidebarMateRow.logic.ts";
 
@@ -810,4 +811,20 @@ it("MN-CREWLINE: A Mate's menu line says its crewmates' newest words, led by who
       }),
     }).toEqual({ what, line });
   }
+});
+
+// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | standing.failure.code === "busy" → standing.failure.code === "none"
+it("MN-STOP-REFUSED: A Mate's stop HQ refused with nothing written reads Not stopped, and one that began and failed reads Stop failed; breaks: a refused press reads as a stop that broke halfway", () => {
+  const said = (code: string) =>
+    mateProjectChangeLine({
+      kind: "mate_stop",
+      open: false,
+      standing: {
+        kind: "failed",
+        failure: { step: "read", origin: "hq", code, zerops: null, processId: null, at: null },
+      } as never,
+    });
+  expect(said("busy")).toMatchObject({ label: "Not stopped" });
+  expect(said("busy")?.text).not.toContain("failed");
+  expect(said("busy_partway")).toMatchObject({ label: "Stop failed" });
 });

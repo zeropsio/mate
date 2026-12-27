@@ -449,7 +449,7 @@ it("PJ141: A Zerops platform error reads as Zerops' fault with the person's proj
   expect(platformErrorLine({ ...stopped, code: "build_failed" }, "continue")).toBeNull();
 });
 
-// witness: packages/client-runtime/src/zerops/hq/operationFailure.ts | if (failure.code === "busy" && BUSY.has(kind)) → if (failure.code === "none" && BUSY.has(kind))
+// witness: packages/client-runtime/src/zerops/hq/operationFailure.ts | if (busy !== undefined) return busy; →
 it("PJ-BUSY-KIND: A Mate's stop and start that met a busy project say their own verb; breaks: a refused Stop says a restart stopped", () => {
   const words = ["mate_stop", "mate_start", "mate_restart"].map((kind) =>
     operationFailureWords(failure("hq", "busy"), kind),
@@ -458,4 +458,13 @@ it("PJ-BUSY-KIND: A Mate's stop and start that met a busy project say their own 
   expect(words[0]).toContain("stop");
   expect(words[0]).not.toContain("restart");
   expect(words[1]).not.toContain("restart");
+});
+
+// witness: packages/client-runtime/src/zerops/hq/operationFailure.ts | "Nothing was stopped, because a service → "The stop did not finish, because a service
+it("PJ-BUSY-NOTHING: A Mate's stop or start HQ refused before any write says nothing was stopped or started, and one that turned busy partway says some services were; breaks: a person whose Mate runs on reads that its stop did not finish, or one whose database stopped reads that nothing did", () => {
+  const words = (code: string, kind: string) => operationFailureWords(failure("hq", code), kind);
+  expect(words("busy", "mate_stop")).toMatch(/^Nothing was stopped.*Press Stop again/u);
+  expect(words("busy", "mate_start")).toMatch(/^Nothing was started.*Press Start again/u);
+  expect(words("busy_partway", "mate_stop")).toMatch(/^Some of its services stopped/u);
+  expect(words("busy_partway", "mate_start")).toMatch(/^Some of its services started/u);
 });

@@ -19,6 +19,7 @@ import {
 } from "../data/projections/place/appAddresses.ts";
 import { draftAddress } from "./draftAddress.ts";
 import { PHASE_WORDS } from "./phaseWords.ts";
+import type { ServiceStatusWord } from "./platformStatus.ts";
 import { sitesDraftLiterals, standingLiterals } from "./standingLiterals.ts";
 
 const emptyInput: AppAddressesInput = {
@@ -410,4 +411,60 @@ it("ZV465: A stopped Preview keeps its placement line and adds its stopped state
     expect(stopped?.slice(0, -1)).toEqual(line);
     expect(stopped).toHaveLength(line.length + 1);
   }
+});
+
+/** The recorded pooled Draft, read while its pool's service has `status`. */
+const poolLease = pooledDraftRead.value;
+const poolUrl = poolLease.devServers![0]!.url!;
+const poolInput = (status: ServiceStatusWord): AppAddressesInput => ({
+  ...copiesInput({ leases: [poolLease] }, preview.projectId),
+  services: {
+    [preview.projectId]: [{ ...classicDevRead.runtime, name: poolLease.pool, status }],
+  },
+});
+
+// witness: packages/client-runtime/src/data/projections/place/addressAnswers.ts | if (copyServiceDown(service, servicesDown(services[projectId] ?? []))) return "stopped"; →
+it("ZV-POOL-DOWN: A Draft's address is stopped once the pool or dev service holding its copy stops, is stopped or is gone, though the copy last read running; breaks: a person opens a Draft whose container is going and meets an error page", () => {
+  const pooled = {
+    place: "draft",
+    projectId: preview.projectId,
+    service: poolLease.alias,
+    host: new URL(poolUrl).hostname,
+  } as const;
+  for (const status of ["STOPPING", "STOPPED", "DELETING"] as const)
+    expect([status, answersOf(pooled, poolInput(status))]).toEqual([status, "stopped"]);
+  expect(answersOf(pooled, poolInput("ACTIVE"))).toBe("serves");
+  expect(
+    answersOf(classic, {
+      ...copiesInput({ devServices: [classicCopy] }),
+      services: {
+        [classic.projectId]: [
+          { ...classicDevRead.runtime, name: classic.service, status: "STOPPING" },
+        ],
+      },
+    }),
+  ).toBe("stopped");
+});
+
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | const answers = down ? asked : (run?.answers ?? asked); → const answers = run?.answers ?? asked;
+it("ZV-POOL-LISTED: The app's addresses leave out a Draft whose pool stops though HQ's run of it last read running, and keep one that sleeps as asleep; breaks: the list offers a Draft whose container is going, or loses one that would wake", () => {
+  const listed = (status: ServiceStatusWord, run?: HqRun["state"]) => {
+    const read = poolInput(status);
+    const site = {
+      kind: "draft",
+      url: poolUrl,
+      service: poolLease.alias,
+      change: 10,
+      version: { role: "draft" },
+      ...(run === undefined ? {} : { run }),
+    } as never;
+    return appAddresses({
+      ...read,
+      mates: read.mates.map((mate) => ({ ...mate, sites: [site] })),
+    }).map(({ open, sleep }) => ({ open, sleep }));
+  };
+  expect(listed("ACTIVE", "running")).toEqual([{ open: true, sleep: undefined }]);
+  expect(listed("STOPPING", "running")).toEqual([]);
+  expect(listed("STOPPING")).toEqual([]);
+  expect(listed("STOPPING", "asleep")).toEqual([{ open: false, sleep: "asleep" }]);
 });

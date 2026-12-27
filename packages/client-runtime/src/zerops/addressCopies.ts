@@ -5,6 +5,7 @@ import type { Answers, AppAddress } from "./placeAddresses.ts";
 import { crewTryOf, crewTryWait } from "./crew/crewTry.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
 import { PHASE_WORDS } from "./phaseWords.ts";
+import { copyServiceDown } from "./platformStatus.ts";
 import type { ZeropsPublicRoute } from "./publicRoutes.ts";
 
 type Mate = NonNullable<AppAddress["mate"]>;
@@ -16,6 +17,8 @@ export interface AddressCrew {
   } | null;
   readonly current: boolean;
   readonly routes: ReadonlyArray<Pick<ZeropsPublicRoute, "service" | "port" | "url">>;
+  /** The Mate's services that are down (`servicesDown`), where read: a copy on one serves nothing. */
+  readonly down?: ReadonlyArray<string> | undefined;
 }
 
 function draftCopyAddress(
@@ -52,6 +55,7 @@ export function crewCopyAddress(
       url = routes.find(({ port }) => !crewPorts.has(port))?.url;
     }
   }
+  if (crewmate.host !== null && copyServiceDown(crewmate.host, crew.down ?? [])) running = false;
   const piece = work?.lines.find(
     (line) =>
       line.change !== undefined &&

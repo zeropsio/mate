@@ -235,6 +235,25 @@ it("PJ288: A Mate's open addresses are counted and offered by one rule: the plac
   expect(place.open.map(({ host }) => host)).toEqual(["web-8d0b-4001.prg1.zerops.app"]);
 });
 
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | ...(down.length > 0 ? { down } : {}), →
+it("PJ-PLACE-DOWN: A project's addresses name its services that stop, are stopped or are gone; breaks: a crewmate's copy on a pool that stops is offered to open", () => {
+  const services = (["ACTIVE", "STOPPING", "STOPPED"] as const).map((status, index) => ({
+    id: `s${index}`,
+    projectId: "p1",
+    name: status.toLowerCase(),
+    status,
+  }));
+  const inputs = [
+    ...liveZerops({ running: [], projects: [{ id: "p1" }], services }),
+    ...routings({}),
+  ];
+  const place = placeAddressesOf(readsOfState(apply(emptyAccount, inputs)), {
+    orgId: ORG,
+    projectId: "p1",
+  });
+  expect([...(place.down ?? [])].sort()).toEqual(["stopped", "stopping"]);
+});
+
 // witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | unrouted(service) && subdomainClosing(processes, service.id, service.lastUpdate) → false
 it("PJ-CLOSING: An address being turned off is off once its routing is gone, though the service's record still says on, until a later record or an enable says otherwise; breaks: an address just turned off is listed as Turning on", () => {
   const states = (

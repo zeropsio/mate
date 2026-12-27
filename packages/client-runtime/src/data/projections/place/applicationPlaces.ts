@@ -32,7 +32,7 @@ import { isOpen, serviceAnswers } from "./addressAnswers.ts";
 import { isZcpService, subdomainClosing } from "../../../zerops/candidates.ts";
 import { derivePublicRoutes, isPlatformSubdomain } from "../../../zerops/publicRoutes.ts";
 import { frontDoorOf } from "../../../zerops/addressFirst.ts";
-import { platformTone } from "../../../zerops/platformStatus.ts";
+import { platformTone, servicesDown } from "../../../zerops/platformStatus.ts";
 import { isRuntimeService } from "../../../zerops/topology.ts";
 import {
   dnsAdvice,
@@ -549,6 +549,7 @@ export function placeAddressesOf(read: ProjectionReads, key: ProjectKey): PlaceA
   const switched = withClosedSwitches(read, key, services.services, routings.rows);
   const live = switched.filter(reachable);
   const runtimes = live.filter(isRuntimeService);
+  const down = servicesDown(services.services);
   const frontDoor = read.derived(placeFrontDoor, key);
   const { addresses, unmarked } = publicAddresses(
     row,
@@ -568,6 +569,7 @@ export function placeAddressesOf(read: ProjectionReads, key: ProjectKey): PlaceA
     addresses,
     open: addresses.filter(({ open }) => open),
     ...(opening ? { opening } : {}),
+    ...(down.length > 0 ? { down } : {}),
     lacksOwnDomain: state === "ready" && domains.length === 0,
     domains,
     zerops: zeropsSwitches(switched, addresses),

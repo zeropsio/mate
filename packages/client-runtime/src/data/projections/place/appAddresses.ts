@@ -577,9 +577,10 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
                 site.kind !== "main" && site.run !== undefined
                   ? previewRunStands(site.run)
                   : undefined;
-              const answers =
-                run?.answers ??
-                answersOf({ place: kind, projectId, service, host, routePort }, input);
+              const asked = answersOf({ place: kind, projectId, service, host, routePort }, input);
+              // A Draft whose run last read running does not serve once its copy's service is down.
+              const down = kind === "draft" && run?.sleep === undefined && asked === "stopped";
+              const answers = down ? asked : (run?.answers ?? asked);
               // A Mate's sites stand on its live routes only (`MateAddressFacts.routes`).
               return {
                 answers,

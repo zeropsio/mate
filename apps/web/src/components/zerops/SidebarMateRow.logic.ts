@@ -1412,10 +1412,13 @@ export function mateRestartLine(
 }
 
 const MATE_CHANGE_WORDS = {
-  mate_stop: { active: "Stopping", failed: "Stop failed" },
-  mate_start: { active: "Starting", failed: "Start failed" },
-  mate_rename: { active: "Renaming", failed: "Rename failed" },
-} satisfies Record<MateProjectChange["kind"], { active: string; failed: string }>;
+  mate_stop: { active: "Stopping", failed: "Stop failed", refused: "Not stopped" },
+  mate_start: { active: "Starting", failed: "Start failed", refused: "Not started" },
+  mate_rename: { active: "Renaming", failed: "Rename failed", refused: undefined },
+} satisfies Record<
+  MateProjectChange["kind"],
+  { active: string; failed: string; refused: string | undefined }
+>;
 
 export function mateProjectChangeLine(change: MateProjectChange | undefined) {
   if (change === undefined) return undefined;
@@ -1434,12 +1437,16 @@ export function mateProjectChangeLine(change: MateProjectChange | undefined) {
         label: "Waiting",
         text: `${words.active} paused · ${standing.yours ? standing.why : "waiting for the person who started it"}`,
       };
-    case "failed":
+    case "failed": {
+      const why = operationFailureWords(standing.failure, change.kind);
+      // HQ ends `busy` before any write: nothing failed, and its sentence says so whole.
+      const refused = standing.failure.code === "busy" ? words.refused : undefined;
       return {
         kind: "mate-change-failed" as const,
-        label: words.failed,
-        text: `${words.failed} · ${operationFailureWords(standing.failure, change.kind)}`,
+        label: refused ?? words.failed,
+        text: refused === undefined ? `${words.failed} · ${why}` : why,
       };
+    }
     default:
       return undefined;
   }

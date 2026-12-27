@@ -257,15 +257,36 @@ const HQ_STOPPED = new Map<string, string>([
   ],
 ]);
 
-/** A stop or start that met a service of the project on its way elsewhere (HQ's `busy`), by kind. */
-const BUSY: ReadonlyMap<string, string> = new Map([
+/**
+ * A stop or start that met a service of the project on its way elsewhere, by kind and HQ's code:
+ * `busy` wrote nothing, `busy_partway` had begun.
+ */
+const BUSY: ReadonlyMap<string, ReadonlyMap<string, string>> = new Map([
   [
     "mate_stop",
-    "A service in its project is changing in Platform, so the stop did not finish. Stop it again once that is done.",
+    new Map([
+      [
+        "busy",
+        "Nothing was stopped, because a service in its project is changing in Platform. Press Stop again once that is done.",
+      ],
+      [
+        "busy_partway",
+        "Some of its services stopped, then another started changing in Platform. Press Stop again once that is done.",
+      ],
+    ]),
   ],
   [
     "mate_start",
-    "A service in its project is changing in Platform, so the start did not finish. Start it again once that is done.",
+    new Map([
+      [
+        "busy",
+        "Nothing was started, because a service in its project is still stopping in Platform. Press Start again once that is done.",
+      ],
+      [
+        "busy_partway",
+        "Some of its services started, then another started changing in Platform. Press Start again once that is done.",
+      ],
+    ]),
   ],
 ]);
 
@@ -285,7 +306,8 @@ export function operationFailureWords(failure: HqOperationFailure, kind: string)
   if (failure.origin === "zerops_process")
     return PROCESS_FAILED.get(failure.code) ?? `Zerops could not finish it: ${failure.code}`;
   if (failure.origin === "hq") {
-    if (failure.code === "busy" && BUSY.has(kind)) return BUSY.get(kind)!;
+    const busy = BUSY.get(kind)?.get(failure.code);
+    if (busy !== undefined) return busy;
     const deployTokenWords = DEPLOY_TOKEN_STOPPED.get(failure.code);
     const words = deployTokenWords ?? HQ_STOPPED.get(failure.code) ?? `It stopped: ${failure.code}`;
     const restart =

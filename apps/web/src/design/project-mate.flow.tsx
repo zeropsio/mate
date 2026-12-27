@@ -33,6 +33,7 @@ const agentActions: AgentSettingsActions = {
   signOut: noop,
 };
 const LABELS = {
+  restart: "Restart…",
   stop: "Stop…",
   rename: "Rename…",
   face: "Change face…",
@@ -40,7 +41,7 @@ const LABELS = {
   delete: "Delete…",
 } as const satisfies Record<MenuVerb, string>;
 const GROUPS: ReadonlyArray<ReadonlyArray<MenuVerb>> = [
-  ["stop"],
+  ["restart", "stop"],
   ["rename", "face", "handOver"],
   ["delete"],
 ];

@@ -9,7 +9,7 @@ import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { MateVersionRow } from "~/components/settingsNext/mates/mateLead.logic";
 import type { BandServiceRow } from "~/components/settingsNext/places/places.logic";
 
-export type MenuVerb = "stop" | "rename" | "face" | "handOver" | "delete";
+export type MenuVerb = "restart" | "stop" | "rename" | "face" | "handOver" | "delete";
 
 export interface MatePageRecord {
   readonly name: string;
@@ -98,7 +98,7 @@ const RUNNING: MateCardState = {
   cause: undefined,
   fix: undefined,
 };
-const ADMIN: ReadonlyArray<MenuVerb> = ["stop", "rename", "face", "handOver", "delete"];
+const ADMIN: ReadonlyArray<MenuVerb> = ["restart", "stop", "rename", "face", "handOver", "delete"];
 const UP_TO_DATE: MateVersionRow = { title: "Mate 0.16.111", line: "Up to date", press: "check" };
 
 const workStopped = (name: string, offered: boolean): MateCardState => ({
@@ -203,7 +203,7 @@ export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRec
     },
   },
   "mateweb-mate-dax": dax,
-  "mateweb-developer-mate-dax": { ...dax, menu: ["stop"], held: [] },
+  "mateweb-developer-mate-dax": { ...dax, menu: ["restart", "stop"], held: [] },
   // Dax was handed over: HQ ended its access to Stage and Production until someone allows it again.
   "mateweb-mate-dax-observe-stopped": {
     ...dax,

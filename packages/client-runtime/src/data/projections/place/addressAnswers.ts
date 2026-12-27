@@ -6,7 +6,7 @@
  */
 import type { ZeropsService } from "../../../zerops/api/service.ts";
 import { isBrowsableUrl } from "../../../zerops/mateParts.ts";
-import { serviceRunsCode } from "../../../zerops/platformStatus.ts";
+import { copyServiceDown, serviceRunsCode, servicesDown } from "../../../zerops/platformStatus.ts";
 import type { HqRun } from "@t3tools/shared/hqChanges";
 
 import type {
@@ -38,6 +38,7 @@ export function answersOf(
 ): Answers {
   if (projectId === undefined) return "unknown";
   if (place === "draft") {
+    if (copyServiceDown(service, servicesDown(services[projectId] ?? []))) return "stopped";
     const copies = mates.find((mate) => mate.projectId === projectId)?.copies;
     if (
       copies?.state !== "known" ||

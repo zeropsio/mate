@@ -15,6 +15,7 @@ import {
 import { crewTryPress } from "./crew/crewTry.ts";
 import { crewSnapshotFixture } from "./crew/testing/fixtures.ts";
 import { PHASE_WORDS } from "./phaseWords.ts";
+import { servicesDown, type ServiceStatusWord } from "./platformStatus.ts";
 import {
   classicDevRead,
   knownCopies,
@@ -272,4 +273,17 @@ it("ZV441: A crewmate can open the shared dev route once its own copy is confirm
     kind: "open",
     address: { url: routes[2]!.url },
   });
+});
+
+// witness: packages/client-runtime/src/zerops/addressCopies.ts | if (crewmate.host !== null && copyServiceDown(crewmate.host, crew.down ?? [])) running = false; →
+it("ZV-CREW-DOWN: A crewmate's copy in a pool that stops offers no address, though its app last read running; breaks: Open its site leads to a container that is going", () => {
+  const leased = { ...writer, host: "webpool-9" };
+  const at = (status: ServiceStatusWord): AddressCrew => ({
+    snapshot: { hosts: [{ ...dev, host: leased.host }], crewmates: [leased] },
+    current: true,
+    routes: [{ service: leased.host, port: 3001, url: "https://web-crew.sprig.example" }],
+    down: servicesDown([{ name: "webpool", status }]),
+  });
+  expect(crewCopyAddresses(identity, at("ACTIVE"), undefined)).toHaveLength(1);
+  expect(crewCopyAddresses(identity, at("STOPPING"), undefined)).toEqual([]);
 });

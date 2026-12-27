@@ -15,6 +15,7 @@ import type { VersionsFrom } from "@t3tools/client-runtime/data/projections/plac
 import type { GroupFlow } from "@t3tools/client-runtime/zerops";
 import { crewCopyAddresses } from "@t3tools/client-runtime/zerops";
 import { isZcpService } from "@t3tools/client-runtime/zerops/containerAddress";
+import { servicesDown } from "@t3tools/client-runtime/zerops/platformStatus";
 import {
   isPoolServiceType,
   type ZeropsTopologyView,
@@ -230,7 +231,11 @@ export function useAppAddresses(
             ? []
             : crewCopyAddresses(
                 identity,
-                { ...crew, routes: mate.routes ?? [] },
+                {
+                  ...crew,
+                  routes: mate.routes ?? [],
+                  down: servicesDown(services[mate.projectId] ?? []),
+                },
                 inventory[mate.projectId]?.work,
               ),
         deployments: new Map(

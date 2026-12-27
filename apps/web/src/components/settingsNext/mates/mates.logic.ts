@@ -97,8 +97,8 @@ const VERB_READING = "Reading…";
 
 /**
  * The page's entries while a read that decides some of them is still out: the ones known as they
- * are, and each other held and saying so — Stop and Rename, which its project and container decide,
- * to who may have them (`waits`), and Change face and Delete, which the person's right to its record decides.
+ * are, and each other held and saying so — Restart, Stop and Rename, which its project and
+ * container decide, to who may have them (`waits`), and Change face and Delete, which the person's right to its record decides.
  */
 export function matePageReadingEntries(
   {
@@ -116,7 +116,7 @@ export function matePageReadingEntries(
     onSelect: () => undefined,
   });
   const reading = [
-    ...(waits.stop ? [held("stop", "Stop")] : []),
+    ...(waits.stop ? [held("restart", "Restart"), held("stop", "Stop")] : []),
     ...(waits.rename ? [held("rename-agent", "Rename Mate")] : []),
     ...(waits.record ? [held("face", "Change face"), held("delete", "Delete")] : []),
   ];
@@ -224,14 +224,14 @@ export type MatePageMenuGroup<Action> = ReadonlyArray<{
 }>;
 
 /**
- * The Mate page's ⋯ (`MateState.verbs` through `mateMenuOffers`): Stop, which its menu offers only
- * while it runs; then Rename, Change face and Hand over; then whether it notifies the reader; then its
+ * The Mate page's ⋯ (`MateState.verbs` through `mateMenuOffers`): Restart and Stop, which its menu
+ * offers only while it runs; then Rename, Change face and Hand over; then whether it notifies the reader; then its
  * main's preview's presses; then Delete. A verb held now is drawn and not pressable, saying why where it knows; a group with none is left out, and no group draws no ⋯.
  */
 export function matePageMenu<Action extends OfferedAction>(
   offers: Pick<
     ReturnType<typeof matePageOffers<Action>>,
-    "stop" | "rename" | "face" | "handOver" | "delete"
+    "restart" | "stop" | "rename" | "face" | "handOver" | "delete"
   > & { readonly bell?: Action | undefined; readonly stage?: ReadonlyArray<Action> },
 ): ReadonlyArray<MatePageMenuGroup<Action>> {
   const entry = (action: Action | undefined, label: string, destructive = false) =>
@@ -241,7 +241,7 @@ export function matePageMenu<Action extends OfferedAction>(
   const readable = (action: Action | undefined, label: string, destructive = false) =>
     entry(action, label, destructive).map((one) => ({ ...one, why: action?.why }));
   return [
-    readable(offers.stop, "Stop…"),
+    [...readable(offers.restart, "Restart…"), ...readable(offers.stop, "Stop…")],
     [
       ...readable(offers.rename, "Rename…"),
       ...readable(offers.face, "Change face…"),

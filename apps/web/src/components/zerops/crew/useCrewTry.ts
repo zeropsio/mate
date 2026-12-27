@@ -96,7 +96,7 @@ export function useCrewTry(
   );
   const projectId = mate?.projectId;
   const mateName = mate?.name;
-  const { open: routes } = usePlaceAddresses(projectId);
+  const { open: routes, down } = usePlaceAddresses(projectId);
   const inventory = useHqAppMateWork(mate?.groupId)[projectId ?? ""]?.work;
   const runCommand = useMateCommand(crewCommands.command, { reportFailure: false });
   const thread = useParams({ strict: false, select: resolveThreadRouteRef });
@@ -116,10 +116,10 @@ export function useCrewTry(
         : crewCopyAddress(
             { projectId, name: mateName },
             crewmate,
-            { snapshot, current, routes },
+            { snapshot, current, routes, down },
             inventory,
           ),
-    [crewmate, current, inventory, mateName, projectId, routes, snapshot],
+    [crewmate, current, down, inventory, mateName, projectId, routes, snapshot],
   );
   const pressed =
     copy === null || row === undefined ? null : crewTryPress(copy.tries, row.working, copy.address);

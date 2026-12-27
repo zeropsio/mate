@@ -721,10 +721,17 @@ it("SNM37: A Mate's page presses beside its cause only a fix the reader may pres
   expect(reader).toEqual({ press: undefined, fixedBy: "A Developer, Admin or Owner fixes it" });
 });
 
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | ...readable(offers.restart, "Restart…"), →
+it("SNM-MENU-RESTART: A running Mate's ⋯ offers Restart beside Stop, first of all; breaks: a running Mate can be restarted only once something is wrong with it", () => {
+  const [first] = matePageMenu(matePageOffers([{ id: "restart" }, { id: "stop" }]));
+  expect(first?.map(({ label }) => label)).toEqual(["Restart…", "Stop…"]);
+});
+
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts |     face: action("face"), →     face: actions.find((entry) => entry.id === "face" && !entry.disabled),
-it("SNM38: A verb the Mate's ⋯ holds now (HQ has not said, or a press runs) stays drawn and cannot be pressed, in its group: Stop, then Rename, Change face and Hand over, then Delete; breaks: Change face vanishes from the Mate's page while HQ has not said, or a held verb is pressable", () => {
+it("SNM38: A verb the Mate's ⋯ holds now (HQ has not said, or a press runs) stays drawn and cannot be pressed, in its group: Restart and Stop, then Rename, Change face and Hand over, then Delete; breaks: Change face vanishes from the Mate's page while HQ has not said, or a held verb is pressable", () => {
   const menu = matePageMenu(
     matePageOffers([
+      { id: "restart" },
       { id: "stop" },
       { id: "rename-agent" },
       { id: "face", disabled: true },
@@ -734,7 +741,10 @@ it("SNM38: A verb the Mate's ⋯ holds now (HQ has not said, or a press runs) st
   );
   expect(menu.map((group) => group.map(({ action, pressable }) => [action.id, pressable]))).toEqual(
     [
-      [["stop", true]],
+      [
+        ["restart", true],
+        ["stop", true],
+      ],
       [
         ["rename-agent", true],
         ["face", false],
@@ -771,7 +781,7 @@ it("SNM-LIMITED: A Mate at its usage limit reads limited with when it resumes on
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts |   return [...reading, ...entries.filter(({ id }) => reading.every((one) => one.id !== id))]; →   return reading;
-it("SNM-MENU-READING: A Mate page's ⋯ stands while Zerops has not answered for its project: what HQ decides can be pressed, and only a verb whose read is still out is held, saying so: Stop and Rename, and Change face and Delete until the person's right to its record is known; breaks: a person cannot hand over or delete a Mate until every project of the organization is read, or a held Stop gives no reason", () => {
+it("SNM-MENU-READING: A Mate page's ⋯ stands while Zerops has not answered for its project: what HQ decides can be pressed, and only a verb whose read is still out is held, saying so: Restart, Stop and Rename, and Change face and Delete until the person's right to its record is known; breaks: a person cannot hand over or delete a Mate until every project of the organization is read, or a held Stop gives no reason", () => {
   const press = () => undefined;
   const verbs = {
     setupOnly: false,
@@ -787,7 +797,10 @@ it("SNM-MENU-READING: A Mate page's ⋯ stands while Zerops has not answered for
       group.map(({ action, pressable, why }) => [action.id, pressable, why]),
     );
   expect(drawn({ stop: true, rename: true, record: false })).toEqual([
-    [["stop", false, "Reading…"]],
+    [
+      ["restart", false, "Reading…"],
+      ["stop", false, "Reading…"],
+    ],
     [
       ["rename-agent", false, "Reading…"],
       ["face", true, undefined],

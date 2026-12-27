@@ -289,6 +289,8 @@ export interface PlaceAddresses {
    * brings one still settles. Zerops says a routing seconds after the service it serves runs.
    */
   readonly opening?: true | undefined;
+  /** Its services that stop, are stopped or are gone (`servicesDown`): a copy on one serves nothing. */
+  readonly down?: ReadonlyArray<string> | undefined;
   /** Read in full and holding no domain of its own: a domain is worth offering. */
   readonly lacksOwnDomain: boolean;
   /** Why none of its addresses is marked where people open it (`UnmarkedDoor`); none otherwise. */

@@ -232,6 +232,23 @@ export function serviceStands(status: ServiceStatus | undefined): RunWord {
   return typeof bare === "string" ? STANDS[bare] : "not known";
 }
 
+/** The names of the services that stop, are stopped or are gone: nothing serves there. */
+export const servicesDown = (
+  services: ReadonlyArray<{ readonly name: string; readonly status: ServiceStatus }>,
+): ReadonlyArray<string> =>
+  services.flatMap(({ name, status }) => {
+    const stands = serviceStands(status);
+    return stands === "stopping" || stands === "stopped" || stands === "gone" ? [name] : [];
+  });
+
+/**
+ * Whether the service holding a dev copy is one of `down` (`servicesDown`), whatever the copy last
+ * read. `host` is a service's name, or a pool lease's alias, `<pool>-<number>`: a service's name
+ * holds no dash.
+ */
+export const copyServiceDown = (host: string, down: ReadonlyArray<string>): boolean =>
+  down.includes(host.split("-")[0]!);
+
 /**
  * How a service that needs a deployed version stands: a container that is up runs code only once a
  * version went live. One created to start without code (`NONE`) does not tell; `undefined` is a
