@@ -110,6 +110,7 @@ import {
   snapResize,
   toScreen,
   toWorld,
+  type PathPoint,
   type ResizeHandle,
   withAlso,
 } from "./geometry";
@@ -3330,12 +3331,35 @@ export function useCanvasHands(
         const other = part === "in" ? "out" : "in";
         next = { ...point, [part]: at, ...(alt || !point[other] ? {} : { [other]: mirror(at) }) };
       }
-      s().setDrag({
-        ...drag,
-        points: drag.points.map((p, i) => (i === index ? next : p)),
-        hover: null,
-      });
+      const points = drag.points.map((p, i) => (i === index ? next : p));
+      s().setDrag({ ...drag, points, hover: null });
+      // A path whose points are edited: the page's own line goes with the hand, never an older
+      // line under the new one.
+      if (drag.editing !== null && penEdit)
+        s()
+          .frame(drag.screen)
+          ?.post({
+            kind: "preview",
+            nodes: [],
+            set: {},
+            attributes: {
+              [drag.editing]: {
+                d: pathData(points.map(ownOfPen(penEdit)), drag.closed, { x: 0, y: 0 }),
+              },
+            },
+          });
     };
+
+    /** A pen point on the page, in the edited path's own pixels. */
+    const ownOfPen =
+      ({ origin, scale }: { readonly origin: Point; readonly scale: number }) =>
+      (p: PathPoint): PathPoint => {
+        const back = (one: Point) => ({
+          x: (one.x - origin.x) / scale,
+          y: (one.y - origin.y) / scale,
+        });
+        return { ...back(p), in: p.in ? back(p.in) : null, out: p.out ? back(p.out) : null };
+      };
 
     /** The path written: a new one into its screen, or an edited one's points. */
     const finishPen = () => {
@@ -3345,13 +3369,9 @@ export function useCanvasHands(
       s().setTool("move");
       const session = s();
       if (drag.editing !== null && penEdit) {
-        const { origin, scale } = penEdit;
-        const back = (p: Point) => ({ x: (p.x - origin.x) / scale, y: (p.y - origin.y) / scale });
-        const points = drag.points.map((p) => ({
-          ...back(p),
-          in: p.in ? back(p.in) : null,
-          out: p.out ? back(p.out) : null,
-        }));
+        const points = drag.points.map(ownOfPen(penEdit));
+        // What the hand showed stands until the page that holds it comes.
+        s().preview(drag.screen, null, true);
         const { refit } = penEdit;
         penEdit = null;
         if (refit === null) {
