@@ -369,7 +369,13 @@ const upNextOnly = (pieces: ReadonlyArray<PlacedPiece>, handle: string): boolean
   const own = pieces.filter((piece) => piece.task.owner === handle);
   return (
     own.some((piece) => piece.kind === "next") &&
-    !own.some((piece) => piece.kind === "builds" || piece.kind === "waits")
+    !own.some(
+      (piece) =>
+        piece.kind === "builds" ||
+        piece.kind === "waits" ||
+        // A review whose verdict is just given: its reviewer is still at it, as its piece's row says.
+        (piece.kind === "checking" && piece.task.reviews !== undefined),
+    )
   );
 };
 

@@ -8,6 +8,7 @@ import { expect, it } from "vite-plus/test";
 import {
   crewAsking,
   crewDigestSeat,
+  crewFacesOf,
   crewPieceStory,
   crewPiecesCounted,
   crewRunPieceWords,
@@ -844,6 +845,34 @@ it("CA-UPNEXTFACE: A crewmate whose turn still runs while its piece waits its tu
     faceOf(standing),
     faceOf(atReview),
   ]).toEqual(["next", "idle", "working"]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     (piece.kind === "checking" && piece.task.reviews !== undefined) →     false
+it("CA-VERDICTFACE: A reviewer whose turn hands its verdict in while its next review waits is drawn at work, as the piece's row says it reviews; a builder whose own piece is judged while its next waits rests; breaks: the card says a reviewer reviews beside its face at rest", () => {
+  const reviewer = {
+    ...builder,
+    handle: "reviewer",
+    displayName: "Reviewer",
+    kind: "reader" as const,
+  };
+  const tasks = [
+    task(1, "review", { reviewing: [reviewer.handle] }),
+    task(2, "merging", { owner: reviewer.handle, reviews: "piece-1" }),
+    task(3, "queued", { owner: reviewer.handle, reviews: "piece-4" }),
+    task(4, "queued"),
+  ];
+  const snapshot = crewSnapshotFixture({
+    crewmates: [lead, builder, reviewer],
+    board: { ...fixture.board, tasks },
+  });
+  const working = new Set([builder.handle, reviewer.handle]);
+  const standing = crewRunStanding(detail(snapshot, { working }), run());
+  expect([
+    [reviewer, builder].map(
+      ({ handle }) => standing.roster.find((face) => face.handle === handle)?.state,
+    ),
+    [...crewFacesOf({ ...snapshot, run: run() }, working)],
+  ]).toEqual([["working", "idle"], [reviewer.handle]]);
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     if (working.has(handle) && !upNextOnly(onPlan, handle) && digest.current !== false) →     if (working.has(handle) && phase !== "paused")
