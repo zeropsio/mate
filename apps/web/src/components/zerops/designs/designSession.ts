@@ -1657,17 +1657,26 @@ export function createDesignSession(
       return;
     }
     const now = elementsOf(ids);
-    if (was !== undefined && now.some((id) => was.has(id))) for (const id of now) was.add(id);
+    if (was !== undefined && sameMake(was, ids)) for (const id of now) was.add(id);
     else {
       if (was !== undefined) pageWent.set(file, was);
       pageMade.set(file, new Set(now));
     }
   };
-  /** Whether a page whose elements are `ids` is of the make `made`; unknown: it is not. */
+  /**
+   * Whether a page whose elements are `ids` is of the make `made`; unknown: it is not. A page that
+   * holds nothing but its body names no make by its elements: one with none yet is the make of
+   * whatever comes onto it, and one whose elements all went is still its make.
+   */
   const sameMake = (
     made: ReadonlySet<string> | undefined,
     ids: ReadonlyArray<string> | undefined,
-  ) => made !== undefined && ids !== undefined && elementsOf(ids).some((id) => made.has(id));
+  ) => {
+    if (made === undefined || ids === undefined) return false;
+    const now = elementsOf(ids);
+    if (made.size === 0 || now.length === 0) return true;
+    return now.some((id) => made.has(id));
+  };
   /** The make of the page each offer standing was taken from, by its id (`madeOf`). */
   const offerMade = new Map<number, ReadonlySet<string> | undefined>();
   /**
