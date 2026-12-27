@@ -30,6 +30,7 @@ import {
   putTogether,
   seatTail,
   staleWrite,
+  stepFileKey,
   theirsStand,
   takenBy,
   takeSave,
@@ -2715,6 +2716,48 @@ it("DG-OLDCOPY: A change of a person's that an agent read still stands against i
   assert.strictEqual(look(pageOf("card", "  <p>More of its own</p>\n")), "card bg-[#ff0000]");
   assert.strictEqual(look(pageOf("card")), "card");
   assert.strictEqual(look(pageOf("card bg-[#0000ff]")), "card bg-[#0000ff]");
+});
+
+// witness: apps/server/src/zerops/design/designSteps.ts |           (one.gone && !takesOnly && input.during?.has(stepFileKey(one.mine.step)) === true) || →           false ||
+it("DG-DURINGWORK: A thing a person made while the work ran stands against a whole write of that work even where the writer was shown it whole since; one she made before the ask and it was shown goes; a write that does nothing but take her thing away takes it; breaks: Ana draws a box while the helpers work, a helper cats the page and writes it from its generator, and her box is gone", () => {
+  const FILE = "home.html";
+  const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
+  const pageOf = (more = "") =>
+    `<!doctype html>\n<html>\n<body>\n  <h1 class="hero">Hours</h1>\n${more}</body>\n</html>\n`;
+  const wrote = { text: pageOf(), ids: new Map([[0, "s:juno:5:0"]]) };
+  // Ana drew a box at 7; the helper was shown the page whole at 8, then writes it from its generator.
+  const drew = {
+    step: {
+      seat: "juno.t1",
+      clock: 7,
+      file: FILE,
+      ops: [
+        {
+          op: "insert" as const,
+          id: "s:juno.t1:7:0",
+          parent: "body",
+          after: "s:juno:5:0",
+          html: '<div class="rect">Hers</div>',
+        },
+      ],
+    },
+    by: ana,
+  };
+  const page = fileNow(FILE, wrote, [drew.step]).file!;
+  const left = (after: string, during: ReadonlySet<string>) => {
+    const said = fewestChanges(FILE, [page], after, { seat: "juno", clock: 9 }).ops;
+    const ops = theirsStand({ file: FILE, page, steps: [drew], after, said, saw: 8, during });
+    return fileNow(FILE, page, [{ seat: "juno", clock: 9, file: FILE, ops }]).file!.text;
+  };
+  const work = new Set([stepFileKey(drew.step)]);
+  // Made while the work ran: it stands, the rest of the write is taken.
+  const generated = pageOf('  <p class="lead">Done</p>\n');
+  assert.include(left(generated, work), '<div class="rect">Hers</div>');
+  assert.include(left(generated, work), '<p class="lead">Done</p>');
+  // Made before the ask, and shown: it goes.
+  assert.notInclude(left(generated, new Set()), "Hers");
+  // Asked to take it away, and nothing else: it goes.
+  assert.notInclude(left(pageOf(), work), "Hers");
 });
 
 // witness: apps/server/src/zerops/design/designSteps.ts |   const without = withoutOf(theirs) ?? withoutOf(theirs.filter((one) => withoutOf([one]) !== null)); →   const without = withoutOf(theirs);

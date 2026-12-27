@@ -1225,6 +1225,8 @@ type JudgedWrite = AgentWrite & {
   readonly saw: number;
   /** When it was last shown the page whole: what it may take away; absent, `saw`. */
   readonly sawWhole?: number;
+  /** Her steps made while the work ran (`stepFileKey`): no whole write of it takes their things. */
+  readonly during?: ReadonlySet<string>;
 };
 
 /**
@@ -1240,6 +1242,7 @@ const meetable = (input: JudgedWrite) => {
       by?.kind === "person" &&
       step.file === input.file &&
       (step.clock > (input.sawWhole ?? input.saw) ||
+        input.during?.has(stepFileKey(step)) === true ||
         step.ops.some((op) => thingsOf(op).some((id) => named.has(id)))),
   );
   if (theirs.length === 0) return null;
@@ -1288,7 +1291,9 @@ export const theirsStand = (input: JudgedWrite): ReadonlyArray<Op> => {
   if (without === null) {
     const hers = new Set(
       theirs.flatMap(({ step }) =>
-        step.clock > (input.sawWhole ?? input.saw) ? step.ops.flatMap(thingsOf) : [],
+        step.clock > (input.sawWhole ?? input.saw) || input.during?.has(stepFileKey(step)) === true
+          ? step.ops.flatMap(thingsOf)
+          : [],
       ),
     );
     return input.said.filter((op) => !thingsOf(op).some((id) => hers.has(id)));
@@ -1318,10 +1323,14 @@ export const theirsStand = (input: JudgedWrite): ReadonlyArray<Op> => {
     const only = ops.every(
       (op) => "id" in op && backs.has(String(op.id)) && values(op, String(op.id)),
     );
+    // A write that does nothing but take her things away (asked to, an rm of them) takes them.
+    const gone = new Set(met.flatMap(([, { op, gone }]) => (gone ? [op.id] : [])));
+    const takesOnly = ops.every((op) => op.op === "delete" && gone.has(op.id));
     return new Map(
       met.filter(
         ([, one]) =>
           one.mine.step.clock > (one.gone ? (input.sawWhole ?? input.saw) : input.saw) ||
+          (one.gone && !takesOnly && input.during?.has(stepFileKey(one.mine.step)) === true) ||
           (!only && old.some(([, x]) => x === one)),
       ),
     );
