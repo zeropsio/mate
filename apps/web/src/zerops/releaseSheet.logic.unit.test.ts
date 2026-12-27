@@ -10,6 +10,7 @@ import {
   valuesLacking,
   valueStepsOf,
   valueWriteOf,
+  vaultUnreadLine,
 } from "./releaseSheet.logic.ts";
 
 const free = {
@@ -137,6 +138,36 @@ it("CDS-EMPTYHIDES: A value left empty for an app is not written into its own va
   expect(left(hidden, ["api", "web"])).toEqual({ kind: "stands", given: true });
   expect(left(hidden, ["web"]).kind).toBe("add");
   expect(left({ sensitive: false, value: "" }, ["api"]).kind).toBe("add");
+});
+
+// witness: apps/web/src/zerops/releaseSheet.logic.ts | held === undefined && gap.holder !== null → gap.holder !== null
+it("CDS-VALUEOWNEMPTY: A value typed for an app whose own variable stands empty is written over it, though Shared holds one under the name; breaks: the sheet says somebody gave it meanwhile, writes nothing, and the release waits on it for good", () => {
+  const row = (id: string, held: object) => ({
+    id,
+    key: "K",
+    createdAt: "t0",
+    changedAt: null,
+    ...held,
+  });
+  const view = {
+    scopes: [
+      { id: "shared", values: [row("s", { sensitive: true, value: null })] },
+      { id: "api", values: [row("own", { sensitive: false, value: "" })] },
+    ],
+  } as unknown as VaultView;
+  const gap = { id: "x", key: "K", scope: "api", holder: "api", readers: ["api"] };
+  expect(valueWriteOf(view, gap, "mine", true)).toMatchObject({ kind: "update", id: "own" });
+});
+
+// witness: apps/web/src/zerops/releaseSheet.logic.ts | if (why === "variables") → if (why === "no_production")
+it("CDS-VALUESUNREAD: A release whose production's variables, or whose code, HQ could not read says that it could not be read, and one before the first production, or in a word this build does not know, says nothing; breaks: an unread production looks like one that lacks nothing", () => {
+  expect(["variables", "code", "no_production", "later", undefined].map(vaultUnreadLine)).toEqual([
+    "Production's vault could not be read, so this release may miss a value",
+    "Which values this release needs could not be read",
+    undefined,
+    undefined,
+    undefined,
+  ]);
 });
 
 // witness: apps/web/src/zerops/releaseSheet.logic.ts | const held = rowIn(gap.scope); → const held = rowIn("shared");

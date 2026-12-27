@@ -248,6 +248,7 @@ const PROVIDE_STATES = [
   ["failed", "Failed"],
   ["given", "Given in the Vault"],
   ["reserved", "A name the Mate keeps"],
+  ["unread", "The vault could not be read"],
 ] as const;
 type ProvideState = (typeof PROVIDE_STATES)[number][0];
 
@@ -282,7 +283,10 @@ function provideSource(state: ProvideState): VaultAskSource {
           : state === "leftEmpty"
             ? { state: "declined", answer: { ...ADA, empty: true } }
             : { state: "open", answer: null },
-    vault: vaultAskState(VAULT_FIXTURE, ask),
+    vault: vaultAskState(
+      state === "unread" ? { ...VAULT_FIXTURE, status: "failed", complete: false } : VAULT_FIXTURE,
+      ask,
+    ),
     matesOwn: false,
     pending: state === "working" ? SAVING : null,
     refusal: state === "failed" ? "Zerops refused it: the key exists already." : null,

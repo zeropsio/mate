@@ -44,6 +44,7 @@ import type { HqGitReleasePreflight } from "@t3tools/shared/hqRelease";
 import type { WayOut } from "@t3tools/client-runtime/zerops/flow";
 import { serviceKindWords } from "@t3tools/client-runtime/zerops";
 import { problemsFix } from "@t3tools/client-runtime/zerops/hq";
+import { vaultUnreadWords } from "@t3tools/client-runtime/zerops/model";
 
 import type { FixProblem } from "./fixRequest";
 import { movedSinceRead } from "./releaseReviewRound.logic";
@@ -559,8 +560,9 @@ export function valueWriteOf(
       .find(({ id }) => id === scope)
       ?.values.find(({ key }) => key.toUpperCase() === gap.key.toUpperCase());
   const held = rowIn(gap.scope);
-  // Read by the app itself, not only by another through its name.
-  const readsShared = gap.holder !== null && gap.readers.includes(gap.holder);
+  // Read by the app itself, not only by another through its name; a row of the app's own, empty
+  // too, is what it reads instead.
+  const readsShared = held === undefined && gap.holder !== null && gap.readers.includes(gap.holder);
   if (holdsValue(held ?? null) || (readsShared && holdsValue(rowIn("shared") ?? null)))
     return { kind: "stands", given: true };
   if (held === undefined) return { kind: "add", key: gap.key, value, sensitive };
@@ -582,6 +584,18 @@ export const givenMeanwhile = (key: string) =>
 /** The values the release still waits on: lacking, or written and not taken yet. */
 export const valuesLacking = (steps: ReadonlyArray<ReleaseValueStep>) =>
   steps.filter((step) => !valueStands(step.write));
+
+/**
+ * What the sheet says where HQ could not tell what production's vault lacks (the review's `vault`,
+ * `unknown`): nobody is asked to type a value it may hold. `undefined` where there is nothing to
+ * say, as before the first release, which has no production to read.
+ */
+export function vaultUnreadLine(why: string | undefined): string | undefined {
+  if (why === "variables")
+    return `${vaultUnreadWords("Production")}, so this release may miss a value`;
+  if (why === "code") return "Which values this release needs could not be read";
+  return undefined;
+}
 
 /** Why the release waits on them: "Add AUTH_SECRET first"; past two, how many. */
 export function valuesHoldWords(lacking: ReadonlyArray<ReleaseValueStep>): string {

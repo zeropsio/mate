@@ -136,6 +136,7 @@ import {
   type ReleaseSheetTags,
   releaseSeatOf,
   valuesLacking,
+  vaultUnreadLine,
   type ReleaseProgress,
   type ReleaseSeatView,
   type ReleaseValueStep,
@@ -541,6 +542,8 @@ export type RollbackSheetDataProps = ReleaseSheetDataProps & {
 export type ReleaseSheetValues =
   | { readonly state: "reading" }
   | ({ readonly state: "known" } & ReleasePlanValues)
+  /** HQ could not tell what production lacks: said, and nobody is asked. */
+  | { readonly state: "unread"; readonly words: string }
   | undefined;
 
 export type ReleaseSheetPlanWait = ReleasePlanWait;
@@ -925,20 +928,26 @@ export function useReleaseSheetData({
   };
   // A value written here stays said as added once production's vault holds it.
   const valueSteps = useMemo(() => valueStepsOf(gaps, valueWrites), [gaps, valueWrites]);
+  const unread =
+    valuesAsked && reviewedPlan?.vault.state === "unknown"
+      ? vaultUnreadLine(reviewedPlan.vault.why)
+      : undefined;
   const values: ReleaseSheetValues =
-    valueSteps.length === 0
-      ? undefined
-      : {
-          state: "known",
-          steps: valueSteps,
-          // Until the vault is read, a value it holds empty would be added twice.
-          onSave:
-            valuesAsked && vault.status !== "unread"
-              ? (id, value, hidden) => {
-                  void saveValue(id, value, hidden);
-                }
-              : undefined,
-        };
+    unread !== undefined
+      ? { state: "unread", words: unread }
+      : valueSteps.length === 0
+        ? undefined
+        : {
+            state: "known",
+            steps: valueSteps,
+            // Until the vault is read, a value it holds empty would be added twice.
+            onSave:
+              valuesAsked && vault.status !== "unread"
+                ? (id, value, hidden) => {
+                    void saveValue(id, value, hidden);
+                  }
+                : undefined,
+          };
 
   // Whether it may release now: the one answer its slide is drawn by and `release` acts on. What
   // goes out still read (the candidate's review, HQ's plan, the vault) is a wait, never a refusal.

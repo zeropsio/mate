@@ -22,7 +22,7 @@ import type { OrchestrationThreadActivity } from "@t3tools/contracts";
 import { type SecretRecipe, readSecretRecipe, secretRecipeWords } from "./secretGenerate";
 import { mateOnlyWords, mateVaultName } from "./vault.logic";
 import { holdsValue } from "~/zerops/vaultWords";
-import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
+import { vaultUnreadWords, type ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
 
 import {
   type AskState,
@@ -110,6 +110,8 @@ export type VaultAskState =
   | { readonly kind: "reading" }
   /** The service it names is not in the project. */
   | { readonly kind: "unplaced" }
+  /** The vault could not be read, so what it holds of the key is not known: nothing is asked. */
+  | { readonly kind: "unread" }
   /** Asked and not given: where it goes, and the value it replaces when the key is held. */
   | {
       readonly kind: "open";
@@ -127,7 +129,10 @@ export function vaultAskState(view: VaultView, ask: VaultAsk): VaultAskState {
   if (isMateOwned(ask.key)) return { kind: "reserved" };
   if (view.status === "unread") return { kind: "reading" };
   const scope = askScope(view, ask);
-  if (scope === undefined) return view.complete ? { kind: "unplaced" } : { kind: "reading" };
+  // Refused or failed before it answered whole, it may hold the key.
+  const unread = view.status === "failed" && !view.complete;
+  if (scope === undefined)
+    return { kind: view.complete ? "unplaced" : unread ? "unread" : "reading" };
   // In the Mate's own vault its container's own names are kept too.
   if (isVaultHidden(scope.kind, ask.key)) return { kind: "reserved" };
   const keyIn = (from: typeof scope | undefined) =>
@@ -142,6 +147,7 @@ export function vaultAskState(view: VaultView, ask: VaultAsk): VaultAskState {
   if (holdsValue(held) && (since || ask.environment !== undefined)) {
     return { kind: "filled", held, since };
   }
+  if (unread) return { kind: "unread" };
   return { kind: "open", ref: scope.ref, scope, held: own, hasValue: holdsValue(read) };
 }
 
@@ -565,7 +571,8 @@ export function vaultAskView(source: VaultAskSource): VaultAskView {
     return { ...answered, state: { kind: "replaced", words }, body: none, main: null };
   }
 
-  const settledInVault = vault.kind === "reserved" || vault.kind === "unplaced";
+  const settledInVault =
+    vault.kind === "reserved" || vault.kind === "unplaced" || vault.kind === "unread";
   const given = givenThere(vault, source.pending);
   const body: VaultAskView["body"] =
     given !== null
@@ -597,6 +604,10 @@ export function vaultAskView(source: VaultAskSource): VaultAskView {
   if (vault.kind === "unplaced") {
     const words = `${host ?? "This vault"} isn't in this project any more.`;
     return { ...open, state: { kind: "failed", words } };
+  }
+  if (vault.kind === "unread") {
+    const place = matesOwn ? mateName : (host ?? "The project");
+    return { ...open, state: { kind: "failed", words: `${vaultUnreadWords(place)}.` } };
   }
   return { ...open, state: { kind: "waiting" } };
 }
@@ -669,7 +680,8 @@ function environmentAskView(
     return { ...answered, state: { kind: "replaced", words }, body: none, main: null };
   }
 
-  const settledInVault = vault.kind === "reserved" || vault.kind === "unplaced";
+  const settledInVault =
+    vault.kind === "reserved" || vault.kind === "unplaced" || vault.kind === "unread";
   const given = givenThere(vault, source.pending);
   const body: VaultAskView["body"] =
     given !== null
@@ -726,6 +738,10 @@ function environmentAskView(
       made: null,
       state: { kind: "othersToAnswer", words: source.readOnly },
     };
+  }
+  if (vault.kind === "unread") {
+    const words = `${vaultUnreadWords(environment.name)}.`;
+    return { ...open, state: { kind: "failed", words } };
   }
   return { ...open, state: { kind: "waiting" } };
 }

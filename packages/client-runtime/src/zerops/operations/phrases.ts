@@ -598,6 +598,12 @@ const ENV_VERB: Readonly<
 };
 
 /**
+ * That a place's variables could not be read, in the one way a Mate, the release's sheet and a
+ * card say it: nothing is known of what the place holds, so nobody is asked for a value there.
+ */
+export const vaultUnreadWords = (place: string): string => `${place}'s vault could not be read`;
+
+/**
  * What an env call changed and where, in a sentence: "Set 6 of the project's
  * variables", "Removed one of apidev's variables", "Set one value in its own
  * vault" (the Mate's own), "Wrote the .env for dev". Says how many when the
@@ -614,6 +620,8 @@ export function envChangeWords(
     const { key, environment, unasked, alreadyAsked } = change.request;
     if (unasked === "alreadySet") return `${key} is in ${environment?.name ?? "the vault"} already`;
     if (unasked === "leftEmpty") return `${key} stays empty in ${environment?.name ?? "the vault"}`;
+    if (unasked === "unread")
+      return `Didn't ask for ${key}: ${vaultUnreadWords(environment?.name ?? "the project")}`;
     if (unasked === "declined") return `Didn't ask for ${key} again: it was declined`;
     if (alreadyAsked !== undefined) return `${key} is asked for already`;
   }

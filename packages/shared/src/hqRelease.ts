@@ -420,10 +420,13 @@ export type ReleaseVaultGap = typeof ReleaseVaultGap.Type;
 
 /**
  * What the release reads that production's vault lacks (HQ `spec/protocol.md`, the review's
- * `vault`): `unknown`, with no gap, where HQ could not tell.
+ * `vault`): `unknown`, with no gap, where HQ could not tell, and `why`: it could not read production's
+ * `variables` or the `code` that reads them, or there is `no_production` yet.
  */
 export const ReleaseVault = Schema.Struct({
   state: Schema.Literals(["known", "unknown"]),
+  /** Absent where it is known; a word this build does not know says nothing. */
+  why: Schema.optionalKey(Schema.String),
   gaps: Schema.Array(ReleaseVaultGap),
 });
 

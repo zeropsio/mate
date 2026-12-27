@@ -70,6 +70,24 @@ it("ZV-ENV-LEFT-EMPTY: a value asked for again that a person left empty reads as
   ).toBe("MAIL_KEY stays empty in Shop production");
 });
 
+// witness: packages/client-runtime/src/zerops/model/builders/simple.ts | if (readObject(document?.unread) !== undefined) return { unasked: "unread" }; →
+it("ZV-ENV-UNREAD: a value asked for in production whose variables could not be read says so, names where, and says nobody was asked; breaks: the conversation says a person was asked for a value production may hold", () => {
+  expect(
+    operationLineWords(
+      callRead(
+        "zerops_propose_env",
+        { environment: "production", scope: "project", key: "MAIL_KEY", secret: true },
+        {
+          unread: {
+            key: "MAIL_KEY",
+            environment: { kind: "production", projectId: "p-prod", name: "Shop production" },
+          },
+        },
+      ),
+    ),
+  ).toBe("Didn't ask for MAIL_KEY: Shop production's vault could not be read");
+});
+
 // witness: packages/client-runtime/src/zerops/model/builders/simple.ts | SENSITIVE_NAME.test(name) && !SETTING_NAME.test(name) → SENSITIVE_NAME.test(name)
 it("ZV-SETTING-NAME: before zcp answers, a name that ends in what it says about a secret is asked for as a plain value; breaks: the card hides a setting while it is typed and shows it once zcp answers", () => {
   const sensitive = (key: string) =>

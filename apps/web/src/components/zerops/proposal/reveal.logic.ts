@@ -12,7 +12,7 @@ import {
   type VaultView,
 } from "@t3tools/client-runtime/data";
 import { isTokenMember } from "@t3tools/client-runtime/zerops/mateAccess";
-import type { ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
+import { vaultUnreadWords, type ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 
 import { type AskState, authorityWords, notNowWords } from "../../ask/ask.logic";
@@ -53,13 +53,17 @@ export function revealTarget(view: VaultView, proposal: RevealProposal): RevealT
       kind: "missing",
       words:
         view.status === "failed"
-          ? `${place}'s vault could not be read.`
+          ? `${vaultUnreadWords(place)}.`
           : `${place} has no service ${proposal.serviceName ?? ""}.`.replace(" .", "."),
     };
   }
   const held = scope.values.find((each) => each.key === key);
   if (held === undefined) {
-    return { kind: "missing", words: `${scope.hostname ?? place} has no ${key}.` };
+    const words =
+      view.status === "failed" && !view.complete
+        ? `${vaultUnreadWords(place)}.`
+        : `${scope.hostname ?? place} has no ${key}.`;
+    return { kind: "missing", words };
   }
   return {
     kind: "found",

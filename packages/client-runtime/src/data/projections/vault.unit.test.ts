@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
+import heldAnswers from "../__fixtures__/heldAnswers.json" with { type: "json" };
 import { membershipInputs } from "../__fixtures__/membership.ts";
 import { liveZerops, ORG, processValue } from "../__fixtures__/account.ts";
 import { placementsScope } from "../families/hqNavigation.ts";
@@ -269,6 +270,105 @@ it("PJ-VAULTLEFT: An empty value HQ keeps as left empty says so, a service's und
     ["shared", "BLANK_SHARED"],
     ["s-app", "BLANK_OWN"],
   ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/vault.ts | ? { leftEmpty: true } → ? {}
+it("PJ-VAULTHELD: The Vault shows of every place HQ's recorded answers name what HQ answers: a value a person gave or references, one left empty as left so, one missing as no value, and what Zerops or the recipe holds in no value's row; breaks: the Vault asks for a value HQ says is there, or HQ asks for one the Vault shows", () => {
+  interface Recorded {
+    readonly place: string;
+    readonly unread?: boolean;
+    readonly shared?: ReadonlyArray<object>;
+    readonly services?: Readonly<Record<string, ReadonlyArray<object>>>;
+    readonly asks: ReadonlyArray<{
+      readonly service?: string;
+      readonly key: string;
+      readonly answer: {
+        readonly state: string;
+        readonly by?: string;
+        readonly shared?: boolean;
+        readonly empty?: boolean;
+        readonly as?: string;
+        readonly noService?: boolean;
+      };
+    }>;
+  }
+  const places = heldAnswers.places as ReadonlyArray<Recorded>;
+  const shown = (place: Recorded) => {
+    const rows = (list: ReadonlyArray<object> | undefined) =>
+      (list ?? []).map((row) => {
+        const { empty, refs, ...rest } = row as { empty?: boolean; refs?: ReadonlyArray<string> };
+        const content = refs === undefined ? "x" : refs.map((ref) => `\${${ref}}`).join("");
+        return { ...env("", empty === true ? "" : content), ...rest };
+      });
+    const services = Object.entries(place.services ?? {}).map(([name, list]) => ({
+      name,
+      list: rows(list),
+    }));
+    // HQ tells the Vault which names stand empty on purpose, a person's word and the recipe's.
+    const leftEmpty = place.asks
+      .filter(({ answer }) => answer.state === "left_empty")
+      .map((ask) => (ask.service === undefined ? ask.key : `${ask.service}:${ask.key}`));
+    const placed = {
+      family: "placement",
+      id: PROJECT,
+      revision: { kind: "hq", version: 1 },
+      value: { projectId: PROJECT, appId: "shop", kind: "production", person: {}, leftEmpty },
+    } as unknown as Row;
+    return viewOf(
+      liveZerops({
+        running: [],
+        projects: [{ id: PROJECT }],
+        services: services.map(({ name }) => runtime(`s-${name}`, name)),
+      }),
+      membershipInputs("ADMIN"),
+      committed(placementsScope(ORG), [placed]),
+      ...(place.unread === true
+        ? []
+        : [
+            answered(SHARED_SCOPE, "projectVariables", [
+              { id: PROJECT, items: rows(place.shared) },
+            ]),
+            answered(
+              SERVICES_SCOPE,
+              "serviceVariable",
+              services.flatMap(({ name, list }) =>
+                list.map((row) => ({ ...row, serviceStackId: `s-${name}` })),
+              ),
+            ),
+          ]),
+    );
+  };
+  for (const place of places) {
+    const view = shown(place);
+    if (place.unread === true) {
+      expect(view.status).toBe("unread");
+      continue;
+    }
+    for (const { key, answer, service } of place.asks) {
+      if (answer.noService === true) continue;
+      const scope = service !== undefined && answer.shared !== true ? `s-${service}` : "shared";
+      const row = view.scopes
+        .find(({ id }) => id === scope)
+        ?.values.find((value) => value.key === (answer.as ?? key));
+      const said =
+        row === undefined
+          ? "no row"
+          : row.value !== ""
+            ? "value"
+            : row.leftEmpty === true
+              ? "left empty"
+              : "empty";
+      const wanted =
+        answer.state === "left_empty"
+          ? "left empty"
+          : answer.empty === true
+            ? "empty"
+            : answer.state === "held" && (answer.by === "person" || answer.by === "reference")
+              ? "value"
+              : "no row";
+      expect([place.place, scope, key, said]).toEqual([place.place, scope, key, wanted]);
+    }
+  }
 });
 
 // witness: packages/client-runtime/src/data/projections/vault.ts | === "complete" ? {} : { leftEmpty: "unread" } → === "complete" ? {} : {}

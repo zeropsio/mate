@@ -128,6 +128,10 @@ export default {
       label: "Release · two values production lacks, one added: the press waits on the other",
     },
     { id: "release-value-left-empty", label: "Release · the lacking value left empty" },
+    {
+      id: "release-values-unread",
+      label: "Release · production's vault could not be read: said, and nobody is asked to type",
+    },
     { id: "release-value-reading", label: "Release · what production's vault lacks is still read" },
     {
       id: "release-unreviewed",

@@ -89,7 +89,7 @@ import {
 } from "./ReleaseCard";
 import { ReleaseAsk } from "./ReleaseAsk";
 import { ReleaseSeat } from "./ReleaseSeat";
-import { ReleaseValueRows, type ReleasePlanValues, type ReleaseStepLog } from "./ZeropsReleasePlan";
+import { ReleaseValueRows, type ReleaseStepLog } from "./ZeropsReleasePlan";
 import {
   inProductionWords,
   releaseNoteSaid,
@@ -162,6 +162,7 @@ import {
   type ReleaseSheetGit,
   type ReleaseSheetPlanWait,
   type ReleaseSheetProject,
+  type ReleaseSheetValues,
   type RollbackList,
   type RollbackSheetDataProps,
 } from "~/zerops/useReleaseSheet";
@@ -254,12 +255,10 @@ export interface ReleaseReviewViewProps {
   /**
    * What the release reads that production's vault lacks: `reading` while its code and
    * production's vault are read (the plan stays, the button waits), then each value a row of the
-   * reader's step over its press, the button waiting on them; none where it cannot be told.
+   * reader's step over its press, the button waiting on them; `unread` where HQ could not read what
+   * tells it: said there, and nobody is asked.
    */
-  readonly values?:
-    | { readonly state: "reading" }
-    | ({ readonly state: "known" } & ReleasePlanValues)
-    | undefined;
+  readonly values?: ReleaseSheetValues;
   /** Read from HQ for these exact immutable release inputs, never reconstructed in the browser. */
   readonly servicePlan?: ReleaseSheetServicePlan | undefined;
   /**
@@ -1442,7 +1441,9 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       seat={props.seat}
       added={offered || values === undefined ? undefined : valuesAdded(values.steps)}
       needs={
-        !offered || values === undefined ? undefined : (
+        !offered ? undefined : props.values?.state === "unread" ? (
+          <SheetLine words={props.values.words} />
+        ) : values === undefined ? undefined : (
           <ReleaseValueRows values={{ steps: values.steps, onSave: values.onSave }} />
         )
       }

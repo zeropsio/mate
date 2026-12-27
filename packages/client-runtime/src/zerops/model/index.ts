@@ -10,6 +10,7 @@ export {
   isGitPushOnly,
   operationLineWords,
   operationTone,
+  vaultUnreadWords,
   workflowActionWords,
 } from "../operations/phrases.ts";
 export { standupStepRole } from "../operations/standupStep.ts";

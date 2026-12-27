@@ -380,6 +380,28 @@ const cardsOf = (
   );
 };
 
+// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | if (unread) return { kind: "unread" }; →
+it("MN-ASK-UNREAD: A card whose vault could not be read says so and takes no value, one still read waits with its field, and a vault that failed after it answered whole still takes one; breaks: a person types a value production may hold already", () => {
+  const card = (over: object, scopes: ReadonlyArray<object>) => {
+    const view = vaultAskView({
+      ...source(PRODUCTION, null, false),
+      vault: vaultAskState({ ...VAULT, scopes, ...over } as unknown as VaultView, PRODUCTION),
+    });
+    return [view.state.kind, "words" in view.state ? view.state.words : null, view.body.kind];
+  };
+  const shared = { ...APP_SCOPE, id: "shared", kind: "shared", hostname: null, values: [] };
+  const own = { ...APP_SCOPE, values: [] };
+  const said = ["failed", `${PRODUCTION.environment!.name}'s vault could not be read.`, "none"];
+  expect(card({ status: "failed", complete: false }, [])).toEqual(said);
+  expect(card({ status: "failed", complete: false }, [shared, own])).toEqual(said);
+  expect(card({ status: "unread", complete: false }, [])).toEqual(["waiting", null, "field"]);
+  expect(card({ status: "failed", complete: true }, [shared, own])).toEqual([
+    "waiting",
+    null,
+    "field",
+  ]);
+});
+
 // witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | if (request.unasked !== undefined) return null; → if (request.unasked === "alreadySet") return null;
 it("MN-ASK-DECLINED: A value asked for again after Not now stands on one card, never on the refused call's too; breaks: one value waits on two cards at once", () => {
   const answers = [{ requested }, { declined: "2026-10-07T12:00:30Z" }, { requested }];

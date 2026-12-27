@@ -1388,6 +1388,19 @@ const RELEASE_SHEETS = [
     },
   },
   {
+    id: "release-values-unread",
+    props: {
+      over: {
+        ...APP_ALONE,
+        servicePlan: DEPLOY_PLAN,
+        values: {
+          state: "unread",
+          words: "Production's vault could not be read, so this release may miss a value",
+        },
+      },
+    },
+  },
+  {
     id: "release-value-reading",
     props: {
       over: { ...APP_ALONE, servicePlan: DEPLOY_PLAN, values: { state: "reading" } },
