@@ -37,7 +37,7 @@ interface GrantActions {
   readonly onContinue: (id: string) => Promise<void>;
   readonly onDelete: (id: string) => Promise<void>;
   /** Presses being written now, and what a refusal said, by `placeKey`. */
-  readonly saving: ReadonlySet<string>;
+  readonly saving: Pick<ReadonlySet<string>, "has">;
   readonly troubles: Readonly<Record<string, string>>;
 }
 
@@ -154,9 +154,9 @@ function AccessRequests({
   return (
     <Section count={requests.length} title="Asks to read">
       <Card render={<ul role="list" />} size="rows">
-        {requests.map(({ request, person, place, canGrant, canDecline, granting }) => {
+        {requests.map(({ request, person, place, canGrant, canDecline, grantHeld, granting }) => {
           const name = person?.name ?? "Someone";
-          const busy = granting || actions.busy.has(request.id);
+          const sending = actions.busy.has(request.id);
           const trouble = actions.troubles[request.id];
           return (
             <Row
@@ -166,7 +166,7 @@ function AccessRequests({
                   <>
                     {canDecline ? (
                       <Button
-                        disabled={busy}
+                        disabled={granting || sending}
                         onClick={() => actions.decline(request)}
                         size="sm"
                         variant="ghost"
@@ -176,7 +176,7 @@ function AccessRequests({
                     ) : null}
                     {canGrant ? (
                       <Button
-                        disabled={busy}
+                        disabled={grantHeld || sending}
                         onClick={() => actions.grant(request)}
                         size="sm"
                         variant="secondary"
@@ -219,7 +219,7 @@ function Places({
 }: {
   readonly people: People;
   readonly actions: GrantActions | undefined;
-  readonly activeChanges: ReadonlySet<string>;
+  readonly activeChanges: ProjectAccessRead["activeChanges"];
 }) {
   return (
     <Card size="sm">
@@ -248,19 +248,8 @@ function PlaceChips({
   readonly label: string;
   readonly view: People["places"][number]["view"];
   readonly actions: GrantActions | undefined;
-  readonly activeChanges: ReadonlySet<string>;
+  readonly activeChanges: ProjectAccessRead["activeChanges"];
 }) {
-  const saving = useMemo(() => {
-    const held = new Set<string>();
-    if (view.kind !== "people") return held;
-    for (const { key, userId } of view.people)
-      if (
-        actions?.saving.has(placeKey(projectId, key)) === true ||
-        (userId !== undefined && activeChanges.has(userId))
-      )
-        held.add(key);
-    return held;
-  }, [actions?.saving, activeChanges, projectId, view]);
   const troubles = useMemo(() => {
     const prefix = placeKey(projectId, "");
     return Object.fromEntries(
@@ -274,7 +263,7 @@ function PlaceChips({
       id={`access-${projectId}`}
       adding={actions?.saving.has(placeKey(projectId, ADD_TROUBLE)) === true}
       label={label}
-      saving={saving}
+      activeChanges={activeChanges}
       troubles={troubles}
       view={view}
       {...(actions === undefined

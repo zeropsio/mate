@@ -46,7 +46,8 @@ export function AccessSection({
   const { merging, base, places, availability, editAccess } = useProjectAccessReads(groupId);
   const { invite } = useTeamOffers();
   const [inviting, setInviting] = useState(false);
-  const { changes, onContinue, onDelete, saving, start, troubles, writable } = accessChanges;
+  const { changes, onContinue, onDelete, saving, sending, start, troubles, writable } =
+    accessChanges;
   const members = base.members.list;
   // A Mate of their own stays theirs, as HQ names its owner: no change here touches it.
   const ownedBy = (userId: string | undefined, projectId: string) =>
@@ -99,6 +100,7 @@ export function AccessSection({
           appId: groupId,
           availability,
           changes,
+          sending: [...sending, ...requests.sending],
           editAccess,
           merging: { people: mergers, editable: mergingEditable },
           people: { ...base, projects: places },
@@ -119,6 +121,8 @@ export function AccessSection({
       mergingEditable,
       places,
       requests.read,
+      requests.sending,
+      sending,
       writable,
     ],
   );

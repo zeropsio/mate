@@ -13,7 +13,10 @@
  */
 import { ConfirmDialog } from "~/components/ConfirmDialog";
 import { useNavigate } from "@tanstack/react-router";
-import type { AccessOperationRow as AccessOperation } from "@t3tools/client-runtime/data";
+import {
+  activeAccessChangeTargets,
+  type AccessOperationRow as AccessOperation,
+} from "@t3tools/client-runtime/data";
 import type { OrgMembership } from "@t3tools/client-runtime/zerops/teamRoles";
 import { mayChangeAccess } from "@t3tools/client-runtime/zerops/projectAccess";
 import { Trash2Icon } from "lucide-react";
@@ -41,6 +44,7 @@ import {
   withAccessEdits,
   withPicks,
   type AccessDraft,
+  type AccessEdits,
   type AccessProject,
   type SentAccess,
 } from "./teamMember.logic";
@@ -87,6 +91,28 @@ function usePress() {
       .finally(() => setPending(false));
   };
   return { pending, trouble, press };
+}
+
+/** If HQ refuses the start, the latest choice still applies to the grant the person first saw. */
+function restoreAccessEdits(sent: AccessEdits, later: AccessEdits): AccessEdits {
+  const restored = { ...sent };
+  for (const [id, edit] of Object.entries(later)) {
+    const from = sent[id] === undefined ? edit.from : sent[id].from;
+    if (edit.to === from) delete restored[id];
+    else restored[id] = { from, to: edit.to };
+  }
+  return restored;
+}
+
+/** HQ stopped or gave up what was sent: later choices apply to the grants from before it again. */
+function editsWithoutSent(edits: AccessEdits, { draft, before }: SentAccess): AccessEdits {
+  if (before === null) return edits;
+  return Object.fromEntries(
+    Object.entries(edits).flatMap(([id, { from, to }]) => {
+      const was = from === (draft[id] ?? null) ? (before[id] ?? null) : from;
+      return to === was ? [] : [[id, { from: was, to }]];
+    }),
+  );
 }
 
 /** The page drawn from what is known of the person; the drafts are its own. */
@@ -142,10 +168,15 @@ function TeamMemberView({
   const role = usePress();
   const [edits, setEdits] = useState(NO_EDITS);
   // What was saved, held on screen until their grants are read again: a page never paints a
-  // list it takes back, unless HQ stopped the change.
+  // list it takes back, unless HQ stopped the change. It is held from the press, so a choice made
+  // while HQ has not answered starts from the level on screen and is kept for the next save.
   const [sentAccess, setSentAccess] = useState<SentAccess | null>(null);
   const refused = refusedAccess(operations);
   const held = sentAccess !== null && showsSent(sentAccess, grants, refused) ? sentAccess : null;
+  if (sentAccess !== null && held === null) {
+    setSentAccess(null);
+    if (grants === sentAccess.before) setEdits(editsWithoutSent(edits, sentAccess));
+  }
   const saved = grants ?? {};
   const base = held?.draft ?? saved;
   const shownDraft = withAccessEdits(base, edits);
@@ -160,6 +191,11 @@ function TeamMemberView({
   const [askingSelf, setAskingSelf] = useState(false);
   const removal = usePress();
   const [askingRemove, setAskingRemove] = useState(false);
+  const sending = role.pending || access.pending || removal.pending;
+  const busy =
+    unnamed ||
+    activeAccessChangeTargets(operations, sending ? [person.userId] : []).has(person.userId);
+  const saveDisabled = busy || changes.length === 0;
 
   const chips =
     projectAccess === undefined
@@ -178,14 +214,25 @@ function TeamMemberView({
     person.you &&
     changes.some(({ roleCode }) => roleCode === "READ_ONLY" || roleCode === "NO_ACCESS");
   const saveAccess = () => {
-    const sent = { draft: shownDraft, before: grants, refused };
-    access.press(
-      () => actions?.saveAccess(changes) ?? Promise.resolve(),
-      () => {
-        setSentAccess(sent);
-        setEdits(NO_EDITS);
-      },
-    );
+    setSentAccess({ draft: shownDraft, before: grants, refused });
+    setEdits(NO_EDITS);
+    access.press(async () => {
+      try {
+        await actions?.saveAccess(changes);
+      } catch (cause) {
+        setSentAccess(held);
+        setEdits((later) => restoreAccessEdits(edits, later));
+        throw cause;
+      }
+    });
+  };
+  /** *Cancel the change* leaves nothing for HQ to say about it, so the page itself stops holding it. */
+  const deleteChange = async (id: string) => {
+    await actions?.deleteChange(id);
+    const change = operations.find((operation) => operation.id === id);
+    if (sentAccess === null || change?.kind !== "projects" || refused.includes(id)) return;
+    setSentAccess(null);
+    setEdits((later) => editsWithoutSent(later, sentAccess));
   };
   const end = person.change?.end ?? (person.pending ? "withdraw" : "remove");
   const selfWords = selfLowerWords(viewerRole);
@@ -211,7 +258,7 @@ function TeamMemberView({
           operation={operation}
           {...(actions === undefined
             ? {}
-            : { onContinue: actions.continueChange, onDelete: actions.deleteChange })}
+            : { onContinue: actions.continueChange, onDelete: deleteChange })}
         />
       ))}
       {unnamed && (roleEditable || accessEditable) ? (
@@ -238,9 +285,7 @@ function TeamMemberView({
             )}
             <Button
               aria-busy={role.pending || undefined}
-              disabled={
-                unnamed || role.pending || !membershipChanged(person.membership, membership)
-              }
+              disabled={busy || !membershipChanged(person.membership, membership)}
               onClick={() => role.press(() => actions.updateMembership(membership))}
             >
               {role.pending ? "Updating…" : "Update user"}
@@ -293,7 +338,7 @@ function TeamMemberView({
             )}
             <Button
               aria-busy={access.pending || undefined}
-              disabled={unnamed || access.pending || changes.length === 0}
+              disabled={saveDisabled}
               onClick={() => (lowersSelf ? setAskingSelf(true) : saveAccess())}
             >
               {access.pending ? "Saving…" : "Save project access"}
@@ -310,7 +355,7 @@ function TeamMemberView({
               control={
                 <Button
                   aria-busy={removal.pending || undefined}
-                  disabled={unnamed || removal.pending}
+                  disabled={busy}
                   onClick={() => setAskingRemove(true)}
                   size="sm"
                   variant="destructive"
@@ -339,6 +384,7 @@ function TeamMemberView({
       <ConfirmDialog
         onOpenChange={setAskingRemove}
         open={askingRemove}
+        disabled={busy}
         title={
           end === "withdraw"
             ? `Withdraw ${person.name}'s invitation?`
@@ -357,6 +403,7 @@ function TeamMemberView({
       <ConfirmDialog
         onOpenChange={setAskingSelf}
         open={askingSelf}
+        disabled={saveDisabled}
         title={selfWords.title}
         description={selfWords.description}
         confirm="Give it up"

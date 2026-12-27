@@ -2766,6 +2766,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`openVaultText` as the text opens, `diffVaultText` and `reviewedWrites` for what it writes",
   },
   {
+    concept: "whether a person's access change still holds their next change",
+    owner: [`${PROJECTIONS}/accessOperations.ts`],
+    answer: ["activeAccessChangeTargets"],
+    derive: [],
+    read: "`activeAccessChangeTargets` from `@t3tools/client-runtime/data`",
+  },
+  {
     // Saving a person's access writes only the levels changed on the page.
     concept: "what a person changed in somebody's project access",
     owner: [`${WEB}/components/settings/teamMember.logic.ts`],

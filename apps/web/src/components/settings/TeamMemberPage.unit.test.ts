@@ -1,0 +1,244 @@
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterContextProvider,
+} from "@tanstack/react-router";
+import { act, createElement, type ComponentProps } from "react";
+import { create, type ReactTestRenderer } from "react-test-renderer";
+import { expect, it } from "vite-plus/test";
+
+import { teamMemberFixtures } from "../../design/team-member.fixtures";
+import { adminMembership } from "../../design/team.fixtures";
+import { ConfirmDialog } from "../ConfirmDialog";
+import { AccessOperationRow } from "./AccessOperationRow";
+import { TeamRoleEditor } from "./TeamRoleEditor";
+import { Button } from "../ui/button";
+import { MemberProjectAccess } from "./MemberProjectAccess";
+import { TeamMemberPageView } from "./TeamMemberPage";
+
+const { detail } = teamMemberFixtures.member.state;
+type Detail = Extract<
+  ComponentProps<typeof TeamMemberPageView>["state"],
+  { kind: "member" }
+>["detail"];
+type Save = NonNullable<Detail["actions"]>["saveAccess"];
+
+function openMember() {
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+  const answer = Promise.withResolvers<void>();
+  const writes: Parameters<Save>[0][] = [];
+  const cancelled: string[] = [];
+  const deleteChange = async (id: string) => {
+    cancelled.push(id);
+  };
+  const saveAccess: Save = (changes) => {
+    writes.push(changes);
+    return answer.promise;
+  };
+  let view!: ReactTestRenderer;
+  const page = (more: Partial<Detail> = {}) =>
+    createElement(RouterContextProvider, {
+      router,
+      children: createElement(TeamMemberPageView, {
+        embedded: true,
+        state: {
+          kind: "member",
+          detail: { ...detail, ...more, actions: { ...detail.actions, saveAccess, deleteChange } },
+        },
+      }),
+    });
+  act(() => {
+    view = create(page());
+  });
+  const editor = () =>
+    view.root.findByType(MemberProjectAccess).props as ComponentProps<typeof MemberProjectAccess>;
+  const button = (label: string) =>
+    view.root.find((node) => node.type === Button && node.props.children === label).props;
+  const save = () => button("Save project access");
+  return {
+    answer,
+    writes,
+    cancelled,
+    editor,
+    save,
+    view: () => view.root,
+    button,
+    read: (more: Partial<Detail>) => act(() => view.update(page(more))),
+    close: () => act(() => view.unmount()),
+  };
+}
+
+// witness: apps/web/src/components/settings/TeamMemberPage.tsx | await actions?.saveAccess(changes); → await actions?.saveAccess(changes); setEdits(NO_EDITS);
+it("TI-ACCESS-SAVE: If I edit a second project while saving the first, the next save sends only the second.", async () => {
+  for (const editFirst of [true, false]) {
+    const { answer, writes, editor, save, close } = openMember();
+    try {
+      act(() => editor().onChoose("brook-prod", "full"));
+      act(() => save().onClick());
+      if (!editFirst) {
+        await act(async () => answer.resolve());
+        expect(save().disabled).toBe(true);
+      }
+      act(() => editor().onAdd({ "shop-prod": "read" }));
+      if (editFirst) await act(async () => answer.resolve());
+      expect(save().disabled).toBe(false);
+      await act(async () => save().onClick());
+      expect(writes[1]).toEqual([
+        { projectId: "shop-prod", roleCode: "READ_ONLY", from: { roleCode: null } },
+      ]);
+    } finally {
+      close();
+    }
+  }
+});
+
+// witness: apps/web/src/components/settings/TeamMemberPage.tsx | setEdits(NO_EDITS); → setEdits(edits);
+it("TI-ACCESS-UNDO: Reversing a grant during a save changes it back from the submitted level.", async () => {
+  const { answer, writes, editor, save, read, close } = openMember();
+  try {
+    act(() => editor().onChoose("brook-prod", "full"));
+    act(() => save().onClick());
+    act(() => editor().onChoose("brook-prod", "read"));
+    read({ grants: { ...detail.grants, "brook-prod": "ADMIN" } });
+    await act(async () => answer.resolve());
+    expect(save().disabled).toBe(false);
+    await act(async () => save().onClick());
+    expect(writes[1]).toEqual([
+      { projectId: "brook-prod", roleCode: "READ_ONLY", from: { roleCode: "ADMIN" } },
+    ]);
+  } finally {
+    close();
+  }
+});
+
+// witness: apps/web/src/components/settings/TeamMemberPage.tsx | setEdits((later) => restoreAccessEdits(edits, later)); → setEdits(edits);
+it("TI-ACCESS-REFUSED: If HQ refuses a save, retry sends the latest choices against the grants I first saw.", async () => {
+  const { answer, writes, editor, save, close } = openMember();
+  try {
+    act(() => editor().onChoose("brook-prod", "full"));
+    act(() => editor().onChoose("snap-prod", "read"));
+    act(() => editor().onAdd({ "brook-stage": "read" }));
+    act(() => save().onClick());
+    act(() => editor().onChoose("brook-stage", "remove"));
+    act(() => editor().onChoose("brook-prod", "remove"));
+    act(() => editor().onAdd({ "shop-prod": "read" }));
+    await act(async () => answer.reject(new Error("Refused")));
+    await act(async () => save().onClick());
+    expect(writes[1]?.toSorted((a, b) => a.projectId.localeCompare(b.projectId))).toEqual([
+      { projectId: "brook-prod", roleCode: null, from: { roleCode: "READ_ONLY" } },
+      { projectId: "shop-prod", roleCode: "READ_ONLY", from: { roleCode: null } },
+      { projectId: "snap-prod", roleCode: "READ_ONLY", from: { roleCode: "ADMIN" } },
+    ]);
+  } finally {
+    close();
+  }
+});
+
+// witness: apps/web/src/components/settings/TeamMemberPage.tsx | const saveDisabled = busy || changes.length === 0; → const saveDisabled = access.pending || changes.length === 0;
+it("TI-ACCESS-WAIT: While a change runs or waits for sign-in, Team holds the person's next save.", () => {
+  const { editor, read, save, close } = openMember();
+  try {
+    act(() => editor().onChoose("brook-prod", "full"));
+    for (const state of [
+      "member-op-running",
+      "member-op-waiting",
+      "member-op-other",
+      "member-op-failed",
+    ] as const) {
+      read({ operations: teamMemberFixtures[state].state.detail.operations });
+      expect(save().disabled).toBe(state !== "member-op-failed");
+    }
+    read({ operations: [] });
+    expect(save().disabled).toBe(false);
+  } finally {
+    close();
+  }
+});
+
+// witness: apps/web/src/components/settings/TeamMemberPage.tsx | const sending = role.pending || access.pending || removal.pending; → const sending = role.pending || removal.pending;
+it("TI-ACCESS-MEMBER: Updating or removing a member waits for their grant save and any change HQ still holds.", async () => {
+  const { answer, editor, save, button, read, view, close } = openMember();
+  try {
+    act(() => view().findByType(TeamRoleEditor).props.onChange(adminMembership));
+    act(() => editor().onChoose("brook-prod", "full"));
+    const controls = () => [
+      button("Update user").disabled,
+      view()
+        .findAllByType(ConfirmDialog)
+        .find((node) => node.props.confirm === "Remove")?.props.disabled,
+    ];
+    expect(controls()).toEqual([false, false]);
+    act(() => save().onClick());
+    expect(controls()).toEqual([true, true]);
+    read({ operations: teamMemberFixtures["member-op-waiting"].state.detail.operations });
+    await act(async () => answer.resolve());
+    expect(controls()).toEqual([true, true]);
+    read({ operations: [] });
+    expect(controls()).toEqual([false, false]);
+  } finally {
+    close();
+  }
+});
+
+// witness: apps/web/src/components/settings/TeamMemberPage.tsx | if (sentAccess !== null && held === null) { → if (sentAccess !== null && held === null && grants !== sentAccess.before) {
+it("TI-ACCESS-DISMISS: Dismissing a failed change keeps the original grant and leaves my next edit ready.", async () => {
+  const { answer, editor, save, read, close } = openMember();
+  try {
+    act(() => editor().onChoose("brook-prod", "full"));
+    act(() => save().onClick());
+    await act(async () => answer.resolve());
+    act(() => editor().onAdd({ "shop-prod": "read" }));
+    const failed = teamMemberFixtures["member-op-failed"].state.detail.operations;
+    read({ operations: failed.map((row) => ({ ...row, kind: "projects" })) });
+    const brook = () => editor().chips.find((chip) => chip.projectId === "brook-prod");
+    expect(brook()?.level).toBe("read");
+    read({ operations: [] });
+    expect(brook()?.level).toBe("read");
+    expect(save().disabled).toBe(false);
+  } finally {
+    close();
+  }
+});
+
+// witness: apps/web/src/components/settings/TeamMemberPage.tsx | const was = from === (draft[id] ?? null) ? (before[id] ?? null) : from; → const was = from;
+it("TI-ACCESS-STOPPED: A choice made during a save that HQ then stops goes out against the grant the person still has.", async () => {
+  const { answer, writes, editor, save, read, close } = openMember();
+  try {
+    act(() => editor().onChoose("brook-prod", "full"));
+    act(() => save().onClick());
+    act(() => editor().onChoose("brook-prod", "remove"));
+    await act(async () => answer.resolve());
+    const failed = teamMemberFixtures["member-op-failed"].state.detail.operations;
+    read({ operations: failed.map((row) => ({ ...row, kind: "projects" })) });
+    await act(async () => save().onClick());
+    expect(writes[1]).toEqual([
+      { projectId: "brook-prod", roleCode: null, from: { roleCode: "READ_ONLY" } },
+    ]);
+  } finally {
+    close();
+  }
+});
+
+// witness: apps/web/src/components/settings/TeamMemberPage.tsx | onDelete: deleteChange })} → onDelete: actions.deleteChange })}
+it("TI-ACCESS-CANCEL: Cancelling a change that waits for sign-in shows the grant the person still has.", async () => {
+  const { answer, cancelled, editor, save, read, view, close } = openMember();
+  try {
+    act(() => editor().onChoose("brook-prod", "full"));
+    act(() => save().onClick());
+    await act(async () => answer.resolve());
+    const waiting = teamMemberFixtures["member-op-waiting"].state.detail.operations.map((row) => ({
+      ...row,
+      kind: "projects" as const,
+    }));
+    read({ operations: waiting });
+    const brook = () => editor().chips.find((chip) => chip.projectId === "brook-prod");
+    expect(brook()?.level).toBe("full");
+    await act(async () => view().findByType(AccessOperationRow).props.onDelete(waiting[0]?.id));
+    read({ operations: [] });
+    expect(cancelled).toEqual([waiting[0]?.id]);
+    expect(brook()?.level).toBe("read");
+  } finally {
+    close();
+  }
+});

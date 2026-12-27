@@ -67,11 +67,43 @@ export function accessOperationWithdrawal(
   return "delete";
 }
 
-/** People HQ already holds a running or waiting access change for. */
-export function activeAccessChangeTargets(rows: ReadonlyArray<AccessOperationRow>) {
-  return new Set(
-    rows.flatMap(({ state, userId }) => (state !== "failed" && userId !== null ? [userId] : [])),
-  );
+/**
+ * Whose access is being changed: people a press is sending, and people HQ holds a running or waiting
+ * change for. A failed change holds nobody.
+ */
+class AccessChangeTargets {
+  readonly #people: Set<string>;
+  readonly #grants: AccessOperationRow[] = [];
+
+  constructor(rows: ReadonlyArray<AccessOperationRow>, sending: Iterable<string>) {
+    this.#people = new Set(sending);
+    for (const row of rows) {
+      if (row.state === "failed" || row.userId === null) continue;
+      this.#people.add(row.userId);
+      if (row.kind === "readAccess") this.#grants.push(row);
+    }
+  }
+
+  /** Whether HQ would refuse another change for this person now. */
+  has(userId: string | undefined) {
+    return userId !== undefined && this.#people.has(userId);
+  }
+
+  /** Whether HQ is giving exactly what this request asked. */
+  granting(request: { readonly userId: string; readonly projectId: string }) {
+    return this.#grants.some(
+      ({ userId, projectIds }) =>
+        userId === request.userId && projectIds?.includes(request.projectId) === true,
+    );
+  }
+}
+
+/** HQ holds one change per person across projects, including while it waits for sign-in. */
+export function activeAccessChangeTargets(
+  rows: ReadonlyArray<AccessOperationRow>,
+  sending: Iterable<string> = [],
+) {
+  return new AccessChangeTargets(rows, sending);
 }
 
 const KIND_WORDS: { readonly [K in ChangeKind]: string } = {

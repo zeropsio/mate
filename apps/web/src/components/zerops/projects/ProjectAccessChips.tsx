@@ -19,6 +19,7 @@ import {
   MoreVerticalIcon,
   PlusIcon,
 } from "lucide-react";
+import type { activeAccessChangeTargets } from "@t3tools/client-runtime/data";
 import type { AccessChange } from "@t3tools/client-runtime/zerops/projectAccess";
 import { useId, useMemo, useState, type ReactNode } from "react";
 
@@ -104,8 +105,8 @@ interface ProjectAccessChipsProps {
   readonly heading?: boolean;
   /** The section's anchor: a place's own page links to it (`#access-<projectId>`). */
   readonly id?: string;
-  /** The chips whose access is being changed now, by key. */
-  readonly saving?: ReadonlySet<string>;
+  /** People whose access HQ is changing anywhere in the organization. */
+  readonly activeChanges?: ReturnType<typeof activeAccessChangeTargets>;
   /** What a change's refusal said, by chip key; `add` for adding people. */
   readonly troubles?: Readonly<Record<string, string>>;
   /** A menu choice; absent, nobody's access is changed from here. */
@@ -139,7 +140,7 @@ export function ProjectAccessChips({
   label = "Project access",
   heading = true,
   id,
-  saving,
+  activeChanges,
   troubles,
   onChoose,
   onAdd,
@@ -184,7 +185,7 @@ export function ProjectAccessChips({
             const Person = rows ? AccessRow : AccessChip;
             return (
               <Person
-                busy={saving?.has(person.key) === true}
+                busy={activeChanges?.has(person.userId) === true}
                 key={person.key}
                 linked={personPage?.(person.key) === true}
                 {...(onChoose === undefined
@@ -203,7 +204,12 @@ export function ProjectAccessChips({
       {addable === null ? null : (
         // The quiet button's words share the chips' start edge.
         <span className="-ms-2.5 flex items-center gap-1">
-          <AddAccess adding={adding} candidates={addable.candidates} onAdd={addable.onAdd} />
+          <AddAccess
+            activeChanges={activeChanges}
+            adding={adding}
+            candidates={addable.candidates}
+            onAdd={addable.onAdd}
+          />
         </span>
       )}
     </section>
@@ -295,7 +301,7 @@ const namesakeEmail = (person: ProjectPerson): string | null =>
 function AccessChip({ person, busy, linked, onChoose }: AccessPersonProps) {
   const change = person.change;
   const email = namesakeEmail(person);
-  const { choose, asking } = useAskFirst(person, onChoose);
+  const { choose, asking } = useAskFirst(person, busy, onChoose);
   return (
     <li
       className={cn(
@@ -364,7 +370,7 @@ function AccessChip({ person, busy, linked, onChoose }: AccessPersonProps) {
  */
 function AccessRow({ person, busy, linked, onChoose }: AccessPersonProps) {
   const change = person.change;
-  const { choose, asking } = useAskFirst(person, onChoose);
+  const { choose, asking } = useAskFirst(person, busy, onChoose);
   const dim = person.pending ? "opacity-55" : undefined;
   const email = namesakeEmail(person);
   return (
@@ -430,6 +436,7 @@ function AccessRow({ person, busy, linked, onChoose }: AccessPersonProps) {
  */
 function useAskFirst(
   person: ProjectPerson,
+  busy: boolean,
   onChoose: ((choice: AccessChoice) => void) | undefined,
 ) {
   const change = person.change;
@@ -444,6 +451,7 @@ function useAskFirst(
         onOpenChange={(open) => {
           if (!open) setAsked(null);
         }}
+        disabled={busy}
         open={asked !== null}
         title={change.selfLower.title}
         description={change.selfLower.description}
@@ -510,7 +518,11 @@ function ChipMenu({
       </MenuTrigger>
       <MenuPopup align="start">
         {actions.map((entry) => (
-          <MenuItem key={`${entry.choice}-${entry.label}`} onClick={() => onChoose(entry.choice)}>
+          <MenuItem
+            disabled={busy}
+            key={`${entry.choice}-${entry.label}`}
+            onClick={() => onChoose(entry.choice)}
+          >
             {entry.label}
           </MenuItem>
         ))}
@@ -522,7 +534,7 @@ function ChipMenu({
             value={held}
           >
             {levels.map((entry) => (
-              <MenuRadioItem key={entry.level} value={entry.level} variant="check">
+              <MenuRadioItem disabled={busy} key={entry.level} value={entry.level} variant="check">
                 {entry.label}
               </MenuRadioItem>
             ))}
@@ -531,7 +543,7 @@ function ChipMenu({
         {end === undefined ? null : (
           <>
             <MenuSeparator />
-            <MenuItem onClick={() => onChoose(end.end)} variant="destructive">
+            <MenuItem disabled={busy} onClick={() => onChoose(end.end)} variant="destructive">
               {end.label}
             </MenuItem>
           </>
@@ -554,11 +566,13 @@ export const matches = (candidate: AccessCandidate, query: string) => {
 /** *Add access*: a quiet button opening the organization's people who reach none of it yet. */
 export function AddAccess({
   candidates,
+  activeChanges,
   adding,
   onAdd,
   label,
   empty,
 }: {
+  readonly activeChanges?: ReturnType<typeof activeAccessChangeTargets> | undefined;
   readonly candidates: ReadonlyArray<AccessCandidate>;
   readonly adding: boolean;
   readonly onAdd: (picks: ReadonlyArray<AccessPick>) => void;
@@ -584,6 +598,7 @@ export function AddAccess({
       <PopoverPopup align="start" padding="none" width="md">
         {open ? (
           <AddAccessPicker
+            activeChanges={activeChanges}
             candidates={candidates}
             {...(empty === undefined ? {} : { empty })}
             onAdd={(picks) => {
@@ -619,9 +634,11 @@ export function addPeopleWords(picks: ReadonlyArray<AccessPick>): string {
 /** The search, one line per person with one Read or Full choice, what each gives, and the press. */
 export function AddAccessPicker({
   candidates,
+  activeChanges,
   onAdd,
   empty = "Everyone here has access.",
 }: {
+  readonly activeChanges?: ReturnType<typeof activeAccessChangeTargets> | undefined;
   readonly candidates: ReadonlyArray<AccessCandidate>;
   readonly onAdd: (picks: ReadonlyArray<AccessPick>) => void;
   readonly empty?: string;
@@ -632,6 +649,7 @@ export function AddAccessPicker({
     () => candidates.filter((candidate) => matches(candidate, query)),
     [candidates, query],
   );
+  const held = ({ userId }: AccessCandidate) => activeChanges?.has(userId) === true;
   const picks = candidates.flatMap((candidate) => {
     const level = ticked[candidate.clientUserId];
     return level === undefined ? [] : [{ candidate, level }];
@@ -671,6 +689,7 @@ export function AddAccessPicker({
                 control={
                   // One choice per person, its two answers the same width on every row.
                   <ToggleGroup
+                    disabled={held(candidate) && level === undefined}
                     aria-label={`Access for ${candidate.name}${email === null ? "" : `, ${email}`}`}
                     className="grid grid-cols-2"
                     onValueChange={(value) => pick(candidate.clientUserId, value[0])}
@@ -722,7 +741,11 @@ export function AddAccessPicker({
             </div>
           ))}
         </Text>
-        <Button disabled={picks.length === 0} onClick={() => onAdd(picks)} size="sm">
+        <Button
+          disabled={picks.length === 0 || picks.some(({ candidate }) => held(candidate))}
+          onClick={() => onAdd(picks)}
+          size="sm"
+        >
           {addPeopleWords(picks)}
         </Button>
       </div>

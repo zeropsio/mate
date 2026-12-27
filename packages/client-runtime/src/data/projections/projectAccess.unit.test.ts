@@ -68,6 +68,17 @@ it("PJ335: Access offers the recovery presses HQ offers on access changes of thi
   expect(access.canRecover).toBe(true);
 });
 
+// witness: packages/client-runtime/src/data/projections/project/projectAccess.ts | activeAccessChangeTargets(changes, facts.sending) → activeAccessChangeTargets(changes)
+it("PJ-ACCESS-SENDING: Before HQ answers a batch, each recipient waits across projects and other people stay editable.", () => {
+  const sending = ["quinn", "lea"];
+  for (const changes of [[], [waiting]]) {
+    const access = projectAccessOf({ ...harbor, sending, changes }, presses);
+    expect(access.activeChanges.has("lea")).toBe(true);
+    expect(access.requests.map(({ grantHeld }) => grantHeld)).toEqual([true, false]);
+  }
+  expect(projectAccessOf(harbor, presses).activeChanges.has("lea")).toBe(false);
+});
+
 // witness: packages/client-runtime/src/data/projections/project/projectAccess.ts | canGrant: request.may.grant, → canGrant: !request.may.grant,
 it("PJ336: Access offers to grant a read request exactly where HQ offers grant on that row; breaks: a request HQ refuses to grant is offered Let them read", () => {
   const requests = openRequests().map((request, index) => ({

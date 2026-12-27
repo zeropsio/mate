@@ -33,6 +33,8 @@ export interface ProjectAccessFacts {
   readonly people: ProjectPeopleInput;
   readonly requests: ReadAccessRead;
   readonly changes: ReadonlyArray<AccessOperationRow>;
+  /** The people whose change this tab is sending, before HQ holds it. */
+  readonly sending?: ReadonlyArray<string>;
   /** Who merges, as HQ limits it: `people` `undefined` while unread, `null` for everyone. */
   readonly merging: {
     readonly people: MergersPeople | undefined;
@@ -113,6 +115,7 @@ export function projectAccessOf(facts: ProjectAccessFacts, presses: ProjectAcces
   const canOfferGrants = mayOffer && presses.grants;
   const canOfferRequests = mayOffer && presses.requests;
   const scope = { appId, projectIds: people.projects.map(({ projectId }) => projectId) };
+  const activeChanges = activeAccessChangeTargets(changes, facts.sending);
   const relevantChanges = changes.filter(
     (change) =>
       (change.appId !== undefined || change.projectIds !== undefined) &&
@@ -147,12 +150,8 @@ export function projectAccessOf(facts: ProjectAccessFacts, presses: ProjectAcces
               : undefined,
           canGrant: request.may.grant,
           canDecline: request.may.decline,
-          granting: relevantChanges.some(
-            ({ kind, userId, projectIds }) =>
-              kind === "readAccess" &&
-              userId === request.userId &&
-              projectIds?.includes(request.projectId) === true,
-          ),
+          grantHeld: activeChanges.has(request.userId),
+          granting: activeChanges.granting(request),
         }))
       : [];
   const peopleView = reading
@@ -178,7 +177,7 @@ export function projectAccessOf(facts: ProjectAccessFacts, presses: ProjectAcces
       operation,
       person: operation.userId === null ? undefined : knownPeople.get(operation.userId),
     })),
-    activeChanges: activeAccessChangeTargets(changes),
+    activeChanges,
     canRecover,
     merging: {
       /** `undefined` while HQ has not said who merges. */

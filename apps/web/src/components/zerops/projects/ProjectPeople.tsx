@@ -11,7 +11,7 @@
  * An organization owner or admin changes access from a person's ⋮ and adds people already in the
  * organization from *Add access*. Each press is one start at HQ (`start-access-changes`), one change
  * per person it names, which HQ runs whatever becomes of this tab: a chip or row says it is saving
- * until HQ took the start and while that person's change runs, HQ's refusal of the start is said
+ * until HQ answers and while that person's change runs or waits. A refusal of the start appears
  * under the people, and each changed person's change that waits or failed is said there with its
  * *Continue* or *Dismiss* (`AccessOperationRow`).
  */
@@ -20,6 +20,7 @@ import { Link } from "@tanstack/react-router";
 import { accessMates, type AccessMate } from "@t3tools/client-runtime/data/projections/mate";
 import {
   accessOperations,
+  activeAccessChangeTargets,
   initialStream,
   NO_ACCESS_OPERATIONS,
   organizationMembers,
@@ -258,15 +259,16 @@ function changedPeople(
   ];
 }
 
-/** The changes of people's access to these places, whoever made them, a read access grant aside. */
-function placeChanges(
+/** Only these places show their changes. A change anywhere holds the person's next press. */
+export function placeAccessChanges(
   changes: ReadonlyArray<AccessOperation>,
   places: Parameters<typeof changeConcerns>[1],
-): ReadonlyArray<AccessOperation> {
+  sending: ReadonlyArray<string>,
+) {
   const here = changes.filter(
     (change) => change.kind !== "readAccess" && changeConcerns(change, places),
   );
-  return here.length === changes.length ? changes : here;
+  return { here, activeChanges: activeAccessChangeTargets(changes, sending) };
 }
 
 /**
@@ -279,7 +281,7 @@ export function useAccessChanges() {
   const operations = useAccountOperationsOptional();
   const session = useZeropsSessionOptional();
   const orgId = session?.activeOrganization?.id ?? null;
-  const [saving, setSaving] = useState<ReadonlySet<string>>(() => new Set());
+  const [saving, setSaving] = useState<ReadonlyMap<string, readonly string[]>>(() => new Map());
   const [troubles, setTroubles] = useState<Readonly<Record<string, string>>>({});
 
   const start = useCallback(
@@ -295,7 +297,8 @@ export function useAccessChanges() {
         return;
       }
       if (changes.length === 0) return;
-      setSaving((held) => new Set(held).add(key));
+      const targets = changes.flatMap((change) => ("userId" in change ? [change.userId] : []));
+      setSaving((held) => new Map(held).set(key, targets));
       said(null);
       void operations
         .press(accessChangePress(orgId, changes))
@@ -310,7 +313,7 @@ export function useAccessChanges() {
         .finally(() => {
           if (!isCurrent()) return;
           setSaving((held) => {
-            const left = new Set(held);
+            const left = new Map(held);
             left.delete(key);
             return left;
           });
@@ -351,6 +354,7 @@ export function useAccessChanges() {
   return {
     start,
     saving,
+    sending: useMemo(() => [...saving.values()].flat(), [saving]),
     troubles,
     changes,
     onContinue,
@@ -362,28 +366,7 @@ export function useAccessChanges() {
 const NO_OPERATIONS = Atom.make(NO_ACCESS_OPERATIONS);
 
 /**
- * What is saving now, by chip, row or added person's key: the presses HQ has not answered yet, and
- * each person whose change of these places (`placeChanges`) HQ still runs.
- */
-function savingNow(
-  saving: ReadonlySet<string>,
-  people: ReadonlyArray<ChangedPerson>,
-  changes: ReadonlyArray<AccessOperation>,
-): ReadonlySet<string> {
-  const running = new Set(
-    changes.flatMap(({ state, userId }) =>
-      state === "running" && userId !== null ? [userId] : [],
-    ),
-  );
-  if (running.size === 0) return saving;
-  const now = new Set(saving);
-  for (const { key, userId } of people)
-    if (userId !== undefined && running.has(userId)) now.add(key);
-  return now;
-}
-
-/**
- * Each changed person's change of these places (`placeChanges`) HQ runs, waits on or stopped, under
+ * Each changed person's change of these places (`placeAccessChanges`) HQ runs, waits on or stopped, under
  * the people: their name, then the change as `AccessOperationRow` says it.
  */
 function AccessChangeLines({
@@ -462,7 +445,8 @@ function useAddPeople(
 function useProjectAccess(projects: AccessProjects) {
   const { base, clientId } = useAccessReads(projects);
   const view = useMemo(() => projectPeople({ ...base, projects }), [base, projects]);
-  const { start, saving, troubles, changes, onContinue, onDelete, writable } = useAccessChanges();
+  const { start, saving, sending, troubles, changes, onContinue, onDelete, writable } =
+    useAccessChanges();
   const projectIds = useMemo(() => projects.map(({ projectId }) => projectId), [projects]);
   const members = base.members.list;
 
@@ -493,15 +477,17 @@ function useProjectAccess(projects: AccessProjects) {
     () => (view.kind === "people" ? changedPeople(view.people, view.candidates) : NO_PEOPLE),
     [view],
   );
-  const here = useMemo(() => placeChanges(changes, { projectIds }), [changes, projectIds]);
-  const busy = useMemo(() => savingNow(saving, people, here), [here, people, saving]);
+  const { here, activeChanges } = useMemo(
+    () => placeAccessChanges(changes, { projectIds }, sending),
+    [changes, projectIds, sending],
+  );
 
   return {
     access: {
       view,
-      saving: busy,
+      activeChanges,
       troubles,
-      adding: addingNow(busy, view.kind === "people" ? view.candidates : NO_CANDIDATES),
+      adding: saving.has(ADD_TROUBLE),
       // An owner or admin opens a person's own Team page from their chip.
       ...(view.kind === "people" && view.invite ? { personPage: LINKED } : {}),
       ...(writable && clientId !== null ? { onChoose: choose, onAdd: add } : {}),
@@ -515,12 +501,6 @@ function useProjectAccess(projects: AccessProjects) {
 }
 
 const NO_PEOPLE: ReadonlyArray<ChangedPerson> = [];
-const NO_CANDIDATES: ReadonlyArray<AccessCandidate> = [];
-
-/** *Add access* is under way until HQ took it and while a person it added is still being given access. */
-const addingNow = (busy: ReadonlySet<string>, candidates: ReadonlyArray<AccessCandidate>) =>
-  busy.has(ADD_TROUBLE) || candidates.some(({ clientUserId }) => busy.has(clientUserId));
-
 const LINKED = () => true;
 
 /** The link from a place to its column: to change it, or — for whoever can't — to see the rest. */

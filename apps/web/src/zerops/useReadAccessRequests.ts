@@ -60,7 +60,7 @@ export function useReadAccessRequests(
   }, [grants, host, key]);
 
   /** Projects and requests being written now, and what a refusal said, by the same key. */
-  const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set());
+  const [busy, setBusy] = useState<ReadonlyMap<string, string | undefined>>(() => new Map());
   const [troubles, setTroubles] = useState<Readonly<Record<string, string>>>({});
 
   /**
@@ -68,14 +68,14 @@ export function useReadAccessRequests(
    * asks, grants or declines twice.
    */
   const run = useCallback(
-    (at: string, intent: PressIntent) => {
+    (at: string, intent: PressIntent, grantee?: string) => {
       if (operations === null || host === null || key === null) return;
       const isCurrent = captureAccountLifetime();
       const said = (trouble: string | null) =>
         setTroubles(({ [at]: _was, ...rest }) =>
           trouble === null ? rest : { ...rest, [at]: trouble },
         );
-      setBusy((held) => new Set(held).add(at));
+      setBusy((held) => new Map(held).set(at, grantee));
       said(null);
       void operations
         .press(intent)
@@ -92,7 +92,7 @@ export function useReadAccessRequests(
         .finally(() => {
           if (!isCurrent()) return;
           setBusy((held) => {
-            const left = new Set(held);
+            const left = new Map(held);
             left.delete(at);
             return left;
           });
@@ -104,7 +104,8 @@ export function useReadAccessRequests(
   const available = operations !== null && host !== null && key !== null;
   return {
     read,
-    busy,
+    busy: useMemo(() => new Set(busy.keys()), [busy]),
+    sending: useMemo(() => [...busy.values()].filter((id) => id !== undefined), [busy]),
     troubles,
     available,
     retry: () => {
@@ -122,6 +123,7 @@ export function useReadAccessRequests(
         run(
           request.id,
           accessChangePress(key.orgId, [{ kind: "readAccess", requestId: request.id }]),
+          request.userId,
         );
     },
     decline: (request: ReadAccessRequest) => {
