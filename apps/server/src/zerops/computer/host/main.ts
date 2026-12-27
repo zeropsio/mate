@@ -197,7 +197,7 @@ const run = async (root: string): Promise<void> => {
   /** Keeps what changed; a line pasted meanwhile may have changed the rest. */
   const change = (next: Partial<Settings>) => {
     settings = { ...settings, ...next };
-    tryWrite(() => writeSettings(root, { ...readSettings(root), ...next }));
+    writeSettings(root, { ...readSettings(root), ...next });
   };
   const listedAs = startedByApp(root) ? APP_NAME : undefined;
   writePid(root, "run");
@@ -500,6 +500,8 @@ const run = async (root: string): Promise<void> => {
       const own = url.searchParams.has("own");
       if (own && !may()) return refuse();
       if (own) apps?.work();
+      const no = own ? apps?.refused() : undefined;
+      if (no !== undefined) return answer(stream, no, STOPPED);
       const app = apps?.state().apps === "on" ? apps.state().app : undefined;
       if (apps === undefined || app === undefined) return answer(stream, "No app is open.", 404);
       stream.respond({ ":status": 200 });

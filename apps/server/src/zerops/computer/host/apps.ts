@@ -317,19 +317,41 @@ export const makeApps = (options: AppsOptions) => {
     return () => at === offs && may();
   };
 
+  const daemonFile = NodePath.join(modules, "dist", "src", "internal", "daemon.js");
+  /**
+   * Every one of this project, with all it runs: one whose program crashed lives on, keeps the next one
+   * from starting and would act on. Unasked, for it would first finish what it types.
+   */
+  const stopDaemon = () => {
+    const found = NodeChildProcess.spawnSync("/usr/bin/pgrep", ["-f", daemonFile], {
+      encoding: "utf8",
+      timeout: 5_000,
+    });
+    const pids = new Set((found.stdout ?? "").split("\n").filter(Boolean).map(Number));
+    if (daemon?.pid !== undefined) pids.add(daemon.pid);
+    daemon = undefined;
+    for (const pid of pids) {
+      // The group it leads, or it alone: one from an older connector leads none.
+      for (const which of [-pid, pid]) {
+        try {
+          process.kill(which, "SIGKILL");
+        } catch {
+          // It ended already.
+        }
+      }
+    }
+  };
+
   const startDaemon = () => {
     if (daemon !== undefined || options.stopped()) return;
+    stopDaemon();
     NodeFS.rmSync(NodePath.join(state, "daemon.json"), { force: true });
-    const child = NodeChildProcess.spawn(
-      options.node,
-      [NodePath.join(modules, "dist", "src", "internal", "daemon.js")],
-      {
-        env: { ...env, AGENT_DEVICE_DAEMON_SERVER_MODE: "http" },
-        stdio: "ignore",
-        // A process group of its own, which ends as one.
-        detached: true,
-      },
-    );
+    const child = NodeChildProcess.spawn(options.node, [daemonFile], {
+      env: { ...env, AGENT_DEVICE_DAEMON_SERVER_MODE: "http" },
+      stdio: "ignore",
+      // A process group of its own, which ends as one.
+      detached: true,
+    });
     daemon = child;
     child.on("error", () => {});
     child.on("exit", () => {
@@ -339,17 +361,6 @@ export const makeApps = (options: AppsOptions) => {
         if (status !== "off") startDaemon();
       }, 5_000).unref();
     });
-  };
-  /** With all it runs, and unasked: it would first finish what it types. */
-  const stopDaemon = () => {
-    const pid = daemon?.pid;
-    daemon = undefined;
-    if (pid === undefined) return;
-    try {
-      process.kill(-pid, "SIGKILL");
-    } catch {
-      // It ended already.
-    }
   };
 
   const daemonUp = async (): Promise<boolean> => {
@@ -467,9 +478,11 @@ export const makeApps = (options: AppsOptions) => {
     if (mine !== turn) return;
     if (options.stopped()) return say("on");
     if (up) return say("on");
-    // What drives the apps did not install or start: turning it on again tries again.
+    // What drives the apps did not install or start. Nobody said no: the next start tries again, as does
+    // turning it on.
     console.error("agent-device did not install or start.");
-    turnOff();
+    stopDaemon();
+    say("off");
   };
 
   const ask = async (mate: string | undefined): Promise<boolean> => {
@@ -524,7 +537,7 @@ export const makeApps = (options: AppsOptions) => {
   };
 
   /**
-   * The one way off, whoever said no: it holds at once, what acts ends, the yes is taken back, and only
+   * The person's no, wherever they said it: it holds at once, what acts ends, the yes is taken back, and only
    * then is anyone told. Whatever of that fails, what stands before it holds.
    */
   const turnOff = () => {
@@ -780,6 +793,8 @@ export const makeApps = (options: AppsOptions) => {
       );
     },
     halt,
+    /** Why it may not be used now, in words for the Mate. */
+    refused,
     /** What `halt` ended starts again, once the person let the Mate go on. */
     goOn: () => {
       if (status !== "on" && status !== "setting-up") return;

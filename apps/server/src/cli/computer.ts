@@ -390,16 +390,19 @@ const get = async (target: Target, from: string, to: string | undefined): Promis
   return 0;
 };
 
-/** The open app's window as the tab shows it: silent, so it waits for nobody. */
-const screenshot = async (target: Target, out: string): Promise<number> => {
-  const session = await connected(target);
-  const asked = await ask(session, "GET", "/window?own").catch((error: unknown) => {
+const askWindow = (session: Parameters<typeof ask>[0]) =>
+  ask(session, "GET", "/window?own").catch((error: unknown) => {
     if (error instanceof ComputerAnswer && error.status === 409) throw error;
     throw new ComputerFailure(
       "No app is open there. Open one with computer open <app>; a render or a headless browser makes its own pictures (computer get).",
       66,
     );
   });
+
+/** The open app's window as the tab shows it: silent, so it waits for nobody. */
+const screenshot = async (target: Target, out: string): Promise<number> => {
+  const session = await connected(target);
+  const asked = await askWindow(session);
   const timer = setTimeout(() => asked.close(), SHOT_WAIT_MS);
   const reader = makeWindowReader();
   for await (const chunk of asked as AsyncIterable<Uint8Array>) {
@@ -413,6 +416,8 @@ const screenshot = async (target: Target, out: string): Promise<number> => {
       return 0;
     }
   }
+  // It may have ended because the person turned apps off: asked again, the computer says so.
+  (await askWindow(session)).close();
   throw new ComputerFailure("The app shows no window now.", 66);
 };
 
