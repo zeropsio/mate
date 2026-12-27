@@ -120,8 +120,9 @@ export function pressable(
  * word of that row, and on the next row that row. The person went in, and stays in. On the empty
  * ground of what holds it the press picks that. `in` is a second press on what is selected: exactly one level
  * in from it, towards the pointer, and nothing when it holds nothing there. `deeper` goes one
- * level in from the selection (a double press), and straight to the words under the pointer when
- * the selection is not on its way to them; `deepest` takes the innermost (⌘).
+ * level in from the selection (a double press): the step that level is, its words only where that
+ * level is words; with nothing on the way chosen, the words under the pointer. `deepest` takes the
+ * innermost (⌘).
  */
 export function pickNode(input: {
   readonly chain: ReadonlyArray<NodeId>;
@@ -151,7 +152,8 @@ export function pickNode(input: {
       return held?.typable === true || held?.mixed === true;
     });
     if (at === -1) return words ?? chain[0]!;
-    if (words && chain.indexOf(words) > at) return words;
+    // One level in from what is chosen, never past it to the words further in (a list's item of a
+    // chosen section, not the item's words): words only where they are that level.
     return chain[at + 1] ?? chain[at]!;
   }
   // Already selected under the pointer: keep it, so a drag takes all of the selection.
