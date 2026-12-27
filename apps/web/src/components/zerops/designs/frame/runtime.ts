@@ -2019,8 +2019,11 @@ function frameRuntime(
   >();
   /** How long what somebody's hand showed, broken off, takes to go back. */
   const LOOK_BACK_MS = 300;
-  /** How long a hand's let-go waits for the page that holds it (its step comes in a frame or two). */
-  const LANDED_MS = 600;
+  /**
+   * How long a hand's let-go waits for the page that holds it: its step comes in a frame or two, but
+   * with its word lost, or a Mate that says no holds, the page comes with the Mate, 1 to 5 s.
+   */
+  const LANDED_MS = 10_000;
   /** Elements carried, with their own style and how far they stand off it. */
   const carriedStyle = new Map<
     Element,
@@ -2034,8 +2037,10 @@ function frameRuntime(
         [...carriedStyle].flatMap(([element, one]) => (one.landing ? [element] : [])),
       );
     for (const [element, { style }] of carriedStyle) {
+      // Set, then taken away: an attribute the page's own script took away meanwhile is otherwise
+      // written back from what was set by hand, empty (`style=""` on an element that has none).
+      element.setAttribute("style", style ?? "");
       if (style === null) element.removeAttribute("style");
-      else element.setAttribute("style", style);
     }
     carriedStyle.clear();
     // A drag let go stood where it was dropped until the page that holds the change came.

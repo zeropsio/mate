@@ -9,6 +9,7 @@
  * (`useMatesDrawing`), and are drawn as the canvas's own hands are.
  */
 import { runsOf } from "@t3tools/shared/design/edit";
+import { MANIFEST_FILE } from "@t3tools/shared/design/format";
 import type { Box, NodeId, WordRun } from "@t3tools/shared/design/model";
 import type { OpStep } from "@t3tools/shared/design/ops";
 import { readScreen } from "@t3tools/shared/design/tree";
@@ -120,6 +121,11 @@ const stepKey = (step: { readonly seat: string; readonly clock: number }) =>
   `${step.seat}:${String(step.clock)}`;
 /** When a change's moved elements stand where they go (the frame eases them 240 ms). */
 const SETTLED_MS = 320;
+/**
+ * How long what a hand let go stands where it was let go, waiting for the text that holds it: with
+ * its step's word lost, or a Mate that says no holds, that text comes with the Mate, 1 to 5 s.
+ */
+const LANDED_MS = 10_000;
 
 /** The people in the room, for every part of the canvas that shows them: heard once, by the canvas. */
 export const RoomPeopleContext = createContext<ReadonlyArray<RoomPerson>>([]);
@@ -904,7 +910,7 @@ function useCarried(
     if (!drag) {
       if (!one || one.dropAt !== null) return;
       const clock = hand.clock();
-      if (!one.riding || !clock || clock.play >= clock.newest) end();
+      if (!one.riding || !clock || clock.play >= clock.newest) land();
       else one.dropAt = clock.newest;
       return;
     }
@@ -935,7 +941,7 @@ function useCarried(
     const ride = (at: { x: number; y: number } | null) => {
       const clock = hand.clock();
       if (current.dropAt !== null && (!clock || clock.play >= current.dropAt)) {
-        end();
+        land();
         return;
       }
       const offset =
@@ -954,15 +960,19 @@ function useCarried(
     ride(hand.at());
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- the drag is read by its screen, names and offset
   }, [screen, names, x, y]);
-  // Their step heard: the frame keeps it where it was let go until it draws the page holding it.
-  useHeardFrom(person, () => {
+  /**
+   * Let go, or their step heard: the frame keeps it where it was let go until it draws the page
+   * holding it, a while at most.
+   */
+  const land = () => {
     const one = carry.current;
     if (!one) return;
     unride(one);
     say(one, one.target.x, one.target.y, true);
     carry.current = null;
     setCarried(null);
-  });
+  };
+  useHeardFrom(person, land);
   // The outline stands off with it until the page holding the move is measured.
   useLayoutEffect(() => {
     if (!carry.current) show(0, 0);
@@ -1001,6 +1011,8 @@ function useRidden(
   which: string,
   said: { readonly pages: ReadonlyArray<string>; readonly x: number; readonly y: number } | null,
   held: (pages: ReadonlyArray<string>, by: { x: number; y: number }) => PageHeld,
+  /** The files whose next text holds what it does to the pages. */
+  holders: (pages: ReadonlyArray<string>) => ReadonlyArray<string>,
 ) {
   const store = useDesignSessionStore();
   const hand = use(HandsContext)(person.id);
@@ -1013,6 +1025,8 @@ function useRidden(
     riding: (() => void) | null;
     /** Let go: when, on the hand's clock; it rides until the hand's playback is there. */
     dropAt: number | null;
+    /** Let go and standing: how to stop waiting for the page that holds it. */
+    landing: (() => void) | null;
   } | null>(null);
   const shows = (pages: ReadonlyArray<string>, by: { x: number; y: number } | null) =>
     store.getState().pull(who, by === null ? null : { pages, held: held(pages, by) });
@@ -1024,8 +1038,24 @@ function useRidden(
     const one = ride.current;
     if (!one) return;
     unride(one);
+    one.landing?.();
     ride.current = null;
     shows(one.pages, null);
+  };
+  /** Let go with no step of theirs heard yet: it stands so until a text that holds it comes, or a while. */
+  const land = (one: NonNullable<typeof ride.current>) => {
+    unride(one);
+    shows(one.pages, one.target);
+    const files = holders(one.pages);
+    const was = files.map((file) => store.getState().files.get(file));
+    const stop = store.subscribe((state) => {
+      if (files.some((file, at) => state.files.get(file) !== was[at])) end();
+    });
+    const timer = setTimeout(end, LANDED_MS);
+    one.landing = () => {
+      stop();
+      clearTimeout(timer);
+    };
   };
   const pages = said?.pages.join("\u0000") ?? "";
   const x = said?.x ?? 0;
@@ -1033,9 +1063,9 @@ function useRidden(
   useEffect(() => {
     let one = ride.current;
     if (!said) {
-      if (!one || one.dropAt !== null) return;
+      if (!one || one.dropAt !== null || one.landing) return;
       const clock = hand.clock();
-      if (!one.riding || !clock || clock.play >= clock.newest) end();
+      if (!one.riding || !clock || clock.play >= clock.newest) land(one);
       else one.dropAt = clock.newest;
       return;
     }
@@ -1050,9 +1080,12 @@ function useRidden(
         target: { x: 0, y: 0 },
         riding: null,
         dropAt: null,
+        landing: null,
       };
       ride.current = one;
     }
+    one.landing?.();
+    one.landing = null;
     one.dropAt = null;
     one.target = { x, y };
     // Where the hand took them, in the world: its pointer is said from where its page stands.
@@ -1063,7 +1096,7 @@ function useRidden(
     const follow = (at: { x: number; y: number } | null) => {
       const clock = hand.clock();
       if (current.dropAt !== null && (!clock || clock.play >= current.dropAt)) {
-        end();
+        land(current);
         return;
       }
       shows(
@@ -1093,7 +1126,13 @@ function useRidden(
  */
 function usePulled(person: RoomPerson) {
   const pull = person.here.pull ?? null;
-  useRidden(person, "pull", pull && { pages: pull.p, x: pull.x, y: pull.y }, (_, by) => by);
+  useRidden(
+    person,
+    "pull",
+    pull && { pages: pull.p, x: pull.x, y: pull.y },
+    (_, by) => by,
+    () => [MANIFEST_FILE],
+  );
 }
 
 /**
@@ -1116,6 +1155,7 @@ function useSized(person: RoomPerson) {
     "size",
     size && start ? { pages: [size.s], x: 0, y: size.h - start.h } : null,
     (_, by) => ({ x: 0, y: 0, height: Math.max(1, Math.round((start?.h ?? 0) + by.y)) }),
+    (pages) => [...pages, MANIFEST_FILE],
   );
 }
 
@@ -1213,7 +1253,13 @@ function useLooked(
     }
     const key = `${look.s}\n${(look.i ?? look.n).join(" ")}`;
     if (look.t <= heard.current) {
-      if (one?.key === key) one.n = look.n;
+      if (one?.key !== key) return;
+      one.n = look.n;
+      // Let go with its last values: played out already, it lands now; else at the end of its play.
+      if (look.l === 1 && !one.kept) {
+        one.kept = true;
+        if (!one.frame) stop(one, false);
+      }
       return;
     }
     heard.current = look.t;
