@@ -374,7 +374,6 @@ export function changeSheetVerdict(
             : baseRepairWords(press.kind, mateName, `"${look.title}"`, related).label,
       };
     });
-  const notice = changeNoticeWords(look.row?.notice, mateName);
   // A pressed Merge HQ refused, on a change that waits for its recheck or can merge again: said, with HQ's reason.
   const missed = missedMergeOf(change, changeSide, reader);
   const missedNotes =
@@ -386,12 +385,18 @@ export function changeSheetVerdict(
   // Whose turn the clash is, as HQ's next move says it: its Mate's, or the people asked to review.
   const turn = clashTurn(change);
   const reviewer = clashReviewer(change.next, { userId: viewerId, person: nameOf });
+  // The sentence of a clash its Mate settles says that its notice waits or was taken.
+  const settles = turn === "mate" || turn === "mate-away";
+  const notice = settles ? undefined : changeNoticeWords(look.row?.notice, mateName);
   const clashTurnLine =
     turn === "mate" || turn === "mate-away"
       ? clashMateWords(turn, mateName)
       : turn === "people" && change.next?.move === "review"
         ? reviewer.owner === undefined
-          ? "Review it."
+          ? // Asking its Mate again is the step's own press.
+            change.work?.ask?.kind === "fix"
+            ? ""
+            : "Review it."
           : `${reviewer.owner} reviews it.`
         : "";
   // A Draft that clashes: the moment says it is ready, never why it cannot land.

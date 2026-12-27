@@ -225,6 +225,50 @@ it("MN-SHEETCLASH: A Draft that clashes with the merged code says so in its shee
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | settles ? undefined : → false ? undefined :
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | change.work?.ask?.kind === "fix" → false
+it("MN-SHEETTURN: A clash of an accepted version says once in its sheet that its Mate brings main in, and beside the press that asks the Mate again it orders nothing else; breaks: its author reads Ask Wren to fix it and Review it as two different next steps", () => {
+  const body = (next: unknown, side: object, ask?: object) => {
+    const change = Schema.decodeUnknownSync(HqChange)({
+      ...changeNoticeLiterals.accepted,
+      next,
+      ...(ask === undefined
+        ? {}
+        : {
+            work: {
+              key: "c:1",
+              title: "Dates",
+              state: "checked",
+              stands: null,
+              ask,
+              mine: true,
+              holder: null,
+              busy: [],
+              failed: [],
+            },
+          }),
+      standing: { draft: null, change: { kind: "conflict", repo: "web", repos: ["web"], ...side } },
+    });
+    return changeSheetVerdict(change, changeReviewLook(change, undefined, true), {
+      canViewBase: true,
+      conflictCount: 0,
+      mateName: "Wren",
+      nameOf: (id: string) => id,
+      now: Date.parse("2026-01-15T08:30:00Z"),
+      clock: TEST_CLOCK,
+      parts: [],
+      viewerId: "dana",
+    }).body;
+  };
+  const mate = { who: "mate", move: "merge-main" };
+  expect(body(mate, { notice: "taken", mateAsked: true })).toBe(
+    "Wren is bringing in the merged code.",
+  );
+  const mine = { who: ["dana"], move: "review" };
+  expect(body(mine, {})).toBe("Review it.");
+  expect(body(mine, {}, { kind: "fix", since: "2026-01-15T08:00:00Z", mate: "m" })).toBe("");
+});
+
 // witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts |       status.build?.kind === "waiting" && status.build.reason.kind !== "queued", →       status.build?.kind === "waiting",
 it("MN-QUEUED-ONCE: A check queued for its build is said once, by the moment's running check, while one waiting on its offline Mate also says why under it; breaks: the sheet repeats Checking and Putting it on the Preview beneath the check already running", () => {
   const {
