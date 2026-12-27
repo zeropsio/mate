@@ -391,9 +391,10 @@ export function crewCardSeats(input: {
   const standing = new Set(input.crewmates.map((row) => row.handle));
   const stateOf = (row: (typeof input.crewmates)[number]): CrewFaceState => {
     if (input.asks.has(row.handle)) return "asks";
-    if (row.kind !== "writer") return "idle";
-    if (failed(row)) return "failed";
-    return making(row) || input.working.has(row.handle) ? "working" : "idle";
+    const builds = row.kind === "writer";
+    if (builds && failed(row)) return "failed";
+    const made = builds && making(row);
+    return made || input.working.has(row.handle) ? "working" : "idle";
   };
   return [
     ...input.crewmates.map((row): CrewLineUpSeat => ({

@@ -181,8 +181,8 @@ it("CA64: A crew's card stands its standing crew in order, then whoever its home
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewTabLine.ts |     return making(row) || input.working.has(row.handle) ? "working" : "idle"; →     return making(row) || input.working.size > 0 ? "working" : "idle";
-it("CA-SPINTURN: A builder's face spins only while its own turn runs; one whose piece waits in review for its reviewer, with no turn of its own, stands idle while another crewmate works; breaks: the Crew tab draws a builder Working with a spinner while it is idle and its piece waits on the reviewer", () => {
+// witness: packages/client-runtime/src/zerops/crew/crewTabLine.ts |     return made || input.working.has(row.handle) ? "working" : "idle"; →     return made || input.working.size > 0 ? "working" : "idle";
+it("CA-SPINTURN: A crewmate's face, its lead's too, spins only while its own turn runs; one whose piece waits in review for its reviewer, with no turn of its own, stands idle while another crewmate works; breaks: the Crew tab draws a builder Working with a spinner while it is idle and its piece waits on the reviewer", () => {
   const writer = (handle: string) => ({
     handle,
     displayName: handle,
@@ -192,12 +192,13 @@ it("CA-SPINTURN: A builder's face spins only while its own turn runs; one whose 
   });
   expect(
     crewCardSeats({
-      crewmates: [writer("theo"), writer("pax")],
+      crewmates: [{ ...writer("ines"), kind: "lead", lane: null }, writer("theo"), writer("pax")],
       members: [],
-      working: new Set(["pax"]),
+      working: new Set(["ines", "pax"]),
       asks: new Set(),
     }).map((seat) => [seat.handle, seat.state]),
   ).toEqual([
+    ["ines", "working"],
     ["theo", "idle"],
     ["pax", "working"],
   ]);
