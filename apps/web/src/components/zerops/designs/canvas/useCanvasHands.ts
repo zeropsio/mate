@@ -3,7 +3,6 @@
  * belong to the stage, never to a screen's frame: a press asks the frame what lies under it. Keys
  * act only while the stage has the focus, never while typing elsewhere.
  */
-import type { CarriedLook } from "@t3tools/shared/design/carry";
 import { joinedDragOf, joinedEdits, joinedPreview, type JoinedDrag } from "../paint/joins";
 import { isJoinedOutline, joinKindOf, joinOfPart } from "@t3tools/shared/design/joined";
 import { spaceAmong, spacedEdits, spacedMoves, type SpaceAmong } from "./spaceAmong";
@@ -83,7 +82,7 @@ import {
   readCopiedScreens,
   SCREENS_TYPE,
 } from "./screenCopies";
-import { copiedLook, landedLook, lookChanges, LOOK_TYPE, readLook } from "./carriedLook";
+import { copiedLook, lookArrives, LOOK_TYPE, readLook } from "./carriedLook";
 import {
   drawnCorners,
   heldToAngle,
@@ -4192,12 +4191,14 @@ export function useCanvasHands(
         const carried = own ? carriedPicked(s()) : null;
         const place = own ? target : await pasteLanding(target, middle);
         // A reader of what arrived (SVG, a page, a Figma frame) takes it first.
-        if (offerIncoming(store, { kind: "paste", transfer, place, at: middle })) return;
+        // Its look lands here once, before the ways it may go in part (`lookArrives`).
+        const arrived = lookArrives(s(), transfer, place);
+        if (offerIncoming(store, { kind: "paste", transfer: arrived, place, at: middle })) return;
         if (!place) {
           s().say("Select a page or an element to paste into.");
           return;
         }
-        await putIn(place, transfer, look);
+        await putIn(place, arrived);
         const made = s().selection;
         if (carried && made.kind === "nodes")
           pickCarried(store, made.screen, made.nodes, carried.depths);
@@ -4424,11 +4425,7 @@ export function useCanvasHands(
         state.seeChosen();
       });
     };
-    const putIn = (
-      target: IncomingPlace,
-      transfer: IncomingTransfer,
-      look: CarriedLook | null = null,
-    ) => {
+    const putIn = (target: IncomingPlace, transfer: IncomingTransfer) => {
       const pictures = transfer.files.filter((file) => isPictureFile(file) || isVideoFile(file));
       if (pictures.length > 0) {
         void putPictures(target, pictures);
@@ -4445,16 +4442,11 @@ export function useCanvasHands(
               ? ""
               : `<p>${escapeText(text.trim()).replace(/\n/gu, "<br />")}</p>`;
       if (markup === "") return;
-      // Copied in another design, it brings what it needs to look as it looked there.
-      const themeNow = s().files.get(THEME_FILE)?.text ?? null;
-      const landed =
-        look === null
-          ? null
-          : landedLook(s(), look, { screen: target.screen, parent: target.parent });
-      const brought = landed === null ? [] : lookChanges(landed, themeNow);
+      // What its look brings into this design goes in with it (`lookArrives`).
+      const brought = transfer.brought ?? [];
       // Done once it is in: a paste chooses in what it made after.
       return (async () => {
-        const edits = [...landingEdits(target, landed === null ? markup : landed.markup(markup))];
+        const edits = [...landingEdits(target, markup)];
         // Into a layout, what stood free where it was copied takes its place in it (1.14).
         const parent =
           target.free === undefined ? await describeParent(target.screen, target.parent) : null;
@@ -4618,7 +4610,8 @@ export function useCanvasHands(
       const local = localOf(event);
       const world = worldOf(local);
       if (!screenAt(world)) {
-        if (!offerIncoming(store, { kind: "drop", transfer, place: null, at: world })) {
+        const arrived = lookArrives(s(), transfer, null);
+        if (!offerIncoming(store, { kind: "drop", transfer: arrived, place: null, at: world })) {
           s().say("Drop it on a page.");
         }
         return;
@@ -4638,13 +4631,14 @@ export function useCanvasHands(
             index: landing.replaces === undefined ? landing.index : landing.index + 1,
             ...(landing.free === undefined ? {} : { free: landing.free }),
           };
-          if (offerIncoming(store, { kind: "drop", transfer, place, at: world })) return;
+          const arrived = lookArrives(s(), transfer, place);
+          if (offerIncoming(store, { kind: "drop", transfer: arrived, place, at: world })) return;
           const pictures = transfer.files.filter(isPictureFile);
           if (pictures.length === 1 && place.free !== undefined) {
             void dropPicture(place, place.free, landing.outline, pictures[0]!);
             return;
           }
-          putIn(place, transfer);
+          putIn(place, arrived);
         }),
       );
     };

@@ -16,6 +16,7 @@ import { PARTS_FOLDER, THEME_FILE } from "@t3tools/shared/design/format";
 import type { NodeId } from "@t3tools/shared/design/model";
 
 import type { DesignSession, FileChange } from "../designSession";
+import type { IncomingPlace, IncomingTransfer } from "./incoming";
 
 /** How the canvas's clipboard names a copy's look: `CarriedLook` as JSON. */
 export const LOOK_TYPE = "application/x-design-look";
@@ -86,13 +87,14 @@ export function readLook(words: string | undefined): CarriedLook | null {
 }
 
 /**
- * The look landed in this design, pasted into `parent` of `screen` (what it inherits there); null
- * for whole screens, which inherit nothing here.
+ * The look landed in this design: pasted into `parent` of `screen` (what it inherits there),
+ * `"page"` a page of its own (what this design's pages give it), null whole screens, which bring
+ * their own.
  */
 export function landedLook(
   session: DesignSession,
   look: CarriedLook,
-  into: { readonly screen: string; readonly parent: NodeId } | null,
+  into: { readonly screen: string; readonly parent: NodeId } | "page" | null,
 ): LandedLook {
   const theme = themeOf(session);
   return landLook(look, {
@@ -102,8 +104,43 @@ export function landedLook(
     inherited:
       into === null
         ? look.inherited
-        : inheritedOf(aroundOf(session, into.screen, into.parent), [], theme),
+        : inheritedOf(
+            into === "page" ? [] : aroundOf(session, into.screen, into.parent),
+            [],
+            theme,
+          ),
   });
+}
+
+/**
+ * What arrives with its look landed where it goes, before the ways it may go in part: its markup
+ * as this design says it, and what it brings (`brought`), which every way puts in with it as one
+ * change. `place`: where it goes, null for a page of its own. Unchanged without a carried look.
+ */
+export function lookArrives(
+  session: DesignSession,
+  transfer: IncomingTransfer,
+  place: IncomingPlace | null,
+): IncomingTransfer {
+  const look = readLook(transfer.words[LOOK_TYPE]);
+  const html = transfer.words["text/html"] ?? "";
+  if (look === null || html.trim() === "") return transfer;
+  const landed = landedLook(
+    session,
+    look,
+    place === null ? "page" : { screen: place.screen, parent: place.parent },
+  );
+  const markup = landed.markup(html);
+  const plain = transfer.words["text/plain"];
+  return {
+    ...transfer,
+    words: {
+      ...transfer.words,
+      "text/html": markup,
+      ...(plain !== undefined && plain.trim() === html.trim() ? { "text/plain": markup } : {}),
+    },
+    brought: lookChanges(landed, themeOf(session)),
+  };
 }
 
 /**

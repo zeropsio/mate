@@ -2994,13 +2994,22 @@ export function createDesignSession(
           at,
         );
         if (ops.length > 0) {
+          const change = made[0]?.change;
           pending = [
             ...pending,
             {
               step: { ...at, file: MANIFEST_FILE, ops },
-              ...(made[0]?.change === undefined ? {} : { change: made[0].change }),
+              ...(change === undefined ? {} : { change }),
             },
           ];
+          // The row is the new screen's own: one undo of the change that made the screen takes
+          // it back with it.
+          if (change !== undefined)
+            set({
+              undo: get().undo.map((one) =>
+                one.id === change ? { ...one, steps: [...(one.steps ?? []), at] } : one,
+              ),
+            });
           folded = fold();
         }
       }

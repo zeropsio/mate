@@ -6,13 +6,19 @@
  */
 import type { NodeId, Point, ScreenEdit } from "@t3tools/shared/design/model";
 
-import type { DesignSessionStore } from "../designSession";
+import type { DesignSessionStore, FileChange } from "../designSession";
 
 /** A paste or a drop as it arrived: its files, and every kind of words it carried. */
 export interface IncomingTransfer {
   readonly files: ReadonlyArray<File>;
   /** By its kind: `text/html`, `text/plain`, `text/uri-list`, `image/svg+xml`… */
   readonly words: Readonly<Record<string, string>>;
+  /**
+   * What the canvas's own copy from another design brings into this one with it (its theme's
+   * entries, its components: `carriedLook.ts`), its markup in `words` already landed: one change
+   * with the piece, whichever way it goes in.
+   */
+  readonly brought?: ReadonlyArray<FileChange>;
 }
 
 /** Where something lands in a screen: a parent and a gap among its children as they stand. */

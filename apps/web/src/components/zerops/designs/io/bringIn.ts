@@ -171,7 +171,7 @@ export function incomingTaker(host: BringInHost): IncomingTaker {
         place === null,
     );
     if (mine.length === 0 || !store.getState().mayEdit) return false;
-    void bringIn(store, place, mine, host, incoming.at);
+    void bringIn(store, place, mine, host, incoming.at, incoming.transfer.brought);
     return true;
   };
 }
@@ -268,13 +268,15 @@ async function bringIn(
   host: BringInHost,
   /** Where it came in on the canvas: a picture on the empty ground stands loose there. */
   at: Point | null = null,
+  /** What the canvas's own copy brings with it (`IncomingTransfer.brought`). */
+  brought: ReadonlyArray<FileChange> = [],
 ): Promise<boolean> {
   const session = store.getState();
   if (!session.mayEdit || incoming.length === 0) return false;
   let taken = false;
   for (const entry of incoming) {
     try {
-      taken = (await bringOne(store, place, entry, host, at)) || taken;
+      taken = (await bringOne(store, place, entry, host, at, brought)) || taken;
     } catch (error) {
       store.getState().say(failureWords(error, "That could not be brought in."));
     }
@@ -288,6 +290,7 @@ async function bringOne(
   entry: Incoming,
   host: BringInHost,
   at: Point | null = null,
+  brought: ReadonlyArray<FileChange> = [],
 ): Promise<boolean> {
   const s = () => store.getState();
   // What comes with it into the design's other files (a pasted page's variables): one change.
@@ -427,8 +430,9 @@ async function bringOne(
         cleaned = await work;
       }
       const html = entry.own ? entry.html : (cleaned?.html ?? entry.html);
-      // Its page's variables come into the design's with it.
-      const theme = cleaned?.theme ? [cleaned.theme] : [];
+      // Its page's variables come into the design's with it; the canvas's own copy brings its
+      // look (`lookArrives`).
+      const theme = [...(cleaned?.theme ? [cleaned.theme] : []), ...(entry.own ? brought : [])];
       if (at)
         return insert(
           entry.own ? html : ownGroups(html, s().files.get(at.screen)?.text ?? ""),
