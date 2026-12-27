@@ -611,6 +611,59 @@ it("PPL-TOLDWHILESENT: Ana's recolour of a heading is on its way, its answer lat
   await alike(ana, juno);
 });
 
+// witness: apps/web/src/components/zerops/designs/designSession.ts | if (holds(step) || letGo(step) || anotherMake(step)) heardKnownNow(step); → if (holds(step) || anotherMake(step)) heardKnownNow(step);
+it("PPL-HEARDLETGO: Ben's recolour of a heading reaches Ana's canvas over the room, and her Mate lets it go unsaved after his Mate never saves it: her canvas shows the heading as her Mate does; one her Mate never hears waits on her canvas while Ben is in the room; breaks: his colour stands on her canvas for good, over what her Mate tells", async () => {
+  const mates = designMates({ [HOME]: PAGE }, ["juno", "mira"], {
+    later: (then) => void Promise.resolve().then(then),
+    lateMs: () => 1,
+    twice: () => false,
+    withinMs: 45_000,
+    unsaved: new Set(["mira"]),
+  });
+  const juno = mates.get("juno")!;
+  const source = (): DesignSource => ({
+    path: "app/design/shop",
+    state: "live",
+    files: juno.files(),
+    assets: new Map(),
+    mayEdit: true,
+    hands: [],
+    order: { seat: juno.seat, clock: juno.clock() },
+    unsent: accountUnsentSteps,
+    write: (edits) => juno.write(edits),
+    putAsset: () => Promise.reject(new Error("no pictures here")),
+  });
+  const ana = createDesignSession(source());
+  ana.getState().sync(source());
+  ana.getState().seatsHere(new Set(["ben"]));
+  const ben = canvas(mates.get("mira")!);
+  ben.store.getState().tellSteps((steps) => ana.getState().hearSteps(steps, "ben"));
+  const recolour = (node: string, color: string) =>
+    ben.store.getState().changeDesign({
+      screen: {
+        file: HOME,
+        edits: [{ kind: "style", nodes: [nodeOf(ben.store, node)], set: { color } }],
+      },
+    });
+  recolour("Hello", "#e11d48");
+  expect(textOf(ana)).toContain("e11d48");
+  // Juno held his step and let it go; Ana's canvas reads only the text that names it let go.
+  await new Promise<void>((done) => {
+    const look = () =>
+      (juno.files().get(HOME)?.holds ?? []).some((said) => said[2] !== undefined) && done();
+    juno.listen(look);
+    look();
+  });
+  ana.getState().sync(source());
+  expect(juno.files().get(HOME)?.text).not.toContain("e11d48");
+  expect(textOf(ana)).toBe(juno.files().get(HOME)?.text);
+  // The boundary: a step his Mate never passes on is heard by Ana's canvas alone, and waits.
+  ben.link(true);
+  recolour("Bestsellers", "#2563eb");
+  ana.getState().sync(source());
+  expect(textOf(ana)).toContain("2563eb");
+});
+
 // witness: apps/web/src/components/zerops/designs/designSession.ts | const all = pending.map(({ step }) => madeAgain.get(stampKey(step)) ?? step); → const all = pending.filter((one) => !sending.has(one)).map(({ step }) => madeAgain.get(stampKey(step)) ?? step);
 it("PPL-ONEWAY: Ana recolours a heading and types into a paragraph's open field while Ben's change to another line is told; every page her canvas shows is her Mate's with her steps on it by the one fold, a page that reads the same is never drawn anew, and her field stays open on its words; breaks: her colour or her words go from the page and come back as the answers land, or her field loses its place", async () => {
   const mates = designMates({ [HOME]: PAGE }, ["juno", "mira"], {
