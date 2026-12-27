@@ -83,6 +83,12 @@ export type ToFrame =
       readonly set: Readonly<Record<string, string | null>>;
       /** A copy is dragged (⌥): the elements stay as they are, and a stand-in of each takes `set`. */
       readonly copy?: boolean;
+      /**
+       * The elements are held and travel: a stand-in of each takes `set`, drawn in front of the
+       * whole page (never behind a later section, never cut by its parent); the element keeps its
+       * room, unseen.
+       */
+      readonly lift?: boolean;
       /** Attributes shown meanwhile, by element: a joined shape's outline as its part moves. */
       readonly attributes?: Readonly<Record<NodeId, Readonly<Record<string, string>>>>;
       /**

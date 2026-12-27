@@ -157,10 +157,20 @@ const DRAWN_BY_FINGER: ReadonlySet<CanvasTool> = new Set([
 export const MENU_HOLD_MS = 600;
 /** How far a press moves before it counts as a drag, in the stage's pixels. */
 const DRAG_START = 3;
+/**
+ * What is held looks lifted, free or in a layout alike: see-through a little, drawn by a stand-in
+ * in front of the whole page (`lift`).
+ */
+const HELD_LOOK = { opacity: "0.85" } as const;
 /** How near the canvas's edge a drag takes the view along, in the stage's pixels. */
 const EDGE_REACH = 32;
-/** How fast the view comes along at the edge or past it, in the stage's pixels a millisecond. */
-const EDGE_SPEED = 1;
+/**
+ * How fast the view comes along at most, in the stage's pixels a millisecond: 12 a picture at
+ * 60 Hz, slow enough to aim at what comes into sight.
+ */
+const EDGE_SPEED = 0.72;
+/** How deep from where the edge begins to take the view the speed grows to its most. */
+const EDGE_DEPTH = EDGE_REACH * 4;
 /** The closest two fingers zoom, as far as a press of the tools goes. */
 const MAX_ZOOM_TOUCH = 64;
 
@@ -2002,12 +2012,12 @@ export function useCanvasHands(
     let edging: { local: Point; keys: Keys; at: number; frame: number } | null = null;
     const edgeWay = (local: Point): Point => {
       const { viewport, insetLeft, insetRight, insetBottom } = s();
-      // Half speed at the edge itself, whole as far past it as the reach.
+      // Steadily faster the deeper: a quarter at the edge itself, whole three reaches past it.
       const along = (at: number, low: number, high: number) =>
         at < low + EDGE_REACH
-          ? -Math.min(1, (low + EDGE_REACH - at) / (EDGE_REACH * 2))
+          ? -Math.min(1, (low + EDGE_REACH - at) / EDGE_DEPTH)
           : at > high - EDGE_REACH
-            ? Math.min(1, (at - high + EDGE_REACH) / (EDGE_REACH * 2))
+            ? Math.min(1, (at - high + EDGE_REACH) / EDGE_DEPTH)
             : 0;
       return {
         x: along(local.x, insetLeft, viewport.width - insetRight),
@@ -2132,8 +2142,9 @@ export function useCanvasHands(
               port?.post({
                 kind: "preview",
                 nodes: gesture.nodes,
-                set: { translate: `${total.x}px ${total.y}px`, "z-index": "2147483647" },
+                set: { ...HELD_LOOK, translate: `${total.x}px ${total.y}px` },
                 copy: gesture.duplicate,
+                lift: true,
               });
             }
             // Held over a layout it joins there where let go, shown by the gap's line (⌘: it
@@ -2176,14 +2187,9 @@ export function useCanvasHands(
           port?.post({
             kind: "preview",
             nodes: gesture.nodes,
-            set: {
-              translate: `${dx}px ${dy}px`,
-              opacity: "0.85",
-              // Above its siblings while it travels; in flow, relative changes no place.
-              position: "relative",
-              "z-index": "2147483647",
-            },
+            set: { ...HELD_LOOK, translate: `${dx}px ${dy}px` },
             copy: gesture.duplicate,
+            lift: true,
           });
           // The parent under the pointer, in whichever screen it is over.
           const world = worldOf(local);

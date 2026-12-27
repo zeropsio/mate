@@ -845,12 +845,31 @@ function DragGhost(props: {
     box.x + box.width <= page.x + page.width &&
     box.y + box.height <= page.y + page.height;
   if (inside) return null;
+  // Over its own page the page draws it (in front of all of it): the picture only past its edges,
+  // so it is never drawn twice where the two would stand a picture apart (the view taken along).
+  const pct = (part: number, whole: number) => `${String((part / whole) * 100)}%`;
+  const left = pct(Math.max(0, page.x - box.x), box.width);
+  const top = pct(Math.max(0, page.y - box.y), box.height);
+  const right = pct(Math.min(box.width, page.x + page.width - box.x), box.width);
+  const bottom = pct(Math.min(box.height, page.y + page.height - box.y), box.height);
+  const overPage =
+    box.x < page.x + page.width &&
+    box.x + box.width > page.x &&
+    box.y < page.y + page.height &&
+    box.y + box.height > page.y;
   return (
     <img
       alt=""
-      className="pointer-events-none absolute top-0 left-0 max-w-none"
+      className="pointer-events-none absolute top-0 left-0 max-w-none opacity-85"
       src={drawn.url}
-      style={worldBox(box)}
+      style={{
+        ...worldBox(box),
+        ...(overPage
+          ? {
+              clipPath: `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${left} ${top}, ${right} ${top}, ${right} ${bottom}, ${left} ${bottom}, ${left} ${top})`,
+            }
+          : {}),
+      }}
     />
   );
 }

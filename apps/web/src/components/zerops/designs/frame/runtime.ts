@@ -1584,6 +1584,17 @@ function frameRuntime(
       standIn.style.setProperty(name, value, "important");
     }
     element.before(standIn);
+    // In front of the whole page: the top layer, where no later section and no parent's clip
+    // reaches it. What the top layer would give it of its own, it takes from the element.
+    if (standIn instanceof HTMLElement && typeof standIn.showPopover === "function") {
+      const look = getComputedStyle(element);
+      for (const name of ["background-color", "color", "overflow", "padding", "border"])
+        standIn.style.setProperty(name, look.getPropertyValue(name), "important");
+      standIn.style.setProperty("right", "auto", "important");
+      standIn.style.setProperty("bottom", "auto", "important");
+      standIn.setAttribute("popover", "manual");
+      standIn.showPopover();
+    }
     standIns.set(element, standIn);
     return standIn;
   };
@@ -1596,6 +1607,7 @@ function frameRuntime(
   let lastPreview: {
     set: Record<string, string | null>;
     copy: boolean;
+    lift: boolean;
     held: Map<Element, readonly [number, number]>;
   } | null = null;
   const pixels = /^(-?[\d.]+)px (-?[\d.]+)px$/u;
@@ -1606,10 +1618,11 @@ function frameRuntime(
     elements: Element[],
     set: Record<string, string | null>,
     copy: boolean,
+    lift: boolean,
   ) => {
     clearPreview();
     const held = lastPreview?.held ?? new Map<Element, readonly [number, number]>();
-    lastPreview = elements.length === 0 ? null : { set, copy, held };
+    lastPreview = elements.length === 0 ? null : { set, copy, lift, held };
     const by = pixels.exec(set.translate ?? "");
     const moving = new Set<Element>();
     for (const element of elements) {
@@ -1617,9 +1630,14 @@ function frameRuntime(
       const shift = held.get(element);
       const translate =
         by && shift ? `${Number(by[1]) - shift[0]}px ${Number(by[2]) - shift[1]}px` : null;
-      if (copy) {
+      if (copy || lift) {
         moving.add(element);
         const standIn = standInOf(element);
+        // Held, the element keeps its room unseen while its stand-in travels; a copy's stays.
+        if (!copy) {
+          if (!previewed.has(element)) previewed.set(element, element.getAttribute("style"));
+          element.style.setProperty("visibility", "hidden", "important");
+        }
         for (const [name, value] of Object.entries(set)) {
           // Out of the flow already: only how it travels and shows.
           if (name === "position") continue;
@@ -1643,20 +1661,26 @@ function frameRuntime(
     }
     queueMeasure();
   };
-  const preview = (nodes: string[], set: Record<string, string | null>, copy: boolean) =>
+  const preview = (
+    nodes: string[],
+    set: Record<string, string | null>,
+    copy: boolean,
+    lift: boolean,
+  ) =>
     previewElements(
       // A component's elements all answer for its instance: only the outermost take the value,
       // or a nested one would move twice.
       nodes.flatMap((node) => outerElementsOf(node)),
       set,
       copy,
+      lift,
     );
 
   /** What a hand holds, as it stands, before a change of the page. */
   const heldNow = () => {
     const holding = lastPreview;
     if (!holding) return null;
-    const elements = holding.copy ? [...standIns.keys()] : [...previewed.keys()];
+    const elements = holding.copy || holding.lift ? [...standIns.keys()] : [...previewed.keys()];
     return {
       holding,
       held: elements.map((element) => ({
@@ -1699,7 +1723,7 @@ function frameRuntime(
     );
     const elements = found.map((one) => one.element);
     lastPreview = { ...was.holding, held };
-    previewElements(elements, was.holding.set, was.holding.copy);
+    previewElements(elements, was.holding.set, was.holding.copy, was.holding.lift);
     for (const one of found) {
       const rect = (standIns.get(one.element) ?? one.element).getBoundingClientRect();
       held.set(one.element, [
@@ -1707,7 +1731,7 @@ function frameRuntime(
         one.shift[1] + rect.top - one.rect.top,
       ]);
     }
-    previewElements(elements, was.holding.set, was.holding.copy);
+    previewElements(elements, was.holding.set, was.holding.copy, was.holding.lift);
   };
 
   // ── Others' hands ──────────────────────────────────────────────────────────────────────────
@@ -3218,6 +3242,7 @@ function frameRuntime(
           message.nodes as string[],
           message.set as Record<string, string | null>,
           message.copy === true,
+          message.lift === true,
         );
         if (message.attributes) {
           previewAttributes(message.attributes as Record<string, Record<string, string>>);
