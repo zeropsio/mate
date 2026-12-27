@@ -412,18 +412,16 @@ export interface FrameWalk {
   readonly steps: ReadonlyArray<WalkStep>;
 }
 
-/** A walk as the session tells it: `after` ms from now it starts, its writer's hand free then. */
-export interface TimedWalk extends FrameWalk {
-  readonly after: number;
+/** A walk as the session tells it: `beside` another page its writer's same write made. */
+export interface ToldWalk extends FrameWalk {
+  readonly beside: boolean;
 }
 
-/** The hand's way from one page it drew to the next it draws. */
-const WALK_BETWEEN_MS = 300;
 /**
- * The longest a page's walk waits for its writer's hand to finish another, one walk's length: a
- * writer of more pages at once than that holds has the rest drawn in beside, its hand on the newest.
+ * Walks this close after the one its writer's hand began are of the same write (a desktop page
+ * and its phone twin written together): they draw in side by side, the hand on the first.
  */
-const WALK_QUEUE_MAX_MS = 12_000;
+const WRITTEN_TOGETHER_MS = 1_000;
 /** The longest a page a hand wrote is kept live for its walk, should its frame never tell one. */
 const DRAWN_IN_HELD_MS = 30_000;
 /** A page kept live for its walk stays a moment after, as its writer's hand rests there. */
@@ -1035,13 +1033,13 @@ export interface DesignSessionActions {
   readonly screenName: (screen: string) => string;
   readonly registerFrame: (screen: string, port: FramePort | null) => void;
   /**
-   * A frame walked somebody else's change: told to everyone who hears walks. One hand draws one
-   * page at a time: a page its writer wrote while its hand still draws another (a phone page
-   * written with its desktop page) starts its walk when that one ends (`TimedWalk.after`).
+   * A frame walked somebody else's change: told to everyone who hears walks. Pages one write made
+   * together (a desktop page and its phone twin) draw in side by side, its writer's hand on the
+   * first (`ToldWalk.beside`).
    */
   readonly walked: (screen: string, walk: FrameWalk) => void;
   /** Hears every screen's walks; the answer stops hearing. Nothing is kept. */
-  readonly onWalk: (listener: (screen: string, walk: TimedWalk) => void) => () => void;
+  readonly onWalk: (listener: (screen: string, walk: ToldWalk) => void) => () => void;
   /** The hand that made a screen's last change no person on this canvas made, if one did. */
   readonly writerOf: (screen: string) => string | null;
   /**
@@ -1385,9 +1383,9 @@ export function createDesignSession(
   /** What the person did here lately, held against what others change after it. */
   const work = ownWork();
   const frames = new Map<string, FramePort>();
-  const walkers = new Set<(screen: string, walk: TimedWalk) => void>();
-  /** Each writer's walk under way: the page and when its last step is drawn in. */
-  const walking = new Map<string, { readonly screen: string; readonly until: number }>();
+  const walkers = new Set<(screen: string, walk: ToldWalk) => void>();
+  /** The page each writer's hand last set off to walk, and when. */
+  const walking = new Map<string, { readonly screen: string; readonly from: number }>();
   /**
    * Pages a hand wrote that had no frame: kept live (`keepAwake`) until their walk is drawn in,
    * so a page written beside the one its hand stands on is drawn in too, never its picture
@@ -4460,16 +4458,16 @@ export function createDesignSession(
         const hand = lastWriter.get(screen) ?? null;
         const now = performance.now();
         const was = hand === null ? undefined : walking.get(hand);
-        const after =
-          walk.animated && was !== undefined && was.screen !== screen && now < was.until
-            ? Math.min(was.until - now + WALK_BETWEEN_MS, WALK_QUEUE_MAX_MS)
-            : 0;
-        if (after > 0) frames.get(screen)?.post({ kind: "walk-later", by: after });
-        const until = now + after + (walk.animated ? walkLength(walk) : 0);
-        if (hand !== null && walk.animated) walking.set(hand, { screen, until });
-        if (walk.animated) walkIn(screen, until - now);
-        if (drawingIn.has(screen)) holdDrawingIn(screen, until - now + DRAWN_IN_REST_MS);
-        for (const listener of walkers) listener(screen, { ...walk, after });
+        const beside =
+          walk.animated &&
+          was !== undefined &&
+          was.screen !== screen &&
+          now - was.from < WRITTEN_TOGETHER_MS;
+        if (hand !== null && walk.animated && !beside) walking.set(hand, { screen, from: now });
+        const length = walk.animated ? walkLength(walk) : 0;
+        if (walk.animated) walkIn(screen, length);
+        if (drawingIn.has(screen)) holdDrawingIn(screen, length + DRAWN_IN_REST_MS);
+        for (const listener of walkers) listener(screen, { ...walk, beside });
       },
       writerOf: (screen) => lastWriter.get(screen) ?? null,
       drawnFrom: (screen) => unseen.get(screen) ?? null,

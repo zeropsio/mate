@@ -1020,16 +1020,6 @@ function frameRuntime(
     walkAnimations = [];
   };
 
-  /** The walk under way starts later by this much: nothing of it has drawn in yet. */
-  const walkLater = (by: number) => {
-    for (const animation of walkAnimations) {
-      const at = animation.currentTime;
-      if (animation.playState !== "finished" && typeof at === "number")
-        animation.currentTime = at - by;
-    }
-    for (const one of typing) one.start += by;
-  };
-
   type WalkKind = "add" | "change" | "colour" | "type" | "remove";
   interface WalkPlan {
     kind: WalkKind;
@@ -3172,9 +3162,6 @@ function frameRuntime(
           message.shift === true,
         );
         break;
-      case "walk-later":
-        if (typeof message.by === "number") walkLater(message.by);
-        break;
       case "page":
         sayPage(message.id);
         break;
@@ -3193,6 +3180,8 @@ function frameRuntime(
         break;
       case "sleep":
         asleep = message.asleep === true;
+        // Nobody watches a walk out of view: its page stands whole by the time anybody looks.
+        if (asleep) settleWalk();
         for (const animation of document.getAnimations()) {
           if (asleep) animation.pause();
           else animation.play();

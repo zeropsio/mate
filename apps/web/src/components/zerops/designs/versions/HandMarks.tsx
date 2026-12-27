@@ -524,7 +524,7 @@ function useRecentlyWalked(store: DesignSessionStore): ReadonlySet<string> {
     const off = store.getState().onWalk((screen, walk) => {
       if (store.getState().writerOf(screen) === null) return;
       const last = walk.steps.at(-1);
-      const drawing = walk.after + (walk.animated && last ? last.at + last.span : 0);
+      const drawing = walk.animated && last ? last.at + last.span : 0;
       clearTimeout(timers.get(screen));
       setRecent((was) => (was.has(screen) ? was : new Set(was).add(screen)));
       timers.set(
@@ -558,9 +558,9 @@ interface Walkers {
 /**
  * Every walked change goes to the pointer of whoever wrote it (`writerOf`); a change nobody's turn
  * made (a person's) walks no pointer. A writer whose pointer comes with this very write (a Mate
- * that waited for its subagents) gets it as it comes, a moment later; a walk that waits for the
- * hand to finish another page (`TimedWalk.after`) reaches it as it starts. Nothing else is kept:
- * a walk is a moment, the file is the record.
+ * that waited for its subagents) gets it as it comes, a moment later; a page its same write made
+ * beside the one it draws (`ToldWalk.beside`) draws in without it. Nothing else is kept: a walk is
+ * a moment, the file is the record.
  */
 function useWalksToHands(store: DesignSessionStore): Walkers {
   const [walkers] = useState(() => {
@@ -580,31 +580,18 @@ function useWalksToHands(store: DesignSessionStore): Walkers {
       },
     };
   });
-  useEffect(() => {
-    const later = new Set<ReturnType<typeof setTimeout>>();
-    const off = store.getState().onWalk((screen, walk) => {
-      const hand = store.getState().writerOf(screen);
-      if (hand === null) return;
-      const give = () => {
+  useEffect(
+    () =>
+      store.getState().onWalk((screen, walk) => {
+        const hand = store.getState().writerOf(screen);
+        // A page its write made beside the one its hand draws draws in by itself.
+        if (hand === null || walk.beside) return;
         const taker = walkers.takers.get(hand);
         if (taker) taker(screen, walk);
         else walkers.waiting.set(hand, { screen, walk, at: performance.now() });
-      };
-      if (walk.after === 0) {
-        give();
-        return;
-      }
-      const timer = setTimeout(() => {
-        later.delete(timer);
-        give();
-      }, walk.after);
-      later.add(timer);
-    });
-    return () => {
-      off();
-      for (const timer of later) clearTimeout(timer);
-    };
-  }, [store, walkers]);
+      }),
+    [store, walkers],
+  );
   return walkers;
 }
 
