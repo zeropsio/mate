@@ -56,6 +56,7 @@ import {
   followedPerson,
   followPersonId,
   type BringBackOffer,
+  type DesignSessionState,
   type DesignSessionStore,
   type PageHeld,
 } from "../designSession";
@@ -974,7 +975,14 @@ function useCarried(
     carry.current = null;
     setCarried(null);
   };
-  useHeardFrom(person, () => land(HEARD_LANDS_MS));
+  // A step that leaves the page as it was (a drop and its undo heard together) draws no page to
+  // wait for: it goes home at once.
+  useHeardFrom(person, (state, before) => {
+    const s = carry.current?.s;
+    if (s === undefined) return;
+    if (state.files.get(s)?.text === before.files.get(s)?.text) end();
+    else land(HEARD_LANDS_MS);
+  });
   // The outline stands off with it until the page holding the move is measured.
   useLayoutEffect(() => {
     if (!carry.current) show(0, 0);
@@ -985,7 +993,10 @@ function useCarried(
 }
 
 /** Calls `then` as a step of this person's is heard: what their hand held is in the page now. */
-function useHeardFrom(person: RoomPerson, then: () => void) {
+function useHeardFrom(
+  person: RoomPerson,
+  then: (state: DesignSessionState, before: DesignSessionState) => void,
+) {
   const store = useDesignSessionStore();
   const now = useRef(then);
   useLayoutEffect(() => {
@@ -995,7 +1006,7 @@ function useHeardFrom(person: RoomPerson, then: () => void) {
     () =>
       store.subscribe((state, before) => {
         if (state.heardFrom !== before.heardFrom && state.heardFrom?.seat === person.id)
-          now.current();
+          now.current(state, before);
       }),
     [store, person.id],
   );
