@@ -34,6 +34,7 @@ import {
 } from "@t3tools/oxlint-plugin-t3code/kitModules";
 import { MIGRATIONS } from "@t3tools/oxlint-plugin-t3code/migrations";
 
+import { baseFiles } from "./lib/base-files.ts";
 import { ratchetGrowth, readGitHubRatchetRevision } from "./lib/github-ratchet.ts";
 import {
   guardCacheKey,
@@ -400,24 +401,9 @@ const loadRatchetBaseline = (cwd: string, base: string): RatchetBaseline => {
   const ledgerPaths = RATCHET_RULES.map(
     (ruleName) => `oxlint-plugin-t3code/exceptions/${ruleName}.json`,
   );
-  // Read all immutable ledger objects in one Git process.
-  const objects = NodeChildProcess.spawnSync("git", ["cat-file", "--batch"], {
-    cwd,
-    input: ledgerPaths.map((ledgerPath) => `${revision}:${ledgerPath}`).join("\n") + "\n",
-    maxBuffer: ledgerPaths.length * 1024 * 1024,
-  });
-  if (objects.error || objects.status !== 0) {
-    throw new Error(objects.stderr?.toString() || "git cat-file --batch failed", {
-      cause: objects.error,
-    });
-  }
-  const contents = new Map<string, Buffer>();
-  let offset = 0;
+  const contents = baseFiles(cwd, revision, ledgerPaths);
   for (const ledgerPath of ledgerPaths) {
-    const headerEnd = objects.stdout.indexOf(10, offset);
-    const header = objects.stdout.toString("utf8", offset, headerEnd);
-    if (header === `${revision}:${ledgerPath} missing`) {
-      offset = headerEnd + 1;
+    if (!contents.has(ledgerPath)) {
       if (ledgerPath.endsWith("/no-legacy-notice-policy.json")) continue;
       const ruleName = NodePath.basename(ledgerPath, ".json");
       if (BORN_WITH_FINDINGS.has(ruleName)) {
@@ -432,14 +418,14 @@ const loadRatchetBaseline = (cwd: string, base: string): RatchetBaseline => {
           ledgerPath,
         ]).split("\n")[0];
         if (introduced !== undefined && introduced !== "") {
-          contents.set(ledgerPath, Buffer.from(git(["show", `${introduced}:${ledgerPath}`])));
+          contents.set(ledgerPath, git(["show", `${introduced}:${ledgerPath}`]));
         }
         continue;
       }
       // Before a guard existed its baseline was empty. Once introduced, its ledger is required
       // even when every module satisfies the rule.
       if (!guardHeldAt(cwd, revision, ruleName)) {
-        contents.set(ledgerPath, Buffer.from("[]"));
+        contents.set(ledgerPath, "[]");
         continue;
       }
       if (
@@ -449,24 +435,11 @@ const loadRatchetBaseline = (cwd: string, base: string): RatchetBaseline => {
         continue;
       throw new Error(`Missing Git ledger ${revision}:${ledgerPath}`);
     }
-    const size = Number(/^[a-f0-9]+ \S+ (\d+)$/u.exec(header)?.[1]);
-    const start = headerEnd + 1;
-    const end = start + size;
-    if (
-      headerEnd < 0 ||
-      !Number.isSafeInteger(size) ||
-      end >= objects.stdout.length ||
-      objects.stdout[end] !== 10
-    ) {
-      throw new Error(`Failed to read Git ledger object ${ledgerPath}: ${header}`);
-    }
-    contents.set(ledgerPath, objects.stdout.subarray(start, end));
-    offset = end + 1;
   }
   // A ledger a Ratchet-grows trailer names compares with the commit that carries it.
   for (const [ledgerPath, commit] of ratchetGrowth(cwd, revision, head))
     if (ledgerPaths.includes(ledgerPath))
-      contents.set(ledgerPath, Buffer.from(git(["show", `${commit}:${ledgerPath}`])));
+      contents.set(ledgerPath, git(["show", `${commit}:${ledgerPath}`]));
   const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "guard-baseline-"));
   try {
     const ledgers = new Map(
@@ -486,9 +459,7 @@ const loadRatchetBaseline = (cwd: string, base: string): RatchetBaseline => {
         const ended = !(ruleName in MIGRATIONS);
         NodeFS.writeFileSync(
           NodePath.join(directory, `${ruleName}.json`),
-          ended
-            ? content.toString("utf8").replace(/"expires":\s*"[^"]*"/gu, '"expires":"never"')
-            : content,
+          ended ? content.replace(/"expires":\s*"[^"]*"/gu, '"expires":"never"') : content,
         );
         const entries = loadExceptionLedger(ruleName, directory).entries;
         if (ruleName === "owner-map") {

@@ -26,6 +26,7 @@ import {
   isGeneratedCssSource,
   type CollectCssSourcesOptions,
 } from "./cssSources.ts";
+import { baseFiles } from "./lib/base-files.ts";
 import { ratchetBase, ratchetGrownAt } from "./lib/github-ratchet.ts";
 
 const RULE_NAME = "no-theme-escape-hatches";
@@ -451,18 +452,16 @@ const CHECK = "scripts/check-css-tokens.ts";
 
 /** The web stylesheets' off-scale counts at a commit, read from Git. */
 const offScaleCountsAt = (root: string, commit: string): Record<ScaleProperty, number> => {
-  const git = (...args: string[]) =>
-    NodeChildProcess.execFileSync("git", args, {
-      cwd: root,
-      encoding: "utf8",
-      maxBuffer: 64 * 1024 * 1024,
-    });
-  const paths = git("ls-tree", "-r", "-z", "--name-only", commit, "--", WEB_CSS_PREFIX)
+  const paths = NodeChildProcess.execFileSync(
+    "git",
+    ["ls-tree", "-r", "-z", "--name-only", commit, "--", WEB_CSS_PREFIX],
+    { cwd: root, encoding: "utf8" },
+  )
     .split("\0")
     .filter((path) => path.endsWith(".css"));
   const none = { "font-size": 0, "border-radius": 0, duration: 0 };
   return checkOffScaleBudget(
-    paths.map((path) => ({ path, source: git("show", `${commit}:${path}`) })),
+    Array.from(baseFiles(root, commit, paths), ([path, source]) => ({ path, source })),
     none,
   ).counts;
 };
