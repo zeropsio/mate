@@ -152,10 +152,11 @@ function frameRuntime(
     'html[data-mate-drawing] :is([data-mate-missing*="card" i],[data-mate-missing*="tile" i]){min-height:280px}' +
     'html[data-mate-drawing] :is([data-mate-missing*="button" i],[data-mate-missing*="btn" i],[data-mate-missing*="badge" i],[data-mate-missing*="chip" i],[data-mate-missing*="tag" i]){display:inline-block!important;min-width:120px;min-height:40px;border-radius:999px}' +
     // While somebody draws, a named block of a page with nothing in it yet (a frame's) is a calm
-    // block with its name, in the page's own ink, light or dark: never in the file, and gone the
+    // block with its name, in the page's own ink, light or dark: never in the file, nor in a
+    // picture or a copy of the page (`data-mate-frames` is the live page's alone), and gone the
     // moment it holds something. A block written empty on purpose stands as written once nobody draws.
-    "html[data-mate-drawing] :is(section,header,footer,main,article,aside,nav,form)[data-name]:empty{background:color-mix(in srgb,currentColor 4%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 8%,transparent)}" +
-    "html[data-mate-drawing] :is(section,header,footer,main,article,aside,nav,form)[data-name]:empty::before{content:attr(data-name);display:block;padding:24px 32px;font:500 24px/32px ui-sans-serif,system-ui,sans-serif;color:color-mix(in srgb,currentColor 40%,transparent)}" +
+    "html[data-mate-frames] :is(section,header,footer,main,article,aside,nav,form)[data-name]:empty{background:color-mix(in srgb,currentColor 4%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 8%,transparent)}" +
+    "html[data-mate-frames] :is(section,header,footer,main,article,aside,nav,form)[data-name]:empty::before{content:attr(data-name);display:block;padding:24px 32px;font:500 24px/32px ui-sans-serif,system-ui,sans-serif;color:color-mix(in srgb,currentColor 40%,transparent)}" +
     "[data-mate-editing]{outline:none!important;cursor:text}" +
     // The browser breaks long words of what is written in (`overflow-wrap: break-word` for every
     // contenteditable): words typed stand as they will stand after, by the page's own rule.
@@ -563,6 +564,7 @@ function frameRuntime(
   const still = () => {
     const copy = document.documentElement.cloneNode(true) as HTMLElement;
     copy.removeAttribute("data-mate-fonts-wait");
+    copy.removeAttribute("data-mate-frames");
     const originals = document.documentElement.querySelectorAll("*");
     const copies = copy.querySelectorAll("*");
     originals.forEach((element, index) => {
@@ -2952,6 +2954,8 @@ function frameRuntime(
     const shown = version;
     const copy = root.cloneNode(true) as HTMLElement;
     copy.setAttribute("drawable", "");
+    // A picture is of the page itself: a frame's calm named blocks are the live page's alone.
+    copy.removeAttribute("data-mate-frames");
     // The root's ground covers the window: the copy's, being no root, covers its own box, the window's.
     const rootLook = getComputedStyle(root);
     copy.style.setProperty("background", rootLook.background);
@@ -3193,6 +3197,7 @@ function frameRuntime(
         break;
       case "drawing":
         document.documentElement.toggleAttribute("data-mate-drawing", message.on === true);
+        document.documentElement.toggleAttribute("data-mate-frames", message.on === true);
         break;
       case "sleep":
         asleep = message.asleep === true;

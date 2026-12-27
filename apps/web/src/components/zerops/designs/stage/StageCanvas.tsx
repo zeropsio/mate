@@ -10,6 +10,7 @@ import {
   SCREENS_GLIDE_MS,
   screenBox,
   useDesignSessionStore,
+  type DesignSession,
   type DesignSessionState,
 } from "../designSession";
 import type { PageStills } from "./pageStills";
@@ -24,6 +25,7 @@ import {
 import { HandedFrames } from "../frame/ScreenFrame";
 import { BLANK } from "./ground";
 import { createStageDrawing2d } from "./stageDrawing2d";
+import { showsEmptyBlocks } from "./emptyBlocks";
 import { standOnStage } from "./stageStands";
 import { PageStillsContext } from "./stillsContext";
 
@@ -72,7 +74,7 @@ interface Glide {
 
 /** The pages as the stage stands them now: where, how tall, dragged, gliding, pictured, covered. */
 function pagesOf(
-  state: DesignSessionState,
+  state: DesignSession,
   stills: PageStills | null,
   glide: Glide | null,
   now: number,
@@ -120,8 +122,8 @@ function pagesOf(
       ground: groundOf(screen),
       // A frame that stands seen covers it; one let go of no longer does, gone or not yet. While a
       // zoom holds the frames as a picture, or far out but for the page typed in, those a dragged
-      // colour shows on and those a walk draws in now, each page's own current picture stands
-      // over them.
+      // colour shows on, those a walk draws in now and those showing empty blocks by name, each
+      // page's own current picture stands over them.
       covered:
         state.standing.has(screen) &&
         state.framed.includes(screen) &&
@@ -130,7 +132,8 @@ function pagesOf(
             (farOut &&
               state.editingText?.screen !== screen &&
               !state.previewing.includes(screen) &&
-              !state.walkingIn.has(screen))) &&
+              !state.walkingIn.has(screen) &&
+              !showsEmptyBlocks(state, screen))) &&
           still !== undefined &&
           still.drawn >= (state.drawn.get(screen) ?? 0)
         ),
@@ -360,6 +363,9 @@ export function StageCanvas() {
         state.drag !== before.drag ||
         state.standing !== before.standing ||
         state.walkingIn !== before.walkingIn ||
+        // A page's empty blocks are drawn by name in its frame while somebody draws.
+        state.hands !== before.hands ||
+        (state.hands.length > 0 && state.files !== before.files) ||
         state.framed !== before.framed ||
         state.previewing !== before.previewing ||
         state.zoomHeld !== before.zoomHeld ||

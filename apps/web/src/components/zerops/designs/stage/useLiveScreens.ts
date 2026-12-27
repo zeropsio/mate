@@ -5,9 +5,15 @@
  */
 import { use, useEffect } from "react";
 
-import { screenBox, type DesignSessionState, type DesignSessionStore } from "../designSession";
+import {
+  screenBox,
+  type DesignSession,
+  type DesignSessionState,
+  type DesignSessionStore,
+} from "../designSession";
 import { FRAME_SHARPEST, PIECES_DRAWN, pieceOf } from "./closePiece";
 import { CHOSEN_LIVE, liveScreens } from "./liveScreens";
+import { showsEmptyBlocks } from "./emptyBlocks";
 import { HandedFrames } from "../frame/ScreenFrame";
 import type { PageStills } from "./pageStills";
 import { PageStillsContext } from "./stillsContext";
@@ -20,7 +26,7 @@ const COARSE = 1.15;
 const POINTER_RESTS_MS = 200;
 
 /** The pages in hand, most wanted first. */
-function heldOf(state: DesignSessionState): ReadonlyArray<string> {
+function heldOf(state: DesignSession): ReadonlyArray<string> {
   const held: string[] = [];
   const { selection, editingText, drag } = state;
   if (editingText) held.push(editingText.screen);
@@ -34,6 +40,8 @@ function heldOf(state: DesignSessionState): ReadonlyArray<string> {
   }
   held.push(...state.woken, ...state.previewing);
   for (const hand of state.hands) held.push(hand.screen);
+  // A frame waiting for its blocks to be drawn shows them by name only live.
+  for (const screen of state.screens) if (showsEmptyBlocks(state, screen)) held.push(screen);
   return held.filter((screen) => state.screens.includes(screen));
 }
 
@@ -156,7 +164,9 @@ export function useLiveScreens(store: DesignSessionStore) {
         state.woken !== before.woken ||
         state.previewing !== before.previewing ||
         state.moving !== before.moving ||
-        state.screens !== before.screens
+        state.screens !== before.screens ||
+        state.waitingHands !== before.waitingHands ||
+        (state.hands.length > 0 && state.files !== before.files)
       ) {
         settle();
       }
