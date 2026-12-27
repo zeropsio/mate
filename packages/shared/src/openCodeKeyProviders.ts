@@ -16,12 +16,13 @@ import {
   defaultProviderInstanceConfig,
   type ModelSelection,
   ProviderDriverKind,
+  type ProviderInstanceChange,
   type ProviderInstanceConfig,
+  type ProviderInstanceEdit,
   type ProviderInstanceId,
   type ServerProvider,
   type ProviderInstanceEnvironmentVariable,
   type ServerSettings,
-  type ServerSettingsPatch,
 } from "@t3tools/contracts";
 
 import { isProviderReadyToRun, type ProviderReadinessFields } from "./zeropsAgentAuth.ts";
@@ -303,53 +304,25 @@ export function openCodeKeyValue(
   return value === undefined || value.trim() === "" ? undefined : value;
 }
 
-function withEnvironment(
-  instance: ProviderInstanceConfig,
-  environment: ReadonlyArray<ProviderInstanceEnvironmentVariable>,
-): ProviderInstanceConfig {
-  const { environment: _previous, ...rest } = instance;
-  return environment.length === 0 ? rest : { ...rest, environment };
-}
-
 /**
- * The instance with the key stored for the provider — a sensitive variable,
- * which the server keeps in its secret store — and OpenCode on: a key is given
- * to run on that provider's models.
+ * The change that stores the provider's key and turns OpenCode on, since a key is given to run on
+ * that provider's models. `null` removes the key and leaves the rest.
  */
-export function withOpenCodeKey(
-  instance: ProviderInstanceConfig,
+export const openCodeKeyChange = (
   provider: OpenCodeKeyProvider,
-  key: string,
-): ProviderInstanceConfig {
-  const others = (instance.environment ?? []).filter(
-    (variable) => variable.name !== provider.variable,
-  );
-  return withEnvironment({ ...instance, enabled: true }, [
-    ...others,
-    { name: provider.variable, value: key.trim(), sensitive: true },
-  ]);
-}
+  key: string | null,
+): ProviderInstanceChange =>
+  key === null
+    ? { environment: [{ name: provider.variable, remove: true }] }
+    : {
+        enabled: true,
+        environment: [{ name: provider.variable, value: key.trim(), sensitive: true }],
+      };
 
-/** The instance without the provider's key; everything else stays as it was. */
-export function withoutOpenCodeKey(
-  instance: ProviderInstanceConfig,
-  provider: OpenCodeKeyProvider,
-): ProviderInstanceConfig {
-  return withEnvironment(
-    instance,
-    (instance.environment ?? []).filter((variable) => variable.name !== provider.variable),
-  );
-}
-
-/** The settings write that makes `next` the default OpenCode instance, as the Agents settings write it. */
-export function openCodeInstancePatch(
-  settings: Pick<ServerSettings, "providerInstances">,
-  next: ProviderInstanceConfig,
-): ServerSettingsPatch {
-  return {
-    providerInstances: {
-      ...settings.providerInstances,
-      [defaultInstanceIdForDriver(OPENCODE)]: next,
-    },
-  };
-}
+/** `change` on the default OpenCode instance. */
+export const openCodeInstanceEdit = (change: ProviderInstanceChange): ProviderInstanceEdit => ({
+  kind: "change",
+  instanceId: defaultInstanceIdForDriver(OPENCODE),
+  driver: OPENCODE,
+  change,
+});

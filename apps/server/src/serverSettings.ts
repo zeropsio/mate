@@ -22,7 +22,9 @@ import {
   ProviderInstanceId,
   ServerSettings,
   ServerSettingsError,
+  type ServerSettingsEditRefused,
   type ServerSettingsUpdate,
+  type ServerSettingsWrite,
 } from "@t3tools/contracts";
 import * as Cache from "effect/Cache";
 import * as Cause from "effect/Cause";
@@ -48,7 +50,7 @@ import { resolveSymlinkTarget } from "@t3tools/shared/symlink";
 import * as ServerConfig from "./config.ts";
 import { type DeepPartial, deepMerge } from "@t3tools/shared/Struct";
 import { fromJsonStringPretty, fromLenientJson } from "@t3tools/shared/schemaJson";
-import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
+import { applyServerSettingsWrite } from "@t3tools/shared/serverSettingsEdits";
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import {
   maskSecretSettings,
@@ -207,6 +209,19 @@ export function redactServerSettingsForClient(settings: ServerSettings): ServerS
   return { ...masked, providerInstances };
 }
 
+type DecideSettingsWrite<A, E> = (
+  current: Effect.Effect<ServerSettings, ServerSettingsError>,
+) => Effect.Effect<readonly [ServerSettingsWrite | null, A], E>;
+
+/** `updateSettings` as a write decided beforehand: a patch fits whatever the settings hold. */
+const patchThrough =
+  (updateSettingsFrom: ServerSettingsService["Service"]["updateSettingsFrom"]) =>
+  (patch: ServerSettingsUpdate): Effect.Effect<ServerSettings, ServerSettingsError> =>
+    updateSettingsFrom(() => Effect.succeed([{ patch }, undefined])).pipe(
+      Effect.map(([settings]) => settings),
+      Effect.catchTag("ServerSettingsEditRefused", Effect.die),
+    );
+
 export class ServerSettingsService extends Context.Service<
   ServerSettingsService,
   {
@@ -223,6 +238,17 @@ export class ServerSettingsService extends Context.Service<
     readonly updateSettings: (
       patch: ServerSettingsUpdate,
     ) => Effect.Effect<ServerSettings, ServerSettingsError>;
+
+    /**
+     * Decide a write from the settings as they are and make it, with no other write in between.
+     * `null` writes nothing. Returns the settings after it and the decision's own value.
+     */
+    readonly updateSettingsFrom: <A, E = never>(
+      decide: DecideSettingsWrite<A, E>,
+    ) => Effect.Effect<
+      readonly [ServerSettings, A],
+      ServerSettingsError | ServerSettingsEditRefused | E
+    >;
 
     /** Stream of settings change events. */
     readonly streamChanges: Stream.Stream<ServerSettings>;
@@ -250,17 +276,24 @@ const makeTest = (overrides: DeepPartial<ServerSettings> = {}) =>
         : {}),
     });
     const currentSettingsRef = yield* Ref.make<ServerSettings>(initialSettings);
+    const updateSettingsFrom: ServerSettingsService["Service"]["updateSettingsFrom"] = (decide) =>
+      Effect.gen(function* () {
+        const current = yield* Ref.get(currentSettingsRef);
+        const [write, answer] = yield* decide(Effect.succeed(current));
+        if (write === null) return [current, answer] as const;
+        const next = yield* normalizeServerSettings(
+          yield* Effect.fromResult(applyServerSettingsWrite(current, write)),
+        );
+        yield* Ref.set(currentSettingsRef, next);
+        return [next, answer] as const;
+      });
 
     return {
       start: Effect.void,
       ready: Effect.void,
       getSettings: Ref.get(currentSettingsRef),
-      updateSettings: (patch) =>
-        Ref.get(currentSettingsRef).pipe(
-          Effect.map((currentSettings) => applyServerSettingsPatch(currentSettings, patch)),
-          Effect.flatMap(normalizeServerSettings),
-          Effect.tap((nextSettings) => Ref.set(currentSettingsRef, nextSettings)),
-        ),
+      updateSettings: patchThrough(updateSettingsFrom),
+      updateSettingsFrom,
       streamChanges: Stream.empty,
       subscribeChanges: Effect.succeed(Stream.empty),
     } satisfies ServerSettingsService["Service"];
@@ -726,9 +759,7 @@ const make = Effect.gen(function* () {
     );
   };
 
-  const updateSettings = (
-    patch: ServerSettingsUpdate,
-  ): Effect.Effect<ServerSettings, ServerSettingsError> =>
+  const updateSettingsFrom: ServerSettingsService["Service"]["updateSettingsFrom"] = (decide) =>
     writeSemaphore.withPermits(1)(
       Effect.gen(function* () {
         // Read the file again: an external edit since the last read must not be reverted, and a
@@ -742,7 +773,13 @@ const make = Effect.gen(function* () {
             cause: parseFailure.value,
           });
         }
-        const updated = restoreSecretSettings(applyServerSettingsPatch(current, patch), current);
+        const held = materializeProviderEnvironmentSecrets(current);
+        const [write, answer] = yield* decide(held);
+        if (write === null) return [yield* held, answer] as const;
+        const updated = restoreSecretSettings(
+          yield* Effect.fromResult(applyServerSettingsWrite(current, write)),
+          current,
+        );
         const persisted = yield* persistProviderEnvironmentSecrets(current, updated);
         const next = yield* normalizeServerSettings(persisted.settings);
         const materialized = yield* Effect.uninterruptibleMask(() =>
@@ -767,7 +804,7 @@ const make = Effect.gen(function* () {
         );
         yield* Cache.set(settingsCache, cacheKey, { settings: next, parseFailure: Option.none() });
         yield* emitChange(next);
-        return materialized;
+        return [materialized, answer] as const;
       }),
     );
 
@@ -899,7 +936,8 @@ const make = Effect.gen(function* () {
     start,
     ready: Deferred.await(startedDeferred),
     getSettings: getSettingsFromCache.pipe(Effect.flatMap(materializeProviderEnvironmentSecrets)),
-    updateSettings,
+    updateSettings: patchThrough(updateSettingsFrom),
+    updateSettingsFrom,
     get streamChanges() {
       return materializeChanges(Stream.fromPubSub(changesPubSub));
     },

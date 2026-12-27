@@ -684,9 +684,6 @@ function ConversationView(props: ChatViewProps) {
   }));
   if (draftArrival.key !== routeThreadKey)
     setDraftArrival({ key: routeThreadKey, fromItsDraft: fromItsDraft() });
-  const updateProjectScriptSettings = useAtomCommand(serverEnvironment.updateSettings, {
-    reportFailure: false,
-  });
   const openTerminal = useAtomCommand(terminalEnvironment.open, "terminal open");
   const writeTerminal = useAtomCommand(terminalEnvironment.write, "terminal write");
   const closeTerminalMutation = useAtomCommand(terminalEnvironment.close, "terminal close");
@@ -2886,7 +2883,6 @@ function ConversationView(props: ChatViewProps) {
   }, []);
 
   const { saveProjectScript, updateProjectScript, deleteProjectScript } = useProjectScriptEditing({
-    updateProjectScriptSettings,
     environmentId,
     environmentById,
     allProjects,

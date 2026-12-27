@@ -23,6 +23,6 @@ export const ChangedProviderCard = () => (
     onFavoriteModelsChange={ignore}
     onHiddenModelsChange={ignore}
     onModelOrderChange={ignore}
-    onUpdate={ignore}
+    onChange={ignore}
   />
 );

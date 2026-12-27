@@ -319,6 +319,10 @@
       "types": "./src/serverSettings.ts",
       "import": "./src/serverSettings.ts"
     },
+    "./serverSettingsEdits": {
+      "types": "./src/serverSettingsEdits.ts",
+      "import": "./src/serverSettingsEdits.ts"
+    },
     "./backgroundActivitySettings": {
       "types": "./src/backgroundActivitySettings.ts",
       "import": "./src/backgroundActivitySettings.ts"

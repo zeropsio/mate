@@ -216,8 +216,11 @@ import {
   McpServerTargetInput,
 } from "./mcpServers.ts";
 import {
+  ProjectScriptEdit,
+  ProviderInstanceEdit,
   ServerPersonaPatch,
   ServerSettings,
+  ServerSettingsEditRefused,
   ServerSettingsError,
   ServerSettingsPatch,
 } from "./settings.ts";
@@ -478,10 +481,27 @@ const settingsKeybindingWrites = Schema.Struct({
   upsert: Schema.optionalKey(ServerUpsertKeybindingInput),
 });
 
+/**
+ * A page older than the edits below sends every coding agent, or every action of a project, as it
+ * last read them. Matched before `patch`, which would drop the key and answer a success.
+ */
+const retiredSettingsPatches = [
+  Schema.Struct({
+    patch: Schema.Struct({ providerInstances: Schema.Unknown }),
+    personaPatch: Schema.optionalKey(Schema.Never),
+  }),
+  Schema.Struct({
+    patch: Schema.Struct({ projectScriptOverrides: Schema.Unknown }),
+    personaPatch: Schema.optionalKey(Schema.Never),
+  }),
+] as const;
+
 const WsServerUpdateSettingsRpc = Rpc.make(WS_METHODS.serverUpdateSettings, {
   // The written persona travels only in `personaPatch`: a Mate older than it requires `patch`, so
   // it refuses the whole request instead of switching the persona and dropping the text.
+  // The edits of one coding agent or one action leave `patch` out for the same reason.
   payload: Schema.Union([
+    ...retiredSettingsPatches,
     Schema.Struct({
       patch: ServerSettingsPatch,
       personaPatch: Schema.optionalKey(Schema.Never),
@@ -491,9 +511,25 @@ const WsServerUpdateSettingsRpc = Rpc.make(WS_METHODS.serverUpdateSettings, {
       personaPatch: ServerPersonaPatch,
       patch: Schema.optionalKey(Schema.Never),
     }),
+    Schema.Struct({
+      providerInstance: ProviderInstanceEdit,
+      patch: Schema.optionalKey(Schema.Never),
+      personaPatch: Schema.optionalKey(Schema.Never),
+    }),
+    Schema.Struct({
+      projectScript: ProjectScriptEdit,
+      patch: Schema.optionalKey(Schema.Never),
+      personaPatch: Schema.optionalKey(Schema.Never),
+      keybindings: Schema.optionalKey(settingsKeybindingWrites),
+    }),
   ]),
   success: ServerSettings,
-  error: Schema.Union([ServerSettingsError, KeybindingsConfigError, EnvironmentAuthorizationError]),
+  error: Schema.Union([
+    ServerSettingsError,
+    ServerSettingsEditRefused,
+    KeybindingsConfigError,
+    EnvironmentAuthorizationError,
+  ]),
 });
 
 const WsServerGetTraceDiagnosticsRpc = Rpc.make(WS_METHODS.serverGetTraceDiagnostics, {

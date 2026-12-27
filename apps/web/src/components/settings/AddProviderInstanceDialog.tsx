@@ -8,7 +8,8 @@ import {
   type ProviderInstanceConfig,
 } from "@t3tools/contracts";
 
-import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "../../hooks/useSettings";
+import { useEnvironmentSettings } from "../../hooks/useSettings";
+import { useSettingsEdit } from "../../hooks/useSettingsEdit";
 import { cn } from "../../lib/utils";
 import { normalizeProviderAccentColor } from "../../providerInstances";
 import { Button } from "../ui/button";
@@ -36,7 +37,12 @@ import {
 } from "./AddProviderInstanceDialog.logic";
 import { AddProviderInstanceWizardSteps } from "./AddProviderInstanceWizardSteps";
 import { Text } from "~/components/ui/text";
+import {
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
 import { failureWords } from "@t3tools/shared/failureWords";
+import { isOtherDriversDefaultId } from "@t3tools/shared/serverSettingsEdits";
 import { noticeDoor } from "~/lib/notices";
 
 /**
@@ -98,13 +104,18 @@ const COMING_SOON_DRIVER_OPTIONS: readonly ComingSoonDriverOption[] = [
  * `ProviderInstanceId` (see `packages/contracts/src/providerInstance.ts`).
  * Returns a user-facing error string, or `null` if valid.
  */
-function validateInstanceId(id: string, existing: ReadonlySet<string>): string | null {
+function validateInstanceId(
+  id: string,
+  driver: ProviderDriverKind,
+  existing: ReadonlySet<string>,
+): string | null {
   if (id.length === 0) return "Give it an ID.";
   if (id.length > 64) return "The ID can have at most 64 characters.";
   if (!INSTANCE_ID_PATTERN.test(id)) {
     return "The ID starts with a letter and holds only letters, digits, '-' or '_'.";
   }
   if (existing.has(id)) return `A coding agent with the ID '${id}' already exists.`;
+  if (isOtherDriversDefaultId(id, driver)) return `The ID '${id}' belongs to another coding agent.`;
   return null;
 }
 
@@ -122,7 +133,8 @@ export function AddProviderInstanceDialog({
   onOpenChange,
 }: AddProviderInstanceDialogProps) {
   const settings = useEnvironmentSettings(environmentId);
-  const updateSettings = useUpdateEnvironmentSettings(environmentId);
+  const editSettings = useSettingsEdit(environmentId);
+  const [saving, setSaving] = useState(false);
 
   const [wizardStep, setWizardStep] = useState(0);
   const [driver, setDriver] = useState<ProviderDriverKind>(DEFAULT_DRIVER_KIND);
@@ -147,7 +159,7 @@ export function AddProviderInstanceDialog({
     () => deriveProviderSettingsFields(driverOption),
     [driverOption],
   );
-  const instanceIdError = validateInstanceId(instanceId, existingIds);
+  const instanceIdError = validateInstanceId(instanceId, driver, existingIds);
   const showInstanceIdError = hasAttemptedSubmit && instanceIdError !== null;
   const previewLabel = label.trim() || `${driverOption.label} Workspace`;
   const wizardStepSummaries = [driverOption.label, previewLabel, null] as const;
@@ -180,7 +192,7 @@ export function AddProviderInstanceDialog({
     );
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     setHasAttemptedSubmit(true);
     if (instanceIdError !== null) return;
 
@@ -200,25 +212,26 @@ export function AddProviderInstanceDialog({
     // keeps the type boundary honest and guards against any future drift in
     // the slug rules.
     const brandedId = ProviderInstanceId.make(instanceId);
-    const nextMap = {
-      ...settings.providerInstances,
-      [brandedId]: nextInstance,
-    };
-    try {
-      updateSettings({ providerInstances: nextMap });
-      noticeDoor.add({
-        type: "success",
-        title: "Coding agent added",
-        description: `${previewLabel} was added.`,
-      });
-      onOpenChange(false);
-    } catch (error) {
+    setSaving(true);
+    const result = await editSettings({
+      providerInstance: { kind: "add", instanceId: brandedId, instance: nextInstance },
+    });
+    setSaving(false);
+    if (result._tag === "Failure") {
+      if (isAtomCommandInterrupted(result)) return;
       noticeDoor.add({
         type: "error",
         title: "Could not add the coding agent",
-        description: failureWords(error, "Update failed."),
+        description: failureWords(squashAtomCommandFailure(result), "Update failed."),
       });
+      return;
     }
+    noticeDoor.add({
+      type: "success",
+      title: "Coding agent added",
+      description: `${previewLabel} was added.`,
+    });
+    onOpenChange(false);
   };
 
   return (
@@ -373,7 +386,7 @@ export function AddProviderInstanceDialog({
               Next
             </Button>
           ) : (
-            <Button size="sm" onClick={handleSave}>
+            <Button size="sm" disabled={saving} onClick={() => void handleSave()}>
               Add coding agent
             </Button>
           )}

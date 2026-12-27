@@ -67,6 +67,9 @@ import {
   driverKindForAgent,
   type ProviderInstanceConfig,
   type ServerProviderAuthStatus,
+  type ProviderInstanceEdit,
+  ProviderInstanceId,
+  type ServerSettingsEditRefused,
   type ServerSettingsError,
   type SessionSubject,
   type ZeropsAgentAuthSnapshot,
@@ -498,8 +501,13 @@ export interface ZeropsLoginsOptions {
   readonly readInstances: Effect.Effect<Instances, ServerSettingsError>;
   /** Every later change to them. */
   readonly instanceChanges: Stream.Stream<Instances>;
-  /** Replaces the whole map, as a settings patch of `providerInstances` does. */
-  readonly writeInstances: (next: Instances) => Effect.Effect<unknown, ServerSettingsError>;
+  /**
+   * Makes the one edit `decide` answers for the instances as they are, with no other settings
+   * write in between. Answers the instances after it.
+   */
+  readonly editInstances: <A>(
+    decide: (current: Instances) => Effect.Effect<readonly [ProviderInstanceEdit | null, A]>,
+  ) => Effect.Effect<readonly [Instances, A], ServerSettingsError | ServerSettingsEditRefused>;
   /** The login's own agent asked whether it accepts the login in its home ({@link mateLoginEnvironment}). */
   readonly verify: (login: MateLogin) => Effect.Effect<AgentAuthVerification>;
   /** Told when a login's verified status changes, so the model picker's snapshot catches up. */
@@ -620,7 +628,7 @@ export const make = (options: ZeropsLoginsOptions) =>
       homeDir,
       readInstances,
       instanceChanges,
-      writeInstances,
+      editInstances,
       verify,
       reconcile,
       readSigners,
@@ -643,7 +651,7 @@ export const make = (options: ZeropsLoginsOptions) =>
     const pending = new Set<string>();
     const generations = new Map<string, number>();
     const checks = yield* Queue.unbounded<void>();
-    // Settings writes are whole-map replacements: one at a time.
+    // One edit at a time, so the list ends on the last one's instances.
     const writeLock = yield* Semaphore.make(1);
 
     const rows = Effect.gen(function* () {
@@ -824,8 +832,7 @@ export const make = (options: ZeropsLoginsOptions) =>
       );
     }
 
-    // Unreadable settings list nothing until their next change; a write
-    // never starts from them (see `write`).
+    // Unreadable settings list nothing until their next change.
     yield* sync(
       yield* readInstances.pipe(
         Effect.catch((cause) =>
@@ -848,17 +855,13 @@ export const make = (options: ZeropsLoginsOptions) =>
     const resolve = (id: string) =>
       Ref.get(logins).pipe(Effect.map((current) => current.find((login) => login.id === id)));
 
-    /**
-     * Replaces the instance map with `change`'s answer to the current one.
-     * A settings file that cannot be written is a defect, not a refusal.
-     */
-    const write = <A>(change: (current: Instances) => Effect.Effect<readonly [Instances, A]>) =>
+    /** A settings file that cannot be read or written is a defect, not a refusal. */
+    const write = <A>(
+      decide: (current: Instances) => Effect.Effect<readonly [ProviderInstanceEdit | null, A]>,
+    ) =>
       writeLock.withPermits(1)(
         Effect.gen(function* () {
-          // Never from an empty map standing in for unreadable settings: the
-          // write replaces every instance.
-          const [next, result] = yield* change(yield* readInstances.pipe(Effect.orDie));
-          yield* writeInstances(next).pipe(Effect.orDie);
+          const [next, result] = yield* editInstances(decide).pipe(Effect.orDie);
           // Listed at once: the sign-in that follows an add resolves the new
           // id before the settings' own change arrives.
           yield* sync(next);
@@ -911,7 +914,8 @@ export const make = (options: ZeropsLoginsOptions) =>
                 .pipe(Effect.orDie);
             }
             const instance = mateLoginInstance({ ...input, agent, id, apiKey }, homeDir);
-            return [{ ...current, [id]: instance }, { id }] as const;
+            const instanceId = ProviderInstanceId.make(id);
+            return [{ kind: "add", instanceId, instance }, { id }] as const;
           }),
         ).pipe(
           Effect.tap(({ id }) => {
@@ -932,12 +936,14 @@ export const make = (options: ZeropsLoginsOptions) =>
             detail: "No such login on this project.",
           });
         }
-        yield* write((current) =>
-          Effect.succeed([
-            Object.fromEntries(Object.entries(current).filter(([key]) => key !== id)),
+        yield* write((current) => {
+          const driver = current[id]?.driver;
+          const instanceId = ProviderInstanceId.make(id);
+          return Effect.succeed([
+            driver === undefined ? null : { kind: "remove", instanceId, driver },
             id,
-          ] as const),
-        );
+          ] as const);
+        });
         yield* fs
           .remove(login.home, { recursive: true, force: true })
           .pipe(
@@ -983,7 +989,18 @@ export const layer = Layer.effect(
       instanceChanges: settings.streamChanges.pipe(
         Stream.map((current) => current.providerInstances),
       ),
-      writeInstances: (next) => settings.updateSettings({ providerInstances: next }),
+      editInstances: (decide) =>
+        settings
+          .updateSettingsFrom((current) =>
+            current.pipe(
+              Effect.flatMap(({ providerInstances: held }) => decide(held)),
+              Effect.map(
+                ([edit, answer]) =>
+                  [edit === null ? null : { providerInstance: edit }, answer] as const,
+              ),
+            ),
+          )
+          .pipe(Effect.map(([next, answer]) => [next.providerInstances, answer] as const)),
       verify: (login) => verifyIn(login.agent, mateLoginEnvironment(login)),
       reconcile: providerInstances.reconcileInstanceAuth,
       readSigners: projectSigners.signers,

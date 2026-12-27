@@ -79,6 +79,29 @@ const writeKeybindings = (
     ),
   );
 
+type SettingsInput = Parameters<ServerRpcHandlers[typeof WS_METHODS.serverUpdateSettings]>[0];
+
+const settingsWritten = (
+  serverSettings: RegisterServerRpcDeps["serverSettings"],
+  input: SettingsInput,
+) => {
+  if (
+    input.patch !== undefined &&
+    ("providerInstances" in input.patch || "projectScriptOverrides" in input.patch)
+  )
+    // A defect, since a page this old cannot decode an error it does not know.
+    return Effect.die(new Error("This page is older than the Mate. Reload the page."));
+  if (input.personaPatch !== undefined) return serverSettings.updateSettings(input.personaPatch);
+  if (input.patch !== undefined) return serverSettings.updateSettings(input.patch);
+  const write =
+    "providerInstance" in input
+      ? { providerInstance: input.providerInstance }
+      : { projectScript: input.projectScript };
+  return serverSettings
+    .updateSettingsFrom(() => Effect.succeed([write, undefined]))
+    .pipe(Effect.map(([settings]) => settings));
+};
+
 export const registerServerRpc = ({
   configFeed,
   keybindings,
@@ -103,7 +126,7 @@ export const registerServerRpc = ({
     [WS_METHODS.serverUpdateSettings]: (input) =>
       admit(
         WS_METHODS.serverUpdateSettings,
-        serverSettings.updateSettings(input.personaPatch ?? input.patch).pipe(
+        settingsWritten(serverSettings, input).pipe(
           // A project action's shortcut, written with its action in this one request.
           Effect.tap(() =>
             "keybindings" in input && input.keybindings !== undefined

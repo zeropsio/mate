@@ -15,6 +15,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   isProviderDriverKind,
   resolveProviderInstanceEnabled,
+  type ProviderInstanceChange,
   type ProviderInstanceConfig,
   type ProviderInstanceEnvironmentVariable,
   type ProviderInstanceId,
@@ -23,11 +24,7 @@ import {
   type ServerProviderModel,
 } from "@t3tools/contracts";
 
-import {
-  type CustomModelDefinition,
-  readCustomModelEntries,
-  toCustomModelSetting,
-} from "@t3tools/shared/model";
+import { type CustomModelDefinition, readCustomModelEntries } from "@t3tools/shared/model";
 import { cn } from "../../lib/utils";
 import { CopyLine } from "../ui/copy-line";
 import { normalizeProviderAccentColor } from "../../providerInstances";
@@ -49,13 +46,15 @@ import { ProviderModelsSection } from "./ProviderModelsSection";
 import { ProviderInstanceIcon, providerInstanceInitials } from "../chat/ProviderInstanceIcon";
 import { ProviderAccentColorPicker } from "./ProviderAccentColorPicker";
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
-import { environmentKeptWithKeys, environmentShownBesideKeys } from "./openCodeKeys.logic";
+import { environmentShownBesideKeys } from "./openCodeKeys.logic";
 import {
   editedRow,
+  environmentChange,
   environmentRowBlocksPublish,
   environmentToPublish,
   type EnvironmentDraftRow,
 } from "./providerEnvironment.logic";
+import { configChange, customModelsChange } from "./providerInstanceChange.logic";
 import {
   getProviderVersionAdvisoryPresentation,
   PROVIDER_STATUS_TONE,
@@ -126,25 +125,6 @@ function readConfigCustomModels(config: unknown): ReadonlyArray<CustomModelDefin
 }
 
 /**
- * Set `key` to an arbitrary value on the opaque config blob. Unlike
- * provider settings field updates, does not drop empty-looking values — the
- * caller is responsible for deciding whether an empty array / empty
- * object should be stored explicitly (e.g. `customModels: []` is a
- * meaningful "user cleared their custom list" state distinct from
- * "driver default").
- */
-function nextConfigBlobWithValue(
-  config: unknown,
-  key: string,
-  value: unknown,
-): Record<string, unknown> {
-  const base: Record<string, unknown> =
-    config !== null && typeof config === "object" ? { ...(config as Record<string, unknown>) } : {};
-  base[key] = value;
-  return base;
-}
-
-/**
  * Custom rows come from current settings so name/descriptor edits show
  * instantly; a bare entry falls back to the live row's driver-default
  * capabilities (the server fills those in on its next probe).
@@ -186,7 +166,7 @@ function ProviderAuthEmail(props: { readonly email: string | undefined }) {
 
 function ProviderEnvironmentSection(props: {
   readonly environment: ReadonlyArray<ProviderInstanceEnvironmentVariable>;
-  readonly onChange: (environment: ReadonlyArray<ProviderInstanceEnvironmentVariable>) => void;
+  readonly onChange: (change: NonNullable<ProviderInstanceChange["environment"]>) => void;
 }) {
   const [rows, setRows] = useState<ReadonlyArray<EnvironmentDraftRow>>(() =>
     toEnvironmentDraftRows(props.environment, []),
@@ -215,8 +195,13 @@ function ProviderEnvironmentSection(props: {
   const publishRows = (nextRows: ReadonlyArray<EnvironmentDraftRow>) => {
     const published = environmentToPublish(nextRows);
     if (published === null) return;
+    const change = environmentChange(
+      published,
+      props.environment,
+      lastPublishedEnvironmentRef.current,
+    );
     lastPublishedEnvironmentRef.current = published;
-    props.onChange(published);
+    if (change.length > 0) props.onChange(change);
   };
 
   const updateVariable = (id: string, patch: Partial<Omit<EnvironmentDraftRow, "id">>) => {
@@ -359,7 +344,7 @@ interface ProviderInstanceCardProps {
   readonly selected?: boolean | undefined;
   readonly onSelect?: (() => void) | undefined;
   readonly readOnly?: boolean | undefined;
-  readonly onUpdate: (nextInstance: ProviderInstanceConfig) => void;
+  readonly onChange: (change: ProviderInstanceChange) => void;
   /**
    * Pass `undefined` to hide the delete button entirely. Built-in default
    * instance slots use `undefined` — they can't be deleted without losing
@@ -416,7 +401,7 @@ export function ProviderInstanceCard({
   selected = false,
   onSelect,
   readOnly = false,
-  onUpdate,
+  onChange,
   onDelete,
   headerAction,
   setup,
@@ -488,58 +473,25 @@ export function ProviderInstanceCard({
 
   const updateDisplayName = (value: string) => {
     const trimmed = value.trim();
-    const { displayName: _omit, ...rest } = instance;
-    onUpdate(
-      trimmed.length > 0
-        ? ({ ...rest, displayName: trimmed } as ProviderInstanceConfig)
-        : (rest as ProviderInstanceConfig),
-    );
+    onChange({ displayName: trimmed.length > 0 ? trimmed : null });
   };
 
   const updateEnabled = (value: boolean) => {
-    onUpdate({ ...instance, enabled: value });
+    onChange({ enabled: value });
   };
 
   const updateAccentColor = (value: string) => {
-    const normalized = normalizeProviderAccentColor(value);
-    const { accentColor: _omit, ...rest } = instance;
-    onUpdate(
-      normalized
-        ? ({ ...rest, accentColor: normalized } as ProviderInstanceConfig)
-        : (rest as ProviderInstanceConfig),
-    );
+    onChange({ accentColor: normalizeProviderAccentColor(value) ?? null });
   };
 
   const updateConfig = (nextConfig: Record<string, unknown> | undefined) => {
-    const { config: _omit, ...rest } = instance;
-    onUpdate(
-      nextConfig !== undefined
-        ? ({ ...rest, config: nextConfig } as ProviderInstanceConfig)
-        : (rest as ProviderInstanceConfig),
-    );
+    const config = configChange(instance.config, nextConfig);
+    if (Object.keys(config).length > 0) onChange({ config });
   };
 
   const updateCustomModels = (next: ReadonlyArray<CustomModelDefinition>) => {
-    const nextConfig = nextConfigBlobWithValue(
-      instance.config,
-      "customModels",
-      next.map(toCustomModelSetting),
-    );
-    const { config: _omit, ...rest } = instance;
-    onUpdate({ ...rest, config: nextConfig } as ProviderInstanceConfig);
-  };
-
-  const updateEnvironment = (environment: ReadonlyArray<ProviderInstanceEnvironmentVariable>) => {
-    const cleaned = environmentKeptWithKeys(
-      instance,
-      environment.filter((variable) => variable.name.trim().length > 0),
-    );
-    const { environment: _omit, ...rest } = instance;
-    onUpdate(
-      cleaned.length > 0
-        ? ({ ...rest, environment: cleaned } as ProviderInstanceConfig)
-        : (rest as ProviderInstanceConfig),
-    );
+    const changed = customModelsChange(customModels, next);
+    if (changed.length > 0) onChange({ customModels: changed });
   };
 
   const titleIconNode = driverKind ? (
@@ -842,7 +794,7 @@ export function ProviderInstanceCard({
           <div>
             <ProviderEnvironmentSection
               environment={environmentShownBesideKeys(instance)}
-              onChange={updateEnvironment}
+              onChange={(environment) => onChange({ environment })}
             />
           </div>
 

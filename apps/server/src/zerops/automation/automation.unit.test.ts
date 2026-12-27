@@ -372,7 +372,7 @@ it.effect("AM6: Keys heard before HQ says the Mate is automated are set once it 
   ),
 );
 
-// witness: apps/server/src/zerops/ZeropsAutomation.ts | if (value === "") { → if (value === "" && keys.length > 0) {
+// witness: apps/server/src/zerops/ZeropsAutomation.ts | if (value === "") → if (value === "" && keys.length > 0)
 it.effect("AM7: An empty key list clears the key the Mate set", () =>
   withAutomation(
     Effect.gen(function* () {
@@ -386,7 +386,7 @@ it.effect("AM7: An empty key list clears the key the Mate set", () =>
   ),
 );
 
-// witness: apps/server/src/zerops/ZeropsAutomation.ts | } else if (openCodeKeyValue(next, provider) !== value || next.enabled !== true) { → } else {
+// witness: apps/server/src/zerops/ZeropsAutomation.ts | return openCodeKeyValue(instance, provider) !== value || instance.enabled !== true → return true
 it.effect(
   "AM8: The same key told again, or HQ's same word again, writes the settings no second time",
   () => {
@@ -397,8 +397,14 @@ it.effect(
         const inner = yield* ServerSettingsService;
         return ServerSettingsService.of({
           ...inner,
-          updateSettings: (patch) =>
-            Effect.sync(() => void writes++).pipe(Effect.andThen(inner.updateSettings(patch))),
+          updateSettingsFrom: (decide) =>
+            inner.updateSettingsFrom((held) =>
+              Effect.tap(decide(held), ([write]) =>
+                Effect.sync(() => {
+                  if (write !== null) writes++;
+                }),
+              ),
+            ),
         });
       }),
     ).pipe(Layer.provide(ServerSettingsModule.layerTest()));
@@ -428,13 +434,15 @@ it.effect("AM9: A key the Mate could not set never reaches a log line", () => {
       const inner = yield* ServerSettingsService;
       return ServerSettingsService.of({
         ...inner,
-        updateSettings: (patch) =>
-          Effect.fail(
-            new ServerSettingsError({
-              settingsPath: "/tmp/settings.json",
-              operation: "write-secret",
-              cause: new Error(JSON.stringify(patch)),
-            }),
+        updateSettingsFrom: (decide) =>
+          Effect.flatMap(decide(inner.getSettings), ([write]) =>
+            Effect.fail(
+              new ServerSettingsError({
+                settingsPath: "/tmp/settings.json",
+                operation: "write-secret",
+                cause: new Error(JSON.stringify(write)),
+              }),
+            ),
           ),
       });
     }),

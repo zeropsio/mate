@@ -15,6 +15,7 @@ import {
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts";
 import type {
   ContextMenuItem,
+  ProjectScriptEdit,
   SidebarProjectGroupingMode,
   T3ProjectFileScript,
 } from "@t3tools/contracts";
@@ -35,6 +36,7 @@ import {
 import { isElectron } from "../../env";
 import { useClientSettings, useUpdateClientSettings } from "../../hooks/useSettings";
 import { CopyLine } from "../ui/copy-line";
+import { useSettingsEdit } from "../../hooks/useSettingsEdit";
 import { useT3ProjectFileState } from "../../hooks/useT3ProjectFileScripts";
 import { shortcutLabelForCommand } from "../../keybindings";
 import { keybindingValueForCommand } from "../../lib/projectScriptKeybindings";
@@ -275,9 +277,6 @@ function ProjectSettingsPanel({ projectKey }: { projectKey: string }) {
 function ProjectDetail({ group }: { group: SidebarProjectSnapshot }) {
   const updateClientSettings = useUpdateClientSettings();
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
-  const updateServerSettings = useAtomCommand(serverEnvironment.updateSettings, {
-    reportFailure: false,
-  });
 
   const representative =
     group.memberProjects.find(
@@ -316,14 +315,14 @@ function ProjectDetail({ group }: { group: SidebarProjectSnapshot }) {
     [selectedCheckout, selectedServerConfig?.settings],
   );
   const [editorRequest, setEditorRequest] = useState<ProjectScriptEditorRequest | null>(null);
-  // Script writes replace the whole array, so two overlapping writes computed
-  // from the same snapshot would drop each other's changes. One at a time.
+  // One at a time: a shortcut's write starts from the bindings the one before it left.
   const [isSavingScripts, setIsSavingScripts] = useState(false);
   const savingScriptsRef = useRef(false);
   const t3File = useT3ProjectFileState(
     selectedCheckout.environmentId,
     selectedCheckout.workspaceRoot,
   );
+  const editSettings = useSettingsEdit(selectedCheckout.environmentId);
   const importableScripts = useMemo(
     () =>
       t3File.scripts.filter(
@@ -339,7 +338,7 @@ function ProjectDetail({ group }: { group: SidebarProjectSnapshot }) {
 
   const persistScripts = useCallback(
     async (
-      nextScripts: ReadonlyArray<ReturnType<typeof buildProjectScript>>,
+      edit: ProjectScriptEdit["edit"],
       keybinding: string | null | undefined,
       keybindingCommand: ReturnType<typeof commandForProjectScript>,
     ): Promise<AtomCommandResult<void, unknown>> => {
@@ -375,19 +374,20 @@ function ProjectDetail({ group }: { group: SidebarProjectSnapshot }) {
         const remove = isElectron && !keybindingRule && previousTarget ? previousTarget : null;
         const together = upsert !== null || remove !== null;
         const updateResult = mapAtomCommandResult(
-          await updateServerSettings({
-            environmentId: selectedCheckout.environmentId,
-            input: {
-              patch: { projectScriptOverrides: { [selectedCheckout.id]: nextScripts } },
-              ...(together
-                ? {
-                    keybindings: {
-                      remove: remove === null ? [] : [remove],
-                      ...(upsert === null ? {} : { upsert }),
-                    },
-                  }
-                : {}),
+          await editSettings({
+            projectScript: {
+              projectId: selectedCheckout.id,
+              projectScripts: selectedCheckout.scripts,
+              edit,
             },
+            ...(together
+              ? {
+                  keybindings: {
+                    remove: remove === null ? [] : [remove],
+                    ...(upsert === null ? {} : { upsert }),
+                  },
+                }
+              : {}),
           }),
           () => undefined,
         );
@@ -403,13 +403,7 @@ function ProjectDetail({ group }: { group: SidebarProjectSnapshot }) {
         setIsSavingScripts(false);
       }
     },
-    [
-      keybindings,
-      reportFailure,
-      selectedCheckout.environmentId,
-      selectedCheckout.id,
-      updateServerSettings,
-    ],
+    [editSettings, keybindings, reportFailure, selectedCheckout.id, selectedCheckout.scripts],
   );
 
   const submitScript = useCallback(
@@ -422,26 +416,29 @@ function ProjectDetail({ group }: { group: SidebarProjectSnapshot }) {
           input.name,
           scripts.map((script) => script.id),
         );
-        const nextScript = buildProjectScript(nextId, input);
-        const nextScripts = [...scripts, nextScript];
-        return persistScripts(nextScripts, input.keybinding, commandForProjectScript(nextId));
+        const script = buildProjectScript(nextId, input);
+        return persistScripts(
+          { kind: "add", script },
+          input.keybinding,
+          commandForProjectScript(nextId),
+        );
       }
 
-      const updatedScript = buildProjectScript(scriptId, input);
-      const nextScripts = scripts.map((script) =>
-        script.id === scriptId ? updatedScript : script,
+      const script = buildProjectScript(scriptId, input);
+      return persistScripts(
+        { kind: "change", script },
+        input.keybinding,
+        commandForProjectScript(scriptId),
       );
-      return persistScripts(nextScripts, input.keybinding, commandForProjectScript(scriptId));
     },
     [persistScripts, scripts],
   );
 
   const deleteScript = useCallback(
     (scriptId: string) => {
-      const nextScripts = scripts.filter((script) => script.id !== scriptId);
-      void persistScripts(nextScripts, null, commandForProjectScript(scriptId));
+      void persistScripts({ kind: "remove", scriptId }, null, commandForProjectScript(scriptId));
     },
-    [persistScripts, scripts],
+    [persistScripts],
   );
 
   const importFileScript = useCallback(

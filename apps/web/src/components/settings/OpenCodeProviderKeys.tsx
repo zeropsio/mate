@@ -1,29 +1,26 @@
 import { Failure } from "~/components/ui/failure";
 import {
+  type AtomCommandResult,
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type {
-  EnvironmentId,
-  ProviderInstanceConfig,
-  ServerSettingsPatch,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ModelSelection, ProviderInstanceChange } from "@t3tools/contracts";
 import {
   defaultOpenCodeInstance,
   OPENCODE_KEY_PROVIDERS,
   openCodeFreeModelSelected,
   openCodeFreeModelSelection,
-  openCodeInstancePatch,
+  openCodeInstanceEdit,
+  openCodeKeyChange,
   openCodeKeyIsSet,
   type OpenCodeKeyProvider,
-  withOpenCodeKey,
-  withoutOpenCodeKey,
 } from "@t3tools/shared/openCodeKeyProviders";
 import { useId, useState } from "react";
 import { useMateSignIn } from "~/zerops/useMateSignIn";
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
 
 import { useEnvironmentSettings } from "../../hooks/useSettings";
+import { useSettingsEdit } from "../../hooks/useSettingsEdit";
 import { useEnvironment } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -64,15 +61,22 @@ export function OpenCodeProviderKeys({
     reportFailure: false,
     reportDefect: false,
   });
+  const editSettings = useSettingsEdit(environmentId);
   if (instance === undefined) return null;
-  const write = async (patch: ServerSettingsPatch, refused: string): Promise<string | null> => {
-    const result = await updateSettings({ environmentId, input: { patch } });
-    if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return null;
-    const failure = squashAtomCommandFailure(result);
-    return failureWords(failure, refused);
-  };
-  const writeInstance = (next: ProviderInstanceConfig) =>
-    write(openCodeInstancePatch(settings, next), "The key could not be saved.");
+  const refusal = (result: AtomCommandResult<unknown, unknown>, refused: string) =>
+    result._tag !== "Failure" || isAtomCommandInterrupted(result)
+      ? null
+      : failureWords(squashAtomCommandFailure(result), refused);
+  const choose = async (defaultModelSelection: ModelSelection | null, refused: string) =>
+    refusal(
+      await updateSettings({ environmentId, input: { patch: { defaultModelSelection } } }),
+      refused,
+    );
+  const changeInstance = async (change: ProviderInstanceChange) =>
+    refusal(
+      await editSettings({ providerInstance: openCodeInstanceEdit(change) }),
+      "The key could not be saved.",
+    );
   const chosen = openCodeFreeModelSelected(providers, settings.defaultModelSelection);
   const free = chosen ? settings.defaultModelSelection : openCodeFreeModelSelection(providers);
   // Whether the choice signs the Mate in is the Mate's own answer, which the row and the Mates tab
@@ -89,12 +93,8 @@ export function OpenCodeProviderKeys({
               ?.find((provider) => provider.instanceId === free.instanceId)
               ?.models.find((model) => model.slug === free.model)?.name ?? free.model
           }
-          onChoose={() =>
-            write({ defaultModelSelection: free }, "The free models could not be chosen.")
-          }
-          onStop={() =>
-            write({ defaultModelSelection: null }, "The free models could not be stopped.")
-          }
+          onChoose={() => choose(free, "The free models could not be chosen.")}
+          onStop={() => choose(null, "The free models could not be stopped.")}
           readOnly={readOnly}
         />
       )}
@@ -108,8 +108,8 @@ export function OpenCodeProviderKeys({
           readOnly={readOnly}
           configuredRow={configuredRows}
           disabled={disabled}
-          onSave={(key) => writeInstance(withOpenCodeKey(instance, provider, key))}
-          onRemove={() => writeInstance(withoutOpenCodeKey(instance, provider))}
+          onSave={(key) => changeInstance(openCodeKeyChange(provider, key))}
+          onRemove={() => changeInstance(openCodeKeyChange(provider, null))}
         />
       ))}
     </div>

@@ -1,4 +1,3 @@
-import type { MateActionInput } from "@t3tools/client-runtime/data";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import {
   isAtomCommandInterrupted,
@@ -9,8 +8,8 @@ import {
 import type {
   EnvironmentId,
   KeybindingCommand,
-  ProjectId,
   ProjectScript,
+  ProjectScriptEdit,
 } from "@t3tools/contracts";
 import type { UnifiedSettings } from "@t3tools/contracts/settings";
 import { resolveProjectScripts } from "@t3tools/shared/projectScripts";
@@ -18,6 +17,7 @@ import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import { useCallback } from "react";
 import { isElectron } from "../env";
+import { useSettingsEdit } from "../hooks/useSettingsEdit";
 import type { EnvironmentPresentation } from "../state/environments";
 import { decodeProjectScriptKeybindingRule } from "~/lib/projectScriptKeybindings";
 import {
@@ -33,7 +33,6 @@ import { noticeDoor } from "~/lib/notices";
 
 /** Adding, changing and deleting the active project's actions, with their keybindings (`ConversationView`'s action editor). */
 export function useProjectScriptEditing({
-  updateProjectScriptSettings,
   environmentId,
   environmentById,
   allProjects,
@@ -41,10 +40,6 @@ export function useProjectScriptEditing({
   activeProject,
   activeProjectScripts,
 }: {
-  updateProjectScriptSettings: (value: {
-    readonly environmentId: EnvironmentId;
-    readonly input: MateActionInput<"updateSettings">;
-  }) => Promise<AtomCommandResult<unknown, unknown>>;
   environmentId: EnvironmentId;
   environmentById: Map<EnvironmentId, EnvironmentPresentation>;
   allProjects: ReadonlyArray<EnvironmentProject>;
@@ -52,12 +47,11 @@ export function useProjectScriptEditing({
   activeProject: EnvironmentProject | null;
   activeProjectScripts: ReadonlyArray<ProjectScript>;
 }) {
+  const editSettings = useSettingsEdit(environmentId);
   const persistProjectScripts = useCallback(
     async (input: {
-      projectId: ProjectId;
-      projectCwd: string;
-      previousScripts: ReadonlyArray<ProjectScript>;
-      nextScripts: ReadonlyArray<ProjectScript>;
+      project: EnvironmentProject;
+      edit: ProjectScriptEdit["edit"];
       keybinding?: string | null;
       keybindingCommand: KeybindingCommand | null;
     }): Promise<AtomCommandResult<void, unknown>> => {
@@ -81,33 +75,30 @@ export function useProjectScriptEditing({
               allProjects.some(
                 (other) =>
                   other.environmentId === environmentId &&
-                  other.id !== input.projectId &&
+                  other.id !== input.project.id &&
                   resolveProjectScripts(settings, other).some((script) => script.id === scriptId),
               ),
           });
       return mapAtomCommandResult(
-        await updateProjectScriptSettings({
-          environmentId,
-          input: {
-            patch: {
-              projectScriptOverrides: {
-                [input.projectId]: input.nextScripts,
-              },
-            },
-            ...(writes !== null
-              ? {
-                  keybindings: {
-                    remove: writes.remove,
-                    ...(writes.upsert === null ? {} : { upsert: writes.upsert }),
-                  },
-                }
-              : {}),
+        await editSettings({
+          projectScript: {
+            projectId: input.project.id,
+            projectScripts: input.project.scripts,
+            edit: input.edit,
           },
+          ...(writes !== null
+            ? {
+                keybindings: {
+                  remove: writes.remove,
+                  ...(writes.upsert === null ? {} : { upsert: writes.upsert }),
+                },
+              }
+            : {}),
         }),
         () => undefined,
       );
     },
-    [allProjects, environmentById, environmentId, settings, updateProjectScriptSettings],
+    [allProjects, editSettings, environmentById, environmentId, settings],
   );
   const saveProjectScript = useCallback(
     async (input: NewProjectScriptInput): Promise<AtomCommandResult<void, unknown>> => {
@@ -118,14 +109,9 @@ export function useProjectScriptEditing({
         input.name,
         activeProjectScripts.map((script) => script.id),
       );
-      const nextScript = buildProjectScript(nextId, input);
-      const nextScripts = [...activeProjectScripts, nextScript];
-
       return persistProjectScripts({
-        projectId: activeProject.id,
-        projectCwd: activeProject.workspaceRoot,
-        previousScripts: activeProjectScripts,
-        nextScripts,
+        project: activeProject,
+        edit: { kind: "add", script: buildProjectScript(nextId, input) },
         keybinding: input.keybinding,
         keybindingCommand: commandForProjectScript(nextId),
       });
@@ -145,16 +131,9 @@ export function useProjectScriptEditing({
         return AsyncResult.failure(Cause.fail(new Error("Script not found.")));
       }
 
-      const updatedScript = buildProjectScript(existingScript.id, input);
-      const nextScripts = activeProjectScripts.map((script) =>
-        script.id === scriptId ? updatedScript : script,
-      );
-
       return persistProjectScripts({
-        projectId: activeProject.id,
-        projectCwd: activeProject.workspaceRoot,
-        previousScripts: activeProjectScripts,
-        nextScripts,
+        project: activeProject,
+        edit: { kind: "change", script: buildProjectScript(existingScript.id, input) },
         keybinding: input.keybinding,
         keybindingCommand: commandForProjectScript(scriptId),
       });
@@ -166,15 +145,11 @@ export function useProjectScriptEditing({
       if (!activeProject) {
         return AsyncResult.success(undefined);
       }
-      const nextScripts = activeProjectScripts.filter((script) => script.id !== scriptId);
-
       const deletedName = activeProjectScripts.find((s) => s.id === scriptId)?.name;
 
       const result = await persistProjectScripts({
-        projectId: activeProject.id,
-        projectCwd: activeProject.workspaceRoot,
-        previousScripts: activeProjectScripts,
-        nextScripts,
+        project: activeProject,
+        edit: { kind: "remove", scriptId },
         keybinding: null,
         keybindingCommand: commandForProjectScript(scriptId),
       });

@@ -162,19 +162,7 @@ export function restoreSecretSettings(
   next: ServerSettings,
   current: ServerSettings,
 ): ServerSettings {
-  const restored = rewriteServerSettingsSecrets(next, current, (value, previous) =>
+  return rewriteServerSettingsSecrets(next, current, (value, previous) =>
     value !== SECRET_SETTING_MASK ? value : typeof previous === "string" ? previous : "",
   );
-  // A client never saw an unknown driver's config, so a save without one keeps the stored config.
-  let providerInstances: Record<string, ProviderInstanceConfig> | undefined;
-  for (const [instanceId, instance] of Object.entries(restored.providerInstances)) {
-    if (instance.config !== undefined || driverConfigAst(instance.driver) !== undefined) continue;
-    const stored = current.providerInstances[ProviderInstanceId.make(instanceId)];
-    if (stored?.driver !== instance.driver || stored.config === undefined) continue;
-    providerInstances ??= { ...restored.providerInstances };
-    providerInstances[instanceId] = { ...instance, config: stored.config };
-  }
-  return providerInstances === undefined
-    ? restored
-    : { ...restored, providerInstances: providerInstances as ServerSettings["providerInstances"] };
 }

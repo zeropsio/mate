@@ -101,6 +101,7 @@ const makeServerEnvironmentCapabilities = (
     continueOn: true,
     sendSettings: true,
     settingsKeybindings: true,
+    settingsEdits: true,
     originTold: true,
     boardPutTold: true,
     vaultRestartedTold: true,

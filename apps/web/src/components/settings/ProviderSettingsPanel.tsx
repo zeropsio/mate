@@ -18,7 +18,9 @@ import {
   type EnvironmentId,
   PROVIDER_DISPLAY_NAMES,
   ProviderDriverKind,
+  type ProviderInstanceChange,
   type ProviderInstanceConfig,
+  type ProviderInstanceEdit,
   type ProviderInstanceId,
 } from "@t3tools/contracts";
 import * as Arr from "effect/Array";
@@ -28,6 +30,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 
 import { usePrimarySessionState } from "../../environments/primary";
 import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "../../hooks/useSettings";
+import { useSettingsEdit } from "../../hooks/useSettingsEdit";
 import { useEnvironments, type EnvironmentPresentation } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
 import { useEnvironmentSessionState } from "../../state/session";
@@ -365,6 +368,7 @@ function EnvironmentProviderSettingsBody({
 }: EnvironmentProviderSettingsProps & { readonly serverProviders: ReadonlyArray<ServerProvider> }) {
   const settings = useEnvironmentSettings(environmentId);
   const updateSettings = useUpdateEnvironmentSettings(environmentId);
+  const editSettings = useSettingsEdit(environmentId);
   const refreshServerProviders = useAtomCommand(serverEnvironment.refreshProviders, {
     reportFailure: false,
   });
@@ -533,17 +537,26 @@ function EnvironmentProviderSettingsBody({
     targetInstanceMissing,
   });
 
-  const updateProviderInstance = (row: InstanceRow, next: ProviderInstanceConfig) => {
-    updateSettings({
-      providerInstances: { ...settings.providerInstances, [row.instanceId]: next },
-    });
+  const editProviderInstance = async (edit: ProviderInstanceEdit, failed: string) => {
+    const result = await editSettings({ providerInstance: edit });
+    if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
+    noticeDoor.add(
+      noticeDoor.stacked({
+        type: "error",
+        title: failed,
+        description: failureWords(squashAtomCommandFailure(result), "Try again."),
+      }),
+    );
   };
 
-  const deleteProviderInstance = (id: ProviderInstanceId) => {
-    updateSettings({
-      providerInstances: withoutProviderInstanceKey(settings.providerInstances, id),
-    });
-  };
+  const changeProviderInstance = (
+    { instanceId, driver }: InstanceRow,
+    change: ProviderInstanceChange,
+  ) =>
+    void editProviderInstance(
+      { kind: "change", instanceId, driver, change },
+      "Could not save the coding agent",
+    );
 
   const updateProviderModelPreferences = (
     instanceId: ProviderInstanceId,
@@ -617,6 +630,11 @@ function EnvironmentProviderSettingsBody({
       favorite.provider === row.instanceId ? Result.succeed(favorite.model) : Result.failVoid,
     );
     const resetLabel = driverOption?.label ?? String(row.driver);
+    const removeProviderInstance = (failed: string) =>
+      void editProviderInstance(
+        { kind: "remove", instanceId: row.instanceId, driver: row.driver },
+        failed,
+      );
 
     return (
       <ProviderInstanceCard
@@ -636,10 +654,10 @@ function EnvironmentProviderSettingsBody({
             <OpenCodeProviderKeys environmentId={environmentId} readOnly={readOnly} />
           ) : null
         }
-        onUpdate={(next) => updateProviderInstance(row, next)}
+        onChange={(change) => changeProviderInstance(row, change)}
         onDelete={
           mode === "editor" && !row.isDefault
-            ? () => deleteProviderInstance(row.instanceId)
+            ? () => removeProviderInstance("Could not delete the coding agent")
             : undefined
         }
         headerAction={
@@ -647,7 +665,7 @@ function EnvironmentProviderSettingsBody({
             <SettingResetButton
               label={`${resetLabel} provider settings`}
               whole
-              onClick={() => deleteProviderInstance(row.instanceId)}
+              onClick={() => removeProviderInstance("Could not reset the coding agent")}
             />
           ) : null
         }

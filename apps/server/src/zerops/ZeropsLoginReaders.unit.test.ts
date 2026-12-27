@@ -65,7 +65,7 @@ it.effect(
         homeDir: home,
         readInstances: Effect.succeed(instances),
         instanceChanges: Stream.empty,
-        writeInstances: () => Effect.void,
+        editInstances: () => Effect.die("Unexpected settings edit"),
         verify: ({ id }) =>
           id === broken
             ? Effect.die("CLI defect")

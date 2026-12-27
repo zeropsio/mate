@@ -14,8 +14,9 @@ import { CustomModelSetting } from "./model.ts";
 import { ModelSelection, ProjectScript } from "./orchestration.ts";
 import {
   ProviderInstanceConfig,
+  ProviderDriverKind,
+  ProviderInstanceEnvironmentVariableName,
   ProviderInstanceId,
-  type ProviderDriverKind,
 } from "./providerInstance.ts";
 
 // ── Client Settings (local-only) ───────────────────────────────
@@ -776,9 +777,6 @@ export const ServerSettingsPatch = Schema.Struct({
   responseStreamingMode: Schema.optionalKey(ResponseStreamingMode),
   enableProviderUpdateChecks: Schema.optionalKey(Schema.Boolean),
   defaultProjectScripts: Schema.optionalKey(Schema.Array(ProjectScript)),
-  projectScriptOverrides: Schema.optionalKey(
-    Schema.Record(ProjectId, Schema.NullOr(Schema.Array(ProjectScript))),
-  ),
   defaultModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
   backgroundActivity: Schema.optionalKey(
     Schema.Struct({
@@ -799,14 +797,7 @@ export const ServerSettingsPatch = Schema.Struct({
       otlpLogsUrl: Schema.optionalKey(TrimmedString),
     }),
   ),
-  // Whole-map replacement for the new instance config. Patching individual
-  // entries is intentionally out of scope: the map is small, and partial
-  // patches risk leaving driver-specific config in a half-merged state.
-  // The web UI sends a fully-formed map every time it edits this field.
-  providerInstances: Schema.optionalKey(Schema.Record(ProviderInstanceId, ProviderInstanceConfig)),
-  // Per-entry, unlike `providerInstances`: a client only ever adds or removes
-  // one source, and sending the whole map races another edit that has not
-  // echoed back yet. `null` removes; the server merges into its current map.
+  /** Each entry adds or replaces one source; `null` removes it. */
   usageLimitSources: Schema.optionalKey(
     Schema.Record(UsageLimitSourceId, Schema.NullOr(UsageLimitSourceConfig)),
   ),
@@ -827,6 +818,88 @@ export const ServerPersonaPatch = Schema.Struct({
   persona: ServerSettingsPatch.fields.persona,
 });
 export type ServerSettingsUpdate = ServerSettingsPatch & Pick<ServerSettings, "writtenPersona">;
+
+const removed = Schema.Literal(true);
+
+/** What a person changes on one coding agent. A field, variable, key or model not named stays. */
+export const ProviderInstanceChange = Schema.Struct({
+  displayName: Schema.optionalKey(Schema.NullOr(TrimmedNonEmptyString)),
+  accentColor: Schema.optionalKey(Schema.NullOr(TrimmedNonEmptyString)),
+  enabled: Schema.optionalKey(Schema.Boolean),
+  environment: Schema.optionalKey(
+    Schema.Array(
+      Schema.Union([
+        Schema.Struct({ name: ProviderInstanceEnvironmentVariableName, remove: removed }),
+        Schema.Struct({
+          name: ProviderInstanceEnvironmentVariableName,
+          value: Schema.String,
+          sensitive: Schema.Boolean,
+        }),
+      ]),
+    ),
+  ),
+  /** Keys of the driver's own settings; `null` returns one to its default. */
+  config: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
+  /** Models a person added; `null` removes one. */
+  customModels: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({ slug: TrimmedNonEmptyString, model: Schema.NullOr(CustomModelSetting) }),
+    ),
+  ),
+});
+export type ProviderInstanceChange = typeof ProviderInstanceChange.Type;
+
+/**
+ * One coding agent added, changed or removed. It names the driver the person saw, so an agent of
+ * another driver that took the ID meanwhile is neither changed nor removed.
+ */
+export const ProviderInstanceEdit = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("add"),
+    instanceId: ProviderInstanceId,
+    instance: ProviderInstanceConfig,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("change"),
+    instanceId: ProviderInstanceId,
+    driver: ProviderDriverKind,
+    change: ProviderInstanceChange,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("remove"),
+    instanceId: ProviderInstanceId,
+    driver: ProviderDriverKind,
+  }),
+]);
+export type ProviderInstanceEdit = typeof ProviderInstanceEdit.Type;
+
+/** One action of a project added, changed or removed. */
+export const ProjectScriptEdit = Schema.Struct({
+  projectId: ProjectId,
+  /** The project's own actions, which the edit starts from while the settings hold none for it. */
+  projectScripts: Schema.Array(ProjectScript),
+  edit: Schema.Union([
+    Schema.Struct({ kind: Schema.Literals(["add", "change"]), script: ProjectScript }),
+    Schema.Struct({ kind: Schema.Literal("remove"), scriptId: ProjectScript.fields.id }),
+  ]),
+});
+export type ProjectScriptEdit = typeof ProjectScriptEdit.Type;
+
+/** One write of the settings, applied to what they hold at that moment. */
+export type ServerSettingsWrite =
+  | { readonly patch: ServerSettingsUpdate }
+  | { readonly providerInstance: ProviderInstanceEdit }
+  | { readonly projectScript: ProjectScriptEdit };
+
+/** An edit that no longer fits what the settings hold. Nothing was written. */
+export class ServerSettingsEditRefused extends Schema.TaggedError<ServerSettingsEditRefused>()(
+  "ServerSettingsEditRefused",
+  { detail: Schema.String },
+) {
+  override get message(): string {
+    return this.detail;
+  }
+}
 
 export const ClientSettingsPatch = Schema.Struct({
   notificationMode: Schema.optionalKey(NotificationMode),

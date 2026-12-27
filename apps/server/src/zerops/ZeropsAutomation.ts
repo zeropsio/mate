@@ -33,11 +33,10 @@ import {
   automatedOpenCodeModel,
   defaultOpenCodeInstance,
   OPENCODE_KEY_PROVIDERS,
-  openCodeInstancePatch,
+  openCodeInstanceEdit,
+  openCodeKeyChange,
   openCodeKeyIsSet,
   openCodeKeyValue,
-  withOpenCodeKey,
-  withoutOpenCodeKey,
 } from "@t3tools/shared/openCodeKeyProviders";
 import type { KeyLinkDown, LinkedMate } from "@t3tools/shared/mateLink";
 import * as Context from "effect/Context";
@@ -137,34 +136,45 @@ export const make = Effect.gen(function* () {
   );
   // The last keys HQ handed over: set once the Mate is known to be automated.
   const heldKeys = yield* Ref.make<ProviderKeys | undefined>(undefined);
-  const writing = yield* Semaphore.make(1);
 
   /** The default OpenCode instance holding exactly `keys`; nothing written when it already does. */
   const apply = (keys: ProviderKeys) =>
-    Effect.gen(function* () {
-      const current = yield* settings.getSettings;
-      const before = defaultOpenCodeInstance(current);
-      let next = before;
-      for (const provider of OPENCODE_KEY_PROVIDERS) {
-        const value = keys.findLast((key) => key.env === provider.variable)?.value.trim() ?? "";
-        if (value === "") {
-          if (openCodeKeyIsSet(next, provider)) next = withoutOpenCodeKey(next, provider);
-        } else if (openCodeKeyValue(next, provider) !== value || next.enabled !== true) {
-          next = withOpenCodeKey(next, provider, value);
-        }
-      }
-      if (next === before) return;
-      yield* settings.updateSettings(openCodeInstancePatch(current, next));
-    }).pipe(
-      writing.withPermit,
-      // Only the step that failed: the error's cause holds the settings it wrote, the key in them.
-      Effect.catchTags({
-        ServerSettingsError: (error) =>
-          Effect.logWarning("zerops automation: the organization's key could not be set", {
-            operation: error.operation,
-          }),
-      }),
-    );
+    settings
+      .updateSettingsFrom((held) =>
+        Effect.gen(function* () {
+          const instance = defaultOpenCodeInstance(yield* held);
+          const changes = OPENCODE_KEY_PROVIDERS.flatMap((provider) => {
+            const value = keys.findLast((key) => key.env === provider.variable)?.value.trim() ?? "";
+            if (value === "")
+              return openCodeKeyIsSet(instance, provider)
+                ? [openCodeKeyChange(provider, null)]
+                : [];
+            return openCodeKeyValue(instance, provider) !== value || instance.enabled !== true
+              ? [openCodeKeyChange(provider, value)]
+              : [];
+          });
+          if (changes.length === 0) return [null, undefined] as const;
+          const change = {
+            ...Object.assign({}, ...changes),
+            environment: changes.flatMap(({ environment }) => environment ?? []),
+          };
+          return [{ providerInstance: openCodeInstanceEdit(change) }, undefined] as const;
+        }),
+      )
+      .pipe(
+        // Only the step that failed: the error's cause holds the settings it wrote, the key in them.
+        Effect.catchTags({
+          ServerSettingsError: (error) =>
+            Effect.logWarning("zerops automation: the organization's key could not be set", {
+              operation: error.operation,
+            }),
+          ServerSettingsEditRefused: (error) =>
+            Effect.logWarning("zerops automation: the organization's key could not be set", {
+              reason: error.detail,
+            }),
+        }),
+        Effect.asVoid,
+      );
 
   /** The organization's model kept for the runs that start next: offered, else none (the default). */
   const modelHeard = (model: string | undefined) =>

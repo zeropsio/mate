@@ -959,17 +959,21 @@ export const liveReadsLayer = Layer.effect(
       ),
       automatedModel: automation.modelSelection,
       takePersona: (persona) =>
-        settings.getSettings.pipe(
-          Effect.flatMap((current) =>
-            current.persona === null ? settings.updateSettings({ persona }) : Effect.void,
+        settings
+          .updateSettingsFrom(
+            Effect.map(
+              (current) =>
+                [current.persona === null ? { patch: { persona } } : null, undefined] as const,
+            ),
+          )
+          .pipe(
+            Effect.asVoid,
+            Effect.catch((error) =>
+              Effect.logWarning("zerops setup: the persona chosen at its making was not taken", {
+                reason: error.message,
+              }),
+            ),
           ),
-          Effect.asVoid,
-          Effect.catch((error) =>
-            Effect.logWarning("zerops setup: the persona chosen at its making was not taken", {
-              reason: error.message,
-            }),
-          ),
-        ),
       changes: [
         link.changes,
         projectSigners.changes,

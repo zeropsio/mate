@@ -23,12 +23,3 @@ export function environmentShownBesideKeys(
 ): ReadonlyArray<ProviderInstanceEnvironmentVariable> {
   return (instance.environment ?? []).filter((variable) => !isProviderKey(instance, variable));
 }
-
-/** The instance's variables after its editor changed the ones it lists: the keys stay. */
-export function environmentKeptWithKeys(
-  instance: ProviderInstanceConfig,
-  edited: ReadonlyArray<ProviderInstanceEnvironmentVariable>,
-): ReadonlyArray<ProviderInstanceEnvironmentVariable> {
-  const keys = (instance.environment ?? []).filter((variable) => isProviderKey(instance, variable));
-  return [...keys, ...edited];
-}
