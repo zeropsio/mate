@@ -53,6 +53,7 @@ const overOneCopy = (stdout: string) => {
       requireLane: () => Effect.succeed(row),
       lanesOnHost: () => Effect.succeed([row]),
       deleteLane: () => Effect.void,
+      updateLane: () => Effect.void,
     } as never),
     Effect.map((workspace) => ({ workspace, scripts })),
   );
@@ -95,5 +96,16 @@ it.effect(
         parked,
       ]);
       expect((yield* workspace.sweep("appdev", "one")).lanes).toEqual([parked]);
+    }),
+);
+
+// witness: apps/server/src/zerops/crew/CrewWorkspace.ts | specs.some((spec) => spec.handle === row.lane) → true
+it.effect(
+  "CM-RECOVERSEATS: Bringing a host's copies back asks only for the crewmates it is for, never for the record of a removed one's kept copy; breaks: that record's missing branch reads as lost work and the crewmate working there gets no copy back",
+  () =>
+    Effect.gen(function* () {
+      const { workspace, scripts } = yield* overOneCopy("");
+      yield* workspace.recover("appdev", "one", []);
+      expect(scripts.join("\n")).not.toContain("backend");
     }),
 );

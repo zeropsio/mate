@@ -67,7 +67,8 @@ it.effect(
       expect(kept.steps).toEqual(["zcp"]);
       expect(kept.outcome).toMatchObject({
         _tag: "lease-kept",
-        unsaved: { files: ["uploads/", "notes.md"], commits: 1 },
+        copyStands: true,
+        unsaved: { files: 2, names: ["uploads/", "notes.md"], commits: 1 },
       });
       expect((yield* givingBack({ outcome: "failed", reason: "no answer" })).steps).toEqual([
         "zcp",

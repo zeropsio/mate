@@ -611,13 +611,18 @@ export interface LaneStatsValue {
 type CopyGivenBackValue =
   | { readonly _tag: "removed" | "lease-ended" | "unlanded-commits" }
   /**
-   * zcp kept the copy's lease: `unsaved`, the work it holds that nothing else does, when that is
-   * why; `reason`, zcp's own words, for diagnosis only.
+   * zcp kept the copy's lease: `copyStands` when the copy is still on it; `unsaved`, the work it holds
+   * that nothing else does, when that is why; `reason`, zcp's own words, for diagnosis only.
    */
   | {
       readonly _tag: "lease-kept";
       readonly reason: string;
-      readonly unsaved?: { readonly files: ReadonlyArray<string>; readonly commits: number };
+      readonly copyStands?: boolean;
+      readonly unsaved?: {
+        readonly files: number;
+        readonly names?: ReadonlyArray<string>;
+        readonly commits: number;
+      };
     };
 
 /**

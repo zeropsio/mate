@@ -887,7 +887,10 @@ export const make = Effect.gen(function* () {
   const recover: CrewWorkspaceService["recover"] = (host, crew, specs) =>
     Effect.gen(function* () {
       // A crew brings back its own seats' copies: another crew's on the host are that crew's.
-      const lanes = (yield* store.lanesOnHost(host)).filter((row) => row.crew === crew);
+      // The record of a removed crewmate's kept copy may outlive its container: only seats asked for.
+      const lanes = (yield* store.lanesOnHost(host)).filter(
+        (row) => row.crew === crew && specs.some((spec) => spec.handle === row.lane),
+      );
       const out = yield* runLane(
         host,
         "recover",

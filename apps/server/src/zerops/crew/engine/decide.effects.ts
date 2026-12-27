@@ -272,9 +272,11 @@ export const settled = (
       const removed = valueOf("crew.lane.remove", value);
       if (removed._tag === "lease-kept") {
         const where = pending.host === null ? "" : ` on ${pending.host}`;
+        const lease = pending.host === null ? "its lease" : `its lease ${pending.host}`;
+        const stays = removed.copyStands ? `copy${where} stays` : `copy is removed; ${lease} stays`;
         b.emit({
           _tag: "ErrorNoted",
-          text: `@${pending.handle}'s copy${where} stays: ${leaseKeptWords(removed.unsaved)}`,
+          text: `@${pending.handle}'s ${stays}: ${leaseKeptWords(removed.unsaved)}`,
           about: "crew",
         });
       } else if (removed._tag === "lease-ended") {
@@ -662,10 +664,6 @@ const goalOnceBegun = (b: Builder, begun: StartingRun | undefined): void => {
 };
 
 /**
- * Why a removed copy's lease stays, in plain words: the work only it holds, or that it could not be
- * given back now. zcp's own words stay with the effect.
- */
-/**
  * A pool writer's copy given back, or not: gone, the writer holds none, and a run that started
  * meanwhile asks for one again; refused, the copy stays held, `kept` and said on the crew, or
  * straight back at work where a run started meanwhile. Returns a run that began on it.
@@ -702,15 +700,24 @@ const copyReleased = (
   return undefined;
 };
 
+/**
+ * Why a copy's lease stays, in plain words: the work only it holds, its files by name, or that it
+ * could not be given back now. zcp's own words stay with the effect.
+ */
 const leaseKeptWords = (
-  unsaved: { readonly files: ReadonlyArray<string>; readonly commits: number } | undefined,
+  unsaved: Extract<CrewEffectValues["crew.lane.remove"], { _tag: "lease-kept" }>["unsaved"],
 ): string => {
   if (unsaved === undefined) return "it couldn't be given back just now.";
-  const { files, commits } = unsaved;
+  const named = unsaved.names?.slice(0, 3) ?? [];
+  const more = unsaved.files - named.length;
   const work = [
-    ...files.slice(0, 3),
-    ...(files.length > 3 ? [`${files.length - 3} more`] : []),
-    ...(commits === 0 ? [] : [`${commits} commit${commits === 1 ? "" : "s"}`]),
+    ...named,
+    ...(more === 0
+      ? []
+      : [named.length > 0 ? `${more} more` : `${more} file${more === 1 ? "" : "s"}`]),
+    ...(unsaved.commits === 0
+      ? []
+      : [`${unsaved.commits} commit${unsaved.commits === 1 ? "" : "s"}`]),
   ];
   return work.length === 0
     ? "it holds work saved nowhere else."

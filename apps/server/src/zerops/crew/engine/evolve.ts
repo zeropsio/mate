@@ -65,7 +65,8 @@ export const evolveCrew = (
 /**
  * Whether an event moves a note's subject on, so the note no longer stands: a task that steps (it
  * landed, was discarded, or the step that failed went on), a host whose record or claim changes (it
- * thawed, its claim was answered), a kept copy given back, the crew applied again.
+ * thawed, its claim was answered), a kept copy given back or its crewmate
+ * removed, the crew applied again.
  */
 const movedOn = (event: CrewEvent, about: NoteSubject): boolean => {
   switch (event._tag) {
@@ -77,7 +78,7 @@ const movedOn = (event: CrewEvent, about: NoteSubject): boolean => {
     case "CopyGivenBack":
       return about === `copy:${event.handle}`;
     case "CrewApplied":
-      return about === "crew" || about.startsWith("copy:");
+      return about === "crew" || event.removed.some((handle) => about === `copy:${handle}`);
     default:
       return false;
   }
