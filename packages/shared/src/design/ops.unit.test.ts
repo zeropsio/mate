@@ -4981,7 +4981,7 @@ it("DSG-OPS-BODYWORDS: The body's own words are said as any element's: an agent 
   }
 });
 
-// witness: packages/shared/src/design/ops.ts |     if (meaningOf(applyOps(file, before.text, before.ids, ops).text) === meant) return ops; →     if (false) return ops;
+// witness: packages/shared/src/design/ops.ts |     if (meaningOf(put.text) === meant) return tried.ops; →     if (false) return tried.ops;
 it("DSG-OPS-WRITEPLAIN: What likeness does not say of an agent's write is said the plainest way that does: a line holding a script whose words the agent changed is deleted and put in whole, the box around it and the rest keeping their ids; breaks: the agent's words are not taken, nothing of its write is a step (whole-props 4018)", () => {
   const start = project(
     page(
