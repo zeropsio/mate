@@ -616,6 +616,7 @@ const engineAsk = (ask: SpiRequestAsk): RequestAsk =>
         kind: "approval",
         requestKind: ask.requestType,
         detail: ask.detail ?? "",
+        ...(ask.appName === undefined ? {} : { appName: ask.appName }),
         ...(ask.options === undefined || ask.options.length === 0 ? {} : { options: ask.options }),
       }
     : { kind: "question", questions: [...ask.questions], dismissible: ask.dismissible === true };

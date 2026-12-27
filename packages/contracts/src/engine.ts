@@ -1175,6 +1175,8 @@ export const RequestAsk = forwardCompatibleUnion({
       kind: Schema.Literal("approval"),
       requestKind: Schema.String,
       detail: Schema.String,
+      /** The app it asks to use; absent, its agent named none or the record is older. */
+      appName: Schema.optionalKey(Schema.String),
       /** The answers its agent offers, each with what it reaches; absent, how far a standing one reaches is not known. */
       options: Schema.optionalKey(Schema.Array(ProviderApprovalOption)),
     }),

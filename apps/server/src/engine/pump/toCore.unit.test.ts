@@ -445,3 +445,43 @@ it("PU-ASKSCOPE: An approval's record keeps the answers its agent offers with wh
   expect(asked()).not.toHaveProperty("ask.options");
   expect(asked([])).not.toHaveProperty("ask.options");
 });
+
+// witness: apps/server/src/engine/bridge/translate.ts | ...(payload.appName === undefined ? {} : { appName: payload.appName }), → ...{},
+it("PU-ASKAPP: The record of a Codex ask to use an app keeps the app's name beside its question; breaks: the conversation asks to give access to an app without saying which", () => {
+  const session = SessionId.make("s1");
+  const turn = "r1" as TurnHandle;
+  const asked = mapToRuntimeEvents(
+    {
+      id: EventId.make("codex-ask"),
+      kind: "request",
+      provider: ProviderDriverKind.make("codex"),
+      threadId: hostThread,
+      createdAt: "2026-10-07T00:00:00.000Z",
+      method: "mcpServer/elicitation/request",
+      turnId: TurnId.make("T1"),
+      requestId: "ask-1",
+      payload: {
+        mode: "form",
+        message: "Allow it?",
+        serverName: "browser",
+        threadId: "t1",
+        requestedSchema: { type: "object", properties: {} },
+      },
+    } as never,
+    hostThread,
+    undefined,
+  ).map((event) => ({ kind: "event", event }) as const);
+  const core = makeToCore();
+  const opened = translate({ driver: "codex", threadId: hostThread }, [
+    { kind: "start", session, from: "fresh" },
+    { kind: "started" },
+    { kind: "send", turn, mode: "new" },
+    { kind: "sent", turn, nativeTurn: "T1" },
+    ...asked,
+  ]).flatMap((signal) =>
+    core
+      .step(signal, 0)
+      .signals.flatMap((each) => (each.kind === "request-opened" ? [each.ask] : [])),
+  );
+  expect(opened).toMatchObject([{ kind: "approval", detail: "Allow it?", appName: "browser" }]);
+});

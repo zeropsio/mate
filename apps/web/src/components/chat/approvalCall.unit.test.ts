@@ -20,6 +20,7 @@ const CODE = "touch notes.txt";
 /** A run that asked to do one thing: how its ask stands, and the call it was for, if it came. */
 const run = (input: {
   readonly requestKind?: string;
+  readonly appName?: string;
   readonly answer?: "Approved" | "Declined";
   readonly call?: "done" | "declined";
 }) => {
@@ -55,6 +56,7 @@ const run = (input: {
           kind: "approval",
           requestKind: input.requestKind ?? "exec_command_approval",
           detail: `/bin/zsh -lc '${CODE}'`,
+          ...(input.appName === undefined ? {} : { appName: input.appName }),
         },
         state: waits ? "open" : "answered",
         answerable: waits,
@@ -120,4 +122,15 @@ it('CS-APPROVALKIND: What an approval asks for is read from its driver\'s own wo
   expect(
     ["apply_patch_approval", "file_read_approval", "exec_command_approval"].map(kindOf),
   ).toEqual(["file-change", "file-read", "command"]);
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | ...(ask.appName === undefined ? {} : { appName: ask.appName }), → ...{},
+it("CS-APPROVALAPP: An ask to use an app reaches the composer with the app's name, and an ask kept without one has none; breaks: a person allows an app that nobody named", () => {
+  const appOf = (appName?: string) =>
+    run({
+      requestKind: "mcp_elicitation_approval",
+      ...(appName === undefined ? {} : { appName }),
+    }).asks.approvals[0];
+  expect(appOf("browser")).toMatchObject({ requestKind: "mcp-elicitation", appName: "browser" });
+  expect(appOf()).not.toHaveProperty("appName");
 });

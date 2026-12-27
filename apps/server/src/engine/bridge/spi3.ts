@@ -172,6 +172,7 @@ export type RequestAsk =
       readonly kind: "approval";
       readonly requestType: CanonicalRequestType;
       readonly detail?: string;
+      readonly appName?: string;
       readonly options?: ReadonlyArray<ProviderApprovalOption>;
     }
   | {

@@ -926,6 +926,7 @@ export function makeTranslator(options: TranslatorOptions): Translator {
             kind: "approval",
             requestType: payload.requestType,
             ...(payload.detail === undefined ? {} : { detail: payload.detail }),
+            ...(payload.appName === undefined ? {} : { appName: payload.appName }),
             ...(payload.options === undefined ? {} : { options: payload.options }),
           },
         });
