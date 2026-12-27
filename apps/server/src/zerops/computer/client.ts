@@ -10,7 +10,8 @@ import * as NodeFS from "node:fs";
 import * as NodeHttp2 from "node:http2";
 import * as NodeNet from "node:net";
 
-import type { ComputerPaths } from "./record.ts";
+import { forgetKey } from "./entry.ts";
+import { type ComputerPaths, decodeComputerRecord } from "./record.ts";
 import type { HostState } from "./wire.ts";
 import { WINDOW } from "./wire.ts";
 
@@ -147,8 +148,15 @@ const FORGET_WAIT_MS = 10_000;
 /**
  * It is no longer this Mate's: said first, so that no moment has its record gone and no word why.
  * Its record goes even when that word cannot be written: it is shut out then, and waits for a new line.
+ * The key it enters the project with is written down to leave Zerops, which the server sees to.
  */
 export const endComputer = (paths: ComputerPaths, id: string) => {
+  try {
+    const key = decodeComputerRecord(NodeFS.readFileSync(paths.record(id), "utf8"))?.key;
+    if (key !== undefined) forgetKey(paths, key);
+  } catch {
+    // No record to read a key from, or no room to write one down.
+  }
   try {
     NodeFS.mkdirSync(paths.dir, { recursive: true, mode: 0o700 });
     NodeFS.writeFileSync(paths.ended(id), "", { mode: 0o600 });

@@ -52,16 +52,21 @@ export const zeropsDelete = Effect.fn("Zerops.apiDelete")(function* (
   input: ZeropsCall & {
     readonly url: string;
     readonly token: string;
+    /** For the few that name in a body what they delete. */
+    readonly body?: unknown;
   },
 ) {
   const httpClient = yield* HttpClient.HttpClient;
+  const request = HttpClientRequest.delete(input.url, {
+    headers: {
+      authorization: `Bearer ${input.token}`,
+      accept: "application/json",
+    },
+  });
   return yield* answered(
     { ...input, writes: true },
-    httpClient.del(input.url, {
-      headers: {
-        authorization: `Bearer ${input.token}`,
-        accept: "application/json",
-      },
-    }),
+    httpClient.execute(
+      input.body === undefined ? request : HttpClientRequest.bodyJsonUnsafe(request, input.body),
+    ),
   );
 });

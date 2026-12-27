@@ -92,6 +92,7 @@ import * as ZeropsGitSpawner from "./zerops/ZeropsGitSpawner.ts";
 import * as GitExecutionPolicy from "./vcs/gitExecutionPolicy.ts";
 import * as ChildHome from "./process/childHome.ts";
 import * as ZeropsRepositorySource from "./zerops/ZeropsRepositorySource.ts";
+import { computerEntryRouteLayer } from "./zerops/computerEntryHttp.ts";
 import { hqKeyRouteLayer } from "./zerops/hqKeyHttp.ts";
 import { zeropsSetupRouteLayer } from "./zerops/http.ts";
 import { mcpSignInRouteLayer } from "./zerops/mcp/mcpSignInHttp.ts";
@@ -460,6 +461,7 @@ const makeRoutesLayer = Layer.mergeAll(
   attachmentUploadRouteLayer,
   zeropsSetupRouteLayer,
   hqKeyRouteLayer,
+  computerEntryRouteLayer,
   mcpSignInRouteLayer,
   mateUpdateRouteLayer,
   designRouteLayer,

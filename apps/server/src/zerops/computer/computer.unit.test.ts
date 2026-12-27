@@ -686,8 +686,8 @@ it("YC-LISTED: The Mate names the entry the Mac's own settings show; breaks: a p
 // witness: apps/server/src/zerops/computer/record.ts | asking: computer.settingUp → asking: false
 it("YC-READY: A Mac still getting ready after the person allowed it says that; breaks: the person is sent to a question that no longer stands on their Mac", () => {
   const asking = reported({ id: "mac", computer: { ...computer, apps: "asking" } }, true);
-  expect(describeComputer(asking, connect)).toContain("is being asked");
-  expect(describeComputer({ ...asking, settingUp: true }, connect)).toContain("still gets ready");
+  expect(describeComputer(asking)).toContain("is being asked");
+  expect(describeComputer({ ...asking, settingUp: true })).toContain("still gets ready");
 });
 
 // witness: apps/server/src/zerops/computer/host/apps.ts | return major === 27 && minor < 3 → return major >= 27
@@ -973,6 +973,7 @@ it.effect(
       const service = yield* make({
         connect: connectLines("P1", "zcp"),
         readKept: Effect.succeed({ computers: [kept], unreadable: false }),
+        entry: { shown: Effect.undefined, changes: Stream.empty },
         watch: Effect.succeed({ next: Effect.never }),
         openLink: () => Effect.succeed(undefined),
         act: (_id, act) =>
@@ -1088,6 +1089,7 @@ it.effect(
       const service = yield* make({
         connect: connectLines("P1", "zcp"),
         readKept: Effect.succeed({ computers: [here], unreadable: false }),
+        entry: { shown: Effect.undefined, changes: Stream.empty },
         watch: Effect.succeed({ next: Effect.never }),
         openLink: () =>
           Effect.succeed({

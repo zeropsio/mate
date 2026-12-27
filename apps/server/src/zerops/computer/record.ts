@@ -24,6 +24,8 @@ export const ComputerRecord = Schema.Struct({
    * or before HQ first told this Mate its owner; connecting it again names it.
    */
   person: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  /** The public half of the key it enters the project with; absent on one that comes over a VPN. */
+  key: Schema.optionalKey(Schema.String),
 });
 export type ComputerRecord = typeof ComputerRecord.Type;
 
@@ -58,6 +60,8 @@ export const computerPaths = (baseDir: string) => {
     copies: (id: string) => `${dir}/copies/${id}`,
     /** There once its connection was ended here: a missing record alone never sends a computer away. */
     ended: (id: string) => `${dir}/${id}.ended`,
+    /** The keys of computers forgotten here, each until Zerops no longer has it and after. */
+    keys: `${dir}/keys`,
   };
 };
 export type ComputerPaths = ReturnType<typeof computerPaths>;
@@ -160,13 +164,12 @@ export const chooseComputer = (
 /** One computer in words, as `computer status` tells it; `on` is what a command takes for it where its name is not enough. */
 export const describeComputer = (
   computer: Omit<ComputerStatusReport["computers"][number], "id">,
-  connect: ZeropsComputerConnect,
   on?: string,
 ): string => {
   const by = on === undefined ? "" : `, --on ${on}`;
   const who = `${computer.name} (${SYSTEM_NAMES[computer.system]} ${computer.version}${by})`;
   if (!computer.here) {
-    return `${who} is not here now. It comes back by itself when it wakes. If it was restarted or its VPN is off, the person pastes the line there again: ${connect[computer.system]}`;
+    return `${who} is not here now. It comes back by itself when it wakes and has a network, also after a restart. If it does not, the person pastes the line for it from Your computers, in the side panel, on that computer again.`;
   }
   if (computer.stopped !== undefined) {
     return `${who} is connected, but the person stopped you there. Do not try again: they let you go on in Your computers, in the side panel.`;
@@ -195,7 +198,6 @@ export const describeComputer = (
 
 /** `computer status` for an agent or a person reading text; the exit code says whether one is here. */
 export const renderComputerStatus = ({
-  connect,
   computers,
 }: ComputerStatusReport): { readonly text: string; readonly exitCode: number } =>
   computers.length === 0
@@ -204,7 +206,7 @@ export const renderComputerStatus = ({
         exitCode: computers.some(({ here }) => here) ? 0 : 1,
         text: [
           ...computers.map((computer) =>
-            describeComputer(computer, connect, idWhereNamedAlike(computer, computers)),
+            describeComputer(computer, idWhereNamedAlike(computer, computers)),
           ),
           ...(computers.length > 1
             ? [

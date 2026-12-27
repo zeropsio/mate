@@ -39,6 +39,7 @@ import * as ZeropsAgentFlagModule from "./ZeropsAgentFlag.ts";
 import * as ZeropsAgentLoginModule from "./ZeropsAgentLogin.ts";
 import * as ZeropsAutomationModule from "./ZeropsAutomation.ts";
 import * as ZeropsBrowserStreamModule from "./ZeropsBrowserStream.ts";
+import * as ZeropsComputerEntryModule from "./ZeropsComputerEntry.ts";
 import * as ZeropsComputersModule from "./ZeropsComputers.ts";
 import * as ZeropsHqLinkModule from "./ZeropsHqLink.ts";
 import * as ZeropsCliModule from "./ZeropsCli.ts";
@@ -497,7 +498,8 @@ const liveLayer = Layer.mergeAll(
       );
     }),
   ).pipe(Layer.provide(MateEngineLive)),
-  ZeropsComputersModule.layer,
+  // With who asks to be let into the project's network, which the public route answers too.
+  ZeropsComputersModule.layer.pipe(Layer.provideMerge(ZeropsComputerEntryModule.layer)),
   ZeropsMateUpdateLive,
   LoaderStateLive,
   LoaderZcpFollowLive,

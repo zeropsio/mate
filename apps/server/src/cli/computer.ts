@@ -144,10 +144,7 @@ const targetOf = (paths: ComputerPaths, on: string | undefined): Target => {
 const linkTo = async ({ record, socket }: Target) => {
   const link = await openCurrentLink(socket);
   if (link !== undefined) return link;
-  throw new ComputerFailure(
-    describeComputer({ ...record.computer, here: false }, connectWords()),
-    AWAY_EXIT,
-  );
+  throw new ComputerFailure(describeComputer({ ...record.computer, here: false }), AWAY_EXIT);
 };
 const connected = async (target: Target): Promise<Session> => (await linkTo(target)).session;
 

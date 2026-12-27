@@ -108,11 +108,15 @@ export const arrived = (
   computer: ComputerRecord["computer"],
   before: KeptComputer,
   owner: string | null | undefined,
+  entry?: HostState["entry"],
 ): ComputerRecord | undefined => {
+  const key = entry === undefined || entry.waiting ? {} : { key: entry.key };
   if (hello.claim) {
-    return { id: hello.id, computer, ...(owner === undefined ? {} : { person: owner }) };
+    return { id: hello.id, computer, ...(owner === undefined ? {} : { person: owner }), ...key };
   }
-  return before === undefined || before === "unreadable" ? undefined : { ...before, computer };
+  return before === undefined || before === "unreadable"
+    ? undefined
+    : { ...before, computer, ...key };
 };
 
 /**
@@ -144,7 +148,7 @@ export const attach = async (
     session.on("close", resolve);
   });
   session.once("connect", () => session.setLocalWindowSize(SESSION_WINDOW));
-  const { computer } = await askJson<HostState>(session, "GET", "/state");
+  const { computer, entry } = await askJson<HostState>(session, "GET", "/state");
   NodeFS.mkdirSync(paths.dir, { recursive: true, mode: 0o700 });
   const socket = paths.socket(hello.id);
 
@@ -170,7 +174,7 @@ export const attach = async (
   if (!hello.claim && before === undefined) return leave();
   // Before the record is there: from then on an end is a new one.
   if (hello.claim) NodeFS.rmSync(paths.ended(hello.id), { force: true });
-  const record = arrived(hello, computer, before, claimedFor);
+  const record = arrived(hello, computer, before, claimedFor, entry);
   if (record !== undefined) writeComputerRecord(paths, record);
   const person = record?.person;
   // Read after the record is there: a hand-over from now on finds it, one before shows here.

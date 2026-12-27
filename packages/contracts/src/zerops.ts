@@ -1220,7 +1220,7 @@ export type ZeropsComputerConnect = typeof ZeropsComputerConnect.Type;
 
 /**
  * Whether a computer answers. `asking`: the Mate has yet to hear from it. `here`: it answers. `away`:
- * it does not (asleep, off, or off the project's VPN); it comes back by itself.
+ * it does not (asleep, off, or with no network); it comes back by itself.
  */
 export const ZeropsComputerPresence = Schema.Literals(["asking", "here", "away"]);
 export type ZeropsComputerPresence = typeof ZeropsComputerPresence.Type;
@@ -1237,13 +1237,27 @@ export const ZeropsConnectedComputer = Schema.Struct({
   updateWaits: Schema.optional(Schema.Literal(true)),
   /** The app the Mate opened last, whose window the frames show. */
   app: Schema.optional(Schema.String),
+  /**
+   * It still reaches the Mate over the computer's own VPN and can take a way of its own: the public
+   * half of the key it made for that. The person lets the key in, then presses `move`.
+   */
+  moves: Schema.optional(Schema.String),
 });
 export type ZeropsConnectedComputer = typeof ZeropsConnectedComputer.Type;
+
+/** A computer that asks to be let into the project's network, as it names itself: anybody's word. */
+export const ZeropsComputerAsk = Schema.Struct({
+  /** The public half of its key; the person compares the word made of it (`computerKeyWord`). */
+  key: Schema.String,
+  name: Schema.String,
+  system: ZeropsComputerSystem,
+});
+export type ZeropsComputerAsk = typeof ZeropsComputerAsk.Type;
 
 export const ZeropsComputersState = Schema.Struct({
   type: Schema.Literal("state"),
   computers: Schema.Array(ZeropsConnectedComputer),
-  /** What the person pastes on a computer: to connect one more, or an away one's VPN again. */
+  /** What the person pastes on a computer to connect it. */
   connect: ZeropsComputerConnect,
   /** The Mate cannot read all it keeps of its computers, so there may be more than these. */
   unreadable: Schema.Boolean,
@@ -1251,6 +1265,13 @@ export const ZeropsComputersState = Schema.Struct({
   stops: Schema.optional(Schema.Literal(true)),
   /** The Mate knows levels and `files-only`; from one before them the page offers no choice of a level. */
   levels: Schema.optional(Schema.Literal(true)),
+  /**
+   * How a computer gets a way of its own into the project's network: the word its line carries, good
+   * for one computer and a short time, and those that ask now. Absent from a Mate from before that.
+   */
+  entry: Schema.optional(
+    Schema.Struct({ word: Schema.String, asks: Schema.Array(ZeropsComputerAsk) }),
+  ),
 });
 export type ZeropsComputersState = typeof ZeropsComputersState.Type;
 
@@ -1304,7 +1325,8 @@ const ComputerPressedOn = Schema.optionalKey(
  * `stop` ends a run, `stop-all` ends everything and lets nothing start until `go-on`, which names
  * the Stop the person saw. `files-only` ends everything and leaves the Mate only its folder there;
  * more is allowed again only at the computer. `apps` asks on the computer to let the Mate see and use apps (or takes that
- * back), `forget` ends the connection from both sides.
+ * back), `move` puts it on a way of its own, whose key the person has let in; `forget` ends the
+ * connection from both sides. `refuse` turns away one that asks: `computer` is then its key.
  */
 export const ZeropsComputerAct = Schema.Union([
   Schema.Struct({
@@ -1328,6 +1350,8 @@ export const ZeropsComputerAct = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("stop-all") }),
   Schema.Struct({ kind: Schema.Literal("go-on"), stopped: Schema.Number }),
   Schema.Struct({ kind: Schema.Literal("files-only") }),
+  Schema.Struct({ kind: Schema.Literal("move") }),
+  Schema.Struct({ kind: Schema.Literal("refuse") }),
   Schema.Struct({ kind: Schema.Literal("forget") }),
 ]);
 export type ZeropsComputerAct = typeof ZeropsComputerAct.Type;

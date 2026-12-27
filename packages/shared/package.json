@@ -532,6 +532,10 @@
       "types": "./src/agentUsage.ts",
       "import": "./src/agentUsage.ts"
     },
+    "./computerKey": {
+      "types": "./src/computerKey.ts",
+      "import": "./src/computerKey.ts"
+    },
     "./computerNames": {
       "types": "./src/computerNames.ts",
       "import": "./src/computerNames.ts"
