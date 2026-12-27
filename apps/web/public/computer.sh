@@ -6,6 +6,8 @@
 # It gets what is missing (zcli and WireGuard), signs you in to Zerops in your browser, connects this
 # computer to your project's VPN, and starts the connector, which works in a folder of its own.
 echo "Connecting a computer is paused for now. Your Mate will offer it again."
+# The rest of the file is read and thrown away, or curl prints an error under the sentence.
+[ -t 0 ] || cat >/dev/null
 exit 0
 set -eu
 

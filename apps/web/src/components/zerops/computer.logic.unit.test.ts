@@ -138,7 +138,11 @@ it("MN-PAUSED: While connecting is paused, the line pasted on any system says so
     NodeFS.readFileSync(new URL(`../../../public/${name}`, import.meta.url), "utf8")
       .split("\n")
       .filter((line) => line !== "" && !line.startsWith("#"));
-  expect(steps("computer.sh").slice(0, 2)).toEqual([`echo "${CONNECTING_PAUSED_WORDS}"`, "exit 0"]);
+  expect(steps("computer.sh").slice(0, 3)).toEqual([
+    `echo "${CONNECTING_PAUSED_WORDS}"`,
+    "[ -t 0 ] || cat >/dev/null",
+    "exit 0",
+  ]);
   // PowerShell takes parameters only as a script's first statement.
   expect(steps("computer.ps1").slice(0, 3)).toEqual([
     "param([string]$Project, [string]$Mate = 'zcp')",
