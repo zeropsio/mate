@@ -24,6 +24,8 @@ function silentBrowser() {
     cancelAnimationFrame: drop,
     performance: { now: () => now },
     window: listens,
+    // No hash, so no picture is looked for in the browser's memory: a real one outlasts the case's time.
+    crypto: { subtle: { digest: () => Promise.reject(new Error("no hash here")) } },
     document: {
       ...listens,
       hidden: false,
@@ -107,6 +109,7 @@ it("STG-STILLCLOSED: A design closed and opened again while a page's picture is 
     });
     stills.start();
     stills.want([{ screen: "home.html", width: 512 }]);
+    await browser.pass(0);
     stills.stop();
     await browser.pass(PAGE_WAIT_MS - 1000);
     stills.start();
