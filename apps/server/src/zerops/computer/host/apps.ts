@@ -91,15 +91,34 @@ export const personWorking = (idle: number | undefined, now: number, lastDrive: 
   idle !== undefined && idle < IDLE_SECONDS && now - lastDrive > idle + 2;
 
 /**
- * Opens an app behind the person's windows, taking no focus. A .app path is the copy's build: a build
- * of it still running is quit first, or macOS would only bring the old one back; `workspace` is the
- * Mate's folder, its links followed, and an app that runs from anywhere else is the person's. An app that
+ * What runs of the build at `path` in `ps`'s list of processes and their commands: what the Mate
+ * opened itself (`own`), and what somebody else did. An app whose program is a script runs as its shell.
+ */
+export const runningOf = (
+  ps: string,
+  path: string,
+  own: ReadonlySet<number>,
+): { readonly own: ReadonlyArray<number>; readonly others: ReadonlyArray<number> } => {
+  const pids = ps.split("\n").flatMap((line) => {
+    const [, pid, command = ""] = /^\s*(\d+) (.*)$/.exec(line) ?? [];
+    const program = command.replace(/^\S*\/(ba|da|z)?sh /, "");
+    return program.startsWith(`${path}/Contents/MacOS/`) ? [Number(pid)] : [];
+  });
+  return { own: pids.filter((pid) => own.has(pid)), others: pids.filter((pid) => !own.has(pid)) };
+};
+
+/** Asks an app to quit as its own Quit does, so one that holds unsaved work asks the person first. */
+const QUIT =
+  'function run(pids) { ObjC.import("AppKit"); for (const pid of pids) $.NSRunningApplication.runningApplicationWithProcessIdentifier(Number(pid)).terminate; }';
+
+/**
+ * Opens an app behind the person's windows, taking no focus. A .app path is the copy's build: `quits`,
+ * what the Mate opened of it before, is quit first, or macOS would only bring the old one back. An app that
  * activates itself on launch gets the front taken back for the app the person was in. Prints what the
  * window follows: the app's real path, or the bundle id or name as given.
  */
-export const openScript = (cwd: string, app: string, workspace: string): string => {
+export const openScript = (cwd: string, app: string, quits: ReadonlyArray<number>): string => {
   const isPath = app.includes("/") || app.endsWith(".app");
-  const running = `ps -A -o pid= -o command= | P="$app/Contents/MacOS/" awk '{ pid = $1; sub(/^ *[0-9]+ /, "") } index($0, ENVIRON["P"]) == 1 { print pid }'`;
   const [open, key] = isPath
     ? [`open -g "$app"`, "bundlepath"]
     : BUNDLE_ID.test(app)
@@ -114,9 +133,13 @@ export const openScript = (cwd: string, app: string, workspace: string): string 
           `cd ${quote(cwd)} || exit 66`,
           `[ -d "$app" ] || { printf '%s\\n' "No app at $app in the Mate's folder. Build it there first (computer run), or open an installed app by its bundle id or name." >&2; exit 66; }`,
           `app=$(cd "$app" && pwd -P)`,
-          // Any other copy of it that runs is the person's, with what they have not saved.
-          `case "$app" in ${quote(workspace)}/*) pids=$(${running});; *) pids=;; esac`,
-          `if [ -n "$pids" ]; then kill $pids 2>/dev/null; i=0; while [ $i -lt 30 ] && [ -n "$(${running})" ]; do sleep 0.1; i=$((i + 1)); done; fi`,
+        ]
+      : []),
+    ...(quits.length > 0
+      ? [
+          `osascript -l JavaScript -e ${quote(QUIT)} ${quits.join(" ")} >/dev/null 2>&1`,
+          `i=0; while [ $i -lt 30 ] && kill -0 ${quits.join(" ")} 2>/dev/null; do sleep 0.1; i=$((i + 1)); done`,
+          `if kill -0 ${quits.join(" ")} 2>/dev/null; then printf '%s\\n' "The build that is open did not quit: it may be asking the person whether to save their work. Ask them, then open it again." >&2; exit ${IN_USE_EXIT}; fi`,
         ]
       : []),
     `was=$(front bundleid)`,
@@ -233,6 +256,8 @@ export const makeApps = (options: AppsOptions) => {
   let daemon: NodeChildProcess.ChildProcess | undefined;
   /** The app the Mate opened last, when it last did something in it, and whether that work goes on. */
   let app: string | undefined;
+  /** What the Mate opened of its own builds and nobody took over: this alone it may quit. */
+  const mine = new Set<number>();
   let workedAt = 0;
   let working = false;
   /** One change of mind at a time: a newer one ends what an older one still waits for. */
@@ -497,6 +522,15 @@ export const makeApps = (options: AppsOptions) => {
     to.end(piece(END, Buffer.from(JSON.stringify({ code }))));
   };
 
+  const running = async (build: string | undefined) =>
+    build === undefined
+      ? { own: [], others: [] }
+      : runningOf(
+          (await output("/bin/ps", ["-A", "-ww", "-o", "pid=,command="])).stdout,
+          build,
+          mine,
+        );
+
   /** The person at the Mac has this app in front. */
   const inFront = async (name: string): Promise<boolean> => {
     const front = (await output("/usr/bin/lsappinfo", ["front"])).stdout.trim();
@@ -521,6 +555,7 @@ export const makeApps = (options: AppsOptions) => {
         // A command that came meanwhile goes on with it.
         if (Date.now() - workedAt >= since) {
           working = false;
+          mine.clear();
           options.changed();
         }
       }
@@ -566,14 +601,12 @@ export const makeApps = (options: AppsOptions) => {
     open: async (cwd: string, name: string, to: NodeStream.Writable) => {
       const no = refused();
       if (no !== undefined) return finish(to, NOT_ALLOWED_EXIT, no);
-      // Its own build is quit to open the new one, unless the person is in it just now.
       const path = NodePath.resolve(cwd, name);
-      const build = NodeFS.existsSync(path) ? NodeFS.realpathSync(path) : undefined;
-      if (
-        build?.startsWith(options.workspace + NodePath.sep) &&
-        (await inUse()) &&
-        (await inFront(build))
-      ) {
+      const place = NodeFS.existsSync(path) ? NodeFS.realpathSync(path) : "";
+      const build = place.startsWith(options.workspace + NodePath.sep) ? place : undefined;
+      const { own, others } = await running(build);
+      // What it opened itself is quit to open the new one, unless the person is in it just now.
+      if (build !== undefined && own.length > 0 && (await inUse()) && (await inFront(build))) {
         return finish(
           to,
           IN_USE_EXIT,
@@ -581,15 +614,23 @@ export const makeApps = (options: AppsOptions) => {
         );
       }
       if (!(await options.screen.take())) return finish(to, IN_USE_EXIT, LENT_WORDS);
-      const { code, stdout } = await tell(
-        "/bin/sh",
-        ["-c", openScript(cwd, name, options.workspace)],
-        to,
-        env,
-      );
+      if (others.length > 0) {
+        to.write(
+          piece(
+            ERR,
+            Buffer.from(
+              "This app is open there already and may hold the person's work, so it was not quit: you see the build it was started from. For the new one, ask them to quit it, then open it again.\n",
+            ),
+          ),
+        );
+      }
+      const { code, stdout } = await tell("/bin/sh", ["-c", openScript(cwd, name, own)], to, env);
       options.screen.done(false);
       const opened = stdout.trim().split("\n").at(-1);
-      if (code === 0 && opened) work(opened);
+      if (code === 0 && opened) {
+        for (const pid of (await running(build)).others) if (!others.includes(pid)) mine.add(pid);
+        work(opened);
+      }
       finish(to, code);
     },
     device: async (words: ReadonlyArray<string>, to: NodeStream.Writable) => {

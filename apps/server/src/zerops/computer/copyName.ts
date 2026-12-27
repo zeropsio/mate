@@ -9,14 +9,17 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
-/** `dir` keeps one file for each name, with the directory that has it: the first to ask. */
+/** `dir`, one computer's, keeps a file for each name with the directory that has it: the first to ask. */
 export const copyName = (dir: string, cwd: string): string => {
   const own = NodePath.basename(cwd);
+  // The root of the Mate has no name, so no copy either.
+  if (own === "") return own;
   const id = NodeCrypto.createHash("sha256").update(cwd).digest("hex");
   NodeFS.mkdirSync(dir, { recursive: true });
   for (const name of [own, `${own}-${id.slice(0, 4)}`]) {
-    // A Mac takes App for app.
-    const file = NodePath.join(dir, encodeURIComponent(name.toLowerCase()));
+    // A Mac takes App for app, and a letter with its accent for the two apart.
+    const one = name.normalize().toLowerCase();
+    const file = NodePath.join(dir, NodeCrypto.createHash("sha256").update(one).digest("hex"));
     const mine = `${file}.${NodeCrypto.randomBytes(4).toString("hex")}`;
     NodeFS.writeFileSync(mine, cwd);
     try {

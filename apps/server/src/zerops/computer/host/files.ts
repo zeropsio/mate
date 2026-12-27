@@ -71,8 +71,8 @@ const outOfReach = (error: NodeJS.ErrnoException): undefined =>
     ? undefined
     : absent(error);
 
-/** One time, as a disk gives back the one it was told. */
-const sameTime = (a: number, b: number): boolean => Math.abs(a - b) < 1;
+/** One time, as a disk gives back the one it was told: a few ten-thousandths of a millisecond away. */
+const sameTime = (a: number, b: number): boolean => Math.abs(a - b) < 0.01;
 
 /** The files of a copy that are not here as they are there: a size or a time that differs. */
 export const wanted = (
@@ -201,6 +201,7 @@ const lay = async (
     aside = `${CHANGED_HERE}/${stamp} ${n}`;
   }
   const kept: string[] = [];
+  const left: FileHead[] = [];
   const old: Array<{ readonly to: string; readonly at: string }> = [];
   const asBrought = (to: string, mine: NonNullable<Awaited<ReturnType<typeof standing>>>) => {
     const was = brought.get(to);
@@ -209,8 +210,10 @@ const lay = async (
   const keep = async (path: string, to: string) => {
     const away = NodePath.join(folder, aside, to);
     await fs.mkdir(NodePath.dirname(away), { recursive: true });
-    await fs.rename(path, freeName(away));
-    kept.push(to);
+    const free = freeName(away);
+    await fs.rename(path, free);
+    const as = NodePath.join(NodePath.dirname(to), NodePath.basename(free));
+    kept.push(as);
   };
   /** Clears `path`: what the last copy brought waits to be deleted, anything else is kept. */
   const take = async (path: string, to: string) => {
@@ -233,9 +236,14 @@ const lay = async (
   try {
     await fs.mkdir(root, { recursive: true });
     // Only what an earlier copy brought goes: what was built or made here stays.
-    for (const to of brought.keys()) {
+    for (const [to, file] of brought) {
       const path = sent.has(to) ? undefined : inside(root, to);
-      if (path !== undefined) await take(path, to);
+      if (path === undefined) continue;
+      await take(path, to).catch((error: NodeJS.ErrnoException) => {
+        // Windows moves no file a program has open: it stays for the next copy to take.
+        if (!["EBUSY", "EPERM", "EACCES"].includes(error.code ?? "")) throw error;
+        left.push(file);
+      });
     }
     for (const [to, { path, staged, head }] of came) {
       const put = async (): Promise<boolean> => {
@@ -248,11 +256,11 @@ const lay = async (
       };
       // Somebody may save there again and again: each of theirs is kept.
       do {
-        await take(path, to);
         await fs.mkdir(NodePath.dirname(path), { recursive: true });
+        await take(path, to);
       } while (!(await put()));
     }
-    await fs.writeFile(`${list}.new`, JSON.stringify([...sent.values()]));
+    await fs.writeFile(`${list}.new`, JSON.stringify([...sent.values(), ...left]));
     await fs.rename(`${list}.new`, list);
   } finally {
     // A save between the look and the move is in the old one.
@@ -325,31 +333,52 @@ async function* walk(path: string, to: string): AsyncGenerator<{ path: string; h
   }
 }
 
+const readAt = async (file: NodeFS.promises.FileHandle, at: number, size: number) => {
+  const buffer = Buffer.alloc(Math.min(256 * 1024, size - at));
+  const { bytesRead } = await file.read(buffer, 0, buffer.length, at);
+  return buffer.subarray(0, bytesRead);
+};
+
+/** Whether what was read of a file is one state of it: one saved meanwhile may only have grown at its end. */
+const stillSo = async (file: NodeFS.promises.FileHandle, head: FileHead, went: string) => {
+  const now = await file.stat();
+  if (now.size === head.size && now.mtimeMs === head.at) return true;
+  const there = NodeCrypto.createHash("sha256");
+  for (let at = 0; at < head.size;) {
+    const bytes = await readAt(file, at, head.size);
+    if (bytes.length === 0) return false;
+    there.update(bytes);
+    at += bytes.length;
+  }
+  return there.digest("hex") === went;
+};
+
 /** The files under `from` as they go over the link. */
 export async function* filesOf(from: string): AsyncGenerator<Buffer> {
   let within = false;
   try {
-    for await (const { path: file, head } of walk(from, NodePath.basename(from))) {
+    for await (const { path: file, head: seen } of walk(from, NodePath.basename(from))) {
       // Opened before it is announced: one that cannot be read ends the files, with the reason.
-      const handle = head.link === undefined ? await fs.open(file, "r") : undefined;
+      const handle = seen.link === undefined ? await fs.open(file, "r") : undefined;
       try {
+        // Another file may have taken its place since it was seen.
+        const stat = await handle?.stat();
+        const head =
+          stat === undefined
+            ? seen
+            : { ...seen, size: stat.size, at: stat.mtimeMs, mode: stat.mode & 0o777 };
         yield headLine(head);
         if (handle === undefined) continue;
         within = true;
+        const went = NodeCrypto.createHash("sha256");
         for (let at = 0; at < head.size;) {
-          const buffer = Buffer.alloc(Math.min(256 * 1024, head.size - at));
-          const { bytesRead } = await handle.read(buffer, 0, buffer.length, at);
-          at += bytesRead;
-          const now = await handle.stat();
-          // One that only grows is sent as long as it was announced. For one that changed otherwise
-          // the files end here, short of its last bytes, so the other end takes no torn file for whole.
-          if (
-            bytesRead === 0 ||
-            now.size < head.size ||
-            (now.size === head.size && !sameTime(now.mtimeMs, head.at))
-          )
-            return;
-          yield buffer.subarray(0, bytesRead);
+          const bytes = await readAt(handle, at, head.size);
+          went.update(bytes);
+          at += bytes.length;
+          // Ended here, short of its last bytes, the other end takes no torn file for whole.
+          if (bytes.length === 0) return;
+          if (at === head.size && !(await stillSo(handle, head, went.digest("hex")))) return;
+          yield bytes;
         }
         within = false;
       } finally {

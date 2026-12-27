@@ -130,7 +130,7 @@ const targetOf = (paths: ComputerPaths, on: string | undefined): Target => {
     record,
     file: paths.record(record.id),
     socket: paths.socket(record.id),
-    copy: () => copyName(paths.copies, process.cwd()),
+    copy: () => copyName(paths.copies(record.id), process.cwd()),
     on: on === undefined ? "" : ` --on "${on}"`,
   };
 };
@@ -362,7 +362,7 @@ const get = async (target: Target, from: string, to: string | undefined): Promis
       console.error(`[${head.to} is a link there and was left.]`);
       return { write: async () => {}, end: async () => {} };
     }
-    const file = (part = await openWhole(path, head.at));
+    const file = (part = await openWhole(path, head.at, performance.timeOrigin));
     return {
       write: file.write,
       end: async () => {

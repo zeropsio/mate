@@ -37,10 +37,11 @@ because a Mate's container cannot build it.
   the computer in their way is moved to `Changed here/<folder> <time>` in the Mate's folder, and the Mate is told. What
   stands in the way is taken out of it first and looked at there, and nothing is put over a file (`whole.ts`). A copy
   whose place changed after it was planned replaces nothing and asks for another. `computer get` leaves a file saved in
-  the Mate meanwhile and puts the computer's beside it. A file cut or rewritten while it is read fails the transfer.
-- **A folder of the Mate has a copy of its own.** The first to use a name has it; another folder of that name gets a
+  the Mate meanwhile and puts the computer's beside it. A file cut or rewritten while it is read fails the transfer; one that only grew comes as long as it was.
+- **A folder of the Mate has a copy of its own** on each computer. The first to use a name has it; another folder of that name gets a
   short id after it (`copyName.ts`).
-- **An app that runs is quit only when it is the Mate's own build**, from its folder, and the person is not in it.
+- **An app that runs is quit only when the Mate opened it itself**, from a build in its folder, and nobody took it over.
+  It is asked to quit as by its own Quit: one that asks about unsaved work stays, and the Mate is told.
 - **What a finished run said stays** in the program's `runs` for its next start, the newest 30.
 - **The person sees and presses one thing.** The tab shows a window only while it is open, on this desktop or another, and the Mate works
   with its app, and a press goes into that window or nowhere (`host/window.ts`, `host/apps.ts`). Of two windows of one app in the very

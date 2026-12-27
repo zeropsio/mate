@@ -54,8 +54,11 @@ export const freeName = (path: string): string => {
   return free;
 };
 
-/** Opens a file that takes its place only at `end`; `drop` leaves all as it was. */
-export const openWhole = async (path: string, at: number) => {
+/**
+ * Opens a file that takes its place only at `end`; `drop` leaves all as it was. What was saved there
+ * after `since`, when it was asked for, is not replaced: a folder's other files may have come first.
+ */
+export const openWhole = async (path: string, at: number, since: number) => {
   const place = written(path);
   const before = NodeFS.lstatSync(place, { throwIfNoEntry: false });
   /** Still the file this one is to replace, as it was when it was asked for. */
@@ -63,6 +66,7 @@ export const openWhole = async (path: string, at: number) => {
     const now = NodeFS.lstatSync(file, { throwIfNoEntry: false });
     return (
       before?.isFile() === true &&
+      before.ctimeMs < since &&
       now?.ino === before.ino &&
       now.size === before.size &&
       now.mtimeMs === before.mtimeMs

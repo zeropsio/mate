@@ -126,7 +126,7 @@ it("YC-RUNKEPT: What a finished run said is there after the program starts again
     expect(runs.has("cut")).toBe(false);
   }));
 
-// witness: apps/server/src/zerops/computer/host/files.ts | kept.push(to); → kept.length = 0;
+// witness: apps/server/src/zerops/computer/host/files.ts | kept.push(as); → kept.length = 0;
 it("YC-COPYKEEPS: A copy that is cut changes nothing on the computer, and a whole one moves what the person changed there aside; breaks: a person's edits are gone after the Mate's next copy", () =>
   withFolder(async (folder) => {
     const head = (to: string, text: string, at = 5_000): FileHead => ({
@@ -196,6 +196,12 @@ it("YC-COPYMEANWHILE: A file saved on the computer while a copy is on its way st
     const first = await copy("six", 9_000);
     expect(first.kept).toEqual(["a.txt"]);
     expect(NodeFS.readFileSync(NodePath.join(folder, first.in, "a.txt"), "utf8")).toBe("two");
+    // As many bytes again, a quarter of a millisecond later and in the next second.
+    await copy("six", 9_999.75);
+    NodeFS.writeFileSync(own, "ten");
+    NodeFS.utimesSync(own, 10.0001, 10.0001);
+    const next = await copy("six", 9_000);
+    expect(NodeFS.readFileSync(NodePath.join(folder, next.in, next.kept[0]!), "utf8")).toBe("ten");
     // Nothing to send when it was planned, and saved before the last line came.
     const stale = await copy("six", 9_000, () => NodeFS.writeFileSync(own, "the person's")).then(
       () => "replaced",
@@ -214,7 +220,7 @@ it("YC-COPYMEANWHILE: A file saved on the computer while a copy is on its way st
     );
   }));
 
-// witness: apps/server/src/zerops/computer/host/files.ts | (now.size === head.size && → (false &&
+// witness: apps/server/src/zerops/computer/host/files.ts | return there.digest("hex") === went; → return true;
 it("YC-SHORTFILE: A file that is cut or rewritten while it is read fails the transfer; breaks: a render still being written comes back as a whole file filled up with zeros, or half old and half new", () =>
   withFolder(async (folder) => {
     const film = NodePath.join(folder, "film.mov");
@@ -247,6 +253,11 @@ it("YC-SHORTFILE: A file that is cut or rewritten while it is read fails the tra
         NodeFS.utimesSync(film, 7, 7);
       }),
     ).toEqual([true, 0]);
+    // Written anew, and longer.
+    expect(await sent(() => NodeFS.writeFileSync(film, Buffer.alloc(700 * 1024, 2)))).toEqual([
+      true,
+      0,
+    ]);
     // A log that only grows is sent as long as it was.
     expect(await sent(() => NodeFS.appendFileSync(film, "more"))).toEqual(["whole", 1]);
   }));
@@ -260,6 +271,9 @@ it("YC-COPYNAME: Two folders of one name have a copy each on the computer, alway
     expect(second).toMatch(/^App-[0-9a-f]{4}$/);
     expect(copyName(folder, "/var/www/shop/app")).toBe(first);
     expect(copyName(folder, "/var/www/admin/App")).toBe(second);
+    const long = "\u6f22".repeat(80);
+    expect(copyName(folder, `/var/www/${long}`)).toBe(long);
+    expect(copyName(folder, "/")).toBe("");
   }));
 
 // witness: apps/server/src/zerops/computer/host/files.ts | if (old.has(to.slice(0, at).toLowerCase())) return true; → if (at < 0) return true;
@@ -316,7 +330,7 @@ it("YC-GETWHOLE: A file brought back changes its own place only, and only once i
   withFolder(async (folder) => {
     const at = (name: string) => NodePath.join(folder, name);
     const bring = async (name: string, whole: boolean) => {
-      const file = await openWhole(at(name), 5_000);
+      const file = await openWhole(at(name), 5_000, Number.POSITIVE_INFINITY);
       await file.write(Buffer.from("new"));
       await (whole ? file.end() : file.drop());
     };
@@ -352,7 +366,7 @@ it("YC-GETMEANWHILE: A file saved in the Mate while the computer's is on its way
   withFolder(async (folder) => {
     const at = (name: string) => NodePath.join(folder, name);
     const bring = async (name: string, meanwhile: () => void) => {
-      const file = await openWhole(at(name), 5_000);
+      const file = await openWhole(at(name), 5_000, Number.POSITIVE_INFINITY);
       await file.write(Buffer.from("computer's"));
       meanwhile();
       return NodePath.basename(await file.end());
@@ -378,6 +392,9 @@ it("YC-GETMEANWHILE: A file saved in the Mate while the computer's is on its way
       ["new.txt", "computer's"],
     ]);
     expect(putWhereFree(at("new.txt"), at("a.txt"))).toBe(false);
+    // Saved while the folder's other files came, before this one began.
+    const later = await openWhole(at("a.txt"), 5_000, NodeFS.statSync(at("a.txt")).ctimeMs);
+    expect(NodePath.basename(await later.end())).toBe("a (from the computer) 3.txt");
   }));
 
 // witness: apps/server/src/zerops/computer/wire.ts | read += size; → read += size - PIECE_HEADER;
