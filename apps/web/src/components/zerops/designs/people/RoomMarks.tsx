@@ -2228,6 +2228,11 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
           by,
           self,
         );
+        // A file that is no thing of hers (`design.json`) is never said as one.
+        if (words === null) {
+          if (heard.has(file)) hear(file, {});
+          continue;
+        }
         hear(file, { canvas: { line: words.line, ids: [], backable: stands } }, () =>
           store.getState().offerBack({ ...words, change }),
         );

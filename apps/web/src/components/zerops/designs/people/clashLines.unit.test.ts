@@ -138,7 +138,7 @@ it("PPL-TAKENWORDS: What another's change did to my own work is said as what is 
       () => "Home",
       "Ben",
       self,
-    );
+    )!;
     return [line, press ?? null];
   };
   expect([said(["k0"], []), said(["k0", "k1"], []), said([], ["Card"]), said([], [])]).toEqual([

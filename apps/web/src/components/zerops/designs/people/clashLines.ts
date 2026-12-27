@@ -6,7 +6,7 @@ import type { DesignSource } from "../source";
 
 import { designFileKind, MANIFEST_FILE } from "@t3tools/shared/design/format";
 import type { DesignText } from "@t3tools/shared/design/model";
-import { partWords } from "@t3tools/shared/design/naming";
+import { fileWords, partWords } from "@t3tools/shared/design/naming";
 import { followNodes, readScreen } from "@t3tools/shared/design/tree";
 import { countWords, listWords, oneOrMany } from "@t3tools/shared/listWords";
 
@@ -35,6 +35,31 @@ export const madeMeanwhileLine = (
       : partWords(file.replace(/^.*\//u, "").replace(/\.[^.]*$/u, ""));
   return `Someone else made ${name} meanwhile, so yours was not saved.`;
 };
+
+/**
+ * A file of the design as a person calls it: a page or a component by its name, the theme as its
+ * variables, a font or a picture by its file's words. Null for what is no thing of hers
+ * (`design.json`, a file beside the design's own): no line is made of it as a file; what stands in
+ * it is told by the thing's own name. Never a file's name of ours.
+ */
+export const fileThing = (file: string, nameOf: (screen: string) => string): string | null => {
+  switch (designFileKind(file)) {
+    case "screen":
+    case "part":
+      return nameOf(file);
+    case "theme":
+      return "the variables";
+    case "asset":
+      return /\.(?:woff2?|ttf|otf)$/iu.test(file)
+        ? `the font ${fileWords(file)}`
+        : `the picture ${fileWords(file)}`;
+    default:
+      return null;
+  }
+};
+/** Where a thing stood, in a person's words: its file's thing, else the design. */
+const placeOf = (file: string, nameOf: (screen: string) => string) =>
+  fileThing(file, nameOf) ?? "the design";
 
 /** Who, by name: a person's Mate drew by their hand, so beside a person no Mate is named. */
 export const names = (who: ReadonlyArray<{ readonly name: string; readonly kind?: string }>) => {
@@ -103,7 +128,7 @@ function removalWords(who: string, clashes: ReadonlyArray<DesignClash>, place: s
 /** Named one by one up to this many. */
 const NAMED = 3;
 const thingsWords = (met: ReadonlyArray<Met>, nameOf: (screen: string) => string) => {
-  const things = [...new Set(met.map((one) => about(one, nameOf(one.file))))];
+  const things = [...new Set(met.map((one) => about(one, placeOf(one.file, nameOf))))];
   return things.length > NAMED ? `${String(things.length)} things` : listWords(things);
 };
 
@@ -122,29 +147,32 @@ export function takenWords(
   who: string,
   /** It was the person themself through another Mate: that Mate's name, null not known. */
   self: { readonly mate: string | null } | null = null,
-): Omit<BringBackOffer, "id" | "change"> {
+): Omit<BringBackOffer, "id" | "change"> | null {
   const by = self === null ? who : "You";
+  const thing = fileThing(file, nameOf);
+  const place = thing ?? "the design";
+  // Of a file that is no thing of hers only its things are told, each by its own name.
+  if (thing === null && met.every(({ of }) => of === "all") && deleted.length === 0)
+    if (broughtBack.length === 0) return null;
   // Herself through a Mate not known by name: elsewhere, never as if it were here.
   const at = self === null ? "" : self.mate === null ? " elsewhere" : ` with ${self.mate}`;
   /** What the person did here, after the thing: "you changed", or "you had changed here". */
   const here = (count: number, did: string) =>
     self === null ? `${oneOrMany(count, ", which", "")} you ${did}` : `, which you had ${did} here`;
   if (met.length === 1 && met[0]!.of === "all" && met[0]!.kind === "gone")
-    return {
-      who: by,
-      what: `${nameOf(file)}, which ${by} deleted`,
-      line: `${by} deleted ${nameOf(file)}${at}, with what you changed in it${self === null ? "" : " here"}.`,
-      press: "Bring it back",
-      deleted: [],
-    };
+    return thing === null
+      ? null
+      : {
+          who: by,
+          what: `${thing}, which ${by} deleted`,
+          line: `${by} deleted ${thing}${at}, with what you changed in it${self === null ? "" : " here"}.`,
+          press: "Bring it back",
+          deleted: [],
+        };
   const gone = met.length > 0 && met.every(({ kind }) => kind === "gone");
   const lost = gone ? thingsOf(met).map(({ label }) => label) : deleted;
   if (lost.length > 0) {
-    const what = oneOrMany(
-      lost.length,
-      named(lost[0]!, nameOf(file)),
-      countWords(lost.length, "thing"),
-    );
+    const what = oneOrMany(lost.length, named(lost[0]!, place), countWords(lost.length, "thing"));
     return {
       who: by,
       what: `${what}, which ${by} deleted`,
@@ -164,7 +192,7 @@ export function takenWords(
   if (broughtBack.length > 0) {
     const what = oneOrMany(
       broughtBack.length,
-      named(broughtBack[0]!, nameOf(file)),
+      named(broughtBack[0]!, place),
       countWords(broughtBack.length, "thing"),
     );
     return {
@@ -174,8 +202,9 @@ export function takenWords(
       press: oneOrMany(broughtBack.length, "Delete it", "Delete them"),
     };
   }
-  // Nothing more is known of it than the page: said so, and theirs to bring back.
-  const place = designFileKind(file) === "theme" ? "the variables" : nameOf(file);
+  // Nothing more is known of it than the page: said so, and theirs to bring back. Of a file that
+  // is no thing of hers nothing is said.
+  if (thing === null) return null;
   return {
     who: by,
     what: place,
@@ -329,7 +358,7 @@ export function clashWords(
       news.push(
         notTakenBackLine({
           label: here.length === 1 ? here[0]!.label : "",
-          page: nameOf(file),
+          page: placeOf(file, nameOf),
           gone: false,
           whose: by.some(self) ? null : names(by),
         }),
@@ -357,7 +386,9 @@ export function clashWords(
       const kinds = new Set(here.map((clash) => clash.kind));
       const did = kinds.size > 1 ? "removed" : kinds.has("gone") ? "deleted" : "took back";
       // Each thing by its name, as far as a sentence holds names; past that, how many.
-      const labels = [...new Set(thingsOf(here).map(({ label }) => named(label, nameOf(file))))];
+      const labels = [
+        ...new Set(thingsOf(here).map(({ label }) => named(label, placeOf(file, nameOf)))),
+      ];
       const things = thingsOf(here).length;
       const thing = things > NAMED ? countWords(things, "thing") : listWords(labels);
       if (hand === null) {
@@ -408,7 +439,7 @@ export function clashWords(
         {
           who,
           ...(here.every((clash) => clash.kind === "kept")
-            ? removalWords(who, here, nameOf(file))
+            ? removalWords(who, here, placeOf(file, nameOf))
             : {
                 what,
                 line:

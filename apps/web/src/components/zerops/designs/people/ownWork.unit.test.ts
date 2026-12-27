@@ -459,7 +459,7 @@ it("PPL-WORKTYPEDBACK: Ben types into a line, nothing saved yet, Ana deletes it:
     { ...taken!, deleted: taken!.deleted.map(({ label }) => label) },
     () => "Home",
     "Ana",
-  );
+  )!;
   // The Mate's note of it, naming the line by its id, and what the canvas holds: one line, with
   // its press.
   const id = held.ids.get(elementOrder(readScreen(mate.text)).indexOf(r1))!;

@@ -77,7 +77,7 @@ export function mateSaid(
 } | null {
   const lines = clashWords(went, nameOf, person, [], mates).news;
   if (lines.length === 0) return null;
-  const { line: _line, ...words } = takenWords(
+  const taken = takenWords(
     {
       file,
       met: went.flatMap(({ file: at, of, label, tag, id, kind }) =>
@@ -101,6 +101,9 @@ export function mateSaid(
     // Every hand by its own name: one never stands for another's.
     listWords([...new Set(byHand(went).map((hand) => names(hand.flatMap((clash) => clash.who))))]),
   );
+  // A file that is no thing of hers (`design.json`) is never said as one.
+  if (taken === null) return null;
+  const { line: _line, ...words } = taken;
   const deleted = deletedOf(went);
   return { line: lines.join("\n"), words: deleted === null ? words : { ...words, deleted } };
 }
