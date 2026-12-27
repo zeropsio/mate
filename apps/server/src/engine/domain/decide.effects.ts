@@ -13,16 +13,16 @@ import type {
   TurnHandle,
 } from "@t3tools/contracts";
 
-import { activeRun, type ConversationState, type OpenRequest, type RunRecord } from "./state.ts";
+import { activeRun, type ConversationState, type RunRecord } from "./state.ts";
 import { ENGINE, Rejected, type StepBuilder, isLive } from "./decide.step.ts";
 import { armIdle, PREPARED_IDLE_MS, sessionClosed } from "./decide.sessions.ts";
 import { reopenCarried } from "./decide.carried.ts";
+import { settleDriverAnswer } from "./decide.questions.ts";
 import {
   admitNext,
   dispatch,
   updatePerson,
   endRun,
-  markWaiting,
   markStarted,
   recordLoose,
   redispatch,
@@ -72,9 +72,10 @@ const onlyStopsWhole = (b: StepBuilder, id: EffectId): void => {
 export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutcome): void => {
   const effect = b.state.effects[id];
   if (effect === undefined) throw new Rejected("unknown-effect");
-  const answered = b.state.answering[id];
+  const answered = effect.kind === "provider.steer" ? b.state.answering[id] : undefined;
   const closing = b.state.closing?.effectId === id ? b.state.closing : null;
   b.emit({ _tag: "EffectOutcomeRecorded", effectId: id, kind: effect.kind, outcome });
+  if (effect.kind === "provider.respond") return settleDriverAnswer(b, id, outcome);
   if (effect.kind === "lease.release") {
     if (effect.leaseRelease !== undefined) leaseReleaseSettled(b, effect.leaseRelease, outcome);
     return;
@@ -101,7 +102,7 @@ export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutco
     return;
   }
   if (effect.kind === "session.close") return sessionCloseSettled(b, closing, outcome);
-  if (effect.kind === "provider.steer" && answered !== undefined) {
+  if (answered !== undefined) {
     // The answer steered into the turn that waits on it: taken is its evidence. One the agent
     // never said it took, refused or unanswered in time, is the person's to give again.
     if (failure === null) {
@@ -114,13 +115,6 @@ export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutco
     } else reopenCarried(b, answered, `The answer did not reach the agent: ${failure}`);
   }
   const run = effect.runId === null ? undefined : b.state.runs[effect.runId];
-  if (
-    effect.kind === "provider.respond" &&
-    answered?.byHelper === true &&
-    (run === undefined || !isLive(run))
-  ) {
-    return helperAnswerSettled(b, answered, outcome, failure);
-  }
   if (run === undefined || run.state === "ended") {
     if (effect.kind === "session.open" && outcome.kind === "ok") openSession(b, outcome.value);
     // Opened while the person wrote: a message sent meanwhile goes on it (or opens its own, where
@@ -277,65 +271,9 @@ export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutco
         admitNext(b);
       }
       return;
-    case "provider.respond":
-      // An answer that timed out may have reached the agent: the request's close will say.
-      if (failure === null || timedOut || answered === undefined || !isLive(run)) return;
-      if (outcome.kind === "failed" && outcome.refused === true) {
-        // The driver can no longer take any answer: the request expired, nothing waits on it.
-        b.emit({
-          _tag: "RequestClosed",
-          runId: run.id,
-          requestId: answered.id,
-          state: "expired",
-        });
-        return;
-      }
-      // The answer never reached the agent, which still waits on it: the person answers again.
-      b.emit({
-        _tag: "RequestReopened",
-        runId: run.id,
-        requestId: answered.id,
-        key: answered.key,
-        principal: answered.principal,
-        reason: failure,
-        answers: answered.answers,
-      });
-      if (b.run(run.id).state === "running") markWaiting(b, b.run(run.id), answered.id);
-      return;
     default:
       return;
   }
-};
-
-/**
- * The answer to a helper's ask after its run ended: one the driver can no longer take expired,
- * one that never reached it is the person's to give again; one that timed out waits on its close.
- */
-const helperAnswerSettled = (
-  b: StepBuilder,
-  answered: OpenRequest,
-  outcome: EffectOutcome,
-  failure: string | null,
-): void => {
-  if (failure === null || outcome.kind === "timed-out") return;
-  if (outcome.kind === "failed" && outcome.refused === true) {
-    b.emit({
-      _tag: "RequestClosed",
-      runId: answered.runId,
-      requestId: answered.id,
-      state: "expired",
-    });
-    return;
-  }
-  b.emit({
-    _tag: "RequestReopened",
-    runId: answered.runId,
-    requestId: answered.id,
-    key: answered.key,
-    principal: answered.principal,
-    reason: failure,
-    answers: answered.answers,
-  });
 };
 
 /**

@@ -14,6 +14,7 @@ import { activeRun, crewCarriesOn, type ConversationState, type RunRecord } from
 import { type StepBuilder, isLive } from "./decide.step.ts";
 import { sessionClosed } from "./decide.sessions.ts";
 import { reopenCarried, waitsOnQuestion } from "./decide.carried.ts";
+import { settleDriverAnswer } from "./decide.questions.ts";
 import { saysUnheard, unheardRun } from "./decide.queue.ts";
 import {
   continueText,
@@ -74,12 +75,9 @@ export const continuationRefusal = (state: ConversationState, run: RunRecord): s
 const record = (b: StepBuilder, id: EffectId, reason: string): void => {
   const effect = b.state.effects[id];
   if (effect === undefined) return;
-  b.emit({
-    _tag: "EffectOutcomeRecorded",
-    effectId: id,
-    kind: effect.kind,
-    outcome: { kind: "cut", reason },
-  });
+  const outcome = { kind: "cut", reason } as const;
+  b.emit({ _tag: "EffectOutcomeRecorded", effectId: id, kind: effect.kind, outcome });
+  if (effect.kind === "provider.respond") settleDriverAnswer(b, id, outcome);
 };
 
 /** The item of an answer whose steer a restart cut: its question asks for it again, so it never goes again itself. */

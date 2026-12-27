@@ -16,7 +16,6 @@ import {
   type RunId,
   type SessionId,
   type TurnHandle,
-  isCardAsk,
   WORK_ENDED,
 } from "@t3tools/contracts";
 
@@ -27,6 +26,7 @@ import {
   closedByKey,
   contentDigest,
   crewCarriesOn,
+  isRecordKeptAsk,
   runOfTurn,
   type KeptClose,
   type OpenItem,
@@ -72,7 +72,7 @@ import {
   secretAskOpen,
   vaultPlace,
 } from "./decide.asks.ts";
-import { resumeIfAnswered } from "./decide.questions.ts";
+import { closeDriverRequest } from "./decide.questions.ts";
 import { sendsAgain } from "./decide.effects.ts";
 import {
   fileTurn,
@@ -335,10 +335,7 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
       // as it stands now, replaces the earlier one (Pipa kept two open, 2026-12-20).
       if (signal.ask.kind === "start") settleStarts(b, { asked: signal.ask.start });
       const live = isLive(run);
-      // Asked by message: the agent does not wait on it, and a message answers it after its turn.
-      // An ask on a card is not waited on either: the person answers it there after the turn.
-      const byMessage =
-        (signal.ask.kind === "question" && signal.ask.dismissible) || isCardAsk(signal.ask.kind);
+      const byMessage = isRecordKeptAsk(signal.ask);
       // A helper's ask outlives the turn that started its helper: the driver waits on it while
       // the session that asked lives (Milo's final engine run, seg E: helpers hung unasked). So
       // does an ask from the agent's own turn filed beside another run's: its run may have ended
@@ -383,18 +380,8 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
       if (b.run(run.id).state === "running") markWaiting(b, b.run(run.id), id);
       return;
     }
-    case "request-closed": {
-      const request = Object.values(b.state.requests).find((open) => open.key === signal.key);
-      if (request === undefined) return;
-      b.emit({
-        _tag: "RequestClosed",
-        runId: request.runId,
-        requestId: request.id,
-        state: signal.state,
-      });
-      resumeIfAnswered(b, request.runId);
-      return;
-    }
+    case "request-closed":
+      return closeDriverRequest(b, signal);
     case "vault-stored": {
       // The agent stored a value it asked the person for (given in the chat, say): the ask is
       // answered saved and the person has nothing left to give. The agent knows already: no word

@@ -119,7 +119,7 @@ const of = <Tag extends KnownEngineEvent["_tag"]>(
 const told = (log: ReadonlyArray<KnownEngineEvent>) =>
   of(log, "WakeArmed").filter(({ kind }) => kind === "vault-answer");
 
-// witness: apps/server/src/engine/domain/decide.signals.ts | (signal.ask.kind === "question" && signal.ask.dismissible) || isCardAsk(signal.ask.kind); → (signal.ask.kind === "question" && signal.ask.dismissible);
+// witness: apps/server/src/engine/domain/decide.signals.ts | const byMessage = isRecordKeptAsk(signal.ask); → const byMessage = signal.ask.kind === "question" && signal.ask.dismissible;
 it("ED24: A value the agent asks the person for does not hold the run, and waits on the person after the turn that asked it ends", () => {
   const { state, log } = play(afterTurn);
   expect(of(log, "RunWaiting")).toEqual([]);

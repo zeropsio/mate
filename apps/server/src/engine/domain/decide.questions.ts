@@ -5,18 +5,18 @@
  */
 import {
   runId as deriveRunId,
+  type EffectOutcome,
   type ProviderUserInputAnswers,
   type RequestId,
   type RunId,
   type UserInputAttachments,
-  isCardAsk,
 } from "@t3tools/contracts";
 
-import type { Command, EventDraft } from "./command.ts";
-import type { OpenRequest } from "./state.ts";
+import type { Command, EventDraft, ProviderSignal } from "./command.ts";
+import { isRecordKeptAsk, type ConversationState, type OpenRequest } from "./state.ts";
 import { Rejected, type StepBuilder } from "./decide.step.ts";
-import { markResumed } from "./decide.runs.ts";
-import { afterCut, wasCut } from "./decide.carried.ts";
+import { markResumed, markWaiting } from "./decide.runs.ts";
+import { afterCut, reopenCarried, wasCut } from "./decide.carried.ts";
 import { steerInto } from "./decide.steer.ts";
 import { send } from "./decide.send.ts";
 import { saidOnCall } from "./told.ts";
@@ -28,6 +28,102 @@ import {
   answerMirror,
   answerStart,
 } from "./decide.asks.ts";
+
+type AnswerState = Pick<ConversationState, "activeRunId" | "session" | "answering"> & {
+  readonly effects: Readonly<Record<string, unknown>>;
+};
+type AnswerFate =
+  | { readonly word: "pending" | "not-known" | "settled" }
+  | { readonly word: "expired"; readonly request: OpenRequest }
+  | { readonly word: "reopen"; readonly request: OpenRequest; readonly reason: string };
+
+/** A driver's callback lives with its turn or, for a helper, its session. */
+const answerFate = (
+  state: AnswerState,
+  id: string,
+  outcome?: EffectOutcome | "session-ended",
+): AnswerFate => {
+  const request = state.answering[id];
+  // A successful effect or an earlier close already removed the answer.
+  if (request === undefined) return { word: "settled" };
+  // Only the steer or send can settle an answer by message.
+  if (request.dismissible === true) return { word: "pending" };
+  if (outcome === "session-ended") return { word: "expired", request };
+  if (outcome?.kind === "cut") return { word: "expired", request };
+  if (state.effects[id] !== undefined) return { word: "pending" };
+  const waiting = request.byHelper === true || request.runId === state.activeRunId;
+  if (!waiting || state.session === null) return { word: "expired", request };
+  if (outcome?.kind === "failed") {
+    return outcome.refused === true
+      ? { word: "expired", request }
+      : { word: "reopen", request, reason: outcome.reason };
+  }
+  // A timeout leaves delivery unknown until the driver closes the request.
+  return { word: "not-known" };
+};
+
+/** An idle conversation may have no further events after the driver went away. */
+export const hasPendingAnswer = (state: AnswerState): boolean =>
+  Object.keys(state.answering).some((id) => {
+    const { word } = answerFate(state, id);
+    return word === "pending" || word === "not-known";
+  });
+
+export const settleDriverAnswer = (
+  b: StepBuilder,
+  id: string,
+  outcome?: EffectOutcome | "session-ended",
+): void => {
+  const fate = answerFate(b.state, id, outcome);
+  switch (fate.word) {
+    case "settled":
+    case "pending":
+    case "not-known":
+      return;
+    case "expired":
+      b.emit({
+        _tag: "RequestClosed",
+        runId: fate.request.runId,
+        requestId: fate.request.id,
+        state: "expired",
+      });
+      return;
+    case "reopen": {
+      const { request } = fate;
+      reopenCarried(b, request, fate.reason);
+      const run = b.state.runs[request.runId];
+      if (run?.state === "running") markWaiting(b, run, request.id);
+    }
+  }
+};
+
+export const expireLostAnswers = (b: StepBuilder, before: ConversationState): void => {
+  const gone =
+    before.session?.id !== b.state.session?.id || b.envelope.command._tag === "Recovered";
+  if (!gone && before.activeRunId === b.state.activeRunId) return;
+  for (const id of Object.keys(b.state.answering)) {
+    settleDriverAnswer(b, id, gone ? "session-ended" : undefined);
+  }
+};
+
+export const closeDriverRequest = (
+  b: StepBuilder,
+  signal: Extract<ProviderSignal, { kind: "request-closed" }>,
+): void => {
+  const request =
+    Object.values(b.state.requests).find((open) => open.key === signal.key) ??
+    Object.values(b.state.answering).find(
+      (request) => request.dismissible !== true && request.key === signal.key,
+    );
+  if (request === undefined) return;
+  b.emit({
+    _tag: "RequestClosed",
+    runId: request.runId,
+    requestId: request.id,
+    state: signal.state,
+  });
+  resumeIfAnswered(b, request.runId);
+};
 
 export const answer = (b: StepBuilder, command: Extract<Command, { _tag: "Answer" }>): void => {
   const request = b.state.requests[command.requestId];
@@ -246,11 +342,19 @@ const questionAnswer = (
   };
 };
 
-export const resumeIfAnswered = (b: StepBuilder, id: RunId): void => {
+/** The requests that still need a live driver, in one run or the whole conversation. */
+export const remainingWaits = <R extends Pick<OpenRequest, "runId" | "kind" | "dismissible">>(
+  state: { readonly requests: Readonly<Record<string, R>> },
+  id?: RunId,
+): ReadonlyArray<R> =>
+  Object.values(state.requests).filter(
+    (request) => (id === undefined || request.runId === id) && !isRecordKeptAsk(request),
+  );
+
+const resumeIfAnswered = (b: StepBuilder, id: RunId): void => {
   // A question asked by message outlives its run, which the state may no longer hold.
   const run = b.state.runs[id];
   if (run === undefined || run.state !== "waiting") return;
-  const holds = (request: OpenRequest) => request.runId === id && !isCardAsk(request.kind);
-  if (Object.values(b.state.requests).some(holds)) return;
+  if (remainingWaits(b.state, id).length > 0) return;
   markResumed(b, run);
 };

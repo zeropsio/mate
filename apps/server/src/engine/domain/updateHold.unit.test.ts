@@ -1,5 +1,12 @@
 import { assert, expect, it } from "@effect/vitest";
-import { ConversationId, EffectId, RequestId, RunId, SessionId } from "@t3tools/contracts";
+import {
+  ConversationId,
+  EffectId,
+  RequestId,
+  requestId,
+  RunId,
+  SessionId,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Latch from "effect/Latch";
@@ -19,6 +26,7 @@ import {
   sqliteWithEngineTables,
 } from "../testing/fixtures.ts";
 import { makeScriptedProvider, scriptedProviderLayer } from "../testing/pump/scriptedProvider.ts";
+import { play, r, waiting } from "../testing/scene.ts";
 import { makeUpdateAdmission } from "../updateAdmission.ts";
 import { makeEngineUpdateDrain } from "../updateDrain.ts";
 import { engineStateBlockers, lastRunEndedAt } from "../updateIdle.ts";
@@ -128,13 +136,12 @@ it("ED130: A run that has not ended and is not waiting in the queue holds its Ma
   }
 });
 
-// witness: apps/server/src/engine/updateIdle.ts | if (held || Object.keys(state.answering).length > 0) blockers.push("open request"); → if (held) blockers.push("open request");
+// witness: apps/server/src/engine/updateIdle.ts | if (held || hasPendingAnswer(state)) blockers.push("open request"); → if (held) blockers.push("open request");
 it("ED131: A conversation holds its Mate's update while a run is active, its queue names a run it does not hold, a request its turn waits on is open, an answer awaits its receipt, an effect is unsettled or its session is closing; an ask the record keeps and a question a restart asks again by message hold none, and a conversation with none of these is idle", () => {
   for (const patch of [
     { activeRunId: RunId.make("active") },
     { queue: [RunId.make("queued")] },
     { requests: { question: { runId: RunId.make("run") } } },
-    { answering: { answer: {} } },
     { effects: { write: {} } },
     {
       closing: {
@@ -148,6 +155,16 @@ it("ED131: A conversation holds its Mate's update while a run is active, its que
       engineStateBlockers({ ...initialState(ConversationId.make("idle")), ...patch }).length > 0,
     ).toBe(true);
   }
+  const answering = play([
+    ...waiting,
+    {
+      _tag: "Answer",
+      requestId: requestId(r(1), 1),
+      answer: { decision: "accept" },
+      summary: "Approved",
+    },
+  ]);
+  expect(engineStateBlockers(answering.state)).toContain("open request");
   const requests = { ask: { runId: RunId.make("run"), kind: "vault" } } as const;
   expect(engineStateBlockers({ ...initialState(ConversationId.make("idle")), requests })).toEqual(
     [],
@@ -155,7 +172,7 @@ it("ED131: A conversation holds its Mate's update while a run is active, its que
   expect(engineStateBlockers(initialState(ConversationId.make("idle")))).toEqual([]);
 });
 
-// witness: apps/server/src/engine/updateIdle.ts | if (run?.state !== "waiting" || run.waitingOn === null) return false; → if (run?.state !== "running" || run.waitingOn === null) return false;
+// witness: apps/server/src/engine/updateIdle.ts | state.runs[id]?.state !== "waiting" → state.runs[id]?.state !== "running"
 it("ED138: A run whose turn only waits on its person's answer to a question holds none of its Mate's update, however long the person takes, since a restart asks the question again by message; a run waiting on an approval or on a helper's question, and a running turn, still hold it. Breaks: one question left unanswered for days keeps its Mate from every release.", () => {
   const conversation = (
     state: "waiting" | "running",

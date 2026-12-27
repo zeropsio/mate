@@ -3,10 +3,13 @@ import {
   effectId,
   RequestId,
   requestId,
+  SessionId,
   type ChatImageAttachment,
   type KnownEngineEvent,
 } from "@t3tools/contracts";
 import type { Command } from "./command.ts";
+import { fold } from "./evolve.ts";
+import { engineStateBlockers, leftToRestart } from "../updateIdle.ts";
 import {
   ended,
   fired,
@@ -95,6 +98,91 @@ const byMessageCloses = (log: ReadonlyArray<KnownEngineEvent>) =>
       ? [e._tag === "RequestClosed" ? `closed ${e.state}` : "reopened"]
       : [],
   );
+
+// witness: apps/server/src/engine/domain/decide.questions.ts | if (remainingWaits(b.state, id).length > 0) return; → if (run.waitingOn !== null && b.state.requests[run.waitingOn] !== undefined) return;
+it("ED-WAIT-ORDER: After either of two questions is answered, the restart can ask the remaining question again", () => {
+  const second = signal({
+    kind: "request-opened",
+    turn: T(1),
+    key: "ask-2",
+    ask: { kind: "question", questions: waitedQuestions, dismissible: false },
+  });
+  for (const n of [1, 2]) {
+    const id = requestId(r(1), n);
+    const { state } = play([
+      ...proofRunning,
+      waitedAsk,
+      second,
+      { ...answeredByMessage, requestId: id },
+      settled(id, "provider.respond", { kind: "ok" }),
+    ]);
+    expect(state.runs[r(1)]?.state).toBe("waiting");
+    expect(engineStateBlockers(state)).toEqual([]);
+    expect(leftToRestart(state)).toBe(true);
+    const restarted = play([recovered()], state);
+    expect(Object.values(restarted.state.requests)).toMatchObject([
+      { key: n === 1 ? "ask-2/by-message" : "ask-1/by-message" },
+    ]);
+  }
+});
+
+// witness: apps/server/src/engine/updateIdle.ts | if (held || hasPendingAnswer(state)) blockers.push("open request"); → if (held || (!left && hasPendingAnswer(state))) blockers.push("open request");
+it("ED-WAIT-RECEIPT: An update waits for the driver to confirm an answer even when recovery can reissue the remaining question", () => {
+  const close = signal({ kind: "request-closed", key: "helper", state: "answered" });
+  for (const [first, second, n] of [
+    [helperAsk, waitedAsk, 1],
+    [waitedAsk, helperAsk, 2],
+  ] as const) {
+    const id = requestId(r(1), n);
+    const { state } = play([
+      ...proofRunning,
+      first,
+      second,
+      { ...answeredByMessage, requestId: id },
+      settled(id, "provider.respond", { kind: "timed-out", after: 60_000 }),
+    ]);
+    expect(engineStateBlockers(state)).toEqual(["open request"]);
+    const closed = play([close], state);
+    expect(closed.state.runs[r(1)]?.state).toBe("waiting");
+    expect(engineStateBlockers(closed.state)).toEqual([]);
+  }
+});
+
+// witness: apps/server/src/engine/updateIdle.ts | waits.every(isAskedAgainByMessage) → waits.some(isAskedAgainByMessage)
+it("ED-WAIT-DRIVER: With a question open, the update waits for any approval or helper's question to close", () => {
+  for (const [other, key] of [
+    [helperAsk, "helper"],
+    [requestOpened("approval"), "approval"],
+  ] as const) {
+    for (const asks of [
+      [waitedAsk, other],
+      [other, waitedAsk],
+    ]) {
+      const { state } = play([...proofRunning, ...asks]);
+      expect(leftToRestart(state)).toBe(false);
+      expect(engineStateBlockers(state)).toEqual(["active run", "open request"]);
+      const closed = play([signal({ kind: "request-closed", key, state: "answered" })], state);
+      expect(leftToRestart(closed.state)).toBe(true);
+      expect(engineStateBlockers(closed.state)).toEqual([]);
+    }
+  }
+});
+
+// witness: apps/server/src/engine/domain/decide.questions.ts | !isRecordKeptAsk(request) → (request.dismissible === true || !isRecordKeptAsk(request))
+it("ED-MIXED-WAITS: A question asked by message leaves the turn running once the driver's last question closes", () => {
+  const answer = { ...answeredByMessage, requestId: requestId(r(1), 2) };
+  for (const [first, second, between] of [
+    [answer, answeredByMessage, "running"],
+    [answeredByMessage, answer, "waiting"],
+  ] as const) {
+    const { state } = play([...whileAsking, waitedAsk, first]);
+    const both = play([second], state);
+    expect(both.state.requests).toEqual({});
+    expect(both.state.runs[r(1)]?.state).toBe("running");
+    expect(Object.values(both.state.wakes).map((wake) => wake.kind)).toContain("watchdog");
+    expect(state.runs[r(1)]?.state).toBe(between);
+  }
+});
 
 // witness: apps/server/src/engine/domain/decide.questions.ts | if (!request.answerable) throw new Rejected("not-answerable"); → if (request.answerable === undefined) throw new Rejected("not-answerable");
 it("ED63: An answer is refused with no open request, for a request whose callback is gone, and a second time for the same request", () => {
@@ -264,7 +352,7 @@ it("ED68: A dismissible question is closed dismissed, telling the agent nothing;
   }
 });
 
-// witness: apps/server/src/engine/domain/decide.signals.ts | (signal.ask.kind === "question" && signal.ask.dismissible) || isCardAsk(signal.ask.kind); → (signal.ask.kind === "question" && !signal.ask.dismissible) || isCardAsk(signal.ask.kind);
+// witness: apps/server/src/engine/domain/decide.signals.ts | const byMessage = isRecordKeptAsk(signal.ask); → const byMessage = isRecordKeptAsk(signal.ask) && signal.ask.kind !== "question";
 it("ED69: A question asked by message does not hold its run and outlives the turn that asked it", () => {
   const { state, log } = play(afterTurn);
   expect(log.some((e) => e._tag === "RunWaiting")).toBe(false);
@@ -375,7 +463,116 @@ it("ED177: The options a person chose for a question asked by message go to the 
   });
 });
 
-// witness: apps/server/src/engine/domain/decide.effects.ts | if (b.run(run.id).state === "running") markWaiting(b, b.run(run.id), answered.id); → if (b.run(run.id).state === "waiting") markWaiting(b, b.run(run.id), answered.id);
+const respond = effectId(requestId(r(1), 1), "provider.respond", 1);
+const timedOut = settled(requestId(r(1), 1), "provider.respond", {
+  kind: "timed-out",
+  after: 60_000,
+});
+const resolved = signal({ kind: "request-closed", key: "ask-1", state: "answered" });
+
+// witness: apps/server/src/engine/domain/decide.questions.ts | request.dismissible !== true && request.key === signal.key → request.dismissible === true && request.key === signal.key
+it("ED-ANSWERCLOSE: A driver's close settles the matching answer before or after a timeout and releases the update once the turn ends", () => {
+  const answering = [...proofRunning, waitedAsk, answeredByMessage];
+  const late = play([...answering, timedOut]);
+  expect(engineStateBlockers(late.state)).toContain("open request");
+  const other = signal({ kind: "request-closed", key: "helper", state: "answered" });
+  expect(play([other], late.state).state.answering).toEqual(late.state.answering);
+  expect(play([resolved], late.state).state.answering).toEqual({});
+  const early = play([...answering, resolved]);
+  expect(engineStateBlockers(early.state)).toContain("unsettled effect");
+  for (const order of [
+    [timedOut, resolved],
+    [resolved, timedOut],
+  ]) {
+    const { state, log } = play([...answering, ...order, ended(1)]);
+    expect(lapsed(log)).toEqual([`${requestId(r(1), 1)} answered`]);
+    expect(engineStateBlockers(state)).toEqual([]);
+  }
+});
+
+// witness: apps/server/src/engine/domain/decide.questions.ts | if (outcome?.kind === "cut") return { word: "expired", request }; → if (outcome?.kind === "cut") return { word: "reopen", request, reason: outcome.reason };
+it("ED-ANSWERCUT: A restart expires an unstarted or interrupted approval without replaying it and leaves a confirmed answer alone", () => {
+  const approval: Command = {
+    _tag: "Answer",
+    requestId: requestId(r(1), 1),
+    answer: { decision: "accept" },
+    summary: "Approved",
+  };
+  const answering = [...proofRunning, requestOpened(), approval];
+  for (const restart of [recovered([respond]), { ...recovered(), unstartedEffects: [respond] }]) {
+    const { state, log, effects } = play([...answering, restart]);
+    const continued = play(
+      [
+        fired("restart-continuation", r(1), T0),
+        prepared(2),
+        opened(2, { session: "s2" }),
+        settled(r(2), "provider.send", { kind: "ok" }),
+        {
+          _tag: "ProviderSignals",
+          sessionId: SessionId.make("s2"),
+          signals: [
+            { kind: "turn-ended", turn: T(2), outcome: { kind: "completed" }, source: "agent" },
+          ],
+        },
+      ],
+      state,
+    );
+    expect(continued.state.runs[r(2)]?.end?.kind).toBe("completed");
+    expect(engineStateBlockers(continued.state)).toEqual([]);
+    expect(lapsed(log)).toEqual([`${approval.requestId} expired`]);
+    expect(log.some((event) => event._tag === "RequestReopened")).toBe(false);
+    expect(effects.some((effect) => effect.kind === "provider.respond")).toBe(false);
+  }
+  const confirmed = settled(approval.requestId, "provider.respond", { kind: "ok" });
+  expect(lapsed(play([...answering, confirmed, recovered()]).log)).toEqual([]);
+});
+
+// witness: apps/server/src/engine/domain/decide.questions.ts | request.byHelper === true || request.runId === state.activeRunId → request.runId === state.activeRunId
+it("ED-ANSWERHELPER: A helper can still take an answer after the turn ends, until the driver resolves it or the session ends", () => {
+  const answering = [...proofRunning, helperAsk, answeredByMessage];
+  const close = signal({ kind: "request-closed", key: "helper", state: "answered" });
+  for (const order of [
+    [timedOut, ended(1)],
+    [ended(1), timedOut],
+  ]) {
+    const { state } = play([...answering, ...order]);
+    expect(engineStateBlockers(state)).toEqual(["open request"]);
+    const exited = signal({ kind: "session-exited", reason: "exit 137" });
+    for (const last of [close, exited, recovered()]) {
+      const after = play([last], state);
+      expect(after.state.answering).toEqual({});
+      expect(engineStateBlockers(after.state)).toEqual([]);
+    }
+  }
+});
+
+// witness: apps/server/src/engine/domain/decide.questions.ts | if (!gone && before.activeRunId === b.state.activeRunId) return; → if (!gone) return;
+it("ED-ANSWEREND: A usage limit that ends the turn releases an unconfirmed answer even if the respond call times out later", () => {
+  const limit = signal({ kind: "usage-limit", turn: T(1), resetsAt: null, parks: true });
+  for (const order of [
+    [timedOut, limit],
+    [limit, timedOut],
+  ]) {
+    const { state, log } = play([...proofRunning, waitedAsk, answeredByMessage, ...order]);
+    expect(lapsed(log)).toEqual([`${requestId(r(1), 1)} expired`]);
+    expect(state.answering).toEqual({});
+    expect(engineStateBlockers(state)).not.toContain("open request");
+  }
+});
+
+// witness: apps/server/src/engine/domain/decide.questions.ts | return word === "pending" || word === "not-known"; → return word !== "settled";
+it("ED-ANSWERIDLE: A recorded timeout with no request close cannot hold updates after the session is gone, even before recovery runs", () => {
+  const { state } = play([...proofRunning, helperAsk, answeredByMessage, timedOut, ended(1)]);
+  const { log } = play([signal({ kind: "session-exited", reason: "exit 137" })], state);
+  const idle = fold(
+    state,
+    log.filter((event) => event._tag !== "RequestClosed"),
+  );
+  expect(engineStateBlockers(idle)).toEqual([]);
+  expect(play([recovered()], idle).state.answering).toEqual({});
+});
+
+// witness: apps/server/src/engine/domain/decide.questions.ts | if (run?.state === "running") markWaiting(b, run, request.id); → if (run?.state === "waiting") markWaiting(b, run, request.id);
 it("ED73: A failed answer leaves the run waiting on its request, and an answer the provider can no longer take expires it", () => {
   const failed = play([
     send("go"),

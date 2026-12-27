@@ -34,7 +34,7 @@ import { armWake, wakeFired } from "./decide.wakes.ts";
 import { limitGone, tryPastLimit } from "./decide.usage.ts";
 import { agentDrew } from "./decide.drew.ts";
 import { releaseTaskTake, send, stop, stopOneWork, withdraw } from "./decide.send.ts";
-import { answer, dismiss } from "./decide.questions.ts";
+import { answer, dismiss, expireLostAnswers } from "./decide.questions.ts";
 import {
   boardPutTold,
   closeUnnamedStart,
@@ -51,6 +51,7 @@ export const decide = (state: ConversationState, envelope: Envelope, now: number
   const b = new StepBuilder(state, envelope, now);
   try {
     handle(b, envelope.command);
+    expireLostAnswers(b, state);
   } catch (error) {
     if (error instanceof Rejected) {
       return {

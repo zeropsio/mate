@@ -1,43 +1,36 @@
 import { isRefusedAttempt } from "@t3tools/contracts";
 
 import { UNRESPONSIVE_RUN } from "../update/NativeResume.ts";
+import { hasPendingAnswer, remainingWaits } from "./domain/decide.questions.ts";
 import {
   isAskedAgainByMessage,
-  isRecordKeptAsk,
   type ConversationState,
   type OpenRequest,
   type RunRecord,
 } from "./domain/state.ts";
 
-type IdleRun = Pick<
-  RunRecord,
-  "end" | "state" | "admittedAt" | "startedAt" | "waitingOn" | "unresponsiveSince"
->;
+type IdleRun = Pick<RunRecord, "end" | "state" | "admittedAt" | "startedAt" | "unresponsiveSince">;
 type IdleRequest = Pick<OpenRequest, "runId" | "dismissible" | "kind" | "asked" | "byHelper">;
 
 /** Ready sessions and untouched queued runs are safe; work under way and unsettled writes are not. */
 type IdleState = Pick<
   ConversationState,
-  "activeRunId" | "queue" | "closing" | "wakes" | "reportsDue" | "items"
+  "activeRunId" | "queue" | "closing" | "wakes" | "reportsDue" | "items" | "answering" | "session"
 > & {
   readonly runs: Readonly<Record<string, IdleRun>>;
   readonly requests: Readonly<Record<string, IdleRequest>>;
-  readonly answering: Readonly<Record<string, unknown>>;
   readonly effects: Readonly<Record<string, unknown>>;
 };
 
 /**
- * The conversation's active run only waits on its person's answer to a question: the restart's
- * recovery, which takes the active run alone, ends it cut by the restart and asks its questions
- * again by message (`recovered`, `endRun`), so it never holds an update, however long the person
- * takes. The update's idle close leaves its session to that restart, where the close would end
- * the run as a crash; an update called off after the close leaves the run waiting as it was.
+ * If recovery can ask every remaining question again, the update leaves the active session open.
+ * Closing it before the restart would end the run as a crash.
  */
 const waitsOnQuestion = (state: Pick<IdleState, "activeRunId" | "runs" | "requests">): boolean => {
-  const run = state.activeRunId === null ? undefined : state.runs[state.activeRunId];
-  if (run?.state !== "waiting" || run.waitingOn === null) return false;
-  const request = state.requests[run.waitingOn];
-  return request !== undefined && isAskedAgainByMessage(request);
+  const id = state.activeRunId;
+  if (id === null || state.runs[id]?.state !== "waiting") return false;
+  const waits = remainingWaits(state, id);
+  return waits.length > 0 && waits.every(isAskedAgainByMessage);
 };
 
 /**
@@ -93,15 +86,10 @@ export const engineStateBlockers = (state: IdleState): ReadonlyArray<string> => 
   if (state.activeRunId !== null && !left)
     blockers.push(isUnresponsive(state) ? UNRESPONSIVE_RUN : "active run");
   if (hasAcceptedRun(state)) blockers.push("accepted run");
-  // An ask on a card and a question asked by message live in the record, not in the agent's
-  // turn, and the restart asks every question of the run it is left again by message (`endRun`):
-  // an update keeps them.
-  const held = Object.values(state.requests).some(
-    (request) =>
-      !isRecordKeptAsk(request) &&
-      !(left && request.runId === state.activeRunId && isAskedAgainByMessage(request)),
+  const held = remainingWaits(state).some(
+    (request) => !left || request.runId !== state.activeRunId,
   );
-  if (held || Object.keys(state.answering).length > 0) blockers.push("open request");
+  if (held || hasPendingAnswer(state)) blockers.push("open request");
   if (Object.keys(state.effects).length > 0) blockers.push("unsettled effect");
   if (state.closing !== null) blockers.push("session closing");
   // The engine waits for the agent's own turn on what it finished: a restart would lose it.
