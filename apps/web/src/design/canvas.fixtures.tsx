@@ -719,7 +719,20 @@ const phoneWhole = (page: (typeof HELPER_PAGES)[number]) =>
     : page.whole.replace("width=1440", "width=390").replace("</title>", ", phone</title>");
 
 /** A page as a Mate's outline stands before its helper draws it: its header and empty blocks. */
-const outlineOf = (title: string, width = 1440) => `<!doctype html>
+const outlineOf = (title: string, width = 1440) =>
+  new URLSearchParams(globalThis.location?.search ?? "").get("frame") === "plain"
+    ? // `frame=plain`: as the guide's first step has an agent write it, its blocks bare.
+      `<!doctype html>
+<title>${title}</title>
+<meta name="viewport" content="width=${width}" />
+<body>
+  <header data-name="Header" style="min-height:80px"></header>
+  <section data-name="Heading" style="min-height:640px"></section>
+  <section data-name="Content" style="min-height:900px"></section>
+  <section data-name="More" style="min-height:400px"></section>
+</body>
+`
+    : `<!doctype html>
 <title>${title}</title>
 <meta name="viewport" content="width=${width}" />
 <body class="bg-ground font-sans text-ink">
