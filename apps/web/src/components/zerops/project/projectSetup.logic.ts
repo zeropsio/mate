@@ -19,7 +19,12 @@ export function peopleSummary(view: AccessTableView): string | null {
   return invited === 0 ? joined : `${joined} · ${String(invited)} invited`;
 }
 
+/** A spend figure in words: "at least" leads one that holds tokens HQ has no price for. */
+export function spendFigure(usd: number, atLeast: boolean): string {
+  return `${atLeast ? "at least " : ""}${formatUsd(usd)}`;
+}
+
 /** The spend line beside the figure: "last 30 days · $1.18 a day". */
-export function spendDaily(averageUsd: number, days: number): string {
-  return `last ${String(days)} days · ${formatUsd(averageUsd)} a day`;
+export function spendDaily(averageUsd: number, days: number, atLeast: boolean): string {
+  return `last ${String(days)} days · ${spendFigure(averageUsd, atLeast)} a day`;
 }

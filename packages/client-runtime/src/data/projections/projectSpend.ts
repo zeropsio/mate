@@ -273,6 +273,8 @@ interface SpendDayRow {
   readonly day: SpendDay;
   readonly computeUsd: number;
   readonly tokensUsd: number;
+  /** Some of the day's tokens have no price in HQ: its tokens' cost is a floor. */
+  readonly tokensUnpriced: boolean;
   readonly totalUsd: number;
 }
 
@@ -404,12 +406,20 @@ export function joinSpend(
   compute: { readonly days: ReadonlyArray<SpendDay>; readonly usd: ReadonlyArray<number> },
   tokens: ReadonlyMap<SpendDay, number> | null,
   today: SpendDay,
-  tokensUnpriced = false,
+  /** The days with tokens HQ has no price for. */
+  unpricedDays: ReadonlySet<SpendDay> = new Set(),
 ): SpendSeries {
+  const tokensUnpriced = unpricedDays.size > 0;
   const days = compute.days.map((day, at) => {
     const computeUsd = compute.usd[at] ?? 0;
     const tokensUsd = tokens?.get(day) ?? 0;
-    return { day, computeUsd, tokensUsd, totalUsd: computeUsd + tokensUsd };
+    return {
+      day,
+      computeUsd,
+      tokensUsd,
+      tokensUnpriced: unpricedDays.has(day),
+      totalUsd: computeUsd + tokensUsd,
+    };
   });
   const sum = (pick: (row: SpendDayRow) => number) =>
     days.reduce((total, row) => total + pick(row), 0);
@@ -442,7 +452,7 @@ export function spendState(
     compute,
     tokensByDay(tokens.report),
     today,
-    tokens.report.groups.some(unpriced),
+    new Set(tokens.report.groups.filter(unpriced).map(({ period }) => period?.slice(0, 10) ?? "")),
   );
   return { kind: "loaded", series };
 }

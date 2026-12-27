@@ -52,7 +52,7 @@ import { useNowMs } from "~/zerops/useNowMs";
 import { useZeropsRegistry } from "~/zerops/useZeropsRegistry";
 
 import { SetupRow } from "../project/SetupCard";
-import { spendDaily } from "../project/projectSetup.logic";
+import { spendDaily, spendFigure } from "../project/projectSetup.logic";
 
 const READING_COMPUTE = Atom.make<ProjectsComputeRead>({ kind: "reading" });
 const READING_TOKENS = Atom.make<AgentUsageRead>({ kind: "reading" });
@@ -245,7 +245,7 @@ export function SpendBars({
                   <ChartReadoutRow
                     color="var(--color-spend-tokens)"
                     label="Model tokens"
-                    value={formatUsd(row.tokensUsd)}
+                    value={spendFigure(row.tokensUsd, row.tokensUnpriced)}
                   />
                 </ChartReadout>
               ) : (
@@ -260,7 +260,7 @@ export function SpendBars({
       </Popover>
       <div
         role="group"
-        aria-label={`Daily spend, last ${String(series.days.length)} days: compute ${formatUsd(series.computeUsd)}${series.tokensRead ? `, model tokens ${formatUsd(series.tokensUsd)}` : ""}`}
+        aria-label={`Daily spend, last ${String(series.days.length)} days: compute ${formatUsd(series.computeUsd)}${series.tokensRead ? `, model tokens ${spendFigure(series.tokensUsd, series.tokensUnpriced)}` : ""}`}
         className={cn(
           "relative flex items-end",
           geometry.slot === null ? "w-full" : "shrink-0",
@@ -281,7 +281,7 @@ export function SpendBars({
               payload={at}
               openOnHover
               delay={0}
-              aria-label={`${tooltipDay(row.day, today ?? "")}: compute ${formatUsd(row.computeUsd)}${series.tokensRead ? `, model tokens ${formatUsd(row.tokensUsd)}` : ""}`}
+              aria-label={`${tooltipDay(row.day, today ?? "")}: compute ${formatUsd(row.computeUsd)}${series.tokensRead ? `, model tokens ${spendFigure(row.tokensUsd, row.tokensUnpriced)}` : ""}`}
               render={<div />}
               {...mark(at)}
               className={cn(
@@ -450,7 +450,9 @@ function ProjectSpendRowView({
           <p className="flex h-7 min-w-0 flex-wrap items-baseline gap-x-2">
             {series.tokensUnpriced ? <Text variant="meta">at least</Text> : null}
             <Money usd={series.totalUsd} />
-            <Text variant="meta">{spendDaily(series.averageUsd, series.days.length)}</Text>
+            <Text variant="meta">
+              {spendDaily(series.averageUsd, series.days.length, series.tokensUnpriced)}
+            </Text>
           </p>
           <SpendBars geometry={PANEL_BARS} series={series} />
           {split === undefined ? null : (
@@ -462,8 +464,7 @@ function ProjectSpendRowView({
                     {part.label}
                   </Text>
                   <dd className="m-0 text-body leading-5 tabular-nums text-foreground">
-                    {part.atLeast === true ? "at least " : ""}
-                    {formatUsd(part.usd)}
+                    {spendFigure(part.usd, part.atLeast === true)}
                   </dd>
                 </div>
               ))}

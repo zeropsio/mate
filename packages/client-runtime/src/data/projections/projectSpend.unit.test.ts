@@ -615,7 +615,7 @@ const twoDays = {
   byProjectUsd: {},
 } as const;
 
-// witness: packages/client-runtime/src/data/projections/projectSpend.ts | tokens.report.groups.some(unpriced), → false,
+// witness: packages/client-runtime/src/data/projections/projectSpend.ts | tokens.report.groups.filter(unpriced) → tokens.report.groups.filter(() => false)
 it("PJ-UNPRICEDTOTAL: Tokens HQ has no price for make a project's 30 days a floor, said at least; breaks: their tokens count as nothing in a figure said as the whole", () => {
   const of = (cost: string | null) => {
     const state = spendState(
@@ -629,6 +629,21 @@ it("PJ-UNPRICEDTOTAL: Tokens HQ has no price for make a project's 30 days a floo
   };
   expect(of(null)).toEqual([true, 6]);
   expect(of("500000000")).toEqual([false, 6.5]);
+});
+
+// witness: packages/client-runtime/src/data/projections/projectSpend.ts | tokensUnpriced: unpricedDays.has(day), → tokensUnpriced: false,
+it("PJ-UNPRICEDDAY: The day whose tokens HQ has no price for is a floor, the days beside it whole; breaks: a day's tokens read $0.00 as if they cost nothing", () => {
+  const state = spendState(
+    twoDays,
+    { kind: "read", report: tokenReport(null), stale: false },
+    "2026-12-11",
+  );
+  expect(
+    state.kind === "loaded" && state.series.days.map((row) => [row.day, row.tokensUnpriced]),
+  ).toEqual([
+    ["2026-12-10", false],
+    ["2026-12-11", true],
+  ]);
 });
 
 // witness: packages/client-runtime/src/data/projections/projectSpend.ts | nothingSpent: totalUsd === 0 && tokens !== null && !tokensUnpriced, → nothingSpent: totalUsd === 0,
