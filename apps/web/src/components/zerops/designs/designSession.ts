@@ -1598,6 +1598,12 @@ export function createDesignSession(
   let pending: PendingStep[] = [];
   /** Others' steps heard over the room, by stamp, the newest of each, as long as `HEARD_MS`. */
   const heard = new Map<string, { step: OpStep; at: number }>();
+  /**
+   * Heard steps the Mate knows for good: a text of its held them, or took a step of this person's
+   * on that file stamped after them. Only at hand from then on (for an undo naming them), never
+   * made again where the file is gone.
+   */
+  const heardKnown = new Set<string>();
   /** Whoever hears this canvas's steps as they are made (`tellSteps`). */
   const stepEars = new Set<(steps: ReadonlyArray<OpStep>) => void>();
   /** When the oldest heard step goes (`letHeardGo`). */
@@ -2198,7 +2204,10 @@ export function createDesignSession(
           heardGoes = undefined;
           const before = heard.size;
           for (const [key, one] of heard)
-            if (performance.now() - one.at >= HEARD_MS) heard.delete(key);
+            if (performance.now() - one.at >= HEARD_MS) {
+              heard.delete(key);
+              heardKnown.delete(key);
+            }
           if (heard.size !== before) show(fold().files);
           letHeardGo();
         },
@@ -2220,11 +2229,21 @@ export function createDesignSession(
       /** Others' steps heard over the room: only on a text that says what it holds. */
       others: ReadonlyArray<OpStep> = [],
     ): ReadonlyArray<OpStep> => {
-      // No text yet (a page, a loose thing just made): what is heard of it is made from nothing.
+      // No text (a page, a loose thing just made, or one that went): while something heard of it
+      // is new to the Mate, it is what every step known of it makes from nothing; once the Mate
+      // knows all of it, the Mate's word stands (gone stays gone).
       if (on === undefined && others.length > 0) {
-        const atHand = new Map(kept);
-        for (const step of others) atHand.set(stampKey(step), step);
-        return stepsToFold(file, [...all, ...others], atHand);
+        const taken = [...kept.values()].filter(
+          (own) => own.file === file && heldSteps.has(stampKey(own)),
+        );
+        const passed = (step: OpStep) =>
+          taken.some(
+            (own) => own.clock > step.clock || (own.clock === step.clock && own.seat > step.seat),
+          );
+        for (const step of others) if (passed(step)) heardKnown.add(stampKey(step));
+        if (others.every((step) => heardKnown.has(stampKey(step))))
+          return stepsToFold(file, all, kept);
+        return stepsToFold(file, [...taken, ...others, ...all], kept);
       }
       const said = on?.holds;
       if (said === undefined)
@@ -2237,7 +2256,10 @@ export function createDesignSession(
       const holds = (step: OpStep) => holdsStep(said, step.seat, step.clock);
       const atHand = new Map(kept);
       for (const step of all) if (holds(step)) atHand.set(stampKey(step), step);
-      for (const step of others) atHand.set(stampKey(step), step);
+      for (const step of others) {
+        atHand.set(stampKey(step), step);
+        if (holds(step)) heardKnown.add(stampKey(step));
+      }
       return stepsToFold(
         file,
         [...all, ...others].filter((step) => !holds(step)),
