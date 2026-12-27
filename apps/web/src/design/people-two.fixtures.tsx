@@ -178,14 +178,17 @@ const LOST_MS = [4000, 40_000] as const;
  */
 export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<Side> } {
   // `?steps=0`: the room carries no steps (an HQ without them): the others wait for their Mates.
-  // `?lose=2,5`: the room loses those words of steps (the 2nd and the 5th said).
+  // `?lose=2,5`: the room loses those words of steps (the 2nd and the 5th said). `?rough=1`: a bad
+  // link on any state. `?seed=<n>`: the Mates' lateness and the bad link drawn from n.
   const search = new URLSearchParams(globalThis.location?.search ?? "");
+  const seed = Number(search.get("seed") ?? "") || 0;
   const room = loopRoom(
-    kind === "rough",
+    kind === "rough" || search.get("rough") === "1",
     search.get("steps") !== "0",
     new Set((search.get("lose") ?? "").split(",").filter(Boolean).map(Number)),
+    11 + seed,
   );
-  const chance = chances(7);
+  const chance = chances(7 + seed);
   const seats: ReadonlyArray<SeatAt> =
     kind === "seats"
       ? SEATS.seats
@@ -227,6 +230,9 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
       gathers: new URLSearchParams(globalThis.location?.search ?? "").get("gather") === "1",
     },
   );
+  // The plays read what each Mate holds, by state, to judge that canvases and Mates agree at rest.
+  const shown = globalThis as { designMates?: Record<string, typeof mates> };
+  shown.designMates = { ...shown.designMates, [kind]: mates };
   const sides = seats.map(({ name, mate, tint, shape, away, lost }, at) => ({
     away: away === true,
     key: `${name}-${mate}-${String(at)}`,

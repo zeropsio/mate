@@ -70,6 +70,8 @@ export function loopRoom(
   carriesSteps = true,
   /** The words of steps it loses, by their place in the room's order (1: the first said). */
   loses: ReadonlySet<number> = new Set(),
+  /** Where a rough room's chances start: each seed plays its own bad link, the same every time. */
+  seed = 11,
 ): LoopRoom {
   const seats = new Map<string, RoomSeat>();
   const mates = new Map<string, RoomMate>();
@@ -82,7 +84,7 @@ export function loopRoom(
   const stepEars = new Map<string, Set<(steps: ReadonlyArray<OpStep>, seat: string) => void>>();
   let queued: ReturnType<typeof setTimeout> | null = null;
   const others = (id: string) => [...seats.values()].filter((one) => one.id !== id);
-  const chance = chances(11);
+  const chance = chances(seed);
   /** When each seat's ear was last told, in a rough room: a later word never overtakes it. */
   const toldAt = new Map<Ear, number>();
   const tellEar = (ear: Ear, seats: ReadonlyArray<RoomSeat>) => {
