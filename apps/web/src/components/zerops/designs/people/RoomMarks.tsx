@@ -2424,7 +2424,7 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
         else saidPlain.delete(file);
       }
       // A line of something taken stands until its way back comes, for a while at most.
-      if (told.note !== null) store.getState().say(told.note, { stands: TOLD_STANDS_MS });
+      if (told.note !== null) store.getState().say(told.note, { lasts: TOLD_STANDS_MS });
     };
     const endMoment = () => {
       moment = null;
@@ -2615,7 +2615,7 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
           press: false,
           at: performance.now(),
         });
-        if (told.kind !== "nothing") store.getState().say(line, { stands: TOLD_STANDS_MS });
+        if (told.kind !== "nothing") store.getState().say(line, { lasts: TOLD_STANDS_MS });
       }
     });
     return () => {
