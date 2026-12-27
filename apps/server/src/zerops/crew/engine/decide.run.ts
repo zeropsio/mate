@@ -1956,9 +1956,9 @@ export const stopRun = (b: Builder, runId: string, why?: RunStopWhy): void => {
   for (const member of membersInOrder(b.state)) {
     if (member.kind === "writer" && member.crewPort !== null) stopApp(b, member);
   }
-  // Its report still names what it dropped among what did not land.
-  const tasks = pieceTasks(b.state, run);
   dropUnstarted(b, run);
+  // Its report names what the run counts: an agreed piece it put down, never one only proposed.
+  const tasks = pieceTasks(b.state, run);
   reportRun(b, run, tasks, decidePieceEnd(tasks, [], true), "stopped", why);
 };
 
@@ -1970,13 +1970,14 @@ export const stopRun = (b: Builder, runId: string, why?: RunStopWhy): void => {
 const dropUnstarted = (b: Builder, run: RunRecord): void => {
   for (const task of tasksInOrder(b.state)) {
     if (task.runId !== run.id || (task.state !== "proposed" && task.state !== "queued")) continue;
-    step(b, task, { type: "discard" }, { cantStart: null, starting: null });
+    const left = task.state === "queued" ? { leftByStop: true } : {};
+    step(b, task, { type: "discard" }, { cantStart: null, starting: null, ...left });
   }
 };
 
 /** The run's tasks still on its plan. */
 const runTasks = (state: CrewState, run: RunRecord): ReadonlyArray<TaskRecord> =>
-  tasksOfRun(state, run).filter((task) => task.state !== "discarded");
+  tasksOfRun(state, run).filter((task) => task.state !== "discarded" || task.leftByStop === true);
 
 type PieceTask =
   | {

@@ -22,7 +22,9 @@ export const tasksOfRun = (
 /** The run's pieces: those agreed to count, a review never does (`CrewRunWork`). */
 export const runWorkOf = (state: CrewState, run: Pick<RunRecord, "id">): CrewRunWork => {
   const tasks = tasksOfRun(state, run);
-  const pieces = tasks.filter((task) => crewCountsAsPiece(task) && !crewOffPlan(task));
+  const pieces = tasks.filter(
+    (task) => crewCountsAsPiece(task) && (task.leftByStop === true || !crewOffPlan(task)),
+  );
   const counted = pieces.filter((task) => task.state !== "proposed");
   return {
     run: run.id,

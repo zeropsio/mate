@@ -278,7 +278,8 @@ export function crewTaskSheetVerdict({
   const model = crewTaskReview({
     ownerName,
     mateName,
-    state: task.state,
+    // Put down by its run's stop before anybody started it: not started, never dropped.
+    state: task.state === "discarded" && task.standing === "next" ? "queued" : task.state,
     version: task.version,
     check: task.check,
     diffStat: task.diffStat,

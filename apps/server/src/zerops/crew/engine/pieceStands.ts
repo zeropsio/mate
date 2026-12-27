@@ -42,7 +42,7 @@ export const pieceStands = (
     case "proposed":
       return at;
     case "discarded":
-      return "dropped";
+      return task.leftByStop === true ? "next" : "dropped";
   }
   const row = needs.find((need) => need.taskId === task.id);
   if (row !== undefined) return ROW_STANDS[row.kind] ?? "broke";

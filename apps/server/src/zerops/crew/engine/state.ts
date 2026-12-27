@@ -379,6 +379,8 @@ export interface TaskRecord {
    * once its crewmate is free (`advanceMember`).
    */
   readonly leaving?: boolean;
+  /** Put down by its run's stop before it started: nobody took it off the plan, so it still counts. */
+  readonly leftByStop?: boolean;
   /** What its crewmate told the lead ahead of its report: how many times, and what the lead has not heard. */
   readonly tells?: { readonly count: number; readonly unheard: ReadonlyArray<string> };
   /** The attempt its run's one nudge went to. */

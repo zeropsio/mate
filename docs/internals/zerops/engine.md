@@ -92,7 +92,8 @@ compatibility boundary.
   yield `ok`. Unread files and failed watches are named in `unavailable`.
 
 A crew run owns the pieces made while it runs. A run that ends unfinished drops those still
-proposed or queued, so the next run starts with only its own plan. A started one stays its
+proposed or queued, so the next run starts with only its own plan; a queued one the person had agreed
+to still counts as the run's, not started, since nobody took it off the plan. A started one stays its
 builder's open work for the person: a built one waits for their Accept, one stopped mid-way goes on
 once they start a run again. One that waits on the person's answer, or stopped, waits for that same
 start only while it brings no new goal: with one, the piece leaves the plan, its work kept aside, so

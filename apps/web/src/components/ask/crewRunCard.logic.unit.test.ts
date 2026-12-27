@@ -21,6 +21,7 @@ import {
   crewRunNotice,
   crewRunNow,
 } from "./crewRunCard.logic.ts";
+import { crewTaskSheetVerdict } from "~/zerops/useCrewTaskSheet";
 import { crewRunTell } from "./crewRunAsk.logic.ts";
 import {
   CREW_ROW_VERBS,
@@ -761,6 +762,45 @@ it("AK-PROPOSEDMETER: A crew run card counts the pieces the person agreed to: no
     { total: null, rows: 1 },
     { total: 1, rows: 2 },
   ]);
+});
+
+// witness: apps/web/src/zerops/useCrewTaskSheet.ts | task.state === "discarded" && task.standing === "next" ? "queued" : task.state → task.state
+it("AK-STOPLEFT: A piece its run's stop put down before anybody started it stands Not started on the card and its sheet, and stays in the card's count, while one taken off the plan reads dropped and counts nowhere; breaks: the person stops a crew and reads that somebody took a piece off the plan", () => {
+  const gone = (id: string, standing: CrewTask["standing"]): CrewTask => ({
+    ...taskOf("task-12"),
+    id,
+    state: "discarded",
+    ...(standing === undefined ? {} : { standing }),
+  });
+  const tasks = [gone("left", "next"), gone("dropped", "dropped")];
+  const run: CrewRun = { ...RUN, state: "stopped" };
+  const work = { run: run.id, tasks: ["left", "dropped"], counted: ["left"], done: 0, proposed: 0 };
+  const card = crewRunCard(input(crewOn({ run, work, board: { tasks }, attention: [] })));
+  const sheets = tasks.map(
+    (task) =>
+      crewTaskSheetVerdict({
+        task,
+        ownerName: "Nico",
+        mateName: "Opal",
+        conflicts: [],
+        press: { kind: "idle" },
+        pressedAt: undefined,
+        lock: null,
+        acceptWaits: null,
+      }).model.verdict.state,
+  );
+  expect({
+    total: card?.meter?.total,
+    rows: card?.pieces.map(({ id, place, dropped }) => [id, place, dropped]),
+    sheets,
+  }).toEqual({
+    total: 1,
+    rows: [
+      ["left", "Not started", false],
+      ["dropped", "Dropped", true],
+    ],
+    sheets: ["land-not-yet", "land-discarded"],
+  });
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     if (showFailed !== null) return showFailed; →     if (false) return showFailed;

@@ -2309,6 +2309,37 @@ it("CD-LANDSLATER: A piece that lands after its run was stopped is still that ru
   expect([stopped, w.task(1).state, work()]).toEqual([[1, 1, 0, 0], "landed", [1, 1, 1, 0]]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/pieceStands.ts | return task.leftByStop === true ? "next" : "dropped"; → return "dropped";
+it("CD-STOPCOUNT: A run's stop changes no count: the agreed piece nobody had started still counts and stands not started, in the crew's frame and in the report its Mate reads alike, while the one the person took off the plan is dropped; breaks: the card says 2 of 3 with a piece taken off the plan that nobody took off, and the Mate says two of four", () => {
+  const w = new CrewWorld().apply(home(lead(), writer("backend")));
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.quiet();
+  w.run("lead");
+  w.tool("lead", {
+    tool: "propose",
+    plan: ["Build it", "Ship it", "Drop it"].map((title) => ({
+      owner: "backend",
+      title,
+      brief: title,
+    })),
+  });
+  w.end("lead");
+  w.start("backend");
+  w.press({ _tag: "discard", taskId: w.task(3).id });
+  const running = saidOf(w);
+  w.press({ _tag: "stop", runId: w.state.run!.id });
+  const stopped = saidOf(w);
+  expect([running.counted, stopped.counted, stopped.stands.slice(1)]).toEqual([
+    2,
+    2,
+    [
+      [2, "next"],
+      [3, "dropped"],
+    ],
+  ]);
+  expect(pieceTasks(w.state, w.state.run!).map((piece) => piece.kind)).toHaveLength(2);
+});
+
 // witness: apps/server/src/zerops/crew/engine/project.ts | (state.run !== null && task.runId === state.run.id) → state.run === null
 it("CD-LONGRUN: A run of more finished pieces than the Board keeps of old work carries every one of them, in its count and in the frame; breaks: a run's 21st finished piece drops the count to 20 of 20", () => {
   const w = new CrewWorld().apply(home(writer("backend")));
