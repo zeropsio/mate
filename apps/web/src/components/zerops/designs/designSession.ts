@@ -722,6 +722,8 @@ export interface EditingText {
   readonly gone?: "theirs" | "mine";
   /** Where on the page the person pressed for it: the cursor stands there; absent: every word is selected. */
   readonly at?: Point;
+  /** Made by the Text tool for this field, one step with what is typed: left empty, it goes. */
+  readonly made?: true;
 }
 
 /**
@@ -2445,8 +2447,13 @@ export function createDesignSession(
                 ),
               }),
         };
+        // Joined back to where it began (a text made and left empty, a run of nudges there and
+        // back), it changed nothing: no step stands for it.
+        const none = merged.files.every(({ before, after }) => before === after);
         set({
-          undo: undo.map((one) => (one.id === merged.id ? merged : one)),
+          undo: none
+            ? undo.filter((one) => one.id !== merged.id)
+            : undo.map((one) => (one.id === merged.id ? merged : one)),
           ...(mine ? { redo: [] } : {}),
         });
         return merged.id;
@@ -3482,7 +3489,8 @@ export function createDesignSession(
         const last = undo.at(-1);
         const joins = editing !== null && options?.joinsLast === true && last?.by === "You";
         set({
-          editingText: editing === null ? null : { ...editing, id },
+          editingText:
+            editing === null ? null : { ...editing, id, ...(joins ? { made: true } : {}) },
           ...(joins ? { undo: [...undo.slice(0, -1), { ...last, typing: id }] } : {}),
         });
       },

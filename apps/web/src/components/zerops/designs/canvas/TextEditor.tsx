@@ -428,7 +428,21 @@ function Field({ editing }: { readonly editing: EditingText }) {
     clearTimeout(pause.current);
     const session = store.getState();
     const element = holding.current;
-    if (element && laid.current) {
+    // A text the Text tool made for this field, left with nothing typed in it (its words still the
+    // ones it was made with) or none, goes as Figma's does: joined to its making, nothing of it
+    // stays, not even a step to take back.
+    const typed = element ? typedOf(element) : null;
+    if (
+      element &&
+      editing.made &&
+      !gone &&
+      (typed?.trim() === "" || typed === laid.current?.words)
+    ) {
+      session.changeDesign({
+        screen: { file: screen, edits: [{ kind: "remove", nodes: [node] }] },
+        typing: editing.id,
+      });
+    } else if (element && laid.current) {
       const inner = gone ? null : innerElement(session, screen, node);
       const same = typedOf(element) === laid.current.words;
       if (inner !== null) {
