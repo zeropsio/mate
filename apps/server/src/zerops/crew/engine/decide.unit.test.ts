@@ -2122,7 +2122,7 @@ it("CD-SAVEWORKING: A save that drops a crewmate whose turn is running is refuse
   expect(w.controls("bob")).not.toContain("Archive");
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | : `its lease ${pending.host}`; → : `its lease ${pending.handle}`;
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | "" : ` on ${pending.host}`; → "" : ` on ${pending.handle}`;
 it("CD21: A copy's lease zcp keeps at its removal is named, and the crewmate is still removed", () => {
   const w = keptOnPool();
   w.press({ _tag: "removeCrewmate", handle: "bob", discardUnlanded: false });
@@ -2132,11 +2132,11 @@ it("CD21: A copy's lease zcp keeps at its removal is named, and the crewmate is 
   w.settle("crew.lane.remove", "bob", {
     _tag: "lease-kept",
     reason: "[lease id] src/cart.ts abc123",
-    unsaved: { files: 1, commits: 1 },
+    unsaved: { files: ["uploads/", "a", "b", "c"], commits: 1 },
   });
   expect(w.state.members.bob).toBeUndefined();
   expect(w.state.lastError?.text).toContain("tinypool-1");
-  expect(w.state.lastError?.text).toContain("(1 file, 1 commit)");
+  expect(w.state.lastError?.text).toContain("(uploads/, a, b, 1 more, 1 commit)");
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.effects.ts | stays: ${leaseKeptWords(removed.unsaved)}` → stays: ${removed.reason}`
@@ -2148,18 +2148,16 @@ it("CD-PLAINLEASE: A copy's lease zcp could not give back at its removal says so
     reason: "lease store: database is locked (SQLITE_BUSY)",
   });
   expect(w.state.lastError?.text).toBe(
-    "@bob's copy is removed; its lease tinypool-1 stays: it couldn't be given back just now.",
+    "@bob's copy on tinypool-1 stays: it couldn't be given back just now.",
   );
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | pending.host === null ? "its lease" → pending.host === undefined ? "its lease"
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | const where = pending.host === null → const where = pending.host === undefined
 it("CD-NOHOSTLEASE: A crewmate removed before it had a copy on any service is told of without a service's name; breaks: the crew card reads its lease null stays", () => {
   const w = new CrewWorld().apply(home(bobOnPool));
   w.press({ _tag: "removeCrewmate", handle: "bob", discardUnlanded: false });
   w.settle("crew.lane.remove", "bob", { _tag: "lease-kept", reason: "timed out" });
-  expect(w.state.lastError?.text).toBe(
-    "@bob's copy is removed; its lease stays: it couldn't be given back just now.",
-  );
+  expect(w.state.lastError?.text).toBe("@bob's copy stays: it couldn't be given back just now.");
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.home.ts | leaseId: writer ? (spec.leaseId ?? null) : null → leaseId: writer && existing === undefined ? (spec.leaseId ?? null) : null
@@ -4041,7 +4039,7 @@ it("CD130: A landing made with no run on reaches the Draft before the next run i
   w.settle("crew.copy.release", "backend", {
     _tag: "lease-kept",
     reason: "1 commit not pushed",
-    unsaved: { files: 0, commits: 1 },
+    unsaved: { files: [], commits: 1 },
   });
   w.poolLends = true;
   newTask(w, "frontend", "Page", PERSON, [w.task(1).id]);

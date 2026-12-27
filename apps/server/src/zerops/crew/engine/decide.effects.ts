@@ -271,10 +271,10 @@ export const settled = (
     case "crew.lane.remove": {
       const removed = valueOf("crew.lane.remove", value);
       if (removed._tag === "lease-kept") {
-        const lease = pending.host === null ? "its lease" : `its lease ${pending.host}`;
+        const where = pending.host === null ? "" : ` on ${pending.host}`;
         b.emit({
           _tag: "ErrorNoted",
-          text: `@${pending.handle}'s copy is removed; ${lease} stays: ${leaseKeptWords(removed.unsaved)}`,
+          text: `@${pending.handle}'s copy${where} stays: ${leaseKeptWords(removed.unsaved)}`,
           about: "crew",
         });
       } else if (removed._tag === "lease-ended") {
@@ -703,12 +703,15 @@ const copyReleased = (
 };
 
 const leaseKeptWords = (
-  unsaved: { readonly files: number; readonly commits: number } | undefined,
+  unsaved: { readonly files: ReadonlyArray<string>; readonly commits: number } | undefined,
 ): string => {
   if (unsaved === undefined) return "it couldn't be given back just now.";
-  const counted = (count: number, one: string) =>
-    count === 0 ? [] : [`${count} ${one}${count === 1 ? "" : "s"}`];
-  const work = [...counted(unsaved.files, "file"), ...counted(unsaved.commits, "commit")];
+  const { files, commits } = unsaved;
+  const work = [
+    ...files.slice(0, 3),
+    ...(files.length > 3 ? [`${files.length - 3} more`] : []),
+    ...(commits === 0 ? [] : [`${commits} commit${commits === 1 ? "" : "s"}`]),
+  ];
   return work.length === 0
     ? "it holds work saved nowhere else."
     : `it holds work saved nowhere else (${work.join(", ")}).`;

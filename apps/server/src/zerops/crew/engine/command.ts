@@ -617,7 +617,7 @@ type CopyGivenBackValue =
   | {
       readonly _tag: "lease-kept";
       readonly reason: string;
-      readonly unsaved?: { readonly files: number; readonly commits: number };
+      readonly unsaved?: { readonly files: ReadonlyArray<string>; readonly commits: number };
     };
 
 /**

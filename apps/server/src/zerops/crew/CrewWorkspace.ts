@@ -310,6 +310,8 @@ export interface SweepOutcome {
 
 type CleanupOutcome =
   | { readonly _tag: "removed" }
+  /** Nothing unlanded or uncommitted, and nothing touched: the copy goes with its lease. */
+  | { readonly _tag: "clear" }
   /** Unlanded commits or uncommitted edits: listed with *Discard*, which only the person presses. */
   | { readonly _tag: "kept"; readonly unlanded: number; readonly dirty: boolean };
 
@@ -387,11 +389,12 @@ export interface CrewWorkspaceService {
   ) => Effect.Effect<SweepOutcome, CrewWorkspaceError>;
   /**
    * Finish or *Remove from crew*: a clean lane goes ({@link removeCopy},
-   * `branch -D`); one with unlanded work stays unless `discard` is set.
+   * `branch -D`), or with `goesWithLease` only reads clear; one with unlanded work stays unless
+   * `discard` is set.
    */
   readonly cleanup: (
     key: LaneKey,
-    options?: { readonly discard?: boolean | undefined },
+    options?: { readonly discard?: boolean | undefined; readonly goesWithLease?: boolean },
   ) => Effect.Effect<CleanupOutcome, CrewWorkspaceError>;
   /** The explicit *Look for lost crew work* action; never run on its own. */
   readonly orphanScan: (
@@ -1094,9 +1097,11 @@ export const make = Effect.gen(function* () {
               `dirty=0; [ -z "$changes" ] || dirty=1\n` +
               `unlanded=0; [ -z "$tip" ] || unlanded=$(${git("integration", unlandedCount(seatOfLane(row)))}) || exit 1\n` +
               `if [ "$dirty" = 1 ] || [ "$unlanded" -gt 0 ]; then printf 'status\\tkept\\nunlanded\\t%s\\ndirty\\t%s\\n' "$unlanded" "$dirty"; exit 0; fi\n`) +
-          removeCopy(seatOfLane(row)) +
-          `[ -z "$tip" ] || ${git("integration", ["branch", "-q", "-D", laneBranch(seatOfLane(row))])} || exit 1\n` +
-          `printf 'status\\tremoved\\n'\n`,
+          (options?.goesWithLease === true
+            ? `printf 'status\\tclear\\n'\n`
+            : removeCopy(seatOfLane(row)) +
+              `[ -z "$tip" ] || ${git("integration", ["branch", "-q", "-D", laneBranch(seatOfLane(row))])} || exit 1\n` +
+              `printf 'status\\tremoved\\n'\n`),
       );
       if (field(out, "status") === "kept") {
         return {
@@ -1105,6 +1110,7 @@ export const make = Effect.gen(function* () {
           dirty: field(out, "dirty") === "1",
         } satisfies CleanupOutcome;
       }
+      if (field(out, "status") === "clear") return { _tag: "clear" } satisfies CleanupOutcome;
       yield* store.deleteLane(row.crew, row.lane);
       return { _tag: "removed" } satisfies CleanupOutcome;
     });
