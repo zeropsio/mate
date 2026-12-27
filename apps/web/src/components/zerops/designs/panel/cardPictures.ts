@@ -1,10 +1,10 @@
 /**
  * The list's cards draw their pages as pictures, never as frames: one tab-wide pair of unseen frames
- * (`makeWorker`, the canvas's own) draws each page a card asks for, the latest asked first, and the
+ * (`makeWorker`, the canvas's own) draws each page a card asks for, in the order asked, and the
  * picture is held under the page's content key (`pagePictures`), where the canvas and the browser's
  * memory find it too: a page pictured on its card opens on the canvas without being drawn again,
  * and one drawn on a canvas or kept from an earlier visit stands on its card at once. A list of
- * hundreds holds two frames at most, and none once it has rested.
+ * hundreds holds three frames at most, and none once it has rested.
  */
 import type { ComposeTailwind } from "@t3tools/shared/design/compose";
 import { deviceHeight } from "@t3tools/shared/design/format";
@@ -20,8 +20,11 @@ import {
 } from "../stage/pagePictures";
 import { makeWorker } from "../stage/stills";
 
-/** How many unseen frames draw the cards' pages at once, as many as the canvas's. */
-const WORKERS = 2;
+/**
+ * How many unseen frames draw the cards' pages at once: three filled a screen of cards no later than
+ * two and the first card sooner (harness, ninety distinct designs, six loads each, 27 Dec).
+ */
+const WORKERS = 3;
 /** A card's page is drawn this wide at most: enough for its sheet, sharp on a dense screen. */
 const CARD_WIDTH = 480;
 /** How long a picture replaced stays readable: past the fade of the one that took its place. */
@@ -76,8 +79,8 @@ const restLater = () => {
 const pump = () => {
   const all = frames();
   while (busy < all.length) {
-    // The latest asked first: what the list shows now, after a scroll, before what it passed.
-    const next = asked.pop();
+    // In the order asked, the list's top first; what a scroll passed is taken back by its card.
+    const next = asked.shift();
     if (next === undefined) break;
     if (next.gone) continue;
     const worker = all[busy % all.length]!;
