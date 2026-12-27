@@ -580,13 +580,18 @@ export const memoryFiles = (files: Readonly<Record<string, string>>) =>
 
 /**
  * The test page's Mate (`memoryMate`): a canvas's steps folded as every Mate folds them, answered
- * with what it took. `apply` hands the new files to the host, which makes the next source.
+ * with what it took. `apply` hands the new files to the host, which makes the next source. The
+ * page's `?writes=<ms>`: a busy Mate, answering every write that late.
  */
 export function memoryWrite(
   current: () => ReadonlyMap<string, DesignText>,
   apply: (next: ReadonlyMap<string, DesignText>) => void,
 ) {
-  return memoryMate(current, apply, { later: (then, ms) => setTimeout(then, ms) });
+  const writes = Number(new URLSearchParams(globalThis.location?.search ?? "").get("writes"));
+  return memoryMate(current, apply, {
+    later: (then, ms) => setTimeout(then, ms),
+    ...(writes > 0 ? { answerMs: writes } : {}),
+  });
 }
 
 export const noAssets: DesignSource["assets"] = new Map();

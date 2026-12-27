@@ -175,7 +175,11 @@ export const fixtureIds = (
 export function memoryMate(
   current: () => ReadonlyMap<string, DesignText>,
   apply: (next: ReadonlyMap<string, DesignText>) => void,
-  options: { readonly later: (then: () => void, ms: number) => void },
+  options: {
+    readonly later: (then: () => void, ms: number) => void;
+    /** How long it takes to answer a write, and to show what it took: a moment where not said. */
+    readonly answerMs?: number;
+  },
 ): (edits: ReadonlyArray<DesignFileEdit>) => Promise<MateDesignWriteAnswer> {
   /** Per file: the text it started from, its steps since, and what that made. */
   const held = new Map<string, { from: IdText | null; steps: OpStep[]; made: IdText | null }>();
@@ -191,7 +195,7 @@ export function memoryMate(
   });
   return async (edits) => {
     // A Mate answers over the network: never in the same task.
-    await new Promise<void>((resolve) => options.later(resolve, 40));
+    await new Promise<void>((resolve) => options.later(resolve, options.answerMs ?? 40));
     const files = current();
     const texts = edits.filter((edit) => edit.steps === undefined);
     const stale = texts.filter((edit) => (files.get(edit.file)?.revision ?? null) !== edit.base);
