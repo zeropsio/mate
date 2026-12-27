@@ -1292,9 +1292,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         /** Those a call that ended read: what is not in them its agent did not know. */
         const looks: Array<IdText> = [];
         if (person === undefined)
-          for (const held of readVersions(its, file, openStarts(name, reads)).filter(
-            ({ id }, _, all) => id !== null || all.every((one) => one.id === null),
-          )) {
+          for (const held of readVersions(
+            its,
+            file,
+            openStarts(name, reads),
+            own.length === 0 ? undefined : Math.max(...own.map(({ step }) => step.clock)),
+          ).filter(({ id }, _, all) => id !== null || all.every((one) => one.id === null))) {
             const text = yield* Effect.option(idTextOf(file, held));
             if (Option.isNone(text) || text.value === null) continue;
             // Its own steps the version does not hold yet: made after the record's counter then.

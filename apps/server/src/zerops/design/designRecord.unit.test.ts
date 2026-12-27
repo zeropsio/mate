@@ -250,7 +250,7 @@ describe("a design's record beside its folder", () => {
     assert.deepStrictEqual(written(empty), []);
     assert.deepStrictEqual(written(new Map([["home.html", "h2"]])), ["home.html"]);
   });
-  // witness: apps/server/src/zerops/design/designRecord.ts | return until === Infinity || readings.some(during) → return true
+  // witness: apps/server/src/zerops/design/designRecord.ts | return until === Infinity || place === left || readings.some(during) → return true
   it("DG-AGENTREADS: What an agent's write may be made on is what one of its conversation's readings of the turn held: the page as each call that named the file began and ended, a later reading beside an earlier one and never instead of it, the first and the newest seven of a file kept, or any version since a call still running began; the versions they name stay through any number of changes; breaks: the agent copies Home, reads it again, writes it from the first copy, and what Ana deleted between comes back", () => {
     const home = (n: number) => ({ "home.html": { id: `h${n}`, ids: [`c:1:${n}`] } });
     const versions = (reads: ReturnType<typeof readsOf>, open: ReadonlyArray<number> = []) =>
@@ -310,6 +310,32 @@ describe("a design's record beside its folder", () => {
       [],
     );
   });
+  // witness: apps/server/src/zerops/design/designRecord.ts | return until === Infinity || place === left || readings.some(during) → return until === Infinity || readings.some(during)
+  it("DG-OWNBASE: A write by an agent after its own write on a page may be made on the page its own write left, though it read nothing of it; breaks: a helper writes the page whole, Ana marks the heading, the helper writes it whole again from its script and her mark is gone", () => {
+    const home = (id: string) => ({ "home.html": { id, ids: [`c:1:${id}`] } });
+    // The helper's whole write was taken at counter 5; Ana marked the heading at 6.
+    let reads = readsAfter({
+      reads: readsOf(EMPTY_RECORD),
+      before: home("outline"),
+      after: home("written"),
+      opening: [],
+      open: [0],
+      clocks: [4, 5],
+    });
+    reads = readsAfter({
+      reads,
+      before: home("written"),
+      after: home("marked"),
+      opening: [],
+      open: [0],
+      clocks: [5, 6],
+    });
+    assert.deepStrictEqual(
+      readVersions(reads, "home.html", [], 5).map(({ id }) => id),
+      ["written", "marked"],
+    );
+  });
+
   // witness: apps/server/src/zerops/design/designRecord.ts |   for (const [was, to] of renamed) moved[was] = [...(moved[was] ?? []), { to, told: at }]; →   for (const [was, to] of renamed) moved[was] = [...(moved[was] ?? []), { to, told: reads.at }];
   it("DG-WRITTENON: An agent's whole write of a page name belongs to the page it read there: one read before its Mate named that page apart (another's page took the name) is the page where it went; one never read, or read after the renaming, is the page the name has now; breaks: Kai's agent reads its new page, the page goes to ord-2 as Nora's takes the name, the agent writes the page whole under the old name and Nora's page is replaced at HQ", () => {
     const page = (id: string) => ({ id, ids: [`c:1:${id}`] });
