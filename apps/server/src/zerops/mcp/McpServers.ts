@@ -522,6 +522,7 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
 
   const cards = yield* makeMcpReady({
     engine: yield* mcpReadyEngine,
+    adds,
     list: (threadId) => list("mcp.servers.ready", threadId),
     started: (threadId, name) =>
       Effect.flatMap(sessionThread(threadId), (session) =>
@@ -530,22 +531,17 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
   });
   /** The proposal cards' readiness, read apart from the press: the answer never waits on it. */
   const ready = {
-    added: (proposal: string, name: string) =>
-      Effect.asVoid(Effect.forkDetach(cards.added(proposal, name))),
+    added: (proposal: string) => Effect.asVoid(Effect.forkDetach(cards.added(proposal))),
     changed: (name: string) => Effect.asVoid(Effect.forkDetach(cards.changed(name))),
-    removed: cards.removed,
   };
 
+  yield* Effect.forkDetach(cards.resumed);
   // An add the restart cut ends here once, and the conversation that proposed it still hears.
   if (adds.cut()) {
     yield* Effect.forkDetach(
       list("mcp.servers.cut", undefined).pipe(
         Effect.flatMap(({ servers }) => adds.settleCut(servers)),
-        Effect.flatMap((added) =>
-          Effect.forEach(added, ({ proposal, name }) => ready.added(proposal, name), {
-            discard: true,
-          }),
-        ),
+        Effect.flatMap((added) => Effect.forEach(added, ready.added, { discard: true })),
         Effect.catch((error) =>
           Effect.logWarning("zerops mcp: how an add the restart cut ended could not be read", {
             detail: error.detail,
@@ -725,12 +721,7 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
     // The list it answers with is read once the add has ended, so it says so.
     const listed = list(operation, input.threadId);
     return adds
-      .run(
-        proposal,
-        input.name,
-        added.pipe(Effect.tap(() => ready.added(proposal, input.name))),
-        listed,
-      )
+      .run(proposal, input.name, added, listed, ready.added(proposal))
       .pipe(Effect.andThen(listed));
   };
 
@@ -746,7 +737,7 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
           store.remove(loaded.files, input.name),
         ),
       nudge: () => ({ kind: "removed", name: input.name }),
-    }).pipe(Effect.tap(() => ready.removed(input.name)));
+    }).pipe(Effect.tap(() => adds.removed(input.name)));
 
   const setEnabled: McpServers["Service"]["setEnabled"] = (input) =>
     change({

@@ -5,10 +5,12 @@
  * on its way carries it, else it wakes the conversation once at rest, never one archived or a
  * crewmate's.
  *
- * The card's Add names its proposal (`McpServerAddInput.proposal`). From then until the note is
- * armed, each change that may finish the card for that conversation's agent (the add, a sign-in
- * taken, a reconnect, a changed key) reads the server list for the conversation, and the note is
- * armed once the card is finished for that agent (`mcpServerFinished`, the card's own verdict). A
+ * The card's Add names its proposal (`McpServerAddInput.proposal`), and `mcpAdds` keeps that it
+ * waits, over restarts too. From then until the note is armed, each change that may finish the card
+ * for that conversation's agent (the add, a sign-in taken, a reconnect, a changed key) reads the
+ * server list for the conversation, and the note is armed once the card is finished for that agent
+ * (`mcpServerFinished`, the card's own verdict). The Mate's start reads each waiting card too, but
+ * a server merely `configured` proves nothing then: its agent may have failed on it before. A
  * server its session is still starting is waited for within the agent's own bound where the agent
  * says when it is up (Codex); past it the note says it is connecting. A proposal is armed once,
  * ever; a removed server forgets the cards waiting on it.
@@ -38,6 +40,8 @@ import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Semaphore from "effect/Semaphore";
+
+import type { McpAdds } from "./mcpAdds.ts";
 
 const KIND = "mcp-ready" as const;
 
@@ -140,6 +144,8 @@ function mcpReadyNote(entry: McpServerEntry, title: string): string {
 
 export interface McpReadyOptions {
   readonly engine: McpReadyEngine;
+  /** Which cards still wait, and what ends a wait (`makeMcpAdds`). */
+  readonly adds: Pick<McpAdds, "waiting" | "heard">;
   /** The Mate's servers, with the live state of this conversation's running agent. */
   readonly list: (threadId: ThreadId) => Effect.Effect<McpServersList, McpServersError>;
   /** Answers once the conversation's running session has the server up, where its agent says. */
@@ -147,34 +153,32 @@ export interface McpReadyOptions {
 }
 
 interface McpReady {
-  /** The card of proposal `proposal` added server `name`: its conversation hears once it can use it. */
-  readonly added: (proposal: string, name: string) => Effect.Effect<void>;
+  /** Card `proposal` was added: its conversation hears once it can use the server. */
+  readonly added: (proposal: string) => Effect.Effect<void>;
   /** Server `name` may have become usable (a sign-in, a reconnect, a changed key). */
   readonly changed: (name: string) => Effect.Effect<void>;
-  /** Server `name` was removed: no card waits on it any more. */
-  readonly removed: (name: string) => Effect.Effect<void>;
+  /** The Mate started: every card still waiting is read once. */
+  readonly resumed: Effect.Effect<void>;
 }
 
 export const makeMcpReady = (options: McpReadyOptions) =>
   Effect.gen(function* () {
-    const { engine } = options;
-    /** The cards added and not yet told, by proposal id: the server each waits on. */
-    const waiting = new Map<string, string>();
+    const { adds, engine } = options;
     // One at a time: a proposal is armed once, never by two reads side by side.
     const one = yield* Semaphore.make(1);
 
-    const check = (id: string) =>
+    const check = (id: string, resumed = false) =>
       Effect.gen(function* () {
-        if (!waiting.has(id)) return;
-        const done = () => void waiting.delete(id);
-        if (yield* engine.wakeHeld(KIND, id)) return done();
+        if (!adds.waiting().includes(id)) return;
+        const done = adds.heard(id);
+        if (yield* engine.wakeHeld(KIND, id)) return yield* done;
         const call = (yield* engine.finishedCalls(id)).flatMap((found) => {
           const proposal = readZeropsProposal(found.toolName, found.resultText);
           return proposal?.kind === "mcp.add" && proposal.id === id ? [{ ...found, proposal }] : [];
         })[0];
         // Proposed outside a run's record, or for no one a run can be for: nobody to tell.
         if (call === undefined || call.principal === null || call.principal.kind === "engine") {
-          return done();
+          return yield* done;
         }
         const conversation = yield* engine.conversation(call.conversationId);
         // A crewmate's chat is its crew's to carry on: it is told nothing.
@@ -183,7 +187,7 @@ export const makeMcpReady = (options: McpReadyOptions) =>
           conversation.archived ||
           conversation.agent?.profile.kind === "crewmate"
         ) {
-          return done();
+          return yield* done;
         }
         const agent = conversation.agent;
         if (agent === null) return;
@@ -195,16 +199,22 @@ export const makeMcpReady = (options: McpReadyOptions) =>
           list.servers.find((server) => server.name === name);
         let entry = entryOf(yield* options.list(thread));
         const own = ownOf(entry);
+        const signIn = own?.signIns?.find((login) => login.instanceId === agent.instanceId)?.signIn;
         const finished = mcpServerFinished({
           auth: auth.kind,
           state: own?.state,
-          signIn: own?.signIns?.find((login) => login.instanceId === agent.instanceId)?.signIn,
+          signIn,
           reportsState: own?.reportsState,
         });
         if (entry === undefined || own === undefined || !finished) return;
+        const unheard =
+          own.state === "configured" && own.reportsState !== false && signIn !== "signed-in";
+        if (resumed && unheard) return;
         if (own.state === "connecting") {
           yield* options.started(thread, name);
           entry = entryOf(yield* options.list(thread)) ?? entry;
+          // Removed while its session was starting it.
+          if (!adds.waiting(name).includes(id)) return;
         }
         // A session that cannot hear of the server is replaced at rest, before the note's turn.
         if (ownOf(entry)?.state === "configured") {
@@ -223,7 +233,7 @@ export const makeMcpReady = (options: McpReadyOptions) =>
           text: mcpReadyNote(entry, title),
           dueAt: yield* Clock.currentTimeMillis,
         });
-        done();
+        yield* done;
       }).pipe(
         one.withPermits(1),
         Effect.catchCause((cause) =>
@@ -231,20 +241,14 @@ export const makeMcpReady = (options: McpReadyOptions) =>
         ),
       );
 
-    const waitingOn = (name: string) =>
-      [...waiting].flatMap(([proposal, server]) => (server === name ? [proposal] : []));
-
     return {
-      added: (proposal, name) =>
-        Effect.suspend(() => {
-          waiting.set(proposal, name);
-          return check(proposal);
-        }),
+      added: (proposal) => check(proposal),
       changed: (name) =>
-        Effect.suspend(() => Effect.forEach(waitingOn(name), check, { discard: true })),
-      removed: (name) =>
-        Effect.sync(() => {
-          for (const proposal of waitingOn(name)) waiting.delete(proposal);
-        }),
+        Effect.suspend(() =>
+          Effect.forEach(adds.waiting(name), (id) => check(id), { discard: true }),
+        ),
+      resumed: Effect.suspend(() =>
+        Effect.forEach(adds.waiting(), (id) => check(id, true), { discard: true }),
+      ),
     } satisfies McpReady;
   });

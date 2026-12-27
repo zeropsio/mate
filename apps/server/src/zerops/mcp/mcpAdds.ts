@@ -2,8 +2,10 @@
  * What became of each proposal card's Add (`McpServerAddInput.proposal`): the Mate carries it to
  * its end once it has it, whatever becomes of the tab that pressed, and keeps how it ended in its
  * state directory (`mcp-adds.json`) — so every screen reads the end from the Mate's own list, also
- * after its restart. Every end is kept: one forgotten would offer its card's Add again. A key the person typed is never kept: an add the restart cut before its
- * server was written ended failed, for the person to press again.
+ * after its restart. A card whose add ended added also waits (`waits`), until its conversation was
+ * told, nobody can be, or its server was removed. Every end is kept: one forgotten would offer its
+ * card's Add again. A key the person typed is never kept: an add the restart cut before its server
+ * was written ended failed, for the person to press again.
  *
  * @module mcpAdds
  */
@@ -24,6 +26,8 @@ const KeptAdd = Schema.Struct({
   name: Schema.String,
   state: Schema.Literals(["adding", "added", "failed"]),
   message: Schema.optionalKey(Schema.String),
+  /** Its conversation is still to hear the server is ready (`mcpReady`). */
+  waits: Schema.optionalKey(Schema.Literal(true)),
 });
 type KeptAdd = typeof KeptAdd.Type;
 
@@ -53,18 +57,30 @@ export const makeMcpAdds = Effect.fnUntraced(function* (file: McpAddsFile) {
       kept.set(proposal, add);
       return file.write(Object.fromEntries(kept));
     });
+  const waiting = (server?: string) =>
+    [...kept].flatMap(([proposal, { name, waits }]) =>
+      waits === true && (server === undefined || server === name) ? [proposal] : [],
+    );
+  const heard = (proposal: string) =>
+    Effect.suspend(() => {
+      const add = kept.get(proposal);
+      if (add?.waits !== true) return Effect.void;
+      const { waits: _, ...ended } = add;
+      return keep(proposal, ended);
+    });
 
   return {
     /**
      * Carries out `add` for card `proposal` once, apart from the press that asked: a press while it
      * runs waits for the same end, and a press after it was added answers `list`. One after a
-     * failure adds again.
+     * failure adds again. `added` runs once its end is kept, whoever still waits for it.
      */
     run: (
       proposal: string,
       name: string,
       add: Effect.Effect<McpServersList, McpServersError>,
       list: Effect.Effect<McpServersList, McpServersError>,
+      added: Effect.Effect<void> = Effect.void,
     ): Effect.Effect<McpServersList, McpServersError> =>
       Effect.suspend(() => {
         const first = running.get(proposal);
@@ -77,7 +93,7 @@ export const makeMcpAdds = Effect.fnUntraced(function* (file: McpAddsFile) {
           Effect.onExit((exit) => {
             const ended: KeptAdd | null =
               exit._tag === "Success"
-                ? { name, state: "added" }
+                ? { name, state: "added", waits: true }
                 : // The Mate is stopping: its next run says how far this one came.
                   Cause.hasInterruptsOnly(exit.cause)
                   ? null
@@ -90,6 +106,7 @@ export const makeMcpAdds = Effect.fnUntraced(function* (file: McpAddsFile) {
                       }),
                     };
             return (ended === null ? Effect.void : keep(proposal, ended)).pipe(
+              Effect.andThen(ended?.waits === true ? added : Effect.void),
               Effect.andThen(Effect.sync(() => running.delete(proposal))),
               Effect.andThen(Deferred.done(end, exit)),
             );
@@ -103,20 +120,26 @@ export const makeMcpAdds = Effect.fnUntraced(function* (file: McpAddsFile) {
         discard: true,
       }),
     ),
+    /** The cards whose conversation is still to hear, of server `name` where one is given. */
+    waiting,
+    /** Card `proposal`'s conversation was told, or nobody can be. */
+    heard,
+    /** Server `name` was removed: no card waits on it any more. */
+    removed: (name: string) => Effect.forEach(waiting(name), heard, { discard: true }),
     /** Whether a restart cut an add whose end is not kept yet. */
     cut: () =>
       [...kept].some(([proposal, add]) => add.state === "adding" && !running.has(proposal)),
-    /** Keeps how each add a restart cut ended, over the servers set up now; answers the added ones. */
+    /** Keeps how each add a restart cut ended, over the servers set up now; answers the cards added. */
     settleCut: (servers: ReadonlyArray<{ readonly name: string }>) =>
       Effect.gen(function* () {
-        const added: Array<{ readonly proposal: string; readonly name: string }> = [];
+        const added: Array<string> = [];
         for (const [proposal, { name, state }] of [...kept]) {
           if (state !== "adding" || running.has(proposal)) continue;
           const there = servers.some((server) => server.name === name);
-          if (there) added.push({ proposal, name });
+          if (there) added.push(proposal);
           yield* keep(
             proposal,
-            there ? { name, state: "added" } : { name, state: "failed", message: CUT },
+            there ? { name, state: "added", waits: true } : { name, state: "failed", message: CUT },
           );
         }
         return added;
@@ -133,6 +156,8 @@ export const makeMcpAdds = Effect.fnUntraced(function* (file: McpAddsFile) {
       }),
   };
 });
+
+export type McpAdds = Effect.Success<ReturnType<typeof makeMcpAdds>>;
 
 /** Adds kept by this run of the Mate alone. */
 export const memoryAddsFile: McpAddsFile = {

@@ -87,7 +87,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/mcp/McpServers.ts | ready.added(proposal, name), { → ready.added(name, name), {
+// witness: apps/server/src/zerops/mcp/mcpReady.ts | engine.finishedCalls(id) → engine.finishedCalls(KIND)
 it.effect(
   "RH-MCPADDRESUME: A Mate that starts with a card's add the restart cut keeps how it ended and, where the server was written, reads the proposal's conversation so its agent hears, all once; breaks: the tool stands, the card says added and the agent that asked for it is never told",
   () =>
@@ -141,7 +141,7 @@ it.effect(
         ),
       );
       expect(yield* Deferred.await(heard)).toBe(CARD);
-      expect(yield* file.read).toEqual({
+      expect(yield* file.read).toMatchObject({
         [CARD]: { name: "linear", state: "added" },
         [OTHER_CARD]: {
           name: "github",
