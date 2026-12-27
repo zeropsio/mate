@@ -1650,14 +1650,16 @@ export const noticeQuote: Projection<NoticeKey, string> = {
           orgId,
           about.appId,
           about.number,
-          "conflict" in about
-            ? "conflict"
-            : "refused" in about
-              ? about.refused
-              : "mergedChecks" in about
-                ? // One notice per repository merged: each its own words.
-                  [about.repo, about.branch, about.mergedChecks, about.checks?.[0]?.name ?? null]
-                : about.failed,
+          "commentId" in about
+            ? about.commentId
+            : "conflict" in about
+              ? "conflict"
+              : "refused" in about
+                ? about.refused
+                : "mergedChecks" in about
+                  ? // One notice per repository merged: each its own words.
+                    [about.repo, about.branch, about.mergedChecks, about.checks?.[0]?.name ?? null]
+                  : about.failed,
           "buildId" in about ? about.buildId : null,
         ]),
   derive: (read, { orgId, about }) => {

@@ -3,7 +3,7 @@
  * answers: a bar on its left, the sender, and what happened. HQ's notice about a Draft has the
  * Draft's number as its sender ("#15 Its build failed."), as a merged Draft's wake does ("#32 It
  * merged."); background work says itself. While the turn still runs on a failure, the bar and the
- * words wear the failed ink; once it ends, they are quiet.
+ * words wear the failed ink; once it ends, they are quiet. A comment ("#3 has a new comment.") is no failure.
  */
 import { noticeQuote, type NoticeKey } from "@t3tools/client-runtime/data/projections/work";
 import { Atom } from "effect/reactivity";
@@ -53,7 +53,7 @@ function NoticeQuote({
   const orgId = useAccountOrgId();
   const words = useProjection(noticeQuote, orgId === null ? null : { orgId, about }, NO_WORDS);
   return (
-    <Quote failed={live}>
+    <Quote failed={live && !("commentId" in about)}>
       {"service" in about ? null : (
         <DraftChip draft={{ appId: about.appId, number: about.number }} />
       )}

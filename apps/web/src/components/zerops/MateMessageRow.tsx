@@ -191,6 +191,8 @@ function NoticeMessageRow({
         <NoticeLines lines={[]} told={noticePersonSentence(mateName)} />
       </SpeakerTurn>
     );
+  // A comment is said by its own line in the conversation (`mateNoticeLook`).
+  if ("commentId" in item.about) return null;
   const checks = item.about.checks ?? [];
   // The pull request of the repository the notice is about.
   const noticed = item.about.repo;

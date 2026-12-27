@@ -24,7 +24,8 @@ export const noticeMoot = (
  * change by the Work title on its own record (`workTitleOf`) once the change is read. A refusal
  * notice is of the head HQ refused (`about.head`): once the change's branch there stands at another
  * head, the push ended that refusal and it is `hidden`; before the change is read it stands. One
- * its change's card answers for is hidden too (`noticeMoot`).
+ * its change's card answers for is hidden too (`noticeMoot`), and so is a comment's: the conversation says
+ * who commented and that the Mate was told, and the turn it woke quotes it.
  */
 export function mateNoticeLook(
   item: Extract<MateMessageItem, { kind: "notice" }>,
@@ -54,7 +55,9 @@ export function mateNoticeLook(
     if (standing === "dropped") settled = "closed";
   }
   const hidden =
-    ("refused" in about && moved != null && moved !== about.head) || noticeMoot(about, settled);
+    "commentId" in about ||
+    ("refused" in about && moved != null && moved !== about.head) ||
+    noticeMoot(about, settled);
   const title = change === undefined ? undefined : workTitleOf(about.number, change.work);
   // A settled check notice says how its change moved on, not the failure it no longer tells.
   if (settled === undefined && "failed" in about && about.failed.includes("preview-build")) {

@@ -226,6 +226,10 @@ const service = {
   ...conflict,
   about: { service: { name: "worker", serviceId: "s-1", processId: "p-1", code: "buildFailed" } },
 } satisfies MateMessage;
+const comment = {
+  ...conflict,
+  about: { ...change, commentId: "c-1" },
+} satisfies MateMessage;
 const peer = {
   ...conflict,
   kind: "ask",
@@ -302,6 +306,13 @@ it("TA-MERGEDCHECKS: HQ's notice that a change merged unchecked and its GitHub c
     expect(answers(mergedChecks, [target])).toEqual(["run"]);
   for (const target of [...refused, ...signingIn, unlisted])
     expect(answers(mergedChecks, [target])).toEqual(["wait for sign-in"]);
+});
+
+// witness: apps/server/src/zerops/admission/admissionVerdict.ts | if ("commentId" in message.about) return "comment"; → if ("commentId" in message.about) return "check";
+it("TA-COMMENT: HQ's notice of a person's comment on the Mate's change runs on a login its owner signed in here, a project token or OpenCode, and waits on any other, never ended; breaks: a change sent back with a note stays as it is, since its Mate ended the note as a check's", () => {
+  for (const target of [...own, ...project]) expect(answers(comment, [target])).toEqual(["run"]);
+  for (const target of [...refused, ...signingIn, unlisted])
+    expect(answers(comment, [target])).toEqual(["wait for sign-in"]);
 });
 
 // witness: apps/server/src/zerops/admission/admissionVerdict.ts | if ("service" in message.about) return "service"; → if ("service" in message.about) return "check";

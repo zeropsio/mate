@@ -2,7 +2,7 @@
  * What happened to a Draft, in the words the turn its HQ notice woke quotes after the Draft's
  * number, as one sentence with it ("#7 failed its check in web: …"): it conflicts with main, its
  * check failed (with why in a clause, where the Preview build the notice names says), its
- * GitHub checks failed, or, merged unchecked, its checks failed on main or were not read. A service
+ * GitHub checks failed, a person commented on it, or, merged unchecked, its checks failed on main or were not read. A service
  * that did not come up has no Draft, and its sentence names it.
  */
 import type { MateMessageAbout } from "@t3tools/contracts";
@@ -18,6 +18,7 @@ export function noticeQuoteOf(
 ): string {
   if ("service" in about) return serviceNotBuiltWords(about.service);
   if ("conflict" in about) return "conflicts with the merged code.";
+  if ("commentId" in about) return "has a new comment.";
   if ("refused" in about) return "wasn’t merged: it needs a fix.";
   if ("mergedChecks" in about) {
     const check = about.checks?.[0]?.name;

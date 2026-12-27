@@ -125,6 +125,16 @@ export const MateMergedChecksNotice = Schema.Struct({
 });
 export type MateMergedChecksNotice = typeof MateMergedChecksNotice.Type;
 
+/**
+ * A person's comment on the Mate's own open change, a change sent back with a note among them, in the repository the
+ * change holds work in. HQ sends an empty `failed` beside it for a Mate that reads no comment; nothing here reads it.
+ */
+export const MateCommentNotice = Schema.Struct({
+  ...noticeChangeFields,
+  commentId: Schema.String,
+});
+export type MateCommentNotice = typeof MateCommentNotice.Type;
+
 /** A service the Mate's project was made with that did not come up: the Zerops process that failed and its code. */
 export const MateServiceNotice = Schema.Struct({
   service: Schema.Struct({
@@ -139,6 +149,8 @@ export type MateServiceNotice = typeof MateServiceNotice.Type;
 
 /** The change or the service HQ's notice concerns and what HQ asks the Mate to fix. */
 export const MateMessageAbout = Schema.Union([
+  // Ahead of the check notice, whose `failed` a comment carries for a Mate that reads no comment.
+  MateCommentNotice,
   CheckNotice,
   MateConflictNotice,
   MateRefusalNotice,
@@ -260,6 +272,7 @@ export const mateMessageNoticeHeading = (
     | Pick<MateConflictNotice, "number" | "conflict">
     | Pick<MateRefusalNotice, "number" | "refused">
     | Pick<MateMergedChecksNotice, "number" | "repo" | "branch" | "mergedChecks" | "checks">
+    | Pick<MateCommentNotice, "number" | "commentId">
     | MateServiceNotice,
   title?: string,
   settled?: MateNoticeSettlement,
@@ -279,6 +292,8 @@ export const mateMessageNoticeHeading = (
   }
   if (settled === "merged" || settled === "closed")
     return settled === "merged" ? `Merged ${reference}` : `${reference} was dropped`;
+  // A comment is of the change, whatever its head came to since.
+  if ("commentId" in about) return `New comment on ${change}`;
   // The change moved on before its Mate was told: what happened since, in the product's words.
   if (settled === "obsolete")
     return "refused" in about

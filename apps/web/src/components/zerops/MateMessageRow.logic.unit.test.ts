@@ -166,6 +166,19 @@ it("MN-REFUSALNOTASKED: A refusal notice settled as never its Mate's is not draw
   ]).toEqual([false, true]);
 });
 
+// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts | "commentId" in about || → "commentId" in item ||
+it("MN-COMMENT: A comment's notice draws no row of its own; breaks: the conversation says twice that a person commented on a change", () => {
+  const about = {
+    appId: "app",
+    repo: "web",
+    number: 31,
+    branch: "greeting",
+    head: "a".repeat(40),
+    commentId: "comment",
+  };
+  expect(mateNoticeLook({ id: "comment", kind: "notice", about }, undefined).hidden).toBe(true);
+});
+
 // witness: apps/web/src/components/zerops/MateMessageRow.logic.ts | `approved by ${approver}` → "approved by you"
 it('MN-APPROVEDBY: A request another Mate sent with a person\'s approval says "approved by you" only to the approver, names a colleague who approved it, and names no one where the approver is unknown; breaks: every reader reads approved by you', () => {
   expect(approvedByWords("you")).toBe("approved by you");

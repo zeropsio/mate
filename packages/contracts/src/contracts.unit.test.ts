@@ -174,6 +174,34 @@ it("CT-MERGEDCHECKS: HQ's notice that a change merged unchecked and GitHub's che
   );
 });
 
+// witness: packages/contracts/src/mateMessage.ts |   commentId: Schema.String, →   commentId: Schema.Number,
+it("CT-COMMENTNOTICE: HQ's notice of a person's comment decodes as a comment, not as the check notice its empty failed also reads as, and is headed by the change; breaks: a change sent back with a note reads as failed checks, or its Mate refuses the note", () => {
+  const about = {
+    appId: "app-a",
+    repo: "api",
+    number: 3,
+    branch: "greeting",
+    head: "1d93a92e00000000000000000000000000000000",
+    commentId: "comment-1",
+  };
+  const item = mateMessageItemOf(
+    decoded(
+      decodeMessage({
+        id: "message-5",
+        chainId: "message-5",
+        hop: 0,
+        kind: "notice",
+        about: { ...about, failed: [] },
+        words: "Ana commented on your change #3.",
+        sentAt: "2026-12-27T00:00:00.000Z",
+      }),
+    ),
+  );
+  expect(
+    item.kind === "notice" ? [item.about, mateMessageNoticeHeading(item.about)] : undefined,
+  ).toEqual([about, "New comment on #3"]);
+});
+
 // witness: packages/contracts/src/mateMessage.ts | code: Schema.optionalKey(Schema.String), → code: Schema.String,
 it("CT-SERVICENOTICE: HQ's notice that a service the project was made with did not come up decodes with its process and code, or without a code, and is headed by the service; breaks: the Mate drops the notice and nobody repairs the service", () => {
   const service = { name: "worker", serviceId: "s-1", processId: "p-1" };

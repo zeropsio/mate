@@ -125,6 +125,17 @@ it("PJ-REFUSALQUOTE: The words a turn quotes for HQ's notice that Core refused t
   ).toBe("wasn’t merged: it needs a fix.");
 });
 
+// witness: packages/client-runtime/src/data/projections/work/index.ts | ? about.commentId → ? "comment"
+it("PJ-COMMENTQUOTE: The words a turn quotes for a person's comment say the change has a new one, each comment under its own key; breaks: the turn a comment woke quotes failed GitHub checks", () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  const key = (commentId: string) => ({
+    orgId: ORG,
+    about: { appId, repo: "web", number: 14, branch: "status", head, commentId },
+  });
+  expect(noticeQuote.derive(readsOfState(store.state()), key("a"))).toBe("has a new comment.");
+  expect(noticeQuote.keyOf(key("a"))).not.toBe(noticeQuote.keyOf(key("b")));
+});
+
 // witness: packages/client-runtime/src/zerops/serviceNotBuilt.ts | return why === undefined ? `${said}.` → return why !== undefined ? `${said}.`
 it("PJ-SERVICEQUOTE: The words a turn quotes for HQ's notice of a service that did not come up name it, with why where Zerops' code says a cause; breaks: the turn that repairs a new Mate's worker says nothing of what woke it, or quotes a bare code", () => {
   const store = makeAccountStore(AtomRegistry.make());
